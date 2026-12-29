@@ -15,7 +15,7 @@ import type {
   RunCheckpointEstimate,
   SeedTemplate,
 } from '@sandforge/shared';
-import { BYTES_PER_MB, PRICEBOOK_ENTRY_OBJECT, seedsStandardPricebook } from '@sandforge/shared';
+import { BYTES_PER_MB, PRICEBOOK_ENTRY_OBJECT, seedsStandardPricebook, seedObjectRecords } from '@sandforge/shared';
 import {
   apiBudgetCheckOf,
   apiBudgetRefusal,
@@ -47,6 +47,7 @@ import {
 import { SEED_SLICE_LEAST, seedRunSliceOf, seedSliceOf } from './SeedOrchestrator.js';
 import { PARENT_IDS_PER_QUERY } from './existingParents.js';
 import { STANDARD_DUPLICATE_RULE_OBJECTS } from './seedDuplicateRules.js';
+import { writtenAsPersons } from './seedRecordTypes.js';
 
 /** Records past which a seed sends an object as a Bulk API job (`seedInsert`'s default). */
 const SEED_BULK_THRESHOLD = 200;
@@ -280,7 +281,7 @@ export function seedRunReads(
   }, 0);
   return (
     OBJECT_LIST_READ +
-    template.objects.length +
+    names.size +
     IDENTITY_REQUESTS +
     (names.has(CAMPAIGN) ? IDENTITY_REQUESTS + 1 : 0) +
     parents +
@@ -299,7 +300,8 @@ export function seedRunReads(
  * gate: what {@link SeedWritePath.slices} prices the inserts by. Only an
  * object of more records than the least slice is described, the rest going
  * in one insert whatever their rules; none when the run partitions the seed,
- * each partition then its own insert.
+ * each partition then its own insert. Of an object given twice, the least of
+ * its entries' slices: priced by it, its inserts are never fewer than sent.
  *
  * @param describe - The fields the org lets a seed set and those it requires,
  *   as the run's orchestrator is given them, from describes of the gate's own.
@@ -313,7 +315,9 @@ export async function seedRunSlicesOf(
   if (partition !== undefined) return slices;
   for (const object of template.objects) {
     if (object.recordCount <= SEED_SLICE_LEAST) continue;
-    slices.set(object.objectApiName, await seedRunSliceOf(object, template.relations, describe));
+    const slice = await seedRunSliceOf(object, template.relations, describe);
+    const known = slices.get(object.objectApiName) ?? slice;
+    slices.set(object.objectApiName, Math.min(known, slice));
   }
   return slices;
 }
@@ -476,8 +480,9 @@ export function cloneRuledRequests(
  * same: too high by what is linked, never too low.
  */
 function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ rows: number }> {
+  const counts = seedObjectRecords(template.objects);
   const count = (name: string): number =>
-    template.objects.find((object) => object.objectApiName === name)?.recordCount ?? 0;
+    counts.find((object) => object.objectApiName === name)?.recordCount ?? 0;
   const linkable = Math.min(count('OpportunityContactRole'), count('Opportunity'));
   return linkable > 0 ? [{ rows: linkable }, { rows: linkable }] : [];
 }
@@ -498,21 +503,24 @@ export function seedStorageBytes(
   template: Pick<SeedTemplate, 'objects'>,
   personObjects: readonly string[],
 ): number {
-  return template.objects.reduce(
-    (sum, object) =>
-      sum +
-      countedStorageBytes(object.objectApiName, {
-        rows: object.recordCount,
-        personAccounts: personObjects.includes(object.objectApiName) ? object.recordCount : 0,
-      }),
-    0,
-  );
+  return template.objects.reduce((sum, object) => sum + entryBytes(object, personObjects), 0);
+}
+
+/** The storage the records of one entry of a seed take. */
+function entryBytes(
+  object: SeedTemplate['objects'][number],
+  personObjects: readonly string[],
+): number {
+  const { objectApiName, recordCount: rows } = object;
+  const persons = writtenAsPersons(personObjects, objectApiName, object);
+  return countedStorageBytes(objectApiName, { rows, personAccounts: persons ? rows : 0 });
 }
 
 /**
  * What a seed's gate weighs a record of each object at, in bytes, as
- * {@link seedStorageBytes} weighs them: a person account at 4 KB. What its
- * end is weighed by for the storage gates after it (`noteStorageBegun`).
+ * {@link seedStorageBytes} weighs them: a person account at 4 KB, and an
+ * account of a seed that writes both kinds at what they come to together.
+ * What its end is weighed by for the storage gates after it (`noteStorageBegun`).
  *
  * @param personObjects - The objects written as person accounts.
  */
@@ -521,15 +529,12 @@ export function seedRowBytes(
   personObjects: readonly string[],
 ): Record<string, number> {
   return Object.fromEntries(
-    template.objects
+    seedObjectRecords(template.objects)
       .filter((object) => object.recordCount > 0)
-      .map((object) => [
-        object.objectApiName,
-        countedStorageBytes(object.objectApiName, {
-          rows: object.recordCount,
-          personAccounts: personObjects.includes(object.objectApiName) ? object.recordCount : 0,
-        }) / object.recordCount,
-      ]),
+      .map(({ objectApiName, recordCount }) => {
+        const objects = template.objects.filter((o) => o.objectApiName === objectApiName);
+        return [objectApiName, seedStorageBytes({ objects }, personObjects) / recordCount];
+      }),
   );
 }
 
@@ -709,7 +714,9 @@ export async function seedStorageGate(
     storage = { unread: extractErrorMessage(err) };
   }
   // Under each record as many times as the run writes it so, as a fit counts it.
-  const counts = new Map(template.objects.map((o) => [o.objectApiName, o.recordCount]));
+  const counts = new Map(
+    seedObjectRecords(template.objects).map((o) => [o.objectApiName, o.recordCount]),
+  );
   const kept = (objectApiName: string): number => counts.get(objectApiName) ?? 0;
   const roomBytes = roomBytesOf(room, kept);
   const atMostBytes = room.atMost ? roomBytesOf({ perRecord: room.atMost }, kept) : 0;

@@ -579,8 +579,13 @@ function validateReferenceTargets(template: SeedTemplate, errors: ValidationErro
 function validateCircularDependencies(template: SeedTemplate, errors: ValidationError[]): void {
   const adjacency = new Map<string, string[]>();
 
+  // An object given twice waits for what either entry points at, and what
+  // points at it waits for both.
   for (const obj of template.objects) {
-    adjacency.set(obj.objectApiName, seedDependencies(obj, template.relations));
+    adjacency.set(obj.objectApiName, [
+      ...(adjacency.get(obj.objectApiName) ?? []),
+      ...seedDependencies(obj, template.relations),
+    ]);
   }
 
   const visited = new Set<string>();

@@ -6,7 +6,7 @@ import type {
   SeedRelation,
   FieldRule,
 } from '@sandforge/shared';
-import { relationFor, seedDependencies } from '@sandforge/shared';
+import { relationFor, seedDependencies, seedEntriesByObject } from '@sandforge/shared';
 import { generateSequenceValue } from './FieldMapper';
 
 /** Threshold above which grappe mode is recommended */
@@ -132,16 +132,14 @@ function generateSampleValue(rule: FieldRule, index: number): unknown {
  * Resolve the correct insert order using topological sort based on the
  * dependencies between objects: their reference rules, and the parent of a
  * relation whose parents this run writes — a child placed by key is written
- * after the rows it is placed under.
+ * after the rows it is placed under. The entries of an object given more than
+ * once are kept together, in the order given, as the run writes them.
  */
 export function resolveInsertOrder(
   objects: SeedObjectConfig[],
   relations: readonly SeedRelation[] = [],
 ): SeedObjectConfig[] {
-  const objectMap = new Map<string, SeedObjectConfig>();
-  for (const obj of objects) {
-    objectMap.set(obj.objectApiName, obj);
-  }
+  const entriesOf = seedEntriesByObject(objects);
 
   const visited = new Set<string>();
   const sorted: SeedObjectConfig[] = [];
@@ -152,17 +150,13 @@ export function resolveInsertOrder(
     }
     visited.add(name);
 
-    const obj = objectMap.get(name);
-    if (!obj) {
-      return;
+    const entries = entriesOf.get(name) ?? [];
+    for (const obj of entries) {
+      for (const dep of seedDependencies(obj, relations)) {
+        visit(dep);
+      }
     }
-
-    const deps = seedDependencies(obj, relations);
-    for (const dep of deps) {
-      visit(dep);
-    }
-
-    sorted.push(obj);
+    for (const obj of entries) sorted.push(obj);
   }
 
   for (const obj of objects) {

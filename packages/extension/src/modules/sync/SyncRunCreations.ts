@@ -349,6 +349,8 @@ const headSchema = z.object({
           parentObject: objectSchema,
           parents: z.enum(['run', 'org', 'ids']),
           ids: z.array(idSchema).max(SEED_LINK_IDS_KEPT).optional(),
+          orObjects: z.array(objectSchema).optional(),
+          mayBeEmpty: z.literal(true).optional(),
         }),
       )
       .max(SEED_LINKS_KEPT)

@@ -37,6 +37,7 @@ import {
   mutePlanOf,
   notAllRead,
   productionEndpointsToSay,
+  seedObjectRecords,
   type ForgeAutomationWrite,
 } from '@sandforge/shared';
 
@@ -302,8 +303,9 @@ export function seedEmailGate(
     };
   }
   const { preview } = read;
+  // An object the seed gives twice sends the emails of both its entries.
   const plan = {
-    objects: objects.map((o) => ({
+    objects: seedObjectRecords(objects).map((o) => ({
       objectApiName: o.objectApiName,
       rows: o.recordCount,
       storageBytes: 0,

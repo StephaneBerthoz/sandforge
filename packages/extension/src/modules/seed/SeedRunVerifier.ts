@@ -130,7 +130,8 @@ export function seedRunLeft(run: Pick<SyncRunKept, 'created' | 'removal'>): bool
  * it points at (`MembershipLink`): a parent of the run, among the records it
  * created of the parent object — none, and an empty lookup holds, there was
  * nothing to point at —; one of the org's own, held before the run or written
- * by it by the time the child was; one of the records named.
+ * by it by the time the child was; one of the records named. An object the
+ * template gave more than once holds what any of its entries leaves there.
  */
 export function declaredMembership(run: Pick<SyncRunKept, 'links' | 'created'>): MembershipLink[] {
   const createdOf = (object: string): string[] =>
@@ -145,10 +146,14 @@ export function declaredMembership(run: Pick<SyncRunKept, 'links' | 'created'>):
       parents: link.parents,
     };
     if (link.parents === 'ids') return { ...base, among: link.ids ?? [] };
-    const among = createdOf(link.parentObject);
-    return link.parents === 'org'
-      ? { ...base, among, heldBefore: true }
-      : { ...base, among, ...(among.length === 0 ? { emptyHolds: true } : {}) };
+    const among = [link.parentObject, ...(link.orObjects ?? [])].flatMap(createdOf);
+    const emptyHolds = link.mayBeEmpty === true || (link.parents !== 'org' && among.length === 0);
+    return {
+      ...base,
+      among,
+      ...(link.parents === 'org' ? { heldBefore: true } : {}),
+      ...(emptyHolds ? { emptyHolds: true } : {}),
+    };
   });
 }
 

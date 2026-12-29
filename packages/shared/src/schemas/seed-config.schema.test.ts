@@ -598,6 +598,28 @@ describe('rows and relations by key', () => {
     );
   });
 
+  it('reads the rows of every entry of the parent, and refuses a key two of them give', () => {
+    const accounts = (key: string) => ({
+      objectApiName: 'Account',
+      recordCount: 1,
+      fieldRules: [],
+      excludedFields: [],
+      insertOrder: 0,
+      rows: [{ key, values: { Name: key } }],
+    });
+    const twice = (key: string) => {
+      const input = keyed([{ key: 'c1', parentKey: 'x1', values: { LastName: 'One' } }]);
+      const objects = input.objects as unknown[];
+      return { ...input, objects: [accounts('x0'), ...objects.slice(1), accounts(key)] };
+    };
+
+    expect(messages(twice('x1'))).toEqual([]);
+    expect(messages(twice('x0'))).toContain(
+      'The key "x0" names a row in two entries of Account, and Contact is placed by key under ' +
+        'them: name each Account row once',
+    );
+  });
+
   it('leaves a template without rows as it was', () => {
     const input = {
       name: 'Plain',

@@ -5,9 +5,10 @@
  * command line read them the same way.
  */
 
-import type { DescribedSeedField } from '@sandforge/shared';
+import type { DescribedSeedField, SeedObjectConfig } from '@sandforge/shared';
 import { accountNamesOf, integerDigitsOf, leftOutForAccountKind } from '@sandforge/shared';
 import { addressPicklistsOf, type AddressPicklist } from './addressPicklists.js';
+import { writtenAsPersons } from './seedRecordTypes.js';
 
 /** One field of an object's describe, the part a seed reads. */
 export interface SeedDescribeField {
@@ -242,14 +243,17 @@ export function describedFieldsOf(
 export function requiredForAccountKinds(
   fields: Pick<DescribedFields, 'required'>,
   personObjects: readonly string[],
-): (objectApiName: string) => Promise<DescribedSeedField[]> {
-  return async (objectApiName) =>
+): (
+  objectApiName: string,
+  entry?: Pick<SeedObjectConfig, 'accountKind'>,
+) => Promise<DescribedSeedField[]> {
+  return async (objectApiName, entry) =>
     (await fields.required(objectApiName)).filter(
       (field) =>
         !leftOutForAccountKind(
           objectApiName,
           field.fieldApiName,
-          personObjects.includes(objectApiName) ? 'person' : 'business',
+          writtenAsPersons(personObjects, objectApiName, entry) ? 'person' : 'business',
         ),
     );
 }

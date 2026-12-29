@@ -233,6 +233,7 @@ export * from './utils/rewind-result.js';
 export * from './utils/format-utils.js';
 export * from './utils/persona-field-rules.js';
 export * from './utils/seed-relations.js';
+export * from './utils/seed-objects.js';
 export * from './utils/account-kinds.js';
 export * from './utils/field-names.js';
 export * from './utils/masking-template-file.js';

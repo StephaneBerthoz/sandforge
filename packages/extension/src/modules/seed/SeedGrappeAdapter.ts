@@ -68,7 +68,11 @@ export class SeedGrappeAdapter {
         partitionIndex++;
       }
 
-      objectPartitionIds.set(obj.objectApiName, partitionIds);
+      // An object given twice: what points at it waits for the partitions of both entries.
+      objectPartitionIds.set(obj.objectApiName, [
+        ...(objectPartitionIds.get(obj.objectApiName) ?? []),
+        ...partitionIds,
+      ]);
     }
 
     for (const partition of partitions) {

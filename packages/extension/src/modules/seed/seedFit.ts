@@ -22,6 +22,8 @@
  * - Rows a template gives — a scenario's, a CSV's — and the children a
  *   relation places by key are kept whole: they are a scenario's cases, and
  *   its tests name them.
+ * - An object the template gives more than once is cut, capped and proposed
+ *   as one, its entries sharing its count as they did.
  * - The share is the largest that fits, to one record of the object it steps
  *   by — the root with the most records, a child following its parents: the
  *   records and what the target's automation that still runs creates under
@@ -43,6 +45,9 @@ import {
   BYTES_PER_MB,
   plannedChildCount,
   relationFor,
+  seedEntriesByObject,
+  seedObjectRecords,
+  seedObjectsAtCounts,
   stillRunningOf,
   type AuditFit,
   type ForgeAutomationWrite,
@@ -300,11 +305,11 @@ export async function seedLeavesEmptyOf(
   const described = new Map<string, SeedUnsetFields | undefined>();
   for (const object of template.objects) {
     if (object.recordCount <= 0 || !required.has(object.objectApiName)) continue;
+    if (described.has(object.objectApiName)) continue;
     described.set(object.objectApiName, await unset(object.objectApiName).catch(() => undefined));
   }
-  return (objectApiName, field) => {
-    const object = template.objects.find((o) => o.objectApiName === objectApiName);
-    if (!object) return 'none';
+  const leftEmptyBy = (object: SeedObjectConfig, field: string): 'every' | 'some' | 'none' => {
+    const { objectApiName } = object;
     const same = (name: string): boolean => name.toLowerCase() === field.toLowerCase();
     if (object.fieldRules.some((rule) => same(rule.fieldApiName))) return 'none';
     const relation = relationFor(objectApiName, template.relations);
@@ -322,15 +327,48 @@ export async function seedLeavesEmptyOf(
     if (given > 0) return 'some';
     return [...fields.empty].some(same) ? 'every' : 'some';
   };
+  return (objectApiName, field) => {
+    // An object given twice leaves the field empty on every record, or on
+    // none, only when each of its entries does.
+    const entries = template.objects.filter((o) => o.objectApiName === objectApiName);
+    const [first = 'none', ...others] = entries.map((entry) => leftEmptyBy(entry, field));
+    return others.every((other) => other === first) ? first : 'some';
+  };
 }
 
-/** Why an object's count is kept as the template gives it, if it is. */
-function keptWholeOf(
-  object: Pick<SeedObjectConfig, 'objectApiName' | 'rows'>,
-  relations: readonly SeedRelation[] | undefined,
-): 'rows' | 'byKey' | undefined {
-  if (relationFor(object.objectApiName, relations)?.distribution.mode === 'byKey') return 'byKey';
-  return object.rows !== undefined ? 'rows' : undefined;
+/**
+ * An object of a template as a fit counts it, its entries together: an object
+ * given twice is cut, capped and proposed once.
+ */
+interface FitObject {
+  objectApiName: string;
+  /** The records its entries ask for. */
+  records: number;
+  /** Of them, those of the entries that give rows, which are kept whole. */
+  kept: number;
+  /** How many of its entries the share scales. */
+  scaledEntries: number;
+  /** Why its count is kept as the template gives it, if it is. */
+  keptWhole?: 'rows' | 'byKey';
+}
+
+/** The objects of a template, each once, in the order first named. */
+function fitObjectsOf(template: FitTemplate): FitObject[] {
+  return [...seedEntriesByObject(template.objects)].map(([objectApiName, entries]) => {
+    const byKey = relationFor(objectApiName, template.relations)?.distribution.mode === 'byKey';
+    const whole = byKey ? entries : entries.filter((entry) => entry.rows !== undefined);
+    const count = (some: readonly SeedObjectConfig[]): number =>
+      some.reduce((sum, entry) => sum + entry.recordCount, 0);
+    return {
+      objectApiName,
+      records: count(entries),
+      kept: count(whole),
+      scaledEntries: entries.length - whole.length,
+      ...(whole.length === entries.length
+        ? { keptWhole: byKey ? ('byKey' as const) : ('rows' as const) }
+        : {}),
+    };
+  });
 }
 
 /** The relation of `objectApiName` to the records the seed writes of another object of it, if any. */
@@ -351,77 +389,74 @@ function generatedRelationOf(
   return relation as SeedRelation & { distribution: SeedRelationCountedDistribution };
 }
 
-/** An object's count once its cap holds. */
-function cappedCount(
-  object: Pick<SeedObjectConfig, 'objectApiName' | 'recordCount'>,
-  caps?: SeedFitCaps,
-): number {
+/** The records of an object the share scales, once its cap holds: those of its rows are kept. */
+function scaledRecords(object: FitObject, caps?: SeedFitCaps): number {
+  const free = object.records - object.kept;
   const cap = caps?.objects?.[object.objectApiName] ?? caps?.all;
-  return cap !== undefined
-    ? Math.min(object.recordCount, Math.max(1, Math.floor(cap)))
-    : object.recordCount;
+  if (cap === undefined) return free;
+  return Math.min(free, Math.max(object.kept > 0 ? 0 : 1, Math.floor(cap) - object.kept));
 }
 
 /**
  * Each object's count at `share` of what its caps leave, in the template's
- * order: a root about the share of its count, at least one; a child of a
- * relation to the records the seed writes no more than its parents kept can
- * hold; rows and keyed children as the template gives them. Never more than
- * the template asks.
+ * order: a root about the share of its count, at least one for each of its
+ * entries; a child of a relation to the records the seed writes no more than
+ * its parents kept can hold; rows and keyed children as the template gives
+ * them. Never more than the template asks.
  */
 export function seedCountsAt(
   template: FitTemplate,
   share: number,
   caps?: SeedFitCaps,
 ): Map<string, number> {
-  const byName = new Map(template.objects.map((o) => [o.objectApiName, o]));
+  const objects = fitObjectsOf(template);
+  const byName = new Map(objects.map((o) => [o.objectApiName, o]));
   const counted = new Map<string, number>();
   const visiting = new Set<string>();
   const countOf = (objectApiName: string): number => {
     const known = counted.get(objectApiName);
     if (known !== undefined) return known;
-    const object = byName.get(objectApiName) as SeedObjectConfig;
-    if (keptWholeOf(object, template.relations)) {
-      counted.set(objectApiName, object.recordCount);
-      return object.recordCount;
+    const object = byName.get(objectApiName) as FitObject;
+    if (object.keptWhole) {
+      counted.set(objectApiName, object.records);
+      return object.records;
     }
     visiting.add(objectApiName);
-    const scaled = Math.round(share * cappedCount(object, caps));
+    const most = scaledRecords(object, caps);
+    const least = Math.min(object.scaledEntries, most);
+    const scaled = Math.round(share * most);
     const relation = generatedRelationOf(objectApiName, template);
-    const count =
+    const placed =
       relation && !visiting.has(relation.parentObject)
-        ? Math.max(
-            1,
-            Math.min(
-              scaled,
-              plannedChildCount(relation.distribution, countOf(relation.parentObject)),
-            ),
-          )
-        : Math.max(1, scaled);
+        ? plannedChildCount(relation.distribution, countOf(relation.parentObject)) - object.kept
+        : scaled;
+    const count = object.kept + Math.max(least, Math.min(scaled, placed));
     visiting.delete(objectApiName);
     counted.set(objectApiName, count);
     return count;
   };
-  return new Map(template.objects.map((o) => [o.objectApiName, countOf(o.objectApiName)]));
+  return new Map(objects.map((o) => [o.objectApiName, countOf(o.objectApiName)]));
 }
 
 /**
  * The template with the counts of a fit: those it proposes, every other
- * part as it was. A proposal that cannot fit leaves it as it was.
+ * part as it was, the entries of an object sharing its count as they did. A
+ * proposal that cannot fit leaves it as it was.
  */
 export function fittedTemplate<T extends Pick<SeedTemplate, 'objects'>>(
   template: T,
   proposal: Pick<SeedFitProposal, 'objects' | 'cannotFit'>,
 ): T {
   if (proposal.cannotFit !== undefined) return template;
+  const before = new Map(
+    seedObjectRecords(template.objects).map((o) => [o.objectApiName, o.recordCount]),
+  );
   const after = new Map(proposal.objects.map((o) => [o.objectApiName, o.after]));
   return {
     ...template,
-    objects: template.objects.map((object) => {
-      const count = after.get(object.objectApiName);
-      return count !== undefined && count < object.recordCount
-        ? { ...object, recordCount: count }
-        : object;
+    objects: seedObjectsAtCounts(template.objects, (objectApiName) => {
+      const count = after.get(objectApiName);
+      return count !== undefined && count < (before.get(objectApiName) ?? 0) ? count : undefined;
     }),
   };
 }
@@ -435,11 +470,11 @@ function stepObjectOf(
   template: FitTemplate,
   caps: SeedFitCaps | undefined,
 ): { objectApiName: string; records: number } | undefined {
-  const scaled = template.objects.filter((o) => !keptWholeOf(o, template.relations));
+  const scaled = fitObjectsOf(template).filter((o) => !o.keptWhole);
   const roots = scaled.filter((o) => !generatedRelationOf(o.objectApiName, template));
   let best: { objectApiName: string; records: number } | undefined;
   for (const object of roots.length > 0 ? roots : scaled) {
-    const records = cappedCount(object, caps);
+    const records = scaledRecords(object, caps);
     if (!best || records > best.records) best = { objectApiName: object.objectApiName, records };
   }
   return best;
@@ -488,15 +523,16 @@ export function fitSeedTemplate(input: {
   path?: SeedWritePath;
 }): SeedFit {
   const { template, personObjects, budget, room } = input;
+  const objects = fitObjectsOf(template);
   const caps = input.ask?.caps;
   const byShare = input.ask?.share === true || caps === undefined;
   const measureAt = (share: number): Measure => {
     const counts = seedCountsAt(template, share, caps);
     const fitted = fittedTemplate(template, {
-      objects: template.objects.map((o) => ({
+      objects: objects.map((o) => ({
         objectApiName: o.objectApiName,
-        before: o.recordCount,
-        after: counts.get(o.objectApiName) ?? o.recordCount,
+        before: o.records,
+        after: counts.get(o.objectApiName) ?? o.records,
       })),
     });
     const roomBytes = roomBytesOf(room, (objectApiName) => counts.get(objectApiName) ?? 0);
@@ -524,15 +560,12 @@ export function fitSeedTemplate(input: {
       ...storageFitBudgetOf(budget, m.roomBytes, room),
       ...(heldBy === 'apiRequests' ? { limitedBy: 'apiRequests' as const } : {}),
     },
-    objects: template.objects.map((object) => {
-      const keptWhole = keptWholeOf(object, template.relations);
-      return {
-        objectApiName: object.objectApiName,
-        before: object.recordCount,
-        after: m.counts.get(object.objectApiName) ?? object.recordCount,
-        ...(keptWhole ? { keptWhole } : {}),
-      };
-    }),
+    objects: objects.map(({ objectApiName, records, keptWhole }) => ({
+      objectApiName,
+      before: records,
+      after: m.counts.get(objectApiName) ?? records,
+      ...(keptWhole ? { keptWhole } : {}),
+    })),
     estimateMB: m.bytes / BYTES_PER_MB,
     ...(cannotFit !== undefined ? { cannotFit } : {}),
     ...(room.unread !== undefined ? { automationUnread: room.unread } : {}),
@@ -566,15 +599,11 @@ export function fitSeedTemplate(input: {
   /** What holds `m` past the budget: the requests when its storage fits, the budget's bound otherwise. */
   const overBy = (m: Measure): SeedFit['heldBy'] =>
     inStorage(m) ? 'apiRequests' : budget.terms.limitedBy;
-  const keptRows = template.objects
-    .filter((o) => keptWholeOf(o, template.relations))
-    .reduce((sum, o) => sum + o.recordCount, 0);
+  const keptRows = objects.reduce((sum, o) => sum + o.kept, 0);
 
   const whole = measureAt(1);
   if (fits(whole)) {
-    const cut = template.objects.some(
-      (o) => (whole.counts.get(o.objectApiName) ?? 0) < o.recordCount,
-    );
+    const cut = objects.some((o) => (whole.counts.get(o.objectApiName) ?? 0) < o.records);
     return result(1, whole, cut ? 'caps' : 'whole');
   }
   if (!byShare) {

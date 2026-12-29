@@ -4,6 +4,7 @@ import type {
   SeedObjectResult,
   SeedDataPlan,
   SeedRelation,
+  SeedRelationCountedDistribution,
   GrappeConfig,
   GrappePartition,
   GrappeResult,
@@ -12,7 +13,6 @@ import type {
 import type {
   DescribedSeedField,
   FieldRule,
-  SeedAiFallback,
   SeedKnowledgeOutcome,
   SeedLimitCost,
   SeedObjectConfig,
@@ -24,22 +24,27 @@ import {
   describedFieldRule,
   relationFor,
   seedDependencies,
+  seedEntriesByObject,
+  seedSharesOf,
   seedsStandardPricebook,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
-import { addWrittenWithoutFields, fieldsLeftOutNote } from '../../core/common/refusedFields.js';
+import { addWrittenWithoutFields } from '../../core/common/refusedFields.js';
 import { refusalText, type SeedValidator } from './SeedValidator.js';
 import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
 import type { SeedGrappeAdapter } from './SeedGrappeAdapter';
+import { addDrawnForms, sendRefusedRowsAgain, type SentAgain } from './sendRefusedRowsAgain.js';
 import {
-  addDrawnForms,
-  drawnFormsNote,
-  sendRefusedRowsAgain,
-  type SentAgain,
-} from './sendRefusedRowsAgain.js';
+  leftUnwritten,
+  seedObjectResultOf,
+  withAiFallback,
+  withSeedEntry,
+  type SeedEntryOutcome,
+  type SeedObjectOutcome,
+} from './seedObjectOutcome.js';
 import { recordParentsRefusals } from './existingParents.js';
 import { addressFittingOf, type AddressFitting, type AddressPicklist } from './addressPicklists.js';
 import { OPPORTUNITY, SeedPlatformRoles, type UpdateFn } from './seedPlatformRoles.js';
@@ -47,7 +52,6 @@ import { OPPORTUNITY_CONTACT_ROLE, type SoqlQuery } from '../../core/common/plat
 import type { CoreServices } from '../../services.js';
 import {
   pointsReplaced,
-  templateContactPointsNote,
   type ContactPointsWords,
   type DescribedPointField,
   type TemplateContactPoint,
@@ -292,9 +296,14 @@ export interface SeedOrchestratorDependencies {
    * wizard gives a field it describes, and named in the result: an org with a
    * required text field of its own on Account refused every account of every
    * built-in template, and every contact, opportunity and case after them
-   * was skipped. Optional: without it the rules stand as written.
+   * was skipped. `entry` is the one of the template's asked for: a business
+   * account is refused without fields a person account has not. Optional:
+   * without it the rules stand as written.
    */
-  describeRequiredFields?: (objectApiName: string) => Promise<DescribedSeedField[]>;
+  describeRequiredFields?: (
+    objectApiName: string,
+    entry?: Pick<SeedObjectConfig, 'accountKind'>,
+  ) => Promise<DescribedSeedField[]>;
   /**
    * Ids of records already in the org, for a relation that draws its parents
    * from there: at most `limit` records of `objectApiName` matching `where`.
@@ -529,8 +538,7 @@ export class SeedOrchestrator {
           run,
           obj,
           withUnwritten(written, ready),
-          saidOf(ready, sentAgain),
-          { ...fallback, ...drawnFormsOf(sentAgain), ...replacedOf(ready) },
+          { ...saidOf(ready, sentAgain), ...fallback, replaced: ready.replaced },
           keys,
         );
       }
@@ -562,13 +570,7 @@ export class SeedOrchestrator {
         skipped: `The articles were neither published nor linked: ${extractErrorMessage(err)}`,
       };
     }
-    const result = buildSuccessResult(
-      template.id,
-      operationId,
-      run.objectResults,
-      startTime,
-      this.deps.now(),
-    );
+    const result = buildSuccessResult(template.id, operationId, run, startTime, this.deps.now());
     if (!knowledge) return result;
     const short =
       failed ||
@@ -586,7 +588,10 @@ export class SeedOrchestrator {
 
   /**
    * The object as its records can be generated and placed, or null once it is
-   * skipped, its result then saying why.
+   * skipped, its result then saying why. An object the template gives more
+   * than once is readied and written an entry at a time, each with its own
+   * rules and count; what is after it waits for them all, and its result adds
+   * them up.
    *
    * Both paths come through here, so what keeps a run from writing what it
    * should not holds on both: an object whose parents wrote nothing is
@@ -601,6 +606,7 @@ export class SeedOrchestrator {
     run: SeedRun,
     plannedRecords: number,
   ): Promise<ReadyObject | null> {
+    run.entriesLeft.get(obj.objectApiName)?.shift();
     const relation = relationFor(obj.objectApiName, run.relations);
     // A seed that carries on past a parent it could not write fills the org
     // with records attached to nothing — worse than a run that stops,
@@ -658,7 +664,7 @@ export class SeedOrchestrator {
       if (placement.parentIds.length === 0 && placement.unwritten) {
         // Every row's parent went unwritten: none of them is sent, each named.
         const { lines, keys } = placement.unwritten;
-        recordWrite(run, obj, { successIds: [], errors: lines }, NOTHING_SAID, {}, keys);
+        recordWrite(run, obj, { successIds: [], errors: lines }, NOTHING_SAID, keys);
         return null;
       }
       placed = placement;
@@ -712,11 +718,28 @@ export class SeedOrchestrator {
     if (relation.distribution.mode === 'byKey') {
       return placeByKey(obj.rows ?? [], relation, run.keys.get(parent));
     }
-    const existingIds = run.existingIds;
+    const known = run.places.get(child);
+    const places = known ?? (await this.placesOf(relation, relation.distribution, obj, run));
+    if (!known) run.places.set(child, places);
+    return 'skipped' in places ? places : nextPlaces(places, relation, obj, run);
+  }
 
+  /**
+   * The places a counted relation has for its child's records, or why it has
+   * none. Parents are read and spread over once for the run: an object given
+   * twice takes its second entry's places after its first one's, where a
+   * spread of its own would give the first parents two shares.
+   */
+  private async placesOf(
+    relation: SeedRelation,
+    distribution: SeedRelationCountedDistribution,
+    obj: SeedObjectConfig,
+    run: SeedRun,
+  ): Promise<RelationPlaces | { skipped: string }> {
+    const { childObject: child, parentObject: parent } = relation;
     let parents: string[];
     if (relation.parents.kind === 'generated') {
-      parents = existingIds.get(parent) ?? [];
+      parents = run.existingIds.get(parent) ?? [];
     } else if (relation.parents.kind === 'records') {
       // Checked before the run's first write: each is a record of the parent
       // object the org holds. Placed in the order given, as the org's own are
@@ -746,11 +769,12 @@ export class SeedOrchestrator {
       return { skipped: `Skipped: ${none}, so there is nothing for ${child} to point at.` };
     }
 
-    const perParent = childrenPerParent(relation.distribution, parents.length, this.deps.random);
+    const perParent = childrenPerParent(distribution, parents.length, this.deps.random);
     const spread = perParent.reduce((sum, count) => sum + count, 0);
+    const asked = recordsAskedFrom(obj, run);
     const parentIds: string[] = [];
     for (const [index, count] of perParent.entries()) {
-      for (let k = 0; k < count && parentIds.length < obj.recordCount; k++) {
+      for (let k = 0; k < count && parentIds.length < asked; k++) {
         parentIds.push(parents[index]);
       }
     }
@@ -759,16 +783,7 @@ export class SeedOrchestrator {
         skipped: `Skipped: the relation gives none of the ${parents.length} ${parent} records a ${child}.`,
       };
     }
-    return {
-      parentIds,
-      notes:
-        spread > parentIds.length
-          ? [
-              `Stopped at ${parentIds.length} ${child} records, the most the template asks for: ` +
-                `the relation spreads ${spread} over ${parents.length} ${parent} records.`,
-            ]
-          : [],
-    };
+    return { parentIds, parents: parents.length, spread, given: 0 };
   }
 
   /**
@@ -1222,8 +1237,7 @@ export class SeedOrchestrator {
             run,
             obj,
             withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-            saidOf(ready, objSentAgain),
-            { ...fallback, ...drawnFormsOf(objSentAgain), ...replacedOf(ready) },
+            { ...saidOf(ready, objSentAgain), ...fallback, replaced: ready.replaced },
             keys,
           );
         }
@@ -1240,8 +1254,7 @@ export class SeedOrchestrator {
         run,
         obj,
         withUnwritten({ successIds: objCreatedIds, errors: objErrors }, ready),
-        saidOf(ready, objSentAgain),
-        { ...fallback, ...drawnFormsOf(objSentAgain), ...replacedOf(ready) },
+        { ...saidOf(ready, objSentAgain), ...fallback, replaced: ready.replaced },
         keys,
       );
     }
@@ -1262,13 +1275,7 @@ export class SeedOrchestrator {
     run: SeedRun,
     startTime: number,
   ): SeedExecutionResult {
-    const reached = buildSuccessResult(
-      template.id,
-      operationId,
-      run.objectResults,
-      startTime,
-      this.deps.now(),
-    );
+    const reached = buildSuccessResult(template.id, operationId, run, startTime, this.deps.now());
     return {
       ...reached,
       status: reached.status === 'success' ? 'partial' : reached.status,
@@ -1351,7 +1358,21 @@ interface SeedRun {
   /** Whether what the result gives in figures is left out of its notes. */
   drawsFigures: boolean;
   contactPointsWords?: ContactPointsWords;
+  /** What became of each object so far, its entries together. */
+  outcomes: Map<string, SeedObjectOutcome>;
+  /** The result of each object the run reached: one, however many entries write it. */
   objectResults: SeedObjectResult[];
+  /**
+   * Whether an entry was left with no record written and none refused, which
+   * its object's own count does not show. An optional object the org does not
+   * take leaves the status to the rest: every Service Cloud Starter on a new
+   * Developer Edition, which has no Knowledge, ended partial.
+   */
+  leftUnwritten: boolean;
+  /** The record counts of the entries the run has not come to yet, by object, in order. */
+  entriesLeft: Map<string, number[]>;
+  /** The places each counted relation has for its child's records, or why it has none, by child. */
+  places: Map<string, RelationPlaces | { skipped: string }>;
 }
 
 /**
@@ -1382,7 +1403,16 @@ function newRun(
     keepContactPoints: template.keepContactPoints === true,
     drawsFigures,
     ...(contactPointsWords ? { contactPointsWords } : {}),
+    outcomes: new Map(),
     objectResults: [],
+    leftUnwritten: false,
+    entriesLeft: new Map(
+      [...seedEntriesByObject(template.objects)].map(([name, entries]) => [
+        name,
+        entries.map((entry) => entry.recordCount),
+      ]),
+    ),
+    places: new Map(),
   };
 }
 
@@ -1409,11 +1439,6 @@ function readyNotes(ready: ReadyObject): string[] {
   return [...ready.notes, ...(ready.addresses?.notes() ?? [])];
 }
 
-/** The template's own addresses and numbers an object's records did not get, field by field. */
-function replacedOf(ready: ReadyObject): Pick<SeedObjectResult, 'contactPointsReplaced'> {
-  return ready.replaced.length > 0 ? { contactPointsReplaced: ready.replaced } : {};
-}
-
 /**
  * The fields of an object no row is sent again without: the lookup its
  * relation fills, the lookups its reference rules fill from records the run
@@ -1430,15 +1455,10 @@ function settledFields(ready: ReadyObject): ReadonlySet<string> {
   ]);
 }
 
-/** What an object's result says besides what the org answered for each record. */
-interface ObjectSaid {
-  /** Beside its refusals: why refused rows could not go again, why the insert stopped. */
-  errors: readonly string[];
-  /** How its records were written, which refused none of them. */
-  notes: readonly string[];
-}
+/** What an entry's outcome says besides what the org answered for each record. */
+type SaidOfAnEntry = Omit<SeedEntryOutcome, 'created' | 'refused' | 'optional'>;
 
-const NOTHING_SAID: ObjectSaid = { errors: [], notes: [] };
+const NOTHING_SAID: SaidOfAnEntry = { why: [], notes: [] };
 
 /**
  * What an object's result says of how it was written: where a relation
@@ -1446,83 +1466,80 @@ const NOTHING_SAID: ObjectSaid = { errors: [], notes: [] };
  * another form. Kept among its errors, a seed that wrote every record drew
  * them as refusals. What kept a record from going stays an error.
  */
-function saidOf(ready: ReadyObject, sent: SentAgain): ObjectSaid {
-  const forms = drawnFormsNote(sent.forms);
+function saidOf(ready: ReadyObject, sent: SentAgain): SaidOfAnEntry {
   const { stoppedBecause } = sent.result;
   return {
-    errors: [...sent.unsent, ...(stoppedBecause !== undefined ? [stoppedBecause] : [])],
-    notes: [
-      ...readyNotes(ready),
-      ...(sent.notes ?? []),
-      ...(sent.written ? [fieldsLeftOutNote(sent.written)] : []),
-      ...(forms ? [forms] : []),
-    ],
+    why: [...sent.unsent, ...(stoppedBecause !== undefined ? [stoppedBecause] : [])],
+    notes: [...readyNotes(ready), ...(sent.notes ?? [])],
+    sent,
   };
-}
-
-/** The forms an object's result counts field by field (`SeedObjectResult.contactPointForms`). */
-function drawnFormsOf(sent: Pick<SentAgain, 'forms'>): Pick<SeedObjectResult, 'contactPointForms'> {
-  return sent.forms && sent.forms.length > 0 ? { contactPointForms: sent.forms } : {};
 }
 
 /** Skip an object before anything is written for it, saying why; null for the caller to return. */
 function skipObject(run: SeedRun, objectApiName: string, message: string, optional = false): null {
-  const skipped = skippedResult(objectApiName, message);
-  run.objectResults.push(optional ? { ...skipped, optional: true } : skipped);
-  run.wroteNothing.add(objectApiName);
+  settleEntry(run, objectApiName, {
+    created: [],
+    refused: [],
+    ...NOTHING_SAID,
+    why: [message],
+    ...(optional ? { optional } : {}),
+  });
+  // Nothing of it to point at, unless another entry of the template wrote some.
+  if (!run.existingIds.get(objectApiName)?.length) run.wroteNothing.add(objectApiName);
   return null;
 }
 
 /**
- * Keep what the org answered for an object: for the objects after it, and in
- * its result, with what the limits its calls met cost, once; and, for an
- * object of rows, what became of each row.
+ * Keep what the org answered for an entry: for the objects after it, and in
+ * its object's result, with what the limits its calls met cost, once; and,
+ * for an entry of rows, what became of each row.
  */
 function recordWrite(
   run: SeedRun,
   obj: SeedTemplate['objects'][number],
   written: InsertResult,
-  said: ObjectSaid,
-  fallback: Pick<SeedObjectResult, 'aiFallback' | 'contactPointForms' | 'contactPointsReplaced'>,
+  said: SaidOfAnEntry,
   keys?: ReadonlyMap<string, KeyedRow>,
 ): void {
+  const { objectApiName } = obj;
   if (keys) {
-    run.keys.set(obj.objectApiName, keys);
-    run.onRowIds?.(obj.objectApiName, idsByKey(keys));
+    const known = new Map([...(run.keys.get(objectApiName) ?? []), ...keys]);
+    run.keys.set(objectApiName, known);
+    run.onRowIds?.(objectApiName, idsByKey(known));
   }
+  const outcome = settleEntry(run, objectApiName, {
+    created: written.successIds,
+    refused: written.errors,
+    ...said,
+  });
   // The roles linked to the platform's are the object's records as much as
   // those it inserted, for what points at them; counted apart, not created.
-  const platform = run.platformRoles.resultOf(obj.objectApiName);
-  const held = [...written.successIds, ...platform.linkedIds];
-  run.existingIds.set(obj.objectApiName, held);
-  if (obj.recordCount > 0 && held.length === 0) {
-    run.wroteNothing.add(obj.objectApiName);
-  }
-  // How it was written is no error: among the errors, a seed that wrote every
-  // record had one, which an agent counting them saw.
-  const limit = run.limits.get(obj.objectApiName);
-  const replaced = run.drawsFigures
-    ? undefined
-    : templateContactPointsNote(fallback.contactPointsReplaced ?? [], run.contactPointsWords);
-  const notes = [
-    ...said.notes,
-    ...(replaced !== undefined ? [replaced] : []),
-    ...platform.notes,
-    ...(limit && !(run.drawsFigures && limit.cost) ? limit.notes : []),
-  ];
-  run.objectResults.push({
-    objectApiName: obj.objectApiName,
-    recordsCreated: written.successIds.length,
-    recordsFailed: written.errors.length,
-    createdIds: written.successIds,
-    errors: [...written.errors, ...said.errors],
-    ...(notes.length > 0 ? { notes } : {}),
-    ...fallback,
-    ...(limit?.cost ? { limitCost: limit.cost } : {}),
-    ...(platform.writtenByThePlatform
-      ? { writtenByThePlatform: platform.writtenByThePlatform }
-      : {}),
+  const held = [...outcome.created, ...run.platformRoles.resultOf(objectApiName).linkedIds];
+  run.existingIds.set(objectApiName, held);
+  if (held.length > 0) run.wroteNothing.delete(objectApiName);
+  else if (obj.recordCount > 0) run.wroteNothing.add(objectApiName);
+}
+
+/** Add an entry's outcome to its object's, and give the run the object's result as it now stands. */
+function settleEntry(
+  run: SeedRun,
+  objectApiName: string,
+  entry: SeedEntryOutcome,
+): SeedObjectOutcome {
+  const outcome = withSeedEntry(run.outcomes.get(objectApiName), entry);
+  run.outcomes.set(objectApiName, outcome);
+  if (leftUnwritten(entry)) run.leftUnwritten = true;
+  const limit = run.limits.get(objectApiName);
+  const result = seedObjectResultOf(objectApiName, outcome, {
+    platform: run.platformRoles.resultOf(objectApiName),
+    ...(limit ? { limit } : {}),
+    drawsFigures: run.drawsFigures,
+    ...(run.contactPointsWords ? { contactPointsWords: run.contactPointsWords } : {}),
   });
+  const at = run.objectResults.findIndex((r) => r.objectApiName === objectApiName);
+  if (at < 0) run.objectResults.push(result);
+  else run.objectResults[at] = result;
+  return outcome;
 }
 
 /** Of what became of each row, the ids the org gave, by key. */
@@ -1545,6 +1562,61 @@ interface PlacedChildren {
    * by key, for the rows placed under them in turn.
    */
   unwritten?: { lines: string[]; keys: Map<string, KeyedRow> };
+}
+
+/** The places a counted relation has for the records of its child, all its entries together. */
+interface RelationPlaces {
+  /** The parent of each record, in order, at most as many as the entries ask for. */
+  parentIds: readonly string[];
+  /** How many parents they are of. */
+  parents: number;
+  /** How many children the relation gives them, whatever the entries ask for. */
+  spread: number;
+  /** How many of the places an entry has taken. */
+  given: number;
+}
+
+/** The records `obj` and the entries of its object after it ask for. */
+function recordsAskedFrom(obj: SeedObjectConfig, run: SeedRun): number {
+  const left = run.entriesLeft.get(obj.objectApiName) ?? [];
+  return left.reduce((sum, count) => sum + count, obj.recordCount);
+}
+
+/**
+ * The next places of a relation, for one entry of its child: as many as its
+ * records, or its part of what is left when the relation has fewer than the
+ * entries ask for, so that each still writes some.
+ */
+function nextPlaces(
+  places: RelationPlaces,
+  { childObject: child, parentObject: parent }: SeedRelation,
+  obj: SeedObjectConfig,
+  run: SeedRun,
+): PlacedChildren | { skipped: string } {
+  const { parentIds, parents, spread } = places;
+  const after = run.entriesLeft.get(child) ?? [];
+  const free = Math.min(parentIds.length - places.given, recordsAskedFrom(obj, run));
+  const [count] = seedSharesOf(free, [obj.recordCount, ...after]);
+  if (count === 0) {
+    return {
+      skipped:
+        `Skipped: the relation has ${parentIds.length} place(s) for ${child} under ${parents} ` +
+        `${parent} record(s), which the entries of ${child} before this one took: raise how ` +
+        `many each ${parent} receives, or write more ${parent} records.`,
+    };
+  }
+  const from = places.given;
+  places.given += count;
+  return {
+    parentIds: parentIds.slice(from, places.given),
+    notes:
+      after.length === 0 && places.given === parentIds.length && spread > parentIds.length
+        ? [
+            `Stopped at ${parentIds.length} ${child} records, the most the template asks for: ` +
+              `the relation spreads ${spread} over ${parents} ${parent} records.`,
+          ]
+        : [],
+  };
 }
 
 /**
@@ -1753,7 +1825,7 @@ async function withWhatTheOrgRequires(
   if (!describeRequiredFields) return { config: obj, filled: [] };
   let required: DescribedSeedField[];
   try {
-    required = await describeRequiredFields(obj.objectApiName);
+    required = await describeRequiredFields(obj.objectApiName, obj);
   } catch {
     return { config: obj, filled: [] };
   }
@@ -1857,20 +1929,6 @@ function fillLookup(
   }
 }
 
-/**
- * What the AI could not write of an object, its slices taken together: the
- * fields of each, once and in the order met, and no answer only while no
- * slice got one.
- */
-function withAiFallback(before: SeedAiFallback | undefined, slice: SeedAiFallback): SeedAiFallback {
-  if (!before) return slice;
-  return {
-    fields: [...new Set([...before.fields, ...slice.fields])],
-    reason:
-      before.reason === 'no-answer' && slice.reason === 'no-answer' ? 'no-answer' : 'short-answer',
-  };
-}
-
 /** Add to what the slices of an object wrote what one more wrote. */
 function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
   for (const id of sent.result.successIds) kept.result.successIds.push(id);
@@ -1887,29 +1945,16 @@ function keepWhatASliceWrote(kept: SentAgain, sent: SentAgain): void {
   }
 }
 
-/** The result of an object skipped before anything was written for it. */
-function skippedResult(objectApiName: string, message: string): SeedObjectResult {
-  return { objectApiName, recordsCreated: 0, recordsFailed: 0, createdIds: [], errors: [message] };
-}
-
 /** Build a success/partial result from object results */
 function buildSuccessResult(
   templateId: UUID,
   operationId: UUID,
-  objectResults: SeedObjectResult[],
+  { objectResults, leftUnwritten: skipped }: Pick<SeedRun, 'objectResults' | 'leftUnwritten'>,
   startTime: number,
   timestamp: string,
 ): SeedExecutionResult {
   const totalCreated = objectResults.reduce((s, r) => s + r.recordsCreated, 0);
   const totalFailed = objectResults.reduce((s, r) => s + r.recordsFailed, 0);
-  // An object skipped before its insert neither wrote nor failed a record, so
-  // counting failures alone called a run a success whose relation found no
-  // parent in the org and wrote no child. An optional one the org does not
-  // take leaves the status to the rest: every Service Cloud Starter on a new
-  // Developer Edition, which has no Knowledge, ended partial.
-  const skipped = objectResults.some(
-    (r) => !r.optional && r.recordsCreated === 0 && r.recordsFailed === 0 && r.errors.length > 0,
-  );
   return {
     templateId,
     operationId,

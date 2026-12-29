@@ -168,6 +168,12 @@ export interface SeedObjectConfig {
    * wins over the rule's.
    */
   rows?: SeedRow[];
+  /**
+   * Of an Account entry a run writes beside one of person accounts: that its
+   * own are business accounts. Set by the run from their record types, never
+   * read from a template.
+   */
+  accountKind?: 'business';
 }
 
 /**

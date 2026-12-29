@@ -1,5 +1,5 @@
 import type { SeedObjectConfig, SeedRelation } from '@sandforge/shared';
-import { seedDependencies } from '@sandforge/shared';
+import { seedDependencies, seedEntriesByObject } from '@sandforge/shared';
 
 /**
  * Links reference fields between seed objects and resolves
@@ -33,16 +33,15 @@ export class ReferenceLinker {
    *
    * A relation that draws its parents from the records of the run makes its
    * child depend on the parent object: the children are given the ids the
-   * parents got, so the parents are written first.
+   * parents got, so the parents are written first. The entries of an object
+   * given more than once are kept together, in the order given: what one of
+   * them waits for, all do, and what waits for the object waits for them all.
    */
   resolveInsertOrder(
     objects: SeedObjectConfig[],
     relations: readonly SeedRelation[] = [],
   ): SeedObjectConfig[] {
-    const objectMap = new Map<string, SeedObjectConfig>();
-    for (const obj of objects) {
-      objectMap.set(obj.objectApiName, obj);
-    }
+    const entriesOf = seedEntriesByObject(objects);
 
     const visited = new Set<string>();
     const visiting = new Set<string>();
@@ -58,14 +57,13 @@ export class ReferenceLinker {
 
       visiting.add(name);
 
-      const obj = objectMap.get(name);
-      if (obj) {
-        const deps = seedDependencies(obj, relations);
-        for (const dep of deps) {
+      const entries = entriesOf.get(name) ?? [];
+      for (const obj of entries) {
+        for (const dep of seedDependencies(obj, relations)) {
           visit(dep);
         }
-        sorted.push(obj);
       }
+      for (const obj of entries) sorted.push(obj);
 
       visiting.delete(name);
       visited.add(name);

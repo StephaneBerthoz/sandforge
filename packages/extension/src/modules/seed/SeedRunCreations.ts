@@ -149,6 +149,7 @@ function linesOf(links: readonly SeedRunLink[]): SeedRunLink[] {
         API_NAME.test(link.objectApiName) &&
         API_NAME.test(link.field) &&
         API_NAME.test(link.parentObject) &&
+        (link.orObjects ?? []).every((name) => API_NAME.test(name)) &&
         (link.ids ?? []).length <= SEED_LINK_IDS_KEPT &&
         (link.ids ?? []).every((id) => SF_ID.test(id)),
     )
@@ -159,6 +160,8 @@ function linesOf(links: readonly SeedRunLink[]): SeedRunLink[] {
       parentObject: link.parentObject,
       parents: link.parents,
       ...(link.parents === 'ids' && link.ids ? { ids: [...link.ids] } : {}),
+      ...(link.orObjects ? { orObjects: [...link.orObjects] } : {}),
+      ...(link.mayBeEmpty ? { mayBeEmpty: true as const } : {}),
     }));
 }
 

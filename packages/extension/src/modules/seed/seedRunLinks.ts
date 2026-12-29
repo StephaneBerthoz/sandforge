@@ -10,7 +10,8 @@
  * already. No value, and no id the run drew.
  */
 
-import type { SeedTemplate } from '@sandforge/shared';
+import type { SeedObjectConfig, SeedTemplate } from '@sandforge/shared';
+import { seedEntriesByObject } from '@sandforge/shared';
 
 /** Where a lookup's parents come from: the run's records, the org's own, or records named by id. */
 export type SeedRunLinkParents = 'run' | 'org' | 'ids';
@@ -26,6 +27,14 @@ export interface SeedRunLink {
   parents: SeedRunLinkParents;
   /** The parents named by id, for `ids` alone. */
   ids?: string[];
+  /**
+   * The other objects it points at, where the template gives the object more
+   * than once and another entry points the lookup elsewhere: a task under an
+   * account, another under an opportunity.
+   */
+  orObjects?: string[];
+  /** Set where an entry of the object leaves the lookup empty, and another fills it. */
+  mayBeEmpty?: true;
 }
 
 /** An API name as Salesforce matches one, whatever its case. */
@@ -41,7 +50,8 @@ function nameKey(name: string): string {
  * names, or, an object the run does not write, the org's own (the standard
  * price book). A relation of an object the template does not write fills
  * nothing. A lookup a relation fills is the relation's, whatever rule names
- * it besides.
+ * it besides. The entries of an object given more than once are said
+ * together: what any of them may leave in the lookup holds.
  */
 export function seedRunLinksOf(
   template: Pick<SeedTemplate, 'objects' | 'relations'>,
@@ -67,17 +77,40 @@ export function seedRunLinksOf(
         : { parents: parents.kind === 'existing' ? ('org' as const) : ('run' as const) }),
     });
   }
-  for (const object of template.objects) {
-    for (const rule of object.fieldRules ?? []) {
+  for (const [objectApiName, entries] of seedEntriesByObject(template.objects)) {
+    for (const rule of entries.flatMap((entry) => entry.fieldRules ?? [])) {
       const parentObject = rule.config.referenceObject;
       if (rule.ruleType !== 'reference' || !parentObject) continue;
+      const field = rule.fieldApiName;
+      const others = entries.map((entry) => fillOf(entry, field));
+      const orObjects = others.flatMap((fill) =>
+        typeof fill === 'object' && nameKey(fill.object) !== nameKey(parentObject)
+          ? [fill.object]
+          : [],
+      );
+      const fromTheOrg =
+        others.includes('value') ||
+        [parentObject, ...orObjects].some((name) => !written.has(nameKey(name)));
       add({
-        objectApiName: object.objectApiName,
-        field: rule.fieldApiName,
+        objectApiName,
+        field,
         parentObject,
-        parents: written.has(nameKey(parentObject)) ? 'run' : 'org',
+        parents: fromTheOrg ? 'org' : 'run',
+        ...(orObjects.length > 0 ? { orObjects: [...new Set(orObjects)] } : {}),
+        ...(others.includes('empty') ? { mayBeEmpty: true as const } : {}),
       });
     }
   }
   return links;
+}
+
+/** What an entry leaves in a lookup: a record of an object, a value it gives itself, or nothing. */
+function fillOf(entry: SeedObjectConfig, field: string): { object: string } | 'value' | 'empty' {
+  const same = (name: string): boolean => nameKey(name) === nameKey(field);
+  const rule = (entry.fieldRules ?? []).find((one) => same(one.fieldApiName));
+  if (rule?.ruleType === 'reference' && rule.config.referenceObject) {
+    return { object: rule.config.referenceObject };
+  }
+  const given = entry.rows?.some((row) => Object.keys(row.values).some(same)) === true;
+  return rule || given ? 'value' : 'empty';
 }

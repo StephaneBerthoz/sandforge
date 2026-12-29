@@ -103,7 +103,7 @@ export function templateForAccountKinds(
 ): { template: SeedTemplate; personObjects: string[] } | { refusal: string } {
   if (personTypes.length === 0) return { template, personObjects: [] };
   const persons = new Map(personTypes.map((type) => [type.id.slice(0, 15), type.developerName]));
-  const personObjects: string[] = [];
+  const personEntries = new Set<number>();
   const objects: SeedTemplate['objects'] = [];
   for (const object of template.objects) {
     if (object.objectApiName !== ACCOUNT) {
@@ -123,7 +123,7 @@ export function templateForAccountKinds(
       };
     }
     const kind = personIds.length > 0 ? 'person' : 'business';
-    if (kind === 'person') personObjects.push(object.objectApiName);
+    if (kind === 'person') personEntries.add(objects.length);
     objects.push({
       ...object,
       fieldRules: object.fieldRules.filter(
@@ -131,5 +131,26 @@ export function templateForAccountKinds(
       ),
     });
   }
-  return { template: { ...template, objects }, personObjects };
+  if (personEntries.size === 0) return { template: { ...template, objects }, personObjects: [] };
+  // Accounts of both kinds, each in an entry of its own: `personObjects` names
+  // the object, so the business one says it is not of them.
+  const written = objects.map((object, i) =>
+    object.objectApiName === ACCOUNT && !personEntries.has(i)
+      ? { ...object, accountKind: 'business' as const }
+      : object,
+  );
+  return { template: { ...template, objects: written }, personObjects: [ACCOUNT] };
+}
+
+/**
+ * Whether an entry of a template is written as person accounts.
+ *
+ * @param personObjects - The objects written as person accounts, one of its entries at least.
+ */
+export function writtenAsPersons(
+  personObjects: readonly string[],
+  objectApiName: string,
+  entry?: Pick<SeedTemplate['objects'][number], 'accountKind'>,
+): boolean {
+  return personObjects.includes(objectApiName) && entry?.accountKind !== 'business';
 }

@@ -453,6 +453,21 @@ describe('seedEmailGate', () => {
     ]);
   });
 
+  it('counts the emails of both entries of an object the template gives twice', () => {
+    const gate = seedEmailGate(
+      read(),
+      [
+        { objectApiName: 'Contact', recordCount: 5 },
+        { objectApiName: 'Contact', recordCount: 4 },
+      ],
+      'my-dev-org',
+    );
+    expect(gate.checks.map((c) => [c.limit, c.emails, c.verdict])).toEqual([
+      ['DailyWorkflowEmails', 27, 'fits'],
+      ['SingleEmail', 27, 'exceeds'],
+    ]);
+  });
+
   it('lets through a seed whose sender the user holds the bypass of', () => {
     const gate = seedEmailGate(
       read(trapAutomation({ held: true, ruleBypass: true })),

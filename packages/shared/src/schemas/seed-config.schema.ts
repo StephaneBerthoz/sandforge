@@ -189,8 +189,9 @@ export type SeedKeyedRowsIssue = {
 /**
  * What a template's rows break, across its objects and relations: an object
  * whose count is not its rows', a parent key no relation places by, a row of
- * a relation by key that names no parent row, or a relation by key over
- * parents that have no keys. Each issue says where it is.
+ * a relation by key that names no parent row, a relation by key over parents
+ * that have no keys, or a key two entries of the parent object both give a
+ * row. Each issue says where it is.
  *
  * A refinement for the template schemas, given apart from `seedConfigSchema`
  * because the bridge extends its shape, which an object schema once refined
@@ -218,8 +219,9 @@ export function checkSeedKeyedRows(
     }
     const relation = relations.find((r) => r.childObject === name);
     const byKey = relation?.distribution.mode === 'byKey' ? relation : undefined;
-    const parent = byKey && objects.find((o) => o.objectApiName === byKey.parentObject);
-    const parentKeys = new Set((parent ? (parent.rows ?? []) : []).map((row) => row.key));
+    // An object given more than once: its rows are those of all its entries.
+    const parentRows = byKey ? rowsOfObject(objects, byKey.parentObject) : undefined;
+    const parentKeys = new Set((parentRows ?? []).map((row) => row.key));
     for (const [at, row] of rows.entries()) {
       const path = ['objects', index, 'rows', at, 'parentKey'];
       if (!byKey) {
@@ -235,7 +237,7 @@ export function checkSeedKeyedRows(
           `${name} row "${row.key}" names no ${byKey.parentObject} row: a relation by key ` +
             'places every row under the one it names',
         );
-      } else if (parent && parent.rows && !parentKeys.has(row.parentKey)) {
+      } else if (parentRows && !parentKeys.has(row.parentKey)) {
         issue(
           path,
           `${name} row "${row.key}" is placed under ${byKey.parentObject} "${row.parentKey}", ` +
@@ -248,17 +250,52 @@ export function checkSeedKeyedRows(
     if (relation.distribution.mode !== 'byKey') continue;
     const path = ['relations', index, 'distribution'];
     const said = `The relation on ${relation.childObject} places by key`;
-    const child = objects.find((o) => o.objectApiName === relation.childObject);
-    const parent = objects.find((o) => o.objectApiName === relation.parentObject);
+    const parentRows = rowsOfObject(objects, relation.parentObject);
     if (relation.parents.kind !== 'generated') {
       issue(path, `${said}, which only the ${relation.parentObject} rows this run writes have`);
-    } else if (parent && !parent.rows) {
+    } else if (!parentRows && objects.some((o) => o.objectApiName === relation.parentObject)) {
       issue(path, `${said}, and ${relation.parentObject} has no rows to name`);
     }
-    if (child && !child.rows) {
+    if (objects.some((o) => o.objectApiName === relation.childObject && !o.rows)) {
       issue(path, `${said}, and ${relation.childObject} has no rows to place`);
     }
+    // Within an entry a key is given once (`seedRowsSchema`); across the
+    // entries of one object, a child would have two rows to be placed under.
+    for (const key of keysOfTwoEntries(objects, relation.parentObject)) {
+      issue(
+        path,
+        `The key "${key}" names a row in two entries of ${relation.parentObject}, and ` +
+          `${relation.childObject} is placed by key under them: name each ` +
+          `${relation.parentObject} row once`,
+      );
+    }
   }
+}
+
+/** The rows a template gives an object, every entry of it together; undefined when none gives any. */
+function rowsOfObject(
+  objects: SeedKeyedRowsTemplate['objects'],
+  objectApiName: string,
+): ReadonlyArray<{ key: string }> | undefined {
+  const given = objects.filter((o) => o.objectApiName === objectApiName && o.rows);
+  return given.length > 0 ? given.flatMap((o) => o.rows ?? []) : undefined;
+}
+
+/** The keys rows of more than one entry of an object have, each once. */
+function keysOfTwoEntries(
+  objects: SeedKeyedRowsTemplate['objects'],
+  objectApiName: string,
+): string[] {
+  const entryOf = new Map<string, number>();
+  const twice = new Set<string>();
+  for (const [index, object] of objects.entries()) {
+    if (object.objectApiName !== objectApiName) continue;
+    for (const { key } of object.rows ?? []) {
+      if ((entryOf.get(key) ?? index) !== index) twice.add(key);
+      entryOf.set(key, index);
+    }
+  }
+  return [...twice];
 }
 
 /** What {@link checkSeedKeyedRows} finds in a template, as a list. */
