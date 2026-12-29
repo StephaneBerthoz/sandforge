@@ -406,7 +406,7 @@ import {
 import { ChangesUnderWrites } from './changesUnderWrites.js';
 import { keepingDescribes, type KeptDescribes } from './keptDescribes.js';
 import { keepGivenBack } from './givenBack.js';
-import { madeWithoutWords } from './madeWithoutRefused.js';
+import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
 import { saveAnswersOf } from './saveAnswers.js';
@@ -3777,6 +3777,9 @@ class Rewind {
               for (const said of madeWithoutWords(objectApiName, answer)) {
                 addReason(result.reasons, said);
               }
+              const without = madeAgainWithout(objectApiName, answer);
+              tally.leftBy('restore', objectApiName, without?.keys() ?? []);
+              tally.refusedValues.add(objectApiName, without);
               addMadeWithout(result, madeWithout(objectApiName, row, insert, this.maskedAside));
               if (objectApiName === ACCOUNT && isPersonAccountRow(row)) {
                 people.push({ objectApiName, from: from[place], to: answer.id });
@@ -4685,8 +4688,15 @@ class Rewind {
           add(name, 'kept', id, { message: limited });
           continue;
         }
+        // Dated by the rewind's own write, a record the org refused a value of
+        // read as one its automation had set again; one the last pass made
+        // again, by its new Id, is in no plan.
+        const lastPass = tallies.slice(0, 1);
+        const valueRefused =
+          BRICK_OF[cls] === 'restore' &&
+          lastPass.some((tally) => tally.left.restore.get(name)?.has(id) === true);
         const acted = made.some(({ acted: actedOn }) => actedOn.get(name)?.has(id) === true);
-        if (!acted) {
+        if (!acted && !valueRefused) {
           const byItsOwn = own && this.early?.mayHold(name, id) !== true;
           add(name, byItsOwn ? 'automation' : 'changedSincePreview', id);
           continue;
@@ -4706,12 +4716,6 @@ class Rewind {
           add(name, 'refused', id, { message: this.refusalOf(tallies, 'restore', name, id) });
           continue;
         }
-        // Dated by the rewind's own write, a record the org refused a value of
-        // read as one its automation had set again.
-        const lastPass = tallies.slice(0, 1);
-        const valueRefused =
-          BRICK_OF[cls] === 'restore' &&
-          lastPass.some((tally) => tally.left.restore.get(name)?.has(id) === true);
         if (own && !valueRefused) {
           add(name, 'automation', id);
           continue;

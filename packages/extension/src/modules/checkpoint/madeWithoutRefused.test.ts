@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { madeWithoutRefused, madeWithoutWords } from './madeWithoutRefused.js';
+import { madeAgainWithout, madeWithoutRefused, madeWithoutWords } from './madeWithoutRefused.js';
 
 type Row = Record<string, unknown>;
 
@@ -113,6 +113,28 @@ describe('madeWithoutRefused', () => {
     const answers = await madeWithoutRefused(org.create, [{ LastName: 'One', Phone: '1' }]);
     expect(answers).toEqual([{ success: false, error: 'STRING_TOO_LONG: too long' }]);
     expect(madeWithoutWords('Contact', answers[0])).toEqual([]);
+  });
+
+  it('says what a record made again is without by its new Id, as of one given back', () => {
+    const leftOut = [
+      { fields: ['Email'], why: 'INVALID_EMAIL_ADDRESS: Email: <value>' },
+      { fields: ['Phone', 'Fax'], why: 'STRING_TOO_LONG: too long' },
+    ];
+    expect([...(madeAgainWithout('Contact', { id: 'made-One', leftOut }) ?? [])]).toEqual([
+      [
+        'made-One',
+        {
+          fields: ['Email', 'Phone', 'Fax'],
+          words: [
+            'Contact.Email: the value from before is no longer taken ' +
+              '(INVALID_EMAIL_ADDRESS: Email: <value>) — left as the run wrote it',
+            'Contact.Phone, Contact.Fax: the value from before is no longer taken ' +
+              '(STRING_TOO_LONG: too long) — left as the run wrote it',
+          ],
+        },
+      ],
+    ]);
+    expect(madeAgainWithout('Contact', { id: 'made-Two' })).toBeUndefined();
   });
 
   it('keeps the records the first call made when a later one fails, and throws when the first does', async () => {

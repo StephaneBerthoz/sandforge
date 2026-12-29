@@ -759,6 +759,47 @@ describe('rewindOrg: values of the checkpoint the org no longer takes', () => {
     expect([...result.residual[0].ids].sort()).toEqual(made.map((row) => row.Id).sort());
   });
 
+  it('names so one its last pass alone makes again, and never the org’s automation', async () => {
+    const t = await maskedSinceTaken();
+    t.org.trash('Account', account(2), COLLEAGUE);
+    t.org.purge(account(2));
+    let locked = 2;
+    t.org.refuseCreate = (objectApiName, record) => {
+      // The first pass finds their account locked: the second makes them.
+      if (objectApiName === 'Contact' && locked-- > 0) {
+        return { statusCode: 'UNABLE_TO_LOCK_ROW', message: 'unable to obtain exclusive access' };
+      }
+      return record.Email === SAMPLE_ADDRESS
+        ? {
+            statusCode: 'INVALID_EMAIL_ADDRESS',
+            message: `Email: invalid email address: ${SAMPLE_ADDRESS}`,
+            fields: ['Email'],
+          }
+        : undefined;
+    };
+    const diff = await previewed(t);
+
+    const result = resultOf(
+      await rewound(t, diff.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    expect(result.passes).toBe(2);
+    const made = t.org
+      .all('Contact')
+      .filter((row) => ['One', 'Two'].includes(String(row.LastName)));
+    expect(result.residual).toEqual([
+      {
+        objectApiName: 'Contact',
+        reason: 'refused',
+        count: 2,
+        ids: expect.arrayContaining(made.map((row) => row.Id)),
+        message:
+          "Contact.Email: the checkpoint's value is no longer taken (INVALID_EMAIL_ADDRESS: " +
+          'Email: invalid email address: <value>) — left as it is',
+      },
+    ]);
+  });
+
   it('is undone so too: what the org refuses of the values from before the rewind is named with its record', async () => {
     const t = await maskedSinceTaken();
     const diff = await previewed(t);

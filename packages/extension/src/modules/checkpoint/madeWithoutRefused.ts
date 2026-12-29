@@ -18,7 +18,11 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fieldsRefused, refusedWords } from '../../core/common/fieldsRefused.js';
 import { isRecordId } from '../dataops/RecordRemoval.js';
-import type { FieldsLeft } from '../sync/SyncRunRestore.js';
+import {
+  fieldsLeftWords,
+  type FieldsLeft,
+  type SyncRestoreOutcome,
+} from '../sync/SyncRunRestore.js';
 import { saveAnswersOf, type SaveAnswer } from './saveAnswers.js';
 import { CHECKPOINT_VALUE_NOT_TAKEN } from './refusedValues.js';
 
@@ -108,4 +112,15 @@ export function madeWithoutWords(
       `${fields.map((field) => `${objectApiName}.${field}`).join(', ')}: ` +
       `${CHECKPOINT_VALUE_NOT_TAKEN} (${why}) — made again without it`,
   );
+}
+
+/** What a record was made again without, by the Id the org gave it, as a restore says it of one it gives back. */
+export function madeAgainWithout(
+  objectApiName: string,
+  { id, leftOut }: Pick<MadeAnswer, 'id' | 'leftOut'>,
+): SyncRestoreOutcome['without'] {
+  if (id === undefined || leftOut === undefined) return undefined;
+  const fields = leftOut.flatMap((left) => left.fields);
+  const words = leftOut.map((left) => fieldsLeftWords(objectApiName, left));
+  return new Map([[id, { fields, words }]]);
 }
