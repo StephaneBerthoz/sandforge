@@ -26,6 +26,20 @@ export const STATUS_NEEDS_CHILDREN: Readonly<Record<string, ChildrenAStatusNeeds
   Order: { object: 'OrderItem', lookup: 'OrderId' },
 };
 
+/**
+ * Records a run gave back the status they had in the source without all of
+ * the rows they hold there: the platform asks for one, however many the
+ * source holds, and none of the counts of a run says the record is not whole.
+ */
+export interface StatusesGivenShort {
+  /** The object of the rows they lack. */
+  lacking: string;
+  /** How many records. */
+  records: number;
+  /** The first of them, by their id in the target, and how many rows each lacks. */
+  named: Array<{ id: string; lacks: number }>;
+}
+
 /** Rows of another object the platform will not delete under a record past Draft. */
 export interface LockedPastDraft {
   /** The object of the rows. */

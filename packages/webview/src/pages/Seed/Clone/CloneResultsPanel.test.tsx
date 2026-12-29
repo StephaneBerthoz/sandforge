@@ -280,6 +280,12 @@ describe('CloneResultsPanel', () => {
       { statusesLeftDraft: { records: 1, reasons: [] } },
       'clone-results-left-drafts',
     ],
+    [
+      'a product of an order it activated',
+      {},
+      { statusesGivenShort: { lacking: 'OrderItem', records: 1, named: [] } },
+      'clone-results-given-short',
+    ],
     ['an encrypted field', {}, { encryptedLeftOut: ['SSN__c'] }, 'clone-results-encrypted'],
     [
       'a lookup its second pass left empty',

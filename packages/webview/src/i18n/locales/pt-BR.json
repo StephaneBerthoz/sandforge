@@ -9312,6 +9312,12 @@
         "delete": "exclusões do expurgo:"
       }
     },
+    "givenShort": {
+      "records_one": "{{object}}: {{count}} registro recuperou seu status, mas faltam a ele registros {{lacking}} que tem na origem: {{ids}}.",
+      "records_other": "{{object}}: {{count}} registros recuperaram seu status, mas faltam a eles registros {{lacking}} que têm na origem: {{ids}}.",
+      "wayOut": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora; depois, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele.",
+      "wayOutClone": "Eles não estão completos. Resolva primeiro por que os registros que faltam ficaram de fora. Depois remova o que esta clonagem criou e clone de novo; ou, na org de destino, volte cada um para rascunho, adicione o que falta e devolva o status dele."
+    },
     "targetWords": "As palavras do destino:"
   },
   "grappe": {

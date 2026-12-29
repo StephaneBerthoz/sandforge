@@ -608,6 +608,7 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
       expect(target.rows['Order'].map((row) => row['Status'])).toEqual(['Activated', 'Draft']);
       expect(target.rows['Contract'].map((row) => row['Status'])).toEqual(['Activated']);
       expect(run.of('Order')).not.toHaveProperty('statusesLeftDraft');
+      expect(run.of('Order')).not.toHaveProperty('statusesGivenShort');
     });
 
     it('says which stay drafts, and why, when the target does not take their status back', async () => {
@@ -622,6 +623,37 @@ describe('SeedCloneHandler, what a target takes of a copy', () => {
         reasons: ['FAILED_ACTIVATION: An order must have at least one product.'],
       });
       expect(run.of('Contract')).not.toHaveProperty('statusesLeftDraft');
+    });
+
+    it('names the order it activated without a product the target refused', async () => {
+      const target: Org = { fields: orgFields(), rows: {} };
+      const org = source();
+      org.rows['OrderItem'].push({
+        Id: '802S00000000002AAA',
+        OrderId: ACTIVE,
+        Quantity: 2,
+        UnitPrice: 5,
+      });
+
+      const run = await clone(
+        org,
+        target,
+        ['Contract', 'Order', 'OrderItem'],
+        (objectApiName, row) =>
+          objectApiName === 'OrderItem' && row['Quantity'] === 2
+            ? refusal('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'One a line')
+            : null,
+      );
+
+      const [order] = target.rows['Order'];
+      expect(order['Status']).toBe('Activated');
+      expect(run.of('OrderItem')).toMatchObject({ insertedCount: 1, failedCount: 1 });
+      expect(run.of('Order')?.statusesGivenShort).toEqual({
+        lacking: 'OrderItem',
+        records: 1,
+        named: [{ id: order['Id'], lacks: 1 }],
+      });
+      expect(run.of('Contract')).not.toHaveProperty('statusesGivenShort');
     });
 
     it('is told by the preview, before anything is written', async () => {

@@ -1747,7 +1747,7 @@ export class SeedCloneHandler implements DomainHandler {
        * a relation past the first was sent again beside the one it held.
        */
       const readTarget: SoqlQuery = (soql) => queryAll(targetConn, soql);
-      const drafts = new CloneDraftStatuses(readTarget);
+      const drafts = new CloneDraftStatuses(readTarget, (id) => globalIdMap.get(id));
       /** The currency each record goes in, and its amounts, when the target lacks the one read. */
       const currencies = new CloneCurrencies(
         currencyReadsOf(sourceConn),
@@ -2322,6 +2322,7 @@ export class SeedCloneHandler implements DomainHandler {
           continue;
         }
 
+        drafts.read(objectApiName, read);
         if (objectApiName === ACCOUNT) {
           accountsRead = new Set(read.map((account) => String(account['Id'])));
         }
@@ -2721,6 +2722,8 @@ export class SeedCloneHandler implements DomainHandler {
       for (const objectResult of objectResults) {
         const leftDraft = statuses.leftDraft.get(objectResult.objectApiName);
         if (leftDraft) objectResult.statusesLeftDraft = leftDraft;
+        const givenShort = statuses.givenShort.get(objectResult.objectApiName);
+        if (givenShort) objectResult.statusesGivenShort = givenShort;
         const counted = lookupsNotCarried.get(objectResult.objectApiName);
         if (counted) {
           objectResult.lookupsNotCarried = [...counted].map(([field, records]) => ({

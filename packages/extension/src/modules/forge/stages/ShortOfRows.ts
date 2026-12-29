@@ -5,6 +5,7 @@
  * the source holds: with one refused, the order went past Draft short of it,
  * and the run named the refused product alone.
  */
+import type { StatusesGivenShort } from '@sandforge/shared';
 import { STATUS_NEEDS_CHILDREN } from '../../../core/common/platformRecords.js';
 import type { ExecutionErrorSample, ExecutionObjectError } from '../ForgeExecutor.js';
 
@@ -15,6 +16,7 @@ const NAMED = 3;
 interface GivenShort {
   count: number;
   samples: ExecutionErrorSample[];
+  named: StatusesGivenShort['named'];
 }
 
 /** A row, by its id in the source, and that of the record it goes under. */
@@ -94,10 +96,11 @@ export class ShortOfRows {
     if (!child) return;
     const count = this.shortByTarget().get(id);
     if (count === undefined) return;
-    const of = this.given.get(objectApiName) ?? { count: 0, samples: [] };
+    const of = this.given.get(objectApiName) ?? { count: 0, samples: [], named: [] };
     this.given.set(objectApiName, of);
     of.count++;
     if (of.samples.length === NAMED) return;
+    of.named.push({ id, lacks: count });
     // The command line has no retry of a run whose records were refused.
     of.samples.push({
       recordSummary: `${objectApiName} ${id} Status=${status}`,
@@ -138,6 +141,19 @@ export class ShortOfRows {
               },
             ],
     }));
+  }
+
+  /**
+   * The same per object, as counts, for a run whose ways out are not those
+   * the note names: Seed's copy from another org, and Autopilot.
+   */
+  counted(): Map<string, StatusesGivenShort> {
+    return new Map(
+      [...this.given].map(([objectApiName, { count, named }]) => [
+        objectApiName,
+        { lacking: STATUS_NEEDS_CHILDREN[objectApiName]?.object ?? '', records: count, named },
+      ]),
+    );
   }
 
   private shortByTarget(): ReadonlyMap<string, number> {

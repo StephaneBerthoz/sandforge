@@ -6,6 +6,9 @@ const STATUSES = [
   { ApiName: 'Activated', StatusCode: 'Activated' },
 ];
 
+/** A target that holds none of the source's records. */
+const inNoTarget = (): undefined => undefined;
+
 describe('startsAsDraft', () => {
   it('is an order or a contract, and nothing else', () => {
     expect(['Order', 'Contract', 'Account', 'Case'].filter(startsAsDraft)).toEqual([
@@ -18,7 +21,7 @@ describe('startsAsDraft', () => {
 describe('CloneDraftStatuses', () => {
   it('puts the records past Draft at Draft, and answers the status each had', async () => {
     const query = vi.fn(async () => STATUSES);
-    const drafts = new CloneDraftStatuses(query);
+    const drafts = new CloneDraftStatuses(query, inNoTarget);
     const payloads = [
       { Status: 'Activated' },
       { Status: 'Draft' },
@@ -45,7 +48,7 @@ describe('CloneDraftStatuses', () => {
   it('leaves the records of a target that cannot say its statuses, and of another object', async () => {
     const drafts = new CloneDraftStatuses(async () => {
       throw new Error('INVALID_TYPE');
-    });
+    }, inNoTarget);
     const payloads = [{ Status: 'Activated' }];
 
     expect(await drafts.startAsDrafts('Order', payloads)).toEqual([]);
@@ -54,7 +57,7 @@ describe('CloneDraftStatuses', () => {
   });
 
   it('gives the statuses back object by object in the order written, and says which it could not', async () => {
-    const drafts = new CloneDraftStatuses(async () => STATUSES);
+    const drafts = new CloneDraftStatuses(async () => STATUSES, inNoTarget);
     drafts.owe('Contract', '800a', 'Activated');
     drafts.owe('Order', '801a', 'Activated');
     drafts.owe('Order', '801b', 'Activated');
@@ -82,8 +85,37 @@ describe('CloneDraftStatuses', () => {
     ]);
   });
 
+  it('says which orders got their status without a product that did not go in', async () => {
+    const written = new Map([
+      ['order-1', '801a'],
+      ['order-2', '801b'],
+      ['item-1', '802a'],
+      ['item-3', '802c'],
+    ]);
+    const drafts = new CloneDraftStatuses(
+      async () => STATUSES,
+      (id) => written.get(id),
+    );
+    drafts.owe('Order', '801a', 'Activated');
+    drafts.owe('Order', '801b', 'Activated');
+    drafts.read('OrderItem', [
+      { Id: 'item-1', OrderId: 'order-1' },
+      { Id: 'item-2', OrderId: 'order-1' },
+      { Id: 'item-3', OrderId: 'order-2' },
+    ]);
+
+    const { givenShort } = await drafts.giveBack(
+      async (_object, records) => records.map(() => ({ success: true, errors: [] })),
+      () => false,
+    );
+
+    expect([...givenShort]).toEqual([
+      ['Order', { lacking: 'OrderItem', records: 1, named: [{ id: '801a', lacks: 1 }] }],
+    ]);
+  });
+
   it('sends nothing once the clone is cancelled, and counts what stays a draft', async () => {
-    const drafts = new CloneDraftStatuses(async () => STATUSES);
+    const drafts = new CloneDraftStatuses(async () => STATUSES, inNoTarget);
     drafts.owe('Order', '801a', 'Activated');
     const update = vi.fn();
 

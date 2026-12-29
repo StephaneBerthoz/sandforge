@@ -4,6 +4,7 @@
  * relationship-ordered insertion and ID remapping.
  */
 
+import type { StatusesGivenShort } from '../constants/status-children.js';
 import type { CurrencyReplaced, PriceCurrencySettled } from './common.types.js';
 import type { ForgeContactPointsReport } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
@@ -166,6 +167,12 @@ export interface CloneObjectResult {
    * as inserted. Absent when there are none.
    */
   statusesLeftDraft?: { records: number; reasons: string[]; cancelled?: true };
+  /**
+   * Orders given back the status they had in the source without all of the
+   * products they hold there, which did not go in: Salesforce asks for one.
+   * They count as inserted. Absent when there are none.
+   */
+  statusesGivenShort?: StatusesGivenShort;
   /**
    * What a Salesforce limit an automation of the target hit cost the
    * object's records, sent again in smaller calls. Absent when none did.

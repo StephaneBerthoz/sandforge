@@ -9312,6 +9312,12 @@
         "delete": "suppressions de la purge :"
       }
     },
+    "givenShort": {
+      "records_one": "{{object}} : {{count}} enregistrement a retrouvé son statut mais il lui manque des enregistrements {{lacking}} qu'il a dans la source : {{ids}}.",
+      "records_other": "{{object}} : {{count}} enregistrements ont retrouvé leur statut mais il leur manque des enregistrements {{lacking}} qu'ils ont dans la source : {{ids}}.",
+      "wayOut": "Ils ne sont pas complets. Réglez d'abord ce qui a écarté les enregistrements manquants ; puis, dans l'org cible, repassez chacun en brouillon, ajoutez ce qui lui manque et redonnez-lui son statut.",
+      "wayOutClone": "Ils ne sont pas complets. Réglez d'abord ce qui a écarté les enregistrements manquants. Puis retirez ce que ce clonage a créé et clonez de nouveau ; ou, dans l'org cible, repassez chacun en brouillon, ajoutez ce qui lui manque et redonnez-lui son statut."
+    },
     "targetWords": "Les mots de la cible :"
   },
   "grappe": {

@@ -9312,6 +9312,12 @@
         "delete": "eliminaciones de la purga:"
       }
     },
+    "givenShort": {
+      "records_one": "{{object}}: {{count}} registro recuperó su estado, pero le faltan registros {{lacking}} que tiene en el origen: {{ids}}.",
+      "records_other": "{{object}}: {{count}} registros recuperaron su estado, pero les faltan registros {{lacking}} que tienen en el origen: {{ids}}.",
+      "wayOut": "No están completos. Resuelva primero por qué se dejaron fuera los registros que faltan; después, en la org destino, vuelva a poner cada uno en borrador, añada lo que le falta y devuélvale su estado.",
+      "wayOutClone": "No están completos. Resuelva primero por qué se dejaron fuera los registros que faltan. Después elimine lo que creó esta clonación y clone de nuevo; o, en la org destino, vuelva a poner cada uno en borrador, añada lo que le falta y devuélvale su estado."
+    },
     "targetWords": "Las palabras del destino:"
   },
   "grappe": {

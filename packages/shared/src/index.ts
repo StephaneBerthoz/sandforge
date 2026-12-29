@@ -184,6 +184,7 @@ export {
   STATUS_NEEDS_CHILDREN,
   type ChildrenAStatusNeeds,
   type LockedPastDraft,
+  type StatusesGivenShort,
 } from './constants/status-children.js';
 export {
   PRICEBOOK_ENTRY_OBJECT,

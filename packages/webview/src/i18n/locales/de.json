@@ -9312,6 +9312,12 @@
         "delete": "Löschungen der Bereinigung:"
       }
     },
+    "givenShort": {
+      "records_one": "{{object}}: {{count}} Datensatz hat seinen Status zurück, ihm fehlen aber {{lacking}}-Datensätze, die er in der Quelle hat: {{ids}}.",
+      "records_other": "{{object}}: {{count}} Datensätze haben ihren Status zurück, ihnen fehlen aber {{lacking}}-Datensätze, die sie in der Quelle haben: {{ids}}.",
+      "wayOut": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden; setzen Sie dann in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder.",
+      "wayOutClone": "Sie sind nicht vollständig. Klären Sie zuerst, warum die fehlenden Datensätze ausgelassen wurden. Entfernen Sie dann, was dieser Klon erstellt hat, und klonen Sie erneut; oder setzen Sie in der Ziel-Org jeden auf Entwurf zurück, ergänzen Sie, was fehlt, und geben Sie ihm seinen Status wieder."
+    },
     "targetWords": "Die Worte des Ziels:"
   },
   "grappe": {

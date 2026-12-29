@@ -4,6 +4,7 @@
  * once everything they need is in.
  */
 
+import type { StatusesGivenShort } from '@sandforge/shared';
 import {
   STATUS_LIFECYCLES,
   draftStartOf,
@@ -11,6 +12,7 @@ import {
   type SoqlQuery,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 
 /** How many distinct reasons are kept for the records of an object left drafts. */
 const REASONS_KEPT = 3;
@@ -28,6 +30,8 @@ export interface StatusesLeftDraft {
 export interface StatusesGivenBack {
   givenBack: Map<string, string[]>;
   leftDraft: Map<string, StatusesLeftDraft>;
+  /** Of those set back, the ones short of rows the source holds under them, which did not go in. */
+  givenShort: ReadonlyMap<string, StatusesGivenShort>;
 }
 
 /** Whether the records of an object are born drafts, and get their status afterwards. */
@@ -44,9 +48,24 @@ export class CloneDraftStatuses {
   private readonly categories = new Map<string, Promise<StatusCategories | undefined>>();
   /** Per object, in the order written, the records owed a status: their id in the target, and it. */
   private readonly owed = new Map<string, Array<{ id: string; status: string }>>();
+  /** Counts the products an order lacks when it gets its status: one is enough for the platform. */
+  private readonly short: ShortOfRows;
 
-  /** @param query - A read of the target, whose own statuses say which are drafts. */
-  constructor(private readonly query: SoqlQuery) {}
+  /**
+   * @param query - A read of the target, whose own statuses say which are drafts.
+   * @param inTheTarget - The id in the target of a record of the source, once written or linked to.
+   */
+  constructor(
+    private readonly query: SoqlQuery,
+    inTheTarget: (sourceId: string) => string | undefined,
+  ) {
+    this.short = new ShortOfRows(inTheTarget);
+  }
+
+  /** Note the rows of an object read from the source, before any is written. */
+  read(objectApiName: string, rows: readonly Record<string, unknown>[]): void {
+    this.short.read(objectApiName, rows);
+  }
 
   /**
    * Put the records past Draft at a Draft status, and answer the one each
@@ -97,7 +116,10 @@ export class CloneDraftStatuses {
     ) => Promise<ReadonlyArray<{ success: boolean; errors: readonly string[] }>>,
     stopped: () => boolean,
   ): Promise<StatusesGivenBack> {
-    const done: StatusesGivenBack = { givenBack: new Map(), leftDraft: new Map() };
+    const done: Omit<StatusesGivenBack, 'givenShort'> = {
+      givenBack: new Map(),
+      leftDraft: new Map(),
+    };
     for (const [objectApiName, records] of this.owed) {
       const outcomes = stopped()
         ? []
@@ -105,7 +127,11 @@ export class CloneDraftStatuses {
             objectApiName,
             records.map(({ id, status }) => ({ Id: id, Status: status })),
           );
-      const given = records.filter((_, i) => outcomes[i]?.success).map(({ id }) => id);
+      const given = records.flatMap(({ id, status }, i) => {
+        if (!outcomes[i]?.success) return [];
+        this.short.gaveStatus(objectApiName, id, status);
+        return [id];
+      });
       if (given.length > 0) done.givenBack.set(objectApiName, given);
       if (given.length === records.length) continue;
       const reasons = new Set(
@@ -120,6 +146,6 @@ export class CloneDraftStatuses {
       });
     }
     this.owed.clear();
-    return done;
+    return { ...done, givenShort: this.short.counted() };
   }
 }

@@ -20,6 +20,7 @@ import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
+import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../../components/ui/RunOutcome';
 import { TakeCheckpointNow } from '../../../components/ui/TakeCheckpointNow';
 import { useOrgStore } from '../../../stores/useOrgStore';
@@ -78,6 +79,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   /** Per object, the orders or contracts that did not get their status back. */
   const statusesLeftDraft = result.objectResults.flatMap(({ objectApiName, statusesLeftDraft }) =>
     statusesLeftDraft ? [{ objectApiName, ...statusesLeftDraft }] : [],
+  );
+  /** Per object, the orders given their status back without all of their products. */
+  const statusesGivenShort = result.objectResults.flatMap(
+    ({ objectApiName, statusesGivenShort: short }) => (short ? [{ objectApiName, ...short }] : []),
   );
   /** Per object, the encrypted fields the source's user reads masked, which its records went without. */
   const encryptedLeftOut = result.objectResults.flatMap(
@@ -324,6 +329,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             fieldsNotInTarget.length +
             lookupsNotCarried.length +
             statusesLeftDraft.length +
+            statusesGivenShort.length +
             encryptedLeftOut.length +
             (secondPassShort ? 1 : 0) +
             (relationsShort ? 1 : 0) +
@@ -407,6 +413,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
 
             <ForgeDirectRelations said={directRelations} leavesHeld />
             <LinkedWithoutLines left={linkedWithout} />
+            <StatusesGivenShortNote
+              entries={statusesGivenShort}
+              removable={result.runId !== undefined}
+              testId="clone-results-given-short"
+            />
 
             {/* Read from the source and not in the target: left out of every
                 record, which the target would have refused whole. */}
