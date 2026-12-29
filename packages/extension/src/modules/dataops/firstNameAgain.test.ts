@@ -40,6 +40,7 @@ describe('namesThemAgain', () => {
     ['anne-marie', 'marie'],
     ['sainte-claire', 'claire'],
     ['rue pierre', 'pierre'],
+    ["Don't forget", 'Don'],
   ])('leaves a town, a saint, a street and another word: %s', (text, first) => {
     expect(again(text, first)).toBe(false);
   });
@@ -111,6 +112,7 @@ describe('mayNameThem', () => {
     ['Thanks, will call back', 'will'],
     ['we hope to hear from you', 'hope'],
     ['livré en france demain', 'france'],
+    ["Don't forget", 'Don'],
   ])('leaves what is no one’s, whoever reads it: %s', (text, first) => {
     expect(may(text, first)).toBe(false);
   });

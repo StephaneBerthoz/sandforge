@@ -138,6 +138,9 @@ const WORD_AFTER = /^\s+(\p{L}[\p{L}\p{M}]*)/u;
 const HYPHEN_BEFORE = /[\p{L}\p{N}]-$/u;
 const HYPHEN_AFTER = /^-[\p{L}\p{N}]/u;
 
+/** "Not" cut short after a verb: "Don't", "can't". */
+const NOT_AFTER = /^['\u2019]t(?![\p{L}\p{M}])/iu;
+
 /** A number right after a word: a date, "Call May 5", a code, "with Case 00012345". */
 const NUMBER_AFTER = /^\s*(?:n[°ºo]\.?\s*)?[#:.]?\s*\d/iu;
 
@@ -322,7 +325,7 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
 
 /**
  * Whether a first name is a part of what is no one's, whatever stands beside
- * it: a saint, a street, a square or a brand, a compound name.
+ * it: a saint, a street, a square or a brand, a compound name, "don't".
  *
  * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
  */
@@ -331,6 +334,7 @@ export function isOfAnotherName(text: string, start: number, end: number): boole
   const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
   const after = text.slice(end, end + BESIDE_REACH);
   if (SAINT.test(before) || STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return true;
+  if (NOT_AFTER.test(after)) return true;
   if (!CAPITAL.test(name)) return HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after);
   if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return true;
   if (!CAPITAL_AFTER.test(after)) return false;

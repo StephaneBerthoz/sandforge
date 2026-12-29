@@ -356,6 +356,13 @@ describe('RunNames, the people of a run in a text', () => {
     );
   });
 
+  it('cuts no "don\'t" for a contact named Don', () => {
+    const text = "Don called. Don't forget, and don't call back.";
+    expect(read(naming('Don', 'Lefèvre'), text, { WhoId: CONTACT })).toBe(
+      "Alex called. Don't forget, and don't call back.",
+    );
+  });
+
   it('follows it from one paragraph of a rich text to another', () => {
     const names = naming('Rémi', 'Lefèvre').around({ WhoId: CONTACT });
     expect(
