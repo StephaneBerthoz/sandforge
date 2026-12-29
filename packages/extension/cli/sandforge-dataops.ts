@@ -320,12 +320,13 @@ verify reads again, by Id, the records whose values a masking kept before it
 wrote — the snapshot a run printed, or the set of a run in slices — and says,
 per object and field, the records still holding a value they held (values
 left), and the text fields of a record holding an address, a phone number by
-its last 8 digits, or a full name kept from its masked fields (found
-elsewhere); records the org no longer gives back, or not read, are counted
-apart. It reads only, at most --max-requests requests (default: 1000), and the
-attestation --out writes holds counts and names, never a value nor a record
-Id: the SHA-256 of its JSON is in its Markdown. Exit codes of verify, and of a
---verify that ran: 0 no value left and every record read; 1 values left,
+its last 8 digits, the full name of someone the masking anonymized, or the
+first name alone of someone the record is about (found elsewhere); records the
+org no longer gives back, or not read, are counted apart. It reads only, at
+most --max-requests requests (default: 1000), and the attestation --out writes
+holds counts and names, never a value nor a record Id: the SHA-256 of its JSON
+is in its Markdown. Exit codes of verify, and of a --verify that ran: 0 no
+value left and every record read; 1 values left,
 records not read or not kept, a run that did not say all it left, or the
 verification refused (a backup no masking kept: only a run's own snapshot, or
 its slices, can be verified).

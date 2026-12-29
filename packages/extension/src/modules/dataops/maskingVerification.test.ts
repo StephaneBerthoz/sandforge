@@ -246,10 +246,10 @@ describe('verifyMasking', () => {
     ]);
   });
 
-  it('finds the full name as a whole word, never the first name alone nor inside a word', async () => {
+  it('finds the full name as a whole word, never inside a word', async () => {
     const rows = maskedRows();
     rows[ID_1]!.Description = 'Notes from jeanne   martinez about the order.';
-    rows[ID_2]!.Description = 'Paul called. PaulOkafor and Paul Okaforson are not him.';
+    rows[ID_2]!.Description = 'PaulOkafor and Paula Okaforson are not him.';
     const org = orgOf(rows, { 'run-1-snapshot': KEPT });
 
     const verified = await verifyMasking(org, snapshotOf(KEPT), OPTIONS);
@@ -277,6 +277,57 @@ describe('verifyMasking', () => {
     expect(verified.verdict).toBe('left');
     // Read from the values kept on this machine: no request more to the org.
     expect(org.soql).toHaveLength(1);
+  });
+
+  it('finds the first name alone of whoever a record is about: itself, and the contact of a case', async () => {
+    const CASE_1 = '500000000000001AAA';
+    const CASE_2 = '500000000000002AAA';
+    const kept: Record<string, BackupRecord[]> = {
+      contacts: KEPT,
+      cases: [
+        { Id: CASE_1, SuppliedPhone: '0612000001' },
+        { Id: CASE_2, SuppliedPhone: '0612000002' },
+      ],
+    };
+    const rows = maskedRows();
+    rows[ID_1]!.Description = 'Jeanne called back';
+    rows[CASE_1] = { Id: CASE_1, ContactId: ID_2, Subject: 'Rappeler Paul demain' };
+    // Jeanne is nobody of this case, nor Paul of one with no contact.
+    rows[CASE_2] = { Id: CASE_2, ContactId: null, Subject: 'Rappeler Paul, puis Jeanne' };
+    const org = orgOf(rows, kept);
+    const describe = org.describe;
+    const CASE_FIELDS = [
+      { name: 'Id', type: 'id' },
+      { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+      { name: 'OwnerId', type: 'reference', referenceTo: ['Group', 'User'] },
+      { name: 'Subject', type: 'string' },
+      { name: 'SuppliedPhone', type: 'string' },
+    ];
+    org.describe = async (name) => (name === 'Case' ? { fields: CASE_FIELDS } : describe(name));
+
+    const verified = await verifyMasking(
+      org,
+      {
+        ...snapshotOf(KEPT, [
+          ...RULES,
+          { objectApiName: 'Case', fieldApiName: 'SuppliedPhone', method: 'mask', config: {} },
+        ]),
+        parts: [
+          { objectApiName: 'Contact', snapshotId: 'contacts', records: 2 },
+          { objectApiName: 'Case', snapshotId: 'cases', records: 2 },
+        ],
+      },
+      OPTIONS,
+    );
+
+    expect(verified.objects.map((o) => [o.objectApiName, o.elsewhere])).toEqual([
+      ['Contact', [{ fieldApiName: 'Description', as: 'name', records: 1, ids: [ID_1] }]],
+      ['Case', [{ fieldApiName: 'Subject', as: 'name', records: 1, ids: [CASE_1] }]],
+    ]);
+    // Read with the record, the lookups at the people of the masking alone.
+    expect(org.soql).toHaveLength(2);
+    expect(org.soql[1]).toContain('ContactId');
+    expect(org.soql[1]).not.toContain('OwnerId');
   });
 
   it('counts no name of the masking a record holds as its own pseudonym, nor in a field nobody writes', async () => {

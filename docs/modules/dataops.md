@@ -1585,8 +1585,7 @@ those values. It writes nothing.
   rich text, email, phone, URL, not only the masked fields -- an email
   address kept from a masked field, a phone number by its last 8 digits, as
   the search for a person compares one, or the full name, first name and last
-  name kept, as a whole word. A first name alone is not looked for: too many
-  records hold one that is nobody's. An address and a phone number are
+  name kept, as a whole word. An address and a phone number are
   looked for in the record they were masked on, not in the others, and an
   address at `example.invalid`, one a masking wrote before, is not looked
   for. A full name is looked for in every record the verification reads, of
@@ -1594,7 +1593,15 @@ those values. It writes nothing.
   last name it masked on one record, or a name whole it masked (the name a
   web form supplied, the name an email was sent from, an assistant's) --,
   read from the values it kept, on this machine, with no request more to the
-  org. A record is counted once per field. A name equal to the one the
+  org. Since 1.96.0 it is found as a copy that anonymizes everything finds
+  one: in either order, "MARTINEZ Jeanne", with or without its accents, a
+  hyphen or a space between the words of a compound name, "Jean Pierre Roy"
+  for Jean-Pierre Roy; past 200,000 people, in its own order and spelling
+  alone. A first name alone is looked for in the records of its person and in
+  those that point at them, "Rémi called" on Rémi's record or on his case, by
+  the rule of the short texts above, "Dean of Students" being no Dean's; the
+  lookups are read with the record. In any other record it is not looked for:
+  too many hold one that is nobody's. A record is counted once per field. A name equal to the one the
   record now holds, its first and last name as read back, is not counted: a
   sandbox masked before holds names drawn from the names a masking writes.
   Nor is a field nobody writes read for one, a contact's `Name`, which the

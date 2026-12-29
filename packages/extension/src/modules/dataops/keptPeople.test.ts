@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest';
+
+import { KeptPeople, keptPeople } from './keptPeople.js';
+
+const CONTACT = '003000000000001AAA';
+const OTHER = '003000000000002AAA';
+const CASE = '500000000000001AAA';
+
+const NAMES = ['FirstName', 'LastName'];
+
+/** The people of a masking of contacts, each of an id, a first and a last name. */
+function people(...contacts: ReadonlyArray<readonly [string, string, string]>): KeptPeople {
+  const held = new KeptPeople();
+  for (const [Id, FirstName, LastName] of contacts) {
+    held.takeFrom('Contact', { Id, FirstName, LastName }, NAMES);
+  }
+  return held;
+}
+
+describe('KeptPeople.heldIn', () => {
+  it('finds a full name in any record, in either order, whatever its accents, its hyphen and its case', () => {
+    const held = people([CONTACT, 'Jean-Pierre', 'Lefèvre']);
+    for (const text of [
+      'Vu avec Jean-Pierre Lefèvre',
+      'LEFEVRE Jean Pierre, devis',
+      'jean pierre lefèvre',
+      'JEAN-PIERRE LEFEVRE',
+      'Lefèvre, Jean-Pierre',
+    ]) {
+      expect(held.heldIn(text, { Id: CASE }), text).toBe(true);
+    }
+    for (const text of ['Vu avec Jean Lefèvre', 'Mme Lefèvre', 'Pierre Lefèvre-Roy', '']) {
+      expect(held.heldIn(text, { Id: CASE }), text).toBe(false);
+    }
+  });
+
+  it('finds a first name alone in the records of its person and those that point at them', () => {
+    const held = people([CONTACT, 'Rémi', 'Roy'], [OTHER, 'Dean', 'Martinez']);
+    for (const record of [{ Id: CONTACT }, { Id: CASE, ContactId: CONTACT }]) {
+      expect(held.heldIn('Rémi a appelé', record)).toBe(true);
+      // Someone else of the masking, whom this record is not about.
+      expect(held.heldIn('Dean called', record)).toBe(false);
+    }
+    expect(held.heldIn('Rémi a appelé', { Id: CASE, ContactId: null })).toBe(false);
+    // On his own record, a word any sentence says is no name.
+    expect(held.heldIn('Dean of Students', { Id: CASE, ContactId: OTHER })).toBe(false);
+    expect(held.heldIn('Dean called', { Id: CASE, ContactId: OTHER })).toBe(true);
+  });
+
+  it('finds another first name of a person too, the one they prefer', () => {
+    const held = new KeptPeople();
+    held.takeFrom(
+      'Contact',
+      { Id: CONTACT, FirstName: 'William', LastName: 'Roy', Preferred_First_Name__c: 'Liam' },
+      [...NAMES, 'Preferred_First_Name__c'],
+    );
+    expect(held.heldIn('Liam Roy called', { Id: CASE })).toBe(true);
+    expect(held.heldIn('Call Liam', { Id: CASE, ContactId: CONTACT })).toBe(true);
+  });
+
+  it('sets aside the names a record holds now, drawn from those a masking writes, and those its rules wrote as they were', () => {
+    const held = people([CONTACT, 'Robin', 'Hale'], [OTHER, 'Jeanne', 'Martinez']);
+    const now = { Id: OTHER, FirstName: 'Robin', LastName: 'Hale' };
+    expect(held.heldIn('Robin Hale called', now)).toBe(false);
+    expect(held.heldIn('Robin Hale, for Jeanne Martinez', now)).toBe(true);
+    const own = { Id: OTHER, FirstName: 'Avery', LastName: 'Lane' };
+    expect(held.heldIn('Jeanne Martinez, or Jeanne', own)).toBe(true);
+    const asKept = { first: 'Jeanne', last: 'Martinez' };
+    expect(held.heldIn('Jeanne Martinez, or Jeanne', own, asKept)).toBe(false);
+  });
+
+  it('reads no name in an address nor in a link, looked for as such', () => {
+    const held = people([CONTACT, 'Jeanne', 'Martinez']);
+    for (const text of [
+      'JEANNE.MARTINEZ@corp-sample.test',
+      'https://www.example.com/Jeanne/Martinez',
+    ]) {
+      expect(held.heldIn(text, { Id: CONTACT }), text).toBe(false);
+    }
+  });
+
+  it('looks past its bound for a first and a last name in that order alone', () => {
+    const held = new KeptPeople(1);
+    held.takeFrom('Contact', { Id: CONTACT, FirstName: 'Paul', LastName: 'Okafor' }, NAMES);
+    held.takeFrom('Contact', { Id: OTHER, FirstName: 'Jeanne', LastName: 'Martinez' }, NAMES);
+    expect(held.heldIn('OKAFOR Paul', { Id: CASE })).toBe(true);
+    expect(held.heldIn('Jeanne Martinez', { Id: CASE })).toBe(true);
+    expect(held.heldIn('MARTINEZ Jeanne', { Id: CASE })).toBe(false);
+  });
+});
+
+describe('KeptPeople.takeFrom', () => {
+  it('takes a full name when both its names are masked, and each name whole', () => {
+    const held = new KeptPeople();
+    held.takeFrom(
+      'Case',
+      {
+        Id: CASE,
+        firstname: 'Jeanne',
+        LastName: 'Martinez',
+        SuppliedName: 'Ama Mensah',
+        Title: 'Ana Ruiz',
+      },
+      ['FirstName', 'LastName', 'SuppliedName'],
+    );
+    for (const name of ['Jeanne Martinez', 'Ama Mensah']) {
+      expect(held.heldIn(name, { Id: OTHER }), name).toBe(true);
+    }
+    // A field the masking did not anonymize gives no name, nor a first name alone.
+    expect(held.heldIn('Ana Ruiz', { Id: OTHER })).toBe(false);
+    const alone = new KeptPeople();
+    alone.takeFrom('Contact', { Id: CONTACT, FirstName: 'Jeanne', LastName: 'M' }, ['FirstName']);
+    expect(alone.empty).toBe(true);
+  });
+
+  it("takes each whole name the product recognizes, an admin's among them, and no company's", () => {
+    const held = new KeptPeople();
+    held.takeFrom(
+      'Contact',
+      {
+        Id: CONTACT,
+        Spouse_Name__c: 'Ama Mensah',
+        Nom_du_garant__c: 'Paul Okafor',
+        Employer_Name__c: 'Vale Marine',
+      },
+      ['Spouse_Name__c', 'Nom_du_garant__c', 'Employer_Name__c'],
+    );
+    held.takeFrom('MessagingEndUser', { Id: OTHER, Name: 'Robin Hale' }, ['Name']);
+    held.takeFrom('Quote', { Id: CASE, BillingName: 'Quenneville Marine' }, ['BillingName']);
+    for (const name of ['Ama Mensah', 'Paul Okafor', 'Robin Hale']) {
+      expect(held.heldIn(`With ${name}`, { Id: CASE }), name).toBe(true);
+    }
+    expect(held.heldIn('Vale Marine, Quenneville Marine', { Id: CASE })).toBe(false);
+  });
+});
+
+describe('KeptPeople.lookupsOf', () => {
+  it('names the lookups of an object at the people it holds, and no other', () => {
+    const described = {
+      fields: [
+        { name: 'ContactId', type: 'reference', referenceTo: ['Contact'] },
+        { name: 'WhoId', type: 'reference', referenceTo: ['Lead', 'Contact'] },
+        { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+        { name: 'Subject', type: 'string', referenceTo: [] },
+        { name: 'Bare', type: 'string' },
+      ],
+    };
+    const held = people([CONTACT, 'Rémi', 'Roy']);
+    expect(held.lookupsOf(described)).toEqual(['ContactId', 'WhoId']);
+    expect(held.lookupsOf(null)).toEqual([]);
+    expect(new KeptPeople().lookupsOf(described)).toEqual([]);
+  });
+});
+
+describe('keptPeople', () => {
+  it('reads the names of every part the masking kept, an object no rule names by its kept columns', async () => {
+    const kept: Record<string, Array<Record<string, unknown>>> = {
+      'snap-contact': [
+        { Id: CONTACT, FirstName: 'Jeanne', LastName: 'Martinez' },
+        { Id: OTHER, FirstName: 'Paul', LastName: 'Okafor' },
+      ],
+      'snap-case': [{ Id: CASE, SuppliedName: 'Ama Mensah' }],
+    };
+    const asked: number[] = [];
+    const held = await keptPeople(
+      async (snapshotId, _object, size) => {
+        asked.push(size);
+        const rows = kept[snapshotId];
+        if (!rows) return null;
+        return {
+          async *[Symbol.asyncIterator]() {
+            for (let at = 0; at < rows.length; at += 1) yield rows.slice(at, at + 1);
+          },
+        };
+      },
+      [
+        { objectApiName: 'Contact', snapshotId: 'snap-contact' },
+        { objectApiName: 'Case', snapshotId: 'snap-case' },
+        { objectApiName: 'Lead', snapshotId: 'snap-gone' },
+      ],
+      (object) => (object === 'Contact' ? NAMES : []),
+    );
+    for (const name of ['Paul Okafor', 'Ama Mensah', 'Jeanne Martinez']) {
+      expect(held.heldIn(`${name} wrote`, {}), name).toBe(true);
+    }
+    expect(asked).toEqual([200, 200, 200]);
+  });
+});

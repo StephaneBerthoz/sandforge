@@ -44,7 +44,7 @@ export function aloneKeyOf(first: unknown): string | undefined {
 
 /** The people of a run, each name by its key (`nameKeyOf`): see the module's comment. */
 export class PeopleOfTheRun {
-  private readonly index = new RunNames(Infinity);
+  private readonly index: RunNames;
 
   /** The names the index does not take. */
   private readonly inOrder = new RunFullNames();
@@ -58,12 +58,26 @@ export class PeopleOfTheRun {
   private readonly indexed = new Set<string>();
   private readonly keys = new Set<string>();
 
-  /** @param everything - Whether the run read its texts for the names of its other records. */
-  constructor(private readonly everything: boolean) {}
+  /**
+   * @param everything - Whether the run read its texts for the names of its other records.
+   * @param most - The most people looked for as the run looks for them; those
+   *   past it are looked for by their full name in its order alone.
+   */
+  constructor(
+    private readonly everything: boolean,
+    most = Infinity,
+  ) {
+    this.index = new RunNames(most);
+  }
 
   /** How many names whoever wrote in gave are looked for in the texts about their message alone. */
   get sendersApart(): number {
     return this.index.sendersApart;
+  }
+
+  /** How many names it holds, a first name each among them. */
+  get size(): number {
+    return this.keys.size;
   }
 
   /** Whether one of them has the name of a key, a first name's ({@link aloneKeyOf}) among them. */

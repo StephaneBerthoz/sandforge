@@ -13,11 +13,13 @@
  * - a value found elsewhere: in any text field of the record, an address kept
  *   from a masked field, a phone number by its last eight digits as the
  *   search for a person compares one, or the person's full name, first name
- *   and last name, as a whole word. A first name alone is not looked for:
- *   too many records hold one that is nobody's. The full name of anyone the
- *   masking anonymized is looked for in every record it reads, read from the
- *   values it kept (`keptFullNames`): a case's subject naming another
- *   record's contact kept the name; a clone's are read from its source. The
+ *   and last name, as a whole word. The full name of anyone the masking
+ *   anonymized is looked for in every record it reads, and a first name alone
+ *   in the records of its person and in those that point at them, read from
+ *   the values it kept (`keptPeople`): a case's subject naming its contact, or
+ *   another record's, kept the name; a clone's are read from its source.
+ *   Anywhere else a first name alone is not looked for: too many records hold
+ *   one that is nobody's. The
  *   name a record holds now is not one, nor is a field nobody writes read:
  *   a sandbox masked before holds names drawn from the names a masking
  *   writes, and a contact's composed `Name` read as another record's.
@@ -60,7 +62,8 @@ import { PERSON_ACCOUNT_FLAG, personAccountRules } from './personAccountMasking.
 import { isFilledValue } from './personalDataFields.js';
 import { recognizedSinceKept, type RecognizedSinceKept } from './recognizedSince.js';
 import { columnGroups, sameValue } from './restoreDiff.js';
-import { fieldsSomeoneWrites, fullNameOf, keptFullNames } from './runFullNames.js';
+import { keptPeople } from './keptPeople.js';
+import { fieldsSomeoneWrites } from './runFullNames.js';
 import { lateRowsOf, type BackupSet, type BackupSetObject } from './slices/backupSet.js';
 import { shortOfSet, type SetShort } from './slices/setReach.js';
 import { SNAPSHOT_DAMAGED, whatComesBack } from './snapshotRows.js';
@@ -512,10 +515,10 @@ export async function verifyMasking(
     const batches = await reads.kept(snapshotId, objectApiName, size);
     return batches && whatComesBack(batches, objectApiName, undefined, () => undefined);
   };
-  const runNames =
+  const people =
     toVerify.from === 'clone'
       ? undefined
-      : await keptFullNames(readable, toVerify.parts, (object) =>
+      : await keptPeople(readable, toVerify.parts, (object) =>
           toVerify.rules
             .filter((r) => r.objectApiName.toLowerCase() === object.toLowerCase())
             .map((r) => r.fieldApiName),
@@ -645,7 +648,11 @@ export async function verifyMasking(
       (f) => TEXT_TYPES.has(f.type.toLowerCase()) && !readMasked.has(f.name),
     );
     tally.out.textFields = text.length;
-    const columns = [...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name)])];
+    // Whom a record is about: their first name alone is looked for in its texts.
+    const about = people?.lookupsOf(describe) ?? [];
+    const columns = [
+      ...new Set([...masked.map((f) => f.name), ...text.map((f) => f.name), ...about]),
+    ];
     // An object with no column to read is still read by Id: whether its
     // records are there is what the verification says of them.
     const read = readGroups(columns);
@@ -729,26 +736,26 @@ export async function verifyMasking(
               (field) => !writesItSo(field.rule, valueOf(row, field.name)),
             ),
           ]);
-          const others = runNames !== undefined && runNames.size > 0;
-          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !others) {
+          const named = people !== undefined && !people.empty;
+          if (needles.emails.size === 0 && needles.phones.size === 0 && !needles.name && !named) {
             continue;
           }
-          const own = needles.name
-            ? fullNameOf(valueOf(row, 'FirstName'), valueOf(row, 'LastName'))
-            : undefined;
-          // The name the record holds now: drawn from the names a masking writes.
-          const now = fullNameOf(valueOf(current, 'FirstName'), valueOf(current, 'LastName'));
+          // Its own names, where its rules write them as they were.
+          const asKept = needles.name
+            ? undefined
+            : { first: valueOf(row, 'FirstName'), last: valueOf(row, 'LastName') };
           for (const field of text) {
             if (leftHere.has(field.name)) continue;
             const value = current[field.name];
             if (typeof value !== 'string' || value === '') continue;
             const found = foundIn(value, needles);
-            // The full name of another record's person, the masking's.
+            // The full name of a person of the masking, or the first name of
+            // one the record is about.
             if (
-              others &&
+              named &&
               !found.includes('name') &&
               written.has(field.name.toLowerCase()) &&
-              runNames?.holdsAnotherThan(value, own, now) === true
+              people.heldIn(value, { ...current, Id: id }, asKept)
             ) {
               found.push('name');
             }
