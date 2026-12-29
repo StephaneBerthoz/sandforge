@@ -350,6 +350,31 @@ const allNamingOne = (): Record<string, FakeRow[]> => {
 };
 const accountsAfter = () => cycleOrgs(allNamingOne(), undefined, { fields: REQUIRED_PRIMARY });
 
+const message = 'An account is given with its contact.';
+/** Those orgs, a rule of the target refusing the update that gives a contact its account. */
+const ruled = () => {
+  const orgs = accountsAfter();
+  const { updateRecords } = orgs.deps;
+  const deps = {
+    ...orgs.deps,
+    secondPassRules: async (_org: string, object: string) => ({
+      rules:
+        object === 'Contact'
+          ? [{ name: 'With_Its_Account', message, formula: 'ISCHANGED(AccountId)' }]
+          : [],
+    }),
+    updateRecords: vi.fn(async (org: string, object: string, rows: Record<string, unknown>[]) => {
+      if (object !== 'Contact') return updateRecords(org, object, rows);
+      return rows.map((row) => ({
+        id: String(row['Id']),
+        success: false,
+        errors: [`FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message}`],
+      }));
+    }),
+  };
+  return { ...orgs, deps };
+};
+
 describe('ForgeExecutor, the relations of a contact in a cycle with its account', () => {
   it.each(WHOLE_TABLES)(
     'writes, as its dry run says, the relations of a clone of whole tables %s named from Contact: the accounts first, each contact with its account',
@@ -483,32 +508,6 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
     const fromRecords: ExecuteOptions = {
       roots: { objectApiName: 'Account', ids: [FIRST, THIRD], cap: 10 },
     };
-    const message = 'An account is given with its contact.';
-    const ruled = () => {
-      const orgs = accountsAfter();
-      const { updateRecords } = orgs.deps;
-      const deps = {
-        ...orgs.deps,
-        secondPassRules: async (_org: string, object: string) => ({
-          rules:
-            object === 'Contact'
-              ? [{ name: 'With_Its_Account', message, formula: 'ISCHANGED(AccountId)' }]
-              : [],
-        }),
-        updateRecords: vi.fn(
-          async (org: string, object: string, rows: Record<string, unknown>[]) => {
-            if (object !== 'Contact') return updateRecords(org, object, rows);
-            return rows.map((row) => ({
-              id: String(row['Id']),
-              success: false,
-              errors: [`FIELD_CUSTOM_VALIDATION_EXCEPTION: ${message}`],
-            }));
-          },
-        ),
-      };
-      return { ...orgs, deps };
-    };
-
     const dry = await clone(true, fromRecords, ruled);
     const real = await clone(false, fromRecords, ruled);
 
@@ -530,6 +529,39 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
       `Not written: ${neverGivenReason(new Set([FIRST]), 'refused')}`,
     ]);
   });
+
+  it.each<[string, ExecuteOptions, ExecuteOptions]>([
+    ['read whole', {}, {}],
+    ['read page by page', { stream: {} }, { stream: {} }],
+    [
+      'kept in a journal',
+      { stream: { store: ForgeRunStore.open(memoryRunFile()) } },
+      { stream: {} },
+    ],
+  ])(
+    'holds back alike, in a clone of whole tables %s, the direct relations of a contact whose account the target refuses to the update that gives it',
+    async (_, asRun, asItsDryRun) => {
+      // Left to the platform until then, and read again once the second pass
+      // is through: the platform made none, and the target refuses each.
+      const real = await clone(false, asRun, ruled);
+      const dry = await clone(true, asItsDryRun, ruled);
+
+      expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+      expect(real.summary.failedCount).toBe(dry.summary.failedCount);
+      for (const [{ summary }, how] of [
+        [real, 'refusedByTheOrg'],
+        [dry, 'refused'],
+      ] as const) {
+        expect(relationErrors(summary).at(-1)).toMatchObject({
+          stage: 'scope',
+          failedCount: 2,
+          samples: [
+            { messages: [`Not written: ${neverGivenReason(new Set([FIRST, SECOND]), how)}`] },
+          ],
+        });
+      }
+    },
+  );
 
   it('writes the accounts first in a clone of whole tables that carries prices, which orders its nodes by their fields', async () => {
     // The order of a run with prices in its graph is settled from the fields

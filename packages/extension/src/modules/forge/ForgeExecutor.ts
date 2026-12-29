@@ -6986,9 +6986,7 @@ export class ForgeExecutor {
             ...this.bulkUpdatesOf(state),
             onPatched: this.patchedInTheJournal(state),
             onAnswered: () => state.store?.flush(),
-            onRefusedByFilter: (object, field, recordId) =>
-              this.noteLeftEmptyByFilter(state, object, field, recordId),
-            onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
+            ...this.toldOfRefusedLookups(state),
             ...this.secondPassOfTheSample(state),
           });
           if (settled) state.errors.push(settled);
@@ -7027,8 +7025,7 @@ export class ForgeExecutor {
           ...this.bulkUpdatesOf(state),
           onPatched: this.patchedInTheJournal(state),
           onAnswered: () => state.store?.flush(),
-          onRefusedByFilter: (object, field, recordId) =>
-            this.noteLeftEmptyByFilter(state, object, field, recordId),
+          ...this.toldOfRefusedLookups(state),
           ...this.secondPassOfTheSample(state),
         });
     if (pass2Error) {
@@ -18107,6 +18104,20 @@ export class ForgeExecutor {
   }
 
   /**
+   * What a second pass tells the run of the lookups the target refused it:
+   * those a lookup filter left empty, and the account of a contact, whose
+   * relations not written yet are held back.
+   */
+  private toldOfRefusedLookups(
+    state: ExecutionState,
+  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused'> {
+    return {
+      onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
+      onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
+    };
+  }
+
+  /**
    * Keep, for a verification of the run, a record whose lookup a lookup filter
    * of the target refused and the run left empty: written again without it,
    * or not filled in by the second pass. See
@@ -18283,8 +18294,7 @@ export class ForgeExecutor {
       // pass sends only those the marks leave.
       onPatched: marksIn(store),
       onAnswered: () => store.flush(),
-      onRefusedByFilter: (object, field, recordId) =>
-        this.noteLeftEmptyByFilter(state, object, field, recordId),
+      ...this.toldOfRefusedLookups(state),
       ...this.secondPassOfTheSample(state),
     });
     const leftEmpty: LeftEmptyLookups = new Map();
