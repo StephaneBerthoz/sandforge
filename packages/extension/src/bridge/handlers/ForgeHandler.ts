@@ -464,7 +464,7 @@ import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
 import { otherPartsHoldWords } from '../../modules/forge/otherPartsHold.js';
 import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
-import { assertRecordThere, recordNotThereAnswer } from '../../modules/forge/recordNotThere.js';
+import { assertRecordThere, discoveryErrorAnswer } from '../../modules/forge/recordNotThere.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { listForgeRunEnded, listForgeRunStopped } from './forgeRunListed.js';
@@ -2601,9 +2601,7 @@ export class ForgeHandler implements DomainHandler {
           // limit and refused past it: a cap carried over is ignored.
           ...(config.inputMode === 'org' ? {} : { maxNodes: config.maxNodes }),
           signal: controller.signal,
-          onProgress: (event) => {
-            throttledProgress(event as unknown as Record<string, unknown>);
-          },
+          onProgress: (event) => throttledProgress(event as unknown as Record<string, unknown>),
         }),
       );
       throttledProgress.flush();
@@ -2653,9 +2651,7 @@ export class ForgeHandler implements DomainHandler {
       // running for the rest of the session.
       runError = error;
       sendHandlerError(this.deps, 'forge:discover', 'forge:discover:error', msg, error, {
-        code: 'DISCOVER_ERROR',
-        retryable: true,
-        ...recordNotThereAnswer(error),
+        ...discoveryErrorAnswer(error),
       });
       sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true);
     } finally {

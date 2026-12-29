@@ -61,12 +61,16 @@ export function assertRecordThere(config: ForgeConfig, graph: Pick<ForgeGraph, '
   throw new RecordNotThereError(stop.message, root.objectApiName, filtered);
 }
 
-/** What the page is answered of that refusal beside its message; nothing for another error. */
-export function recordNotThereAnswer(error: unknown): {
-  code?: string;
+/**
+ * What the page is answered of a discovery that failed, beside its message:
+ * the record that is not there under a code of its own, with its object.
+ */
+export function discoveryErrorAnswer(error: unknown): {
+  code: string;
+  retryable: boolean;
   extraPayload?: Pick<ForgeDiscoverErrorMessage['payload'], 'objectApiName' | 'filtered'>;
 } {
-  if (!(error instanceof RecordNotThereError)) return {};
+  if (!(error instanceof RecordNotThereError)) return { code: 'DISCOVER_ERROR', retryable: true };
   const { objectApiName, filtered } = error;
-  return { code: RECORD_NOT_FOUND, extraPayload: { objectApiName, filtered } };
+  return { code: RECORD_NOT_FOUND, retryable: true, extraPayload: { objectApiName, filtered } };
 }

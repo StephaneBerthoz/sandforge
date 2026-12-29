@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ForgeConfig, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
-import { assertRecordThere, recordNotThere, recordNotThereAnswer } from './recordNotThere.js';
+import { assertRecordThere, discoveryErrorAnswer, recordNotThere } from './recordNotThere.js';
 
 const CONFIG: ForgeConfig = {
   inputMode: 'record',
@@ -44,7 +44,7 @@ function refused(config: ForgeConfig, graph: Pick<ForgeGraph, 'nodes'>): unknown
   try {
     assertRecordThere(config, graph);
   } catch (error) {
-    return { message: (error as Error).message, ...recordNotThereAnswer(error) };
+    return { message: (error as Error).message, ...discoveryErrorAnswer(error) };
   }
   return undefined;
 }
@@ -54,6 +54,7 @@ describe('a discovery from a record the source does not hold', () => {
     expect(refused(CONFIG, graphOf({}))).toEqual({
       message: expect.stringContaining('The Case record to clone is not in the source org'),
       code: 'RECORD_NOT_FOUND',
+      retryable: true,
       extraPayload: { objectApiName: 'Case', filtered: false },
     });
     expect(JSON.stringify(refused(CONFIG, graphOf({})))).not.toContain(CONFIG.recordId);
@@ -81,7 +82,10 @@ describe('a discovery from a record the source does not hold', () => {
     expect(recordNotThere({ ...noRecord, inputMode: 'org' }, graphOf({}))).toBeUndefined();
   });
 
-  it('answers nothing of its own of another error', () => {
-    expect(recordNotThereAnswer(new Error('timeout'))).toEqual({});
+  it('answers another error as any discovery that failed', () => {
+    expect(discoveryErrorAnswer(new Error('timeout'))).toEqual({
+      code: 'DISCOVER_ERROR',
+      retryable: true,
+    });
   });
 });
