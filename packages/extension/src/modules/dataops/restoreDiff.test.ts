@@ -136,7 +136,11 @@ describe('heldAfterWrite', () => {
       { Id: contactId(3), Title: 'Buyer', LastName: 'Three' },
     ]);
 
-    expect(held).toEqual({ notHeld: 2, fields: { LastName: 1, Title: 2 } });
+    expect(held).toEqual({
+      notHeld: 2,
+      fields: { LastName: 1, Title: 2 },
+      notHeldIds: [contactId(1), contactId(2)],
+    });
     expect(org.sent).toHaveLength(1);
     expect(JSON.stringify(held)).not.toContain('Buyer');
   });
@@ -198,6 +202,7 @@ describe('the reads of a restore, of the tasks an org archived', () => {
     expect(await heldAfterWrite(other, 'Task', backup)).toEqual({
       notHeld: 1,
       fields: { Subject: 1 },
+      notHeldIds: [taskId],
     });
     const changed = await changedSinceRun(
       other,
@@ -212,7 +217,7 @@ describe('the reads of a restore, of the tasks an org archived', () => {
 describe('NotHeldTally', () => {
   it('adds up, per object, the rows held otherwise and the fields, and says them with the likely cause', () => {
     const tally = new NotHeldTally();
-    tally.add('Contact', { notHeld: 2, fields: { Title: 2 } });
+    tally.add('Contact', { notHeld: 2, fields: { Title: 2 }, notHeldIds: ['003000000000001AAA'] });
     tally.add('Account', { notHeld: 0, fields: {} });
     tally.add('Contact', { notHeld: 1, fields: { Department: 1, Title: 1 } });
 

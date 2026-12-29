@@ -175,6 +175,8 @@ export interface HeldAfterWrite {
   notHeld: number;
   /** Of those, per field, how many it holds otherwise: names alone, never a value. */
   fields: Record<string, number>;
+  /** Those rows' Ids, for a count to leave them out: no answer carries one. Absent when none. */
+  notHeldIds?: string[];
   /** Why the org could not be read again, when it could not: nothing is proven held then. */
   unread?: string;
   /** Rows the read again did not find, or a field of which it did not answer; absent when none. */
@@ -201,7 +203,7 @@ export async function heldAfterWrite(
   if (read === undefined) return { notHeld: 0, fields: {} };
   if ('unread' in read) return { notHeld: 0, fields: {}, unread: read.unread };
   const fields: Record<string, number> = {};
-  let notHeld = 0;
+  const notHeldIds: string[] = [];
   let unproven = 0;
   for (const row of rows) {
     const held = isRecordId(row.Id) ? read.now.get(keyOf(row.Id)) : undefined;
@@ -212,10 +214,15 @@ export async function heldAfterWrite(
       (field) => field in held && !sameValue(row[field], held[field]),
     );
     if (otherwise.length === 0) continue;
-    notHeld++;
+    notHeldIds.push(String(row.Id));
     for (const field of otherwise) fields[field] = (fields[field] ?? 0) + 1;
   }
-  return { notHeld, fields, ...(unproven > 0 ? { unproven } : {}) };
+  return {
+    notHeld: notHeldIds.length,
+    fields,
+    ...(notHeldIds.length > 0 ? { notHeldIds } : {}),
+    ...(unproven > 0 ? { unproven } : {}),
+  };
 }
 
 /** What a restore's answer says of the rows the org holds otherwise after the write, per object. */

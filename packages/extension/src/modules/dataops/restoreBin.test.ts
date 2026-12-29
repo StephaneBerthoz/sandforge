@@ -374,8 +374,21 @@ describe('BackFromTheBin', () => {
     );
     expect(back.words(2, '')).toBe('2 restored, 3 brought back from the recycle bin');
     expect(back.unwrittenWords()).toBe(', 1 of them brought back');
+    back.wroteOver('Contact', rows(1, 4));
     // Written over: 1 and 4. Brought back and not written: 2 and 3.
     expect(back.handled(2)).toBe(4);
+  });
+
+  it('counts as handled those whose write the org refused, or set again', () => {
+    const back = new BackFromTheBin();
+    back.came('Contact', [ID(1), ID(2), ID(3)]);
+    back.among('Contact', rows(1, 2, 3), rows(1, 2, 3));
+    // Refused all three: none is among the restored, and the three are back.
+    expect(back.handled(0)).toBe(3);
+    // Then 2 and 3 saved, 3 held otherwise once read again: one restored.
+    back.wroteOver('Contact', rows(2, 3), [`${ID(3)}AAA`]);
+    back.wroteOver('Account', rows(1));
+    expect(back.handled(1)).toBe(3);
   });
 
   it('says no restored record when bringing them back was all there was to do', () => {

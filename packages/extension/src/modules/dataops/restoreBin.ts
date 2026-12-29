@@ -264,6 +264,11 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
   }
 }
 
+/** How many of `rows` are of the records `ids`, by their first fifteen characters. */
+function rowsAmong(ids: ReadonlySet<string>, rows: ReadonlyArray<{ Id?: unknown }>): number {
+  return rows.filter((row) => ids.has(String(row.Id).slice(0, 15))).length;
+}
+
 /**
  * The records a restore brought back from the recycle bin, for its message,
  * its answer and its audit entry.
@@ -277,8 +282,8 @@ export class PartsBroughtBack<Part extends { objectApiName: string }> {
  */
 export class BackFromTheBin {
   private readonly ids = new Map<string, Set<string>>();
-  /** Of those brought back, the ones the restore sent to the org to write over. */
-  private written = 0;
+  /** Of those brought back, the ones among the restored: saved, and still held when read again. */
+  private writtenOver = 0;
   /** Of those brought back, the ones that came back as the backup holds them. */
   private asBackedUp = 0;
   /** Whether others came back, or may have, that could not be counted: a stop, or a read that failed. */
@@ -312,18 +317,38 @@ export class BackFromTheBin {
   ): number {
     const of = this.ids.get(objectApiName);
     if (!of) return 0;
-    const count = (rows: ReadonlyArray<{ Id?: unknown }>): number =>
-      rows.filter((row) => of.has(String(row.Id).slice(0, 15))).length;
-    const all = count(batch);
-    const written = count(toWrite);
-    this.written += written;
-    this.asBackedUp += all - written;
+    const all = rowsAmong(of, batch);
+    this.asBackedUp += all - rowsAmong(of, toWrite);
     return all;
   }
 
-  /** The records a restore handled when it wrote `restored` of them back: one that is both counts once. */
+  /**
+   * Note the rows of an object the org saved, among which some brought back.
+   *
+   * @param notHeld - The Ids, as in `saved`, of those it held otherwise once
+   *   read again: a restore does not count them among the restored.
+   */
+  wroteOver(
+    objectApiName: string,
+    saved: ReadonlyArray<{ Id?: unknown }>,
+    notHeld: readonly string[] = [],
+  ): void {
+    const of = this.ids.get(objectApiName);
+    if (!of) return;
+    const otherwise = new Set<unknown>(notHeld);
+    this.writtenOver += rowsAmong(
+      of,
+      saved.filter((row) => !otherwise.has(row.Id)),
+    );
+  }
+
+  /**
+   * The records a restore handled when `restored` of them were written back:
+   * one that is both counts once. One brought back whose write the org refused
+   * is back all the same, and counts.
+   */
   handled(restored: number): number {
-    return restored + this.total - this.written;
+    return restored + this.total - this.writtenOver;
   }
 
   /**

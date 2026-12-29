@@ -74,6 +74,8 @@ class RestoreOrg {
   afterUndelete: () => void = () => undefined;
   /** What the org refuses every row of a write for, when it does. */
   refuses?: string;
+  /** What the org's automation sets on a row it saved, once it answered success. */
+  automation: (row: Row) => void = () => undefined;
   /** Set, a write is never answered: the connection is gone. */
   down = false;
 
@@ -174,6 +176,7 @@ class RestoreOrg {
         return { success: false, errors: [{ statusCode: 'ENTITY_IS_DELETED', message }] };
       }
       Object.assign(row, sent);
+      this.automation(row);
       return { success: true, id: sent.Id };
     });
   }
@@ -549,6 +552,42 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           'Rollback partial: 1 brought back from the recycle bin, 1 rejected by the org',
         ),
       });
+    });
+
+    it('are counted among the recent operations when the org refuses every value written over them', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      const contacts = org.object('Contact');
+      for (const n of [1, 2, 3]) org.delete('Contact', contactId(n));
+      for (const row of contacts.bin) row.Title = 'changed since';
+      org.refuses = 'Title is locked';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(contacts.rows).toHaveLength(4);
+      // The three are back, though the values they had when deleted stay: not "0 records".
+      expect(last('operation:completed')).toMatchObject({
+        result: { totalRecords: 3, totalRestored: 0, totalBroughtBack: 3, totalFailed: 3 },
+      });
+    });
+
+    it('are counted among the recent operations when the automation of the org sets them again', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      const contacts = org.object('Contact');
+      for (const n of [1, 2]) org.delete('Contact', contactId(n));
+      for (const row of contacts.bin) row.Title = 'changed since';
+      org.automation = (row) => {
+        if (row.Id === contactId(1)) row.Title = 'set by a flow';
+      };
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        totalBroughtBack: 2,
+        notHeld: { total: 1 },
+      });
+      expect(last('operation:completed')).toMatchObject({ result: { totalRecords: 2 } });
     });
 
     it('are in the trail of a restore that fails after them', async () => {

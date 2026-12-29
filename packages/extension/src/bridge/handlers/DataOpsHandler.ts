@@ -4508,11 +4508,8 @@ export class DataOpsHandler implements DomainHandler {
           }
           // Read again, by Id, what the org said it saved: a before-save Flow,
           // a trigger or a field update answers success and holds another value.
-          const after = await heldAfterWrite(
-            orgRows,
-            safeObj,
-            arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : [])),
-          );
+          const saved = arr.flatMap((r, at) => (r.success && toWrite[at] ? [toWrite[at]] : []));
+          const after = await heldAfterWrite(orgRows, safeObj, saved);
           if (after.unread !== undefined) {
             this.deps.log(
               `[WARN] Rollback on ${safeObj}: what was written could not be read again, so ` +
@@ -4521,6 +4518,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           notHeld.add(safeObj, after);
           notHeldCount += after.notHeld;
+          fromTheBin.wroteOver(safeObj, saved, after.notHeldIds);
         }
         checkApiLimits(conn.limitInfo, `dataops:rollback upsert ${safeObj}`);
         // The lines read, as the backup counts them, merged or not; a set's
