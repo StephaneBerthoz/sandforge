@@ -1135,6 +1135,14 @@ describe('BackupPanel', () => {
       expect(said({ maskingLifted: false, maskingCounts: { fields, leftOut: fields } })).toBe(
         leftOut,
       );
+      expect(
+        said({
+          maskingLifted: false,
+          maskingCounts: { fields: [...fields, 'Contact.Email'], refused: ['Contact.Email'] },
+        }),
+      ).toBe(
+        `${still('Contact.Phone, Contact.Fax')} ${words.refused.replace('{{fields}}', 'Contact.Email')}`,
+      );
       expect(said({ maskingLifted: false, slices })).toBeUndefined();
     });
   });

@@ -318,6 +318,8 @@
       "unchanged_other": "{{formatted}} already held the backup's values.",
       "refused_one": "The org refused {{formatted}}, which stays as it is.",
       "refused_other": "The org refused {{formatted}}, which stay as they are.",
+      "valuesRefused_one": "On {{formatted}} record, the org no longer takes a value of the backup, and the field keeps what it holds now: {{fields}}.",
+      "valuesRefused_other": "On {{formatted}} records, the org no longer takes a value of the backup, and the field keeps what it holds now: {{fields}}.",
       "short": "The backup had only part of the records of these objects, and the others stay as they are: {{objects}}.",
       "shortNotFound": "{{object}}, {{held}} of the {{of}} it lists (the others are no longer on this machine)",
       "shortNotReached": "{{object}}, none (the backup stopped before it)",

@@ -318,6 +318,8 @@
       "unchanged_other": "{{formatted}} já tinham os valores do backup.",
       "refused_one": "A org recusou {{formatted}}, que fica como está.",
       "refused_other": "A org recusou {{formatted}}, que ficam como estão.",
+      "valuesRefused_one": "Em {{formatted}} registro, a org não aceita mais um valor do backup, e o campo mantém o que contém agora: {{fields}}.",
+      "valuesRefused_other": "Em {{formatted}} registros, a org não aceita mais um valor do backup, e o campo mantém o que contém agora: {{fields}}.",
       "short": "O backup tinha só uma parte dos registros destes objetos, e os outros ficam como estão: {{objects}}.",
       "shortNotFound": "{{object}}, {{held}} dos {{of}} que ele lista (os outros não estão mais nesta máquina)",
       "shortNotReached": "{{object}}, nenhum (o backup parou antes dele)",

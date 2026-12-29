@@ -582,7 +582,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   const stillCounts =
     maskingCounts?.slicesBefore || maskingCounts?.unproven || maskingCounts?.readMasked
       ? []
-      : (maskingCounts?.fields ?? []).filter((of) => !maskingCounts?.leftOut?.includes(of));
+      : (maskingCounts?.fields ?? []).filter(
+          (of) => !maskingCounts?.leftOut?.includes(of) && !maskingCounts?.refused?.includes(of),
+        );
   const maskingSaid = maskingLifted
     ? [t('dataops.slices.set.lifted')]
     : [

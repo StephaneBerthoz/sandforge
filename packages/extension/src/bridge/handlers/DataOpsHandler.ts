@@ -4718,6 +4718,7 @@ export class DataOpsHandler implements DomainHandler {
               cancelled,
               errors: refusals.said().errors,
               shortfall: short,
+              valuesRefused: notTaken.answer(),
               leftRecords: totalKeptChanged > 0 || notHeld.sentence() !== '',
               maskingCounts: (left?.fields.length ?? 0) > 0,
               leftMasked,

@@ -294,6 +294,7 @@
       "written_other": "{{formatted}} 件のレコードを書き戻しました。",
       "unchanged_other": "{{formatted}} 件はすでにバックアップの値でした。",
       "refused_other": "組織が {{formatted}} 件を拒否し、これらはそのままです。",
+      "valuesRefused_other": "{{formatted}} 件のレコードでは、組織がバックアップの値を受け付けなくなっており、その項目は現在の値のままです: {{fields}}。",
       "short": "バックアップには次のオブジェクトのレコードが一部しかなく、残りのレコードはそのままです: {{objects}}。",
       "shortNotFound": "{{object}} は一覧にある {{of}} 件のうち {{held}} 件 (残りはこのマシンにもうありません)",
       "shortNotReached": "{{object}} は 0 件 (バックアップはその前に停止しました)",

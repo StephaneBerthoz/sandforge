@@ -318,6 +318,8 @@
       "unchanged_other": "{{formatted}} ya tenían los valores del respaldo.",
       "refused_one": "La org rechazó {{formatted}}, que queda como está.",
       "refused_other": "La org rechazó {{formatted}}, que quedan como están.",
+      "valuesRefused_one": "En {{formatted}} registro, la org ya no acepta un valor del respaldo, y el campo conserva lo que contiene ahora: {{fields}}.",
+      "valuesRefused_other": "En {{formatted}} registros, la org ya no acepta un valor del respaldo, y el campo conserva lo que contiene ahora: {{fields}}.",
       "short": "El respaldo solo tenía una parte de los registros de estos objetos, y los demás quedan como están: {{objects}}.",
       "shortNotFound": "{{object}}, {{held}} de los {{of}} que indica (los demás ya no están en este equipo)",
       "shortNotReached": "{{object}}, ninguno (el respaldo se detuvo antes)",

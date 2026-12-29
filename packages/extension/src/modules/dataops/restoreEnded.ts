@@ -20,6 +20,8 @@ export interface RestoreEnding {
   errors: ReadonlyArray<{ objectApiName: string; message: string }>;
   /** The objects its backup held only part of. */
   shortfall: readonly RestoreShortObject[];
+  /** The values the org no longer takes, as the answer lists them. */
+  valuesRefused?: DataOpsRollbackResponse['payload']['valuesRefused'];
   /** Whether its page lists records changed since, set again by the org, or not read back. */
   leftRecords: boolean;
   /** Whether the masking the backup is of still counts. */
@@ -52,11 +54,16 @@ export function restoreEndedOf(
   totals: RestoreTotals,
   ending: RestoreEnding,
 ): RestoreEndedShort {
-  const { cancelled, errors, shortfall, leftRecords, maskingCounts, leftMasked, landedLate } =
-    ending;
+  const { cancelled, errors, shortfall, valuesRefused, leftRecords, maskingCounts } = ending;
+  const { leftMasked, landedLate } = ending;
   const [refusal] = errors;
   const notices = noticesLeft(ending.notices);
-  const listed = totals.totalFailed > 0 || shortfall.length > 0 || leftRecords || maskingCounts;
+  const listed =
+    totals.totalFailed > 0 ||
+    shortfall.length > 0 ||
+    valuesRefused !== undefined ||
+    leftRecords ||
+    maskingCounts;
   return {
     org,
     ...(cancelled ? { cancelled: true as const } : {}),
@@ -67,6 +74,14 @@ export function restoreEndedOf(
       ? { refusal: { objectApiName: refusal.objectApiName, said: refusal.message } }
       : {}),
     ...(shortfall.length > 0 ? { shortfall: [...shortfall] } : {}),
+    ...(valuesRefused
+      ? {
+          valuesRefused: {
+            total: valuesRefused.total,
+            fields: valuesRefused.fields.map(({ ids: _onThePage, ...value }) => value),
+          },
+        }
+      : {}),
     ...(maskingCounts ? { maskingCounts: true as const } : {}),
     ...(listed ? { listed: true as const } : {}),
     ...(leftMasked ? { leftMasked } : {}),

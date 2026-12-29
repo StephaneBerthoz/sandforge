@@ -64,6 +64,22 @@ describe('restoreEndedOf', () => {
     expect(said).not.toHaveProperty('listed');
   });
 
+  it('carries on how many records the org no longer takes a value, by field, without their Ids', () => {
+    const email = {
+      objectApiName: 'Contact',
+      field: 'Email',
+      count: 2,
+      reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+    };
+    const none = { ...TOTALS, totalFailed: 0 };
+    const said = restoreEndedOf('uat', none, {
+      ...NONE,
+      valuesRefused: { total: 2, fields: [{ ...email, ids: ['003', '004'] }] },
+    });
+    expect(said.valuesRefused).toEqual({ total: 2, fields: [email] });
+    expect(said).toMatchObject({ listed: true });
+  });
+
   it('says that a Stop ended it, and names no refusal when there was none', () => {
     const said = restoreEndedOf('uat', { ...TOTALS, totalFailed: 0 }, { ...NONE, cancelled: true });
     expect(said).toMatchObject({ cancelled: true, failed: 0 });
@@ -72,6 +88,7 @@ describe('restoreEndedOf', () => {
     expect(said).not.toHaveProperty('maskingCounts');
     expect(said).not.toHaveProperty('leftMasked');
     expect(said).not.toHaveProperty('landedLate');
+    expect(said).not.toHaveProperty('valuesRefused');
     expect(said).not.toHaveProperty('notices');
   });
 

@@ -318,6 +318,8 @@
       "unchanged_other": "{{formatted}} avaient déjà les valeurs de la sauvegarde.",
       "refused_one": "L'org en a refusé {{formatted}}, qui reste tel quel.",
       "refused_other": "L'org en a refusé {{formatted}}, qui restent tels quels.",
+      "valuesRefused_one": "Sur {{formatted}} enregistrement, l'org n'accepte plus une valeur de la sauvegarde, et le champ garde ce qu'il contient aujourd'hui : {{fields}}.",
+      "valuesRefused_other": "Sur {{formatted}} enregistrements, l'org n'accepte plus une valeur de la sauvegarde, et le champ garde ce qu'il contient aujourd'hui : {{fields}}.",
       "short": "La sauvegarde n'avait qu'une partie des enregistrements de ces objets, et les autres restent tels quels : {{objects}}.",
       "shortNotFound": "{{object}}, {{held}} sur les {{of}} qu'elle liste (les autres ne sont plus sur cette machine)",
       "shortNotReached": "{{object}}, aucun (la sauvegarde s'est arrêtée avant)",

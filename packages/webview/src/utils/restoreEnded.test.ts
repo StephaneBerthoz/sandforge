@@ -86,6 +86,37 @@ describe('restoreEndedWords', () => {
     );
   });
 
+  it('says on how many records the org no longer takes a value, of which fields, and why', async () => {
+    const refused = {
+      ...ENDED,
+      valuesRefused: {
+        total: 1200,
+        fields: [
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            count: 1199,
+            reason: 'INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>',
+          },
+          { objectApiName: 'Lead', field: 'Website', count: 1, reason: '' },
+        ],
+      },
+      listed: true as const,
+    };
+    expect(words(refused)).toBe(
+      'The restore of uat ended. 1,200 records written back. On 1,200 records, the org no longer ' +
+        'takes a value of the backup, and the field keeps what it holds now: Contact.Email, 1,199 ' +
+        '(INVALID_EMAIL_ADDRESS: Email: invalid email address: <value>); Lead.Website, 1. The ' +
+        'Backups tab of DataOps says what is left as it was, or could not be read back, and why.',
+    );
+
+    await i18n.changeLanguage('fr');
+    const one = { ...refused.valuesRefused, total: 1 };
+    expect(words({ ...refused, valuesRefused: one })).toMatch(
+      /Sur 1 enregistrement, l'org n'accepte plus une valeur de la sauvegarde.* : Contact\.Email, 1\s199 \(INVALID_EMAIL_ADDRESS/u,
+    );
+  });
+
   it('says of which objects the backup had only part, of how many records, and why', async () => {
     const short = {
       ...ENDED,

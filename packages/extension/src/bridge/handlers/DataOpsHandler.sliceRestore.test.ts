@@ -516,7 +516,18 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(said).toContain(REASON);
       expect(said).toContain('still counts, for Contact.Email of those records alone');
       expect(JSON.stringify(answer())).not.toContain(SAMPLE);
-      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      expect(last('notification')?.payload).toMatchObject({
+        level: 'warning',
+        restoreEnded: {
+          failed: 0,
+          valuesRefused: {
+            total: 2,
+            fields: [{ objectApiName: 'Contact', field: 'Email', reason: REASON, count: 2 }],
+          },
+          maskingCounts: true,
+          listed: true,
+        },
+      });
       expect(await masked()).toEqual(['Contact.Email']);
     });
 

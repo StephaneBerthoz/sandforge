@@ -1,3 +1,5 @@
+import type { ValueRefused } from './sync.types.js';
+
 /**
  * An object a restore had only part of: fewer records in the backup than it
  * lists, or than the org held as it was taken. The others stay as they are.
@@ -67,6 +69,12 @@ export interface RestoreEndedShort {
   refusal?: { objectApiName: string; said: string };
   /** The objects it had only part of in the backup; absent when it had them whole. */
   shortfall?: RestoreShortObject[];
+  /**
+   * How many records the org no longer takes a value of, those keeping what
+   * the field holds now, and of each field how many and why; absent when it
+   * took them all.
+   */
+  valuesRefused?: { total: number; fields: Array<Omit<ValueRefused, 'ids'>> };
   /** The masking the backup was taken for still counts, its page says why. */
   maskingCounts?: true;
   /** Its page lists what it left as it was, or could not read back, and why. */
