@@ -16,7 +16,7 @@ import {
 } from './usersOrg.fixtures.js';
 import { usersOrgOf } from './usersOrg.js';
 import { applyUsers } from './usersApply.js';
-import { removeUsersRun } from './usersRemoval.js';
+import { previewUsersRemoval, removeUsersRun } from './usersRemoval.js';
 import { UsersRunStore } from './usersRunStore.js';
 
 /*
@@ -97,6 +97,50 @@ function userIn(org: UsersTestOrg, id: string) {
   if (!user) throw new Error(`no user ${id}`);
   return user;
 }
+
+describe('the preview of a removal', () => {
+  const preview = (org: UsersTestOrg, store: UsersRunStore, run = 1) =>
+    previewUsersRemoval({
+      org: usersOrgOf(org.connection),
+      organization: ORG,
+      store,
+      run,
+      now: () => NOW,
+    });
+
+  it('says what the removal after it undoes, in its order, writing nothing in the org nor in the run’s file', async () => {
+    const { org, store } = await applied();
+    const kept = await store.read(ORG.organizationId, 1);
+
+    const answer = await preview(org, store);
+
+    expect(answer).toMatchObject({ status: 'success', preview: true });
+    expect(answer.users.every((user) => user.undone.length === 0)).toBe(true);
+    expect(org.writes).toEqual([]);
+    expect(await store.read(ORG.organizationId, 1)).toEqual(kept);
+
+    const removed = await remove(org, store);
+    expect(answer.users.map((user) => [user.username, user.toUndo])).toEqual(
+      removed.users.map((user) => [user.username, user.undone]),
+    );
+    // Taken back, there is nothing left to undo, and nothing is said to be.
+    const after = await preview(org, store);
+    expect(after.users.every((user) => user.toUndo === undefined)).toBe(true);
+  });
+
+  it('names what the removal would keep, with why, and refuses what the removal refuses', async () => {
+    const { org, store } = await applied();
+    userIn(org, ACME.users.paul).profileId = ACME.profiles.standard;
+    const answer = await preview(org, store);
+    const paul = answer.users.find((user) => user.userId === ACME.users.paul);
+    expect(paul?.toUndo).toEqual([{ what: 'active', from: true, to: false }]);
+    expect(paul?.kept?.[0]?.why).toContain('--include-changed');
+
+    const none = await preview(org, store, 7);
+    expect(none).toMatchObject({ status: 'failure', users: [], preview: true });
+    expect(none.refusals?.[0]?.code).toBe('USERS_RUN_NOT_FOUND');
+  });
+});
 
 describe('a removal', () => {
   it('puts each user back as it was and deletes by id what the run created', async () => {

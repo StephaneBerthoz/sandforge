@@ -32,6 +32,10 @@
  * the rest. What nobody can tell the run gave is kept, named, the removal
  * partial: said done, it left the access there with nothing to say so.
  *
+ * A preview reads the same and stops there: what the removal would undo of
+ * each user, and what it would keep, with why ({@link previewUsersRemoval}).
+ * It said only that the run could be taken back, of a user it would deactivate.
+ *
  * Never undone: an address asked back, which is its owner's to confirm and
  * which SandForge never puts under `.invalid` again; and the user itself,
  * which Salesforce does not delete.
@@ -48,7 +52,12 @@ import {
   type UsersOrgError,
 } from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
-import { accessChange, accessObjectOf, readOpenCalls } from './usersOpenCalls.js';
+import {
+  accessChange,
+  accessObjectOf,
+  readOpenCalls,
+  type UsersCallsRead,
+} from './usersOpenCalls.js';
 import { presentOf } from './usersPresence.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
 import {
@@ -177,50 +186,63 @@ function refusedAnswer(
   };
 }
 
-/** See the module's comment. */
-export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemoveAnswer> {
+/** A user of a run, as a removal undoes it. */
+interface Removing {
+  user: UsersHeldUser;
+  undo: UsersUndo;
+  undone: UsersChange[];
+  alreadyGone: UsersChange[];
+  refused: Array<{ change: UsersChange; why: string; code: string }>;
+}
+
+/** What a removal reads before its first write: the run, and what the org holds of its users. */
+interface RemovalRead {
+  /** The run's record, what its calls cut short gave read into it. */
+  read: UsersCallsRead;
+  removing: Removing[];
+  /** The usernames of the run, for the words of an answer. */
+  usernames: string[];
+}
+
+/** Read what a removal is to undo, writing nothing: or why it is refused. */
+async function readRemoval(
+  input: UsersRemoveInput,
+  now: () => Date,
+  requests: () => number,
+): Promise<RemovalRead | { refused: UsersRemoveAnswer }> {
   const { org, store, run } = input;
-  const now = input.now ?? (() => new Date());
-  const startedRequests = org.requests();
-  const requests = (): number => org.requests() - startedRequests;
+  const refuse = (code: string, message: string) => ({
+    refused: refusedAnswer(input, code, message, requests()),
+  });
   const connected = await org.identity();
 
   const kept = await store.readNow(connected.organizationId, run);
   if (!kept) {
-    return refusedAnswer(
-      input,
+    return refuse(
       'USERS_RUN_NOT_FOUND',
       `run ${run}: this machine keeps no run of that number for this org, whose Organization Id ` +
         `is ${connected.organizationId}: a sandbox refreshed since answers another, and its runs ` +
         'went with the copy they set up',
-      requests(),
     );
   }
   // What it gives after it is read here would stay in the org, of a run said taken back.
   if (kept.atWork) {
-    return refusedAnswer(
-      input,
-      USERS_RUN_AT_WORK,
-      `run ${run} is still writing: remove it once it has ended`,
-      requests(),
-    );
+    return refuse(USERS_RUN_AT_WORK, `run ${run} is still writing: remove it once it has ended`);
   }
   const replacing = (await store.list(connected.organizationId)).find(
     (each) => each.replaces === run,
   );
   if (replacing) {
-    return refusedAnswer(
-      input,
+    return refuse(
       'USERS_RUN_REPLACED',
       `run ${run} was replaced by run ${replacing.run}, which holds what it set up: remove run ` +
         `${replacing.run}`,
-      requests(),
     );
   }
   const manageUsers = await manageUsersOf(org);
   if (manageUsers !== true) {
     const refusal = noRightRefusal(connected.username, manageUsers);
-    return refusedAnswer(input, refusal.code, refusal.message, requests());
+    return refuse(refusal.code, refusal.message);
   }
 
   const read = await readOpenCalls(org, kept.record, now());
@@ -291,7 +313,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   }
 
   const usernames = held.map((user) => user.applied.username);
-  const removing = held.flatMap((user) => {
+  const removing: Removing[] = held.flatMap((user) => {
     const standing = standings.get(idKey(user.applied.userId));
     if (!standing) return [];
     const loginId = logins.get(idKey(user.applied.userId));
@@ -303,13 +325,81 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
           { standing, ...(loginId ? { loginId } : {}), profileNames, present },
           { includeChanged: input.includeChanged === true, connected },
         ),
-        undone: [] as UsersChange[],
-        alreadyGone: [] as UsersChange[],
-        refused: [] as Array<{ change: UsersChange; why: string; code: string }>,
+        undone: [],
+        alreadyGone: [],
+        refused: [],
       },
     ];
   });
-  type Removing = (typeof removing)[number];
+  return { read, removing, usernames };
+}
+
+/** What a removal keeps of a user, with why: what it does not write, and what nobody can tell the run did. */
+function keptOf(
+  { user, undo, refused }: Removing,
+  { read, usernames }: RemovalRead,
+): Array<{ change: UsersChange; why: string }> {
+  return [
+    ...undo.kept,
+    ...refused.map(({ change, why }) => ({ change, why })),
+    ...(read.unsure.get(idKey(user.applied.userId)) ?? []).map(({ change, why }) => ({
+      change,
+      why: wordsWithoutAddresses(why, usernames).slice(0, 2_000),
+    })),
+  ];
+}
+
+/** The changes a removal would make of a user, in the order it makes them. */
+function toUndoOf({ undo }: Removing): UsersChange[] {
+  return [
+    ...[...undo.leave, ...undo.unassign, ...undo.unassignLicense].map(removedOf),
+    ...[undo.isFrozen, undo.isActive, undo.profileId].flatMap((write) =>
+      write ? [write.change] : [],
+    ),
+  ];
+}
+
+/**
+ * What a removal of the run would do now, nothing written, its file as it
+ * was: per user what it would undo and what it would keep, or why it would
+ * be refused.
+ */
+export async function previewUsersRemoval(input: UsersRemoveInput): Promise<UsersRemoveAnswer> {
+  const { org } = input;
+  const startedRequests = org.requests();
+  const requests = (): number => org.requests() - startedRequests;
+  const found = await readRemoval(input, input.now ?? (() => new Date()), requests);
+  if ('refused' in found) return { ...found.refused, preview: true };
+  return {
+    org: input.organization,
+    run: input.run,
+    status: 'success',
+    users: found.removing.map((one) => {
+      const toUndo = toUndoOf(one);
+      const kept = keptOf(one, found);
+      return {
+        username: one.user.applied.username,
+        userId: one.user.applied.userId,
+        undone: [],
+        ...(toUndo.length > 0 ? { toUndo } : {}),
+        ...(kept.length > 0 ? { kept } : {}),
+      };
+    }),
+    ...(found.read.said !== undefined ? { cutShort: found.read.said } : {}),
+    apiRequests: requests(),
+    preview: true,
+  };
+}
+
+/** See the module's comment. */
+export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemoveAnswer> {
+  const { org, store, run } = input;
+  const now = input.now ?? (() => new Date());
+  const startedRequests = org.requests();
+  const requests = (): number => org.requests() - startedRequests;
+  const found = await readRemoval(input, now, requests);
+  if ('refused' in found) return found.refused;
+  const { read, removing, usernames } = found;
   const refusedOf = (
     one: Removing,
     change: UsersChange,
@@ -455,14 +545,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   }
 
   const users = removing.map((one) => {
-    const kept = [
-      ...one.undo.kept,
-      ...one.refused.map(({ change, why }) => ({ change, why })),
-      ...(read.unsure.get(idKey(one.user.applied.userId)) ?? []).map(({ change, why }) => ({
-        change,
-        why: wordsWithoutAddresses(why, usernames).slice(0, 2_000),
-      })),
-    ];
+    const kept = keptOf(one, found);
     return {
       username: one.user.applied.username,
       userId: one.user.applied.userId,
@@ -477,6 +560,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     : keptCount > 0 || read.untold
       ? 'partial'
       : 'success';
+  const { record } = read;
   const journaled: UsersRunRecord = {
     ...record,
     removals: [

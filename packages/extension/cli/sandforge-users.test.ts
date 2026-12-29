@@ -46,6 +46,11 @@ vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal)
     }
   },
 }));
+// The question of a terminal, as it is unless a test answers it.
+vi.mock('./prompt.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./prompt.js')>();
+  return { ...actual, confirm: vi.fn(actual.confirm) };
+});
 // The session is the test's: no sf is run.
 vi.mock('./sfSession.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./sfSession.js')>();
@@ -69,6 +74,7 @@ import {
 } from '../src/modules/users/usersOrg.fixtures.js';
 import { UsersRunStore } from '../src/modules/users/usersRunStore.js';
 import { commandOf } from './invocation.js';
+import { confirm } from './prompt.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { HELP, main } from './sandforge-users.js';
 
@@ -1397,6 +1403,78 @@ describe('a removal', () => {
     );
   });
 
+  it('says of each user what a removal would take back and what it would keep, writing nothing, and asks about that', async () => {
+    const { org } = reach(acmeSetup());
+    expect(
+      await run('apply', '--org', 'uat', '--config', configFile(), '--yes', '--accept-user-emails'),
+    ).toBe(0);
+    const writes = org.writes.length;
+    orgRuns.objects = [
+      {
+        objectApiName: 'User',
+        flows: [],
+        triggers: [{ name: 'UserTrigger', events: ['afterUpdate'] }],
+      },
+    ];
+    // Someone gave paul a third profile since.
+    const paul = org.users.find((user) => user.id === ACME.users.paul);
+    if (!paul) throw new Error('no paul');
+    paul.profileId = ACME.profiles.standard;
+
+    const line = ['remove', '--org', 'uat', '--run', '1'];
+    expect(await run(...line, '--preview', '--accept-automation')).toBe(0);
+    const goes = [
+      '  jane.qa@acme.com.uat: group QA_Team taken back, permission set QA_Tools taken back, frozen',
+      '  paul.qa@acme.com.uat: permission set group Support_Bundle taken back, deactivated',
+      '  erp.integration@acme.com.uat: unfrozen',
+    ];
+    for (const said of goes) expect(stdout).toContain(`${said}\n`);
+    expect(stdout).toContain(
+      '  paul.qa@acme.com.uat: would leave out profile Standard Platform User in place of ' +
+        'Standard User: its profile was changed since the run, to Standard User: ' +
+        '--include-changed puts Standard Platform User back\n',
+    );
+    expect(stdout).toContain('Run 1 of the users of uat can be taken back. Nothing was written.');
+
+    expect(await run(...line, '--preview', '--accept-automation', '--json')).toBe(0);
+    const json = answer();
+    expect(usersRemoveAnswerSchema.parse(json)).toEqual(json);
+    expect(json).toMatchObject({
+      preview: true,
+      status: 'success',
+      users: [
+        {
+          username: 'jane.qa@acme.com.uat',
+          undone: [],
+          toUndo: [{ what: 'group' }, { what: 'permissionSet' }, { what: 'frozen', to: true }],
+        },
+        {
+          username: 'paul.qa@acme.com.uat',
+          undone: [],
+          toUndo: [{ what: 'permissionSetGroup' }, { what: 'active', to: false }],
+          kept: [{ change: { what: 'profile' } }],
+        },
+        { username: 'erp.integration@acme.com.uat', undone: [], toUndo: [{ what: 'frozen' }] },
+      ],
+    });
+
+    // Refused as it stands, it says what it would take back all the same.
+    expect(await run(...line, '--preview')).toBe(1);
+    for (const said of goes) expect(stdout).toContain(`${said}\n`);
+    expect(stdout).not.toContain('can be taken back');
+    expect(stderr).toContain('AUTOMATION_NOT_ACCEPTED');
+
+    // On a terminal, the question comes after what goes.
+    vi.mocked(confirm).mockImplementationOnce((question) => {
+      for (const said of goes) expect(stdout).toContain(`${said}\n`);
+      expect(question).toBe('Take back run 1 of the users of uat as above?');
+      return Promise.resolve(false);
+    });
+    expect(await run(...line, '--accept-automation')).toBe(0);
+    expect(stdout).toContain('Nothing was written.');
+    expect(org.writes).toHaveLength(writes);
+  });
+
   it('previews what a removal would be refused for, writing nothing, and says when nothing refuses it', async () => {
     const { org } = reach(acmeSetup());
     expect(
@@ -1408,7 +1486,11 @@ describe('a removal', () => {
     expect(usersRemoveAnswerSchema.parse(answer())).toMatchObject({
       run: 1,
       status: 'success',
-      users: [],
+      users: [
+        { username: 'jane.qa@acme.com.uat', undone: [] },
+        { username: 'paul.qa@acme.com.uat', undone: [] },
+        { username: 'erp.integration@acme.com.uat', undone: [] },
+      ],
       preview: true,
     });
     expect(stderr).toContain('Run 1 of the users of uat can be taken back. Nothing was written.');

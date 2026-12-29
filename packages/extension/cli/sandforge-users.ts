@@ -79,7 +79,7 @@ import {
 } from '../src/modules/users/usersGates.js';
 import type { UsersOrg } from '../src/modules/users/usersOrg.js';
 import type { UsersOrgSummary, UsersRefusal } from '../src/modules/users/usersPlan.js';
-import { removeUsersRun } from '../src/modules/users/usersRemoval.js';
+import { previewUsersRemoval, removeUsersRun } from '../src/modules/users/usersRemoval.js';
 import { ADDRESS_LINK_HOURS } from '../src/modules/users/usersResolve.js';
 import {
   USERS_RUN_AT_WORK,
@@ -163,8 +163,9 @@ Required:
 Options:
   --dry-run              (apply) the plan, nothing written: what the run would
                          change and the requests it would send
-  --preview              (remove) what the removal would be refused for now —
-                         what the org runs as the users are put back —,
+  --preview              (remove) what the removal would take back of each user
+                         now, what it would keep, and what it would be refused
+                         for — what the org runs as the users are put back —,
                          nothing written: what sandforge env reads before it
                          takes a users resource back
   --yes                  (apply, remove) do not ask; without it and with no
@@ -822,6 +823,21 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
   return lines;
 }
 
+/** The lines of what a removal would take back now, before it is asked or as a preview says it. */
+function removalPreviewLines(answer: UsersRemoveAnswer, alias: string): string[] {
+  const lines = [`removal of run ${answer.run} of the users of ${alias}, as the org stands now:`];
+  for (const user of answer.users) {
+    lines.push(
+      `  ${user.username}: ${user.toUndo ? user.toUndo.map(changeWords).join(', ') : 'nothing to put back'}`,
+    );
+    for (const kept of user.kept ?? []) {
+      lines.push(`  ${user.username}: would leave out ${changeWords(kept.change)}: ${kept.why}`);
+    }
+  }
+  if (answer.cutShort !== undefined) lines.push(`  ${answer.cutShort}`);
+  return lines;
+}
+
 /** The lines of a removal. */
 function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
   const lines = [`removal of run ${answer.run} of the users of ${alias}: ${answer.status}`];
@@ -1001,17 +1017,18 @@ async function remove(args: UsersArgs): Promise<void> {
   const store = storeOf();
   let automation: UsersAutomationRead = { kind: 'none' };
 
-  // A run this machine keeps, ended, and none has replaced: the question is
-  // asked, and what the org runs as it is put back is read. Any other is refused
-  // by the removal itself, before it reads a user, with nothing asked.
+  // A run this machine keeps, ended, and none has replaced: what the org runs
+  // as it is put back is read. Any other is refused by the read of what goes,
+  // before it reads a user, with nothing asked.
   const kept = await store.readNow(organization.organizationId, run);
   const record = kept?.atWork === true ? undefined : kept?.record;
   const replaced =
     record !== undefined &&
     (await store.list(organization.organizationId)).some((each) => each.replaces === run);
+  let refused: UsersRefusal | undefined;
   if (record !== undefined && !replaced) {
     automation = await readUsersAutomation(conn, args.org, writtenByRemoval(record));
-    const refused = usersAutomationRefusal(
+    refused = usersAutomationRefusal(
       automation,
       args.org,
       'users are put back',
@@ -1021,23 +1038,57 @@ async function remove(args: UsersArgs): Promise<void> {
     if (automation.kind !== 'none') {
       for (const line of automationLines(automation, args.org, 'users are put back')) say(line);
     }
-    if (refused !== undefined || args.preview) {
+    if (refused !== undefined && !args.preview) {
       const answer: UsersRemoveAnswer = {
         org: organization,
         run,
-        status: refused !== undefined ? 'failure' : 'success',
+        status: 'failure',
         users: [],
         apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
-        ...(refused !== undefined ? { refusals: [refused] } : {}),
-        ...(args.preview ? { preview: true as const } : {}),
+        refusals: [refused],
       };
-      if (refused !== undefined) process.stderr.write(`${refusedLine(refused)}\n`);
-      else say(`Run ${run} of the users of ${args.org} can be taken back. Nothing was written.`);
+      process.stderr.write(`${refusedLine(refused)}\n`);
       if (args.json) printAnswer(answer);
-      endWith(dryRunExit([refused]));
+      endWith(FAILED_EXIT);
       return;
     }
-    if (!args.yes && !(await confirm(`Take back run ${run} of the users of ${args.org}?`))) {
+  }
+
+  // What goes, read and said before anything does: all a preview does, and
+  // what the question asks about.
+  if (!args.yes) {
+    const { preview, ...found } = await previewUsersRemoval({
+      org,
+      organization,
+      store,
+      run,
+      includeChanged: args.includeChanged,
+    });
+    const refusals = [...(found.refusals ?? []), ...(refused !== undefined ? [refused] : [])];
+    if (args.preview || refusals.length > 0) {
+      const answer: UsersRemoveAnswer = {
+        ...found,
+        status: refusals.length > 0 ? 'failure' : 'success',
+        apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
+        ...(refusals.length > 0 ? { refusals } : {}),
+        ...(args.preview ? { preview } : {}),
+      };
+      if (!args.preview) for (const line of removeLines(answer, args.org)) say(line);
+      else {
+        if (answer.users.length > 0) {
+          for (const line of removalPreviewLines(answer, args.org)) say(line);
+        }
+        for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+        if (refusals.length === 0) {
+          say(`Run ${run} of the users of ${args.org} can be taken back. Nothing was written.`);
+        }
+      }
+      if (args.json) printAnswer(answer);
+      endWith(dryRunExit(refusals));
+      return;
+    }
+    for (const line of removalPreviewLines(found, args.org)) say(line);
+    if (!(await confirm(`Take back run ${run} of the users of ${args.org} as above?`))) {
       say('Nothing was written.');
       return;
     }

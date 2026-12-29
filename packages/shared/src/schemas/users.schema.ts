@@ -587,6 +587,8 @@ const usersRemovedUserSchema = z.strictObject({
   username: usersUsernameSchema,
   userId: userIdSchema,
   undone: z.array(usersChangeSchema).max(USERS_MAX_CHANGES),
+  /** `--preview`: what the removal would undo now, `undone` being empty; absent when it is nothing. */
+  toUndo: z.array(usersChangeSchema).max(USERS_MAX_CHANGES).optional(),
   /**
    * What the run created that the org had taken back itself by the time the
    * removal came to it, a read of the org again saying it gone: a permission
@@ -617,7 +619,7 @@ export const usersRemoveAnswerSchema = z.strictObject({
     .array(usersRefusalSchema)
     .max(USERS_RUN_MAX + 20)
     .optional(),
-  /** `--preview`: what the removal would be refused for now, nothing written. */
+  /** `--preview`: what the removal would do of each user and what it would be refused for now, nothing written. */
   preview: z.literal(true).optional(),
 });
 
