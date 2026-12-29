@@ -107,7 +107,11 @@ export class ComesAlong {
         const record = this.inBin.get(child);
         if (!record || this.given.has(child)) continue;
         this.given.add(child);
-        found.set(record.objectApiName, [...(found.get(record.objectApiName) ?? []), record.id]);
+        // One list an object, added to: copied for each, a hundred thousand
+        // contacts of one account held the extension a minute.
+        const of = found.get(record.objectApiName);
+        if (of) of.push(record.id);
+        else found.set(record.objectApiName, [record.id]);
       }
     }
     return [...found].map(([objectApiName, of]) => ({ objectApiName, ids: of }));

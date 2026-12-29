@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
-import { alongRequestsOf, ComesAlong, tellingWhatComesAlong } from './comesAlong.js';
+import { alongRequestsOf, type BinReads, ComesAlong, tellingWhatComesAlong } from './comesAlong.js';
 import type { MaskingsTold } from './maskingsTold.js';
 
 /** An id shaped as the org gives one, of an object's prefix, numbered. */
@@ -113,6 +113,36 @@ describe('what comes back from the recycle bin with the records an undelete name
     // The bin of a lead, which no contact names, is not looked in.
     expect(describe.mock.calls.map(([name]) => name)).toEqual(['Contact', 'Account']);
   });
+
+  it('is told in seconds for an account a hundred and fifty thousand contacts went with', async () => {
+    const contacts = Array.from({ length: 150_000 }, (_, n) => ({
+      Id: idOf('003', n + 1),
+      AccountId: ACCOUNT,
+    }));
+    let page = 0;
+    const org: BinReads = {
+      queryDeleted: async () => ({ records: contacts.slice(page, (page += 2000)) }),
+      describe: async (name) => ({
+        fields: name === 'Contact' ? [lookup('AccountId', 'Account')] : [],
+      }),
+      describeGlobal: async () => ({
+        sobjects: [
+          { name: 'Contact', keyPrefix: '003' },
+          { name: 'Account', keyPrefix: '001' },
+        ],
+      }),
+    };
+    const bin = new ComesAlong(org, ['Contact'], since);
+    // Its bin read before, what takes the time is what this machine does with it.
+    expect(await bin.along([OTHER])).toEqual([]);
+
+    const started = performance.now();
+    const [found] = await bin.along([ACCOUNT]);
+
+    expect(performance.now() - started).toBeLessThan(5_000);
+    expect(found.ids).toHaveLength(contacts.length);
+    expect(found.ids.at(-1)).toBe(contacts.at(-1)?.Id);
+  }, 300_000);
 });
 
 describe('an undelete that tells the maskings left stopped what comes along', () => {
