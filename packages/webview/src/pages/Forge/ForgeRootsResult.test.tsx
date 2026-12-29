@@ -74,6 +74,43 @@ describe('ForgeRootsResult', () => {
     ]);
   });
 
+  it('says nothing of an object no record of which was read, as the command line does', () => {
+    const none = (objectApiName: string): ForgeReadRecords => ({
+      objectApiName,
+      read: 0,
+      origin: { roots: 0, under: 0, named: 0 },
+    });
+    const { rerender } = render(
+      <ForgeRootsResult
+        roots={ROOTS}
+        readByObject={[
+          none('Entitlement'),
+          ...READ,
+          { ...none('Event'), readUnder: ['Account', 'Contact'] },
+        ]}
+        simulated={false}
+        source="SRC"
+      />,
+    );
+
+    const lines = [...screen.getByTestId('forge-roots-result-objects').querySelectorAll('li')].map(
+      (li) => li.textContent ?? '',
+    );
+    expect(lines.map((line) => line.split(':')[0])).toEqual(['Account', 'Case']);
+    // No line holds a part left empty.
+    for (const line of lines) expect(line).not.toMatch(/,\s*[.)]/);
+
+    rerender(
+      <ForgeRootsResult
+        roots={ROOTS}
+        readByObject={[none('Event')]}
+        simulated={false}
+        source="SRC"
+      />,
+    );
+    expect(screen.queryByTestId('forge-roots-result-objects')).toBeNull();
+  });
+
   it('says the roots refused with their reason, the roots gone from the source apart, and those linked', () => {
     render(
       <ForgeRootsResult

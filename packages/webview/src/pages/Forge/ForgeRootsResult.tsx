@@ -41,7 +41,7 @@ function chosenWords(t: TFunction, roots: ForgeRunRoots): string {
   }
 }
 
-/** How the records of one object came in, as its line says it. */
+/** How the records of one object came in, as its line says it; no line when none was read. */
 function objectWords(t: TFunction, object: ForgeReadRecords): string | undefined {
   const origin = object.origin;
   if (!origin) return undefined;
@@ -52,6 +52,7 @@ function objectWords(t: TFunction, object: ForgeReadRecords): string | undefined
     parts.push(t('forgeRun.rootsResult.origin.under', { rows: n(origin.under) }));
   if (origin.named > 0)
     parts.push(t('forgeRun.rootsResult.origin.named', { rows: n(origin.named) }));
+  if (parts.length === 0) return undefined;
   const line = t('forgeRun.rootsResult.origin.object', {
     object: object.objectApiName,
     rows: n(object.read),
