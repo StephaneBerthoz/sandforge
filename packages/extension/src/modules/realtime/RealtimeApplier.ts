@@ -8,7 +8,7 @@ import type {
   SyncObjectConfig,
   TransformRule,
 } from '@sandforge/shared';
-import { sanitizeSoqlObjectName } from '@sandforge/shared';
+import { isCopiedByThePlatform, sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -1187,7 +1187,11 @@ export class RealtimeApplier {
     return keys;
   }
 
-  /** The change as the plan's mapping, transforms and add-ons make it. */
+  /**
+   * The change as the plan's mapping, transforms and add-ons make it, without
+   * the fields the platform copies from another of the record: an email's
+   * second sender, which it writes itself (`isCopiedByThePlatform`).
+   */
   private mapped(change: Change): Record<string, unknown> {
     const values =
       this.masked.size > 0
@@ -1203,7 +1207,12 @@ export class RealtimeApplier {
       record[this.plan.keyField] = sourceShaped[this.plan.keySource];
     }
     record = this.transforms.transformRecord(record, this.objectConfig);
-    return this.mapping.applyAddOns(record, this.plan.addOnFields);
+    const { objectApiName, addOnFields } = this.plan;
+    return Object.fromEntries(
+      Object.entries(this.mapping.applyAddOns(record, addOnFields)).filter(
+        ([field]) => !isCopiedByThePlatform(objectApiName, field),
+      ),
+    );
   }
 
   /**

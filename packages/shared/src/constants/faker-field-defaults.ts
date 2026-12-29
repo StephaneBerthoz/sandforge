@@ -193,7 +193,10 @@ const isEvent = (objectApiName: string | undefined): boolean =>
  * contradict each other. An event has a start and a length, so its end and its
  * day follow from them; a repetition or a reminder says something only when it
  * is turned on; an order that ends before it starts is refused; and a line
- * takes one of its two prices, the platform computing the other.
+ * takes one of its two prices, the platform computing the other. An email has
+ * one sender: the platform copies it from `FromAddress` into
+ * `ValidatedFromAddress`, and an address of that list drawn beside another
+ * sender has the email refused.
  */
 const FOLLOWS_ANOTHER_FIELD: Readonly<Record<string, RegExp>> = {
   event: /^(EndDateTime|ActivityDate|ActivityDateTime|(Recurrence|Reminder)[A-Za-z]*)$/i,
@@ -202,6 +205,7 @@ const FOLLOWS_ANOTHER_FIELD: Readonly<Record<string, RegExp>> = {
   contract: /^EndDate$/i,
   opportunitylineitem: /^TotalPrice$/i,
   quotelineitem: /^TotalPrice$/i,
+  emailmessage: /^ValidatedFromAddress$/i,
 };
 
 /**

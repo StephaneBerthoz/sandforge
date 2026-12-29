@@ -179,6 +179,15 @@ describe('faker field defaults', () => {
       }
     });
 
+    it('gives an email one sender, the list of those a user may send from left alone', () => {
+      const senders = ['help@example.com'];
+      expect(ruleOf('EmailMessage', 'ValidatedFromAddress', 'picklist', senders)).toEqual(blank);
+      expect(ruleOf('EmailMessage', 'FromAddress', 'email').ruleType).toBe('faker');
+      expect(ruleOf('EmailMessage', 'Status', 'picklist', ['0', '1']).ruleType).toBe(
+        'picklist_random',
+      );
+    });
+
     it('starts an order and a contract as a draft with no end date', () => {
       const statuses = ['Activated', 'Draft'];
       for (const object of ['Order', 'Contract']) {

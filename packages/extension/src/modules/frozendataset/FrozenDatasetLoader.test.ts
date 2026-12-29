@@ -8081,6 +8081,50 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
     expect(mapping.get(ref('Task'))).toBe('00TPLATFORM');
   });
 
+  it('writes an email frozen with the address its sender’s copy held under one sender, which the target copies itself', async () => {
+    // Frozen before that copy was made up too, the dataset holds the source's
+    // address beside the made-up one. Sent, it is a second sender: refused
+    // outside of the target's list as in it, and both load the same.
+    const dataset = emailDataset(true);
+    const email = dataset.objects.find((o) => o.objectApiName === 'EmailMessage')!.records[0];
+    email.fields = {
+      ...email.fields,
+      FromAddress: 'made-up@example.invalid',
+      ValidatedFromAddress: 'help@example.com',
+    };
+    const describes = describeFromDataset(dataset);
+    describes['EmailMessage'].fields = describes['EmailMessage'].fields.map((f) =>
+      f.name === 'ValidatedFromAddress'
+        ? field({
+            name: f.name,
+            type: 'picklist',
+            restrictedPicklist: true,
+            picklistValues: [{ value: 'sales@example.com', active: true }],
+          })
+        : f,
+    );
+    const calls: DmlCall[] = [];
+    const emails: Array<Record<string, unknown>> = [];
+    const deps = makeDeps({
+      dataset,
+      describes,
+      writer: platformWriter(calls, emails),
+      queryImpl: platformReads(emails),
+    });
+
+    const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+
+    const [sent] = insertedOf(calls, 'EmailMessage');
+    expect(sent).toMatchObject({ FromAddress: 'made-up@example.invalid', Status: '3' });
+    expect(sent).not.toHaveProperty('ValidatedFromAddress');
+    expect(report.perObject.find((o) => o.objectApiName === 'EmailMessage')).toMatchObject({
+      inserted: 1,
+      failed: [],
+    });
+    expect(JSON.stringify(report)).not.toContain('ValidatedFromAddress');
+    expect(report.status).toBe('completed');
+  });
+
   it('keeps the task the platform wrote with an email it inserted among what a removal deletes, by its own id', async () => {
     // Salesforce deletes with an email the one task the email names: counted
     // among the linked records, the removal's confirmation said it stayed, and

@@ -36,6 +36,15 @@ describe('verificationRequests', () => {
     expect(verificationRequests([wide, account])).toBe(6 + 1);
   });
 
+  it('counts the sender an email holds under a picklist among the columns read, and no other picklist', () => {
+    const picklist = (name: string): { name: string; type: string } => ({ name, type: 'picklist' });
+    const asked = (name: string): number =>
+      verificationRequests([contacts({}, [...text(98), picklist(name)])]);
+
+    expect(asked('Status')).toBe(3);
+    expect(asked('ValidatedFromAddress')).toBe(6);
+  });
+
   it('counts the lines of field history over every record, two hundred at a time, where the object has one', () => {
     const { fields } = contacts().described as { fields: unknown[] };
     const described = { fields, childRelationships: HISTORY };

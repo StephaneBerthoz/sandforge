@@ -11,7 +11,7 @@ import type {
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
-import { EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
+import { EmailTarget, RefusingInvalid, OWN_SENDER } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -43,6 +43,7 @@ const lookup = (name: string, targets: string[], required = false): FieldInfo =>
   nillable: !required,
 });
 
+const SENDERS = [OWN_SENDER];
 const FIELDS: Record<string, FieldInfo[]> = {
   Case: [idField, text('Subject'), lookup('Approver__c', ['User'])],
   Contact: [idField, text('LastName'), text('Email', 'email')],
@@ -50,6 +51,13 @@ const FIELDS: Record<string, FieldInfo[]> = {
     idField,
     text('Subject'),
     text('FromAddress', 'email'),
+    // The copy of the sender the platform keeps: a picklist of the addresses
+    // the org's users may send from, which holds whoever sent the email.
+    {
+      ...text('ValidatedFromAddress', 'picklist'),
+      restrictedPicklist: true,
+      picklistValues: SENDERS,
+    },
     text('ToAddress', 'textarea'),
     text('CcAddress', 'textarea'),
     lookup('ParentId', ['Case']),
@@ -92,7 +100,8 @@ const source = (): Record<string, FakeRow[]> => ({
     {
       Id: EMAIL,
       Subject: 'Re: broken',
-      FromAddress: 'help@example.com',
+      FromAddress: OWN_SENDER,
+      ValidatedFromAddress: OWN_SENDER,
       ToAddress: 'kim@example.com',
       CcAddress: 'lee@example.com; else@example.com',
       ParentId: CASE,
@@ -238,6 +247,35 @@ describe('the relations of an email a clone writes', () => {
     expect(summary.failedCount).toBe(0);
     expect(line).toContain('2 succeeded, 0 failed, 2 email relations left out');
   });
+
+  it.each([
+    ['sent from an address the target lists', OWN_SENDER],
+    ['received from one it does not', 'kim@example.com'],
+  ])(
+    'writes an email %s without the copy of its sender, which the platform writes, and says no value was lost',
+    async (_, sender) => {
+      for (const keepContactPoints of [false, true]) {
+        const tables = source();
+        Object.assign(tables['EmailMessage'][0], {
+          FromAddress: sender,
+          ValidatedFromAddress: sender,
+        });
+
+        const { summary, target } = await run({ tables, options: { keepContactPoints } });
+
+        const [sent] = target.sent['EmailMessage'];
+        const FromAddress = keepContactPoints ? sender : `${sender}.invalid`;
+        expect(sent).toMatchObject({ FromAddress });
+        expect(sent).not.toHaveProperty('ValidatedFromAddress');
+        expect(target.tables['EmailMessage']).toEqual([
+          expect.objectContaining({ FromAddress, ValidatedFromAddress: FromAddress }),
+        ]);
+        expect(summary.failedCount).toBe(0);
+        expect(summary.picklistValuesChanged).toBeUndefined();
+        expect(JSON.stringify(summary)).not.toContain('ValidatedFromAddress');
+      }
+    },
+  );
 
   it('ties the relation of an address a rule of the target had go in under another ending', async () => {
     const target = new RefusingInvalid();

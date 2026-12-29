@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EmailTarget } from './emailTarget.js';
+import { EmailTarget, OWN_SENDER } from './emailTarget.js';
 
 type Row = Record<string, unknown>;
 
@@ -30,6 +30,39 @@ describe('EmailTarget', () => {
       'ToAddress lee@example.com',
     ]);
     expect(target.tied()).toEqual([]);
+  });
+
+  it('writes the sender of an email in the picklist of its senders, in its list or not', () => {
+    const target = new EmailTarget();
+
+    target.insert('EmailMessage', [
+      { FromAddress: 'kim@example.com' },
+      { FromAddress: OWN_SENDER, ValidatedFromAddress: 'Help@example.com' },
+      { Subject: 'A draft' },
+    ]);
+
+    expect(
+      target.tables['EmailMessage'].map(({ ValidatedFromAddress }) => ValidatedFromAddress),
+    ).toEqual(['kim@example.com', OWN_SENDER, undefined]);
+  });
+
+  it('refuses an email sent another sender in that picklist', () => {
+    const target = new EmailTarget();
+    const FromAddress = 'help@example.com.invalid';
+
+    const results = target.insert('EmailMessage', [
+      { FromAddress, ValidatedFromAddress: OWN_SENDER },
+      { FromAddress, ValidatedFromAddress: 'kim@example.com' },
+    ]);
+
+    expect(results.map(({ errors }) => errors)).toEqual([
+      ["UNKNOWN_EXCEPTION: An email can't have more than 1 sender."],
+      [
+        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: ' +
+          'kim@example.com',
+      ],
+    ]);
+    expect(target.tables['EmailMessage']).toEqual([]);
   });
 
   it('refuses a read that asks for an address its user is not shown, the others with it', () => {

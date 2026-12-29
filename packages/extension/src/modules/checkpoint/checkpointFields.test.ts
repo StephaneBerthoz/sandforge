@@ -615,6 +615,27 @@ describe('insertFieldsFrom', () => {
     expect(fieldsOf([])).toEqual(['Subject', 'ActivityId']);
     expect(fieldsOf(['EmailMessage.ActivityId'])).toEqual(['Subject']);
   });
+
+  it('makes an email again without the copy of its sender, which the org writes with it', () => {
+    const picklist = { type: 'picklist', createable: true, updateable: true };
+    const { fields, updateable, aside } = insertFieldsFrom(
+      'EmailMessage',
+      [...SNAPSHOT_STAMPS, 'FromAddress', 'ValidatedFromAddress', 'Status'],
+      [],
+      {
+        name: 'EmailMessage',
+        fields: [
+          { name: 'Id', type: 'id' },
+          { name: 'FromAddress', type: 'email', createable: true, updateable: true },
+          { name: 'ValidatedFromAddress', ...picklist },
+          { name: 'Status', ...picklist },
+        ],
+      },
+    );
+    expect(fields).toEqual(['FromAddress', 'Status']);
+    expect(updateable).toEqual(['FromAddress', 'Status']);
+    expect(aside).toEqual([]);
+  });
 });
 
 describe('restoreAllowList', () => {

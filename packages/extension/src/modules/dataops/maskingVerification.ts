@@ -96,7 +96,7 @@ export const VERIFY_IDS_SHOWN = 50;
 const FIELDS_PER_READ = 99;
 
 /** The text types a value kept from a masked field is looked for in. */
-export const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
+const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
   'string',
   'textarea',
   'email',
@@ -105,6 +105,18 @@ export const VERIFIED_TEXT_TYPES: ReadonlySet<string> = new Set([
   'combobox',
   'encryptedstring',
 ]);
+
+/**
+ * Whether a verification looks in a field for a value kept: a text, or a field
+ * of another type that holds an address all the same — an email's
+ * `ValidatedFromAddress`, a picklist, holds the address its `FromAddress` had.
+ */
+export function mayHoldAValueKept(field: { name: string; type?: string }): boolean {
+  const type = field.type ?? '';
+  return (
+    VERIFIED_TEXT_TYPES.has(type.toLowerCase()) || contactPointOf(field.name, type) !== undefined
+  );
+}
 
 /** The columns a backup keeps beside the masked fields. */
 const NOT_MASKED_COLUMNS: ReadonlySet<string> = new Set([
@@ -734,9 +746,7 @@ export async function verifyMasking(
     }
     if (unseen.length > 0) tally.out.fieldsUnseen = unseen;
     if (notWritten.length > 0) tally.out.fieldsNotWritten = notWritten.map((f) => f.name);
-    const text = described.filter(
-      (f) => VERIFIED_TEXT_TYPES.has(f.type.toLowerCase()) && !readMasked.has(f.name),
-    );
+    const text = described.filter((f) => mayHoldAValueKept(f) && !readMasked.has(f.name));
     tally.out.textFields = text.length;
     // Whom a record is about: their first name alone is looked for in its texts.
     const about = people?.lookupsOf(describe) ?? [];

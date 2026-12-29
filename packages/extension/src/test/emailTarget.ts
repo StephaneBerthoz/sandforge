@@ -16,6 +16,12 @@
  * ties an email to contacts or leads, it deletes the task the email names and
  * writes one a person, the email naming the first.
  *
+ * An email holds its sender twice: the target writes in `ValidatedFromAddress`,
+ * a restricted picklist of the addresses its users may send from, the
+ * `FromAddress` it takes, in the list or not. Sent another one in it, it
+ * refuses the email: outside of its list as any picklist, and in the list for
+ * the two senders it then has.
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
 
@@ -39,6 +45,9 @@ const EMAIL_FIELDS: Readonly<Record<string, readonly string[]>> = {
   Case: ['SuppliedEmail'],
   EmailMessage: ADDRESSES,
 };
+
+/** The address the target's users may send from, as the source's do. */
+export const OWN_SENDER = 'help@example.com';
 
 /** An address, after the name of whoever has it or alone. */
 const ADDRESS = /^(?:[^<>@]*<)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/;
@@ -110,6 +119,8 @@ export class EmailTarget {
   refusesWith: keyof typeof NO_NEW_ADDRESS = 'operation';
   /** The addresses of an email its user is not shown: a read that asks for one is refused whole. */
   hidden: readonly string[] = [];
+  /** The addresses its users may send from: the values its `ValidatedFromAddress` lists. */
+  readonly senders: readonly string[] = [OWN_SENDER];
   private issued = 0;
 
   query(soql: string): FakeRow[] {
@@ -245,6 +256,8 @@ export class EmailTarget {
         })),
       };
     }
+    const twice = objectApiName === 'EmailMessage' ? this.secondSender(row) : undefined;
+    if (twice) return twice;
     const id = this.idFor(objectApiName);
     const record: FakeRow = { Id: id };
     const onAnotherRecord =
@@ -271,6 +284,7 @@ export class EmailTarget {
     }
     (this.tables[objectApiName] ??= []).push(record);
     if (objectApiName === 'EmailMessage') {
+      if (said(row['FromAddress']) !== '') record['ValidatedFromAddress'] = record['FromAddress'];
       for (const field of ADDRESSES) {
         for (const address of addressesIn(row[field])) this.relate(id, field, address, null);
       }
@@ -280,6 +294,26 @@ export class EmailTarget {
       Object.assign(record, { CreatedDate: now(), CreatedById: RUN_USER });
     }
     return { id, success: true, errors: [] };
+  }
+
+  /** What an email whose `ValidatedFromAddress` is not its `FromAddress` is answered. */
+  private secondSender(row: Readonly<Record<string, unknown>>): Inserted | undefined {
+    const validated = said(row['ValidatedFromAddress']);
+    if (validated === '' || validated === said(row['FromAddress'])) return undefined;
+    const field = 'ValidatedFromAddress';
+    const [statusCode, message, fields] = this.senders.map(said).includes(validated)
+      ? ['UNKNOWN_EXCEPTION', "An email can't have more than 1 sender.", []]
+      : [
+          'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+          `bad value for restricted picklist field: ${validated}`,
+          [field],
+        ];
+    return {
+      id: '',
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields: [...fields] }],
+    };
   }
 
   private insertRelation(row: Readonly<Record<string, unknown>>): Inserted {

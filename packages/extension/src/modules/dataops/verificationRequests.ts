@@ -7,7 +7,7 @@
 
 import { ENCRYPTED_FIELD_TYPE } from '../sync/encryptedFields.js';
 import { historyFieldNames, historyOf } from './maskingHistory.js';
-import { readGroups, VERIFIED_TEXT_TYPES } from './maskingVerification.js';
+import { mayHoldAValueKept, readGroups } from './maskingVerification.js';
 import { RECORDS_PER_CALL } from './RecordRemoval.js';
 
 /** An object a masking writes, as a verification of it would read it. */
@@ -57,9 +57,9 @@ export function verificationRequests(objects: readonly ObjectToVerify[]): number
   for (const { objectApiName, described, masked, slices } of objects) {
     const fields = (described as { fields?: readonly DescribedField[] } | undefined)?.fields ?? [];
     const read = fields.filter(
-      ({ type = '', referenceTo }) =>
-        VERIFIED_TEXT_TYPES.has(type.toLowerCase()) ||
-        (referenceTo ?? []).some((to) => names.has(to.toLowerCase())),
+      (field) =>
+        mayHoldAValueKept(field) ||
+        (field.referenceTo ?? []).some((to) => names.has(to.toLowerCase())),
     );
     const written = masked.filter((name) => name !== 'Id');
     const columns = new Set([...written, ...read.map(({ name }) => name)]);

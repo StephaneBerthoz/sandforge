@@ -756,6 +756,54 @@ describe('the Apex test class of an opportunity of an org', () => {
   });
 });
 
+describe('the Apex test class of an email of an org', () => {
+  const EMAIL = id('02s', 1);
+  const SENDER = 'help@example.com';
+  const fields: FieldInfo[] = [
+    field('Id', { type: 'id' }),
+    field('Subject'),
+    field('FromAddress', { type: 'email', length: 1000 }),
+    field('ValidatedFromAddress', {
+      type: 'picklist',
+      restrictedPicklist: true,
+      picklistValues: [SENDER],
+    }),
+  ];
+
+  it('leaves the copy of the sender to the org, and names no field it goes without', async () => {
+    const reads: ForgeExecutorDeps = {
+      ...caseOrg(),
+      describeFields: async () => fields,
+      queryRecords: async (_org, soql) =>
+        soql.includes('FROM EmailMessage')
+          ? [{ Id: EMAIL, Subject: 'Offer', FromAddress: SENDER, ValidatedFromAddress: SENDER }]
+          : [],
+      describeObject: async () => ({ keyPrefix: '02s', recordTypes: [] }),
+    };
+    const graph: ForgeGraph = {
+      ...CASE_GRAPH,
+      nodes: [
+        {
+          ...CASE_GRAPH.nodes[0],
+          objectApiName: 'EmailMessage',
+          piiFields: ['FromAddress', 'ValidatedFromAddress'],
+          anonymizeFields: ['FromAddress', 'ValidatedFromAddress'],
+          fieldCount: fields.length,
+        },
+      ],
+      edges: [],
+    };
+
+    const result = written(await classOf(reads, { graph, config: { recordId: EMAIL } }));
+
+    expect(result.cls).toContain('new EmailMessage(');
+    expect(result.cls).toContain('FromAddress = ');
+    expect(result.cls).not.toContain('ValidatedFromAddress');
+    expect(result.cls).not.toContain(SENDER);
+    expect(result.leftOut).toEqual([]);
+  });
+});
+
 describe('the clone a class is made of', () => {
   it('anonymizes every personal field, from and for the one org, and takes the fields the org classifies', async () => {
     const discover = vi.fn(async () => CASE_GRAPH);

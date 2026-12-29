@@ -1080,6 +1080,59 @@ describe('OrphanExpander', () => {
     });
   });
 
+  it('sends a parent one of the two fields the platform takes one of, and an email without the copy of its sender', async () => {
+    const parentSent = async (
+      parent: string,
+      record: Record<string, unknown>,
+      fields: FieldInfo[],
+    ): Promise<unknown> => {
+      const deps = makeDeps({
+        describeFields: vi
+          .fn<ExpanderDeps['describeFields']>()
+          .mockResolvedValue([
+            { name: 'Id', queryable: true, createable: false, isReference: false },
+            ...fields,
+          ]),
+        queryRecords: vi
+          .fn<ExpanderDeps['queryRecords']>()
+          .mockResolvedValue([{ Id: ORPHAN_ID, ...record }]),
+      });
+      const { input } = makeInput(deps, {
+        node: makeNode('Note__c'),
+        fieldInfos: [
+          ASSET_FIELDS[0],
+          { ...ASSET_FIELDS[1], name: 'Parent__c', referenceTo: [parent] },
+        ],
+        records: [{ Id: 'a01OLD1', Parent__c: ORPHAN_ID }],
+      });
+      await new OrphanExpander(deps).expandForNode(input);
+      return vi.mocked(deps.insertRecords).mock.calls[0][2];
+    };
+    const taken = { queryable: true, createable: true, isReference: false };
+
+    const SENDER = 'help@example.com';
+    expect(
+      await parentSent('EmailMessage', { FromAddress: SENDER, ValidatedFromAddress: SENDER }, [
+        { name: 'FromAddress', type: 'email', ...taken },
+        {
+          name: 'ValidatedFromAddress',
+          type: 'picklist',
+          restrictedPicklist: true,
+          picklistValues: [SENDER],
+          ...taken,
+        },
+      ]),
+    ).toEqual([{ FromAddress: SENDER }]);
+    // Sent both, the platform refuses the line.
+    expect(
+      await parentSent('OpportunityLineItem', { Quantity: 2, UnitPrice: 5, TotalPrice: 10 }, [
+        { name: 'Quantity', type: 'double', ...taken },
+        { name: 'UnitPrice', type: 'currency', ...taken },
+        { name: 'TotalPrice', type: 'currency', ...taken },
+      ]),
+    ).toEqual([{ Quantity: 2, UnitPrice: 5 }]);
+  });
+
   it('expands more than one wave of orphans (concurrency 4)', async () => {
     const deps = makeDeps();
     const { input } = makeInput(deps, {

@@ -9,7 +9,7 @@ import { TransformPipeline } from './TransformPipeline.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
-import { EmailTarget, type Inserted, RefusingInvalid } from '../../test/emailTarget.js';
+import { EmailTarget, type Inserted, RefusingInvalid, OWN_SENDER } from '../../test/emailTarget.js';
 import { selectRows } from '../../test/fakeSoql.js';
 
 const CASE = '500000000000001AAA';
@@ -54,6 +54,7 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
     fields: [
       field('Subject'),
       field('FromAddress', 'email'),
+      field('ValidatedFromAddress', 'picklist'),
       field('ToAddress'),
       field('CcAddress'),
       field('ParentId', 'reference', ['Case']),
@@ -85,7 +86,8 @@ const sourceRows = (): Record<string, Row[]> => ({
     {
       Id: EMAIL,
       Subject: 'Re: broken',
-      FromAddress: 'help@example.com',
+      FromAddress: OWN_SENDER,
+      ValidatedFromAddress: OWN_SENDER,
       ToAddress: 'kim@example.com',
       CcAddress: 'lee@example.com',
       ParentId: CASE,
@@ -214,6 +216,21 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
     expect(relations?.errors).toEqual([LEFT, UNTIED]);
     expect(result.status).toBe('success');
+  });
+
+  it('writes the email without the copy of its sender, which the platform writes, kept as read or not', async () => {
+    for (const keepContactPoints of [false, true]) {
+      const target = new EmailTarget();
+
+      const result = await orchestrator(target).execute({ ...CONFIG, keepContactPoints });
+
+      const [sent] = target.sent['EmailMessage'];
+      expect(sent['FromAddress']).toBe(keepContactPoints ? OWN_SENDER : `${OWN_SENDER}.invalid`);
+      expect(sent).not.toHaveProperty('ValidatedFromAddress');
+      expect(target.tables['EmailMessage'][0]['ValidatedFromAddress']).toBe(sent['FromAddress']);
+      expect(result.status).toBe('success');
+      expect(JSON.stringify(result)).not.toContain('ValidatedFromAddress');
+    }
   });
 
   it('sends the address made unreachable as the email’s is', async () => {

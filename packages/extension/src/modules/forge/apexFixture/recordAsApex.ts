@@ -14,7 +14,7 @@ import type {
   ForgeGraph,
   ForgeTraversalDepth,
 } from '@sandforge/shared';
-import { withForgeClassification } from '@sandforge/shared';
+import { isCopiedByThePlatform, withForgeClassification } from '@sandforge/shared';
 import {
   RECORD_TYPE_NAMES_SOQL,
   parseNamespacedRecordTypes,
@@ -178,7 +178,8 @@ const isEmpty = (value: unknown): boolean => value === null || value === undefin
 /**
  * The fields a record held and its row does not: the clone empties a lookup
  * to a record it does not take, and drops what a new record refuses, before
- * its writer sees the row. Those it sets by an update are not among them.
+ * its writer sees the row. Those it sets by an update are not among them,
+ * nor those the org writes itself from another of the record.
  */
 function leftOutOf(
   row: RehearsedRow,
@@ -190,6 +191,7 @@ function leftOutOf(
   const { objectApiName, fields } = row;
   return facts.flatMap((f) => {
     if (f.createable !== true || f.name === 'Id' || RECORD_STAMPS.has(f.name)) return [];
+    if (isCopiedByThePlatform(objectApiName, f.name)) return [];
     if (isEmpty(source[f.name]) || !isEmpty(fields[f.name]) || setLater.has(f.name)) return [];
     const why = personal.has(f.name)
       ? 'personal'

@@ -17,7 +17,7 @@ import { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { FakeRow } from '../../test/fakeSoql.js';
-import { EmailTarget } from '../../test/emailTarget.js';
+import { EmailTarget, OWN_SENDER } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -46,7 +46,8 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
     {
       Id: EMAIL,
       Subject: 'Re',
-      FromAddress: 'help@example.com',
+      FromAddress: OWN_SENDER,
+      ValidatedFromAddress: OWN_SENDER,
       ToAddress: 'kim@example.com',
       CcAddress: 'gone@example.com',
     },
@@ -284,6 +285,12 @@ describe('AutopilotExecutor — the relations of an email', () => {
     expect(contact['Email']).not.toContain('kim');
     expect(target.tied()).toEqual([`ToAddress ${String(contact['Id'])}`]);
     expect(result.objectOutcomes?.['EmailMessage']).toMatchObject({ written: 1, failed: 0 });
+    // The copy of its sender is the platform's to write: the source's, sent
+    // beside the made-up one, had the email refused for two senders.
+    expect(target.sent['EmailMessage'][0]).not.toHaveProperty('ValidatedFromAddress');
+    expect(email['ValidatedFromAddress']).toBe(email['FromAddress']);
+    expect(email['FromAddress']).not.toBe(OWN_SENDER);
+    expect(JSON.stringify(result)).not.toContain('ValidatedFromAddress');
   });
 
   it('sends no relation of a contact neither copied nor held by the target', async () => {

@@ -79,6 +79,42 @@ describe('SchemaAligner — field alignment', () => {
     expect(result.removals[0]).toMatchObject({ field: 'Formula__c', reason: 'not-createable' });
   });
 
+  it('leaves the copy of an email’s sender to the target, no value of it said lost, and keeps the field of that name of another object', async () => {
+    const aligner = new SchemaAligner({
+      query: vi.fn(),
+      describe: vi.fn(),
+      picklistValues: vi.fn(),
+    });
+    const sender = field({
+      name: 'ValidatedFromAddress',
+      type: 'picklist',
+      restrictedPicklist: true,
+      picklistValues: [{ value: 'help@example.com', active: true }],
+    });
+    // One in the target's list, one that is not: neither goes, neither is said.
+    const records: FrozenRecord[] = ['help@example.com', 'kim@example.org'].map((address, i) => ({
+      referenceId: `EmailMessage-00000${i + 1}`,
+      fields: { FromAddress: `made-up-${i + 1}@example.invalid`, ValidatedFromAddress: address },
+    }));
+    const describe = makeDescribe([field({ name: 'FromAddress', type: 'email' }), sender]);
+
+    const result = await aligner.alignObject(
+      makeInput({ objectApiName: 'EmailMessage', records, describe }),
+    );
+
+    expect(result.alignedRecords).toEqual([
+      { FromAddress: 'made-up-1@example.invalid' },
+      { FromAddress: 'made-up-2@example.invalid' },
+    ]);
+    expect(result.removals).toEqual([]);
+    expect(result.adjustments).toEqual([]);
+
+    const other = await aligner.alignObject(
+      makeInput({ objectApiName: 'Letter__c', records: records.slice(0, 1), describe }),
+    );
+    expect(other.alignedRecords[0]).toHaveProperty('ValidatedFromAddress', 'help@example.com');
+  });
+
   it('leaves out, when told, the fields the target encrypts, listing those that held a value as maybe masks; written as held otherwise', async () => {
     const aligner = new SchemaAligner({
       query: vi.fn(),

@@ -256,6 +256,45 @@ describe('verifyMasking', () => {
     expect(verified.totals.foundElsewhere).toBe(1);
   });
 
+  it('finds the address of an email its sender field gave up in the picklist the platform keeps it in', async () => {
+    const EMAIL = '02s000000000001AAA';
+    const SENDER = 'jeanne.martinez@corp-sample.test';
+    const kept: BackupRecord[] = [
+      { attributes: { type: 'EmailMessage' }, Id: EMAIL, FromAddress: SENDER },
+    ];
+    const verifiedWith = async (validated: string) => {
+      const masked = 'avery.lane@example.invalid';
+      const row = { Id: EMAIL, FromAddress: masked, ValidatedFromAddress: validated, Status: '3' };
+      const org = orgOf(
+        { [EMAIL]: row },
+        { 'run-1-snapshot': kept },
+        {
+          fields: [
+            { name: 'Id', type: 'id' },
+            { name: 'FromAddress', type: 'email' },
+            { name: 'ValidatedFromAddress', type: 'picklist' },
+            { name: 'Status', type: 'picklist' },
+          ],
+        },
+      );
+      const masking = snapshotOf(kept, [
+        { objectApiName: 'EmailMessage', fieldApiName: 'FromAddress', method: 'fake', config: {} },
+      ]);
+      const parts = masking.parts.map((part) => ({ ...part, objectApiName: 'EmailMessage' }));
+      const verified = await verifyMasking(org, { ...masking, parts }, OPTIONS);
+      expect(org.soql.join('\n')).not.toContain('Status');
+      return verified;
+    };
+
+    const left = await verifiedWith(SENDER);
+    expect(left.verdict).toBe('left');
+    expect(left.objects[0]!.elsewhere).toEqual([
+      { fieldApiName: 'ValidatedFromAddress', as: 'email', records: 1, ids: [EMAIL] },
+    ]);
+    // Written with its `FromAddress`, it holds the made-up one: nothing is left.
+    expect((await verifiedWith('avery.lane@example.invalid')).verdict).toBe('clean');
+  });
+
   it('finds a phone number by its last eight digits, however it is written', async () => {
     const rows = maskedRows();
     rows[ID_2]!.Title = 'Line: 415.555.0199 (desk)';

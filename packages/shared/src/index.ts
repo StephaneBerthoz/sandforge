@@ -213,6 +213,7 @@ export {
   EXCLUSIVE_FIELD_GROUPS,
   exclusiveFieldsToDrop,
   exclusiveFieldToFill,
+  isCopiedByThePlatform,
   type ExclusiveFieldGroup,
 } from './constants/exclusive-fields.js';
 export {

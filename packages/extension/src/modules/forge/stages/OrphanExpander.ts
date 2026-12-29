@@ -44,6 +44,7 @@ import type {
   ForgeExecutorDeps,
   InsertResult,
 } from '../ForgeExecutor.js';
+import { exclusiveFieldsToDrop } from '@sandforge/shared';
 import type { ForgeGraphNode, ForgeOrphanParentsCapped } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
@@ -773,6 +774,9 @@ export class OrphanExpander {
       rename['OwnerId'] === undefined;
     const owner = sendsOwner ? await input.ownerOf?.(objectName, r, ownerField) : undefined;
     if (owner?.id !== undefined) cleaned['OwnerId'] = owner.id;
+    // Of two fields the platform takes one of, the second; and one it copies
+    // from another: as in a row (`exclusiveFieldsToDrop`).
+    for (const field of exclusiveFieldsToDrop(objectName, cleaned)) delete cleaned[field];
     // The parent as read, before any stage writes it: what a duplicate refusal
     // is read against, as a row's `cleaned` is. Taken after the stages, a
     // value one of them removed — a number past the 10 000 fictional ones, a

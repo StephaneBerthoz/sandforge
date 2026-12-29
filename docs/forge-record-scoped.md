@@ -998,6 +998,14 @@ that holds an address alone stays the platform's. The addresses of an email are
 made unreachable, or anonymized, one by one, and that of a relation as the
 email's own is.
 
+An email holds its sender twice: Salesforce copies its `FromAddress` into
+`ValidatedFromAddress`, a restricted picklist of the addresses a user may send
+from, whether the list has it or not. No run sends that copy, which the target
+writes itself with the email: sent beside another `FromAddress`, it has the
+email refused, as no value of the list or, when the target's list has it, with
+"An email can't have more than 1 sender". What the target holds there is what
+the run wrote in `FromAddress`, so nothing of it is said left out.
+
 What cannot be tied is counted on the object's line and in the results, with
 what is missing, and no row fails for it. A relation whose contact, lead or user
 has no match in the target is tied to nobody: the platform writes it from the

@@ -18,12 +18,15 @@
  *     the UI API does not see: it answers the field's whole value set for it,
  *     and the record type takes none. The target refuses such a value at
  *     insert, and the loader writes the record again on the declared rule;
+ *   - a field the platform copies from another of its record is left to it,
+ *     and not listed: the target writes the value itself
+ *     (`isCopiedByThePlatform`);
  *   - required fields missing from EVERY record the load writes (a lookup
  *     turned required after the source data was created) are
  *     reported for the placeholder pattern; records are never dropped.
  */
 
-import { exclusiveFieldToFill } from '@sandforge/shared';
+import { exclusiveFieldToFill, isCopiedByThePlatform } from '@sandforge/shared';
 
 import {
   ACCOUNT,
@@ -109,6 +112,9 @@ export class SchemaAligner {
         // from its first and last names, and refused from an insert; a
         // business account's person fields, which it holds empty.
         if (kind !== undefined && leftOutForAccountKind(ACCOUNT, field, kind)) continue;
+        // An email's second sender, whatever the dataset holds in it, is
+        // written by the platform from its first: no value is lost.
+        if (isCopiedByThePlatform(input.objectApiName, field)) continue;
         const fd = fieldsByName.get(field);
         if (!fd) {
           this.countRemoval(removalCounts, field, 'not-in-target');

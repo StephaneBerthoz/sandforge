@@ -295,6 +295,60 @@ describe('RealtimeApplier — writing a change', () => {
     ]);
   });
 
+  it('writes an email without the copy of its sender, which the target writes, as it is created and as it changes', async () => {
+    // Sent beside the address the run neutralized, it is a second sender:
+    // UNKNOWN_EXCEPTION, "An email can't have more than 1 sender."
+    class EmailOrg extends MemoryOrg {
+      async describe() {
+        return {
+          fields: ['Ext__c', 'Subject', 'FromAddress', 'ValidatedFromAddress'].map((name) => ({
+            name,
+            type: name === 'ValidatedFromAddress' ? 'picklist' : 'string',
+            createable: true,
+            updateable: true,
+          })),
+        };
+      }
+    }
+    const SENDER = 'help@example.com';
+    const EMAIL = '02sSOURCE0000001AA';
+    const held = { Ext__c: 'E1', FromAddress: SENDER, ValidatedFromAddress: SENDER };
+    const plan = { objectApiName: 'EmailMessage', keyField: 'Ext__c', keySource: 'Ext__c' };
+    const change = (more: Partial<ChangeEvent>): ChangeEvent =>
+      event({
+        channel: '/data/EmailMessageChangeEvent',
+        objectApiName: 'EmailMessage',
+        recordIds: [EMAIL],
+        ...more,
+      });
+    const { write, calls } = recordingWrite();
+
+    const created = await applier(new EmailOrg([]), new EmailOrg([]), write, { plan }).apply([
+      change({ changeType: 'CREATE', changedFieldNames: [], values: held }),
+    ]);
+    const updated = await applier(
+      new EmailOrg([{ Id: EMAIL, ...held }]),
+      new EmailOrg([{ Id: '02sTARGET0000001AA', ...held }]),
+      write,
+      { plan },
+    ).apply([
+      change({
+        changeType: 'UPDATE',
+        changedFieldNames: ['FromAddress', 'ValidatedFromAddress'],
+        values: { FromAddress: SENDER, ValidatedFromAddress: SENDER },
+      }),
+    ]);
+
+    expect([...created.results, ...updated.results]).toEqual([
+      { outcome: 'applied' },
+      { outcome: 'applied' },
+    ]);
+    expect(calls.map((call) => call.records)).toEqual([
+      [{ FromAddress: SENDER, Ext__c: 'E1' }],
+      [{ FromAddress: SENDER, Ext__c: 'E1' }],
+    ]);
+  });
+
   it('copies the whole source record when an update reaches a record the target lacks', async () => {
     // Written from the update alone, the target would get a record made of
     // one field, or none: the org refuses a Lead without its required fields.

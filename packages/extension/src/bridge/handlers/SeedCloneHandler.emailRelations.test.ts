@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { BaseMessage, CloneExecutionResult } from '@sandforge/shared';
 import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
-import { EmailTarget } from '../../test/emailTarget.js';
+import { EmailTarget, OWN_SENDER } from '../../test/emailTarget.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnection: vi.fn() }));
 vi.mock('../../core/common/sforceLimitParser.js', () => ({ checkApiLimits: vi.fn() }));
@@ -60,7 +60,8 @@ const ROWS: Record<string, Array<Record<string, unknown>>> = {
     {
       Id: EMAIL,
       Subject: 'Re',
-      FromAddress: 'help@example.com',
+      FromAddress: OWN_SENDER,
+      ValidatedFromAddress: OWN_SENDER,
       ToAddress: 'kim@example.com',
       CcAddress: 'lee@example.com',
     },
@@ -89,6 +90,11 @@ const FIELDS: Record<string, unknown[]> = {
   EmailMessage: [
     field('Subject'),
     field('FromAddress', 'email'),
+    {
+      ...field('ValidatedFromAddress', 'picklist'),
+      restrictedPicklist: true,
+      picklistValues: [{ value: OWN_SENDER, label: OWN_SENDER, active: true }],
+    },
     field('ToAddress', 'textarea'),
     field('CcAddress', 'textarea'),
   ],
@@ -208,6 +214,23 @@ describe('SeedCloneHandler — the relations of an email', () => {
     },
   );
 
+  it.each([
+    ['made unreachable', {}, `${OWN_SENDER}.invalid`],
+    ['kept as read', { keepContactPoints: true }, OWN_SENDER],
+  ])(
+    'writes the email without the copy of its sender, which the platform writes, its address %s',
+    async (_, options, FromAddress) => {
+      const result = await clone(['EmailMessage', 'Contact'], options);
+
+      const [sent] = target.sent['EmailMessage'];
+      expect(sent).toMatchObject({ FromAddress });
+      expect(sent).not.toHaveProperty('ValidatedFromAddress');
+      expect(target.tables['EmailMessage'][0]).toMatchObject({ ValidatedFromAddress: FromAddress });
+      expect(result.status).toBe('success');
+      expect(JSON.stringify(result)).not.toContain('ValidatedFromAddress');
+    },
+  );
+
   it('counts the address of a relation it made unreachable once', async () => {
     const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
 
@@ -251,7 +274,7 @@ describe('SeedCloneHandler — the relations of an email', () => {
       target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email });
       // The user of the clone is not shown whom the email was copied to.
       const fields = FIELDS['EmailMessage'];
-      FIELDS['EmailMessage'] = fields.slice(0, 3);
+      FIELDS['EmailMessage'] = fields.filter((of) => (of as { name: string }).name !== 'CcAddress');
 
       const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']).finally(
         () => {

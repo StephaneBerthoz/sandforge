@@ -28,7 +28,11 @@
  */
 
 import * as z from 'zod';
-import { EXCLUSIVE_FIELD_GROUPS, type CheckpointObject } from '@sandforge/shared';
+import {
+  EXCLUSIVE_FIELD_GROUPS,
+  isCopiedByThePlatform,
+  type CheckpointObject,
+} from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
@@ -634,7 +638,11 @@ export function insertFieldsFrom(
   described: CheckpointDescribe,
 ): InsertFields {
   const byName = fieldsByName(described);
-  const settable = (field: string): boolean => byName.get(field.toLowerCase())?.createable === true;
+  // One the platform copies from another of the record comes back with it: sent,
+  // the sender of an email received was refused, as no value of its field's list.
+  const settable = (field: string): boolean =>
+    byName.get(field.toLowerCase())?.createable === true &&
+    !isCopiedByThePlatform(objectApiName, field);
   const standIns = new Map(
     [...standInFields(objectApiName, snapshotFields, ignoredFields)].filter(([, field]) =>
       settable(field),

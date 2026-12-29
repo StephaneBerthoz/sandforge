@@ -3,6 +3,7 @@ import {
   EXCLUSIVE_FIELD_GROUPS,
   exclusiveFieldsToDrop,
   exclusiveFieldToFill,
+  isCopiedByThePlatform,
 } from './exclusive-fields.js';
 
 describe('exclusiveFieldsToDrop', () => {
@@ -51,6 +52,47 @@ describe('exclusiveFieldsToDrop', () => {
       expect(group.fields.length).toBeGreaterThanOrEqual(2);
       expect(group.fields[0]).toBe('UnitPrice');
     }
+  });
+});
+
+describe('a field the platform copies from another of its record', () => {
+  const sender = 'kim@example.com';
+
+  it('never travels, beside the one it is copied from or without it', () => {
+    const copy = { ValidatedFromAddress: sender };
+
+    expect(exclusiveFieldsToDrop('EmailMessage', { FromAddress: sender, ...copy })).toEqual([
+      'ValidatedFromAddress',
+    ]);
+    // An email left without its `FromAddress` would carry the address all the same.
+    expect(exclusiveFieldsToDrop('EmailMessage', { Subject: 'Re', ...copy })).toEqual([
+      'ValidatedFromAddress',
+    ]);
+    // An update that emptied it would leave the email two senders.
+    expect(
+      exclusiveFieldsToDrop('EmailMessage', { FromAddress: sender, ValidatedFromAddress: null }),
+    ).toEqual(['ValidatedFromAddress']);
+  });
+
+  it('is that of its object alone, and the field it is copied from travels', () => {
+    expect(isCopiedByThePlatform('EmailMessage', 'ValidatedFromAddress')).toBe(true);
+    expect(isCopiedByThePlatform('EmailMessage', 'FromAddress')).toBe(false);
+    expect(isCopiedByThePlatform('Case', 'ValidatedFromAddress')).toBe(false);
+    expect(isCopiedByThePlatform('constructor', 'name')).toBe(false);
+    expect(exclusiveFieldsToDrop('EmailMessage', { FromAddress: sender, FromName: 'Kim' })).toEqual(
+      [],
+    );
+    expect(exclusiveFieldsToDrop('Audit__c', { ValidatedFromAddress: sender })).toEqual([]);
+  });
+
+  it('is asked of nobody: an email with no sender needs none', () => {
+    expect(
+      exclusiveFieldToFill(
+        'EmailMessage',
+        () => true,
+        () => false,
+      ),
+    ).toBe(undefined);
   });
 });
 
