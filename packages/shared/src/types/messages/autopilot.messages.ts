@@ -9,6 +9,7 @@ import type {
   AutopilotFitReport,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   AutopilotRefusal,
@@ -128,6 +129,12 @@ export interface AutopilotPlanReady extends BaseMessage {
      * read as the plan is made, one query. Absent when they were not read.
      */
     duplicateRules?: AutopilotPlanDuplicateRules;
+    /**
+     * The fields the target requires that the run does not write, and the
+     * records that stay out for them, those under a refused one included.
+     * Absent when they were not read.
+     */
+    requiredInTarget?: AutopilotPlanRequiredFields;
     /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads

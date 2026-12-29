@@ -7,6 +7,7 @@ import type {
   AutopilotNodeProgress,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -103,6 +104,7 @@ export const AutopilotPage: React.FC = () => {
         writeGate?: AutopilotPlanWriteGate;
         validationRules?: AutopilotPlanValidationRules;
         duplicateRules?: AutopilotPlanDuplicateRules;
+        requiredInTarget?: AutopilotPlanRequiredFields;
         oneLineTexts?: AutopilotOneLineTexts;
       };
     }
@@ -112,6 +114,7 @@ export const AutopilotPage: React.FC = () => {
     useAutopilotStore.getState().setWriteGate(msg.payload.writeGate ?? null);
     useAutopilotStore.getState().setValidationRules(msg.payload.validationRules ?? null);
     useAutopilotStore.getState().setDuplicateRules(msg.payload.duplicateRules ?? null);
+    useAutopilotStore.getState().setRequiredInTarget(msg.payload.requiredInTarget ?? null);
     useAutopilotStore.getState().setOneLineTexts(msg.payload.oneLineTexts ?? null);
     useAutopilotStore.getState().setStep('review');
   });

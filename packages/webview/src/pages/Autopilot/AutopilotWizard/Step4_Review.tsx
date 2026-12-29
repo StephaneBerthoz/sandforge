@@ -19,6 +19,7 @@ import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotFitPanel';
 import { OneLineTextsReview } from '../OneLineTexts';
 import { DuplicateRules } from '../DuplicateRules';
+import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
 
@@ -127,6 +128,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const setCheckpointFirst = useAutopilotStore((s) => s.setCheckpointFirst);
   const runEnd = useAutopilotStore((s) => s.runEnd);
   const validationRules = useAutopilotStore((s) => s.validationRules);
+  const requiredInTarget = useAutopilotStore((s) => s.requiredInTarget);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
@@ -381,6 +383,9 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           )}
         </div>
       )}
+      {/* What the target requires that the run does not write, and all that
+          stays out for it. */}
+      {requiredInTarget && <RequiredInTarget required={requiredInTarget} target={targetName} />}
       {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}

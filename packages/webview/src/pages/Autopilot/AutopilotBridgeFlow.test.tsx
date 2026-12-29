@@ -609,8 +609,23 @@ describe('Autopilot bridge flow', () => {
         ],
       },
       duplicateRules: { objects: [{ objectApiName: 'Contact', rules: ['Same contact'] }] },
+      requiredInTarget: {
+        fields: [
+          {
+            objectApiName: 'Account',
+            field: 'Target_Only__c',
+            type: 'string',
+            reason: 'notInSource',
+            records: 3,
+          },
+        ],
+        heldBack: [{ objectApiName: 'Account', records: 3 }],
+      },
     });
 
+    expect(screen.getByTestId('step4-required-field').textContent).toContain(
+      'Account.Target_Only__c',
+    );
     expect(screen.getByTestId('step4-validation-rules').textContent).toContain('Partner_Only');
     expect(screen.getByTestId('step4-duplicate-rules').textContent).toContain(
       'Contact: Same contact',

@@ -123,6 +123,12 @@ import { LOCK_RESENDS_NOT_COUNTED, lockedRowsLine } from '../src/core/engine/loc
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
 import { contactPointsOfRun } from '../src/modules/autopilot/keptContactPoints.js';
 import {
+  readRequiredInTarget,
+  requiredInTargetLines,
+  writtenWithout,
+  type TargetField,
+} from '../src/modules/autopilot/requiredInTarget.js';
+import {
   classificationLines,
   copiedCheckboxesOf,
   detectPersonalFields,
@@ -755,6 +761,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       lookups: DescribedLookup[];
       currencyFields: ReadonlyMap<string, number | undefined>;
       fields: FieldInfo[];
+      described: readonly TargetField[];
     }
   >();
   const describeTarget = async (objectApiName: string) => {
@@ -769,6 +776,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       currencyFields: currencyFieldsOf(described.fields),
       // What the emails and phone numbers are found by, as the panel finds them.
       fields: contactPointFieldInfos(described.fields),
+      // As the target describes them: which a record may not go without.
+      described: described.fields,
     };
     targetByObject.set(objectApiName, answer);
     return answer;
@@ -1285,10 +1294,24 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         scan,
       )
     : undefined;
+  // The fields the target requires and the run does not write, and the records
+  // that stay out for them, those under a refused one read by their lookups:
+  // a plan of 1,287 records named none, and its run wrote 2.
+  const required =
+    writePlan.totalRows > 0
+      ? await readRequiredInTarget(
+          {
+            targetFields: async (objectApiName) => (await describeTarget(objectApiName)).described,
+            source: sourceConn,
+          },
+          { plan, graph, scan, rules },
+        )
+      : undefined;
   // And beside them, what the scan, the fit and those reads took of it before any gate.
   const sourceRequestsRead = sourceReadBeforeOf(scanRequests, fit?.report, {
     recordTypes: recordTypesRead,
     lookups: pastTheCut?.requests,
+    required: required?.requests,
   });
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
@@ -1316,6 +1339,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       log(line);
     }
   }
+  if (required) for (const line of requiredInTargetLines(required.list, args.target)) log(line);
+  const requiredInTarget =
+    required && (required.list.fields.length > 0 || required.list.notRead)
+      ? required.list
+      : undefined;
   /** Each reason a real run is refused for, under its code, in the order the lines say them. */
   const coded = (code: string, message: string | undefined): RunRefusal | undefined =>
     message === undefined ? undefined : { code, message };
@@ -1429,6 +1457,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             },
             // The target's rules that may refuse its inserts, and what lifts each.
             ...(validationRules ? { validationRules } : {}),
+            // The fields it requires that the run does not write, and the
+            // records left out for them: absent when it asks no more.
+            ...(requiredInTarget ? { requiredInTarget } : {}),
             // Its active duplicate rules on what the plan writes: absent for a plan of no record.
             ...(duplicateRules ? { duplicateRules } : {}),
             // The records a closed record type holds back, per object, as a
@@ -1470,16 +1501,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     // What it ends on, last on stderr under --json: what a real run would
     // copy, and its line or what would refuse it.
+    const written = writtenWithout(writePlan.objects, requiredInTarget);
     sayDryRunVerdict(
       {
         target: args.target,
-        writes: {
-          verb: 'copy',
-          objects: writePlan.objects.map(({ objectApiName, rows }) => ({
-            objectApiName,
-            count: rows,
-          })),
-        },
+        writes: { verb: 'copy', objects: written.objects, failed: written.leftOut },
+        ...(written.leftOut > 0
+          ? {
+              asksFirst:
+                `A real run would go without them, unless the fields only ${args.target} ` +
+                'requires, named above, are made optional there.',
+            }
+          : {}),
         refusals: refusedFor,
         realRun: {
           tool: 'autopilot',
@@ -1581,6 +1614,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         })
       : undefined;
     mutedAutomation = held?.outcome ?? mute?.muted;
+    // What the plan described of the target was before the assignment, which
+    // may open fields to the user the run writes as: described again.
+    if (held) targetByObject.clear();
     // Read back against its plan: a set it does not hold leaves running a
     // sender of emails the gate was not told of. The run writes nothing, and
     // gives the lease back.
@@ -1692,7 +1728,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // status: the summary said `stopped` alone, a word neither used.
     const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
     process.stdout.write(
-      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
+      `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     if (interrupted) process.stderr.write(`${saidLine(autopilotInterruptedLine(result))}\n`);
     return;
@@ -2203,23 +2239,24 @@ export function oneLineTextsLines(texts: AutopilotOneLineTexts): string[] {
 export function sourceReadsLine(
   api: ApiBudgetCheck,
   source: string,
-  readBefore: { scan?: number; fit?: number; recordTypes?: number; lookups?: number } = {},
+  readBefore: NonNullable<ReturnType<typeof sourceReadBeforeOf>> = {},
 ): string {
   const line = apiRequestsLine(api, source).replace(
     /^ {2}API requests:/,
     '  API requests read from the source:',
   );
-  const { scan = 0, fit = 0, recordTypes = 0, lookups = 0 } = readBefore;
+  const { scan = 0, fit = 0, recordTypes = 0, lookups = 0, required = 0 } = readBefore;
   const parts = [
     ...(scan > 0 ? ['the scan'] : []),
     ...(fit > 0 ? ['the fit'] : []),
     ...(recordTypes > 0 ? ['the read of the record types'] : []),
     ...(lookups > 0 ? ['the read of the lookups past a cut'] : []),
+    ...(required > 0 ? ['the read of the records under those refused'] : []),
   ];
   if (parts.length === 0) return line;
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return (
-    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups} request(s) of ` +
+    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups + required} request(s) of ` +
     `${source} to make the plan`
   );
 }

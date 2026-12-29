@@ -6975,6 +6975,19 @@
       "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
       "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
     },
+    "required": {
+      "title": "Fields {{target}} requires that this run does not write",
+      "intro": "{{target}} refuses each record without one, and the run holds back the records that name a refused one.",
+      "notInSource": "The source has no field of that name, or hides it from the user SandForge reads as.",
+      "emptied": "The framework of this plan empties it.",
+      "personAccounts": "Asked of person accounts alone.",
+      "leftOut": "Left out of the run",
+      "records": "{{object}}: up to {{formatted}}",
+      "recordsUnder": "{{object}}: up to {{formatted}}, whose lookup names a record left out of {{parents}}",
+      "notCounted": "{{object}} is counted whole, as its lookups were not read ({{reason}}).",
+      "keep": "To keep them, make the field optional in {{target}}, or copy with Forge, which takes a value for it.",
+      "notRead": "{{target}} would not describe {{object}} ({{reason}}): what it requires of its records is not known."
+    },
     "duplicates": {
       "title": "Duplicate rules of {{target}} active on what this run writes",
       "titleRun": "Duplicate rules of {{target}} active on what this run wrote",

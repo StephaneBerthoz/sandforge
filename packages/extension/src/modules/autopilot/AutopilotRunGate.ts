@@ -283,19 +283,28 @@ export interface AutopilotSource {
  *
  * @param scan - The requests the scan sent the source (`SchemaScanResult.sourceRequests`).
  * @param fit - The fit of the plan under review, when it was fitted.
- * @param dryRun - What a dry run of the command reads beside them: the record
- *   types, and the lookups past a cut. The panel makes neither read.
+ * @param beside - What the command reads beside them: the record types and the
+ *   lookups past a cut of a dry run, which the panel does not read, and the
+ *   lookups of the records under those a field only the target requires leaves
+ *   out, which the panel counts with the scan's.
  */
 export function sourceReadBeforeOf(
   scan: number | undefined,
   fit: Pick<AutopilotFitReport, 'requestsRead'> | undefined,
-  { recordTypes = 0, lookups = 0 }: { recordTypes?: number; lookups?: number } = {},
-): { scan?: number; fit?: number; recordTypes?: number; lookups?: number } | undefined {
+  {
+    recordTypes = 0,
+    lookups = 0,
+    required = 0,
+  }: { recordTypes?: number; lookups?: number; required?: number } = {},
+):
+  | { scan?: number; fit?: number; recordTypes?: number; lookups?: number; required?: number }
+  | undefined {
   const read = {
     ...(scan !== undefined && scan > 0 ? { scan } : {}),
     ...(fit !== undefined && fit.requestsRead > 0 ? { fit: fit.requestsRead } : {}),
     ...(recordTypes > 0 ? { recordTypes } : {}),
     ...(lookups > 0 ? { lookups } : {}),
+    ...(required > 0 ? { required } : {}),
   };
   return Object.keys(read).length > 0 ? read : undefined;
 }

@@ -6,6 +6,7 @@ import type {
   AutopilotObjectListing,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -143,6 +144,7 @@ const INITIAL_STATE = {
   writeGate: null as AutopilotPlanWriteGate | null,
   validationRules: null as AutopilotPlanValidationRules | null,
   duplicateRules: null as AutopilotPlanDuplicateRules | null,
+  requiredInTarget: null as AutopilotPlanRequiredFields | null,
   oneLineTexts: null as AutopilotOneLineTexts | null,
   rules: [] as AutopilotAnonymizationRule[],
   executionStatus: 'idle' as ExecutionStatus,
@@ -217,6 +219,11 @@ export interface AutopilotState {
   /** The target's duplicate rules on those objects, as the plan named them; null before, or not read. */
   duplicateRules: AutopilotPlanDuplicateRules | null;
   /**
+   * The fields the target requires that its run does not write, and the
+   * records left out for them; null before, or when the target asks no more.
+   */
+  requiredInTarget: AutopilotPlanRequiredFields | null;
+  /**
    * Of a plan under review that anonymizes everything, the texts of one line
    * its run reads and whose names it reads first; null for any other.
    */
@@ -272,6 +279,8 @@ export interface AutopilotState {
   setValidationRules: (validationRules: AutopilotPlanValidationRules | null) => void;
   /** Keep the target's duplicate rules the plan under review named. */
   setDuplicateRules: (duplicateRules: AutopilotPlanDuplicateRules | null) => void;
+  /** Set the fields the target requires that the plan's run does not write. */
+  setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set anonymization rules */
@@ -398,6 +407,10 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
 
   setDuplicateRules(duplicateRules: AutopilotPlanDuplicateRules | null): void {
     set({ duplicateRules });
+  },
+
+  setRequiredInTarget(requiredInTarget: AutopilotPlanRequiredFields | null): void {
+    set({ requiredInTarget });
   },
 
   setOneLineTexts(oneLineTexts: AutopilotOneLineTexts | null): void {

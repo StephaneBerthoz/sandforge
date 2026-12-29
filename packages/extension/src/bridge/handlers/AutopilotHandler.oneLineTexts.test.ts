@@ -271,11 +271,11 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
         { objectApiName: 'Case', fields: ['Order_Number__c'] },
       ]);
       // The other objects hold no text the run could read: their describe is not asked for.
-      expect(described).toEqual(['Case']);
+      expect([...described].sort()).toEqual(['Account', 'Case', 'Contact']);
       await send('plan-2', 'autopilot:generate-plan', {
         complianceFramework: 'every_personal_field',
       });
-      expect(described).toEqual(['Case']);
+      expect([...described].sort()).toEqual(['Account', 'Case', 'Contact']);
 
       await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
       const [completed] = posted<{ shortTexts?: unknown }>('autopilot:completed');

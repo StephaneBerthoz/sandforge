@@ -1,0 +1,289 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('./sfSession.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./sfSession.js')>();
+  return { ...actual, loadOrg: vi.fn(actual.loadOrg), makeConn: vi.fn(actual.makeConn) };
+});
+// What the target runs, as the reader Forge's clone command reads it with
+// would answer it: nothing, here.
+const readAutomation = vi.hoisted(() => vi.fn());
+vi.mock('./sandforge-clone.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: () => ({ read: readAutomation }),
+}));
+
+import { loadOrg, makeConn } from './sfSession.js';
+import { main, sourceReadsLine } from './sandforge-autopilot';
+import { commandOf } from './invocation.js';
+import { fitConnection, fitOrg } from '../src/test/fitOrg';
+import { describeOf, type LargeOrgField, type LargeOrgRow } from '../src/test/largeOrg';
+
+/*
+ * A target that requires a field its source does not have. A plan of 1,287
+ * records said a real run would go and named no field, and its run wrote 2:
+ * the accounts were refused, REQUIRED_FIELD_MISSING, and all under them held
+ * back.
+ */
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const ONLY = 'Target_Only__c';
+
+/** Two accounts, five contacts and four cases: what hangs from an account, and what does not. */
+const ROWS: Record<string, LargeOrgRow[]> = {
+  Account: [
+    { Id: id('001', 1), Name: 'One' },
+    { Id: id('001', 2), Name: 'Two' },
+  ],
+  Contact: [
+    { Id: id('003', 1), Name: 'Of One', AccountId: id('001', 1) },
+    { Id: id('003', 2), Name: 'Of Two', AccountId: id('001', 2) },
+    { Id: id('003', 3), Name: 'Alone' },
+    // Of no account, under a contact that stays out with its own.
+    { Id: id('003', 4), Name: 'Under Of One', ReportsToId: id('003', 1) },
+    { Id: id('003', 5), Name: 'Under Alone', ReportsToId: id('003', 3) },
+  ],
+  Case: [
+    { Id: id('500', 1), AccountId: id('001', 1), ContactId: null },
+    { Id: id('500', 2), AccountId: null, ContactId: id('003', 4) },
+    { Id: id('500', 3), AccountId: null, ContactId: id('003', 3) },
+    { Id: id('500', 4), AccountId: null, ContactId: null },
+  ],
+};
+
+/** The field, on the target alone, as its describe gives it. */
+const REQUIRED: LargeOrgField = {
+  name: ONLY,
+  label: 'Target only',
+  type: 'string',
+  referenceTo: [],
+  relationshipName: null,
+  nillable: false,
+  createable: true,
+  updateable: true,
+  unique: false,
+  externalId: false,
+  cascadeDelete: false,
+  defaultValue: null,
+};
+
+/** The command line, after the script's own two words. */
+const argv = (...rest: string[]) => [
+  'node',
+  'sandforge-autopilot.ts',
+  '--source',
+  'SRC',
+  '--target',
+  'TGT',
+  '--object',
+  'Contact',
+  '--object',
+  'Case',
+  ...rest,
+];
+
+/** What the command prints under `--json`, as far as these tests read it. */
+interface Printed {
+  requiredInTarget?: unknown;
+  writeGate: { records: number; refusals: unknown[]; sourceRequestsRead?: unknown };
+  result: {
+    totalSuccess: number;
+    totalFailure: number;
+    objectOutcomes: Record<string, { written: number; failed: number }>;
+  };
+}
+
+/**
+ * The two orgs, the target requiring what `requires` lists, object by object:
+ * a record created without one is refused as the org refuses it.
+ */
+function orgs(requires: Record<string, LargeOrgField[]>) {
+  const source = fitConnection(fitOrg(ROWS));
+  const inTarget = fitOrg({});
+  for (const [name, fields] of Object.entries(requires)) {
+    inTarget.objects.get(name)?.fields.push(...fields);
+  }
+  const target = fitConnection(inTarget);
+  let next = 0;
+  const targetConn = {
+    ...target.conn,
+    query: async (soql: string) =>
+      soql.includes('FROM Organization')
+        ? { records: [{ Id: '00D000000000001AAA', IsSandbox: true }], totalSize: 1, done: true }
+        : target.conn.query(soql),
+    request: vi.fn(async () => ({
+      DataStorageMB: { Max: 200, Remaining: 150 },
+      DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+    })),
+    sobject: (name: string) => ({
+      describe: async () => describeOf(inTarget, name),
+      create: async (records: Array<Record<string, unknown>>) =>
+        records.map((record) => {
+          const lacks = (requires[name] ?? [])
+            .filter((field) => !field.nillable && (record[field.name] ?? null) === null)
+            .map((field) => field.name);
+          return lacks.length > 0
+            ? {
+                success: false,
+                errors: [
+                  {
+                    statusCode: 'REQUIRED_FIELD_MISSING',
+                    message: `Required fields are missing: [${lacks.join(', ')}]`,
+                    fields: lacks,
+                  },
+                ],
+              }
+            : { id: id('zzz', ++next), success: true, errors: [] };
+        }),
+      update: async (records: Array<{ Id: string }>) =>
+        records.map((record) => ({ id: record.Id, success: true, errors: [] })),
+    }),
+  };
+  vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+    alias,
+    username: `${alias}@example.invalid`,
+    accessToken: 'token',
+    instanceUrl: 'https://example.invalid',
+  }));
+  vi.mocked(makeConn).mockImplementation(
+    (session) => (session.alias === 'SRC' ? source.conn : targetConn) as never,
+  );
+  return { source };
+}
+
+describe('sandforge-autopilot — a field only the target requires', () => {
+  let out: string[];
+
+  beforeEach(() => {
+    out = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+      out.push(String(chunk));
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    readAutomation.mockReset();
+    readAutomation.mockResolvedValue({
+      objectsRead: ['Contact', 'Case'],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 4,
+    });
+  });
+
+  afterEach(() => {
+    process.exitCode = undefined;
+    vi.restoreAllMocks();
+  });
+
+  it('names it in the dry run with the records left out, those under them included, as many as the run leaves out', async () => {
+    orgs({ Account: [REQUIRED] });
+
+    await main(argv('--dry-run', '--json'));
+    const plan = JSON.parse(out.join('')) as Printed;
+
+    expect(plan.requiredInTarget).toEqual({
+      fields: [
+        {
+          objectApiName: 'Account',
+          field: ONLY,
+          type: 'string',
+          reason: 'notInSource',
+          records: 2,
+        },
+      ],
+      heldBack: [
+        { objectApiName: 'Account', records: 2 },
+        { objectApiName: 'Contact', records: 3, under: ['Account', 'Contact'] },
+        { objectApiName: 'Case', records: 2, under: ['Account', 'Contact'] },
+      ],
+    });
+    // The run goes, and says it is refused nothing whole.
+    expect(plan.writeGate).toMatchObject({ records: 11, refusals: [] });
+
+    out = [];
+    await main(argv('--json'));
+    const run = JSON.parse(out.join('')) as Printed;
+    expect(run.result).toMatchObject({ totalSuccess: 4, totalFailure: 7 });
+    expect(
+      Object.fromEntries(
+        Object.entries(run.result.objectOutcomes).map(([name, { failed }]) => [name, failed]),
+      ),
+    ).toEqual({ Account: 2, Contact: 3, Case: 2 });
+    // And its summary holds what its plan said.
+    expect(run.requiredInTarget).toEqual(plan.requiredInTarget);
+  });
+
+  it('says it in the lines of the plan, and in the verdict it ends on', async () => {
+    orgs({ Account: [REQUIRED] });
+
+    await main(argv('--dry-run'));
+
+    const printed = out.join('');
+    expect(printed).toContain(
+      'fields TGT requires that the run does not write: it refuses each record without one, ' +
+        'REQUIRED_FIELD_MISSING, and the run holds back the records that name it\n' +
+        `  Account.${ONLY} (string): the source has no field of that name, or hides it from the ` +
+        'user the run reads as\n' +
+        '  left out for them: up to 2 Account records; up to 3 Contact records naming Account or ' +
+        'Contact; up to 2 Case records naming Account or Contact\n' +
+        '  to keep them, make the field optional in TGT, or copy with sandforge clone, which takes ' +
+        'a value for it (defaultValues, in its --config)\n',
+    );
+    expect(printed.trimEnd().split('\n').slice(-4)).toEqual([
+      'Would copy 4 records in 2 objects (Contact 2, Case 2). 7 records would fail, as said above.',
+      'A real run would go without them, unless the fields only TGT requires, named above, are ' +
+        'made optional there.',
+      'To run it:',
+      `  ${commandOf('autopilot')} --source SRC --target TGT --object Contact --object Case`,
+    ]);
+  });
+
+  it('gives no line to run when no record would be written', async () => {
+    orgs({ Account: [REQUIRED], Contact: [REQUIRED], Case: [REQUIRED] });
+
+    await main(argv('--dry-run'));
+
+    const lines = out.join('').trimEnd().split('\n');
+    expect(lines.slice(-2)).toEqual([
+      'Would copy no record. 11 records would fail, as said above.',
+      'A real run would fail too: fix what the lines above name, then run the dry run again.',
+    ]);
+  });
+
+  it('says nothing, and reads nothing more, once the field is optional or filled in by the org', async () => {
+    const alike = orgs({});
+    await main(argv('--dry-run', '--json'));
+    for (const field of [
+      { ...REQUIRED, nillable: true },
+      { ...REQUIRED, defaultedOnCreate: true },
+    ]) {
+      const { source } = orgs({ Account: [field] });
+      out = [];
+
+      await main(argv('--dry-run', '--json'));
+
+      const plan = JSON.parse(out.join('')) as Printed;
+      expect(plan).not.toHaveProperty('requiredInTarget');
+      expect(plan.writeGate.sourceRequestsRead).not.toHaveProperty('required');
+      expect(source.calls.queries).toEqual(alike.source.calls.queries);
+    }
+  });
+
+  it('counts the requests that read the records under those refused with what the plan read of the source', async () => {
+    orgs({ Account: [REQUIRED] });
+
+    await main(argv('--dry-run', '--json'));
+
+    const plan = JSON.parse(out.join('')) as Printed;
+    expect(plan.writeGate.sourceRequestsRead).toMatchObject({ required: 2 });
+    const line = sourceReadsLine({ verdict: 'unread', estimate: 4, unread: 'refused' }, 'SRC', {
+      scan: 3,
+      required: 2,
+    });
+    expect(line).toContain(
+      'beside them, the scan and the read of the records under those refused read 5 request(s) ' +
+        'of SRC to make the plan',
+    );
+  });
+});

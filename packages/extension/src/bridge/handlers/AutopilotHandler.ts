@@ -9,6 +9,7 @@ import type {
   AutopilotOneLineTexts,
   AutopilotPlanScope,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
   ExecutionPlan,
@@ -46,6 +47,7 @@ import type {
 } from '../../modules/autopilot/AutopilotOrchestrator.js';
 import type {
   AutopilotConnection,
+  FieldDescribeResult,
   SchemaScanResult,
 } from '../../modules/autopilot/SchemaScanner.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
@@ -269,11 +271,14 @@ interface AutopilotOperation {
   duplicateRules?: Promise<AutopilotPlanDuplicateRules>;
   /**
    * The target's fields, by object, as its plans tell by them which texts of
-   * one line their run reads: described once, and again where it was refused.
-   * The run describes the target itself, for what it may send: access given
-   * since the plan is seen.
+   * one line their run reads and which fields it requires that the run does
+   * not write: described once, and again where it was refused. The run
+   * describes the target itself, for what it may send: access given since the
+   * plan is seen.
    */
-  targetFields?: Map<string, Promise<readonly FieldInfo[] | undefined>>;
+  targetFields?: Map<string, Promise<readonly FieldDescribeResult[]>>;
+  /** The requests that read what is under a record refused for such a field, plan after plan. */
+  requiredRequests?: number;
   /**
    * Per object, what the last run of the operation wrote, as its nodes
    * settled: what the compliance report counts, the plan's counts aside.
@@ -766,9 +771,20 @@ export class AutopilotHandler implements DomainHandler {
     const { plan, graph } = operation.fit ?? operation;
     const scanResult = operation.fit?.scan ?? operation.scanResult;
     if (!plan || !graph) return;
+    const requiring = this.requiredInTargetOf(operation, plan, graph, scanResult).catch(
+      (err: unknown) => {
+        this.deps.log(
+          `[WARN] ${msg.type}: the fields only the target requires could not be listed ` +
+            `(${extractErrorMessage(err)})`,
+        );
+        return undefined;
+      },
+    );
     // What the plan comes to is said beside it, never in its place: a plan
     // whose figures could not be told is shown without them.
     const gateOf = async (): Promise<AutopilotPlanWriteGate | undefined> => {
+      // The requests that read took of the source are among those it says.
+      await requiring;
       try {
         return scanResult
           ? await this.planWriteGate(
@@ -787,35 +803,38 @@ export class AutopilotHandler implements DomainHandler {
     };
     // And the target's rules that may refuse its inserts, read beside it, and
     // never in its place either.
-    const [writeGate, oneLineTexts, validationRules, duplicateRules] = await Promise.all([
-      gateOf(),
-      this.oneLineTextsOf(operation).catch((err: unknown) => {
-        this.deps.log(
-          `[WARN] ${msg.type}: the one-line texts of the plan could not be listed ` +
-            `(${extractErrorMessage(err)})`,
-        );
-        return undefined;
-      }),
-      this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
-        this.deps.log(
-          `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
-            `(${extractErrorMessage(err)})`,
-        );
-        return undefined;
-      }),
-      this.planDuplicateRules(operation, plan, scanResult).catch((err: unknown) => {
-        this.deps.log(
-          `[WARN] ${msg.type}: the target's duplicate rules could not be listed ` +
-            `(${extractErrorMessage(err)})`,
-        );
-        return undefined;
-      }),
-    ]);
+    const [writeGate, requiredInTarget, oneLineTexts, validationRules, duplicateRules] =
+      await Promise.all([
+        gateOf(),
+        requiring,
+        this.oneLineTextsOf(operation).catch((err: unknown) => {
+          this.deps.log(
+            `[WARN] ${msg.type}: the one-line texts of the plan could not be listed ` +
+              `(${extractErrorMessage(err)})`,
+          );
+          return undefined;
+        }),
+        this.planValidationRules(operation, plan, scanResult).catch((err: unknown) => {
+          this.deps.log(
+            `[WARN] ${msg.type}: the target's validation rules could not be listed ` +
+              `(${extractErrorMessage(err)})`,
+          );
+          return undefined;
+        }),
+        this.planDuplicateRules(operation, plan, scanResult).catch((err: unknown) => {
+          this.deps.log(
+            `[WARN] ${msg.type}: the target's duplicate rules could not be listed ` +
+              `(${extractErrorMessage(err)})`,
+          );
+          return undefined;
+        }),
+      ]);
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan,
       graph,
       ...(writeGate ? { writeGate } : {}),
+      ...(requiredInTarget ? { requiredInTarget } : {}),
       ...(validationRules ? { validationRules } : {}),
       ...(duplicateRules ? { duplicateRules } : {}),
       ...(oneLineTexts ? { oneLineTexts } : {}),
@@ -838,27 +857,15 @@ export class AutopilotHandler implements DomainHandler {
     const scan = operation.fit?.scan ?? operation.scanResult;
     const { rules } = operation;
     if (plan?.complianceFramework !== 'every_personal_field' || !scan || !rules) return undefined;
-    const { describedFieldsOf, plannedOneLineTexts } =
+    const { fieldInfosOf, plannedOneLineTexts } =
       await import('../../modules/autopilot/oneLineTexts.js');
-    const target = operation.connections?.target;
-    const described = (operation.targetFields ??= new Map());
     // For all of them together: the plan waits on no target that does not answer.
-    const until = Date.now() + LIMITS_TIMEOUT_MS;
-    const targetFields = (objectApiName: string): Promise<readonly FieldInfo[] | undefined> => {
-      const held = described.get(objectApiName);
-      if (held || !target) return held ?? Promise.resolve(undefined);
-      const reading = new TimeoutManager(Math.max(1, until - Date.now()))
-        .withTimeout('autopilot:target-fields', () => describedFieldsOf(target, objectApiName))
-        .catch((err: unknown) => {
-          described.delete(objectApiName);
-          this.deps.log(
-            `[WARN] the target would not describe ${objectApiName}, whose one-line texts are ` +
-              `listed as the source holds them (${extractErrorMessage(err)})`,
-          );
-          return undefined;
-        });
-      described.set(objectApiName, reading);
-      return reading;
+    const targetFieldsOf = this.targetFieldsOf(operation, Date.now() + LIMITS_TIMEOUT_MS);
+    const targetFields = async (
+      objectApiName: string,
+    ): Promise<readonly FieldInfo[] | undefined> => {
+      const fields = await targetFieldsOf(objectApiName).catch(() => undefined);
+      return fields && fieldInfosOf(fields);
     };
     return plannedOneLineTexts({
       objects: objectsThePlanWrites(plan),
@@ -869,6 +876,78 @@ export class AutopilotHandler implements DomainHandler {
       personAccounts: scan.personAccounts,
       targetFields,
     });
+  }
+
+  /**
+   * The target's fields of an object, described once for the plans of
+   * `operation`: refused, the target is asked again by the next plan, and
+   * what it says is named in the log.
+   *
+   * @param until - When a describe not answered is given up, for all of them together.
+   */
+  private targetFieldsOf(
+    operation: AutopilotOperation,
+    until: number,
+  ): (objectApiName: string) => Promise<readonly FieldDescribeResult[]> {
+    const described = (operation.targetFields ??= new Map());
+    const target = operation.connections?.target;
+    return async (objectApiName) => {
+      const held = described.get(objectApiName);
+      if (held) return held;
+      if (!target) throw new Error('the scan kept no connection to the target');
+      const reading = new TimeoutManager(Math.max(1, until - Date.now()))
+        .withTimeout('autopilot:target-fields', () => target.describe(objectApiName))
+        .then(({ fields }) => fields)
+        .catch((err: unknown) => {
+          described.delete(objectApiName);
+          this.deps.log(
+            `[WARN] the target would not describe ${objectApiName}: its one-line texts are ` +
+              `listed as the source holds them, and the fields it requires are not told ` +
+              `(${extractErrorMessage(err)})`,
+          );
+          throw err;
+        });
+      described.set(objectApiName, reading);
+      return reading;
+    };
+  }
+
+  /**
+   * The fields the target requires that a run of `plan` does not write, and
+   * the records that stay out for them, those under a refused one read from
+   * the source. A plan of 1,287 records named none, and its run wrote 2.
+   */
+  private async requiredInTargetOf(
+    operation: AutopilotOperation,
+    plan: ExecutionPlan,
+    graph: AutopilotGraph,
+    scan: SchemaScanResult | undefined,
+  ): Promise<AutopilotPlanRequiredFields | undefined> {
+    const source = operation.connections?.source;
+    if (!source || !scan) return undefined;
+    const { readRequiredInTarget } = await import('../../modules/autopilot/requiredInTarget.js');
+    const until = Date.now() + AUTOMATION_TIMEOUT_MS;
+    const within = <T>(read: () => Promise<T>): Promise<T> =>
+      new TimeoutManager(Math.max(1, until - Date.now())).withTimeout(
+        'autopilot:required-fields',
+        read,
+      );
+    const { list, requests } = await readRequiredInTarget(
+      {
+        targetFields: this.targetFieldsOf(operation, until),
+        source: {
+          query: (soql) => within(() => source.query(soql)),
+          queryMore: (url) =>
+            within(async () => {
+              if (!source.queryMore) throw new Error('the source gave no way to its next page');
+              return source.queryMore(url);
+            }),
+        },
+      },
+      { plan, graph, scan, rules: operation.rules ?? [] },
+    );
+    operation.requiredRequests = (operation.requiredRequests ?? 0) + requests;
+    return list.fields.length > 0 || list.notRead ? list : undefined;
   }
 
   /**
@@ -1015,12 +1094,17 @@ export class AutopilotHandler implements DomainHandler {
   /**
    * What the scan and the fit of the plan under review read of the source,
    * before any gate: the scan's of the plan it was made from, which a fit
-   * leaves as it was.
+   * leaves as it was, and with them those that counted what a field only the
+   * target requires leaves out.
    */
-  private sourceReadBefore(
-    operation: Pick<AutopilotOperation, 'scanResult' | 'fit'>,
-  ): { scan?: number; fit?: number } | undefined {
-    return sourceReadBeforeOf(operation.scanResult?.sourceRequests, operation.fit?.report);
+  private sourceReadBefore({
+    scanResult,
+    fit,
+    requiredRequests = 0,
+  }: Pick<AutopilotOperation, 'scanResult' | 'fit' | 'requiredRequests'>):
+    | { scan?: number; fit?: number }
+    | undefined {
+    return sourceReadBeforeOf((scanResult?.sourceRequests ?? 0) + requiredRequests, fit?.report);
   }
 
   /** Refuse a fit: the plan under review stays as it was. */

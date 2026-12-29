@@ -1,0 +1,331 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { AutopilotEdge, AutopilotPlanRequiredFields } from '@sandforge/shared';
+import { describeOf, type LargeOrgRow } from '../../test/largeOrg';
+import { fitConnection, fitOrg } from '../../test/fitOrg';
+import type { ObjectDescribeResult } from './SchemaScanner.js';
+import {
+  ROWS_READ_FOR_HELD_BACK,
+  readRequiredInTarget,
+  requiredInTargetLines,
+  writtenWithout,
+  type RequiredFieldsPlan,
+  type TargetField,
+} from './requiredInTarget.js';
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const ONLY: TargetField = {
+  name: 'Target_Only__c',
+  type: 'string',
+  createable: true,
+  nillable: false,
+  defaultedOnCreate: false,
+};
+const edge = (from: string, to: string, fieldApiName: string): AutopilotEdge => ({
+  from,
+  to,
+  fieldApiName,
+  relationshipType: 'lookup',
+  required: false,
+});
+
+/** A plan over `rows`, each object in a wave of its own, in the order given, and its source. */
+function planOf(
+  rows: Record<string, LargeOrgRow[]>,
+  edges: AutopilotEdge[],
+  over: Partial<RequiredFieldsPlan['scan']> & { rules?: RequiredFieldsPlan['rules'] } = {},
+) {
+  const org = fitOrg(rows);
+  const source = fitConnection(org);
+  const names = Object.keys(rows);
+  const { rules = [], ...scan } = over;
+  const of: RequiredFieldsPlan = {
+    plan: { waves: names.map((name, order) => ({ order, objects: [name], dependsOn: [] })) },
+    graph: { edges },
+    scan: {
+      objectDescribes: new Map(
+        names.map((name) => [name, describeOf(org, name) as ObjectDescribeResult]),
+      ),
+      recordCounts: new Map(names.map((name) => [name, rows[name].length])),
+      parentIds: new Map(),
+      personAccounts: new Map(),
+      scope: {
+        selected: names,
+        maxDepth: 5,
+        maxObjects: 50,
+        parents: [],
+        leftEmpty: [],
+        standardNeeded: [],
+      } as unknown as RequiredFieldsPlan['scan']['scope'],
+      ...scan,
+    },
+    rules,
+  };
+  return { of, source };
+}
+
+/** What a plan says, its target requiring what `requires` lists. */
+async function read(
+  { of, source }: ReturnType<typeof planOf>,
+  requires: Record<string, TargetField[]>,
+) {
+  return readRequiredInTarget(
+    { targetFields: async (name) => requires[name] ?? [], source: source.conn },
+    of,
+  );
+}
+
+const ACCOUNTS: LargeOrgRow[] = [1, 2, 3].map((n) => ({ Id: id('001', n), Name: `A${n}` }));
+
+describe('readRequiredInTarget', () => {
+  it('asks the source nothing of a plan whose target requires no more', async () => {
+    const org = planOf({ Account: ACCOUNTS }, []);
+
+    const { list, requests } = await read(org, {
+      Account: [
+        { ...ONLY, name: 'Name' },
+        { ...ONLY, nillable: true },
+        { ...ONLY, createable: false },
+        { ...ONLY, defaultedOnCreate: true },
+      ],
+    });
+
+    expect(list).toEqual({ fields: [], heldBack: [] });
+    expect(requests).toBe(0);
+    expect(org.source.total()).toBe(0);
+    expect(requiredInTargetLines(list, 'TGT')).toEqual([]);
+  });
+
+  it('counts whole an object the target refuses, asking nothing more when nothing hangs from it', async () => {
+    const org = planOf({ Account: ACCOUNTS }, [edge('Account', 'Account', 'ParentId')]);
+
+    const { list, requests } = await read(org, { Account: [ONLY] });
+
+    expect(list.heldBack).toEqual([{ objectApiName: 'Account', records: 3 }]);
+    expect(requests).toBe(0);
+  });
+
+  it('names a field the framework empties, but one it makes up for a source that requires it', async () => {
+    const org = planOf({ Account: ACCOUNTS }, [], {
+      rules: [
+        { objectApiName: 'Account', fieldApiName: 'Name', method: 'nullify' },
+        { objectApiName: 'Account', fieldApiName: 'ParentId', method: 'nullify', required: true },
+        { objectApiName: 'Account', fieldApiName: 'Territory__c', method: 'fake' },
+      ],
+    });
+
+    const { list } = await read(org, {
+      Account: ['Name', 'ParentId', 'Territory__c'].map((name) => ({ ...ONLY, name })),
+    });
+
+    expect(list.fields.map(({ field, reason }) => [field, reason])).toEqual([['Name', 'emptied']]);
+    expect(requiredInTargetLines(list, 'TGT')[1]).toBe(
+      '  Account.Name (string): the framework empties it',
+    );
+  });
+
+  it('takes a lookup at several objects for the one whose prefix its id has', async () => {
+    const { list } = await read(
+      planOf(
+        {
+          Account: ACCOUNTS,
+          Task: [
+            { Id: id('00T', 1), WhatId: id('001', 1) },
+            { Id: id('00T', 2), WhatId: id('006', 1) },
+          ],
+        },
+        [edge('Account', 'Task', 'WhatId')],
+      ),
+      { Account: [ONLY] },
+    );
+
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 3 },
+      { objectApiName: 'Task', records: 1, under: ['Account'] },
+    ]);
+  });
+
+  it('holds back nothing under a record of a table cut short that the run does not copy', async () => {
+    // Two of the accounts are copied: the contact of the third goes, its lookup left empty.
+    const rows = {
+      Account: ACCOUNTS.slice(0, 2),
+      Contact: ACCOUNTS.map(({ Id }, i) => ({ Id: id('003', i + 1), AccountId: Id })),
+    };
+    const org = planOf(rows, [edge('Account', 'Contact', 'AccountId')]);
+    const scope = {
+      ...org.of.scan.scope,
+      cutShort: [{ objectApiName: 'Account', copied: 2, records: 3 }],
+    } as unknown as RequiredFieldsPlan['scan']['scope'];
+    org.of = { ...org.of, scan: { ...org.of.scan, scope } };
+
+    const { list, requests } = await read(org, { Account: [ONLY] });
+
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 2 },
+      { objectApiName: 'Contact', records: 2, under: ['Account'] },
+    ]);
+    expect(requests).toBe(2);
+  });
+
+  it('reads by their ids the records of an object read by id, two hundred a request', async () => {
+    const licences = Array.from({ length: 250 }, (_, i) => ({
+      Id: id('a03', i + 1),
+      Account__c: id('001', 1 + (i % 3)),
+    }));
+    const org = planOf(
+      { Account: ACCOUNTS, Licence__c: licences },
+      [edge('Account', 'Licence__c', 'Account__c')],
+      {
+        parentIds: new Map([
+          ['Account', [id('001', 1)]],
+          ['Licence__c', licences.map(({ Id }) => Id)],
+        ]),
+        recordCounts: new Map([
+          ['Account', 1],
+          ['Licence__c', 250],
+        ]),
+      },
+    );
+
+    const { list, requests } = await read(org, { Account: [ONLY] });
+
+    // Under the one account copied: the others are no record of the run.
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 1 },
+      { objectApiName: 'Licence__c', records: 84, under: ['Account'] },
+    ]);
+    expect(requests).toBe(2);
+  });
+
+  it('holds a person account’s field to the person accounts, and what is under them', async () => {
+    const accounts: LargeOrgRow[] = ACCOUNTS.map((row, i) => ({
+      ...row,
+      IsPersonAccount: i === 0,
+    }));
+    const rows = {
+      Account: accounts,
+      Case: accounts.map(({ Id }, i) => ({ Id: id('500', i + 1), AccountId: Id })),
+    };
+    const edges = [edge('Account', 'Case', 'AccountId')];
+    const field = { ...ONLY, name: 'Target_Only__pc' };
+
+    const { list } = await read(
+      planOf(rows, edges, { personAccounts: new Map([['Account', 1]]) }),
+      { Account: [field] },
+    );
+    expect(list.fields).toEqual([
+      {
+        objectApiName: 'Account',
+        field: 'Target_Only__pc',
+        type: 'string',
+        reason: 'notInSource',
+        records: 1,
+        personAccountsOnly: true,
+      },
+    ]);
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 1 },
+      { objectApiName: 'Case', records: 1, under: ['Account'] },
+    ]);
+    expect(requiredInTargetLines(list, 'TGT')[1]).toContain(
+      'Account.Target_Only__pc (string), of person accounts: ',
+    );
+
+    // A source that copies none asks nothing: a company's account goes without it.
+    const companies = await read(planOf(rows, edges), { Account: [field] });
+    expect(companies.list.fields).toEqual([]);
+  });
+
+  it('counts whole, and says so, an object whose lookups it could not read', async () => {
+    const rows = {
+      Account: ACCOUNTS,
+      Contact: ACCOUNTS.map(({ Id }, i) => ({
+        Id: id('003', i + 1),
+        AccountId: i === 0 ? Id : null,
+      })),
+      Case: [{ Id: id('500', 1), ContactId: id('003', 3) }],
+    };
+    const org = planOf(rows, [
+      edge('Account', 'Contact', 'AccountId'),
+      edge('Contact', 'Case', 'ContactId'),
+    ]);
+    const { query } = org.source.conn;
+    org.source.conn.query = async (soql) => {
+      if (soql.includes('FROM Contact')) throw new Error('QUERY_TIMEOUT');
+      return query(soql);
+    };
+
+    const { list } = await read(org, { Account: [ONLY] });
+
+    expect(list.heldBack).toEqual([
+      { objectApiName: 'Account', records: 3 },
+      { objectApiName: 'Contact', records: 3, under: ['Account'] },
+      { objectApiName: 'Case', records: 1, under: ['Contact'] },
+    ]);
+    expect(list.notCounted).toEqual([{ objectApiName: 'Contact', why: 'QUERY_TIMEOUT' }]);
+    expect(requiredInTargetLines(list, 'TGT')).toContain(
+      '  Contact is counted whole, its lookups not read: QUERY_TIMEOUT',
+    );
+  });
+
+  it('reads no table past its bound, counted whole', async () => {
+    const org = planOf(
+      { Account: ACCOUNTS, Contact: [{ Id: id('003', 1), AccountId: id('001', 1) }] },
+      [edge('Account', 'Contact', 'AccountId')],
+      {
+        recordCounts: new Map([
+          ['Account', 3],
+          ['Contact', ROWS_READ_FOR_HELD_BACK + 1],
+        ]),
+      },
+    );
+
+    const { list, requests } = await read(org, { Account: [ONLY] });
+
+    expect(requests).toBe(0);
+    expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_FOR_HELD_BACK + 1 });
+    expect(list.notCounted?.[0].why).toContain('more than the 50000 read for it');
+  });
+
+  it('says the objects the target would not describe, whatever the others require', async () => {
+    const { of, source } = planOf({ Account: ACCOUNTS, Contact: [{ Id: id('003', 1) }] }, []);
+    const targetFields = vi.fn(async (name: string) => {
+      if (name === 'Account') throw new Error('INSUFFICIENT_ACCESS');
+      return [ONLY];
+    });
+
+    const { list } = await readRequiredInTarget({ targetFields, source: source.conn }, of);
+
+    expect(list.notRead).toEqual([{ objectApiName: 'Account', why: 'INSUFFICIENT_ACCESS' }]);
+    expect(list.heldBack).toEqual([{ objectApiName: 'Contact', records: 1 }]);
+    expect(requiredInTargetLines(list, 'TGT').at(-1)).toBe(
+      'fields TGT requires of Account: not told, it would not describe it (INSUFFICIENT_ACCESS)',
+    );
+  });
+});
+
+describe('writtenWithout', () => {
+  it('takes the records left out off what a plan writes, never below none', () => {
+    const list = {
+      fields: [],
+      heldBack: [
+        { objectApiName: 'Account', records: 3 },
+        { objectApiName: 'Contact', records: 1, under: ['Account'] },
+      ],
+    } satisfies AutopilotPlanRequiredFields;
+    const objects = [
+      { objectApiName: 'Account', rows: 2 },
+      { objectApiName: 'Contact', rows: 5 },
+      { objectApiName: 'Case', rows: 1 },
+    ];
+
+    expect(writtenWithout(objects, list)).toEqual({
+      objects: [
+        { objectApiName: 'Account', count: 0 },
+        { objectApiName: 'Contact', count: 4 },
+        { objectApiName: 'Case', count: 1 },
+      ],
+      leftOut: 3,
+    });
+    expect(writtenWithout(objects, undefined).leftOut).toBe(0);
+  });
+});

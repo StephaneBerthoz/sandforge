@@ -6975,6 +6975,19 @@
       "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
       "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
     },
+    "required": {
+      "title": "Campos que {{target}} exige e que esta execução não grava",
+      "intro": "{{target}} recusa cada registro sem um deles, e a execução retém os registros que apontam para um recusado.",
+      "notInSource": "A origem não tem nenhum campo com esse nome ou o oculta do usuário com o qual o SandForge lê.",
+      "emptied": "A estrutura de conformidade deste plano o esvazia.",
+      "personAccounts": "Exigido apenas das contas pessoais.",
+      "leftOut": "Ficam fora da execução",
+      "records": "{{object}}: até {{formatted}}",
+      "recordsUnder": "{{object}}: até {{formatted}}, cujo campo de pesquisa aponta para um registro deixado de fora de {{parents}}",
+      "notCounted": "{{object}} é contado por inteiro, pois seus campos de pesquisa não foram lidos ({{reason}}).",
+      "keep": "Para mantê-los, torne o campo opcional em {{target}} ou copie com o Forge, que aceita um valor para ele.",
+      "notRead": "{{target}} não quis descrever {{object}} ({{reason}}): não se sabe o que a org exige dos registros dele."
+    },
     "duplicates": {
       "title": "Regras de duplicidade de {{target}} ativas no que esta execução grava",
       "titleRun": "Regras de duplicidade de {{target}} ativas no que esta execução gravou",

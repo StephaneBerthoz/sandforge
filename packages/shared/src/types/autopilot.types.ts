@@ -595,6 +595,51 @@ export interface AutopilotPlanDuplicateRules {
   readonly unread?: string;
 }
 
+/** A field the target takes no record without, and the run does not write. */
+export interface AutopilotRequiredField {
+  readonly objectApiName: ApiName;
+  readonly field: string;
+  /** Its type, as the target describes it. */
+  readonly type: string;
+  /**
+   * Why the run does not write it: the source describes no field of that name
+   * to the user the run reads as (`notInSource`), or the plan's framework
+   * empties it (`emptied`).
+   */
+  readonly reason: 'notInSource' | 'emptied';
+  /** The records the target refuses for want of it, at most. */
+  readonly records: number;
+  /** Set on a field the target asks of person accounts alone, which `records` counts. */
+  readonly personAccountsOnly?: true;
+}
+
+/** Records of one object a run leaves out for a field only its target requires. */
+export interface AutopilotHeldBack {
+  readonly objectApiName: ApiName;
+  /** How many of the plan's, at most: the run links a record the target already holds. */
+  readonly records: number;
+  /**
+   * The objects whose records left out they name in a lookup, which holds them
+   * back; absent of the records the target refuses for a field of their own.
+   */
+  readonly under?: readonly ApiName[];
+}
+
+/**
+ * The fields the target requires that a plan's run does not write, and the
+ * records that stay out of it for them, those under a refused one included.
+ */
+export interface AutopilotPlanRequiredFields {
+  /** The fields, in the order of the plan's objects: empty when the target asks no more. */
+  readonly fields: readonly AutopilotRequiredField[];
+  /** The records left out, object by object, in the order the run writes them. */
+  readonly heldBack: readonly AutopilotHeldBack[];
+  /** The objects the target would not describe, and why: what it requires of them is not known. */
+  readonly notRead?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
+  /** The objects whose lookups were not read, and why: `heldBack` counts all their records. */
+  readonly notCounted?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
+}
+
 /** What a plan says of the currencies the target does not hold active. */
 export interface AutopilotCurrencyPlan {
   /** The currencies, sorted. */

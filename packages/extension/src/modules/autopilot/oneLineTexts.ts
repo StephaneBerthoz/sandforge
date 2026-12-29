@@ -52,11 +52,7 @@ import {
   type AnonymizedAs,
   type NamesRead,
 } from '../forge/namesOfTheRun.js';
-import {
-  IDS_PER_READ,
-  type AutopilotConnection,
-  type FieldDescribeResult,
-} from './SchemaScanner.js';
+import { IDS_PER_READ, type FieldDescribeResult } from './SchemaScanner.js';
 import type { SmartAnonymizer } from './SmartAnonymizer.js';
 
 /** Rows a request for the names of a table answers: it names its columns, and holds no more. */
@@ -108,8 +104,11 @@ interface ObjectRead {
   empties: readonly string[];
 }
 
-/** The fields of a describe of the scan, as the modules a clone reads by take them. */
-function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[] {
+/**
+ * The fields of a describe, as the modules a clone reads by take them: what
+ * {@link OneLineTextsScope.targetFields} answers.
+ */
+export function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[] {
   return fields.map((field) => ({
     name: field.name,
     type: field.type,
@@ -124,14 +123,6 @@ function fieldInfosOf(fields: readonly FieldDescribeResult[]): FieldInfo[] {
     ...(field.unique ? { unique: true as const } : {}),
     ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
   }));
-}
-
-/** The fields of an object as an org describes them: what {@link OneLineTextsScope.targetFields} answers. */
-export async function describedFieldsOf(
-  org: Pick<AutopilotConnection, 'describe'>,
-  objectApiName: string,
-): Promise<readonly FieldInfo[]> {
-  return fieldInfosOf((await org.describe(objectApiName)).fields);
 }
 
 /** The fields of an object the run anonymizes. */

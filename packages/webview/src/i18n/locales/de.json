@@ -6975,6 +6975,19 @@
       "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },
+    "required": {
+      "title": "Felder, die {{target}} verlangt und dieser Lauf nicht schreibt",
+      "intro": "{{target}} lehnt jeden Datensatz ohne ein solches Feld ab, und der Lauf hält die Datensätze zurück, die auf einen abgelehnten verweisen.",
+      "notInSource": "Die Quelle hat kein Feld dieses Namens oder verbirgt es vor dem Benutzer, mit dem SandForge liest.",
+      "emptied": "Das Regelwerk dieses Plans leert es.",
+      "personAccounts": "Nur von Personenaccounts verlangt.",
+      "leftOut": "Bleiben außerhalb des Laufs",
+      "records": "{{object}}: bis zu {{formatted}}",
+      "recordsUnder": "{{object}}: bis zu {{formatted}}, deren Lookup-Feld auf einen ausgelassenen Datensatz von {{parents}} verweist",
+      "notCounted": "{{object}} wird vollständig gezählt, da seine Lookup-Felder nicht gelesen wurden ({{reason}}).",
+      "keep": "Um sie zu behalten, machen Sie das Feld in {{target}} optional oder kopieren Sie mit Forge, das einen Wert dafür annimmt.",
+      "notRead": "{{target}} wollte {{object}} nicht beschreiben ({{reason}}): Was die Org von diesen Datensätzen verlangt, ist nicht bekannt."
+    },
     "duplicates": {
       "title": "Duplikatsregeln von {{target}}, die auf den Objekten aktiv sind, die dieser Lauf schreibt",
       "titleRun": "Duplikatsregeln von {{target}}, die auf den Objekten aktiv sind, die dieser Lauf geschrieben hat",
