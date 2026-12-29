@@ -350,10 +350,15 @@ describe('an import of several orgs, as the launcher then leads', () => {
 
   it('selects nothing over an org already selected, nor among sandboxes and production orgs alone', async () => {
     const chosen = selecting('org-chosen');
+    chosen.h.orgManager.addOrg({ ...BY_USER['uat@client.test'].org, id: 'org-chosen' });
     await handlerOf(chosen.h, FILES).handle(
       importMsg({ usernames: ['dev@acme.test', 'scratch@acme.test'] }),
     );
     expect(chosen.onOrgSelected).not.toHaveBeenCalled();
+    // The list the import sends says which org stays chosen.
+    expect(
+      chosen.h.posted().find((m) => m.type === 'org:list:response')?.payload.selectedOrgId,
+    ).toBe('org-chosen');
 
     const none = selecting(null);
     await handlerOf(none.h, FILES).handle(
@@ -361,6 +366,14 @@ describe('an import of several orgs, as the launcher then leads', () => {
     );
     expect(none.onOrgSelected).not.toHaveBeenCalled();
     expect(none.h.posted().some((m) => m.type === 'org:selected')).toBe(false);
+  });
+
+  it('selects one to fill in place of an org chosen that was removed since', async () => {
+    const { h, onOrgSelected } = selecting('org-removed');
+    await handlerOf(h, FILES).handle(
+      importMsg({ usernames: ['dev@acme.test', 'scratch@acme.test'] }),
+    );
+    expect(onOrgSelected).toHaveBeenCalledWith('00D000000000001AAA');
   });
 
   it('never selects a Dev Hub, which holds your own work, and saves it marked as one', async () => {

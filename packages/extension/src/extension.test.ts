@@ -227,7 +227,8 @@ function createMockMemento(): import('vscode').Memento {
   };
 }
 
-function createContext(): import('vscode').ExtensionContext {
+/** @param workspaceState - What an earlier window left for this workspace; nothing by default. */
+function createContext(workspaceState = createMockMemento()): import('vscode').ExtensionContext {
   return {
     extensionUri: { fsPath: '/test', toString: () => 'file:///test' },
     globalStorageUri: { fsPath: '/test/global', toString: () => 'file:///test/global' },
@@ -235,6 +236,7 @@ function createContext(): import('vscode').ExtensionContext {
     subscriptions: [] as unknown[],
     secrets: mockSecrets,
     globalState: createMockMemento(),
+    workspaceState,
   } as unknown as import('vscode').ExtensionContext;
 }
 
@@ -420,8 +422,11 @@ describe('extension', () => {
     expect(statusBarItem.show.mock.calls.length).toBe(showCallsBefore + 1);
   });
 
-  it('sends the selected org with the org list it pushes to the sidebar when the orgs change', async () => {
+  it('sends the selected org with the org list it pushes to the sidebar when the orgs change, and none once no org is left', async () => {
     let orgListener: (() => void) | undefined;
+    const getAllOrgs = vi.spyOn(OrgManager.prototype, 'getAllOrgs').mockReturnValue([
+      { id: 'org-x', alias: 'x', username: 'admin@x.test', status: 'connected' },
+    ] as unknown as ReturnType<OrgManager['getAllOrgs']>);
     const onOrgChange = vi
       .spyOn(OrgManager.prototype, 'onOrgChange')
       .mockImplementation((listener) => {
@@ -463,9 +468,119 @@ describe('extension', () => {
         type: 'org:list:response',
         payload: expect.objectContaining({ selectedOrgId: 'org-x' }),
       });
+
+      // The last org removed, the next one registered is a first one again.
+      const told = vi.spyOn(WebviewStateSync.prototype, 'updateState');
+      getAllOrgs.mockReturnValue([]);
+      orgListener?.();
+      expect(postMessage).toHaveBeenLastCalledWith({
+        type: 'org:list:response',
+        payload: { orgs: [], selectedOrgId: undefined },
+      });
+      expect(told).toHaveBeenLastCalledWith({ orgs: [], selectedOrgId: null });
+      told.mockRestore();
     } finally {
+      getAllOrgs.mockRestore();
       onOrgChange.mockRestore();
     }
+  });
+
+  describe('the org chosen, once the window is reloaded', () => {
+    const orgs = [
+      { id: 'org-first', alias: 'first', username: 'admin@first.test', status: 'connected' },
+      { id: 'org-chosen', alias: 'chosen', username: 'admin@chosen.test', status: 'connected' },
+    ] as unknown as ReturnType<OrgManager['getAllOrgs']>;
+    const spies: MockInstance[] = [];
+
+    beforeEach(() => {
+      spies.push(
+        vi.spyOn(OrgManager.prototype, 'getAllOrgs').mockImplementation(() => orgs),
+        vi
+          .spyOn(OrgManager.prototype, 'getOrg')
+          .mockImplementation((id) => orgs.find((org) => org.id === id)),
+      );
+    });
+
+    afterEach(() => {
+      for (const spy of spies.splice(0)) spy.mockRestore();
+      vi.unstubAllEnvs();
+    });
+
+    /** One window: activated on what the workspace kept, its side panel resolved. */
+    async function openWindow(workspaceState: import('vscode').Memento) {
+      vi.clearAllMocks();
+      const selected = vi.spyOn(WebviewStateSync.prototype, 'updateState');
+      spies.push(selected);
+      activate(createContext(workspaceState));
+      const vscode = await import('vscode');
+      const provider = vi.mocked(vscode.window.registerWebviewViewProvider).mock
+        .calls[0][1] as unknown as SidebarViewProvider;
+      let send: ((message: Record<string, unknown>) => void) | undefined;
+      const disposable = () => ({ dispose: vi.fn() });
+      provider.resolveWebviewView(
+        {
+          webview: {
+            options: undefined,
+            html: '',
+            cspSource: 'https://test.csp.source',
+            onDidReceiveMessage: (handler: (message: Record<string, unknown>) => void) => {
+              send = handler;
+              return disposable();
+            },
+            postMessage: vi.fn(),
+            asWebviewUri: (uri: { toString: () => string }) => ({ toString: () => String(uri) }),
+          },
+          onDidDispose: disposable,
+          onDidChangeVisibility: disposable,
+        } as never,
+        undefined,
+        undefined,
+      );
+      const item = vi.mocked(vscode.window.createStatusBarItem).mock.results[0]
+        ?.value as typeof mockStatusBarItem;
+      return {
+        send: (type: string, payload: Record<string, unknown>) => send?.({ type, payload }),
+        statusBar: () => item.text,
+        /** The org the pages are told is chosen, by the last word on it. */
+        chosen: () =>
+          selected.mock.calls
+            .map(([state]) => state)
+            .filter((state) => 'selectedOrgId' in state)
+            .at(-1)?.selectedOrgId,
+      };
+    }
+
+    it('is the one the pages open on and the status bar names', async () => {
+      const workspace = createMockMemento();
+      const before = await openWindow(workspace);
+      expect(before.statusBar()).toContain('first');
+      before.send('sidebar:selectOrg', { orgId: 'org-chosen' });
+      await deactivate();
+
+      const after = await openWindow(workspace);
+      expect(after.statusBar()).toContain('chosen');
+      expect(after.chosen()).toBe('org-chosen');
+    });
+
+    it('comes before the org the Salesforce CLI targets by default, which is followed and not kept', async () => {
+      vi.stubEnv('SF_TARGET_ORG', 'first');
+      const workspace = createMockMemento();
+      const never = await openWindow(workspace);
+      await vi.waitFor(() => expect(never.chosen()).toBe('org-first'));
+      await deactivate();
+
+      vi.stubEnv('SF_TARGET_ORG', 'chosen');
+      const retargeted = await openWindow(workspace);
+      await vi.waitFor(() => expect(retargeted.chosen()).toBe('org-chosen'));
+      retargeted.send('sidebar:selectOrg', { orgId: 'org-first' });
+      await deactivate();
+
+      const after = await openWindow(workspace);
+      // Past the read of the CLI's files, which would have answered by now.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(after.chosen()).toBe('org-first');
+      expect(after.statusBar()).toContain('first');
+    });
   });
 
   it('answers the sidebar’s line under Checkpoints, and tells it again when this window’s checkpoints change', async () => {
@@ -1126,9 +1241,10 @@ describe('buildStatusBarLabel', () => {
     expect(label.tooltip).toBe('dev — admin@dev.com (connected)');
   });
 
-  it('falls back to the first connected org when the selection no longer exists', () => {
-    const label = buildStatusBarLabel([connectedOrg], 'ghost', 'en');
-    expect(label.text).toBe('$(flame) SandForge: dev (1 org)');
+  it('names no other org in place of the one chosen, once that one was removed', () => {
+    const label = buildStatusBarLabel([connectedOrg], 'removed', 'en');
+    expect(label.text).toBe('$(flame) SandForge: 1 org');
+    expect(label.tooltip).toBe('SandForge — Click to open Home');
   });
 
   it('says every org status in words, never the stored one', () => {

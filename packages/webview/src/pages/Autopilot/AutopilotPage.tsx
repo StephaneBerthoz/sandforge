@@ -253,7 +253,12 @@ export const AutopilotPage: React.FC = () => {
     if (focused === null || focused === document.body) executionHeading.current?.focus();
   }, [step]);
 
-  if (!selectedOrgId || orgs.length === 0) {
+  // Removed once the page is open, the selected org takes neither a run
+  // between two others off the screen, nor the plan under review.
+  const [opened, setOpened] = useState(false);
+  if (selectedOrgId && !opened) setOpened(true);
+
+  if ((!selectedOrgId && !opened) || orgs.length === 0) {
     return (
       <EmptyState
         module="autopilot"

@@ -220,6 +220,21 @@ describe('ForgePage', () => {
     expect(screen.getByTestId('empty-step-0').textContent).toContain('Select a source org');
   });
 
+  it('stays on screen once the org it opened on is removed, and leaves with the last org', () => {
+    const others = [
+      { id: 'org-2', alias: 'Uat' },
+      { id: 'org-3', alias: 'Qa' },
+    ];
+    mockOrgState = { orgs: [{ id: 'org-1', alias: 'Dev' }, ...others], selectedOrgId: 'org-1' };
+    const { rerender } = render(<ForgePage />);
+    mockOrgState = { orgs: others, selectedOrgId: null };
+    rerender(<ForgePage />);
+    expect(screen.getByTestId('forge-page')).toBeDefined();
+    mockOrgState = { orgs: [], selectedOrgId: null };
+    rerender(<ForgePage />);
+    expect(screen.queryByTestId('forge-page')).toBeNull();
+  });
+
   it('should render with forge-page test id', () => {
     mockPhase = 'input';
     render(<ForgePage />);

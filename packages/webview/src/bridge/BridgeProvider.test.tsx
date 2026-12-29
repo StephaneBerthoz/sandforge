@@ -830,56 +830,98 @@ describe('BridgeProvider', () => {
     expect(useOrgStore.getState().selectedOrgId).toBe('1');
   });
 
-  it('leaves a scratch org past its date out of the default selection the run pickers start from', () => {
-    useOrgStore.setState({ selectedOrgId: 'gone' });
+  describe('the org a page opens on', () => {
+    /** The registered orgs, the first connected one never the one chosen. */
+    const FIRST = createTestOrg('first');
+    const CHOSEN = createTestOrg('chosen');
+    const list = (payload: Record<string, unknown>): void =>
+      fireMessage({ id: 'list', type: 'org:list:response', timestamp: Date.now(), payload });
+    const state = (payload: Record<string, unknown>): void =>
+      fireMessage({ id: 'state', type: 'state:sync', timestamp: Date.now(), payload });
+    const opened = (): string | null => useOrgStore.getState().selectedOrgId;
+    const open = (): void => {
+      render(
+        <BridgeProvider>
+          <div />
+        </BridgeProvider>,
+      );
+    };
 
-    render(
-      <BridgeProvider>
-        <div />
-      </BridgeProvider>,
-    );
+    it('is the org chosen in SandForge, not the first of the list, when the list answers first', () => {
+      open();
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+      state({ orgs: [FIRST, CHOSEN], extensionReady: true, selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+    });
 
-    fireMessage({
-      id: 'ext-expired-1',
-      type: 'org:list:response',
-      timestamp: Date.now(),
-      payload: {
-        orgs: [
-          {
-            ...createTestOrg('gone'),
-            orgType: 'Scratch',
-            status: 'expired',
-            metadata: { ...createTestOrg('gone').metadata, expirationDate: '2020-01-31' },
-          },
-          createTestOrg('1'),
-        ],
+    it('is the org chosen when the state answers first', () => {
+      open();
+      state({ orgs: [FIRST, CHOSEN], extensionReady: true, selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+    });
+
+    it('becomes the org chosen when the first of the list was taken for want of one', () => {
+      open();
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: null });
+      expect(opened()).toBe('first');
+      state({ orgs: [FIRST, CHOSEN], selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+    });
+
+    it('stays the org picked on the page while the extension still answers with the one before', () => {
+      open();
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'first' });
+      act(() => useOrgStore.getState().selectOrg('chosen'));
+      state({ orgs: [FIRST, CHOSEN], selectedOrgId: 'first' });
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'first' });
+      expect(opened()).toBe('chosen');
+    });
+
+    it.each(['expired', 'error', 'refreshing'] as const)(
+      'is the org chosen whose status is %s, never another in its place',
+      (status) => {
+        open();
+        list({ orgs: [FIRST, { ...CHOSEN, status }], selectedOrgId: 'chosen' });
+        expect(opened()).toBe('chosen');
       },
-    });
-
-    expect(useOrgStore.getState().selectedOrgId).toBe('1');
-  });
-
-  it('should clear a stale selection when the selected org is gone from the list', () => {
-    // The webview persists selectedOrgId across reloads; if the org vanished
-    // from the extension config (reset, removed org, new profile), keeping it
-    // makes every module query an org that no longer exists.
-    useOrgStore.setState({ selectedOrgId: 'ghost-org' });
-
-    render(
-      <BridgeProvider>
-        <div />
-      </BridgeProvider>,
     );
 
-    fireMessage({
-      id: 'ext-stale-1',
-      type: 'org:list:response',
-      timestamp: Date.now(),
-      payload: { orgs: [createTestOrg('1')] },
+    it('is the scratch org chosen, past its date, and never one past its date for want of a choice', () => {
+      const pastItsDate: SalesforceOrg = {
+        ...CHOSEN,
+        orgType: 'Scratch',
+        metadata: { ...CHOSEN.metadata, expirationDate: '2020-01-31' },
+      };
+      open();
+      list({ orgs: [pastItsDate, FIRST], selectedOrgId: null });
+      expect(opened()).toBe('first');
+      list({ orgs: [{ ...pastItsDate, status: 'expired' }, FIRST], selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
     });
 
-    // Stale id cleared, then auto-select kicks in on the connected org
-    expect(useOrgStore.getState().selectedOrgId).toBe('1');
+    it('is none once the org chosen was removed, rather than one nobody chose', () => {
+      open();
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'chosen' });
+      state({ orgs: [FIRST], selectedOrgId: 'chosen' });
+      expect(opened()).toBeNull();
+      list({ orgs: [FIRST], selectedOrgId: 'chosen' });
+      expect(opened()).toBeNull();
+      // Registered again, it is the org chosen still.
+      list({ orgs: [FIRST, CHOSEN], selectedOrgId: 'chosen' });
+      expect(opened()).toBe('chosen');
+    });
+
+    it('is the first connected of an import into an empty list', () => {
+      open();
+      list({ orgs: [CHOSEN], selectedOrgId: 'chosen' });
+      list({ orgs: [], selectedOrgId: null });
+      expect(opened()).toBeNull();
+      list({ orgs: [{ ...CHOSEN, status: 'expired' }, FIRST], selectedOrgId: null });
+      expect(opened()).toBe('first');
+    });
   });
 
   it('should clear a stale selection to null when no org remains', () => {

@@ -134,7 +134,13 @@ export const ForgePage: React.FC = () => {
     if (panel) panel.scrollTop = 0;
   };
 
-  if (!selectedOrgId || orgs.length === 0) {
+  // The selected org is the source the page opens on, and no more: removed
+  // later on, it takes neither a run between two others off the screen, nor
+  // what was typed in the form.
+  const [opened, setOpened] = useState(false);
+  if (selectedOrgId && !opened) setOpened(true);
+
+  if ((!selectedOrgId && !opened) || orgs.length === 0) {
     const noOrgs = orgs.length === 0;
     return (
       <EmptyState

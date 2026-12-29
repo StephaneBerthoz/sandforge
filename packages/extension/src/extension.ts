@@ -65,6 +65,7 @@ import { wireSessionEndedOffer } from './composition/sessionEndedComposition';
 import { fileTriggerClaims } from './modules/automation/TriggerClaims';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { ChosenOrg } from './core/connection/ChosenOrg';
 import { validateOrgsOnStartup } from './core/connection/startupValidation';
 import { readSfDefaultOrg } from './core/connection/sfDefaultOrg';
 import { countCliOrgs, listCliOrgs } from './core/connection/sfCliOrgs';
@@ -124,9 +125,10 @@ function takesSingular(count: number, displayLanguage: string | undefined): bool
 /**
  * Build the status bar label, tooltip and command from the current orgs.
  *
- * Shows the selected org's alias when one is tracked (sidebar `sidebar:selectOrg`
- * → `org:selected` flow); otherwise falls back to the first connected org, and
- * finally to the bare org count. Exported for unit tests.
+ * Shows the alias of the org chosen when one was (sidebar `sidebar:selectOrg`
+ * → `org:selected` flow), else the first connected org's, which a page opens on
+ * too. The org chosen being removed since, the pages ask for one, and the count
+ * stands alone here: never an org nobody chose. Exported for unit tests.
  *
  * A click opens Home, where the next step for the org is, once an org is
  * registered, and Organizations before: it opened Monitor, whose API limits
@@ -136,7 +138,7 @@ function takesSingular(count: number, displayLanguage: string | undefined): bool
  * English, with English plurals, in all six languages.
  *
  * @param orgs - All orgs known to the OrgManager.
- * @param selectedOrgId - The org currently selected in the sidebar, if any.
+ * @param selectedOrgId - The org chosen, registered still or not, if one was.
  * @param displayLanguage - The editor's display language (`vscode.env.language`).
  */
 export function buildStatusBarLabel(
@@ -148,7 +150,9 @@ export function buildStatusBarLabel(
   const singular = takesSingular(count, displayLanguage);
   const command = count > 0 ? LANDING_COMMAND : 'sandforge.openOrgs';
   const displayed =
-    orgs.find((org) => org.id === selectedOrgId) ?? orgs.find((org) => org.status === 'connected');
+    selectedOrgId !== undefined
+      ? orgs.find((org) => org.id === selectedOrgId)
+      : orgs.find((org) => org.status === 'connected');
   if (!displayed) {
     const counted = singular
       ? vscode.l10n.t('SandForge: {0} org', count)
@@ -604,11 +608,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Org selection tracked extension-side (sidebar `sidebar:selectOrg` event,
   // same callback that posts `org:selected` to the active panel) so the status
-  // bar can show the selected org's alias. `refreshStatusBar` is declared at
-  // step 12 — the callback only fires after activation completes.
-  let selectedOrgId: string | undefined;
+  // bar can show the selected org's alias, and kept with the workspace: a
+  // window reloaded opens its pages on it. `refreshStatusBar` is declared at
+  // step 12 — the callbacks only fire after activation completes.
+  const chosenOrg = new ChosenOrg(context.workspaceState);
+  if (chosenOrg.id !== undefined) stateSync.updateState({ selectedOrgId: chosenOrg.id });
   const selectOrg = (orgId: string): void => {
-    selectedOrgId = orgId;
+    chosenOrg.choose(orgId);
+    tellSelection(orgId);
+  };
+  const tellSelection = (orgId: string): void => {
     refreshStatusBar();
     // Keep the shared state snapshot in sync so panels opened LATER hydrate
     // with the current selection instead of falling back to the first org.
@@ -640,7 +649,7 @@ export function activate(context: vscode.ExtensionContext): void {
     // Lets the sidebar sync its UI language on mount (sidebar:requestSettings).
     () => configStore.getByCategory('settings'),
     // Lets a re-resolved sidebar restore the current selection.
-    () => selectedOrgId,
+    () => chosenOrg.id,
     // `<html lang>` on the sidebar shell — same closure the panels get.
     () => readConfiguredLanguage(configStore.getByCategory('settings')),
     () => vscode.env.language,
@@ -714,22 +723,24 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // 10c. Adopt the sf CLI's default org — the CLI already knows which org
   // this workspace targets, so SandForge shouldn't start on a blank or stale
-  // pick. Read from the CLI's configuration files, which takes no process,
-  // and only when there is a registered org it could name. Runs in the
-  // background; never blocks activation.
+  // pick. The org chosen in this workspace comes first, while it is
+  // registered. Read from the CLI's configuration files, which takes no
+  // process, and only when there is a registered org it could name. Runs in
+  // the background; never blocks activation.
   if (orgManager.getAllOrgs().length > 0) {
     void readSfDefaultOrg({
       folders: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
       homeDir: os.homedir(),
       env: process.env,
     }).then((defaultName) => {
-      if (!defaultName || selectedOrgId) return;
+      if (!defaultName || (chosenOrg.id !== undefined && orgManager.getOrg(chosenOrg.id))) return;
       const match = orgManager
         .getAllOrgs()
         .find((o) => o.alias === defaultName || o.username === defaultName);
       if (match) {
         log(`[startup] Adopting CLI default org: ${match.alias}`);
-        selectOrg(match.id);
+        chosenOrg.follow(match.id);
+        tellSelection(match.id);
       }
     });
   }
@@ -817,7 +828,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.createStatusBarItem(alignment, priority),
   );
   const refreshStatusBar = (): void => {
-    const label = buildStatusBarLabel(orgManager.getAllOrgs(), selectedOrgId, vscode.env.language);
+    const label = buildStatusBarLabel(orgManager.getAllOrgs(), chosenOrg.id, vscode.env.language);
     statusBar.setItem({
       id: 'sandforge.status',
       text: label.text,
@@ -831,8 +842,11 @@ export function activate(context: vscode.ExtensionContext): void {
   // 13. Org changes -> stateSync + statusBar
   const unsubOrgChange = orgManager.onOrgChange(() => {
     const orgs = orgManager.getAllOrgs();
+    // With no org left, the choice starts over: the next one is a first one.
+    if (orgs.length === 0) chosenOrg.forget();
     stateSync.updateState({
       orgs: orgs as unknown as Record<string, unknown>[],
+      ...(orgs.length === 0 ? { selectedOrgId: null } : {}),
     });
     // Recomputes alias (selection may have been removed/renamed) and tooltip
     // (connection status changes surface via statusChanged events).
@@ -841,7 +855,10 @@ export function activate(context: vscode.ExtensionContext): void {
     // a sidebar that has none yet picks it up from the same message.
     sidebarProvider.postMessage({
       type: 'org:list:response',
-      payload: { orgs: orgs as unknown as Record<string, unknown>[], selectedOrgId },
+      payload: {
+        orgs: orgs as unknown as Record<string, unknown>[],
+        selectedOrgId: chosenOrg.id,
+      },
     });
   });
 

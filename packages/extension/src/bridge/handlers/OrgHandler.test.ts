@@ -71,6 +71,37 @@ describe('OrgHandler', () => {
     expect(response.payload.orgs).toHaveLength(1);
   });
 
+  it('says with every org list which org is chosen, which a page opens on', async () => {
+    // Without it, a page opened later took the first connected org of the
+    // list, and wrote to it, while the status bar named the org chosen.
+    const listed = async (type: string, payload?: Record<string, unknown>) => {
+      const post = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
+      post.mockClear();
+      await handler.handle(createMsg(type, payload));
+      return post.mock.calls
+        .map(([message]) => message as { type: string; payload: Record<string, unknown> })
+        .find((message) => message.type === 'org:list:response')?.payload.selectedOrgId;
+    };
+    const org = { id: 'org-1', alias: 'dev', appearance: {}, tags: [] };
+    (deps.orgManager.getOrg as ReturnType<typeof vi.fn>).mockReturnValue(org);
+    deps.orgRegistry.updateOrgMetadata = vi.fn();
+    const edit = { orgId: 'org-1', alias: 'dev', color: '#4a9eff', tags: [] };
+
+    deps.stateSync = {
+      updateState: vi.fn(),
+      getState: () => ({ selectedOrgId: 'org-2' }),
+    } as unknown as HandlerDeps['stateSync'];
+    expect(await listed('org:list')).toBe('org-2');
+    expect(await listed('org:update', edit)).toBe('org-2');
+
+    // Said too when none was: the page then takes the first of the list.
+    deps.stateSync = {
+      updateState: vi.fn(),
+      getState: () => ({ selectedOrgId: null }),
+    } as unknown as HandlerDeps['stateSync'];
+    expect(await listed('org:list')).toBeNull();
+  });
+
   it('handles org:disconnect with correlationId', async () => {
     const result = await handler.handle(createMsg('org:disconnect', { orgId: 'org-1' }));
     expect(result).toBe(true);

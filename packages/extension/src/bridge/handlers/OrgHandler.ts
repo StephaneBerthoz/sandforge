@@ -346,9 +346,18 @@ export class OrgHandler implements DomainHandler {
 
   private handleOrgList(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const orgs = this.deps.orgManager.getAllOrgs();
+    this.answerWithOrgs(msg);
+  }
+
+  /**
+   * Answer with the registered orgs and the org chosen among them: a page
+   * opened since takes the org chosen from here, and the first connected one
+   * only when none was.
+   */
+  private answerWithOrgs(msg: InboundRequest): void {
     const response = buildResponse(this.deps, msg, 'org:list:response', {
-      orgs,
+      orgs: this.deps.orgManager.getAllOrgs(),
+      selectedOrgId: this.deps.stateSync.getState?.().selectedOrgId ?? null,
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] ${response.type} id=${response.id}`);
@@ -527,12 +536,7 @@ export class OrgHandler implements DomainHandler {
       const savedIds = await this.saveImported(results, onFile);
       if (savedIds.length > 1) this.selectOneToFill(msg, savedIds);
 
-      const orgs = this.deps.orgManager.getAllOrgs();
-      const response = buildResponse(this.deps, msg, 'org:list:response', {
-        orgs,
-      });
-      this.deps.broker.postToWebview(response);
-      this.deps.log(`[TX] ${response.type} id=${response.id}`);
+      this.answerWithOrgs(msg);
 
       sendNotification(
         this.deps,
@@ -570,11 +574,12 @@ export class OrgHandler implements DomainHandler {
    * orgs, else its first Developer Edition that is no Dev Hub: what the
    * launcher, Home and the tour then offer to fill. With none selected they
    * led with Forge, and the empty org the import brought in was never offered
-   * its fill. Nothing is selected over a choice already made, nor among
-   * sandboxes, production orgs and Dev Hubs alone.
+   * its fill. Nothing is selected over a choice already made, unless its org
+   * was removed since, nor among sandboxes, production orgs and Dev Hubs alone.
    */
   private selectOneToFill(msg: InboundRequest, savedIds: readonly string[]): void {
-    if (this.deps.stateSync.getState?.().selectedOrgId) return;
+    const chosen = this.deps.stateSync.getState?.().selectedOrgId;
+    if (chosen && this.deps.orgManager.getOrg(chosen as UUID)) return;
     const saved = savedIds.flatMap((id) => this.deps.orgManager.getOrg(id as UUID) ?? []);
     const ownEmpty = (kind: SalesforceOrg['orgType']) => (org: SalesforceOrg) =>
       org.status === 'connected' && org.orgType === kind && org.devHub !== true;
@@ -1330,11 +1335,7 @@ export class OrgHandler implements DomainHandler {
       return;
     }
 
-    const response = buildResponse(this.deps, msg, 'org:list:response', {
-      orgs: this.deps.orgManager.getAllOrgs(),
-    });
-    this.deps.broker.postToWebview(response);
-    this.deps.log(`[TX] ${response.type} id=${response.id}`);
+    this.answerWithOrgs(msg);
 
     this.syncOrgState();
   }

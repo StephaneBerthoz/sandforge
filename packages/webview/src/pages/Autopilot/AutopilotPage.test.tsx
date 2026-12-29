@@ -254,6 +254,20 @@ describe('AutopilotPage', () => {
     expect(screen.getByTestId('empty-action-button').textContent).toBe(en.autopilot.emptyState.cta);
   });
 
+  it('stays on screen once the org it opened on is removed', () => {
+    mockOrgState = {
+      orgs: [
+        { id: 'org-1', alias: 'DevSandbox' },
+        { id: 'org-2', alias: 'QaSandbox' },
+      ],
+      selectedOrgId: 'org-1',
+    };
+    const { rerender } = render(<AutopilotPage />);
+    mockOrgState = { orgs: [{ id: 'org-2', alias: 'QaSandbox' }], selectedOrgId: null };
+    rerender(<AutopilotPage />);
+    expect(screen.getByTestId('autopilot-page')).toBeDefined();
+  });
+
   it('should navigate to orgs when empty state CTA clicked', () => {
     mockOrgState = { orgs: [], selectedOrgId: null };
     render(<AutopilotPage />);

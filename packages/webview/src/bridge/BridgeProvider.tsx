@@ -25,8 +25,8 @@ import { backToOwnPage } from './backToOwnPage';
 import { followLink } from './followLink';
 import { offerReconnect } from './offerReconnect';
 import { buildMessage } from './messageHelpers';
-import { scratchExpiredOn } from '../utils/orgFormatters';
 import { formatNumber } from '../utils/formatters';
+import { firstConnected, orgToOpenOn } from './orgToOpenOn';
 import { LIMIT_ALERT_KEYS } from '../utils/limitAlerts';
 import { orgFailureWords } from '../utils/orgFailure';
 import { isRequestFromHere } from './sendBridgeMessage';
@@ -155,36 +155,36 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
     sendMessage(buildMessage('ai:status'));
   }, [sendMessage]);
 
-  // Listen for org:list:response → setOrgs + auto-select first connected org
-  useMessageListener<BaseMessage & { payload: { orgs: SalesforceOrg[] } }>(
-    'org:list:response',
-    (msg) => {
-      useOrgStore.getState().setOrgs(msg.payload.orgs);
+  /** The org this page took for want of a choice: the one chosen since takes its place. */
+  const takenUnchosen = useRef<string | null>(null);
 
-      const state = useOrgStore.getState();
+  /**
+   * Take the orgs registered, and put the page on the org chosen in SandForge,
+   * whichever message says it first: a page opened after the choice took the
+   * first connected org of the list instead, and wrote to that one.
+   *
+   * @param first - The org to take when none was ever chosen.
+   */
+  const takeOrgs = (
+    orgs: SalesforceOrg[],
+    chosen: string | null | undefined,
+    first: string | null = null,
+  ): void => {
+    const { selectedOrgId } = useOrgStore.getState();
+    const unchosen = selectedOrgId !== null && selectedOrgId === takenUnchosen.current;
+    const to = orgToOpenOn({ orgs, held: unchosen ? null : selectedOrgId, chosen });
+    const kept = unchosen && orgs.some((org) => org.id === selectedOrgId) ? selectedOrgId : first;
+    takenUnchosen.current = to === undefined ? kept : null;
+    // In one change: between the two, a page would draw itself with no org.
+    useOrgStore.setState({ orgs, selectedOrgId: to === undefined ? kept : to });
+  };
 
-      // Reconcile a stale selection: the webview persists selectedOrgId across
-      // reloads, but the org may be gone from the extension config (config
-      // reset, org removed, new profile). A stale id makes every module query
-      // an org that no longer exists.
-      if (state.selectedOrgId && !msg.payload.orgs.some((o) => o.id === state.selectedOrgId)) {
-        state.selectOrg(null);
-      }
-      // Nor does a scratch org past its date stay the default every run
-      // picker starts from: Salesforce deleted it.
-      const selected = msg.payload.orgs.find((o) => o.id === useOrgStore.getState().selectedOrgId);
-      if (selected && scratchExpiredOn(selected)) state.selectOrg(null);
-
-      // Auto-select first connected org when none selected
-      const after = useOrgStore.getState();
-      if (!after.selectedOrgId && msg.payload.orgs.length > 0) {
-        const connected = msg.payload.orgs.filter((o) => o.status === 'connected');
-        if (connected.length > 0) {
-          after.selectOrg(connected[0].id);
-        }
-      }
-    },
-  );
+  // Listen for org:list:response → the orgs, and the org the page opens on
+  useMessageListener<
+    BaseMessage & { payload: { orgs: SalesforceOrg[]; selectedOrgId?: string | null } }
+  >('org:list:response', (msg) => {
+    takeOrgs(msg.payload.orgs, msg.payload.selectedOrgId, firstConnected(msg.payload.orgs));
+  });
 
   // Listen for state:sync → update orgs + extensionReady + selected org
   useMessageListener<
@@ -197,20 +197,11 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
     }
   >('state:sync', (msg) => {
     if (msg.payload.orgs) {
-      useOrgStore.getState().setOrgs(msg.payload.orgs as SalesforceOrg[]);
+      takeOrgs(msg.payload.orgs, msg.payload.selectedOrgId);
       useOrgStore.getState().setConnecting(false);
     }
     if (msg.payload.extensionReady !== undefined) {
       useAppStore.getState().setExtensionReady(msg.payload.extensionReady);
-    }
-    // Adopt the extension-side selection only when this document has none of
-    // its own — late-opened panels hydrate with the global pick; live changes
-    // travel via org:selected broadcasts.
-    if (msg.payload.selectedOrgId != null) {
-      const store = useOrgStore.getState();
-      if (store.selectedOrgId === null) {
-        store.selectOrg(msg.payload.selectedOrgId);
-      }
     }
   });
 
