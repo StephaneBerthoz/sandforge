@@ -23,14 +23,24 @@ import { sayingWhoAnswered } from './whoAnswered.js';
 /** The address a connection reaches first: its instance, else where it signs in. */
 const LOGIN_URL = 'https://login.salesforce.com';
 
+/** What the org of a connection is called, for a connection made from it to call it so too. */
+const orgNames = new WeakMap<object, string>();
+
+/** What the org of `conn` is called, when {@link proxiedConnection} was told. */
+export function orgNameOf(conn: object): string | undefined {
+  return orgNames.get(conn);
+}
+
 /**
  * A connection for `config`, its proxy the one the environment names for the
  * org it reaches, none for a host NO_PROXY names.
  *
+ * @param config.orgName - What the org is called, its alias: a call that
+ *   fails on the network names it so, and never by its host.
  * @param env - The environment read; this process's unless a test gives one.
  */
 export async function proxiedConnection(
-  config: ConnectionConfig,
+  { orgName, ...config }: ConnectionConfig & { orgName?: string },
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<Connection> {
   const { jsforce, HttpProxyTransport } = await import('./jsforceEntry.js');
@@ -40,5 +50,6 @@ export async function proxiedConnection(
     ...(proxy !== undefined ? { httpProxy: asItsAgentTakes(proxy) } : {}),
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
-  return withTokenFreeIdentity(sayingWhoAnswered(conn, (url) => namedProxyFor(url, env)));
+  if (orgName !== undefined) orgNames.set(conn, orgName);
+  return withTokenFreeIdentity(sayingWhoAnswered(conn, (url) => namedProxyFor(url, env), orgName));
 }

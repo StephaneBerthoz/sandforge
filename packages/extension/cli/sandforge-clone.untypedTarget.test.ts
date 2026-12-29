@@ -116,7 +116,7 @@ const LINE = [
 
 /** The refusal of an org nothing answers for: what lifts it, and that nothing was written. */
 const REFUSED =
-  /^refused \(ORG_UNTYPED\): DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. 127\.0\.0\.1:9 could not be reached \(connect ECONNREFUSED 127\.0\.0\.1:9\)\. Check the network of this machine, then try again\. .* Nothing was written\.$/m;
+  /^refused \(ORG_UNTYPED\): DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. DEV could not be reached \(connect ECONNREFUSED\)\. Check the network of this machine, then try again\. .* Nothing was written\.$/m;
 
 /** The refusal of an org that answered HTML, jsforce's eight lines said in one sentence. */
 const HTML_REFUSED =

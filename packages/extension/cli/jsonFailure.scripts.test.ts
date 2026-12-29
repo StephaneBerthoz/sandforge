@@ -405,7 +405,7 @@ describe('a script that ends on a failure with --json', () => {
       // refused in the words Seed and Sync refuse theirs in, what to do about
       // the network within them, on its line and with no stack.
       'ORG_UNTYPED',
-      /^DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. 127\.0\.0\.1:9 could not be reached \(connect ECONNREFUSED 127\.0\.0\.1:9\)\. Check the network .* Nothing was written\.$/,
+      /^DEV was not reached, and sandforge clone writes to no org it cannot tell from a production one\. DEV could not be reached \(connect ECONNREFUSED\)\. Check the network .* Nothing was written\.$/,
       false,
     ],
     [

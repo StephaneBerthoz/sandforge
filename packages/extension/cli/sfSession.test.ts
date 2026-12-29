@@ -533,7 +533,7 @@ describe('the identity call of a connection', () => {
       );
       const err = (await conn.identity().catch((e: unknown) => e)) as Error;
 
-      expect(err.message).toMatch(/oauth_token=<token> failed, reason: /);
+      expect(err.message).toMatch(/^request to DEV failed, reason: /);
       expect(err.stack).not.toContain('AQfake');
     } finally {
       org.closeAllConnections();

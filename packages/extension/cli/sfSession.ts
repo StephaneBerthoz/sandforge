@@ -418,7 +418,9 @@ function connectionOf(org: SfOrg, env: NodeJS.ProcessEnv = process.env): Connect
   });
   if (proxy === undefined) conn._transport = new HttpProxyTransport('');
   startFirstCountAt(conn, takeLoadingRequests(org));
-  return withTokenFreeIdentity(sayingWhoAnswered(conn, (url) => namedProxyFor(url, env)));
+  return withTokenFreeIdentity(
+    sayingWhoAnswered(conn, (url) => namedProxyFor(url, env), org.alias),
+  );
 }
 
 /**

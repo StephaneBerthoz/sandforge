@@ -37,6 +37,7 @@ import {
   PROXY_HUNG_UP_WORDS,
   proxyUnreadable,
   refusedByProxy,
+  withoutTheAddress,
   type NamedProxy,
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
@@ -158,13 +159,16 @@ function saidInWords(answer: Answer): Answer {
  * Have each call of `conn` that a proxy refuses, or that finds no way to its
  * host, fail on an error that says so and what to do, and each web page it is
  * refused with come as one sentence, and each update or delete the network
- * breaks go again. A connection with no transport, a test's, is left as it is.
+ * breaks go again. What breaks once the call is out names
+ * the org, and not the address of the call. A connection with no transport, a test's, is left as it is.
  *
  * @param proxyOf - The proxy the calls to an address go through, when something names one.
+ * @param org - What the org is called where the error is read: its alias.
  */
 export function sayingWhoAnswered<C extends object>(
   conn: C,
   proxyOf: (url: string) => NamedProxy | undefined,
+  org?: string,
 ): C {
   const transport = (conn as Partial<Connection>)._transport;
   if (typeof transport?.httpRequest !== 'function') return conn;
@@ -200,8 +204,11 @@ export function sayingWhoAnswered<C extends object>(
           resolve(saidInWords(whole));
         },
         (err: unknown) => {
-          const said = notReached(err, url, proxy);
-          reject(said ?? (call.left === false ? neverLeft(err, url, proxy) : err));
+          const said =
+            notReached(err, url, proxy, org) ??
+            (call.left === false ? neverLeft(err, url, proxy, org) : err);
+          // One kept as it came quotes the address of the call.
+          reject(said === err && err instanceof Error ? withoutTheAddress(err, url, org) : said);
         },
       );
     });

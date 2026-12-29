@@ -242,11 +242,13 @@ export function proxyHungUp(proxy: NamedProxy): OrgNotReachedError {
  * @param err - What jsforce threw, its reason after "failed, reason: ".
  * @param url - The address of the call.
  * @param proxy - The proxy the call goes through, when it goes through one.
+ * @param org - What the org is called: named in the place of its host.
  */
 export function notReached(
   err: unknown,
   url: string,
   proxy: NamedProxy | undefined,
+  org?: string,
 ): OrgNotReachedError | undefined {
   if (!(err instanceof Error)) return undefined;
   const { code } = err as { code?: unknown };
@@ -274,7 +276,7 @@ export function notReached(
     );
   }
   return new OrgNotReachedError(
-    `${target.host} could not be reached (${why}).`,
+    `${org ?? target.host} could not be reached (${org === undefined ? why : withoutHost(why, target)}).`,
     CHECK_NETWORK,
     options,
   );
@@ -302,8 +304,15 @@ const nothingSent = new WeakSet<object>();
  * call the org may have had ("socket hang up"). Failed for a reason that
  * stays, a certificate this machine does not trust or the time the call was
  * given, it keeps its own words and is known by {@link sentNothing}.
+ *
+ * @param org - What the org is called: named in the place of its host.
  */
-export function neverLeft(err: unknown, url: string, proxy: NamedProxy | undefined): unknown {
+export function neverLeft(
+  err: unknown,
+  url: string,
+  proxy: NamedProxy | undefined,
+  org?: string,
+): unknown {
   if (!(err instanceof Error)) return err;
   const { code } = err as { code?: unknown };
   if (typeof code !== 'string' || !CONNECTION_LOST.has(code)) {
@@ -312,7 +321,7 @@ export function neverLeft(err: unknown, url: string, proxy: NamedProxy | undefin
   }
   const address = proxy?.address === undefined ? '' : `, ${proxy.address}`;
   return new OrgNotReachedError(
-    `The connection to ${new URL(url).host} ${NEVER_LEFT_WORDS}: the org never had it.`,
+    `The connection to ${org ?? new URL(url).host} ${NEVER_LEFT_WORDS}: the org never had it.`,
     proxy === undefined
       ? CHECK_NETWORK
       : 'Try again in a moment. If it says so again, ask whoever runs the proxy ' +
@@ -342,6 +351,44 @@ export function beforeItsCall<E extends Error>(err: E): E {
 /** Whether `err` itself is of a call never made, its session not having been checked: it may go again. */
 export function neverMade(err: unknown): boolean {
   return err instanceof Error && beforeTheCall.has(err);
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** `text` less the host of `target` and its port, which Node ends a failed lookup on. */
+function withoutHost(text: string, target: URL): string {
+  return text.replace(new RegExp(`\\s*${escaped(target.hostname)}(?::\\d+)?`, 'gi'), '');
+}
+
+/**
+ * Have the error of a call that broke once it was out name its org, and not
+ * the address of the call: node-fetch quotes it whole ("request to
+ * https://… failed, reason: socket hang up"), the host of the org and, in a
+ * query, what was searched for, which a page showed and a screenshot kept.
+ * Its class, its code and what else it holds stay.
+ *
+ * @param err - What the call threw, changed in place.
+ * @param url - The address of the call.
+ * @param org - What the org is called; "the org" when nothing names it.
+ */
+export function withoutTheAddress(err: Error, url: string, org = 'the org'): Error {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return err;
+  }
+  // Up to the space, or to the colon that ends the address in a sentence.
+  const address = new RegExp(`https?://${escaped(target.host)}\\S*?(?=[:.,;]?(?:\\s|$))`, 'gi');
+  const named = (text: string): string =>
+    withoutHost(
+      text.replace(address, () => org),
+      target,
+    );
+  // The stack first: Node may write it from the message as it is read.
+  if (err.stack !== undefined) err.stack = named(err.stack);
+  err.message = named(err.message);
+  return err;
 }
 
 /** The error `err` is, or was made of, when the call never reached the org. */

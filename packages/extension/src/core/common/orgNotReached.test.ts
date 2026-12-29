@@ -16,6 +16,7 @@ import {
   refusedByProxy,
   sentNothing,
   type NamedProxy,
+  withoutTheAddress,
 } from './orgNotReached.js';
 import { isPassingFailure, mayPassByTheNextRun } from './passingFailure.js';
 import { whatTheWriteLeft } from './thrownWrite.js';
@@ -113,6 +114,17 @@ describe('a call that found no way to its host', () => {
     expect(err?.cause).toBeUndefined();
     expect(isNetworkError(err)).toBe(true);
     expect(whatTheWriteLeft(err)).toBe('not-received');
+  });
+
+  it('says the org by its name, and not its host, once told what it is called', () => {
+    const err = notReached(
+      failed(`getaddrinfo EAI_AGAIN ${HOST}`, 'EAI_AGAIN'),
+      URL_OF_THE_CALL,
+      undefined,
+      'uat',
+    );
+    expect(err?.message).toMatch(/^uat could not be reached \(getaddrinfo EAI_AGAIN\)\. Check/);
+    expect(networkFailureOf(err)).toBe('EAI_AGAIN');
   });
 
   it('names the proxy when it is the one that was not found or did not answer', () => {
@@ -216,6 +228,10 @@ describe('a call that found no way to its host', () => {
         'Try again in a moment. If it says so again, ask whoever runs the proxy HTTPS_PROXY ' +
         'names, http://proxy.example.test:8080, why it closes connections to *.salesforce.com.',
     });
+    // Known by its alias, the org is not named by its host.
+    expect(neverLeft(lost, URL_OF_THE_CALL, undefined, 'dev')).toMatchObject({
+      said: 'The connection to dev was lost before the call was sent: the org never had it.',
+    });
     // The address of one that would show its password is not said.
     const hidden = neverLeft(lost, URL_OF_THE_CALL, { namedBy: 'HTTPS_PROXY', signsIn: true });
     expect((hidden as OrgNotReachedError).fix).toContain('the proxy HTTPS_PROXY names, why it');
@@ -256,5 +272,45 @@ describe('a call that found no way to its host', () => {
     expect(orgNotReachedOf(new Error('Connection failed', { cause }))).toBe(cause);
     expect(orgNotReachedOf(new Error('no', { cause: new Error('other') }))).toBeUndefined();
     expect(orgNotReachedOf('Not reached.')).toBeUndefined();
+  });
+});
+
+describe('withoutTheAddress', () => {
+  it('names the org where the error quotes the address of the call, its host, or both', () => {
+    for (const [said, left] of [
+      [
+        `request to ${URL_OF_THE_CALL}+FROM+Contact failed, reason: socket hang up`,
+        'request to uat failed, reason: socket hang up',
+      ],
+      [
+        `Invalid response body while trying to fetch ${URL_OF_THE_CALL}: aborted`,
+        'Invalid response body while trying to fetch uat: aborted',
+      ],
+      [
+        `invalid json response body at ${URL_OF_THE_CALL} reason: Unexpected end of JSON input`,
+        'invalid json response body at uat reason: Unexpected end of JSON input',
+      ],
+      [`network timeout at: ${URL_OF_THE_CALL}`, 'network timeout at: uat'],
+      [`write EPIPE ${HOST}`, 'write EPIPE'],
+      // Another host is not the org's, and the words of the org are left as they are.
+      [
+        'request to https://example.com/x failed, reason: aborted',
+        'request to https://example.com/x failed, reason: aborted',
+      ],
+      ['INVALID_FIELD: no such column', 'INVALID_FIELD: no such column'],
+    ] as const) {
+      const err = Object.assign(new Error(said), { code: 'ECONNRESET' });
+      expect(withoutTheAddress(err, URL_OF_THE_CALL, 'uat')).toBe(err);
+      expect(err.message).toBe(left);
+      expect(err.code).toBe('ECONNRESET');
+      if (said !== left) expect(err.stack).not.toContain(HOST);
+    }
+  });
+
+  it('leaves the error as it is where the address of the call cannot be read', () => {
+    const err = new Error('Only absolute URLs are supported');
+    expect(withoutTheAddress(err, '/services/data', 'uat').message).toBe(
+      'Only absolute URLs are supported',
+    );
   });
 });

@@ -284,7 +284,53 @@ describe('a call that finds no way out', () => {
     }
   });
 
-  it('says the host could not be reached, less the address of the call', async () => {
+  it('names the org, never its host nor what the call asked for, where a call breaks once it is out', async () => {
+    const org = await orgOverTls((request) => request.socket.destroy());
+    const proxy = await companyProxy([], { tunnelTo: org.port });
+    const env = { HTTPS_PROXY: `http://127.0.0.1:${proxy.port}` };
+    const said = async (orgName?: string): Promise<Error & { code?: unknown }> => {
+      const conn = await proxiedConnection(
+        { orgName, instanceUrl: `https://${ORG_HOST}`, accessToken: 'token', version: '66.0' },
+        env,
+      );
+      return conn
+        .request("/services/data/v66.0/query?q=SELECT Id FROM Contact WHERE Name = 'Jane Doe'", {
+          retry: { maxRetries: 0 },
+        })
+        .then(
+          () => new Error('the call was answered'),
+          (err: unknown) => err as Error,
+        );
+    };
+    try {
+      const broken = await said('uat');
+      expect(broken.message).toBe('request to uat failed, reason: socket hang up');
+      expect(broken.code).toBe('ECONNRESET');
+      expect(broken.stack).not.toContain(ORG_HOST);
+      expect((await said()).message).toBe('request to the org failed, reason: socket hang up');
+    } finally {
+      proxy.close();
+      org.close();
+    }
+  });
+
+  it('says the org could not be reached by the name it is given', async () => {
+    const port = await closedPort();
+    const conn = await proxiedConnection(
+      { orgName: 'uat', instanceUrl: `https://127.0.0.1:${port}`, accessToken: 'token' },
+      {},
+    );
+    await expect(
+      conn.request('/services/data', { retry: { maxRetries: 0 } }),
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /^uat could not be reached \(connect ECONNREFUSED\)\. Check the network of this machine/,
+      ) as unknown,
+      code: 'ECONNREFUSED',
+    });
+  });
+
+  it('says the host could not be reached, less the address of the call, where the org has no name', async () => {
     const port = await closedPort();
     const err = await thrownThrough({}, `https://127.0.0.1:${port}`);
     expect(err.message).toBe(

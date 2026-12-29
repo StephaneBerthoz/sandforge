@@ -35,7 +35,7 @@ async function orgWithoutIdentity(): Promise<{ url: string; close: () => void }>
 }
 
 describe('withTokenFreeIdentity', () => {
-  it('fails a call that cannot reach the identity address without the token it asked with', async () => {
+  it('fails a call that cannot reach the identity address without that address, nor the token it asked with', async () => {
     const org = await orgWithoutIdentity();
     try {
       const conn = await proxiedConnection(
@@ -45,7 +45,7 @@ describe('withTokenFreeIdentity', () => {
       const err = await conn.identity().catch((e: unknown) => e);
 
       expect(err).toBeInstanceOf(Error);
-      expect((err as Error).message).toMatch(/oauth_token=<token> failed, reason: /);
+      expect((err as Error).message).toMatch(/^request to the org failed, reason: /);
       expect((err as Error).stack).not.toContain('AQfake');
     } finally {
       org.close();

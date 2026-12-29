@@ -1,6 +1,6 @@
 import type { Connection } from 'jsforce';
 import type { ConnectionConfig, OrgType, SalesforceOrg, UUID } from '@sandforge/shared';
-import { SF_LIMITS } from '@sandforge/shared';
+import { orgDisplayName, SF_LIMITS } from '@sandforge/shared';
 import type { OrgRegistry } from './OrgRegistry';
 import type { OrgManager } from './OrgManager';
 import { ConnectionPool } from './ConnectionPool';
@@ -22,7 +22,7 @@ import { signInLine } from './signInLine.js';
 import { askSf } from './sfRun.js';
 import { expiredScratchDate } from '@sandforge/shared';
 import { logger } from '../../logger.js';
-import { proxiedConnection } from './proxiedConnection.js';
+import { orgNameOf, proxiedConnection } from './proxiedConnection.js';
 import { describingOnce } from './readOnce.js';
 import { hearRefusedSession, noteRefusedSession, noteTakenSession } from './refusedSession.js';
 import { tallyInForce } from './requestTally.js';
@@ -379,6 +379,7 @@ export async function connectionAnnouncing(
   client: string,
 ): Promise<Connection> {
   const conn = await proxiedConnection({
+    orgName: orgNameOf(session),
     instanceUrl: session.instanceUrl,
     accessToken: session.accessToken ?? undefined,
     version: session.version,
@@ -492,6 +493,7 @@ export async function getJsforceConnection(
   if (pooled && pooled.active && pooled.accessToken === credentials.accessToken && pooledIsFresh) {
     pooled.lastUsedAt = Date.now();
     const conn = await proxiedConnection({
+      orgName: orgDisplayName(org, 'the org'),
       instanceUrl: pooled.instanceUrl,
       accessToken: pooled.accessToken,
       version: apiVersion,
@@ -510,6 +512,7 @@ export async function getJsforceConnection(
   ) {
     const kept = await checking.kept;
     const conn = await proxiedConnection({
+      orgName: orgDisplayName(org, 'the org'),
       instanceUrl: kept.instanceUrl,
       accessToken: kept.accessToken ?? undefined,
       version: apiVersion,
@@ -654,6 +657,7 @@ async function checkedConnection(
 ): Promise<Connection> {
   const uid = orgId as UUID;
   const conn = await proxiedConnection({
+    orgName: orgDisplayName(org, 'the org'),
     instanceUrl: credentials.instanceUrl,
     accessToken: credentials.accessToken,
     version: apiVersion,
@@ -733,6 +737,7 @@ async function checkedConnection(
         }
 
         const refreshedConn = await proxiedConnection({
+          orgName: orgDisplayName(org, 'the org'),
           instanceUrl,
           accessToken: fresh.accessToken,
           version: apiVersion,
