@@ -412,7 +412,7 @@ describe('SyncNames', () => {
       '<Marie Dupont> asked the Help Desk',
     );
     expect(names.report()).toEqual({
-      namesInTexts: { people: 2, companies: 0, sendersApart: 1, requests: 2 },
+      namesInTexts: { people: 2, companies: 0, wholeTables: true, sendersApart: 1, requests: 2 },
     });
 
     // Where the source lets a statement filter on the name, no row without one.
@@ -423,10 +423,13 @@ describe('SyncNames', () => {
       }),
     };
     asked.length = 0;
-    await new SyncNames(written).readAhead(cases("Origin = 'Web'"), filtering, () => false);
+    const kept = new SyncNames(written);
+    await kept.readAhead(cases("Origin = 'Web'"), filtering, () => false);
     expect(asked[0]).toContain(
       "FROM Case WHERE ((Origin = 'Web') AND SuppliedName != null) ORDER BY Id",
     );
+    // Those its own filter keeps are the records the run copies.
+    expect(kept.report().namesInTexts).not.toHaveProperty('wholeTables');
   });
 
   it('gives a text the company its record points at, and that of a record it points at', async () => {
