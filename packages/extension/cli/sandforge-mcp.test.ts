@@ -1777,6 +1777,115 @@ describe("sandforge-mcp: a script's answer", () => {
   }, 120_000);
 });
 
+describe('sandforge-mcp: a dry run whose run would be refused', () => {
+  const RECORD = { source: 'SRC', target: 'SB', recordId: '001000000000001AAA' };
+  const DRY = {
+    wouldBeRefused: ['SB: what runs as it writes. Add --accept-automation once you accept it.'],
+    wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED'],
+  };
+  // A seed takes no acceptance of what fires as it writes, but of its emails.
+  const MAILS = {
+    wouldBeRefused: ['SB delivers every email. Add --accept-emails once you accept them.'],
+    wouldBeRefusedCodes: ['EMAILS_NOT_ACCEPTED'],
+  };
+  const LISTED = {
+    refusals: ['SB: what runs as it goes. Add --accept-automation once you accept it.'],
+    refusalCodes: ['AUTOMATION_NOT_ACCEPTED'],
+  };
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['seed_run', { org: 'SB', template: 'prebuilt-crm-starter', dryRun: true }, MAILS],
+    ['clone_record', { ...RECORD, dryRun: true }, { dryRun: true, ...DRY }],
+    ['clone_org_plan', { source: 'SRC', target: 'SB' }, { dryRun: true, ...DRY }],
+    ['run_remove', { module: 'sync', run: '/j/s1.ndjson', org: 'SB', preview: true }, LISTED],
+    ['empty_preview', { org: 'SB', objects: ['Contact'] }, DRY],
+    [
+      'checkpoint_replay',
+      { checkpoint: 'ck-20261113-091500-k3m9', target: 'SB', dryRun: true },
+      LISTED,
+    ],
+  ])(
+    'answers %s as the report it is, no error, with the parameter that lifts the refusal',
+    async (tool, args, answer) => {
+      // The command ends on 1, as its run would, and the client was told of
+      // a failure of the tool: some stop there, the report unread.
+      const { run } = scripts(() => ({
+        code: 1,
+        stdout: JSON.stringify(answer),
+      }));
+      const c = client(run);
+      await c.initialized();
+
+      const result = await c.call(tool, args);
+
+      expect(result.isError, textOf(result)).toBe(false);
+      expect(result.structuredContent).toMatchObject({ exitCode: 1, answer });
+      expect(result.structuredContent).not.toHaveProperty('refused');
+      expect(textOf(result)).toMatch(/^exit 1: .*would be/m);
+      expect(textOf(result)).toMatch(
+        /named above, is this tool's (?:acceptAutomation|acceptEmails): true\./,
+      );
+      await c.close();
+    },
+  );
+
+  it('answers the estimate of a checkpoint that could not be taken as the report it is', async () => {
+    const answer = { mode: 'all', refusal: { code: 'TOO_MANY_RECORDS', message: 'too many' } };
+    const { run } = scripts(() => ({ code: 1, stdout: JSON.stringify(answer) }));
+    const c = client(run);
+    await c.initialized();
+
+    const estimated = await c.call('checkpoint_take', { org: 'SB', estimate: true });
+    const taken = await c.call('checkpoint_take', { org: 'SB' });
+
+    expect(estimated).toMatchObject({ isError: false, structuredContent: { exitCode: 1, answer } });
+    expect(taken.isError).toBe(true);
+    await c.close();
+  });
+
+  it('stays an error of a dry run refused itself, of one that stopped on an error, and of the run', async () => {
+    const answers = [
+      { tool: 'sandforge-clone', exitCode: 1, refused: { code: 'ORG_UNKNOWN', message: 'no' } },
+      { dryRun: true, ...DRY, error: { code: 'FAILED', message: 'the org did not answer' } },
+      { ...DRY, refused: { code: 'AUTOMATION_NOT_ACCEPTED', message: 'no' } },
+    ];
+    let at = 0;
+    const { run } = scripts(() => ({ code: 1, stdout: JSON.stringify(answers[at++]) }));
+    const c = client(run);
+    await c.initialized();
+
+    const results = [
+      await c.call('clone_record', { ...RECORD, dryRun: true }),
+      await c.call('clone_record', { ...RECORD, dryRun: true }),
+      await c.call('clone_record', { ...RECORD, dryRun: false, confirm: 'SB' }),
+    ];
+
+    expect(results.map((each) => each.isError)).toEqual([true, true, true]);
+    await c.close();
+  });
+
+  it('offers no replay as it stands after a dry run it would be refused by', async () => {
+    const plan = { perObject: [{ objectApiName: 'Account', toInsert: 3 }] };
+    let refused = true;
+    const { run } = scripts(() =>
+      refused
+        ? { code: 1, stdout: JSON.stringify({ plan, ...LISTED }) }
+        : { stdout: JSON.stringify({ plan }) },
+    );
+    const c = client(run);
+    await c.initialized();
+    const asked = { checkpoint: 'ck-20261113-091500-k3m9', target: 'SB', dryRun: true };
+
+    const stopped = await c.call('checkpoint_replay', asked);
+    refused = false;
+    const goes = await c.call('checkpoint_replay', asked);
+
+    expect(textOf(stopped)).not.toContain('checkpoint_replay with the same parameters');
+    expect(textOf(goes)).toContain('checkpoint_replay with the same parameters, dryRun: false');
+    await c.close();
+  });
+});
+
 describe('sandforge-mcp: emptying objects or an org', () => {
   it('runs the dry run with no confirm, the objects named or the whole org with its options, and the acceptances it would be run with', async () => {
     const { ran, run } = scripts(() => ({ stdout: '{}' }));
@@ -5099,7 +5208,7 @@ describe('sandforge-mcp: the plan of a pipeline', () => {
     await c.close();
   });
 
-  it('answers a plan that refuses as an error in its words, each flag its refusals name read as the parameter it stands for, and says the plan had no terminal', async () => {
+  it('answers a plan that refuses as the report it is, in its words, each flag its refusals name read as the parameter it stands for, and says the plan had no terminal', async () => {
     const answer = {
       pipeline: { id: 'pipe-1', name: 'Nightly' },
       plan: true,
@@ -5131,7 +5240,7 @@ describe('sandforge-mcp: the plan of a pipeline', () => {
 
     const result = await c.call('pipeline_plan', { file: 'nightly.sandforge-pipeline.json' });
 
-    expect(result.isError).toBe(true);
+    expect(result.isError).toBe(false);
     expect(result.structuredContent).toMatchObject({ exitCode: 2, answer });
     expect(textOf(result)).toContain('exit 2: the plan refuses: a run would be refused');
     expect(textOf(result)).toContain("--approve, named above, is this tool's approve");

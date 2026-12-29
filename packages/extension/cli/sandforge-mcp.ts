@@ -149,6 +149,7 @@ import {
   valuesKept,
 } from './mcpRequiredValues.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
+import { runWouldBeRefused, WOULD_BE_REFUSED_WORDS } from './mcpRunWouldBeRefused.js';
 import { readMessageLines } from './messageLines.js';
 import {
   planWrittenRefusal,
@@ -257,7 +258,9 @@ export const INSTRUCTIONS =
   'confirm, the alias of that org exactly: give it only once the person using you has agreed ' +
   'to that write, after a dry run, a preview or a plan has said what it would do. The ' +
   'acceptances (acceptAutomation and the others) are theirs to give too. A production org is ' +
-  "refused by every tool that writes to an org. Each answer carries the script's own JSON, its " +
+  'refused by every tool that writes to an org. A dry run, a preview or a plan whose run would ' +
+  'be refused is no error: it answers its report, each refusal with the parameter that lifts ' +
+  "it, or its way out. Each answer carries the script's own JSON, its " +
   `exit code and its lines; one past ${BUDGET_WORDS} is cut to fit, each part cut reading ` +
   '{count, first, truncated: true}, never a refusal, a question, a total, a cost or a journal: ' +
   'answer_read gives the rest. A clone of the whole org, or of a sample of it that fits the ' +
@@ -1272,6 +1275,8 @@ function replayPlannedRecords(answer: unknown): number | undefined {
 function replayWriteHint(args: ReplayArgs, answer: unknown, writeOrgs: WriteOrgs): string[] {
   const records = replayPlannedRecords(answer);
   if (records === undefined || records === 0) return [];
+  // Refused, the replay as it stands would meet it again: each refusal names its own way out.
+  if (Array.isArray(objectOf(answer).refusals)) return [];
   const barred = barredOfferOf(writeOrgs, args.target);
   if (barred !== undefined) return [barred];
   return [
@@ -4518,7 +4523,11 @@ function leftRecords(code: number, answer: unknown): boolean {
   return said.status === 'partial' || objectOf(said.result).status === 'partial';
 }
 
-/** A run that is not a failure: done, partial or unstable, each said in its answer. */
+/**
+ * A run that is not a failure: done, partial or unstable, each said in its
+ * answer. A dry run whose run would be refused is none either
+ * (`runWouldBeRefused`).
+ */
 const ANSWERED: ReadonlySet<number> = new Set([DONE_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT]);
 
 /**
@@ -4609,9 +4618,15 @@ function resultPartsOf(
   after: (answer: unknown) => string[] = () => [],
 ): ResultParts {
   const answer = answerOf(ran.stdout);
+  // A dry run that says its run would be refused has not failed: it answers.
+  const refusedLater = runWouldBeRefused(run, ran.code, answer);
+  const isAnswer = ANSWERED.has(ran.code) || refusedLater;
+  const words = refusedLater
+    ? WOULD_BE_REFUSED_WORDS
+    : exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code);
   const lines = [
     `ran: ${commandText(run.script, run.args)}`,
-    `exit ${ran.code}: ${served.exits?.[ran.code] ?? exitWords(leftRecords(ran.code, answer) ? PARTIAL_EXIT : ran.code)}`,
+    `exit ${ran.code}: ${served.exits?.[ran.code] ?? words}`,
   ];
   const said = ran.stderr.trimEnd();
   if (said !== '') lines.push('', said);
@@ -4636,7 +4651,7 @@ function resultPartsOf(
     if (!names(text, flag)) continue;
     added.push(`${flag}, named above, ${typeof line === 'function' ? line(text) : line}`);
   }
-  if (ANSWERED.has(ran.code)) added.push(...after(answer));
+  if (isAnswer) added.push(...after(answer));
   else if (STOPPED.has(ran.code) || (journalOfAnswer(answer) && objectOf(answer).error)) {
     const back = after(answer);
     if (back.length > 0) {
@@ -4660,7 +4675,7 @@ function resultPartsOf(
       ...(lineRefusal !== undefined ? { refused: lineRefusal } : {}),
     },
     answer,
-    isError: !ANSWERED.has(ran.code),
+    isError: !isAnswer,
   };
 }
 

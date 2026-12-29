@@ -440,7 +440,8 @@ describe('clone_org_plan', () => {
 
     const result = await c.call('clone_org_plan', { source: 'SRC', target: 'TGT', maxTotal: 100 });
 
-    expect(result.isError).toBe(true);
+    // The report of what would refuse it: no error of the tool.
+    expect(result.isError).toBe(false);
     expect(result.structuredContent.plan).toBeUndefined();
     const said = textOf(result);
     expect(said).toContain('exit 1: refused, or a run of this plan would be');
