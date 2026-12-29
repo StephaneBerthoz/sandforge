@@ -12,13 +12,20 @@
  * goes, and a row that names one it does not hold is refused, as a row whose
  * key is empty is. An id the target holds, as a sandbox holds those of its
  * source, stays in; so does one it could not be asked of, which it refuses
- * itself if it lacks it.
+ * itself if it lacks it: the simulation, which promised those records, and the
+ * run say so.
  */
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { onOneLine } from '../../core/common/onOneLine.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { LookupsDescribed } from './lookupsNotHeld.js';
-import { MatchKeyReadCancelled, type MatchKeyResolution } from './syncMatchKeys.js';
+import {
+  MatchKeyReadCancelled,
+  type MatchKeyResolution,
+  type ParentsNotAsked,
+} from './syncMatchKeys.js';
 import type { MatchKeyField } from './targetWriteFields.js';
 
 /** The ids one statement asks the target about. */
@@ -122,9 +129,24 @@ export function parentNotHeldMessage(
   );
 }
 
+/** What the simulation and the run say of the rows whose parent the target could not be asked about. */
+export function parentsNotAskedNotes(
+  fields: readonly MatchKeyField[],
+  { parentsNotAsked = [] }: Pick<MatchKeyResolution, 'parentsNotAsked'>,
+): string[] {
+  const key = fields.map(({ name }) => name).join(', ');
+  return parentsNotAsked.map(
+    ({ field, rows, why }) =>
+      `${rows} record(s) hold a key (${key}) whose ${field} names a record the target could not ` +
+      `be asked about (${why}): sent as they are, they may be refused for it. Simulate again ` +
+      `once the target answers that read, or take ${field} out of the key.`,
+  );
+}
+
 /**
  * Of the rows the key found no record for, those one of whose lookups names
- * an id the target does not hold, refused; the others as they were.
+ * an id the target does not hold, refused; the others as they were, those
+ * whose parent it could not be asked about counted.
  *
  * Asked a statement for two hundred ids and each object the lookup may name.
  * Past {@link OBJECTS_ASKED_OF_EACH_ID} of them, the target is asked which
@@ -149,6 +171,8 @@ export async function refuseParentsNotHeld(
   };
   /** The rows refused so far, each with the lookup that names no record. */
   const lacking = new Map<number, { field: string; objects: readonly string[] }>();
+  /** The rows a lookup of which names a record the target could not be asked about. */
+  const notTold = new Map<number, Pick<ParentsNotAsked, 'field' | 'why'>>();
   for (const { field, objects } of lookups) {
     const ids = new Map<string, string>();
     for (const at of unfound) {
@@ -157,14 +181,26 @@ export async function refuseParentsNotHeld(
       ids.set(nameOf(id), id);
     }
     if (ids.size === 0) continue;
-    const notHeld = await idsNotHeld([...ids.values()], objects, ask);
+    const { notHeld, notAsked } = await idsNotHeld([...ids.values()], objects, ask);
     for (const at of unfound) {
       const id = rows[at]?.[field];
       if (lacking.has(at) || settled[at]?.has(field) || typeof id !== 'string') continue;
       if (notHeld.has(nameOf(id))) lacking.set(at, { field, objects });
+      const why = notAsked.get(nameOf(id));
+      if (why !== undefined && !notTold.has(at)) notTold.set(at, { field, why });
     }
   }
-  if (lacking.size === 0) return { ...resolution, requests: resolution.requests + requests };
+  const parentsNotAsked = new Map<string, ParentsNotAsked>();
+  for (const [at, { field, why }] of notTold) {
+    if (lacking.has(at)) continue;
+    const counted = parentsNotAsked.get(field) ?? { field, rows: 0, why };
+    parentsNotAsked.set(field, { ...counted, rows: counted.rows + 1 });
+  }
+  const read = {
+    requests: resolution.requests + requests,
+    ...(parentsNotAsked.size > 0 ? { parentsNotAsked: [...parentsNotAsked.values()] } : {}),
+  };
+  if (lacking.size === 0) return { ...resolution, ...read };
   return {
     rows: resolution.rows.map((row, at) => {
       const parent = lacking.get(at);
@@ -180,16 +216,25 @@ export async function refuseParentsNotHeld(
       notFound: resolution.counts.notFound - lacking.size,
       parentNotFound: lacking.size,
     },
-    requests: resolution.requests + requests,
+    ...read,
   };
 }
 
-/** Of `ids`, those no record of `objects` has in the target, by their first fifteen characters. */
+/** What the target answered a read with, without the statement it quotes first, with the ids asked. */
+const whyNotAsked = (err: unknown): string =>
+  onOneLine(
+    extractErrorMessage(err).replace(/^([A-Z_]+: )?[\s\S]*ERROR at Row:\d+:Column:\d+\s*/, '$1'),
+  );
+
+/**
+ * Of `ids`, those no record of `objects` has in the target, and those it could
+ * not be asked about with what it answered, by their first fifteen characters.
+ */
 async function idsNotHeld(
   ids: readonly string[],
   objects: readonly string[],
   ask: (soql: string) => Promise<readonly unknown[]>,
-): Promise<Set<string>> {
+): Promise<{ notHeld: Set<string>; notAsked: Map<string, string> }> {
   const owners =
     objects.length > OBJECTS_ASKED_OF_EACH_ID ? await objectsByPrefix(ids, ask) : undefined;
   /** The ids each set of objects is asked of. */
@@ -202,10 +247,11 @@ async function idsNotHeld(
     together.set(asked.join(), group);
   }
   const notHeld = new Set<string>();
+  const notAsked = new Map<string, string>();
   for (const group of together.values()) {
     for (const [at, list] of idLists(group.ids, IDS_PER_STATEMENT).entries()) {
       const held = new Set<string>();
-      let answered = true;
+      let refused: string | undefined;
       for (const object of group.objects) {
         try {
           for (const row of await ask(
@@ -216,18 +262,19 @@ async function idsNotHeld(
           }
         } catch (err: unknown) {
           if (err instanceof MatchKeyReadCancelled) throw err;
-          answered = false;
+          refused ??= whyNotAsked(err);
         }
       }
-      // A read the org refused says nothing of the ids: they stay in.
-      if (!answered) continue;
       const from = at * IDS_PER_STATEMENT;
       for (const id of group.ids.slice(from, from + IDS_PER_STATEMENT)) {
-        if (!held.has(nameOf(id))) notHeld.add(nameOf(id));
+        if (held.has(nameOf(id))) continue;
+        // A read the org refused says nothing of the ids: they stay in.
+        if (refused === undefined) notHeld.add(nameOf(id));
+        else notAsked.set(nameOf(id), refused);
       }
     }
   }
-  return notHeld;
+  return { notHeld, notAsked };
 }
 
 /**

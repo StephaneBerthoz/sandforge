@@ -84,7 +84,7 @@ import {
   resolveMatchKeys,
   type MatchKeyResolution,
 } from './syncMatchKeys.js';
-import { parentReadsOf, refuseParentsNotHeld } from './matchKeyParents.js';
+import { parentReadsOf, parentsNotAskedNotes, refuseParentsNotHeld } from './matchKeyParents.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
 import { DeletionsCarried, type DeletionsAnswered } from './deletionsCarried.js';
@@ -5791,6 +5791,7 @@ export class SyncOrchestrator {
         ...outcome.notes,
         ...(repeated?.notes ?? []),
         ...(keyRefused?.notes ?? []),
+        ...(keyRead ? parentsNotAskedNotes(keyRead.fields, keyRead.resolution) : []),
         ...rows.notes,
         ...(heldWith.length > 0
           ? [pricesHeldWithTheirsNote(objectConfig.objectApiName, heldWith.length)]

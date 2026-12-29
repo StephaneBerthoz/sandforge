@@ -76,6 +76,16 @@ export interface MatchKeyResolution {
   counts: MatchKeyCounts;
   /** The statements sent to the target: what the run's API budget counts. */
   requests: number;
+  /** The rows not found whose parent the target could not be asked about; absent when none. */
+  parentsNotAsked?: readonly ParentsNotAsked[];
+}
+
+/** The rows a lookup of whose key names a record the target would not be read for. */
+export interface ParentsNotAsked {
+  field: string;
+  rows: number;
+  /** What the target answered the read with, no id in it. */
+  why: string;
 }
 
 /** Thrown when the run's cancel came between two reads of a key. */

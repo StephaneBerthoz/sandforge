@@ -47,6 +47,7 @@ import {
   matchKeyNotReadMessage,
   matchKeyRefusedReadMessage,
 } from './syncMatchKeys.js';
+import { parentsNotAskedNotes } from './matchKeyParents.js';
 import { countSyncRowsWritten, neutralizeSyncRows } from './syncContactPoints.js';
 import {
   unreachableFieldsOf,
@@ -629,6 +630,7 @@ export class DataSync {
           if (typeof id === 'string') Object.assign(payload, run.textsIfCreated?.get(id));
         }
       });
+      prepared.notes.push(...parentsNotAskedNotes(key, resolution));
       matchKey = {
         outcome: { fields: key.map((f) => f.name), ...resolution.counts, keptAsRead: [] },
         requests: resolution.requests,

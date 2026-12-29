@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parentReadsOf, refuseParentsNotHeld } from './matchKeyParents.js';
+import { parentReadsOf, parentsNotAskedNotes, refuseParentsNotHeld } from './matchKeyParents.js';
 import {
   MatchKeyReadCancelled,
   type MatchKeyResolution,
@@ -76,22 +76,73 @@ describe('refuseParentsNotHeld', () => {
     expect(answer.requests).toBe(2);
   });
 
-  it('leaves in a row whose parent the target would not say, for the target to refuse', async () => {
-    const before = resolved([{ notFound: true }]);
+  it('leaves in a row whose parent the target would not say, for the target to refuse, and says so', async () => {
+    const before = resolved([{ notFound: true }, { notFound: true }]);
     const answer = await refuseParentsNotHeld({
       objectApiName: 'Contact',
       fields: KEY,
-      rows: [{ AccountId: A(1), LastName: 'L' }],
-      settled: [new Set()],
+      rows: [
+        { AccountId: A(1), LastName: 'L' },
+        { AccountId: A(1), LastName: 'M' },
+      ],
+      settled: [new Set(), new Set()],
       target: describing(['Account']),
       resolution: before,
-      query: async () => {
-        throw new Error('QUERY_TIMEOUT: your query request was running for too long');
+      query: async (soql) => {
+        // As the org refuses a statement: it quotes it before it says why.
+        throw Object.assign(
+          new Error(
+            `\n${soql}\n               ^\nERROR at Row:1:Column:16\n` +
+              "sObject type 'Account' is not supported.",
+          ),
+          { errorCode: 'INVALID_TYPE' },
+        );
       },
     });
 
     expect(answer.rows).toEqual(before.rows);
     expect(answer.counts).toEqual(before.counts);
+    const why = "INVALID_TYPE: sObject type 'Account' is not supported.";
+    expect(answer.parentsNotAsked).toEqual([{ field: 'AccountId', rows: 2, why }]);
+    expect(parentsNotAskedNotes(KEY, answer)).toEqual([
+      '2 record(s) hold a key (AccountId, LastName) whose AccountId names a record the target ' +
+        `could not be asked about (${why}): sent as they are, they may be refused for it. ` +
+        'Simulate again once the target answers that read, or take AccountId out of the key.',
+    ]);
+  });
+
+  it('says so of no row another read answers for: its record found, or another of its lookups refused', async () => {
+    const owner = (n: number) => idOf('00G', n);
+    const answer = await refuseParentsNotHeld({
+      objectApiName: 'Case',
+      fields: [
+        { name: 'OwnerId', kind: 'reference' },
+        { name: 'AccountId', kind: 'reference' },
+      ],
+      rows: [
+        { OwnerId: idOf('005', 1), AccountId: A(1) },
+        { OwnerId: owner(1), AccountId: A(2) },
+        { OwnerId: owner(2), AccountId: A(1) },
+      ],
+      settled: [new Set(), new Set(), new Set()],
+      target: {
+        references: new Set(['OwnerId', 'AccountId']),
+        fields: [
+          { name: 'OwnerId', referenceTo: ['User', 'Group'] },
+          { name: 'AccountId', referenceTo: ['Account'] },
+        ],
+      },
+      resolution: resolved([{ notFound: true }, { notFound: true }, { notFound: true }]),
+      query: async (soql) => {
+        if (soql.includes('FROM Group')) throw new Error('INSUFFICIENT_ACCESS');
+        return holding(idOf('005', 1), A(1))(soql);
+      },
+    });
+
+    expect(answer.rows.map((row) => 'refused' in row)).toEqual([false, true, false]);
+    expect(answer.parentsNotAsked).toEqual([
+      { field: 'OwnerId', rows: 1, why: 'INSUFFICIENT_ACCESS' },
+    ]);
   });
 
   it('asks nothing of a key with no lookup, or of a record type, which the run maps itself', async () => {

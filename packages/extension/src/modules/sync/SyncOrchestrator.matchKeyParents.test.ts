@@ -270,6 +270,31 @@ describe('a sync matched on a relation whose record the target does not hold', (
     }
   });
 
+  it('says in the dry run as in the run that the target could not be asked of those records', async () => {
+    const to = target();
+    const asked = to.query.getMockImplementation();
+    to.query.mockImplementation(async (soql) => {
+      if (soql.startsWith('SELECT Id FROM Account ')) {
+        throw new Error("INVALID_TYPE: sObject type 'Account' is not supported.");
+      }
+      return asked?.(soql) ?? [];
+    });
+
+    const simulated = await orchestrator(source(), to).simulate(configOf());
+    const ran = await orchestrator(source(), to).execute(configOf());
+
+    const said =
+      '2 record(s) hold a key (AccountId, LastName) whose AccountId names a record the target ' +
+      "could not be asked about (INVALID_TYPE: sObject type 'Account' is not supported.): sent " +
+      'as they are, they may be refused for it. Simulate again once the target answers that ' +
+      'read, or take AccountId out of the key.';
+    expect(simulated.objects[0]).toMatchObject({ insert: 2, update: 1, refused: 0 });
+    expect(simulated.objects[0].notes).toContain(said);
+    expect(ran.status).toBe('partial');
+    expect(ran.objectResults[0]).toMatchObject({ success: 1, failed: 2 });
+    expect(ran.objectResults[0].errors).toContain(said);
+  });
+
   it('takes the two ways out it names: the parent copied with them, or left out of the key', async () => {
     const copied = target();
     const account = object({ objectApiName: 'Account', matchKey: ['Name'] });

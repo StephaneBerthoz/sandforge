@@ -2506,6 +2506,7 @@
     "matchKeyEmptyBusiness_other": "{{count}} 件のレコードは法人取引先ですが、キー ({{fields}}) に個人取引先だけが持つ項目があります。このキーではターゲットのレコードを見つけられません (MATCH_KEY_EMPTY)。",
     "matchKeyNotFound_other": "{{count}} 件のレコードのキー ({{fields}}) は、ターゲットのどの {{object}} レコードにもありません。更新はレコードを作成しません (MATCH_KEY_NOT_FOUND)。",
     "matchKeyParentNotFound_other": "{{count}} 件のレコードのキー ({{fields}}) は、ターゲットにないレコードを {{field}} で指しています。以後の実行のたびに再び作成されるため、実行はこれらを書き込みません (MATCH_KEY_PARENT_NOT_FOUND)。{{field}} が指すレコードを同じ実行でコピーするか、キーから {{field}} を外してください。",
+    "matchKeyParentNotAsked_other": "{{count}} 件のレコードのキー ({{fields}}) は、ターゲットに照会できなかったレコードを {{field}} で指しています ({{why}})。このまま送信されるため、それを理由に拒否されることがあります。ターゲットがその読み取りに応答するようになってからもう一度シミュレーションするか、キーから {{field}} を外してください。",
     "heldEmptyKey_other": "{{object}} レコード {{count}} 件を保留し、送信しません。upsert が照合する {{field}} に値がありません。ソースで {{field}} を入力するか、{{object}} を別の項目で照合してください。",
     "heldParentRefused_other": "{{object}} レコード {{count}} 件を保留し、送信しません。{{field}} が参照する {{parent}} レコードはこの実行で拒否される見込みで、それなしで書き込むと {{parent}} のないレコードになります。",
     "heldRecordTypeMissing_other": "{{object}} レコード {{count}} 件を保留し、送信しません。レコードタイプ {{type}} と同じ API 参照名の有効なレコードタイプがターゲット組織にありません。ターゲット組織の {{object}} で作成するか有効にしてください。",

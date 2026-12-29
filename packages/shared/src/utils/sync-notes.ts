@@ -492,6 +492,12 @@ const SENTENCES: readonly Wording[] = [
       'would create again. Copy the record {{_}} names in the same run, or take {{_}} out of the ' +
       'key.',
   ),
+  wording(
+    'syncNotes.matchKeyParentNotAsked',
+    '{{count}} record(s) hold a key ({{fields}}) whose {{field}} names a record the target could ' +
+      'not be asked about ({{why}}): sent as they are, they may be refused for it. Simulate again ' +
+      'once the target answers that read, or take {{_}} out of the key.',
+  ),
 
   // Records the run holds back.
   wording(

@@ -34,6 +34,7 @@ import {
   personContactsNotes,
 } from './personContacts.js';
 import { mayNotComeBackWords } from './deletionTies.js';
+import { parentsNotAskedNotes } from './matchKeyParents.js';
 import { deletionKeyOf, deletionNotes, deletionsUnreadWords } from './SyncDelta.js';
 import { RUN_NOTES } from './runNotes.js';
 import { FILE_NOTES, SYNC_FILE_MAP_MAX } from './SyncFiles.js';
@@ -208,6 +209,25 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       expect.objectContaining({
         key: 'syncNotes.matchKeyParentNotFound',
         params: expect.objectContaining({ count: 2, field: 'AccountId' }),
+      }),
+    ]);
+    expect(
+      wordsOf(
+        ...parentsNotAskedNotes([{ name: 'AccountId', kind: 'reference' }, ...email], {
+          parentsNotAsked: [
+            { field: 'AccountId', rows: 3, why: 'QUERY_TIMEOUT: too long (120 s)' },
+          ],
+        }),
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        key: 'syncNotes.matchKeyParentNotAsked',
+        params: expect.objectContaining({
+          count: 3,
+          fields: 'AccountId, Email',
+          field: 'AccountId',
+          why: 'QUERY_TIMEOUT: too long (120 s)',
+        }),
       }),
     ]);
   });
