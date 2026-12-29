@@ -354,6 +354,7 @@ export {
 } from './utils/org-classification.js';
 export {
   forgeTemplateFieldsAsRead,
+  forgeTemplateSelection,
   forgeTemplateObjectsSetAside,
 } from './utils/forge-template-fields.js';
 export { leftOutCosts, type ForgeLeftOutCost } from './utils/forge-left-out-costs.js';

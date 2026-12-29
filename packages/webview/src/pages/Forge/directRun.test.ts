@@ -195,6 +195,20 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(selected()).toEqual(['Email', 'Title']);
   });
 
+  it('anonymizes what is found personal since the template was saved, in a run that anonymizes everything', () => {
+    const store = useForgeStore.getState();
+    const choices = [{ objectApiName: 'Contact', fieldNames: ['Email'], asRead: ['Title'] }];
+    store.setAnonymizeFieldChoices(choices, 'everything');
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(selected()).toEqual(['Email', 'Description']);
+
+    store.setAnonymizeFieldChoices(choices, 'standard');
+    store.setConfig(CONFIG);
+    adoptDiscoveredGraph(DISCOVERED);
+    expect(selected()).toEqual(['Email']);
+  });
+
   it('keeps the preset picked in Review, which no template brought', () => {
     useForgeStore.getState().setConfig(EVERYTHING);
 

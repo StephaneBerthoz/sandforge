@@ -35,3 +35,27 @@ export function forgeTemplateFieldsAsRead(
   );
   return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
+
+/**
+ * The fields of an object a run of a template anonymizes, of those it finds
+ * personal there: those the template lists.
+ *
+ * In the mode `everything`, all but those its run copied as they were, once
+ * the template names them: held to its list, a field found personal since — an
+ * admin added it, or SandForge names it now — was copied as the source holds
+ * it by a run asked for everything.
+ *
+ * @param found - The personal fields the run finds on the object.
+ */
+export function forgeTemplateSelection(
+  found: readonly string[],
+  { fieldNames, asRead }: Pick<ForgeTemplateFields, 'fieldNames' | 'asRead'>,
+  mode: RunAnonymizationMode | undefined,
+): string[] {
+  if (mode === 'everything' && asRead !== undefined) {
+    const left = new Set(asRead);
+    return found.filter((field) => !left.has(field));
+  }
+  const personal = new Set(found);
+  return fieldNames.filter((field) => personal.has(field));
+}

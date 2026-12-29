@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   forgeTemplateFieldsAsRead,
   forgeTemplateObjectsSetAside,
+  forgeTemplateSelection,
 } from './forge-template-fields.js';
 
 const anonymization = {
@@ -57,5 +58,31 @@ describe('forgeTemplateFieldsAsRead', () => {
     expect(
       forgeTemplateFieldsAsRead([{ objectApiName: 'Contact', fieldNames: ['Email'] }]),
     ).toBeUndefined();
+  });
+});
+
+describe('forgeTemplateSelection', () => {
+  /** What a run finds personal today: Spouse__c came after the template was saved. */
+  const found = ['Email', 'Phone', 'Title', 'Spouse__c'];
+  const chosen = { fieldNames: ['Email', 'Phone', 'Gone__c'], asRead: ['Title'] };
+
+  it('takes the fields the template lists, of those found personal', () => {
+    expect(forgeTemplateSelection(found, chosen, 'standard')).toEqual(['Email', 'Phone']);
+    expect(forgeTemplateSelection(found, chosen, undefined)).toEqual(['Email', 'Phone']);
+  });
+
+  it('takes, in the mode everything, those found since too, and leaves those its run copied as they were', () => {
+    expect(forgeTemplateSelection(found, chosen, 'everything')).toEqual([
+      'Email',
+      'Phone',
+      'Spouse__c',
+    ]);
+    expect(forgeTemplateSelection(found, { ...chosen, asRead: [] }, 'everything')).toEqual(found);
+  });
+
+  it('keeps to the list of a template that does not say what its run copied as it was', () => {
+    expect(forgeTemplateSelection(found, { fieldNames: ['Email'] }, 'everything')).toEqual([
+      'Email',
+    ]);
   });
 });

@@ -264,6 +264,12 @@ describe('templateFromRun', () => {
         templateFromRun(run({ config: decided, graph: { ...graph, nodes: [whole] } })).anonymization
           ?.fields,
       ).toEqual([{ objectApiName: 'Contact', fieldNames: ['Email', 'Phone'] }]);
+      // In the mode everything, that none was left is said: a field found since is anonymized.
+      const everything: ForgeConfig = { ...decided, anonymizationMode: 'everything' };
+      expect(
+        templateFromRun(run({ config: everything, graph: { ...graph, nodes: [whole] } }))
+          .anonymization?.fields,
+      ).toEqual([{ objectApiName: 'Contact', fieldNames: ['Email', 'Phone'], asRead: [] }]);
       expect(
         templateFromRun(run({ config: { ...decided, anonymizePII: false }, graph })).anonymization,
       ).not.toHaveProperty('fields');

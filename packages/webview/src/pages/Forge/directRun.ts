@@ -1,4 +1,4 @@
-import { findForgeAnonymizationPreset } from '@sandforge/shared';
+import { findForgeAnonymizationPreset, forgeTemplateSelection } from '@sandforge/shared';
 import type {
   BaseMessage,
   ForgeClassificationResult,
@@ -59,7 +59,8 @@ const STOPPED_DISCOVERY_KEYS: ReadonlyMap<string, string> = new Map([
  * graph it is shown beside. A new graph comes back with every PII field it
  * found selected, and the Review tab would show the preset over fields it
  * never chose. The fields a template kept object by object come after it:
- * they are what Review held once the preset had been changed by hand. The
+ * they are what Review held once the preset had been changed by hand, and a
+ * run that anonymizes everything adds the fields found personal since. The
  * objects the run's config leaves out are left out of the graph as it lands.
  *
  * In the mode `everything`, the preset and the fields of a template saved in
@@ -86,7 +87,18 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
   }
   const preset = findForgeAnonymizationPreset(anonymizationPresetId);
   if (preset) applyAnonymizationPreset(preset.rules);
-  if (anonymizeFieldChoices) applyAnonymizationPreset(anonymizeFieldChoices);
+  if (!anonymizeFieldChoices) return;
+  const found = new Map(graph.nodes.map((node) => [node.objectApiName, node.piiFields]));
+  applyAnonymizationPreset(
+    anonymizeFieldChoices.map((choice) => ({
+      objectApiName: choice.objectApiName,
+      fieldNames: forgeTemplateSelection(
+        found.get(choice.objectApiName) ?? [],
+        choice,
+        config.anonymizationMode,
+      ),
+    })),
+  );
 }
 
 /** Whether `value` has the one part of a graph nothing can be done without: its nodes. */

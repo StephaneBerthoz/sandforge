@@ -411,6 +411,22 @@ describe('--template and everything asked for', () => {
     expect(choicesLines(args).join('\n')).not.toContain('set aside');
   });
 
+  it('anonymizes what is found personal since the template was saved, but what its run left as it was', () => {
+    const saved = {
+      ...TEMPLATE,
+      config: { ...TEMPLATE.config, anonymizationMode: 'everything' },
+      anonymization: {
+        ...TEMPLATE.anonymization,
+        fields: [{ objectApiName: 'Account', fieldNames: ['Phone'], asRead: ['Fax'] }],
+      },
+    };
+
+    const args = parseArgs(argv('--template', fileOf('tpl.json', saved)));
+
+    const [account] = withTemplateFields(NAMED, args.anonymizeFields, args.anonymizationMode).nodes;
+    expect(account?.anonymizeFields).toEqual(['Phone', 'Name']);
+  });
+
   it('keeps the list of a template when everything is not asked for', () => {
     const args = parseArgs(argv('--template', fileOf('tpl.json', TEMPLATE)));
 

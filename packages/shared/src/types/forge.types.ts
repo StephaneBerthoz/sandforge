@@ -4268,7 +4268,8 @@ export interface ForgeTemplateFields {
    * Those it copied as they were. The source org's classification is read
    * after the graph is discovered: without them, a field it classifies that
    * the person had taken out was anonymized by the next run. Absent from a
-   * template with none, and from one saved before 1.96.0.
+   * template with none, and from one saved before 1.96.0; of a run in the mode
+   * `everything`, empty with none: any other field found since is anonymized.
    */
   asRead?: string[];
 }

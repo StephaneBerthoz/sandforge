@@ -140,6 +140,7 @@ import {
   adminChangesOf,
   emailsPerInsertOf,
   forgeGapParts,
+  forgeTemplateSelection,
   forgeWriteHeaders,
   formatFileSize,
   isFileBodiedObject,
@@ -4503,21 +4504,23 @@ export function withTheJournal(
  * The graph with the personal fields a template anonymizes on each object it
  * names, among those discovery found personal there: never a field the
  * source does not show as one. An object the template does not name keeps
- * discovery's choice. Exported so it can be tested.
+ * discovery's choice. In the mode `everything`, a field found personal since
+ * the template was saved is anonymized (`forgeTemplateSelection`). Exported so
+ * it can be tested.
  */
 export function withTemplateFields(
   graph: ForgeGraph,
   fields: CliArgs['anonymizeFields'],
+  mode?: CliArgs['anonymizationMode'],
 ): ForgeGraph {
   if (!fields) return graph;
-  const chosen = new Map(fields.map((entry) => [entry.objectApiName, entry.fieldNames]));
+  const chosen = new Map(fields.map((entry) => [entry.objectApiName, entry]));
   return {
     ...graph,
     nodes: graph.nodes.map((node) => {
-      const names = chosen.get(node.objectApiName);
-      if (!names) return node;
-      const personal = new Set(node.piiFields);
-      return { ...node, anonymizeFields: names.filter((name) => personal.has(name)) };
+      const choice = chosen.get(node.objectApiName);
+      if (!choice) return node;
+      return { ...node, anonymizeFields: forgeTemplateSelection(node.piiFields, choice, mode) };
     }),
   };
 }
@@ -6078,6 +6081,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     : withTemplateFields(
         withObjectsLeftOut(discovered, new Set(objectsLeftOut)),
         args.anonymizeFields,
+        args.anonymizationMode,
       );
   // The fields the source org classifies as personal in Setup, taken as the
   // detector's are, as Review does: read for the objects the run writes.

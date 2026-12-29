@@ -296,6 +296,7 @@ export function templateFromRun(run: RunToSave): ForgeTemplate {
   const excluded = excludedOn(run.config, run.graph);
   if (excluded.length > 0) config.excludedObjects = excluded;
   else delete config.excludedObjects;
+  const everything = run.config.anonymizationMode === 'everything';
   const fields =
     run.graph && run.config.anonymizePII
       ? run.graph.nodes
@@ -305,7 +306,7 @@ export function templateFromRun(run: RunToSave): ForgeTemplate {
             return {
               objectApiName: node.objectApiName,
               fieldNames: [...node.anonymizeFields],
-              ...(asRead.length > 0 ? { asRead } : {}),
+              ...(asRead.length > 0 || everything ? { asRead } : {}),
             };
           })
       : [];

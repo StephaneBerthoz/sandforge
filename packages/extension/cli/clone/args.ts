@@ -24,6 +24,7 @@ import type {
   ForgeSampleDraw,
   ForgeSampleOptions,
   ForgeSampleWindow,
+  ForgeTemplateFields,
   ForgeTemplateInput,
   ForgeRootsQuery,
 } from '@sandforge/shared';
@@ -244,7 +245,7 @@ export interface CliArgs extends StagingArgs {
   /** The method of each personal-data category, from `--config` or `--template`; none given takes the defaults. */
   anonymizationRules: ForgeAnonymizationMethods;
   /** The personal fields `--template` anonymizes on each object; undefined = discovery's choice. */
-  anonymizeFields: Array<{ objectApiName: string; fieldNames: string[] }> | undefined;
+  anonymizeFields: ForgeTemplateFields[] | undefined;
   /** The personal fields `--config` has the run copy as they are, by object; undefined = none. */
   fieldsAsRead?: Record<string, string[]>;
   /**
