@@ -77,6 +77,7 @@ export function nextOf(
   if (
     said?.code === 'scratchExpired' ||
     said?.code === 'scratchExpiredUndated' ||
+    said?.code === 'scratchGone' ||
     (said?.code === 'scratchStatus' && said.params?.status === 'Deleted')
   ) {
     return 'createNew';

@@ -12,7 +12,7 @@ let server: Server;
 let answer: { status: number; type: string; body: string };
 /** Each call the org had, with the session it was made with. */
 let asked: string[];
-let held: { instanceUrl: string; accessToken: string; apiVersion: string };
+let held: { instanceUrl: string; accessToken: string; apiVersion: string; scratch?: true };
 
 beforeEach(async () => {
   for (const name of ['http_proxy', 'https_proxy', 'no_proxy']) {
@@ -79,13 +79,30 @@ describe('sessionTheOrgTakes', () => {
     ).toEqual({ accessToken: 'renewed' });
   });
 
-  it('says what the org answered when it is neither a yes nor a refusal, its page in one sentence', async () => {
+  it('says a scratch org was deleted, and of another org that its address holds none, at HTTP 420', async () => {
     answer = { status: 420, type: 'text/html', body: '<html><body>Gone</body></html>' };
+    const readAgain = vi.fn<() => Promise<CliCredentials>>();
+
+    expect((await refusal(readAgain)).words.reason).toEqual({
+      text: 'Salesforce says no org is at this address any more',
+      code: 'orgGone',
+    });
+    held = { ...held, scratch: true };
+    expect((await refusal(readAgain)).words.reason).toEqual({
+      text: 'Salesforce says this scratch org was deleted',
+      code: 'scratchGone',
+    });
+    // No session the CLI could renew opens an org that is gone.
+    expect(readAgain).not.toHaveBeenCalled();
+  });
+
+  it('says what the org answered when it is neither a yes nor a refusal, its page in one sentence', async () => {
+    answer = { status: 503, type: 'text/html', body: '<html><body>Down</body></html>' };
 
     const { words } = await refusal(vi.fn());
 
     expect(words.reason).toMatchObject({ code: 'orgAnswered' });
-    expect(words.reason?.params?.said).toMatch(/HTTP 420/);
+    expect(words.reason?.params?.said).toMatch(/HTTP 503/);
     expect(words.reason?.params?.said).not.toMatch(/<html>/);
   });
 

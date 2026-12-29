@@ -1280,6 +1280,7 @@ export class SfdxBridge {
         instanceUrl: live.instanceUrl ?? entry.instanceUrl,
         accessToken: live.accessToken,
         ...(entry.instanceApiVersion ? { apiVersion: entry.instanceApiVersion } : {}),
+        ...(entry.isScratch === true ? { scratch: true as const } : {}),
       };
       live = await sessionTheOrgTakes(held, readAgain, this.askOrg);
     }

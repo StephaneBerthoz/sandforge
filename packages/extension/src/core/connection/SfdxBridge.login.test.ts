@@ -1045,15 +1045,29 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
 
     it('is left out with what the org answered, when it neither takes the token nor refuses it', async () => {
       jsforceConnection.request = async () => {
-        throw new Error('Salesforce answered HTTP 420 with a web page.');
+        throw new Error('Salesforce answered HTTP 503 with a web page.');
       };
 
       const { leftOut } = await imported([{ accessToken: STORED, notRenewed: true }]);
 
       expect(leftOut[0]?.said).toMatchObject({
         code: 'orgAnswered',
-        params: { said: 'Salesforce answered HTTP 420 with a web page.' },
+        params: { said: 'Salesforce answered HTTP 503 with a web page.' },
       });
+    });
+
+    it('is left out as deleted when Salesforce answers HTTP 420 at its address', async () => {
+      jsforceConnection.request = async () => {
+        throw Object.assign(new Error('HTTP 420, with a web page.'), {
+          errorCode: 'ERROR_HTTP_420',
+        });
+      };
+
+      const { found, leftOut, read } = await imported([{ accessToken: STORED, notRenewed: true }]);
+
+      expect(found).toEqual([]);
+      expect(leftOut[0]).toMatchObject({ said: { code: 'scratchGone' }, why: 'notConnected' });
+      expect(read).toHaveBeenCalledTimes(1);
     });
 
     it('asks nothing of a scratch org whose session the CLI renewed', async () => {

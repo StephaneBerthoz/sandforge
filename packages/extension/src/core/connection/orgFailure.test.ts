@@ -78,5 +78,8 @@ describe('nextOf', () => {
       nextOf(gone, { text: gone, code: 'scratchStatus', params: { status } }, true);
     expect(reported('Deleted')).toBe('createNew');
     expect(reported('Error')).toBe('logIn');
+    expect(nextOf(gone, { text: gone, code: 'scratchGone' }, true)).toBe('createNew');
+    // An org whose address changed answers the same at the old one: a login finds the new one.
+    expect(nextOf('no org', { text: 'no org', code: 'orgGone' }, true)).toBe('logIn');
   });
 });

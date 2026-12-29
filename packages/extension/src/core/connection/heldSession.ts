@@ -25,6 +25,8 @@ export interface HeldSession {
   instanceUrl: string;
   accessToken: string;
   apiVersion?: string;
+  /** Set for a scratch org, which nothing brings back once it was deleted. */
+  scratch?: true;
 }
 
 /** Asks an org whether it takes a session; rejects with what it, or the network, answered. */
@@ -67,6 +69,24 @@ function unreachedBy(err: unknown): string | undefined {
   return networkFailureOf(err);
 }
 
+/** The status Salesforce answers with at the address of an org that was deleted: see `webPage.ts`. */
+const GONE = /\bHTTP 420\b|\bERROR_HTTP_420\b/;
+
+/** Whether Salesforce answered that no org is at the address asked. */
+function saysGone(err: unknown): boolean {
+  const { errorCode } = (typeof err === 'object' && err !== null ? err : {}) as {
+    errorCode?: unknown;
+  };
+  return GONE.test(`${String(errorCode)} ${extractErrorMessage(err)}`);
+}
+
+const orgGone = (scratch: boolean): HeldSessionError =>
+  new HeldSessionError(
+    scratch
+      ? { text: 'Salesforce says this scratch org was deleted', code: 'scratchGone' }
+      : { text: 'Salesforce says no org is at this address any more', code: 'orgGone' },
+  );
+
 const notReached = (why: string): HeldSessionError =>
   new HeldSessionError({
     text: `the CLI could not renew its session, and the org was not reached: ${why}`,
@@ -83,7 +103,7 @@ const notReached = (why: string): HeldSessionError =>
  * @param held - The session the CLI said it could not renew.
  * @param readAgain - Has the CLI read the session once more.
  * @param ask - Asks the org.
- * @throws {HeldSessionError} When the org takes none, or was not reached.
+ * @throws {HeldSessionError} When the org takes none, is gone, or was not reached.
  */
 export async function sessionTheOrgTakes(
   held: HeldSession,
@@ -96,6 +116,7 @@ export async function sessionTheOrgTakes(
   } catch (err: unknown) {
     const why = unreachedBy(err);
     if (why !== undefined) throw notReached(why);
+    if (saysGone(err)) throw orgGone(held.scratch === true);
     if (!isAuthError(err)) {
       const said = extractErrorMessage(err);
       throw new HeldSessionError({

@@ -191,6 +191,8 @@
       "noToken": "CLI が使用できるアクセストークンを示しませんでした",
       "loginEnded": "CLI でのログインが終了しています",
       "notReached": "CLI がセッションを更新できず、組織にも到達できませんでした: {{why}}",
+      "scratchGone": "このスクラッチ組織は削除済みだと Salesforce が応答しました",
+      "orgGone": "このアドレスに組織はもうないと Salesforce が応答しました",
       "orgAnswered": "CLI がセッションを更新できず、組織は次のように応答しました: {{said}}"
     },
     "orgLeftOut": {

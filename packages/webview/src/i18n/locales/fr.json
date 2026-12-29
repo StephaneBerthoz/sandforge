@@ -202,6 +202,8 @@
       "noToken": "la CLI n'a montré aucun jeton d'accès utilisable",
       "loginEnded": "sa connexion dans la CLI a pris fin",
       "notReached": "la CLI n'a pas pu renouveler sa session, et l'org n'a pas été jointe : {{why}}",
+      "scratchGone": "Salesforce répond que cette scratch org a été supprimée",
+      "orgGone": "Salesforce répond qu'il n'y a plus d'org à cette adresse",
       "orgAnswered": "la CLI n'a pas pu renouveler sa session, et l'org a répondu : {{said}}"
     },
     "orgLeftOut": {

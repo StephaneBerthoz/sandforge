@@ -202,6 +202,8 @@
       "noToken": "la CLI no mostró ningún token de acceso utilizable",
       "loginEnded": "su inicio de sesión en la CLI ha terminado",
       "notReached": "la CLI no pudo renovar su sesión, y no se llegó a la org: {{why}}",
+      "scratchGone": "Salesforce responde que esta scratch org se eliminó",
+      "orgGone": "Salesforce responde que ya no hay ninguna org en esta dirección",
       "orgAnswered": "la CLI no pudo renovar su sesión, y la org respondió: {{said}}"
     },
     "orgLeftOut": {

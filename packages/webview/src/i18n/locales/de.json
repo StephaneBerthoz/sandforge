@@ -202,6 +202,8 @@
       "noToken": "die CLI hat kein verwendbares Zugriffstoken angezeigt",
       "loginEnded": "ihre Anmeldung in der CLI ist abgelaufen",
       "notReached": "die CLI konnte ihre Sitzung nicht erneuern, und die Org wurde nicht erreicht: {{why}}",
+      "scratchGone": "laut Salesforce wurde diese Scratch-Org gelöscht",
+      "orgGone": "laut Salesforce gibt es unter dieser Adresse keine Org mehr",
       "orgAnswered": "die CLI konnte ihre Sitzung nicht erneuern, und die Org antwortete: {{said}}"
     },
     "orgLeftOut": {

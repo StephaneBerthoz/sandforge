@@ -2,6 +2,7 @@ import * as z from 'zod';
 import type {
   CliOrgChoice,
   OrgFailureFacts,
+  OrgLeftOutNext,
   OrgReason,
   SalesforceOrg,
   OrgConnectRequest,
@@ -684,13 +685,23 @@ export class OrgHandler implements DomainHandler {
     const left = unreadable.filter((org) => org.why === 'notConnected');
     // A login goes through the network that failed: none is asked for.
     const noWay = left.filter((org) => networkFailed(org.reason, org.said));
-    const notConnected = left.filter((org) => !noWay.includes(org));
+    // Nor does one bring back a scratch org that was deleted.
+    const next = (org: SfdxUnreadableOrg): OrgLeftOutNext =>
+      nextOf(org.reason, org.said, org.why === 'notConnected');
+    const gone = left.filter((org) => next(org) === 'createNew');
+    const notConnected = left.filter((org) => !noWay.includes(org) && !gone.includes(org));
     const message = [
       ...(noWay.length > 0
         ? [
             `The Salesforce CLI found no way to these orgs, so they were not imported: ` +
               `${named(noWay)}. Check the network of this machine, or the proxy HTTPS_PROXY ` +
               'names, then import them again.',
+          ]
+        : []),
+      ...(gone.length > 0
+        ? [
+            `These scratch orgs are no longer there, so they were not imported: ${named(gone)}. ` +
+              'Create a new one, then import it.',
           ]
         : []),
       ...(notConnected.length > 0
@@ -704,10 +715,10 @@ export class OrgHandler implements DomainHandler {
         ? [`No access token from the Salesforce CLI, so not imported: ${named(noToken)}`]
         : []),
     ].join(' ');
-    const leftOut = [...noWay, ...notConnected, ...noToken].map((org) => ({
+    const leftOut = [...noWay, ...gone, ...notConnected, ...noToken].map((org) => ({
       org: orgDisplayName(org),
       reason: org.said ?? { text: org.reason },
-      next: nextOf(org.reason, org.said, org.why === 'notConnected'),
+      next: next(org),
     }));
     return { message, facts: { leftOut } };
   }

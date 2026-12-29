@@ -1145,6 +1145,10 @@ describe('OrgHandler', () => {
         code: 'scratchExpired',
         params: { date: '2026-10-01' },
       } as const;
+      const deleted = {
+        text: 'Salesforce says this scratch org was deleted',
+        code: 'scratchGone',
+      } as const;
       const refused = {
         text: 'the CLI reports DomainNotFoundError',
         code: 'cliStatus',
@@ -1153,12 +1157,18 @@ describe('OrgHandler', () => {
 
       for (const [said, next] of [
         [expired, 'createNew'],
+        [deleted, 'createNew'],
         [refused, 'logIn'],
       ] as const) {
         (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mockClear();
         const posted = await reconnect(said.text, said);
         const leftOut = [{ org: 'acme-dev', reason: said, next }];
-        expect(posted.find((m) => m.type === 'org:error')?.payload).toMatchObject({ leftOut });
+        const error = posted.find((m) => m.type === 'org:error')?.payload;
+        expect(error).toMatchObject({ leftOut });
+        expect(JSON.stringify(error)).toContain(
+          next === 'logIn' ? 'Log in to each again' : 'Create a new one, then import it.',
+        );
+        if (next === 'createNew') expect(JSON.stringify(error)).not.toContain('Log in');
         expect(posted.find((m) => m.type === 'notification')?.payload).toMatchObject({
           code: 'ORGS_NOT_IMPORTED',
           leftOut,

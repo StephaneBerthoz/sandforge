@@ -97,6 +97,10 @@ export type OrgReasonCode =
   | 'loginEnded'
   /** The same, and the network did not reach the org to ask it: `why` is the network's word. */
   | 'notReached'
+  /** The same, and Salesforce answered HTTP 420 at the address of a scratch org: it was deleted. */
+  | 'scratchGone'
+  /** The same of another org: deleted, or its address changed. */
+  | 'orgGone'
   /** The same, and the org answered something else: `said` is what it did. */
   | 'orgAnswered';
 

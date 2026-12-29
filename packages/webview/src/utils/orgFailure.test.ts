@@ -52,6 +52,13 @@ describe('orgFailureWords', () => {
     expect(
       words({ text: '', code: 'orgAnswered', params: { said: 'HTTP 503' } }, 'logIn'),
     ).toContain('and the org answered: HTTP 503)');
+    expect(words({ text: '', code: 'scratchGone' }, 'createNew')).toBe(
+      'No longer there: dev (Salesforce says this scratch org was deleted). Salesforce deletes a ' +
+        'scratch org when it expires, and no login brings it back. Create a new one, then import it.',
+    );
+    expect(words({ text: '', code: 'orgGone' }, 'logIn')).toContain(
+      'dev (Salesforce says no org is at this address any more). Log in again',
+    );
   });
 
   it('says why the org of a sign-in was not read back, after what adds it', () => {

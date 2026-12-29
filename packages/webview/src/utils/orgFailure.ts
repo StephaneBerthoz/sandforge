@@ -26,6 +26,8 @@ const REASON_KEYS: Readonly<Record<OrgReasonCode, string>> = {
   noToken: 'common.orgReason.noToken',
   loginEnded: 'common.orgReason.loginEnded',
   notReached: 'common.orgReason.notReached',
+  scratchGone: 'common.orgReason.scratchGone',
+  orgGone: 'common.orgReason.orgGone',
   orgAnswered: 'common.orgReason.orgAnswered',
 };
 
