@@ -1170,6 +1170,36 @@ describe('ForgeAnonymizer', () => {
       expect(anonymize('double', [null, 0])).toEqual([null, null]);
     });
 
+    it.each([200, 2000])(
+      'gives each of %s rows a number, or a text, of its own where the target requires the field',
+      (count) => {
+        // Made up where it would be emptied, the number was 0 in every row:
+        // the target refused each one after the first.
+        const rows = new ForgeAnonymizer(undefined, 'run-key').anonymize({
+          objectApiName: 'Contact',
+          records: Array.from({ length: count }, (_, n) => ({
+            National_Id_Number__c: 10_000_000 + n,
+            Tax_Ref__c: `T-${n}`,
+          })),
+          sourceIds: Array.from({ length: count }, (_, n) => `003${n}`),
+          fields: [
+            { name: 'National_Id_Number__c', type: 'double', unique: true, required: true },
+            { name: 'Tax_Ref__c', type: 'string', length: 12, unique: true, required: true },
+          ],
+          methods: { ssn_id: 'nullify', other: 'nullify' },
+        });
+
+        const numbers = rows.map((row) => row['National_Id_Number__c']);
+        expect(new Set(numbers).size).toBe(count);
+        expect(numbers.every((v, n) => typeof v === 'number' && v !== 10_000_000 + n)).toBe(true);
+        const texts = rows.map((row) => String(row['Tax_Ref__c']));
+        expect(new Set(texts).size).toBe(count);
+        expect(texts.every((v) => v.length > 0 && v.length <= 12 && !v.startsWith('T-'))).toBe(
+          true,
+        );
+      },
+    );
+
     it('leaves an empty value empty, and an address in a unique email field under .invalid', () => {
       const [row] = new ForgeAnonymizer().anonymize({
         objectApiName: 'Contact',

@@ -45,7 +45,9 @@ import {
   type EveryPersonalFieldKind,
 } from '../dataops/everyPersonalField.js';
 import { addressPartOfRule } from '../dataops/personAddress.js';
+import { takesOf } from '../dataops/fieldTakes.js';
 import { madeUpWhereRequired, takesOneOfItsList } from '../dataops/requiredValues.js';
+import { ValuesApart } from '../dataops/valuesApart.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { redactText } from '../dataops/textRedaction.js';
 import { redactShortTexts, valuesOfTheRow } from '../dataops/valuesOfTheRow.js';
@@ -457,6 +459,7 @@ export class ForgeAnonymizer {
     this.contactPoints = new ContactPointNeutralizer(salt);
     this.redactionKey = salt ?? randomBytes(32).toString('hex');
     this.distinct = new DistinctPseudonyms(this.redactionKey);
+    this.apart = new ValuesApart(this.redactionKey);
   }
 
   /** What a long text's redaction draws its replacements with, in the mode `everything`. */
@@ -464,6 +467,8 @@ export class ForgeAnonymizer {
 
   /** What a field the target holds unique is written with: see {@link unique}. */
   private readonly distinct: DistinctPseudonyms;
+  /** What such a field takes in place of nothing where the target requires it. */
+  private readonly apart: ValuesApart;
   /** What the mode `everything` anonymizes each field for, and of which object it was read. */
   private readonly kinds = new WeakMap<
     PIIFieldInfo,
@@ -712,7 +717,8 @@ export class ForgeAnonymizer {
         written[field.name] =
           (takesOneOfItsList(field.type)
             ? request.choiceOf?.(row, field.name, written)
-            : madeUpWhereRequired(field.type, digest(String(held)), field.length)) ?? null;
+            : (this.ownOf(request.objectApiName, field, held) ??
+              madeUpWhereRequired(field.type, digest(String(held)), field.length))) ?? null;
       }
     }
     const short = (request.texts ?? []).filter(
@@ -777,6 +783,29 @@ export class ForgeAnonymizer {
     if (typeof held !== 'string' || NUMBER_TYPES.has(field.type.toLowerCase())) return null;
     if (now === null || now === undefined || now === '') return null;
     return this.distinct.of(objectApiName, field.name, held, field.length, field.type);
+  }
+
+  /**
+   * A value of its own for a field the target requires and holds unique: the
+   * number made up where one is required is the same in every row, which the
+   * target refuses from the second on.
+   */
+  private ownOf(
+    objectApiName: string,
+    { name, type, length, unique }: PIIFieldInfo,
+    held: unknown,
+  ): string | number | undefined {
+    if (unique !== true) return undefined;
+    return this.apart.madeUp(
+      {
+        objectApiName,
+        fieldApiName: name,
+        method: 'fake',
+        config: {},
+        ...takesOf({ type, length, unique, nillable: false }),
+      },
+      held,
+    );
   }
 
   /**
