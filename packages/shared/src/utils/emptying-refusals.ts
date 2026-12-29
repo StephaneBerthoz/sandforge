@@ -69,7 +69,11 @@ const REFUSALS: readonly Wording[] = [
   ).map(([key, what]) =>
     wording(key, `${what} (process {{pid}} on {{_}}): empty once it has ended.`),
   ),
-  wording('dataopsEmpty.refused.lockNotKept', 'The lock of the org cannot be kept in {{path}}.'),
+  // Read with the sentence after it, which the name of the folder would hold too.
+  wording(
+    ['dataopsEmpty.refused.lockNotKept', 'dataopsEmpty.refused.nothingRead'],
+    'The lock of the org cannot be kept in {{path}}. Nothing was read or deleted.',
+  ),
   wording(
     'dataopsEmpty.refused.openRun',
     'The last emptying of {{name}} ({{runId}}) stopped part way: resume it, or undo it, before ' +

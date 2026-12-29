@@ -463,6 +463,11 @@ const WRITTEN: readonly Written[] = [
 
 /** A refusal a handler writes in one piece, as its panel is sent it, and what of it stands in its source. */
 const IN_PLACE: ReadonlyArray<readonly [string, string[], string[]]> = [
+  [
+    'The lock of the org cannot be kept in /home/me/.sandforge. Nothing was read or deleted.',
+    ['lockNotKept', 'nothingRead'],
+    ['The lock of the org cannot be kept in ', '. Nothing was read or deleted.'],
+  ],
   ...(
     [
       ['and the restore into the org it is now was not confirmed.', 'orgReplaced'],
@@ -778,7 +783,12 @@ const NOT_OF_THE_PAGE: readonly string[] = [
   'The masking run ended without a result.',
 ];
 
-/** Each sentence of an error the page's modules and handler make, the names and ids left out. */
+/** The handlers that answer the page. */
+const HANDLERS = readdirSync(path.join(SRC, 'bridge/handlers'))
+  .filter((f) => /^(?:DataOps|piiScan|backupExport)\w*\.ts$/.test(f))
+  .map((f) => path.join('bridge/handlers', f));
+
+/** Each sentence of an error the page's modules and handlers make, the names and ids left out. */
 function thrown(): string[] {
   const modules = readdirSync(path.join(SRC, 'modules/dataops'), {
     recursive: true,
@@ -786,7 +796,7 @@ function thrown(): string[] {
   })
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
     .map((f) => path.join('modules/dataops', f));
-  return [...modules, 'bridge/handlers/DataOpsHandler.ts'].flatMap((f) => {
+  return [...modules, ...HANDLERS].flatMap((f) => {
     const text = readFileSync(path.join(SRC, f), 'utf8')
       .replace(/\\(['"`])/g, '$1')
       .replace(/\$\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}/g, HOLE)
@@ -852,6 +862,20 @@ describe('what the DataOps page is refused, as the page is told it', () => {
       { key: 'common.restoreEnded.shortFailureUncounted', params: held('Event', '200') },
     ]);
     expect(backupShortWords('INVALID_FIELD: No such column, on Contact')).toBeUndefined();
+  });
+
+  it('takes no sentence for part of a name or a folder the one before it holds', async () => {
+    const written = await Promise.all(WRITTEN.map(([, write]) => write()));
+    const sentences = [...written, ...IN_PLACE.map(([said]) => said), ...SAMPLES.map(([s]) => s)];
+    const ranOver = sentences
+      .flatMap((said) => wordsOf(said) ?? [])
+      .flatMap(({ key, params }) =>
+        Object.entries(params)
+          // The words of the org are whole, whatever they hold.
+          .filter(([name, held]) => name !== 'why' && /\. [A-Z]/.test(String(held)))
+          .map(([name, held]) => `${key} ${name}: ${String(held)}`),
+      );
+    expect(ranOver).toEqual([]);
   });
 
   it('has words for every sentence a restore is refused with before it writes', () => {
