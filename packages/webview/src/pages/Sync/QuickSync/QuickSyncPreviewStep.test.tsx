@@ -154,6 +154,27 @@ describe('QuickSyncPreviewStep', () => {
     expect(screen.queryByTestId('quick-sync-not-copied-Contact')).toBeNull();
   });
 
+  it('says which contacts the estimate leaves out: those the platform writes with their person account', () => {
+    render(
+      <QuickSyncPreviewStep
+        {...defaultProps}
+        preview={{
+          ...mockPreview,
+          objects: [
+            mockPreview.objects[0],
+            { ...mockPreview.objects[1], personContactsLinked: 70 },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('quick-sync-person-contacts-Contact').textContent).toBe(
+      'Not counted: 70 contacts the platform writes itself with their person account: the run ' +
+        'links each and does not send it.',
+    );
+    expect(screen.queryByTestId('quick-sync-person-contacts-Account')).toBeNull();
+  });
+
   it('says nothing of the fields of an object copied whole', () => {
     render(<QuickSyncPreviewStep {...defaultProps} />);
 

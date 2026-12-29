@@ -28,6 +28,13 @@ export interface QuickSyncObjectPreview {
    * rest is not copied. Absent when the run reads them all.
    */
   heldInSource?: number;
+  /**
+   * The contacts of person accounts the run ties to those the platform writes
+   * with their accounts, and does not send: not among {@link recordCount}.
+   * Absent when the two orgs share none, or past the bound of the read, where
+   * how many the run reads cannot be told.
+   */
+  personContactsLinked?: number;
   /** Estimated number of API calls for this object. */
   estimatedApiCalls: number;
   /** Whether this object was auto-added as a parent dependency. */

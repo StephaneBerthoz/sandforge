@@ -4,10 +4,12 @@ import type { QuickSyncPreview, QuickSyncObjectPreview } from '@sandforge/shared
 export interface RecordCountResult {
   /** Salesforce object API name. */
   objectApiName: string;
-  /** Number of records the run reads: those counted, up to the bound it reads to. */
+  /** Number of records the run sends: those counted, up to the bound it reads to. */
   count: number;
   /** The records counted, when past that bound. */
   heldInSource?: number;
+  /** The contacts of person accounts counted, which the run does not send: not in `count`. */
+  personContactsLinked?: number;
   /** The source's fields the run leaves out, the target taking none of their name. */
   fieldsNotCopied?: string[];
   /** Why those could not be told, in the org's words. */
@@ -46,6 +48,7 @@ export class QuickSyncPreviewEstimator {
       objectApiName: rc.objectApiName,
       recordCount: rc.count,
       ...(rc.heldInSource !== undefined ? { heldInSource: rc.heldInSource } : {}),
+      ...(rc.personContactsLinked ? { personContactsLinked: rc.personContactsLinked } : {}),
       estimatedApiCalls: rc.count > 0 ? Math.ceil(rc.count / effectiveBatchSize) : 0,
       isParentDependency: parentObjects.has(rc.objectApiName),
       ...(rc.fieldsNotCopied ? { fieldsNotCopied: rc.fieldsNotCopied } : {}),

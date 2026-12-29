@@ -339,6 +339,15 @@ export const QuickSyncPreviewStep: React.FC<QuickSyncPreviewStepProps> = ({
                     </span>
                   </div>
                 </div>
+                {/* Counted apart, as the run's own check says them. */}
+                {(obj.personContactsLinked ?? 0) > 0 && (
+                  <p
+                    className="text-xs text-(--sf-text-secondary)"
+                    data-testid={`quick-sync-person-contacts-${obj.objectApiName}`}
+                  >
+                    {t('sync.writeCheck.personContactsLinked', { count: obj.personContactsLinked })}
+                  </p>
+                )}
                 {/* What the copies go without: Quick Sync shows no mapping, and
                     left these fields out without a word. */}
                 {obj.fieldsNotCopied && obj.fieldsNotCopied.length > 0 && (

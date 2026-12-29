@@ -25,6 +25,7 @@ import { inPool } from '../../modules/dataops/RecordRemoval.js';
 import { articleSource } from '../../modules/sync/articleSource.js';
 import { syncReadCapOf } from '../../modules/sync/syncReadCap.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { PERSON_ACCOUNT_FLAG, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 
 /** Message types handled by QuickSyncHandler. */
 const QUICKSYNC_TYPES = new Set([
@@ -258,18 +259,24 @@ export class QuickSyncHandler implements DomainHandler {
 
       const count = articleSource(async (soql: string) => conn.query<{ expr0: number }>(soql));
       const counted = async (objectApiName: string): Promise<RecordCountResult> => {
-        const [result, fields] = await Promise.all([
+        const [result, fields, persons] = await Promise.all([
           count(`SELECT COUNT() FROM ${objectApiName}`),
           // Beside the count, not after it: the page waits 30 seconds for all.
           payload.targetOrgId
             ? this.fieldsSaid(payload.sourceOrgId, payload.targetOrgId, objectApiName)
             : {},
+          payload.targetOrgId && objectApiName === 'Contact'
+            ? this.personContacts(payload.sourceOrgId, payload.targetOrgId, count)
+            : 0,
         ]);
         const held = result.totalSize ?? 0;
+        if (held > readCap) {
+          return { objectApiName, count: readCap, heldInSource: held, ...fields };
+        }
         return {
           objectApiName,
-          count: Math.min(held, readCap),
-          ...(held > readCap ? { heldInSource: held } : {}),
+          count: Math.max(0, held - persons),
+          ...(persons > 0 ? { personContactsLinked: persons } : {}),
           ...fields,
         };
       };
@@ -300,16 +307,54 @@ export class QuickSyncHandler implements DomainHandler {
     targetOrgId: string,
     objectApiName: string,
   ): Promise<QuickSyncFieldMap> {
-    const described = async (orgId: string): Promise<QuickSyncField[]> => {
-      const { fields } = await describeCached(orgId, objectApiName, async () =>
-        (await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager)).describe(
-          objectApiName,
-        ),
-      );
-      return fields as QuickSyncField[];
-    };
-    const [source, target] = await Promise.all([described(sourceOrgId), described(targetOrgId)]);
+    const [source, target] = await Promise.all([
+      this.described(sourceOrgId, objectApiName),
+      this.described(targetOrgId, objectApiName),
+    ]);
     return quickSyncFieldsOf(this.autoFieldMapper, source, target);
+  }
+
+  /** The fields an org's describe gives an object, kept for a few minutes. */
+  private async described(orgId: string, objectApiName: string): Promise<QuickSyncField[]> {
+    const { fields } = await describeCached(orgId, objectApiName, async () =>
+      (await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager)).describe(
+        objectApiName,
+      ),
+    );
+    return fields as QuickSyncField[];
+  }
+
+  /**
+   * How many contacts of the source are person accounts', which the run ties
+   * to those the target writes with the accounts and does not send. None
+   * where one of the two orgs has no person accounts, or does not say.
+   */
+  private async personContacts(
+    sourceOrgId: string,
+    targetOrgId: string,
+    count: (soql: string) => Promise<{ totalSize?: number }>,
+  ): Promise<number> {
+    try {
+      const [contact, account] = await Promise.all([
+        this.described(sourceOrgId, 'Contact'),
+        this.described(targetOrgId, 'Account'),
+      ]);
+      if (
+        !contact.some((field) => field.name === PERSON_ACCOUNT_FLAG) ||
+        !account.some((field) => field.name === PERSON_CONTACT_FIELD)
+      ) {
+        return 0;
+      }
+      const { totalSize } = await count(
+        `SELECT COUNT() FROM Contact WHERE ${PERSON_ACCOUNT_FLAG} = true`,
+      );
+      return totalSize ?? 0;
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] quicksync:preview contacts of person accounts uncounted: ${extractErrorMessage(err)}`,
+      );
+      return 0;
+    }
   }
 
   /**

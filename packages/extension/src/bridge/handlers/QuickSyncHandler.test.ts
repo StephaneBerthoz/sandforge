@@ -296,6 +296,74 @@ describe('QuickSyncHandler', () => {
     ]);
   });
 
+  it('leaves the contacts of person accounts out of the records to send, and says how many', async () => {
+    const field = (name: string) => ({ name, label: name, type: 'string', createable: true });
+    const asked: string[] = [];
+    /** Both orgs with person accounts, or the target without them. */
+    const orgs = (targetHasThem: boolean) =>
+      mockGetConn.mockImplementation(
+        async (orgId: string) =>
+          ({
+            query: async (soql: string) => {
+              asked.push(soql);
+              if (soql.includes('IsPersonAccount')) return { totalSize: 70 };
+              return { totalSize: soql.endsWith('Contact') ? 420 : 120 };
+            },
+            describe: async (objectApiName: string) => ({
+              fields: [
+                field('LastName'),
+                ...(objectApiName === 'Contact' ? [field('IsPersonAccount')] : []),
+                ...(objectApiName === 'Account' && (orgId.endsWith('-src') || targetHasThem)
+                  ? [field('PersonContactId')]
+                  : []),
+              ],
+            }),
+          }) as never,
+      );
+    const previewOf = async (pair: string): Promise<QuickSyncPreview> => {
+      await handler.handle(
+        inboundRequest({
+          id: `req-${pair}`,
+          type: 'quicksync:preview',
+          timestamp: Date.now(),
+          payload: {
+            sourceOrgId: `${pair}-src`,
+            targetOrgId: `${pair}-tgt`,
+            selectedObjects: ['Contact'],
+            parentObjects: ['Account'],
+          },
+        }),
+      );
+      const response = vi.mocked(deps.broker.postToWebview).mock.lastCall?.[0] as BaseMessage & {
+        payload: { preview: QuickSyncPreview };
+      };
+      return response.payload.preview;
+    };
+
+    orgs(true);
+    const preview = await previewOf('org-persons');
+
+    expect(preview.objects[0]).toMatchObject({
+      objectApiName: 'Contact',
+      recordCount: 350,
+      estimatedApiCalls: 2,
+      personContactsLinked: 70,
+    });
+    // The accounts are sent, person accounts or not.
+    expect(preview.objects[1]).toMatchObject({ objectApiName: 'Account', recordCount: 120 });
+    expect(preview.objects[1]).not.toHaveProperty('personContactsLinked');
+    expect(preview.totalRecords).toBe(470);
+
+    // A target without person accounts takes them as any contact.
+    asked.length = 0;
+    orgs(false);
+    const sent = await previewOf('org-companies');
+
+    expect(sent.objects[0]).toMatchObject({ recordCount: 420, estimatedApiCalls: 3 });
+    expect(sent.objects[0]).not.toHaveProperty('personContactsLinked');
+    expect(asked.filter((soql) => soql.includes('IsPersonAccount'))).toEqual([]);
+  });
+
   it('says which filter to give the articles of a source that reads them by one status at a time', async () => {
     const { errorCode, message } = VERSION_FILTER_REFUSAL;
     mockGetConn.mockResolvedValue({
