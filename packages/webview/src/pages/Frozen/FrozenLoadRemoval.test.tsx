@@ -1896,6 +1896,43 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     );
   });
 
+  it('offers the removal of a load taken back while its Bulk API job ran, and says to wait while it runs on', () => {
+    // Its records gone, the card named the job and offered nothing that reads it back.
+    render(
+      <FrozenLoadRemoval
+        records={{
+          ...CALLED,
+          created: [],
+          removed: {
+            removedAt: '2026-09-24T10:10:00.000Z',
+            deleted: 3,
+            alreadyGone: 0,
+            kept: 0,
+            refused: 0,
+          },
+          inFlightCall: { ...CALL, rows: 900, jobId: '750000000000001AAA', datable: false },
+        }}
+        onAnswered={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    expect(sent('frozen:remove')?.payload).not.toHaveProperty('sweep');
+
+    answerRemoval('frozen:remove:error', {
+      code: 'JOB_UNDERWAY',
+      message: 'host words',
+      retryable: false,
+    });
+
+    expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
+      'A Bulk API job of this load has not ended in the org, and what it writes after a removal ' +
+        'would stay. Nothing was removed. Wait for the job to end, then remove the load again: ' +
+        'the removal takes what the job wrote.',
+    );
+  });
+
   it('says the call settled once the removal’s sweep left nothing of it in its window', () => {
     render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
     confirmWithItsSweep();

@@ -16,6 +16,7 @@
 
 import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { readJobCreated, type JobAnswered } from '../sync/inFlightJob.js';
+import { refusedWhileItsJobRuns } from '../sync/removalLeftOpen.js';
 import type { SasReferenceIdMappingStore, StoppedCall } from './SasReferenceIdMappingStore.js';
 
 /**
@@ -130,4 +131,26 @@ export function joinedWords(jobs: readonly LoadJobRead[]): string {
         : [],
     )
     .join('; ');
+}
+
+/**
+ * What a removal answers for the jobs of a load it has nothing else to take
+ * of, once they are read back: the records one created, now named with the
+ * load and to be confirmed, or that one has not ended. Undefined when no job
+ * changes what the removal says of the load.
+ */
+export function removalRefusedForJobs(
+  jobs: readonly LoadJobRead[],
+): { message: string; code: string } | undefined {
+  if (recordsJoined(jobs) > 0) return { message: jobEndedWords(jobs), code: LOAD_JOB_ENDED };
+  return refusedWhileItsJobRuns(
+    jobs,
+    new Map(jobs.map(({ job, read }) => [job, read.state])),
+    'load',
+  );
+}
+
+/** Why a removal confirmed before the jobs were read deletes nothing: it would take more than was confirmed. */
+export function jobEndedWords(jobs: readonly LoadJobRead[]): string {
+  return `${joinedWords(jobs)}, and nothing was removed: check what a removal takes now, then confirm it again.`;
 }

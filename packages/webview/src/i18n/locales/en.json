@@ -8248,6 +8248,10 @@
         "explanation": "A Bulk API job of this load had not answered: read back now, it has ended, and what it created is named with this load. Nothing was removed.",
         "action": "Check what a removal takes now, then confirm it again."
       },
+      "jobUnderway": {
+        "explanation": "A Bulk API job of this load has not ended in the org, and what it writes after a removal would stay. Nothing was removed.",
+        "action": "Wait for the job to end, then remove the load again: the removal takes what the job wrote."
+      },
       "targetRefreshed": {
         "explanation": "The target org was refreshed after the load: the records it created went with the refresh, and nothing was changed.",
         "action": "Load the dataset again."
@@ -8425,6 +8429,7 @@
         "noLoad": "No replay of this checkpoint into this org is recorded on this machine, and nothing was changed. Replay it there first.",
         "loadChanged": "Another replay into this org was recorded since this one was shown, and nothing was removed. Check what a removal takes now, then confirm it again.",
         "loadJobEnded": "A Bulk API job of this replay had not answered: read back now, it has ended, and what it created is named with this replay. Nothing was removed. Check what a removal takes now, then confirm it again.",
+        "jobUnderway": "A Bulk API job of this replay has not ended in the org, and what it writes after a removal would stay. Nothing was removed. Wait for it to end, then remove the replay again: the removal takes what the job wrote.",
         "targetRefreshed": "The org was refreshed after the replay: the records it created went with the refresh, and nothing was changed. Replay the checkpoint again.",
         "loadStopped": "The last replay stopped part way and wrote no counting contract, and nothing was verified. Remove it, then replay again and verify.",
         "loadRemoved": "The records the last replay created were removed: there is nothing to verify. Replay again, then verify.",

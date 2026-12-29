@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { removalLeavesRunOpen, statusLeavingRunOpen } from './removalLeftOpen.js';
+import {
+  jobsNotReadWords,
+  refusedWhileItsJobRuns,
+  removalLeavesRunOpen,
+  statusLeavingRunOpen,
+} from './removalLeftOpen.js';
 
 const call = { objectApiName: 'Contact', rows: 20, at: '2026-12-05T13:42:11.598Z' };
 
@@ -29,5 +34,32 @@ describe('statusLeavingRunOpen', () => {
     expect(statusLeavingRunOpen('failure', call, 1)).toBe('failure');
     expect(statusLeavingRunOpen('cancelled', call, 1)).toBe('cancelled');
     expect(statusLeavingRunOpen('partial', undefined, 0)).toBe('partial');
+  });
+});
+
+describe('a removal with nothing to take, a Bulk API job of the run unanswered', () => {
+  const running = { job: '750000000000001AAA', objectApiName: 'Contact', rows: 2100 };
+  const unread = { job: '750000000000002AAA', objectApiName: 'Case', rows: 12 };
+  const states = new Map([
+    [running.job, 'running'],
+    [unread.job, 'unread'],
+  ]);
+
+  it('is refused while the job runs, the job named and when it is taken', () => {
+    expect(refusedWhileItsJobRuns([running, unread], states, 'load')).toEqual({
+      code: 'JOB_UNDERWAY',
+      message:
+        'Bulk API job 750000000000001AAA, of 2100 Contact row(s), has not ended in the org: ' +
+        'remove the load again once it has, which takes what it wrote. Nothing was deleted.',
+    });
+    expect(refusedWhileItsJobRuns([unread], states)).toBeUndefined();
+  });
+
+  it('says of a job the org did not answer for that what it wrote is in no file', () => {
+    expect(jobsNotReadWords([running, unread], states)).toBe(
+      ' Bulk API job 750000000000002AAA, of 12 Case row(s), could not be read back: what it ' +
+        'wrote stays in the org, named in no file, until a removal reads it.',
+    );
+    expect(jobsNotReadWords([running], states)).toBe('');
   });
 });

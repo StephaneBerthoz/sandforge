@@ -856,6 +856,7 @@ describe('frozenErrorWords', () => {
           'replay',
         ),
         frozenErrorWords({ code: 'LOAD_CHANGED' }, t, aliasOf, 'replay'),
+        frozenErrorWords({ code: 'JOB_UNDERWAY' }, t, aliasOf, 'replay'),
         frozenErrorWords({ code: 'TARGET_REFRESHED' }, t, aliasOf, 'replay'),
         frozenErrorWords({ code: 'LOAD_STOPPED' }, t, aliasOf, 'replay'),
         frozenErrorWords({ code: 'LOAD_REMOVED', left: 3 }, t, aliasOf, 'replay'),

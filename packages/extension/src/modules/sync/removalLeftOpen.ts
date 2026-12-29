@@ -14,6 +14,7 @@
  */
 
 import type { ForgeUndoStatus } from '@sandforge/shared';
+import { JOB_UNDERWAY } from '../forge/jobsUnderway.js';
 
 /** A call as the removal leaves it: `settled` once its sweep, or its listing, settled it. */
 export type CallLeft = { objectApiName: string; settled?: boolean } | undefined;
@@ -40,4 +41,62 @@ export function statusLeavingRunOpen(
   jobs: number,
 ): ForgeUndoStatus {
   return status === 'success' && removalLeavesRunOpen(call, jobs) ? 'partial' : status;
+}
+
+/** A Bulk API job of a run that no line of its file answers, as its removal names it. */
+export interface JobLeftOpen {
+  job?: string;
+  objectApiName: string;
+  rows: number;
+}
+
+const jobWords = (job: JobLeftOpen): string =>
+  `Bulk API job ${job.job ?? ''}, of ${job.rows} ${job.objectApiName} row(s),`;
+
+/**
+ * The refusal of a removal that has nothing to take while a Bulk API job of
+ * the run has not ended: the job, and when the removal takes what it writes.
+ * Killed during its first job, a run was said to have created nothing, and
+ * one whose other records had gone, to be removed already, while the org
+ * wrote on. Undefined when no job of it runs.
+ *
+ * @param states - What the org said of each job, by its id.
+ * @param what - What is removed: a run, a load.
+ */
+export function refusedWhileItsJobRuns(
+  jobs: readonly JobLeftOpen[],
+  states: ReadonlyMap<string, string>,
+  what = 'run',
+): { message: string; code: string } | undefined {
+  const running = jobs.filter((job) => states.get(job.job ?? '') === 'running');
+  if (running.length === 0) return undefined;
+  return {
+    message: [
+      ...running.map(
+        (job) =>
+          `${jobWords(job)} has not ended in the org: remove the ${what} again once it has, ` +
+          'which takes what it wrote.',
+      ),
+      'Nothing was deleted.',
+    ].join(' '),
+    code: JOB_UNDERWAY,
+  };
+}
+
+/**
+ * What the refusal of a removal with nothing to take adds of the jobs the
+ * org did not answer for: what they wrote is in no file. Empty without one.
+ */
+export function jobsNotReadWords(
+  jobs: readonly JobLeftOpen[],
+  states: ReadonlyMap<string, string>,
+): string {
+  return jobs
+    .filter((job) => states.get(job.job ?? '') !== 'running')
+    .map(
+      (job) =>
+        ` ${jobWords(job)} could not be read back: what it wrote stays in the org, named in no ` +
+        'file, until a removal reads it.',
+    )
+    .join('');
 }

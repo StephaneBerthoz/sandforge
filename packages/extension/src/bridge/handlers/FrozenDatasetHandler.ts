@@ -175,9 +175,10 @@ import {
 } from '../../modules/frozendataset/loadCallSettle.js';
 import {
   LOAD_JOB_ENDED,
-  joinedWords,
+  jobEndedWords,
   readLoadJobs,
   recordsJoined,
+  removalRefusedForJobs,
   type LoadJobRead,
 } from '../../modules/frozendataset/loadJobs.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
@@ -6053,7 +6054,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     const refused = removalRefusalOf(load, parsed);
     const sweepAlone = parsed.sweep === true && refused?.code === 'ALREADY_REMOVED';
     if ((refused && !sweepAlone) || !load) {
-      if (refused) refuse(refused.message, refused.code);
+      const said = refused && load ? await this.refusedForItsJobs(store, load, refused) : refused;
+      if (said) refuse(said.message, said.code);
       return;
     }
     // What an earlier removal left, when one did: a removal that ended
@@ -6550,6 +6552,23 @@ export class FrozenDatasetHandler implements DomainHandler {
     return readLoadJobs(store, open, jsforceBulk(conn));
   }
 
+  /**
+   * `refused`, of a load with nothing left to remove, once its Bulk API jobs
+   * no answer came for are read back: taken back while one ran, a load was
+   * said removed already whatever that job had written since.
+   */
+  private async refusedForItsJobs(
+    store: SasReferenceIdMappingStore,
+    load: RecordedLoad,
+    refused: { message: string; code: string },
+  ): Promise<{ message: string; code: string }> {
+    if (refused.code !== 'ALREADY_REMOVED' && refused.code !== 'NOTHING_TO_REMOVE') return refused;
+    // An org the guard refuses the delete of is not read.
+    if (this.removalGuardRefusals(load.orgId, 0).length > 0) return refused;
+    const jobs = await this.readLoadJobs(store, load.orgId, openCallsOfLoad(load)).catch(() => []);
+    return removalRefusedForJobs(jobs) ?? refused;
+  }
+
   /** Answer a `frozen:remove` that removes nothing, on its error channel. */
   private refuseRemove(msg: InboundRequest, message: string, code: string): void {
     sendHandlerError(this.deps, 'frozen:remove', 'frozen:remove:error', msg, new Error(message), {
@@ -6731,10 +6750,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         guard: decision,
         code: LOAD_JOB_ENDED,
       });
-      refuse(
-        `${joinedWords(jobs)}, and nothing was removed: check what a removal takes now, then confirm it again.`,
-        LOAD_JOB_ENDED,
-      );
+      refuse(jobEndedWords(jobs), LOAD_JOB_ENDED);
       return;
     }
     if (jobs.some((job) => job.answered)) {

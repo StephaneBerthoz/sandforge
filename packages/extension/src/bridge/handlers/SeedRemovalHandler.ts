@@ -76,7 +76,11 @@ import {
   restCallUnderWay,
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
-import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import {
+  jobsNotReadWords,
+  refusedWhileItsJobRuns,
+  statusLeavingRunOpen,
+} from '../../modules/sync/removalLeftOpen.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
 import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
@@ -1103,12 +1107,23 @@ export class SeedRemovalHandler implements DomainHandler {
     const parsed = validatePayload(seedRemovePayloadSchema, msg, 'seed:remove:error', this.deps);
     if (!parsed) return;
     const store = this.creations;
-    const run = await this.runOf(parsed.runId);
-    if (!store || !run) {
+    const inFile = await store?.get(parsed.runId);
+    if (!store || !inFile) {
       this.refuse(msg, this.notKeptWords(await store?.dropped(parsed.runId)), 'NOT_KEPT');
       return;
     }
+    const { run, states } = await this.jobsReadBack(inFile);
     const again = parsed.again === true;
+    // Still writing in this window: its accounts would go while its contacts
+    // are inserted under them. Sync refuses its runs the same way.
+    if (this.isRunning(run.runId)) {
+      this.refuse(msg, SEED_STILL_WRITING, 'RUNNING');
+      return;
+    }
+    if (this.elsewhere(run)) {
+      this.refuse(msg, SEED_WRITING_ELSEWHERE, 'RUNNING');
+      return;
+    }
     // A sweep asked goes whatever is left of the run's records, as the
     // command line's does: it settles the call the run stopped during, and
     // takes what the confirmation listed. Refused here, a run whose records a
@@ -1116,11 +1131,18 @@ export class SeedRemovalHandler implements DomainHandler {
     // very list had settled kept what the list showed.
     const callUnderWay = restCallUnderWay(run);
     if (parsed.sweep !== true && syncRemovalPlan(run, again).length === 0) {
+      const jobs = run.jobs ?? [];
+      const jobRuns = refusedWhileItsJobRuns(jobs, states);
+      if (jobRuns) {
+        this.refuse(msg, jobRuns.message, jobRuns.code);
+        return;
+      }
       // Said removed and no more, the call it stopped during read as taken too.
-      const callStays = callUnderWay
-        ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
-          'ticked, which settles the call once it finds nothing of it left.'
-        : '';
+      const callStays =
+        (callUnderWay
+          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
+            'ticked, which settles the call once it finds nothing of it left.'
+          : '') + jobsNotReadWords(jobs, states);
       if (run.removal?.undo) {
         this.refuse(
           msg,
@@ -1133,20 +1155,10 @@ export class SeedRemovalHandler implements DomainHandler {
         const accepted = callsAcceptedSaid(run);
         this.refuse(
           msg,
-          `${accepted ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
+          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
           'NOTHING_TO_REMOVE',
         );
       }
-      return;
-    }
-    // Still writing in this window: its accounts would go while its contacts
-    // are inserted under them. Sync refuses its runs the same way.
-    if (this.isRunning(run.runId)) {
-      this.refuse(msg, SEED_STILL_WRITING, 'RUNNING');
-      return;
-    }
-    if (this.elsewhere(run)) {
-      this.refuse(msg, SEED_WRITING_ELSEWHERE, 'RUNNING');
       return;
     }
     if (!this.deps.orgManager.getOrg(run.targetOrgId)) {

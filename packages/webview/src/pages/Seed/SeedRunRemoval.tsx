@@ -460,9 +460,9 @@ export const SeedRunRemoval: React.FC<SeedRunRemovalProps> = ({ runId, onAnswere
       aria-label={t('runRemoval.sync.title')}
     >
       <h5 className="text-xs font-semibold text-text-primary">{t('runRemoval.sync.title')}</h5>
-      {/* Of a seed whose file names nothing it created but a call, "0 created"
-          read false: the call may have created rows no file names. */}
-      {(kept.created > 0 || !callNamed) && (
+      {/* Of a seed whose file names nothing it created but a call or a Bulk API
+          job, "0 created" read false: either may have created rows no file names. */}
+      {(kept.created > 0 || (!callNamed && (kept.jobs ?? []).length === 0)) && (
         <p className="text-[11px] text-text-secondary" data-testid="seed-removal-created">
           {t('seed.removal.created', {
             count: kept.created,

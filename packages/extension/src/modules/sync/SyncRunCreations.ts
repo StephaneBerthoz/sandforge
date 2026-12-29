@@ -1552,6 +1552,22 @@ export function syncRemovalPlan(
   });
 }
 
+/**
+ * What the removals of a run did, once records a Bulk API job of it wrote
+ * after them are known: never reached, they are left for the next one.
+ */
+function leftByRemoval(state: SyncRunRemovalState, ids: readonly string[]): SyncRunRemovalState {
+  if (!state.undo) return state;
+  const known = new Set(state.removalLeft);
+  const left = ids.filter((id) => !known.has(id));
+  return {
+    ...state,
+    undo: { ...state.undo, notReached: (state.undo.notReached ?? 0) + left.length },
+    // Without a list, every record the run created is set out to be taken.
+    ...(state.removalLeft ? { removalLeft: [...state.removalLeft, ...left] } : {}),
+  };
+}
+
 /** How many records and files a run created, in all. */
 export function createdCount(run: Pick<SyncRunKept, 'created'>): number {
   return run.created.reduce((sum, object) => sum + object.ids.length, 0);
@@ -2503,9 +2519,12 @@ export class SyncRunCreations {
    *   (`--accept-unread-job`): who settled it, and when. The mark went to the
    *   file by a write of its own, beside the store's, and one of them could
    *   lose the other's line.
+   * A run its removal took back while the job ran reads as having none left:
+   * what the job created is noted as left by that removal, for the next one.
+   *
    * @returns Whether the run's file was there to add to.
    */
-  answerInFlight(
+  async answerInFlight(
     runId: string,
     objectApiName: string,
     ids: readonly string[],
@@ -2513,7 +2532,7 @@ export class SyncRunCreations {
     job?: string,
     settled?: { by: 'accepted'; at: string },
   ): Promise<boolean> {
-    if (!objectSchema.safeParse(objectApiName).success) return Promise.resolve(false);
+    if (!objectSchema.safeParse(objectApiName).success) return false;
     const valid = ids.filter((id) => idSchema.safeParse(id).success);
     const named = job !== undefined && idSchema.safeParse(job).success ? { job } : {};
     // As many lines as the ids need, at most what a line holds each.
@@ -2529,6 +2548,11 @@ export class SyncRunCreations {
           ...(settled ? { settledBy: settled.by, settledAt: settled.at } : {}),
         }),
       );
+    }
+    // Before the line that answers the job: cut between the two, the job is
+    // read again, where a line alone left its records out of every removal.
+    if (valid.length > 0 && (await this.get(runId))?.removal?.undo) {
+      await this.updateRemoval(runId, (state) => leftByRemoval(state, valid));
     }
     return this.addToRunFile(runId, lines);
   }

@@ -100,7 +100,11 @@ import {
   restCallsOpen,
   sweepInputOfRun,
 } from '../../modules/sync/inFlightCall.js';
-import { statusLeavingRunOpen } from '../../modules/sync/removalLeftOpen.js';
+import {
+  jobsNotReadWords,
+  refusedWhileItsJobRuns,
+  statusLeavingRunOpen,
+} from '../../modules/sync/removalLeftOpen.js';
 import { brokeOf, callNamedWords, callOfRemoval, uncheckedOf } from './removalCall.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { userUntold, wordGoesAlone } from '../../modules/sync/wordAlone.js';
@@ -1226,8 +1230,11 @@ export class SyncRemovalHandler implements DomainHandler {
       return;
     }
     let run: SyncRunKept | undefined;
+    /** What the org said of the Bulk API jobs of the run it left unanswered. */
+    let states: JobStates = new Map();
     try {
-      run = await this.runOf(parsed.runId);
+      const inFile = await store.get(parsed.runId);
+      if (inFile) ({ run, states } = await this.jobsReadBack(inFile));
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'sync:remove', 'sync:remove:error', msg, err, {
         code: 'REMOVE_ERROR',
@@ -1264,13 +1271,20 @@ export class SyncRemovalHandler implements DomainHandler {
       syncRestorePlan(run).length === 0 &&
       syncUndeletePlan(run).length === 0
     ) {
+      const jobs = run.jobs ?? [];
+      const jobRuns = refusedWhileItsJobRuns(jobs, states);
+      if (jobRuns) {
+        this.refuse(msg, jobRuns.message, jobRuns.code);
+        return;
+      }
       const removedAt =
         run.removal?.undo?.removedAt ?? run.removal?.restoredAt ?? run.removal?.undeletedAt;
       // Said removed and no more, the call it stopped during read as taken too.
-      const callStays = callUnderWay
-        ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
-          'ticked, which settles the call once it finds nothing of it left.'
-        : '';
+      const callStays =
+        (callUnderWay
+          ? ` ${callNamedWords(callUnderWay, 'The')} stays named: remove it again with the sweep ` +
+            'ticked, which settles the call once it finds nothing of it left.'
+          : '') + jobsNotReadWords(jobs, states);
       if (removedAt !== undefined) {
         this.refuse(
           msg,
@@ -1283,7 +1297,7 @@ export class SyncRemovalHandler implements DomainHandler {
         const accepted = callsAcceptedSaid(run);
         this.refuse(
           msg,
-          `${accepted ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
+          `${accepted || jobs.length > 0 ? "This run's file names nothing it created to remove." : 'This run created nothing to remove.'}${accepted}${callStays}`,
           'NOTHING_TO_REMOVE',
         );
       }

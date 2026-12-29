@@ -673,6 +673,56 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     expect((await nextRun()).refusal).toContain('holds a Bulk API job of 2 Contact row(s)');
   });
 
+  it('never says created nothing, nor removed already, a run whose Bulk API job still runs, and takes what it wrote once it has ended', async () => {
+    // Killed during its first job, the run was said to have created nothing
+    // while the org wrote on; and removed already, once its records had gone.
+    const JOB = '750000000000001AAA';
+    const refusal = () =>
+      vi
+        .mocked(deps.broker.postToWebview)
+        .mock.calls.map(([message]) => message as BaseMessage & { payload: { code: string } })
+        .filter((message) => message.type === 'sync:remove:error')
+        .pop()?.payload;
+    const inJob = { sending: { object: 'Contact', rows: 2100, at: CALL_AT, job: JOB } };
+    const named = {
+      code: 'JOB_UNDERWAY',
+      message:
+        `Bulk API job ${JOB}, of 2100 Contact row(s), has not ended in the org: remove the run ` +
+        'again once it has, which takes what it wrote. Nothing was deleted.',
+    };
+    let ended = false;
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      bulk2: {
+        job: () => ({
+          check: async () => ({ id: JOB, state: ended ? 'JobComplete' : 'InProgress' }),
+          getSuccessfulResults: async () => [{ sf__Id: CALL_CONTACT, sf__Created: 'true' }],
+          abort: async () => undefined,
+        }),
+      },
+    } as never);
+    runFileOf(inJob);
+
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    expect(refusal()).toMatchObject(named);
+
+    runFileOf(
+      { sending: { object: 'Account', rows: 1, at: WRITTEN_AT } },
+      { object: 'Account', created: [ACCOUNT], at: WRITTEN_AT },
+      inJob,
+    );
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    expect(removed()?.status).toBe('partial');
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+    expect(refusal()).toMatchObject(named);
+
+    ended = true;
+    await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
+
+    expect(removed()?.status).toBe('success');
+    expect(org.rows.get('Contact')?.map((row) => row.Id)).not.toContain(CALL_CONTACT);
+  });
+
   it('offers the removal of a run whose call broke once out, ended since, naming the call', async () => {
     // Named by the call under way of a run with no end alone, the call was
     // forgotten once the run ended, and the card offered nothing for it.

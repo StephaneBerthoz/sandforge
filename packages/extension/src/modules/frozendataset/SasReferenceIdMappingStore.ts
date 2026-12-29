@@ -1452,6 +1452,16 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
         ...(settled.inFlight ? { inFlight: settled.inFlight } : {}),
         ...(settled.unanswered ? { unanswered: settled.unanswered } : {}),
         ...(jobEndedAt !== undefined ? { jobEndedAt } : {}),
+        // Taken back while the job ran, the load reads as having none left:
+        // what the job wrote since, that removal never reached.
+        ...(load.removal
+          ? {
+              removal: {
+                ...load.removal,
+                notReached: (load.removal.notReached ?? 0) + pairs.length,
+              },
+            }
+          : {}),
       });
       return true;
     };

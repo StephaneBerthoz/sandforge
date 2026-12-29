@@ -232,6 +232,8 @@ export function frozenErrorWords(
       return `${t('frozen.refusal.loadChanged.explanation')} ${t('frozen.refusal.loadChanged.action')}`;
     case 'LOAD_JOB_ENDED':
       return `${t('frozen.refusal.loadJobEnded.explanation')} ${t('frozen.refusal.loadJobEnded.action')}`;
+    case 'JOB_UNDERWAY':
+      return `${t('frozen.refusal.jobUnderway.explanation')} ${t('frozen.refusal.jobUnderway.action')}`;
     case 'TARGET_REFRESHED':
       return `${t('frozen.refusal.targetRefreshed.explanation')} ${t('frozen.refusal.targetRefreshed.action')}`;
     case 'LOAD_STOPPED':
@@ -676,6 +678,8 @@ function replayErrorWords(
       return t('frozen.replay.refusal.loadChanged');
     case 'LOAD_JOB_ENDED':
       return t('frozen.replay.refusal.loadJobEnded');
+    case 'JOB_UNDERWAY':
+      return t('frozen.replay.refusal.jobUnderway');
     case 'TARGET_REFRESHED':
       return t('frozen.replay.refusal.targetRefreshed');
     case 'LOAD_STOPPED':

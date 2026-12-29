@@ -663,6 +663,8 @@ describe('SyncRunRemoval', () => {
     );
     expect(job).not.toContain('<alias>');
     expect(screen.queryByTestId('sync-removal-remove')).toBeNull();
+    // "0 created", while the job writes rows no file names, read false.
+    expect(screen.queryByTestId('sync-removal-created')).toBeNull();
   });
 
   it('quotes a run file whose path a shell would split, its backslashes and quotes escaped', () => {

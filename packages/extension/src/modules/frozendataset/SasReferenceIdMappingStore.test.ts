@@ -2473,6 +2473,37 @@ describe('SasReferenceIdMappingStore', () => {
         await expect(storeOf(dir).stoppedCalls()).resolves.toEqual([]);
       });
 
+      it('leaves to the next removal what the job wrote once a removal took the load back while it ran', async () => {
+        const dir = makeTmpDir();
+        writeJournal(dir, [
+          ACCOUNT_CREATED,
+          { at: '2026-09-24T11:00:09.000Z', object: 'Contact', sending: 900, job: JOB },
+        ]);
+        const [taken] = await storeOf(dir).recordedLoads();
+        await storeOf(dir).recordRemoval(taken.endedAt, {
+          gone: [ACCOUNT],
+          stamps: {},
+          mark: {
+            removedAt: '2026-09-24T11:02:00.000Z',
+            deleted: 1,
+            alreadyGone: 0,
+            kept: 0,
+            refused: 0,
+          },
+        });
+
+        const [stopped] = await storeOf(dir).stoppedCalls();
+        await storeOf(dir).answerJob(stopped, { ids: CONTACTS });
+
+        const [load] = await storeOf(dir).recordedLoads();
+        expect(load.removal).toMatchObject({ deleted: 1, notReached: 2 });
+        expect(
+          loadRecordsLeft(load)
+            .flatMap(({ ids }) => ids)
+            .sort(),
+        ).toEqual([...CONTACTS].sort());
+      });
+
       it('settles a job that wrote nothing, no record put with its load', async () => {
         const dir = makeTmpDir();
         writeJournal(dir, [

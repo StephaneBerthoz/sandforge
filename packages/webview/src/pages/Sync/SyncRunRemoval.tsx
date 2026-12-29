@@ -970,17 +970,18 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
       aria-label={t(words.title)}
     >
       <h5 className="text-xs font-semibold text-text-primary">{t(words.title)}</h5>
-      {/* Of a run whose file names nothing it created but a call, "0 created"
-          read false: the call may have created rows no file names. */}
-      {kind === 'created' && (kept.created > 0 || !callNamed) && (
-        <p className="text-[11px] text-text-secondary" data-testid="sync-removal-created">
-          {t('runRemoval.sync.created', {
-            count: kept.created,
-            formatted: formatNumber(kept.created),
-            org,
-          })}
-        </p>
-      )}
+      {/* Of a run whose file names nothing it created but a call or a Bulk API
+          job, "0 created" read false: either may have created rows no file names. */}
+      {kind === 'created' &&
+        (kept.created > 0 || (!callNamed && (kept.jobs ?? []).length === 0)) && (
+          <p className="text-[11px] text-text-secondary" data-testid="sync-removal-created">
+            {t('runRemoval.sync.created', {
+              count: kept.created,
+              formatted: formatNumber(kept.created),
+              org,
+            })}
+          </p>
+        )}
       {(kept.overwritten ?? 0) > 0 && (
         <p className="text-[11px] text-text-secondary" data-testid="sync-removal-overwritten">
           {t(

@@ -926,12 +926,31 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
     : undefined;
   let action: React.ReactNode = null;
   const removable = records.recorded && created > 0 && org !== undefined;
+  const jobOpen = callsOpen.some((call) => call.jobId !== undefined);
+  const removeAction = (
+    <Button
+      variant="secondary"
+      size="sm"
+      icon={<Trash2 size={11} />}
+      loading={removal.loading}
+      disabled={removal.loading || busy}
+      onClick={() => askRemoval(false)}
+      data-testid="frozen-removal-remove"
+      className="self-start text-[11px]"
+    >
+      {records.removed ? t(words.removeLeft) : t(words.remove)}
+    </Button>
+  );
   if (!records.recorded) {
     action = (
       <p data-testid="frozen-removal-not-recorded" className="text-[11px] text-text-secondary">
         {t('frozen.removal.notRecorded')}
       </p>
     );
+  } else if (created === 0 && jobOpen && org) {
+    // Nothing the load names is left, and a job of it no answer came for: the
+    // removal reads it back, and takes what it wrote once it has ended.
+    action = removeAction;
   } else if (created === 0) {
     // Once a removal took them all, its mark alone says so; and what the
     // platform keeps is said below, not counted as nothing created.
@@ -967,20 +986,7 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
       </p>
     );
   } else {
-    action = (
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={<Trash2 size={11} />}
-        loading={removal.loading}
-        disabled={removal.loading || busy}
-        onClick={() => askRemoval(false)}
-        data-testid="frozen-removal-remove"
-        className="self-start text-[11px]"
-      >
-        {records.removed ? t(words.removeLeft) : t(words.remove)}
-      </Button>
-    );
+    action = removeAction;
   }
 
   return (

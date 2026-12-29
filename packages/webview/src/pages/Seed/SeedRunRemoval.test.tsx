@@ -976,6 +976,7 @@ describe('SeedRunRemoval', () => {
     answer('seed:removal:info', 'seed:removal:info:response', {
       info: {
         ...CUT,
+        created: 0,
         inFlight: { objectApiName: 'Contact', rows: 300, job: true },
         jobs: [{ objectApiName: 'Contact', rows: 300, job: '750000000000001AAA', state: 'unread' }],
       },
@@ -987,5 +988,7 @@ describe('SeedRunRemoval', () => {
       'sandforge seed --remove /home/user/seed-runs/op-1.ndjson --target DEV-SANDBOX ' +
         '--accept-unread-job 750000000000001AAA',
     );
+    // "0 created", while the job may have written rows no file names, read false.
+    expect(screen.queryByTestId('seed-removal-created')).toBeNull();
   });
 });

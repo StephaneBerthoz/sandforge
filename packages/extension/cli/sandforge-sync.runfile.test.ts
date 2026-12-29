@@ -725,6 +725,29 @@ describe('the file a run of sandforge-sync keeps', () => {
       expect(org.all('Contact')).toEqual([]);
     });
 
+    it('takes what the job wrote after a removal played while it ran, played again once it has ended', async () => {
+      // The account went with nothing under it yet; the run then read as
+      // removed whole, and no removal took the contacts the job wrote since.
+      for (const id of [C1, C2]) org.hardDelete('Contact', id);
+      org.touch('Account', A1, new Date(Date.now() - 5 * 60_000).toISOString());
+      bulkJob = { state: 'InProgress', rows: [] };
+      await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 3');
+      expect(org.all('Account')).toEqual([]);
+
+      const created = new Date(Date.now() - 4 * 60_000).toISOString();
+      const written = [C1, C2].map((id) => id.replace('AAA', 'AAB'));
+      for (const Id of written) org.add('Contact', { Id }, created);
+      bulkJob = {
+        state: 'JobComplete',
+        rows: written.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
+      };
+      vi.mocked(process.exit).mockClear();
+      await main(argv('--remove', file, '--target', 'TGT'));
+
+      expect(process.exit).not.toHaveBeenCalled();
+      expect(org.all('Contact')).toEqual([]);
+    });
+
     it('refuses an org that is not the one the run wrote to, reading nothing back', async () => {
       vi.mocked(makeConn).mockReturnValue({
         query: vi.fn(async () => ({ records: [{ Id: '00D000000000009AAA', IsSandbox: true }] })),

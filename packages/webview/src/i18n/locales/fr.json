@@ -8248,6 +8248,10 @@
         "explanation": "Un job Bulk API de ce chargement n'avait pas répondu : relu maintenant, il est terminé, et ce qu'il a créé est nommé avec ce chargement. Rien n'a été retiré.",
         "action": "Vérifiez ce qu'un retrait prend maintenant, puis confirmez de nouveau."
       },
+      "jobUnderway": {
+        "explanation": "Un job Bulk API de ce chargement n'est pas terminé dans l'org, et ce qu'il écrirait après un retrait resterait. Rien n'a été retiré.",
+        "action": "Attendez la fin du job, puis retirez de nouveau le chargement : le retrait prend ce que le job a écrit."
+      },
       "targetRefreshed": {
         "explanation": "L'org cible a été rafraîchie après le chargement : les enregistrements qu'il a créés sont partis avec le rafraîchissement, et rien n'a été changé.",
         "action": "Chargez de nouveau le jeu de données."
@@ -8425,6 +8429,7 @@
         "noLoad": "Aucun rejeu de ce point de contrôle dans cette org n'est enregistré sur cette machine, et rien n'a été modifié. Rejouez-le d'abord dans cette org.",
         "loadChanged": "Un autre rejeu dans cette org a été enregistré depuis l'affichage de celui-ci, et rien n'a été retiré. Vérifiez ce qu'un retrait prend maintenant, puis confirmez-le de nouveau.",
         "loadJobEnded": "Un job Bulk API de ce rejeu n'avait pas répondu : relu maintenant, il est terminé, et ce qu'il a créé est nommé avec ce rejeu. Rien n'a été retiré. Vérifiez ce qu'un retrait prend maintenant, puis confirmez-le de nouveau.",
+        "jobUnderway": "Un job Bulk API de ce rejeu n'est pas terminé dans l'org, et ce qu'il écrirait après un retrait resterait. Rien n'a été retiré. Attendez sa fin, puis retirez de nouveau le rejeu : le retrait prend ce que le job a écrit.",
         "targetRefreshed": "L'org a été rafraîchie après le rejeu : les enregistrements qu'il a créés sont partis avec le rafraîchissement, et rien n'a été modifié. Rejouez le point de contrôle de nouveau.",
         "loadStopped": "Le dernier rejeu s'est arrêté en cours de route sans écrire de contrat de comptage, et rien n'a été vérifié. Retirez-le, puis rejouez et vérifiez.",
         "loadRemoved": "Les enregistrements créés par le dernier rejeu ont été retirés : il n'y a rien à vérifier. Rejouez, puis vérifiez.",

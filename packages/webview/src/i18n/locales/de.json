@@ -8248,6 +8248,10 @@
         "explanation": "Ein Bulk-API-Job dieses Ladevorgangs hatte nicht geantwortet: Jetzt zurückgelesen, ist er beendet, und was er erstellt hat, wird mit diesem Ladevorgang genannt. Nichts wurde entfernt.",
         "action": "Prüfen Sie, was eine Entfernung jetzt nimmt, und bestätigen Sie dann erneut."
       },
+      "jobUnderway": {
+        "explanation": "Ein Bulk-API-Job dieses Ladevorgangs ist in der Org nicht beendet, und was er nach einer Entfernung schreibt, bliebe zurück. Nichts wurde entfernt.",
+        "action": "Warten Sie, bis der Job beendet ist, und entfernen Sie den Ladevorgang dann erneut: Die Entfernung nimmt mit, was der Job geschrieben hat."
+      },
       "targetRefreshed": {
         "explanation": "Die Ziel-Org wurde nach dem Ladevorgang aktualisiert: Die von ihm erstellten Datensätze sind mit der Aktualisierung verschwunden, und nichts wurde geändert.",
         "action": "Laden Sie das Dataset erneut."
@@ -8425,6 +8429,7 @@
         "noLoad": "Keine Wiedergabe dieses Prüfpunkts in diese Org ist auf diesem Rechner verzeichnet, und nichts wurde geändert. Geben Sie ihn zuerst dort wieder.",
         "loadChanged": "Seit diese Wiedergabe angezeigt wurde, wurde eine andere in diese Org verzeichnet, und nichts wurde entfernt. Prüfen Sie, was ein Entfernen jetzt nimmt, und bestätigen Sie es erneut.",
         "loadJobEnded": "Ein Bulk-API-Job dieser Wiedergabe hatte nicht geantwortet: Jetzt zurückgelesen, ist er beendet, und was er erstellt hat, wird mit dieser Wiedergabe genannt. Nichts wurde entfernt. Prüfen Sie, was ein Entfernen jetzt nimmt, und bestätigen Sie es erneut.",
+        "jobUnderway": "Ein Bulk-API-Job dieser Wiedergabe ist in der Org nicht beendet, und was er nach einem Entfernen schreibt, bliebe zurück. Nichts wurde entfernt. Warten Sie, bis er beendet ist, und entfernen Sie die Wiedergabe dann erneut: Das Entfernen nimmt mit, was der Job geschrieben hat.",
         "targetRefreshed": "Die Org wurde nach der Wiedergabe aktualisiert: Die angelegten Datensätze sind mit der Aktualisierung verschwunden, und nichts wurde geändert. Geben Sie den Prüfpunkt erneut wieder.",
         "loadStopped": "Die letzte Wiedergabe hat mittendrin angehalten und keinen Zählvertrag geschrieben, und nichts wurde geprüft. Entfernen Sie sie, geben Sie dann erneut wieder und prüfen Sie.",
         "loadRemoved": "Die von der letzten Wiedergabe angelegten Datensätze wurden entfernt: Es gibt nichts zu prüfen. Geben Sie erneut wieder und prüfen Sie dann.",

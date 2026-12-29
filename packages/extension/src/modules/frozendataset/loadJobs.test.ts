@@ -5,6 +5,7 @@ import {
   joinedWords,
   readLoadJobs,
   recordsJoined,
+  removalRefusedForJobs,
   type LoadJobRead,
 } from './loadJobs.js';
 import type { StoppedCall } from './SasReferenceIdMappingStore.js';
@@ -134,5 +135,26 @@ describe('joinedWords', () => {
 
     expect(joinedWords([read({ read: { state: 'never-closed' } })])).toBe('');
     expect(joinedWords([read({})])).toContain(`with the load begun at ${STOPPED.startedAt}`);
+  });
+});
+
+describe('removalRefusedForJobs', () => {
+  it('says a job that ended with records, or one that runs on, and nothing of any other', async () => {
+    const store = { answerJob: vi.fn(async () => true) };
+    const read = async (state: string | Error) =>
+      readLoadJobs(store, [STOPPED], orgWithJob(state, [fakeId('003', 1)]).conn, {
+        now: () => NOW,
+      });
+
+    expect(removalRefusedForJobs(await read('JobComplete'))).toMatchObject({
+      code: 'LOAD_JOB_ENDED',
+      message: expect.stringContaining('check what a removal takes now, then confirm it again'),
+    });
+    expect(removalRefusedForJobs(await read('InProgress'))).toMatchObject({
+      code: 'JOB_UNDERWAY',
+      message: expect.stringContaining('remove the load again once it has'),
+    });
+    expect(removalRefusedForJobs(await read(new Error('NOT_FOUND')))).toBeUndefined();
+    expect(removalRefusedForJobs([])).toBeUndefined();
   });
 });

@@ -8248,6 +8248,10 @@
         "explanation": "Un job de Bulk API de esta carga no había respondido: releído ahora, ha terminado, y lo que creó queda nombrado con esta carga. No se retiró nada.",
         "action": "Compruebe lo que toma ahora un retiro y confírmelo de nuevo."
       },
+      "jobUnderway": {
+        "explanation": "Un job de Bulk API de esta carga no ha terminado en la org, y lo que escriba después de un retiro se quedaría. No se retiró nada.",
+        "action": "Espere a que termine el job y retire de nuevo la carga: el retiro se lleva lo que escribió el job."
+      },
       "targetRefreshed": {
         "explanation": "La org de destino se actualizó después de la carga: los registros que creó se fueron con la actualización, y no se cambió nada.",
         "action": "Cargue de nuevo el dataset."
@@ -8425,6 +8429,7 @@
         "noLoad": "No hay ninguna reproducción de este punto de control en esta org registrada en esta máquina, y no se modificó nada. Reprodúzcalo primero allí.",
         "loadChanged": "Se registró otra reproducción en esta org desde que se mostró esta, y no se quitó nada. Compruebe lo que toma ahora una eliminación y confírmela de nuevo.",
         "loadJobEnded": "Un job de Bulk API de esta reproducción no había respondido: releído ahora, ha terminado, y lo que creó queda nombrado con esta reproducción. No se quitó nada. Compruebe lo que toma ahora una eliminación y confírmela de nuevo.",
+        "jobUnderway": "Un job de Bulk API de esta reproducción no ha terminado en la org, y lo que escriba después de una eliminación se quedaría. No se quitó nada. Espere a que termine y elimine de nuevo la reproducción: la eliminación se lleva lo que escribió el job.",
         "targetRefreshed": "La org se actualizó después de la reproducción: los registros que creó se fueron con la actualización, y no se modificó nada. Reproduzca el punto de control de nuevo.",
         "loadStopped": "La última reproducción se detuvo a mitad de camino sin escribir contrato de conteo, y no se verificó nada. Quítela, luego reproduzca de nuevo y verifique.",
         "loadRemoved": "Los registros que creó la última reproducción se quitaron: no hay nada que verificar. Reproduzca de nuevo y luego verifique.",

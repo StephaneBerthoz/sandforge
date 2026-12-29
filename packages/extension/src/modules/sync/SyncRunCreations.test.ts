@@ -743,6 +743,41 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     ]);
   });
 
+  it('leaves to the next removal what a job created after one that took the run back while it ran', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const [ACCOUNT, LEAD] = [fakeId('001', 1), fakeId('00Q', 1)];
+    files.set(
+      path.join(DIR, 'run-taken.ndjson'),
+      [
+        JSON.stringify({ run: { ...start('run-taken'), answersNameJobs: true } }),
+        JSON.stringify({ object: 'Account', created: [ACCOUNT], at: '2026-10-14T08:00:05.000Z' }),
+        JSON.stringify({
+          sending: { object: 'Lead', rows: 1, at: '2026-10-14T08:00:06.000Z', job: JOB },
+        }),
+        '',
+      ].join('\n'),
+    );
+    await store.updateRemoval('run-taken', () => ({
+      undo: {
+        removedAt: '2026-10-14T08:01:00.000Z',
+        deleted: 1,
+        alreadyGone: 0,
+        kept: 0,
+        refused: 0,
+      },
+      removalLeft: [],
+    }));
+    const taken = await store.get('run-taken');
+    expect(taken && syncRemovalPlan(taken)).toEqual([]);
+
+    await store.answerInFlight('run-taken', 'Lead', [LEAD], '2026-10-14T08:02:00.000Z', JOB);
+
+    const run = await store.get('run-taken');
+    expect(run?.removal).toMatchObject({ undo: { notReached: 1 }, removalLeft: [LEAD] });
+    expect(run && syncRemovalPlan(run)).toEqual([{ objectApiName: 'Lead', ids: [LEAD] }]);
+  });
+
   it('dates apart the last write the run made itself from an answer a removal read back from the org since', async () => {
     // A removal dates the answer of a job by when the org ended it, which may
     // be long after the run stopped: the run's own writes stop at its own

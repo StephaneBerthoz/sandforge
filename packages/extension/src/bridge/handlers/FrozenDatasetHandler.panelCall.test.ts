@@ -413,11 +413,14 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
 
   describe('of a Bulk API job the load named by its id', () => {
     const JOB = '750000000000001AAA';
+    /** The state the org gives of the job. */
+    let jobState = 'InProgress';
     /** The org, its job in `state`: which wrote the call's contacts. */
     function withTheJob(state: string): void {
+      jobState = state;
       killedJournalWith({ at: CALL_AT, object: 'Contact', sending: 900, job: JOB });
       const job = {
-        check: async () => ({ state }),
+        check: async () => ({ state: jobState }),
         getSuccessfulResults: async () =>
           CONTACTS.map((id) => ({ sf__Id: id, sf__Created: 'true' })),
         abort: async () => undefined,
@@ -448,6 +451,32 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(
         [ACCOUNT, CASE, ...CONTACTS].sort(),
       );
+    });
+
+    it('takes what the job wrote once it has ended, the load removed while it ran', async () => {
+      // Its records gone, the load was said removed already whatever its job
+      // had written since, and nothing on the page took it.
+      withTheJob('InProgress');
+      await remove();
+      expect(answer()?.status).toBe('partial');
+
+      await remove();
+      expect(refusal()).toMatchObject({
+        code: 'JOB_UNDERWAY',
+        message:
+          `Bulk API job ${JOB}, of 900 Contact row(s), has not ended in the org: remove the ` +
+          'load again once it has, which takes what it wrote. Nothing was deleted.',
+      });
+
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      jobState = 'JobComplete';
+      await remove();
+      expect(refusal()).toMatchObject({ code: 'LOAD_JOB_ENDED' });
+      await remove();
+
+      expect(answer()?.status).toBe('success');
+      expect(org.ids('Contact')).toEqual([]);
+      await expect(openCalls()).resolves.toEqual([]);
     });
 
     it('removes the load while the job runs on, the job named still', async () => {
