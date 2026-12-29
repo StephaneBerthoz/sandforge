@@ -1017,6 +1017,89 @@ describe('frozen:load of a checkpoint replayed', () => {
   });
 });
 
+describe('a replay over tasks the other org archived since', () => {
+  // Salesforce archives a closed task once it is old, within the hour of its
+  // creation for one written with its dates, and a plain query leaves it out.
+
+  /** What an account's delete takes along: its tasks, as an org's describe lists them. */
+  const children: ReplayTargetOptions['children'] = {
+    Account: [{ childSObject: 'Task', field: 'WhatId', cascadeDelete: true }],
+  };
+
+  /** An account and two tasks under it. */
+  const accountAndTasks = (): FabricatedObject[] => [
+    { objectApiName: 'Account', rows: [{ Id: idOf('001', 1), Name: 'SFENV replay 1' }] },
+    {
+      objectApiName: 'Task',
+      rows: [1, 2].map((n) => ({
+        Id: idOf('00T', n),
+        Subject: `SFENV call ${n}`,
+        WhatId: idOf('001', 1),
+      })),
+    },
+  ];
+
+  const tasksOf = (world: World) => world.target.org.all('Task');
+
+  /** The load a request answers with, or the refusal in its place. */
+  async function replayed(world: World, payload: Record<string, unknown>) {
+    const answers = await send(world, 'frozen:load', payload);
+    expect(answers('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+    return answers('frozen:load:response')[0].payload.report as FrozenLoadReportInfo;
+  }
+
+  /** The replay made, the first task it wrote archived since. */
+  async function replayedThenArchived(): Promise<World> {
+    const world = await worldOf({ objects: accountAndTasks(), target: { children } });
+    await replayed(world, { replay: replayOf() });
+    world.target.org.archive('Task', String(tasksOf(world)[0].Id));
+    return world;
+  }
+
+  it('takes them back with the others as it replays again, and writes each once', async () => {
+    const world = await replayedThenArchived();
+    const earlier = tasksOf(world).map((task) => task.Id);
+
+    const report = await replayed(world, { replay: replayOf(), reload: true });
+
+    expect(report.purge.deleted).toMatchObject({ Account: 1, Task: 2 });
+    expect(report.purge.failures).toEqual([]);
+    expect(tasksOf(world).map((task) => task.Subject)).toEqual(['SFENV call 1', 'SFENV call 2']);
+    expect(tasksOf(world).filter((task) => earlier.includes(task.Id))).toEqual([]);
+  });
+
+  it('counts as deleted those that went with their account, and not as gone before it', async () => {
+    // Left out of the second replay, the tasks are purged after the account,
+    // whose delete takes them along.
+    const world = await replayedThenArchived();
+
+    const report = await replayed(world, {
+      replay: replayOf({ excluded: ['Task'] }),
+      reload: true,
+    });
+
+    expect(report.purge.deleted).toEqual({ Account: 1, Task: 2 });
+    expect(report.purge.alreadyGone ?? {}).toEqual({});
+    expect(tasksOf(world)).toEqual([]);
+  });
+
+  it('links one the other org holds by the field a link names, and writes no second one', async () => {
+    const world = await worldOf({ objects: accountAndTasks(), target: { children } });
+    world.target.hold('Task', { Id: idOf('00T', 900), Subject: 'SFENV call 1' });
+    world.target.org.archive('Task', idOf('00T', 900));
+
+    const report = await replayed(world, {
+      replay: replayOf({ link: [{ objectApiName: 'Task', fields: ['Subject'] }] }),
+    });
+
+    expect(report.perObject.find((o) => o.objectApiName === 'Task')).toMatchObject({
+      inserted: 1,
+      reused: 1,
+    });
+    expect(tasksOf(world).map((task) => task.Subject)).toEqual(['SFENV call 1', 'SFENV call 2']);
+  });
+});
+
 describe('a replay of thousands of contacts with their accounts', () => {
   /**
    * `accounts` accounts and `perAccount` contacts under each, as a
