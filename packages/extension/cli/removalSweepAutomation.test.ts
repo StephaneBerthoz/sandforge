@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import type { Connection } from 'jsforce';
 import type { AuditAction, ForgeTargetAutomation, ForgeTargetFlow } from '@sandforge/shared';
 
@@ -18,6 +19,7 @@ import { loadOrg, makeConn } from './sfSession.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
@@ -337,6 +339,7 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     rmSync(dir, { recursive: true, force: true });
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    process.exitCode = undefined;
   });
 
   it('asks about what fires on what the sweep deletes, and deletes nothing unaccepted', async () => {
@@ -390,6 +393,69 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  describe('in a sandbox the editor marks Staging', () => {
+    beforeEach(() => keepStagingMark(ORG_ID, true));
+
+    /** The removal with its question answered at a terminal by `typedIn`. */
+    async function answered(typedIn: string): Promise<number | undefined> {
+      const terminal = Object.assign(new PassThrough(), { isTTY: true });
+      terminal.write(`${typedIn}\n`);
+      vi.spyOn(process, 'stdin', 'get').mockReturnValue(terminal as never);
+      return remove();
+    }
+
+    it('is refused where nobody can answer, exit 1, before anything is deleted or assigned', async () => {
+      expect(await remove('--mute-automation', '--json')).toBe(1);
+
+      expect(stderr).toContain(
+        'refused (STAGING_UNCONFIRMED): TGT is a sandbox marked Staging, which may hold real data. ' +
+          'SandForge asks before a removal deletes records there, or gives back more than 10,000. ' +
+          'Removal refused; give --accept-staging to remove what the run created all the same.',
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        action: 'remove',
+        refused: { code: 'STAGING_UNCONFIRMED' },
+      });
+      expect(org.deletes).toEqual([]);
+      expect(steps).not.toContain('lease');
+    });
+
+    it('is refused so once its preview said it would be, exit 1 too, and goes once --accept-staging answers', async () => {
+      await remove('--preview', '--json');
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ refusalCodes: ['STAGING_UNCONFIRMED'] });
+
+      process.exitCode = undefined;
+      await remove('--preview', '--json', '--accept-staging');
+      expect(process.exitCode ?? 0).toBe(0);
+      expect(JSON.parse(stdout)).toMatchObject({ refusalCodes: [] });
+      expect(org.deletes).toEqual([]);
+
+      await remove('--accept-staging');
+      expect(org.ids('Case')).toEqual([]);
+      expect(org.ids('Account')).toEqual([]);
+    });
+
+    it('asks at a terminal for the alias, and deletes nothing on anything else', async () => {
+      expect(await answered('yes')).toBe(1);
+      expect(stderr).toContain(
+        'TGT is a sandbox marked Staging, which may hold real data. Type TGT to take the run back:',
+      );
+      expect(stderr).toContain('refused (DECLINED): Nothing was deleted.');
+      expect(org.deletes).toEqual([]);
+
+      await answered('TGT');
+      expect(org.ids('Case')).toEqual([]);
+    });
+
+    it('lists what a sweep would take without a word of it', async () => {
+      await remove('--sweep-list');
+
+      expect(stderr).not.toContain('STAGING_UNCONFIRMED');
+      expect(org.deletes).toEqual([]);
+    });
   });
 
   it('says which records its user may not delete before it assigns anything, and assigns nothing once it stops there', async () => {

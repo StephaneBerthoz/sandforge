@@ -96,6 +96,64 @@ export async function stagingStop(
   return { code: 'DECLINED', message: 'Nothing was deleted.' };
 }
 
+/** What a removal's help says of the flag, on the lines above its next option. */
+export const REMOVAL_STAGING_HELP = `  --accept-staging       remove although the target is a sandbox marked Staging
+                         in the extension on this machine, which may hold real
+                         data. Without it the removal asks for the target's
+                         alias at a terminal, and is refused elsewhere, exit 1
+                         (STAGING_UNCONFIRMED), nothing written  (default: off)
+`;
+
+/** What a removal reads of its line. */
+interface RemovalLine extends StagingArgs {
+  target: string;
+}
+
+/** What it gives back or brings back, per object. */
+type GivenBack = ReadonlyArray<{ ids: readonly string[] }>;
+
+/**
+ * A removal as the panel's guard is asked of it: a delete as soon as it has
+ * records of an object to delete, its sweep's among them, and otherwise what
+ * it gives back.
+ */
+const removalAsk = (
+  { target, acceptStaging }: RemovalLine,
+  org: { id: string },
+  steps: { delete?: readonly string[] },
+  gives: GivenBack,
+): StagingAsk => ({
+  act: 'removal',
+  target,
+  organizationId: org.id,
+  deletes: steps.delete?.length ?? 0,
+  others: gives.reduce((sum, { ids }) => sum + ids.length, 0),
+  ...(acceptStaging ? { acceptStaging } : {}),
+});
+
+/** {@link stagingUnconfirmed} of a removal, for its preview. */
+export function removalUnconfirmed(
+  line: RemovalLine,
+  org: { id: string },
+  steps: { delete?: readonly string[] },
+  gives: GivenBack = [],
+): Promise<RunRefusal | undefined> {
+  return stagingUnconfirmed(removalAsk(line, org, steps, gives));
+}
+
+/** {@link stagingStop} of a removal: asked once it has read what it deletes, before its first write. */
+export function removalStop(
+  line: RemovalLine,
+  org: { id: string },
+  steps: { delete?: readonly string[] },
+  gives: GivenBack,
+  stop: AbortController,
+): Promise<RunRefusal | undefined> {
+  return stagingStop(removalAsk(line, org, steps, gives), 'take the run back', {
+    stopped: stop.signal,
+  });
+}
+
 /**
  * The org a host registered afresh, with the mark this machine keeps of it set
  * on it as Org Manager sets it: the guards of the panel's own handlers then

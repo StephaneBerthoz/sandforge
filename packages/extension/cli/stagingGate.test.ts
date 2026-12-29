@@ -9,6 +9,7 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import type { PromptStreams } from './prompt.js';
 import {
+  removalUnconfirmed,
   stagingArgsOf,
   stagingStop,
   stagingUnconfirmed,
@@ -118,6 +119,39 @@ describe('what a command line asks of a sandbox marked Staging', () => {
       stagingStop(ask(), 'empty them', { streams: io, stopped: stop.signal }),
     ).resolves.toBeUndefined();
     expect(asked()).toBe('');
+  });
+});
+
+describe('a removal in a sandbox marked Staging', () => {
+  beforeEach(() => keepStagingMark(ORG_ID, true));
+  afterEach(() => keepStagingMark(ORG_ID, false));
+
+  const ids = (count: number): Array<{ ids: string[] }> => [
+    { ids: Array.from({ length: count }, (_, i) => `003${i}`) },
+  ];
+
+  it('is asked about as soon as it has an object to delete records of', async () => {
+    await expect(
+      removalUnconfirmed({ target: 'UAT' }, { id: ORG_ID }, { delete: ['Contact'] }),
+    ).resolves.toMatchObject({
+      code: 'STAGING_UNCONFIRMED',
+      message: expect.stringContaining('give --accept-staging to remove what the run created'),
+    });
+    await expect(
+      removalUnconfirmed(
+        { target: 'UAT', acceptStaging: true },
+        { id: ORG_ID },
+        { delete: ['Contact'] },
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it('is let through without a word when it only gives values back, up to 10,000 records', async () => {
+    const back = (count: number) =>
+      removalUnconfirmed({ target: 'UAT' }, { id: ORG_ID }, {}, ids(count));
+
+    await expect(back(10_000)).resolves.toBeUndefined();
+    await expect(back(10_001)).resolves.toMatchObject({ code: 'STAGING_UNCONFIRMED' });
   });
 });
 

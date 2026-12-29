@@ -201,6 +201,7 @@ import { writesWindow } from '../../src/modules/seed/seedRunSweep.js';
 import { savedText, textNamedBy } from '../savedText.js';
 import { ACCEPT_NOT_VISIBLE, type RemoveArgs, parseRemoveArgs } from './args.js';
 import { saidLine, saidThrown } from '../saidLine.js';
+import { removalStop, removalUnconfirmed } from '../stagingGate.js';
 import { ownOptionWords } from '../relayWords.js';
 import { unseenIn } from '../../src/core/metadata/readAs.js';
 import { journalCopiedFrom } from './copiedJournal.js';
@@ -2033,6 +2034,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const sweptObjects = parts?.takes ?? [];
   if ((takesRecords || sweptObjects.length > 0) && !stop.signal.aborted) {
     await checkTheAutomation(sweptObjects);
+    const takes = [...plan.map(({ objectApiName }) => objectApiName), ...sweptObjects];
+    // Of another part of the run, or its duplicate record sets alone: records all the same.
+    const deletes = { delete: takes.length > 0 ? takes : [DUPLICATE_SET_OBJECT] };
+    const staging = await removalStop(args, org, deletes, [], stop);
+    if (staging) endRefused(staging);
   }
 
   // A Ctrl-C during the sweep stops the removal too; with nothing of the run
@@ -2538,8 +2544,9 @@ export function clonePreviewLines(
  * (`removeRunRecords` with `previewOnly` and `previewHeld`), what the target
  * runs as they go, and what a removal would be refused for, each under the
  * code the removal is refused with — a production org, another org than the
- * one the run wrote to, that automation without `--accept-automation`, objects
- * the user may not delete without `--leave-undeletable`. The calls under way
+ * one the run wrote to, that automation without `--accept-automation`, a
+ * sandbox marked Staging without `--accept-staging`, objects the user may not
+ * delete without `--leave-undeletable`. The calls under way
  * when the run stopped are looked for in the target, and what is found of them
  * is counted, as the removal does. Nothing is written: not to the org, not to
  * the run's journal, not beside the summary; and nothing is asked. A preview
@@ -2869,6 +2876,8 @@ async function previewRemoval(
   if (automationStop && !args.acceptAutomation) {
     refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
   }
+  const staging = await removalUnconfirmed(args, org, { delete: removed });
+  if (staging) refusals.push(staging);
   // Nothing of the run left, the sweep goes alone.
   if (!takesRecords) {
     notes.push(

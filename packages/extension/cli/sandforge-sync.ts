@@ -434,6 +434,7 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
+import { ACCEPT_STAGING, REMOVAL_STAGING_HELP, removalStop } from './stagingGate.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   FILES_AS_IS_FLAG,
@@ -623,7 +624,7 @@ ${SFDMU_HELP}
 Remove what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \\
     --remove <summary.json | run file | run id> --target <alias> [--preview]
-    [--include-changed] [--accept-automation] [--store <dir>]
+    [--include-changed] [--accept-automation] [--accept-staging] [--store <dir>]
     [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
 
   --remove <file | id>   the summary a run printed with --json, saved to a
@@ -762,7 +763,7 @@ ${CHANGED_RULE_HELP}
                          it; refused (UNREAD_CALL_READABLE, exit 1) while a
                          record of the run is still there, or to a user without
                          View All Data. Repeated per call.
-  --json                 print the removal as JSON; refused before its first
+${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
                          write, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
                          (PRODUCTION_TARGET), what fires as it writes
@@ -858,8 +859,8 @@ FILE_STORAGE_EXCEEDED, ...), a count of its records that failed
 or that an error a read met stopped, and a preview that says the removal
 would be, too; a run's file the disk would not take before any call went
 (RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
-the removal, what the target runs as it writes,
-without --accept-automation — or the run produced only failures, or its
+the removal, what the target runs as it writes, or its Staging mark, not
+accepted — or the run produced only failures, or its
 file stopped it before it wrote anything for certain (RUN_FILE_UNWRITTEN), or it
 stopped on an error (its file keeps what it created), or --verify could not
 read an org; 2 a bad command line, a --config-file that cannot be read or
@@ -3618,6 +3619,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   ...SWEEP_CLASS_FLAGS,
   '--leave-undeletable',
   ...ACCEPT_FLAGS,
+  ACCEPT_STAGING,
   '--json',
 ]);
 const REMOVE_VALUE_FLAGS = new Set(['--remove', '--target', '--store', ...ACCEPT_FLAGS]);
@@ -3643,7 +3645,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       process.stderr.write(
         `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
           `--mute-automation, --store, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
-          `--leave-undeletable, ` +
+          `--leave-undeletable, ${ACCEPT_STAGING}, ` +
           `${ACCEPT_FLAGS.join(', ')} and --json, not "${arg}". Run with --help.\n`,
       );
       process.exit(2);
@@ -4586,6 +4588,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     if (automationStop && !args.acceptAutomation) {
       endRefused({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
     }
+    const staging = await removalStop(args, org, steps, [...bringBack, ...kept.kept], stop);
+    if (staging) endRefused(staging);
   }
   let outcome: Awaited<ReturnType<typeof removeSyncRun>>;
   // The lease, taken right before the first write, once every question is

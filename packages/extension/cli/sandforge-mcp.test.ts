@@ -1528,7 +1528,7 @@ describe("sandforge-mcp: a script's answer", () => {
     await c.close();
   });
 
-  it('hands includeChanged, muteAutomation and leaveUndeletable to the line of a removal, each only once asked', async () => {
+  it('hands includeChanged, muteAutomation, leaveUndeletable and acceptStaging to the line of a removal, each only once asked', async () => {
     const { ran, run } = scripts(() => ({ stdout: '{}' }));
     const c = client(run);
     await c.initialized();
@@ -1543,6 +1543,7 @@ describe("sandforge-mcp: a script's answer", () => {
         acceptAutomation: true,
         muteAutomation: true,
         leaveUndeletable: true,
+        acceptStaging: true,
       });
     }
 
@@ -1555,6 +1556,7 @@ describe("sandforge-mcp: a script's answer", () => {
       '--accept-automation',
       '--mute-automation',
       '--leave-undeletable',
+      '--accept-staging',
       '--json',
     ];
     expect(ran).toEqual([
@@ -1593,6 +1595,10 @@ describe("sandforge-mcp: a script's answer", () => {
         stderr: `${refusedLine(undeletableRefusal([{ objectApiName: 'Account', records: 2 }], 'DEV'))}\n`,
       },
       {
+        code: 1,
+        stderr: `${refusedLine(stagingRefusal('DEV', 'removal'))}\n`,
+      },
+      {
         code: 0,
         stderr:
           'records changed since the run stay, as do those records added since depend on ' +
@@ -1607,6 +1613,7 @@ describe("sandforge-mcp: a script's answer", () => {
 
     const muted = textOf(await remove('seed'));
     const left = textOf(await remove('sync'));
+    const staged = textOf(await remove('sync'));
     const changed = textOf(await remove('forge'));
 
     expect(muted).toContain('With --mute-automation, the removal assigns Cleanup_Bypass');
@@ -1621,6 +1628,7 @@ describe("sandforge-mcp: a script's answer", () => {
     expect(left).toContain(
       "--leave-undeletable, named above, is this tool's leaveUndeletable: true.",
     );
+    expect(staged).toContain("--accept-staging, named above, is this tool's acceptStaging: true.");
     expect(changed).toContain(
       "--include-changed, named above, is this tool's includeChanged: true.",
     );

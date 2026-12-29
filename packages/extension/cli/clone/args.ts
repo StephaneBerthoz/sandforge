@@ -77,6 +77,12 @@ import type { RunCheckpointRequest } from '@sandforge/shared';
 import { refusedLine } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
 import { saidLine, saidLines } from '../saidLine.js';
+import {
+  ACCEPT_STAGING,
+  REMOVAL_STAGING_HELP,
+  stagingArgsOf,
+  type StagingArgs,
+} from '../stagingGate.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
 export interface CliArgs {
@@ -337,8 +343,8 @@ Usage:
       [--custom-depth <n>] [--max <n>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --remove <summary.json> --target <alias> [--include-changed] [--accept-automation]
-      [--mute-automation] [--leave-undeletable] [--accept-not-visible] [--json]
-      [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
+      [--mute-automation] [--leave-undeletable] [--accept-staging] [--accept-not-visible]
+      [--json] [--preview] [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--sweep-user <id>]
       [--audit <file>]
   pnpm exec tsx packages/extension/cli/sandforge-clone.ts \\
     --verify <summary.json> --target <alias> [--source <alias>]
@@ -1048,7 +1054,7 @@ Remove what a run created:
                          run, leaving those with what they hang from; without
                          it the removal stops before its first delete and
                          names them                             (default: off)
-  --accept-not-visible   settle as gone, at your word, the records of the run
+${REMOVAL_STAGING_HELP}  --accept-not-visible   settle as gone, at your word, the records of the run
                          found neither in the org nor in its recycle bin: they
                          count as left otherwise, exit 3 at each removal, and
                          sandforge audit goes on naming them. Give it once you
@@ -1232,7 +1238,9 @@ Exit codes:
      RESUME_UNCERTAIN); the target is a production org; the target
      runs automation on insert or on the updates the clone makes after its
      inserts, or the removal's deletes fire automation, and
-     --accept-automation was not given; the target delivers the emails of
+     --accept-automation was not given; the removal is of a run in a sandbox
+     marked Staging, and --accept-staging was not given (STAGING_UNCONFIRMED)
+     or its question was answered no (DECLINED); the target delivers the emails of
      what still runs, or would not say whether it does, and --accept-emails
      was not given (EMAILS_NOT_ACCEPTED); the checkpoint asked first was
      refused or could not be taken (CHECKPOINT_REFUSED); the run would write
@@ -3012,7 +3020,7 @@ function fileCopyArgs(args: readonly string[], anonymize: boolean): CliArgs['fil
 }
 
 /** What `--remove` was given. */
-export interface RemoveArgs {
+export interface RemoveArgs extends StagingArgs {
   /** The summary a run printed with `--json`, saved to a file. */
   summaryPath: string;
   /** sf CLI alias of the org the run wrote to. */
@@ -3072,6 +3080,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   '--json',
   '--accept-automation',
   '--leave-undeletable',
+  ACCEPT_STAGING,
   ACCEPT_NOT_VISIBLE,
   '--sweep',
   '--sweep-list',
@@ -3128,7 +3137,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     }
     if (!REMOVE_FLAGS.has(arg)) {
       process.stderr.write(
-        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --accept-not-visible, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
+        `--remove takes --target, --preview, --include-changed, --accept-automation, --mute-automation, --leave-undeletable, --accept-staging, --accept-not-visible, --sweep, --sweep-late, --sweep-untied, --sweep-list, --sweep-user, --json and --audit, not "${arg}". ` +
           'Run with --help for usage.\n',
       );
       process.exit(2);
@@ -3189,6 +3198,7 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
     acceptAutomation: has('--accept-automation'),
     muteAutomation: has('--mute-automation'),
     leaveUndeletable: has('--leave-undeletable'),
+    ...stagingArgsOf(args),
     ...(has(ACCEPT_NOT_VISIBLE) ? { acceptNotVisible: true as const } : {}),
     sweep: has('--sweep'),
     sweepList: has('--sweep-list'),

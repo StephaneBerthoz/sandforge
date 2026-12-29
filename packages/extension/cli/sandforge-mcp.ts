@@ -3104,7 +3104,8 @@ export const TOOLS: readonly ServedTool[] = [
       'acceptAutomation lets it delete although ' +
       'the org runs automation as the records go; muteAutomation keeps that automation quiet ' +
       "for the removal through the org's own bypass. Where its user may not delete the records " +
-      'of some objects of the run, it stops before its first delete, unless leaveUndeletable. ' +
+      'of some objects of the run, it stops before its first delete, unless leaveUndeletable; ' +
+      'in a sandbox marked Staging too, unless acceptStaging. ' +
       "store, for a Sync run of a saved configuration, is that configuration's store, which " +
       'the removal tells what it took.',
     readOnly: false,
@@ -3146,6 +3147,7 @@ export const TOOLS: readonly ServedTool[] = [
             'it the removal stops before its first delete and names them. Only once the person ' +
             'using you has accepted it.',
         ),
+        acceptStaging: stagingFor('Remove the run from'),
         store: z
           .string()
           .min(1)
@@ -3185,6 +3187,7 @@ export const TOOLS: readonly ServedTool[] = [
       '--accept-automation': 'acceptAutomation',
       '--mute-automation': 'muteAutomation',
       '--leave-undeletable': 'leaveUndeletable',
+      '--accept-staging': 'acceptStaging',
     },
     named: {
       '--store':
@@ -3205,6 +3208,7 @@ export const TOOLS: readonly ServedTool[] = [
         ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
         ...(args.muteAutomation === true ? ['--mute-automation'] : []),
         ...(args.leaveUndeletable === true ? ['--leave-undeletable'] : []),
+        ...(args.acceptStaging === true ? ['--accept-staging'] : []),
         ...(args.store !== undefined ? ['--store', args.store] : []),
         '--json',
       ],

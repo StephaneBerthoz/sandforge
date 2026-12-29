@@ -92,6 +92,7 @@ import {
   wouldBeRefusedLine,
   type RunRefusal,
 } from '../runRefused.js';
+import { removalUnconfirmed, type StagingArgs } from '../stagingGate.js';
 import { UNDELETABLE_NOT_LEFT } from '../undeletableAnswer.js';
 
 export { PREVIEW_UNREAD } from './previewWords.js';
@@ -255,7 +256,7 @@ export function removalPreviewLines(
 }
 
 /** What a preview reads of the line of the removal it previews. */
-export interface PreviewArgs extends SweepClassArgs {
+export interface PreviewArgs extends SweepClassArgs, StagingArgs {
   summaryPath: string;
   target: string;
   json: boolean;
@@ -349,8 +350,9 @@ function backOf(
  * removal's own reading of the run's records before its first write
  * (`previewSyncRun`), what the target runs as they go, and what a removal
  * would be refused for, each under the code the removal is refused with — a
- * production org, that automation without `--accept-automation`, objects the
- * user may not delete without `--leave-undeletable`. Nothing is written to
+ * production org, that automation without `--accept-automation`, a sandbox
+ * marked Staging without `--accept-staging`, objects the user may not delete
+ * without `--leave-undeletable`. Nothing is written to
  * the org, nor beside the summary or the run's file, and nothing is asked. A
  * preview only reads, so a production org is read and the refusal a removal
  * would meet is said; an org that is not the one the run wrote to is
@@ -537,6 +539,9 @@ export async function previewRemoval(
   if (automationStop && !args.acceptAutomation) {
     refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
   }
+  const gives = back ? [...back.bringBack, ...back.giveBack] : [];
+  const staging = await removalUnconfirmed(args, org, steps, gives);
+  if (staging) refusals.push(staging);
   // Nothing of the run left to delete nor to give back: the sweep goes alone,
   // or the records brought back.
   if (plan.length === 0 && (back?.giveBack.length ?? 0) === 0) {

@@ -48,6 +48,7 @@ import { wordGoesAlone } from '../src/modules/sync/wordAlone.js';
 import { BROUGHT_BACK_NO_MORE, bringBackCounts } from './removal/bringBackLines.js';
 import type { RunRefusal } from './runRefused.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
+import { stagingArgsOf, type StagingArgs } from './stagingGate.js';
 import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
 
 /** The flags of a removal that settle a job or a call at the person's word, each with its value. */
@@ -95,12 +96,12 @@ function badLine(why: string): never {
   return process.exit(2);
 }
 
-/** What a removal's line accepts at the person's word: its jobs and its calls. */
-export interface AcceptedArgs extends AcceptedJobArgs, AcceptedCallArgs {}
+/** What a removal's line accepts at the person's word: its jobs, its calls, and a sandbox marked Staging. */
+export interface AcceptedArgs extends AcceptedJobArgs, AcceptedCallArgs, StagingArgs {}
 
-/** The jobs and the calls a removal's line accepts (`acceptedJobArgsOf`, {@link acceptedCallArgsOf}). */
+/** What a removal's line accepts (`acceptedJobArgsOf`, {@link acceptedCallArgsOf}, `stagingArgsOf`). */
 export function acceptedArgsOf(args: readonly string[]): AcceptedArgs {
-  return { ...acceptedJobArgsOf(args), ...acceptedCallArgsOf(args) };
+  return { ...acceptedJobArgsOf(args), ...acceptedCallArgsOf(args), ...stagingArgsOf(args) };
 }
 
 /**

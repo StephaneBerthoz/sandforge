@@ -140,6 +140,11 @@ const ASKED_ACTS = {
     refused: 'Emptying',
     toGoOn: 'empty the objects picked',
   },
+  removal: {
+    before: 'a removal deletes records there, or gives back more than 10,000',
+    refused: 'Removal',
+    toGoOn: 'remove what the run created',
+  },
 } as const satisfies Record<string, AskedAct>;
 
 /** The acts {@link stagingRefusal} words. */

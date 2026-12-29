@@ -331,6 +331,7 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
+import { ACCEPT_STAGING, REMOVAL_STAGING_HELP, removalStop } from './stagingGate.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
@@ -542,7 +543,7 @@ ${orgReactionHelp()}
 Remove what a run created:
   pnpm exec tsx packages/extension/cli/sandforge-seed.ts \\
     --remove <summary.json | run file | run id> --target <alias> [--preview]
-    [--include-changed] [--accept-automation]
+    [--include-changed] [--accept-automation] [--accept-staging]
     [--sweep | --sweep-list] [--sweep-late] [--sweep-untied] [--json]
 
   --remove <file | id>   the summary a run printed with --json, saved to a
@@ -675,7 +676,7 @@ Remove what a run created:
                          it; refused (UNREAD_CALL_READABLE, exit 1) while a
                          record of the run is still there, or to a user without
                          View All Data. Repeated per call.
-  --json                 print the removal as JSON; refused before its first
+${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
                          delete, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
                          (PRODUCTION_TARGET), what fires as it deletes
@@ -797,8 +798,8 @@ before it wrote or deleted anything — a production org among the reasons; for 
 storage than the org has left, more emails or API requests than it has left
 today, emails it delivers without --accept-emails (EMAILS_NOT_ACCEPTED), a
 checkpoint asked first refused or not taken (CHECKPOINT_REFUSED); for the
-removal, what the target runs as it deletes, without --accept-automation —,
-or the run produced only failures, or it stopped on an error (its file keeps
+removal, what the target runs as it deletes, without --accept-automation, or a
+target marked Staging, without --accept-staging —, or the run produced only failures, or it stopped on an error (its file keeps
 what it created); 2 a bad command line, a template file that does not hold, a
 run id a run keeps already, or a summary or a file --remove cannot
 take a run back from, or --verify read a run from; 3 the removal left records
@@ -3360,6 +3361,7 @@ const REMOVE_FLAGS: ReadonlySet<string> = new Set([
   ...SWEEP_CLASS_FLAGS,
   '--leave-undeletable',
   ...ACCEPT_FLAGS,
+  ACCEPT_STAGING,
   '--json',
 ]);
 const REMOVE_VALUE_FLAGS = new Set(['--remove', '--target', ...ACCEPT_FLAGS]);
@@ -3386,7 +3388,8 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
       process.stderr.write(
         `--remove takes --target, --preview, --include-changed, --accept-automation, ` +
           `--mute-automation, --sweep, --sweep-late, --sweep-untied, --sweep-list, ` +
-          `--leave-undeletable, ${ACCEPT_FLAGS.join(', ')} and --json, not "${arg}". Run with --help.\n`,
+          `--leave-undeletable, ${ACCEPT_STAGING}, ${ACCEPT_FLAGS.join(', ')} and --json, ` +
+          `not "${arg}". Run with --help.\n`,
       );
       process.exit(2);
     }
@@ -4008,6 +4011,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     if (automationStop && !args.acceptAutomation) {
       endRefused({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
     }
+    const staging = await removalStop(args, org, steps, [], stop);
+    if (staging) endRefused(staging);
   }
   let outcome: Awaited<ReturnType<typeof removeSyncRun>>;
   // The lease, taken right before the first write, once every question is
