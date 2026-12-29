@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import '../../i18n';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { RunDeliverability, SyncSimulationResult } from '@sandforge/shared';
 import { SyncSimulationResults } from './SyncSimulationResults';
 import { useAppStore } from '../../stores/useAppStore';
@@ -46,6 +47,49 @@ function simulation(overrides: Partial<SyncSimulationResult> = {}): SyncSimulati
 }
 
 describe('SyncSimulationResults', () => {
+  it('says the notes of each object in the language of the panel', async () => {
+    // The page was in French, and what a run would refuse in English.
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    try {
+      const [account, contact] = simulation().objects;
+      render(
+        <SyncSimulationResults
+          targetOrg="TGT-DEV"
+          simulation={simulation({
+            objects: [
+              {
+                ...account,
+                notes: [
+                  '1 record(s) carry no Id: an update finds its record by Id, and the target ' +
+                    'refuses one without it.',
+                  'A note of a later version.',
+                ],
+              },
+              contact,
+            ],
+          })}
+          onRun={vi.fn()}
+        />,
+      );
+
+      const card = within(screen.getByTestId('sync-simulation-object-Account'));
+      expect(
+        card.getByText(
+          "1 enregistrement n'a pas d'Id : une mise à jour retrouve son enregistrement par " +
+            "l'Id, et la cible refuse celui qui n'en a pas.",
+        ),
+      ).toBeDefined();
+      expect(card.getByText('A note of a later version.')).toBeDefined();
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage('en');
+      });
+    }
+  });
+
   it('says what the checkpoint asked first would hold and cost, and the refusal a run would meet', () => {
     render(
       <SyncSimulationResults

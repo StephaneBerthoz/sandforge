@@ -414,6 +414,7 @@ export class QuickSyncHandler implements DomainHandler {
         'info',
         'Quick Sync',
         `Starting sync of ${allObjects.length} object(s)`,
+        { code: 'QUICK_SYNC_STARTING', params: { count: allObjects.length } },
       );
 
       // Send built sync config back to the webview.

@@ -320,7 +320,11 @@ const UNACCENTED = {
   ),
 };
 
-/** Everything in a string that is not prose: placeholders, paths, addresses, identifiers, code. */
+/**
+ * Everything in a string that is not prose: placeholders, paths, addresses,
+ * identifiers, code, and the names the platform writes in capitals, its
+ * status codes (`DUPLICATE_VALUE`) and the function `PRIORVALUE`.
+ */
 export function proseOnly(text) {
   return text
     .replace(/`[^`]*`/g, ' ')
@@ -329,7 +333,8 @@ export function proseOnly(text) {
     .replace(/[\w.]+=\S+/g, ' ')
     .replace(/(?:[A-Za-z]:)?\/\S*/g, ' ')
     .replace(/\b[\w-]+(?:\.[\w-]+)+\b/g, ' ')
-    .replace(/\b[a-z]+[A-Z]\w*\b/g, ' ');
+    .replace(/\b[a-z]+[A-Z]\w*\b/g, ' ')
+    .replace(/\b(?:[A-Z]+(?:_[A-Z]+)+|PRIORVALUE)\b/g, ' ');
 }
 
 /** The first unaccented word in `text` for `lang`, or null. */
@@ -383,6 +388,8 @@ test('an unaccented word is caught, and what only looks like one is not', () => 
     ['de', 'Ø {{value}}ms'],
     ['de', 'Aggregat-SOQL (axisValue)'],
     ['de', 'Ein Stapelvorgang mit allOrNone=true ist fehlgeschlagen'],
+    ['de', 'Das Ziel lehnt ihn ab (DUPLICATE_VALUE)'],
+    ['de', 'nur bei einer Änderung (ISCHANGED, PRIORVALUE)'],
   ]) {
     assert.equal(missingAccent(lang, text), null, `rejected correct ${lang} text: ${text}`);
   }

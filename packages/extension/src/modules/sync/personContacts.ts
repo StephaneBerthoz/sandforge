@@ -158,7 +158,7 @@ const naming = (count: number, objectApiName: string, field: string): string =>
   `${count === 1 ? 'its' : 'their'} ${field}`;
 
 /** Held back: the target holds no account of theirs. */
-const NO_ACCOUNT: HeldPersonContact = {
+export const NO_ACCOUNT: HeldPersonContact = {
   group: 'personAccountNotWritten',
   reason:
     'PERSON_ACCOUNT_NOT_WRITTEN: it is the contact of a person account, which the platform writes ' +
@@ -171,7 +171,7 @@ const NO_ACCOUNT: HeldPersonContact = {
 };
 
 /** Held back: this run could not write their account. */
-const ACCOUNT_REFUSED: HeldPersonContact = {
+export const ACCOUNT_REFUSED: HeldPersonContact = {
   group: 'personAccountRefused',
   reason:
     'PERSON_ACCOUNT_NOT_WRITTEN: it is the contact of a person account this run could not write.',

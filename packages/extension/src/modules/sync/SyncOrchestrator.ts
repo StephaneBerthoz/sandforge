@@ -210,6 +210,7 @@ import {
   anonymizedWithOf,
   changedSinceLiteral,
   deletionKeyOf,
+  deletionsUnreadWords,
   deletionNotes,
   deletionsFrom,
   deltaOutcomeOf,
@@ -731,7 +732,7 @@ function rulesFor(
 }
 
 /** What a simulation says of the rules it leaves out of an insert's caveat. */
-function changeOnlyRulesNote(names: readonly string[]): string {
+export function changeOnlyRulesNote(names: readonly string[]): string {
   return (
     `${names.length} active validation rule(s) of the target left out of what may refuse ` +
     'these inserts: their formula holds only on a change of a record (ISCHANGED, ' +
@@ -1084,7 +1085,7 @@ function fieldsCounted(records: ReadonlyMap<string, number>, total: number): str
  *
  * @returns The places of the records refused, and the notes.
  */
-function sentAgainWithoutLookups(
+export function sentAgainWithoutLookups(
   lacking: ReadonlyMap<number, readonly string[]>,
   simulated: readonly SimulatedRecord[],
   target: TargetWriteFields | null,
@@ -1163,7 +1164,7 @@ function personLookupsUnreadWords(why: string): string {
 }
 
 /** What a simulation says of the contact roles it found a run would link: see `rolesSimulatedWithTheirOpportunity`. */
-function rolesLinkedNote(linked: number): string {
+export function rolesLinkedNote(linked: number): string {
   return (
     `${linked} record(s) would be linked to the contact role the platform writes with their ` +
     'opportunity, for its contact, not written.'
@@ -3757,7 +3758,7 @@ export class SyncOrchestrator {
     changedSince: string,
   ): Promise<{ tally: DeletionTally; notes: string[] } | { error: string }> {
     const reads = this.deps.deltaReads;
-    if (!reads) return { error: `Deletions need the source's recycle bin, and none was given.` };
+    if (!reads) return { error: deletionsUnreadWords() };
     const key = deletionKeyOf(objectConfig);
     if ('refused' in key) return { error: key.refused };
     const where = sourceReadWhere(objectConfig.where, changedSince) ?? '';
@@ -3785,11 +3786,7 @@ export class SyncOrchestrator {
     } catch (err: unknown) {
       // A cancel that cut a lookup short is the cancel, said as the writer says one.
       if (this.deps.signal?.aborted) throw new WriteCancelledError(objectConfig.objectApiName, []);
-      return {
-        error:
-          `The source's deletions could not be read, so none was carried; the next run ` +
-          `looks for them again: ${err instanceof Error ? err.message : String(err)}`,
-      };
+      return { error: deletionsUnreadWords(err) };
     }
   }
 

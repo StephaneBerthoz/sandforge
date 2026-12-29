@@ -438,7 +438,7 @@ function goesBefore(
 }
 
 /** What a run says of `count` records of `objectApiName` it keeps for what `by` found. */
-function hangingWords(count: number, objectApiName: string, by: readonly HeldBy[]): string {
+export function hangingWords(count: number, objectApiName: string, by: readonly HeldBy[]): string {
   const said = by.map((held) => SAID[held.because](held));
   const wayOut = said.map((each) => each.wayOut).join('; ');
   return (

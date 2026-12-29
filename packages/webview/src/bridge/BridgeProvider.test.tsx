@@ -337,6 +337,53 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('says that a Quick Sync starts, and what a Sync read in part, in the language of the page', async () => {
+    // "Starting sync of 2 object(s)" over a page in French.
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    const toastOf = (code: string, params: Record<string, string | number>): string[] => {
+      fireMessage({
+        id: `n-${code}`,
+        type: 'notification',
+        timestamp: Date.now(),
+        payload: { level: 'info', title: 'Sync', message: 'Host words', code, params },
+      });
+      const { title, message } = useNotificationStore.getState().notifications[0];
+      return [title, message];
+    };
+    expect(toastOf('QUICK_SYNC_STARTING', { count: 1 })).toEqual([
+      'Quick Sync',
+      'Starting the sync of 1 object.',
+    ]);
+
+    const switched = changeLanguageLazy('fr');
+    await act(async () => {
+      await answerCapturedLocaleRequests(mockPostMessage);
+      expect(await switched).toBe(true);
+    });
+    expect(toastOf('QUICK_SYNC_STARTING', { count: 2 })).toEqual([
+      'Sync rapide',
+      'Démarrage de la synchronisation de 2 objets.',
+    ]);
+    const [title, cut] = toastOf('SYNC_READ_CUT', { object: 'Account', count: 1000 });
+    expect(title).toBe('Sync');
+    expect(cut).toMatch(
+      /^Account : la lecture de la source s'est arrêtée à 1\s000 enregistrements/,
+    );
+    expect(cut).toContain('relevez sandforge.sync.maxRecordsPerObject');
+    // Past the most a run holds, there is nothing to raise.
+    const [, most] = toastOf('SYNC_READ_CUT_AT_MOST', { object: 'Account', count: 50_000 });
+    expect(most).not.toContain('sandforge.sync.maxRecordsPerObject');
+    expect(most).toContain('un filtre sur CreatedDate');
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
   it('says what became of an org import or a sign-in in the language of the page', async () => {
     // "Imported 3 org(s) from SF CLI." was the first toast of a new user, in
     // English whatever the language.

@@ -752,6 +752,20 @@ export function deletionKeyOf(
   return { sourceField: carrying.sourceField, keyField };
 }
 
+/**
+ * Why a run carried none of the source's deletions of an object: it could not
+ * read them, or was given nothing to read them with.
+ *
+ * @param err - What the read ended on; absent when none was made.
+ */
+export function deletionsUnreadWords(err?: unknown): string {
+  if (err === undefined) return `Deletions need the source's recycle bin, and none was given.`;
+  return (
+    `The source's deletions could not be read, so none was carried; the next run ` +
+    `looks for them again: ${err instanceof Error ? err.message : String(err)}`
+  );
+}
+
 /** Rows a deletion pass left alone, and why. */
 export interface DeletionTally {
   /** Target ids to delete: each the only target record holding a deleted source record's key. */

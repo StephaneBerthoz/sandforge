@@ -652,6 +652,36 @@ async function sharedWithTarget(
   return shared;
 }
 
+/** What the plan of an object's files says beside its counts, each said by a run and by a simulation. */
+export const FILE_NOTES = {
+  untied: (records: number, refused?: string): string =>
+    `${records} record(s) whose files changed since the last run, and nothing else of ` +
+    `them, could not be tied to their copy in the target${refused ? ` (${refused})` : ''}: ` +
+    'their new files are copied when the record changes, or on a full read.',
+  tooLarge: (files: number, maxFileSizeMB: number): string =>
+    `${files} file(s) larger than ${maxFileSizeMB} MB were not copied.`,
+  gone: (files: number): string =>
+    `${files} file(s) an earlier run copied are no longer in the target, deleted there ` +
+    'or gone with a sandbox refresh: they count as not copied yet.',
+  unhung: (files: number): string =>
+    `${files} of them hang on records this run does not read: a run that reads ` +
+    'their object whole copies them again (Run full next time, on the Saved tab).',
+  pastRun: (files: number, maxRunMB: number): string =>
+    `${files} file(s) past the ${maxRunMB} MB a run copies were not copied: the next run ` +
+    'copies them.',
+  attachmentsLeft: (attachments: number): string =>
+    `${attachments} legacy attachment(s) the source changed since they were copied were left ` +
+    'as copied: replacing one deletes its earlier copy, and this run may not delete in ' +
+    'the target.',
+  // What frees the record: a removal forgets the files it deleted
+  // (`SyncConfigStore.forgetFiles`), which the next run may copy again.
+  mapFull: (files: number): string =>
+    `${files} file(s) were not copied: this configuration keeps the record of ` +
+    `${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. Removing an ` +
+    'earlier run of it frees the entries of the files that run copied: Remove what this ' +
+    'run created on its History entry, or --remove on the command line.',
+};
+
 /**
  * Find and measure the files of every object a run writes, before anything
  * is written: the target's file storage first, then per object the files of
@@ -741,12 +771,7 @@ export async function planRunFiles(input: {
           held = tied.held;
           const untied = others.filter((id) => !held.has(id)).length;
           if (untied > 0) {
-            notes.push(
-              `${untied} record(s) whose files changed since the last run, and nothing else of ` +
-                'them, could not be tied to their copy in the target' +
-                (tied.refused ? ` (${tied.refused})` : '') +
-                ': their new files are copied when the record changes, or on a full read.',
-            );
+            notes.push(FILE_NOTES.untied(untied, tied.refused));
           }
         }
       } catch (err) {
@@ -783,9 +808,7 @@ export async function planRunFiles(input: {
       else if (left.reason === 'external') outcome.external++;
     }
     if (outcome.tooLarge > 0) {
-      notes.push(
-        `${outcome.tooLarge} file(s) larger than ${option.maxFileSizeMB} MB were not copied.`,
-      );
+      notes.push(FILE_NOTES.tooLarge(outcome.tooLarge, option.maxFileSizeMB));
     }
 
     let candidates = selection.files;
@@ -814,10 +837,7 @@ export async function planRunFiles(input: {
         copied.delete(mapKey(config.sourceOrgId, config.targetOrgId, entry.sourceId));
       }
       if (lost.size > 0) {
-        notes.push(
-          `${lost.size} file(s) an earlier run copied are no longer in the target, deleted there ` +
-            'or gone with a sandbox refresh: they count as not copied yet.',
-        );
+        notes.push(FILE_NOTES.gone(lost.size));
         // Found by its new version alone, a file has no record of this run to
         // hang on: it goes with its records, on a run that reads them.
         const unhung = candidates.filter(
@@ -827,10 +847,7 @@ export async function planRunFiles(input: {
         );
         if (unhung.length > 0) {
           candidates = candidates.filter((f) => !unhung.includes(f));
-          notes.push(
-            `${unhung.length} of them hang on records this run does not read: a run that reads ` +
-              'their object whole copies them again (Run full next time, on the Saved tab).',
-          );
+          notes.push(FILE_NOTES.unhung(unhung.length));
         }
       }
       const unknown = candidates.filter(
@@ -928,28 +945,12 @@ export async function planRunFiles(input: {
       }
     }
     if (outcome.pastRunCap > mapFull) {
-      notes.push(
-        `${outcome.pastRunCap - mapFull} file(s) past the ${option.maxRunMB} MB a run copies ` +
-          'were not copied: the next run copies them.',
-      );
+      notes.push(FILE_NOTES.pastRun(outcome.pastRunCap - mapFull, option.maxRunMB));
     }
     if (leftChanged > 0) {
-      notes.push(
-        `${leftChanged} legacy attachment(s) the source changed since they were copied were left ` +
-          'as copied: replacing one deletes its earlier copy, and this run may not delete in ' +
-          'the target.',
-      );
+      notes.push(FILE_NOTES.attachmentsLeft(leftChanged));
     }
-    // What frees the record: a removal forgets the files it deleted
-    // (`SyncConfigStore.forgetFiles`), which the next run may copy again.
-    if (mapFull > 0) {
-      notes.push(
-        `${mapFull} file(s) were not copied: this configuration keeps the record of ` +
-          `${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. Removing an ` +
-          'earlier run of it frees the entries of the files that run copied: Remove what this ' +
-          'run created on its History entry, or --remove on the command line.',
-      );
-    }
+    if (mapFull > 0) notes.push(FILE_NOTES.mapFull(mapFull));
     plan.objects.set(name, {
       scope: new Set(scope),
       files,

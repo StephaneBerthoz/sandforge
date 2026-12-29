@@ -2708,13 +2708,21 @@ describe('SyncOpsHandler', () => {
       level: string;
       title: string;
       message: string;
+      code?: string;
+      params?: Record<string, string | number>;
     }> {
       const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
       return postToWebview.mock.calls
         .map(
           (c) =>
             c[0] as BaseMessage & {
-              payload: { level: string; title: string; message: string };
+              payload: {
+                level: string;
+                title: string;
+                message: string;
+                code?: string;
+                params?: Record<string, string | number>;
+              };
             },
         )
         .filter((m) => m.type === 'notification')
@@ -2961,6 +2969,11 @@ describe('SyncOpsHandler', () => {
         'Forge, with Depth ALL and Records per object set to A sample that fits the target',
       );
       expect(warned[0].message).not.toContain('split the run');
+      // And what the panel says it by in its own language.
+      expect(warned[0]).toMatchObject({
+        code: 'SYNC_READ_CUT',
+        params: { object: 'Account', count: 1_000 },
+      });
     });
 
     it('holds a hand-edited setting past 50 000 to 50 000', async () => {
@@ -2975,6 +2988,10 @@ describe('SyncOpsHandler', () => {
       // Nothing to raise past the most a run holds: only the slices and the sample.
       expect(warned.message).not.toContain('raise');
       expect(warned.message).toContain('a filter on CreatedDate');
+      expect(warned).toMatchObject({
+        code: 'SYNC_READ_CUT_AT_MOST',
+        params: { object: 'Account', count: 50_000 },
+      });
     });
 
     it('names the fields from the describe, never sending the FIELDS(ALL) the org refuses without a LIMIT of 200', async () => {

@@ -470,6 +470,15 @@ describe('QuickSyncHandler', () => {
     const postToWebview = deps.broker.postToWebview as ReturnType<typeof vi.fn>;
     // First call is notification, second is the response
     const calls = postToWebview.mock.calls;
+    // Said by its code, for a panel in another language than English.
+    expect(calls[0][0]).toMatchObject({
+      type: 'notification',
+      payload: {
+        message: 'Starting sync of 1 object(s)',
+        code: 'QUICK_SYNC_STARTING',
+        params: { count: 1 },
+      },
+    });
     const executeResponse = calls.find(
       (c) => (c[0] as BaseMessage).type === 'quicksync:execute:response',
     );

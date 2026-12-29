@@ -100,6 +100,7 @@ import type { FieldDescriptor } from '../../modules/sync/FieldTypeValidator.js';
 import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import {
   PANEL_READ_CUT_WORDS,
+  SYNC_READ_CAP_MAX,
   higherBoundReadsMore,
   readCutRemedy,
   syncReadCapOf,
@@ -2164,6 +2165,10 @@ export class SyncOpsHandler implements DomainHandler {
             `${safeObj}: only ${records.length} record(s) were read from the source ` +
               `(bound: ${bound}) — ${consequence}. ` +
               readCutRemedy(readCap, PANEL_READ_CUT_WORDS),
+            {
+              code: readCap < SYNC_READ_CAP_MAX ? 'SYNC_READ_CUT' : 'SYNC_READ_CUT_AT_MOST',
+              params: { object: safeObj, count: records.length },
+            },
           );
         }
         return records;

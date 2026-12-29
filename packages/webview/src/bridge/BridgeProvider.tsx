@@ -79,8 +79,14 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?
   ORG_UNREADABLE: { title: 'common.orgToasts.unreadableTitle' },
   ORGS_IMPORTED: { message: 'common.orgToasts.imported', title: 'common.orgToasts.importTitle' },
   ORGS_NOT_IMPORTED: { title: 'common.orgToasts.notImportedTitle' },
+  QUICK_SYNC_STARTING: {
+    message: 'common.syncToasts.quickSyncStarting',
+    title: 'common.syncToasts.quickSyncTitle',
+  },
   SF_CLI_NOT_FOUND: { message: 'common.orgToasts.cliMissing' },
   SF_CLI_TIMED_OUT: { message: 'common.orgToasts.cliTimedOut' },
+  SYNC_READ_CUT: { message: 'common.syncToasts.readCut' },
+  SYNC_READ_CUT_AT_MOST: { message: 'common.syncToasts.readCutAtMost' },
   // The alert of a limit over its threshold, by the limit it watches.
   ...Object.fromEntries(
     Object.entries(LIMIT_ALERT_KEYS).map(([definition, message]) => [

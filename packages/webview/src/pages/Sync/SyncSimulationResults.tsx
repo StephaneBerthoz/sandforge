@@ -17,6 +17,7 @@ import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
+import { syncNoteText } from '../../utils/syncNotes';
 
 /**
  * The most records of one object a run holds, which no setting raises: the
@@ -336,7 +337,7 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
               <ul className="mt-2 flex flex-col gap-1">
                 {o.notes.map((note, i) => (
                   <li key={i} className="text-[10px] text-text-secondary">
-                    {note}
+                    {syncNoteText(t, note)}
                   </li>
                 ))}
               </ul>
