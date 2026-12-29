@@ -1740,11 +1740,7 @@ export class SyncOpsHandler implements DomainHandler {
       const { ConflictResolver } = await import('../../modules/sync/ConflictResolver.js');
       const { FieldMappingService } = await import('../../modules/sync/FieldMapping.js');
       const { TransformPipeline } = await import('../../modules/sync/TransformPipeline.js');
-      const { toolingQueriesOver, toolingValidationRules } =
-        await import('../../modules/forge/TargetGapReader.js');
-      const { toolingRetrievesOver } =
-        await import('../../modules/forge/TargetAutomationReader.js');
-      const tooling = readers.targetConn.tooling;
+      const { rulesMetOver } = await import('../../modules/autopilot/autopilotValidationRules.js');
 
       // A simulation writes nothing, and its writer says so to anything that
       // tries: the engine never hands it a record, and if it ever did the
@@ -1837,24 +1833,11 @@ export class SyncOpsHandler implements DomainHandler {
         // each with the field it shows its error on by its API name, read
         // back from the label a French org answers, as Frozen's preview does;
         // and each formula, so an insert's caveat leaves out the rules that
-        // refuse only a change of a record.
-        readValidationRules: toolingValidationRules(
-          async (soql) =>
-            (
-              await queryAllPages<Record<string, unknown>>(
-                {
-                  query: async (q) => tooling.query<Record<string, unknown>>(q),
-                  queryMore: async (url) => tooling.queryMore<Record<string, unknown>>(url),
-                },
-                soql,
-              )
-            ).records,
-          toolingQueriesOver(readers.targetConn),
-          toolingRetrievesOver(readers.targetConn),
-          // And the fields each formula reads: a rule that reads an email or
-          // a phone the run writes unreachable is named so.
-          { reads: true },
-        ),
+        // refuse only a change of a record, and those a custom permission of
+        // the user it writes as lifts are listed nowhere. And the fields each
+        // formula reads: a rule that reads an email or a phone the run writes
+        // unreachable is named so.
+        readValidationRules: rulesMetOver(readers.targetConn),
         onSimulationProgress: (done, total, objectApiName) => {
           const pct = Math.round((done / total) * 100);
           const label = simulatingWords(objectApiName);

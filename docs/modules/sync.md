@@ -552,7 +552,9 @@ Before execution, the Review step shows:
   rule whose formula holds only on a change of a record (`ISCHANGED`,
   `PRIORVALUE`, a `NOT(ISNEW())` guard) is left out beside an object the run
   only inserts, and a note names it; an update or an upsert meets it, and it
-  stays listed there, as does a rule whose formula cannot be read. A rule on the running user's profile or on a
+  stays listed there, as does a rule whose formula cannot be read. One a custom
+  permission of the user the run writes as lifts (`NOT($Permission.X)`) refuses
+  nothing of it, and is not listed. A rule on the running user's profile or on a
   registration number's format refuses rows a simulation counts as written.
 - It says what a run would meet before its first write, as the run measures
   it: the order it writes the objects in, the records it would write, counted,

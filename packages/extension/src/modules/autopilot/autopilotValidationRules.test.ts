@@ -9,6 +9,7 @@ import {
   planValidationRulesOf,
   readPlanValidationRules,
   refusedByRuleLine,
+  rulesMetOver,
 } from './autopilotValidationRules.js';
 
 /** A rule as the target's Tooling API reads it, its formula read unless said. */
@@ -123,6 +124,74 @@ describe('planValidationRulesFor', () => {
     expect(planValidationRulesFor(list, ['Contact']).onChangeOnly).toEqual([
       { objectApiName: 'Contact', names: ['Locked'] },
     ]);
+  });
+});
+
+describe('rulesMetOver', () => {
+  /** A target with one rule on Contact its holder of Skip_Rules is exempt from. */
+  function target(formula: string, held: () => string[]) {
+    const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
+    const query = vi.fn(async () =>
+      page(held().map((DeveloperName) => ({ DeveloperName, NamespacePrefix: '' }))),
+    );
+    const conn = {
+      version: '66.0',
+      query,
+      tooling: {
+        query: async (soql: string) =>
+          page(
+            soql.includes('FROM ValidationRule WHERE Active = true')
+              ? [
+                  {
+                    Id: '03d000000000001AAA',
+                    ValidationName: 'Email_Required',
+                    ErrorMessage: 'Give an email.',
+                    EntityDefinition: { QualifiedApiName: 'Contact' },
+                  },
+                ]
+              : [],
+          ),
+      },
+      request: async () => ({
+        compositeResponse: [
+          {
+            referenceId: 'q0',
+            httpStatusCode: 200,
+            body: {
+              Id: '03d000000000001AAA',
+              Metadata: { errorConditionFormula: formula },
+              records: [{ Metadata: { errorConditionFormula: formula } }],
+            },
+          },
+        ],
+      }),
+    };
+    return { conn: conn as never, query };
+  }
+  const LISTED = [
+    {
+      objectApiName: 'Contact',
+      name: 'Email_Required',
+      message: 'Give an email.',
+      reads: ['Email'],
+    },
+  ];
+  const LIFTED = 'AND(NOT($Permission.Skip_Rules), ISBLANK(Email))';
+
+  it('leaves out a rule its user is exempt from, and lists it for one who is not', async () => {
+    expect(await rulesMetOver(target(LIFTED, () => ['Skip_Rules']).conn)(['Contact'])).toEqual([]);
+    expect(await rulesMetOver(target(LIFTED, () => ['Other']).conn)(['Contact'])).toEqual(LISTED);
+  });
+
+  it('lists it when the target does not say what its user holds, and asks only when a rule names a permission', async () => {
+    const refused = target(LIFTED, () => {
+      throw new Error('INSUFFICIENT_ACCESS');
+    });
+    expect(await rulesMetOver(refused.conn)(['Contact'])).toEqual(LISTED);
+
+    const plain = target('ISBLANK(Email)', () => ['Skip_Rules']);
+    expect(await rulesMetOver(plain.conn)(['Contact'])).toEqual(LISTED);
+    expect(plain.query).not.toHaveBeenCalled();
   });
 });
 

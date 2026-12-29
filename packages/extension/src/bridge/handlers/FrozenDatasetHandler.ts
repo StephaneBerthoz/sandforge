@@ -252,7 +252,6 @@ import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import { readAsNoted } from '../../core/metadata/readAs.js';
 import { readPicklistFieldValues } from '../../core/metadata/recordTypePicklists.js';
 import type { ScopableField } from '../../modules/forge/ScopedSoqlBuilder.js';
-import { queryAllPages } from '../../modules/forge/queryAllPages.js';
 import {
   CoverageMatrixSelector,
   CustomMetadataCalloutMockDetector,
@@ -5376,29 +5375,16 @@ export class FrozenDatasetHandler implements DomainHandler {
         // target's validation rules, read as Forge's pre-flight and Sync's
         // simulation read them.
         readValidationRules: async (objectApiNames) => {
-          const { toolingQueriesOver, toolingValidationRules } =
-            await import('../../modules/forge/TargetGapReader.js');
-          const { toolingRetrievesOver } =
-            await import('../../modules/forge/TargetAutomationReader.js');
-          const tooling = conn.tooling;
+          const { rulesMetOver } =
+            await import('../../modules/autopilot/autopilotValidationRules.js');
           // Each rule with the field it shows its error on by its API name,
           // read back from the label a French org answers; and its formula,
           // retrieved 25 a request, so a rule that refuses only a change of a
-          // record is left out of what may refuse an insert.
-          return toolingValidationRules(
-            async (soql) =>
-              (
-                await queryAllPages<Record<string, unknown>>(
-                  {
-                    query: async (q) => tooling.query<Record<string, unknown>>(q),
-                    queryMore: async (url) => tooling.queryMore<Record<string, unknown>>(url),
-                  },
-                  soql,
-                )
-              ).records,
-            toolingQueriesOver(conn),
-            toolingRetrievesOver(conn),
-          )(objectApiNames);
+          // record is left out of what may refuse an insert, and one the user
+          // the load writes as is exempt from is not listed.
+          return (await rulesMetOver(conn)(objectApiNames)).map(
+            ({ reads: _reads, ...rule }) => rule,
+          );
         },
       });
       const plan = await loader

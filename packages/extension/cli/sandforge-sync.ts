@@ -336,14 +336,8 @@ import {
   type SfdmuLine,
   type SfdmuRun,
 } from './sfdmuExport.js';
-import {
-  toolingQueriesOver,
-  toolingValidationRules,
-} from '../src/modules/forge/TargetGapReader.js';
-import {
-  automationLines,
-  toolingRetrievesOver,
-} from '../src/modules/forge/TargetAutomationReader.js';
+import { rulesMetOver } from '../src/modules/autopilot/autopilotValidationRules.js';
+import { automationLines } from '../src/modules/forge/TargetAutomationReader.js';
 import {
   API_BUDGET_EXCEEDED,
   CHECKPOINT_REFUSED,
@@ -3189,24 +3183,11 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     // What a simulation cannot evaluate, listed beside what it predicts: the
     // target's validation rules, as the panel reads them, each with its field
     // read back from the label a French org answers, and its formula, so an
-    // insert's caveat leaves out the rules that refuse only a change.
-    readValidationRules: toolingValidationRules(
-      async (soql) =>
-        (
-          await queryAllPages<Record<string, unknown>>(
-            {
-              query: async (q) => targetConn.tooling.query<Record<string, unknown>>(q),
-              queryMore: async (url) => targetConn.tooling.queryMore<Record<string, unknown>>(url),
-            },
-            soql,
-          )
-        ).records,
-      toolingQueriesOver(targetConn),
-      toolingRetrievesOver(targetConn),
-      // And the fields each formula reads: a rule that reads an email or a
-      // phone the run writes unreachable is named so.
-      { reads: true },
-    ),
+    // insert's caveat leaves out the rules that refuse only a change, and
+    // those its user is exempt from are listed nowhere; with the fields the
+    // formula reads, which tell a rule on an email or a phone the run writes
+    // unreachable.
+    readValidationRules: rulesMetOver(targetConn),
     // Both orgs' currencies, as the panel reads them: a row in one the target
     // does not hold active goes in its corporate currency, its amounts
     // converted at the source's rates.

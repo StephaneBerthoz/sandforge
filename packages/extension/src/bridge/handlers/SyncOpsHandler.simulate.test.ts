@@ -120,6 +120,8 @@ function mockOrgs(
   fieldLabels: Array<Record<string, unknown>> = [],
   /** Each rule's formula by its id, which a Tooling composite reads. */
   formulas: Record<string, string> = {},
+  /** The custom permissions the target's user holds. */
+  held: string[] = [],
 ): {
   queries: Record<string, string[]>;
   writes: Writes;
@@ -145,6 +147,10 @@ function mockOrgs(
             { attributes: { type: 'Account' }, Id: '001S2', Name: 'Globex', Ext_Id__c: 'A-2' },
           ],
         };
+      }
+      if (soql.includes('FROM UserSetupEntityAccess')) {
+        const records = held.map((DeveloperName) => ({ DeveloperName, NamespacePrefix: null }));
+        return { done: true, totalSize: records.length, records };
       }
       return { done: true, totalSize: 1, records: [{ Ext_Id__c: 'A-1' }] };
     });
@@ -356,6 +362,42 @@ describe('sync:simulate', () => {
     ]);
     expect(result.objects[0].notes.join('\n')).toContain('NoChangeFromStatusApproved');
     expect(tooling).toContain('tgt-org /tooling/composite');
+  });
+
+  it('lists no rule a custom permission of the user the run writes as lifts', async () => {
+    const rule = (n: number, name: string) => ({
+      Id: `03d00000000000${n}AAA`,
+      ValidationName: name,
+      NamespacePrefix: null,
+      ErrorDisplayField: null,
+      ErrorMessage: `${name} message`,
+      EntityDefinition: { QualifiedApiName: 'Account' },
+    });
+    const listed = async (held: string[]) => {
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      mockOrgs(
+        [rule(1, 'Siret_Format'), rule(2, 'Name_Format')],
+        [],
+        {
+          '03d000000000001AAA': 'AND(NOT($Permission.Skip_Rules), ISBLANK(Siret__c))',
+          '03d000000000002AAA': 'ISBLANK(Name)',
+        },
+        held,
+      );
+      await simulate(handler, 'sim-rules-held', upsertConfig());
+      const result = posted(deps, 'sync:simulate:response')[0]
+        .payload as unknown as SyncSimulationResult;
+      return result.objects[0].validationRules;
+    };
+
+    expect(await listed(['Skip_Rules'])).toEqual([
+      { name: 'Name_Format', message: 'Name_Format message' },
+    ]);
+    // Without the permission it may refuse a record, and what lifts it is not handed over.
+    expect(await listed([])).toEqual([
+      { name: 'Name_Format', message: 'Name_Format message' },
+      { name: 'Siret_Format', message: 'Siret_Format message' },
+    ]);
   });
 
   it("names the field of a rule a French target answers by its label, as Frozen's preview does", async () => {

@@ -1000,6 +1000,55 @@ describe('FrozenDatasetHandler', () => {
         );
       });
 
+      it('lists no rule a custom permission of the user the load writes as lifts', async () => {
+        const { config } = writeDataset();
+        wire(config);
+        const rule = (n: number, name: string) => ({
+          Id: `03d00000000000${n}AAA`,
+          ValidationName: name,
+          ErrorMessage: `${name}.`,
+          EntityDefinition: { QualifiedApiName: 'Invoice__c' },
+        });
+        const formulas = [
+          'AND(NOT($Permission.Skip_Rules), ISBLANK(Amount__c))',
+          'ISBLANK(Status__c)',
+        ];
+        vi.mocked(getJsforceConnection).mockResolvedValue({
+          version: '66.0',
+          query: vi.fn(async () => ({
+            done: true,
+            totalSize: 1,
+            records: [{ DeveloperName: 'Skip_Rules', NamespacePrefix: null }],
+          })),
+          queryMore: vi.fn(),
+          request: vi.fn(async () => ({
+            compositeResponse: formulas.map((errorConditionFormula, at) => ({
+              referenceId: `q${at}`,
+              httpStatusCode: 200,
+              body: { records: [{ Metadata: { errorConditionFormula } }] },
+            })),
+          })),
+          tooling: {
+            query: vi.fn(async (soql: string) => ({
+              done: true,
+              totalSize: 2,
+              records: soql.includes('FROM FieldDefinition')
+                ? []
+                : [rule(1, 'Amount_Required'), rule(2, 'Status_Required')],
+            })),
+            queryMore: vi.fn(),
+          },
+        } as never);
+        loaderPlan.mockResolvedValueOnce(PLAN);
+
+        await handler.handle(buildMsg('frozen:load:preview', { targetOrgId: 'org-2' }));
+
+        const [loaderDeps] = vi.mocked(FrozenDatasetLoader).mock.calls.at(-1) ?? [];
+        await expect(loaderDeps?.readValidationRules?.(['Invoice__c'])).resolves.toEqual([
+          { objectApiName: 'Invoice__c', name: 'Status_Required', message: 'Status_Required.' },
+        ]);
+      });
+
       it('is refused, saying why, by the entry guard that would refuse the load', async () => {
         const { config } = writeDataset();
         wire(config);

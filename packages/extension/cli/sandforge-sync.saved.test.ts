@@ -341,6 +341,59 @@ describe('sandforge-sync --config-file', () => {
     ]);
   });
 
+  it('lists no rule a custom permission of the user it writes as lifts, as the panel does', async () => {
+    vi.mocked(makeConn).mockReturnValue({
+      query: vi.fn(async (soql: string) => ({
+        done: true,
+        records: soql.includes('FROM UserSetupEntityAccess')
+          ? [{ DeveloperName: 'Skip_Rules', NamespacePrefix: null }]
+          : [{ Id: '00D000000000002AAA', IsSandbox: true }],
+        totalSize: 1,
+      })),
+      queryMore: vi.fn(),
+      version: '66.0',
+      request: vi.fn(async () => ({
+        compositeResponse: [
+          {
+            referenceId: 'q0',
+            httpStatusCode: 200,
+            body: {
+              records: [
+                {
+                  Metadata: {
+                    errorConditionFormula: 'AND(NOT($Permission.Skip_Rules), ISBLANK(Email))',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      })),
+      tooling: {
+        query: vi.fn(async (soql: string) => ({
+          done: true,
+          totalSize: 1,
+          records: soql.includes('FROM FieldDefinition')
+            ? []
+            : [
+                {
+                  Id: '03d000000000001AAA',
+                  ValidationName: 'Email_Required',
+                  ErrorMessage: 'Give an email.',
+                  EntityDefinition: { QualifiedApiName: 'Contact' },
+                },
+              ],
+        })),
+        queryMore: vi.fn(),
+      },
+    } as unknown as Connection);
+    engine.run = async (_deps, config) => answered(config);
+
+    await run();
+
+    await expect(engine.deps[0].readValidationRules?.(['Contact'])).resolves.toEqual([]);
+  });
+
   it('keeps in the store which record of the target each record a run wrote became, for the next run', async () => {
     const orgs = { sourceOrgId: 'SRC', targetOrgId: 'TGT' };
     const seen: Array<ReadonlyMap<string, string> | null | undefined> = [];

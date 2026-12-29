@@ -136,6 +136,32 @@ export function planRulesReadsOver(
   };
 }
 
+/** The keys of `liftedBy` the user holds. */
+const heldOf = (liftedBy: readonly string[] | undefined, held: ReadonlySet<string>): string[] =>
+  (liftedBy ?? []).filter((name) => held.has(name.toLowerCase()));
+
+/**
+ * The rules a simulation of a Sync and the preview of a Frozen load list, as
+ * those that may refuse what the run writes: the target's active ones on the
+ * objects named, less those a custom permission of the user it writes as
+ * lifts, each with the fields its formula reads. What the user holds is asked
+ * only when a formula names such a permission; not said, every rule is listed.
+ */
+export function rulesMetOver(
+  conn: Parameters<typeof planRulesReadsOver>[0],
+): (objectApiNames: readonly string[]) => Promise<Array<Omit<ActiveValidationRule, 'liftedBy'>>> {
+  const reads = planRulesReadsOver(conn);
+  return async (objectApiNames) => {
+    const rules = await reads.rules(objectApiNames);
+    const held = rules.some((rule) => (rule.liftedBy ?? []).length > 0)
+      ? await reads.held().catch(() => new Set<string>())
+      : new Set<string>();
+    return rules.flatMap(({ liftedBy, ...rule }) =>
+      heldOf(liftedBy, held).length > 0 ? [] : [rule],
+    );
+  };
+}
+
 /** What went wrong, in the words of the error. */
 function reasonOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -221,9 +247,9 @@ export function planValidationRulesOf(
       continue;
     }
     const liftedBy = rule.liftedBy;
-    const heldOf = holds ? (liftedBy ?? []).filter((name) => holds.has(name.toLowerCase())) : [];
+    const heldOfIt = holds ? heldOf(liftedBy, holds) : [];
     const byMute =
-      heldOf.length === 0 && (liftedBy ?? []).length > 0
+      heldOfIt.length === 0 && (liftedBy ?? []).length > 0
         ? lifted?.find(
             (entry) =>
               entry.kind === 'validationRule' &&
@@ -242,7 +268,7 @@ export function planValidationRulesOf(
       ...(readsUnreachable.length > 0 ? { readsUnreachable } : {}),
       ...(rule.field !== undefined ? { field: rule.field } : {}),
       ...(liftedBy !== undefined ? { liftedBy: [...liftedBy] } : {}),
-      ...(heldOf.length > 0 ? { held: heldOf } : {}),
+      ...(heldOfIt.length > 0 ? { held: heldOfIt } : {}),
       ...(byMute
         ? { liftedByMute: { permission: byMute.permission, permissionSet: byMute.permissionSet } }
         : {}),
