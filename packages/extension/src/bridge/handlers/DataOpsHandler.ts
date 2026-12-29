@@ -7879,11 +7879,12 @@ export class DataOpsHandler implements DomainHandler {
         }
       }
 
-      const limitHit = usageAtStop();
       const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told;
       const lateNotCounted = notLookedFor.map(({ objectApiName }) => objectApiName);
       const status = maskingStatus(tallies, cancelled, unkept);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
+      // The org's day stopped nothing of a run whose last request reached the line.
+      const limitHit = recordsNotMasked > 0 || unkept ? usageAtStop() : undefined;
       const left = leftByObject(tallies);
       unrecorded = false;
       const historyEnd = purge?.result();
@@ -7961,7 +7962,10 @@ export class DataOpsHandler implements DomainHandler {
         else live?.complete();
       }
 
-      const stillHeld = `${recordsNotMasked} still hold their original values (${left})`;
+      const stillHeld =
+        recordsNotMasked > 0
+          ? `${recordsNotMasked} still hold their original values (${left})`
+          : 'every record it had counted';
       // What this run masked: not the rows read back that held what the call had sent.
       const maskedNow = recordsProcessed - (resumes.alreadyMaskedOf(tallies).alreadyMasked ?? 0);
       const ranMessage = cancelled

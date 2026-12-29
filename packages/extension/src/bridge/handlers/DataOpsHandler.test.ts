@@ -3735,6 +3735,53 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
     ]);
   });
 
+  it('says that it masked all it counted, and stopped before it looked for what came meanwhile, when the last update reaches that 95%', async () => {
+    const rows = contactsOf(500);
+    const { conn } = orgOf(rows, {
+      afterBatch: (written, org) => {
+        if (written === 3) org.limitInfo = { apiUsage: { used: 14_300, limit: 15_000 } };
+      },
+    });
+
+    await maskContacts(conn);
+
+    expect(unmasked(rows)).toBe(0);
+    const response = last('dataops:anonymize:response')?.payload;
+    expect(response).toMatchObject({
+      status: 'partial',
+      stoppedAtApiLimit: true,
+      recordsNotMasked: 0,
+      lateNotCounted: ['Contact'],
+    });
+    expect(String(response?.message)).toContain(
+      "stopped at 95% of the org's daily API requests (14300 of 15000): 500 masked — " +
+        'every record it had counted. Run it again once the org has requests to spare. ' +
+        'The run could not check whether records were created in Contact (the run was stopped first)',
+    );
+    expect(String(response?.message)).not.toContain('0 still hold');
+  });
+
+  it('completes, stopped by nothing, when the last request of its end reaches that 95%', async () => {
+    const rows = contactsOf(500);
+    const { conn, query } = orgOf(rows);
+    const answer = query.getMockImplementation()!;
+    query.mockImplementation(async (soql) => {
+      if (soql.includes('CreatedDate >= ')) {
+        Object.assign(conn, { limitInfo: { apiUsage: { used: 14_300, limit: 15_000 } } });
+      }
+      return answer(soql);
+    });
+
+    await maskContacts(conn);
+
+    const response = last('dataops:anonymize:response')?.payload;
+    expect(response).toMatchObject({
+      status: 'success',
+      message: 'Anonymization completed: 500 records processed.',
+    });
+    expect(response).not.toHaveProperty('stoppedAtApiLimit');
+  });
+
   it('stops, rather than write a page twice, when the org answers the same page again', async () => {
     const rows = contactsOf(2500);
     const { conn, update } = orgOf(rows, { ignoreAfter: true });

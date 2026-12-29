@@ -945,8 +945,9 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     /** Present when a cancel stopped the run before every record was masked. */
     cancelled?: true;
     /**
-     * Present when the run stopped before every record was masked because the
-     * org had used nearly all of its daily API requests.
+     * Present when the run stopped, before every record was masked or before it
+     * looked for those created meanwhile, because the org had used nearly all of
+     * its daily API requests.
      */
     stoppedAtApiLimit?: true;
     /**
