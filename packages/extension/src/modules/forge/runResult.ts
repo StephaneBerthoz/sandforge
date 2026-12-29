@@ -42,6 +42,11 @@ export type ForgeRunStatus = ForgeExecutionResult['status'];
  * not read the names it reads its texts for, though every record is in: a text
  * may still name someone it anonymized. So did a run taken up whose parts before
  * lost rows: it never sends them again, and ended a success that left them out.
+ *
+ * A missing parent it brought along for a record it was asked for is no part of
+ * the job on its own: a clone of one record the target refused, its parent
+ * alone written, did none of it, and a pipeline that reads 0 of a partial run
+ * would go on.
  */
 export function finishedRunStatus(
   summary: Pick<
@@ -49,7 +54,10 @@ export function finishedRunStatus(
     'successCount' | 'updatedCount' | 'linkedCount' | 'failedCount' | 'failedReads'
   > &
     Partial<
-      Pick<ExecutionSummary, 'errors' | 'wouldInsertCount' | 'namesInTexts' | 'directRelations'>
+      Pick<
+        ExecutionSummary,
+        'errors' | 'wouldInsertCount' | 'namesInTexts' | 'directRelations' | 'orphanParentsCopied'
+      >
     >,
 ): ForgeRunStatus {
   const errors = summary.errors ?? [];
@@ -76,11 +84,13 @@ export function finishedRunStatus(
   }
   // A simulation settles nothing: what it would have created is what a real
   // run of it would have done of its job.
+  const broughtAlong = (summary.orphanParentsCopied ?? []).reduce((sum, { rows }) => sum + rows, 0);
   const settled =
     summary.successCount +
     summary.updatedCount +
     summary.linkedCount +
-    (summary.wouldInsertCount ?? 0);
+    (summary.wouldInsertCount ?? 0) -
+    broughtAlong;
   return settled > 0 ? 'partial' : 'failure';
 }
 

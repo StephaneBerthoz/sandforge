@@ -440,6 +440,24 @@ describe('ForgeExecutor, the parents Auto-fetch parents brings along', () => {
     expect(without.summary).not.toHaveProperty('orphanParentsCopied');
   });
 
+  it('fails when the one record it was asked for is refused, though the parent it brought along went in', async () => {
+    const { names, summary } = await clone(
+      graphOf('Assignment__c', 'Project__c'),
+      {
+        ...BRINGING,
+        rootRecordId: 'a0J000000000001AAA',
+        rootObjectApiName: 'Assignment__c',
+        objectSoqlFilters: { Account: "Name = 'none'", Project__c: "Name = 'none'" },
+      },
+      { refuses: (object) => object === 'Assignment__c' },
+    );
+
+    expect(names('Project__c')).toEqual(['P1']);
+    expect(summary.orphanParentsCopied).toContainEqual({ objectApiName: 'Project__c', rows: 1 });
+    expect(summary.failedCount).toBe(1);
+    expect(finishedRunStatus(summary)).toBe('failure');
+  });
+
   it('tells its gate of them, and a dry run counts what the gate counted', async () => {
     let told: ReturnType<typeof writePlanOf> | undefined;
     const { summary, inserted } = await clone(GRAPH(), {

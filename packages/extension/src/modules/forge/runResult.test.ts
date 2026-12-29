@@ -85,6 +85,19 @@ describe('finishedRunStatus', () => {
     expect(finishedRunStatus({ ...failing, linkedCount: 1 })).toBe('partial');
   });
 
+  it('does not count a missing parent it brought along as a record it was asked for', () => {
+    const failing = { ...summary(), successCount: 0, linkedCount: 0, failedCount: 1 };
+    const brought = (rows: number) => ({
+      orphanParentsCopied: [{ objectApiName: 'Project__c', rows }],
+    });
+
+    // The one record asked for was refused: its parent alone went in.
+    expect(finishedRunStatus({ ...failing, successCount: 1, ...brought(1) })).toBe('failure');
+    expect(finishedRunStatus({ ...failing, wouldInsertCount: 1, ...brought(1) })).toBe('failure');
+    expect(finishedRunStatus({ ...failing, successCount: 3, ...brought(2) })).toBe('partial');
+    expect(finishedRunStatus({ ...failing, linkedCount: 1, ...brought(0) })).toBe('partial');
+  });
+
   it('calls a run that settled none of the records it tried a failure', () => {
     expect(
       finishedRunStatus({
