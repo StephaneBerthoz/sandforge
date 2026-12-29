@@ -4406,13 +4406,9 @@ export class DataOpsHandler implements DomainHandler {
       }
       held = holding.held;
 
+      const description = `Rollback ${backupMeta.objects.length} object(s)`;
       noteRunBegun(run, 0);
-      sendOperationStarted(
-        this.deps,
-        rollbackOpId,
-        'dataops',
-        `Rollback ${backupMeta.objects.length} object(s)`,
-      );
+      sendOperationStarted(this.deps, rollbackOpId, 'dataops', description);
       /** Of a set, what each slice came to, those restored before and not read again among them. */
       const sliceResults: Array<{
         index: number;
@@ -4426,7 +4422,7 @@ export class DataOpsHandler implements DomainHandler {
       this.deps.infraServices?.backgroundRegistry?.register(
         rollbackOpId,
         'dataops',
-        `Rollback ${backupMeta.objects.length} object(s)`,
+        description,
         new Promise<void>((resolve, reject) => {
           settleRestore = (error) => {
             if (error === undefined) resolve();
@@ -4439,7 +4435,7 @@ export class DataOpsHandler implements DomainHandler {
         this.liveTracker,
         rollbackOpId,
         'dataops',
-        `Rollback ${backupMeta.objects.length} object(s)`,
+        description,
         backupMeta.objects.length,
       );
       /** Whether a cancel stopped the restore before every batch was written. */
