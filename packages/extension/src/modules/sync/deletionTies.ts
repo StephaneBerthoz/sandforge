@@ -389,7 +389,7 @@ export function neverBackOf(
     }
     refused.delete(key);
     for (const each of [record, ...along]) left.delete(idKey(each.id));
-    lost.push(...gone.went(record.id, along));
+    for (const each of gone.went(record.id, along)) lost.push(each);
   };
   const pass = (): void => {
     for (const objectApiName of order) {
@@ -489,7 +489,8 @@ export async function foreseeNeverBack({
   const records: RecordTies[] = [];
   for (const name of names) {
     const ids = await named(name);
-    if (ids.length > 0) records.push(...(await tiesOf(name, ids, among, query, signal)).records);
+    if (ids.length === 0) continue;
+    for (const each of (await tiesOf(name, ids, among, query, signal)).records) records.push(each);
   }
   const { relations, unread } = await relationsTaken(records, {
     ...(describe ? { describe } : {}),
@@ -505,7 +506,7 @@ export async function foreseeNeverBack({
     beside.delete(idKey(record.id));
     return { ...ties, unnamed: undefined };
   });
-  going.push(...beside.values());
+  for (const ties of beside.values()) going.push(ties);
   for (const { objectApiName } of neverBackOf(going, sendingOrder(names, among.relations))) {
     counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
   }

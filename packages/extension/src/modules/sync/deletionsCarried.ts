@@ -396,7 +396,9 @@ export class DeletionsCarried {
       {
         stopped: () => signal?.aborted === true || cancelled !== undefined,
         splitting: limitSplitting(),
-        onDeleted: (relations) => gone.push(...relations.map(({ id }) => id)),
+        onDeleted: (relations) => {
+          for (const { id } of relations) gone.push(id);
+        },
         say: (reason) => this.say(ACCOUNT, reason),
       },
     );
@@ -490,8 +492,8 @@ export class DeletionsCarried {
           this.beside.delete(idKey(each.id));
         }
         deleted.push(record.id);
-        along.push(...below.filter(({ unnamed }) => !unnamed));
-        lost.push(...this.gone.went(record.id, below));
+        for (const each of below) if (!each.unnamed) along.push(each);
+        for (const each of this.gone.went(record.id, below)) lost.push(each);
       } else if (outcome.errors.some(neverAnswered)) {
         unanswered.push(record.id);
       } else {
@@ -533,7 +535,7 @@ export class DeletionsCarried {
 
   /** Name in the run's file the records deleted that never come back, those the source did not name too. */
   private lose(records: readonly RecordTies[]): void {
-    this.lost.push(...records);
+    for (const each of records) this.lost.push(each);
     for (const [name, ids] of byObject(records.filter(({ unnamed }) => unnamed))) {
       this.deps.onDeleted(name, ids, []);
     }

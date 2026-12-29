@@ -371,6 +371,33 @@ describe('foreseeNeverBack', () => {
     });
   });
 
+  it('counts the relations of more contacts of one account than a call takes arguments', async () => {
+    const VOLUME = 200_000;
+    const relations = Array.from({ length: VOLUME }, (_, n) => ({
+      Id: fakeId('07k', n),
+      ContactId: fakeId('003', n),
+      AccountId: A2,
+    }));
+
+    const counts = await foreseeNeverBack({
+      written: ['Account', 'Contact'],
+      named: async (name) =>
+        name === 'Account' ? [A2, A1] : relations.map(({ ContactId }) => ContactId),
+      describe: async (name) =>
+        name === 'Account'
+          ? { deletedWith: new Set(['Contact.AccountId', 'AccountContactRelation.AccountId']) }
+          : { fields: fieldsOf({ Id: [], AccountId: ['Account'] }) },
+      query: async (soql) => {
+        if (soql.includes(' AccountId IN (')) return soql.includes('IsDirect') ? relations : [];
+        if (soql.includes('IsDirect')) return [];
+        return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({ Id, AccountId: A1 }));
+      },
+    });
+
+    // The first account takes them, the second their contacts: none comes back.
+    expect([...counts]).toEqual([['AccountContactRelation', VOLUME]]);
+  }, 60_000);
+
   it('says why the relations of contacts to other accounts could not be read', async () => {
     const unread: string[] = [];
     const counts = await foreseeNeverBack({

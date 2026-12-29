@@ -418,6 +418,46 @@ describe('the deletions a delta run carries', () => {
     });
   });
 
+  it('settle at once more contacts of an account, and more relations of theirs, than a call takes arguments', async () => {
+    const VOLUME = 200_000;
+    const [to, own] = [fakeId('001', 1), fakeId('001', 2)];
+    const relations = Array.from({ length: VOLUME }, (_, n) => ({
+      Id: fakeId('07k', n),
+      ContactId: fakeId('003', n),
+      AccountId: to,
+    }));
+    const contacts = relations.map(({ ContactId }) => ContactId);
+
+    const { carried, lines } = await carry(
+      new MemoryRemovalOrg(),
+      [
+        ['Contact', contacts],
+        ['Account', [to, own]],
+      ],
+      {
+        deps: {
+          query: async (soql) => {
+            if (soql.includes(' AccountId IN (')) return soql.includes('IsDirect') ? relations : [];
+            if (soql.includes('IsDirect')) return [];
+            return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({ Id, AccountId: own }));
+          },
+          write: async (_name, ids) => ({
+            outcomes: ids.map((id) => ({ id, success: true, errors: [] })),
+            notes: [],
+          }),
+          keepRelations: async () => undefined,
+        },
+      },
+    );
+
+    expect(lines).toContain(`lost AccountContactRelation ${VOLUME}`);
+    expect(carried.answered('Contact').outcomes).toHaveLength(VOLUME);
+    expect(carried.answered('Account')).toMatchObject({
+      notComingBack: 0,
+      relationsNotComingBack: VOLUME,
+    });
+  }, 60_000);
+
   it('say why the relations cannot be made again when what they hold could not be kept, or read', async () => {
     const org = target();
     related(org, R1, C1, OTHER);
