@@ -295,7 +295,9 @@ Options:
                          with --json, under wouldBeRefused, the codes under
                          wouldBeRefusedCodes (and under writeGate.refusals
                          and writeGate.refusalCodes). It ends 1 as soon as
-                         there is one, and 0 when the run would go
+                         there is one, or when the target requires of every
+                         record a field the run does not write; 3 when of
+                         some, with --fail-on-partial; 0 otherwise
   --plan-only            the same as --dry-run, its older name, still read
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
@@ -1521,7 +1523,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       },
       log,
     );
-    endWith(dryRunExit(refusedFor));
+    // As its run would end: 1 when the target requires of every record a
+    // field it does not write, 3 under --fail-on-partial when of some alone.
+    const copies = written.objects.some(({ count }) => count > 0);
+    const wouldEnd = written.leftOut === 0 ? 'success' : copies ? 'partial' : 'failure';
+    endWith(dryRunExit(refusedFor, runExitCode(wouldEnd, args.failOnPartial)));
     return;
   }
   /**

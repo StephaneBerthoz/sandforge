@@ -239,6 +239,26 @@ describe('sandforge-autopilot — a field only the target requires', () => {
     ]);
   });
 
+  it('ends as its run would: 0, 3 under --fail-on-partial, and 1 when no record would be written', async () => {
+    const some = { Account: [REQUIRED] };
+    const all = { Account: [REQUIRED], Contact: [REQUIRED], Case: [REQUIRED] };
+    for (const [requires, flags, code] of [
+      [some, [], 0],
+      [some, ['--fail-on-partial'], 3],
+      [all, [], 1],
+      [{}, ['--fail-on-partial'], 0],
+    ] as const) {
+      const ended: Array<string | number> = [];
+      for (const dryRun of [['--dry-run'], []]) {
+        orgs(requires);
+        process.exitCode = undefined;
+        await main(argv(...flags, ...dryRun));
+        ended.push(process.exitCode ?? 0);
+      }
+      expect(ended).toEqual([code, code]);
+    }
+  });
+
   it('gives no line to run when no record would be written', async () => {
     orgs({ Account: [REQUIRED], Contact: [REQUIRED], Case: [REQUIRED] });
 
