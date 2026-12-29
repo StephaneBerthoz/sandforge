@@ -1491,7 +1491,8 @@ them as they are, and is not told.
   give yourself the right to read it, or free room on the disk, then run the
   act again. Deleting the file lets the records go too: the masking's resume
   then starts from the last place the rest of what this machine holds proves,
-  or masks every record again
+  or masks every record again. So does giving that masking up, on the command
+  line that ran it, with `--abandon`: no resume carries it on then
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
   undo, and by a restore whose backup holds it, in a slice left out too. What
@@ -1546,7 +1547,11 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   writes nothing to the org. It takes the set the template or the rules file
   left open, whatever the rules are now, or the set it names, `--abandon <set>`,
   alone. With no set open, it gives up the run of whole objects of the
-  template that stopped short; when none did, exit `1`, `NOTHING_TO_ABANDON`
+  template that stopped short, its journal with it, one that does not read or
+  that the system will not open included; when none did, exit `1`,
+  `NOTHING_TO_ABANDON`. While another process still writes that run, or when
+  the system keeps the journal, nothing is given up: exit `1`, naming the run
+  or the file
 - **A `--rules` file edited while its set is open** stops the next run, exit
   `1`, and its dry run too: nothing is masked, no second template is saved.
   Give the file its first rules back and end the set with `--resume`, or give

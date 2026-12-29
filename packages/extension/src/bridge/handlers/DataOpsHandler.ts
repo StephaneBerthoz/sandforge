@@ -6378,7 +6378,7 @@ export class DataOpsHandler implements DomainHandler {
         if (uncopied !== undefined) {
           refuseResume(uncopied.message);
           // Never to be resumed, what the store kept of it is of no use.
-          if (uncopied.gone) this.journals.giveUp(payload.orgId, payload.templateId);
+          if (uncopied.gone) this.journals.forget(payload.orgId, payload.templateId);
           return;
         }
       }

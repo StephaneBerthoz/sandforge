@@ -597,26 +597,27 @@ export class MaskingJournals {
     const folder = this.folder();
     const file = folder === undefined ? undefined : maskingJournalFile(folder, orgId, templateId);
     const { marks, unread } = checkpoints.writingMarks(orgId, templateId);
-    const going = marks.find((mark) => !this.died(mark));
-    const read = file !== undefined && existsSync(file) ? readJournal(file) : undefined;
+    const read = file === undefined ? undefined : readJournal(file);
     // One that holds no line is of a run killed before it wrote.
     const journal = read !== undefined && 'none' in read ? undefined : read;
     const writer =
-      going?.runId ??
+      this.notedGoingOn(checkpoints, orgId, templateId)?.runId ??
       (journal !== undefined &&
       'head' in journal &&
       (this.writing.has(file as string) || this.writtenElsewhere(file as string, journal.head))
         ? journal.head.runId
         : undefined);
     if (writer !== undefined) return { goesOn: writer };
-    const stopped = checkpoints.stopped(orgId, templateId);
-    if (stopped) return { stopped: { runId: stopped.id, at: stopped.savedAt } };
+    // A note still there once the journal was read is of the last run, whose place nothing
+    // says: what the store holds is of the run before it.
     const mark = marks.at(-1);
     if (mark) {
       return {
         stopped: { runId: mark.carriesOn ?? mark.runId, at: mark.lastWriteAt ?? mark.startedAt },
       };
     }
+    const stopped = checkpoints.stopped(orgId, templateId);
+    if (stopped) return { stopped: { runId: stopped.id, at: stopped.savedAt } };
     return unread || journal !== undefined ? { stopped: {} } : {};
   }
 
@@ -628,18 +629,42 @@ export class MaskingJournals {
    *
    * @returns The run given up, as {@link stopped} reads it; while one goes on,
    *   that one, and nothing is removed.
+   * @throws When the system keeps its journal, which would bring the run
+   *   back: nothing else is removed then.
    */
   giveUp(orgId: string, templateId: string): MaskingStopped {
     const kept = this.stopped(orgId, templateId);
     if (!kept.stopped) return kept;
     const folder = this.folder();
     if (folder !== undefined) {
-      rmSync(maskingJournalFile(folder, orgId, templateId), { force: true });
+      const file = maskingJournalFile(folder, orgId, templateId);
+      try {
+        rmSync(file, { force: true });
+      } catch (err: unknown) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw new Error(
+          `Nothing was given up: the journal of the run, ${file}, could not be removed (${why}). ` +
+            'Close what holds it, or give yourself the right to write in its folder, and give ' +
+            'the run up again.',
+          { cause: err },
+        );
+      }
     }
     const checkpoints = this.deps.checkpoints();
     checkpoints.clear(orgId, templateId);
     checkpoints.forgetMarks(orgId, templateId, (mark) => !this.died(mark));
     return kept;
+  }
+
+  /** {@link giveUp}, of a run no resume will ever carry on: what keeps it from going is said in the log. */
+  forget(orgId: string, templateId: string): void {
+    try {
+      this.giveUp(orgId, templateId);
+    } catch (err: unknown) {
+      this.deps.log(
+        `[WARN] dataops:anonymize: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**
@@ -710,18 +735,30 @@ export class MaskingJournals {
 
   /** Why a resume is refused while a run whose note is kept writes: here, or in a process alive. */
   private goingOn(checkpoints: MaskingCheckpointStore, run: MaskedRun): string | undefined {
-    const { marks, unreadRuns } = checkpoints.writingMarks(run.orgId, run.templateId);
-    if ([...marks.map((mark) => mark.runId), ...unreadRuns].some((id) => this.runsHere.has(id))) {
-      return resumeRefusals.writtenHere(run);
-    }
+    const on = this.notedGoingOn(checkpoints, run.orgId, run.templateId);
+    if (!on) return undefined;
+    return on.in ? resumeRefusals.markAlive(run, on.in) : resumeRefusals.writtenHere(run);
+  }
+
+  /** The run whose note is kept that still writes, and the process it does in when it is not this one. */
+  private notedGoingOn(
+    checkpoints: MaskingCheckpointStore,
+    orgId: string,
+    templateId: string,
+  ): { runId: string; in?: Parameters<typeof resumeRefusals.markAlive>[1] } | undefined {
+    const { marks, unreadRuns } = checkpoints.writingMarks(orgId, templateId);
+    const here = [...marks.map((mark) => mark.runId), ...unreadRuns].find((id) =>
+      this.runsHere.has(id),
+    );
+    if (here !== undefined) return { runId: here };
     const alive = marks.find((mark) => !this.died(mark));
-    if (alive) return resumeRefusals.markAlive(run, { ...alive, pid: alive.writer.pid });
+    if (alive) return { runId: alive.runId, in: { ...alive, pid: alive.writer.pid } };
     // A note that does not read names its run by its key alone: what that run noted elsewhere says it.
     const other =
       unreadRuns.length > 0
-        ? this.deps.writtenByOthers?.(run.orgId).find((w) => unreadRuns.includes(w.runId))
+        ? this.deps.writtenByOthers?.(orgId).find((w) => unreadRuns.includes(w.runId))
         : undefined;
-    return other ? resumeRefusals.markAlive(run, other) : undefined;
+    return other ? { runId: other.runId, in: other } : undefined;
   }
 
   /** Whether the run a mark is of writes no more: neither in this handler nor in a process alive. */

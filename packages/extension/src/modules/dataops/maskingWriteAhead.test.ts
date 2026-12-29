@@ -1042,6 +1042,66 @@ describe('what a resume reads before it carries a run on', () => {
     expect(config.getKeysByPrefix('anonymization:writing:')).toHaveLength(1);
   });
 
+  it('gives up a run whose place was made again from a damaged journal: nothing of it brings it back', () => {
+    const lines = twoPages();
+    lines[3] = lines[3].slice(0, 40);
+    writeFileSync(journalFile(), lines.join('\n'));
+
+    expect(journalsOf().giveUp('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+
+    expect(existsSync(journalFile())).toBe(false);
+    expect(checkpoints.stopped('org-1', 'tpl-1')).toBeUndefined();
+    expect(checkpoints.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
+    expect(journalsOf().stopped('org-1', 'tpl-1')).toEqual({});
+  });
+
+  it('gives up the run whose journal the system will not open, named by its note, not the one that stopped before it', () => {
+    // No mode shuts a file on Windows, nor to root.
+    if (process.platform === 'win32' || process.getuid?.() === 0) return;
+    checkpoints.save({
+      id: 'run-0',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      fingerprint: FINGERPRINT,
+      savedAt: '2026-12-01T10:00:00.000Z',
+      objects: [contactProgress({ afterId: idOf(40) })],
+    });
+    twoPages();
+    shutJournal('mode');
+    const journals = journalsOf();
+    expect(journals.stopped('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+
+    expect(journals.giveUp('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+
+    expect(existsSync(journalFile())).toBe(false);
+    expect(journals.stopped('org-1', 'tpl-1')).toEqual({});
+    expect(journals.reading('org-1', 'tpl-1')).not.toHaveProperty('left');
+  });
+
+  it('says what keeps a journal from going, and gives nothing up then', () => {
+    twoPages();
+    shutJournal('place');
+
+    expect(() => journalsOf().giveUp('org-1', 'tpl-1')).toThrow(
+      `Nothing was given up: the journal of the run, ${journalFile()}, could not be removed (`,
+    );
+    expect(checkpoints.markOf('org-1', 'tpl-1', 'run-1')).toMatchObject({ runId: 'run-1' });
+
+    // Of a run already refused for good, it is said in the log, and stops nothing.
+    journalsOf().forget('org-1', 'tpl-1');
+    expect(said.at(-1)).toContain('Nothing was given up');
+  });
+
+  it('gives up no run that another process still writes, its note not reading', () => {
+    config.set('anonymization:writing:org-1:tpl-1:run-7', { runId: 7 }, 'anonymizationCheckpoints');
+    const others = [{ runId: 'run-7', startedAt: '2026-12-13T10:00:00.000Z', pid: 4242 }];
+    const journals = journalsOf({ writtenByOthers: () => others });
+
+    expect(journals.giveUp('org-1', 'tpl-1')).toEqual({ goesOn: 'run-7' });
+
+    expect(config.has('anonymization:writing:org-1:tpl-1:run-7')).toBe(true);
+  });
+
   it('starts from where a journal given up on an error stopped, short of where its run went on to', () => {
     const progress = contactProgress();
     const journals = journalsOf();
