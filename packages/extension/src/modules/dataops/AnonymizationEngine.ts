@@ -83,6 +83,8 @@ function knownValuesOf(
       {
         original: value,
         masked: written === null || written === undefined ? null : String(written),
+        // Its field said: of its values, a text keeps a first name alone where it is a word.
+        field,
       },
     ];
   });

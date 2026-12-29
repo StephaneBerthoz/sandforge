@@ -711,6 +711,23 @@ describe('AnonymizationEngine — redact, in a text', () => {
     }
   });
 
+  it('takes its city out of the description, a word too, and leaves the word its first name is', () => {
+    const [masked] = engine().anonymize(
+      [
+        {
+          ...contact,
+          FirstName: 'Rose',
+          MailingCity: 'Paris',
+          Description: 'the rose garden of the paris office',
+        },
+      ],
+      [...rules, rule('MailingCity', 'fake')],
+    );
+
+    expect(masked.MailingCity).not.toBe('Paris');
+    expect(masked.Description).toBe(`the rose garden of the ${String(masked.MailingCity)} office`);
+  });
+
   it('leaves in the description the full name of a product, and what a rule wrote over a code', () => {
     const [masked] = engine().anonymize(
       [

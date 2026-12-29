@@ -38,7 +38,7 @@ import {
 } from '../dataops/parentsOfTexts.js';
 import { RUN_NAMES_MOST, RunNames } from '../dataops/runNames.js';
 import { hiddenNamesOf, NAME_HIDDEN } from '../dataops/hiddenNames.js';
-import { isFirstNameField, isOtherFirstNameField } from '../dataops/shortTextRedaction.js';
+import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import { askedAgain, pagesAskedAgain } from '../../core/common/passingFailure.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';

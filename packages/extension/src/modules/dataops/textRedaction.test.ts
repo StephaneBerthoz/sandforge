@@ -829,6 +829,24 @@ describe('redactText', () => {
     expect(knownValuesLeftIn(text, known)).toEqual(known);
   });
 
+  it.each([
+    // A word as well, but no first name: the city, the last name or the company of the record.
+    ['the paris office moved', 'Paris', 'MailingCity', 'the Jordan office moved'],
+    ['the london flat', 'London', 'MailingCity', 'the Jordan flat'],
+    ['the london of 1900', 'London', 'MailingCity', 'the Jordan of 1900'],
+    ['summer sale in the summer.', 'Summer', 'LastName', 'Jordan sale in the Jordan.'],
+    ['the rose garden', 'Rose', 'Company', 'the Jordan garden'],
+    ['the rose garden', 'Rose', 'MiddleName', 'the Jordan garden'],
+    ['the rose garden', 'Rose', undefined, 'the Jordan garden'],
+  ])(
+    'takes out %s the value %s of %s, which is no first name',
+    (text, original, field, expected) => {
+      const known: KnownValue[] = [{ original, masked: 'Jordan', ...(field ? { field } : {}) }];
+      expect(redactText(text, { known, digest })).toBe(expected);
+      expect(knownValuesLeftIn(text, known)).toEqual(known);
+    },
+  );
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [

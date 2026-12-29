@@ -25,7 +25,7 @@ import { aloneKeyOf, PeopleOfTheRun } from '../forge/peopleOfTheRun.js';
 import { namesSomeoneWhole } from './everyPersonalField.js';
 import { fullNameOf } from './runFullNames.js';
 import { RUN_NAMES_MOST } from './runNames.js';
-import { isOtherFirstNameField } from './shortTextRedaction.js';
+import { isOtherFirstNameField } from './firstNameFields.js';
 import { EMAIL_IN_TEXT } from './textRedaction.js';
 
 type Row = Readonly<Record<string, unknown>>;

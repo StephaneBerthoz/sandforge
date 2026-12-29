@@ -32,7 +32,7 @@ import type { AnonymizationEngine } from './AnonymizationEngine.js';
 import { rowsById } from './archivedActivities.js';
 import { isFilledValue } from './personalDataFields.js';
 import { idKey, mayBeAnId, RunNames } from './runNames.js';
-import { isOtherFirstNameField } from './shortTextRedaction.js';
+import { isOtherFirstNameField } from './firstNameFields.js';
 import type { NamesAround } from './textRedaction.js';
 
 type Row = Record<string, unknown>;

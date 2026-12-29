@@ -89,7 +89,8 @@ import {
 } from '../dataops/everyPersonalField.js';
 import { hiddenNamesOf } from '../dataops/hiddenNames.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
-import { isFirstNameField, redactShortText } from '../dataops/shortTextRedaction.js';
+import { isFirstNameField } from '../dataops/firstNameFields.js';
+import { redactShortText } from '../dataops/shortTextRedaction.js';
 import { redactText, type KnownValue, type NamesAround } from '../dataops/textRedaction.js';
 import { namesInTextsLines } from '../dataops/namesInTexts.js';
 import { ForgeAnonymizer } from '../forge/ForgeAnonymizer.js';

@@ -90,7 +90,7 @@ import {
 import { RECORDS_PER_CALL, isRecordId, readRecordsById } from '../dataops/RecordRemoval.js';
 import { mayBeWhatIsMadeUp, takesOneOfItsList } from '../dataops/requiredValues.js';
 import { fieldsSomeoneWrites, holdsFullName } from '../dataops/runFullNames.js';
-import { isFirstNameField, isOtherFirstNameField } from '../dataops/shortTextRedaction.js';
+import { isFirstNameField, isOtherFirstNameField } from '../dataops/firstNameFields.js';
 import { CompaniesOfTheRun } from './companiesOfTheRun.js';
 import { aloneKeyOf, PeopleOfTheRun } from './peopleOfTheRun.js';
 import { ForgeAnonymizer } from './ForgeAnonymizer.js';

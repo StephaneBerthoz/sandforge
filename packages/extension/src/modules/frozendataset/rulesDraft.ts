@@ -56,7 +56,7 @@ import {
 } from './rulesFile.js';
 import type { PseudonymGenerator } from './DeterministicPseudonymizer.js';
 import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
-import { saysFirstName } from '../dataops/shortTextRedaction.js';
+import { saysFirstName } from '../dataops/firstNameFields.js';
 
 /** What a draft reads of one object of the graph. */
 export interface DraftObject {

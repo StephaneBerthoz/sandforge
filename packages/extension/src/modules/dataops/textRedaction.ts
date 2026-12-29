@@ -55,6 +55,7 @@ import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { saysTheWord } from './firstNameAlone.js';
+import { isFirstNameField } from './firstNameFields.js';
 import { addressesIn } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
@@ -116,7 +117,7 @@ export interface KnownValue {
    * The API name of the field it came from, where the caller knows it: a
    * short text looks for a first name beside the record's other names, or
    * where it names the person alone (`redactShortText`). A long text looks for every value alone,
-   * and leaves a first name only where it is the word it also is (`saysTheWord`).
+   * and leaves one that a first name's field held where it is the word it also is (`saysTheWord`).
    */
   field?: string;
   /**
@@ -426,8 +427,8 @@ interface Known {
   emails: Map<string, string>;
   /** By the last eight digits of the number, what stands before them with it ({@link phonesOf}). */
   phones: Map<string, { prefix: string; replacement: string }>;
-  /** The other values, each found as whole words under each way they are written. */
-  words: Array<{ words: WordsAsWritten; replacement: string }>;
+  /** The other values, each found as whole words under each way they are written, and whether it is a first name. */
+  words: Array<{ words: WordsAsWritten; replacement: string; first: boolean }>;
   /** The names of the run's other records. */
   names?: NamesAround;
   /** The companies among them that a text may name without their legal form. */
@@ -710,6 +711,15 @@ function nameOfTheirRecord(
   return found?.start === 0 && found.end === name.length ? found.replacement : undefined;
 }
 
+/**
+ * Whether a value is a first name, by the field it says it came from: of the
+ * record's values, the one left where a text says the word it also is
+ * ({@link saysTheWord}). "The paris office" names the city of its record.
+ */
+function isFirstName({ field }: KnownValue): boolean {
+  return field !== undefined && isFirstNameField(field);
+}
+
 /** The record's values sorted by how each is found in a text. */
 function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): Known {
   const known: Known = {
@@ -736,7 +746,7 @@ function knownOf({ known: own = [], names, addresses = [] }: RedactionOptions): 
       known.phones.set(key, { prefix, replacement });
     }
     if (isLookedForAsWritten(original)) {
-      known.words.push({ words: wordsOf(original), replacement });
+      known.words.push({ words: wordsOf(original), replacement, first: isFirstName(value) });
     }
   }
   return known;
@@ -1077,8 +1087,9 @@ function holdsValue(text: string, value: KnownValue): boolean {
   const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
   if (!isLookedForAsWritten(original)) return false;
+  const first = isFirstName(value);
   for (const { index, found } of wordsOf(original).in(text)) {
-    if (!saysTheWord(text, index, index + found.length)) return true;
+    if (!first || !saysTheWord(text, index, index + found.length)) return true;
   }
   return false;
 }
@@ -1128,19 +1139,20 @@ function ownWordsIn(
   plain: string,
   values: Known['words'],
 ): Array<{ start: number; end: number; replacement: string }> {
-  const found = values.flatMap(({ words, replacement }) =>
+  const found = values.flatMap(({ words, replacement, first }) =>
     words.mayStandIn(plain)
       ? [...words.in(text)].map(({ index, found: value }) => ({
           start: index,
           end: index + value.length,
           replacement,
+          first,
         }))
       : [],
   );
   const starts = new Set(found.map(({ start }) => start));
   const ends = new Set(found.map(({ end }) => end));
-  return found.filter(({ start, end }) => {
-    if (!saysTheWord(text, start, end)) return true;
+  return found.filter(({ start, end, first }) => {
+    if (!first || !saysTheWord(text, start, end)) return true;
     const gap = (part: string | undefined): number => part?.length ?? 0;
     const next = end + gap(/^\s+/.exec(text.slice(end, end + 4))?.[0]);
     const last = start - gap(/\s+$/.exec(text.slice(Math.max(0, start - 4), start))?.[0]);
