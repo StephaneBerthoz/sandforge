@@ -656,8 +656,10 @@ mask:
   were not written again (`alreadyMasked` in its `--json`, overall and per
   object), a resume that fails or stops too; they are counted among those
   processed, not among those it masked. Apply still masks every record. A
-  run that leaves nothing unmasked forgets where the last one stopped, and so
-  does a resume refused because the run's own backup was deleted. A resume
+  run that leaves nothing unmasked forgets where the last one of the same
+  template, objects and filter stopped, and no other
+  ([Several may wait](#several-maskings-may-wait)); so does a resume refused
+  because the run's own backup was deleted. A resume
   the org would refuse is not offered: a field the run masks that you no
   longer see, or may no longer edit, is named, and the command line's dry run
   names it too. On the command line, `--abandon` gives such a run up, after a
@@ -674,14 +676,15 @@ mask:
   fields, a digest of the masked values, no value -- and, as each answer
   comes, where the object stands; before each page, the names it drew and
   the field history it has still to delete. The journal is a file only its
-  owner reads, one per org and template, in `masking-journal/` beside the
+  owner reads, one per org, template, objects and filter, in `masking-journal/` beside the
   backups' folder: the extension's storage, or the command line's
   `--store`. Once no process writes it any more, the next Masking tab, dry
   run or run of that template on that org takes it for where the run
   stopped: the records of the write it was killed during are read back by
   `Id` first, as those of a write whose answer never came, so none of them
   is masked twice, and the rest is masked from there. A run that ends
-  deletes its journal, and so does a new Apply, which writes its own. A
+  deletes its journal, and so does a new Apply of the same objects and filter,
+  which writes its own. A
   journal a process still alive writes is left, the output log naming that
   process, and read once it is gone or after a day without a write. A
   checkpoint keeps 2,000 refused records at most, those still to try again
@@ -709,8 +712,8 @@ mask:
   how many of them hold what that write sent: the number the resume's result
   says once it ran, unless the org changed them in between. An org that
   will not read them leaves that number unsaid
-- **A resume carries on the last run, and no other.** Before its first
-  write, a run of whole objects notes, beside the checkpoints, that it writes
+- **A resume carries on the last run of its template, objects and filter, and
+  no other.** Before its first write, a run of whole objects notes, beside the checkpoints, that it writes
   the org, and what it is of: its objects, the template's rules by a digest,
   whether it keeps the values first. Its end, or the reading of its journal,
   removes the note. While the note is there, no resume carries on a
@@ -719,8 +722,8 @@ mask:
   name, with the runs it took the place of -- never by a date, which a clock
   set back can turn around. The journal of that run, given up on an error and
   left on the disk, or of a run that died writing and whose place it took, is
-  never taken for where the org stands, and is removed. A run of every record
-  of its objects, no resume, takes at its first write the place of the runs
+  never taken for where the org stands, and is removed. A new run, no resume,
+  takes at its first write the place of the runs of the same objects and filter
   already dead: once it says where it got, or its journal does, their notes
   go, whether it read to its end or stopped short. Read to its end, it
   removes the note of a run that died even when it had nothing left to write.
@@ -758,6 +761,8 @@ mask:
   another program holds it, or its rights refuse it -- may be sound: it stays,
   with the run's note, and once it opens the resume starts from where the run
   stopped
+- **Several may wait.** Masking something else ends none of them: see
+  [Several maskings may wait](#several-maskings-may-wait)
 - **One masking of an org at a time, on a machine.** A masking notes that it
   begins, before its snapshot, with the process that writes it, where every
   VS Code window and command line of the machine reads it. Another masking of
@@ -1544,6 +1549,40 @@ sends no Bulk API batch.
   a set taken by one is not listed by the other, and a run is resumed, given
   up and restored where it began
 
+#### Several maskings may wait
+
+A masking that stopped is kept by its org, its template, its objects and its
+filter. Masking anything else -- another object, another filter, another
+template -- changes nothing of it, and the records it left keep their values
+until it is resumed.
+
+- **Where they are listed.** The Masking tab lists each masking of the org that
+  stopped, with its objects, its filter, the template, how many records it left
+  when that is known, and two ways out, **Resume** and **Abandon**. One that can
+  no longer be resumed -- its template's rules changed, its template was
+  deleted, nothing kept of it says where it stopped -- says why, and offers
+  **Abandon** alone. Home shows them for every org. On the command line, the end
+  of a run, its dry run, a `--resume` that finds nothing and `verify` list them,
+  each with the line that masks the rest and the line that gives it up
+  (`waiting` in `--json`); the plan of an environment names those of its mask
+  resource's store, and the MCP server's `dataops_verify` gives them without the
+  text of their filter
+- **`--resume` takes the one its line names**: the same template, object and
+  `--where` as the run that stopped. It says which others wait
+- **When a run ends another.** A run of the same template with no filter, that
+  masked every record of the same objects by the same rules, masked what the
+  stopped one had left: it gives that one up, and says so (`covered` in `--json`). It never ends a
+  masking in slices, nor one that has field history still to delete, nor one
+  whose rules differ. A run held to a filter ends its own alone
+- **What an earlier version kept.** Before 1.96.0, one stopping point was kept
+  for each org and template, without its filter. It is read as it is, listed,
+  and resumed by the line of the run that stopped; where its filter is not
+  known, the list says so, and the command line that ran it resumes it with the
+  same `--where`. A window or a command line still in an earlier version does
+  not see the maskings 1.96.0 keeps, and removes none of them; nor does a
+  restore it runs tell them of the records it puts back, which their resume then
+  leaves as they are: update both before you restore
+
 #### Told of what comes back
 
 A masking left stopped is told of the records other acts put back, before each
@@ -1570,8 +1609,9 @@ them as they are, and is not told.
   give yourself the right to read it, or free room on the disk, then run the
   act again. Deleting the file forgets the records too: the masking's resume
   then starts from the last place the rest of what this machine holds proves,
-  or masks every record again. So does giving that masking up, on the command
-  line that ran it, with `--abandon`: no resume carries it on then
+  or masks every record again. So does giving that masking up, with **Abandon**
+  on the Masking tab, or on the command line that ran it with `--abandon`: no
+  resume carries it on then
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
   undo. A restore of a backup, the removal of a Sync run and the undo of an
@@ -1642,11 +1682,14 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   `--abandon`, then the same line without `--resume`, masks every record again
 - **`--abandon`** gives the set up, after a question unless `--yes`, and
   writes nothing to the org. It takes the set the template or the rules file
-  left open, whatever the rules are now, or the set it names, `--abandon <set>`,
-  alone. With no set open, it gives up the run of whole objects of the
-  template that stopped short, its journal with it, one that does not read or
-  that the system will not open included; when none did, exit `1`,
-  `NOTHING_TO_ABANDON`. While another process still writes that run, or when
+  left open, whatever the rules are now, or the set or the run it names,
+  `--abandon <id>`, alone. It gives up a run of whole objects that stopped
+  short too, its journal with it, one that does not read or that the system
+  will not open included: the one of the `--object` and `--where` given, or,
+  with neither, the only one of the template. With several and neither given,
+  none is given up: exit `1`, `SEVERAL_MASKINGS_STOPPED`, each listed with its
+  id. When none stopped, exit `1`, `NOTHING_TO_ABANDON`, the other maskings of
+  the org that wait listed under it. While another process still writes that run, or when
   the system keeps the journal, nothing is given up: exit `1`, naming the run
   or the file
 - **A `--rules` file edited while its set is open** stops the next run, exit
@@ -1907,6 +1950,10 @@ npx sandforge dataops verify --org <alias> --backup <snapshot or set> --out atte
 npx sandforge dataops anonymize --org <alias> --object Contact --template tpl-gdpr-standard --verify --out attestation.json --yes
 ```
 
+- **The maskings that wait.** After its verdict, `verify` lists the maskings of
+  the org that stopped before their end (`waiting` in `--json`): what they left
+  keeps its values, whatever the verdict on this one. They change neither the
+  verdict nor the exit code ([Several maskings may wait](#several-maskings-may-wait))
 - **`verify --backup <id>`** takes the snapshot a run printed, or its set of
   slices; `--out` writes the attestation, Markdown for a `.md` file, JSON for
   a `.json` one; `--max-requests <n>` sets the bound, 8 at least; `--json` prints the

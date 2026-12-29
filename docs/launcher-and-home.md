@@ -66,6 +66,7 @@ It shows:
 - **Org health**, beside them, which opens Monitor.
 - **Connected orgs**.
 - **Recent operations**, the runs in flight in this window said apart from the org's. A click on one opens its module.
+- **Maskings that stopped**, once one did before its end on any registered org: its objects, its org, how many records it left with their values, and a button that opens Masking on that org, where each has **Resume** and **Abandon**.
 - **Checkpoints**: the org's last checkpoint with **Rewind…**, or a word to take one, unless the hero says it already.
 - **Use SandForge from your AI agent**, as the launcher gives it under **Automate**.
 - **All modules**, in the launcher's five groups, each with what it does.
