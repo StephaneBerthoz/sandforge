@@ -949,5 +949,8 @@ export function syncVerificationTotals(verification: SyncRunVerification): Recor
     compared: sum(verification.rewritten, (o) => o.compared),
     fieldsRewritten: sum(verification.rewritten, (o) => o.fields.length),
     reachableContactPoints: verification.contactPoints.reachable,
+    ...(verification.leftAsRead
+      ? { fieldsLeftAsRead: sum(Object.values(verification.leftAsRead), (names) => names.length) }
+      : {}),
   };
 }

@@ -86,9 +86,15 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
     (entry) => entry.operation === 'update' || entry.operation === 'upsert',
   );
 
-  // The fields an object matched on fields is found by are written as read,
-  // anonymized or not: said once for the run.
-  const matched = entries.some((entry) => matchKeyOfEntry(entry) !== undefined);
+  // The fields an object is found by, those of a key or an upsert's External
+  // ID, are written as read, anonymized or not: said once for the run.
+  const matched = entries.some((entry) => {
+    const key = entry.externalIdField.trim();
+    return (
+      matchKeyOfEntry(entry) !== undefined ||
+      (entry.operation === 'upsert' && key !== '' && key !== 'Id')
+    );
+  });
 
   const operationWords = (entry: ObjectSetEntry): string => {
     const key = matchKeyOfEntry(entry)?.join(', ');

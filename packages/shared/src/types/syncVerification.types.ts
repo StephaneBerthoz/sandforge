@@ -1,3 +1,4 @@
+import type { ApiName } from './common.types.js';
 import type { ForgeRunVerification } from './forge.types.js';
 
 /**
@@ -123,4 +124,11 @@ export interface SyncRunVerification extends ForgeRunVerification {
   rewrittenUnchecked?: string;
   /** The contact points of the run's records someone can be reached at. */
   contactPoints: SyncContactPointsVerified;
+  /**
+   * Per object, the fields a run that anonymized wrote as the source holds
+   * them though they are personal, or hold personal data: what it matched on,
+   * and the keys of the target. Compared with the source, they are the same:
+   * the verdict says nothing of them. Absent when it left none.
+   */
+  leftAsRead?: Record<ApiName, ApiName[]>;
 }

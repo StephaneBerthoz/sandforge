@@ -2,19 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { toldByTheRunFile } from './notAsRead.js';
 
 describe('toldByTheRunFile — what a run’s file says of the fields it wrote otherwise than it read them', () => {
-  it('names the fields it anonymized with the short texts it read, said apart, and those it left out', () => {
+  it('names the fields it anonymized with the short texts it read, said apart, those it left out and those it left as read', () => {
     expect(
       toldByTheRunFile({
         notAsRead: {
           Contact: { anonymized: ['Email', 'LastName'], shortTexts: ['Title', 'LastName'] },
           Lead: { shortTexts: ['Title'] },
           Account: { without: ['Industry'] },
+          Opportunity: { shortTexts: ['NextStep'], asRead: ['Name'] },
         },
       }),
     ).toEqual({
-      anonymized: { Contact: ['Email', 'LastName', 'Title'], Lead: ['Title'] },
-      shortTexts: { Contact: ['Title'], Lead: ['Title'] },
+      anonymized: {
+        Contact: ['Email', 'LastName', 'Title'],
+        Lead: ['Title'],
+        Opportunity: ['NextStep'],
+      },
+      shortTexts: { Contact: ['Title'], Lead: ['Title'], Opportunity: ['NextStep'] },
       writtenWithout: { Account: ['Industry'] },
+      leftAsRead: { Opportunity: ['Name'] },
     });
   });
 

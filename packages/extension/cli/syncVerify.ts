@@ -38,6 +38,7 @@ import { verifiedOrg, type SourceOrg } from '../src/modules/forge/RunVerifier.js
 import { savedText } from './savedText.js';
 import { SyncConfigStore } from '../src/modules/sync/SyncConfigStore.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
+import { leftAsReadLines, leftAsReadOf, withLeftAsRead } from '../src/modules/sync/keysAsRead.js';
 import { toldByTheRunFile } from '../src/modules/sync/notAsRead.js';
 import { organizationIdOfRun } from '../src/modules/sync/runOrganization.js';
 import {
@@ -165,6 +166,8 @@ interface VerifySubject {
   anonymized?: Readonly<Record<string, readonly string[]>>;
   /** Per object, the short texts it read, none of them a field it anonymized, said apart. */
   shortTexts?: Record<string, string[]>;
+  /** Per object, the fields it left as read that are personal or hold personal data. */
+  leftAsRead?: Record<string, string[]>;
   /** Set when neither a summary nor its file says which fields it anonymized. */
   anonymizationUnknown?: true;
   /** The SFDMU export the run was of (`--sfdmu`), as its summary or its file names it. */
@@ -246,6 +249,8 @@ function subjectOfSummary(path: string): VerifySubject {
   const shortTexts = result.success
     ? shortTextsReadOf(result.data.result.anonymization)
     : undefined;
+  // What it left as read that is personal, or holds personal data.
+  const leftAsRead = result.success ? leftAsReadOf(result.data.result.anonymization) : undefined;
   const runUserId = (raw as { result?: { runUserId?: unknown } }).result?.runUserId;
   if (typeof runUserId === 'string' && run.runUserId === undefined) run = { ...run, runUserId };
   return {
@@ -256,6 +261,7 @@ function subjectOfSummary(path: string): VerifySubject {
     ...(neutralized === false ? { keptContactPoints: true } : {}),
     ...(anonymized && Object.keys(anonymized).length > 0 ? { anonymized } : {}),
     ...(shortTexts ? { shortTexts } : {}),
+    ...(leftAsRead ? { leftAsRead } : {}),
     ...(result.success && result.data.sfdmu ? { ofExport: result.data.sfdmu.file } : {}),
   };
 }
@@ -338,6 +344,7 @@ export function syncVerificationLines(verification: SyncRunVerification, target:
             .join(', ')}`,
       )
       .join('; ')}`,
+    ...leftAsReadLines(verification).map((line) => `  ${line}`),
     ...rest,
   ];
   if (verification.rewrittenUnchecked !== undefined) {
@@ -525,12 +532,15 @@ export async function syncVerifyMain(argv: string[] = process.argv): Promise<voi
   // one: the command line's recorded none, and Reports said nothing of it.
   let verification: SyncRunVerification;
   try {
-    verification = withShortTextsApart(
-      await new SyncRunVerifier({
-        target: verifiedOrg(conn, 'sandforge sync --verify'),
-        source,
-      }).verify(input),
-      subject.shortTexts,
+    verification = withLeftAsRead(
+      withShortTextsApart(
+        await new SyncRunVerifier({
+          target: verifiedOrg(conn, 'sandforge sync --verify'),
+          source,
+        }).verify(input),
+        subject.shortTexts,
+      ),
+      subject.leftAsRead,
     );
   } catch (err: unknown) {
     auditVerifyRun('sync', run.runId, org.id, undefined, session);

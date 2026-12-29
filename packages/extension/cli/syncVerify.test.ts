@@ -375,6 +375,40 @@ describe('sandforge-sync --verify', () => {
     });
   });
 
+  it('names, right under its verdict, the fields the run left as read that hold personal data, and under leftAsRead in --json', async () => {
+    // Compared with the source they are the same: VERIFIED said nothing of them.
+    const summary = runSummary();
+    const path = file({
+      ...summary,
+      result: {
+        ...(summary.result as Record<string, unknown>),
+        anonymization: {
+          fields: { Contact: ['LastName'] },
+          matchedAsRead: { Opportunity: 'Name' },
+          keysAsRead: { Contact: ['Badge__c'] },
+          heldInKeys: { Opportunity: { Name: 2 } },
+          saltFingerprint: 'a1b2c3d4e5f6',
+          saltSource: 'run',
+        },
+      },
+    });
+
+    expect(await run(['--verify', path, '--target', 'TGT'])).toBeUndefined();
+
+    const said = stdout.join('').split('\n');
+    const at = said.findIndex((line) => line.includes('VERIFIED'));
+    expect(said.slice(at, at + 3)[2]).toBe(
+      '  left as read: 2 field(s) that are personal or hold personal data, as the source holds ' +
+        'them, since a write finds records by them: Opportunity.Name, Contact.Badge__c',
+    );
+
+    stdout.length = 0;
+    expect(await run(['--verify', path, '--target', 'TGT', '--json'])).toBeUndefined();
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      result: { leftAsRead: { Opportunity: ['Name'], Contact: ['Badge__c'] } },
+    });
+  });
+
   it('hands the verifier the field each object matched on, as the summary of a run of the line says it, and as its file says it when there is one', async () => {
     // `--object Contact:Email_Key__c`: no configuration is kept of a run of
     // the line, and the key it wrote as read was counted reachable.
@@ -593,7 +627,7 @@ describe('sandforge-sync --verify', () => {
     // Every field the run had anonymized was said rewritten by the target.
     runFileSaying('sandforge-sync-4', { namesNotAsRead: true }, [
       { notAsRead: { object: 'Contact', anonymized: ['Email'], shortTexts: ['Title'] } },
-      { notAsRead: { object: 'Contact', without: ['Fax'] } },
+      { notAsRead: { object: 'Contact', without: ['Fax'], asRead: ['LastName'] } },
     ]);
     verifierAnswer = verification({
       rewritten: [
@@ -617,6 +651,7 @@ describe('sandforge-sync --verify', () => {
     expect(input).not.toHaveProperty('anonymizationUnknown');
     expect(stdout.join('')).toContain('1 field(s) the run anonymized: Email');
     expect(stdout.join('')).toContain('1 short text(s) the run read for personal data');
+    expect(stdout.join('')).toMatch(/left as read: 1 field\(s\) .*: Contact\.LastName/);
   });
 
   it('says that what the run anonymized is not known when its file is older than their names, and where it is', async () => {

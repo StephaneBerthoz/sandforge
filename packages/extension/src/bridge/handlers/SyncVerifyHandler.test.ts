@@ -285,6 +285,8 @@ describe('SyncVerifyHandler — sync:verify', () => {
           anonymization: {
             fields: { Contact: ['Email', 'LastName'] },
             shortTexts: { Contact: ['Title'] },
+            matchedAsRead: { Opportunity: 'Name' },
+            keysAsRead: { Contact: ['Badge__c'] },
             saltFingerprint: 'a1b2c3d4e5f6',
             saltSource: 'secretStorage',
           },
@@ -315,6 +317,11 @@ describe('SyncVerifyHandler — sync:verify', () => {
       anonymized: ['Email', 'LastName'],
       shortTexts: ['Title'],
     });
+    // And what it left as read that holds personal data, its verdict saying nothing of it.
+    expect(response?.payload.verification.leftAsRead).toEqual({
+      Opportunity: ['Name'],
+      Contact: ['Badge__c'],
+    });
   });
 
   it('reads the configuration as it is saved for a run no history entry holds, and its pairs', async () => {
@@ -330,7 +337,12 @@ describe('SyncVerifyHandler — sync:verify', () => {
 
   it('leaves out, for a run no history entry holds any more, the fields its file names', async () => {
     new SyncConfigStore(store).save(config());
-    await ran('run-2', { anonymized: ['Email'], shortTexts: ['Title'], without: ['Fax'] });
+    await ran('run-2', {
+      anonymized: ['Email'],
+      shortTexts: ['Title'],
+      without: ['Fax'],
+      asRead: ['LastName'],
+    });
     verifierAnswer = verification({
       rewritten: [
         {
@@ -358,6 +370,7 @@ describe('SyncVerifyHandler — sync:verify', () => {
       anonymized: ['Email'],
       shortTexts: ['Title'],
     });
+    expect(response?.payload.verification.leftAsRead).toEqual({ Contact: ['LastName'] });
   });
 
   it('says that what such a run anonymized is not known when its file is older than their names, but of a configuration that anonymizes nothing', async () => {

@@ -469,6 +469,10 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
     const changed = await runKept(byKey);
     expect(changed.anonymization).toMatchObject({
       shortTexts: { Opportunity: ['NextStep', 'StageName'] },
+      // Named, with why: this configuration may go back to it.
+      keysAsRead: { Opportunity: ['Name'] },
+      heldInKeys: { Opportunity: { Name: 1 } },
+      matchedBefore: { Opportunity: ['Name'] },
     });
     expect(names()).toEqual([`Contrat ${PERSONAL}`, 'Marie Galante, lot 12']);
 
@@ -486,5 +490,111 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
 
     expect(names()).toHaveLength(2);
     expect(names()[0]).not.toMatch(OF_MARIE);
+  });
+});
+
+describe('SyncOrchestrator, what a run leaves as read is named', () => {
+  const byName = config({ operation: 'upsert', externalIdField: 'Name' });
+
+  it('names the name it matches on, with the records that hold a person, once written and in its dry run', async () => {
+    const simulated = await new SyncOrchestrator(deps()).simulate(byName);
+    const result = await run(byName);
+
+    for (const report of [simulated.anonymization, result.anonymization]) {
+      expect(report).toMatchObject({
+        matchedAsRead: { Opportunity: 'Name' },
+        // The first: the island, in the second, is nobody of the run.
+        heldInKeys: { Opportunity: { Name: 1 } },
+      });
+      expect(report).not.toHaveProperty('keysAsRead');
+    }
+    // The value left stays the source's: naming it changes nothing of it.
+    expect(names()).toEqual([`Contrat ${PERSONAL}`, 'Marie Galante, lot 12']);
+  });
+
+  it('names nothing of a name it matches on that holds nobody', async () => {
+    source.Opportunity = [source.Opportunity[1]];
+    const { anonymization } = await run(byName);
+    expect(anonymization).not.toHaveProperty('matchedAsRead');
+    expect(anonymization).not.toHaveProperty('heldInKeys');
+  });
+
+  it('names an External ID and a unique text that hold a person, which it matches on or not', async () => {
+    source.Opportunity[0].Ext_Id__c = 'DUPONT Marie';
+    source.Opportunity[0].Ref__c = 'marie.dupont@acme.example';
+    source.Opportunity[1].Ref__c = 'R-2';
+    const unique = targetWriteFieldsOf({
+      name: 'Opportunity',
+      createable: true,
+      updateable: true,
+      fields: [
+        ID,
+        text('Name', { idLookup: true }),
+        text('NextStep'),
+        text('StageName'),
+        KEY,
+        text('Ref__c', { unique: true }),
+      ],
+    });
+    const describeTargetFields = async (name: string) =>
+      name === 'Opportunity' ? unique : TARGET[name];
+
+    const inserted = await run(config({}), { describeTargetFields });
+    expect(inserted.anonymization).toMatchObject({
+      keysAsRead: { Opportunity: ['Ext_Id__c', 'Ref__c'] },
+      heldInKeys: { Opportunity: { Ext_Id__c: 1, Ref__c: 1 } },
+    });
+
+    target = new Org();
+    const byKey = config({ operation: 'upsert', externalIdField: 'Ext_Id__c' });
+    const upserted = await run(byKey, { describeTargetFields });
+    expect(upserted.anonymization).toMatchObject({
+      matchedAsRead: { Opportunity: 'Ext_Id__c' },
+      keysAsRead: { Opportunity: ['Ref__c'] },
+    });
+  });
+
+  it('names it among the fields of a key, and in what is said of that key', async () => {
+    const result = await run(config({ operation: 'upsert', matchKey: ['Name', 'StageName'] }));
+    expect(result.anonymization?.matchedAsRead).toEqual({ Opportunity: 'Name' });
+  });
+
+  it('says before its first write what it leaves as read, whatever it holds, and nothing of a run that does not anonymize', async () => {
+    const told: unknown[] = [];
+    const onKeysToLeave = (keys: unknown) => {
+      told.push(keys, target.rows('Contact').length);
+    };
+    await run(byName, { onKeysToLeave });
+    expect(told).toEqual([
+      { matched: { Contact: ['Ext_Id__c'], Opportunity: ['Name'] }, matchedBefore: {} },
+      0,
+    ]);
+
+    told.length = 0;
+    await run(byName, { onKeysToLeave, anonymization: { mode: 'standard' } });
+    expect(told).toEqual([]);
+  });
+
+  it('names them in the run’s file, which its verification reads', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sandforge-sync-keys-'));
+    try {
+      const files = nodeSyncRunCreations(dir);
+      const creations = files.recorder({
+        runId: 'run-1',
+        configId: byName.id,
+        configName: byName.name,
+        sourceOrgId: byName.sourceOrgId,
+        targetOrgId: byName.targetOrgId,
+      });
+      await run(byName, { creations });
+      await creations.end({ status: 'success' });
+
+      expect((await files.get('run-1'))?.notAsRead?.Opportunity).toEqual({
+        shortTexts: ['NextStep', 'StageName'],
+        asRead: ['Name'],
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
