@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { History } from 'lucide-react';
 import { isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
@@ -12,9 +12,14 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { Button } from '../../components/ui/Button';
-import { ErrorBanner } from '../../components/ui/ErrorBanner';
+import { PartBoundary } from '../../components/ui/PartBoundary';
 import { formatRelativeTime, formatStoredDate } from '../../utils/formatters';
 import { usableCheckpoints } from '../Checkpoint/checkpointFacts';
+
+/** Why a Keep came to nothing, fetched when one does: Home paints without it. */
+const ErrorBanner = lazy(() =>
+  import('../../components/ui/ErrorBanner').then((module) => ({ default: module.ErrorBanner })),
+);
 
 /** Props for {@link CheckpointTile}. */
 export interface CheckpointTileProps {
@@ -161,11 +166,15 @@ export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org, heroSays })
               {t('home.checkpoint.keep')}
             </Button>
             {keeping.error && (
-              <ErrorBanner
-                message={keeping.error}
-                code={keeping.errorCode}
-                data-testid="checkpoint-tile-keep-error"
-              />
+              <PartBoundary note={keeping.error} data-testid="checkpoint-tile-keep-failed">
+                <Suspense fallback={null}>
+                  <ErrorBanner
+                    message={keeping.error}
+                    code={keeping.errorCode}
+                    data-testid="checkpoint-tile-keep-error"
+                  />
+                </Suspense>
+              </PartBoundary>
             )}
           </div>
         )}
