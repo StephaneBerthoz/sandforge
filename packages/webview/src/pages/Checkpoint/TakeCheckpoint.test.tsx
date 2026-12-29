@@ -187,7 +187,8 @@ describe('TakeCheckpoint', () => {
       'Contact.SSN__c is encrypted and admin@example.com cannot view encrypted data: the checkpoint cannot hold its values, so Rewind will not touch it.',
     );
     expect(screen.getByTestId('checkpoint-hidden').textContent).toBe(
-      '2 fields are hidden from admin@example.com by field-level security: Rewind will not put them back.',
+      '2 fields are left out, as admin@example.com may not write them: Salesforce sets them itself, or ' +
+        'admin@example.com has no edit access to them. Rewind will not put them back.',
     );
     expect(screen.getByTestId('checkpoint-take-start')).toBeEnabled();
   });

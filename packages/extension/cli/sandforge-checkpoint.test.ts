@@ -3788,6 +3788,31 @@ describe('custom settings', () => {
     );
   });
 
+  it('names before a take the fields the user may not write, the ones Salesforce sets itself among them', () => {
+    const lines = scopeLines('DEV-SB', {
+      mode: 'everything' as const,
+      objects: [
+        {
+          objectApiName: 'Case',
+          label: 'Case',
+          records: 2,
+          undeletable: true,
+          leftOutFields: [
+            { field: 'ClosedDate', reason: 'fls' as const },
+            { field: 'Tier__c', reason: 'fls' as const },
+          ],
+        },
+      ],
+      leftOut: [],
+      estimate,
+    });
+    expect(lines).toContain(
+      '  fields left out (2): Case.ClosedDate, Case.Tier__c — the user SandForge connects as may ' +
+        'not write them, as Salesforce sets them itself or as that user has no edit access to ' +
+        'them: Rewind won’t put them back',
+    );
+  });
+
   it('says before a take the custom settings it keeps, with their kinds and rows, and those it leaves with the flag that keeps them; and answers them in --json', () => {
     const scope = {
       mode: 'everything' as const,

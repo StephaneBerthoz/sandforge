@@ -439,8 +439,23 @@ What a restore does, in order:
   record -- a lead's `IsConverted`, the product of an opportunity's line, the
   campaign of a member -- and logs which ones: sent back, one of them refuses
   the whole row
-- Stops with an FLS error if a field _you_ may not write is in the payload,
-  rather than restoring the record with that column silently missing
+- Leaves as the org holds it a field the user SandForge connects as may not
+  write, and puts back the rest of the record. Salesforce sets some of them
+  itself -- a case's `ClosedDate`, an opportunity's `ExpectedRevenue`, a
+  campaign's counts, an order's `TotalAmount` --, others are closed to that
+  user by their rights, and the org answers the same of both: so each is read
+  again once the restore has written the rest, where Salesforce may have set it
+  anew from what came back. A record that then holds the backup's value asks
+  for nothing. Any other is named with the field, why and its Id, under
+  `valuesRefused` with a `leftOut` code (`notWritable`, `notInOrg` for a field
+  the org no longer shows, `notCompared` when it could not be read), and the
+  restore is partial, exit code 3: the backup keeps the value, and the same
+  restore puts it back once that user has edit access to a field people fill
+  in. A backup names these fields as it ends (`notWritable`, for each object),
+  and so does what the **Masking** tab says a restore can bring back. The
+  restore is refused, `CRUD_FLS_DENIED`, before it writes anything, only when
+  the user may not write an object of the backup at all, or none of the fields
+  it holds
 
 A restore is listed in Live Operations while it writes, and the Backups tab
 offers **Stop the run** meanwhile. It stops between two batches when it is

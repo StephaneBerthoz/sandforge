@@ -60,8 +60,9 @@ export function dryRunExit(refusals: readonly unknown[], ended: number = DONE_EX
  * The exit code of a DataOps restore, from its answer: 1 when it put nothing
  * back, 3 when the org refused some rows, the snapshot held part of the
  * records, records of a Sync run's snapshot changed since the run were held
- * back, rows written back are held otherwise once read again, or the org no
- * longer takes a value of some, whose values then stay as they are.
+ * back, rows written back are held otherwise once read again, the org no
+ * longer takes a value of some, or holds another one than the backup in a
+ * field the user may not write: those values then stay as they are.
  */
 export function restoreExitCode(answer: {
   status?: unknown;

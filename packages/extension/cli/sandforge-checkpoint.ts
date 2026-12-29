@@ -1647,7 +1647,11 @@ function leftOutLines(
 
 /** Why a field is not in the snapshot, as a person reads it. */
 const FIELD_LEFT_OUT_WORDS: Readonly<Record<string, string>> = {
-  fls: 'hidden from the user SandForge connects as by field-level security: Rewind won’t put them back',
+  // One code for both: a describe tells a field Salesforce sets itself, a case's
+  // ClosedDate, no more apart from a field closed to this user than a query does.
+  fls:
+    'the user SandForge connects as may not write them, as Salesforce sets them itself or as that ' +
+    'user has no edit access to them: Rewind won’t put them back',
   encrypted:
     'encrypted, and the user SandForge connects as can’t view encrypted data: Rewind won’t touch them',
   base64: 'the content of files and other binary values, which a checkpoint doesn’t hold',

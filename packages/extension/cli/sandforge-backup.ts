@@ -234,10 +234,11 @@ snapshot kept before an erasure, without --accept-erased
 command line, or a question with no
 terminal to answer it (give --yes); 3 the snapshot holds part of an object's
 records — a set of slices stopped short among them —, or the restore left
-values as they are (rows the org refused, a value of them it no longer takes,
-their other fields put back and each named by its Id, a snapshot that holds
-part of the records, or records of a Sync run's snapshot changed since the run,
-held back without --include-changed).
+values as they are (rows the org refused, a value of them it no longer takes or
+a field the user may not write that then holds another value, their other fields
+put back and each named by its Id, a snapshot that holds part of the records, or
+records of a Sync run's snapshot changed since the run, held back without
+--include-changed).
 `;
 
 /**

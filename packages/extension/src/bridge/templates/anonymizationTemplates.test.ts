@@ -5,6 +5,7 @@ import type { AnonymizationTemplateRule } from '@sandforge/shared';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
 import { personAccountFieldOf } from '../../modules/dataops/personAccountMasking.js';
 import { ANONYMIZATION_TEMPLATES } from './anonymizationTemplates.js';
+import { realDescribe } from '../../test/realDescribes.js';
 
 /** The methods the DataOps masking engine applies; any other name is left as it is. */
 const ENGINE_METHODS = [
@@ -114,6 +115,20 @@ const PERSON_ACCOUNT_FIELDS = new Set([
 ]);
 
 describe('what the templates that ship cover', () => {
+  // A masking is refused whole for a rule on a field the user may not write:
+  // the user takes the rule off a template of their own, never off these.
+  it('masks only fields an org lets a user edit', () => {
+    const fields = ANONYMIZATION_TEMPLATES.flatMap((template) =>
+      template.rules.map((rule) => rule.fieldPattern),
+    );
+    const closed = fields.filter((pattern) => {
+      const [object, field] = pattern.split('.');
+      return !realDescribe(object)?.fields[field]?.includes('update');
+    });
+    expect(fields.length).toBeGreaterThan(40);
+    expect(closed).toEqual([]);
+  });
+
   it('masks in GDPR Complete every personal field GDPR Standard leaves, the descriptions redacted', () => {
     const rules = ANONYMIZATION_TEMPLATES.find((t) => t.id === 'tpl-gdpr-complete')?.rules ?? [];
 
