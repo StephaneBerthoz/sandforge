@@ -21,7 +21,7 @@
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting } from '../../core/common/governorLimit.js';
-import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
+import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { freeAccounts } from '../../core/removal/contactRelations.js';
 import type { OperationOutcome } from './DataSync.js';
 import {
@@ -377,7 +377,7 @@ export class DeletionsCarried {
         deleted.push(record.id);
         along.push(...below);
         lost.push(...this.gone.went(record.id, below));
-      } else if (outcome.errors.some((error) => error.includes(MAY_HAVE_BEEN_WRITTEN))) {
+      } else if (outcome.errors.some(neverAnswered)) {
         unanswered.push(record.id);
       } else {
         this.stays.set(key, { record, at: this.gone.now });

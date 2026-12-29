@@ -13,10 +13,13 @@
  * What an insert may do is unchanged: it goes again only when what it threw
  * proves the org never had it (`whatTheWriteLeft`).
  *
- * A call that writes over what someone may have changed since it was read is
- * not the same sent later: its sender reads again before it sends again
- * ({@link SentBefore}).
+ * An update that goes again after a wait may write over what someone changed
+ * meanwhile. The connection looks before it sends one again
+ * (`core/connection/sentAgain.ts`): it reads here which send it is of
+ * ({@link sendUnderWay}), and does so whoever sends it, one it sends again of
+ * itself included.
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { RetryStrategy } from './RetryStrategy.js';
@@ -33,6 +36,19 @@ export interface SentBefore {
   readonly resends: number;
   /** Whether the org may have carried one out: its answer was lost. */
   readonly answerLost: boolean;
+  /** When the first one went, on this machine's clock, in epoch milliseconds. */
+  readonly firstSentAt: number;
+}
+
+/** The send under way, for the calls made from it. */
+const underWay = new AsyncLocalStorage<SentBefore>();
+
+/**
+ * The send of {@link sendUntilAnswered} the caller is within: a call made from
+ * it goes again with it, and of itself no more. Nothing outside of one.
+ */
+export function sendUnderWay(): SentBefore | undefined {
+  return underWay.getStore();
 }
 
 /** How a call goes again. */
@@ -96,10 +112,12 @@ export async function sendUntilAnswered<T>(
 ): Promise<T> {
   const wait = how.wait ?? sleep;
   const most = how.most ?? RESENDS_OF_A_BROKEN_CALL;
+  const firstSentAt = Date.now();
   let lost: { error: unknown } | undefined;
   for (let resends = 0; ; resends++) {
+    const before: SentBefore = { resends, answerLost: lost !== undefined, firstSentAt };
     try {
-      return await send({ resends, answerLost: lost !== undefined });
+      return await underWay.run(before, () => send(before));
     } catch (err: unknown) {
       const left = whatTheWriteLeft(err);
       if (left === 'may-have-written') lost ??= { error: err };

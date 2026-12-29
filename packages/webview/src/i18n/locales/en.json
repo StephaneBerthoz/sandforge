@@ -10082,6 +10082,10 @@
       "explanation": "One record of a batch written all or none failed, so Salesforce rolled back the whole batch.",
       "action": "Fix the record that failed — its own error is listed with this one — then run again."
     },
+    "changedSinceSent": {
+      "explanation": "The connection dropped as this record was updated, and the record was changed in the org, by someone or by its automation, before the update could go again. It was left as it is.",
+      "action": "Open the record in the org. If it still lacks what this run was to give it, set it there."
+    },
     "invalidField": {
       "explanation": "The request names a field the object does not have in the org, or one your user cannot see.",
       "action": "Check that the field exists in the org under this API name and that your user can read it, or leave it out of the run."

@@ -843,6 +843,19 @@ describe('translateError in every other module', () => {
     expect(isCataloguedErrorCode('constructor')).toBe(false);
   });
 
+  it('says of a record changed while its update waited to go again that it was left as it is, and searches no help', () => {
+    const hint = translateError(
+      'CHANGED_SINCE_SENT: This record was changed in the org while the connection was down',
+    );
+    expect(hint).toMatchObject({
+      code: 'CHANGED_SINCE_SENT',
+      severity: 'warning',
+      explanationKey: 'errors.changedSinceSent.explanation',
+      actionKey: 'errors.changedSinceSent.action',
+    });
+    expect(JSON.stringify(hint)).not.toContain('help.salesforce.com');
+  });
+
   /*
    * A read of a large table meets both, and neither was catalogued: the
    * banner showed the platform's English with a search of Salesforce Help.

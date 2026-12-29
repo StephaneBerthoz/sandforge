@@ -1,0 +1,173 @@
+import type { Connection } from 'jsforce';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  connectionTo,
+  DroppingOrg,
+  LATER,
+  on,
+  shortWaits,
+  type Drop,
+} from '../../test/droppingOrg.js';
+import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { sendUntilAnswered } from '../engine/sameSentTwice.js';
+
+const A = '001000000000001AAA';
+const B = '001000000000002AAA';
+const PARENT = '001000000000009AAA';
+
+describe('an update or a delete the network breaks', () => {
+  let close: (() => void) | undefined;
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    close?.();
+  });
+
+  async function connectedTo(org: DroppingOrg): Promise<Connection> {
+    const to = await connectionTo(org);
+    ({ close } = to);
+    return to.conn;
+  }
+  const accounts = (conn: Connection) => conn.sobject('Account');
+
+  it.each<Drop>(['before', 'after'])(
+    'sets a lookup whose update was dropped %s the org had it',
+    async (drop) => {
+      const org = new DroppingOrg({ Id: A }, { Id: B });
+      org.drops = [drop, drop];
+      const conn = await connectedTo(org);
+      const rows = [
+        { Id: A, ParentId: PARENT },
+        { Id: B, ParentId: PARENT },
+      ];
+      expect(await accounts(conn).update(rows)).toEqual([
+        { id: A, success: true, errors: [] },
+        { id: B, success: true, errors: [] },
+      ]);
+      expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([PARENT, PARENT]);
+      // Found as it was sent, a record is written no second time.
+      const sent = org.calls.filter((call) => call.startsWith('PATCH'));
+      expect(sent).toHaveLength(drop === 'before' ? 3 : 1);
+    },
+  );
+
+  it('sets it of one record sent alone too', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = ['after'];
+    const conn = await connectedTo(org);
+    expect(await accounts(conn).update({ Id: A, ParentId: PARENT })).toEqual({
+      id: A,
+      success: true,
+      errors: [],
+    });
+    expect(org.calls.filter((call) => call.startsWith('PATCH'))).toHaveLength(1);
+  });
+
+  it('leaves the record someone changed while it waited, says so, and writes the others', async () => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' }, { Id: B, Name: 'Bolt' });
+    org.drops = ['before'];
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+    const conn = await connectedTo(org);
+    const answers = await accounts(conn).update([
+      { Id: A, Name: 'Masked 1' },
+      { Id: B, Name: 'Masked 2' },
+    ]);
+    expect(answers).toEqual([
+      {
+        id: A,
+        success: false,
+        errors: [
+          {
+            statusCode: 'CHANGED_SINCE_SENT',
+            message:
+              'This record was changed in the org while the connection was down: it was left as it ' +
+              'is. Set there what the run was to give it, if it still lacks it.',
+            fields: [],
+          },
+        ],
+      },
+      { id: B, success: true, errors: [] },
+    ]);
+    expect([A, B].map((id) => org.records.get(id)?.['Name'])).toEqual(['By hand', 'Masked 2']);
+    expect(org.calls.at(-1)).toBe(`PATCH ${B}`);
+  });
+
+  it('refuses one record someone changed under the same code', async () => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.drops = ['before'];
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+    const conn = await connectedTo(org);
+    await expect(accounts(conn).update({ Id: A, Name: 'Masked' })).rejects.toMatchObject({
+      errorCode: 'CHANGED_SINCE_SENT',
+    });
+    expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+
+  it('gives a value to a field still empty, another of the record changed meanwhile', async () => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.drops = ['before'];
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+    const conn = await connectedTo(org);
+    await accounts(conn).update([{ Id: A, ParentId: PARENT }]);
+    expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
+  });
+
+  it('goes again as it is where the object dates no change', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = ['before'];
+    org.undated = true;
+    const conn = await connectedTo(org);
+    await accounts(conn).update([{ Id: A, ParentId: PARENT }]);
+    expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
+  });
+
+  it('never sends an insert again whose answer was lost, nor an upsert', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = ['after', 'after'];
+    const conn = await connectedTo(org);
+    await expect(accounts(conn).create([{ Name: 'New' }])).rejects.toThrow('socket hang up');
+    await expect(accounts(conn).upsert([{ Key__c: 'k', Name: 'New' }], 'Key__c')).rejects.toThrow(
+      'socket hang up',
+    );
+    expect(org.calls).toHaveLength(2);
+  });
+
+  it('gives up after three sends, then sends the next ones once until one is answered', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = Array<Drop>(7).fill('before');
+    const conn = await connectedTo(org);
+    const update = () => accounts(conn).update([{ Id: A, ParentId: PARENT }]);
+    const patched = () => org.calls.filter((call) => call.startsWith('PATCH')).length;
+
+    const err = await update().catch((thrown: unknown) => thrown);
+    expect(whatTheWriteLeft(err)).toBe('may-have-written');
+    expect(patched()).toBe(4);
+    await expect(update()).rejects.toThrow('socket hang up');
+    expect(patched()).toBe(5);
+    // The network is back for good: a call is answered, and the next one waits again.
+    org.drops = [];
+    await update();
+    org.drops = ['before'];
+    await update();
+    expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
+  });
+
+  it('is left to the sender that sends it again itself, and still looks at what it writes over', async () => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.drops = ['before'];
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+    const conn = await connectedTo(org);
+    const waits: number[] = [];
+    const [answer] = await sendUntilAnswered(
+      () => accounts(conn).update([{ Id: A, Name: 'Masked' }]),
+      { sameTwice: true, waiting: (_cause, delay) => void waits.push(delay) },
+    );
+    expect(waits).toHaveLength(1);
+    expect(answer).toMatchObject({ success: false });
+    expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+});

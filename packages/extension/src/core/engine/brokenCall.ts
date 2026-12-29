@@ -8,6 +8,10 @@
  * like it may have written read as one the org refused, which nothing wrote.
  * The words are the same for both, after what the call threw: `socket hang up
  * — The call was sent …`.
+ *
+ * An update and a delete go again of themselves (`sentAgain.ts`), and doing
+ * them twice does no more than once: their records are told so
+ * ({@link MAY_HAVE_BEEN_DONE}), and not that they are never sent again.
  */
 export const MAY_HAVE_BEEN_WRITTEN =
   'The call was sent and its answer never came back: the org may hold this record, and whether ' +
@@ -15,7 +19,21 @@ export const MAY_HAVE_BEEN_WRITTEN =
   "run names as created, which its removal deletes; a sweep of the run's window shows what " +
   'its user created.';
 
-/** The words of a record of such a call: what the call threw, then {@link MAY_HAVE_BEEN_WRITTEN}. */
-export function mayHaveBeenWrittenWords(thrown: string): string {
-  return `${thrown} — ${MAY_HAVE_BEEN_WRITTEN}`;
+/** What a record of an update or a delete is told, no answer to it having come. */
+export const MAY_HAVE_BEEN_DONE =
+  'The call was sent and its answer never came back: whether the org changed or deleted this ' +
+  'record is unknown. Run this again once the org answers: doing it twice does no more than once.';
+
+/**
+ * The words of a record of such a call: what the call threw, then what became
+ * of it, a call that `changes` records the org holds — an update, a delete —
+ * apart from one that may have created some.
+ */
+export function mayHaveBeenWrittenWords(thrown: string, changes = false): string {
+  return `${thrown} — ${changes ? MAY_HAVE_BEEN_DONE : MAY_HAVE_BEEN_WRITTEN}`;
+}
+
+/** Whether `error`, a record's, says its call was sent and never answered. */
+export function neverAnswered(error: string): boolean {
+  return error.includes(MAY_HAVE_BEEN_WRITTEN) || error.includes(MAY_HAVE_BEEN_DONE);
 }

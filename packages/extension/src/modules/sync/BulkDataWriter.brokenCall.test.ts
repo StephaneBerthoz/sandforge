@@ -4,7 +4,7 @@
  * writer and the real store of the runs. Answered failed, it read as a call
  * that created nothing: no line kept it, and the run's removal named no call.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,7 +14,9 @@ import { nodeSyncRunCreations } from './SyncRunCreations.js';
 import { restCallsOpen } from './inFlightCall.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
-import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
+import { MAY_HAVE_BEEN_DONE, MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
+import { deleteBatch, deletionOrg } from '../../core/removal/deleteRecords.js';
+import { connectionTo, DroppingOrg, shortWaits, type Drop } from '../../test/droppingOrg.js';
 
 /** A socket error as node-fetch hands it on, with the system error's code. */
 function fetchError(code: string): Error {
@@ -141,5 +143,60 @@ describe('a Sync run whose REST call broke once out', () => {
     expect(told).not.toContain('broken 2');
     expect(restCallsOpen(kept!)).toEqual([]);
     expect(outcomes[0]?.errors).toEqual(['INVALID_SESSION_ID: Session expired or invalid']);
+  });
+});
+
+describe('a run over a connection that drops', () => {
+  const A = '001000000000001AAA';
+  const B = '001000000000002AAA';
+  let close: (() => void) | undefined;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    close?.();
+  });
+
+  async function writerTo(org: DroppingOrg) {
+    vi.stubGlobal('setTimeout', shortWaits());
+    const to = await connectionTo(org);
+    ({ close } = to);
+    const writer = new BulkDataWriter({
+      connection: to.conn,
+      bulkExecutor: new BulkApiExecutor(10_000),
+      bulkManager: new BulkApiManager(),
+      retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
+      onProgress: () => undefined,
+      log: () => undefined,
+    });
+    return { writer, conn: to.conn };
+  }
+  const rows = [A, B].map((Id) => ({ Id, ParentId: '001000000000009AAA' }));
+
+  it.each<Drop>(['before', 'after'])('sets the lookups of a call dropped %s', async (drop) => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = [drop];
+    const { writer } = await writerTo(org);
+    const outcomes = await writer.update('Account', rows, 200);
+    expect(outcomes.map(({ success }) => success)).toEqual([true, true]);
+    expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([
+      '001000000000009AAA',
+      '001000000000009AAA',
+    ]);
+  });
+
+  it('says of an update never answered to run it again, and not that it is never sent again', async () => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = Array<Drop>(9).fill('before');
+    const { writer } = await writerTo(org);
+    const [first] = await writer.update('Account', rows, 200);
+    expect(first.errors[0]).toContain(MAY_HAVE_BEEN_DONE);
+    expect(org.calls.filter((call) => call.startsWith('PATCH'))).toHaveLength(4);
+  });
+
+  it('counts deleted, for what takes them back, the records of a removal whose answer was lost', async () => {
+    const org = new DroppingOrg({ Id: A }, { Id: B });
+    org.drops = ['after'];
+    const { conn } = await writerTo(org);
+    const outcomes = await deleteBatch(deletionOrg(conn, 'removal'), 'Account', [A, B]);
+    expect(outcomes).toEqual([{ kind: 'deleted' }, { kind: 'deleted' }]);
   });
 });

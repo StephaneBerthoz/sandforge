@@ -1874,7 +1874,11 @@ export class BulkDataWriter {
         answered.push(
           ...batch.map(() => ({
             success: false as const,
-            errors: [broke ? mayHaveBeenWrittenWords(thrown) : thrown],
+            errors: [
+              broke
+                ? mayHaveBeenWrittenWords(thrown, operation === 'update' || operation === 'delete')
+                : thrown,
+            ],
           })),
         );
       }

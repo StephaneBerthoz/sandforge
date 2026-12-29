@@ -31,9 +31,9 @@ describe('a call the network broke', () => {
     await expect(sendUntilAnswered(send, { sameTwice: true, wait })).resolves.toBe('answered');
 
     expect(before).toEqual([
-      { resends: 0, answerLost: false },
-      { resends: 1, answerLost: true },
-      { resends: 2, answerLost: true },
+      { resends: 0, answerLost: false, firstSentAt: expect.any(Number) },
+      { resends: 1, answerLost: true, firstSentAt: before[0].firstSentAt },
+      { resends: 2, answerLost: true, firstSentAt: before[0].firstSentAt },
     ]);
     expect(waited).toHaveLength(2);
     expect(waited[0]).toBeLessThanOrEqual(2_000);

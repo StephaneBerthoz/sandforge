@@ -15,6 +15,7 @@ import { idField, keptTargetOrg, textField } from './keptTargetOrg.js';
 import { countingConnection, largeOrg } from './largeOrg.js';
 import { limitTriggerOrg } from './limitTriggerOrg.js';
 import { lockedParentOrg } from './lockedParentOrg.js';
+import { connectionTo, DroppingOrg } from './droppingOrg.js';
 import { MemoryFileOrg } from './memoryFileOrg.js';
 import { MemoryKnowledgeOrg } from './memoryKnowledgeOrg.js';
 import { memoryPermissionOrg } from './memoryPermissionOrg.js';
@@ -652,6 +653,10 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     const { request } = answeringDeliverability('withheld', async () => undefined);
     return request(`/query?${new URLSearchParams({ q: soql }).toString()}`);
   },
+  'droppingOrg.ts': async () => {
+    const { conn, close } = await connectionTo(new DroppingOrg());
+    return Promise.resolve(conn.query('SELECT Id, LastName FROM Case')).finally(close);
+  },
   'emptyFixtureOrg.ts': () =>
     new EmptyFixtureOrg([{ name: 'FeedItem', fields: [{ name: 'LastModifiedById' }] }]).count(
       `SELECT COUNT() FROM FeedItem WHERE LastModifiedById = '${USER}'`,
@@ -718,6 +723,25 @@ interface SentWrite {
  * org that asks the catalogue of a record. Built as the reads above.
  */
 const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
+  'droppingOrg.ts: insert': () => {
+    const org = new DroppingOrg();
+    const send = async (): Promise<unknown> => {
+      const { conn, close } = await connectionTo(org);
+      return conn.sobject('Account').create([DATED]).finally(close);
+    };
+    return { send, kept: () => [...org.records.values()] };
+  },
+  'droppingOrg.ts: update': () => {
+    const org = new DroppingOrg({ Id: ACCOUNT });
+    const send = async (): Promise<unknown> => {
+      const { conn, close } = await connectionTo(org);
+      return conn
+        .sobject('Account')
+        .update([{ Id: ACCOUNT, ...DATED }])
+        .finally(close);
+    };
+    return { send, kept: () => [...org.records.values()] };
+  },
   'duplicateRuleOrg.ts: create': () => {
     const { connection } = duplicateRuleOrg();
     return { send: () => connection.sobject('Account').create([DATED]) };

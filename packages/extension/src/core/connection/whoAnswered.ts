@@ -20,12 +20,14 @@
  * ever for the answer of one that hung up, and jsforce for the end of an
  * answer cut short: the run that made the call waited with it, and the timer
  * jsforce sets on each call kept a command from ending for half an hour.
+ *
+ * An update or a delete that broke so goes again (`sentAgain.ts`).
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
-import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
+import { PassThrough } from 'node:stream';
 import type { TLSSocket } from 'node:tls';
 import type { Connection } from 'jsforce';
 import {
@@ -37,16 +39,26 @@ import {
   type ProxyRefusedError,
 } from '../common/orgNotReached.js';
 import { holdsWebPage, refusedWithoutAnAnswer } from '../common/webPage.js';
+import { goesTwice, sendingAgain } from './sentAgain.js';
 
 type Transport = Connection['_transport'];
 type Answer = Awaited<ReturnType<Transport['httpRequest']>>;
+
+/** What is read of an answer, as Node gives it from its headers on. */
+interface Incoming {
+  readonly socket: Socket;
+  /** Whether it came whole. */
+  readonly complete: boolean;
+  readonly closed: boolean;
+  once(event: 'close', listener: () => void): unknown;
+}
 
 /** A call under way. */
 interface Call {
   /** Whether the last answer it was given came in the clear. */
   inTheClear: boolean;
   /** That answer, from its headers on; jsforce asks some calls again, and reads the last. */
-  answer?: IncomingMessage;
+  answer?: Incoming;
 }
 
 /** The call each answer is for, kept by Node from where the call was sent. */
@@ -87,7 +99,7 @@ function hearAnswers(): void {
   subscribe('http.client.response.finish', (message) => {
     const call = calls.getStore();
     if (call === undefined) return;
-    const { response } = message as { response: IncomingMessage };
+    const { response } = message as { response: Incoming };
     call.answer = response;
     call.inTheClear = (response.socket as Partial<TLSSocket>).encrypted !== true;
   });
@@ -127,8 +139,8 @@ function saidInWords(answer: Answer): Answer {
 /**
  * Have each call of `conn` that a proxy refuses, or that finds no way to its
  * host, fail on an error that says so and what to do, and each web page it is
- * refused with come as one sentence. A connection with no transport, a
- * test's, is left as it is.
+ * refused with come as one sentence, and each update or delete the network
+ * breaks go again. A connection with no transport, a test's, is left as it is.
  *
  * @param proxyOf - The proxy the calls to an address go through, when something names one.
  */
@@ -140,7 +152,7 @@ export function sayingWhoAnswered<C extends object>(
   if (typeof transport?.httpRequest !== 'function') return conn;
   hearAnswers();
   const carry = transport.httpRequest.bind(transport);
-  transport.httpRequest = (request, options) => {
+  const once: Transport['httpRequest'] = (request, options) => {
     const { url } = request;
     const proxy = proxyOf(url);
     // Before the call: read as it is, the address sends it to the user as if
@@ -181,5 +193,13 @@ export function sayingWhoAnswered<C extends object>(
       Transport['httpRequest']
     >;
   };
+  const again = sendingAgain(once);
+  transport.httpRequest = (request, options) =>
+    goesTwice(request)
+      ? // Read whole, its answer: no send of it is one to stream.
+        (Object.assign(again(request, options), { stream: () => new PassThrough() }) as ReturnType<
+          Transport['httpRequest']
+        >)
+      : once(request, options);
   return conn;
 }

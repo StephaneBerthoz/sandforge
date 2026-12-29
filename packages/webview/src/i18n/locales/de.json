@@ -10082,6 +10082,10 @@
       "explanation": "Ein Datensatz eines Stapels, der ganz oder gar nicht geschrieben wird, ist fehlgeschlagen, daher hat Salesforce den ganzen Stapel zurückgesetzt.",
       "action": "Beheben Sie den fehlgeschlagenen Datensatz — sein eigener Fehler steht bei diesem —, und starten Sie dann erneut."
     },
+    "changedSinceSent": {
+      "explanation": "Die Verbindung brach ab, während dieser Datensatz aktualisiert wurde, und jemand oder die Automatisierung der Org hat ihn geändert, bevor die Aktualisierung erneut gesendet werden konnte. Er wurde so belassen, wie er ist.",
+      "action": "Öffnen Sie den Datensatz in der Org. Fehlt ihm noch, was dieser Lauf ihm geben sollte, tragen Sie es dort ein."
+    },
     "invalidField": {
       "explanation": "Die Anfrage nennt ein Feld, das das Objekt in der Org nicht hat, oder eines, das Ihr Benutzer nicht sehen kann.",
       "action": "Prüfen Sie, ob das Feld in der Org unter diesem API-Namen existiert und Ihr Benutzer es lesen kann, oder lassen Sie es aus dem Lauf aus."

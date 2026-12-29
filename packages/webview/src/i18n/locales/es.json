@@ -10082,6 +10082,10 @@
       "explanation": "Un registro de un lote escrito en modo todo o nada falló, así que Salesforce revirtió todo el lote.",
       "action": "Corrija el registro que falló — su propio error aparece junto a este — y vuelva a ejecutar."
     },
+    "changedSinceSent": {
+      "explanation": "La conexión se cortó mientras se actualizaba este registro, y alguien, o la automatización de la org, lo modificó antes de que la actualización pudiera enviarse de nuevo. Se dejó como está.",
+      "action": "Abra el registro en la org. Si todavía le falta lo que esta ejecución debía darle, indíquelo allí."
+    },
     "invalidField": {
       "explanation": "La solicitud nombra un campo que el objeto no tiene en la org, o uno que su usuario no puede ver.",
       "action": "Compruebe que el campo existe en la org con este nombre de API y que su usuario puede leerlo, o déjelo fuera de la ejecución."

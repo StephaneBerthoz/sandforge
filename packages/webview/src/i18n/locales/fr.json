@@ -10082,6 +10082,10 @@
       "explanation": "Un enregistrement d'un lot écrit en tout ou rien a échoué : Salesforce a annulé tout le lot.",
       "action": "Corrigez l'enregistrement en échec — son erreur figure avec celle-ci — puis relancez."
     },
+    "changedSinceSent": {
+      "explanation": "La connexion a été coupée pendant la mise à jour de cet enregistrement, et quelqu'un, ou l'automatisation de l'org, l'a modifié avant qu'elle puisse repartir. Il a été laissé tel quel.",
+      "action": "Ouvrez l'enregistrement dans l'org. S'il lui manque encore ce que cette exécution devait lui donner, renseignez-le là-bas."
+    },
     "invalidField": {
       "explanation": "La requête nomme un champ que l'objet n'a pas dans l'org, ou que votre utilisateur ne voit pas.",
       "action": "Vérifiez que le champ existe dans l'org sous ce nom d'API et que votre utilisateur peut le lire, ou laissez-le hors de l'exécution."

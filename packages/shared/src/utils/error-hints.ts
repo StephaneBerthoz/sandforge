@@ -385,6 +385,13 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     severity: 'warning',
     keys: ['errors.allOrNoneRolledBack.explanation', 'errors.allOrNoneRolledBack.action'],
   },
+  // An update the network broke, which SandForge did not send again: its
+  // record was changed in the org before it could.
+  CHANGED_SINCE_SENT: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.changedSinceSent.explanation', 'errors.changedSinceSent.action'],
+  },
   INVALID_FIELD: {
     severity: 'error',
     keys: ['errors.invalidField.explanation', 'errors.invalidField.action'],

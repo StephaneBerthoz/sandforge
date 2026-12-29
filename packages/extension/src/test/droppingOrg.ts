@@ -1,0 +1,216 @@
+/**
+ * An org that answers over the network as Salesforce does, and whose
+ * connection drops: before it does what a call asks, or after, its answer
+ * lost. Every update and delete of the product goes through such a connection
+ * (`proxiedConnection.ts`, `cli/sfSession.ts`).
+ *
+ * What it reads and writes it asks of the real org's describes
+ * (`realDescribes.ts`), and refuses as the org does unless told to survey.
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Connection } from 'jsforce';
+import { proxiedConnection } from '../core/connection/proxiedConnection.js';
+import { orgOverTls } from './companyProxy.js';
+import { writeAsTheOrg } from './realDescribes.js';
+import { readAsTheOrg } from './realReads.js';
+
+/** Who asks the real describes, as their survey names it. */
+const ASKED_BY = { fake: 'dropping' };
+
+export type Row = Record<string, unknown>;
+/** How a call is dropped: nothing of it done, or done and its answer lost. */
+export type Drop = 'before' | 'after';
+
+/** When someone changes a record, in milliseconds from now: well after what the test sends. */
+export const LATER = 60_000;
+
+/** A date of the org, `ms` from now. */
+export const on = (ms: number): string =>
+  new Date(Date.now() + ms).toISOString().replace('Z', '+0000');
+
+/** The object a row of a collection says it is of. */
+const typeOf = (row: Row): string => String((row['attributes'] as Row | undefined)?.['type']);
+
+/** The values a row gives its record. */
+function valuesOf(row: Row): Row {
+  const values = { ...row };
+  delete values['id'];
+  delete values['attributes'];
+  return values;
+}
+
+/** An org holding `records`, whose next writes drop as `drops` says, one each; `meanwhile` is what someone does then. */
+export class DroppingOrg {
+  readonly calls: string[] = [];
+  drops: Drop[] = [];
+  meanwhile?: (records: Map<string, Row>) => void;
+  /** The code a read of `LastModifiedDate` is refused with, of an object that has none. */
+  undated?: true;
+  readonly records = new Map<string, Row>();
+  readonly bin = new Map<string, Row>();
+
+  constructor(...rows: Row[]) {
+    for (const row of rows)
+      this.records.set(String(row['Id']), { ...row, LastModifiedDate: on(-LATER) });
+  }
+
+  answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+    let text = '';
+    for await (const chunk of request) text += String(chunk);
+    const url = new URL(request.url ?? '', 'https://org');
+    const method = String(request.method);
+    if (url.pathname.includes('/Soap/')) {
+      const said = this.undelete(text);
+      if (said === undefined) return void request.socket.destroy();
+      response.writeHead(200, { 'content-type': 'text/xml;charset=utf-8' });
+      return void response.end(said);
+    }
+    const [status, body] =
+      method === 'GET'
+        ? this.read(url)
+        : this.write(method, url, text === '' ? {} : JSON.parse(text));
+    if (status === 0) return void request.socket.destroy();
+    response.writeHead(status, { 'content-type': 'application/json' });
+    response.end(body === undefined ? '' : JSON.stringify(body));
+  };
+
+  private read(url: URL): [number, unknown] {
+    const soql = url.searchParams.get('q') ?? '';
+    this.calls.push(soql.replace(/WHERE.*/, '').trim());
+    if (this.undated && soql.includes('LastModifiedDate')) {
+      return [400, [{ errorCode: 'INVALID_FIELD', message: "No such column 'LastModifiedDate'" }]];
+    }
+    const refused = readAsTheOrg(soql, {}, ASKED_BY);
+    if (refused) return [400, [{ errorCode: refused.name, message: refused.message }]];
+    const fields = /SELECT (.*) FROM/.exec(soql)?.[1].split(', ') ?? [];
+    const ids = [...soql.matchAll(/'(\w+)'/g)].map(([, id]) => id);
+    const by = /WHERE (\w+)/.exec(soql)?.[1] ?? 'Id';
+    const records = [...this.records.values()]
+      .filter((row) => ids.includes(String(row[by])))
+      .map((row) => Object.fromEntries(fields.map((field) => [field, row[field] ?? null])));
+    return [200, { totalSize: records.length, done: true, records }];
+  }
+
+  /** The SOAP API, whose undelete alone is served. */
+  private undelete(message: string): string | undefined {
+    const ids = [...message.matchAll(/<ns1:ids>(\w+)</g)].map(([, id]) => id);
+    this.calls.push(`undelete ${ids.join(' ')}`);
+    const drop = this.drops.shift();
+    if (drop === 'before') return undefined;
+    const results = ids.map((id) => {
+      const row = this.bin.get(id);
+      this.bin.delete(id);
+      if (row) this.records.set(id, row);
+      return row
+        ? `<result><id>${id}</id><success>true</success></result>`
+        : '<result><errors><message>Entity is not in the recycle bin</message><statusCode>' +
+            'UNDELETE_FAILED</statusCode></errors><id xsi:nil="true"/><success>false</success></result>';
+    });
+    if (drop === 'after') return undefined;
+    return (
+      '<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.' +
+      'xmlsoap.org/soap/envelope/" xmlns="urn:partner.soap.sforce.com" xmlns:xsi="http://www.w3.' +
+      `org/2001/XMLSchema-instance"><soapenv:Body><undeleteResponse>${results.join('')}` +
+      '</undeleteResponse></soapenv:Body></soapenv:Envelope>'
+    );
+  }
+
+  private write(method: string, url: URL, body: Row): [number, unknown?] {
+    const article = /masterVersions\/(\w+)$/.exec(url.pathname)?.[1];
+    if (article) return this.publish(article);
+    const [, type, one] = /sobjects\/(\w+)\/(\w+)$/.exec(url.pathname) ?? [];
+    const rows = one ? [{ id: one, ...body }] : ((body['records'] as Row[] | undefined) ?? []);
+    const ids = url.searchParams.get('ids')?.split(',') ?? (one ? [one] : []);
+    this.calls.push(
+      `${method} ${(method === 'DELETE' ? ids : rows.map(({ id }) => id)).join(' ')}`,
+    );
+    const drop = this.drops.shift();
+    if (drop !== 'before') {
+      const answers =
+        method === 'POST'
+          ? rows.map((row) => this.insert(row))
+          : method === 'DELETE'
+            ? ids.map((id) => this.remove(id))
+            : rows.map((row) => this.update(row, type));
+      if (drop === undefined) {
+        const [first] = answers;
+        if (!one) return [200, answers];
+        const refused = (first['errors'] as Row[])[0];
+        return refused
+          ? [404, [{ errorCode: refused['statusCode'], message: refused['message'] }]]
+          : [204];
+      }
+    }
+    this.meanwhile?.(this.records);
+    return [0];
+  }
+
+  /** Publish the draft `id`; refused once it is published. */
+  private publish(id: string): [number, unknown?] {
+    this.calls.push(`publish ${id}`);
+    const drop = this.drops.shift();
+    const row = this.records.get(id) ?? {};
+    const draft = row['PublishStatus'] === 'Draft';
+    if (drop !== 'before' && draft) this.records.set(id, { ...row, PublishStatus: 'Online' });
+    if (drop !== undefined) return [0];
+    return draft ? [204] : [400, [{ errorCode: 'INVALID_OPERATION', message: 'Not a draft.' }]];
+  }
+
+  private insert(row: Row): Row {
+    const refused = writeAsTheOrg(typeOf(row), 'create', valuesOf(row), {}, ASKED_BY);
+    if (refused) return { success: false, errors: [refused] };
+    const file = row['ContentDocumentId'];
+    const linked = [...this.records.values()].some(
+      (held) =>
+        held['ContentDocumentId'] === file && held['LinkedEntityId'] === row['LinkedEntityId'],
+    );
+    if (file !== undefined && linked) {
+      const message = `Document with ID: ${String(file)} is already linked with the entity`;
+      const twice = { statusCode: 'DUPLICATE_VALUE', message, fields: [] };
+      return { success: false, errors: [twice] };
+    }
+    const id = `001000000000${String(100 + this.records.size)}AAA`;
+    this.records.set(id, { ...row, Id: id });
+    return { id, success: true, errors: [] };
+  }
+
+  private update(row: Row, type = typeOf(row)): Row {
+    const { id } = row;
+    const values = valuesOf(row);
+    const refused = writeAsTheOrg(type, 'update', values, {}, ASKED_BY);
+    if (refused) return { id, success: false, errors: [refused] };
+    this.records.set(String(id), {
+      ...this.records.get(String(id)),
+      ...values,
+      LastModifiedDate: on(LATER),
+    });
+    return { id, success: true, errors: [] };
+  }
+
+  private remove(id: string): Row {
+    if (this.records.delete(id)) return { id, success: true, errors: [] };
+    const gone = { statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] };
+    return { id, success: false, errors: [gone] };
+  }
+}
+
+/** A connection of the product to `org`, and what closes it. */
+export async function connectionTo(
+  org: DroppingOrg,
+): Promise<{ conn: Connection; close: () => void }> {
+  const served = await orgOverTls((request, response) => void org.answer(request, response));
+  const conn = await proxiedConnection(
+    { instanceUrl: `https://127.0.0.1:${served.port}`, accessToken: 'token', version: '66.0' },
+    {},
+  );
+  return { conn, close: () => served.close() };
+}
+
+/**
+ * `setTimeout` with the waits between two sends over at once, and the half
+ * hour jsforce gives a call as it is.
+ */
+export function shortWaits(real: typeof setTimeout = globalThis.setTimeout): typeof setTimeout {
+  return ((then: () => void, ms = 0) =>
+    real(then, ms < 60_000 ? Math.min(ms, 1) : ms)) as typeof setTimeout;
+}
