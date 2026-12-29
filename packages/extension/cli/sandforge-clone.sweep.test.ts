@@ -497,7 +497,7 @@ describe('otherRunsOf', () => {
 
       trailed('clone-1', ORG, '2026-10-15T09:05:00.000Z', 'forge_execute');
       // The same org, under another alias of it.
-      expect(await besides('TGT-2')).toEqual(COUNTED);
+      expect(await besides('SAME_ORG')).toEqual(COUNTED);
     });
 
     it('leaves it out when the alias named another org as it wrote, and was given to this one since', async () => {
