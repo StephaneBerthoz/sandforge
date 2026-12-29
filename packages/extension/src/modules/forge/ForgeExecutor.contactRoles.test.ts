@@ -3,6 +3,7 @@ import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shar
 import { ForgeAbortedError, ForgeExecutor } from './ForgeExecutor.js';
 import type {
   ExecuteOptions,
+  ExecutionSummary,
   FieldInfo,
   ForgeExecutorDeps,
   ForgeProgressEvent,
@@ -1024,6 +1025,130 @@ describe('ForgeExecutor, a run that writes the roles of an opportunity a run bef
     expect(target.rolesOf(deal).map((role) => [role['Role'], role['IsPrimary']])).toEqual([
       ['Decision Maker', true],
       ['Technical Buyer', false],
+    ]);
+  });
+});
+
+describe('ForgeExecutor, a retry of a run whose opportunity went in without its contact', () => {
+  /**
+   * The target a run left short: the answer of its contacts' insert was lost,
+   * so its opportunity went in without its contact, which only an insert sets.
+   */
+  function leftShort({ contactWritten = true } = {}) {
+    const { deps, target } = orgs();
+    const [account] = target.insert('Account', [{ Name: 'Customer' }]);
+    const [deal] = target.insert('Opportunity', [
+      { Name: 'Deal 01', StageName: 'Proposal/Price Quote', AccountId: account.id },
+    ]);
+    const writtenBefore: Record<string, string> = { [ACCOUNT]: account.id, [DEAL]: deal.id };
+    if (contactWritten) {
+      const [buyer] = target.insert('Contact', [{ LastName: 'Buyer', AccountId: account.id }]);
+      writtenBefore[BUYER] = buyer.id;
+    }
+    return { deps, target, writtenBefore, deal: deal.id };
+  }
+  /** The deal's graph without the contact roles, as a clone of the records an account holds directly. */
+  const withoutRoles = (): ForgeGraph => {
+    const graph = dealGraph();
+    return {
+      ...graph,
+      nodes: graph.nodes.filter((n) => n.objectApiName !== 'OpportunityContactRole'),
+      edges: graph.edges.filter((e) => e.targetObject !== 'OpportunityContactRole'),
+    };
+  };
+  const reports = (summary: ExecutionSummary) =>
+    summary.errors.map(({ objectApiName, failedCount, samples }) => ({
+      objectApiName,
+      failedCount,
+      said: samples.map((sample) => sample.messages.join(' ')),
+    }));
+
+  it.each([
+    ['found in the target', true, false],
+    ['found in the target, its journal kept', true, true],
+    ['written by the retry', false, false],
+    ['written by the retry, its journal kept', false, true],
+  ])(
+    'says the opportunity is left without its contact, %s, and what gives it',
+    async (_how, contactWritten, kept) => {
+      const { deps, target, writtenBefore, deal } = leftShort({ contactWritten });
+
+      const retried = await new ForgeExecutor(deps).execute(
+        withoutRoles(),
+        'src',
+        'tgt',
+        () => undefined,
+        {
+          ...ROOTED_AT_THE_DEAL,
+          writtenBefore,
+          ...(kept ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } } : {}),
+        },
+      );
+
+      expect(target.updated['Opportunity']).toBeUndefined();
+      const buyer = String(target.tables['Contact'][0]['Id']);
+      expect(reports(retried)).toEqual([
+        {
+          objectApiName: '__pass2__',
+          failedCount: 1,
+          said: [
+            "Lookup 'ContactId' left empty: only an insert sets it, and the record it names " +
+              `(source ${BUYER}) was written after this one. The platform fills it in from the ` +
+              `opportunity's primary contact role: add contact ${buyer} to the Contact Roles of ` +
+              'this opportunity, as the primary one.',
+          ],
+        },
+      ]);
+      expect(retried.errors[0].samples[0].recordSummary).toContain(deal);
+      expect(finishedRunStatus(retried)).toBe('partial');
+    },
+  );
+
+  it('says nothing of it once the retry wrote its primary contact role, which gives the opportunity its contact', async () => {
+    const { deps, target, writtenBefore, deal } = leftShort();
+    const insert = target.insert.bind(target);
+    // As the platform does: the opportunity's contact is its primary role's.
+    vi.spyOn(target, 'insert').mockImplementation((object, rows) => {
+      if (object === 'OpportunityContactRole') {
+        target.tables['Opportunity'][0]['ContactId'] = String(rows[0]['ContactId']);
+      }
+      return insert(object, rows);
+    });
+
+    const retried = await new ForgeExecutor(deps).execute(
+      dealGraph(),
+      'src',
+      'tgt',
+      () => undefined,
+      { ...ROOTED_AT_THE_DEAL, writtenBefore },
+    );
+
+    expect(target.rolesOf(deal)).toHaveLength(1);
+    expect(reports(retried)).toEqual([]);
+    expect(finishedRunStatus(retried)).toBe('success');
+  });
+
+  it('says in a simulation that no retry fills it in', async () => {
+    const { deps, writtenBefore } = leftShort();
+
+    const simulated = await new ForgeExecutor(deps).execute(
+      withoutRoles(),
+      'src',
+      'tgt',
+      () => undefined,
+      { ...ROOTED_AT_THE_DEAL, writtenBefore, dryRun: true },
+    );
+
+    expect(reports(simulated)).toEqual([
+      {
+        objectApiName: 'Opportunity',
+        failedCount: 0,
+        said: [
+          'Left empty by the run retried on records it wrote, and only an insert sets them: a ' +
+            "retry leaves them empty. The platform fills in an opportunity's contact from its " +
+            'primary contact role.',
+        ],
+      },
     ]);
   });
 });

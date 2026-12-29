@@ -934,6 +934,27 @@ export const OPPORTUNITY_CONTACT_ROLE = 'OpportunityContactRole';
  */
 export const CONTACT_FIELD = 'ContactId';
 
+/** Whether `field` of `objectApiName` is an opportunity's contact: that of its primary contact role. */
+export const isPrimaryContact = (objectApiName: string, field: string): boolean =>
+  objectApiName === 'Opportunity' && field === CONTACT_FIELD;
+
+/**
+ * What fills in, once its record is in the target as `targetId`, a lookup no
+ * update sets, as a sentence that follows what is said of it; empty when
+ * nothing does.
+ *
+ * "Read-only field that is derived from the opportunity contact role … To
+ * update the value in this field, change the IsPrimary flag on the
+ * OpportunityContactRole associated with this opportunity" (Object Reference,
+ * Opportunity, `ContactId`).
+ */
+export function whatFillsItIn(objectApiName: string, field: string, targetId: string): string {
+  return isPrimaryContact(objectApiName, field)
+    ? ". The platform fills it in from the opportunity's primary contact role: add contact " +
+        `${targetId} to the Contact Roles of this opportunity, as the primary one.`
+    : '';
+}
+
 /** Whether a role row is its opportunity's primary one: `IsPrimary`, as the API answers it. */
 export const isPrimaryRole = (row: Record<string, unknown>): boolean =>
   row['IsPrimary'] === true || row['IsPrimary'] === 'true';

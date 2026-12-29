@@ -52,6 +52,7 @@ import {
   rolesMadeAlikeWords,
   rolesThePlatformWrote,
   rolesThePlatformWrites,
+  whatFillsItIn,
   type RelationUpdate,
   type SoqlQuery,
 } from './platformRecords.js';
@@ -2037,5 +2038,15 @@ describe('the contact role the platform writes with an opportunity', () => {
     expect(writtenWithWords('TaskRelation')).toBe('their task');
     expect(writtenWithWords('EventRelation')).toBe('their event');
     expect(writtenWithWords('AccountContactRelation')).toBe('their contact');
+  });
+});
+
+describe('whatFillsItIn', () => {
+  it('names the contact role that gives an opportunity its contact, and nothing for another lookup', () => {
+    expect(whatFillsItIn('Opportunity', 'ContactId', '003TGT000000001AAA')).toBe(
+      ". The platform fills it in from the opportunity's primary contact role: add contact " +
+        '003TGT000000001AAA to the Contact Roles of this opportunity, as the primary one.',
+    );
+    expect(whatFillsItIn('Case', 'ContactId', '003TGT000000001AAA')).toBe('');
   });
 });

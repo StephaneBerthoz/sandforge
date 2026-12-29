@@ -558,7 +558,7 @@ A run that ended with something left out offers **Retry failed** on its results,
 
 The retry also finishes the records the run wrote:
 
-- **Their lookups.** One the second pass left empty is filled in, if the target still holds it empty. One that holds a value stays as it is, whoever wrote it.
+- **Their lookups.** One the second pass left empty is filled in, if the target still holds it empty. One that holds a value stays as it is, whoever wrote it. One only an insert sets cannot be filled in: the retry says it is left empty, and is partial for it, unless another record it wrote filled it in. An opportunity's contact is that of its primary contact role: the retry gives it back when it clones the contact roles, and otherwise names the contact to add as the primary one.
 - **Their statuses.** An order or a contract still a draft in the target gets back the status it has in the source. An order past Draft that lacks products is set back to a draft, gets them, then gets back the status it had: what the target runs as an order is updated runs for both, and the dry run says how many orders it is. A Knowledge article still a draft in the target is published when the source holds it published.
 - **Their files.** Of a run that copies files, those it did not copy are copied, and those it did are not copied again.
 

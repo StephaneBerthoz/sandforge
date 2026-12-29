@@ -670,8 +670,10 @@ breaking ties before the optional lookups do; it is no required edge, and a
 row still goes in without it. In a cycle of such lookups, or against a required
 one, one is written before its record whatever the order: the second pass
 sends no update for it, says it is left empty (`Lookup 'X' left empty: only an
-insert sets it, …` in `__pass2__`), and so does the plan's cycle. A row the run
-retried wrote is owed only what an update can set.
+insert sets it, …` in `__pass2__`), and so does the plan's cycle. The target is
+asked first which are empty still: an opportunity's contact is that of its
+primary contact role, which the platform sets as the run writes the role. So is
+it asked of a row the run retried wrote, which no update can fill in either.
 
 A field the user excluded is owed nothing: never written, neither at insert
 nor by the second pass, which filled it in once its record came after. A

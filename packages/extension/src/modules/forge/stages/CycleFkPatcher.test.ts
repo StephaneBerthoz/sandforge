@@ -771,29 +771,32 @@ describe('patchCycleFkUpdates', () => {
       expect(progress[0].message).toBe('Pass 2 (cycle FK update): 1/2 resolved');
     });
 
-    it('settling after a node, says it once its record is written and hands it back no more', async () => {
+    it('settling after a node, hands it back: a record to come may set it, and the last pass says it', async () => {
       const remapper = new IdRemapper();
       remapper.add('500OLD1', '500NEW1');
       const updateRecords = vi.fn<UpdateRecordsFn>();
       const stillPending: PendingFkUpdate[] = [];
-      const later = makePending({ fieldName: 'Parent__c', sourceRefId: '001LATER' });
+      const fixed = makePending({ fieldName: 'Case__c', sourceRefId: '500OLD1', insertOnly: true });
       const input = makeInput({
         remapper,
         updateRecords,
         deferUnresolved: true,
         stillPending,
-        pendingFkUpdates: [
-          later,
-          makePending({ fieldName: 'Case__c', sourceRefId: '500OLD1', insertOnly: true }),
-        ],
+        pendingFkUpdates: [fixed],
       });
 
-      const error = await patchCycleFkUpdates(input);
+      expect(await patchCycleFkUpdates(input)).toBeNull();
+      expect(stillPending).toEqual([fixed]);
 
+      const error = await patchCycleFkUpdates(
+        makeInput({ remapper, updateRecords, pendingFkUpdates: stillPending }),
+      );
       expect(updateRecords).not.toHaveBeenCalled();
-      expect(stillPending).toEqual([later]);
       expect(error?.failedCount).toBe(1);
-      expect(error?.samples[0].messages[0]).toContain("Lookup 'Case__c' left empty");
+      expect(error?.samples[0].messages[0]).toBe(
+        "Lookup 'Case__c' left empty: only an insert sets it, and the record it names " +
+          '(source 500OLD1) was written after this one',
+      );
     });
 
     it('reports one whose record was never written as any lookup left unresolved', async () => {

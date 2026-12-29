@@ -247,6 +247,7 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
+import { lookupsNoRetryFillsIn, withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import {
   lookupsStillEmpty,
   lookupsToFillInNote,
@@ -7066,7 +7067,10 @@ export class ForgeExecutor {
     const pass2Error = state.secondPassInStore
       ? await this.secondPassFromTheJournal(state)
       : await patchCycleFkUpdates({
-          pendingFkUpdates: this.sayLookupsOutsideTheClone(state, state.pendingFkUpdates),
+          pendingFkUpdates: await this.notFilledInSince(
+            state,
+            this.sayLookupsOutsideTheClone(state, state.pendingFkUpdates),
+          ),
           remapper: state.remapper,
           updateRecords: this.deps.updateRecords,
           targetOrgId,
@@ -18263,10 +18267,10 @@ export class ForgeExecutor {
    * now, that record would otherwise stay unlinked from the row that names
    * it: the price book an opportunity went in without, the quote it syncs.
    *
-   * Only a lookup an update in the target can set is owed, under the name the
-   * run writes it by: the row is there, and an update is all that reaches it
-   * — one only an insert sets never can be, and sent, its update was refused
-   * with the row's other lookups in it. One at an object the run does not
+   * A lookup is owed under the name the run writes it by. One only an insert
+   * sets is owed as such: no update is sent for it, and the pass says it is
+   * left empty, unless another record of the run set it
+   * (`InsertOnlyLookups.ts`). One at an object the run does not
    * write can never be filled in. A row the run retried only linked to is
    * owed nothing: it was in the target before, with lookups of its own — or a
    * run gone from the history wrote it, and those empty are said.
@@ -18278,6 +18282,7 @@ export class ForgeExecutor {
    *
    * @param updatable - The fields an update can set in the target, when it
    *   was described (`TargetFieldSets.updateable`).
+   * @param creatable - The fields an insert can (`TargetFieldSets.creatable`).
    */
   private async oweLookupsOfRowsWrittenBefore(
     state: ExecutionState,
@@ -18285,6 +18290,7 @@ export class ForgeExecutor {
     rows: readonly Record<string, unknown>[],
     fieldInfos: readonly FieldInfo[],
     updatable: ReadonlySet<string> | undefined,
+    creatable: ReadonlySet<string> | null,
   ): Promise<void> {
     const { config } = state;
     const written = new Set(
@@ -18297,7 +18303,8 @@ export class ForgeExecutor {
         f.isReference &&
         f.name !== 'RecordTypeId' &&
         !excluded.has(f.name) &&
-        updatableInTarget(f, updatable, rename[f.name]) &&
+        (updatableInTarget(f, updatable, rename[f.name]) ||
+          creatable?.has(rename[f.name] ?? f.name) === true) &&
         (f.referenceTo ?? []).some((object) => written.has(object)),
     );
     if (lookups.length === 0) return;
@@ -18337,9 +18344,12 @@ export class ForgeExecutor {
             sourceId,
             fieldName: rename[field.name] ?? field.name,
             sourceRefId: value,
+            ...(updatableInTarget(field, updatable, rename[field.name])
+              ? {}
+              : { insertOnly: true as const }),
           },
         ]);
-        if (!owed) continue;
+        if (!owed || (perhapsGone && owed.insertOnly)) continue;
         if (perhapsGone) ofARunGone.push(owed);
         else if (ask) asked.push(owed);
         else owe(owed);
@@ -18355,10 +18365,12 @@ export class ForgeExecutor {
     );
     owed.forEach(owe);
     if (unread) state.errors.push(unread);
-    const toFillIn = owed.filter(({ sourceRefId }) => config.writtenBefore.has(sourceRefId)).length;
-    if (config.dryRun && toFillIn > 0) {
-      state.errors.push(lookupsToFillInNote(node.objectApiName, toFillIn));
-    }
+    if (!config.dryRun) return;
+    const empty = owed.filter(({ sourceRefId }) => config.writtenBefore.has(sourceRefId));
+    const forGood = empty.filter(({ insertOnly }) => insertOnly);
+    const toFillIn = empty.length - forGood.length;
+    if (toFillIn > 0) state.errors.push(lookupsToFillInNote(node.objectApiName, toFillIn));
+    if (forGood.length > 0) state.errors.push(lookupsNoRetryFillsIn(node.objectApiName, forGood));
   }
 
   /**
@@ -18513,7 +18525,9 @@ export class ForgeExecutor {
       part++;
     }
     const heldBack = (update: PendingFkUpdate): boolean => across.spans(update.newId);
-    await pass.patch(this.keepLookupsInTheClone(state, inMemory, leftEmpty), heldBack);
+    const toPass = (owed: PendingFkUpdate[]): Promise<PendingFkUpdate[]> =>
+      this.notFilledInSince(state, this.keepLookupsInTheClone(state, owed, leftEmpty));
+    await pass.patch(await toPass(inMemory), heldBack);
     for (const page of store.owedPages(pageSize)) {
       const owed = page
         .filter(
@@ -18522,11 +18536,21 @@ export class ForgeExecutor {
             (!toRowWrittenBefore || state.remapper.get(update.sourceRefId) !== undefined),
         )
         .map(({ update }) => update);
-      await pass.patch(this.keepLookupsInTheClone(state, owed, leftEmpty), heldBack);
+      await pass.patch(await toPass(owed), heldBack);
     }
     await pass.sendHeld();
     this.sayLeftEmpty(state, leftEmpty);
     return pass.finish();
+  }
+
+  /** What the last pass takes of the lookups owed: see `withoutThoseFilledInSince`. A dry run asks nothing. */
+  private async notFilledInSince(
+    state: ExecutionState,
+    owed: PendingFkUpdate[],
+  ): Promise<PendingFkUpdate[]> {
+    if (state.config.dryRun) return owed;
+    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
+    return withoutThoseFilledInSince(org, owed, (id) => state.remapper.get(id) !== undefined);
   }
 
   /**
@@ -19316,6 +19340,7 @@ export class ForgeExecutor {
           writtenBefore,
           fieldInfos,
           targetUpdatableSet,
+          targetCreatableSet,
         );
         await oweStatusesWrittenBefore(
           state,

@@ -67,6 +67,7 @@ import {
   type SplitRun,
 } from '../../../core/common/governorLimit.js';
 import { LookupPatchSet } from '../../../core/common/lookupPatches.js';
+import { whatFillsItIn } from '../../../core/common/platformRecords.js';
 import { LOOKUP_FILTER_REFUSAL } from '../../../core/common/refusedFields.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { IdRemapper } from '../IdRemapper.js';
@@ -520,13 +521,19 @@ export class CycleFkPass {
     // update is refused — and takes the row's other lookups of that update
     // down with it. Said to be left empty instead, once, as it now is.
     if (upd.insertOnly) {
+      // Said once the run wrote all it writes: a record to come may set it.
+      if (input.deferUnresolved) {
+        input.stillPending?.push(upd);
+        return;
+      }
       this.insertOnlyLost++;
       if (this.unresolved.length < 3) {
         this.unresolved.push({
           recordSummary: `${upd.objectApiName} source=${upd.sourceId ?? '?'} target=${upd.newId} ${upd.fieldName}`,
           messages: [
             `Lookup '${upd.fieldName}' left empty: only an insert sets it, and the record it names ` +
-              `(source ${upd.sourceRefId}) was written after this one`,
+              `(source ${upd.sourceRefId}) was written after this one` +
+              whatFillsItIn(upd.objectApiName, upd.fieldName, newRefId),
           ],
         });
       }
