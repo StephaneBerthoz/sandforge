@@ -143,6 +143,7 @@ import {
 } from './removal/runSubject.js';
 // Read by Seed's removal and verification too, from here.
 export { removalsPathOf, runUserOfRunFile } from './removal/runSubject.js';
+import { backupsOfRun } from './removal/backupsOfRun.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import type { InsertFn, OperationOutcome, UpdateOptions } from '../src/modules/sync/DataSync.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -167,11 +168,7 @@ import { withSweepFinds } from '../src/bridge/handlers/removalSweep.js';
 import { keepOrgClock } from '../src/modules/sync/clockReadings.js';
 import { keepRunUser } from '../src/modules/sync/runUser.js';
 import { keepingRelations } from '../src/modules/sync/relationsTaken.js';
-import {
-  bringBackSteps,
-  createCallOver,
-  withRelationsStillKept,
-} from '../src/modules/sync/relationsMadeAgain.js';
+import { bringBackSteps, createCallOver } from '../src/modules/sync/relationsMadeAgain.js';
 import { countRequests, IDENTITY_REQUESTS } from '../src/core/precheck/orgKindLive.js';
 import { readAsLine, readAsOnce } from '../src/core/metadata/readAs.js';
 import {
@@ -188,7 +185,6 @@ import {
   type SyncCreationRecorder,
   type SyncRunKept,
   type SyncRunRemovalState,
-  type SyncUndeleteObject,
 } from '../src/modules/sync/SyncRunCreations.js';
 import {
   madeForTheRunBy,
@@ -232,12 +228,6 @@ import {
   maskedEncryptedFields,
   viewsEncryptedDataOnce,
 } from '../src/modules/sync/encryptedFields.js';
-import {
-  BACKUP_MAX_AGE_DAYS_DEFAULT,
-  putBackKept,
-  type BackupTaken,
-  type PutBackKept,
-} from '../src/modules/dataops/backupRetention.js';
 import { loadOrgPair } from './orgPair.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
@@ -4064,35 +4054,6 @@ async function syncRemovalSweepInput(
       { ...(subject.runUserId ? { runUserId: subject.runUserId } : {}), ties },
     ),
   );
-}
-
-/**
- * What the backup store still keeps of the records the run wrote over, which
- * its removal gives back before anything is deleted: the retention of
- * sandforge-backup takes a run's at its age. The store opened, or why it
- * could not be.
- */
-function backupsOfRun(run: SyncRunKept): {
-  kept: PutBackKept;
-  /** What the run deleted, to bring back or to make again with what the store still keeps. */
-  bringBack: SyncUndeleteObject[];
-  backups?: BackupRecordStore;
-  refused?: string;
-} {
-  const back = syncRestorePlan(run);
-  const bringBack = syncUndeletePlan(run);
-  if (back.length === 0 && !run.relationsKept) return { kept: { kept: [], notKept: 0 }, bringBack };
-  const backupDir = defaultBackupStoreOf();
-  const refused = openBackupStore(backupDir);
-  if (refused !== undefined) return { kept: { kept: [...back], notKept: 0 }, bringBack, refused };
-  const listed = fileConfigStore(join(backupDir, 'snapshots.json'));
-  const metaOf = (backup: string): BackupTaken | undefined =>
-    listed.get<BackupTaken>(`backup:${backup}`);
-  return {
-    kept: putBackKept(back, metaOf, BACKUP_MAX_AGE_DAYS_DEFAULT),
-    bringBack: syncUndeletePlan(withRelationsStillKept(run, metaOf)),
-    backups: new BackupRecordStore(nodeBackupFiles(backupDir)),
-  };
 }
 
 /**
