@@ -137,7 +137,9 @@ customPlugins:
     helpUrl: https://github.com/StephaneBerthoz/sandforge/blob/master/packages/cli/README.md#as-an-sf-plugin
 ```
 
-From that panel, a click installs the plugin, or updates it, with `echo y|sf plugins:install sandforge@latest`, which answers yes to the question above. The SandForge menu, as sfdx-hardis shows it, is not yet proven.
+From that panel, a click installs the plugin, or updates it, with `echo y|sf plugins:install sandforge@latest`, which answers yes to the question above; that click is not yet proven.
+
+The SandForge menu is proven with sfdx-hardis 8.25.0 on Linux: the first click on an entry asks whether to allow it, and what it prints is in the Output panel, under SFDX Hardis Commands; set `vsCodeSfdxHardis.userInputCommandLineIfLWC` to `terminal` to read it in a terminal instead.
 
 ### Where it is proven
 

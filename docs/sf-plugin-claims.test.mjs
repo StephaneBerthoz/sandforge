@@ -268,6 +268,13 @@ test('the four menu entries the pages give sfdx-hardis are the ones the plugin l
   assert.match(hardis, /```yaml\ncustomPlugins:\n {2}- name: sandforge\n/);
   assert.doesNotMatch(hardis, /^plugins:/m);
 
+  // Run in VS Code: the menu and where what it prints is read. Its Dependencies
+  // panel listed the plugin, and no install was clicked there.
+  assert.match(hardis, /menu is proven with sfdx-hardis \d+\.\d+\.\d+ on Linux/);
+  assert.match(hardis, /asks whether to allow it[^.]*Output panel, under SFDX Hardis Commands/);
+  assert.match(hardis, /`vsCodeSfdxHardis\.userInputCommandLineIfLWC` to `terminal`/);
+  assert.match(hardis, /a click installs the plugin[^\n]*; that click is not yet proven\.\n/);
+
   // The plugin's own list: each entry there, and only those.
   const plugin = code(pluginSource('sfPlugin.ts'));
   const start = plugin.search(/\bHARDIS_MENUS\b[^=\n]*=/);
