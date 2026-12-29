@@ -27,6 +27,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { useNewFailure } from '../../hooks/useNewFailure';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOperationProgress } from '../../hooks/useOperationProgress';
 import { WRITE_RUN_TIMEOUT_MS } from '../../hooks/writeRunTimeout';
@@ -765,45 +766,28 @@ export const DataOpsPage: React.FC = () => {
     resumeRefusedWords(anonymizeMutation.errorCode, anonymizeMutation.error, t) ??
     anonymizeMutation.error;
 
-  /** Show error notifications from bridge hooks. */
-  useEffect(() => {
-    const bridgeError =
-      backupsQuery.error ??
-      backupMutation.error ??
+  /** Say what the page is refused as it comes, in its banner and as a notification. */
+  useNewFailure(
+    [
+      backupsQuery.error,
+      backupMutation.error,
       // A failed rollback used to be swallowed here: the restore silently did
       // nothing and the page looked exactly as it does on success.
-      rollbackMutation.error ??
-      exportMutation.error ??
-      deleteBackupsMutation.error ??
-      maskingError ??
-      abandonMutation.error ??
-      previewMutation.error ??
-      templatesQuery.error ??
-      saveTemplateMutation.error ??
-      deleteTemplateMutation.error;
-    if (bridgeError) {
-      setError(bridgeError);
-      addNotification({
-        level: 'error',
-        title: t('dataops.title'),
-        message: bridgeError,
-      });
-    }
-  }, [
-    backupsQuery.error,
-    backupMutation.error,
-    rollbackMutation.error,
-    exportMutation.error,
-    deleteBackupsMutation.error,
-    maskingError,
-    abandonMutation.error,
-    previewMutation.error,
-    templatesQuery.error,
-    saveTemplateMutation.error,
-    deleteTemplateMutation.error,
-    addNotification,
-    t,
-  ]);
+      rollbackMutation.error,
+      exportMutation.error,
+      deleteBackupsMutation.error,
+      maskingError,
+      abandonMutation.error,
+      previewMutation.error,
+      templatesQuery.error,
+      saveTemplateMutation.error,
+      deleteTemplateMutation.error,
+    ],
+    (failure) => {
+      setError(failure);
+      addNotification({ level: 'error', title: t('dataops.title'), message: failure });
+    },
+  );
 
   // A saved template is listed and picked, so Apply is one click away. The
   // list is asked for again rather than patched: the host is what lists it.

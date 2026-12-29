@@ -584,4 +584,27 @@ describe('DataOpsPage once an act made what it read false', () => {
     fireEvent.click(screen.getByTestId('apply-btn'));
     expect(screen.queryByTestId('resume-over')).toBeNull();
   });
+
+  it('says the refusal that just came, not the one of an act before it', async () => {
+    await openCoverage();
+    await restoreThenMasking();
+    host.answerLast('dataops:rollback', 'dataops:error', {
+      message: 'The restore was refused',
+      code: 'OTHER',
+      retryable: false,
+    });
+    await answerAll();
+    expect(screen.getByTestId('dataops-error')).toHaveTextContent('The restore was refused');
+    fireEvent.click(screen.getByTestId('apply-btn'));
+    await answerAll();
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'uat' } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    host.answerLast('dataops:anonymize', 'dataops:error', {
+      message: 'The masking was refused',
+      code: 'OTHER',
+      retryable: false,
+    });
+    await answerAll();
+    expect(screen.getByTestId('dataops-error')).toHaveTextContent('The masking was refused');
+  });
 });
