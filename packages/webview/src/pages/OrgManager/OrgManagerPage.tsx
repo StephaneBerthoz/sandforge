@@ -33,6 +33,7 @@ import { useAppStore } from '../../stores/useAppStore';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useLatestRef } from '../../hooks/useLatestRef';
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
@@ -487,6 +488,14 @@ export const OrgManagerPage: React.FC = () => {
   const disconnectMutation = useBridgeMutation<OrgStatusPayload>('org:disconnect', {
     responseType: 'org:statusChanged',
   });
+  // What a disconnection deletes from this machine with the org: no page
+  // lists it once the org is gone, so what stays is said here.
+  const backupsDeletion = useBridgeMutation<{ deleted: string[] }>('backup:delete', {
+    errorType: 'dataops:error',
+  });
+  const checkpointsDeletion = useBridgeMutation<{ deleted: string[] }>('checkpoint:delete');
+  /** The org last disconnected, by the name its card had, and how many checkpoints went with it. */
+  const [disconnectOf, setDisconnectOf] = useState({ alias: '', checkpoints: 0 });
 
   // The host saves an edit to the org registry and answers with the saved
   // list. The card changes only then: an edit applied to this panel's copy
@@ -922,6 +931,8 @@ export const OrgManagerPage: React.FC = () => {
             : null));
 
   const disconnectMutate = disconnectMutation.mutate;
+  const { mutate: deleteBackups, reset: resetBackupsDeletion } = backupsDeletion;
+  const { mutate: deleteCheckpoints, reset: resetCheckpointsDeletion } = checkpointsDeletion;
 
   // Disconnect drops the registry entry host-side, so the alias, tags, colour
   // and Staging mark set here are gone for good — a re-connect starts from
@@ -947,17 +958,56 @@ export const OrgManagerPage: React.FC = () => {
     // they stayed on this machine, in clear, once nothing listed them. Its
     // checkpoints likewise: the Checkpoints page lists those of a connected
     // org only.
-    if (deleteBackupsWithOrg) {
-      sendBridgeMessage('backup:delete', { orgId: orgPendingDisconnect.id });
-    }
-    if (checkpointsWithOrg.length > 0) {
-      sendBridgeMessage('checkpoint:delete', { checkpointIds: checkpointsWithOrg });
-    }
+    resetBackupsDeletion();
+    resetCheckpointsDeletion();
+    if (deleteBackupsWithOrg) deleteBackups({ orgId: orgPendingDisconnect.id });
+    if (checkpointsWithOrg.length > 0) deleteCheckpoints({ checkpointIds: checkpointsWithOrg });
+    setDisconnectOf({
+      alias: orgDisplayName(orgPendingDisconnect, ''),
+      checkpoints: checkpointsWithOrg.length,
+    });
     disconnectMutate({ orgId: orgPendingDisconnect.id });
     removeOrg(orgPendingDisconnect.id);
     setDisconnected(orgPendingDisconnect.id);
     setOrgPendingDisconnect(null);
-  }, [orgPendingDisconnect, deleteBackupsWithOrg, checkpointsWithOrg, disconnectMutate, removeOrg]);
+  }, [
+    orgPendingDisconnect,
+    deleteBackupsWithOrg,
+    checkpointsWithOrg,
+    disconnectMutate,
+    deleteBackups,
+    deleteCheckpoints,
+    resetBackupsDeletion,
+    resetCheckpointsDeletion,
+    removeOrg,
+  ]);
+
+  // The card left with the click. An org the extension could not take off its
+  // list is still connected: the list is read again, and its card comes back.
+  const disconnectError = disconnectMutation.error;
+  const relist = useLatestRef(() => orgListQuery.refetch());
+  useEffect(() => {
+    if (disconnectError) relist.current();
+  }, [disconnectError, relist]);
+  const checkpointsKept =
+    checkpointsDeletion.data !== null &&
+    checkpointsDeletion.data.deleted.length < disconnectOf.checkpoints;
+  const disconnectFailures = [
+    ...(disconnectError
+      ? [t('org.disconnectFailed', { alias: disconnectOf.alias, reason: disconnectError })]
+      : []),
+    ...(backupsDeletion.error
+      ? [t('org.backupsKept', { alias: disconnectOf.alias, reason: backupsDeletion.error })]
+      : []),
+    ...(checkpointsDeletion.error || checkpointsKept
+      ? [
+          t('org.checkpointsKept', {
+            alias: disconnectOf.alias,
+            reason: checkpointsDeletion.error ?? t('org.checkpointsKeptBusy'),
+          }),
+        ]
+      : []),
+  ];
   /** The org the disconnection asks about, as its question names it. */
   const disconnectName = orgDisplayName(orgPendingDisconnect, '');
   const [backupsListing, onBackupsListing] = useKeptListing(disconnectAsked);
@@ -1114,6 +1164,18 @@ export const OrgManagerPage: React.FC = () => {
               <span className="font-semibold">{orgDisplayName(reconnecting)}: </span>
             )}
             {t('errors.cliLoginEnded.explanation')} {t('errors.cliLoginEnded.action')}
+          </div>
+        )}
+
+        {disconnectFailures.length > 0 && (
+          <div
+            className="flex flex-col gap-1 border-t border-(--sf-border) bg-(--sf-bg-secondary) px-4 py-2 text-xs text-status-error"
+            role="alert"
+            data-testid="org-disconnect-error"
+          >
+            {disconnectFailures.map((failure) => (
+              <p key={failure}>{failure}</p>
+            ))}
           </div>
         )}
 

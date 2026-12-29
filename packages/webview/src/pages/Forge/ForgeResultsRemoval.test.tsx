@@ -447,6 +447,29 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.getByTestId('forge-removal-left-by')).toBeDefined();
   });
 
+  it('says the history was not read back after a removal, and reads it again when asked', () => {
+    render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
+    confirmRemoval();
+    answer('forge:undo', 'forge:undo:response', {
+      result: PARTIAL_ANSWER,
+      operationId: 'forge-undo-1',
+    });
+    expect(screen.queryByTestId('forge-results-history-error')).toBeNull();
+
+    answer('forge:history:list', 'forge:error', { message: 'The history cannot be read.' });
+
+    expect(screen.getByTestId('forge-results-history-error').textContent).toContain(
+      'The history cannot be read.',
+    );
+    expect(screen.queryByTestId('forge-results-remove')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('forge-results-history-retry'));
+    expect(sentAll('forge:history:list')).toHaveLength(2);
+    answer('forge:history:list', 'forge:history:list:response', { history: [RUN_AFTER] });
+    expect(screen.queryByTestId('forge-results-history-error')).toBeNull();
+    expect(screen.getByTestId('forge-results-remove')).toBeDefined();
+  });
+
   it('offers nothing more once a removal took every record the run created', () => {
     render(<ForgeResultsRemoval run={RUN} targetOrgId={DEV.id} />);
     confirmRemoval();

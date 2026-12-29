@@ -170,6 +170,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     settings,
     updateSetting,
     handleSave,
+    saveError,
     aiStatus,
     aiApiKey,
     setAiApiKey,
@@ -252,6 +253,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 data-testid="language-error"
                 message={languageError}
                 onDismiss={() => setLanguageError(null)}
+              />
+            )}
+            {saveError && (
+              <ErrorBanner
+                data-testid="settings-save-error"
+                message={t('settings.notKept', { reason: saveError })}
               />
             )}
             {/* The walkthrough's "Tune your settings" names batch sizes,

@@ -218,7 +218,7 @@ A run's results say what the API answered, not what the org holds once its flows
 ### AI
 
 - AI Data Generation creates context-aware realistic values using Anthropic (Claude); additional providers are planned. When AI is off, or a call is refused (missing key, token budget, the model declining to answer), comes back cut off or empty, or returns fewer values than asked, the fields it left empty receive a generated sentence instead and the run continues; the results step names those fields on the object that received them, and the refusal is written to the SandForge log. Because the value is always text, the wizard offers AI generation only on text and long text fields, and a run whose rules name a number, date, checkbox, email or picklist field type for it is refused before the first insert (wizard runs always name the field type; a template that omits it is not checked)
-- Personas you create from a description keep only the patterns Seed can generate: a pattern naming an unknown generator or Faker method is dropped, and numeric params written as text are read as numbers
+- A persona you create from a description joins the list and opens to be adjusted once the AI has written it; with the AI off or no key saved, the page says so and leads to its settings. It keeps only the patterns Seed can generate: a pattern naming an unknown generator or Faker method is dropped, and numeric params written as text are read as numbers
 
 ### Dependency Resolution
 

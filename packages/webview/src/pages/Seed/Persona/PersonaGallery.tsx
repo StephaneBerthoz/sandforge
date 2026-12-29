@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles } from 'lucide-react';
 import type { PersonaMsg } from '@sandforge/shared';
@@ -6,6 +6,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { Card, CardBody } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
+import { useAppStore } from '../../../stores/useAppStore';
 import { usePersonas } from './usePersonas';
 import { PersonaCard } from './PersonaCard';
 import { PersonaPreviewPopover } from './PersonaPreviewPopover';
@@ -27,6 +28,14 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({ onPersonaSelecte
   const hook = usePersonas();
   const [view, setView] = useState<'gallery' | 'customize'>('gallery');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const aiAvailable = useAppStore((s) => s.aiAvailable);
+  const navigate = useAppStore((s) => s.navigate);
+
+  // The persona just created is the one chosen: its rules open to be adjusted.
+  const { createdPersona } = hook;
+  useEffect(() => {
+    if (createdPersona) setView('customize');
+  }, [createdPersona]);
 
   const handlePreview = useCallback(
     (id: string) => {
@@ -138,7 +147,8 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({ onPersonaSelecte
                     ref={textareaRef}
                     className="w-full text-xs p-2 rounded-sm bg-(--sf-bg-input) text-(--sf-text-input) border border-(--sf-border-input) resize-none"
                     rows={3}
-                    placeholder="e.g., Restaurant chain with menus, reservations, and customer loyalty..."
+                    placeholder={t('seed.persona.card.createCustomPlaceholder')}
+                    aria-label={t('seed.persona.card.createCustomDesc')}
                     value={hook.customDescription}
                     onChange={(e) => hook.setCustomDescription(e.target.value)}
                     data-testid="custom-persona-textarea"
@@ -155,6 +165,24 @@ export const PersonaGallery: React.FC<PersonaGalleryProps> = ({ onPersonaSelecte
                       ? t('seed.persona.card.generating')
                       : t('seed.persona.card.generateBtn')}
                   </Button>
+                  {hook.createError && (
+                    <ErrorBanner
+                      message={hook.createError}
+                      code={hook.createErrorCode}
+                      module="seed"
+                      data-testid="custom-persona-error"
+                    />
+                  )}
+                  {hook.createError && !aiAvailable && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => navigate('settings', { settingsTab: 'ai' })}
+                      data-testid="custom-persona-ai-settings"
+                    >
+                      {t('seed.scenario.draft.openSettings')}
+                    </Button>
+                  )}
                 </div>
               </CardBody>
             </Card>

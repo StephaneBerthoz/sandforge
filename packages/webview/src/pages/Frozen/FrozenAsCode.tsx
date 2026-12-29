@@ -83,7 +83,11 @@ export const FrozenAsCode: React.FC<FrozenAsCodeProps> = ({ targetOrgId, testId 
           {t('frozen.configFile.export')}
         </Button>
       </div>
-      <FrozenConfigExportNote answer={exporting.answer} testId={`${testId}-export`} />
+      <FrozenConfigExportNote
+        answer={exporting.answer}
+        error={exporting.error}
+        testId={`${testId}-export`}
+      />
       {code.line !== undefined ? (
         <AsCodeCopy
           line={code.line}

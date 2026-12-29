@@ -15,6 +15,8 @@ vi.mock('../../hooks/useBridgeQuery', () => ({
 
 /** The `mutate` of each bridge mutation the panel builds, by message type. */
 const mutations = vi.hoisted(() => new Map<string, ReturnType<typeof vi.fn>>());
+/** Why a request came to nothing, by message type: none unless set. */
+const failures = vi.hoisted(() => new Map<string, string>());
 
 vi.mock('../../hooks/useBridgeMutation', () => ({
   useBridgeMutation: (type: string) => {
@@ -23,13 +25,25 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
       mutate: mutations.get(type),
       data: null,
       loading: false,
-      error: null,
+      error: failures.get(type) ?? null,
       reset: vi.fn(),
     };
   },
 }));
 
 describe('ConfigProfilePanel', () => {
+  it.each(['config:validate', 'config:import'])(
+    'says why %s came to nothing, where the button came back alone',
+    (type) => {
+      failures.set(type, 'The extension did not answer in time.');
+      render(<ConfigProfilePanel />);
+      failures.clear();
+      expect(screen.getByTestId('config-import-not-answered').textContent).toBe(
+        'The extension did not answer in time.',
+      );
+    },
+  );
+
   it('renders the panel', () => {
     render(<ConfigProfilePanel />);
     expect(screen.getByTestId('config-profile-panel')).toBeTruthy();

@@ -12,6 +12,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { Button } from '../../components/ui/Button';
+import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatRelativeTime, formatStoredDate } from '../../utils/formatters';
 import { usableCheckpoints } from '../Checkpoint/checkpointFacts';
 
@@ -159,6 +160,13 @@ export const CheckpointTile: React.FC<CheckpointTileProps> = ({ org, heroSays })
             >
               {t('home.checkpoint.keep')}
             </Button>
+            {keeping.error && (
+              <ErrorBanner
+                message={keeping.error}
+                code={keeping.errorCode}
+                data-testid="checkpoint-tile-keep-error"
+              />
+            )}
           </div>
         )}
       </div>

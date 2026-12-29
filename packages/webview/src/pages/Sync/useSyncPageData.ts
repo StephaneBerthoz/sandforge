@@ -170,6 +170,8 @@ export interface SyncPageData {
   clearError: () => void;
   /** The personal fields of the source's objects, as the scan of the review answered them. */
   piiWarnings: SyncPersonalFieldsOfObject[];
+  /** Why the personal data of the objects could not be looked for, when it could not. */
+  piiScanError: string | null;
   /** Current wizard step index. */
   currentStep: number;
   /** Set the current wizard step. */
@@ -1585,6 +1587,9 @@ export function useSyncPageData(): SyncPageData {
           ].find((hook) => hook.error === error)?.errorCode ?? null),
     clearError: () => setError(null),
     piiWarnings,
+    piiScanError:
+      piiScan.error ??
+      (piiScan.data?.success === false ? (piiScan.data.error ?? t('sync.piiScanNoReason')) : null),
     currentStep,
     setCurrentStep: goToStep,
     sourceOrgId: orgOfSaved(openedSaved, 'sourceOrgId') ?? sourceOrgId,

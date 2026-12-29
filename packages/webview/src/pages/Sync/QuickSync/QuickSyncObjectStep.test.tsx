@@ -255,6 +255,14 @@ describe('QuickSyncObjectStep', () => {
     expect(onAddObject).toHaveBeenCalledWith('Invoice__c');
   });
 
+  it('says the parents could not be read, where proposing none read as none needed', () => {
+    mockDetectState = { ...mockDetectState, error: 'The org did not answer.' };
+    render(<QuickSyncObjectStep {...defaultProps} selectedObjects={['Contact']} />);
+    const said = screen.getByTestId('quick-sync-relationships-error').textContent ?? '';
+    expect(said).toContain('could not be read, so none is proposed here');
+    expect(said).toContain('The org did not answer.');
+  });
+
   it('says why a struck suggestion cannot be picked', () => {
     render(<QuickSyncObjectStep {...defaultProps} />);
 

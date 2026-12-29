@@ -72,6 +72,15 @@ describe('FrozenConfigFiles — export', () => {
     expect(note).toContain('frozen/rules.json');
   });
 
+  it('says why the extension gave no file, and writes none', () => {
+    mutations['frozen:config:export'] = { ...mutation(), error: 'The settings cannot be read.' };
+    render(<FrozenConfigFiles disabled={false} onImported={vi.fn()} />);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByTestId('frozen-config-export-error').textContent).toBe(
+      'The settings cannot be read.',
+    );
+  });
+
   it('says a rules file outside the workspace is left out, and what reads rules then', () => {
     mutations['frozen:config:export'] = {
       ...mutation(),

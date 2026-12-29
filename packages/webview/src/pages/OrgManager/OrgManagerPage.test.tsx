@@ -83,7 +83,10 @@ let mockCheckpointsListed: { checkpoints: Array<{ checkpointId: string }> } | nu
 /** Why `backup:list` or `checkpoint:list` failed, by request: none unless set. */
 let mockListsFailed: Record<string, string> = {};
 
-/** What the page posted straight to the host, without waiting on an answer. */
+/** What the deletions that go with a disconnection answered, by request type. */
+const deletions: Record<string, { data: { deleted: string[] } | null; error: string | null }> = {};
+
+/** What the page asked the host to do beside the disconnection itself. */
 const sentToHost = vi.hoisted(() => [] as Array<{ type: string; payload: unknown }>);
 vi.mock('../../bridge/sendBridgeMessage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../bridge/sendBridgeMessage')>()),
@@ -125,6 +128,15 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
     }
     if (type === 'org:open-in-browser') {
       return mockOpenState;
+    }
+    if (type === 'backup:delete' || type === 'checkpoint:delete') {
+      return {
+        mutate: (payload: unknown) => sentToHost.push({ type, payload }),
+        data: deletions[type]?.data ?? null,
+        loading: false,
+        error: deletions[type]?.error ?? null,
+        reset: vi.fn(),
+      };
     }
     return {
       mutate: vi.fn(),
@@ -472,6 +484,73 @@ describe('OrgManagerPage', () => {
         (screen.getByTestId('disconnect-delete-checkpoints') as HTMLInputElement).checked,
       ).toBe(false);
       expect(screen.queryByTestId('danger-input')).toBeNull();
+    });
+  });
+
+  describe('a disconnection the extension did not finish', () => {
+    afterEach(() => {
+      delete deletions['backup:delete'];
+      delete deletions['checkpoint:delete'];
+      mockBackupsListed = { backups: [] };
+      mockCheckpointsListed = { checkpoints: [] };
+      mockDisconnectState = { ...mockDisconnectState, error: null };
+    });
+
+    /** Tick what goes with the org, type its name and disconnect it. */
+    const disconnectWith = (...boxes: string[]): void => {
+      fireEvent.click(screen.getByText('Disconnect'));
+      for (const box of boxes) fireEvent.click(screen.getByTestId(box));
+      if (boxes.length > 0) typeInConfirmation('Dev Sandbox');
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    };
+
+    it('says why, and reads the list again so that the card comes back', () => {
+      useOrgStore.setState({ orgs: [mockOrg] });
+      const { rerender } = render(<OrgManagerPage />);
+      disconnectWith();
+      expect(screen.queryByTestId('org-disconnect-error')).toBeNull();
+      mockRefetch.mockClear();
+
+      mockDisconnectState = { ...mockDisconnectState, error: 'the org list cannot be written' };
+      rerender(<OrgManagerPage />);
+
+      expect(screen.getByTestId('org-disconnect-error').textContent).toBe(
+        'Dev Sandbox was not disconnected: the org list cannot be written',
+      );
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('says the backups that stay on this machine, which no page lists any more', () => {
+      mockBackupsListed = { backups: [{ operationId: 'bk-1' }] };
+      useOrgStore.setState({ orgs: [mockOrg] });
+      const { rerender } = render(<OrgManagerPage />);
+      disconnectWith('disconnect-delete-backups');
+
+      deletions['backup:delete'] = { data: null, error: 'the folder is in use' };
+      rerender(<OrgManagerPage />);
+
+      expect(screen.getByTestId('org-disconnect-error').textContent).toBe(
+        'The backups of Dev Sandbox are still on this machine: the folder is in use',
+      );
+    });
+
+    it('says a checkpoint a run is using stays, though the deletion answered', () => {
+      mockCheckpointsListed = {
+        checkpoints: [{ checkpointId: 'ck-1' }, { checkpointId: 'ck-2' }],
+      };
+      useOrgStore.setState({ orgs: [mockOrg] });
+      const { rerender } = render(<OrgManagerPage />);
+      disconnectWith('disconnect-delete-checkpoints');
+
+      deletions['checkpoint:delete'] = { data: { deleted: ['ck-1'] }, error: null };
+      rerender(<OrgManagerPage />);
+      expect(screen.getByTestId('org-disconnect-error').textContent).toContain(
+        'Checkpoints of Dev Sandbox are still on this machine: a run is using them.',
+      );
+
+      deletions['checkpoint:delete'] = { data: { deleted: ['ck-1', 'ck-2'] }, error: null };
+      rerender(<OrgManagerPage />);
+      expect(screen.queryByTestId('org-disconnect-error')).toBeNull();
     });
   });
 

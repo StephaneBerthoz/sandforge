@@ -98,6 +98,15 @@ describe('SyncConfigFileActions', () => {
     expect(file).not.toHaveProperty('createdAt');
   });
 
+  it('says why the configuration could not be read back, and writes nothing', () => {
+    mutations['sync:config:load'] = { ...mutation(), error: 'The saved file cannot be read.' };
+    render(<SyncConfigFileActions config={row} disabled={false} />);
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByTestId('export-config-error-cfg-1').textContent).toBe(
+      'The saved file cannot be read.',
+    );
+  });
+
   it('says the configuration is gone when the host no longer holds it, and writes nothing', () => {
     mutations['sync:config:load'] = { ...mutation(), data: { config: null } };
     render(<SyncConfigFileActions config={row} disabled={false} />);

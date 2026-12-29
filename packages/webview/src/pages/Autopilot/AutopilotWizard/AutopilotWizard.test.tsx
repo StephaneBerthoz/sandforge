@@ -256,6 +256,25 @@ describe('AutopilotWizard', () => {
     expect(mockCountMutate).toHaveBeenCalledTimes(1);
   });
 
+  it('says why an object was not counted, and counts it again when it is picked again', () => {
+    const { rerender } = render(wizard());
+    toObjects(rerender);
+    fireEvent.click(screen.getByTestId('object-Invoice__c'));
+    expect(mockCountMutate).toHaveBeenCalledTimes(1);
+
+    countState = { ...countState, error: 'The org did not answer.' };
+    rerender(wizard());
+    expect(screen.getByTestId('autopilot-count-error').textContent).toContain(
+      'The org did not answer.',
+    );
+    // Asking again is the user's: a failure starts no loop of its own.
+    expect(mockCountMutate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('object-Invoice__c'));
+    fireEvent.click(screen.getByTestId('object-Invoice__c'));
+    expect(mockCountMutate).toHaveBeenCalledTimes(2);
+  });
+
   it('counts nothing "select all" picks on an org of six hundred and seventy objects, and a page of those shown when asked', () => {
     // The box set every object counting, fifty at a time, until the whole org
     // had been counted: fourteen requests and 670 counts for one click.

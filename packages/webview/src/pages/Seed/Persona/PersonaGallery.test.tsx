@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
+import { useAppStore } from '../../../stores/useAppStore';
 import type { PersonaMsg } from '@sandforge/shared';
 import { PersonaGallery } from './PersonaGallery';
 
@@ -45,6 +47,9 @@ let mockHookReturn = {
   selectedPersona: null as PersonaMsg | null,
   previewedPersona: null as PersonaMsg | null,
   isCreating: false,
+  createError: null as string | null,
+  createErrorCode: null as string | null,
+  createdPersona: null as PersonaMsg | null,
   customDescription: '',
   selectPersona: mockSelectPersona,
   openPreview: mockOpenPreview,
@@ -77,6 +82,9 @@ describe('PersonaGallery', () => {
       selectedPersona: null,
       previewedPersona: null,
       isCreating: false,
+      createError: null,
+      createErrorCode: null,
+      createdPersona: null,
       customDescription: '',
       selectPersona: mockSelectPersona,
       openPreview: mockOpenPreview,
@@ -162,5 +170,56 @@ describe('PersonaGallery', () => {
 
     const btn = screen.getByTestId('custom-persona-generate-btn');
     expect((btn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  describe('a persona asked of the AI', () => {
+    it('says why none was created, and leads to the AI settings while it is off', () => {
+      useAppStore.setState({ aiAvailable: false, currentRoute: 'seed', navigationIntent: null });
+      mockHookReturn.createError = 'No Anthropic API key is saved. Add one in Settings, tab AI.';
+      render(<PersonaGallery onPersonaSelected={vi.fn()} />);
+
+      expect(screen.getByTestId('custom-persona-error').textContent).toContain(
+        'No Anthropic API key is saved.',
+      );
+      fireEvent.click(screen.getByTestId('custom-persona-ai-settings'));
+      expect(useAppStore.getState().currentRoute).toBe('settings');
+      expect(useAppStore.getState().navigationIntent).toMatchObject({ settingsTab: 'ai' });
+    });
+
+    it('offers no way to the settings when the AI is on and could not answer', () => {
+      useAppStore.setState({ aiAvailable: true });
+      mockHookReturn.createError = 'The answer was cut short.';
+      render(<PersonaGallery onPersonaSelected={vi.fn()} />);
+
+      expect(screen.getByTestId('custom-persona-error').textContent).toContain('cut short');
+      expect(screen.queryByTestId('custom-persona-ai-settings')).toBeNull();
+      useAppStore.setState({ aiAvailable: false });
+    });
+
+    it('opens the persona once it is created', () => {
+      const { rerender } = render(<PersonaGallery onPersonaSelected={vi.fn()} />);
+      expect(screen.queryByTestId('persona-gallery')).not.toBeNull();
+
+      const mine = { ...testPersonas[0], id: 'custom-1', name: 'Restaurant chain' };
+      mockHookReturn = { ...mockHookReturn, createdPersona: mine, selectedPersona: mine };
+      rerender(<PersonaGallery onPersonaSelected={vi.fn()} />);
+
+      expect(screen.queryByTestId('persona-grid')).toBeNull();
+      expect(document.body.textContent).toContain('Restaurant chain');
+    });
+
+    it('gives its example in the language of the page', async () => {
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        render(<PersonaGallery onPersonaSelected={vi.fn()} />);
+        const field = screen.getByTestId('custom-persona-textarea') as HTMLTextAreaElement;
+        expect(field.placeholder).toBe(
+          'ex. une chaîne de restaurants avec menus, réservations et programme de fidélité',
+        );
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
   });
 });

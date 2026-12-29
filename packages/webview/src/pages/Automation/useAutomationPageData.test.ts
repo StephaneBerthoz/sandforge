@@ -429,6 +429,19 @@ describe('useAutomationPageData — the AI-generated pipeline reaches the canvas
   });
 });
 
+describe('useAutomationPageData — a request the extension did not do', () => {
+  it.each(['marketplace:install', 'pipeline:rewind-grant', 'pipeline:rewind-revoke'])(
+    'says why %s came to nothing',
+    (type) => {
+      const { result, rerender } = renderHook(() => useAutomationPageData());
+      mutationFor(type).error = `${type} was not done`;
+      rerender();
+      expect(result.current.error).toBe(`${type} was not done`);
+      expect(messages(`${type} was not done`)).toHaveLength(1);
+    },
+  );
+});
+
 describe('useAutomationPageData — marketplace install', () => {
   const template = {
     id: 'tpl-nightly',

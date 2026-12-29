@@ -107,6 +107,24 @@ describe('CheckpointTile', () => {
     expect(host.current?.sent('checkpoint:list')).toHaveLength(2);
   });
 
+  it('says why a checkpoint was not kept, the button there to ask again', () => {
+    render(<CheckpointTile org={developerOrg()} />);
+    answerList([
+      listEntry(readyCheckpoint({ expiresAt: '2026-10-24T14:06:03.000Z' }), { expiresSoon: true }),
+    ]);
+    fireEvent.click(screen.getByTestId('checkpoint-tile-keep'));
+    act(() =>
+      host.current?.answer('checkpoint:keep', 'checkpoint:error', {
+        message: 'This checkpoint is no longer on this machine.',
+        code: 'CHECKPOINT_NOT_FOUND',
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-tile-keep-error').textContent).toContain(
+      'This checkpoint is no longer on this machine.',
+    );
+    expect((screen.getByTestId('checkpoint-tile-keep') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('says nothing of a checkpoint that does not expire soon', () => {
     render(<CheckpointTile org={developerOrg()} />);
     answerList();

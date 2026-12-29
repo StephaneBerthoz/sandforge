@@ -124,13 +124,21 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
           ? describeFields.data
           : requestType === 'sync:execute'
             ? execution.data
-            : null,
+            : requestType === 'precheck:pii-scan'
+              ? piiScan.data
+              : null,
       loading: requestType === 'sync:execute' ? execution.loading : false,
-      error: null,
+      error: requestType === 'precheck:pii-scan' ? piiScan.error : null,
       reset: vi.fn(),
       requestId: requestType === 'sync:execute' ? execution.requestId : null,
     };
   },
+}));
+
+/** What the search for the personal data of the objects answered. */
+const piiScan = vi.hoisted(() => ({
+  data: null as { success: boolean; results?: unknown[]; error?: string } | null,
+  error: null as string | null,
 }));
 
 /** The stored draft the page reopens on; a test that needs one sets it. */
@@ -163,6 +171,28 @@ describe('useSyncPageData', () => {
     simulation.data = null;
     saving.data = null;
     describeFields.data = null;
+    piiScan.data = null;
+    piiScan.error = null;
+  });
+
+  it('says the personal data could not be looked for, in place of listing none', () => {
+    const { result, rerender } = renderHook(() => useSyncPageData());
+    expect(result.current.piiScanError).toBeNull();
+
+    piiScan.data = { success: false, error: 'Contact cannot be described.' };
+    rerender();
+    expect(result.current.piiScanError).toBe('Contact cannot be described.');
+    expect(result.current.piiWarnings).toEqual([]);
+
+    piiScan.data = null;
+    piiScan.error = 'The extension did not answer in time.';
+    rerender();
+    expect(result.current.piiScanError).toBe('The extension did not answer in time.');
+
+    piiScan.data = { success: true, results: [] };
+    piiScan.error = null;
+    rerender();
+    expect(result.current.piiScanError).toBeNull();
   });
 
   it('shows the progress of the sync it started, not of another run reporting at the same time', () => {

@@ -138,6 +138,16 @@ export const QuickSyncObjectStep: React.FC<QuickSyncObjectStepProps> = ({
   return (
     <div className="flex flex-col gap-4" data-testid="quick-sync-object-step">
       <p className="text-xs text-text-secondary">{t('quickSync.selectObjects')}</p>
+      {/* No parent proposed reads as none needed. */}
+      {detectRelationships.error && (
+        <p
+          role="alert"
+          className="text-xs text-status-warning"
+          data-testid="quick-sync-relationships-error"
+        >
+          {t('quickSync.parentsNotRead', { reason: detectRelationships.error })}
+        </p>
+      )}
 
       {/* Suggested objects chips */}
       <div data-testid="quick-sync-suggestions">

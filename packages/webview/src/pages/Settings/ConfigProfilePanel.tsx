@@ -378,6 +378,16 @@ export const ConfigProfilePanel: React.FC = () => {
           </Button>
         </div>
 
+        {(validateMutation.error ?? importMutation.error) && (
+          <p
+            role="alert"
+            className="mt-2 text-xs text-status-error"
+            data-testid="config-import-not-answered"
+          >
+            {validateMutation.error ?? importMutation.error}
+          </p>
+        )}
+
         {/* Validation result */}
         {validationResult && (
           <div

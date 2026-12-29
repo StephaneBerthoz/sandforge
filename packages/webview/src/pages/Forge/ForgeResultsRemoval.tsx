@@ -212,6 +212,24 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
           data-testid="forge-results-remove-error"
         />
       )}
+      {awaitingEntry && history.error && (
+        <div className="flex flex-col items-start gap-1.5">
+          <ErrorBanner
+            message={history.error}
+            code={history.errorCode}
+            module="forge"
+            data-testid="forge-results-history-error"
+          />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => readHistory()}
+            data-testid="forge-results-history-retry"
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
+      )}
       {answered && (
         <ForgeRunRemovalResult
           result={answered.result}

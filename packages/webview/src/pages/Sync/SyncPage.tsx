@@ -302,6 +302,7 @@ export const SyncPage: React.FC = () => {
     errorCode,
     clearError,
     piiWarnings,
+    piiScanError,
     currentStep,
     setCurrentStep,
     sourceOrgId,
@@ -1098,6 +1099,17 @@ export const SyncPage: React.FC = () => {
                   <CopiedAsHeldNotice module="sync" testId="sync-copied-as-held" />
                 )}
 
+                {/* A search that failed found nothing, and is not one that
+                  looked and found none. */}
+                {piiScanError && (
+                  <p
+                    role="alert"
+                    className="text-xs text-status-warning"
+                    data-testid="pii-scan-error"
+                  >
+                    {t('sync.piiScanFailed', { reason: piiScanError })}
+                  </p>
+                )}
                 <SyncPersonalFields objects={piiWarnings} />
                 <div className="flex gap-3 text-xs flex-wrap">
                   {mode === 'delta' && (

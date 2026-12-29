@@ -1,11 +1,14 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../../hooks/useBridgeMutation';
 import type { PersonaMsg, PersonaFieldPatternMsg } from '@sandforge/shared';
 
+/** How long the AI may take to write a persona before the page gives up on its answer. */
+const CREATE_TIMEOUT_MS = 120_000;
+
 /** State and actions for persona management. */
 export interface UsePersonasReturn {
-  /** List of all personas (built-in + custom). */
+  /** List of all personas (built-in + custom), the ones created here among them. */
   personas: PersonaMsg[];
   /** Whether the persona list is loading. */
   loading: boolean;
@@ -17,6 +20,12 @@ export interface UsePersonasReturn {
   previewedPersona: PersonaMsg | null;
   /** Whether a custom persona creation is in progress. */
   isCreating: boolean;
+  /** Why no persona was created: the AI off or without a key, or an answer it could not give. */
+  createError: string | null;
+  /** The code that came with it, when one did. */
+  createErrorCode: string | null;
+  /** The persona last created, which is the one selected. */
+  createdPersona: PersonaMsg | null;
   /** Description text for custom persona creation. */
   customDescription: string;
   /** Select a persona by ID for customization. */
@@ -82,13 +91,31 @@ export function usePersonas(): UsePersonasReturn {
     persona: PersonaMsg;
     success: boolean;
     error?: string;
-  }>('seed:create-persona');
+  }>('seed:create-persona', { timeoutMs: CREATE_TIMEOUT_MS });
 
   const [selectedPersona, setSelectedPersona] = useState<PersonaMsg | null>(null);
   const [previewedPersona, setPreviewedPersona] = useState<PersonaMsg | null>(null);
   const [customDescription, setCustomDescription] = useState('');
+  const [created, setCreated] = useState<readonly PersonaMsg[]>([]);
 
-  const personas = useMemo(() => query.data?.personas ?? [], [query.data]);
+  const personas = useMemo(() => {
+    const listed = query.data?.personas ?? [];
+    return [...listed, ...created.filter((mine) => !listed.some(({ id }) => id === mine.id))];
+  }, [query.data, created]);
+
+  // The persona the AI wrote joins the list and is the one chosen: its answer
+  // was read by nothing, and the list was not asked for again.
+  const answer = createMutation.data;
+  const createdPersona = answer?.success ? answer.persona : null;
+  useEffect(() => {
+    if (!createdPersona) return;
+    setCreated((before) => [
+      ...before.filter(({ id }) => id !== createdPersona.id),
+      createdPersona,
+    ]);
+    setSelectedPersona(createdPersona);
+    setCustomDescription('');
+  }, [createdPersona]);
 
   const selectPersona = useCallback(
     (id: string) => {
@@ -131,6 +158,10 @@ export function usePersonas(): UsePersonasReturn {
     selectedPersona,
     previewedPersona,
     isCreating: createMutation.loading,
+    createError:
+      createMutation.error ?? (answer && !answer.success ? (answer.error ?? null) : null),
+    createErrorCode: createMutation.errorCode,
+    createdPersona,
     customDescription,
     selectPersona,
     openPreview,

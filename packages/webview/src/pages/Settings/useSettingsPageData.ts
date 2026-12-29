@@ -94,6 +94,8 @@ export interface SettingsPageData {
   handleSave: () => void;
   /** Whether settings mutation is in flight. */
   saving: boolean;
+  /** Why the settings were not kept, when they were not. */
+  saveError: string | null;
   /** AI status data (enabled, provider, model). */
   aiStatus: AIStatusResponse | undefined;
   /** AI status loading state. */
@@ -324,6 +326,7 @@ export function useSettingsPageData(
     updateSetting,
     handleSave,
     saving: settingsUpdateMutation.loading,
+    saveError: settingsUpdateMutation.error,
     aiStatus: aiStatusQuery.data ?? undefined,
     aiStatusLoading: aiStatusQuery.loading,
     aiApiKey,

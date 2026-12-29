@@ -20,6 +20,9 @@ const mutationReplies: {
   dismiss: { success: boolean } | null;
 } = { acknowledge: null, dismiss: null };
 
+/** Why a mutation came to nothing: none unless set. */
+const mutationErrors = { acknowledge: null as string | null, dismiss: null as string | null };
+
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: () => ({
     data: null,
@@ -36,7 +39,7 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
         mutate: mockAcknowledgeMutate,
         data: mutationReplies.acknowledge,
         loading: false,
-        error: null,
+        error: mutationErrors.acknowledge,
         reset: mockAcknowledgeReset,
       };
     }
@@ -45,7 +48,7 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
         mutate: mockDismissMutate,
         data: mutationReplies.dismiss,
         loading: false,
-        error: null,
+        error: mutationErrors.dismiss,
         reset: mockDismissReset,
       };
     }
@@ -205,6 +208,19 @@ describe('AlertsPanel', () => {
     render(<AlertsPanel alerts={[]} />);
     expect(screen.getByText('No active alerts')).toBeDefined();
   });
+
+  it.each(['acknowledge', 'dismiss'] as const)(
+    'says why the %s came to nothing, over the alerts left as they were',
+    (action) => {
+      mutationErrors[action] = 'The alert is no longer there.';
+      render(<AlertsPanel alerts={mockAlerts} />);
+      mutationErrors[action] = null;
+      expect(screen.getByTestId('alerts-action-error').textContent).toContain(
+        'The alert is no longer there.',
+      );
+      expect(screen.getByText('API usage above 90%')).toBeDefined();
+    },
+  );
 
   describe('after an acknowledge or dismiss succeeds', () => {
     // Given its alerts, the panel's own query is skipped: refetching it would

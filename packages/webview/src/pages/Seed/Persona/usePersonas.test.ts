@@ -19,6 +19,7 @@ let mockMutationState = {
   data: null as { persona: PersonaMsg; success: boolean; error?: string } | null,
   loading: false,
   error: null as string | null,
+  errorCode: null as string | null,
   reset: vi.fn(),
 };
 
@@ -84,6 +85,7 @@ describe('usePersonas', () => {
       data: null,
       loading: false,
       error: null,
+      errorCode: null,
       reset: vi.fn(),
     };
   });
@@ -123,6 +125,55 @@ describe('usePersonas', () => {
     act(() => result.current.setCustomDescription(''));
     act(() => result.current.createCustom());
     expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  it('says why no persona was created, in the words and with the code the extension sent', () => {
+    mockMutationState = {
+      ...mockMutationState,
+      error: 'No Anthropic API key is saved.',
+      errorCode: 'AI_NO_KEY',
+    };
+    const { result } = renderHook(() => usePersonas());
+    expect(result.current.createError).toBe('No Anthropic API key is saved.');
+    expect(result.current.createErrorCode).toBe('AI_NO_KEY');
+    // The list itself was read.
+    expect(result.current.error).toBeNull();
+  });
+
+  it('says why an answer holds no persona', () => {
+    mockMutationState = {
+      ...mockMutationState,
+      data: { persona: mockPersona, success: false, error: 'The answer was cut short.' },
+    };
+    const { result } = renderHook(() => usePersonas());
+    expect(result.current.createError).toBe('The answer was cut short.');
+    expect(result.current.createdPersona).toBeNull();
+    expect(result.current.personas).toHaveLength(2);
+  });
+
+  it('lists the persona just created and chooses it', () => {
+    const mine: PersonaMsg = { ...mockPersona, id: 'custom-1', name: 'Restaurant chain' };
+    const { result, rerender } = renderHook(() => usePersonas());
+    act(() => result.current.setCustomDescription('Restaurants with menus'));
+
+    mockMutationState = { ...mockMutationState, data: { persona: mine, success: true } };
+    rerender();
+
+    expect(result.current.personas.map(({ id }) => id)).toEqual([
+      'assureur-fr',
+      'hospital-us',
+      'custom-1',
+    ]);
+    expect(result.current.selectedPersona).toEqual(mine);
+    expect(result.current.customDescription).toBe('');
+    expect(result.current.createError).toBeNull();
+
+    // Another one chosen since stays chosen, and the list holds it once when read again.
+    act(() => result.current.selectPersona('hospital-us'));
+    mockQueryState = { ...mockQueryState, data: { personas: [mockPersona, mockPersona2, mine] } };
+    rerender();
+    expect(result.current.personas).toHaveLength(3);
+    expect(result.current.selectedPersona?.id).toBe('hospital-us');
   });
 
   it('returns empty array when query data is null', () => {

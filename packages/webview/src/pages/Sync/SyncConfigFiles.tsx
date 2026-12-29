@@ -113,6 +113,15 @@ export const SyncConfigFileActions: React.FC<{ config: SyncConfigFileRow; disabl
           {unaliased.map((org) => t('asCode.noAlias', { org: orgDisplayName(org) })).join(' ')}
         </span>
       )}
+      {load.error && (
+        <span
+          role="alert"
+          className="basis-full text-status-error"
+          data-testid={`export-config-error-${config.id}`}
+        >
+          {load.error}
+        </span>
+      )}
       {loaded && !loaded.config && (
         <span
           role="alert"

@@ -233,6 +233,17 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
     const data = countMutation.data;
     if (data) useAutopilotStore.getState().addObjectCounts(data.counts);
   }, [countMutation.data]);
+  // A count that failed leaves its objects uncounted and free to be asked
+  // again: held as asked, the next click on them counted nothing.
+  const countError = countMutation.error;
+  useEffect(() => {
+    if (!countError) return;
+    const counted = useAutopilotStore.getState().objectCounts;
+    askedCounts.current = new Set(
+      [...askedCounts.current].filter((name) => counted[name] !== undefined),
+    );
+    setCountWanted((wanted) => new Set([...wanted].filter((name) => counted[name] !== undefined)));
+  }, [countError]);
 
   /**
    * The plan of the scanned selection, for a framework. Its records per
@@ -494,6 +505,13 @@ export const AutopilotWizard: React.FC<AutopilotWizardProps> = ({
               counting={countLoading}
               targetOrg={orgDisplayName(targetOrg, targetOrgId ?? '')}
             />
+            {countError && (
+              <ErrorBanner
+                message={countError}
+                code={countMutation.errorCode}
+                data-testid="autopilot-count-error"
+              />
+            )}
             {scanMutation.loading && (
               <p
                 role="status"

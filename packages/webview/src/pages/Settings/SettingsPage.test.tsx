@@ -27,6 +27,8 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 const mockSettingsRefetch = vi.fn();
 const mockSettingsUpdateMutate = vi.fn();
 const mockSettingsUpdateReset = vi.fn();
+/** Why the settings were not kept: null unless set. */
+const mockSettingsUpdate = { error: null as string | null };
 const mockTelemetryMutate = vi.fn();
 const mockTelemetryRefetch = vi.fn();
 
@@ -99,7 +101,7 @@ vi.mock('../../hooks/useBridgeMutation', () => ({
       mutate: mockSettingsUpdateMutate,
       data: null,
       loading: false,
-      error: null,
+      error: mockSettingsUpdate.error,
       reset: mockSettingsUpdateReset,
     };
   },
@@ -126,6 +128,15 @@ describe('SettingsPage', () => {
     for (const mutate of Object.values(mockAiMutate)) mutate.mockClear();
     // Auto-answer lazy locale requests with the real bundles.
     stubLocaleBridge(mockPostMessage);
+  });
+
+  it('says why the settings were not kept', () => {
+    mockSettingsUpdate.error = 'the settings file cannot be written';
+    render(<SettingsPage />);
+    mockSettingsUpdate.error = null;
+    expect(screen.getByTestId('settings-save-error').textContent).toContain(
+      'The settings were not kept: the settings file cannot be written',
+    );
   });
 
   // A test that changed the language and failed before it put English back

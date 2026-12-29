@@ -42,6 +42,7 @@ export function useFrozenConfigExport(): {
   exportConfig: () => void;
   busy: boolean;
   answer: FrozenConfigExportResult | null;
+  error: string | null;
 } {
   const { save, saving } = useFileSave();
   const exported = useBridgeMutation<FrozenConfigExportResult>('frozen:config:export');
@@ -56,15 +57,25 @@ export function useFrozenConfigExport(): {
     exportConfig: () => exported.mutate(),
     busy: exported.loading || saving,
     answer,
+    error: exported.error,
   };
 }
 
 /** What an export wrote, and left out of the file; or why it wrote none. */
 export const FrozenConfigExportNote: React.FC<{
   answer: FrozenConfigExportResult | null;
+  /** Why the extension answered with no file at all. */
+  error: string | null;
   testId: string;
-}> = ({ answer, testId }) => {
+}> = ({ answer, error, testId }) => {
   const { t } = useTranslation();
+  if (error !== null) {
+    return (
+      <p role="alert" className="text-xs text-status-error" data-testid={`${testId}-error`}>
+        {error}
+      </p>
+    );
+  }
   if (!answer) return null;
   if ('missing' in answer) {
     return (
@@ -222,7 +233,11 @@ export const FrozenConfigFiles: React.FC<FrozenConfigFilesProps> = ({
       <p className="text-[11px] text-text-secondary" data-testid="frozen-config-files-hint">
         {t('frozen.configFile.hint')}
       </p>
-      <FrozenConfigExportNote answer={exporting.answer} testId="frozen-config-export" />
+      <FrozenConfigExportNote
+        answer={exporting.answer}
+        error={exporting.error}
+        testId="frozen-config-export"
+      />
       {imported && sent && (
         <p
           className="text-xs text-text-secondary"

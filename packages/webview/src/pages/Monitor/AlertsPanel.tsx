@@ -5,6 +5,7 @@ import { cn } from '../../theme';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import type { BadgeVariant } from '../../components/ui/Badge';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
@@ -90,6 +91,9 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = React.memo(
       }
     }, [acknowledgeMutation.data, dismissMutation.data, refetchAlerts]);
 
+    /** The answer to Acknowledge or Dismiss that did not come, or refused: the alert stays as it was. */
+    const failed = acknowledgeMutation.error ? acknowledgeMutation : dismissMutation;
+
     /** Resolve alerts from props or bridge query. */
     const alerts = alertsProp ?? alertsQuery.data?.alerts ?? [];
 
@@ -129,6 +133,13 @@ export const AlertsPanel: React.FC<AlertsPanelProps> = React.memo(
           })}
         />
         <CardBody className="flex flex-col gap-2 max-h-60 overflow-y-auto">
+          {failed.error && (
+            <ErrorBanner
+              message={failed.error}
+              code={failed.errorCode}
+              data-testid="alerts-action-error"
+            />
+          )}
           {activeAlerts.length === 0 ? (
             <p className="text-xs text-text-secondary text-center py-4">{t('monitor.noAlerts')}</p>
           ) : (

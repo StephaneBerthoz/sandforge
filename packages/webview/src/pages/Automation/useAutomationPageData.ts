@@ -1121,7 +1121,12 @@ export function useAutomationPageData(): AutomationPageData {
       historyQuery.error ??
       // `ai:error` and the generator timeout had no reader: a failed generation
       // left the prompt closed and the page silent.
-      pipelineGen.error;
+      pipelineGen.error ??
+      // A template the extension did not hand over, a Rewind step it did not
+      // confirm, or whose confirmation it did not take back.
+      installMutation.error ??
+      grantMutation.error ??
+      revokeMutation.error;
     if (bridgeError) {
       setError(bridgeError);
       addNotification({
@@ -1138,6 +1143,9 @@ export function useAutomationPageData(): AutomationPageData {
     templatesQuery.error,
     historyQuery.error,
     pipelineGen.error,
+    installMutation.error,
+    grantMutation.error,
+    revokeMutation.error,
     addNotification,
     t,
   ]);
