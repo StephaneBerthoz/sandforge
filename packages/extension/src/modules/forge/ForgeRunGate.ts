@@ -4488,8 +4488,8 @@ const REMOVAL_RISK_WORDS: Readonly<Record<ForgeRemovalRisk['kind'], (name: strin
     `Apex trigger ${name}, installed by a managed package, runs on a delete and can refuse it; ` +
     'no one in the org can change it',
   lock: () =>
-    'once activated, a record locks the records under it, which a removal then takes only ' +
-    'with it, or once it is back in Draft',
+    'once activated, a record locks the records under it, which a removal then deletes only with ' +
+    'it, or once it is back in Draft',
 };
 
 /**

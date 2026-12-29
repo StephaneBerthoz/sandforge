@@ -110,9 +110,9 @@ export async function confirmRestoreIntoReplacedOrg(
 export async function confirmRemovalLeavingUndeletable(
   question: UndeletableRemovalQuestion,
 ): Promise<boolean> {
-  const removeTheRest = vscode.l10n.t('Remove the rest');
+  const removeTheRest = vscode.l10n.t('Delete the rest');
   const choice = await vscode.window.showWarningMessage(
-    vscode.l10n.t('SandForge: some records of the run cannot be removed'),
+    vscode.l10n.t('SandForge: some records of the run cannot be deleted'),
     { modal: true, detail: undeletableQuestionDetail(question) },
     removeTheRest,
   );
@@ -129,7 +129,7 @@ function undeletableQuestionDetail(question: UndeletableRemovalQuestion): string
     // Names and counts alone: nothing in them to translate.
     ...question.objects.map(({ objectApiName, records }) => `• ${objectApiName}: ${records}`),
     vscode.l10n.t(
-      'Remove the rest removes every other record of the run, and keeps these with the records they hang from. Cancel removes nothing.',
+      'Delete the rest deletes every other record of the run, and keeps these with the records they hang from. Cancel deletes nothing.',
     ),
   ].join('\n');
 }
@@ -565,7 +565,7 @@ function removalRiskLines(risks: readonly ForgeRemovalRisk[]): string[] {
                 name,
               )
             : vscode.l10n.t(
-                '• {0}: once activated, a record locks the records under it, which a removal then takes only with it, or once it is back in Draft',
+                '• {0}: once activated, a record locks the records under it, which a removal then deletes only with it, or once it is back in Draft',
                 objectApiName,
               ),
     );
@@ -1213,7 +1213,7 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
   if (wholeOrg.leftOut > 0) {
     lines.push(
       vscode.l10n.t(
-        'Left out: {0} objects that are empty or unreadable in {1}, missing from {2}, or that the API cannot create or a removal cannot take back there, setup, history, sharing and system objects among them. Review names them.',
+        'Left out: {0} objects that are empty or unreadable in {1}, missing from {2}, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
         wholeOrg.leftOut,
         wholeOrg.source,
         question.org,
@@ -1446,7 +1446,7 @@ function wholeOrgLines(question: WriteConfirmation, wholeOrg: WholeOrgConfirmati
       'Records whose owner is inactive in {0} are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
       question.org,
     ),
-    vscode.l10n.t('Removing the run from Results takes back every record it created.'),
+    vscode.l10n.t('Removing the run from Results deletes every record it created.'),
   );
   return lines;
 }

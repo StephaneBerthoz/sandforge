@@ -550,7 +550,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       '• Account: Flow "Account guard" runs before a record is deleted, and can refuse the delete',
       '• Contact: Apex trigger ContactDelete runs on a delete, and can refuse it',
       '• Contact: Apex trigger pkg.ContactAudit, installed by a managed package, runs on a delete and can refuse it; no one in the org can change it',
-      '• Order: once activated, a record locks the records under it, which a removal then takes only with it, or once it is back in Draft',
+      '• Order: once activated, a record locks the records under it, which a removal then deletes only with it, or once it is back in Draft',
       'Nothing has been read or written yet.',
     ]);
     // Nothing found, nothing said.
@@ -976,7 +976,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       '• Contact: 300',
       '• ns__Widget__c: 30',
       'They take about 4.69 MB of data storage; DEV has 150 MB left of 200 MB.',
-      'Left out: 2 objects that are empty or unreadable in PROD, missing from DEV, or that the API cannot create or a removal cannot take back there, setup, history, sharing and system objects among them. Review names them.',
+      'Left out: 2 objects that are empty or unreadable in PROD, missing from DEV, or that the API cannot create or a removal cannot delete there, setup, history, sharing and system objects among them. Review names them.',
       'API requests of DEV, to write: about 40; it has 9000 of its 100000 daily requests left.',
       'That would leave DEV with less than a tenth of its daily requests.',
       'What PROD has left of its daily API requests could not be read (INSUFFICIENT_ACCESS), so whether the reads fit is not known.',
@@ -990,7 +990,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Up to 4 phone numbers are written empty: past the 10000 fictional numbers the clone gives, none is left to replace them.',
       'Personal fields copied as they are, not anonymized, 3 in all, per object: Contact (3).',
       'Records whose owner is inactive in DEV are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
-      'Removing the run from Results takes back every record it created.',
+      'Removing the run from Results deletes every record it created.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
 
@@ -1080,7 +1080,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
       'Duration: a minute or less.',
       'Written by REST rather than in Bulk API jobs, for their size or what a job cannot do: Case, Account.',
       'Records whose owner is inactive in DEV are written with you as their owner, unless you hold Update Records with Inactive Owners; owners mapped under Review → Controls come first.',
-      'Removing the run from Results takes back every record it created.',
+      'Removing the run from Results deletes every record it created.',
       'The records have been counted, and nothing has been read or written yet.',
     ]);
 
@@ -2132,12 +2132,12 @@ describe('restore confirmation for an org a refresh replaced (localized)', () =>
     await expect(confirmRemovalLeavingUndeletable(asked)).resolves.toBe(true);
 
     const call = vi.mocked(vscode.window.showWarningMessage).mock.calls[0];
-    expect(call[0]).toBe('SandForge: some records of the run cannot be removed');
+    expect(call[0]).toBe('SandForge: some records of the run cannot be deleted');
     expect((call[1] as { detail: string }).detail.split('\n')).toEqual([
       'The user SandForge connects as may not delete the records of these objects in DEV, so they stay whatever you choose:',
       '• Account: 12',
       '• Opportunity: 3',
-      'Remove the rest removes every other record of the run, and keeps these with the records they hang from. Cancel removes nothing.',
+      'Delete the rest deletes every other record of the run, and keeps these with the records they hang from. Cancel deletes nothing.',
     ]);
     vi.mocked(vscode.window.showWarningMessage).mockResolvedValue(undefined as never);
     await expect(confirmRemovalLeavingUndeletable(asked)).resolves.toBe(false);

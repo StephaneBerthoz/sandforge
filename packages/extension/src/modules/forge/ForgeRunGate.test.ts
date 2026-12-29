@@ -2391,8 +2391,8 @@ describe('what the command line says of the reversibility of a run', () => {
       '  Case: Apex trigger CaseDelete runs on a delete, and can refuse it',
       '  Case: Apex trigger pkg.CaseAudit, installed by a managed package, runs on a delete and ' +
         'can refuse it; no one in the org can change it',
-      '  Order: once activated, a record locks the records under it, which a removal then takes ' +
-        'only with it, or once it is back in Draft',
+      '  Order: once activated, a record locks the records under it, which a removal then ' +
+        'deletes only with it, or once it is back in Draft',
     ]);
   });
 
@@ -2430,8 +2430,8 @@ describe('what the command line says of the reversibility of a run', () => {
       removalRiskLines([{ objectApiName: 'Order', kind: 'lock' }], 'TARGET', [{ part: 'flows' }]),
     ).toEqual([
       "reversibility: a removal of this run's records (--remove) may be refused in TARGET:",
-      '  Order: once activated, a record locks the records under it, which a removal then takes ' +
-        'only with it, or once it is back in Draft',
+      '  Order: once activated, a record locks the records under it, which a removal then ' +
+        'deletes only with it, or once it is back in Draft',
       '  the flows could not be read: whether one refuses the removal is not known',
     ]);
   });
