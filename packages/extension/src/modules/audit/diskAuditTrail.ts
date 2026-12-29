@@ -229,6 +229,8 @@ export interface DiskAuditTrailReader {
    * @param alias - What names it now, when it is known.
    */
   ofOrg(organizationIds: readonly string[], alias?: string): AuditLogEntry[];
+  /** What the last {@link read} saw aliases name, for a reader that knows of more runs. */
+  aliases(): readonly AliasSeen[];
   /**
    * The file the last {@link read} found there and could not read, whose
    * entries are not among those it gave; undefined when it read every file.
@@ -303,6 +305,7 @@ export function diskAuditTrail(folder: string, log: (line: string) => void): Dis
       const sightings = [...seen, ...now];
       return entries.filter((_, at) => mayBeOfOrg(onDisk[at], organizationIds, sightings));
     },
+    aliases: () => seen,
     unread: () => unread,
   };
   return reader;

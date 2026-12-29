@@ -145,6 +145,15 @@ export function formatStoredDate(
   return typeof as === 'string' ? format(date, as) : as(date);
 }
 
+/**
+ * An instant kept in UTC, at the clock of who reads it, as every page writes
+ * one — to the minute, or to the second for `medium` — and as it is kept when
+ * it is no date.
+ */
+export function localInstant(at: string, timeStyle: 'short' | 'medium' = 'short'): string {
+  return formatStoredDate(at, dateTimeFormat({ dateStyle: 'medium', timeStyle }).format) ?? at;
+}
+
 /** Date display format options. */
 export type DateFormatStyle = 'short' | 'medium' | 'long';
 

@@ -19,7 +19,7 @@ import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
-import { emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { AuditTrailStore, emptyCounts, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import { appendDiskAuditEntry } from '../../modules/audit/diskAuditTrail.js';
 
@@ -517,6 +517,40 @@ describe('ReportsHandler — audit trail and lineage', () => {
         rmSync(folder, { recursive: true, force: true });
       }
     });
+  });
+
+  it('offers an org once when an earlier version filed its command line’s runs under its alias, and lists them all', async () => {
+    const { deps, posted, store } = makeRecordingDeps();
+    Object.assign(deps, {
+      orgManager: {
+        getOrg: (id: string) =>
+          id === TARGET ? { id, orgId: TARGET, alias: 'renamed-since' } : undefined,
+        getAllOrgs: () => [{ id: TARGET, orgId: TARGET, alias: 'renamed-since' }],
+      },
+    });
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-reports-'));
+    try {
+      recordRun(store, { operationId: 'panel-run' });
+      const [recorded] = new AuditTrailStore(store).read();
+      const alias = recorded.orgAlias ?? '';
+      expect(alias).not.toBe('');
+      appendDiskAuditEntry(
+        folder,
+        { ...recorded, id: 'cli-run', operationId: 'cli-run', orgId: alias, details: {} },
+        'cli',
+      );
+
+      await new ReportsHandler(deps, { auditFolder: folder }).handle(
+        request('reports:audit', { orgId: TARGET }),
+      );
+
+      const payload = (posted[0] as BaseMessage & { payload: AuditPayload }).payload;
+      expect(payload.entries.map((e) => e.operationId).sort()).toEqual(['cli-run', 'panel-run']);
+      const { facets } = payload as unknown as { facets: { orgs: unknown[] } };
+      expect(facets.orgs).toEqual([{ orgId: TARGET, orgAlias: alias }]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it('keeps the runs that wrote alone when asked: a verification is no such run', async () => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, localInstant } from '../../utils/formatters';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Play, Plus, Save, Trash2 } from 'lucide-react';
 import type { TFunction } from 'i18next';
@@ -971,7 +971,9 @@ export const FrozenExtractTab: React.FC<FrozenExtractTabProps> = ({ onRefetchSta
                 <Badge variant={controlReport.passed ? 'success' : 'error'}>
                   {controlReport.passed ? t('frozen.control.pass') : t('frozen.control.fail')}
                 </Badge>
-                <span className="text-[10px] text-text-secondary">{controlReport.checkedAt}</span>
+                <span className="text-[10px] text-text-secondary">
+                  {localInstant(controlReport.checkedAt)}
+                </span>
               </div>
               <DataTable
                 columns={checkColumns}

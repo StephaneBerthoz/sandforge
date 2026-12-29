@@ -912,7 +912,10 @@ export class ExtensionHandlers {
   private machineRuns?: MachineTrail;
 
   private runsOfThisMachine(): MachineTrail {
-    this.machineRuns ??= machineTrail(this.handlerDeps.configStore, { log: this.handlerDeps.log });
+    this.machineRuns ??= machineTrail(this.handlerDeps.configStore, {
+      log: this.handlerDeps.log,
+      orgs: () => this.handlerDeps.orgManager.getAllOrgs(),
+    });
     return this.machineRuns;
   }
 

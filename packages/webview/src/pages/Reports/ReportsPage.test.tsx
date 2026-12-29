@@ -10,6 +10,7 @@ import ptBR from '../../i18n/locales/pt-BR.json';
 import { ReportsPage } from './ReportsPage';
 import type { RunsSummary } from './ReportsPage';
 import { useAppStore } from '../../stores/useAppStore';
+import { atTheClock } from '../../test/atTheClock';
 import type { GeneratedReport, AuditLogEntry, DataLineageGraph } from '@sandforge/shared';
 
 /* Mock ReactFlow */
@@ -390,7 +391,9 @@ describe('ReportsPage', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Data lineage' }));
       // Each run is named by what it was, where it wrote and when.
       expect(
-        screen.getAllByRole('option', { name: 'Forge clone · target-sandbox · 2026-02-20 10:00' }),
+        screen.getAllByRole('option', {
+          name: `Forge clone · target-sandbox · ${atTheClock('2026-02-20T10:00:00Z', 'short')}`,
+        }),
       ).toHaveLength(2);
       fireEvent.change(screen.getByTestId('lineage-run'), { target: { value: 'op-0' } });
       expect(onSelectLineageRun).toHaveBeenCalledWith('op-0');
@@ -410,9 +413,15 @@ describe('ReportsPage', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Data lineage' }));
 
       expect(
-        screen.getByRole('option', { name: 'Frozen Dataset · 2026-02-20 10:00' }),
+        screen.getByRole('option', {
+          name: `Frozen Dataset · ${atTheClock('2026-02-20T10:00:00Z', 'short')}`,
+        }),
       ).toBeDefined();
-      expect(screen.getByRole('option', { name: 'DataOps · 2026-02-19 10:00' })).toBeDefined();
+      expect(
+        screen.getByRole('option', {
+          name: `DataOps · ${atTheClock('2026-02-19T10:00:00Z', 'short')}`,
+        }),
+      ).toBeDefined();
     });
   });
 

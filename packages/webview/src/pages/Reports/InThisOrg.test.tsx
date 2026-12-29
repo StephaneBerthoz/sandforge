@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import '../../i18n';
 import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 
+import { atTheClock } from '../../test/atTheClock';
 import { InThisOrg } from './InThisOrg';
 import type { InThisOrgProps } from './InThisOrg';
 
@@ -331,13 +332,13 @@ describe('InThisOrg', () => {
 
     const seedRow = within(screen.getByTestId('in-this-org-kind-seed'));
     expect(seedRow.getByTestId('in-this-org-row-seed-in-flight').textContent).toBe(
-      'Stopped during a call of Contact — rows: 20, sent 2026-12-01 10:02. What the org took ' +
+      `Stopped during a call of Contact — rows: 20, sent ${atTheClock('2026-12-01T10:02:00.000Z', 'short')}. What the org took ` +
         "of it is in no file.Its removal's --sweep-list shows what the run's user created then, " +
         "and --sweep deletes what it ties to the run; once nothing of it is left in the call's " +
         'window, the call is settled and named no more.',
     );
     expect(seedRow.getByTestId('in-this-org-row-seed-job').textContent).toBe(
-      `Bulk API job ${JOB} of Task — rows: 250, sent 2026-12-01 10:03, not read back. What it ` +
+      `Bulk API job ${JOB} of Task — rows: 250, sent ${atTheClock('2026-12-01T10:03:00.000Z', 'short')}, not read back. What it ` +
         'wrote is in no file.Its removal reads the job back by its id first, and deletes what it ' +
         'created.',
     );
@@ -398,7 +399,7 @@ describe('InThisOrg', () => {
 
     const row = within(screen.getByTestId('in-this-org-kind-seed'));
     expect(row.getByTestId('in-this-org-row-seed-in-flight').textContent).toContain(
-      'A call of Contact broke once it was out — rows: 2, sent 2026-12-01 10:02. What the org ' +
+      `A call of Contact broke once it was out — rows: 2, sent ${atTheClock('2026-12-01T10:02:00.000Z', 'short')}. What the org ` +
         'took of it is in no file.',
     );
   });

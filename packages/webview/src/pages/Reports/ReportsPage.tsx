@@ -26,7 +26,7 @@ import type { AuditExportFormat, AuditFilter } from './AuditTrailViewer';
 import { LineageGraph } from './reportsPanels';
 import { moduleName } from './moduleName';
 import { PartBoundary } from '../../components/ui/PartBoundary';
-import { formatDuration } from '../../utils/formatters';
+import { formatDuration, localInstant } from '../../utils/formatters';
 import { useHeldFailure } from '../../hooks/useHeldFailure';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import { useAppStore } from '../../stores/useAppStore';
@@ -458,7 +458,7 @@ export const ReportsPage: React.FC<ReportsPageProps> = ({
                                 ? t(`reports.auditActions.${run.action}`)
                                 : run.module && moduleName(t, run.module),
                               run.targetLabel,
-                              run.generatedAt.slice(0, 16).replace('T', ' '),
+                              localInstant(run.generatedAt),
                             ]
                               .filter(Boolean)
                               .join(' · '),

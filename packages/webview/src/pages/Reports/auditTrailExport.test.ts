@@ -71,16 +71,16 @@ describe('auditTrailCsv', () => {
     expect(cells(lines[2])[0]).toBe('2026-10-06T09:00:00.000Z');
   });
 
-  it('says where each run was started in a last column, the others where a sheet reads them', () => {
+  it('says where each run was started and the zone of its hours in the last columns, the others where a sheet reads them', () => {
     const [header, fromCli, unsaid] = auditTrailCsv([
       { ...forgeRun, surface: 'cli' },
       hostile,
     ]).split('\n');
 
-    expect(cells(header).at(-1)).toBe('Started from');
-    expect(cells(header).at(-2)).toBe('Details');
-    expect(cells(fromCli).at(-1)).toBe('cli');
-    expect(cells(unsaid).at(-1)).toBe('');
+    expect(cells(header).slice(-2)).toEqual(['Started from', 'Time zone']);
+    expect(cells(header).at(-3)).toBe('Details');
+    expect(cells(fromCli).slice(-2)).toEqual(['cli', 'UTC']);
+    expect(cells(unsaid).slice(-2)).toEqual(['', 'UTC']);
   });
 
   it('says how the run was set up, a column each, and what it did per object', () => {
@@ -225,6 +225,7 @@ describe('auditTrailJson', () => {
 
     expect(file).toEqual({
       exportedAt: '2026-10-06T12:00:00.000Z',
+      timeZone: 'UTC',
       filter: { module: 'forge', action: 'forge_execute' },
       total: 1,
       entries: [forgeRun],

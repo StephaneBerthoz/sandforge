@@ -10,6 +10,11 @@
  * panel's. The newest {@link AUDIT_TRAIL_LIMIT} are listed, as the panel's
  * store keeps no more of its own.
  *
+ * A run an earlier version filed under an alias of its org is listed under
+ * the Organization Id the panel's runs, or the window's orgs, say it named
+ * (`runsUnderAlias.ts`): read from the disk alone, an alias only the panel had
+ * seen stayed an org of its own, and the trail's filter offered one org twice.
+ *
  * Another machine's runs — a teammate's, a CI job's — are on that machine's
  * disk, and are not here: what this lists is this machine's.
  */
@@ -20,6 +25,7 @@ import { AUDIT_TRAIL_LIMIT } from '@sandforge/shared';
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { AuditTrailStore, pageOf, type AuditPage, type AuditQuery } from './auditTrail.js';
 import { auditTrailFolderOf, diskAuditTrail, type DiskTrailUnread } from './diskAuditTrail.js';
+import { namedNow, namesNoOrgId, seenInEntries, underItsOrg } from './runsUnderAlias.js';
 
 /** Reads the runs of this machine. */
 export interface MachineTrail {
@@ -46,6 +52,8 @@ export interface MachineTrailOptions {
   folder?: string;
   /** Where a line of the trail on disk that does not read is said. */
   log: (line: string) => void;
+  /** The orgs the window holds, as they are named when it is asked. */
+  orgs?: () => ReadonlyArray<{ alias?: string; username?: string; orgId?: string }>;
 }
 
 /**
@@ -73,10 +81,17 @@ export function machineTrail(
     }
     // Sorted by when each run ended: the two stores are each in that order,
     // and together in none.
-    return all
+    const listed = all
       .sort((a, b) => b.time - a.time)
       .slice(0, AUDIT_TRAIL_LIMIT)
       .map(({ entry }) => entry);
+    if (!listed.some(namesNoOrgId)) return listed;
+    const named = [
+      ...disk.aliases(),
+      ...seenInEntries(listed),
+      ...namedNow(options.orgs?.() ?? [], Date.now()),
+    ];
+    return listed.map((entry) => underItsOrg(entry, named));
   };
   return {
     list: (query = {}) => pageOf(entries(), query),

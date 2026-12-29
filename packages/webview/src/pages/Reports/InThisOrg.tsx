@@ -7,6 +7,7 @@ import { AdminCopy } from '../../components/ui/AdminCopy';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { Spinner } from '../../components/ui/Spinner';
+import { localInstant } from '../../utils/formatters';
 import { moduleName } from './moduleName';
 
 /** A page of the panel a row is taken back from, or the copies are listed on. */
@@ -63,9 +64,9 @@ function objectWords(t: TFunction, object: InventoryObject): string {
   })}`;
 }
 
-/** A date to the minute, as the trail shows one. */
+/** A date to the minute, or nothing. */
 function minute(at: string | undefined): string {
-  return at !== undefined ? at.slice(0, 16).replace('T', ' ') : '';
+  return at !== undefined ? localInstant(at) : '';
 }
 
 /** One run, or one environment with its runs under it. */

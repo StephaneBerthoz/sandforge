@@ -67,6 +67,8 @@ const HEADER = [
   // Where the run was started: panel, cli, mcp or pipeline. Last, so the
   // columns a sheet already reads keep their places.
   'Started from',
+  // The hours of the file: the page writes them at the reader's clock.
+  'Time zone',
 ];
 
 /** A yes or a no, or nothing when the entry says neither. */
@@ -146,6 +148,7 @@ function row(entry: AuditLogEntry): Array<string | number | undefined> {
     entry.leftBy,
     detailsCell(entry.details),
     entry.surface,
+    'UTC',
   ];
 }
 
@@ -161,8 +164,8 @@ export function auditTrailCsv(entries: readonly AuditLogEntry[]): string {
 
 /**
  * The entries as a JSON file: each as the trail keeps it, with when the file
- * was made and the filters it was made under, so a file read later says
- * which part of the trail it holds.
+ * was made, the filters it was made under and the zone of its hours, so a
+ * file read later says which part of the trail it holds.
  */
 export function auditTrailJson(
   entries: readonly AuditLogEntry[],
@@ -172,5 +175,9 @@ export function auditTrailJson(
   const kept = Object.fromEntries(
     Object.entries(filter).filter(([, value]) => value !== undefined && value !== ''),
   );
-  return JSON.stringify({ exportedAt, filter: kept, total: entries.length, entries }, null, 2);
+  return JSON.stringify(
+    { exportedAt, timeZone: 'UTC', filter: kept, total: entries.length, entries },
+    null,
+    2,
+  );
 }

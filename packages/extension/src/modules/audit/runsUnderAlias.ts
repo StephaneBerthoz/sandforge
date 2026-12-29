@@ -57,7 +57,7 @@ export function namesNoOrgId(entry: Pick<AuditLogEntry, 'orgId'>): boolean {
 }
 
 /** What the entries of the trail say aliases named, as each began and as it ended. */
-function seenInEntries(entries: readonly OrgOfEntry[]): AliasSeen[] {
+export function seenInEntries(entries: readonly OrgOfEntry[]): AliasSeen[] {
   return entries.flatMap((entry) => {
     const times = [Date.parse(String(entry.details?.startedAt)), Date.parse(entry.timestamp)];
     return [
@@ -120,6 +120,23 @@ function seenInSnapshots(journalDir: string): AliasSeen[] {
  */
 export function aliasesSeen(entries: readonly OrgOfEntry[], journalDir: string): AliasSeen[] {
   return [...seenInEntries(entries), ...seenInSnapshots(journalDir)];
+}
+
+/**
+ * What the orgs a window holds are named by at this moment, by an alias or a
+ * username: what tells the org of an alias no run and no snapshot names.
+ */
+export function namedNow(
+  orgs: ReadonlyArray<{ alias?: string; username?: string; orgId?: string }>,
+  at: number,
+): AliasSeen[] {
+  return orgs.flatMap(({ alias, username, orgId }) =>
+    orgId !== undefined && isOrganizationId(orgId)
+      ? [alias, username]
+          .filter((name): name is string => name !== undefined && name !== '')
+          .map((name) => ({ alias: name, organizationId: orgId, at }))
+      : [],
+  );
 }
 
 /**

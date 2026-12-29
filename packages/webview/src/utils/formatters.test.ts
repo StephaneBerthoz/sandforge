@@ -10,6 +10,7 @@ import {
   formatRelativeTime,
   formatRelativeTimeI18n,
   formatStoredDate,
+  localInstant,
   collator,
   dateTimeFormat,
   roundedUpMegabytes,
@@ -30,6 +31,20 @@ describe('shareRoundedDown', () => {
   it('never says more was kept than was', () => {
     expect(shareRoundedDown(0.2029, 'en-US')).toBe('20.2%');
     expect(shareRoundedDown(0.9999, 'en-US')).toBe('99.9%');
+  });
+});
+
+describe('localInstant', () => {
+  it('writes an instant kept in UTC at the hour of the clock here, its minute or its second', () => {
+    const at = '2026-12-29T13:23:41.000Z';
+    const here = new Date(at);
+    const hour = `${here.getHours() % 12 || 12}:${String(here.getMinutes()).padStart(2, '0')}`;
+    expect(localInstant(at)).toMatch(new RegExp(` ${hour}\\s[AP]M$`, 'u'));
+    expect(localInstant(at, 'medium')).toContain(`${hour}:41`);
+  });
+
+  it('gives back what is no date as it was kept', () => {
+    expect(localInstant('soon')).toBe('soon');
   });
 });
 

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { formatFileSize, formatNumber } from '../../utils/formatters';
+import { formatFileSize, formatNumber, localInstant } from '../../utils/formatters';
 
 /** One thing an audit entry's `details` says, as a line of the trail reads it. */
 export interface AuditDetailLine {
@@ -46,7 +46,7 @@ function valueText(t: TFunction, key: string, value: unknown): string {
   if (key === 'bytes' && typeof value === 'number') return formatFileSize(value);
   if (typeof value === 'number') return formatNumber(value);
   if (typeof value === 'string') {
-    if (DATE_VALUES.has(key)) return value.slice(0, 19).replace('T', ' ');
+    if (DATE_VALUES.has(key)) return localInstant(value, 'medium');
     return WORDED_VALUES.has(key)
       ? t(`reports.detailValue.${key}.${value}`, { defaultValue: value })
       : value;

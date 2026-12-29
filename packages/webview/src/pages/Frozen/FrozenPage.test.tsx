@@ -8,6 +8,7 @@ import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
+import { atTheClock } from '../../test/atTheClock';
 import { FrozenPage } from './FrozenPage';
 import { useFrozenStore } from '../../stores/useFrozenStore';
 import type { FrozenStatusInfo } from '@sandforge/shared';
@@ -871,6 +872,8 @@ describe('FrozenPage', () => {
     expect(screen.getAllByText('FAIL').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('PASS').length).toBeGreaterThanOrEqual(3);
     expect(screen.getByText('Case-000001')).toBeDefined();
+    // When it was checked, at the clock of who reads it.
+    expect(within(result).getByText(atTheClock('2026-08-01T10:00:00Z', 'short'))).toBeDefined();
   });
 
   it('dispatches frozen:load with the pilot flag', async () => {

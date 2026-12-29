@@ -17,6 +17,7 @@ import { Button } from '../../components/ui/Button';
 import { Select } from '../../components/ui/Select';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
+import { localInstant } from '../../utils/formatters';
 import { auditDetailLines } from './auditDetails';
 import { moduleName, namesModule } from './moduleName';
 
@@ -210,7 +211,15 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
 
   const orgOptions = [
     { value: '', label: t('reports.allOrgs') },
-    ...offered.orgs.map((o) => ({ value: o.orgId, label: o.orgAlias ?? o.orgId })),
+    ...offered.orgs.map(({ orgId, orgAlias = orgId }) => ({
+      value: orgId,
+      // Two orgs one alias named in turn, a scratch org made again: told apart by their ids.
+      label:
+        offered.orgs.filter((other) => (other.orgAlias ?? other.orgId) === orgAlias).length > 1 &&
+        orgAlias !== orgId
+          ? `${orgAlias} (${orgId})`
+          : orgAlias,
+    })),
   ];
 
   /**
@@ -486,7 +495,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                             </Button>
                           )}
                           <span className="text-[10px] text-[var(--sf-text-secondary)]">
-                            {entry.timestamp.slice(0, 19).replace('T', ' ')}
+                            {localInstant(entry.timestamp, 'medium')}
                           </span>
                         </div>
                       </div>
@@ -504,7 +513,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                           className="mt-1 text-[10px] text-[var(--sf-text-secondary)]"
                         >
                           {t('reports.leftBy', {
-                            date: entry.leftBy.slice(0, 19).replace('T', ' '),
+                            date: localInstant(entry.leftBy, 'medium'),
                           })}
                         </div>
                       )}

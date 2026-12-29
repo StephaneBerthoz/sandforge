@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import type { TFunction } from 'i18next';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
+import { atTheClock } from '../../test/atTheClock';
 import { auditDetailLines } from './auditDetails';
 
 const t = i18n.t.bind(i18n) as TFunction;
@@ -51,7 +52,7 @@ describe('auditDetailLines', () => {
   it("writes a size and a date as a reader does, and a number in the page's grouping", () => {
     expect(said({ bytes: 2048, loadedAt: '2026-09-12T10:00:30.000Z', records: 12345 })).toEqual([
       'Size: 2 KB',
-      'Loaded at: 2026-09-12 10:00:30',
+      `Loaded at: ${atTheClock('2026-09-12T10:00:30.000Z', 'medium')}`,
       'Records: 12,345',
     ]);
   });
@@ -59,7 +60,10 @@ describe('auditDetailLines', () => {
   it('says when a run began and last wrote as a date, not as the instant the host kept', () => {
     expect(
       said({ startedAt: '2026-10-15T09:04:00.000Z', lastWriteAt: '2026-10-15T10:03:58.000Z' }),
-    ).toEqual(['Began at: 2026-10-15 09:04:00', 'Last write at: 2026-10-15 10:03:58']);
+    ).toEqual([
+      `Began at: ${atTheClock('2026-10-15T09:04:00.000Z', 'medium')}`,
+      `Last write at: ${atTheClock('2026-10-15T10:03:58.000Z', 'medium')}`,
+    ]);
   });
 
   it('spells out a key no catalogue names, so a newer host stays readable', () => {

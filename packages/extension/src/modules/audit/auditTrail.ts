@@ -162,7 +162,9 @@ function facetsOf(newestFirst: readonly AuditLogEntry[]): AuditFacets {
   const orgs = new Map<string, string | undefined>();
   for (const entry of newestFirst) {
     modules.add(entry.module);
-    if (entry.orgId !== undefined && !orgs.has(entry.orgId)) orgs.set(entry.orgId, entry.orgAlias);
+    if (entry.orgId === undefined) continue;
+    // A run asked for by a username names no alias: an older one that does names the org.
+    orgs.set(entry.orgId, orgs.get(entry.orgId) ?? entry.orgAlias);
   }
   return {
     modules: [...modules].sort(),

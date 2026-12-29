@@ -91,6 +91,72 @@ describe('machineTrail', () => {
     expect(page.facets.modules).toEqual(['seed', 'sync']);
   });
 
+  describe('a command line’s run an earlier version filed under an alias', () => {
+    const filed = entry({
+      id: 'cli',
+      orgId: 'uat',
+      orgAlias: 'uat',
+      timestamp: '2026-12-01T09:00:00.000Z',
+    });
+
+    it('is listed under the org the panel’s runs say the alias named, which is offered once', () => {
+      const store = openStore();
+      const dir = folder();
+      new AuditTrailStore(store).append(entry({ id: 'panel', orgAlias: 'uat' }));
+      appendDiskAuditEntry(dir, filed, 'cli');
+
+      const trail = machineTrail(store, { folder: dir, log: () => undefined });
+
+      expect(trail.list().facets.orgs).toEqual([{ orgId: TARGET, orgAlias: 'uat' }]);
+      expect(trail.list({ orgId: TARGET }).entries.map((e) => e.id)).toEqual(['panel', 'cli']);
+    });
+
+    it('is listed under the org the window has under that name when no run says it', () => {
+      const dir = folder();
+      appendDiskAuditEntry(dir, filed, 'cli');
+      appendDiskAuditEntry(
+        dir,
+        entry({ id: 'by-username', orgId: 'someone@uat.example.com' }),
+        'cli',
+      );
+      const window = [{ alias: 'uat', username: 'someone@uat.example.com', orgId: TARGET }];
+
+      const trail = machineTrail(openStore(), {
+        folder: dir,
+        log: () => undefined,
+        orgs: () => window,
+      });
+
+      expect(trail.list().facets.orgs).toEqual([{ orgId: TARGET, orgAlias: 'uat' }]);
+      expect(trail.list({ orgId: TARGET }).total).toBe(2);
+      window.splice(0);
+      expect(trail.list({ orgId: TARGET }).total).toBe(0);
+    });
+
+    it('stays with the org the alias named then, whatever the window has under it since', () => {
+      const store = openStore();
+      const dir = folder();
+      new AuditTrailStore(store).append(
+        entry({
+          id: 'before',
+          orgId: OTHER,
+          orgAlias: 'uat',
+          timestamp: '2026-11-30T10:00:00.000Z',
+        }),
+      );
+      appendDiskAuditEntry(dir, filed, 'cli');
+
+      const trail = machineTrail(store, {
+        folder: dir,
+        log: () => undefined,
+        orgs: () => [{ alias: 'uat', orgId: TARGET }],
+      });
+
+      expect(trail.list({ orgId: OTHER }).entries.map((e) => e.id)).toEqual(['cli', 'before']);
+      expect(trail.list({ orgId: TARGET }).total).toBe(0);
+    });
+  });
+
   it('names the last run that wrote to an org, wherever it was started, and none for an org with none', () => {
     const store = openStore();
     const dir = folder();

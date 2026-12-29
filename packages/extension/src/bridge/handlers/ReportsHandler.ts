@@ -149,6 +149,7 @@ export class ReportsHandler implements DomainHandler {
     this.trail = machineTrail(deps.configStore, {
       ...(options.auditFolder !== undefined ? { folder: options.auditFolder } : {}),
       log: deps.log,
+      orgs: () => this.deps.orgManager?.getAllOrgs() ?? [],
     });
   }
 

@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import '../../i18n';
 import type { InventoryRow, OrgInventory } from '@sandforge/shared';
 
+import { atTheClock } from '../../test/atTheClock';
 import { InThisOrg } from './InThisOrg';
 
 /*
@@ -213,7 +214,7 @@ describe('InThisOrg, a Frozen load nothing of which dates its call', () => {
         'in-this-org-row-frozen-in-flight',
       ).textContent;
       expect(text).toContain(
-        'Stopped during a call of Contact — rows: 150, sent 2026-12-04 10:01.',
+        `Stopped during a call of Contact — rows: 150, sent ${atTheClock('2026-12-04T10:01:00.000Z', 'short')}.`,
       );
       expect(text).toContain(
         "Nothing of its load is left in the org to date the call's window, and no sweep can " +

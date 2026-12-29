@@ -6,6 +6,7 @@ import fr from '../../i18n/locales/fr.json';
 import { AuditTrailViewer } from './AuditTrailViewer';
 import type { AuditAction, AuditLogEntry } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
+import { atTheClock } from '../../test/atTheClock';
 
 const entries: AuditLogEntry[] = [
   {
@@ -166,9 +167,25 @@ describe('AuditTrailViewer', () => {
     });
   });
 
-  it('should show timestamps', () => {
+  it('writes when a run ended at the clock of who reads it, as the other pages do', () => {
     render(<AuditTrailViewer entries={entries} />);
-    expect(screen.getByText('2026-02-20 10:00:00')).toBeDefined();
+    expect(screen.getByText(atTheClock('2026-02-20T10:00:00Z', 'medium'))).toBeDefined();
+    expect(screen.queryByText('2026-02-20 10:00:00')).toBeNull();
+  });
+
+  it('tells apart by their ids two orgs one alias named in turn, and those alone', () => {
+    const orgs = [
+      { orgId: '00D000000000001AAA', orgAlias: 'scratch' },
+      { orgId: '00D000000000002AAA', orgAlias: 'scratch' },
+      { orgId: '00D000000000003AAA', orgAlias: 'uat' },
+    ];
+    render(<AuditTrailViewer entries={entries} facets={{ modules: [], orgs }} />);
+    const offered = within(screen.getByTestId('org-filter')).getAllByRole('option');
+    expect(offered.map((option) => option.textContent).slice(-3)).toEqual([
+      'scratch (00D000000000001AAA)',
+      'scratch (00D000000000002AAA)',
+      'uat',
+    ]);
   });
 
   it('should show entry details', () => {
@@ -543,7 +560,7 @@ describe('AuditTrailViewer', () => {
     );
 
     expect(screen.getByTestId('audit-left-by-aud-removal').textContent).toBe(
-      'picked up where the removal of 2026-09-29 15:51:27 left off',
+      `picked up where the removal of ${atTheClock('2026-09-29T15:51:27.295Z', 'medium')} left off`,
     );
     expect(screen.queryByTestId('audit-left-by-aud-first')).toBeNull();
   });
