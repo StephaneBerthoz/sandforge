@@ -384,6 +384,36 @@ describe('what a part that takes a run up keeps of how its writes find and leave
     ]);
   });
 
+  it('counts for its gate the reads around a call of so many rows, and none of a part that takes nothing up', async () => {
+    const lookup = (name: string, ...referenceTo: string[]) => ({
+      name,
+      isReference: true,
+      referenceTo,
+    });
+    const fields: Record<string, ReturnType<typeof lookup>[]> = {
+      Order: [lookup('AccountId', 'Account'), lookup('PaidBy__c', 'Account')],
+      Account: [lookup('ParentId', 'Account'), lookup('RegionId__c', 'Region__c')],
+    };
+    const describing: StampedTarget = {
+      ...target,
+      describeFields: async (_org, object) => fields[object] ?? [],
+    };
+    const before = new Set(['Account', 'Order']);
+    await stamps.begin(journal({ createdBefore: before }), describing, TARGET);
+
+    // The order, its accounts, theirs; then the order and every account at once.
+    expect(await stamps.readsAroundACall(['Order'], 1)).toBe(1 + 1 + 1 + (1 + 1));
+    // Two accounts an order at each level: four hundred of two hundred orders.
+    expect(await stamps.readsAroundACall(['Order'], 200)).toBe(1 + 2 + 2 + (1 + 4));
+    // Nothing of what no part before created.
+    expect(await stamps.readsAroundACall(['Region__c'], 200)).toBe(0);
+    expect(stamps.objectsOf([ORDER, ACCOUNT, id('003', 9)])).toEqual(new Set(['Order', 'Account']));
+
+    await stamps.begin(journal({ createdBefore: new Set() }), describing, TARGET);
+    expect(await stamps.readsAroundACall(['Order'], 1)).toBe(0);
+    expect(stamps.objectsOf([ORDER])).toEqual(new Set());
+  });
+
   it.each<[string, (account: number) => Partial<Row>, number, number]>([
     ['accounts', () => ({}), 20, 20],
     // Its accounts, then their parents, and both after it: at one more level, theirs may be read.

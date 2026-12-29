@@ -660,7 +660,9 @@ describe('ForgeExecutor, copying the files of the records it clones', () => {
         },
       );
       const ofFiles = [...deps.queryRecords.mock.calls, ...deps.insertRecords.mock.calls].filter(
-        ([org, asked]) => org === 'tgt' && /Content(Version|DocumentLink)/.test(asked),
+        ([org, asked]) =>
+          org === 'tgt' &&
+          /Content(Version|DocumentLink)|FROM (ContentDocument|Attachment)/.test(asked),
       );
       return ofFiles.length + deps.insertFile.mock.calls.length;
     };
@@ -670,10 +672,11 @@ describe('ForgeExecutor, copying the files of the records it clones', () => {
     await run({});
 
     // The contract: its insert, two reads back, two updates at most, and the
-    // link to the contact; the note: its insert.
-    expect(told).toEqual([6 + 1, 6 + 1, undefined]);
-    expect(sent).toBeGreaterThan(2);
-    expect(sent).toBeLessThanOrEqual(7);
+    // link to the contact; the note: its insert. Then when the target dated
+    // them, a read of the documents and one of the attachments.
+    expect(told).toEqual([6 + 1 + 2, 6 + 1 + 2, undefined]);
+    expect(sent).toBeGreaterThan(4);
+    expect(sent).toBeLessThanOrEqual(9);
   });
 
   it('says on a dry run that the files would not fit, without stopping it', async () => {

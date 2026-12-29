@@ -82,7 +82,7 @@ export interface AskedBeside {
 const READS_OF_A_PARENTS_OBJECT = 3;
 
 /** The clock is read as the run first writes and as it ends. */
-const CLOCK_READS = 2;
+export const CLOCK_READS = 2;
 
 /**
  * Per object the platform writes records of by itself, the reads that find

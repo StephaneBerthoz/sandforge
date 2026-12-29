@@ -277,6 +277,8 @@ export class ResumeStamps {
   private writes = 0;
   /** Per object written and object read, the records left as they were; -1 once one was not. */
   private readonly leftAlone = new Map<string, number>();
+  /** The lookups of each object, as the gate of the part under way read them. */
+  private readonly described = new Map<string, Promise<DescribedLookup[]>>();
 
   /** @param gone - Whether the target takes nothing more: it is asked nothing then. */
   constructor(private readonly gone: () => boolean) {}
@@ -294,6 +296,7 @@ export class ResumeStamps {
     this.part = undefined;
     this.writes = 0;
     this.leftAlone.clear();
+    this.described.clear();
     const journal = own && withRunsBefore(own, before);
     if (!journal || journal.createdBefore.size === 0) return;
     const user = await target.runningUser?.(orgId).catch(() => undefined);
@@ -314,12 +317,8 @@ export class ResumeStamps {
   ): Promise<ReadonlyArray<O & { datesRead?: number }>> {
     const { part } = this;
     if (!part) return objects;
-    const described = new Map<string, Promise<DescribedLookup[]>>();
-    const lookupsOf = (objectApiName: string): Promise<DescribedLookup[]> => {
-      const lookups = described.get(objectApiName) ?? this.lookupsOf(part, objectApiName);
-      described.set(objectApiName, lookups);
-      return lookups;
-    };
+    const lookupsOf = (objectApiName: string): Promise<DescribedLookup[]> =>
+      this.lookupsKept(part, objectApiName);
     return Promise.all(
       objects.map(async (object) => {
         let datesRead = 0;
@@ -335,6 +334,58 @@ export class ResumeStamps {
         return datesRead > 0 ? { ...object, datesRead } : object;
       }),
     );
+  }
+
+  /** The objects the parts before created the records `ids` for, of the part under way. */
+  objectsOf(ids: Iterable<string>): Set<string> {
+    const { part } = this;
+    return new Set(part ? [...ids].flatMap((id) => part.journal.createdEarlier(id) ?? []) : []);
+  }
+
+  /**
+   * The reads one call of the part under way takes of those dates, before it
+   * goes and after its answer, at most: of the records of the parts before its
+   * rows name, and of those they hang from in turn, for a gate to count. None
+   * of a part that takes nothing up.
+   *
+   * @param named - The object of the records each lookup of a row names, once a lookup.
+   * @param rows - How many rows the call takes, each naming records of its own.
+   */
+  async readsAroundACall(named: Iterable<string>, rows: number): Promise<number> {
+    const { part } = this;
+    if (!part) return 0;
+    const { createdBefore } = part.journal;
+    const add = (to: Map<string, number>, objectApiName: string, times: number): void => {
+      if (!createdBefore.has(objectApiName)) return;
+      to.set(objectApiName, (to.get(objectApiName) ?? 0) + times);
+    };
+    const statements = (times: number): number => Math.ceil((rows * times) / RECORDS_PER_CALL);
+    let reads = 0;
+    /** Per object, through how many paths a row reaches it: a read a level before the call, all at once after. */
+    const reached = new Map<string, number>();
+    let level = new Map<string, number>();
+    for (const objectApiName of named) add(level, objectApiName, 1);
+    for (let at = 1; at <= LEVELS_READ; at++) {
+      const above = new Map<string, number>();
+      for (const [objectApiName, times] of level) {
+        reads += statements(times);
+        add(reached, objectApiName, times);
+        if (at === LEVELS_READ) continue;
+        for (const { referenceTo = [] } of await this.lookupsKept(part, objectApiName)) {
+          for (const to of referenceTo) add(above, to, times);
+        }
+      }
+      level = above;
+    }
+    for (const times of reached.values()) reads += statements(times);
+    return reads;
+  }
+
+  /** {@link lookupsOf}, kept for the gate of the part under way, which asks it of each file. */
+  private lookupsKept(part: PartUnderWay, objectApiName: string): Promise<DescribedLookup[]> {
+    const lookups = this.described.get(objectApiName) ?? this.lookupsOf(part, objectApiName);
+    this.described.set(objectApiName, lookups);
+    return lookups;
   }
 
   /** `deps`, each write of theirs to the target of the part under way read before and after. */

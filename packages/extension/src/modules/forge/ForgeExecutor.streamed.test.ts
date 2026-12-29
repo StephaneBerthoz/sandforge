@@ -5325,8 +5325,14 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
     it('reads on after where a run it takes up stood: the Salesforce Files done, the attachments after the last copied', async () => {
       const { schema, graph } = withFiles();
       const orgs = withFileDeps(schema);
+      /** The files each gate was told of: those still to copy. */
+      const told: unknown[] = [];
+      const beforeWrite = async ({ wholeOrg }: ForgeWriteBoundary): Promise<void> => {
+        told.push(wholeOrg?.files);
+      };
       await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
         files: { maxFileBytes: MAX, acceptedAsIs: true },
+        beforeWrite,
         stream: {
           everything: true,
           resumeAfter: {
@@ -5345,6 +5351,7 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
       const done = withFileDeps(schema);
       await done.executor.execute(graph, 'src', 'tgt', () => {}, {
         files: { maxFileBytes: MAX, acceptedAsIs: true },
+        beforeWrite,
         stream: {
           everything: true,
           resumeAfter: {
@@ -5360,6 +5367,10 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         [],
       );
       expect(done.files.map(({ object }) => object)).toEqual(['Attachment']);
+      expect(told).toEqual([
+        expect.objectContaining({ count: 2, attachments: 2 }),
+        expect.objectContaining({ count: 2, attachments: 2 }),
+      ]);
     });
 
     it('leaves to the run that takes it up the files of a record a call that threw never sent', async () => {

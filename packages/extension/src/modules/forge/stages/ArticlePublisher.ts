@@ -223,6 +223,24 @@ function articlesWritten(run: ArticlesRun): Map<string, ArticleWritten[]> {
   return written;
 }
 
+/** Per object, the articles a run looks at as it ends, and those of them it may publish, one call each. */
+export type ArticlesLookedAt = ReadonlyMap<string, { asked: number; toPublish: number }>;
+
+/** Of the articles written before `run` writes, those it looks at: what its gate counts for them. */
+export function articlesLeftToPublish(
+  run: ArticlesRun & { readonly store?: Pick<ForgeRunStore, 'statusGiven'> },
+): ArticlesLookedAt {
+  return new Map(
+    [...articlesWritten(run)].map(([objectApiName, articles]) => [
+      objectApiName,
+      {
+        asked: articles.length,
+        toPublish: articles.filter(({ id }) => run.store?.statusGiven(id) !== true).length,
+      },
+    ]),
+  );
+}
+
 /** Publish the articles of one object, and say what became of them. */
 async function publishOf(
   run: ArticlesRun,

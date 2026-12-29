@@ -1301,7 +1301,11 @@ function forgeJobRequests(records: number): number {
  * run writes through the Bulk API: each job by the calls it sends, what is
  * left by REST calls of {@link ROWS_PER_REST_CALL} ({@link forgeWritesOf}).
  */
-function forgeWriteRequests(objectApiName: string, rows: number, bulk: ForgeBulkWrites): number {
+export function forgeWriteRequests(
+  objectApiName: string,
+  rows: number,
+  bulk: ForgeBulkWrites,
+): number {
   const { jobs, rest } = forgeWritesOf(objectApiName, rows, bulk);
   return (
     jobs.reduce((calls, job) => calls + forgeJobRequests(job), 0) +
@@ -1381,8 +1385,9 @@ function relationsRequests(
  *   currencies, when rows carry one and the run has not read them yet, at most
  *   ({@link CURRENCY_REQUESTS_MOST}); of a run that does not write through the
  *   Bulk API, what else its write reads of the target, at most
- *   (`ForgeWriteBoundary.writeReads`); and what was sent the target before the
- *   gate (`sentBefore`):
+ *   (`ForgeWriteBoundary.writeReads`); what a run before left it to finish, at
+ *   most, in `writeReads` or `fileRequests`; and what was sent the target before
+ *   the gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
  *   target's automation, its record types and limits read for the run, and
@@ -1556,6 +1561,11 @@ export interface WholeOrgMeasures {
    * gate (`sourceSentBefore`), which counts them. Absent, none.
    */
   heldReads?: number;
+  /**
+   * The requests it sends the target, once taken up, to finish what the parts
+   * before left (`requestsLeftToFinish`), at most. Absent, none.
+   */
+  leftToFinish?: number;
   /** The objects it writes by REST whatever their number besides those always written so: see {@link ForgeBulkWrites}. */
   restOnly?: ReadonlySet<string>;
   /**
@@ -1988,7 +1998,9 @@ export function forgeWriteBudgetOf(input: ForgeWriteBudgetInput): ForgeWriteBudg
       ...(whole
         ? {
             bulk: whole.measures.restOnly ? { restOnly: whole.measures.restOnly } : {},
-            ...(files && 'count' in files ? { fileRequests: countedFileRequests(files) } : {}),
+            fileRequests:
+              (files && 'count' in files ? countedFileRequests(files) : 0) +
+              Math.max(0, whole.measures.leftToFinish ?? 0),
             othersDatesRead: whole.measures.datesRead ?? 0,
           }
         : {}),

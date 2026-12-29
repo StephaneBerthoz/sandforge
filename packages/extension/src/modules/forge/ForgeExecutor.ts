@@ -251,7 +251,11 @@ import {
   type PriceCurrencyInput,
   type PriceCurrencySaid,
 } from './stages/PriceCurrencies.js';
-import { ArticlePublisher, type PublishArticle } from './stages/ArticlePublisher.js';
+import {
+  ArticlePublisher,
+  articlesLeftToPublish,
+  type PublishArticle,
+} from './stages/ArticlePublisher.js';
 import {
   BatchWriter,
   addWrittenWithoutFields,
@@ -445,6 +449,8 @@ import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { targetClock } from './journalClock.js';
 import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
+import { readsBesideFiles, requestsLeftToFinish, sentOfTheWholeOrg } from './leftToFinish.js';
+import type { LeftToFinish, WholeOrgSent } from './leftToFinish.js';
 import { readsOfTheWrite } from './readsOfTheWrite.js';
 import { CloneDates } from './cloneDates.js';
 import type { WrittenOverSaid } from './cloneWrittenOver.js';
@@ -1237,13 +1243,14 @@ export interface ForgeWriteBoundary {
    * The requests the write sends the target besides its rows, at most: its
    * clock, the dates it gave the records, its record types' picklists, the
    * users the rows name, what the platform wrote, and the missing parents it
-   * copies, each in a call of its own (`readsOfTheWrite`); and the dates of
-   * the records of other runs it writes under (`CloneDates`).
+   * copies, each in a call of its own (`readsOfTheWrite`); the dates of the
+   * records of other runs it writes under (`CloneDates`); and what a run
+   * before left it to finish (`requestsLeftToFinish`).
    * Absent when there is none, and of a clone of the whole org, whose gate
    * prices them by the object.
    */
   writeReads?: number;
-  /** What copying the files of the rows read sends the target, at most (`fileRequestsOf`). Absent when there is none. */
+  /** What copying the files of the rows read sends the target, at most (`fileRequestsOf`, `readsBesideFiles`). Absent when there is none. */
   fileRequests?: number;
   /**
    * Of a clone of the whole org (`stream.everything`), what it measured of
@@ -3012,6 +3019,8 @@ interface ExecutionState {
   readonly fileScope: Map<string, string[]>;
   /** What copying the files chosen sends the target: see `ForgeWriteBoundary.fileRequests`. */
   fileRequests: number;
+  /** In how many calls they go. */
+  fileCalls: number;
   /** What the run did with the files, kept up to date as it goes; `null` when it copies none. */
   files: ForgeFilesReport | null;
   /** Per object, the fields left out of its records because they hold a file's content. */
@@ -6088,6 +6097,7 @@ export class ForgeExecutor {
       keysAsRead: new KeysAsRead(),
       fileScope: new Map<string, string[]>(),
       fileRequests: 0,
+      fileCalls: 0,
       files: null,
       fileContentFieldsLeftOut: new Map<string, Set<string>>(),
       maskedSourceFields: maskedEncryptedFields(
@@ -7018,8 +7028,11 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const told = await this.toldAtTheGate(state, objects);
+      const left = await this.leftToFinishOf(state, told);
       const writeReads =
-        (await this.writeReadsOf(state, told, typeReads.readBack)) + this.dates.readsAtMost(told);
+        (await this.writeReadsOf(state, told, typeReads.readBack)) +
+        left.requests +
+        this.dates.readsAtMost([...told, ...left.calls]);
       const answer = await config.beforeWrite({
         objects: told,
         ...(capped ? { capped } : {}),
@@ -7321,6 +7334,25 @@ export class ForgeExecutor {
       clock: this.deps.orgTime !== undefined && (config.dryRun || state.store !== undefined),
       outsideTheRun: (name) => this.isOutsideTheRun(state, name),
       neverCopied: (name) => neverCopiedIn(state, name),
+    });
+  }
+
+  /** What a run that takes one up, or retries one, sends the target to finish what that one left. */
+  private leftToFinishOf(
+    state: ExecutionState,
+    objects: ForgeWriteBoundary['objects'],
+    wholeOrg?: WholeOrgSent,
+  ): Promise<LeftToFinish> {
+    const { describeFields, orgTime, publishArticle } = this.deps;
+    return requestsLeftToFinish(state, objects, {
+      stamps: this.stamps,
+      targetSetsOf: (name) =>
+        state.preread.get(name)?.targetSetsPending ??
+        settledTargetFieldSets(describeFields, state.targetOrgId, name),
+      filledInByNone: (owed) => this.withoutSyncedQuotes(state, [owed]).length === 0,
+      articles: () => (publishArticle ? articlesLeftToPublish(state) : new Map()),
+      clock: orgTime !== undefined && (state.config.dryRun || state.store !== undefined),
+      ...(wholeOrg ? { wholeOrg } : {}),
     });
   }
 
@@ -8813,10 +8845,11 @@ export class ForgeExecutor {
     const { readBack, ...again } = await this.recordTypeRequests(state, objects);
     const atTheGate = await this.toldAtTheGate(state, objects);
     // A clone of the whole org prices them by the object (`forgeRequestPartsOf`).
-    const datesRead = this.dates.readsAtMost(atTheGate);
-    const writeReads = everything
-      ? 0
-      : (await this.writeReadsOf(state, atTheGate, readBack)) + datesRead;
+    const left = await this.leftToFinishOf(state, atTheGate, sentOfTheWholeOrg(measured));
+    const datesRead = this.dates.readsAtMost([...atTheGate, ...left.calls]);
+    const writeReads =
+      (everything ? 0 : await this.writeReadsOf(state, atTheGate, readBack)) +
+      (wholeOrg ? 0 : datesRead + left.requests);
     const answer = await beforeWrite({
       objects: atTheGate,
       ...(perObject !== undefined && pastTheCap.length > 0
@@ -8825,7 +8858,15 @@ export class ForgeExecutor {
       ...(readBack !== undefined ? { readBack } : {}),
       ...(everything ? {} : again),
       ...(writeReads > 0 ? { writeReads } : {}),
-      ...(wholeOrg ? { wholeOrg: { ...wholeOrg, ...(datesRead > 0 ? { datesRead } : {}) } } : {}),
+      ...(wholeOrg
+        ? {
+            wholeOrg: {
+              ...wholeOrg,
+              ...(datesRead > 0 ? { datesRead } : {}),
+              ...(left.requests > 0 ? { leftToFinish: left.requests } : {}),
+            },
+          }
+        : {}),
       dryRun: config.dryRun,
     });
     await this.afterTheGate(state, answer, objects);
@@ -9587,9 +9628,10 @@ export class ForgeExecutor {
   /**
    * The files a clone of the whole org may copy, as the source sums them:
    * the latest version of each Salesforce File kept in Salesforce, and each
-   * attachment, within `maxFileBytes` — and how many are past it. Summed by
-   * the org (`SUM`), or, refused so, page by page; undefined when neither
-   * answers, which the gate is told (`WholeOrgBoundary.files`).
+   * attachment, within `maxFileBytes` — and how many are past it; of a run
+   * taken up, those still to copy. Summed by the org (`SUM`), or, refused so,
+   * page by page; undefined when neither answers, which the gate is told
+   * (`WholeOrgBoundary.files`).
    */
   private async filesOfTheOrg(
     state: ExecutionState,
@@ -9601,10 +9643,15 @@ export class ForgeExecutor {
     let count = 0;
     let attachments = 0;
     let overCeiling = 0;
-    for (const { object, size, where } of WHOLE_ORG_FILES) {
-      const within = [where, `${size} <= ${maxFileBytes}`].filter(Boolean).join(' AND ');
+    for (const { object, counted, size, where } of WHOLE_ORG_FILES) {
+      // Of a run taken up, those after the last page the parts before copied.
+      const at = state.config.stream?.resumeAfter.get(checkpointKey(counted, FILES_PASS));
+      const after = at && SALESFORCE_ID.test(at.lastId) ? `Id > '${at.lastId}'` : '';
+      const within = [where, `${size} <= ${maxFileBytes}`, after].filter(Boolean).join(' AND ');
       const past = [where, `${size} > ${maxFileBytes}`].filter(Boolean).join(' AND ');
-      const summed = await this.sumOfFiles(state, object, size, within);
+      const summed = at?.done
+        ? { bytes: 0, count: 0 }
+        : await this.sumOfFiles(state, object, size, within);
       if (!summed) return undefined;
       bytes += summed.bytes;
       count += summed.count;
@@ -12534,7 +12581,14 @@ export class ForgeExecutor {
     // Taking up a run that stopped: what it copied is not copied again, only
     // linked to the records it lacks, and is neither planned nor measured.
     const takenUp = await this.filesCopiedBefore(state, selected.files, deps);
-    state.fileRequests = fileRequestsOf(takenUp, (sourceId) => state.remapper.get(sourceId));
+    const copyOf = (sourceId: string): string | undefined => state.remapper.get(sourceId);
+    const { reads, calls } = await readsBesideFiles(
+      takenUp,
+      (sourceId) => (takesFiles(state, sourceId) ? copyOf(sourceId) : undefined),
+      this.stamps,
+    );
+    state.fileRequests = fileRequestsOf(takenUp, copyOf) + reads;
+    state.fileCalls = calls;
     const selection = {
       ...selected,
       files: takenUp.filter((file) => file.into?.unchanged !== true),
