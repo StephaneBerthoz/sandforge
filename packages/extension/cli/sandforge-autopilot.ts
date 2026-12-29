@@ -1722,11 +1722,19 @@ export async function main(argv: string[] = process.argv): Promise<void> {
 
   // The rules the plan named, on the objects the run wrote records of.
   const rulesOnWritten = duplicateRulesOnWritten(duplicateRules, result.objectOutcomes);
+  // What became of its emails and phones: neutralized, or kept but for those
+  // the framework replaced, which the result alone does not say.
+  const contactPoints = contactPointsOfRun(result, rules);
   if (args.json) {
     // A stopped run is `cancelled`, as Live Operations and the audit trail
     // name it, and as Sync's and a seed's summaries say it beside their
     // status: the summary said `stopped` alone, a word neither used.
-    const ended = { status, ...result, ...(result.stopped === true ? { cancelled: true } : {}) };
+    const ended = {
+      status,
+      ...result,
+      ...(contactPoints ? { contactPoints } : {}),
+      ...(result.stopped === true ? { cancelled: true } : {}),
+    };
     process.stdout.write(
       `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
@@ -1744,7 +1752,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     log(`  cut since the fit: ${result.cutSinceFit}, read naming a record the fit cut`);
   }
   if (result.fatalError) log(`  the run died with: ${result.fatalError}`);
-  for (const line of contactPointLines(contactPointsOfRun(result, rules))) log(line);
+  for (const line of contactPointLines(contactPoints)) log(line);
   // The texts of one line it read, and the names it read them for, as a clone says them.
   for (const line of shortTextsSummaryLines(result.shortTexts, false)) log(line);
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);

@@ -194,6 +194,42 @@ describe('sandforge-autopilot — what a run anonymizes', () => {
     );
   });
 
+  describe('and in --json', () => {
+    /** What the summary says of the emails and phone numbers of a run of `line`. */
+    async function contactPointsOf(...line: string[]): Promise<unknown> {
+      orgs();
+      out = [];
+      await main(argv(...line, '--json'));
+      return (JSON.parse(out.join('')) as { result: { contactPoints?: unknown } }).result
+        .contactPoints;
+    }
+
+    it('says a run told to keep them wrote them as read, and names those the framework replaced', async () => {
+      // The summary on a terminal and the panel said it; the JSON said nothing.
+      expect(await contactPointsOf('--compliance', 'none', '--keep-contact-points')).toEqual({
+        neutralized: false,
+        fields: [],
+        values: 0,
+      });
+
+      expect(await contactPointsOf('--compliance', 'gdpr', '--keep-contact-points')).toMatchObject({
+        neutralized: false,
+        replacedByFramework: expect.arrayContaining([
+          { objectApiName: 'Contact', field: 'Email' },
+          { objectApiName: 'Contact', field: 'Phone' },
+        ]),
+      });
+    });
+
+    it('says what a run neutralized, field by field, as before', async () => {
+      expect(await contactPointsOf('--compliance', 'none')).toMatchObject({
+        neutralized: true,
+        // The source's addresses are under .invalid already.
+        fields: [{ objectApiName: 'Contact', field: 'Phone', kind: 'phone', values: 40 }],
+      });
+    });
+  });
+
   describe('a line that names a framework where the environment asks for everything', () => {
     const FIRST = 'SANDFORGE_ANONYMIZATION=everything is set, and --compliance';
 
