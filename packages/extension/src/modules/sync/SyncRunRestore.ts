@@ -48,7 +48,7 @@ import { datedByStamp } from '../../core/common/readByStamp.js';
 import { monotonicNow } from '../../core/common/monotonic.js';
 import { OrgClock } from '../../core/common/orgClock.js';
 import {
-  CHANGED_SINCE_REFUSAL,
+  CHANGED_EACH_TIME,
   readFrom,
   updateUnlessChanged,
   type RecordRead,
@@ -376,15 +376,6 @@ interface UpdateAnswer {
 
 /** A record as an update sends it. */
 type ToWrite = Record<string, unknown> & { Id: string };
-
-/**
- * Why a record was left that the writes of the restore set off a change of
- * each time it was about to be written: a roll-up, a flow.
- */
-const CHANGED_EACH_TIME =
-  "The org's own automation changed it again each time it was about to be given its values back, " +
-  `so it was left as it is (${CHANGED_SINCE_REFUSAL.statusCode}: ` +
-  `${CHANGED_SINCE_REFUSAL.message}). Run it again once that automation is through.`;
 
 /** What a read of the org says of `items`, by when it dates each record's last change. */
 function datesRead<T extends { record: ToWrite }>(

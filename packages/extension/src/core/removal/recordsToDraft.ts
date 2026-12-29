@@ -6,12 +6,21 @@
  */
 
 import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { monotonicNow } from '../common/monotonic.js';
+import { OrgClock, type TellsTime } from '../common/orgClock.js';
 import {
   DELETED_PAST_DRAFT,
   STATUS_LIFECYCLES,
   statusCategories,
   type StatusCategories,
 } from '../common/platformRecords.js';
+import {
+  CHANGED_EACH_TIME,
+  readFrom,
+  updateUnlessChanged,
+  type RecordRead,
+  type WriteCondition,
+} from '../common/updateUnlessChanged.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../../modules/dataops/RecordRemoval.js';
 import { describeError, queryOf, writeResultSchema, type DeletionOrg } from './deleteRecords.js';
 
@@ -142,11 +151,21 @@ async function updateAnswers(
   rows: Array<Record<string, unknown>>,
 ): Promise<unknown[]> {
   try {
-    const answer: unknown = await org.update(objectApiName, rows);
-    return Array.isArray(answer) ? answer : [answer];
+    return await update(org, objectApiName, rows);
   } catch (err: unknown) {
     return rows.map(() => ({ success: false, errors: [extractErrorMessage(err)] }));
   }
+}
+
+/** Update `rows`, held to `condition` when one is given, and answer row by row. */
+async function update(
+  org: Pick<DeletionOrg, 'update'>,
+  objectApiName: string,
+  rows: Array<Record<string, unknown>>,
+  condition?: WriteCondition,
+): Promise<unknown[]> {
+  const answer: unknown = await org.update(objectApiName, rows, condition);
+  return Array.isArray(answer) ? answer : [answer];
 }
 
 /** Why the org refused a row, in its words; undefined of one it took. */
@@ -196,23 +215,34 @@ export function namedDraftNote(
  * Set to Draft before any delete, an order was then held by an item the org
  * refused, or refused itself, or the removal was cancelled before its turn:
  * it stayed in the org deactivated, and nothing said so. A record set to
- * Draft that someone changed since is left as they left it. One the org never
- * set to Draft, a validation rule in the way, stays activated: why is said
- * too, as its delete's refusal does not say it.
+ * Draft to which someone gave another status since is left as they left it,
+ * between the read of its status and the write too (`updateUnlessChanged`).
+ * One the org never set to Draft, a validation rule in the way, stays
+ * activated: why is said too, as its delete's refusal does not say it.
+ *
+ * @param clock - The clock of the org, when it was read already.
  */
 export async function putBackStatuses(
-  org: Pick<DeletionOrg, 'query' | 'update'>,
+  org: Pick<DeletionOrg, 'query' | 'update'> & TellsTime,
   drafted: readonly Drafted[],
   hooks: PutBackHooks,
+  clock = new OrgClock(org),
 ): Promise<void> {
   const objects = [...new Set(drafted.map((record) => record.objectApiName))];
   for (const objectApiName of objects) {
     const records = drafted.filter((record) => record.objectApiName === objectApiName);
     const byKey = new Map(records.map((record) => [record.id.slice(0, 15), record]));
-    const ids = records.map((record) => record.id);
+    const read = (of: readonly Drafted[]): Promise<Array<Record<string, unknown>>> =>
+      readRecordsById(
+        org,
+        objectApiName,
+        ['Status', 'LastModifiedDate'],
+        of.map(({ id }) => id),
+      );
+    const began = monotonicNow();
     let rows: Array<Record<string, unknown>>;
     try {
-      rows = await readRecordsById(org, objectApiName, ['Status'], ids);
+      rows = await read(records);
     } catch (err: unknown) {
       hooks.note(
         objectApiName,
@@ -234,35 +264,56 @@ export async function putBackStatuses(
         record,
       );
     }
-    const inDraft = rows.flatMap((row) => {
-      const record = recordOf(row);
-      return record && row.Status === record.draft ? [record] : [];
-    });
+    /** What `found` says of each record: past Draft again, the status it has is someone's. */
+    const standing = (
+      found: ReadonlyArray<Record<string, unknown>>,
+    ): Map<Drafted, RecordRead<'given another'>> =>
+      new Map(
+        found.flatMap((row) => {
+          const record = recordOf(row);
+          if (!record) return [];
+          const at = Date.parse(String(row.LastModifiedDate));
+          return [
+            [record, { at, ...(row.Status === record.draft ? {} : { theirs: 'given another' }) }],
+          ];
+        }),
+      );
+    const first = standing(rows);
+    const inDraft = [...first].flatMap(([record, { theirs }]) => (theirs ? [] : [record]));
     for (let at = 0; at < inDraft.length; at += RECORDS_PER_CALL) {
       const batch = inDraft.slice(at, at + RECORDS_PER_CALL);
-      const answered = await updateAnswers(
-        org,
-        objectApiName,
-        batch.map(({ id, status }) => ({ Id: id, Status: status })),
-      );
-      batch.forEach(({ draft, status }, index) => {
-        const reason = refusalOf(answered[index]);
-        if (reason === undefined) {
-          hooks.note(
+      const outcomes = await updateUnlessChanged<Drafted, unknown, 'given another'>({
+        rows: batch,
+        clock,
+        read: { began, of: first },
+        readAgain: (again) => readFrom(async () => standing(await read(again))),
+        send: (sent, condition) =>
+          update(
+            org,
             objectApiName,
-            `Status set to ${draft} for the delete, then back to ${status}.`,
-            false,
-            batch[index],
-          );
-          return;
-        }
+            sent.map(({ id, status }) => ({ Id: id, Status: status })),
+            condition,
+          ),
+      });
+      for (const record of batch) {
+        const { draft, status } = record;
+        const outcome = outcomes.get(record);
+        if (outcome === undefined || 'theirs' in outcome) continue;
+        const reason =
+          'answer' in outcome
+            ? refusalOf(outcome.answer)
+            : 'changing' in outcome
+              ? CHANGED_EACH_TIME
+              : extractErrorMessage('failed' in outcome ? outcome.failed : outcome.unread);
         hooks.note(
           objectApiName,
-          `Status set to ${draft} for the delete, and left there: the org refused ${status} back — ${reason}`,
-          true,
-          batch[index],
+          reason === undefined
+            ? `Status set to ${draft} for the delete, then back to ${status}.`
+            : `Status set to ${draft} for the delete, and left there: the org refused ${status} back — ${reason}`,
+          reason !== undefined,
+          record,
         );
-      });
+      }
     }
   }
 }

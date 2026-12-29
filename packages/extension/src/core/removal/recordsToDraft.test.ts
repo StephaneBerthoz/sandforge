@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { monotonicNow } from '../common/monotonic.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
 import {
   backToDraft,
@@ -21,11 +22,15 @@ vi.mock('../../logger.js', () => ({
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 
+/** What the org's clock says first. */
+const ORG_BEGAN = Date.parse('2026-11-05T09:00:00.000Z');
+const COLLEAGUE = fakeId('005', 77);
 const ORDERS = [fakeId('801', 1), fakeId('801', 2), fakeId('801', 3)];
 
-/** Three orders: two activated, one a draft already. */
+/** Three orders: two activated, one a draft already; in an org whose clock goes on with the time that passes. */
 function orders(): MemoryRestoreOrg {
-  const org = new MemoryRestoreOrg({});
+  const began = monotonicNow();
+  const org = new MemoryRestoreOrg({}, { now: () => ORG_BEGAN + (monotonicNow() - began) });
   org.add('OrderStatus', { Id: 'status-draft', ApiName: 'Draft', StatusCode: 'Draft' });
   org.add('OrderStatus', { Id: 'status-live', ApiName: 'Activated', StatusCode: 'Activated' });
   org.add('Order', { Id: ORDERS[0], Status: 'Activated' });
@@ -191,6 +196,56 @@ describe('putBackStatuses', () => {
         'Status set to Draft for the delete, and left there: the org refused Activated back — UNABLE_TO_LOCK_ROW: locked',
         true,
       ],
+    ]);
+  });
+
+  /** Three orders, two of them set to Draft, `change` made in the org as their status goes back. */
+  async function draftedThen(change: (org: MemoryRestoreOrg) => void) {
+    const org = orders();
+    const { drafted } = await backToDraft(
+      org,
+      [{ objectApiName: 'Order' }],
+      pages,
+      () => true,
+      () => false,
+      async () => new Set(),
+    );
+    const update = org.update.bind(org);
+    let changed = false;
+    org.update = async (...call) => {
+      if (!changed) {
+        changed = true;
+        change(org);
+      }
+      return update(...call);
+    };
+    const notes: Array<[string, boolean, string | undefined]> = [];
+    await putBackStatuses(org, drafted, {
+      note: (_object, reason, failed, record) => void notes.push([reason, failed, record?.id]),
+    });
+    return { org, notes };
+  }
+
+  it('leaves as they left it an order someone gives another status between the read of it and its write', async () => {
+    const { org, notes } = await draftedThen((at) =>
+      at.edit('Order', ORDERS[1], { Status: 'Superseded' }, COLLEAGUE),
+    );
+
+    expect(org.all('Order').map((row) => row.Status)).toEqual(['Activated', 'Superseded', 'Draft']);
+    expect(notes).toEqual([
+      ['Status set to Draft for the delete, then back to Activated.', false, ORDERS[0]],
+    ]);
+  });
+
+  it('gives its status back to an order still in Draft, though someone changed something else of it meanwhile, and keeps that', async () => {
+    const { org, notes } = await draftedThen((at) =>
+      at.edit('Order', ORDERS[1], { Description: 'Theirs' }, COLLEAGUE),
+    );
+
+    expect(org.all('Order')[1]).toMatchObject({ Status: 'Activated', Description: 'Theirs' });
+    expect(notes.map(([, failed, id]) => [failed, id])).toEqual([
+      [false, ORDERS[0]],
+      [false, ORDERS[1]],
     ]);
   });
 });

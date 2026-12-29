@@ -16,6 +16,7 @@
  */
 
 import { limitSplitting, type LimitSplitting } from '../common/governorLimit.js';
+import type { TellsTime } from '../common/orgClock.js';
 import { ACCOUNT } from '../common/platformRecords.js';
 import { readRecordsById } from '../../modules/dataops/RecordRemoval.js';
 import {
@@ -260,7 +261,8 @@ class PassLedger {
  * the pass is ever sent to the recycle bin in its place.
  */
 export async function deletePass(
-  org: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'>,
+  org: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
+    TellsTime,
   records: PassRecords,
   options: DeletePassOptions,
 ): Promise<DeletePassOutcome> {

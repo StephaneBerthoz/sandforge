@@ -24,6 +24,11 @@ export function secondOf(at: number): number {
   return Math.floor(at / ORG_SECOND_MS) * ORG_SECOND_MS;
 }
 
+/** An org as it tells its clock, over the SOAP API: one request. One that cannot tells none. */
+export interface TellsTime {
+  serverTime?(): Promise<string>;
+}
+
 /** What the org said of its clock, and when its answer came, by {@link monotonicNow}. */
 interface Reading {
   org: number;
@@ -36,8 +41,7 @@ interface Reading {
 export class OrgClock {
   private reading: Promise<Reading | undefined> | undefined;
 
-  /** @param org - The org, which tells its clock over the SOAP API: one request. */
-  constructor(private readonly org: { serverTime(): Promise<string> }) {}
+  constructor(private readonly org: TellsTime) {}
 
   /** The org's clock at `moment`, by {@link monotonicNow}, or a little before; undefined when it does not say. */
   async at(moment: number): Promise<number | undefined> {
@@ -84,6 +88,7 @@ export class OrgClock {
   }
 
   private async ask(): Promise<Reading | undefined> {
+    if (!this.org.serverTime) return undefined;
     const before = Date.now();
     try {
       const org = Date.parse(await this.org.serverTime());

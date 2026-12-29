@@ -232,8 +232,8 @@ describe('undoEmpty', () => {
 
     it('gives it the status it had, and says so', async () => {
       const { org, journal } = await emptied();
-      // The bin read, the org read, the undelete; the status read, then given back.
-      expect(await undoCallsOf(journal)).toBe(5);
+      // The bin read, the org read, the undelete; the status read, the clock, then given back.
+      expect(await undoCallsOf(journal)).toBe(6);
       expect(await undoWritesOf(journal)).toEqual({
         objects: [{ objectApiName: 'Order', records: 2 }],
         steps: { bringBack: ['Order'], giveBack: ['Order'] },

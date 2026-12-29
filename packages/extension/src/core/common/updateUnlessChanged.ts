@@ -98,6 +98,15 @@ export type UpdateOutcome<A, K> =
   /** Refused as changed, then not read again: what it holds may be someone's. */
   | { unread: unknown };
 
+/**
+ * Why a record was left that the writer's own calls set off a change of each
+ * time it was about to be written: a roll-up, a flow.
+ */
+export const CHANGED_EACH_TIME =
+  "The org's own automation changed it again each time it was about to be given its values back, " +
+  `so it was left as it is (${CHANGED_SINCE_REFUSAL.statusCode}: ` +
+  `${CHANGED_SINCE_REFUSAL.message}). Run it again once that automation is through.`;
+
 /** What {@link updateUnlessChanged} is given. */
 export interface UpdateUnlessChanged<T, A, K> {
   /** The records of one call: 200 at most. */

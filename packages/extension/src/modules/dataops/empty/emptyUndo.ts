@@ -67,6 +67,7 @@ import type {
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../../core/common/onOneLine.js';
+import type { TellsTime } from '../../../core/common/orgClock.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { idLists, readRecordsById, RECORDS_PER_CALL } from '../RecordRemoval.js';
 import type { UndeleteCall } from '../../sync/SyncRunUndelete.js';
@@ -92,7 +93,7 @@ import { UNDO_CALLS_PER_BATCH } from './emptyCost.js';
 import type { EmptyJournal } from './emptyJournal.js';
 
 /** What an undo reads the org through — queries, and queries of its recycle bin too —, and gives statuses back. */
-export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'>;
+export type EmptyUndoOrg = Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'> & TellsTime;
 
 /** What an undo is given. */
 export interface EmptyUndoDeps {
@@ -326,8 +327,8 @@ function previewedLostOf(journal: EmptyJournal): DataOpsEmptyUndoLost[] {
  * what a call it answers nowhere was sent, and of a pass an unended attempt
  * read, its spool —, a read again of
  * each 200 the preview said would not come back of an object its passes
- * sent, which the bin answers it does not hold, and two for each 200 records
- * given their status back.
+ * sent, which the bin answers it does not hold, and, once it gives records
+ * their status back, the org's clock, and two calls for each 200 of them.
  */
 export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
   const start = await undoStartOf(journal);
@@ -354,8 +355,10 @@ export async function undoCallsOf(journal: EmptyJournal): Promise<number> {
       .reduce((sum, entry) => sum + (entry.records ?? 0), 0);
     calls += Math.ceil(Math.min(lost, planned) / RECORDS_PER_CALL);
   }
-  // The status of each draft read, then given back.
-  for (const { records } of countsOf(await journal.drafted())) {
+  // The org's clock; the status of each draft read, then given back.
+  const drafted = countsOf(await journal.drafted());
+  if (drafted.length > 0) calls++;
+  for (const { records } of drafted) {
     calls += Math.ceil(records / RECORDS_PER_CALL) * 2;
   }
   for (const along of journal.head.keepsStatuses === true ? [] : alongToRead(journal)) {

@@ -71,6 +71,7 @@ import type {
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import type { LimitSplitting } from '../../../core/common/governorLimit.js';
+import type { TellsTime } from '../../../core/common/orgClock.js';
 import { deletePass, type PassObject, type PassRecords } from '../../../core/removal/deletePass.js';
 import type { DeleteOutcome, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import {
@@ -99,7 +100,8 @@ import type { EmptyJournal } from './emptyJournal.js';
 
 /** What the deletes of an emptying need of the org: its deletes, and its ids read a page at a time. */
 export interface EmptyRunOrg {
-  deletion: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'>;
+  deletion: Pick<DeletionOrg, 'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'> &
+    TellsTime;
   ids: TableIdSource;
 }
 

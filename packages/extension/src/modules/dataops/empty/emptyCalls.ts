@@ -17,6 +17,7 @@
  */
 
 import type { DataOpsEmptyRefusal } from '@sandforge/shared';
+import type { TellsTime } from '../../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import type { BulkDeleteAnswer, DeletionOrg } from '../../../core/removal/deleteRecords.js';
 import {
@@ -109,7 +110,8 @@ export class JournaledCalls {
 type EmptyDeletes = Pick<
   DeletionOrg,
   'query' | 'destroy' | 'update' | 'bulkDestroy' | 'bulkHardDestroy'
->;
+> &
+  TellsTime;
 
 /** What names the calls in the journal. */
 export interface CallNaming {
@@ -153,8 +155,8 @@ export function namedDeletes(org: EmptyDeletes, naming: CallNaming): EmptyDelete
     };
   return {
     query: (soql, options) => org.query(soql, options),
-    update: (objectApiName, records, condition) =>
-      org.update(objectApiName, records, condition),
+    ...(org.serverTime ? { serverTime: () => org.serverTime!() } : {}),
+    update: (objectApiName, records, condition) => org.update(objectApiName, records, condition),
     destroy: async (objectApiName, ids) => {
       await go(objectApiName, ids);
       try {

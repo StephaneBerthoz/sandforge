@@ -7,8 +7,10 @@
  * It only filled what they held empty, so giving back is emptying those
  * fields, which the run named and whose values it kept nowhere. One that
  * someone wrote to since is left as it is, and said so, unless the removal
- * takes what changed too. One that holds none of the fields any more needs
- * nothing: a removal played again writes nothing twice.
+ * takes what changed too: what they write between that read and the write is
+ * told by the org, which refuses the relation (`updateUnlessChanged`). One
+ * that holds none of the fields any more needs nothing: a removal played
+ * again writes nothing twice.
  */
 
 import {
@@ -20,7 +22,15 @@ import {
 } from '@sandforge/shared';
 import { isFilled } from '../../core/common/directRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import {
+  CHANGED_EACH_TIME,
+  readFrom,
+  updateUnlessChanged,
+  type RecordRead,
+} from '../../core/common/updateUnlessChanged.js';
 import {
   describeError,
   writeResultSchema,
@@ -68,14 +78,27 @@ export interface LeftByTheRun {
   acceptNotVisible?: boolean;
   /** When the earlier removals of the run ran on the org's clock, and as whom: they empty relations too. */
   removals?: ReadonlyArray<{ start: number; end: number; user: string }>;
+  /** When this one began, and as whom: what its own calls date anew is no one's change. */
+  now?: { start: number; user: string };
 }
 
 /** The relations to give back, read; `give` writes, and `said` counts what came of it. */
 export interface RelationsToGiveBack {
   /** What giving them back would do, and, once `give` ran, what it did. */
   said(): ForgeRelationsGivenBack;
-  give(stopped: () => boolean): Promise<void>;
+  give(signal?: AbortSignal): Promise<void>;
 }
+
+/** A relation to empty: what it is sent, and the read that says so. */
+interface RelationToEmpty {
+  relation: RelationOfTheRun;
+  row: Record<string, unknown>;
+  read: RecordRead<LeftAsItIs>;
+  began: number;
+}
+
+/** Why one read again is not emptied: it holds none of it any more, or someone wrote to it. */
+type LeftAsItIs = 'empty' | 'changed';
 
 /** Of the fields the run filled of a relation, those that still hold something. */
 function heldStill(row: Readonly<Record<string, unknown>>, fields: readonly string[]): string[] {
@@ -151,19 +174,21 @@ function leftByTheRun(
  * to empty from those someone wrote to since. Nothing is written here.
  *
  * @param parts - What each part of the run filled, the first first.
+ * @param clock - The clock of the org.
  */
 export async function relationsToGiveBack(
   org: Pick<DeletionOrg, 'query' | 'queryDeleted' | 'update'>,
   parts: readonly FilledByAPart[],
   run: LeftByTheRun,
   stopped: () => boolean,
+  clock: OrgClock,
 ): Promise<RelationsToGiveBack> {
   const relations = relationsOfTheRun(parts);
   const reasons = new Set<string>();
   const counts = { alreadyEmpty: 0, keptChanged: 0, refused: 0, notVisible: 0, notReached: 0 };
   let binUnread = false;
   let given: number | undefined;
-  const updates: Array<Record<string, unknown>> = [];
+  const updates: RelationToEmpty[] = [];
   const refuse = (records: number, reason: string): void => {
     counts.refused += records;
     if (reasons.size < REASONS_KEPT) reasons.add(reason);
@@ -174,23 +199,14 @@ export async function relationsToGiveBack(
       counts.notReached += some.length;
       continue;
     }
-    let rows: Array<Record<string, unknown>>;
+    let byId: Map<string, Record<string, unknown>>;
+    const began = monotonicNow();
     try {
-      rows = await readRecordsById(
-        org,
-        ACCOUNT_CONTACT_RELATION,
-        [
-          'LastModifiedDate',
-          'LastModifiedById',
-          ...new Set(some.flatMap(({ fields }) => [...fields])),
-        ],
-        some.map(({ id }) => id),
-      );
+      byId = await readRelations(org, some);
     } catch (err: unknown) {
       refuse(some.length, extractErrorMessage(err));
       continue;
     }
-    const byId = new Map(rows.map((row) => [String(row['Id']).slice(0, 15), row]));
     // One the read does not find may be deleted, or kept from this user by
     // the org's sharing: only the recycle bin tells, as for the run's records.
     const missing = some.map(({ id }) => id).filter((id) => !byId.has(id.slice(0, 15)));
@@ -199,7 +215,8 @@ export async function relationsToGiveBack(
         ? await recycleBinOf(org, ACCOUNT_CONTACT_RELATION, missing)
         : { deleted: new Set<string>() };
     binUnread ||= 'error' in bin;
-    for (const { id, fields, fills } of some) {
+    for (const relation of some) {
+      const { id, fields } = relation;
       const row = byId.get(id.slice(0, 15));
       if (!row) {
         const gone =
@@ -207,11 +224,11 @@ export async function relationsToGiveBack(
         counts[gone ? 'alreadyEmpty' : 'notVisible']++;
         continue;
       }
-      const held = heldStill(row, [...fields]);
-      const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
-      if (held.length === 0) counts.alreadyEmpty++;
-      else if (!run.includeChanged && !leftByTheRun(fills, now, run)) counts.keptChanged++;
-      else updates.push({ Id: id, ...Object.fromEntries(held.map((field) => [field, null])) });
+      const read = relationRead(relation, row, run);
+      if (read.theirs === undefined) {
+        const held = heldStill(row, [...fields]).map((field) => [field, null]);
+        updates.push({ relation, row: { Id: id, ...Object.fromEntries(held) }, read, began });
+      } else counts[read.theirs === 'empty' ? 'alreadyEmpty' : 'keptChanged']++;
     }
   }
   return {
@@ -226,34 +243,95 @@ export async function relationsToGiveBack(
       ...(counts.notReached > 0 ? { notReached: counts.notReached } : {}),
       reasons: [...reasons],
     }),
-    give: async (stop) => {
+    give: async (signal) => {
       given = 0;
+      // What this removal's own calls date anew, a roll-up say, is no one's change.
+      const removals = [
+        ...(run.removals ?? []),
+        ...(run.now ? [{ ...run.now, end: Number.POSITIVE_INFINITY }] : []),
+      ];
       for (let from = 0; from < updates.length; from += RECORDS_PER_CALL) {
         const call = updates.slice(from, from + RECORDS_PER_CALL);
-        if (stop()) {
-          counts.notReached += call.length;
-          continue;
-        }
-        let answer: unknown;
-        try {
-          answer = await org.update(ACCOUNT_CONTACT_RELATION, call);
-        } catch (err: unknown) {
-          refuse(call.length, extractErrorMessage(err));
-          continue;
-        }
-        const answers = Array.isArray(answer) ? answer : [answer];
-        for (const at of call.keys()) {
-          const row = writeResultSchema.safeParse(answers[at]);
-          if (row.success && row.data.success) {
-            given++;
-            continue;
+        const outcomes = await updateUnlessChanged<RelationToEmpty, unknown, LeftAsItIs>({
+          rows: call,
+          clock,
+          ...(signal ? { signal } : {}),
+          read: {
+            began: Math.min(...call.map(({ began }) => began)),
+            // Asked for with what changed since, it is emptied whoever writes to it.
+            of: new Map(run.includeChanged ? [] : call.map((update) => [update, update.read])),
+          },
+          readAgain: (rows) =>
+            readFrom(async () => {
+              const relations = rows.map(({ relation }) => relation);
+              const byId = await readRelations(org, relations);
+              return new Map(
+                rows.flatMap((update) => {
+                  const row = byId.get(update.relation.id.slice(0, 15));
+                  if (!row) return [];
+                  return [[update, relationRead(update.relation, row, { ...run, removals })]];
+                }),
+              );
+            }),
+          send: async (rows, condition) => {
+            const sent = rows.map(({ row }) => row);
+            const answer: unknown = await org.update(ACCOUNT_CONTACT_RELATION, sent, condition);
+            return Array.isArray(answer) ? answer : [answer];
+          },
+        });
+        for (const update of call) {
+          const outcome = outcomes.get(update);
+          if (outcome === undefined) counts.notReached++;
+          else if ('theirs' in outcome) {
+            counts[outcome.theirs === 'empty' ? 'alreadyEmpty' : 'keptChanged']++;
+          } else if ('answer' in outcome) {
+            const row = writeResultSchema.safeParse(outcome.answer);
+            if (row.success && row.data.success) {
+              given++;
+              continue;
+            }
+            const [error] = row.success ? (row.data.errors ?? []) : [];
+            refuse(1, error === undefined ? 'The org gave no reason.' : describeError(error));
+          } else if ('changing' in outcome) {
+            refuse(1, CHANGED_EACH_TIME);
+          } else {
+            refuse(1, extractErrorMessage('failed' in outcome ? outcome.failed : outcome.unread));
           }
-          const [error] = row.success ? (row.data.errors ?? []) : [];
-          refuse(1, error === undefined ? 'The org gave no reason.' : describeError(error));
         }
       }
     },
   };
+}
+
+/** Relations of the run as the org holds them now, by the first fifteen letters of their ids. */
+async function readRelations(
+  org: Pick<DeletionOrg, 'query'>,
+  relations: readonly RelationOfTheRun[],
+): Promise<Map<string, Record<string, unknown>>> {
+  const rows = await readRecordsById(
+    org,
+    ACCOUNT_CONTACT_RELATION,
+    [
+      'LastModifiedDate',
+      'LastModifiedById',
+      ...new Set(relations.flatMap(({ fields }) => [...fields])),
+    ],
+    relations.map(({ id }) => id),
+  );
+  return new Map(rows.map((row) => [String(row['Id']).slice(0, 15), row]));
+}
+
+/** What a relation as read says: when it was last modified, and why it is left as it is, if it is. */
+function relationRead(
+  { fields, fills }: RelationOfTheRun,
+  row: Readonly<Record<string, unknown>>,
+  run: LeftByTheRun,
+): RecordRead<LeftAsItIs> {
+  const now = { at: row['LastModifiedDate'], by: row['LastModifiedById'] };
+  const at = Date.parse(String(now.at));
+  if (heldStill(row, [...fields]).length === 0) return { at, theirs: 'empty' };
+  if (!run.includeChanged && !leftByTheRun(fills, now, run)) return { at, theirs: 'changed' };
+  return { at };
 }
 
 /**

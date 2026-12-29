@@ -203,6 +203,50 @@ describe('what a run filled of the relations of contacts the target held', () =>
     });
   });
 
+  /** Has `change` happen in the org as its first update is on its way. */
+  const onItsWay = (org: MemoryRestoreOrg, change: () => void): void => {
+    const update = org.update.bind(org);
+    let asked = 0;
+    org.update = async (...call) => {
+      if (++asked === 1) change();
+      return update(...call);
+    };
+  };
+
+  it('is left where a colleague gives it another role between its read and its write, the others emptied', async () => {
+    const org = target([{ n: 1 }, { n: 2 }]);
+    onItsWay(org, () => org.edit(RELATION, id('07k', 2), { Roles: 'Theirs' }, COLLEAGUE));
+
+    const outcome = await removeRunRecords(org, PLAN, options({ relationsFilled: filled(1, 2) }));
+
+    expect(outcome.relations).toEqual({
+      planned: 2,
+      givenBack: 1,
+      alreadyEmpty: 0,
+      keptChanged: 1,
+      refused: 0,
+      reasons: [],
+    });
+    expect([1, 2].map((n) => roleOf(org, n))).toEqual([null, 'Theirs']);
+    expect(org.updates).toHaveLength(1);
+  });
+
+  it('is emptied where the removal’s own calls dated the relation anew meanwhile, and once the records changed since are asked for whoever writes to it', async () => {
+    const org = target([{ n: 1 }]);
+    onItsWay(org, () => org.edit(RELATION, id('07k', 1), { StartDate: null }, MEMORY_ORG_USER));
+
+    const outcome = await removeRunRecords(org, PLAN, options({ relationsFilled: filled(1) }));
+
+    expect(outcome.relations).toMatchObject({ givenBack: 1, keptChanged: 0, refused: 0 });
+    expect(roleOf(org, 1)).toBeNull();
+
+    const asked = target([{ n: 1 }]);
+    onItsWay(asked, () => asked.edit(RELATION, id('07k', 1), { Roles: 'Theirs' }, COLLEAGUE));
+    const all = options({ relationsFilled: filled(1), includeChanged: true });
+    expect((await removeRunRecords(asked, PLAN, all)).relations).toMatchObject({ givenBack: 1 });
+    expect(roleOf(asked, 1)).toBeNull();
+  });
+
   it('is said refused where the relations cannot be read, and nothing of them is written', async () => {
     const org = target([{ n: 1 }]);
     const query = org.query.bind(org);
@@ -240,9 +284,9 @@ describe('what a run filled of the relations of contacts the target held', () =>
     const org = target(numbers.map((n) => ({ n })));
     const stop = new AbortController();
     const update = org.update.bind(org);
-    org.update = async (objectApiName, records) => {
+    org.update = async (...call) => {
       stop.abort();
-      return update(objectApiName, records);
+      return update(...call);
     };
 
     const outcome = await removeRunRecords(

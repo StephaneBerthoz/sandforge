@@ -26,6 +26,7 @@ import { isArticleVersionObject } from '../../core/common/articleReads.js';
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
+import { OrgClock, secondOf } from '../../core/common/orgClock.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -2244,8 +2245,9 @@ export async function removeRunRecords(
   // Read before the removal's first write: what the org creates from then on,
   // as the user the removal runs as, is the removal's doing, dated by the same
   // clock as the run. A preview writes nothing, and needs the clock alone.
+  const orgClock = new OrgClock(session);
   const [clock, removalUser] = await Promise.all([
-    removalClockOf(session),
+    removalClockOf(orgClock),
     options.previewOnly === true ? undefined : removalUserOf(session),
   ]);
 
@@ -2573,8 +2575,10 @@ export async function removeRunRecords(
           includeChanged: options.includeChanged,
           ...(options.acceptNotVisible ? { acceptNotVisible: true } : {}),
           removals: earlierRemovals,
+          ...(removalUser === undefined ? {} : { now: { start: clock.start, user: removalUser } }),
         },
         stopped,
+        orgClock,
       )
     : undefined;
   // What hangs from a record of a part is read against when the part wrote: a
@@ -2720,7 +2724,7 @@ export async function removeRunRecords(
 
   if (stopped()) return untouched();
   await options.beforeFirstWrite?.();
-  await relations?.give(stopped);
+  await relations?.give(options.signal);
   // The sweep, once what changed since the run has been read: a roll-up its
   // deletes recalculate stamps a record of the run as modified, which that
   // reading, taken before, never takes for a change. Swept first, on a
@@ -2782,20 +2786,31 @@ export async function removeRunRecords(
     stoppedShort: boolean,
     amongDeletes = false,
   ): Promise<RunRemovalOutcome> => {
-    await putBackStatuses(session, drafted, {
-      note: (objectApiName, reason, failed) => {
-        let removal = removalOf(objectApiName);
-        // An object not reached is named only for a record left in Draft:
-        // otherwise it is as the removal found it.
-        if (!removal) {
-          if (!failed) return;
-          const planned = records.objects.find((object) => object.objectApiName === objectApiName);
-          removal = new ObjectRemoval(objectApiName, planned?.count ?? 0, copiesOf(objectApiName));
-          removals.push(removal);
-        }
-        removal.note(reason);
+    await putBackStatuses(
+      session,
+      drafted,
+      {
+        note: (objectApiName, reason, failed) => {
+          let removal = removalOf(objectApiName);
+          // An object not reached is named only for a record left in Draft:
+          // otherwise it is as the removal found it.
+          if (!removal) {
+            if (!failed) return;
+            const planned = records.objects.find(
+              (object) => object.objectApiName === objectApiName,
+            );
+            removal = new ObjectRemoval(
+              objectApiName,
+              planned?.count ?? 0,
+              copiesOf(objectApiName),
+            );
+            removals.push(removal);
+          }
+          removal.note(reason);
+        },
       },
-    });
+      orgClock,
+    );
     const stamps = wrote
       ? await stampsLeft(session, leftUnchanged(), { start: clock.start, user: removalUser })
       : {};
@@ -3905,7 +3920,7 @@ export async function underOtherPartsOf(
   const parents = await parentsAmong(org, others, new Set(objectsRemovedOf(own, others)));
   const none = (): RowsUnderOtherParts => ({ under: [], unread: [...parents.unread] });
   if (parents.objects.size === 0) return none();
-  const { aheadMs } = await removalClockOf(org);
+  const { aheadMs } = await removalClockOf(new OrgClock(org));
   const runUser = options.runUserId ? recordKey(options.runUserId) : undefined;
   const read = async (): Promise<string | undefined> => runUser;
   const alongside = await unchangedOfOtherParts(
@@ -4392,17 +4407,10 @@ interface RemovalClock {
 }
 
 /** The org's clock, read once, before the removal's first write. */
-async function removalClockOf(org: RemovalOrg): Promise<RemovalClock> {
-  const before = Date.now();
-  let now = Number.NaN;
-  try {
-    now = epochOf(await org.serverTime());
-  } catch {
-    // Untold: see `RemovalClock`.
-  }
-  if (!Number.isFinite(now)) return { start: Number.POSITIVE_INFINITY, aheadMs: Number.NaN };
-  // This machine's time halfway through the call: the org read its clock in it.
-  return { start: Math.floor(now / 1000) * 1000, aheadMs: now - (before + Date.now()) / 2 };
+async function removalClockOf(orgClock: OrgClock): Promise<RemovalClock> {
+  const now = await orgClock.now();
+  if (now === undefined) return { start: Number.POSITIVE_INFINITY, aheadMs: Number.NaN };
+  return { start: secondOf(now), aheadMs: await orgClock.aheadMs() };
 }
 
 /**
