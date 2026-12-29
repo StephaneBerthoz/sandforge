@@ -15,6 +15,7 @@ import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.j
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import {
+  formsInAMessage,
   INVALID_EMAIL_REFUSAL,
   VALIDATION_RULE_REFUSAL,
 } from '../../../core/common/refusedFields.js';
@@ -339,10 +340,14 @@ export function linkOfRefused(
  */
 function messageOf(row: RehearsedRow, error: SaveErrorDetail): string | undefined {
   if (MESSAGE_REPEATS_THE_VALUE.has(error.statusCode) || error.message === '') return undefined;
+  const quoted = Object.values(row.fields)
+    .flatMap((value) =>
+      typeof value === 'string' && value.length >= 3 ? formsInAMessage(value) : [],
+    )
+    // The longest first: a short one inside it would leave the rest of it said.
+    .sort((a, b) => b.length - a.length);
   let message = error.message;
-  for (const value of Object.values(row.fields)) {
-    if (typeof value === 'string' && value.length >= 3) message = message.split(value).join('…');
-  }
+  for (const value of quoted) message = message.split(value).join('…');
   return message;
 }
 

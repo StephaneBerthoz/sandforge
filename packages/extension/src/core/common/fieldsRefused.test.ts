@@ -110,6 +110,11 @@ describe('refusedWords', () => {
       message: 'Email: invalid email address: else@expressl&amp;t.net',
     };
     expect(refusedWords([other], { ...SENT, Email: 'else@expressl&t.net' }, ['Email'])).toBe(words);
+    const quoted = {
+      ...REFUSED_EMAIL,
+      message: "Email: invalid email address: o'neil@a&amp;b.net",
+    };
+    expect(refusedWords([quoted], { ...SENT, Email: "o'neil@a&b.net" }, ['Email'])).toBe(words);
   });
 
   it('keeps the value a restricted picklist does not take, the one to add back', () => {

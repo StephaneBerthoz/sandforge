@@ -218,7 +218,7 @@ const VALUE = '<value>';
 export function wordsWithoutValues(message: string, values: readonly unknown[]): string {
   return (
     values
-      .flatMap((value) => (typeof value === 'string' ? [value, escaped(value)] : []))
+      .flatMap((value) => (typeof value === 'string' ? formsInAMessage(value) : []))
       .filter((value) => value.trim().length >= SHORTEST_VALUE_LEFT_OUT)
       // The longest first: a short one inside it would leave the rest of it said.
       .sort((a, b) => b.length - a.length)
@@ -246,14 +246,18 @@ function isWord(character: string | undefined): boolean {
   return character !== undefined && /[\p{L}\p{N}_]/u.test(character);
 }
 
-/** A value as the org may write it in a message that ends up on a page. */
-function escaped(value: string): string {
-  return value
+/**
+ * The forms a value may take in a message of an org: as it is, and with the
+ * characters a page reads as its own as entities, an apostrophe among them or
+ * left as it is, which is how a real org gave one.
+ */
+export function formsInAMessage(value: string): string[] {
+  const apart = value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
+    .replaceAll('"', '&quot;');
+  return [...new Set([value, apart, apart.replaceAll("'", '&#39;')])];
 }
 
 /**

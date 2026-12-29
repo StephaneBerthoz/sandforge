@@ -391,6 +391,18 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
       ]),
     ]);
     expect(gap.detail?.['message']).toBe('Lead … for … failed');
+
+    // An org writes some characters of a value as entities, and one value may hold another.
+    const [other] = rehearsalGaps([
+      refused('Lead', { LastName: "O'Neil", Company: "O'Neil & Sons" }, [
+        {
+          statusCode: 'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+          message: "Lead O'Neil &amp; Sons failed",
+          fields: [],
+        },
+      ]),
+    ]);
+    expect(other.detail?.['message']).toBe('Lead … failed');
   });
 
   it('take a unique value refusal naming its field as a collision, and leave out its message', () => {
