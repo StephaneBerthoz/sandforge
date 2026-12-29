@@ -202,7 +202,7 @@ export interface WriteRun {
   module: string;
   /** The id the run's `operation:*` messages carried. */
   operationId: string;
-  /** The org the run wrote to. */
+  /** The org the run wrote to, by its id: an alias is no id (`runOrgIdOf`). */
   orgId: string;
   outcome: AuditOutcome;
   /** Production Guard's decision, when the path consulted it. */
@@ -327,6 +327,19 @@ const RECORD_WRITES: ReadonlySet<AuditAction> = new Set<AuditAction>([
 ]);
 
 /**
+ * The runs noted where the extension and the command lines both read them, as
+ * they begin and as they end ({@link noteRunBegun}): those that create or
+ * delete records, and a masking, which weighs nothing in a storage check and
+ * writes in its org all the same. Named by the trail alone, once it ended, a
+ * masking still running or killed was no run of the window to a removal's
+ * sweep, which took what was tied to nothing.
+ */
+const NOTED_WRITES: ReadonlySet<AuditAction> = new Set<AuditAction>([
+  ...RECORD_WRITES,
+  'anonymize_execute',
+]);
+
+/**
  * The actions of a run that writes to its org: those that create or delete
  * records ({@link RECORD_WRITES}), and a masking, a metadata deployment and a
  * setup of the users of a sandbox, which change what is there. A
@@ -347,8 +360,8 @@ const WRITING_ACTIONS: ReadonlySet<AuditAction> = new Set<AuditAction>([
  * says when its run began ({@link noteRunBegun}), so one that wrote in the
  * window is seen however long after it ended. An entry of a version before
  * 1.96.0 dates the end alone, but for a load. A run that has not ended, or
- * was killed, has no entry: one that creates or deletes records is read where
- * it was noted as it began (`notedRunsOn`).
+ * was killed, has no entry: it is read where it was noted as it began
+ * (`notedRunsOn`).
  */
 export const WRITES_WITH_NO_RUN_FILE: ReadonlySet<AuditAction> = new Set<AuditAction>([
   'autopilot_execute',
@@ -408,7 +421,7 @@ export function noteRunWritten(
 ): void {
   const begun = begunAs(run);
   if (begun) begun.ended = true;
-  if (!RECORD_WRITES.has(run.action)) return;
+  if (!NOTED_WRITES.has(run.action)) return;
   noteStorageWritten(run.orgId, writtenOfCounts(run.objects ?? []), {
     now,
     ...(run.operationId !== undefined ? { run: run.operationId } : {}),
@@ -499,7 +512,7 @@ export function noteRunBegun(
       at: now.toISOString(),
     });
   }
-  if (!RECORD_WRITES.has(run.action)) return;
+  if (!NOTED_WRITES.has(run.action)) return;
   const { mb, rowBytes } = typeof estimate === 'number' ? { mb: estimate } : estimate;
   noteStorageBegun(run.orgId, run.operationId, mb, {
     now,

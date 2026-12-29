@@ -11,6 +11,7 @@ import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js'
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAdapter.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
+import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { AnonymizationTemplateStore } from '../../modules/dataops/AnonymizationTemplateStore.js';
 import type { BackupRecord, BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
@@ -225,7 +226,7 @@ export class DataOpsVerifyHandler implements DomainHandler {
       action: 'masking_verify',
       module: 'dataops',
       operationId: verificationId,
-      orgId: request.orgId,
+      orgId: runOrgIdOf(request.orgId, this.deps.orgManager),
       outcome: auditOutcomeOf(verification.verdict),
       objects: [],
       details: {

@@ -179,6 +179,7 @@ import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { withGivenAnswer, type SafetyTier } from '../../core/precheck/ProductionGuard.js';
 import { emptyCounts, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
 import { noteStorageWritten } from '../../modules/forge/storageWritten.js';
 import type { WriteRun } from '../../modules/audit/auditTrail.js';
 import {
@@ -3982,7 +3983,7 @@ export class DataOpsHandler implements DomainHandler {
         action: 'backup_restore',
         module: 'dataops',
         operationId: rollbackOpId,
-        orgId: payload.orgId,
+        orgId: runOrgIdOf(payload.orgId, this.deps.orgManager),
         outcome: 'failure',
         // Named by when it was taken: the backup's own id says nothing to a reader.
         source: {
@@ -4391,7 +4392,7 @@ export class DataOpsHandler implements DomainHandler {
           // Salesforce counts them. The restore's entry counts what it wrote
           // over, which takes none, and a seed started meanwhile read room
           // they had taken back.
-          noteStorageWritten(payload.orgId, { [safeObj]: back });
+          noteStorageWritten(runOrgIdOf(payload.orgId, this.deps.orgManager), { [safeObj]: back });
           return back;
         },
       );
@@ -5850,13 +5851,14 @@ export class DataOpsHandler implements DomainHandler {
     let plannedObjects = plannedAnonymizeObjects(payload, template);
 
     /** The masking run as the audit trail records it: read from the org, written back to it. */
+    const filedUnder = runOrgIdOf(payload.orgId, this.deps.orgManager);
     const run: WriteRun = {
       action: 'anonymize_execute',
       module: 'dataops',
       operationId,
-      orgId: payload.orgId,
+      orgId: filedUnder,
       outcome: 'failure',
-      source: { origin: 'org', orgId: payload.orgId },
+      source: { origin: 'org', orgId: filedUnder },
     };
     /** Per object, the rows it held and what the run did with them so far. */
     const tallies: MaskingTally[] = [];

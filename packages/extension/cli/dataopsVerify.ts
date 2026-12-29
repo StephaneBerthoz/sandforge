@@ -192,6 +192,8 @@ export async function verifyMain(argv: string[]): Promise<void> {
   );
   const org = {
     alias: args.org,
+    // The Organization Id the connection answered with: what the verification is kept under.
+    orgId: identity.orgId,
     orgType: orgTypeOf({ isSandbox: identity.isSandbox, edition: identity.orgType }),
     metadata: { apiVersion: '66.0', edition: identity.orgType },
   };

@@ -9,7 +9,8 @@
  *   was registered, kept for good;
  * - a run of the command line, of an MCP tool or of a pipeline step is
  *   recorded under the Organization Id the command read as it ran
- *   (`Organization.Id`).
+ *   (`Organization.Id`), whatever name of the org it was asked for by
+ *   ({@link runOrgIdOf}).
  *
  * They are the same id until a sandbox is refreshed. A refresh makes a new
  * org, with a new Organization Id, behind the same registry entry (see
@@ -43,6 +44,31 @@ export interface AuditOrgSources {
 
 /** An Organization Id, 15 or 18 characters. */
 const ORGANIZATION_ID = /^00D[0-9A-Za-z]{12}(?:[0-9A-Za-z]{3})?$/;
+
+/** Whether an id is an Organization Id, in either form: an alias, or a username, is not one. */
+export function isOrganizationId(id: string): boolean {
+  return ORGANIZATION_ID.test(id);
+}
+
+/**
+ * The id a run on an org is filed under, in the audit trail and where it is
+ * noted as it begins (`storageWritten.ts`): the Organization Id the org
+ * answered with, when the run was asked for by another name of it. The
+ * DataOps commands name an org by its alias, which their snapshots are kept
+ * under: filed so, a restore was seen by no removal of a clone it wrote
+ * beside, which deleted what a person made meanwhile. A name whose Organization
+ * Id was not read stays as it is.
+ *
+ * @param orgId - What the run names its org by: an id, or an alias.
+ */
+export function runOrgIdOf(
+  orgId: string,
+  orgManager: { getOrg(id: string): Partial<Pick<SalesforceOrg, 'orgId'>> | undefined },
+): string {
+  if (isOrganizationId(orgId)) return orgId;
+  const answered = orgManager.getOrg(orgId)?.orgId;
+  return answered !== undefined && isOrganizationId(answered) ? answered : orgId;
+}
 
 /**
  * Whether two ids an entry or a view gives name the same org: equal, or two

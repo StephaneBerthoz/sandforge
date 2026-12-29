@@ -925,7 +925,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(bin).toEqual([erasedId]);
       expect(last('dataops:rollback:response')).toBeUndefined();
       const entry = new AuditTrailStore(store)
-        .list({ orgId: 'org-1' })
+        .list({ orgId: ORGANIZATION })
         .entries.find((e) => e.action === 'backup_restore');
       expect(entry).toMatchObject({
         outcome: 'stopped',

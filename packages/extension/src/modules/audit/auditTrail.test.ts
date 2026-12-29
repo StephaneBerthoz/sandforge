@@ -22,7 +22,7 @@ import {
 import type { AuditDeps, WriteRun } from './auditTrail.js';
 import { diskAuditTrail, shareRunsOnDisk } from './diskAuditTrail.js';
 import { LineageStore } from './lineage.js';
-import { uncountedWritesOf } from '../forge/storageWritten.js';
+import { runsNotedIn, uncountedWritesOf } from '../forge/storageWritten.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 
@@ -601,6 +601,24 @@ describe('recordWriteRun', () => {
       ended,
     );
     expect(detailsOf('op-stop')).toEqual({});
+  });
+
+  it('notes a masking as it begins and as it ends, for the sweep of a run beside it, and no storage check weighs it', () => {
+    // Named by the trail alone, once it ended, a masking still running or
+    // killed was no run of the window to the removal of a clone.
+    const org = '00D000000000006AAA';
+    const masking = { action: 'anonymize_execute', orgId: org, operationId: 'op-mask' } as const;
+    const began = new Date('2026-10-15T09:04:00.000Z');
+
+    noteRunBegun(masking, 0, began);
+    const now = { now: new Date('2026-10-15T09:10:00.000Z') };
+    expect(runsNotedIn(org, now)).toMatchObject([
+      { id: 'op-mask', action: 'anonymize_execute', from: began.getTime(), to: now.now.getTime() },
+    ]);
+    expect(uncountedWritesOf(org, 5, () => 1024, now)).toBeUndefined();
+
+    recordWriteRun(makeDeps(), run({ ...masking, module: 'dataops', objects: [] }), now.now);
+    expect(runsNotedIn(org, now)).toMatchObject([{ id: 'op-mask', ended: true }]);
   });
 
   it("weighs a run's end as its gate weighed each record of it, when the gate says", () => {
