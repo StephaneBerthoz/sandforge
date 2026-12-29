@@ -37,6 +37,7 @@ import { finishedRunStatus, forgeRunResult } from './runResult.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import { runDecisionsOf } from './stages/RunDecisions.js';
 import { ForgeRunGateError } from './ForgeRunGate.js';
+import { recordNotThere } from './recordNotThere.js';
 import {
   rootsQueryOf,
   rootsQueryRefusedStop,
@@ -170,8 +171,9 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     const graph = await this.deps.discoveryService.discover(config, options);
     // A cancelled BFS returns the partial graph it had reached. It is still
     // handed back, but never cached: the next identical request would
-    // otherwise be served the truncated graph as a complete one.
-    if (!options?.signal?.aborted) {
+    // otherwise be served the truncated graph as a complete one. Nor is one
+    // whose record was not there: put back, it is looked for again.
+    if (!options?.signal?.aborted && !recordNotThere(config, graph)) {
       this.discoveryCache.set(keys[0], graph);
     }
     return graph;

@@ -1706,6 +1706,30 @@ describe('GraphDiscoveryService', () => {
         // whether there is one, as it did when the whole table was counted.
         expect(graph.nodes[0]).toMatchObject({ objectApiName: 'Account', included: true });
       });
+
+      it('is walked on from no further once the source holds no such record', async () => {
+        // Every table around it was described and counted, 85 requests on a
+        // small org, for a clone with nothing to read.
+        const contacts = {
+          childSObject: 'Contact',
+          field: 'AccountId',
+          relationshipName: 'Contacts',
+          isCascadeDelete: false,
+        };
+        vi.mocked(deps.describeObject).mockImplementation(async (_orgId, objectName) =>
+          objectName === 'Account' ? makeAccountDescribe([contacts]) : makeContactDescribe(),
+        );
+        vi.mocked(deps.queryCount).mockImplementation(async (_orgId, soql) =>
+          soql.includes("Id = '001000000000001AAA'") ? 0 : 3,
+        );
+
+        const graph = await service.discover(
+          createConfig({ recordId: '001000000000001AAA', depth: 'full' }),
+        );
+
+        expect(graph.nodes.map((n) => [n.objectApiName, n.recordCount])).toEqual([['Account', 0]]);
+        expect(deps.queryCount).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('should emit progress for nodes that failed to describe', async () => {

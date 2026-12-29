@@ -390,6 +390,26 @@ describe('ForgeHandler', () => {
       expect(errCalls.length).toBeGreaterThanOrEqual(1);
     });
 
+    it('answers with no graph a record the source does not hold, by its object and its own code', async () => {
+      const graph = createMockGraph();
+      const nodes = graph.nodes.map((node, level) => ({ ...node, level, recordCount: 0 }));
+      vi.mocked(orchestrator.discover).mockResolvedValue({ ...graph, nodes });
+
+      await handler.handle(discoverRequest('discover-gone'));
+
+      expect(answersTo('discover-gone')).toEqual([
+        expect.objectContaining({
+          type: 'forge:discover:error',
+          payload: expect.objectContaining({
+            code: 'RECORD_NOT_FOUND',
+            retryable: true,
+            objectApiName: nodes[0]!.objectApiName,
+            filtered: false,
+          }),
+        }),
+      ]);
+    });
+
     // The clone of a whole org goes with the depth ALL and with nothing that
     // walks from a root: a mode or a depth of it given with anything else is
     // refused at the parse, in the words of the rule, before anything is read.

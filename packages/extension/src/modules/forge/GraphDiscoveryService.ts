@@ -30,6 +30,7 @@ import type { GlobalObject } from '../checkpoint/checkpointScope.js';
 import type { CreateFacts } from './targetCreators.js';
 import { discoverWholeOrg, refusedByTheOrg } from './WholeOrgDiscovery.js';
 import { isMasterDetailLookup } from './masterDetail.js';
+import { isCountedById, recordNotThere } from './recordNotThere.js';
 import type { ForgeClassificationDeps } from './forgeClassification.js';
 import type { TextsLikeNamesDeps } from './textsLikeNames.js';
 import { readForgeClassification } from './forgeClassification.js';
@@ -284,13 +285,6 @@ export function holdsAPlace(
     node.recordCount > 0 ||
     node.status === 'error' ||
     node.recordCountUnknown === true
-  );
-}
-
-/** Whether a walk counts its root by the id of the record it starts from: a clone from a record. */
-function isCountedById(config: ForgeConfig): boolean {
-  return (
-    config.inputMode === 'record' && typeof config.recordId === 'string' && config.recordId !== ''
   );
 }
 
@@ -826,10 +820,11 @@ export class GraphDiscoveryService {
         nodes.push(node);
         // Nothing is reached through an empty table: no record of it is read,
         // so neither its children nor the parents its records name are needed.
+        // Nor through a record the source does not hold: there is no clone.
         const placesIt = holdsAPlace(node);
         if (placesIt) placed++;
 
-        if (depth < maxDepth && placesIt) {
+        if (depth < maxDepth && placesIt && !recordNotThere(config, { nodes: [node] })) {
           for (const field of describe.fields) {
             if (field.referenceTo.length === 0) continue;
             // A lookup no insert or update can set — a person account's

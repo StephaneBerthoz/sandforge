@@ -464,6 +464,7 @@ import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
 import { otherPartsHoldWords } from '../../modules/forge/otherPartsHold.js';
 import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
+import { assertRecordThere, recordNotThereAnswer } from '../../modules/forge/recordNotThere.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { listForgeRunEnded, listForgeRunStopped } from './forgeRunListed.js';
@@ -2614,6 +2615,7 @@ export class ForgeHandler implements DomainHandler {
         this.answerStoppedDiscovery(msg, discovery);
         return;
       }
+      assertRecordThere(config, graph);
       const discoveryRequests = discoveryRequestsOf(sent, config);
       const discovered = discoveryKey(config, graph);
       this.discoverySent.delete(discovered);
@@ -2653,6 +2655,7 @@ export class ForgeHandler implements DomainHandler {
       sendHandlerError(this.deps, 'forge:discover', 'forge:discover:error', msg, error, {
         code: 'DISCOVER_ERROR',
         retryable: true,
+        ...recordNotThereAnswer(error),
       });
       sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true);
     } finally {

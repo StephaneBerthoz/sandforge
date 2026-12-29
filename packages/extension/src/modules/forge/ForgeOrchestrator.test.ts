@@ -144,6 +144,23 @@ describe('ForgeOrchestrator', () => {
       expect(second).toBe(full);
     });
 
+    it('looks for a record the source did not hold again, which may be back since', async () => {
+      const found = createMockGraph();
+      const gone = {
+        ...found,
+        nodes: found.nodes.map((node) => ({ ...node, recordCount: 0 })),
+      };
+      vi.mocked(deps.discoveryService.discover)
+        .mockResolvedValueOnce(gone)
+        .mockResolvedValueOnce(found);
+      const config = createMockConfig();
+
+      expect(await orchestrator.discover(config)).toBe(gone);
+      expect(await orchestrator.discover(config)).toBe(found);
+      expect(await orchestrator.discover(config)).toBe(found);
+      expect(deps.discoveryService.discover).toHaveBeenCalledTimes(2);
+    });
+
     it('serves a clone of the whole org discovered again from the cache, and discovers it anew once its filters change', async () => {
       const org = createMockConfig({ inputMode: 'org', depth: 'all', recordId: undefined });
 

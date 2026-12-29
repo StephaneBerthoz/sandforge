@@ -617,11 +617,19 @@ export interface ForgeDiscoverProgressMessage extends BaseMessage {
  * A discovery that was stopped answers here too, so that its page leaves the
  * waiting state: `DISCOVERY_STOPPED` for one a stop named (the page, Live
  * Operations), `DISCOVERY_SUPERSEDED` for one stopped to make way for a newer
- * discovery past the number walked at once.
+ * discovery past the number walked at once. `RECORD_NOT_FOUND` for a record
+ * to clone the source does not hold, which names its object, and whether a
+ * filter on that object may be what leaves it out.
  */
 export interface ForgeDiscoverErrorMessage extends BaseMessage {
   type: 'forge:discover:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: {
+    message: string;
+    code: string;
+    retryable: boolean;
+    objectApiName?: string;
+    filtered?: boolean;
+  };
 }
 
 /**
