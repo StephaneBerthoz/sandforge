@@ -4,7 +4,8 @@
  * lookups a record cannot be written without, master-details, lookups that
  * may name two objects, records that name a record the source does not
  * hold, records outside their object's filter, record types the run holds
- * back, and records that a hundred others name.
+ * back, records the platform writes with one of the two they name, and
+ * records that a hundred others name.
  *
  * Each property runs a fixed number of orgs from a fixed seed: a failure
  * names the seed of the org it failed on, and runs again the same.
@@ -56,6 +57,12 @@ function randomOrg(seed: number): FakeObject[] {
     if (random() < 0.1) own.push(lookup('OwnerId', 'User', { nillable: false }));
     return own;
   });
+  // Of an object with two lookups its records cannot be written without, two
+  // records of three are written by the platform with the one the first names.
+  const writtenWith = fields.map((own) => {
+    const needed = own.filter((field) => !field.nillable && field.referenceTo[0] !== 'User');
+    return needed.length > 1 ? needed[0].name : undefined;
+  });
   return names.map((name, i) => {
     const records: FakeRecord[] = Array.from({ length: sizes[i] }, (_, n) => {
       const refs: Record<string, string | null> = {};
@@ -83,6 +90,7 @@ function randomOrg(seed: number): FakeObject[] {
       return {
         id: fakeId(prefixes[i], n),
         refs,
+        ...(writtenWith[i] !== undefined && n % 3 !== 0 ? { writtenWith: writtenWith[i] } : {}),
         createdAt: Math.floor(random() * 1_000),
         ...(random() < 0.05 ? { filteredOut: true } : {}),
         ...(random() < 0.05 ? { recordTypeId: CLOSED_TYPE } : {}),
@@ -129,6 +137,27 @@ describe('a sample of the whole org, on orgs drawn at random', () => {
         const orphans = orphansOf(source, links, cut);
         expect(orphans.filter((orphan) => orphan.required)).toEqual([]);
         expect(emptiedOf(orphans)).toEqual(cut.leftEmpty);
+      }),
+      RUNS,
+    );
+  });
+
+  it('says of the records under those it went down from no more left than the source holds and it does not', async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), async (seed) => {
+        const objects = randomOrg(seed);
+        const { source, cut } = await drawFakeSample(objects, optionsOf(seed));
+        if (cut.kind !== 'sample') return;
+        for (const { objectApiName, childrenCut } of cut.objects) {
+          const kept = new Set(cut.ids.get(objectApiName) ?? []);
+          for (const { field, rows } of childrenCut ?? []) {
+            const outside = source
+              .recordsOf(objectApiName)
+              .filter((record) => record.refs?.[field] && !kept.has(record.id));
+            expect(rows).toBeGreaterThan(0);
+            expect(rows).toBeLessThanOrEqual(outside.length);
+          }
+        }
       }),
       RUNS,
     );

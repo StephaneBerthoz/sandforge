@@ -293,6 +293,147 @@ describe('SampleClosure: down', () => {
     expect(run.closure.cut.has('OpportunityContactRole.ContactId')).toBe(false);
   });
 
+  describe('of the details the platform writes with their record', () => {
+    const J = (n: number) => fakeId('07k', n);
+    const relation = (n: number, account: number, contact: number, direct: boolean) => ({
+      id: J(n),
+      refs: { AccountId: A(account), ContactId: C(contact) },
+      ...(direct ? { writtenWith: 'ContactId' } : {}),
+    });
+
+    /** An org with Contacts to Multiple Accounts: a relation is a detail of its account and of its contact. */
+    function multipleAccounts(
+      records: Partial<Record<string, FakeObject['records']>>,
+    ): FakeObject[] {
+      const objects = sales(records);
+      return [
+        ...objects.map((object) =>
+          object.name === 'Account' || object.name === 'Contact'
+            ? {
+                ...object,
+                childRelationships: [
+                  ...(object.childRelationships ?? []),
+                  cascadesTo('AccountContactRelation', `${object.name}Id`),
+                ],
+              }
+            : object,
+        ),
+        {
+          name: 'AccountContactRelation',
+          keyPrefix: '07k',
+          fields: [required('AccountId', 'Account'), required('ContactId', 'Contact')],
+          records: records.AccountContactRelation ?? [],
+        },
+      ];
+    }
+
+    it('brings no contact past the cap by its direct relation, and one of another account by its indirect one', async () => {
+      const run = await closed(
+        multipleAccounts({
+          Account: [{ id: A(1) }, { id: A(2) }],
+          Contact: [
+            ...[1, 2, 3, 4, 5].map((n) => ({ id: C(n), refs: { AccountId: A(1) } })),
+            { id: C(9), refs: { AccountId: A(2) } },
+          ],
+          AccountContactRelation: [
+            ...[1, 2, 3, 4, 5].map((n) => relation(n, 1, n, true)),
+            relation(9, 2, 9, true),
+            relation(10, 1, 9, false),
+          ],
+        }),
+        [['Account', A(1)]],
+        { children: 2 },
+      );
+      expect([1, 2, 3, 4, 5, 9].filter((n) => run.at('Contact', C(n)) !== undefined)).toEqual([
+        4, 5, 9,
+      ]);
+      expect(run.closure.cut.get('Contact.AccountId')).toEqual(new Map([[0, 3]]));
+      // Each contact kept with its relation; the contact of the other account
+      // came in as a parent, under which nothing is read.
+      expect(
+        [1, 2, 3, 4, 5, 9, 10].filter((n) => run.at('AccountContactRelation', J(n)) !== undefined),
+      ).toEqual([4, 5, 10]);
+      expect(
+        run.source.calls.filter((call) => call.kind === 'rows').map((call) => call.ids),
+      ).toEqual([[A(1)], [C(9)], [A(2)]]);
+    });
+
+    it('takes the direct relation of a contact another record names, the later of its account and of its contact', async () => {
+      const run = await closed(
+        multipleAccounts({
+          Account: [{ id: A(1) }, { id: A(2) }],
+          Contact: [1, 2, 3].map((n) => ({ id: C(n), refs: { AccountId: A(1) } })),
+          AccountContactRelation: [1, 2, 3].map((n) => relation(n, 1, n, true)),
+          Case: [{ id: K(1), refs: { AccountId: A(2), ContactId: C(1) } }],
+        }),
+        [
+          ['Account', A(1)],
+          ['Account', A(2)],
+        ],
+        { children: 1 },
+      );
+      expect(run.thresholdOf('Contact', C(3))).toBe(0);
+      expect(run.thresholdOf('AccountContactRelation', J(3))).toBe(0);
+      // The case of the second account names a contact past the cap of the
+      // first: it comes as a parent, and its relation with it, never before.
+      expect(run.thresholdOf('Contact', C(1))).toBe(1);
+      expect(run.thresholdOf('AccountContactRelation', J(1))).toBe(1);
+      const row = run.at('AccountContactRelation', J(1))!;
+      expect(run.thresholds.above[row]).toBe(1);
+      expect(run.thresholds.via[row]).toBe('AccountContactRelation.ContactId');
+      expect(run.at('AccountContactRelation', J(2))).toBeUndefined();
+    });
+
+    it('lets the direct relation of a contact held back go with it', async () => {
+      const run = await closed(
+        multipleAccounts({
+          Account: [{ id: A(1) }],
+          Contact: [{ id: C(1), refs: { AccountId: A(1) }, recordTypeId: '012000000000CLSAAA' }],
+          AccountContactRelation: [relation(1, 1, 1, true)],
+        }),
+        [['Account', A(1)]],
+        { recordTypeVerdict: () => 'heldBack' },
+      );
+      expect(run.deadOf('AccountContactRelation', J(1))).toBe('withoutParent');
+      expect(run.thresholdOf('AccountContactRelation', J(1))).toBe(0);
+    });
+
+    it('takes them whole beside contacts copied whole, which are all in', async () => {
+      const objects = multipleAccounts({
+        Account: [1, 2, 3].map((n) => ({ id: A(n) })),
+        Contact: [1, 2].map((n) => ({ id: C(n), refs: { AccountId: A(1) } })),
+        AccountContactRelation: [relation(1, 1, 1, true), relation(2, 1, 2, true)],
+      });
+      const source = new FakeSampleSource(objects);
+      const links = sampleLinksOf({
+        objects: source.inputs(),
+        whole: ['Contact'],
+        roomBytes: 0,
+        wholeBytes: (name, rows) => countedStorageBytes(name, { rows }),
+      });
+      const closure = new SampleClosure(links, source, { parents: 'all', children: 1 });
+      await closure.openWhole();
+      await closure.addRoots([{ objectApiName: 'Account', id: A(1), rank: 0.01 }], 0);
+      expect([1, 2].every((n) => closure.rowOf('AccountContactRelation', J(n)) !== undefined)).toBe(
+        true,
+      );
+    });
+
+    it('counts those that wait on a record not read among the records it may hold', async () => {
+      await expect(
+        closed(
+          multipleAccounts({
+            Account: [{ id: A(1) }],
+            Contact: [1, 2, 3, 4].map((n) => ({ id: C(n), refs: { AccountId: A(1) } })),
+            AccountContactRelation: [1, 2, 3, 4].map((n) => relation(n, 1, n, true)),
+          }),
+          [['Account', A(1)]],
+          { children: 1, maxRows: 4 },
+        ),
+      ).rejects.toThrow(SampleTooLarge);
+    });
+  });
+
   it('goes down from what it reached under a root, and gives each the least threshold of what it came under', async () => {
     const run = await closed(
       sales({

@@ -72,6 +72,8 @@ export interface FakeRecord {
   filteredOut?: boolean;
   matched?: boolean;
   also?: Array<{ objectApiName: string; id: string | null }>;
+  /** The platform writes it with the record this lookup of it names (`SampleRow.writtenWith`). */
+  writtenWith?: string;
   bytes?: number;
   /** When it was created, in any unit: the order a draw by recency reads roots in, the latest first. */
   createdAt?: number;
@@ -158,6 +160,7 @@ function rowOf(record: FakeRecord, fields: readonly SampleField[]): SampleRow {
     ...(record.filteredOut ? { outsideFilter: true } : {}),
     ...(record.matched ? { matched: true } : {}),
     ...(record.also ? { also: record.also } : {}),
+    ...(record.writtenWith !== undefined ? { writtenWith: record.writtenWith } : {}),
     ...(record.bytes !== undefined ? { bytes: record.bytes } : {}),
   };
 }

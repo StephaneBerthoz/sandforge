@@ -88,6 +88,7 @@ import {
   type StratumValue,
 } from './sampleReader.js';
 import { StratifiedRoots, strataTakesOf } from './sampleStrata.js';
+import { writtenWithOf } from './sampleWrittenWith.js';
 
 /**
  * Why a run of a sample of the whole org stops before its first write, as
@@ -366,6 +367,8 @@ export class SourceSampleReader implements SampleReader {
     if (objectApiName === ACCOUNT || objectApiName === CONTACT) columns.push('IsPersonAccount');
     if (objectApiName === PRICEBOOK_ENTRY_OBJECT) columns.push(...PRICE_COLUMNS);
     if (objectApiName === PRICEBOOK_OBJECT) columns.push('IsStandard');
+    const written = writtenWithOf(this.links, objectApiName);
+    if (written) columns.push(written.told);
     return columns;
   }
 
@@ -374,6 +377,7 @@ export class SourceSampleReader implements SampleReader {
     for (const field of fieldsToRead(this.links, objectApiName)) refs[field] = idOrNull(row[field]);
     const recordTypeId = row['RecordTypeId'];
     const created = createdOf(row);
+    const written = writtenWithOf(this.links, objectApiName);
     return {
       id: String(row['Id']),
       refs,
@@ -384,6 +388,7 @@ export class SourceSampleReader implements SampleReader {
         ? { personAccount: true }
         : {}),
       ...(objectApiName === PRICEBOOK_OBJECT && isSet(row['IsStandard']) ? { matched: true } : {}),
+      ...(written && isSet(row[written.told]) ? { writtenWith: written.ownField } : {}),
       ...(outsideFilter ? { outsideFilter: true } : {}),
       ...(created !== undefined ? { created } : {}),
     };

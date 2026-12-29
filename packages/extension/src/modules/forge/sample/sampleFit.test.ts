@@ -664,6 +664,63 @@ describe('drawTheSample: what it says', () => {
     });
   });
 
+  it('keeps the cap on the contacts of an account whose relations the platform writes with them, and says only the contacts left', async () => {
+    const J = (n: number) => fakeId('07k', n);
+    const objects: FakeObject[] = [
+      {
+        name: 'Account',
+        keyPrefix: '001',
+        fields: [],
+        childRelationships: [cascadesTo('AccountContactRelation', 'AccountId')],
+        records: [{ id: A(1) }],
+      },
+      {
+        name: 'Contact',
+        keyPrefix: '003',
+        fields: [lookup('AccountId', 'Account')],
+        childRelationships: [cascadesTo('AccountContactRelation', 'ContactId')],
+        records: Array.from({ length: 150 }, (_, n) => ({
+          id: C(n + 1),
+          refs: { AccountId: A(1) },
+        })),
+      },
+      {
+        name: 'AccountContactRelation',
+        keyPrefix: '07k',
+        fields: [required('AccountId', 'Account'), required('ContactId', 'Contact')],
+        records: Array.from({ length: 150 }, (_, n) => ({
+          id: J(n + 1),
+          refs: { AccountId: A(1), ContactId: C(n + 1) },
+          writtenWith: 'ContactId',
+        })),
+      },
+      {
+        name: 'Case',
+        keyPrefix: '500',
+        fields: [lookup('AccountId', 'Account'), lookup('ContactId', 'Contact')],
+        // Two contacts past the cap, named by the cases of the account.
+        records: [1, 2].map((n) => ({ id: K(n), refs: { AccountId: A(1), ContactId: C(n) } })),
+      },
+    ];
+    const sample = sampled(
+      (await sampleOf(objects, { bytes: 10_000 * KB, closure: { children: 40 } })).cut,
+    );
+    expect(sample.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      kept: 42,
+      below: 40,
+      asParents: 2,
+      childrenCut: [{ field: 'AccountId', rows: 108 }],
+    });
+    expect(sample.objects.find((o) => o.objectApiName === 'AccountContactRelation')).toMatchObject({
+      kept: 42,
+      below: 42,
+      asParents: 0,
+    });
+    expect(sample.byThePlatform).toEqual([
+      { objectApiName: 'AccountContactRelation', inPlan: 42, beyond: 0 },
+    ]);
+  });
+
   it('says the records left out and why, and the lookups written empty', async () => {
     const objects: FakeObject[] = [
       {

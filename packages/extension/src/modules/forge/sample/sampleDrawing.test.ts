@@ -453,6 +453,110 @@ describe('drawing a sample of the whole org', () => {
  * hold: the run writes in place of each the source's own price of its book
  * and product in the currency it goes in, which the plan takes in with it.
  */
+describe('a sample of an org whose contacts may belong to several accounts', () => {
+  const RELATION = 'AccountContactRelation';
+  const COLUMNS = ['Id', 'AccountId', 'ContactId', 'IsDirect', 'IsDeleted'];
+
+  // More accounts than a small parent may have: drawn, not copied whole.
+  const ACCOUNTS = 101;
+
+  /** `contactsEach` contacts an account, each with its direct relation; contact 1 has one to account 2 besides. */
+  function related(accounts: number, contactsEach: number): SampleSourceOrg {
+    const org = orgOf(accounts, contactsEach);
+    org.columns.set(RELATION, COLUMNS);
+    for (const [index, contact] of (org.rows.get('Contact') ?? []).entries()) {
+      org.add(RELATION, {
+        Id: fakeId('07k', index + 1),
+        AccountId: contact['AccountId'],
+        ContactId: contact['Id'],
+        IsDirect: true,
+        IsDeleted: false,
+      });
+    }
+    org.add(RELATION, {
+      Id: fakeId('07k', 9_000),
+      AccountId: fakeId('001', 2),
+      ContactId: fakeId('003', 1),
+      IsDirect: false,
+      IsDeleted: false,
+    });
+    return org;
+  }
+
+  function relatedInput(
+    org: SampleSourceOrg,
+    overrides: Partial<SampleDrawingInput> = {},
+  ): SampleDrawingInput {
+    const objects = inputOf(org).objects.map((object) => ({
+      ...object,
+      childRelationships: [
+        { childSObject: RELATION, field: `${object.objectApiName}Id`, isCascadeDelete: true },
+      ],
+    }));
+    return inputOf(org, {
+      objects: [
+        ...objects,
+        {
+          objectApiName: RELATION,
+          rows: org.rows.get(RELATION)?.length ?? 0,
+          keyPrefix: '07k',
+          fields: [lookup('AccountId', 'Account', false), lookup('ContactId', 'Contact', false)],
+        },
+      ],
+      order: ['Account', 'Contact', RELATION],
+      budget: budgetOf(5_000),
+      options: { seed: 1, draw: 'uniform', parents: 'all', children: 2, floor: 1 },
+      ...overrides,
+    });
+  }
+
+  it('keeps the cap on the contacts of an account, their direct relations with those kept and no other', async () => {
+    const org = related(ACCOUNTS, 6);
+    const drawn = await drawSampleOfTheOrg(relatedInput(org));
+    if (drawn.cut.kind !== 'sample') throw new Error('no sample');
+    const contacts = new Set(drawn.cut.ids.get('Contact'));
+    // Two an account, and the one the relation someone made names.
+    expect(contacts.size).toBe(2 * ACCOUNTS + 1);
+    expect(contacts.has(fakeId('003', 1))).toBe(true);
+    const relations = (org.rows.get(RELATION) ?? []).filter((row) =>
+      drawn.cut.kind === 'sample'
+        ? drawn.cut.ids.get(RELATION)?.includes(String(row['Id']))
+        : false,
+    );
+    expect(
+      relations.filter((row) => row['IsDirect'] === true).map((row) => row['ContactId']),
+    ).toEqual([...contacts].sort());
+    expect(relations.filter((row) => row['IsDirect'] === false)).toHaveLength(1);
+    expect(drawn.cut.objects.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+      sourceRows: 6 * ACCOUNTS,
+      kept: 2 * ACCOUNTS + 1,
+      childrenCut: [{ field: 'AccountId', rows: 4 * ACCOUNTS - 1 }],
+    });
+    // The contacts left out were never read for their relations.
+    const askedById = org.sent
+      .map(({ soql }) => soql)
+      .filter((soql) => /FROM Contact WHERE Id IN/.test(soql));
+    expect(askedById).toHaveLength(1);
+    expect(askedById[0]).toContain(fakeId('003', 1));
+    expect(askedById[0].match(/'003/g)).toHaveLength(1);
+  });
+
+  it('reads the relations as before where the describe does not say which are direct', async () => {
+    const org = related(ACCOUNTS, 6);
+    org.columns.set(
+      RELATION,
+      COLUMNS.filter((column) => column !== 'IsDirect'),
+    );
+    const drawn = await drawSampleOfTheOrg(relatedInput(org));
+    if (drawn.cut.kind !== 'sample') throw new Error('no sample');
+    expect(drawn.cut.ids.get(RELATION)).toHaveLength(6 * ACCOUNTS + 1);
+    // Every contact came with its relation: none is said to have been left.
+    expect(drawn.cut.objects.find((o) => o.objectApiName === 'Contact')).toEqual(
+      expect.not.objectContaining({ childrenCut: expect.anything() }),
+    );
+  });
+});
+
 describe('a sample that draws the prices its lines name', () => {
   const PRODUCTS = 10;
   const STD = fakeId('01s', 1);

@@ -26,14 +26,19 @@
  *    through such a statement or in a list of all of them, and never what
  *    the sample's share is. A record read only as one a record
  *    names never brings the records under it: a price book read for one
- *    price would bring the whole catalog.
+ *    price would bring the whole catalog. A record the platform writes with
+ *    another (`SampleRow.writtenWith`) never brings that one: reached from
+ *    its other record, it enters with the one it is written with, or not.
  *
  * Then each record gets the threshold it enters at, a root's index in the
  * draw's order (`compareRoots`), smaller first, -1 for a record of an object
  * copied whole: `above(r)` is the root's own index, or for a record reached
  * from above the least `above` of the living records it was reached under,
  * within their cap; its threshold is the least of `above(r)` and of the
- * thresholds of the living records that read it up. A sample at a share is
+ * thresholds of the living records that read it up. One that waits on the
+ * record it is written with enters at the later of the two: of that record's
+ * threshold, and of the `above` of the one it was reached under. A sample at a
+ * share is
  * every living record whose threshold's rank is within it: a smaller share
  * keeps a part of a larger one, and every record it keeps has its records
  * that it cannot be written without, which entered no later than it did.
@@ -43,7 +48,7 @@
 
 import type { ForgeSampleParents, WholeOrgSampleDropReason } from '@sandforge/shared';
 import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
-import { type SampleLink, type SampleLinks, namesParent } from './sampleLinks.js';
+import { linkNamed, type SampleLink, type SampleLinks, namesParent } from './sampleLinks.js';
 import { compareIds, idKey, type DrawnRoot } from './sampleRank.js';
 
 /**
@@ -76,6 +81,12 @@ export interface SampleRow {
    * model. Null where the source holds none: the record cannot be written.
    */
   also?: ReadonlyArray<{ objectApiName: string; id: string | null }>;
+  /**
+   * The platform writes it itself with the record this lookup of it names: a
+   * contact's direct relation to its account, an opportunity's primary
+   * contact role (`sampleWrittenWith.ts`). It never brings that record in.
+   */
+  writtenWith?: string;
   /** The data storage it takes, where it is its own: an email's size. */
   bytes?: number;
   /**
@@ -214,6 +225,16 @@ interface UpTarget {
   field: string;
 }
 
+/** A record written with another, reached from its other record. */
+interface Follower {
+  objectApiName: string;
+  row: SampleRow;
+  /** The record it was reached under. */
+  under: number;
+  /** The relation it enters by, `object.field`: its lookup at the record it is written with. */
+  relation: string;
+}
+
 /** Thresholds of the records of a closure: see {@link SampleClosure.thresholds}. */
 export interface SampleThresholds {
   /** Per record, its threshold: a root's index, -1 for an object copied whole, Infinity when none. */
@@ -315,6 +336,15 @@ export class SampleClosure {
   /** The records read up from, and whose optional parents were asked: those before each. */
   private upCursor = 0;
   private optionalCursor = 0;
+  /** Per record not read, the records written with it, reached from their other record; and how many. */
+  private readonly followers = new Map<string, Follower[]>();
+  private followersHeld = 0;
+  /** Per record, those written with it that were reached from their other record, and that one. */
+  private readonly followedBy = new Map<
+    number,
+    Array<{ row: number; under: number; relation: string }>
+  >();
+
   /** Per record, whether the draw went down from it; and those to go down from next. */
   private readonly descended: boolean[] = [];
   private toDescend: number[] = [];
@@ -606,6 +636,16 @@ export class SampleClosure {
         const kept = cap === 'all' ? last : last.slice(0, cap);
         const children = this.below.get(parent) ?? [];
         for (const child of kept) {
+          const own = this.writtenWithDrawn(relation, child);
+          if (own) {
+            this.follow(own, {
+              objectApiName: relation.objectApiName,
+              row: child,
+              under: parent,
+              relation: `${relation.objectApiName}.${child.writtenWith}`,
+            });
+            continue;
+          }
           const at = this.register(relation.objectApiName, child);
           children.push({ child: at, relation: key });
           if (!this.descended[at]) this.toDescend.push(at);
@@ -618,6 +658,42 @@ export class SampleClosure {
       this.told();
     }
     return true;
+  }
+
+  /**
+   * The record `child` is written with, when it was reached from its other
+   * one and that record is one the sample draws: it is then for that record
+   * to bring it. Copied whole, it is in whatever brings the child.
+   */
+  private writtenWithDrawn(relation: SampleRelation, child: SampleRow): Named | undefined {
+    const field = child.writtenWith;
+    if (field === undefined || field === relation.field) return undefined;
+    const value = child.refs[field];
+    const link = linkNamed(this.links, relation.objectApiName, field, value);
+    if (link?.target !== 'drawn' || typeof value !== 'string') return undefined;
+    return { objectApiName: link.parent, id: value };
+  }
+
+  /** Keep `follower` with the record `own` it is written with: once that one is read. */
+  private follow(own: Named, follower: Follower): void {
+    const at = this.rowOf(own.objectApiName, own.id);
+    if (at !== undefined) {
+      this.enterWith(at, follower);
+      return;
+    }
+    const key = `${own.objectApiName}\n${idKey(own.id)}`;
+    const list = this.followers.get(key) ?? [];
+    list.push(follower);
+    this.followers.set(key, list);
+    this.followersHeld++;
+    this.checkSize();
+  }
+
+  /** Read `follower` into the closure, with the record `own` it is written with. */
+  private enterWith(own: number, { objectApiName, row, under, relation }: Follower): void {
+    const list = this.followedBy.get(own) ?? [];
+    list.push({ row: this.register(objectApiName, row), under, relation });
+    this.followedBy.set(own, list);
   }
 
   /** Note that `row` cannot be written without `target`, reading it when it is not read. */
@@ -696,8 +772,7 @@ export class SampleClosure {
     this.out.push(false);
     this.descended.push(false);
     ids.set(key, at);
-    const most = this.options.maxRows ?? SAMPLE_MAX_ROWS;
-    if (this.rows.length > most) throw new SampleTooLarge(this.rows.length, most);
+    this.checkSize();
     if (row.outsideFilter) {
       this.out[at] = true;
       this.kill(at, 'outsideFilter');
@@ -710,7 +785,20 @@ export class SampleClosure {
       this.waiting.delete(`${objectApiName}\n${key}`);
       for (const child of waiting) this.tie(at, child);
     }
+    const followers = this.followers.get(`${objectApiName}\n${key}`);
+    if (followers) {
+      this.followers.delete(`${objectApiName}\n${key}`);
+      this.followersHeld -= followers.length;
+      for (const follower of followers) this.enterWith(at, follower);
+    }
     return at;
+  }
+
+  /** Stop past the records the closure may hold, those that wait on another among them. */
+  private checkSize(): void {
+    const held = this.rows.length + this.followersHeld;
+    const most = this.options.maxRows ?? SAMPLE_MAX_ROWS;
+    if (held > most) throw new SampleTooLarge(held, most);
   }
 
   /** Note that `child` cannot be written without `parent`: it dies with it. */
@@ -790,8 +878,20 @@ export class SampleClosure {
     settled.fill(0);
     while (queue.size > 0) {
       const [value, row] = queue.pop();
-      if (settled[row] || value > threshold[row] || !this.alive(row)) continue;
+      if (settled[row] || value > threshold[row]) continue;
       settled[row] = 1;
+      // Written with this one, those reached from their other record enter
+      // now, or with that record when it is reached later.
+      for (const { row: follower, under, relation } of this.followedBy.get(row) ?? []) {
+        const at = Math.max(value, above[under]);
+        above[follower] = Math.min(above[follower], at);
+        if (at < threshold[follower]) {
+          threshold[follower] = at;
+          via[follower] = relation;
+          queue.push(at, follower);
+        }
+      }
+      if (!this.alive(row)) continue;
       for (const { row: target, field } of this.upTargets(row)) {
         const by = `${this.objectOf[row]}.${field}`;
         if (value < threshold[target]) {

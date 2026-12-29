@@ -673,6 +673,7 @@ function reportAt(
     return stat;
   };
   const ids = new Map<string, string[]>();
+  const rowsOf = new Map<string, number[]>();
   const rootIds = new Map<string, Set<string>>();
   const persons = new Map<string, number>();
   const dropped = new Map<
@@ -705,6 +706,9 @@ function reportAt(
     const list = ids.get(objectApiName) ?? [];
     list.push(read.id);
     ids.set(objectApiName, list);
+    const rows = rowsOf.get(objectApiName) ?? [];
+    rows.push(row);
+    rowsOf.set(objectApiName, rows);
     storageBytes += weighed.rowBytes[row];
     const records = platformRows.has(row) ? 0 : recordsOf(closure, row);
     written += records;
@@ -770,19 +774,24 @@ function reportAt(
     byThePlatform.set(entry.objectApiName, said);
   }
 
-  // The children the cap left out, of the records the sample went down from.
+  // The children the cap left out, of the records the sample went down from,
+  // but those another record of the sample brought in all the same.
   for (const [relation, parents] of closure.cut) {
+    const wentDownFrom = new Set<number>();
     let left = 0;
     for (const [parent, count] of parents) {
-      if (inSample(parent) && rankOf(thresholds.above[parent]) <= cut) left += count;
+      if (!inSample(parent) || rankOf(thresholds.above[parent]) > cut) continue;
+      wentDownFrom.add(parent);
+      left += count;
     }
     if (left === 0) continue;
     const dot = relation.indexOf('.');
-    const stat = statOf(relation.slice(0, dot));
-    stat.childrenCut = [
-      ...(stat.childrenCut ?? []),
-      { field: relation.slice(dot + 1), rows: left },
-    ];
+    const objectApiName = relation.slice(0, dot);
+    const field = relation.slice(dot + 1);
+    left -= pastTheCapInside(closure, relation, wentDownFrom, rowsOf.get(objectApiName) ?? []);
+    if (left <= 0) continue;
+    const stat = statOf(objectApiName);
+    stat.childrenCut = [...(stat.childrenCut ?? []), { field, rows: left }];
   }
 
   const objects = [...stats.values()]
@@ -817,6 +826,38 @@ function reportAt(
       a.objectApiName < b.objectApiName ? -1 : 1,
     ),
   };
+}
+
+/**
+ * How many of `rows`, the records the sample keeps of an object, hang by
+ * `relation` (`object.field`) from one of `parents` and are not of those the
+ * cap kept under it: a contact past the cap that a case of the sample names.
+ */
+function pastTheCapInside(
+  closure: SampleClosure,
+  relation: string,
+  parents: ReadonlySet<number>,
+  rows: readonly number[],
+): number {
+  const within = new Set<number>();
+  for (const parent of parents) {
+    for (const child of closure.belowOf(parent)) {
+      if (child.relation === relation) within.add(child.child);
+    }
+  }
+  const dot = relation.indexOf('.');
+  const objectApiName = relation.slice(0, dot);
+  const field = relation.slice(dot + 1);
+  let inside = 0;
+  for (const row of rows) {
+    if (within.has(row)) continue;
+    const value = closure.rows[row].refs[field];
+    const link = linkNamed(closure.links, objectApiName, field, value);
+    if (!link || typeof value !== 'string') continue;
+    const parent = closure.rowOf(link.parent, value);
+    if (parent !== undefined && parents.has(parent)) inside++;
+  }
+  return inside;
 }
 
 /**
