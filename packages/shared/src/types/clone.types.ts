@@ -79,6 +79,13 @@ export interface CloneObjectResult {
    */
   leftToThePlatform?: number;
   /**
+   * Of `leftToThePlatform`, the relations of emails tied to nobody: the target
+   * does not hold the contact, the lead or the user each names, and the
+   * platform writes them from the email's addresses. Absent when there were
+   * none.
+   */
+  emailRelationsUntied?: number;
+  /**
    * Fields the clone read and left out of every record because the target's
    * describe of the object does not have them: sent, the org refuses the whole
    * record. Absent when there are none.

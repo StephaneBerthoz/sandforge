@@ -45,9 +45,14 @@ const EMAIL_WORDS: ReadonlySet<string> = new Set([
 /**
  * The recipients of an email, kept as text: an email message's `ToAddress`,
  * `CcAddress` and `BccAddress` hold the addresses it went to, under no word
- * that names one.
+ * that names one, and the `RelationAddress` of its relations each of them.
  */
-const RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['ToAddress', 'CcAddress', 'BccAddress']);
+const RECIPIENT_FIELDS: ReadonlySet<string> = new Set([
+  'ToAddress',
+  'CcAddress',
+  'BccAddress',
+  'RelationAddress',
+]);
 
 /** Words of an API name that give a field to phone numbers. */
 const PHONE_WORDS: ReadonlySet<string> = new Set([

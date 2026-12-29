@@ -131,6 +131,7 @@ import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
+import { leaveUntied } from './stages/EmailRelationsTied.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
@@ -19736,6 +19737,11 @@ export class ForgeExecutor {
           : {}),
         ...(currencies ? { currencies } : {}),
         ...(parentCurrencies ? { parentCurrencies } : {}),
+      });
+      // An email's relation goes tied to a record the target holds, or not at all.
+      await leaveUntied(node.objectApiName, cleanedRecords, state, {
+        query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+        carries: (field) => effectiveCreatableSet.has(field) && !excludedFields.has(field),
       });
       countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as

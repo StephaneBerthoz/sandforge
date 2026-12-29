@@ -10726,7 +10726,7 @@ describe('ForgeExecutor', () => {
             attemptedCount: 0,
             samples: [
               {
-                recordSummary: 'every email relation (2 records)',
+                recordSummary: 'RelationId empty (2 records)',
                 messages: [
                   "Not written: the platform writes each email relation itself, from the email's addresses.",
                 ],

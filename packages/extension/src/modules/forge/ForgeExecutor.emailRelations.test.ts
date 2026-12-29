@@ -1,0 +1,294 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type {
+  ExecuteOptions,
+  FieldInfo,
+  ForgeExecutorDeps,
+  ForgeProgressEvent,
+} from './ForgeExecutor.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { EmailTarget } from '../../test/emailTarget.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * The clone of a case with its email and the two contacts it is tied to. Run
+ * for real, the email went in with the four relations its addresses make, all
+ * by address alone: neither contact's page showed it any more, where each did
+ * in the source.
+ */
+
+const idField: FieldInfo = { name: 'Id', queryable: true, createable: false, isReference: false };
+const text = (name: string, type = 'string'): FieldInfo => ({
+  name,
+  type,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: false,
+});
+const lookup = (name: string, targets: string[], required = false): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: true,
+  referenceTo: targets,
+  nillable: !required,
+});
+
+const FIELDS: Record<string, FieldInfo[]> = {
+  Case: [idField, text('Subject')],
+  Contact: [idField, text('LastName'), text('Email', 'email')],
+  EmailMessage: [
+    idField,
+    text('Subject'),
+    text('FromAddress', 'email'),
+    text('ToAddress', 'textarea'),
+    lookup('ParentId', ['Case']),
+    lookup('ActivityId', ['Task']),
+  ],
+  Task: [idField, text('Subject'), lookup('WhatId', ['Case'])],
+  EmailMessageRelation: [
+    idField,
+    { ...lookup('EmailMessageId', ['EmailMessage'], true), updateable: false },
+    lookup('RelationId', ['Contact', 'Lead', 'User']),
+    text('RelationType'),
+    text('RelationAddress'),
+  ],
+};
+
+const CASE = '500SRC000000001AAA';
+const KIM = '003SRC000000001AAA';
+const LEE = '003SRC000000002AAA';
+const EMAIL = '02sSRC000000001AAA';
+const AGENT = '005SRC000000001AAA';
+
+const relation = (n: number, type: string, to: string | null, address: string): FakeRow => ({
+  Id: `0CZSRC00000000${n}AAA`,
+  EmailMessageId: EMAIL,
+  RelationId: to,
+  RelationType: type,
+  RelationAddress: address,
+});
+
+/** The case of the real run: an email of four relations, two of them tied to a contact. */
+const source = (): Record<string, FakeRow[]> => ({
+  Case: [{ Id: CASE, Subject: 'Broken' }],
+  Contact: [
+    { Id: KIM, LastName: 'Kim', Email: 'kim@example.com' },
+    { Id: LEE, LastName: 'Lee', Email: 'lee@example.com' },
+  ],
+  EmailMessage: [
+    {
+      Id: EMAIL,
+      Subject: 'Re: broken',
+      FromAddress: 'help@example.com',
+      ToAddress: 'kim@example.com',
+      ParentId: CASE,
+    },
+  ],
+  EmailMessageRelation: [
+    relation(1, 'FromAddress', null, 'help@example.com'),
+    relation(2, 'ToAddress', KIM, 'kim@example.com'),
+    relation(3, 'CcAddress', LEE, 'lee@example.com'),
+    relation(4, 'CcAddress', null, 'else@example.com'),
+  ],
+});
+
+const node = (objectApiName: string, level: number): ForgeGraphNode => ({
+  objectApiName,
+  recordCount: 1,
+  fieldCount: 4,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: [],
+  anonymizeFields: [],
+  level,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: 3,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 1,
+  batchStrategy: 'rest',
+});
+
+const edge = (parent: string, child: string, required = false): ForgeGraphEdge => ({
+  sourceObject: parent,
+  targetObject: child,
+  relationshipName: `${parent}To${child}`,
+  type: 'lookup',
+  ...(required ? { required: true } : {}),
+});
+
+/** The relations before the contacts, as the order of their names leaves them when no lookup binds them. */
+const graph = (...without: string[]): ForgeGraph => ({
+  nodes: [
+    node('Case', 0),
+    node('EmailMessage', 1),
+    node('EmailMessageRelation', 2),
+    node('Contact', 2),
+  ].filter(({ objectApiName }) => !without.includes(objectApiName)),
+  edges: [
+    edge('Case', 'EmailMessage'),
+    edge('EmailMessage', 'EmailMessageRelation', true),
+    edge('Contact', 'EmailMessageRelation'),
+  ].filter((each) => !without.includes(each.sourceObject)),
+  totalRecords: 0,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+});
+
+/** The run of `graph` from a source of `tables`: what the target holds, and what was said. */
+async function run(
+  over: {
+    tables?: Record<string, FakeRow[]>;
+    drawn?: ForgeGraph;
+    options?: Partial<ExecuteOptions>;
+    target?: EmailTarget;
+  } = {},
+) {
+  const { tables = source(), drawn = graph(), options = {}, target = new EmailTarget() } = over;
+  const events: ForgeProgressEvent[] = [];
+  const deps = {
+    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [idField]),
+    queryRecords: vi.fn(async (org: string, soql: string) =>
+      org === 'src' ? selectRows(tables, soql) : target.query(soql),
+    ),
+    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+      target.insert(object, rows),
+    ),
+  } satisfies ForgeExecutorDeps;
+  const summary = await new ForgeExecutor(deps).execute(
+    drawn,
+    'src',
+    'tgt',
+    (event) => events.push(event),
+    { rootRecordId: CASE, rootObjectApiName: 'Case', ...options },
+  );
+  const line = events.filter((e) => e.objectName === 'EmailMessageRelation').at(-1)?.message ?? '';
+  return { summary, target, line };
+}
+
+describe('the relations of an email a clone writes', () => {
+  it('ties the email to the contacts the run wrote, and leaves the others to the platform', async () => {
+    const { summary, target, line } = await run();
+
+    const [kim, lee] = target.tables['Contact'].map((row) => row['Id']);
+    const email = target.tables['EmailMessage'][0]['Id'];
+    expect(target.order.indexOf('EmailMessageRelation')).toBe(target.order.length - 1);
+    expect(target.sent['EmailMessageRelation']).toEqual([
+      {
+        EmailMessageId: email,
+        RelationId: kim,
+        RelationType: 'ToAddress',
+        // Made unreachable as the email's address is, so the platform finds it there.
+        RelationAddress: 'kim@example.com.invalid',
+      },
+      // The email went to an address the target has no relation of: it goes with the contact's.
+      { EmailMessageId: email, RelationId: lee, RelationType: 'CcAddress' },
+    ]);
+    expect(target.tied()).toEqual([`CcAddress ${lee}`, `ToAddress ${kim}`]);
+    // One relation more than its addresses make: the one that tells of nobody by address.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    expect(summary.failedCount).toBe(0);
+    expect(line).toContain('2 succeeded, 0 failed, 2 email relations left out');
+  });
+
+  it('says which it cannot tie, the target holding no record of the contact, and fails nothing', async () => {
+    const { summary, target, line } = await run({ drawn: graph('Contact') });
+
+    expect(target.sent['EmailMessageRelation']).toBeUndefined();
+    expect(summary.failedCount).toBe(0);
+    expect(line).toContain(
+      '2 email relations tied to nobody: the target does not hold the contact, lead or user named',
+    );
+    expect(
+      summary.errors
+        .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
+        .flatMap(({ samples }) => samples.map(({ recordSummary }) => recordSummary)),
+    ).toEqual(['RelationId empty (2 records)', 'RelationId not in the target (2 records)']);
+  });
+
+  it('ties the email to a contact outside the run a target that shares its ids holds', async () => {
+    const target = new EmailTarget();
+    target.tables['Contact'].push({ Id: KIM, LastName: 'Kim' });
+
+    const { line } = await run({
+      drawn: graph('Contact'),
+      options: { referenceFallback: 'keep' },
+      target,
+    });
+
+    expect(target.tied()).toEqual([`ToAddress ${KIM}`]);
+    expect(line).toContain('1 succeeded, 0 failed');
+    expect(line).toContain('1 email relation tied to nobody');
+  });
+
+  it('ties no email to a user the run finds no match of', async () => {
+    const tables = source();
+    tables['EmailMessageRelation'].push(relation(5, 'FromAddress', AGENT, 'agent@example.com'));
+
+    const { target, line, summary } = await run({ tables });
+
+    expect(target.tied()).toHaveLength(2);
+    expect(line).toContain('1 email relation tied to nobody');
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('counts in a dry run what the run would tie and what it would not', async () => {
+    const { target, line } = await run({ options: { dryRun: true } });
+
+    expect(target.sent).toEqual({});
+    expect(line).toContain('2 email relations left out');
+    expect(line).toMatch(/\b2 (records )?would be inserted|2 succeeded/);
+  });
+
+  it('leaves what it could not tie out of what a second pass is owed', async () => {
+    const { summary } = await run({ drawn: graph('Contact') });
+
+    expect(summary.errors.map(({ stage }) => stage)).toEqual(['scope']);
+  });
+
+  it('ties the email to a user the target holds under the same id, and owes nothing of it', async () => {
+    const tables = source();
+    tables['EmailMessageRelation'] = [relation(1, 'FromAddress', AGENT, 'help@example.com')];
+    const target = new EmailTarget();
+    target.tables['User'] = [{ Id: AGENT }];
+
+    const { summary } = await run({ tables, target });
+
+    expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
+    expect(summary.errors).toEqual([]);
+  });
+
+  it('writes the relations after an email on a case that waits for its task', async () => {
+    const TASK = '00TSRC000000001AAA';
+    const tables = source();
+    tables['Task'] = [{ Id: TASK, Subject: 'Email: broken', WhatId: CASE }];
+    tables['EmailMessage'][0]['ActivityId'] = TASK;
+    const drawn = graph();
+    drawn.nodes.push(node('Task', 3));
+    drawn.edges.push(edge('Case', 'Task'), edge('Task', 'EmailMessage'));
+
+    const { target, summary } = await run({ tables, drawn });
+
+    expect(target.order.slice(-3)).toEqual(['Task', 'EmailMessage', 'EmailMessageRelation']);
+    expect(target.tied()).toHaveLength(2);
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('leaves every relation to the platform when the user excludes whom they are tied to', async () => {
+    const { target, line } = await run({
+      options: { fieldExclusions: { EmailMessageRelation: ['RelationId'] } },
+    });
+
+    expect(target.sent['EmailMessageRelation']).toBeUndefined();
+    expect(line).toContain('4 email relations left out: the platform writes them itself');
+  });
+});

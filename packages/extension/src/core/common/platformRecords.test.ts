@@ -56,6 +56,7 @@ import {
   type RelationUpdate,
   type SoqlQuery,
 } from './platformRecords.js';
+import { EMAIL_RELATION_UNTIED } from './emailRelations.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { TeamSellingOrg } from '../../test/teamSellingOrg.js';
 
@@ -97,6 +98,14 @@ describe('madeWithItsParent', () => {
     // Read without the field that tells, it is taken for somebody's.
     expect(madeWithItsParent(object, {})).toBe(false);
     expect(fieldsOfMadeWithItsParent(object)).toEqual(expect.arrayContaining(Object.keys(made)));
+  });
+
+  it('takes a relation of an email for one of its email, whomever it is tied to', () => {
+    expect(fieldsOfMadeWithItsParent('EmailMessageRelation')).toEqual([]);
+    expect(madeWithItsParent('EmailMessageRelation', { Id: '0CZA' })).toBe(true);
+    expect(madeWithItsParent('EmailMessageRelation', { Id: '0CZA', RelationId: '003A' })).toBe(
+      true,
+    );
   });
 
   it('reads no field of an object the platform makes no row of', () => {
@@ -154,8 +163,13 @@ describe('writtenByThePlatform', () => {
     ).toBeUndefined();
   });
 
-  it("names every relation of an email, whatever it carries, as one the platform writes from the email's addresses", () => {
-    const relation = { noun: 'email relation', from: "the email's addresses" };
+  it("names a relation of an email by address alone as one the platform writes from the email's addresses", () => {
+    const relation = {
+      field: 'RelationId',
+      empty: true,
+      noun: 'email relation',
+      from: "the email's addresses",
+    };
 
     expect(
       writtenByThePlatform('EmailMessageRelation', {
@@ -165,7 +179,24 @@ describe('writtenByThePlatform', () => {
       }),
     ).toEqual(relation);
     expect(writtenByThePlatform('EmailMessageRelation', { Id: '0CZB' })).toEqual(relation);
+    expect(writtenByThePlatform('EmailMessageRelation', { Id: '0CZC', RelationId: null })).toEqual(
+      relation,
+    );
+    expect(writtenByThePlatform('EmailMessageRelation', { Id: '0CZD', RelationId: '' })).toEqual(
+      relation,
+    );
     expect(writtenByThePlatform('EmailMessage', { Id: '02sA' })).toBeUndefined();
+  });
+
+  it('leaves to a copy the relation of an email tied to a contact, a lead or a user', () => {
+    expect(
+      writtenByThePlatform('EmailMessageRelation', {
+        Id: '0CZA',
+        RelationId: '003A',
+        RelationType: 'ToAddress',
+        RelationAddress: 'someone@example.com',
+      }),
+    ).toBeUndefined();
   });
 });
 
@@ -269,6 +300,18 @@ describe('emailWriteEdges', () => {
         type: 'lookup',
         required: true,
       },
+    ]);
+  });
+
+  it('writes the relations of the emails after whom they are tied to, and after the tasks their emails wait for', () => {
+    const edges = emailWriteEdges(
+      new Set(['EmailMessageRelation', 'Contact', 'Lead', 'Task', 'Account']),
+    );
+
+    expect(edges.map(({ sourceObject, targetObject }) => [sourceObject, targetObject])).toEqual([
+      ['Contact', 'EmailMessageRelation'],
+      ['Lead', 'EmailMessageRelation'],
+      ['Task', 'EmailMessageRelation'],
     ]);
   });
 
@@ -576,6 +619,30 @@ describe('person accounts', () => {
 });
 
 describe('existingActivityRelations', () => {
+  it("finds an email's relation the target ties to the same record, and settles the addresses of the others", async () => {
+    const query = vi.fn<SoqlQuery>(async () => [
+      { Id: '0CZT', EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
+    ]);
+    const cc = {
+      EmailMessageId: '02sT',
+      RelationId: '003T',
+      RelationType: 'CcAddress',
+      RelationAddress: 'elsewhere@example.com',
+    };
+
+    const found = await existingActivityRelations(query, 'EmailMessageRelation', [
+      { EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
+      cc,
+    ]);
+
+    expect(found).toEqual(new Map([[0, '0CZT']]));
+    expect(cc).toEqual({
+      EmailMessageId: '02sT',
+      RelationId: '003T',
+      RelationType: 'CcAddress',
+    });
+  });
+
   it('finds the relation the target holds for each task and record, and no other', async () => {
     const query = vi.fn<SoqlQuery>(async () => [
       { Id: '0RTWHO', TaskId: '00TT', RelationId: '003WHO' },
@@ -1183,7 +1250,14 @@ describe('RowsLeftToThePlatform', () => {
     const what = {
       rows: { field: 'IsWhat', value: true, noun: 'what relation', from: "the task's WhatId" },
     };
-    const email = { rows: { noun: 'email relation', from: "the email's addresses" } };
+    const email = {
+      rows: {
+        field: 'RelationId',
+        empty: true,
+        noun: 'email relation',
+        from: "the email's addresses",
+      },
+    } as const;
 
     expect(leftToThePlatformNote(1, what)).toBe(
       "1 what relation left out: the platform writes them itself, from the task's WhatId",
@@ -1192,7 +1266,7 @@ describe('RowsLeftToThePlatform', () => {
       "3 email relations left out: the platform writes them itself, from the email's addresses",
     );
     expect(leftToThePlatformSummary(1, what)).toBe('IsWhat=true (1 record)');
-    expect(leftToThePlatformSummary(3, email)).toBe('every email relation (3 records)');
+    expect(leftToThePlatformSummary(3, email)).toBe('RelationId empty (3 records)');
     expect(leftToThePlatformReason(what)).toBe(
       "Not written: the platform writes each what relation itself, from the task's WhatId.",
     );
@@ -1201,15 +1275,35 @@ describe('RowsLeftToThePlatform', () => {
     );
   });
 
-  it('leaves out every email relation and the relation to a task’s what, and keeps a relation to a who', () => {
+  it('says apart the email relations tied to nobody the target holds, and what ties them', () => {
+    const left = new RowsLeftToThePlatform();
+    left.leaveOut('EmailMessageRelation', '0CZA', { RelationId: '' });
+    left.leaveOutAs('EmailMessageRelation', '0CZB', EMAIL_RELATION_UNTIED);
+    left.leaveOutAs('EmailMessageRelation', '0CZC', EMAIL_RELATION_UNTIED);
+
+    expect(left.counts().map(({ count, why }) => leftToThePlatformNote(count, why))).toEqual([
+      "1 email relation left out: the platform writes them itself, from the email's addresses",
+      '2 email relations tied to nobody: the target does not hold the contact, lead or user ' +
+        "named, and the platform writes them, from the email's addresses",
+    ]);
+    expect(leftToThePlatformSummary(2, EMAIL_RELATION_UNTIED)).toBe(
+      'RelationId not in the target (2 records)',
+    );
+    expect(leftToThePlatformReason(EMAIL_RELATION_UNTIED)).toContain(
+      'take the contact or the lead with the email',
+    );
+  });
+
+  it('leaves out the email relations by address alone and the relation to a task’s what, and keeps those to a who', () => {
     const left = new RowsLeftToThePlatform();
 
     expect(
       left.keep('EmailMessageRelation', [
         { Id: '0CZFROM', RelationType: 'FromAddress' },
-        { Id: '0CZTO', RelationType: 'ToAddress' },
+        { Id: '0CZTO', RelationType: 'ToAddress', RelationId: null },
+        { Id: '0CZTIED', RelationType: 'ToAddress', RelationId: '003C' },
       ]),
-    ).toEqual([]);
+    ).toEqual([{ Id: '0CZTIED', RelationType: 'ToAddress', RelationId: '003C' }]);
     expect(
       left.keep('TaskRelation', [
         { Id: '0RTWHAT', IsWhat: true, RelationId: '0Q0Q' },
@@ -1224,6 +1318,12 @@ describe('RowsLeftToThePlatform', () => {
 });
 
 describe('rowsACopySends', () => {
+  it('keeps the relations of emails that name a contact, a lead or a user', () => {
+    expect(
+      rowsACopySends('EmailMessageRelation', [], new Map([['EmailMessageRelation', undefined]])),
+    ).toEqual(['RelationId != null']);
+  });
+
   /** A comment's lookup at the feed item it answers, which it may not leave empty. */
   const FEED_ITEM = { name: 'FeedItemId', referenceTo: ['FeedItem', 'OpportunityFeed'] };
 

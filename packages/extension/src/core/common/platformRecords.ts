@@ -30,6 +30,7 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from './soqlValidator.js';
+import { EMAIL_RELATION, TIED_TO, settleEmailRelations } from './emailRelations.js';
 
 /** A SOQL query against the target org, answering the rows it read. */
 export type SoqlQuery = (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
@@ -84,13 +85,15 @@ export const RECORD_CREATED_POST = {
 
 /**
  * Rows of an object the platform writes itself: those whose field holds a
- * value, or every row of the object.
+ * value, or nothing.
  */
 export interface PlatformWrittenRows {
   /** The field that tells them; none when every row of the object is one. */
   readonly field?: string;
   /** Its value on them. */
   readonly value?: string | boolean;
+  /** Set when the field is empty on them. */
+  readonly empty?: true;
   /** One of them, in words. */
   readonly noun: string;
   /**
@@ -129,15 +132,15 @@ export interface PlatformWrittenRows {
  * An event related to an opportunity holds one to the opportunity among its
  * relations, which nothing but its WhatId wrote.
  *
- * An email's relations are the platform's own record of the addresses the
- * email carries. Salesforce generates one for each address of an email
- * inserted with them, and once the email is sent it takes none that differs
- * from them (Salesforce Help: "Operation Is Not Allowed" on insert of
- * EmailMessageRelation). Each email a clone wrote into a sandbox came with the
- * three its addresses make, written the second the email was, by no call of
- * the clone's; a frozen load that sent the email's three from the dataset,
- * their addresses cleared by its rules, had all three refused for want of a
- * RelationId or a RelationAddress.
+ * An email's relations by address alone are the platform's own record of the
+ * addresses the email carries. Salesforce generates one for each address of
+ * an email inserted with them. Each email a clone wrote into a sandbox came
+ * with the three its addresses make, written the second the email was, by no
+ * call of the clone's; a frozen load that sent the email's three from the
+ * dataset, their addresses cleared by its rules, had all three refused for
+ * want of a RelationId or a RelationAddress. One that names a contact, a lead
+ * or a user is not the platform's: it ties no address to anybody by itself,
+ * and takes such a relation of an email already sent (`emailRelations.ts`).
  */
 export const PLATFORM_WRITTEN_ROWS: Readonly<Record<string, readonly PlatformWrittenRows[]>> = {
   FeedItem: [{ field: 'Type', value: 'TrackedChange', noun: 'tracked change' }],
@@ -147,8 +150,14 @@ export const PLATFORM_WRITTEN_ROWS: Readonly<Record<string, readonly PlatformWri
   [EVENT_RELATION]: [
     { field: 'IsWhat', value: true, noun: 'what relation', from: "the event's WhatId" },
   ],
-  EmailMessageRelation: [{ noun: 'email relation', from: "the email's addresses" }],
+  [EMAIL_RELATION]: [
+    { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
+  ],
 };
+
+/** Whether a row holds nothing in a field: empty, or not read. */
+const holdsNothing = (value: unknown): boolean =>
+  value === undefined || value === null || value === '';
 
 /**
  * Which rows the platform writes itself `row` is one of, or nothing when a
@@ -162,6 +171,7 @@ export function writtenByThePlatform(
   return PLATFORM_WRITTEN_ROWS[objectApiName]?.find(
     (rows) =>
       rows.field === undefined ||
+      (rows.empty === true && holdsNothing(row[rows.field])) ||
       (rows.value !== undefined && String(row[rows.field]) === String(rows.value)),
   );
 }
@@ -182,6 +192,7 @@ const MADE_WITH_THEIR_PARENT: Readonly<Record<string, Readonly<Record<string, st
 
 /** The fields {@link madeWithItsParent} reads of a row of an object. */
 export function fieldsOfMadeWithItsParent(objectApiName: string): string[] {
+  if (objectApiName === EMAIL_RELATION) return [];
   const written = (PLATFORM_WRITTEN_ROWS[objectApiName] ?? []).flatMap(({ field }) => field ?? []);
   return [...new Set([...written, ...Object.keys(MADE_WITH_THEIR_PARENT[objectApiName] ?? {})])];
 }
@@ -190,10 +201,12 @@ export function fieldsOfMadeWithItsParent(objectApiName: string): string[] {
  * Whether the platform made this row with the record it hangs from, and
  * deletes it with that record: one it writes itself, or one of
  * {@link MADE_WITH_THEIR_PARENT}. A row read without the fields that tell is
- * taken for one a copy or a person made.
+ * taken for one a copy or a person made. An email's relation is one whoever
+ * tied it: it says whom the email went to, and nothing without it.
  */
 export function madeWithItsParent(objectApiName: string, row: Record<string, unknown>): boolean {
   return (
+    objectApiName === EMAIL_RELATION ||
     writtenByThePlatform(objectApiName, row) !== undefined ||
     Object.entries(MADE_WITH_THEIR_PARENT[objectApiName] ?? {}).some(
       ([field, value]) => String(row[field]) === String(value),
@@ -213,6 +226,11 @@ export interface LeftToThePlatform {
    * from. None for a row the platform writes itself.
    */
   readonly through?: string;
+  /**
+   * Set when the row names a record the target does not hold, and the
+   * platform writes it without: {@link EMAIL_RELATION_UNTIED}.
+   */
+  readonly untied?: true;
 }
 
 /** How many rows of one object a copy left to the platform, for one reason. */
@@ -288,7 +306,7 @@ export class RowsLeftToThePlatform {
     if (known) return known;
     this.reasons.set(id, why);
     const groups = this.byObject.get(objectApiName) ?? new Map<string, LeftOutGroup>();
-    const key = `${why.rows.field}=${why.rows.value}|${why.through ?? ''}`;
+    const key = `${why.rows.field}=${why.rows.value}|${why.through ?? ''}|${why.untied ?? ''}`;
     const group = groups.get(key) ?? { why, ids: new Set<string>() };
     group.ids.add(id);
     groups.set(key, group);
@@ -360,16 +378,24 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
     return `${count} left out: ${why.through} names a ${why.rows.noun}, which the platform writes itself`;
   }
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
+  if (why.untied) {
+    return (
+      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} tied to nobody: the target does not hold ` +
+      `the contact, lead or user named, and the platform writes them${from}`
+    );
+  }
   return `${count} ${why.rows.noun}${count === 1 ? '' : 's'} left out: the platform writes them itself${from}`;
 }
 
 /**
  * The rows a report says `count` rows left to the platform are:
- * `Type=TrackedChange (1 record)`, or `every email relation (3 records)`.
+ * `Type=TrackedChange (1 record)`, or `RelationId empty (3 records)`.
  */
 export function leftToThePlatformSummary(count: number, why: LeftToThePlatform): string {
   const records = `${count} record${count === 1 ? '' : 's'}`;
   if (why.through) return `${why.through} → ${why.rows.noun} (${records})`;
+  if (why.untied) return `${why.rows.field} not in the target (${records})`;
+  if (why.rows.empty) return `${why.rows.field} empty (${records})`;
   return why.rows.field === undefined
     ? `every ${why.rows.noun} (${records})`
     : `${why.rows.field}=${String(why.rows.value)} (${records})`;
@@ -381,6 +407,13 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
     return (
       `Not written: ${why.through} may not be left empty, and the ${why.rows.noun} it names ` +
       'is one the platform writes itself, which no copy sends.'
+    );
+  }
+  if (why.untied) {
+    return (
+      `Not written: the target does not hold the contact, lead or user the ${why.rows.noun} is tied to. ` +
+      `The platform writes it from ${why.rows.from}, tied to nobody. To have it tied, take the ` +
+      'contact or the lead with the email, or give the user a match in the target.'
     );
   }
   return why.rows.from
@@ -397,10 +430,12 @@ export interface RequiredLookup {
 /**
  * A rule of {@link PLATFORM_WRITTEN_ROWS} as a SOQL condition: `=` holds for
  * its rows, `!=` for the others. A rule with no field covers every row of the
- * object, and a boolean is a SOQL literal, not a quoted string.
+ * object, one of an empty field compares with null, and a boolean is a SOQL
+ * literal, not a quoted string.
  */
-function ruleCondition({ field, value }: PlatformWrittenRows, operator: '=' | '!='): string {
+function ruleCondition({ field, value, empty }: PlatformWrittenRows, operator: '=' | '!='): string {
   if (field === undefined) return operator === '=' ? 'Id != null' : 'Id = null';
+  if (empty) return `${assertSoqlIdentifier(field)} ${operator} null`;
   const literal =
     typeof value === 'boolean' ? String(value) : `'${sanitizeSoqlValue(value ?? '')}'`;
   return `${assertSoqlIdentifier(field)} ${operator} ${literal}`;
@@ -558,19 +593,31 @@ export function lookupsThePlatformFills(
  * platform wrote with it. The order is set here, not left to how the rest of
  * the graph happens to break the tie.
  *
- * @param objects - The objects the run writes; the edge joins two of them only.
+ * An email's relations go after the contacts and the leads they are tied to:
+ * the lookup that names one may be left empty, so nothing else held them back.
+ * And after the tasks, which the emails on a case wait for.
+ *
+ * @param objects - The objects the run writes; an edge joins two of them only.
  */
 export function emailWriteEdges(objects: ReadonlySet<string>): ForgeGraphEdge[] {
-  if (!objects.has(EMAIL_MESSAGE) || !objects.has(TASK)) return [];
   return [
-    {
-      sourceObject: EMAIL_MESSAGE,
-      targetObject: TASK,
-      relationshipName: `${EMAIL_MESSAGE}Before${TASK}`,
-      type: 'lookup',
-      required: true,
-    },
-  ];
+    [EMAIL_MESSAGE, TASK],
+    [CONTACT, EMAIL_RELATION],
+    [LEAD, EMAIL_RELATION],
+    [TASK, EMAIL_RELATION],
+  ].flatMap(([first, then]) =>
+    objects.has(first) && objects.has(then)
+      ? [
+          {
+            sourceObject: first,
+            targetObject: then,
+            relationshipName: `${first}Before${then}`,
+            type: 'lookup' as const,
+            required: true,
+          },
+        ]
+      : [],
+  );
 }
 
 /**
@@ -624,6 +671,9 @@ export const ACCOUNT = 'Account';
 
 /** A contact: the platform writes one with each person account. */
 export const CONTACT = 'Contact';
+
+/** A lead: an email can be tied to one, as to a contact. */
+const LEAD = 'Lead';
 
 /** A person account's lookup at the contact the platform writes with it. */
 export const PERSON_CONTACT_FIELD = 'PersonContactId';
@@ -908,13 +958,13 @@ export function isOpportunityTeamObject(objectApiName: string): boolean {
 
 /**
  * What the platform writes a row of `objectApiName` with, in the words the
- * line of each object says it: an email's task, a person account's contact,
- * a contact's direct relation, the relation of a task's or an event's who,
- * the owner's member and split of an opportunity, the role of the contact an
- * opportunity goes in with.
+ * line of each object says it: an email's task and its relations, a person
+ * account's contact, a contact's direct relation, the relation of a task's or
+ * an event's who, the owner's member and split of an opportunity, the role of
+ * the contact an opportunity goes in with.
  */
 export function writtenWithWords(objectApiName: string): string {
-  if (objectApiName === 'Task') return 'their email';
+  if (objectApiName === 'Task' || objectApiName === EMAIL_RELATION) return 'their email';
   if (objectApiName === 'Contact') return 'their person account';
   if (objectApiName === ACCOUNT_CONTACT_RELATION) return 'their contact';
   if (objectApiName === TASK_RELATION) return 'their task';
@@ -1746,11 +1796,12 @@ export async function opportunityTeamOf(
 
 /**
  * Per relation object, the lookup that names its activity: a task relation's
- * task, an event relation's event.
+ * task, an event relation's event, an email relation's email.
  */
 export const ACTIVITY_OF_RELATION: Readonly<Record<string, string>> = {
   [TASK_RELATION]: 'TaskId',
   [EVENT_RELATION]: 'EventId',
+  [EMAIL_RELATION]: 'EmailMessageId',
 };
 
 /**
@@ -1770,6 +1821,9 @@ export const ACTIVITY_OF_RELATION: Readonly<Record<string, string>> = {
  * rather than sent twice, and sent when it does not: a task shared with
  * several contacts has a relation to each, and an event one to each it
  * invites. The payloads carry target ids already.
+ *
+ * An email's relations are found the same way, and the address of each to be
+ * sent settled with the target's: see `settleEmailRelations`.
  */
 export async function existingActivityRelations(
   query: SoqlQuery,
@@ -1779,6 +1833,7 @@ export async function existingActivityRelations(
   const found = new Map<number, string>();
   const activity = ACTIVITY_OF_RELATION[objectApiName];
   if (activity === undefined) return found;
+  if (objectApiName === EMAIL_RELATION) return settleEmailRelations(query, records);
   const activities = [
     ...new Set(
       records

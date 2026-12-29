@@ -119,6 +119,7 @@ import {
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
+import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
 import {
   RECORD_TYPE_UNAVAILABLE,
   parseRecordTypeCountsWithMaster,
@@ -2841,6 +2842,43 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   }
 
   /**
+   * The relations of emails, of `rows`, tied to a record the target holds:
+   * the copy of the one the source's names, or one under its own id, noted in
+   * `underTheSameId`. The others are left to the platform: see
+   * `untiedRelations`.
+   */
+  private async leaveUntied(
+    rows: Record<string, unknown>[],
+    state: ObjectState,
+    underTheSameId: Set<Record<string, unknown>>,
+  ): Promise<Record<string, unknown>[]> {
+    const writable = await this.creatableFieldsOf(EMAIL_RELATION);
+    const target = this.deps.queryTarget;
+    const relations = rows.map((record) => {
+      const read = record[TIED_TO];
+      const copyOf = (parent: string) =>
+        this.deps.remapper.getTargetId(parent as ApiName, String(read));
+      return { sent: { [TIED_TO]: copyOf(CONTACT) ?? copyOf('Lead') }, read };
+    });
+    const untied = await untiedRelations(
+      relations,
+      target
+        ? (soql) => {
+            state.apiCallsUsed++;
+            return target(soql);
+          }
+        : undefined,
+      writable?.has(TIED_TO) ?? true,
+    );
+    return rows.filter((record, index) => {
+      const why = untied.get(index);
+      if (why) this.leftToThePlatform.leaveOutAs(EMAIL_RELATION, String(record['Id']), why);
+      else if (relations[index].sent[TIED_TO] === record[TIED_TO]) underTheSameId.add(record);
+      return why === undefined;
+    });
+  }
+
+  /**
    * Write one batch of source records: remap their lookups, link the records
    * the target already holds, insert the rest, and map every source id the
    * target now has a record for — written or already there — for the
@@ -2865,6 +2903,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // first, whatever its parents: it would be refused with them in the
     // target, and what it needs is a change there.
     rows = this.holdOnClosedRecordTypes(objectApiName, rows, state);
+    // An email's relation goes tied to a record the target holds, or is left
+    // to the platform, before one naming a refused contact is counted refused.
+    const underTheSameId = new Set<Record<string, unknown>>();
+    if (objectApiName === EMAIL_RELATION) {
+      rows = await this.leaveUntied(rows, state, underTheSameId);
+    }
     // A record naming one the run could not write, or did not, stays out with it.
     rows = await this.holdBehindRefusedParents(objectApiName, rows, edges, state);
     // And of a fitted plan, a record naming one the fit cut.
@@ -2881,7 +2925,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       return;
     }
 
+    const whom = rows.map((record) => record[TIED_TO]);
     const remap = this.deps.remapper.remapRecords(rows, edges, objectApiName);
+    // The remap empties a lookup at a record the run did not write.
+    rows.forEach((record, index) => {
+      if (underTheSameId.has(record)) record[TIED_TO] = whom[index];
+    });
     await this.leaveToDefault(objectApiName, rows, state);
 
     // With the fields the target will take. `Id` and `attributes` stay: the
@@ -2940,7 +2989,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const owedBySource = await this.lookupsOwed(
       objectApiName,
       rows,
-      remap.unresolved.filter((lookup) => !filled.get(lookup.index)?.includes(lookup.fieldApiName)),
+      remap.unresolved.filter(
+        (lookup) =>
+          !filled.get(lookup.index)?.includes(lookup.fieldApiName) &&
+          !(lookup.fieldApiName === TIED_TO && underTheSameId.has(rows[lookup.index])),
+      ),
       writable,
     );
 

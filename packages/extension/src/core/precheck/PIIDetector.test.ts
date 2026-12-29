@@ -599,6 +599,7 @@ describe('PIIDetector', () => {
       expect(contactPointOf('ToAddress', 'textarea')).toBe('email');
       expect(contactPointOf('CcAddress', 'textarea')).toBe('email');
       expect(contactPointOf('BccAddress', 'textarea')).toBe('email');
+      expect(contactPointOf('RelationAddress', 'string')).toBe('email');
       // An address of the other kind is no recipient.
       expect(contactPointOf('Shipping_Address__c', 'textarea')).toBeUndefined();
     });

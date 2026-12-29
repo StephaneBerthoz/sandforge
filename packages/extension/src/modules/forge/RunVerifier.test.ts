@@ -1189,6 +1189,11 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       ref('ContactId', ['Contact']),
     ],
     TaskRelation: [...AUDIT, ref('TaskId', ['Task']), ref('RelationId', ['Contact'])],
+    EmailMessageRelation: [
+      ...AUDIT,
+      ref('EmailMessageId', ['EmailMessage']),
+      ref('RelationId', ['Contact']),
+    ],
   };
   type Name = keyof typeof FIELDS;
   const PREFIXES: Record<Name, string> = {
@@ -1199,6 +1204,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     Task: '00T',
     OpportunityContactRole: '00K',
     TaskRelation: '0RT',
+    EmailMessageRelation: '0CZ',
   };
   type Table = Map<string, Record<string, unknown>>;
 
@@ -1234,14 +1240,15 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       vi.fn(async (statement: string) => {
         const soql = statement.replace(LIVE_ALONE, '');
         const count =
-          /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)$/.exec(
+          /^SELECT COUNT\(\) FROM (\w+) WHERE CreatedById = '(\w+)' AND CreatedDate >= (\S+) AND CreatedDate <= (\S+)(?: AND (\w+) != (null|true))?$/.exec(
             soql,
           );
         if (!count) return answered(statement);
-        const [, object, user, from, to] = count;
+        const [, object, user, from, to, field, value] = count;
         const created = [...(rows[object as Name]?.values() ?? [])].filter(
           (row) =>
             !deleted.has(String(row.Id)) &&
+            (field === undefined || String(row[field] ?? null) !== value) &&
             row.CreatedById === user &&
             Date.parse(String(row.CreatedDate)) >= Date.parse(from) &&
             Date.parse(String(row.CreatedDate)) <= Date.parse(to),
@@ -1273,6 +1280,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       Task: table({ Id: T1.s, WhatId: O1.s }, { Id: T2.s, WhatId: O1.s }),
       OpportunityContactRole: table({ Id: R1.s, OpportunityId: O1.s, ContactId: C1.s }),
       TaskRelation: table(),
+      EmailMessageRelation: table(),
     });
     const rows: Record<Name, Table> = {
       Account: table({ Id: A1.t, ...run }, { Id: A2.t, ...run }),
@@ -1286,6 +1294,7 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
       Task: table({ Id: T1.t, WhatId: O1.t, ...run }, { Id: T2.t, WhatId: O1.t, ...run }),
       OpportunityContactRole: table({ Id: R1.t, OpportunityId: O1.t, ContactId: C1.t, ...run }),
       TaskRelation: table(),
+      EmailMessageRelation: table(),
     };
     const toVerify: RunToVerify = {
       records: [
@@ -1386,6 +1395,39 @@ describe('RunVerifier — what the run left empty, and what the platform wrote w
     // As a clone that did not say so was read.
     const unsaid = objectOf(await verified([...(run.withTheirRecord ?? [])]), 'TaskRelation');
     expect(unsaid.moreInTheWindow).toBe(1);
+  });
+
+  it('counts as nobody’s the relations the platform wrote from an email’s addresses, and a task’s to its what, beside those the run wrote', async () => {
+    // Written by the run's user in its window, they read as more than the run
+    // wrote: the clone of an email tied to a contact was verified in part.
+    const { source, rows, run } = wholeOrgClone();
+    const during = stamps(RUN_USER, DURING);
+    const [byAddress, tied, doubled] = [1, 2, 3].map((n) => tid('0CZ', n));
+    const [ofTheWhat, ofTheWho] = [1, 2].map((n) => tid('0RT', n));
+    const email = { EmailMessageId: tid('02s', 1), ...during };
+    rows.EmailMessageRelation.set(byAddress, { Id: byAddress, RelationId: null, ...email });
+    rows.EmailMessageRelation.set(tied, { Id: tied, RelationId: C1.t, ...email });
+    const task = { TaskId: T1.t, ...during };
+    rows.TaskRelation.set(ofTheWhat, { Id: ofTheWhat, RelationId: O1.t, IsWhat: true, ...task });
+    rows.TaskRelation.set(ofTheWho, { Id: ofTheWho, RelationId: C1.t, IsWhat: false, ...task });
+    const written: RunToVerify = {
+      ...run,
+      records: [
+        { objectApiName: 'EmailMessageRelation', ids: [tied] },
+        { objectApiName: 'TaskRelation', ids: [ofTheWho] },
+        ...run.records,
+      ],
+    };
+    const verified = () => new RunVerifier({ target: org(rows), source }).verify(written, NO_WAIT);
+
+    const verification = await verified();
+
+    expect(objectOf(verification, 'EmailMessageRelation').moreInTheWindow).toBeUndefined();
+    expect(objectOf(verification, 'TaskRelation').moreInTheWindow).toBeUndefined();
+    expect(verification.verdict).toBe('verified');
+    // One tied twice is still one more than the run wrote.
+    rows.EmailMessageRelation.set(doubled, { Id: doubled, RelationId: C1.t, ...email });
+    expect(objectOf(await verified(), 'EmailMessageRelation').moreInTheWindow).toBe(1);
   });
 
   it('counts a contact role the run’s user created in the run’s window past the one the platform wrote', async () => {

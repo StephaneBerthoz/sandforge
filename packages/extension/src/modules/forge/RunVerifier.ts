@@ -45,7 +45,11 @@ import { checkApiLimits } from '../../core/common/sforceLimitParser.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
 import { LIVE_ROWS, archivesRows, byIdReadsOf } from '../dataops/archivedActivities.js';
 import { idLists, orgSession, readRecordsById } from '../dataops/RecordRemoval.js';
-import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
+import {
+  ACTIVITY_OF_RELATION,
+  RECORD_CREATED_POST,
+  rowsACopySends,
+} from '../../core/common/platformRecords.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { articleStatusFilters } from '../seed/articleRemoval.js';
 import { CLOCK_LEEWAY_MS } from './ForgeRunRemoval.js';
@@ -967,7 +971,10 @@ export class RunVerifier {
 
   /**
    * The records of `objectApiName` the run's user created in the run's window,
-   * by the org's dates; undefined when they cannot be counted.
+   * by the org's dates; undefined when they cannot be counted. Of the
+   * relations of an activity, those the platform writes itself are none of
+   * them: it writes one to each address of an email as it takes the email, as
+   * the run's user, and the run never writes such a one.
    */
   private async countInTheWindow(
     objectApiName: string,
@@ -981,7 +988,12 @@ export class RunVerifier {
       const count =
         `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${CREATED_BY} = '${user}' ` +
         `AND ${CREATED_DATE} >= ${soqlSecond(window.from)} AND ${CREATED_DATE} <= ${soqlSecond(window.to)}` +
-        (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '');
+        (only ? ` AND ${assertSoqlIdentifier(only.field)} = '${only.value}'` : '') +
+        (ACTIVITY_OF_RELATION[objectApiName] === undefined
+          ? ''
+          : rowsACopySends(objectApiName, [], new Map())
+              .map((sent) => ` AND ${sent}`)
+              .join(''));
       let counted = 0;
       for (const status of articleStatusFilters(objectApiName)) {
         const answer = all

@@ -85,12 +85,8 @@ import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
-import {
-  PRICEBOOK_OBJECT,
-  exclusiveFieldsToDrop,
-  isRequiredLookup,
-  isUncopyableObject,
-} from '@sandforge/shared';
+import { PRICEBOOK_OBJECT, exclusiveFieldsToDrop, isRequiredLookup, isUncopyableObject } from '@sandforge/shared';
+import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -2219,7 +2215,7 @@ export class SeedCloneHandler implements DomainHandler {
             sourceDescribes.get(objectApiName),
           ).map(({ name }) => name),
         );
-        const leftOut = read.length - sourceRecords.length;
+        let leftOut = read.length - sourceRecords.length;
         if (objectApiName === EMAIL_MESSAGE) {
           for (const email of sourceRecords) {
             const task = email['ActivityId'];
@@ -2238,6 +2234,20 @@ export class SeedCloneHandler implements DomainHandler {
             globalIdMap,
           ),
         );
+        // An email's relation goes tied to a record the target holds, or is
+        // left to the platform and said so: see `untiedRelations`.
+        let emailRelationsUntied = 0;
+        if (objectApiName === EMAIL_RELATION) {
+          const untied = await untiedRelations(
+            sourceRecords.map((row, i) => ({ sent: writeRecords[i], read: row[TIED_TO] })),
+            readTarget,
+            writeRecords.every((row) => TIED_TO in row),
+          );
+          emailRelationsUntied = [...untied.values()].filter((why) => why.untied).length;
+          leftOut += untied.size;
+          sourceRecords = sourceRecords.filter((_, i) => !untied.has(i));
+          writeRecords = writeRecords.filter((_, i) => !untied.has(i));
+        }
         // Left out of every record, and named: see `prepareRecordForWrite`.
         const fieldsNotInTarget = fieldsTheTargetLacks(
           sourceRecords,
@@ -2296,6 +2306,7 @@ export class SeedCloneHandler implements DomainHandler {
             insertedCount: 0,
             failedCount: sourceRecords.length,
             ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
+            ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
             idMappings: [],
             // Keyed on the first record of each type: the error table needs a
             // distinct row key, and the message counts the rest.
@@ -2469,6 +2480,7 @@ export class SeedCloneHandler implements DomainHandler {
             ? { writtenByThePlatform: linked.size }
             : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
+          ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
           ...(fieldsNotInTarget.length > 0 ? { fieldsNotInTarget } : {}),
           idMappings: [],
           errors: [],

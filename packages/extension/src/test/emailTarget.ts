@@ -1,0 +1,145 @@
+/**
+ * A target org that takes emails and their relations as a real one does.
+ *
+ * As it takes an email it writes a relation to each address the email
+ * carries, by address alone, and looks nobody up. A relation sent for an email
+ * already in is refused without a record or an address, and with an address
+ * the email does not carry; one that names a record ties the relation of its
+ * address when it gives one, and adds a relation when it gives none.
+ *
+ * Lives under `src/test/`: a helper, not a suite.
+ */
+
+import { selectRows, type FakeRow } from './fakeSoql.js';
+
+/** What an insert answers of a row. */
+export interface Inserted {
+  id: string;
+  success: boolean;
+  errors: string[];
+}
+
+/** The fields of an email that hold addresses, and the kind of relation each makes. */
+const ADDRESSES = ['FromAddress', 'ToAddress', 'CcAddress', 'BccAddress'] as const;
+
+const PREFIXES: Readonly<Record<string, string>> = {
+  Account: '001',
+  Contact: '003',
+  Lead: '00Q',
+  Case: '500',
+  EmailMessage: '02s',
+  EmailMessageRelation: '0CZ',
+};
+
+const addressesIn = (value: unknown): string[] =>
+  typeof value === 'string'
+    ? value
+        .split(';')
+        .map((address) => address.trim())
+        .filter((address) => address !== '')
+    : [];
+
+const said = (value: unknown): string =>
+  typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+export class EmailTarget {
+  /** What the target holds, by object. */
+  readonly tables: Record<string, FakeRow[]> = {
+    Contact: [],
+    Lead: [],
+    EmailMessage: [],
+    EmailMessageRelation: [],
+  };
+  /** What each object was sent, in order. */
+  readonly sent: Record<string, Array<Record<string, unknown>>> = {};
+  /** The objects sent, in the order of their first row. */
+  readonly order: string[] = [];
+  private issued = 0;
+
+  query(soql: string): FakeRow[] {
+    return selectRows(this.tables, soql);
+  }
+
+  insert(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
+    if (rows.length > 0 && !this.order.includes(objectApiName)) this.order.push(objectApiName);
+    (this.sent[objectApiName] ??= []).push(...rows.map((row) => ({ ...row })));
+    return rows.map((row) =>
+      objectApiName === 'EmailMessageRelation'
+        ? this.insertRelation(row)
+        : this.add(objectApiName, row),
+    );
+  }
+
+  /** The relations the target ties to a record, as `ToAddress 003…`. */
+  tied(): string[] {
+    return this.tables['EmailMessageRelation']
+      .filter((relation) => relation['RelationId'])
+      .map((relation) => `${relation['RelationType']} ${relation['RelationId']}`)
+      .sort();
+  }
+
+  private add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
+    const id = this.idFor(objectApiName);
+    const record: FakeRow = { Id: id };
+    for (const [field, value] of Object.entries(row)) {
+      if (['string', 'number', 'boolean'].includes(typeof value)) {
+        record[field] = value as string | number | boolean;
+      }
+    }
+    (this.tables[objectApiName] ??= []).push(record);
+    if (objectApiName === 'EmailMessage') {
+      for (const field of ADDRESSES) {
+        for (const address of addressesIn(row[field])) this.relate(id, field, address, null);
+      }
+    }
+    return { id, success: true, errors: [] };
+  }
+
+  private insertRelation(row: Readonly<Record<string, unknown>>): Inserted {
+    const refused = (why: string): Inserted => ({ id: '', success: false, errors: [why] });
+    const email = this.tables['EmailMessage'].find((each) => each['Id'] === row['EmailMessageId']);
+    if (!email) return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');
+    const type = String(row['RelationType'] ?? '');
+    const named = row['RelationId'];
+    const address = said(row['RelationAddress']);
+    if (typeof named !== 'string' || named === '') {
+      return refused('INVALID_OPERATION: operation not allowed');
+    }
+    if (!Object.values(this.tables).some((rows) => rows.some((each) => each['Id'] === named))) {
+      return refused('INVALID_CROSS_REFERENCE_KEY: invalid cross reference id');
+    }
+    if (address === '')
+      return { id: this.relate(String(email['Id']), type, null, named), success: true, errors: [] };
+    const held = this.tables['EmailMessageRelation'].find(
+      (each) =>
+        each['EmailMessageId'] === email['Id'] &&
+        each['RelationType'] === type &&
+        said(each['RelationAddress']) === address,
+    );
+    if (!held) return refused('INVALID_OPERATION: operation not allowed');
+    held['RelationId'] = named;
+    return { id: String(held['Id']), success: true, errors: [] };
+  }
+
+  private relate(
+    email: string,
+    type: string,
+    address: string | null,
+    named: string | null,
+  ): string {
+    const id = this.idFor('EmailMessageRelation');
+    this.tables['EmailMessageRelation'].push({
+      Id: id,
+      EmailMessageId: email,
+      RelationType: type,
+      RelationAddress: address,
+      RelationId: named,
+    });
+    return id;
+  }
+
+  private idFor(objectApiName: string): string {
+    this.issued++;
+    return `${PREFIXES[objectApiName] ?? 'a00'}TGT${String(this.issued).padStart(9, '0')}AAA`;
+  }
+}
