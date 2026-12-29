@@ -530,7 +530,7 @@ describe('ReplayCheckpoint', () => {
       }),
     );
     expect(screen.getByTestId('checkpoint-replay-refused').textContent).toContain(
-      'This checkpoint is of a Partial Copy or Full sandbox (5120 MB of data storage): it may hold real data, goes into another org masked only, and nothing was written. Tick Mask personal data, then simulate again.',
+      'This checkpoint is of a Partial Copy or Full sandbox (5,120 MB of data storage): it may hold real data, goes into another org masked only, and nothing was written. Tick Mask personal data, then simulate again.',
     );
     fireEvent.click(screen.getByTestId('checkpoint-replay-mask'));
     fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));

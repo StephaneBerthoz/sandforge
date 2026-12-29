@@ -151,9 +151,9 @@ function guardRefusal(
       typeof maxMB === 'number' &&
       typeof org === 'string'
       ? i18n.t('common.refusal.seedStorageExceeded', {
-          estimate: estimateMB,
-          remaining: remainingMB,
-          max: maxMB,
+          estimate: megabytes(estimateMB),
+          remaining: formatNumber(remainingMB),
+          max: formatNumber(maxMB),
           org,
         }) + storageCounted(payload)
       : undefined;

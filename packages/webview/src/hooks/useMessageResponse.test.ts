@@ -833,7 +833,7 @@ describe('useMessageResponse', () => {
             message:
               'The records to write take about 14.9 MB of data storage. Nothing was written.',
             code: 'SEED_STORAGE_EXCEEDED',
-            estimateMB: 14.9,
+            estimateMB: 14.853_515_625,
             remainingMB: 5,
             maxMB: 5,
             org: 'my-dev-org',

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import i18n from 'i18next';
 import '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { CheckpointReplaySummary, FrozenReplayInfo } from '@sandforge/shared';
 import {
   defaultReplayChoices,
@@ -413,6 +414,24 @@ describe('what a replay says beside its plan', () => {
       'Free text redacted where it stands, its emails, phone numbers and identifiers replaced: Case.Description.',
     );
     expect(said['unmasked-free-text']).toBeUndefined();
+  });
+
+  it('writes megabytes as every other page does: rounded up, in the numbers of the interface language', async () => {
+    const said = (storage: { estimateMB: number; remainingMB: number; maxMB: number }) =>
+      replayLines(infoOf(plainSummary(), { storage }), 'QA', t).find(({ id }) => id === 'storage')
+        ?.text;
+    // A few records: the simulation said "about 0.01171875 MB".
+    const few = { estimateMB: 0.01171875, remainingMB: 10_240, maxMB: 10_240 };
+    expect(said(few)).toBe('Data storage: about 0.02 MB, with 10,240 MB left in QA of 10,240 MB.');
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      expect(said(few)?.replace(/\s/g, ' ')).toBe(
+        'Stockage de données : environ 0,02 Mo, avec 10 240 Mo restants dans QA sur 10 240 Mo.',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says the refusal its simulation found for the data storage, and the way out, as the command line does', () => {

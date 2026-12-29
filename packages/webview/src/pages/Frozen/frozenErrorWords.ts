@@ -1,5 +1,6 @@
 import { saysRunFileStop } from '@sandforge/shared';
 import { runFileStopWords } from '../../utils/runFileStop';
+import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { storageCountedWords } from '../../utils/storageCounted';
 
 /** A `frozen:*:error` payload: the host's English, its code, and what it names beside them. */
@@ -303,12 +304,6 @@ function journalRefusedWords(
   )}`;
 }
 
-/** MB as the host says them: rounded up, two decimals under 10 MB. */
-export function megabytes(value: number): number {
-  const factor = value < 10 ? 100 : 10;
-  return value <= 0 ? 0 : Math.ceil(value * factor - 1e-9) / factor;
-}
-
 /**
  * What a load's gate on the data storage took off what the target says it
  * has left, as the gates of the other modules say it: what runs from this
@@ -320,7 +315,7 @@ function storageTakenOffWords(
   storage: unknown,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
-  return storageCountedWords(storage, t, (mb) => String(megabytes(mb)));
+  return storageCountedWords(storage, t, roundedUpMegabytes);
 }
 
 /**
@@ -348,9 +343,9 @@ function storageWords(
   const org = aliasOf(payload.orgId);
   const figures = {
     org,
-    estimate: megabytes(storage.estimateMB),
-    remaining: storage.remainingMB,
-    max: storage.maxMB,
+    estimate: roundedUpMegabytes(storage.estimateMB),
+    remaining: formatNumber(storage.remainingMB),
+    max: formatNumber(storage.maxMB),
   };
   const takenOff = storageTakenOffWords(storage, t);
   if (storage.pilot === true) {
@@ -363,7 +358,7 @@ function storageWords(
     typeof storage.freedMB === 'number'
       ? t('frozen.refusal.storageExceeded.explanationReload', {
           ...figures,
-          freed: megabytes(storage.freedMB),
+          freed: roundedUpMegabytes(storage.freedMB),
         })
       : t('frozen.refusal.storageExceeded.explanation', figures);
   return `${explanation}${takenOff} ${t('frozen.refusal.storageExceeded.action', { org })}`;
@@ -654,7 +649,7 @@ function replayErrorWords(
       return params.why === 'staging'
         ? t('frozen.replay.refusal.realDataStaging')
         : typeof params.mb === 'number'
-          ? t('frozen.replay.refusal.realDataStorage', { mb: params.mb })
+          ? t('frozen.replay.refusal.realDataStorage', { mb: formatNumber(params.mb) })
           : undefined;
     case 'REPLAY_COPY_UNKNOWN':
       return t('frozen.replay.refusal.copyUnknown');
@@ -755,9 +750,9 @@ function replayErrorWords(
       return (
         t('frozen.replay.refusal.storage', {
           org,
-          estimate: megabytes(storage.estimateMB),
-          remaining: storage.remainingMB,
-          max: storage.maxMB,
+          estimate: roundedUpMegabytes(storage.estimateMB),
+          remaining: formatNumber(storage.remainingMB),
+          max: formatNumber(storage.maxMB),
         }) + storageTakenOffWords(storage, t)
       );
     }

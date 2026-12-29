@@ -796,7 +796,7 @@ describe('frozenErrorWords', () => {
           aliasOf,
           'replay',
         ),
-      ).toContain('(5120 MB of data storage)');
+      ).toContain('(5,120 MB of data storage)');
       expect(
         frozenErrorWords(
           { code: 'REPLAY_REAL_DATA', params: { why: 'staging' } },
