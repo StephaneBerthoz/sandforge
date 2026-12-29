@@ -713,6 +713,16 @@ function assertOneRunIdBracketsTheRun(body, where) {
   );
 }
 
+/** Whether `node` stands in the function that `body` declares under `name`. */
+function isWithin(node, name, body) {
+  for (let at = node; at && at !== body; at = at.parent) {
+    if (ts.isVariableDeclaration(at) && ts.isIdentifier(at.name) && at.name.text === name) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * What Sync's grappe mode does: its own loop over the objects of the run,
  * each one synced and awaited, and reported with `grappe:partitionProgress`
@@ -772,10 +782,20 @@ function assertSyncReportsOnePartitionPerObject() {
     'grappe:partitionProgress is no longer emitted from inside a loop — a sync reports once, not ' +
       'once per object',
   );
+  // The tasks an email names go in just before it, within the turn of the
+  // emails, whose write calls this function and awaits it; they are reported
+  // with the tasks' own partition.
+  const beforeTheirEmail = writes.filter((call) => isWithin(call.node, 'writeTasksFirst', body));
+  const ofTheLoop = writes.filter((call) => !beforeTheirEmail.includes(call));
   assert.ok(
-    writes.every((call) => isLooped(call.node, body) === loop),
+    ofTheLoop.length > 0 && ofTheLoop.every((call) => isLooped(call.node, body) === loop),
     'the loop that emits grappe:partitionProgress is no longer the loop that syncs each object — ' +
       'a sync now reports at another grain than it writes',
+  );
+  assert.ok(
+    beforeTheirEmail.every((call) => ts.isAwaitExpression(call.node.parent)),
+    'the tasks of an object of emails are no longer awaited before the emails that name them — ' +
+      'two objects may be written at once',
   );
   assert.ok(
     awaits(loop),
