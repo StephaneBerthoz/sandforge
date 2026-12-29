@@ -384,7 +384,8 @@ import {
   type RewindJournalRead,
 } from './rewindJournal.js';
 import { CHECKPOINT_VALUE_NOT_TAKEN, RefusedValues } from './refusedValues.js';
-import { readerByStamp, readingByStamp } from './readByStamp.js';
+import { datedByStamp, readingByStamp } from '../../core/common/readByStamp.js';
+import { readerByStamp } from './readerByStamp.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
@@ -4466,9 +4467,10 @@ class Rewind {
   ): Promise<Record<string, string>> {
     const stamps: Record<string, string> = {};
     const object = assertSoqlIdentifier(objectApiName);
+    const dated = datedByStamp(this.org, objectApiName);
     try {
       for (const list of idLists(ids, RECORDS_PER_CALL)) {
-        const answer = await this.org.query(
+        const answer = await dated.query(
           `SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`,
         );
         for (const row of answer.records) {

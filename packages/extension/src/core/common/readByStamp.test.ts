@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CompositeLane, CompositeReader } from './compositeQueries.js';
-import { readerByStamp, readingByStamp } from './readByStamp.js';
+import { datedByStamp, readingByStamp } from './readByStamp.js';
 
 const RELATION = {
   objectApiName: 'EmailMessageRelation',
@@ -85,29 +84,23 @@ describe('readingByStamp', () => {
   });
 });
 
-describe('readerByStamp', () => {
-  it('reads each lane so, and passes what the lane is asked for', async () => {
-    const { asked, org } = orgOf([{ records: [ROW] }]);
-    const lane = { ...org, close: vi.fn() } as unknown as CompositeLane;
-    const reader: CompositeReader = {
-      lane: vi.fn(() => lane),
-      describe: vi.fn(() => Promise.resolve({ body: {} })),
-      tooling: vi.fn(() => Promise.resolve({ done: true, records: [] })),
-      calls: () => 3,
-    };
-    const read = readerByStamp(reader, [RELATION]);
-    const opened = read.lane({ oneRow: true });
-    await opened.query('SELECT LastModifiedDate FROM EmailMessageRelation');
-    opened.close();
+describe('datedByStamp', () => {
+  it('dates the relation of an email by its system stamp, and lets the org refuse who changed it', async () => {
+    const { asked, org } = orgOf([{ records: [ROW] }, { records: [ROW] }]);
+    const read = datedByStamp(org, 'EmailMessageRelation');
 
-    expect(asked).toEqual(['SELECT SystemModstamp FROM EmailMessageRelation']);
-    expect(reader.lane).toHaveBeenCalledWith({ oneRow: true });
-    expect(lane.close).toHaveBeenCalled();
-    expect(read.calls()).toBe(3);
-    await read.describe('Task', 'since');
-    expect(reader.describe).toHaveBeenCalledWith('Task', 'since');
-    await read.tooling('SELECT Id FROM ApexClass');
-    expect(reader.tooling).toHaveBeenCalled();
-    expect(readerByStamp(reader, [TASK])).toBe(reader);
+    const { records } = await read.query('SELECT Id, LastModifiedDate FROM EmailMessageRelation');
+    await read.query('SELECT Id, LastModifiedDate, LastModifiedById FROM EmailMessageRelation');
+
+    expect(records).toEqual([{ ...ROW, LastModifiedDate: '2026-10-22' }]);
+    expect(asked).toEqual([
+      'SELECT Id, SystemModstamp FROM EmailMessageRelation',
+      'SELECT Id, SystemModstamp, LastModifiedById FROM EmailMessageRelation',
+    ]);
+  });
+
+  it('is the org itself for an object that keeps the date', () => {
+    const { org } = orgOf([]);
+    expect(datedByStamp(org, 'Task')).toBe(org);
   });
 });

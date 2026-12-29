@@ -19,7 +19,7 @@ export function keepingDescribes(reader: CompositeReader): KeptDescribes {
   const kept: KeptDescribes = {
     bodies,
     reader: {
-      lane: () => reader.lane(),
+      lane: (options) => reader.lane(options),
       tooling: (soql) => reader.tooling(soql),
       calls: () => reader.calls(),
       describe: async (objectApiName, modifiedSince) => {

@@ -74,4 +74,19 @@ describe('the relations of an email, which say neither when they were last chang
     expect(undo.residual).toEqual([]);
     expect(now()).toContainEqual([relation(2), contact(1)]);
   });
+
+  it('come back alone where the recycle bin gives them, and nothing is said unread', async () => {
+    const org = new EmailOrg();
+    org.comesBackOnlyWithParent.delete(RELATION);
+    const t = await taken(anEmail, org, EMAIL_OBJECTS);
+    clock.now = SINCE;
+    t.org.trash(RELATION, relation(2), COLLEAGUE);
+    const diff = await previewed(t);
+
+    const outcome = await rewound(t, diff.previewId, NO_UNDO);
+
+    expect(resultOf(outcome).status).toBe('success');
+    expect(JSON.stringify(outcome)).not.toContain('could not be read');
+    expect(t.org.all(RELATION)).toHaveLength(3);
+  });
 });

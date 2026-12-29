@@ -140,7 +140,7 @@ import {
   type SpooledUndoPlans,
 } from './rewindJournal.js';
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
-import { readingByStamp } from './readByStamp.js';
+import { readingByStamp } from '../../core/common/readByStamp.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { landedLate } from './undoUnderway.js';
@@ -1077,7 +1077,7 @@ async function undoFrom(
           const unchanged = chunk.filter((id) => untouched.has(id));
           Object.assign(
             restamped,
-            await stampsWritten(org, object, unchanged, undeletesFrom, writerOf),
+            await stampsWritten(reads, object, unchanged, undeletesFrom, writerOf),
           );
         }
         const held = { ...stampsBefore, ...restamped };

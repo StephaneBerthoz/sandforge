@@ -59,6 +59,7 @@ import type { LimitSplitting } from '../../core/common/governorLimit.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CONTACT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { datedByStamp } from '../../core/common/readByStamp.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import {
   orgAheadOf,
@@ -286,11 +287,12 @@ async function* readOverwritten(
     datedOf(row) <= (stamped.get(String(row.Id).slice(0, 15)) ?? Number.NaN);
   for (const { objectApiName, ids: all } of back) {
     const object = assertSoqlIdentifier(objectApiName);
+    const dated = datedByStamp(org, objectApiName);
     for (let at = 0; at < all.length; at += RECORDS_PER_CALL) {
       const ids = all.slice(at, at + RECORDS_PER_CALL);
       const [list] = idLists(ids, RECORDS_PER_CALL);
       const read = async (columns: readonly string[]): Promise<Array<Record<string, unknown>>> =>
-        (await org.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
+        (await dated.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
           .records as Array<Record<string, unknown>>;
       let rows: Array<Record<string, unknown>>;
       let whoUnread: string | undefined;

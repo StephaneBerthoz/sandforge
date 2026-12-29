@@ -44,6 +44,7 @@ import {
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { fieldsRefused, refusedWords, ValuesRefused } from '../../core/common/fieldsRefused.js';
+import { datedByStamp } from '../../core/common/readByStamp.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
 import { idLists, isRecordId, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { BackupRecord } from '../dataops/BackupRecordStore.js';
@@ -596,9 +597,10 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     const now = new Map<string, Record<string, unknown>>();
     /** Whether the object says who last changed its records. */
     let saysWho = true;
+    const dated = datedByStamp(org, objectApiName);
     const read = async (statement: string): Promise<Array<Record<string, unknown>>> => {
       if (input.signal?.aborted) throw new RestoreStopped();
-      const answer = await org.query(statement);
+      const answer = await dated.query(statement);
       return answer.records as Array<Record<string, unknown>>;
     };
     const readNow = async (withWho: boolean): Promise<void> => {

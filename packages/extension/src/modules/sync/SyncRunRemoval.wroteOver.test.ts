@@ -14,6 +14,7 @@ import {
   type SyncRunRemovalState,
 } from './SyncRunCreations';
 import type { BackupReader } from './SyncRunRestore';
+import { EMAIL_RELATION } from '../../core/common/emailRelations';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 
@@ -339,8 +340,9 @@ describe('the removal of a run whose overwritten records someone changed while i
   const previewed = async (
     includeChanged = false,
     signal?: AbortSignal,
+    over: Partial<SyncRunKept> = {},
   ): Promise<Awaited<ReturnType<typeof previewSyncRun>>> => {
-    const of = run(store.of());
+    const of = run(store.of(), over);
     return previewSyncRun({
       run: of,
       org,
@@ -432,5 +434,42 @@ describe('the removal of a run whose overwritten records someone changed while i
     expect(back(result, 'Contact')?.reasons).toEqual([
       expect.stringContaining('Who last modified them could not be read'),
     ]);
+  });
+
+  it('gives back the relations of emails, which keep no date of their last change', async () => {
+    const [mine, theirs] = ids('0CZ', 2);
+    for (const Id of [mine, theirs]) {
+      org.add(EMAIL_RELATION, { Id, CreatedById: INTEGRATION, RelationId: CONTACTS[0] }, sec(20));
+    }
+    // Tied to someone else since the run.
+    org.touch(EMAIL_RELATION, theirs, sec(400));
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      const [column] = /LastModified(?:Date|ById)/.exec(soql) ?? [];
+      if (column !== undefined && soql.includes(` FROM ${EMAIL_RELATION}`)) {
+        throw new Error(`INVALID_FIELD: No such column '${column}' on entity '${EMAIL_RELATION}'.`);
+      }
+      return query(soql);
+    };
+    const over = {
+      created: [],
+      overwritten: [{ objectApiName: EMAIL_RELATION, backup: BACKUP, ids: [mine, theirs] }],
+    };
+    const before: BackupReader = {
+      batches: async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield [mine, theirs].map((Id) => ({ Id, RelationId: BOSS }));
+        },
+      }),
+    };
+
+    const { givenBack } = await previewed(false, undefined, over);
+    expect(givenBack).toMatchObject([{ toGiveBack: 1, changedSince: 1 }]);
+
+    const result = await remove({ backups: before }, over);
+
+    expect(back(result, EMAIL_RELATION)).toMatchObject({ restored: 1, keptChanged: 1 });
+    expect(row(EMAIL_RELATION, mine)?.RelationId).toBe(BOSS);
+    expect(row(EMAIL_RELATION, theirs)?.RelationId).toBe(CONTACTS[0]);
   });
 });

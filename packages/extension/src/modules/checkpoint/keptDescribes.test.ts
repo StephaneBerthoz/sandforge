@@ -45,4 +45,12 @@ describe('keepingDescribes', () => {
     expect(await kept.describeOf('Account')).toEqual({ name: 'Account' });
     expect(asked).toHaveBeenCalledTimes(2);
   });
+
+  it('opens a lane as asked: one of a single row goes beside others', () => {
+    const { reader } = readerOf(() => ({ body: {} }));
+
+    keepingDescribes(reader).reader.lane({ oneRow: true });
+
+    expect(reader.lane).toHaveBeenCalledWith({ oneRow: true });
+  });
 });

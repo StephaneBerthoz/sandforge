@@ -8,11 +8,12 @@
  *
  * Such a record is dated by its system stamp, which moves with every write,
  * and told by who made it. The checkpoint says which objects these are: it
- * keeps each stamp the object has.
+ * keeps each stamp the object has. Elsewhere they are named
+ * ({@link datedByStamp}).
  */
 
 import type { CheckpointObject } from '@sandforge/shared';
-import type { CompositeReader } from './compositeQueries.js';
+import { EMAIL_RELATION } from './emailRelations.js';
 
 /** What stands in for each column a record may not keep. */
 const STAND_INS: ReadonlyArray<readonly [column: string, standIn: string]> = [
@@ -35,7 +36,9 @@ interface Queries {
   queryMore?(nextRecordsUrl: string): Promise<Page>;
 }
 
-type Dated = Pick<CheckpointObject, 'objectApiName'> & Partial<Pick<CheckpointObject, 'fields'>>;
+/** An object, with the fields it keeps. */
+export type Dated = Pick<CheckpointObject, 'objectApiName'> &
+  Partial<Pick<CheckpointObject, 'fields'>>;
 
 /** The columns each of `objects` keeps none of, with what stands in for them, by its name in lower case. */
 function unkeptOf(objects: readonly Dated[]): Map<string, ReadonlyMap<string, string>> {
@@ -101,13 +104,21 @@ export function readingByStamp<T extends Queries>(org: T, objects: readonly Date
   });
 }
 
-/** `reader`, each of its lanes read as {@link readingByStamp} reads an org. */
-export function readerByStamp(reader: CompositeReader, objects: readonly Dated[]): CompositeReader {
-  if (unkeptOf(objects).size === 0) return reader;
-  return {
-    lane: (options) => readingByStamp(reader.lane(options), objects),
-    describe: (...asked) => reader.describe(...asked),
-    tooling: (soql) => reader.tooling(soql),
-    calls: () => reader.calls(),
-  };
+/** The objects a run may write over whose records keep no date of their last change. */
+const KEEP_NO_DATE: ReadonlySet<string> = new Set([EMAIL_RELATION, 'FeedComment']);
+
+/**
+ * `org`, the last change of a relation of an email and of a comment on a post
+ * dated by their system stamp. Who made it stays asked, and refused: nothing
+ * says who last changed them, and whoever made one, a colleague the run wrote
+ * over, would be told to have changed it as the run wrote.
+ */
+export function datedByStamp<T extends Queries>(org: T, objectApiName: string): T {
+  if (!KEEP_NO_DATE.has(objectApiName)) return org;
+  return readingByStamp(org, [{ objectApiName, fields: ['SystemModstamp', 'LastModifiedById'] }]);
+}
+
+/** Whether every one of `objects` keeps when its records were last changed, and by whom. */
+export function allKeepLastChange(objects: readonly Dated[]): boolean {
+  return unkeptOf(objects).size === 0;
 }

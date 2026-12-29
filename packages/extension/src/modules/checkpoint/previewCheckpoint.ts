@@ -110,7 +110,7 @@ import { classFileOf, rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { maskedAfterList } from './sinceAccepted.js';
 import { spooledRows } from './orgStreams.js';
-import { readerByStamp } from './readByStamp.js';
+import { readerByStamp } from './readerByStamp.js';
 import { sayRequired, type RequiredAside } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
