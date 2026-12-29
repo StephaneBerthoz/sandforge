@@ -321,6 +321,14 @@ export interface WriterCalls {
    */
   broken?(objectName: string, operation: BulkOperation, rows: number): void;
   /**
+   * The call {@link before} and {@link sending} were told of never went, the
+   * run's file having refused its line (`RunFileLineError`), or its job was
+   * aborted before it was closed: it wrote nothing, and the org answered
+   * nothing of it — told as a call answered, a run that sent none read as one
+   * that had.
+   */
+  unsent?(objectName: string, operation: BulkOperation): void;
+  /**
    * The call answered: one outcome per row it sent, in their order.
    *
    * @param at - Given for a call whose rows are not the ones after the call
@@ -427,6 +435,10 @@ function bothCalls(
       own.broken?.(objectName, operation, rows);
       more.broken?.(objectName, operation, rows);
     },
+    unsent: (objectName, operation) => {
+      own.unsent?.(objectName, operation);
+      more.unsent?.(objectName, operation);
+    },
     answered: (objectName, operation, outcomes, at, unmatched) => {
       own.answered(objectName, operation, outcomes, at, unmatched);
       more.answered(objectName, operation, outcomes, at, unmatched);
@@ -511,6 +523,11 @@ export function syncWriterCalls(
       if (creates(operation)) recorder.broken?.(objectName, rows);
       // Its answer never came back: each record it names may be deleted, and stays named.
       else if (deleting.delete(objectName)) recorder.deleteBroke?.(objectName, rows);
+    },
+    // The records it was to write over are not written over.
+    unsent: (objectName, operation) => {
+      deleting.delete(objectName);
+      overwrites?.answered(objectName, operation, []);
     },
     answered: (objectName, operation, outcomes, _at, unmatched) => {
       const named = operation === 'delete' ? deleting.get(objectName) : undefined;
@@ -1219,7 +1236,7 @@ export class BulkDataWriter {
     try {
       return await job();
     } catch (err: unknown) {
-      if (err instanceof RunFileLineError) calls?.answered(objectName, operation, []);
+      if (err instanceof RunFileLineError) calls?.unsent?.(objectName, operation);
       throw err;
     }
   }
@@ -1743,8 +1760,7 @@ export class BulkDataWriter {
       // the records it was to write over were said written over.
       if (retryResult.error instanceof RunFileLineError) {
         this.lineRefused ??= retryResult.error;
-        const places = placesOf(part);
-        calls?.answered(objectName, operation, [], places && []);
+        calls?.unsent?.(objectName, operation);
         return 'stop';
       }
       // The call failed and the cancel came before it was tried again:
