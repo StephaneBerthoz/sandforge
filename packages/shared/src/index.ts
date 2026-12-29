@@ -566,6 +566,7 @@ export {
   resumeRefusalWords,
   type ResumeRefusalWords,
 } from './utils/resume-refusals.js';
+export { rowNoteKeys, rowNoteWords, type RowNoteWords } from './utils/row-notes.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';

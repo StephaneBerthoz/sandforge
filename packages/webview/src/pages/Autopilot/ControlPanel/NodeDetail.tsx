@@ -6,6 +6,7 @@ import { ErrorExplanation } from '../../../components/ui/ErrorExplanation';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { uiLocale } from '../../../utils/formatters';
+import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
@@ -65,7 +66,9 @@ const RefusalList: React.FC<{
                 {t('common.recordCount', { count: refusal.count })}
               </span>
             </span>
-            <span className="wrap-break-word text-text-secondary">{refusal.message}</span>
+            <span className="wrap-break-word text-text-secondary">
+              {rowNoteText(t, refusal.message)}
+            </span>
             {objectApiName !== undefined && (
               <RefusedByRule
                 rules={validationRules}

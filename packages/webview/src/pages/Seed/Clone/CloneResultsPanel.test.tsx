@@ -633,6 +633,37 @@ describe('CloneResultsPanel', () => {
     );
   });
 
+  it('says in the interface language what the run did of a lookup the target would not lock', async () => {
+    const refusal = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      secondPass: {
+        owed: 1,
+        filled: 0,
+        samples: [
+          {
+            record: 'Account',
+            messages: [
+              `${refusal} — sent again 3 times, waiting longer each time: the target still could ` +
+                'not lock a record the write needed',
+            ],
+          },
+        ],
+      },
+    };
+    await i18n.changeLanguage('fr');
+    try {
+      render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+      const pass = screen.getByTestId('clone-results-second-pass');
+      expect(pass.querySelector('li')?.textContent).toBe(
+        `Account — ${refusal} — ${fr.common.rowNote.stillLocked_other.replace('{{count}}', '3')}`,
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('names, per object, the fields left out because the target does not have them', () => {
     const result: CloneExecutionResult = {
       ...mockSuccessResult,

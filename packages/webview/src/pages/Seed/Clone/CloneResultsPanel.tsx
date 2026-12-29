@@ -28,6 +28,7 @@ import { useOrgStore } from '../../../stores/useOrgStore';
 import { formatNumber } from '../../../utils/formatters';
 import { encryptedLeftOutText } from '../../../utils/encryptedLeftOut';
 import { runFileStopWords } from '../../../utils/runFileStop';
+import { rowNoteText } from '../../../utils/rowNote';
 
 /** Page size for ID mapping tables. */
 const MAPPING_PAGE_SIZE = 25;
@@ -316,7 +317,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             {secondPass.samples.map((sample, index) => (
               <li key={index}>
                 <span className="font-mono">{sample.record}</span>
-                {` — ${sample.messages.join(' ')}`}
+                {` — ${sample.messages.map((message) => rowNoteText(t, message)).join(' ')}`}
               </li>
             ))}
           </ul>

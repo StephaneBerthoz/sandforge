@@ -1287,6 +1287,66 @@ describe('FrozenPage', () => {
     ]);
   });
 
+  it('says in the interface language that a record went again for a lock, after what the target said', async () => {
+    const refusal = 'unable to obtain exclusive access to this record';
+    useFrozenStore.setState({
+      tab: 'load',
+      status: statusFixture(),
+      loadReport: {
+        status: 'completed-with-errors',
+        orgId: 'org-2',
+        mode: { pilot: false, reload: false },
+        startedAt: '2026-08-01T11:00:00Z',
+        durationMs: 1_000,
+        alignment: {
+          excludedObjects: [],
+          removals: [],
+          adjustments: [],
+          recordTypeIssues: [],
+        },
+        placeholders: [],
+        requiredDefaults: [],
+        perObject: [
+          {
+            objectApiName: 'Contact',
+            fromFiles: 1,
+            inserted: 0,
+            reused: 0,
+            skippedDuplicates: [],
+            failed: [
+              {
+                objectApiName: 'Contact',
+                referenceId: 'Contact-000001',
+                errors: [
+                  `UNABLE_TO_LOCK_ROW: ${refusal} — sent again 3 times, waiting longer each ` +
+                    'time: the target still could not lock a record the write needed',
+                ],
+              },
+            ],
+          },
+        ],
+        pass2: { resolved: 0, unresolved: [] },
+        personContact: { restored: 0, unresolved: [] },
+        purge: { deleted: {}, deactivated: {}, failures: [] },
+        mappingPath: '/tmp/sas/referenceid-mapping.json',
+        contractPath: '/tmp/sas/counting-contract.json',
+      },
+    });
+    await i18n.changeLanguage('fr');
+    try {
+      render(<FrozenPage />);
+      await loadTabShown();
+
+      const said = screen.getByTestId('frozen-report-failures').textContent;
+      expect(said).toContain(
+        `${refusal} — ${fr.common.rowNote.stillLocked_other.replace('{{count}}', '3')}`,
+      );
+      expect(said).not.toContain('sent again');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('shows no failure reasons for a load where no record failed', async () => {
     useFrozenStore.setState({
       tab: 'load',

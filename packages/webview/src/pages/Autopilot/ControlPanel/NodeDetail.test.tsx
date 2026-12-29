@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import type { AutopilotGraph, RecordTypeGiven } from '@sandforge/shared';
-import '../../../i18n';
+import i18n from '../../../i18n';
 import en from '../../../i18n/locales/en.json';
+import fr from '../../../i18n/locales/fr.json';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { NodeDetail } from './NodeDetail';
 
@@ -111,6 +112,39 @@ describe('NodeDetail', () => {
     const hint = within(line).getByTestId('error-hint');
     expect(hint.textContent).toContain(en.errors.parentRefused.keptEmpty.explanation);
     expect(hint.textContent).not.toContain(en.errors.parentRefused.explanation);
+  });
+
+  it('says in the interface language that the records went again for a lock, under the refusal', async () => {
+    const refusal = 'unable to obtain exclusive access to this record';
+    const store = useAutopilotStore.getState();
+    store.setGraph(graphOf());
+    store.selectNode('Opportunity');
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<NodeDetail />);
+      act(() =>
+        store.updateNodeOutcome('Opportunity', {
+          failureCount: 2,
+          refusals: [
+            {
+              statusCode: 'UNABLE_TO_LOCK_ROW',
+              fields: [],
+              count: 2,
+              message:
+                `${refusal} — sent again 3 times, waiting longer each time: the target still ` +
+                'could not lock a record the write needed',
+            },
+          ],
+        }),
+      );
+
+      expect(screen.getByTestId('node-refusals').textContent).toContain(
+        `${refusal} — ${fr.common.rowNote.stillLocked_other.replace('{{count}}', '3')}`,
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('names under the records a validation rule refused the rule the plan listed, and what lifts it', () => {

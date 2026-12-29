@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { helpSearchUrlOf } from '@sandforge/shared';
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import { RecordErrorGroups } from './RecordErrorGroups';
 
 describe('RecordErrorGroups', () => {
@@ -216,6 +217,33 @@ describe('RecordErrorGroups', () => {
     expect(screen.getByTestId('seed-result-errors-listed-Account').textContent).toBe(
       'Grouped from the first 2 of the 4000 records refused.',
     );
+  });
+
+  it('says in the interface language that a row went again for a lock, after what the target said', async () => {
+    const refusal = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <RecordErrorGroups
+          testIdPrefix="sync-result"
+          objectApiName="Contact"
+          errors={[
+            `${refusal} — sent again 3 times, waiting longer each time: the target still could ` +
+              'not lock a record the write needed',
+          ]}
+          recordsFailed={1}
+        />,
+      );
+
+      const said = screen.getByTestId('sync-result-errors-Contact').textContent;
+      expect(said).toContain(
+        `${refusal} — ${fr.common.rowNote.stillLocked_other.replace('{{count}}', '3')}`,
+      );
+      expect(said).not.toContain('sent again');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('draws nothing for an object nothing refused', () => {

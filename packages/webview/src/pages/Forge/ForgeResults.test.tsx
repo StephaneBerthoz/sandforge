@@ -3817,6 +3817,40 @@ describe('ForgeResults', () => {
     expect(screen.getByTestId('forge-errors-samples').textContent).toContain('Left a draft');
   });
 
+  it('says in the interface language what the run did of a refused row, and leaves the target its words', async () => {
+    const refusal = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+    mockResult = Object.assign(makeMockResult(), {
+      errors: [
+        {
+          objectApiName: 'Contact',
+          stage: 'insert' as const,
+          failedCount: 1,
+          attemptedCount: 4,
+          samples: [
+            {
+              recordSummary: 'LastName=Rivers',
+              messages: [
+                refusal,
+                'Sent again 3 times, the target still could not lock a record the write needed.',
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    await i18n.changeLanguage('fr');
+    try {
+      render(<ForgeResults />);
+
+      const said = screen.getByTestId('forge-errors-samples').textContent;
+      expect(said).toContain(`└ ${refusal}`);
+      expect(said).toContain('└ ' + fr.common.rowNote.stillLocked_other.replace('{{count}}', '3'));
+      expect(said).not.toContain('Sent again');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   describe('the notes of the run', () => {
     /** Rows the target refused: a failure. */
     const refused = {

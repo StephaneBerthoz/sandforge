@@ -136,6 +136,7 @@ import {
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
+import { rowNoteText } from '../../utils/rowNote';
 
 /**
  * Whether a failure's samples name a required field left empty: the refusal
@@ -2486,7 +2487,7 @@ const ForgeErrorsPanel: React.FC<{ errors: ForgeExecutionError[] }> = ({ errors 
                           return (
                             <li key={mi} className="space-y-1">
                               <div className="text-status-error wrap-break-word font-mono">
-                                └ {runFileStopWords(t, msg)}
+                                └ {rowNoteText(t, runFileStopWords(t, msg))}
                               </div>
                               {translated && (
                                 <ErrorExplanation hint={translated} className="ml-4" />
