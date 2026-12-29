@@ -556,14 +556,17 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
   const CLONE = ['--record', '001000000000001AAA', ...PAIR, '--dry-run'];
   /**
    * Each script, the org that stops taking its session, and after how many
-   * calls. A masking and a backup are refused at their first one, over a
-   * connection of the panel's: it said "Session expired or invalid", no more.
+   * calls. Those of the panel's handlers are refused at their first one, over
+   * a connection of the panel's: it said "Session expired or invalid", no
+   * more. `empty` and `checkpoint` say on stderr, under a code of their own,
+   * that the org was not reached.
    */
   const ENDING: ReadonlyArray<{
     tool: string;
     args: readonly string[];
     org: 'SRC' | 'DEV';
     takes: number;
+    onStderr?: string;
   }> = [
     { tool: 'clone', args: CLONE, org: 'SRC', takes: 1 },
     {
@@ -582,6 +585,22 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
       takes: 0,
     },
     { tool: 'backup', args: ['--org', 'DEV', '--object', 'Account'], org: 'DEV', takes: 0 },
+    { tool: 'monitor', args: ['--org', 'DEV', '--op', 'api-usage'], org: 'DEV', takes: 0 },
+    { tool: 'compare', args: [...PAIR, '--type', 'ApexClass'], org: 'SRC', takes: 0 },
+    {
+      tool: 'empty',
+      args: ['--target', 'DEV', '--objects', 'Contact', '--dry-run'],
+      org: 'DEV',
+      takes: 0,
+      onStderr: 'NOT_CONNECTED',
+    },
+    {
+      tool: 'checkpoint',
+      args: ['take', '--org', 'DEV', '--name', 'baseline'],
+      org: 'DEV',
+      takes: 0,
+      onStderr: 'NOT_CONNECTED',
+    },
   ];
 
   let server: Server;
@@ -622,27 +641,29 @@ describe.skipIf(process.platform === 'win32')('a script whose session ends as it
     server.close();
   });
 
-  it.each(ENDING.map(({ tool, args, org, takes }) => [tool, org, args, takes] as const))(
+  it.each(ENDING.map((each) => [each.tool, each.org, each] as const))(
     'sandforge %s ends on %s and the line that signs in to it, under the code of a refused session',
-    async (tool, org, args, takes) => {
+    async (tool, org, { args, takes, onStderr }) => {
       calls = {};
       ends = org;
       taken = takes;
       const ran = await run(tool, [...args, '--json'], bin);
 
       expect(ran.code, ran.stderr).toBe(1);
-      const { refused } = JSON.parse(ran.stdout) as {
-        refused: { code: string; message: string };
-      };
-      expect(refused.code).toBe('SESSION_REFUSED');
-      expect(refused.message).toMatch(
+      const answer = JSON.parse(ran.stdout) as Record<
+        'refused' | 'refusal',
+        { code: string; message: string } | undefined
+      >;
+      const said = answer.refused ?? answer.refusal;
+      expect(said?.code).toBe('SESSION_REFUSED');
+      expect(said?.message).toMatch(
         new RegExp(
           `^${org} stopped taking the session this command was using: .* "sf org login web --alias ${org}`,
         ),
       );
-      expect(ran.stderr.trimEnd().split('\n').at(-1)).toBe(
-        `refused (SESSION_REFUSED): ${refused.message}`,
-      );
+      const last = ran.stderr.trimEnd().split('\n').at(-1);
+      if (onStderr === undefined) expect(last).toBe(`refused (SESSION_REFUSED): ${said?.message}`);
+      else expect(ran.stderr).toContain(`refused (${onStderr}): `);
     },
     STARTS_WITHIN,
   );
