@@ -42,10 +42,8 @@ export const CarriedChoicesNote: React.FC<CarriedChoicesNoteProps> = ({ lines, t
           return (
             <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span id={`${id}-${key}`} data-testid={`forge-carried-${key}`}>
-                {t(KIND_KEYS[line.kind], { objects: line.objects.join(', ') })}{' '}
-                <span className="text-text-secondary">
-                  ({t(`forge.carried.by.${line.by}`, { name: line.name })})
-                </span>
+                {t(KIND_KEYS[line.kind], { objects: line.objects.join(', ') })} (
+                {t(`forge.carried.by.${line.by}`, { name: line.name })})
               </span>
               <Button
                 variant="secondary"
