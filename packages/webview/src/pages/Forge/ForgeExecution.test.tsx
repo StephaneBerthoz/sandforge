@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { PROTOCOL_VERSION } from '@sandforge/shared';
 import type { ForgeExecutionResult, ForgeGraph } from '@sandforge/shared';
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { ForgeLogEntry, ForgeRunClock, ForgeRunError } from '../../stores/useForgeStore';
 import { ForgeExecution, STOP_ANSWER_WAIT_MS } from './ForgeExecution';
 import { FORGE_GUIDE_URL } from '@sandforge/shared';
@@ -775,6 +776,23 @@ describe('ForgeExecution', () => {
     // After filter: only the error entry should be visible
     const entriesAfter = screen.getAllByTestId('logstream-entry');
     expect(entriesAfter.length).toBe(1);
+  });
+
+  it('says the lines of the log in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      mockLogs = [
+        logLine('forge-log-1', 'info', 'Querying Account records...'),
+        logLine('forge-log-2', 'error', 'Error on Case: INSUFFICIENT_ACCESS'),
+      ];
+      render(<ForgeExecution />);
+      const said = screen.getAllByTestId('logstream-entry').map((line) => line.textContent);
+      expect(said[0]).toContain('Lecture des enregistrements de Account');
+      expect(said[1]).toMatch(/Case en échec.*INSUFFICIENT_ACCESS/);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('should render 5 KPI cards including API calls', () => {

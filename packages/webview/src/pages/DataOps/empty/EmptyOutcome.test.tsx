@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import '../../../i18n';
+import i18n from '../../../i18n';
+import fr from '../../../i18n/locales/fr.json';
 import { EmptyOutcome, type EmptyOutcomeProps } from './EmptyOutcome';
 import { RUN_ID, runResultOf, undoResultOf } from './testing/emptyAnswers';
 
@@ -54,6 +55,19 @@ describe('EmptyOutcome', () => {
     );
     fireEvent.click(screen.getByTestId('empty-outcome-stop'));
     expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('says what it is doing in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      renderOutcome({ state: { ...ended, loading: true } });
+      expect(screen.getByTestId('empty-outcome-step').textContent).toBe(
+        'Contact : 10 traités sur environ 25',
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says a stop asked for, and asks it no more', () => {

@@ -47,9 +47,12 @@ const LoadedReplayCheckpoint = lazyPart(() =>
 );
 
 const LoadedTakeCheckpoint = lazyPart(() =>
-  withEnglish(() => import('./TakeCheckpoint'), ['checkpointNotes'])().then((module) => ({
-    default: module.TakeCheckpoint,
-  })),
+  // With the step it is at, in the words Live Operations has for it.
+  withEnglish(() => import('./TakeCheckpoint'), ['checkpointNotes', 'monitor'])().then(
+    (module) => ({
+      default: module.TakeCheckpoint,
+    }),
+  ),
 );
 
 const LoadedRewindPreview = lazyPart(() =>
@@ -61,9 +64,12 @@ const LoadedRewindPreview = lazyPart(() =>
 );
 
 const LoadedRewindRun = lazyPart(() =>
-  withEnglish(() => import('./RewindRun'), ['orgAutomation', 'runRemoval'])().then((module) => ({
-    default: module.RewindRun,
-  })),
+  // With the step it is at, as the take has it.
+  withEnglish(() => import('./RewindRun'), ['monitor', 'orgAutomation', 'runRemoval'])().then(
+    (module) => ({
+      default: module.RewindRun,
+    }),
+  ),
 );
 
 const LoadedStopComparingFields = lazyPart(() =>

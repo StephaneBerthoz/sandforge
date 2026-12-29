@@ -26,6 +26,7 @@ import { Input } from '../../components/ui/Input';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
 import { listWords } from '../../utils/listWords';
 import { leftOutWords } from '../../utils/checkpointNotes';
+import { operationText } from '../../utils/operationWords';
 import {
   dateTimeFormat,
   formatDate,
@@ -1148,7 +1149,7 @@ interface TakeRunProps {
 /** A take under way: what it reads, how far it is, and Stop. A stopped take is not kept. */
 const TakeRun: React.FC<TakeRunProps> = ({ step, processed, total, stopRequested, onStop }) => {
   const { t } = useTranslation();
-  const said = step ?? t('checkpoint.take.starting');
+  const said = step === undefined ? t('checkpoint.take.starting') : operationText(t, step);
   const counted = `${formatNumber(processed)} / ${formatNumber(total)}`;
   return (
     <div className="flex flex-col gap-3" data-testid="checkpoint-take-run">

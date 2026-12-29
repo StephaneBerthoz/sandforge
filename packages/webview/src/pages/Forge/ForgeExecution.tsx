@@ -33,6 +33,7 @@ import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { slideUp, staggerContainer } from '../../motion/presets';
 import { cn } from '../../theme';
 import { formatElapsed, formatNumber } from '../../utils/formatters';
+import { operationText } from '../../utils/operationWords';
 import { forgeGraphIsLarge, useForgeObjectsView } from '../../stores/useForgeViewStore';
 import { estimatedApiCallsOf } from './forgeApiCalls';
 import { translateError } from '@sandforge/shared';
@@ -88,6 +89,7 @@ const SAID_BY_THEIR_CODE: ReadonlySet<string> = new Set(['DUPLICATE', 'FORGE_RUN
 export const ForgeExecution: React.FC = () => {
   const { save } = useFileSave();
   const { t } = useTranslation();
+  const sayLine = useCallback((line: string) => operationText(t, line), [t]);
 
   // The run's progress, its log, its error, its clock, its pause and the
   // abort asked of it are the store's: they go on while this screen is away,
@@ -569,6 +571,7 @@ export const ForgeExecution: React.FC = () => {
               <LogStream
                 onExport={save}
                 entries={logs}
+                say={sayLine}
                 filter={logFilter}
                 hideFilterBar
                 announceErrors

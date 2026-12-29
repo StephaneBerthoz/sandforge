@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import React, { memo, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Copy, Download } from 'lucide-react';
 import { cn } from '../../theme';
@@ -37,6 +37,12 @@ export interface LogStreamProps {
    * a log that grows while it is on screen. The log itself is not read out.
    */
   announceErrors?: boolean;
+  /**
+   * A line as the screen shows it, in the interface language. Copied and saved,
+   * the log stays as the run wrote it. Kept stable by its page: every line is
+   * said again when it changes.
+   */
+  say?: (message: string) => string;
   className?: string;
 }
 
@@ -85,6 +91,25 @@ function filterEntries(entries: readonly LogEntry[], filter: LogFilter): readonl
   }
 }
 
+/** One line of the log, said once however many come after it. */
+const LogLine = memo<{ entry: LogEntry; say?: (message: string) => string }>(({ entry, say }) => (
+  <div data-testid="logstream-entry" className="flex items-baseline gap-2 py-0.5">
+    <span className="text-text-secondary shrink-0">{formatTimestamp(entry.timestamp)}</span>
+    <span
+      className={cn(
+        'px-1 rounded-sm text-[10px] uppercase font-medium shrink-0',
+        levelBadgeClasses[entry.level],
+      )}
+    >
+      {entry.level}
+    </span>
+    <span className={levelColorClasses[entry.level]}>
+      {say ? say(entry.message) : entry.message}
+    </span>
+  </div>
+));
+LogLine.displayName = 'LogLine';
+
 /** Real-time scrollable log viewer with level-based filtering. */
 export const LogStream: React.FC<LogStreamProps> = ({
   entries,
@@ -94,6 +119,7 @@ export const LogStream: React.FC<LogStreamProps> = ({
   hideFilterBar = false,
   onExport,
   announceErrors = false,
+  say,
   className,
 }) => {
   const { t } = useTranslation();
@@ -116,6 +142,7 @@ export const LogStream: React.FC<LogStreamProps> = ({
 
   const errorEntries = useMemo(() => entries.filter((e) => e.level === 'error'), [entries]);
   const latestError = errorEntries[errorEntries.length - 1];
+  const latestSaid = latestError && (say ? say(latestError.message) : latestError.message);
 
   /** Detect when user scrolls away from bottom. */
   const handleScroll = useCallback(() => {
@@ -224,8 +251,8 @@ export const LogStream: React.FC<LogStreamProps> = ({
       {announceErrors && (
         <ProgressAnnouncer
           message={
-            latestError
-              ? t('a11y.logErrors', { count: errorEntries.length, latest: latestError.message })
+            latestSaid !== undefined
+              ? t('a11y.logErrors', { count: errorEntries.length, latest: latestSaid })
               : ''
           }
           testId="logstream-errors-status"
@@ -248,26 +275,7 @@ export const LogStream: React.FC<LogStreamProps> = ({
             {t('common.noLogEntries')}
           </p>
         ) : (
-          visibleEntries.map((entry) => (
-            <div
-              key={entry.id}
-              data-testid="logstream-entry"
-              className="flex items-baseline gap-2 py-0.5"
-            >
-              <span className="text-text-secondary shrink-0">
-                {formatTimestamp(entry.timestamp)}
-              </span>
-              <span
-                className={cn(
-                  'px-1 rounded-sm text-[10px] uppercase font-medium shrink-0',
-                  levelBadgeClasses[entry.level],
-                )}
-              >
-                {entry.level}
-              </span>
-              <span className={levelColorClasses[entry.level]}>{entry.message}</span>
-            </div>
-          ))
+          visibleEntries.map((entry) => <LogLine key={entry.id} entry={entry} say={say} />)
         )}
       </div>
     </div>

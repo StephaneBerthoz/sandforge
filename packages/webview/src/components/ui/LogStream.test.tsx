@@ -191,6 +191,27 @@ describe('LogStream', () => {
     expect(status.textContent).toBe('1 error in the logs. Latest: Contact: REQUIRED_FIELD_MISSING');
   });
 
+  it('shows and reads out a line in the words its page has for it, and saves it as the run wrote it', () => {
+    const onExport = vi.fn();
+    const say = vi.fn((line: string) => `[${line}]`);
+    const { rerender } = render(
+      <LogStream entries={entries.slice(0, 3)} say={say} announceErrors onExport={onExport} />,
+    );
+    expect(screen.getByText('[Server started]')).toBeDefined();
+    expect(screen.getByTestId('logstream-errors-status').textContent).toContain(
+      '[Connection lost]',
+    );
+    fireEvent.click(screen.getByTestId('logstream-export'));
+    expect(onExport.mock.calls[0][1]).toContain('[INFO] Server started');
+    expect(onExport.mock.calls[0][1]).not.toContain('[Server started]');
+
+    // A line shown already is not said again as the log grows, ten times a second.
+    say.mockClear();
+    rerender(<LogStream entries={entries} say={say} announceErrors onExport={onExport} />);
+    expect(screen.getByText('[Query executed]')).toBeDefined();
+    expect(say.mock.calls.map(([line]) => line)).not.toContain('Server started');
+  });
+
   it('says nothing of a log shown after its run, unless asked to', () => {
     render(<LogStream entries={entries} />);
     expect(screen.queryByTestId('logstream-errors-status')).toBeNull();

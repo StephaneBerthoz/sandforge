@@ -20,6 +20,7 @@ import { SlicePlan, slicedObjects } from './SlicePlan';
 import { SliceTable } from './SliceSetRow';
 import { sliceProgressOf } from './sliceProgress';
 import { maskingGapWords, type MaskingGaps } from '../../utils/maskingRefusal';
+import { operationText } from '../../utils/operationWords';
 import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -549,7 +550,7 @@ const AnonymizeProgress: React.FC<{ progress: { percentage: number; step: string
   const slice = sliceProgressOf(progress.step);
   const said =
     slice === undefined
-      ? progress.step
+      ? operationText(t, progress.step)
       : slice.phase === 'maskingWhole'
         ? t('dataops.slices.progress.maskingWhole', {
             object: slice.object,

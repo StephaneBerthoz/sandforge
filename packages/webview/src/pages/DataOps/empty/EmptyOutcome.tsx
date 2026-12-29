@@ -7,6 +7,7 @@ import type {
 } from '@sandforge/shared';
 import { useFocusOnChange } from '../../../hooks/useFocusOnChange';
 import { useOperationProgress } from '../../../hooks/useOperationProgress';
+import { operationText } from '../../../utils/operationWords';
 import { useOutcomeFocus } from '../../../hooks/useOutcomeFocus';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
@@ -117,7 +118,7 @@ export const EmptyOutcome: React.FC<EmptyOutcomeProps> = ({
   let body: React.ReactNode;
   if (state.loading) {
     const percentage = progress?.percentage ?? 0;
-    const said = progress?.currentStep ?? t('dataopsEmpty.run.starting');
+    const said = progress ? operationText(t, progress.currentStep) : t('dataopsEmpty.run.starting');
     const label =
       kind === 'run' ? t('dataopsEmpty.run.progress') : t('dataopsEmpty.run.undoProgress');
     body = (

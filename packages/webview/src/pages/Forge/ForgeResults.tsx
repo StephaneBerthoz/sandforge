@@ -136,6 +136,7 @@ import {
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { saveRefusedWords } from '../../utils/saveRefused';
 import { runFileStopWords } from '../../utils/runFileStop';
+import { operationText } from '../../utils/operationWords';
 import { rowNoteText } from '../../utils/rowNote';
 
 /**
@@ -289,6 +290,7 @@ interface ObjectRow {
 export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
   const { save, saving } = useFileSave();
   const { t } = useTranslation();
+  const sayLine = useCallback((line: string) => operationText(t, line), [t]);
   const result = useForgeStore((s) => s.result);
   const graph = useForgeStore((s) => s.graph);
   const statusesBeyondGraph = useForgeStore((s) => s.statusesBeyondGraph);
@@ -1731,6 +1733,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                   <LogStream
                     onExport={save}
                     entries={logs as unknown as LogEntry[]}
+                    say={sayLine}
                     className="max-h-64"
                     autoScroll={false}
                   />

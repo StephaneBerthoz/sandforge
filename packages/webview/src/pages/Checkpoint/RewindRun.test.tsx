@@ -247,6 +247,22 @@ describe('RewindRun', () => {
       await i18n.changeLanguage('en');
     });
 
+    it('says the step it is at as Live Operations does', () => {
+      renderRun();
+      act(() =>
+        host.current?.push('operation:progress', {
+          operationId: 'req-rewind-1',
+          percentage: 40,
+          processedRecords: 30,
+          totalRecords: 57,
+          currentStep: 'Deleting Contact: 3 / 10',
+        }),
+      );
+      expect(screen.getByTestId('checkpoint-run-step').textContent).toBe(
+        'Suppression de Contact : 3 sur 10 — 30 / 57',
+      );
+    });
+
     it('says each reason a rewind was refused for, the emails with who sends them and the box', () => {
       const automation =
         'DEV-SB: 2 flow(s), trigger(s) or rule(s) of Case run as the rewind brings records back, ' +

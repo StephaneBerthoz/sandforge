@@ -52,7 +52,8 @@ const loadReview = loadOnce(() =>
 
 /** Execution: the run, written as it goes. */
 const loadExecution = loadOnce(() =>
-  withEnglish(() => import('./ForgeExecution'), ['forgeRun'])().then((module) => ({
+  // The lines of its log, in the words Live Operations has for them.
+  withEnglish(() => import('./ForgeExecution'), ['forgeRun', 'monitor'])().then((module) => ({
     default: module.ForgeExecution,
   })),
 );
@@ -69,6 +70,8 @@ const loadResults = loadOnce(() =>
       'dataops',
       'forgeRun',
       'list',
+      // The lines of its log, in the words Live Operations has for them.
+      'monitor',
       'orgAutomation',
       'runRemoval',
     ],

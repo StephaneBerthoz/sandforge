@@ -935,6 +935,35 @@ describe('FrozenPage', () => {
     expect(badgeOf(/Patching cycle FKs/)).toBe('Second pass');
   });
 
+  it('says each step of a load in the interface language, with what refused it', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      useFrozenStore.setState({
+        tab: 'load',
+        status: statusFixture(),
+        progress: [
+          { phase: 'guards', status: 'done', progress: 5, message: 'Safety checks passed' },
+          {
+            phase: 'align',
+            status: 'error',
+            progress: 20,
+            message: 'Schema not aligned: INVALID_TYPE',
+          },
+        ],
+      });
+      render(<FrozenPage />);
+      await loadTabShown();
+      const said = screen.getByTestId('frozen-load-progress').textContent;
+      expect(said).toContain('Contrôles de sécurité réussis');
+      expect(said).toContain('Schéma non aligné sur la cible');
+      expect(said).toContain('INVALID_TYPE');
+      expect(said).not.toContain('Schema not aligned');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it("names the catalog's line by its step, marked failed when a read of it threw", async () => {
     // Read with no line open, the catalog's read that threw left the mapping's
     // line last, marked done, and said why only in the error banner.

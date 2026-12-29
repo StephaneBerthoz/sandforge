@@ -10,6 +10,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
 import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../utils/formatters';
+import { operationText } from '../../utils/operationWords';
 import { checkpointRefusalText, refusedOf } from './checkpointRefusal';
 import { RewindResult, type RunKind } from './RewindResult';
 import { rewindPhases, type RewindPhase } from './rewindPreviewFacts';
@@ -257,7 +258,7 @@ const Running: React.FC<RunningProps> = ({
   onStop,
 }) => {
   const { t } = useTranslation();
-  const said = step ?? t('checkpoint.take.starting');
+  const said = step === undefined ? t('checkpoint.take.starting') : operationText(t, step);
   const counted = `${formatNumber(processed)} / ${formatNumber(total)}`;
   const progressLabel =
     kind === 'rewind' ? t('checkpoint.run.progress') : t('checkpoint.run.undoProgress');

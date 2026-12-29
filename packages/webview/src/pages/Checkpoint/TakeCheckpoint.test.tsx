@@ -619,6 +619,30 @@ describe('TakeCheckpoint', () => {
     expect(screen.getByText('Stopping: a stopped take is not kept.')).toBeInTheDocument();
   });
 
+  it('says the step the take is at in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    renderTake();
+    answerScope();
+    fireEvent.click(screen.getByTestId('checkpoint-take-start'));
+    try {
+      await act(() => i18n.changeLanguage('fr'));
+      act(() =>
+        host.current?.push('operation:progress', {
+          operationId: host.current?.sent('checkpoint:take')[0].id,
+          percentage: 90,
+          processedRecords: 0,
+          totalRecords: 0,
+          currentStep: 'Indexing the snapshot',
+        }),
+      );
+      expect(screen.getByTestId('checkpoint-take-step').textContent).toBe(
+        'Indexation de la copie conservée',
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
+  });
+
   it('says a stopped take kept nothing, and offers the take again', () => {
     renderTake();
     answerScope();

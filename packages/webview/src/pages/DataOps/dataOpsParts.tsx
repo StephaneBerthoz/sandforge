@@ -37,17 +37,20 @@ const LoadedCleanupPanel = lazyPart(() =>
 const LoadedEmptyPanel = lazyPart(() =>
   withEnglish(
     () => import('./empty/EmptyPanel'),
-    ['checkpointNotes', 'dataopsEmpty', 'maskingsAhead'],
+    ['checkpointNotes', 'dataopsEmpty', 'maskingsAhead', 'monitor'],
   )().then((module) => ({
     default: module.EmptyPanel,
   })),
 );
 
 const LoadedAnonymizePanel = lazyPart(() =>
-  // A masking's line and resource of sandforge.yaml, copied under its run.
-  withEnglish(() => import('./AnonymizePanel'), ['adminCopy', 'asCode'])().then((module) => ({
-    default: module.AnonymizePanel,
-  })),
+  // A masking's line and resource of sandforge.yaml, copied under its run, and
+  // the step it is at, in the words Live Operations has for it.
+  withEnglish(() => import('./AnonymizePanel'), ['adminCopy', 'asCode', 'monitor'])().then(
+    (module) => ({
+      default: module.AnonymizePanel,
+    }),
+  ),
 );
 
 /** The Masking tab: templates, their preview, and a masking run, whole or in slices. */

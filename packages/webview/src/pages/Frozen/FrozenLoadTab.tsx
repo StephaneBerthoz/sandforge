@@ -86,6 +86,7 @@ import { WrittenBeforeStop, writtenAfterErrorOf } from '../shared/WrittenBeforeS
 import { useMessageListener } from '../../hooks/useMessageBus';
 import { runCheckpointOf } from '../../utils/runCheckpoint';
 import { storageCountedWords } from '../../utils/storageCounted';
+import { operationText } from '../../utils/operationWords';
 import { orgsToPick } from '../../utils/orgFormatters';
 import { rowNoteText } from '../../utils/rowNote';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
@@ -1750,9 +1751,9 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                     <Badge variant={PROGRESS_VARIANTS[event.status]}>
                       {t(`frozen.loadPhase.${event.phase}`)}
                     </Badge>
-                    <span className="truncate">
+                    <span className="min-w-0 break-words">
                       {event.objectName ? `${event.objectName} — ` : ''}
-                      {event.message}
+                      {operationText(t, event.message)}
                     </span>
                   </li>
                 ))}
