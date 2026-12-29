@@ -115,6 +115,40 @@ export interface SyncConfig {
    * otherwise.
    */
   anonymize?: boolean;
+  /**
+   * Objects the run reads and never writes: each record the others' lookups
+   * name is found in the target by its key, and the lookups name that one.
+   */
+  matched?: SyncMatchedObject[];
+}
+
+/** An object of a configuration that is matched in the target, and never written. */
+export interface SyncMatchedObject {
+  objectApiName: ApiName;
+  /** The target's fields its records are found by: one to five, as `SyncObjectConfig.matchKey`. */
+  matchKey: string[];
+  /** Which records of the source it matches: every one the others name when absent. */
+  where?: string;
+  /** The renames its key is read through, where the source names a field otherwise. */
+  fieldMappings?: FieldMapping[];
+  /** The rules its key is read through, as the written objects' values go through theirs. */
+  transformRules?: TransformRule[];
+}
+
+/** What a run, or a simulation of one, found of the objects it matches and never writes. */
+export interface SyncMatchedOutcome {
+  objectApiName: ApiName;
+  matchKey: string[];
+  /** The records of the source the others' lookups name, of those its filter selects. */
+  named: number;
+  /** Those the target holds once: the lookups name its record. */
+  found: number;
+  /** Those the target holds none of: the lookups go as the source holds them. */
+  notFound: number;
+  /** Those whose key the target holds twice or more, or another of them holds too. */
+  ambiguous: number;
+  /** Those with an empty field in their key. */
+  empty: number;
 }
 
 /**
@@ -545,6 +579,8 @@ export interface SyncExecutionResult {
    * of each, and is partial unless it failed. Absent when none.
    */
   cutAtReadCap?: ApiName[];
+  /** What it found of the objects it matches and never writes (`SyncConfig.matched`). */
+  matched?: SyncMatchedOutcome[];
 }
 
 /**
@@ -1841,6 +1877,8 @@ export interface SyncSimulationResult {
    * of each. Said on a toast alone, and not in the results. Absent when none.
    */
   cutAtReadCap?: ApiName[];
+  /** What it found of the objects a run matches and never writes (`SyncConfig.matched`). */
+  matched?: SyncMatchedOutcome[];
 }
 
 /** See {@link SyncSimulationResult.runningNow}. */

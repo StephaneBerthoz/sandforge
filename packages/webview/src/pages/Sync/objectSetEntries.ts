@@ -1,4 +1,4 @@
-import type { SyncOperation } from '@sandforge/shared';
+import type { SyncMatchedObject, SyncOperation } from '@sandforge/shared';
 import type { ObjectSetEntry } from './ObjectSetEditor';
 
 /** The objects of a configuration as it came over the bridge, each one that names its object. */
@@ -9,6 +9,23 @@ export function configObjects(config: Record<string, unknown>): Array<Record<str
     (raw): raw is Record<string, unknown> =>
       typeof raw === 'object' && raw !== null && typeof raw.objectApiName === 'string',
   );
+}
+
+/** An object a configuration matches in the target and never writes, as the pages name it. */
+export type MatchedOnly = Pick<SyncMatchedObject, 'objectApiName' | 'matchKey'>;
+
+/** Those of a configuration as it came over the bridge, each one that names its object and key. */
+export function matchedOnlyOf(config: Record<string, unknown>): MatchedOnly[] {
+  const matched: unknown = config.matched;
+  if (!Array.isArray(matched)) return [];
+  return matched.flatMap((raw: unknown) => {
+    if (typeof raw !== 'object' || raw === null) return [];
+    const { objectApiName, matchKey } = raw as Record<string, unknown>;
+    if (typeof objectApiName !== 'string' || !Array.isArray(matchKey)) return [];
+    return [
+      { objectApiName, matchKey: matchKey.filter((f): f is string => typeof f === 'string') },
+    ];
+  });
 }
 
 /**

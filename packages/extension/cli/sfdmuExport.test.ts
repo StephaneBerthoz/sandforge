@@ -144,7 +144,7 @@ describe('readSfdmuExport — an export as a run takes it', () => {
       refusal: expect.stringContaining('Nothing was imported: notes.json is not JSON') as string,
     });
     expect(await refusalOf([{ query: 'SELECT Id FROM Account', operation: 'Readonly' }])).toMatch(
-      /it leaves no object to run\.\n {2}Account: left out: its operation is Readonly/,
+      /it leaves no object to run\.\n {2}Account: its operation is Readonly, .*nothing is written to it/,
     );
   });
 
@@ -159,12 +159,12 @@ describe('readSfdmuExport — an export as a run takes it', () => {
       {
         query: 'SELECT Id, Name FROM Asset',
         operation: 'Upsert',
-        externalId: 'A__c;B__c;C__c;D__c',
+        externalId: 'A__c;B__c;C__c;D__c;E__c;F__c',
       },
     ];
     const refusal = await refusalOf(objects);
 
-    expect(refusal).toContain('  Contract: Owner.Name\n  Asset: A__c;B__c;C__c;D__c\n');
+    expect(refusal).toContain('  Contract: Owner.Name\n  Asset: A__c;B__c;C__c;D__c;E__c;F__c\n');
     expect(refusal).toContain(
       '--match Contract=<Field>[,<Field>...] --match Asset=<Field>[,<Field>...]',
     );

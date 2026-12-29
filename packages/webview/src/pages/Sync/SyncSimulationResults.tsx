@@ -16,6 +16,7 @@ import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
+import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { syncNoteText } from '../../utils/syncNotes';
 
@@ -175,6 +176,8 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
           testId="sync-simulation-anonymized"
         />
       )}
+      {/* The objects a run would match and never write, read as it reads them. */}
+      <SyncMatchedOnlyLines matched={simulation.matched} testId="sync-simulation-matched-only" />
 
       {simulation.validationRulesUnread && (
         <p className="text-xs text-status-warning" data-testid="sync-simulation-rules-unread">

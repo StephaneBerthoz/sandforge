@@ -77,6 +77,7 @@ import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
 import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
 import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
+import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
 import { SyncWrittenLines, hasWrittenLines } from './SyncWrittenLines';
 import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -352,6 +353,7 @@ export const SyncPage: React.FC = () => {
     savedRunLabel,
     openedConfigLabel,
     openedConfigEntries,
+    openedConfigMatched,
     openedConfigGone,
     savedRunStarting,
     configSaved,
@@ -1222,6 +1224,7 @@ export const SyncPage: React.FC = () => {
                 {!busy && openedConfigEntries !== null && (
                   <SyncReviewObjects
                     entries={openedConfigEntries}
+                    matchedOnly={openedConfigMatched}
                     order={writeOrder}
                     orderLoading={writeOrderLoading}
                     orderUnread={writeOrderUnread}
@@ -1507,6 +1510,11 @@ export const SyncPage: React.FC = () => {
                         testId="sync-result-anonymized"
                       />
                     )}
+                    {/* And the objects it matched and never wrote. */}
+                    <SyncMatchedOnlyLines
+                      matched={result.matched}
+                      testId="sync-result-matched-only"
+                    />
                     {result.objectResults.map((obj) => (
                       <Card key={obj.objectApiName}>
                         <CardHeader

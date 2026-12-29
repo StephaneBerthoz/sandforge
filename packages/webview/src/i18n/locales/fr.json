@@ -1809,6 +1809,7 @@
       "encrypted": "{{object}} : {{fields}}, chiffrés, sont masqués pour l'utilisateur avec lequel SandForge lit l'org source, qui n'a pas l'autorisation View Encrypted Data. L'exécution les laisse hors de chaque enregistrement plutôt que de copier les masques ; accordez cette autorisation pour copier leurs valeurs.",
       "encryptedUnread": "{{object}} : {{fields}} sont chiffrés, et SandForge n'a pas pu lire si l'utilisateur avec lequel il lit l'org source a l'autorisation View Encrypted Data ({{reason}}). L'exécution les laisse hors de chaque enregistrement, car ce sont peut-être des masques ; rouvrez la revue quand l'org répondra.",
       "readCap": "Chaque objet est lu dans la source jusqu'à {{cap}} enregistrements, comme le règle sandforge.sync.maxRecordsPerObject (50 000 au plus) : un objet qui en a davantage est copié en partie, et l'exécution le dit. Pour copier une partie d'une org plus grande qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
+      "matchedOnly": "{{object}} — Apparié sur {{fields}}, jamais écrit : les champs de référence des objets ci-dessus désignent l'enregistrement que détient la cible.",
       "upsertMatched": "Upsert, apparié sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est créé.",
       "updateMatched": "Mise à jour, appariée sur {{fields}} : l’exécution lit la cible par ces champs avant d’écrire ; un enregistrement trouvé est mis à jour, un enregistrement introuvable est refusé.",
       "matchedAsRead": "Les champs sur lesquels un objet est apparié sont écrits tels que la source les détient, même quand l’exécution anonymise ou neutralise : un champ personnel parmi eux est copié tel quel."
@@ -2594,6 +2595,13 @@
       "empty_one": "{{count}} au champ de clé vide",
       "empty_other": "{{count}} au champ de clé vide",
       "keptAsRead": "{{fields}} : écrits tels que la source les détient, ni anonymisés ni neutralisés : la clé retrouve les enregistrements par eux."
+    },
+    "matchedOnly": {
+      "line_one": "{{object}} : apparié sur {{fields}}, jamais écrit. Sur {{count}} enregistrement que désignent les champs de référence, {{found}} trouvé dans la cible.",
+      "line_other": "{{object}} : apparié sur {{fields}}, jamais écrit. Sur {{count}} enregistrements que désignent les champs de référence, {{found}} trouvés dans la cible.",
+      "left": "Champs de référence laissés avec les Id de la source, que la cible peut refuser : {{reasons}}.",
+      "notFound_one": "{{count}} introuvable dans la cible",
+      "notFound_other": "{{count}} introuvables dans la cible"
     }
   },
   "syncParts": {
@@ -2849,14 +2857,16 @@
       "title": "Ce que Sync ne fera pas comme SFDMU",
       "onObject": "{{object}} :",
       "excluded": "Laissé de côté, car l'export le marque excluded.",
-      "readonly": "Laissé de côté : son opération est Readonly, celle de SFDMU quand le fichier n'en nomme aucune, et rien n'y est écrit. SFDMU le lit quand même pour retrouver les enregistrements liés des autres objets ; Sync, non.",
+      "readonly": "Son opération est Readonly, celle de SFDMU quand le fichier n'en nomme aucune, et sa clé est Id : rien n'y est écrit, et les champs de référence vers ses enregistrements partent avec les Id de la source, que seule une org copiée de la source détient. Pour qu'ils soient retrouvés dans la cible, mettez un autre champ dans son externalId dans l'export, puis réimportez-le.",
+      "readonlyMatched": "Son opération est Readonly, celle de SFDMU quand le fichier n'en nomme aucune : rien n'y est écrit. Une exécution retrouve ses enregistrements dans la cible par {{detail}}, et les champs de référence des autres objets désignent ceux-là. Quand la cible n'en détient aucun, ou plusieurs, les champs de référence gardent les Id de la source : les résultats les comptent.",
+      "readonlyNoKey": "Laissé de côté : il est seulement lu, et Sync ne peut pas retrouver ses enregistrements dans la cible par {{detail}}. Une clé, c'est un à cinq champs de l'objet, ou d'un parent à une relation de distance. Tant que l'externalId de l'export n'en est pas une, les champs de référence vers ses enregistrements partent avec les Id de la source.",
       "noQuery": "Laissé de côté : il n'a pas de query, et SFDMU laisse de côté un tel objet.",
       "unknownOperation": "Laissé de côté : « {{detail}} » n'est pas une opération de SFDMU, qui le lit comme Readonly.",
       "deletesElsewhere": "Laissé de côté : {{detail}} supprime dans l'org source ou le long d'une hiérarchie, et Sync ne fait ni l'un ni l'autre.",
       "mockAllFields": "Laissé de côté : SFDMU écrit des valeurs factices dans tous ses champs. Sync n'écrit aucune valeur factice, et copierait les vraies. Pour copier l'objet, ne nommez dans les mockFields de l'export que les champs à laisser de côté : Sync les laisse hors de l'écriture.",
       "notCopied": "Laissé de côté : Sync ne copie pas cet objet. Aucune copie n'écrit les utilisateurs et leurs accès, les métadonnées, l'historique d'un enregistrement, les lignes de fil ou de partage, les objets fichier, ni les enregistrements que la plateforme garde pour elle. Le type d'enregistrement des autres objets est toujours retrouvé par son nom.",
       "csvSource": "Laissé de côté : l'export lit ses enregistrements dans {{detail}} (useSourceCSVFile), et Sync les lit dans l'org source. Pour charger ce fichier dans une org, passez par Import CSV de Seed.",
-      "duplicate": "Une entrée suivante de cet objet, {{detail}}, a été laissée de côté : une configuration Sync contient un objet une seule fois. Importez cette entrée seule pour l'exécuter.",
+      "duplicate": "Une autre entrée de cet objet, {{detail}}, a été laissée de côté : une configuration Sync contient un objet une seule fois. Importez cette entrée seule pour l'exécuter.",
       "delete": "{{detail}} n'agit pas de la même façon ici. SFDMU supprime ce que sa query sélectionne dans la cible. Sync supprime, vers la corbeille, les enregistrements de la cible qui portent les ids lus dans la source. Ouvrir dans Sync dit ce que fait chaque objet au-dessus de Lancer la synchronisation : lisez-le avant de l'exécuter.",
       "updateKey": "Sync retrouve chaque enregistrement à mettre à jour par {{detail}}, la clé de l'export. Un enregistrement dont un de ces champs est vide, que la cible n'a pas, ou qu'elle a deux fois, est refusé : Simuler les compte avant l'exécution.",
       "defaultKey": "L'export ne nomme aucun externalId : SFDMU se fie alors au nom de l'enregistrement, et Sync apparie sur {{detail}}. Pour un objet sans Name, comme Case, nommez un autre champ sur sa ligne.",

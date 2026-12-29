@@ -902,10 +902,133 @@ describe('SfdmuImporter', () => {
     it('reads no operation as SFDMU’s Readonly, and any case of one', async () => {
       const unnamed = await importingObject({});
       expect(unnamed.config.objects).toEqual([]);
-      expect(unnamed.notes).toEqual([{ code: 'readonly', object: 'Account' }]);
+      expect(unnamed.config.matched).toEqual([{ objectApiName: 'Account', matchKey: ['Name'] }]);
+      expect(unnamed.notes).toEqual([
+        { code: 'readonlyMatched', object: 'Account', detail: 'Name' },
+      ]);
 
       const lower = await importingObject({ operation: 'insert' });
       expect(lower.config.objects[0].operation).toBe('insert');
+    });
+
+    describe('an object the export only reads', () => {
+      const contact = {
+        query: 'SELECT Id, LastName, AccountId, OwnerId FROM Contact',
+        operation: 'Upsert',
+        externalId: 'LastName;Account.Name',
+      };
+
+      it('is matched in the target and never written, a user or a queue as any other', async () => {
+        const { config, notes } = await importing({
+          objects: [
+            {
+              query: "SELECT Id, Name FROM Account WHERE Type = 'Partner'",
+              operation: 'Readonly',
+              externalId: 'Name',
+            },
+            { query: 'SELECT Id FROM User', operation: 'readonly', externalId: 'Username' },
+            contact,
+          ],
+        });
+
+        expect(config.matched).toEqual([
+          { objectApiName: 'Account', matchKey: ['Name'], where: "Type = 'Partner'" },
+          { objectApiName: 'User', matchKey: ['Username'] },
+        ]);
+        // A key through the parent it reads is the lookup to that parent.
+        expect(config.objects).toMatchObject([
+          { objectApiName: 'Contact', matchKey: ['LastName', 'AccountId'] },
+        ]);
+        expect(notes).toEqual(
+          expect.arrayContaining([
+            { code: 'readonlyMatched', object: 'Account', detail: 'Name' },
+            { code: 'readonlyMatched', object: 'User', detail: 'Username' },
+          ]),
+        );
+        expect(syncConfigPayloadSchema.safeParse(config).data?.matched).toEqual(config.matched);
+      });
+
+      it('goes by its Name as SFDMU does, a contact’s among them, and by a parent’s field', async () => {
+        const { config } = await importing({
+          objects: [
+            {
+              query: 'SELECT Id FROM Contact',
+              operation: 'Readonly',
+              externalId: 'Name;Account.Name',
+            },
+            { query: 'SELECT Id FROM Case', operation: 'Insert' },
+          ],
+        });
+
+        expect(config.matched).toEqual([
+          { objectApiName: 'Contact', matchKey: ['Name', 'Account.Name'] },
+        ]);
+      });
+
+      it('keeps the renames and the rules its key is read through, and no other', async () => {
+        const { config } = await importing({
+          objects: [
+            {
+              query: 'SELECT Id FROM Region__c',
+              operation: 'Readonly',
+              externalId: 'Code__c',
+              useFieldMapping: true,
+              fieldMapping: [
+                { sourceField: 'Code__c', targetField: 'Zone_Code__c' },
+                { sourceField: 'Label__c', targetField: 'Zone_Label__c' },
+              ],
+              valuesMapping: [
+                { fieldName: 'Code__c', rawValue: 'N', mappedValue: 'NORTH' },
+                { fieldName: 'Label__c', rawValue: 'n', mappedValue: 'north' },
+              ],
+            },
+          ],
+        });
+
+        expect(config.matched).toEqual([
+          {
+            objectApiName: 'Region__c',
+            matchKey: ['Zone_Code__c'],
+            fieldMappings: [
+              { sourceField: 'Code__c', targetField: 'Zone_Code__c', type: 'rename' },
+            ],
+            transformRules: [
+              {
+                type: 'map_value',
+                field: 'Zone_Code__c',
+                config: { valueMap: { N: 'NORTH' } },
+              },
+            ],
+          },
+        ]);
+      });
+
+      it('is left out when keyed on Id, or on what no key holds, each said', async () => {
+        const { config, notes } = await importing({
+          objects: [
+            { query: 'SELECT Id FROM Account', operation: 'Readonly', externalId: 'Id' },
+            {
+              query: 'SELECT Id FROM Site__c',
+              operation: 'Readonly',
+              externalId: 'A__r.B__r.Name',
+            },
+            { query: 'SELECT Id FROM RecordType', operation: 'Readonly' },
+            contact,
+            { query: 'SELECT Id FROM Contact', operation: 'Readonly' },
+          ],
+        });
+
+        expect(config.matched).toBeUndefined();
+        expect(notes.filter(({ object }) => object !== undefined)).toEqual(
+          expect.arrayContaining([
+            { code: 'readonly', object: 'Account' },
+            { code: 'readonlyNoKey', object: 'Site__c', detail: 'A__r.B__r.Name' },
+            { code: 'notCopied', object: 'RecordType' },
+            // Written by the same export, its lookups go by what the run writes.
+            { code: 'duplicate', object: 'Contact', detail: 'objects[4]' },
+          ]),
+        );
+      });
     });
 
     it('leaves out an operation SFDMU has no such name for, naming it', async () => {

@@ -363,6 +363,8 @@ describe('MigrationPage — what the import did not carry over', () => {
   it.each([
     ['excluded', undefined],
     ['readonly', undefined],
+    ['readonlyMatched', 'ProductCode'],
+    ['readonlyNoKey', 'A__r.B__r.Name'],
     ['noQuery', undefined],
     ['unknownOperation', 'Merge'],
     ['deletesElsewhere', 'DeleteSource'],

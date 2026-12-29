@@ -97,6 +97,34 @@ describe('SyncHistoryDetail', () => {
     });
   });
 
+  it('says what the run found of an object it matched and never wrote', () => {
+    const entry = makeMockEntry();
+    useSyncHistoryStore.setState({
+      selectedEntry: {
+        ...entry,
+        result: {
+          ...entry.result,
+          matched: [
+            {
+              objectApiName: 'Pricebook2',
+              matchKey: ['Name'],
+              named: 3,
+              found: 2,
+              notFound: 1,
+              ambiguous: 0,
+              empty: 0,
+            },
+          ],
+        },
+      },
+    });
+    render(<SyncHistoryDetail />);
+
+    expect(screen.getByTestId('history-matched-only-Pricebook2').textContent).toContain(
+      '1 not found in the target',
+    );
+  });
+
   it('names the checkpoint the run took, with the way to rewind to it, and one it deleted', () => {
     const entry = makeMockEntry();
     useOrgStore.setState({ orgs: [developerOrg({ id: 'org-2' })] });

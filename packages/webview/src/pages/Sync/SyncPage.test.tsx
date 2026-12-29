@@ -3007,6 +3007,19 @@ describe('SyncPage Open on a saved configuration', () => {
     );
   });
 
+  it('says the objects of the one opened that a run matches and never writes, and what it found', () => {
+    const matching = {
+      ...savedConfig,
+      matched: [{ objectApiName: 'Pricebook2', matchKey: ['Name'] }],
+    };
+    openedConfigAnswer.value = { config: matching };
+    openSaved();
+
+    expect(screen.getByTestId('sync-review-matched-only-Pricebook2').textContent).toContain(
+      'Matched on Name, never written',
+    );
+  });
+
   it('says a configuration that deletes deletes, above Run, which runs it there', () => {
     // Run now sent it to sync:execute at once: its delete fired on a sandbox
     // or a Developer Edition with no word of what it deleted.

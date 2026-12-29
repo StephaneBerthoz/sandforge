@@ -1809,6 +1809,7 @@
       "encrypted": "{{object}}: {{fields}} sind verschlüsselt und für den Benutzer, mit dem SandForge die Quell-Org liest, maskiert, da ihm die Berechtigung View Encrypted Data fehlt. Der Lauf lässt sie aus jedem Datensatz weg, statt die Masken zu kopieren; erteilen Sie diese Berechtigung, um ihre Werte zu kopieren.",
       "encryptedUnread": "{{object}}: {{fields}} sind verschlüsselt, und SandForge konnte nicht lesen, ob der Benutzer, mit dem es die Quell-Org liest, die Berechtigung View Encrypted Data hat ({{reason}}). Der Lauf lässt sie aus jedem Datensatz weg, da es Masken sein können; öffnen Sie die Überprüfung erneut, sobald die Org antwortet.",
       "readCap": "Von jedem Objekt werden aus der Quelle bis zu {{cap}} Datensätze gelesen, wie sandforge.sync.maxRecordsPerObject es festlegt (höchstens 50.000): Eines mit mehr wird teilweise kopiert, und der Lauf meldet es. Um einen Teil einer größeren Org zu kopieren, der in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
+      "matchedOnly": "{{object}} — Abgeglichen über {{fields}}, nie geschrieben: Die Lookup-Felder der Objekte oben verweisen auf den Datensatz, den das Ziel hält.",
       "upsertMatched": "Upsert, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener angelegt.",
       "updateMatched": "Update, abgeglichen über {{fields}}: Der Lauf liest das Ziel über diese Felder, bevor er schreibt; ein gefundener Datensatz wird aktualisiert, ein nicht gefundener abgelehnt.",
       "matchedAsRead": "Die Felder, über die ein Objekt abgeglichen wird, werden so geschrieben, wie die Quelle sie hält, auch wenn der Lauf anonymisiert oder neutralisiert: Ein personenbezogenes Feld darunter wird wie gelesen kopiert."
@@ -2594,6 +2595,13 @@
       "empty_one": "{{count}} mit leerem Schlüsselfeld",
       "empty_other": "{{count}} mit leerem Schlüsselfeld",
       "keptAsRead": "{{fields}}: so geschrieben, wie die Quelle sie hält, weder anonymisiert noch neutralisiert: Der Schlüssel findet die Datensätze über sie."
+    },
+    "matchedOnly": {
+      "line_one": "{{object}}: abgeglichen über {{fields}}, nie geschrieben. Von {{count}} Datensatz, auf den die Lookup-Felder verweisen, {{found}} im Ziel gefunden.",
+      "line_other": "{{object}}: abgeglichen über {{fields}}, nie geschrieben. Von {{count}} Datensätzen, auf die die Lookup-Felder verweisen, {{found}} im Ziel gefunden.",
+      "left": "Lookup-Felder mit den Ids der Quelle belassen, die das Ziel ablehnen kann: {{reasons}}.",
+      "notFound_one": "{{count}} im Ziel nicht gefunden",
+      "notFound_other": "{{count}} im Ziel nicht gefunden"
     }
   },
   "syncParts": {
@@ -2849,14 +2857,16 @@
       "title": "Was Sync nicht wie SFDMU macht",
       "onObject": "{{object}}:",
       "excluded": "Ausgelassen, weil der Export es als excluded markiert.",
-      "readonly": "Ausgelassen: Seine Operation ist Readonly, die von SFDMU, wenn die Datei keine nennt, und es wird nichts hineingeschrieben. SFDMU liest es trotzdem, um die verknüpften Datensätze der anderen Objekte zu finden; Sync nicht.",
+      "readonly": "Seine Operation ist Readonly, die von SFDMU, wenn die Datei keine nennt, und sein Schlüssel ist Id: Es wird nichts hineingeschrieben, und die Lookup-Felder auf seine Datensätze gehen mit den Ids der Quelle, die nur eine von der Quelle kopierte Org hält. Damit sie im Ziel gefunden werden, setzen Sie seine externalId im Export auf ein anderes Feld und importieren Sie ihn erneut.",
+      "readonlyMatched": "Seine Operation ist Readonly, die von SFDMU, wenn die Datei keine nennt: Es wird nichts hineingeschrieben. Ein Lauf findet seine Datensätze im Ziel über {{detail}}, und die Lookup-Felder der anderen Objekte verweisen auf diese. Hält das Ziel keinen oder mehrere, behalten die Lookup-Felder die Ids der Quelle: Die Ergebnisse zählen sie.",
+      "readonlyNoKey": "Ausgelassen: Es wird nur gelesen, und Sync kann seine Datensätze im Ziel nicht über {{detail}} finden. Ein Schlüssel besteht aus einem bis fünf Feldern des Objekts oder eines Elternobjekts, das eine Beziehung entfernt ist. Bis die externalId des Exports ein solcher ist, gehen die Lookup-Felder auf seine Datensätze mit den Ids der Quelle.",
       "noQuery": "Ausgelassen: Es hat keine Query, und SFDMU lässt ein solches Objekt aus.",
       "unknownOperation": "Ausgelassen: „{{detail}}“ ist keine Operation von SFDMU, das es als Readonly liest.",
       "deletesElsewhere": "Ausgelassen: {{detail}} löscht in der Quell-Org oder entlang einer Hierarchie, und Sync tut beides nicht.",
       "mockAllFields": "Ausgelassen: SFDMU schreibt Fantasiewerte in alle seine Felder. Sync schreibt keine Fantasiewerte und würde die echten kopieren. Um das Objekt zu kopieren, nennen Sie in den mockFields des Exports nur die Felder, die wegbleiben sollen: Sync lässt sie beim Schreiben weg.",
       "notCopied": "Ausgelassen: Sync kopiert dieses Objekt nicht. Keine Kopie schreibt Benutzer und ihre Zugriffe, Metadaten, den Verlauf eines Datensatzes, Feed- oder Freigabezeilen, Dateiobjekte oder die Datensätze, die die Plattform für sich behält. Der Datensatztyp der anderen Objekte wird weiterhin über seinen Namen gefunden.",
       "csvSource": "Ausgelassen: Der Export liest seine Datensätze aus {{detail}} (useSourceCSVFile), Sync liest sie in der Quell-Org. Um die Datei in eine Org zu laden, nutzen Sie den CSV-Upload von Seed.",
-      "duplicate": "Ein späterer Eintrag dieses Objekts, {{detail}}, wurde ausgelassen: Eine Sync-Konfiguration enthält ein Objekt nur einmal. Importieren Sie diesen Eintrag einzeln, um ihn auszuführen.",
+      "duplicate": "Ein anderer Eintrag dieses Objekts, {{detail}}, wurde ausgelassen: Eine Sync-Konfiguration enthält ein Objekt nur einmal. Importieren Sie diesen Eintrag einzeln, um ihn auszuführen.",
       "delete": "{{detail}} wirkt hier anders. SFDMU löscht, was seine Query im Ziel auswählt. Sync löscht in den Papierkorb die Datensätze des Ziels, die die in der Quelle gelesenen IDs tragen. In Sync öffnen zeigt über Synchronisierung starten, was jedes Objekt tut: Lesen Sie es vor der Ausführung.",
       "updateKey": "Sync findet jeden zu aktualisierenden Datensatz über {{detail}}, den Schlüssel des Exports. Ein Datensatz, in dem eines dieser Felder leer ist, den das Ziel nicht hat oder doppelt hat, wird abgelehnt: Simulieren zählt sie vor dem Lauf.",
       "defaultKey": "Der Export nennt keine externalId: SFDMU richtet sich dann nach dem Namen des Datensatzes, und Sync gleicht über {{detail}} ab. Für ein Objekt ohne Name, etwa Kundenvorgang, nennen Sie in seiner Zeile ein anderes Feld.",

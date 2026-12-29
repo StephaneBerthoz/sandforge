@@ -8,12 +8,14 @@ import type {
 import { listWords } from '../../utils/listWords';
 import { formatNumber } from '../../utils/formatters';
 import type { ObjectSetEntry } from './ObjectSetEditor';
-import { matchKeyOfEntry } from './objectSetEntries';
+import { matchKeyOfEntry, type MatchedOnly } from './objectSetEntries';
 
 /** Props for {@link SyncReviewObjects}. */
 export interface SyncReviewObjectsProps {
   /** The objects of the configuration on screen. */
   entries: readonly ObjectSetEntry[];
+  /** The objects the configuration matches in the target and never writes, said after the others. */
+  matchedOnly?: readonly MatchedOnly[];
   /** The order a run writes them in, as the extension computed it; null until it answers. */
   order: SyncWriteOrder | null;
   /** Whether the order is being read. */
@@ -64,6 +66,7 @@ function namesInOrder(
  */
 export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
   entries,
+  matchedOnly = [],
   order,
   orderLoading,
   orderUnread,
@@ -136,6 +139,19 @@ export const SyncReviewObjects: React.FC<SyncReviewObjectsProps> = ({
           );
         })}
       </ol>
+      {/* Not in the list: nothing is written to them, in any order. */}
+      {matchedOnly.map(({ objectApiName, matchKey }) => (
+        <p
+          key={objectApiName}
+          className="text-xs text-text-secondary"
+          data-testid={`sync-review-matched-only-${objectApiName}`}
+        >
+          {t('sync.reviewObjects.matchedOnly', {
+            object: objectApiName,
+            fields: matchKey.join(', '),
+          })}
+        </p>
+      ))}
       {(order?.cycles ?? []).map((cycle) => (
         <p
           key={cycle.join(',')}

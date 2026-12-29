@@ -90,6 +90,32 @@ describe('SyncSimulationResults', () => {
     }
   });
 
+  it('says what it found of an object a run matches and never writes', () => {
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({
+          matched: [
+            {
+              objectApiName: 'Pricebook2',
+              matchKey: ['Name'],
+              named: 3,
+              found: 2,
+              notFound: 1,
+              ambiguous: 0,
+              empty: 0,
+            },
+          ],
+        })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-matched-only-Pricebook2').textContent).toContain(
+      'Of 3 records the lookups name, 2 found in the target.',
+    );
+  });
+
   it('says what the checkpoint asked first would hold and cost, and the refusal a run would meet', () => {
     render(
       <SyncSimulationResults

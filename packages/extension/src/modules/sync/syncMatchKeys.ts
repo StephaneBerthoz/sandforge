@@ -133,6 +133,15 @@ function tupleOf(parts: readonly KeyPart[]): string {
   return parts.map((part) => part.compared).join('\u0000');
 }
 
+/**
+ * A key field as a statement names it, each of its names checked: a field of
+ * the object, or a parent's one lookup away for an object matched and never
+ * written (`matchedParents`).
+ */
+function keyColumn(name: string): string {
+  return name.split('.').map(assertSoqlIdentifier).join('.');
+}
+
 /** `1 Product2 record`, `2 Product2 records`. */
 function recordsOf(count: number, objectApiName: string): string {
   return `${count} ${objectApiName} record${count === 1 ? '' : 's'}`;
@@ -220,7 +229,7 @@ export async function resolveMatchKeys(input: {
   });
 
   const object = sanitizeSoqlObjectName(objectApiName);
-  const columns = ['Id', ...fields.map((field) => assertSoqlIdentifier(field.name))].join(', ');
+  const columns = ['Id', ...fields.map((field) => keyColumn(field.name))].join(', ');
   /** The target records found, by tuple. */
   const held = new Map<string, string[]>();
   /** The rows of each value of the driving field, by its literal. */

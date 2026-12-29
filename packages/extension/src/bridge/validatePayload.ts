@@ -8,6 +8,7 @@ import {
   SYNC_CONFLICT_STRATEGIES,
   isFileBodiedObject,
   syncConfigSchema,
+  syncMatchedObjectSchema,
   syncObjectConfigSchema,
   seedConfigSchema,
   seedObjectConfigSchema,
@@ -49,6 +50,7 @@ import {
   unreadablePatternRefusal,
   unreadablePatternRules,
   SEED_TEMPLATE_FILE_MAX_CHARS,
+  SYNC_MATCH_KEY_MAX_FIELDS,
   syncMatchKeyRefusal,
 } from '@sandforge/shared';
 import type {
@@ -329,6 +331,24 @@ function removedScriptField(field: string): z.ZodOptional<z.ZodUndefined> {
     .optional();
 }
 
+/** A field of a matched object's key: one of its own, or a parent's one lookup away. */
+const MATCHED_KEY_FIELD = /^[A-Za-z][A-Za-z0-9_]{0,79}(?:\.[A-Za-z][A-Za-z0-9_]{0,79})?$/;
+
+/**
+ * An object a run matches in the target and never writes. It is only read, so
+ * an object no copy writes, a user or a queue, is one of these all the same.
+ */
+export const syncMatchedPayloadSchema = syncMatchedObjectSchema
+  .extend({
+    objectApiName: sfApiNameSchema,
+    matchKey: z
+      .array(z.string().regex(MATCHED_KEY_FIELD, 'Not a field to match on'))
+      .min(1)
+      .max(SYNC_MATCH_KEY_MAX_FIELDS),
+    where: whereClauseSchema.optional(),
+  })
+  .strip();
+
 /**
  * Sync config accepted by `sync:execute` / `sync:config:save`.
  *
@@ -342,6 +362,7 @@ export const syncConfigPayloadSchema = syncConfigSchema
     sourceOrgId: orgIdSchema,
     targetOrgId: orgIdSchema,
     objects: z.array(syncObjectPayloadSchema).min(1).max(MAX_OBJECTS_PER_REQUEST),
+    matched: z.array(syncMatchedPayloadSchema).max(MAX_OBJECTS_PER_REQUEST).optional(),
     conflictStrategy: syncConflictStrategyPayloadSchema,
     createdAt: z.string().max(40).optional(),
     updatedAt: z.string().max(40).optional(),
@@ -396,6 +417,23 @@ export const syncConfigPayloadSchema = syncConfigSchema
           `again: a run would write one of the entries and leave the other out. Join their ` +
           `filters by OR in one entry, or keep one entry in each of two configurations. The ` +
           `sync was not started.`,
+      });
+    });
+
+    // One it writes is linked by its writes: matched as well, its lookups
+    // would name whichever of the two came last.
+    (config.matched ?? []).forEach((object, index) => {
+      const name = object.objectApiName.toLowerCase();
+      if (!listed.has(name)) {
+        listed.add(name);
+        return;
+      }
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['matched', index, 'objectApiName'],
+        message:
+          `A configuration writes an object or only matches it, once, and this one lists ` +
+          `${object.objectApiName} again: keep one of its entries. The sync was not started.`,
       });
     });
 

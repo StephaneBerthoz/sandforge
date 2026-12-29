@@ -1809,6 +1809,7 @@
       "encrypted": "{{object}}: {{fields}}, criptografados, aparecem mascarados para o usuário com que o SandForge lê a org de origem, que não tem a permissão View Encrypted Data. A execução os deixa de fora de cada registro em vez de copiar as máscaras; conceda essa permissão para copiar seus valores.",
       "encryptedUnread": "{{object}}: {{fields}} estão criptografados, e o SandForge não conseguiu ler se o usuário com que lê a org de origem tem a permissão View Encrypted Data ({{reason}}). A execução os deixa de fora de cada registro, pois podem ser máscaras; abra a revisão de novo quando a org responder.",
       "readCap": "Cada objeto é lido da origem até {{cap}} registros, conforme sandforge.sync.maxRecordsPerObject define (50.000 no máximo): um com mais é copiado em parte, e a execução o indica. Para copiar uma parte de uma org maior que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
+      "matchedOnly": "{{object}} — Correspondido por {{fields}}, nunca gravado: os campos de pesquisa dos objetos acima apontam para o registro que o destino tem.",
       "upsertMatched": "Upsert, correspondido por {{fields}}: a execução lê o destino por eles antes de gravar; um registro encontrado é atualizado, um não encontrado é criado.",
       "updateMatched": "Atualização, correspondida por {{fields}}: a execução lê o destino por eles antes de gravar; um registro encontrado é atualizado, um não encontrado é recusado.",
       "matchedAsRead": "Os campos pelos quais um objeto é correspondido são gravados como a origem os mantém, mesmo quando a execução anonimiza ou neutraliza: um campo pessoal entre eles é copiado como foi lido."
@@ -2594,6 +2595,13 @@
       "empty_one": "{{count}} com um campo de chave vazio",
       "empty_other": "{{count}} com um campo de chave vazio",
       "keptAsRead": "{{fields}}: gravados como a origem os mantém, nem anonimizados nem neutralizados: a chave encontra os registros por eles."
+    },
+    "matchedOnly": {
+      "line_one": "{{object}}: correspondido por {{fields}}, nunca gravado. De {{count}} registro para o qual apontam os campos de pesquisa, {{found}} encontrado no destino.",
+      "line_other": "{{object}}: correspondido por {{fields}}, nunca gravado. De {{count}} registros para os quais apontam os campos de pesquisa, {{found}} encontrados no destino.",
+      "left": "Campos de pesquisa deixados com os Ids da origem, que o destino pode recusar: {{reasons}}.",
+      "notFound_one": "{{count}} não encontrado no destino",
+      "notFound_other": "{{count}} não encontrados no destino"
     }
   },
   "syncParts": {
@@ -2849,14 +2857,16 @@
       "title": "O que o Sync não fará como o SFDMU",
       "onObject": "{{object}}:",
       "excluded": "Deixado de fora porque a exportação o marca como excluded.",
-      "readonly": "Deixado de fora: sua operação é Readonly, a do SFDMU quando o arquivo não indica nenhuma, e nada é gravado nele. O SFDMU ainda o lê para encontrar os registros relacionados dos outros objetos; o Sync não.",
+      "readonly": "Sua operação é Readonly, a do SFDMU quando o arquivo não indica nenhuma, e sua chave é Id: nada é gravado nele, e os campos de pesquisa para os registros dele vão com os Ids da origem, que só uma org copiada da origem tem. Para que sejam encontrados no destino, coloque outro campo no externalId dele na exportação e importe-a de novo.",
+      "readonlyMatched": "Sua operação é Readonly, a do SFDMU quando o arquivo não indica nenhuma: nada é gravado nele. Uma execução encontra os registros dele no destino por {{detail}}, e os campos de pesquisa dos outros objetos apontam para esses. Se o destino não tem nenhum, ou tem vários, os campos de pesquisa ficam com os Ids da origem: os resultados os contam.",
+      "readonlyNoKey": "Deixado de fora: ele é apenas lido, e o Sync não consegue encontrar os registros dele no destino por {{detail}}. Uma chave é de um a cinco campos do objeto, ou de um pai a uma relação de distância. Até que o externalId da exportação seja uma, os campos de pesquisa para os registros dele vão com os Ids da origem.",
       "noQuery": "Deixado de fora: ele não tem query, e o SFDMU deixa de fora um objeto assim.",
       "unknownOperation": "Deixado de fora: “{{detail}}” não é uma operação do SFDMU, que o lê como Readonly.",
       "deletesElsewhere": "Deixado de fora: {{detail}} exclui na org de origem ou ao longo de uma hierarquia, e o Sync não faz nenhum dos dois.",
       "mockAllFields": "Deixado de fora: o SFDMU grava valores fictícios em todos os seus campos. O Sync não grava valores fictícios e copiaria os reais. Para copiar o objeto, nomeie nos mockFields da exportação apenas os campos a deixar de fora: o Sync os deixa fora da gravação.",
       "notCopied": "Deixado de fora: o Sync não copia este objeto. Nenhuma cópia grava usuários e seus acessos, metadados, o histórico de um registro, linhas de feed ou de compartilhamento, objetos de arquivo, nem os registros que a plataforma guarda para si. O tipo de registro dos outros objetos continua sendo encontrado pelo nome.",
       "csvSource": "Deixado de fora: a exportação lê os registros dele de {{detail}} (useSourceCSVFile), e o Sync os lê na org de origem. Para carregar o arquivo em uma org, use o Upload CSV do Seed.",
-      "duplicate": "Uma entrada posterior deste objeto, {{detail}}, foi deixada de fora: uma configuração do Sync contém um objeto uma única vez. Importe essa entrada sozinha para executá-la.",
+      "duplicate": "Outra entrada deste objeto, {{detail}}, foi deixada de fora: uma configuração do Sync contém um objeto uma única vez. Importe essa entrada sozinha para executá-la.",
       "delete": "{{detail}} não age da mesma forma aqui. O SFDMU exclui o que sua query seleciona no destino. O Sync exclui, para a lixeira, os registros do destino que têm os ids lidos na origem. Abrir no Sync diz o que cada objeto faz acima de Executar a sincronização: leia antes de executar.",
       "updateKey": "O Sync encontra cada registro a atualizar por {{detail}}, a chave da exportação. Um registro com um desses campos vazio, que o destino não tem ou tem duas vezes, é recusado: Simular os conta antes da execução.",
       "defaultKey": "A exportação não informa nenhum externalId: o SFDMU então se guia pelo nome do registro, e o Sync corresponde por {{detail}}. Para um objeto sem Name, como Case, informe outro campo na linha dele.",

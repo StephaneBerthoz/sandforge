@@ -114,6 +114,10 @@ function importNoteMessage(
       return t('migration.notes.excluded');
     case 'readonly':
       return t('migration.notes.readonly');
+    case 'readonlyMatched':
+      return t('migration.notes.readonlyMatched', { detail });
+    case 'readonlyNoKey':
+      return t('migration.notes.readonlyNoKey', { detail });
     case 'noQuery':
       return t('migration.notes.noQuery');
     case 'unknownOperation':

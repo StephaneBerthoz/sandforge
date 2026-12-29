@@ -253,6 +253,8 @@ import {
   type TiedRecords,
 } from './SyncFiles.js';
 import { filterNotFollowed, type FilterField } from './filterNotFollowed.js';
+import { linksWithMatched, matchParents, type MatchedParents } from './matchedParents.js';
+import type { SourceRowsFn } from './sourceLookups.js';
 import {
   OwnWritesOfRun,
   ownWritesOf,
@@ -372,6 +374,13 @@ export interface SyncOrchestratorDeps {
    * every record it reads.
    */
   readSourceIds?: (objectConfig: SyncObjectConfig) => Promise<string[]>;
+  /**
+   * The rows a statement over the source returns, to the bound the run reads
+   * to: which records the lookups name of the objects it matches and never
+   * writes (`SyncConfig.matched`), and their keys. Without it, a run of such
+   * a configuration fails before its first write.
+   */
+  readSourceRows?: SourceRowsFn;
   /**
    * What a run is held to before its first write: the records it writes,
    * counted under each filter (`countSource`), against the data storage the
@@ -1817,6 +1826,20 @@ export class SyncOrchestrator {
       throw refuse(earlierUnreadRefusal(open.unread, inserts), SYNC_EARLIER_UNREAD);
     }
     if (open.refusal !== undefined) throw refuse(open.refusal, SYNC_EARLIER_RUN_OPEN);
+    // The records of the objects it matches and never writes, which the
+    // lookups of those it writes name: found before anything is counted.
+    let matched: MatchedParents;
+    try {
+      matched = await this.matchedParentsOf(config, sortedObjects, lookups);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new SyncRunFailure(
+        message,
+        { ...buildResult(config.id, operationId, [], startTime, 'failure'), error: message },
+        err,
+      );
+    }
+    earlier.links = linksWithMatched(earlier.links, matched);
     // The records an earlier run copied whose copy is still in the target,
     // left as they are; then what the run writes, counted, held to its gate.
     let copied: AlreadyCopied;
@@ -2024,6 +2047,7 @@ export class SyncOrchestrator {
     };
     /** The record of the target each row was linked to, by object and source id. */
     const linkedTo = new Map<string, Map<string, string>>();
+    let matchedKept = false;
     const noteLinks = (
       objectConfig: SyncObjectConfig,
       outcomes: readonly OperationOutcome[],
@@ -2041,6 +2065,12 @@ export class SyncOrchestrator {
       // the verification compares it with that one, not one of its own id.
       const copied = [...pairs.written, ...pairs.found];
       if (copied.length > 0) copies?.(objectConfig.objectApiName, copied);
+      // So are those matched and never written, which its lookups go by: said
+      // once, with the first records written.
+      if (copied.length > 0 && !matchedKept) {
+        matchedKept = true;
+        for (const [object, found] of matched.pairs) if (found.length > 0) copies?.(object, found);
+      }
       if (!idMap) return;
       // Once the run's file has the lines naming their records (`afterTheLines`).
       const named = afterTheLines(this.deps.creations);
@@ -2468,6 +2498,7 @@ export class SyncOrchestrator {
         ...(anonymizer
           ? { anonymization: anonymizer.report(true, awaited && ((name) => awaited.next(name))) }
           : {}),
+        ...(matched.outcomes.length > 0 ? { matched: matched.outcomes } : {}),
       };
       awaited?.keep(this.deps.signal?.aborted === true);
       // What it wrote over, its values kept first, is the run's to give back.
@@ -3093,6 +3124,26 @@ export class SyncOrchestrator {
     } catch (err: unknown) {
       return { ...none, unread: err instanceof Error ? err.message : String(err) };
     }
+  }
+
+  /** The records of the objects the run matches and never writes, found in the target (`matchParents`). */
+  private matchedParentsOf(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    lookups: ReadonlyMap<string, readonly WriteLookup[]>,
+  ): Promise<MatchedParents> {
+    const { deps } = this;
+    return matchParents({
+      matched: config.matched ?? [],
+      objects,
+      lookups,
+      readSource: deps.readSourceRows,
+      query: deps.queryTargetRows,
+      describeSource: deps.sourceFields,
+      describeTarget: deps.describeTargetFields,
+      transform: (record, object) => deps.transformPipeline.transformRecord(record, object),
+      cancelled: () => deps.signal?.aborted === true,
+    });
   }
 
   /**
@@ -4384,6 +4435,8 @@ export class SyncOrchestrator {
     let filePlan: SyncFilePlan | undefined;
     let writeCheck: SyncWriteCheck | undefined;
     let writeCheckUnread: string | undefined;
+    /** What was found of the objects a run matches and never writes. */
+    let matched: MatchedParents | undefined;
     // What the simulation cannot evaluate, said beside what it predicts: the
     // target's validation rules on each object the run writes. Run against a
     // real target, a simulation predicted 652 accounts written and the run
@@ -4407,6 +4460,7 @@ export class SyncOrchestrator {
       ...(writeOrder ? { writeOrder } : {}),
       ...(writeCheck ? { writeCheck } : {}),
       ...(writeCheckUnread !== undefined ? { writeCheckUnread } : {}),
+      ...(matched && matched.outcomes.length > 0 ? { matched: matched.outcomes } : {}),
       ...ending,
     });
 
@@ -4456,6 +4510,13 @@ export class SyncOrchestrator {
     if (open.refusal !== undefined) {
       return answer({ error: open.refusal, errorCode: SYNC_EARLIER_RUN_OPEN });
     }
+    try {
+      matched = await this.matchedParentsOf(config, ordered, lookups);
+    } catch (err: unknown) {
+      if (this.deps.signal?.aborted) return answer({ cancelled: true });
+      return answer({ error: err instanceof Error ? err.message : String(err) });
+    }
+    earlier.links = linksWithMatched(earlier.links, matched);
     // The records an earlier run copied, which the run leaves as they are,
     // and what it writes, counted and measured as its gate measures them.
     let copied: AlreadyCopied;

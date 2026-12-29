@@ -364,7 +364,7 @@ describe('sync objects matched on fields', () => {
     [{ matchKey: ['AccountNumber'], operation: 'insert' }, 'written by insert'],
     [{ matchKey: ['AccountNumber'], operation: 'delete' }, 'written by delete'],
     [{ matchKey: ['AccountNumber', 'Id'] }, 'cannot be matched on Id'],
-    [{ matchKey: ['A__c', 'B__c', 'C__c', 'D__c'] }, 'a key holds 3 at most'],
+    [{ matchKey: ['A__c', 'B__c', 'C__c', 'D__c', 'E__c', 'F__c'] }, 'a key holds 5 at most'],
     [
       {
         matchKey: ['AccountNumber'],
@@ -378,6 +378,40 @@ describe('sync objects matched on fields', () => {
     expect(refusal).toContain(words);
     expect(refusal).toContain('Account');
     expect(refusal).toContain('The sync was not started.');
+  });
+
+  it('keeps the objects a run matches and never writes, users and a key through a parent among them', () => {
+    const matched = [
+      { objectApiName: 'User', matchKey: ['Username'] },
+      { objectApiName: 'PricebookEntry', matchKey: ['Product2.ProductCode', 'Pricebook2.Name'] },
+    ];
+    const parsed = syncExecutePayloadSchema.safeParse(
+      keyed({ matchKey: ['AccountNumber'] }, { matched }),
+    );
+
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.config.matched?.map(({ objectApiName }) => objectApiName)).toEqual([
+      'User',
+      'PricebookEntry',
+    ]);
+  });
+
+  it.each([
+    [[{ objectApiName: 'Account', matchKey: ['Name'] }], 'Account'],
+    [
+      [
+        { objectApiName: 'Product2', matchKey: ['Name'] },
+        { objectApiName: 'Product2', matchKey: ['ProductCode'] },
+      ],
+      'Product2',
+    ],
+    [[{ objectApiName: 'Product2', matchKey: [] }], ''],
+    [[{ objectApiName: 'Product2', matchKey: ["Name' OR Id != '"] }], ''],
+  ])('refuses matched objects %j', (matched, words) => {
+    const payload = keyed({ matchKey: ['AccountNumber'] }, { matched });
+
+    expect(syncExecutePayloadSchema.safeParse(payload).success).toBe(false);
+    expect(refusalOf(payload)).toContain(words);
   });
 
   it('refuses a key on a bidirectional run', () => {

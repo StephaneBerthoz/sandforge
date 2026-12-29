@@ -15,6 +15,7 @@ import {
   type MigrationImportNote,
   type MigrationImportNoteCode,
   type SyncConfig,
+  type SyncMatchedObject,
   type SyncObjectConfig,
 } from '@sandforge/shared';
 import { syncExecutePayloadSchema } from '../src/bridge/validatePayload.js';
@@ -135,6 +136,8 @@ export interface SfdmuRun {
   /** What the run's file calls the configuration it ran. */
   name: string;
   objects: SyncObjectConfig[];
+  /** The objects it only reads, found in the target for the others' lookups (`SyncConfig.matched`). */
+  matched?: SyncMatchedObject[];
   notes: SfdmuRunNote[];
 }
 
@@ -201,10 +204,19 @@ const NOTE_WORDS: Readonly<
   Record<MigrationImportNoteCode, (detail: string, context: NoteContext) => string>
 > = {
   excluded: () => 'left out: the export marks it excluded.',
+  readonlyMatched: (detail) =>
+    "its operation is Readonly, SFDMU's own when the file names none: nothing is written to it. " +
+    `Its records are found in the target by ${detail}, and the lookups of the other objects ` +
+    'name those. One the target holds none of, or several, leaves its lookups with the ' +
+    "source's ids: the run and --dry-run count them.",
   readonly: () =>
-    "left out: its operation is Readonly, SFDMU's own when the file names none, so nothing is " +
-    'written to it. SFDMU still reads it to find the related records of the other objects; ' +
-    'Sync does not.',
+    "its operation is Readonly, SFDMU's own when the file names none, and its key is Id: " +
+    "nothing is written to it, and the lookups at its records go with the source's ids, which " +
+    'only an org copied from the source holds. Key it on another field to have them found.',
+  readonlyNoKey: (detail) =>
+    `left out: it is only read, and Sync cannot find its records in the target by ${detail}. ` +
+    'A key is one to five fields of the object, or of a parent one relationship away. Until ' +
+    "the export's externalId is one, the lookups at its records go with the source's ids.",
   noQuery: () => 'left out: it has no query, and SFDMU leaves such an object out.',
   unknownOperation: (detail) =>
     `left out: "${detail}" is no operation of SFDMU's, which reads it as Readonly.`,
@@ -222,7 +234,7 @@ const NOTE_WORDS: Readonly<
     `left out: the export reads its records from ${detail} (useSourceCSVFile), and Sync reads ` +
     "them in the source org. Seed's CSV Upload, in the panel, loads the file into an org.",
   duplicate: (detail) =>
-    `a later entry of it, ${detail}, is left out: a run holds an object once. Put that entry in ` +
+    `another entry of it, ${detail}, is left out: a run holds an object once. Put that entry in ` +
     'an export of its own to run it.',
   delete: (detail) =>
     `${detail} works differently here. SFDMU deletes what its query selects in the target; Sync ` +
@@ -480,11 +492,18 @@ export async function readSfdmuExport(
   });
   if (!checked.success) {
     const [issue] = checked.error.issues;
-    const [, , at] = issue.path;
-    const object = typeof at === 'number' ? objects[at]?.objectApiName : undefined;
+    const [, list, at] = issue.path;
+    const among = list === 'matched' ? (config.matched ?? []) : objects;
+    const object = typeof at === 'number' ? among[at]?.objectApiName : undefined;
     return refused(`${object === undefined ? '' : `${object}: `}${issue.message}`);
   }
-  return { file, name: `SFDMU ${basename(file)}`, objects, notes };
+  return {
+    file,
+    name: `SFDMU ${basename(file)}`,
+    objects,
+    ...(config.matched ? { matched: config.matched } : {}),
+    notes,
+  };
 }
 
 /** What the summary says of the export its run read: its file, and each note. Nothing of any other run. */

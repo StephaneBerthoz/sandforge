@@ -275,6 +275,7 @@ import {
 } from '../src/modules/sync/SyncOrchestrator.js';
 import { articleReads } from '../src/core/common/articleReads.js';
 import { articleSource } from '../src/modules/sync/articleSource.js';
+import { sourceRowsOver } from '../src/modules/sync/sourceLookups.js';
 import { orgDeltaReads, sourceReadWhere } from '../src/modules/sync/SyncDelta.js';
 import { DataSync } from '../src/modules/sync/DataSync.js';
 import {
@@ -321,6 +322,7 @@ import {
 import { commandOf, typedWord } from './invocation.js';
 import { conflictsSettledLines, simulatedConflictLines } from './syncConflictLines.js';
 import { rowsReadFrom } from './orgRows.js';
+import { matchedLines } from './syncMatchedLines.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import {
   SFDMU_FLAG,
@@ -1999,6 +2001,7 @@ export function simulationLines(
       );
     }
   }
+  lines.push(...matchedLines(simulation.matched).map((line) => `  ${line}`));
   if (simulation.writeCheck) {
     for (const line of writeCheckLines(simulation.writeCheck, target, source))
       lines.push(`  ${line}`);
@@ -2456,7 +2459,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       process.exit(2);
     }
     exported = read;
-    config = { ...buildConfig(args), name: read.name, objects: read.objects };
+    const { name, objects, matched } = read;
+    config = { ...buildConfig(args), name, objects, ...(matched ? { matched } : {}) };
     for (const line of sfdmuNoteLines(read)) say(line);
   } else {
     config = buildConfig(args);
@@ -3177,6 +3181,13 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     countPersonAccounts: cliPersonAccountsFn(sourceConn),
     readSourceIds: cliSourceIdsFn(sourceConn),
     querySourceRows: rowsReadFrom(sourceConn),
+    readSourceRows: sourceRowsOver(
+      {
+        query: async (q) => sourceConn.query<Record<string, unknown>>(q),
+        queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
+      },
+      args.maxRecordsPerObject,
+    ),
     writeGate,
     // What a simulation cannot evaluate, listed beside what it predicts: the
     // target's validation rules, as the panel reads them, each with its field
@@ -3635,6 +3646,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     log(`  ${line}`);
   }
   // And what it anonymized, by object, with the salt: names and counts.
+  for (const line of matchedLines(result.matched)) log(`  ${line}`);
   for (const line of result.anonymization ? syncAnonymizationLines(result.anonymization) : []) {
     log(`  ${line}`);
   }

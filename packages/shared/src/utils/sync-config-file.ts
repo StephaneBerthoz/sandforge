@@ -57,6 +57,7 @@ export const SYNC_CONFIG_FILE_KEYS: readonly string[] = [
   'files',
   'keepContactPoints',
   'anonymize',
+  'matched',
 ];
 
 const FILE_KEYS: ReadonlySet<string> = new Set(SYNC_CONFIG_FILE_KEYS);

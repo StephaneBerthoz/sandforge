@@ -51,7 +51,13 @@ import { useElapsedSince } from '../../hooks/useElapsedSince';
 import { useWebviewPersistedState } from '../../hooks/useWebviewPersistedState';
 import type { FieldInfo } from './FieldMappingCanvas';
 import type { ObjectSetEntry } from './ObjectSetEditor';
-import { configObjects, matchKeyOfEntry, objectSetEntryOf } from './objectSetEntries';
+import {
+  configObjects,
+  matchKeyOfEntry,
+  matchedOnlyOf,
+  objectSetEntryOf,
+  type MatchedOnly,
+} from './objectSetEntries';
 import type { SyncTransformRule } from './TransformBuilder';
 import { runSettingsOf, writesOverHeld } from './heldRecordChoice';
 
@@ -330,6 +336,8 @@ export interface SyncPageData {
    * read, or when none is opened.
    */
   openedConfigEntries: ObjectSetEntry[] | null;
+  /** The objects that configuration matches in the target and never writes. */
+  openedConfigMatched: readonly MatchedOnly[];
   /** Whether the configuration opened is no longer saved: Run then has nothing to run. */
   openedConfigGone: boolean;
   /** Whether a saved configuration asked to run is being read back, before its run starts. */
@@ -864,6 +872,10 @@ export function useSyncPageData(): SyncPageData {
     cutAfterWrite.into === targetOnPage;
   const openedConfigEntries = useMemo(
     () => (openedSaved ? configObjects(openedSaved).map(objectSetEntryOf) : null),
+    [openedSaved],
+  );
+  const openedConfigMatched = useMemo(
+    () => (openedSaved ? matchedOnlyOf(openedSaved) : []),
     [openedSaved],
   );
   const openedConfigGone = openedRead !== null && !openedRead.config;
@@ -1635,6 +1647,7 @@ export function useSyncPageData(): SyncPageData {
     savedRunLabel,
     openedConfigLabel: openedConfig?.label ?? null,
     openedConfigEntries,
+    openedConfigMatched,
     openedConfigGone,
     savedRunStarting: loadConfigMutation.loading,
     // Only while the configuration on screen is the one the host confirmed.

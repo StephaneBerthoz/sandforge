@@ -1809,6 +1809,7 @@
       "encrypted": "{{object}}: {{fields}}, encrypted, are masked for the user SandForge reads the source org as, who lacks View Encrypted Data. The run leaves them out of every record rather than copy the masks; grant that permission to copy their values.",
       "encryptedUnread": "{{object}}: {{fields}} are encrypted, and whether the user SandForge reads the source org as has View Encrypted Data could not be read ({{reason}}). The run leaves them out of every record, as they may be masks; open Review again once the org answers.",
       "readCap": "Each object is read from the source up to {{cap}} records, as sandforge.sync.maxRecordsPerObject sets it (50,000 at most): one holding more is copied in part, and the run says so. To copy part of a larger org that fits the target, use Forge with Depth ALL and Records per object set to A sample that fits the target.",
+      "matchedOnly": "{{object}} — Matched on {{fields}}, never written: the lookups of the objects above name the record the target holds.",
       "upsertMatched": "Upsert, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is created.",
       "updateMatched": "Update, matched on {{fields}}: the run reads the target by them before it writes; a record found is updated, one not found is refused.",
       "matchedAsRead": "The fields an object is matched on are written as the source holds them, even when the run anonymizes or neutralizes: a personal field among them is copied as read."
@@ -2594,6 +2595,13 @@
       "empty_one": "{{count}} with an empty key field",
       "empty_other": "{{count}} with an empty key field",
       "keptAsRead": "{{fields}}: written as the source holds them, neither anonymized nor neutralized: the key finds the records by them."
+    },
+    "matchedOnly": {
+      "line_one": "{{object}}: matched on {{fields}}, never written. Of {{count}} record the lookups name, {{found}} found in the target.",
+      "line_other": "{{object}}: matched on {{fields}}, never written. Of {{count}} records the lookups name, {{found}} found in the target.",
+      "left": "Lookups left with the source's ids, which the target may refuse: {{reasons}}.",
+      "notFound_one": "{{count}} not found in the target",
+      "notFound_other": "{{count}} not found in the target"
     }
   },
   "syncParts": {
@@ -2849,14 +2857,16 @@
       "title": "What Sync will not do as SFDMU would",
       "onObject": "{{object}}:",
       "excluded": "Left out, as the export marks it excluded.",
-      "readonly": "Left out: its operation is Readonly, SFDMU's own when the file names none, so nothing is written to it. SFDMU still reads it to find the related records of the other objects; Sync does not.",
+      "readonly": "Its operation is Readonly, SFDMU's own when the file names none, and its key is Id: nothing is written to it, and the lookups at its records go with the source's ids, which only an org copied from the source holds. Set its externalId to another field in the export, and import it again, to have them found in the target.",
+      "readonlyMatched": "Its operation is Readonly, SFDMU's own when the file names none: nothing is written to it. A run finds its records in the target by {{detail}}, and the lookups of the other objects name those. One the target holds none of, or several, leaves its lookups with the source's ids: the results count them.",
+      "readonlyNoKey": "Left out: it is only read, and Sync cannot find its records in the target by {{detail}}. A key is one to five fields of the object, or of a parent one relationship away. Until the export's externalId is one, the lookups at its records go with the source's ids.",
       "noQuery": "Left out: it has no query, and SFDMU leaves such an object out.",
       "unknownOperation": "Left out: “{{detail}}” is no operation of SFDMU's, which reads it as Readonly.",
       "deletesElsewhere": "Left out: {{detail}} deletes in the source org or along a hierarchy, and Sync does neither.",
       "mockAllFields": "Left out: SFDMU writes fake values into all its fields. Sync writes no fake values, and would copy the real ones. To copy the object, name in the export's mockFields only the fields to keep out: Sync leaves those out of the write.",
       "notCopied": "Left out: Sync does not copy this object. No copy writes users and their access, metadata, a record's history, feed or sharing rows, file objects, or the records the platform keeps for itself. The record type of the other objects' records is still matched by its name.",
       "csvSource": "Left out: the export reads its records from {{detail}} (useSourceCSVFile), and Sync reads them in the source org. To load the file into an org, use Seed's CSV Upload.",
-      "duplicate": "A later entry of this object, {{detail}}, was left out: a Sync configuration holds an object once. Import that entry on its own to run it.",
+      "duplicate": "Another entry of this object, {{detail}}, was left out: a Sync configuration holds an object once. Import that entry on its own to run it.",
       "delete": "{{detail}} works differently here. SFDMU deletes what its query selects in the target. Sync deletes, into the recycle bin, the target records that hold the ids it reads in the source. Open in Sync says what each object does above Run the sync: read it before you run it.",
       "updateKey": "Sync finds each record to update by {{detail}}, the export's key. A record with an empty field there, one the target does not hold, or one it holds twice, is refused: Simulate counts them before you run.",
       "defaultKey": "The export names no externalId, so SFDMU goes by the record's name, and Sync matches on {{detail}}. For an object with no Name, such as Case, name another field on its row.",

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   configObjects,
   matchKeyOfEntry,
+  matchedOnlyOf,
   objectSetEntryOf,
   objectOfEntry,
 } from './objectSetEntries';
@@ -13,6 +14,22 @@ describe('configObjects', () => {
     ).toEqual([{ objectApiName: 'Account' }]);
     expect(configObjects({ objects: 'Account' })).toEqual([]);
     expect(configObjects({})).toEqual([]);
+  });
+});
+
+describe('matchedOnlyOf', () => {
+  it('keeps the matched objects that name their object and key, and reads no list as none', () => {
+    expect(
+      matchedOnlyOf({
+        matched: [
+          { objectApiName: 'Product2', matchKey: ['ProductCode', 7], where: "Name != 'X'" },
+          { objectApiName: 'User' },
+          { matchKey: ['Name'] },
+          null,
+        ],
+      }),
+    ).toEqual([{ objectApiName: 'Product2', matchKey: ['ProductCode'] }]);
+    expect(matchedOnlyOf({})).toEqual([]);
   });
 });
 

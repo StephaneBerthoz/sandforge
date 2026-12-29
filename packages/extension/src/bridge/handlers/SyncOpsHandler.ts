@@ -70,6 +70,7 @@ import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { articleSource } from '../../modules/sync/articleSource.js';
+import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLookups.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
 import { keepRunUser } from '../../modules/sync/runUser.js';
@@ -435,6 +436,8 @@ interface SyncReaders {
   findInTarget: OrchestratorFindFn;
   /** The ids an object's read returns, asked for alone: see `SyncOrchestratorDeps.readSourceIds`. */
   readSourceIds: (objectConfig: SyncObjectConfig) => Promise<string[]>;
+  /** The rows of a statement over the source: see `SyncOrchestratorDeps.readSourceRows`. */
+  readSourceRows: SourceRowsFn;
   /** Of an account's or a contact's records, those of person accounts: see `SyncOrchestratorDeps.countPersonAccounts`. */
   countPersonAccounts: (objectConfig: SyncObjectConfig, read?: SourceRead) => Promise<number>;
   /** What a delta configuration asks both orgs: see `SyncDelta`. */
@@ -1787,6 +1790,7 @@ export class SyncOpsHandler implements DomainHandler {
         // finds it; and what it writes, counted and measured as its gate
         // measures it, asking nobody.
         readSourceIds: readers.readSourceIds,
+        readSourceRows: readers.readSourceRows,
         countSource: readers.countSource,
         countPersonAccounts: readers.countPersonAccounts,
         writeGate: this.writeGateFor(
@@ -2410,6 +2414,7 @@ export class SyncOpsHandler implements DomainHandler {
       standardPricebooks,
       findInTarget,
       readSourceIds: (objectConfig) => sourceIds(objectConfig),
+      readSourceRows: sourceRowsOver(fileOrg(sourceConn).pages, readCap),
       countPersonAccounts,
       deltaReads,
       files,
@@ -3076,6 +3081,7 @@ export class SyncOpsHandler implements DomainHandler {
         // What an earlier run of a saved configuration copied, still in the
         // target, left as it is: found by the ids each insert reads.
         readSourceIds: readers.readSourceIds,
+        readSourceRows: readers.readSourceRows,
         findInTarget: readers.findInTarget,
         // Held, before its first write, to the target's data storage, its
         // daily emails and the setting's volume: asked of the user who

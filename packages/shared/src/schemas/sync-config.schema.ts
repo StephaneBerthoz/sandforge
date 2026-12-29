@@ -107,6 +107,15 @@ export const syncObjectConfigSchema = z.object({
  */
 export const syncConflictStrategySchema = z.enum(SYNC_CONFLICT_STRATEGIES);
 
+/** An object matched in the target and never written (`SyncConfig.matched`). */
+export const syncMatchedObjectSchema = z.object({
+  objectApiName: z.string().min(1),
+  matchKey: z.array(z.string()).min(1),
+  where: z.string().optional(),
+  fieldMappings: z.array(fieldMappingSchema).optional(),
+  transformRules: z.array(transformRuleSchema).optional(),
+});
+
 /** Top-level sync configuration schema */
 export const syncConfigSchema = z.object({
   name: z.string().min(1),
@@ -134,6 +143,8 @@ export const syncConfigSchema = z.object({
    * reason: parsing drops what the schema does not name.
    */
   anonymize: z.boolean().optional(),
+  /** Objects matched in the target and never written: dropped, their lookups went as read. */
+  matched: z.array(syncMatchedObjectSchema).optional(),
 });
 
 /** Inferred type for transform rule configuration input */

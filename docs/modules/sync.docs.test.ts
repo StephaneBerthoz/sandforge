@@ -308,7 +308,7 @@ describe('docs/modules/sync.md', () => {
     expect(offered).not.toBeNull();
     expect(offered?.[1]).toContain("'default_value'");
     expect(offered?.[1]).not.toContain('map_value');
-    expect(SFDMU_IMPORTER).toContain("type: 'map_value',\n        field,");
+    expect(SFDMU_IMPORTER).toMatch(/type: 'map_value',\n\s+field,/);
 
     expect(DOC).toContain('Value mapping is not offered: it takes a table of replacements');
     expect(DOC).toContain("field's values mapping as a value mapping rule naming that field");

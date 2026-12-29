@@ -358,7 +358,12 @@ export type MigrationImportRefusal =
  * What an imported export.json asked that the Sync configuration does not do
  * as SFDMU would, as a code the page words in the reader's language.
  *
- * An object left out of the configuration: `excluded`, `readonly`, `noQuery`,
+ * An object read and never written: `readonlyMatched`, its records found in
+ * the target by the fields its detail names, for the lookups of the others;
+ * `readonly`, keyed on Id, its lookups left with the ids the source holds;
+ * `readonlyNoKey`, its key, as the file writes it, one Sync cannot find by.
+ *
+ * An object left out of the configuration: `excluded`, `noQuery`,
  * `unknownOperation`, `deletesElsewhere`, `mockAllFields`, `duplicate`;
  * `notCopied`, one no copy of Sync writes; `csvSource`, one whose records the
  * export reads from a CSV file, its detail the file's name.
@@ -385,6 +390,8 @@ export type MigrationImportRefusal =
 export type MigrationImportNoteCode =
   | 'excluded'
   | 'readonly'
+  | 'readonlyMatched'
+  | 'readonlyNoKey'
   | 'noQuery'
   | 'unknownOperation'
   | 'deletesElsewhere'

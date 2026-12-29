@@ -95,6 +95,11 @@ function matches(entry: SfdmuKeyedEntry): boolean {
   return entry.sfdmuOperation === 'Update' || entry.sfdmuOperation === 'Upsert';
 }
 
+/** Whether a lookup at an entry's records is pointed at those its key finds, written or not. */
+function linkedByKey(entry: SfdmuKeyedEntry): boolean {
+  return matches(entry) || entry.sfdmuOperation === 'Readonly';
+}
+
 /** The parts of an entry's key, `Name;Phone` in two, or SFDMU's default. */
 function partsOf(entry: SfdmuKeyedEntry): string[] {
   const parts = (entry.externalId ?? '')
@@ -113,8 +118,8 @@ function askedOf(relationship: string, parts: readonly string[]): string[] {
 }
 
 /**
- * The lookup a relationship goes by, when the export upserts or updates the
- * parent it points at by those fields, alone or among others: the record the
+ * The lookup a relationship goes by, when the export upserts, updates or only
+ * reads the parent it points at by those fields, alone or among others: the record the
  * lookup is then pointed at holds them, so it is one SFDMU would have found by
  * them. The key is not carried otherwise, the object itself as its own parent
  * included, whose lookup is set only once its records are written. The record
@@ -144,7 +149,7 @@ function lookupThrough(
   if (!parent && !KNOWN_PARENTS.has(relationship.toLowerCase())) {
     return { notCarried: 'unnamedParent', lookup };
   }
-  if (!parent || parent === entry || !matches(parent)) return { notCarried: 'parent' };
+  if (!parent || parent === entry || !linkedByKey(parent)) return { notCarried: 'parent' };
   const key = partsOf(parent);
   if (!fields.every((field) => key.some((part) => same(part, field)))) {
     return { notCarried: 'parent' };
@@ -207,6 +212,35 @@ export function sfdmuKeyOf(entry: SfdmuKeyedEntry, entries: readonly SfdmuKeyedE
   );
   if (matchKey.length > SYNC_MATCH_KEY_MAX_FIELDS) return { notCarried: 'fields' };
   return { matchKey, ...byDefault, ...(personName ? { personName: true as const } : {}) };
+}
+
+/** How Sync finds the records of an object the export only reads (`Readonly`). */
+export type SfdmuReadOnlyKey =
+  | { matchKey: string[] }
+  /** Keyed on Id: a lookup at one of its records goes with the id the source holds. */
+  | { byId: true }
+  /** More fields than a key holds, or a parent further than one relationship away. */
+  | { notCarried: true };
+
+/**
+ * The key of an object the export only reads, by the target's names. Nothing
+ * of it is written: `Name` finds a contact as SFDMU has it find one, and a
+ * parent's field is read through its relationship in both orgs, whatever the
+ * export does of that parent.
+ */
+export function sfdmuReadOnlyKeyOf(
+  entry: Pick<SfdmuKeyedEntry, 'externalId' | 'targetNameOf' | 'object' | 'sfdmuOperation'>,
+): SfdmuReadOnlyKey {
+  const parts = partsOf(entry);
+  if (parts.length === 1 && same(parts[0], 'Id')) return { byId: true };
+  const fields = parts.map((part) => (PARENT_PATH.test(part) ? part : entry.targetNameOf(part)));
+  const matchKey = fields.filter(
+    (field, at) => fields.findIndex((other) => same(other, field)) === at,
+  );
+  const held = matchKey.every(
+    (field) => PARENT_PATH.test(field) || (validateSoqlIdentifier(field) && !same(field, 'Id')),
+  );
+  return held && matchKey.length <= SYNC_MATCH_KEY_MAX_FIELDS ? { matchKey } : { notCarried: true };
 }
 
 /**

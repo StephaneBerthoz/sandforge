@@ -44,6 +44,25 @@ describe('SyncReviewObjects', () => {
     );
   });
 
+  it('says, apart from the list, each object the run matches in the target and never writes', () => {
+    render(
+      <SyncReviewObjects
+        entries={ENTRIES}
+        matchedOnly={[{ objectApiName: 'Pricebook2', matchKey: ['Name', 'Code__c'] }]}
+        order={null}
+        orderLoading={false}
+        orderUnread={false}
+        saved
+      />,
+    );
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(ENTRIES.length);
+    expect(screen.getByTestId('sync-review-matched-only-Pricebook2').textContent).toBe(
+      'Pricebook2 — Matched on Name, Code__c, never written: the lookups of the objects above ' +
+        'name the record the target holds.',
+    );
+  });
+
   it('says nothing of keys of fields where no object is matched on fields', () => {
     render(
       <SyncReviewObjects
