@@ -18,13 +18,15 @@ describe('<ForgeArticlesResult>', () => {
   it('says of a simulation what a run would publish, and what the source would not tell', () => {
     render(
       <ForgeArticlesResult
-        entries={[{ ...KNOWLEDGE, asInSource: 0, untold: { count: 2, reason: 'busy' } }]}
+        entries={[{ ...KNOWLEDGE, asInSource: 3, untold: { count: 2, reason: 'busy' } }]}
         simulation
       />,
     );
 
     const said = screen.getByTestId('forge-results-articles-Knowledge__kav').textContent;
     expect(said).toContain('1,200 articles the source org holds published: the run would publish');
+    // Nothing was written: no draft was left there.
+    expect(said).toContain('3 would stay drafts: the source org holds them as drafts or archived.');
     expect(said).toContain(
       'The source org did not say whether 2 articles are published (busy): the run asks again.',
     );

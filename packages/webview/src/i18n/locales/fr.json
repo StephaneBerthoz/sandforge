@@ -8561,6 +8561,8 @@
       "toPublish_other": "{{count}} articles publiés dans l'org source : l'exécution les publierait une fois tout écrit, une requête chacun, et ceux à qui leurs canaux les montrent dans l'org cible les liraient.",
       "asInSource_one": "{{count}} laissé en brouillon : l'org source l'a en brouillon ou archivé.",
       "asInSource_other": "{{count}} laissés en brouillon : l'org source les a en brouillon ou archivés.",
+      "wouldStay_one": "{{count}} resterait en brouillon : l'org source l'a en brouillon ou archivé.",
+      "wouldStay_other": "{{count}} resteraient en brouillon : l'org source les a en brouillon ou archivés.",
       "untold_one": "L'org source n'a pas dit si {{count}} article est publié ({{reason}}) : l'exécution le redemande.",
       "untold_other": "L'org source n'a pas dit si {{count}} articles sont publiés ({{reason}}) : l'exécution le redemande."
     },

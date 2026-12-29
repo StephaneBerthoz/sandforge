@@ -8561,6 +8561,8 @@
       "toPublish_other": "{{count}} in der Quell-Org veröffentlichte Artikel: Der Durchlauf würde sie veröffentlichen, sobald alles geschrieben ist, mit je einer Anfrage; wem ihre Kanäle sie in der Ziel-Org zeigen, der liest sie.",
       "asInSource_one": "{{count}} als Entwurf belassen: Die Quell-Org hat ihn als Entwurf oder archiviert.",
       "asInSource_other": "{{count}} als Entwürfe belassen: Die Quell-Org hat sie als Entwürfe oder archiviert.",
+      "wouldStay_one": "{{count}} bliebe ein Entwurf: Die Quell-Org hat ihn als Entwurf oder archiviert.",
+      "wouldStay_other": "{{count}} blieben Entwürfe: Die Quell-Org hat sie als Entwürfe oder archiviert.",
       "untold_one": "Die Quell-Org hat nicht gesagt, ob {{count}} Artikel veröffentlicht ist ({{reason}}): Der Durchlauf fragt erneut.",
       "untold_other": "Die Quell-Org hat nicht gesagt, ob {{count}} Artikel veröffentlicht sind ({{reason}}): Der Durchlauf fragt erneut."
     },

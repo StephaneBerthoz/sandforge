@@ -8561,6 +8561,8 @@
       "toPublish_other": "{{count}} artigos publicados na org de origem: a execução os publicaria depois de tudo gravado, com uma solicitação cada, e os leria quem os vê pelos canais deles na org de destino.",
       "asInSource_one": "{{count}} deixado como rascunho: a org de origem o tem como rascunho ou arquivado.",
       "asInSource_other": "{{count}} deixados como rascunhos: a org de origem os tem como rascunhos ou arquivados.",
+      "wouldStay_one": "{{count}} ficaria como rascunho: a org de origem o tem como rascunho ou arquivado.",
+      "wouldStay_other": "{{count}} ficariam como rascunhos: a org de origem os tem como rascunhos ou arquivados.",
       "untold_one": "A org de origem não disse se {{count}} artigo está publicado ({{reason}}): a execução pergunta de novo.",
       "untold_other": "A org de origem não disse se {{count}} artigos estão publicados ({{reason}}): a execução pergunta de novo."
     },

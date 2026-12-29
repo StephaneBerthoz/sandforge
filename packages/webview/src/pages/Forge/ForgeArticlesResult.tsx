@@ -47,7 +47,14 @@ export const ForgeArticlesResult: React.FC<ForgeArticlesResultProps> = ({
                   ]
                 : []),
               ...(asInSource > 0
-                ? [t('runResults.articles.asInSource', { count: asInSource })]
+                ? [
+                    t(
+                      simulation
+                        ? 'runResults.articles.wouldStay'
+                        : 'runResults.articles.asInSource',
+                      { count: asInSource },
+                    ),
+                  ]
                 : []),
               ...(untold
                 ? [

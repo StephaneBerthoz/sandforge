@@ -8561,6 +8561,8 @@
       "toPublish_other": "{{count}} articles the source org holds published: the run would publish them once everything is written, a request each, and whoever their channels show them to in the target org reads them.",
       "asInSource_one": "{{count}} left a draft: the source org holds it as a draft or archived.",
       "asInSource_other": "{{count}} left drafts: the source org holds them as drafts or archived.",
+      "wouldStay_one": "{{count}} would stay a draft: the source org holds it as a draft or archived.",
+      "wouldStay_other": "{{count}} would stay drafts: the source org holds them as drafts or archived.",
       "untold_one": "The source org did not say whether {{count}} article is published ({{reason}}): the run asks again.",
       "untold_other": "The source org did not say whether {{count}} articles are published ({{reason}}): the run asks again."
     },
