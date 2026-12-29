@@ -2953,7 +2953,10 @@ describe('forge:execute, the gate before the first write', () => {
     };
     const SET = '0PSxx0000000001AAA';
 
-    function muting(setup: Parameters<typeof memoryPermissionOrg>[0] = {}) {
+    function muting(
+      setup: Parameters<typeof memoryPermissionOrg>[0] = {},
+      boundary: ForgeWriteBoundary = boundaryOf(1),
+    ) {
       const dir = mkdtempSync(path.join(tmpdir(), 'forge-mute-'));
       const org = memoryPermissionOrg({
         sets: [{ id: SET, name: 'Data_Load' }],
@@ -2964,7 +2967,7 @@ describe('forge:execute, the gate before the first write', () => {
       });
       // The executor hands the rows to the write gate before it writes one:
       // the lease is taken there, once the gate lets them through.
-      handler.setForgeOrchestrator(orchestratorHanding(boundaryOf(1)), {
+      handler.setForgeOrchestrator(orchestratorHanding(boundary), {
         targetAutomation: readerOf(MUTABLE),
         muteOrg: async () => muteOrgOf(org.connection),
         muteLeases: { dir, renewEveryMs: 0 },
@@ -2982,6 +2985,24 @@ describe('forge:execute, the gate before the first write', () => {
         } as BaseMessage),
       );
     }
+
+    it('counts with its lease the record types the run reads again once the set is assigned', async () => {
+      limits = {
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 3 },
+      };
+      const { done } = muting({}, { ...boundaryOf(1), typesReadAgain: 4 });
+
+      await executeMuted();
+
+      // Who the run writes as, three reads, the set assigned and taken back; and the four.
+      const [error] = posted('forge:execute:error');
+      expect(error?.payload.message).toContain(
+        '10 of them to assign and take back the permission sets',
+      );
+      expect(calls).not.toContain('written');
+      done();
+    });
 
     it('asks only about what still runs, holds the bypass while it writes, and gives it back after', async () => {
       const { org, done } = muting();

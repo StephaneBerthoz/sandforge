@@ -10,6 +10,7 @@ import {
   lookupField,
   textField,
 } from '../../test/keptTargetOrg.js';
+import { muteLeaseRequests } from './AutomationMuteLease.js';
 import { ForgeExecutor, type ExecuteOptions, type ForgeWriteBoundary } from './ForgeExecutor.js';
 import { forgeRequestPartsOf, writePlanOf } from './ForgeRunGate.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
@@ -117,14 +118,25 @@ function orgsOf(objects: number) {
   return { org, names };
 }
 
+/** The permission sets the mute of a run assigns: none, but where a test says some. */
+interface Muted {
+  /** What the lease its gate takes assigned. */
+  assigned: number;
+  /** Whether each object of the target has a record type besides Master, not the account alone. */
+  typed: boolean;
+}
+
 /** Run a clone of the account; what its gate was told, and what it sent the target after. */
 async function run(
   dryRun: boolean,
   { deps } = orgs(),
   children: readonly string[] = ['Contact', 'Order'],
   options: Partial<ExecuteOptions> = {},
+  { assigned, typed }: Muted = { assigned: 0, typed: false },
 ) {
   const sent: string[] = [];
+  const typesOf = (org: string, objectApiName: string): RecordTypeAvailability[] =>
+    typed || objectApiName === 'Account' ? [type(org === 'src' ? TYPE : TYPE_OF_THE_TARGET)] : [];
   let past = false;
   const counted = new Proxy(
     {
@@ -132,8 +144,11 @@ async function run(
       orgTime: async () => new Date().toISOString(),
       describeObject: async (org: string, objectApiName: string) => ({
         keyPrefix: null,
-        recordTypes:
-          objectApiName === 'Account' ? [type(org === 'src' ? TYPE : TYPE_OF_THE_TARGET)] : [],
+        recordTypes: typesOf(org, objectApiName),
+      }),
+      describeObjectAgain: async (org: string, objectApiName: string) => ({
+        keyPrefix: null,
+        recordTypes: typesOf(org, objectApiName),
       }),
       recordTypePicklists: async () =>
         new Map([['Rating', { values: ['Hot'], defaultValue: null }]]),
@@ -143,8 +158,9 @@ async function run(
         const value: unknown = Reflect.get(target, name, receiver);
         if (typeof value !== 'function') return value;
         return (...args: unknown[]): unknown => {
-          // A describe is kept from the discovery: none is sent.
-          if (past && args[0] === 'tgt' && !String(name).startsWith('describe')) {
+          // A describe is kept from the discovery: none is sent, but one asked again.
+          const kept = String(name).startsWith('describe') && name !== 'describeObjectAgain';
+          if (past && args[0] === 'tgt' && !kept) {
             sent.push(`${String(name)} ${String(args[1])}`);
           }
           return Reflect.apply(value, target, args) as unknown;
@@ -174,15 +190,25 @@ async function run(
       beforeWrite: async (told) => {
         boundary = told;
         past = true;
+        if (dryRun || assigned === 0) return undefined;
+        return { lease: { assigned, giveBack: async () => undefined } };
       },
     },
   );
-  const { objects, readBack, writeReads } = boundary!;
+  const { objects, readBack, writeReads, typesReadAgain } = boundary!;
+  const assign = Array.from({ length: assigned }, () => ({
+    permissionSet: 'Quiet',
+    label: 'Quiet',
+    permissions: ['Load_Data'],
+  }));
   const priced = forgeRequestPartsOf({
     plan: writePlanOf(objects),
     updatedAfterInsert: ['Contact', 'Order'],
     readBack,
     writeReads,
+    // As its gate counts it, less what the lease itself sends, which goes by
+    // no call of the run's.
+    mute: muteLeaseRequests({ assign }, typesReadAgain) - muteLeaseRequests({ assign }),
   });
   return { summary, boundary: boundary!, sent, priced };
 }
@@ -214,6 +240,26 @@ describe('the requests a clone sends its target besides its rows', () => {
     expect(boundary.writeReads).toBe(objects + 2);
     expect(priced).toEqual({ run: sent.length - 2, readBack: 2 });
   });
+
+  it.each([3, 6, 20])(
+    'are in it when its mute assigns a permission set, which has the types of %i objects read again',
+    async (objects) => {
+      const { org, names } = orgsOf(objects);
+      const muted: Muted = { assigned: 1, typed: true };
+      const { boundary, sent, priced } = await run(false, org, names, {}, muted);
+
+      expect(sent.filter((call) => call.startsWith('describeObjectAgain '))).toHaveLength(objects);
+      expect(boundary.typesReadAgain).toBe(objects);
+      expect(Object.values(priced).reduce((sum, part) => sum + part, 0)).toBe(sent.length);
+      expect((await run(true, org, names, {}, muted)).priced).toEqual(priced);
+
+      // A mute that assigns none has none read again, and none is counted.
+      const none = await run(false, org, names, {}, { ...muted, assigned: 0 });
+      expect(Object.values(none.priced).reduce((sum, part) => sum + part, 0)).toBe(
+        none.sent.length,
+      );
+    },
+  );
 
   it('are in it with the missing parents it copies as it writes the rows that need them', async () => {
     const site = (at: number): string => `a1${String(at).padStart(13, '0')}AAA`;

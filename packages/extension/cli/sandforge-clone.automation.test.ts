@@ -2046,6 +2046,9 @@ describe('sandforge-clone target automation', () => {
       });
       expect(writePathOrderDefects([...steps, 'result'])).toEqual([]);
       expect(perms.assignments()).toEqual([]);
+      // Who the run writes as, three reads, the set assigned and taken back,
+      // and the account's record types read again for it.
+      expect(JSON.parse(stdout).apiRequests.target.parts).toMatchObject({ mute: 7 });
       expect(JSON.parse(stdout).result.recordTypesGiven).toEqual([
         {
           objectApiName: 'Account',
@@ -2055,6 +2058,17 @@ describe('sandforge-clone target automation', () => {
           readBack: { read: 1, types: [{ developerName: 'Retail', label: 'Retail', rows: 1 }] },
         },
       ]);
+    });
+
+    it('prices on a dry run the record types its run reads again once the set is assigned', async () => {
+      const { target } = mutableTarget({}, { ...DESCRIBES, Account: TYPED_ACCOUNT });
+      withOrgs(target);
+
+      expect(
+        await run(argv('--skip-preflight', '--mute-automation', '--dry-run', '--json')),
+      ).toBeUndefined();
+
+      expect(JSON.parse(stdout).apiRequests.target.parts).toMatchObject({ mute: 7 });
     });
 
     it('says on a dry run the type the target would give the account, that the sets to assign may open others, and reads nothing back', async () => {

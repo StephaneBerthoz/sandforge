@@ -3893,7 +3893,7 @@ export class ForgeHandler implements DomainHandler {
           if (automationRead) running = stillRunningOf(automationRead, runMute?.plan, rowWrites);
           const rows = boundary.objects.some((o) => o.counted) ? 'counted' : 'read';
           await askAtTheRows?.(rows, past);
-          return { running, mute: muteLeaseRequests(runMute?.plan) };
+          return { running, mute: muteLeaseRequests(runMute?.plan, boundary.typesReadAgain) };
         },
         mayBeInTarget,
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),

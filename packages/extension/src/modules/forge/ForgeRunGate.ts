@@ -1303,7 +1303,8 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  * - `checkpoint`: the take of the checkpoint it takes first, as its scope
  *   estimates it;
  * - `mute`: the lease of the mute it holds while it writes, from its take
- *   to its release (`muteLeaseRequests`);
+ *   to its release, and the record types read again once it assigned a set
+ *   (`muteLeaseRequests`, `ForgeWriteBoundary.typesReadAgain`);
  * - `readBack`: the reads of the record types the target gave the records
  *   created without one (`ForgeWriteBoundary.readBack`), at most;
  * - `deliverability`: what the read of whether the target delivers its emails

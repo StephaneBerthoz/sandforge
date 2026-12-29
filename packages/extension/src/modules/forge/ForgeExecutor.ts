@@ -1163,6 +1163,8 @@ export interface ForgeWriteBoundary {
    * to read.
    */
   readBack?: number;
+  /** The describes read again once its mute's lease assigns a set, which its gate counts with the lease. Absent as `writeReads`. */
+  typesReadAgain?: number;
   /**
    * The requests the write sends the target besides its rows, at most: its
    * clock, the dates it gave the records, its record types' picklists, the
@@ -6938,7 +6940,7 @@ export class ForgeExecutor {
         ),
       );
       const objects = await withoutHeldRelations(counted, state, targetOf);
-      const readBack = await this.readBackRequests(state, objects);
+      const typeReads = await this.recordTypeRequests(state, objects);
       // Read before the gate prices the run, the read of why the target will
       // take none of some fields' values is among what it counts as sent.
       await state.fieldsNotWritten.beforeTheGate(
@@ -6951,11 +6953,11 @@ export class ForgeExecutor {
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
       const told = await this.toldAtTheGate(state, objects);
-      const writeReads = await this.writeReadsOf(state, told, readBack);
+      const writeReads = await this.writeReadsOf(state, told, typeReads.readBack);
       const answer = await config.beforeWrite({
         objects: told,
         ...(capped ? { capped } : {}),
-        ...(readBack > 0 ? { readBack } : {}),
+        ...typeReads,
         ...(writeReads > 0 ? { writeReads } : {}),
         ...(state.fileRequests > 0 ? { fileRequests: state.fileRequests } : {}),
         ...(state.roots ? { roots: boundaryRootsOf(state.roots) } : {}),
@@ -7207,12 +7209,13 @@ export class ForgeExecutor {
    * The requests the run will send once its writes are through to read back
    * the record types the target gave (`ForgeWriteBoundary.readBack`): one an
    * object whose rows may go without one (`mayGoWithoutRecordType`), and the
-   * read of the record types' names when the run has not read them yet.
+   * read of the record types' names when the run has not read them yet. And
+   * the describes of the same objects a mute's lease has it read again.
    */
-  private async readBackRequests(
+  private async recordTypeRequests(
     state: ExecutionState,
     objects: ForgeWriteBoundary['objects'],
-  ): Promise<number> {
+  ): Promise<Pick<ForgeWriteBoundary, 'readBack' | 'typesReadAgain'>> {
     const may = await Promise.all(
       objects.map(({ objectApiName, rows, counted }) =>
         this.mayGoWithoutRecordType(state, objectApiName, rows, counted),
@@ -7222,14 +7225,18 @@ export class ForgeExecutor {
     // A dry run reads the names to say what the target would give, where its
     // run reads them once its writes are through: counted as the run's.
     const named = state.recordTypeRows.has(state.targetOrgId) && !state.config.dryRun;
-    return reads > 0 && !named ? reads + 1 : reads;
+    if (reads === 0) return {};
+    return {
+      readBack: named ? reads : reads + 1,
+      ...(this.deps.describeObjectAgain ? { typesReadAgain: reads } : {}),
+    };
   }
 
   /** The requests the write of `objects` sends the target beside their rows (`ForgeWriteBoundary.writeReads`). */
   private writeReadsOf(
     state: ExecutionState,
     objects: ForgeWriteBoundary['objects'],
-    readBack: number,
+    readBack = 0,
   ): Promise<number> {
     const { config, targetOrgId } = state;
     return readsOfTheWrite(objects, state, {
@@ -8732,7 +8739,7 @@ export class ForgeExecutor {
     const perObject = capOnEachObject(config);
     // Counted for a dry run too, which its gate prices as the run's: it said
     // fewer requests than the run then took.
-    const readBack = await this.readBackRequests(state, objects);
+    const { readBack, ...again } = await this.recordTypeRequests(state, objects);
     const atTheGate = await this.toldAtTheGate(state, objects);
     // A clone of the whole org prices them by the object (`forgeRequestPartsOf`).
     const writeReads = everything ? 0 : await this.writeReadsOf(state, atTheGate, readBack);
@@ -8741,7 +8748,8 @@ export class ForgeExecutor {
       ...(perObject !== undefined && pastTheCap.length > 0
         ? { capped: { perObject, objects: pastTheCap } }
         : {}),
-      ...(readBack > 0 ? { readBack } : {}),
+      ...(readBack !== undefined ? { readBack } : {}),
+      ...(everything ? {} : again),
       ...(writeReads > 0 ? { writeReads } : {}),
       ...(wholeOrg ? { wholeOrg } : {}),
       dryRun: config.dryRun,

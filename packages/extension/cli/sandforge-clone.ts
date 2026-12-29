@@ -7661,7 +7661,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...(boundary.writeReads !== undefined ? { writeReads: boundary.writeReads } : {}),
       ...(boundary.fileRequests !== undefined ? { fileRequests: boundary.fileRequests } : {}),
       ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
-      mute: muteLeaseRequests(mute?.plan),
+      mute: muteLeaseRequests(mute?.plan, boundary.typesReadAgain),
       ...deliverabilityPartOf(emails?.ofRun),
       // And the read of what the target's automation did, as the run ends.
       ...observePartOf(!args.rehearse && plan.totalRows > 0),

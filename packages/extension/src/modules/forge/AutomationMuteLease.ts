@@ -1782,10 +1782,17 @@ const LEASE_READS = 3;
  * requests no gate held the run to, two of them writes to the target; and a
  * lease a killed run left was taken back, a delete for each set it held,
  * past the price of the run that took it back.
+ *
+ * @param readAgain - What the run reads again of the target once a set is
+ *   assigned (`ForgeWriteBoundary.typesReadAgain`): nothing when none is.
  */
-export function muteLeaseRequests(plan: Pick<MutePlan, 'assign'> | undefined): number {
+export function muteLeaseRequests(
+  plan: Pick<MutePlan, 'assign'> | undefined,
+  readAgain = 0,
+): number {
   if (!plan || plan.assign.length === 0) return 0;
-  return IDENTITY_REQUESTS + LEASE_READS + 2 * plan.assign.length + (endedLeases.get(plan) ?? 0);
+  const lease = IDENTITY_REQUESTS + LEASE_READS + 2 * plan.assign.length;
+  return lease + (endedLeases.get(plan) ?? 0) + readAgain;
 }
 
 /**
