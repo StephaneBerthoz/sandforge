@@ -12,7 +12,7 @@ import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
 import { maskingAskedSchema, maskingLineOf } from './maskingLine.js';
-import { BackupSetStore, sliceDone, type BackupSet } from './slices/backupSet.js';
+import { BackupSetStore, KEY_PREFIX, sliceDone, type BackupSet } from './slices/backupSet.js';
 
 /**
  * Key prefix for masking checkpoints in the config store: the org, the
@@ -140,6 +140,8 @@ export const progressSchema = z.object({
   done: z.boolean(),
   /** The last row handled, in Id order: a resume reads after it. Absent before the first. */
   afterId: z.string().regex(RECORD_ID).optional(),
+  /** What the Ids of its records begin with, of an object the run found empty: no row says it. */
+  keyPrefix: KEY_PREFIX.optional(),
   /**
    * The rows the org refused, and, of a run that keeps no value, those created
    * while it went that it had read past: they hold their original values, and

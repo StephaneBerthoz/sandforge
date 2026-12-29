@@ -384,7 +384,8 @@ export class RunsPutBack {
   /**
    * As {@link before}, of records about to come back from the recycle bin
    * whose object is not said: told by the characters their Ids begin with,
-   * the same as those of the records a run went through.
+   * the same as those of the records a run went through, or as the org's
+   * describe gave them of an object it found empty.
    *
    * @param aside - Of a rewind that sets masked fields aside, what it leaves
    *   in the recycle bin: of its objects, it brings back none deleted before
@@ -408,10 +409,12 @@ export class RunsPutBack {
       if (id !== undefined) objects.set(id.slice(0, KEY_PREFIX), objectApiName);
     };
     for (const progress of checkpoints.progressOn(orgId)) {
-      know(progress.objectApiName, progress.afterId);
+      know(progress.objectApiName, progress.afterId ?? progress.keyPrefix);
     }
     for (const set of sets.list(orgId)) {
-      for (const entry of set.objects) know(entry.objectApiName, entry.slices[0]?.lastId);
+      for (const { objectApiName, slices, keyPrefix } of set.objects) {
+        know(objectApiName, slices[0]?.lastId ?? keyPrefix);
+      }
     }
     for (const [prefix, objectApiName] of objects) {
       const rows = ids.filter((id) => id.startsWith(prefix)).map((id) => ({ id }));

@@ -39,6 +39,9 @@ const BACKUP_SET_CATEGORY = 'backups';
 /** A record id, 15 or 18 letters and digits: what goes into a statement as it is. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
+/** What the Ids of an object's records begin with. */
+export const KEY_PREFIX = z.string().regex(/^[A-Za-z0-9]{3}$/);
+
 /** A date as `toISOString` writes it. */
 const ISO_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/);
 
@@ -107,6 +110,8 @@ const sliceSchema = z.object({
 /** One object of a set. */
 const objectSchema = z.object({
   objectApiName: z.string().min(1).max(255),
+  /** What the Ids of its records begin with, of an object the run found empty: no slice says it. */
+  keyPrefix: KEY_PREFIX.optional(),
   /** The filter the run held its rows to. */
   where: z.string().max(2000).optional(),
   /** The fields the snapshots read, all of them when absent. */

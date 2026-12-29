@@ -832,6 +832,7 @@ function personRulesOfObject(
 /** What a masking run asks of the org for what it masks: the fields of an object's describe. */
 interface MaskingDescribes {
   describe(objectApiName: string): Promise<{
+    keyPrefix?: string | null;
     fields: Array<MaskableField & DescribedValues & DescribedForValues>;
   }>;
 }
@@ -6546,6 +6547,18 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
 
+      /**
+       * Keep what the Ids of an object found empty begin with, for a run to be
+       * resumed: nothing it read says whose records an undelete brings back.
+       */
+      const nameFoundEmpty = async (): Promise<void> => {
+        for (const { tally, progress } of work) {
+          if (tally.total > 0 || progress.afterId !== undefined) continue;
+          const found = await described.describe(tally.objectApiName).catch(() => undefined);
+          if (found?.keyPrefix) progress.keyPrefix = found.keyPrefix;
+        }
+      };
+
       /** Refuse the run before its first write, under its code, and record it so. */
       const refuseBeforeWrite = (
         code: string,
@@ -6788,6 +6801,7 @@ export class DataOpsHandler implements DomainHandler {
         this.activeOrgOperations.add(lockKey);
         holdsLock = true;
         if (!sliceSet) {
+          await nameFoundEmpty();
           // The manifest is written before the first snapshot: a run that
           // stops in it is resumed from what the manifest says.
           const startedAt = new Date().toISOString();
@@ -6812,6 +6826,7 @@ export class DataOpsHandler implements DomainHandler {
             keyCheck: runKeyCheck(runKey),
             objects: work.map((w) => ({
               objectApiName: w.tally.objectApiName,
+              ...(w.progress.keyPrefix ? { keyPrefix: w.progress.keyPrefix } : {}),
               ...(w.where !== undefined ? { where: w.where } : {}),
               done: w.tally.total === 0,
               ...(approximate.has(w.tally.objectApiName) ? {} : { counted: w.tally.total }),
@@ -7868,6 +7883,7 @@ export class DataOpsHandler implements DomainHandler {
       });
       const historyWords = historyEnd ? historyRunSentence(historyEnd) : '';
       if (historyWords) this.deps.log(`[INFO] dataops:anonymize ${operationId}: ${historyWords}`);
+      if (!sliceSet && rowsToResume(tallies) > 0) await nameFoundEmpty();
       const resumable = settleCheckpoint();
       if (recordsNotMasked > 0) {
         const why = cancelled

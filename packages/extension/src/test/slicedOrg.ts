@@ -77,6 +77,8 @@ export interface SlicedCall {
 export interface SlicedOrgOptions {
   /** The object the rows are of. */
   objectApiName?: string;
+  /** What the Ids of its records begin with; those of the first row's when absent. */
+  keyPrefix?: string;
   /** The fields its describe lists; every field of the first row's when absent. */
   fields?: readonly string[];
   /** The type its describe gives a field, when it is not the one its name says. */
@@ -332,6 +334,7 @@ export class SlicedOrg {
     return {
       name: this.objectApiName,
       label: this.objectApiName,
+      keyPrefix: this.options.keyPrefix ?? this.rows[0]?.Id.slice(0, 3) ?? null,
       createable: true,
       updateable: true,
       deletable: true,
