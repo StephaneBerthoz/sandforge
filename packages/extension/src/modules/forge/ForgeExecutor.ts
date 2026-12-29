@@ -249,7 +249,7 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
-import { leftOwedIn, lookupsNotSetSince } from './stages/LookupsLeftOwed.js';
+import { leftOwedIn, lookupsNotSetSince, lostUpdatesIn } from './stages/LookupsLeftOwed.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
 import { oweLookupsOfRowsWrittenBefore } from './stages/LookupsOwedAgain.js';
 import {
@@ -6983,8 +6983,13 @@ export class ForgeExecutor {
         // insert, and its line items are refused for want of it — waiting
         // until the end of the run is waiting until after they were written.
         if (state.pendingFkUpdates.length > 0 && !config.dryRun) {
-          const owed = state.pendingFkUpdates.splice(0, state.pendingFkUpdates.length);
           const stillPending: PendingFkUpdate[] = [];
+          // One an earlier of these passes sent to no answer is looked at first.
+          const owed = await this.notSetSince(
+            state,
+            state.pendingFkUpdates.splice(0, state.pendingFkUpdates.length),
+            stillPending,
+          );
           const settled = await patchCycleFkUpdates({
             pendingFkUpdates: owed,
             remapper: state.remapper,
@@ -18129,13 +18134,16 @@ export class ForgeExecutor {
    * What a second pass tells the run of the lookups the target refused it:
    * those a lookup filter left empty, and the account of a contact, whose
    * relations not written yet are held back. Of those it neither took nor
-   * refused, what the journal keeps (`ForgeRunStore.leftOwed`).
+   * refused, what the journal keeps (`ForgeRunStore.leftOwed`), and what the
+   * target holds of those a Bulk API job was lost with.
    */
   private toldOfRefusedLookups(
     state: ExecutionState,
-  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused' | 'onLeftOwed'> {
+  ): Pick<CycleFkPatchInput, 'onRefusedByFilter' | 'onRefused' | 'onLeftOwed' | 'lookAt'> {
+    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
     return {
       onLeftOwed: leftOwedIn(state.store),
+      lookAt: lostUpdatesIn(org, state.errors),
       onRefusedByFilter: (...lookup) => this.noteLeftEmptyByFilter(state, ...lookup),
       onRefused: (...lookup) => state.privateContacts.refusedByTheTarget(...lookup),
     };
@@ -18367,13 +18375,14 @@ export class ForgeExecutor {
     );
   }
 
-  /** Of the lookups owed, those to set: see `lookupsNotSetSince`. */
+  /** Of the lookups owed, those to set, `later` taking those the target would not say of: see `lookupsNotSetSince`. */
   private notSetSince(
     { store, remapper, errors, targetOrgId }: ExecutionState,
     owed: PendingFkUpdate[],
+    later?: PendingFkUpdate[],
   ): Promise<PendingFkUpdate[]> {
     const org = { queryRecords: this.deps.queryRecords, targetOrgId };
-    return lookupsNotSetSince(org, owed, { store, remapper, errors });
+    return lookupsNotSetSince(org, owed, { store, remapper, errors, ...(later ? { later } : {}) });
   }
 
   /**

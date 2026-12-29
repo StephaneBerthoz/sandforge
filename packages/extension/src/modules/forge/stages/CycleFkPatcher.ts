@@ -75,6 +75,7 @@ import { LookupPatchSet } from '../../../core/common/lookupPatches.js';
 import { whatFillsItIn } from '../../../core/common/platformRecords.js';
 import { LOOKUP_FILTER_REFUSAL } from '../../../core/common/refusedFields.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
+import { sentSince } from '../../../core/engine/sameSentTwice.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { logger } from '../../../logger.js';
 import { FORGE_BULK_MIN_ROWS } from '../ForgeBatchStrategy.js';
@@ -85,6 +86,7 @@ import {
   type PendingFkUpdate,
 } from './BatchWriter.js';
 import type { LockedRowAnswer, LockedSends } from './lockedSends.js';
+import { notSaidWhy, type lostUpdatesIn } from './LookupsLeftOwed.js';
 import { LookupsOwed, recordsOwing } from './lookupsOwed.js';
 import { UPDATE_SENDS, UpdateResends, refusedForALock } from './UpdateResends.js';
 
@@ -146,6 +148,12 @@ export interface CycleFkPatchInput {
    * before it sets them.
    */
   onLeftOwed?: (objectApiName: string, update: Readonly<Record<string, unknown>>) => void;
+  /**
+   * Tells, of updates a Bulk API job may have carried out, what the target
+   * holds: those it still lacks go by REST, and what someone set while the job
+   * ran stays. Absent, they all go.
+   */
+  lookAt?: ReturnType<typeof lostUpdatesIn>;
   /**
    * Told of each lookup of an update a lookup filter of the target refused,
    * which stays empty: the record, by its id in the target, and the field.
@@ -263,6 +271,8 @@ type SplitHow = Pick<
 
 /** The updates of a call the target did not take that the caller sends again. */
 interface UpdatesLeft {
+  /** Told that a call never reached the target: what it carried is looked at before it goes again. */
+  readonly unreached?: () => void;
   /** Those it could not take yet, to go as they are; absent, they fail. */
   readonly again?: Record<string, unknown>[] | undefined;
   /** Those it refused on some of their lookups, without them; absent, they fail whole. */
@@ -624,18 +634,22 @@ export class CycleFkPass {
     sends = UPDATE_SENDS,
   ): Promise<void> {
     let left = recordsToUpdate;
+    const firstSentAt = Date.now();
+    let unreached = false;
     for (let round = 0; left.length > 0; round++) {
       const without: Array<Record<string, unknown>> = [];
       const goingWithout = round < ROUNDS_WITHOUT_LOOKUPS ? without : undefined;
       const send = (): Promise<void> =>
-        this.resends.send(objectApiName, left, sends, (updates, again, sent) =>
-          this.sendObject(
-            objectApiName,
-            updates,
-            { again, without: goingWithout },
-            round === 0 && sent === 0 ? how : undefined,
-          ),
-        );
+        this.resends.send(objectApiName, left, sends, (updates, again, sent) => {
+          const sendThem = (): Promise<void> =>
+            this.sendObject(
+              objectApiName,
+              updates,
+              { again, without: goingWithout, unreached: () => void (unreached = true) },
+              round === 0 && sent === 0 ? how : undefined,
+            );
+          return unreached ? sentSince(firstSentAt, sendThem) : sendThem();
+        });
       await (round > 0 ? this.splitting.again.during('fields', send) : send());
       left = without;
     }
@@ -845,6 +859,7 @@ export class CycleFkPass {
   ): void {
     const what = whatTheWriteLeft(err);
     if (left.again && what === 'not-received') {
+      left.unreached?.();
       left.again.push(...batch);
       return;
     }
@@ -880,7 +895,7 @@ export class CycleFkPass {
         return handed ? [handed] : [];
       });
       if (stillPending && pending.length > 0) {
-        stillPending.push(...pending);
+        stillPending.push(...pending.map((one) => ({ ...one, leftOwed: true as const })));
         this.resolvedCount -= pending.length;
         continue;
       }
@@ -906,9 +921,9 @@ export class CycleFkPass {
    * goes again by REST, an update refused for a lock up to three times. A job
    * that wrote nothing has its updates sent by REST, and once the org says
    * the Bulk API does not update the object, every update of it after, as
-   * does a job that threw before the org held anything of it, a job lost once
-   * closed, and the updates a job never answered for: sent twice, an update
-   * sets the same lookups.
+   * does a job that threw before the org held anything of it. Of a job lost
+   * once closed, and of the updates a job never answered for, what the target
+   * still lacks goes (`sendTheLost`).
    *
    * An update a job's chunk refused for a limit goes again by REST as one a
    * call of `BULK_CHUNK` refused (`SplitRun.refusedIn`), out of the run's
@@ -978,16 +993,12 @@ export class CycleFkPass {
           await this.sendByRest(objectApiName, job);
           continue;
         }
-        // Closed, and what it did could not be read back: sent again by REST,
-        // each update sets what the job set, or would have.
+        // Closed, and what it did could not be read back.
         logger.warn(
           `[forge] ${objectApiName}: a Bulk API job of ${job.length} updates was lost ` +
-            `(${extractErrorMessage(err)}) — sent again by REST.`,
+            `(${extractErrorMessage(err)}) — what the target still lacks of them is sent by REST.`,
         );
-        const lost = job;
-        await this.splitting.again.during('answerLost', () =>
-          this.sendByRest(objectApiName, lost, undefined, SENDS_AFTER_A_JOB),
-        );
+        await this.sendTheLost(objectApiName, job);
         continue;
       }
       if (answer.aborted) {
@@ -1002,6 +1013,7 @@ export class CycleFkPass {
         continue;
       }
       const again: Array<Record<string, unknown>> = [];
+      const maybeTaken: Array<Record<string, unknown>> = [];
       const limitedRecords: Array<Record<string, unknown>> = [];
       const limitedAnswers: UpdateResult[] = [];
       let cause: GovernorLimitCause | undefined;
@@ -1016,6 +1028,8 @@ export class CycleFkPass {
           limitedAnswers.push(result);
         } else if (state === 'answered' && result?.success) {
           input.onPatched?.(objectApiName, record);
+        } else if (state === 'may-have-written') {
+          maybeTaken.push(record);
         } else if (state !== 'answered' || !result || goesAgainByRest(result)) {
           again.push(record);
           if (state === 'answered' && result && refusedForALock(result)) {
@@ -1029,6 +1043,7 @@ export class CycleFkPass {
       });
       // The marks of what the job took go to disk before anything else is sent.
       input.onAnswered?.();
+      if (maybeTaken.length > 0) await this.sendTheLost(objectApiName, maybeTaken);
       // What the job could not answer for goes by REST, and what it refused on
       // some of its lookups goes without them.
       await this.sendByRest(objectApiName, again, undefined, SENDS_AFTER_A_JOB);
@@ -1038,6 +1053,38 @@ export class CycleFkPass {
         refusedIn: { from: BULK_CHUNK, answers: limitedAnswers, ...(cause ? { cause } : {}) },
       });
     }
+  }
+
+  /**
+   * Send by REST, of updates a job may have carried out, what the target still
+   * lacks: it is asked first, again after a wait while it does not say. The
+   * job may have run for minutes, and someone set one of them meanwhile. Those
+   * it never says of stay owed.
+   */
+  private async sendTheLost(
+    objectApiName: string,
+    lost: readonly Record<string, unknown>[],
+  ): Promise<void> {
+    const { input } = this;
+    for (const update of lost) input.onLeftOwed?.(objectApiName, update);
+    input.onAnswered?.();
+    const byRest = (updates: readonly Record<string, unknown>[]): Promise<void> =>
+      this.splitting.again.during('answerLost', () =>
+        this.sendByRest(objectApiName, updates, undefined, SENDS_AFTER_A_JOB),
+      );
+    const { lookAt } = input;
+    if (!lookAt) return byRest(lost);
+    const looks = new UpdateResends(input.wait, input.targetGone);
+    await looks.send(objectApiName, lost, UPDATE_SENDS, async (updates, again) => {
+      this.cancelled ||= input.stopped?.() === true;
+      if (this.cancelled) return this.leaveNotSent(objectApiName, updates);
+      const { toSend, set, notSaid, why } = await lookAt(objectApiName, updates);
+      for (const update of set) input.onPatched?.(objectApiName, update);
+      if (again) again.push(...notSaid);
+      else if (notSaid.length > 0) this.leaveOwed(objectApiName, notSaid, [notSaidWhy(why)]);
+      input.onAnswered?.();
+      if (toSend.length > 0) await byRest(toSend);
+    });
   }
 
   /**

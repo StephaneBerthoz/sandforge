@@ -8,7 +8,7 @@ import type {
   ForgeExecutorDeps,
   InsertResult,
 } from './ForgeExecutor.js';
-import type { BulkRowState, BulkWriteAnswer } from './forgeBulkWrite.js';
+import { BulkJobLostError, type BulkRowState, type BulkWriteAnswer } from './forgeBulkWrite.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { JournalPart } from './journalRecords.js';
 import { BatchWriter } from './stages/BatchWriter.js';
@@ -341,6 +341,50 @@ describe('ForgeExecutor, writes sent as Bulk API jobs', () => {
       ['Account', 'update', 2_000],
     ]);
     expect(deps.updateRecords).not.toHaveBeenCalled();
+  });
+
+  it('leaves the lookup someone set while a job of the second pass was lost, and says so', async () => {
+    const accounts = Array.from({ length: 2_001 }, (_, i) => ({
+      Id: src('001', i),
+      Name: `Acme ${i}`,
+      ParentId: i === 0 ? null : src('001', 0),
+    }));
+    const { executor, deps } = orgs({ Account: accounts });
+    const [fromTheSource, write] = [
+      deps.queryRecords.getMockImplementation(),
+      deps.bulkWriteRecords.getMockImplementation(),
+    ];
+    let byHand = '';
+    deps.bulkWriteRecords.mockImplementation(async (...args) => {
+      if (args[2] !== 'update') return write!(...args);
+      byHand = String(args[3][0]['Id']);
+      throw new BulkJobLostError('750JOB', 'socket hang up');
+    });
+    deps.queryRecords.mockImplementation(async (org, soql) => {
+      if (org === 'src' || byHand === '' || !soql.includes('ParentId')) {
+        return fromTheSource!(org, soql);
+      }
+      return [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+        Id,
+        ParentId: Id === byHand ? '001000000000099AAA' : null,
+      }));
+    });
+
+    const summary = await executor.execute(
+      graphOf(node('Account', 2_001)),
+      'src',
+      'tgt',
+      () => undefined,
+      BULK,
+    );
+
+    const sent = deps.updateRecords.mock.calls.flatMap(([, , rows]) => rows.map(({ Id }) => Id));
+    expect(sent).toHaveLength(1_999);
+    expect(sent).not.toContain(byHand);
+    expect(summary.errors.flatMap(({ samples }) => samples)).toContainEqual({
+      recordSummary: `${byHand}: ParentId`,
+      messages: ['Set to another record since the run left it empty: left as it is.'],
+    });
   });
 });
 

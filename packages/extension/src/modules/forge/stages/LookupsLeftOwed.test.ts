@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { leftOwedIn, lookupsNotSetSince } from './LookupsLeftOwed.js';
+import { leftOwedIn, lookupsNotSetSince, lostUpdatesIn } from './LookupsLeftOwed.js';
 
 const CHILD = '001T00000000001AAA';
 const OTHER_CHILD = '001T00000000002AAA';
@@ -101,4 +101,63 @@ describe('the lookups a run left owed, looked at before they are sent again', ()
     expect(queryRecords).not.toHaveBeenCalled();
     expect(leftOwedIn(undefined)).toBeUndefined();
   });
+});
+
+describe('the updates of a job lost once sent, looked at before they go by REST', () => {
+  const update = (Id: string, values: Record<string, string>) => ({ Id, ...values });
+  const HELD = '001T00000000009AAA';
+
+  it('sends what is still empty, and leaves what the job or someone set', async () => {
+    const { errors } = run();
+    const queryRecords = vi.fn(async () => [
+      { Id: CHILD, ParentId: null, Second__c: PARENT },
+      { Id: OTHER_CHILD, ParentId: HELD, Second__c: null },
+    ]);
+    const updates = [CHILD, OTHER_CHILD, HELD].map((id) =>
+      update(id, { ParentId: PARENT, Second__c: PARENT }),
+    );
+    const seen = await lostUpdatesIn({ queryRecords, targetOrgId: 't' }, errors)(
+      'Account',
+      updates,
+    );
+    expect(seen).toEqual({
+      // The record no longer shown is sent: its refusal says so.
+      toSend: [
+        update(CHILD, { ParentId: PARENT }),
+        update(OTHER_CHILD, { Second__c: PARENT }),
+        update(HELD, { ParentId: PARENT, Second__c: PARENT }),
+      ],
+      set: [update(CHILD, { Second__c: PARENT })],
+      notSaid: [],
+    });
+    expect(errors.flatMap(({ samples }) => samples)).toEqual([
+      {
+        recordSummary: `${OTHER_CHILD}: ParentId`,
+        messages: ['Set to another record since the run left it empty: left as it is.'],
+      },
+    ]);
+  });
+
+  it('gives back those the target does not say of, and why', async () => {
+    const { errors } = run();
+    const queryRecords = vi.fn(async () => {
+      throw new Error('socket hang up');
+    });
+    const updates = [update(CHILD, { ParentId: PARENT })];
+    expect(
+      await lostUpdatesIn({ queryRecords, targetOrgId: 't' }, errors)('Account', updates),
+    ).toEqual({ toSend: [], set: [], notSaid: updates, why: 'socket hang up' });
+    expect(errors).toEqual([]);
+  });
+});
+
+it('looks at the lookup a pass handed back, in a run that keeps no journal', async () => {
+  const { remapper, errors } = run();
+  const queryRecords = vi.fn(async () => [{ Id: CHILD, ParentId: '001T00000000009AAA' }]);
+  const owed = [{ ...owing(CHILD), leftOwed: true as const }, owing(OTHER_CHILD)];
+  const of = { store: undefined, remapper, errors };
+  expect(await lookupsNotSetSince({ queryRecords, targetOrgId: 't' }, owed, of)).toEqual([
+    owing(OTHER_CHILD),
+  ]);
+  expect(errors).toHaveLength(1);
 });

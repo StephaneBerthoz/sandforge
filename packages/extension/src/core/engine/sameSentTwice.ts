@@ -38,6 +38,8 @@ export interface SentBefore {
   readonly answerLost: boolean;
   /** When the first one went, on this machine's clock, in epoch milliseconds. */
   readonly firstSentAt: number;
+  /** Whether the call went before at all, in these sends or in those of its sender's: see {@link sentSince}. */
+  readonly went: boolean;
 }
 
 /** The send under way, for the calls made from it. */
@@ -49,6 +51,18 @@ const underWay = new AsyncLocalStorage<SentBefore>();
  */
 export function sendUnderWay(): SentBefore | undefined {
   return underWay.getStore();
+}
+
+/** When a call first went whose sender sends it again after all its sends here. */
+const firstSent = new AsyncLocalStorage<number>();
+
+/**
+ * Do `work`, which sends again calls that first went at `firstSentAt` and that
+ * no send brought to an answer: an update of it is looked at before it goes, as
+ * one sent again here is.
+ */
+export function sentSince<T>(firstSentAt: number, work: () => T): T {
+  return firstSent.run(firstSentAt, work);
 }
 
 /** How a call goes again. */
@@ -112,10 +126,16 @@ export async function sendUntilAnswered<T>(
 ): Promise<T> {
   const wait = how.wait ?? sleep;
   const most = how.most ?? RESENDS_OF_A_BROKEN_CALL;
-  const firstSentAt = Date.now();
+  const earlier = firstSent.getStore();
+  const firstSentAt = earlier ?? Date.now();
   let lost: { error: unknown } | undefined;
   for (let resends = 0; ; resends++) {
-    const before: SentBefore = { resends, answerLost: lost !== undefined, firstSentAt };
+    const before: SentBefore = {
+      resends,
+      answerLost: lost !== undefined,
+      firstSentAt,
+      went: resends > 0 || earlier !== undefined,
+    };
     try {
       return await underWay.run(before, () => send(before));
     } catch (err: unknown) {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
-import { sendUntilAnswered, type SentBefore } from './sameSentTwice.js';
+import { sendUntilAnswered, sentSince, type SentBefore } from './sameSentTwice.js';
 
 const unreachable = (): Error =>
   Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
@@ -31,13 +31,22 @@ describe('a call the network broke', () => {
     await expect(sendUntilAnswered(send, { sameTwice: true, wait })).resolves.toBe('answered');
 
     expect(before).toEqual([
-      { resends: 0, answerLost: false, firstSentAt: expect.any(Number) },
-      { resends: 1, answerLost: true, firstSentAt: before[0].firstSentAt },
-      { resends: 2, answerLost: true, firstSentAt: before[0].firstSentAt },
+      { resends: 0, answerLost: false, firstSentAt: expect.any(Number), went: false },
+      { resends: 1, answerLost: true, firstSentAt: before[0].firstSentAt, went: true },
+      { resends: 2, answerLost: true, firstSentAt: before[0].firstSentAt, went: true },
     ]);
     expect(waited).toHaveLength(2);
     expect(waited[0]).toBeLessThanOrEqual(2_000);
     expect(waited[1]).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it('is dated from the first of all its sends when its sender sends it again after these', async () => {
+    const { send, before, wait } = aCall([lost]);
+    await sentSince(1_000, () => sendUntilAnswered(send, { sameTwice: true, wait }));
+    expect(before).toMatchObject([
+      { resends: 0, answerLost: false, firstSentAt: 1_000, went: true },
+      { resends: 1, answerLost: true, firstSentAt: 1_000, went: true },
+    ]);
   });
 
   it('goes once when its answer was lost, for an insert, and again when it never arrived', async () => {

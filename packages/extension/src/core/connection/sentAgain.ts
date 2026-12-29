@@ -338,9 +338,9 @@ export function sendingAgain(carry: Carry): SendingAgain {
         ? { ...options, retry: { ...options?.retry, methods: LEFT_TO_JSFORCE } }
         : options;
     const send = async (before: SentBefore): Promise<Answer> => {
-      const given = await (before.resends === 0
-        ? carry(request, once)
-        : sentAgain(carry, request, once, before));
+      const given = await (before.went
+        ? sentAgain(carry, request, once, before)
+        : carry(request, once));
       heard(given);
       return given;
     };

@@ -265,6 +265,57 @@ describe('patchCycleFkUpdates — updates sent as Bulk API jobs', () => {
     expect(left?.lookupsOwed?.map(({ count }) => count)).toEqual([2_000]);
   });
 
+  it.each([
+    ['of a job lost once closed', undefined],
+    ['a job answered may have been written', 'may-have-written' as BulkRowState],
+  ])('sends by REST, of the updates %s, those the target still lacks', async (_, state) => {
+    const { pending, remapper } = owing(2_000);
+    const updateRecords = takingEvery();
+    const onPatched = vi.fn();
+    const onLeftOwed = vi.fn();
+    const looks: number[] = [];
+    const wait = vi.fn(async () => undefined);
+
+    const error = await patchCycleFkUpdates(
+      makeInput({
+        pendingFkUpdates: pending,
+        remapper,
+        updateRecords,
+        onPatched,
+        onLeftOwed,
+        wait,
+        bulkUpdate: async (_object, records) => {
+          if (!state) throw new BulkJobLostError('750JOB', 'socket hang up');
+          return {
+            answers: records.map(() => ({ id: '', success: false, errors: ['Unknown.'] })),
+            rows: records.map(() => state),
+            unmatchedIds: [],
+            requests: 1,
+          };
+        },
+        // Five hundred set by the job, five hundred by someone, and a first
+        // look the network breaks for the last two hundred.
+        lookAt: async (_object, updates) => {
+          looks.push(updates.length);
+          const first = looks.length === 1;
+          return {
+            set: first ? updates.slice(0, 500) : [],
+            toSend: first ? updates.slice(1_000, 1_800) : [...updates],
+            notSaid: first ? updates.slice(1_800) : [],
+          };
+        },
+      }),
+    );
+
+    expect(error).toBeNull();
+    expect(onLeftOwed).toHaveBeenCalledTimes(2_000);
+    expect(looks).toEqual([2_000, 200]);
+    expect(updateRecords.mock.calls.map((call) => call[2].length)).toEqual([
+      200, 200, 200, 200, 200,
+    ]);
+    expect(onPatched).toHaveBeenCalledTimes(1_500);
+  });
+
   it('updates by REST what a job that threw before the org held anything of it was to update', async () => {
     const { pending, remapper } = owing(2_000);
     const updateRecords = takingEvery();

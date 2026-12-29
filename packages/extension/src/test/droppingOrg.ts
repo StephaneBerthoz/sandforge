@@ -22,8 +22,11 @@ import { readAsTheOrg } from './realReads.js';
 const ASKED_BY = { fake: 'dropping' };
 
 export type Row = Record<string, unknown>;
-/** How a call is dropped: nothing of it done, or done and its answer lost. */
-export type Drop = 'before' | 'after';
+/**
+ * How a call is dropped: nothing of it done, or done and its answer lost; or
+ * the edge answers in the place of the org that it is unavailable.
+ */
+export type Drop = 'before' | 'after' | 'unavailable';
 
 /** When someone changes a record, in milliseconds from now: well after what the test sends. */
 export const LATER = 60_000;
@@ -99,8 +102,9 @@ export class DroppingOrg {
         ? this.read(url, request.headers.authorization)
         : this.write(method, url, text === '' ? {} : JSON.parse(text));
     if (status === 0) return void request.socket.destroy();
-    response.writeHead(status, { 'content-type': 'application/json' });
-    response.end(body === undefined ? '' : JSON.stringify(body));
+    const page = typeof body === 'string';
+    response.writeHead(status, { 'content-type': page ? 'text/html' : 'application/json' });
+    response.end(page ? body : body === undefined ? '' : JSON.stringify(body));
   };
 
   private read(url: URL, signedAs?: string): [number, unknown] {
@@ -174,6 +178,10 @@ export class DroppingOrg {
       `${method} ${(method === 'DELETE' ? ids : rows.map(({ id }) => id)).join(' ')}`,
     );
     const drop = this.drops.shift();
+    if (drop === 'unavailable') {
+      this.meanwhile?.(this.records);
+      return [503, '<html><body>Service Unavailable</body></html>'];
+    }
     if (drop !== 'before') {
       const answers =
         method === 'POST'

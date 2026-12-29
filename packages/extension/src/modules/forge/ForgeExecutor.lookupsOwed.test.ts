@@ -58,10 +58,14 @@ const graph = () =>
     [graphEdge('Account', 'Contact'), graphEdge('Contact', 'Case')],
   );
 
-/** How each run reads its records: from a record, all of them first, or whole tables, each as it is written. */
-const READS: ReadonlyArray<readonly [string, ExecuteOptions]> = [
-  ['from a record', { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' }],
-  ['of whole tables', {}],
+/**
+ * How each run reads its records, and the passes that send the lookup: from a
+ * record, all of them first, and a pass after each object the account's
+ * contact goes before; or whole tables, each as it is written, and one pass.
+ */
+const READS: ReadonlyArray<readonly [string, ExecuteOptions, number]> = [
+  ['from a record', { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' }, 3],
+  ['of whole tables', {}, 1],
 ];
 
 const cut = () => Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
@@ -104,13 +108,15 @@ const contactOf = (org: Org) => org.rowsOf('Contact')[0]?.['Id'];
 
 describe.each(READS)(
   'ForgeExecutor, a clone %s the network leaves short of a lookup',
-  (_, options) => {
+  (_, options, passes) => {
     it('waits before each send, ends partial, and names the record, the lookup and why', async () => {
       const { org, first } = await updatesCut(options);
 
       expect(finishedRunStatus(first.summary)).toBe('partial');
       expect(first.summary.successCount).toBe(3);
-      expect(first.said.filter((line) => line.startsWith('[waiting] Account: '))).toHaveLength(3);
+      // The target answers every read: each pass waits for it again.
+      const waits = first.said.filter((line) => line.startsWith('[waiting] Account: '));
+      expect(waits).toHaveLength(3 * passes);
       const id = String(accountOf(org)['Id']);
       expect(first.summary.errors).toEqual([
         expect.objectContaining({
@@ -216,6 +222,58 @@ describe('ForgeExecutor, a lookup the network cut as its object was written', ()
 
     const { summary } = await run(org, memoryRunFile(), READS[0][1], 'first');
 
+    expect(summary.errors).toEqual([]);
+    expect(accountOf(org)['Key_Contact__c']).toBe(contactOf(org));
+  });
+
+  it('is left as someone set it before the target answered again, and said so', async () => {
+    const org = pair();
+    const { updateRecords } = org.deps;
+    let calls = 0;
+    org.deps.updateRecords = async (...args) => {
+      calls++;
+      if (calls === 4) accountOf(org)['Key_Contact__c'] = OTHER;
+      if (calls <= 4) throw cut();
+      return updateRecords(...args);
+    };
+
+    const { summary } = await run(org, memoryRunFile(), READS[0][1], 'first');
+
+    expect(accountOf(org)['Key_Contact__c']).toBe(OTHER);
+    expect(calls).toBe(4);
+    expect(summary.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'Account',
+        stage: 'scope',
+        samples: [
+          {
+            recordSummary: `${String(accountOf(org)['Id'])}: Key_Contact__c`,
+            messages: ['Set to another record since the run left it empty: left as it is.'],
+          },
+        ],
+      }),
+    ]);
+  });
+
+  it('waits for the pass after the next object when the target does not say it is still empty', async () => {
+    const org = pair();
+    const { updateRecords, queryRecords } = org.deps;
+    let [calls, unread] = [0, 0];
+    org.deps.updateRecords = async (...args) => {
+      calls++;
+      if (calls <= 4) throw cut();
+      return updateRecords(...args);
+    };
+    org.deps.queryRecords = async (at, soql) => {
+      if (at === 'tgt' && calls === 4 && soql.includes('Key_Contact__c') && ++unread === 1) {
+        throw cut();
+      }
+      return queryRecords(at, soql);
+    };
+
+    const { summary } = await run(org, memoryRunFile(), READS[0][1], 'first');
+
+    expect(unread).toBeGreaterThan(1);
     expect(summary.errors).toEqual([]);
     expect(accountOf(org)['Key_Contact__c']).toBe(contactOf(org));
   });
