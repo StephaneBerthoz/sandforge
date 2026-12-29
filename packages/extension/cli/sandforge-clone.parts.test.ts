@@ -604,6 +604,98 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
       );
       expect(notes.some((said) => said.endsWith(line()))).toBe(true);
     });
+
+    describe('where its journal is not, as beside a summary downloaded from the job that ran it', () => {
+      it('says this part created nothing and that what the others hold is not known, exit 3, the records of the run in the org', async () => {
+        const { s2 } = resumedForNothing();
+        rmSync(journal);
+
+        const resumed = await remove(s2, at('10:05:00'));
+
+        expect(resumed.exit).toBe(3);
+        expect(resumed.result).toMatchObject({
+          status: 'partial',
+          planned: 0,
+          otherPartsUnread: { journal },
+        });
+        expect(resumed.result).not.toHaveProperty('otherPartsLeft');
+        expect(stderr).toContain(
+          'This part of the run created no record: there is nothing of it to delete.',
+        );
+        const said = stderr.find((words) =>
+          words.includes('what the other parts still hold in the org is not known'),
+        );
+        expect(said).toContain(`the run's journal, ${journal}, is not here or cannot be read`);
+        expect(said).toContain("--remove of each other part's summary, the first one's included");
+        expect(said?.endsWith(line())).toBe(true);
+        expect(left()).toMatchObject({ Account: 1, Contact: 1, Opportunity: 1 });
+      });
+
+      it('says it in its preview too, and ends it 3', async () => {
+        const { s2 } = resumedForNothing();
+        rmSync(journal);
+        setClock(at('10:05:00'));
+        stdout = [];
+
+        const exit = await run(['--remove', s2, '--target', 'TGT', '--preview', '--json']);
+
+        expect(exit).toBeUndefined();
+        expect(process.exitCode).toBe(3);
+        const { preview, notes } = JSON.parse(stdout.join('')) as {
+          preview: CloneRemovalPreview;
+          notes: string[];
+        };
+        expect(preview.otherPartsUnread).toEqual({ journal });
+        expect(notes).toContain(
+          'This part of the run created no record: there is nothing of it to delete.',
+        );
+        expect(notes.some((said) => said.endsWith(line()))).toBe(true);
+      });
+
+      it('says it once the records of a part that created some are deleted, and again of that part with nothing left', async () => {
+        const { s2 } = theRun();
+        const summary = JSON.parse(readFileSync(s2, 'utf8')) as { result: object };
+        const remapTable = { [QUOTE.source]: QUOTE.target, [LINE.source]: LINE.target };
+        const createdByObject = [
+          { objectApiName: 'OpportunityLineItem', sourceIds: [LINE.source] },
+          { objectApiName: 'Quote', sourceIds: [QUOTE.source] },
+        ];
+        writeFileSync(
+          s2,
+          JSON.stringify({
+            ...summary,
+            result: { ...summary.result, remapTable, createdByObject },
+          }),
+          'utf8',
+        );
+        rmSync(journal);
+
+        const resumed = await remove(s2, at('10:05:00'));
+        const again = await remove(s2, at('10:06:00'));
+
+        expect(resumed.exit).toBe(3);
+        expect(resumed.result).toMatchObject({
+          status: 'partial',
+          planned: 2,
+          otherPartsUnread: { journal },
+        });
+        expect(org.all('Quote')).toEqual([]);
+        expect(org.all('OpportunityLineItem')).toEqual([]);
+        expect(again.exit).toBe(3);
+        expect(again.result).toMatchObject({ planned: 0, otherPartsUnread: { journal } });
+        expect(stderr).toContain('nothing left of this part of the run to delete');
+      });
+
+      it('says nothing of it for the first part, which no other came before', async () => {
+        const { s1 } = theRun();
+        rmSync(journal);
+
+        const cut = await remove(s1, at('10:05:00'));
+
+        expect(cut.exit).toBeUndefined();
+        expect(cut.result).toEqual({ status: 'success', planned: 0, objects: [] });
+      });
+    });
   });
 
   it("the cut part first, held by the resume's records, then the resume, which takes what it left: nothing is left", async () => {

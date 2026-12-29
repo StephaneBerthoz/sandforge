@@ -8,6 +8,9 @@
  * its resume had nothing left to create, and the removal of the resume's
  * summary said the run had created no record: a success, exit 0, the 181 in
  * the org.
+ *
+ * Its summary taken elsewhere than its journal, as a job's report is, the
+ * other parts cannot be read: that is said, never that the run left nothing.
  */
 import type { ForgeUndoStatus } from '@sandforge/shared';
 import { stillLeft, type RunPart } from '../cloneRunParts.js';
@@ -61,20 +64,45 @@ export function otherPartsLeftOf(
   return { journal, records, parts };
 }
 
-/** How a removal ends beside what the run's other parts still hold: no success while they hold records. */
+/** The journal that tells the other parts of a run, which could not be read: see {@link otherPartsUnreadOf}. */
+export interface OtherPartsUnread {
+  journal: string;
+}
+
+/**
+ * The journal of the run a summary is a part of, when that part took the run
+ * up from another and its journal does not tell the parts here: gone, on
+ * another machine, or unreadable. Undefined for the first part, which no other
+ * came before, and once the journal was read (`run`).
+ */
+export function otherPartsUnreadOf(
+  summary: { part?: number | undefined; journal?: string | undefined },
+  run: { parts: readonly RunPart[] } | undefined,
+): OtherPartsUnread | undefined {
+  const { part = 0, journal } = summary;
+  return part > 0 && journal !== undefined && run === undefined ? { journal } : undefined;
+}
+
+/**
+ * How a removal ends beside the run's other parts: no success while they hold
+ * records, nor while whether they do is not known.
+ */
 export function statusBeside(
   status: ForgeUndoStatus,
-  left: OtherPartsLeft | undefined,
+  others: OtherPartsLeft | OtherPartsUnread | undefined,
 ): ForgeUndoStatus {
-  return status === 'success' && left !== undefined ? 'partial' : status;
+  return status === 'success' && others !== undefined ? 'partial' : status;
 }
 
 /**
  * What a removal says of a part with nothing to delete while other parts of the
- * run hold records: said of the run, `words` would hide them.
+ * run hold records, or may: said of the run, `words` would hide them.
  */
-export function ofThisPartAlone(words: string, left: OtherPartsLeft | undefined): string {
-  if (left === undefined) return words;
+export function ofThisPartAlone(
+  words: string,
+  others: OtherPartsLeft | OtherPartsUnread | undefined,
+): string {
+  if (others === undefined) return words;
   return words
     .replace('The run created no record', 'This part of the run created no record')
     .replace('of the run to delete', 'of this part of the run to delete');
@@ -102,6 +130,26 @@ export function otherPartsLeftLines(
   return [
     `the run was stopped and taken up, and ${holds} ${left.records} record(s) that no removal ` +
       `has deleted (${each.join('; ')}): ${wholeRunWords(left.journal, words)}`,
+  ];
+}
+
+/**
+ * What {@link otherPartsUnreadOf} found, said where {@link otherPartsLeftLines}
+ * would count the records: that they are not known, and both ways to delete
+ * them, the whole run by its journal where it was made, or its first part.
+ */
+export function otherPartsUnreadLines(
+  unread: OtherPartsUnread | undefined,
+  words: readonly string[],
+): string[] {
+  if (unread === undefined) return [];
+  const removal = relayedBy() === undefined ? '--remove' : 'the removal';
+  return [
+    "this part took the run up from another one, and the run's journal, " +
+      `${unread.journal}, is not here or cannot be read: what the other parts still hold in the ` +
+      `org is not known. ${removal} of each other part's summary, the first one's included, ` +
+      'deletes what that part created; on the machine the run was made on, ' +
+      wholeRunWords(unread.journal, words),
   ];
 }
 

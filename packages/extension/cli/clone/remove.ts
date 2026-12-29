@@ -216,8 +216,11 @@ import {
   ofThisPartAlone,
   otherPartsLeftLines,
   otherPartsLeftOf,
+  otherPartsUnreadLines,
+  otherPartsUnreadOf,
   statusBeside,
   type OtherPartsLeft,
+  type OtherPartsUnread,
 } from './otherPartsLeft.js';
 import {
   relationsFilledOption,
@@ -1650,6 +1653,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   let userNames: Record<string, string> | undefined;
   /** Of a run cut and taken up, removed by one of its summaries: what its other parts still hold. */
   let otherPartsLeft: OtherPartsLeft | undefined;
+  /** Of a part that took a run up: the run's journal, when it does not tell the other parts here. */
+  let otherPartsUnread: OtherPartsUnread | undefined;
   /** Whether the run was cut and taken up: its journal says two parts or more. */
   let ranInParts = false;
   /**
@@ -1678,6 +1683,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       ),
     ];
   };
+  /** What the run's other parts still hold, or that it is not known, and what deletes it. */
+  const otherPartsLines = (): string[] => [
+    ...otherPartsLeftLines(otherPartsLeft, argv.slice(2)),
+    ...otherPartsUnreadLines(otherPartsUnread, argv.slice(2)),
+  ];
   /**
    * @param removalsFile - Where what the removal left on the run's records
    *   was kept, when it was.
@@ -1722,6 +1732,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
               ...(mutedAutomation ? { mutedAutomation } : {}),
               ...(keptForParts.length > 0 ? { heldByOtherParts: keptForParts } : {}),
               ...(otherPartsLeft ? { otherPartsLeft } : {}),
+              ...(otherPartsUnread ? { otherPartsUnread } : {}),
               ...(underway.length > 0 ? { underway } : {}),
               ...(relations ? { relations } : {}),
               ...(callsUnderway.length > 0 ? { callsUnderway } : {}),
@@ -1738,8 +1749,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       for (const line of notVisibleLines(objects, args.target, relations))
         console.error(saidLine(line));
       for (const line of heldByOtherPartsLines(keptForParts)) console.error(saidLine(line));
-      for (const line of otherPartsLeftLines(otherPartsLeft, argv.slice(2)))
-        console.error(saidLine(line));
+      for (const line of otherPartsLines()) console.error(saidLine(line));
       for (const line of jobsStillWritingWords(underway, AGAIN)) console.error(saidLine(line));
       for (const line of stillRunning) console.error(saidLine(line));
       return;
@@ -1755,8 +1765,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     for (const line of notVisibleLines(objects, args.target, relations))
       console.log(saidLine(line));
     for (const line of heldByOtherPartsLines(keptForParts)) console.log(saidLine(line));
-    for (const line of otherPartsLeftLines(otherPartsLeft, argv.slice(2)))
-      console.log(saidLine(line));
+    for (const line of otherPartsLines()) console.log(saidLine(line));
     for (const line of jobsStillWritingWords(underway, AGAIN)) console.log(saidLine(line));
     for (const line of stillRunning) console.log(saidLine(line));
     if (removalsFile) {
@@ -1772,13 +1781,14 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
    * End a removal with nothing of the run to take, in `words`: a success,
    * unless the org is still writing for the run, by a job or by a call, which
    * it says in their place, or another part of the run holds records, which
-   * `inParts` tells.
+   * `inParts` tells, or may, its journal unread.
    */
   const endWithNothing = (words: string, inParts: RunInParts | undefined): void => {
     otherPartsLeft = otherPartsLeftOf(inParts, summary.journal);
+    const others = otherPartsLeft ?? otherPartsUnread;
     const itself = whileItWrites('success');
-    if (itself === 'success') say(ofThisPartAlone(words, otherPartsLeft));
-    const status = statusBeside(itself, otherPartsLeft);
+    if (itself === 'success') say(ofThisPartAlone(words, others));
+    const status = statusBeside(itself, others);
     output(status, []);
     if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
   };
@@ -1790,7 +1800,9 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // the same: a run that only wrote over records, or lost the answer of its
   // calls, ended here as a success, and nothing said it had listed nothing.
   if (created.length === 0 && !filledSome && !args.sweep && !args.sweepList) {
-    endWithNothing(NOTHING_CREATED, await partsReadOf(summary));
+    const ofItsRun = await partsReadOf(summary);
+    otherPartsUnread = otherPartsUnreadOf(summary, ofItsRun);
+    endWithNothing(NOTHING_CREATED, ofItsRun);
     return;
   }
 
@@ -1820,7 +1832,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // A run cut and taken up: what the removals of its other parts, and of its
   // journal, left on its records is read too, kept beside its journal.
   const inParts = await partsReadOf(summary);
-  ranInParts = inParts !== undefined;
+  otherPartsUnread = otherPartsUnreadOf(summary, inParts);
+  ranInParts = inParts !== undefined || otherPartsUnread !== undefined;
   /** The run in its parts, for the removal below. */
   const itsParts: RunInParts | undefined = inParts;
   const ofTheRun =
@@ -2010,7 +2023,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     say(
       ofThisPartAlone(
         created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to delete',
-        otherPartsLeftOf(ofTheRun, summary.journal),
+        otherPartsLeftOf(ofTheRun, summary.journal) ?? otherPartsUnread,
       ),
     );
   }
@@ -2471,7 +2484,10 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     ofTheRunNow ? { ...ofTheRun, parts: ofTheRun?.parts ?? [], earlier: ofTheRunNow } : ofTheRun,
     summary.journal,
   );
-  const status = statusBeside(removalStatusWithSweep(ended, sweep), otherPartsLeft);
+  const status = statusBeside(
+    removalStatusWithSweep(ended, sweep),
+    otherPartsLeft ?? otherPartsUnread,
+  );
   if (ofTheRun?.part !== undefined) keptForParts = heldByOtherParts(ofTheRun, objects);
   // A run the target dated only by the records its journal names, or never:
   // read again once they went, a sweep of it may have no window to look in.
@@ -2543,6 +2559,12 @@ export interface CloneRemovalPreview {
    * preview does.
    */
   otherPartsLeft?: OtherPartsLeft;
+  /**
+   * Of a part that took a run up, whose journal does not tell the other parts
+   * here: a removal cannot say what they hold, and ends partial for it, as
+   * this preview does.
+   */
+  otherPartsUnread?: OtherPartsUnread;
 }
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. Exported so it can be tested. */
@@ -2646,8 +2668,8 @@ async function previewRemoval(
     left = true,
   ) => {
     // The removal's dry run: its code is the removal's own, 1 once refused.
-    const leaves =
-      itsCalls !== undefined || underway.length > 0 || preview.otherPartsLeft !== undefined;
+    const others = preview.otherPartsLeft ?? preview.otherPartsUnread;
+    const leaves = itsCalls !== undefined || underway.length > 0 || others !== undefined;
     endWith(dryRunExit(refusals, leaves ? RECORDS_LEFT_EXIT : DONE_EXIT));
     notes.push(PREVIEW_UNREAD);
     if (args.json) {
@@ -2794,12 +2816,18 @@ async function previewRemoval(
   // journal, left is read as the removal reads it, and what those parts hold.
   const inParts = await partsReadOf(summary, journals, held);
   const otherPartsLeft = otherPartsLeftOf(inParts, summary.journal);
-  /** What a removal has nothing to take of: this part alone, once another holds records. */
+  const otherPartsUnread = otherPartsUnreadOf(summary, inParts);
+  const others = otherPartsLeft ?? otherPartsUnread;
+  /** What a removal has nothing to take of: this part alone, once another holds records, or may. */
   const nothingOf = (words: string): void => {
-    notes.push(...nothingToTake(ofThisPartAlone(words, otherPartsLeft)));
+    notes.push(...nothingToTake(ofThisPartAlone(words, others)));
   };
-  const itsOthers = otherPartsLeft ? { otherPartsLeft } : {};
+  const itsOthers = {
+    ...(otherPartsLeft ? { otherPartsLeft } : {}),
+    ...(otherPartsUnread ? { otherPartsUnread } : {}),
+  };
   notes.push(...otherPartsLeftLines(otherPartsLeft, words));
+  notes.push(...otherPartsUnreadLines(otherPartsUnread, words));
   if (created.length === 0 && !filledSome && !args.sweep) {
     nothingOf(NOTHING_CREATED);
     answer(
