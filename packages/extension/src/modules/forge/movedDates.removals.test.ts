@@ -502,7 +502,7 @@ describe('a run that wrote over, or deleted, what another made', () => {
           operationId === BACKUP && objectApiName === 'Account'
             ? {
                 async *[Symbol.asyncIterator]() {
-                  yield [{ Id: ACCOUNT, Description: 'Before' }];
+                  yield org.all('Account').map(({ Id }) => ({ Id, Description: 'Before' }));
                 },
               }
             : null,
@@ -624,6 +624,44 @@ describe('a run that wrote over, or deleted, what another made', () => {
     expect(edited).toBe(true);
     vi.setSystemTime(Date.now() + 60_000);
     expect(await takenBack(before)).toEqual({ Account: 1 });
+  });
+
+  it('keeps it for a change by hand made once its values were given back, as the login that gives the next ones', async () => {
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    // One more than a call takes: the first is given back a call before the last.
+    const accounts = [ACCOUNT, ...Array.from({ length: 200 }, (_, n) => fakeId('001', n + 2))];
+    const before = wrote(
+      'earlier',
+      'clone',
+      0,
+      accounts.map((id) => ['Account', id, { Description: 'Before' }]),
+    );
+    wrote('later', 'sync', LATER, []);
+    for (const id of accounts) {
+      org.edit('Account', id, { Description: 'After' });
+      org.touch('Account', id, sec(LATER + 5));
+    }
+    const update = org.update.bind(org);
+    const calls = vi.spyOn(org, 'update').mockImplementation(async (object, rows) => {
+      if (calls.mock.calls.length === 2) {
+        vi.setSystemTime(Date.now() + 60_000);
+        org.edit('Account', ACCOUNT, { Phone: '+33 1 00' });
+        vi.setSystemTime(Date.now() + 60_000);
+      }
+      return update(object, rows);
+    });
+
+    const { result } = await removed({
+      overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: accounts }],
+      heldBefore: Object.fromEntries(
+        accounts.map((id) => [id.slice(0, 15), { at: sec(5), by: MEMORY_ORG_USER }]),
+      ),
+    });
+    expect(result.status).toBe('success');
+    expect(calls).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await takenBack(before)).toEqual({ Account: 1 });
+    expect(org.all('Account')).toEqual([expect.objectContaining({ Id: ACCOUNT })]);
   });
 
   it('brings back a line it had deleted: the opportunity it dates is no change of the run that made it', async () => {

@@ -698,7 +698,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         continue;
       }
       updates.push(back);
-      if (unchanged && stampsFor?.(id)) stamping.add(id);
+      if (unchanged && stampsFor?.(id)) stamping.add(back.Id);
     }
 
     /**
@@ -788,13 +788,21 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     const send = async (
       batch: ReadonlyArray<Record<string, unknown> & { Id: string }>,
     ): Promise<UpdateAnswer[]> => {
+      let answers: UpdateAnswer[];
       try {
         wrote = true;
-        return answersOf(await org.update(objectApiName, [...batch]), batch.length);
+        answers = answersOf(await org.update(objectApiName, [...batch]), batch.length);
       } catch (err: unknown) {
         const words = extractErrorMessage(err);
         return batch.map(() => ({ success: false, errors: [words] }));
       }
+      // Read back at once: read once every call is through, the date of an edit
+      // made meanwhile as the same user is taken for the one given here.
+      const given = batch.flatMap(({ Id }, place) =>
+        answers[place]?.success === true && stamping.has(Id) ? [Id] : [],
+      );
+      Object.assign(stamps, await stampsWritten(org, object, given, writesFrom, writerOf));
+      return answers;
     };
     /**
      * What an update is about to write over, kept before it is sent: the
@@ -1011,7 +1019,6 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         answers.forEach((answer, place) => answered(batch[place], answer));
       }
     }
-    Object.assign(stamps, await stampsWritten(org, object, [...stamping], writesFrom, writerOf));
   }
   return {
     objects,
