@@ -61,7 +61,7 @@ describe('what waits for the calls an org may still be running, on a page in Fre
     expect(said).toContain(localInstant(LATER.sentAt, 'medium'));
     expect(said).toContain("Rien n'a été supprimé");
     expect(said).toContain(
-      `Retirez de nouveau l'exécution à partir du ${localInstant(LATER.until, 'medium')}`,
+      `Demandez de nouveau le retrait à partir du ${localInstant(LATER.until, 'medium')}`,
     );
   });
 

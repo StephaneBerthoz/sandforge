@@ -328,10 +328,10 @@
       "limitKeptWhole": "Nicht in kleineren Aufrufen gesendet: Allein gesendete Datensätze desselben Objekts wurden ebenfalls wegen eines Salesforce-Limits abgelehnt, ein kleinerer Aufruf ginge also auch nicht durch. Korrigieren Sie die Automatisierung des Ziels, oder lassen Sie sie den Bypass beachten, den die Stummschaltung von Forge setzt.",
       "limitSpent": "Nicht in kleineren Aufrufen gesendet: Der Lauf hatte die {{max}} kleineren Aufrufe, die er sich erlaubt, verbraucht.",
       "limitNone": "Nicht in kleineren Aufrufen gesendet: Was der Org heute noch bleibt, ließ dem Lauf keine übrig.",
-      "unanswered": "Der Aufruf wurde gesendet und seine Antwort kam nie zurück: Das Ziel kann einige dieser Datensätze enthalten, welche, ist unbekannt. Als fehlgeschlagen gezählt und nie erneut gesendet, gehören sie nicht zu den vom Lauf erstellten Datensätzen, die das Entfernen seiner Datensätze zurücknimmt.",
-      "unansweredOne": "Der Aufruf wurde gesendet und seine Antwort kam nie zurück: Die Org kann diesen Datensatz enthalten, ob sie es tut, ist unbekannt. Als fehlgeschlagen gezählt und nie erneut gesendet, gehört er nicht zu den Datensätzen, die der Lauf als erstellt nennt und die sein Entfernen zurücknimmt; ein Aufräumen über das Zeitfenster des Laufs zeigt, was sein Benutzer erstellt hat.",
+      "unanswered": "Der Aufruf wurde gesendet und seine Antwort kam nie zurück: Das Ziel kann einige dieser Datensätze enthalten, welche, ist unbekannt. Als fehlgeschlagen gezählt und nie erneut gesendet, gehören sie nicht zu den vom Lauf erstellten Datensätzen, die sein Entfernen löscht.",
+      "unansweredOne": "Der Aufruf wurde gesendet und seine Antwort kam nie zurück: Die Org kann diesen Datensatz enthalten, ob sie es tut, ist unbekannt. Als fehlgeschlagen gezählt und nie erneut gesendet, gehört er nicht zu den Datensätzen, die der Lauf als erstellt nennt und die sein Entfernen löscht; ein Aufräumen über das Zeitfenster des Laufs zeigt, was sein Benutzer erstellt hat.",
       "jobUnmatched": "Der Bulk-API-Job {{job}} gab ihnen kein eigenes Ergebnis und schrieb Datensätze, denen keine Zeile zugeordnet wurde: Das Ziel kann einige dieser Datensätze enthalten, welche, ist unbekannt.",
-      "unansweredJob": "Als fehlgeschlagen gezählt und nie erneut gesendet, gehören sie nicht zu den vom Lauf erstellten Datensätzen; die vom Job geschriebenen Datensätze, denen keine Zeile zugeordnet wurde, gehören dazu, und das Entfernen der Datensätze des Laufs nimmt sie zurück.",
+      "unansweredJob": "Als fehlgeschlagen gezählt und nie erneut gesendet, gehören sie nicht zu den vom Lauf erstellten Datensätzen; die vom Job geschriebenen Datensätze, denen keine Zeile zugeordnet wurde, gehören dazu, und das Entfernen des Laufs löscht sie.",
       "notLinked": "Nicht mit dem Datensatz verknüpft, den das Ziel nennt: {{field}} ist ein Feld, das der Lauf anonymisiert oder kürzt, und eine Zeile wird nur über ein Feld verknüpft, das wie gelesen geschrieben wurde, gleich welchen Wert der Lauf hineinschrieb.",
       "notLinkedContact": "Nicht mit dem Datensatz verknüpft, den das Ziel nennt: {{field}} enthält eine E-Mail-Adresse oder Nummer, die der Lauf durch eine eigene ersetzt hat, die niemanden erreicht, und eine Zeile wird nur über ein Feld verknüpft, das wie gelesen geschrieben wurde, gleich welchen Wert der Lauf hineinschrieb.",
       "notAloneRows": "Nicht allein erneut gesendet, was den von der Regel gefundenen Datensatz nennen würde: Ein Lauf tut das für höchstens {{max}} Datensätze eines Objekts. Damit er als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
@@ -391,7 +391,7 @@
     "callsRunning": {
       "rows_one": "{{formatted}} {{object}}-Zeile ging in einem Aufruf vom {{at}}, den die Ziel-Org vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden.",
       "rows_other": "{{formatted}} {{object}}-Zeilen gingen in Aufrufen, der letzte vom {{at}}, die die Ziel-Org vielleicht noch ausführt, höchstens zehn Minuten nach dem Absenden.",
-      "removeFrom": "Es wurde nichts gelöscht: Was der Aufruf nach einem Entfernen schreibt, bliebe in der Ziel-Org. Entfernen Sie den Durchlauf ab {{until}} erneut: Das Entfernen nimmt dann mit, was der Aufruf geschrieben hat.",
+      "removeFrom": "Es wurde nichts gelöscht: Was der Aufruf nach einem Entfernen schreibt, bliebe in der Ziel-Org. Entfernen Sie den Durchlauf ab {{until}} erneut: Das Entfernen löscht dann auch, was der Aufruf geschrieben hat.",
       "retryFrom": "Es wurde nichts geschrieben: Die Ziel-Org zeigt noch keine dieser Zeilen, und jetzt erneut geschrieben, könnten sie dort doppelt sein. Wiederholen Sie den Durchlauf ab {{until}}: Dann ist bekannt, was die Ziel-Org davon übernommen hat.",
       "noAnswer": "{{object}} ({{formatted}}): Der Aufruf, der sie trug, erhielt keine Antwort, und die Org führt ihn vielleicht noch aus, höchstens zehn Minuten; versuchen Sie es ab {{until}} erneut, in etwa {{minutes}} Min.",
       "noteUnread": "Datensätze unbekannt, die Notiz eines Aufrufs, die sie nennt, war nicht lesbar ({{why}}): Dieser Aufruf erhielt keine Antwort, und die Org führt ihn vielleicht noch aus, höchstens zehn Minuten; versuchen Sie es ab {{until}} erneut, in etwa {{minutes}} Min.",
@@ -556,10 +556,10 @@
         "simulation_other": "Simulation einer Synchronisierung von {{count}} Objekten, ohne etwas zu schreiben",
         "pipelineSimulation_one": "Simulation einer Synchronisierung von {{count}} Objekt durch eine Pipeline, ohne etwas zu schreiben",
         "pipelineSimulation_other": "Simulation einer Synchronisierung von {{count}} Objekten durch eine Pipeline, ohne etwas zu schreiben",
-        "removal_one": "Entfernen von {{count}} Datensatz oder Datei, die ein Sync-Lauf erstellt hat",
-        "removal_other": "Entfernen von {{count}} Datensätzen und Dateien, die ein Sync-Lauf erstellt hat",
-        "removalBack_one": "Entfernen von {{count}} Datensatz oder Datei, die ein Sync-Lauf erstellt hat, und Zurückgeben der Werte an die überschriebenen oder gelöschten ({{back}})",
-        "removalBack_other": "Entfernen von {{count}} Datensätzen und Dateien, die ein Sync-Lauf erstellt hat, und Zurückgeben der Werte an die überschriebenen oder gelöschten ({{back}})",
+        "removal_one": "Löschen von {{count}} Datensatz oder Datei, die ein Sync-Lauf erstellt hat",
+        "removal_other": "Löschen von {{count}} Datensätzen und Dateien, die ein Sync-Lauf erstellt hat",
+        "removalBack_one": "Löschen von {{count}} Datensatz oder Datei, die ein Sync-Lauf erstellt hat, und Zurückgeben der Werte an die überschriebenen oder gelöschten ({{back}})",
+        "removalBack_other": "Löschen von {{count}} Datensätzen und Dateien, die ein Sync-Lauf erstellt hat, und Zurückgeben der Werte an die überschriebenen oder gelöschten ({{back}})",
         "checkpoint": "Zuerst wird der Prüfpunkt erstellt ({{done}} %)",
         "simulating": "{{apiName}} wird simuliert",
         "inserting": "Datensätze von {{apiName}} werden eingefügt",
@@ -574,8 +574,8 @@
         "scenario": "Seed des Szenarios {{label}}",
         "run": "Erzeugung von Testdaten",
         "pipeline": "Seed von {{label}} durch eine Pipeline",
-        "removal_one": "Entfernen von {{count}} Datensatz, den ein Seed-Lauf erstellt hat",
-        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Seed-Lauf erstellt hat"
+        "removal_one": "Löschen von {{count}} Datensatz, den ein Seed-Lauf erstellt hat",
+        "removal_other": "Löschen von {{count}} Datensätzen, die ein Seed-Lauf erstellt hat"
       },
       "clone": {
         "run_one": "Klon von {{count}} Objekt",
@@ -594,9 +594,9 @@
         "replay": "Wiedergabe des Prüfpunkts {{name}}",
         "pilot": "Pilotladung eines einzigen Stammordners",
         "load": "Laden eines eingefrorenen Datasets",
-        "removal_one": "Entfernen von {{count}} Datensatz, den ein Frozen-Ladevorgang erstellt hat",
-        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Frozen-Ladevorgang erstellt hat",
-        "sweep": "Aufräumen dessen, was die Automatisierung des Ziels für einen Frozen-Ladevorgang erstellt hat",
+        "removal_one": "Löschen von {{count}} Datensatz, den ein Frozen-Ladevorgang erstellt hat",
+        "removal_other": "Löschen von {{count}} Datensätzen, die ein Frozen-Ladevorgang erstellt hat",
+        "sweep": "Löschen dessen, was die Automatisierung des Ziels für einen Frozen-Ladevorgang erstellt hat",
         "phase": {
           "guards": "Sicherheitsprüfungen",
           "mapping": "Zuordnung früherer Ladevorgänge",
@@ -640,9 +640,9 @@
         "simulation": "Simulation eines Klons, ohne etwas zu schreiben",
         "run": "Klon mit Forge",
         "rehearsal": "Testlauf eines Klons im Ziel",
-        "removal_one": "Entfernen von {{count}} Datensatz, den ein Forge-Lauf erstellt hat",
-        "removal_other": "Entfernen von {{count}} Datensätzen, die ein Forge-Lauf erstellt hat",
-        "sweep": "Aufräumen dessen, was die Automatisierung des Ziels für einen Forge-Lauf erstellt hat",
+        "removal_one": "Löschen von {{count}} Datensatz, den ein Forge-Lauf erstellt hat",
+        "removal_other": "Löschen von {{count}} Datensätzen, die ein Forge-Lauf erstellt hat",
+        "sweep": "Löschen dessen, was die Automatisierung des Ziels für einen Forge-Lauf erstellt hat",
         "step": {
           "call": "Aufruf {{at}} von {{of}}",
           "reading": "Datensätze von {{apiName}} werden gelesen",
@@ -684,7 +684,7 @@
           "waitingForTask": "{{apiName}}: {{done}} zu einem Kundenvorgang, warten auf ihre Aufgabe",
           "allFailed": "{{apiName}}: kein Datensatz geschrieben, {{failed}} fehlgeschlagen"
         },
-        "sets": "Entfernen der Sätze doppelter Datensätze eines Forge-Laufs",
+        "sets": "Löschen der Sätze doppelter Datensätze eines Forge-Laufs",
         "emptying_one": "Erneutes Leeren dessen, was ein Forge-Lauf an {{count}} Kontakt-Account-Beziehung gefüllt hatte",
         "emptying_other": "Erneutes Leeren dessen, was ein Forge-Lauf an {{count}} Kontakt-Account-Beziehungen gefüllt hatte"
       },
@@ -9808,21 +9808,21 @@
       "takeBackMadeNote": "Das nimmt, was mit den Datensätzen dieser Wiedergabe verbunden ist. Was die Automatisierung an bereits vorhandenen Datensätzen geändert hat, bleibt: Nur das Zurücksetzen auf einen Prüfpunkt nimmt das zurück."
     },
     "refused": {
-      "runningElsewhere": "Der Lauf schreibt noch in einem anderen Fenster: Was er erstellt hat, kann entfernt werden, sobald er dort beendet ist.",
-      "removing": "Was dieser Lauf erstellt hat, wird bereits entfernt: Ein zweites Entfernen würde doppelt fragen und doppelt löschen. Sein Ergebnis erscheint unter dem Lauf, sobald es beendet ist.",
-      "removed": "Was dieser Lauf erstellt hat, wurde bereits entfernt, am {{date}}.",
-      "setsKept": "Dieses Entfernen hat die Duplikatsätze, die die Regeln der Org aus seinen Datensätzen gebildet haben, als seit dem Lauf geändert behalten: Sie gehen, sobald die seit dem Lauf geänderten Datensätze einbezogen sind.",
-      "nothing": "Dieser Lauf hat nichts erstellt, was zu entfernen wäre.",
-      "nothingNamed": "Die Datei dieses Laufs nennt nichts, was er erstellt hat und zu entfernen wäre.",
+      "runningElsewhere": "Der Lauf schreibt noch in einem anderen Fenster: Was er erstellt hat, kann gelöscht werden, sobald er dort beendet ist.",
+      "removing": "Was dieser Lauf erstellt hat, wird bereits gelöscht: Ein zweites Entfernen würde doppelt fragen und doppelt löschen. Sein Ergebnis erscheint unter dem Lauf, sobald es beendet ist.",
+      "removed": "Was dieser Lauf erstellt hat, wurde bereits gelöscht, am {{date}}.",
+      "setsKept": "Dieses Entfernen hat die Duplikatsätze, die die Regeln der Org aus seinen Datensätzen gebildet haben, als seit dem Lauf geändert behalten: Ein Entfernen, das die seit dem Lauf geänderten Datensätze einbezieht, löscht sie.",
+      "nothing": "Dieser Lauf hat nichts erstellt, was zu löschen wäre.",
+      "nothingNamed": "Die Datei dieses Laufs nennt nichts, was er erstellt hat und zu löschen wäre.",
       "callAccepted": "Ein Aufruf von {{object}}, am {{at}} gesendet, wurde am {{settledAt}} mit Ihrer Zustimmung erledigt: Was er möglicherweise geschrieben hat, ist in der Org und in keiner Datei.",
       "jobWriting_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile ist in {{org}} noch nicht beendet.",
       "jobWriting_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen ist in {{org}} noch nicht beendet.",
       "jobOpen_one": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeile, die er schreiben kann.",
       "jobOpen_other": "Bulk-API-Job {{job}} ist in {{org}} noch offen, mit {{formatted}} {{object}}-Zeilen, die er schreiben kann.",
-      "jobOpenFrom": "Ein Entfernen ab {{from}} bricht ihn ab oder nimmt mit, was er geschrieben hat, falls er beendet ist.",
+      "jobOpenFrom": "Ein Entfernen ab {{from}} bricht ihn ab oder löscht, was er geschrieben hat, falls er beendet ist.",
       "jobUnread_one": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeile konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
       "jobUnread_other": "Bulk-API-Job {{job}} mit {{formatted}} {{object}}-Zeilen konnte nicht zurückgelesen werden: Was er geschrieben hat, bleibt in {{org}}, in keiner Datei genannt, bis ein Entfernen ihn zurückliest.",
-      "notReady": "Es wurde nichts entfernt: Der Teil von SandForge, der aufbewahrt, was Läufe erstellt haben, oder Production Guard, ohne den nichts gelöscht wird, war in diesem Fenster nicht bereit. Laden Sie das Fenster neu (Developer: Reload Window) und entfernen Sie den Lauf dann erneut.",
+      "notReady": "Es wurde nichts gelöscht: Der Teil von SandForge, der aufbewahrt, was Läufe erstellt haben, oder Production Guard, ohne den nichts gelöscht wird, war in diesem Fenster nicht bereit. Laden Sie das Fenster neu (Developer: Reload Window) und entfernen Sie den Lauf dann erneut.",
       "orgSaid": "Die Org hat geantwortet: {{reason}}.",
       "journalUnwritten": "Was die Org von den Aufrufen enthält, die der Lauf bei seinem Anhalten offen hatte, konnte nicht in seinem Journal {{path}} festgehalten werden ({{reason}}). Es wurde nichts gelöscht. Schaffen Sie Platz auf dieser Festplatte oder lassen Sie Ihren Benutzer in diesem Ordner schreiben, und entfernen Sie den Lauf dann erneut."
     }
@@ -12042,7 +12042,7 @@
         "take": "Ein Prüfpunkt braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das er hält: Ein Zurücksetzen darauf muss dort sehen und zurückgeben, was alle geändert haben.",
         "preview": "Eine Vorschau braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das sie liest: Ein Datensatz, den der Benutzer nicht sieht, würde als seitdem gelöscht gelten.",
         "rewind": "Das Zurücksetzen braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das es zurücksetzt: Es muss dort sehen und zurückgeben, was alle geändert haben.",
-        "undo": "Das Rückgängigmachen braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das es zurücknimmt: Es muss dort sehen und zurückgeben, was alle geändert haben."
+        "undo": "Das Rückgängigmachen braucht einen Benutzer mit View All Data und Modify All Data oder mit View All und Modify All auf jedem Objekt, das es rückgängig macht: Es muss dort sehen und zurückgeben, was alle geändert haben."
       },
       "lacks": {
         "both": "{{user}} hat sie nicht.",
@@ -12061,7 +12061,7 @@
         "changedAll": "Die Vorschau hat {{org}} mit Berechtigungen gelesen, die ihr Benutzer nicht mehr hat (View All Data und Modify All Data). Öffnen Sie die Vorschau des Zurücksetzens erneut: Sie liest die Org so, wie der Benutzer es jetzt kann.",
         "changed": "Die Vorschau hat {{org}} mit Berechtigungen gelesen, die ihr Benutzer nicht mehr hat ({{objects}}). Öffnen Sie die Vorschau des Zurücksetzens erneut: Sie liest die Org so, wie der Benutzer es jetzt kann.",
         "otherUser": "Dieses Zurücksetzen wurde von einem anderen Benutzer als {{user}} ausgeführt: Was es gelöscht hat, ist im Papierkorb die Löschung dieses Benutzers, die Salesforce nur für einen Benutzer mit View All Data und Modify All Data zurückholt. Machen Sie es als der Benutzer rückgängig, der es ausgeführt hat, oder als ein Benutzer mit View All Data und Modify All Data.",
-        "notWhole": "Das Rückgängigmachen nimmt zurück, was das Zurücksetzen an Objekten getan hat, die {{user}} nicht mehr ganz hält ({{objects}}), und wird nicht begonnen, um auf halbem Weg stehen zu bleiben. Machen Sie es rückgängig, sobald der Benutzer dort wieder View All und Modify All hat, oder als ein Benutzer mit View All Data und Modify All Data."
+        "notWhole": "Das Rückgängigmachen kehrt um, was das Zurücksetzen an Objekten getan hat, die {{user}} nicht mehr ganz hält ({{objects}}), und wird nicht begonnen, um auf halbem Weg stehen zu bleiben. Machen Sie es rückgängig, sobald der Benutzer dort wieder View All und Modify All hat, oder als ein Benutzer mit View All Data und Modify All Data."
       },
       "notHeld": {
         "object": "{{object}}: {{user}} hat dort View All und Modify All nicht",

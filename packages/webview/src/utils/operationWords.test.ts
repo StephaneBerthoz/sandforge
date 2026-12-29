@@ -36,7 +36,7 @@ describe('operationText', () => {
       'or deleted their values back';
     await i18n.changeLanguage('fr');
     expect(operationText(i18n.t, removal)).toBe(
-      'Retrait de 1 enregistrement ou fichier créé par une exécution de Sync, et valeurs rendues ' +
+      'Suppression de 1 enregistrement ou fichier créé par une exécution de Sync, et valeurs rendues ' +
         "à ceux qu'elle a écrasés ou supprimés (3)",
     );
     expect(operationText(i18n.t, 'Taking the checkpoint first (40%)')).toBe(

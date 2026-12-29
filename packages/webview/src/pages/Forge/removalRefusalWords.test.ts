@@ -29,11 +29,11 @@ describe('removalRefusalWords, on a page in French', () => {
     ['NOT_KEPT', "Ce que cette exécution a créé n'est plus conservé"],
     ['RUNNING', "L'exécution écrit encore"],
     ['ORG_GONE', "n'est plus connectée : reconnectez-la"],
-    ['DUPLICATE', 'est déjà en cours de retrait'],
-    ['REMOVAL_RUNNING', 'est déjà en cours de retrait'],
+    ['DUPLICATE', 'est déjà en cours de suppression'],
+    ['REMOVAL_RUNNING', 'est déjà en cours de suppression'],
     ['NOT_INITIALIZED', 'Rechargez la fenêtre'],
-    ['ALREADY_REMOVED', 'a déjà été retiré'],
-    ['NOTHING_TO_REMOVE', "n'a rien créé à retirer"],
+    ['ALREADY_REMOVED', 'a déjà été supprimé'],
+    ['NOTHING_TO_REMOVE', "n'a rien créé à supprimer"],
     ['JOB_UNDERWAY', 'Attendez la fin du job'],
     ['RUN_NOT_IN_HISTORY', "n'est plus dans l'historique de Forge"],
     ['NOT_RECORDED', 'avant que Forge garde'],
@@ -47,7 +47,7 @@ describe('removalRefusalWords, on a page in French', () => {
 
   it('dates what an earlier removal took, and names what it left to settle', () => {
     expect(words('ALREADY_REMOVED', { removedAt: AT })).toBe(
-      `Ce que cette exécution a créé a déjà été retiré, le ${on(AT)}.`,
+      `Ce que cette exécution a créé a déjà été supprimé, le ${on(AT)}.`,
     );
     expect(words('ALREADY_REMOVED', { removedAt: AT, setsKept: true })).toContain(
       "les ensembles d'enregistrements en doublon",
@@ -66,7 +66,7 @@ describe('removalRefusalWords, on a page in French', () => {
     const said = words('NOTHING_TO_REMOVE', {
       accepted: [{ objectApiName: 'Contact', at: AT, settledAt: '2026-11-14T15:30:00.000Z' }],
     });
-    expect(said).toContain("ne nomme rien qu'elle ait créé à retirer");
+    expect(said).toContain("ne nomme rien qu'elle ait créé à supprimer");
     expect(said).toContain(
       `Un appel de Contact, parti le ${on(AT)}, a été tranché sur votre accord le ${on('2026-11-14T15:30:00.000Z')}`,
     );
@@ -100,7 +100,7 @@ describe('removalRefusalWords, on a page in French', () => {
     });
     expect(said).toMatch(/^10 lignes Contact sont parties dans des appels/);
     expect(said).toContain("Rien n'a été supprimé");
-    expect(said).toContain("Retirez de nouveau l'exécution à partir du ");
+    expect(said).toContain('Demandez de nouveau le retrait à partir du ');
     // Of a refusal that names no call, the banner keeps the sentence and its hint.
     expect(words('CALL_UNDERWAY')).toBeUndefined();
   });
@@ -109,7 +109,7 @@ describe('removalRefusalWords, on a page in French', () => {
     const said = words('NOTHING_TO_REMOVE', {
       jobsUnread: [{ jobId: '750000000000002AAA', objectApiName: 'Case', rows: 12 }],
     });
-    expect(said).toContain("ne nomme rien qu'elle ait créé à retirer");
+    expect(said).toContain("ne nomme rien qu'elle ait créé à supprimer");
     expect(said).toContain("de 12 lignes Case, n'a pas pu être relu");
   });
 

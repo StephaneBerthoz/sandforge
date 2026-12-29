@@ -32,7 +32,7 @@ const RUNS: readonly Line[] = [
   [
     `${HANDLERS}/SeedRemovalHandler.ts`,
     'record(s) a Seed run created`',
-    'Removing 4 record(s) a Seed run created',
+    'Deleting 4 record(s) a Seed run created',
     'seed.removal',
   ],
   [`${HANDLERS}/SeedCloneHandler.ts`, '`Clone ${', 'Clone 3 object(s)', 'clone.run'],
@@ -70,13 +70,13 @@ const RUNS: readonly Line[] = [
   [
     `${HANDLERS}/FrozenDatasetHandler.ts`,
     'record(s) a Frozen load created`',
-    'Removing 9 record(s) a Frozen load created',
+    'Deleting 9 record(s) a Frozen load created',
     'frozen.removal',
   ],
   [
     `${HANDLERS}/FrozenDatasetHandler.ts`,
-    `"Sweeping what the target's automation made for a Frozen load"`,
-    "Sweeping what the target's automation made for a Frozen load",
+    `"Deleting what the target's automation made for a Frozen load"`,
+    "Deleting what the target's automation made for a Frozen load",
     'frozen.sweep',
   ],
   [
@@ -100,13 +100,13 @@ const RUNS: readonly Line[] = [
   [
     `${FORGE}/relationsOfRemoval.ts`,
     'record(s) a Forge run created`',
-    'Removing 7 record(s) a Forge run created',
+    'Deleting 7 record(s) a Forge run created',
     'forge.removal',
   ],
   [
     `${FORGE}/relationsOfRemoval.ts`,
-    "'Removing the duplicate record sets a Forge run’s records went in'",
-    'Removing the duplicate record sets a Forge run’s records went in',
+    "'Deleting the duplicate record sets a Forge run’s records went in'",
+    'Deleting the duplicate record sets a Forge run’s records went in',
     'forge.sets',
   ],
   [
@@ -117,8 +117,8 @@ const RUNS: readonly Line[] = [
   ],
   [
     `${FORGE}/relationsOfRemoval.ts`,
-    "'Sweeping what the target’s automation created during a Forge run'",
-    'Sweeping what the target’s automation created during a Forge run',
+    "'Deleting what the target’s automation created during a Forge run'",
+    'Deleting what the target’s automation created during a Forge run',
     'forge.sweep',
   ],
   [

@@ -78,10 +78,10 @@ const LINES: readonly Line[] = [
   ],
   [
     WRITER,
-    "'not among the records the run created, which removing its records takes back.'",
+    "'not among the records the run created, which its removal deletes.'",
     'The call was sent and its answer never came back: the target may hold any of these ' +
       'records, and which of them is unknown. Counted as failed and never sent again, they are ' +
-      'not among the records the run created, which removing its records takes back.',
+      'not among the records the run created, which its removal deletes.',
     'unanswered',
   ],
   [
@@ -93,10 +93,10 @@ const LINES: readonly Line[] = [
   ],
   [
     WRITER,
-    '"the records the job wrote that no row was matched to are, and removing the run\'s records " +',
+    '"the records the job wrote that no row was matched to are, and the run\'s removal " +',
     'Counted as failed and never sent again, they are not among the records the run created; ' +
-      "the records the job wrote that no row was matched to are, and removing the run's records " +
-      'takes them back.',
+      "the records the job wrote that no row was matched to are, and the run's removal " +
+      'deletes them.',
     'unansweredJob',
   ],
   [

@@ -359,7 +359,7 @@ describe('SeedRunRemoval', () => {
     });
 
     expect(screen.getByTestId('seed-removal-refused').textContent).toBe(
-      'The run is still writing in another window: what it created can be removed once it has ended there.',
+      'The run is still writing in another window: what it created can be deleted once it has ended there.',
     );
   });
 

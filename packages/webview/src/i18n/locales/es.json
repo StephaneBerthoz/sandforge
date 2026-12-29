@@ -328,10 +328,10 @@
       "limitKeptWhole": "No enviado en llamadas más pequeñas: los registros del mismo objeto enviados solos también se rechazaron por un límite de Salesforce, así que una llamada más pequeña tampoco pasaría. Corrija la automatización del destino, o haga que respete el bypass que establece Forge al silenciarla.",
       "limitSpent": "No enviado en llamadas más pequeñas: la ejecución había agotado las {{max}} llamadas más pequeñas que se permite.",
       "limitNone": "No enviado en llamadas más pequeñas: lo que le queda hoy a la org no permitía ninguna a la ejecución.",
-      "unanswered": "La llamada se envió y su respuesta nunca llegó: el destino puede tener algunos de estos registros, y no se sabe cuáles. Contados como fallidos y nunca reenviados, no están entre los registros que creó la ejecución, que la eliminación de sus registros retira.",
-      "unansweredOne": "La llamada se envió y su respuesta nunca llegó: la org puede tener este registro, y no se sabe si lo tiene. Contado como fallido y nunca reenviado, no está entre los registros que la ejecución nombra como creados, que su eliminación retira; un barrido de la ventana de la ejecución muestra lo que creó su usuario.",
+      "unanswered": "La llamada se envió y su respuesta nunca llegó: el destino puede tener algunos de estos registros, y no se sabe cuáles. Contados como fallidos y nunca reenviados, no están entre los registros que creó la ejecución, que se eliminan al retirarla.",
+      "unansweredOne": "La llamada se envió y su respuesta nunca llegó: la org puede tener este registro, y no se sabe si lo tiene. Contado como fallido y nunca reenviado, no está entre los registros que la ejecución nombra como creados, que se eliminan al retirarla; un barrido de la ventana de la ejecución muestra lo que creó su usuario.",
       "jobUnmatched": "El trabajo de Bulk API {{job}} no les dio un resultado propio y escribió registros con los que no coincidió ninguna fila: el destino puede tener algunos de estos registros, y no se sabe cuáles.",
-      "unansweredJob": "Contados como fallidos y nunca reenviados, no están entre los registros que creó la ejecución; los que escribió el trabajo y con los que no coincidió ninguna fila sí lo están, y la eliminación de los registros de la ejecución los retira.",
+      "unansweredJob": "Contados como fallidos y nunca reenviados, no están entre los registros que creó la ejecución; los que escribió el trabajo y con los que no coincidió ninguna fila sí lo están, y se eliminan al retirar la ejecución.",
       "notLinked": "No vinculado al registro que nombra el destino: {{field}} es un campo que la ejecución anonimiza o recorta, y una fila solo se vincula por un campo escrito tal como se leyó, sea cual sea el valor que la ejecución escribió en él.",
       "notLinkedContact": "No vinculado al registro que nombra el destino: {{field}} contiene un correo o un número que la ejecución reemplazó por uno propio, que no llega a nadie, y una fila solo se vincula por un campo escrito tal como se leyó, sea cual sea el valor que la ejecución escribió en él.",
       "notAloneRows": "No reenviado solo, lo que diría qué registro encontró la regla: una ejecución lo hace para {{max}} registros de un objeto como máximo. Para que se escriba como un registro nuevo, desactive la regla de duplicados del destino mientras la ejecución escribe.",
@@ -391,7 +391,7 @@
     "callsRunning": {
       "rows_one": "{{formatted}} fila de {{object}} salió en una llamada del {{at}}, que la org de destino puede seguir ejecutando, diez minutos como máximo después de su salida.",
       "rows_other": "{{formatted}} filas de {{object}} salieron en llamadas, la última del {{at}}, que la org de destino puede seguir ejecutando, diez minutos como máximo después de su salida.",
-      "removeFrom": "No se eliminó nada: lo que la llamada escriba después de una retirada se quedaría en la org de destino. Vuelva a retirar la ejecución a partir del {{until}}: la retirada se llevará lo que la llamada escribió.",
+      "removeFrom": "No se eliminó nada: lo que la llamada escriba después de una retirada se quedaría en la org de destino. Vuelva a retirar la ejecución a partir del {{until}}: la retirada eliminará entonces lo que la llamada escribió.",
       "retryFrom": "No se escribió nada: la org de destino aún no muestra ninguna de estas filas y, escritas de nuevo ahora, podrían quedar duplicadas. Reintente la ejecución a partir del {{until}}: entonces se sabrá lo que la org de destino tomó de ellas.",
       "noAnswer": "{{object}} ({{formatted}}): la llamada que los llevaba no recibió respuesta y la org puede seguir ejecutándola, diez minutos como máximo; vuelva a intentarlo a partir del {{until}}, en unos {{minutes}} min",
       "noteUnread": "registros desconocidos, no se pudo leer la nota de una llamada que los nombra ({{why}}): esa llamada no recibió respuesta y la org puede seguir ejecutándola, diez minutos como máximo; vuelva a intentarlo a partir del {{until}}, en unos {{minutes}} min",
@@ -596,7 +596,7 @@
         "load": "Carga de un dataset congelado",
         "removal_one": "Eliminación de {{count}} registro creado por una carga de Frozen",
         "removal_other": "Eliminación de {{count}} registros creados por una carga de Frozen",
-        "sweep": "Barrido de lo que la automatización del destino creó para una carga de Frozen",
+        "sweep": "Eliminación de lo que la automatización del destino creó para una carga de Frozen",
         "phase": {
           "guards": "Comprobaciones de seguridad",
           "mapping": "Correspondencias de cargas anteriores",
@@ -642,7 +642,7 @@
         "rehearsal": "Ensayo de una clonación en el destino",
         "removal_one": "Eliminación de {{count}} registro creado por una ejecución de Forge",
         "removal_other": "Eliminación de {{count}} registros creados por una ejecución de Forge",
-        "sweep": "Barrido de lo que la automatización del destino creó para una ejecución de Forge",
+        "sweep": "Eliminación de lo que la automatización del destino creó para una ejecución de Forge",
         "step": {
           "call": "Llamada {{at}} de {{of}}",
           "reading": "Leyendo registros de {{apiName}}",
@@ -9808,23 +9808,23 @@
       "takeBackMadeNote": "Esto toma lo vinculado a los registros de esta reproducción. Lo que la automatización modificó en registros que ya estaban se queda: solo un retroceso a un punto de control lo recupera."
     },
     "refused": {
-      "runningElsewhere": "La ejecución todavía está escribiendo en otra ventana: lo que creó se podrá quitar cuando haya terminado allí.",
-      "removing": "Lo que creó esta ejecución ya se está quitando: un segundo retiro preguntaría, y eliminaría, dos veces. Su resultado aparece bajo la ejecución cuando termina.",
-      "removed": "Lo que creó esta ejecución ya se quitó, el {{date}}.",
-      "setsKept": "Ese retiro conservó, como modificados desde la ejecución, los conjuntos de registros duplicados que las reglas de la org formaron con sus registros: se van cuando se incluyen los registros modificados desde la ejecución.",
-      "nothing": "Esta ejecución no creó nada que quitar.",
-      "nothingNamed": "El archivo de esta ejecución no nombra nada que haya creado y que quitar.",
+      "runningElsewhere": "La ejecución todavía está escribiendo en otra ventana: lo que creó se podrá eliminar cuando haya terminado allí.",
+      "removing": "Lo que creó esta ejecución ya se está eliminando: una segunda eliminación preguntaría, y eliminaría, dos veces. Su resultado aparece bajo la ejecución cuando termina.",
+      "removed": "Lo que creó esta ejecución ya se eliminó, el {{date}}.",
+      "setsKept": "Esa eliminación conservó, como modificados desde la ejecución, los conjuntos de registros duplicados que las reglas de la org formaron con sus registros: una eliminación que incluya los registros modificados desde la ejecución los elimina.",
+      "nothing": "Esta ejecución no creó nada que eliminar.",
+      "nothingNamed": "El archivo de esta ejecución no nombra nada que haya creado y que se pueda eliminar.",
       "callAccepted": "Una llamada de {{object}}, enviada el {{at}}, se cerró con su aceptación el {{settledAt}}: lo que pudo escribir está en la org, y en ningún archivo.",
       "jobWriting_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no ha terminado en {{org}}.",
       "jobWriting_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no ha terminado en {{org}}.",
       "jobOpen_one": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} fila de {{object}} que puede escribir.",
       "jobOpen_other": "El trabajo de Bulk API {{job}} sigue abierto en {{org}}, con {{formatted}} filas de {{object}} que puede escribir.",
-      "jobOpenFrom": "Una retirada hecha a partir del {{from}} lo cancela, o se lleva lo que escribió si ha terminado.",
+      "jobOpenFrom": "Una retirada hecha a partir del {{from}} lo cancela, o elimina lo que escribió si ha terminado.",
       "jobUnread_one": "El trabajo de Bulk API {{job}}, de {{formatted}} fila de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una retirada lo relea.",
       "jobUnread_other": "El trabajo de Bulk API {{job}}, de {{formatted}} filas de {{object}}, no se pudo releer: lo que escribió se queda en {{org}}, sin que ningún archivo lo nombre, hasta que una retirada lo relea.",
-      "notReady": "No se quitó nada: la parte de SandForge que conserva lo que crearon las ejecuciones, o Production Guard, sin el cual no se elimina nada, no estaba lista en esta ventana. Recargue la ventana (Developer: Reload Window) y vuelva a quitar la ejecución.",
+      "notReady": "No se eliminó nada: la parte de SandForge que conserva lo que crearon las ejecuciones, o Production Guard, sin el cual no se elimina nada, no estaba lista en esta ventana. Recargue la ventana (Developer: Reload Window) y vuelva a pedir la eliminación.",
       "orgSaid": "La org respondió: {{reason}}.",
-      "journalUnwritten": "Lo que la org contiene de las llamadas que la ejecución tenía en curso al detenerse no se pudo guardar en su diario, {{path}} ({{reason}}). No se eliminó nada. Libere espacio en ese disco, o permita que su usuario escriba en esa carpeta, y vuelva a quitar la ejecución."
+      "journalUnwritten": "Lo que la org contiene de las llamadas que la ejecución tenía en curso al detenerse no se pudo guardar en su diario, {{path}} ({{reason}}). No se eliminó nada. Libere espacio en ese disco, o permita que su usuario escriba en esa carpeta, y vuelva a pedir la eliminación."
     }
   },
   "runReaction": {

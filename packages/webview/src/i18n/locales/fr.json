@@ -328,10 +328,10 @@
       "limitKeptWhole": "Pas renvoyé en appels plus petits : des enregistrements du même objet envoyés seuls ont eux aussi été refusés pour une limite Salesforce, un appel plus petit ne passerait donc pas. Corrigez l'automatisation de la cible, ou faites-lui respecter le contournement que pose la mise en sourdine de Forge.",
       "limitSpent": "Pas renvoyé en appels plus petits : l'exécution avait épuisé les {{max}} appels plus petits qu'elle s'autorise.",
       "limitNone": "Pas renvoyé en appels plus petits : ce qu'il reste à l'org aujourd'hui n'en laissait aucun à l'exécution.",
-      "unanswered": "L'appel est parti et sa réponse n'est jamais revenue : la cible détient peut-être certains de ces enregistrements, sans qu'on sache lesquels. Comptés comme échoués et jamais renvoyés, ils ne sont pas parmi les enregistrements créés par l'exécution, que le retrait de ses enregistrements reprend.",
-      "unansweredOne": "L'appel est parti et sa réponse n'est jamais revenue : l'org détient peut-être cet enregistrement, sans qu'on puisse le savoir. Compté comme échoué et jamais renvoyé, il n'est pas parmi les enregistrements que l'exécution nomme comme créés, que son retrait reprend ; un balayage de la fenêtre de l'exécution montre ce que son utilisateur a créé.",
+      "unanswered": "L'appel est parti et sa réponse n'est jamais revenue : la cible détient peut-être certains de ces enregistrements, sans qu'on sache lesquels. Comptés comme échoués et jamais renvoyés, ils ne sont pas parmi les enregistrements créés par l'exécution, que son retrait supprime.",
+      "unansweredOne": "L'appel est parti et sa réponse n'est jamais revenue : l'org détient peut-être cet enregistrement, sans qu'on puisse le savoir. Compté comme échoué et jamais renvoyé, il n'est pas parmi les enregistrements que l'exécution nomme comme créés, que son retrait supprime ; un balayage de la fenêtre de l'exécution montre ce que son utilisateur a créé.",
       "jobUnmatched": "Le job Bulk API {{job}} ne leur a donné aucun résultat propre, et a écrit des enregistrements qu'aucune ligne n'a retrouvés : la cible détient peut-être certains de ces enregistrements, sans qu'on sache lesquels.",
-      "unansweredJob": "Comptés comme échoués et jamais renvoyés, ils ne sont pas parmi les enregistrements créés par l'exécution ; ceux que le job a écrits et qu'aucune ligne n'a retrouvés en font partie, et le retrait des enregistrements de l'exécution les reprend.",
+      "unansweredJob": "Comptés comme échoués et jamais renvoyés, ils ne sont pas parmi les enregistrements créés par l'exécution ; ceux que le job a écrits et qu'aucune ligne n'a retrouvés en font partie, et le retrait de l'exécution les supprime.",
       "notLinked": "Pas lié à l'enregistrement que la cible nomme : {{field}} est un champ que l'exécution anonymise ou coupe, et une ligne n'est liée que par un champ écrit tel qu'il a été lu, quelle que soit la valeur que l'exécution y a écrite.",
       "notLinkedContact": "Pas lié à l'enregistrement que la cible nomme : {{field}} contient un e-mail ou un numéro que l'exécution a remplacé par un des siens, qui ne joint personne, et une ligne n'est liée que par un champ écrit tel qu'il a été lu, quelle que soit la valeur que l'exécution y a écrite.",
       "notAloneRows": "Pas renvoyé seul, ce qui dirait quel enregistrement la règle a trouvé : une exécution le fait pour {{max}} enregistrements d'un objet au plus. Pour qu'il soit écrit comme un nouvel enregistrement, désactivez la règle de doublons de la cible pendant que l'exécution écrit.",
@@ -391,7 +391,7 @@
     "callsRunning": {
       "rows_one": "{{formatted}} ligne {{object}} est partie dans un appel le {{at}}, que l'org cible exécute peut-être encore, dix minutes au plus après son départ.",
       "rows_other": "{{formatted}} lignes {{object}} sont parties dans des appels, le dernier le {{at}}, que l'org cible exécute peut-être encore, dix minutes au plus après leur départ.",
-      "removeFrom": "Rien n'a été supprimé : ce que l'appel écrirait après un retrait resterait dans l'org cible. Retirez de nouveau l'exécution à partir du {{until}} : le retrait prendra ce que l'appel a écrit.",
+      "removeFrom": "Rien n'a été supprimé : ce que l'appel écrirait après un retrait resterait dans l'org cible. Demandez de nouveau le retrait à partir du {{until}} : il supprimera alors ce que l'appel a écrit.",
       "retryFrom": "Rien n'a été écrit : l'org cible ne montre encore aucune de ces lignes, et écrites de nouveau maintenant, elles pourraient y être deux fois. Relancez l'exécution à partir du {{until}} : ce que l'org cible en a pris sera alors connu.",
       "noAnswer": "{{object}} ({{formatted}}) : l'appel qui les portait n'a pas reçu de réponse, et l'org l'exécute peut-être encore, dix minutes au plus ; réessayez à partir du {{until}}, dans {{minutes}} min environ",
       "noteUnread": "enregistrements inconnus, la note d'un appel qui les nomme n'a pas pu être lue ({{why}}) : cet appel n'a pas reçu de réponse, et l'org l'exécute peut-être encore, dix minutes au plus ; réessayez à partir du {{until}}, dans {{minutes}} min environ",
@@ -556,10 +556,10 @@
         "simulation_other": "Simulation d'une synchronisation de {{count}} objets, sans rien écrire",
         "pipelineSimulation_one": "Simulation par un pipeline d'une synchronisation de {{count}} objet, sans rien écrire",
         "pipelineSimulation_other": "Simulation par un pipeline d'une synchronisation de {{count}} objets, sans rien écrire",
-        "removal_one": "Retrait de {{count}} enregistrement ou fichier créé par une exécution de Sync",
-        "removal_other": "Retrait de {{count}} enregistrements et fichiers créés par une exécution de Sync",
-        "removalBack_one": "Retrait de {{count}} enregistrement ou fichier créé par une exécution de Sync, et valeurs rendues à ceux qu'elle a écrasés ou supprimés ({{back}})",
-        "removalBack_other": "Retrait de {{count}} enregistrements et fichiers créés par une exécution de Sync, et valeurs rendues à ceux qu'elle a écrasés ou supprimés ({{back}})",
+        "removal_one": "Suppression de {{count}} enregistrement ou fichier créé par une exécution de Sync",
+        "removal_other": "Suppression de {{count}} enregistrements et fichiers créés par une exécution de Sync",
+        "removalBack_one": "Suppression de {{count}} enregistrement ou fichier créé par une exécution de Sync, et valeurs rendues à ceux qu'elle a écrasés ou supprimés ({{back}})",
+        "removalBack_other": "Suppression de {{count}} enregistrements et fichiers créés par une exécution de Sync, et valeurs rendues à ceux qu'elle a écrasés ou supprimés ({{back}})",
         "checkpoint": "Prise du point de contrôle d'abord ({{done}} %)",
         "simulating": "Simulation de {{apiName}}",
         "inserting": "Insertion des enregistrements de {{apiName}}",
@@ -574,8 +574,8 @@
         "scenario": "Seed du scénario {{label}}",
         "run": "Génération de données de test",
         "pipeline": "Seed de {{label}} par un pipeline",
-        "removal_one": "Retrait de {{count}} enregistrement créé par une exécution de Seed",
-        "removal_other": "Retrait de {{count}} enregistrements créés par une exécution de Seed"
+        "removal_one": "Suppression de {{count}} enregistrement créé par une exécution de Seed",
+        "removal_other": "Suppression de {{count}} enregistrements créés par une exécution de Seed"
       },
       "clone": {
         "run_one": "Clonage de {{count}} objet",
@@ -594,9 +594,9 @@
         "replay": "Rejeu du point de contrôle {{name}}",
         "pilot": "Chargement pilote d'un seul dossier racine",
         "load": "Chargement d'un jeu de données figé",
-        "removal_one": "Retrait de {{count}} enregistrement créé par un chargement Frozen",
-        "removal_other": "Retrait de {{count}} enregistrements créés par un chargement Frozen",
-        "sweep": "Balayage de ce que l'automatisation de la cible a créé pour un chargement Frozen",
+        "removal_one": "Suppression de {{count}} enregistrement créé par un chargement Frozen",
+        "removal_other": "Suppression de {{count}} enregistrements créés par un chargement Frozen",
+        "sweep": "Suppression de ce que l'automatisation de la cible a créé pour un chargement Frozen",
         "phase": {
           "guards": "Contrôles de sécurité",
           "mapping": "Correspondances des chargements précédents",
@@ -640,9 +640,9 @@
         "simulation": "Simulation d'un clonage, sans rien écrire",
         "run": "Clonage avec Forge",
         "rehearsal": "Répétition d'un clonage dans la cible",
-        "removal_one": "Retrait de {{count}} enregistrement créé par une exécution de Forge",
-        "removal_other": "Retrait de {{count}} enregistrements créés par une exécution de Forge",
-        "sweep": "Balayage de ce que l'automatisation de la cible a créé pour une exécution de Forge",
+        "removal_one": "Suppression de {{count}} enregistrement créé par une exécution de Forge",
+        "removal_other": "Suppression de {{count}} enregistrements créés par une exécution de Forge",
+        "sweep": "Suppression de ce que l'automatisation de la cible a créé pour une exécution de Forge",
         "step": {
           "call": "Appel {{at}} sur {{of}}",
           "reading": "Lecture des enregistrements de {{apiName}}",
@@ -684,7 +684,7 @@
           "waitingForTask": "{{apiName}} : {{done}} sur une requête, en attente de leur tâche",
           "allFailed": "{{apiName}} : aucun enregistrement écrit, {{failed}} en échec"
         },
-        "sets": "Retrait des ensembles d'enregistrements en double d'une exécution de Forge",
+        "sets": "Suppression des ensembles d'enregistrements en double d'une exécution de Forge",
         "emptying_one": "Remise à vide de ce qu'une exécution de Forge avait rempli sur {{count}} relation contact-compte",
         "emptying_other": "Remise à vide de ce qu'une exécution de Forge avait rempli sur {{count}} relations contact-compte"
       },
@@ -9808,23 +9808,23 @@
       "takeBackMadeNote": "Cela prend ce qui est lié aux enregistrements de ce rejeu. Ce que l'automatisation a modifié sur des enregistrements déjà là reste : seul un retour arrière à un point de contrôle le reprend."
     },
     "refused": {
-      "runningElsewhere": "L'exécution écrit encore dans une autre fenêtre : ce qu'elle a créé pourra être retiré une fois qu'elle y sera terminée.",
-      "removing": "Ce que cette exécution a créé est déjà en cours de retrait : un second retrait demanderait, et supprimerait, deux fois. Son résultat s'affiche sous l'exécution une fois terminé.",
-      "removed": "Ce que cette exécution a créé a déjà été retiré, le {{date}}.",
-      "setsKept": "Ce retrait a gardé, comme modifiés depuis l'exécution, les ensembles d'enregistrements en doublon que les règles de l'org ont formés de ses enregistrements : ils partent une fois inclus les enregistrements modifiés depuis l'exécution.",
-      "nothing": "Cette exécution n'a rien créé à retirer.",
-      "nothingNamed": "Le fichier de cette exécution ne nomme rien qu'elle ait créé à retirer.",
+      "runningElsewhere": "L'exécution écrit encore dans une autre fenêtre : ce qu'elle a créé pourra être supprimé une fois qu'elle y sera terminée.",
+      "removing": "Ce que cette exécution a créé est déjà en cours de suppression : une seconde demande poserait la question, et supprimerait, deux fois. Le résultat s'affiche sous l'exécution une fois la suppression terminée.",
+      "removed": "Ce que cette exécution a créé a déjà été supprimé, le {{date}}.",
+      "setsKept": "Ce retrait a gardé, comme modifiés depuis l'exécution, les ensembles d'enregistrements en doublon que les règles de l'org ont formés de ses enregistrements : un retrait qui inclut les enregistrements modifiés depuis l'exécution les supprime.",
+      "nothing": "Cette exécution n'a rien créé à supprimer.",
+      "nothingNamed": "Le fichier de cette exécution ne nomme rien qu'elle ait créé à supprimer.",
       "callAccepted": "Un appel de {{object}}, parti le {{at}}, a été tranché sur votre accord le {{settledAt}} : ce qu'il a pu écrire est dans l'org, et dans aucun fichier.",
       "jobWriting_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'est pas terminé dans {{org}}.",
       "jobWriting_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'est pas terminé dans {{org}}.",
       "jobOpen_one": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} ligne {{object}} qu'il peut écrire.",
       "jobOpen_other": "Le job Bulk API {{job}} est encore ouvert dans {{org}}, avec {{formatted}} lignes {{object}} qu'il peut écrire.",
-      "jobOpenFrom": "Un retrait fait à partir du {{from}} l'abandonne, ou prend ce qu'il a écrit s'il est terminé.",
+      "jobOpenFrom": "Un retrait fait à partir du {{from}} l'abandonne, ou supprime ce qu'il a écrit s'il est terminé.",
       "jobUnread_one": "Le job Bulk API {{job}}, de {{formatted}} ligne {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, nommé dans aucun fichier, jusqu'à ce qu'un retrait le relise.",
       "jobUnread_other": "Le job Bulk API {{job}}, de {{formatted}} lignes {{object}}, n'a pas pu être relu : ce qu'il a écrit reste dans {{org}}, nommé dans aucun fichier, jusqu'à ce qu'un retrait le relise.",
-      "notReady": "Rien n'a été retiré : la partie de SandForge qui garde ce que les exécutions ont créé, ou Production Guard, sans lequel rien n'est supprimé, n'était pas prête dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis retirez de nouveau l'exécution.",
+      "notReady": "Rien n'a été supprimé : la partie de SandForge qui garde ce que les exécutions ont créé, ou Production Guard, sans lequel rien n'est supprimé, n'était pas prête dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis demandez de nouveau le retrait.",
       "orgSaid": "L'org a répondu : {{reason}}.",
-      "journalUnwritten": "Ce que l'org contient des appels que l'exécution avait en cours à son arrêt n'a pas pu être gardé dans son journal, {{path}} ({{reason}}). Rien n'a été supprimé. Libérez de la place sur ce disque, ou laissez votre utilisateur écrire dans ce dossier, puis retirez de nouveau l'exécution."
+      "journalUnwritten": "Ce que l'org contient des appels que l'exécution avait en cours à son arrêt n'a pas pu être gardé dans son journal, {{path}} ({{reason}}). Rien n'a été supprimé. Libérez de la place sur ce disque, ou laissez votre utilisateur écrire dans ce dossier, puis demandez de nouveau le retrait."
     }
   },
   "runReaction": {
@@ -12042,7 +12042,7 @@
         "take": "Un point de contrôle demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il garde : un retour arrière à ce point doit y voir et remettre en place ce que chacun a modifié.",
         "preview": "Un aperçu demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il lit : un enregistrement que l'utilisateur ne voit pas passerait pour supprimé depuis.",
         "rewind": "Le retour arrière demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'il remet en place : il doit y voir et remettre en place ce que chacun a modifié.",
-        "undo": "L'annulation demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'elle reprend : elle doit y voir et remettre en place ce que chacun a modifié."
+        "undo": "L'annulation demande un utilisateur qui a View All Data et Modify All Data, ou View All et Modify All sur chaque objet qu'elle défait : elle doit y voir et remettre en place ce que chacun a modifié."
       },
       "lacks": {
         "both": "{{user}} ne les a pas.",
@@ -12061,7 +12061,7 @@
         "changedAll": "L'aperçu a lu {{org}} avec des autorisations que son utilisateur n'a plus (View All Data et Modify All Data). Refaites l'aperçu du retour arrière : il lit l'org comme l'utilisateur le peut maintenant.",
         "changed": "L'aperçu a lu {{org}} avec des autorisations que son utilisateur n'a plus ({{objects}}). Refaites l'aperçu du retour arrière : il lit l'org comme l'utilisateur le peut maintenant.",
         "otherUser": "Ce retour arrière a été fait par un autre utilisateur que {{user}} : ce qu'il a supprimé est, dans la corbeille, la suppression de cet utilisateur, que Salesforce ne rétablit que pour un utilisateur qui a View All Data et Modify All Data. Annulez-le avec l'utilisateur qui l'a fait, ou avec un utilisateur qui a View All Data et Modify All Data.",
-        "notWhole": "L'annulation reprend ce que le retour arrière a fait à des objets que {{user}} ne détient plus en entier ({{objects}}), et n'est pas commencée pour s'arrêter en route. Annulez-le une fois que l'utilisateur y a de nouveau View All et Modify All, ou avec un utilisateur qui a View All Data et Modify All Data."
+        "notWhole": "L'annulation défait ce que le retour arrière a fait à des objets que {{user}} ne détient plus en entier ({{objects}}), et n'est pas commencée pour s'arrêter en route. Annulez-le une fois que l'utilisateur y a de nouveau View All et Modify All, ou avec un utilisateur qui a View All Data et Modify All Data."
       },
       "notHeld": {
         "object": "{{object}} : {{user}} n'y a pas View All et Modify All",

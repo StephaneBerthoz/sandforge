@@ -328,10 +328,10 @@
       "limitKeptWhole": "Not sent in smaller calls: records of the same object sent on their own were refused for a Salesforce limit too, so a smaller call would not take it. Fix the target's automation, or have it honour the bypass Forge's automation mute sets.",
       "limitSpent": "Not sent in smaller calls: the run had spent the {{max}} smaller calls it allows itself.",
       "limitNone": "Not sent in smaller calls: what the org has left today allowed the run none.",
-      "unanswered": "The call was sent and its answer never came back: the target may hold any of these records, and which of them is unknown. Counted as failed and never sent again, they are not among the records the run created, which removing its records takes back.",
-      "unansweredOne": "The call was sent and its answer never came back: the org may hold this record, and whether it does is unknown. Counted as failed and never sent again, it is not among the records the run names as created, which its removal takes back; a sweep of the run's window shows what its user created.",
+      "unanswered": "The call was sent and its answer never came back: the target may hold any of these records, and which of them is unknown. Counted as failed and never sent again, they are not among the records the run created, which its removal deletes.",
+      "unansweredOne": "The call was sent and its answer never came back: the org may hold this record, and whether it does is unknown. Counted as failed and never sent again, it is not among the records the run names as created, which its removal deletes; a sweep of the run's window shows what its user created.",
       "jobUnmatched": "Bulk API job {{job}} gave them no result of their own, and wrote records no row was matched to: the target may hold any of these records, and which of them is unknown.",
-      "unansweredJob": "Counted as failed and never sent again, they are not among the records the run created; the records the job wrote that no row was matched to are, and removing the run's records takes them back.",
+      "unansweredJob": "Counted as failed and never sent again, they are not among the records the run created; the records the job wrote that no row was matched to are, and the run's removal deletes them.",
       "notLinked": "Not linked to the record the target names: {{field}} is a field the run anonymizes or cuts, and a row is linked only by a field written as read, whatever value the run wrote in it.",
       "notLinkedContact": "Not linked to the record the target names: {{field}} holds a contact point the run replaced with one of its own, which reaches no one, and a row is linked only by a field written as read, whatever value the run wrote in it.",
       "notAloneRows": "Not sent again on its own, which says the record the rule matched: a run does so for {{max}} records of an object at most. To have it written as a new record, turn the target's duplicate rule off while the run writes.",
@@ -391,7 +391,7 @@
     "callsRunning": {
       "rows_one": "{{formatted}} {{object}} row went in a call sent on {{at}}, which the target may still be running, ten minutes at most after it went.",
       "rows_other": "{{formatted}} {{object}} rows went in calls, the last one sent on {{at}}, which the target may still be running, ten minutes at most after they went.",
-      "removeFrom": "Nothing was deleted: what the call writes after a removal would stay in the target. Remove the run again from {{until}} on: the removal takes what the call wrote.",
+      "removeFrom": "Nothing was deleted: what the call writes after a removal would stay in the target. Ask for the removal again from {{until}} on: it then deletes what the call wrote.",
       "retryFrom": "Nothing was written: the target shows none of these rows yet, and written again now, they could be there twice. Retry the run from {{until}} on: what the target took of them is known then.",
       "noAnswer": "{{object}} ({{formatted}}): the call that carried them got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
       "noteUnread": "records not known, the note of a call that names them could not be read ({{why}}): that call got no answer, and the org may still be running it, ten minutes at most; try again from {{until}} on, in about {{minutes}} min",
@@ -574,8 +574,8 @@
         "scenario": "Seed of the scenario {{label}}",
         "run": "Generation of test data",
         "pipeline": "Pipeline seed of {{label}}",
-        "removal_one": "Removing {{count}} record a Seed run created",
-        "removal_other": "Removing {{count}} records a Seed run created"
+        "removal_one": "Deleting {{count}} record a Seed run created",
+        "removal_other": "Deleting {{count}} records a Seed run created"
       },
       "clone": {
         "run_one": "Clone of {{count}} object",
@@ -594,9 +594,9 @@
         "replay": "Replay of the checkpoint {{name}}",
         "pilot": "Pilot load of one root folder",
         "load": "Load of a frozen dataset",
-        "removal_one": "Removing {{count}} record a Frozen load created",
-        "removal_other": "Removing {{count}} records a Frozen load created",
-        "sweep": "Sweep of what the target's automation made for a Frozen load",
+        "removal_one": "Deleting {{count}} record a Frozen load created",
+        "removal_other": "Deleting {{count}} records a Frozen load created",
+        "sweep": "Deleting what the target's automation made for a Frozen load",
         "phase": {
           "guards": "Safety checks",
           "mapping": "Mapping of earlier loads",
@@ -640,9 +640,9 @@
         "simulation": "Simulation of a clone, writing nothing",
         "run": "Clone with Forge",
         "rehearsal": "Rehearsal of a clone in the target",
-        "removal_one": "Removing {{count}} record a Forge run created",
-        "removal_other": "Removing {{count}} records a Forge run created",
-        "sweep": "Sweep of what the target's automation made for a Forge run",
+        "removal_one": "Deleting {{count}} record a Forge run created",
+        "removal_other": "Deleting {{count}} records a Forge run created",
+        "sweep": "Deleting what the target's automation made for a Forge run",
         "step": {
           "call": "Call {{at}} of {{of}}",
           "reading": "Reading {{apiName}} records",
@@ -684,7 +684,7 @@
           "waitingForTask": "{{apiName}}: {{done}} on a case, waiting for their task",
           "allFailed": "{{apiName}}: no record written, {{failed}} failed"
         },
-        "sets": "Removal of the duplicate record sets of a Forge run",
+        "sets": "Deleting the duplicate record sets of a Forge run",
         "emptying_one": "Emptying again what a Forge run filled of {{count}} contact-account relation",
         "emptying_other": "Emptying again what a Forge run filled of {{count}} contact-account relations"
       },
@@ -9808,23 +9808,23 @@
       "takeBackMadeNote": "It deletes what is tied to this replay's records. What the automation changed on records that were there before stays: only a rewind to a checkpoint undoes that."
     },
     "refused": {
-      "runningElsewhere": "The run is still writing in another window: what it created can be removed once it has ended there.",
-      "removing": "What this run created is being removed already: a second removal would ask, and delete, twice. Its result shows under the run once it ends.",
-      "removed": "What this run created was removed already, on {{date}}.",
-      "setsKept": "That removal kept, as changed since the run, the duplicate record sets the rules of the org made of its records: they go once the records changed since the run are included.",
-      "nothing": "This run created nothing to remove.",
-      "nothingNamed": "This run's file names nothing it created to remove.",
+      "runningElsewhere": "The run is still writing in another window: what it created can be deleted once it has ended there.",
+      "removing": "What this run created is being deleted already: a second removal would ask, and delete, twice. Its result shows under the run once it ends.",
+      "removed": "What this run created was deleted already, on {{date}}.",
+      "setsKept": "That removal kept, as changed since the run, the duplicate record sets the rules of the org made of its records: a removal that includes the records changed since the run deletes them.",
+      "nothing": "This run created nothing to delete.",
+      "nothingNamed": "This run's file names nothing it created to delete.",
       "callAccepted": "A call of {{object}}, sent on {{at}}, was settled as you accepted on {{settledAt}}: what it may have written is in the org, in no file.",
       "jobWriting_one": "Bulk API job {{job}}, of {{formatted}} {{object}} row, has not ended in {{org}}.",
       "jobWriting_other": "Bulk API job {{job}}, of {{formatted}} {{object}} rows, has not ended in {{org}}.",
       "jobOpen_one": "Bulk API job {{job}} is still open in {{org}}, with {{formatted}} {{object}} row it may write.",
       "jobOpen_other": "Bulk API job {{job}} is still open in {{org}}, with {{formatted}} {{object}} rows it may write.",
-      "jobOpenFrom": "A removal made from {{from}} aborts it, or takes what it wrote if it has ended.",
+      "jobOpenFrom": "A removal made from {{from}} aborts it, or deletes what it wrote if it has ended.",
       "jobUnread_one": "Bulk API job {{job}}, of {{formatted}} {{object}} row, could not be read back: what it wrote stays in {{org}}, named in no file, until a removal reads it.",
       "jobUnread_other": "Bulk API job {{job}}, of {{formatted}} {{object}} rows, could not be read back: what it wrote stays in {{org}}, named in no file, until a removal reads it.",
-      "notReady": "Nothing was removed: the part of SandForge that keeps what runs created, or Production Guard, without which nothing is deleted, was not ready in this window. Reload the window (Developer: Reload Window), then remove the run again.",
+      "notReady": "Nothing was deleted: the part of SandForge that keeps what runs created, or Production Guard, without which nothing is deleted, was not ready in this window. Reload the window (Developer: Reload Window), then ask for the removal again.",
       "orgSaid": "The org answered: {{reason}}.",
-      "journalUnwritten": "What the org holds of the calls the run had under way when it stopped could not be kept in its journal, {{path}} ({{reason}}). Nothing was deleted. Free some space on that disk, or let your user write in that folder, then remove the run again."
+      "journalUnwritten": "What the org holds of the calls the run had under way when it stopped could not be kept in its journal, {{path}} ({{reason}}). Nothing was deleted. Free some space on that disk, or let your user write in that folder, then ask for the removal again."
     }
   },
   "runReaction": {
@@ -12042,7 +12042,7 @@
         "take": "A checkpoint needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it holds: a rewind to it must see and put back what everyone changed there.",
         "preview": "A preview needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it reads: a record the user cannot see would read as deleted since.",
         "rewind": "Rewind needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it puts back: it must see and put back what everyone changed there.",
-        "undo": "Undo needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it takes back: it must see and put back what everyone changed there."
+        "undo": "Undo needs a user with View All Data and Modify All Data, or with View All and Modify All on each object it reverses: it must see and put back what everyone changed there."
       },
       "lacks": {
         "both": "{{user}} doesn't have them.",
@@ -12061,7 +12061,7 @@
         "changedAll": "The preview read {{org}} with permissions its user no longer has (View All Data and Modify All Data). Preview the rewind again: it reads the org as the user can now.",
         "changed": "The preview read {{org}} with permissions its user no longer has ({{objects}}). Preview the rewind again: it reads the org as the user can now.",
         "otherUser": "This rewind was made as another user than {{user}}: what it deleted is that user's deletion in the recycle bin, which Salesforce brings back only for a user with View All Data and Modify All Data. Undo it as the user it was made as, or as a user with View All Data and Modify All Data.",
-        "notWhole": "Undo takes back what the rewind did to objects {{user}} no longer holds whole ({{objects}}), and is not begun to be left part way. Undo it once the user has View All and Modify All on them again, or as a user with View All Data and Modify All Data."
+        "notWhole": "Undo reverses what the rewind did to objects {{user}} no longer holds whole ({{objects}}), and is not begun to be left part way. Undo it once the user has View All and Modify All on them again, or as a user with View All Data and Modify All Data."
       },
       "notHeld": {
         "object": "{{object}}: {{user}} doesn't have View All and Modify All on it",

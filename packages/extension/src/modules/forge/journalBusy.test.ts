@@ -40,7 +40,7 @@ describe('journalBusyOf', () => {
     const busy = journalBusyOf('remove', false, PATH, () => HOLDER);
 
     expect(busy?.said).toMatch(
-      /^The run run-1 still writes this journal: .* Removing its records now .* Stop it with Ctrl-C .* Nothing was read or written\.$/,
+      /^The run run-1 still writes this journal: .* A removal now would delete .* Stop it with Ctrl-C .* Nothing was read or written\.$/,
     );
     expect(busy?.writing).toEqual({
       by: 'commandLine',

@@ -193,7 +193,7 @@ const PERMISSIONS: readonly Wording[] = [
   ),
   wording(
     'checkpoint.refused.needsEach.undo',
-    `Undo needs a user with ${ALL}, ${EACH} takes back: it must see and put back what everyone ` +
+    `Undo needs a user with ${ALL}, ${EACH} reverses: it must see and put back what everyone ` +
       'changed there.',
   ),
   wording(
@@ -257,7 +257,7 @@ const PERMISSIONS: readonly Wording[] = [
   ),
   wording(
     'checkpoint.refused.permissions.notWhole',
-    'Undo takes back what the rewind did to objects {{user}} no longer holds whole ' +
+    'Undo reverses what the rewind did to objects {{user}} no longer holds whole ' +
       '({{objects:notHeld}}), and is not begun to be left part way. Undo it once the user has ' +
       `View All and Modify All on them again, or as a user with ${ALL}.`,
   ),

@@ -422,15 +422,15 @@ describe('SyncRunRemoval', () => {
       answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
       confirmRemoval();
       answer('sync:remove', 'sync:remove:error', {
-        message: 'What this run created was removed already, on 2026-10-14T09:00:00.000Z.',
+        message: 'What this run created was deleted already, on 2026-10-14T09:00:00.000Z.',
         code: 'ALREADY_REMOVED',
         removedAt: '2026-10-14T09:00:00.000Z',
         call: { objectApiName: 'Contact', rows: 20 },
       });
       const said = screen.getByTestId('sync-removal-error').textContent ?? '';
-      expect(said).toContain('Ce que cette exécution a créé a déjà été retiré, le 2026-10-14');
+      expect(said).toContain('Ce que cette exécution a créé a déjà été supprimé, le 2026-10-14');
       expect(said).toContain("L'appel de 20 lignes Contact pendant lequel");
-      expect(said).not.toContain('removed already');
+      expect(said).not.toContain('deleted already');
     } finally {
       await i18n.changeLanguage('en');
     }

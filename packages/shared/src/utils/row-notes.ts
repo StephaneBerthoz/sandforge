@@ -160,7 +160,7 @@ const NOTES: readonly Note[] = [
     said: ending(
       `${UNANSWERED}the target may hold any of these records, and which of them is unknown\\. ` +
         'Counted as failed and never sent again, they are not among the records the run ' +
-        'created, which removing its records takes back\\.',
+        'created, which its removal deletes\\.',
     ),
   },
   {
@@ -168,7 +168,7 @@ const NOTES: readonly Note[] = [
     said: ending(
       `${UNANSWERED}the org may hold this record, and whether it does is unknown\\. Counted as ` +
         'failed and never sent again, it is not among the records the run names as created, ' +
-        "which its removal takes back; a sweep of the run's window shows what its user created\\.",
+        "which its removal deletes; a sweep of the run's window shows what its user created\\.",
     ),
   },
   {
@@ -182,8 +182,8 @@ const NOTES: readonly Note[] = [
     key: 'common.rowNote.unansweredJob',
     said: ending(
       'Counted as failed and never sent again, they are not among the records the run created; ' +
-        "the records the job wrote that no row was matched to are, and removing the run's " +
-        'records takes them back\\.',
+        "the records the job wrote that no row was matched to are, and the run's removal " +
+        'deletes them\\.',
     ),
   },
 ];
