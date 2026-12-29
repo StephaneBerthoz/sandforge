@@ -367,8 +367,11 @@ describe('the backups folder a pipeline shares', () => {
     }
   });
 
-  /** A host over the store, opened and let go of, its housekeeping done. */
-  async function open(keepsBackups: boolean): Promise<void> {
+  /**
+   * A host over the store, opened and let go of once `done` holds: nothing
+   * says when its housekeeping ends.
+   */
+  async function open(keepsBackups: boolean, done: () => void | Promise<void>): Promise<void> {
     const pipelineHost = createPipelineHost({
       storeDir: join(dir, 'store'),
       backupDir,
@@ -378,8 +381,11 @@ describe('the backups folder a pipeline shares', () => {
       notify: () => undefined,
       sandforgeVersion: '1.95.0',
     });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    pipelineHost.dispose();
+    try {
+      await done();
+    } finally {
+      pipelineHost.dispose();
+    }
   }
 
   it('leaves a snapshot of its own past its age to the next run, which drops it from the two lists with its file', async () => {
@@ -395,15 +401,21 @@ describe('the backups folder a pipeline shares', () => {
     own().set('backup:its-own', shared().get('backup:its-own'), 'backups');
     own().set('backupRetention:since', new Date(Date.now() - 90 * DAY_MS).toISOString());
 
-    // A plan, a dry run, a confirmation.
-    await open(true);
-    expect(readdirSync(join(backupDir, 'backups'))).toEqual([old]);
-    expect([own(), shared()].map((list) => list.has('backup:its-own'))).toEqual([true, true]);
+    const files = (): string[] => readdirSync(join(backupDir, 'backups'));
+    const listed = (): boolean[] => [own(), shared()].map((list) => list.has('backup:its-own'));
+
+    // A plan, a dry run, a confirmation: a removal it began ends in this time.
+    await open(true, () => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(files()).toEqual([old]);
+    expect(listed()).toEqual([true, true]);
 
     // A run.
-    await open(false);
-    expect(readdirSync(join(backupDir, 'backups'))).toEqual([]);
-    expect([own(), shared()].map((list) => list.has('backup:its-own'))).toEqual([false, false]);
+    await open(false, () =>
+      vi.waitFor(() => {
+        expect(files()).toEqual([]);
+        expect(listed()).toEqual([false, false]);
+      }),
+    );
   });
 
   it('keeps nothing of a snapshot the shared list refuses, and names the file', () => {
@@ -600,18 +612,20 @@ describe('createPipelineHost', () => {
         sandforgeVersion: '1.95.1',
         keepsBackups,
       });
-      // Time for the sweep the folder's arrival starts.
-      await vi
-        .waitFor(() => expect(existsSync(file)).toBe(false), { timeout: 500 })
-        .catch(() => undefined);
-      pipelineHost.dispose();
+      const removed = (): void => expect(existsSync(file)).toBe(false);
+      try {
+        // Half a second for the sweep that must not come.
+        if (keepsBackups) await expect(vi.waitFor(removed, { timeout: 500 })).rejects.toThrow();
+        else await vi.waitFor(removed);
+      } finally {
+        pipelineHost.dispose();
+      }
     };
 
     await opened(true);
     expect(existsSync(file)).toBe(true);
     // A run does: the same store, the same file.
     await opened(false);
-    expect(existsSync(file)).toBe(false);
   });
 
   it('refuses a backups folder it cannot keep snapshots in, before anything is built', () => {
