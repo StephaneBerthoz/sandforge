@@ -1208,8 +1208,9 @@ async function waitForRequests(
 /**
  * Answer what Review reads as it opens — of the target, the schema diff, what
  * it runs, what its metadata holds against the rows; of the source, how it
- * classifies the fields the run anonymizes. Unanswered, the shot shows the
- * reads in progress, and a Gaps tab with nothing read.
+ * classifies the fields the run anonymizes, and which of its texts read as
+ * someone's name. Unanswered, the shot shows the reads in progress, and a Gaps
+ * tab with nothing read.
  *
  * Review reads again each time it opens, and keeps only the answer to its
  * last read of the gaps: `opening` says which time this is, and the answers
@@ -1246,6 +1247,18 @@ async function answerReviewReads(
     objects: [],
     requests: 1,
     refused: [],
+  });
+  // Then which texts of the same org read as someone's name, once per graph
+  // too: unanswered, the Personal data row of every shot stayed on
+  // "Working…". Each object is answered, or the page asks for it again: none
+  // of their last rows holds such a text.
+  await waitForRequests(page, 'forge:texts-like-names:request', 1);
+  await respondToAll(page, 'forge:texts-like-names:request', 'forge:texts-like-names:response', {
+    rowsMost: 200,
+    objects: MOCK_FORGE_READ.map(({ objectApiName }) => ({ objectApiName, rows: 200, fields: [] })),
+    requests: MOCK_FORGE_READ.length,
+    refused: [],
+    notRead: [],
   });
 }
 
@@ -1371,11 +1384,8 @@ async function previewRecord(
       { name: 'Website', everythingOnly: true },
       { name: 'Phone' },
     ],
-    // The page says "Root record · Account · 68 fields" from totalFieldCount;
-    // the two estimates still travel in the response and are shown nowhere.
-    estimatedRecordCount: 500,
+    // The page says "Root record · Account · 68 fields" from it.
     totalFieldCount: 68,
-    estimatedSize: 0.5,
   });
   await page.waitForSelector('[data-testid="forge-record-preview"]');
 }
