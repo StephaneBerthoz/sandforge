@@ -236,7 +236,7 @@ function connOf(
             if (field === undefined) return [name, row[name] ?? null];
             const named = [...org.rows.values()]
               .flat()
-              .find((above) => sameValue(above.Id, row[lookupOf(name)]));
+              .find((above) => sameValue(row[lookupOf(name)], above.Id));
             return [relation, named ? { [field]: named[field] ?? null } : null];
           }),
         ),

@@ -1061,7 +1061,7 @@ describe('removeRunRecords', () => {
     const org = new FakeOrg();
     org.relationships.set('Account', ACCOUNT_CHILDREN);
     org.fields.set('Account', ['Id', 'Name', 'IsPersonAccount']);
-    org.failingQueries = [/Account\.LastModifiedDate/];
+    org.failingQueries.push(/Account\.LastModifiedDate/);
     org.add('Account', runRow(id('001', 1), { IsPersonAccount: true }));
     const [mine, plan] = [
       { Id: id('003', 1), AccountId: id('001', 1), IsPersonAccount: true },
