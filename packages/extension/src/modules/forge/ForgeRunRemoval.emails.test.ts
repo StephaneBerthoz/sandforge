@@ -1,0 +1,114 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ForgeRunObjectRecords } from '@sandforge/shared';
+import { removeRunRecords, type RunRemovalOptions } from './ForgeRunRemoval.js';
+import { MEMORY_ORG_USER, MemoryRemovalOrg, type MemoryRow } from '../../test/memoryRemovalOrg.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * The emails a run wrote, as its removal meets them once someone worked on
+ * one of their tasks. "Deleting an EmailMessage record automatically deletes
+ * the associated Task" (Salesforce Help): kept as changed since the run, the
+ * task went all the same, with its email, after the result had said it stayed.
+ */
+
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const CASE = fakeId('500', 1);
+const email = (n: number): string => fakeId('02s', n);
+const task = (n: number): string => fakeId('00T', n);
+const COLLEAGUE = fakeId('005', 2);
+
+const minutesAgo = (minutes: number): string =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+const PLAN: ForgeRunObjectRecords[] = [
+  { objectApiName: 'Task', ids: [task(2), task(1)] },
+  { objectApiName: 'EmailMessage', ids: [email(2), email(1)] },
+  { objectApiName: 'Case', ids: [CASE] },
+];
+const OPTIONS: RunRemovalOptions = {
+  runStartedAt: new Date(Date.now() - 11 * 60_000),
+  runEndedAt: new Date(Date.now() - 9 * 60_000),
+  runUserId: MEMORY_ORG_USER,
+  includeChanged: false,
+};
+
+/** An org that deletes the task an email names with that email. */
+class EmailOrg extends MemoryRemovalOrg {
+  protected override removed(objectApiName: string, row: MemoryRow): void {
+    if (objectApiName !== 'EmailMessage' || typeof row.ActivityId !== 'string') return;
+    if (this.all('Task').some((held) => held.Id === row.ActivityId)) {
+      void this.destroy('Task', [row.ActivityId]);
+    }
+  }
+}
+
+/** A case of the run, ten minutes old, its two emails and the task each names, which goes with it. */
+function emailsOfTheRun(changed: Record<string, unknown> = {}): MemoryRemovalOrg {
+  const org = new EmailOrg({
+    Case: [
+      { childSObject: 'EmailMessage', field: 'ParentId', cascadeDelete: true },
+      { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+    ],
+  });
+  org.add('Case', { Id: CASE }, minutesAgo(10));
+  for (const n of [1, 2]) {
+    org.add('Task', { Id: task(n), WhatId: CASE, ...(n === 1 ? changed : {}) }, minutesAgo(10));
+    org.add('EmailMessage', { Id: email(n), ParentId: CASE, ActivityId: task(n) }, minutesAgo(10));
+  }
+  return org;
+}
+
+const CHANGED = { LastModifiedDate: minutesAgo(3), LastModifiedById: COLLEAGUE };
+const idsOf = (org: MemoryRemovalOrg, object: string) => org.all(object).map((row) => row.Id);
+const saidOf = <T extends { objectApiName: string }>(objects: readonly T[], name: string) =>
+  objects.find(({ objectApiName }) => objectApiName === name);
+
+describe('the emails of a run whose task someone changed since', () => {
+  it('stay with that task and their case, the preview saying so, and the others go', async () => {
+    const org = emailsOfTheRun(CHANGED);
+
+    const previewed = await removeRunRecords(org, PLAN, {
+      ...OPTIONS,
+      previewOnly: true,
+      previewHeld: true,
+    });
+    const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect(saidOf(previewed.preview?.objects ?? [], 'EmailMessage')).toMatchObject({
+      toDelete: 1,
+      keptDependents: 1,
+      heldBy: ['Task'],
+    });
+    expect(saidOf(objects, 'Task')).toMatchObject({ deleted: 1, keptChanged: 1 });
+    expect(saidOf(objects, 'EmailMessage')).toMatchObject({
+      deleted: 1,
+      keptDependents: 1,
+      heldBy: ['Task'],
+    });
+    expect([idsOf(org, 'Task'), idsOf(org, 'EmailMessage'), idsOf(org, 'Case')]).toEqual([
+      [task(1)],
+      [email(1)],
+      [CASE],
+    ]);
+  });
+
+  it('go with it once what changed since the run is asked for', async () => {
+    const org = emailsOfTheRun(CHANGED);
+
+    await removeRunRecords(org, PLAN, { ...OPTIONS, includeChanged: true });
+
+    expect([...org.all('Task'), ...org.all('EmailMessage'), ...org.all('Case')]).toEqual([]);
+  });
+
+  it('go where the org does not say which task they name', async () => {
+    const org = emailsOfTheRun();
+    org.missingFields.set('EmailMessage', new Set(['ActivityId']));
+
+    const { objects } = await removeRunRecords(org, PLAN, OPTIONS);
+
+    expect(saidOf(objects, 'EmailMessage')).toMatchObject({ deleted: 2, keptDependents: 0 });
+  });
+});

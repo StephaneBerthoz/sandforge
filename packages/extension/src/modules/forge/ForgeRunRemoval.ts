@@ -23,15 +23,18 @@ import {
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { isArticleVersionObject } from '../../core/common/articleReads.js';
+import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { limitSplitting, type LimitSplitting } from '../../core/common/governorLimit.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
+  EMAIL_MESSAGE,
   LOCKED_PAST_DRAFT,
   RECORD_CREATED_POST,
   STATUS_LIFECYCLES,
+  TASK,
   standardPriceIds,
   statusCategories,
   type StatusCategories,
@@ -5300,6 +5303,7 @@ class DependentsCheck {
     // A rewind's plan read below what it deletes already, and its estimate
     // prices the reads its removal sends: see `alongAccepted`.
     if (this.context.alongAccepted !== true) {
+      if (objectApiName === EMAIL_MESSAGE) await this.emailsOfTasksHeld(candidates, verdict);
       await this.automationHeldBelow(mayBeAutomation, verdict);
     }
     const byAutomation = await this.byAutomationOnly(
@@ -6275,6 +6279,42 @@ class DependentsCheck {
         if (typeof option.Id !== 'string' || !sold.has(valuesKey(option, fields))) continue;
         this.hold(verdict, recordKey(option.Id));
         verdict.holders.add(PRICEBOOK_ENTRY_OBJECT);
+      }
+    } catch {
+      // Unread: see above.
+    }
+  }
+
+  /**
+   * Hold, among the emails `candidates`, the ones whose task stays:
+   * "Deleting an EmailMessage record automatically deletes the associated
+   * Task" (Salesforce Help, knowledge article 000384885), the one the email
+   * names, and no relationship lists it. A task someone changed since the run
+   * was kept, and went with its email all the same. Unread, the emails are
+   * sent.
+   */
+  private async emailsOfTasksHeld(
+    candidates: readonly string[],
+    verdict: HeldVerdict,
+  ): Promise<void> {
+    try {
+      const emails = await readRecordsById(this.org, EMAIL_MESSAGE, [EMAIL_TASK_FIELD], candidates);
+      const emailOf = new Map<string, string>();
+      for (const { Id: email, [EMAIL_TASK_FIELD]: task } of emails) {
+        if (typeof email === 'string' && typeof task === 'string') emailOf.set(task, email);
+      }
+      if (emailOf.size === 0) return;
+      const rows = await readRecordsById(this.org, TASK, LAST_CHANGE_COLUMNS, [...emailOf.keys()]);
+      const tasks = rows.map((row) => ({
+        ...row,
+        [EMAIL_TASK_FIELD]: emailOf.get(String(row.Id)),
+      }));
+      await this.readWhoAdded(tasks, TASK, EMAIL_TASK_FIELD);
+      for (const task of tasks) {
+        const email = String(task[EMAIL_TASK_FIELD]);
+        if (!this.stays(task, TASK, this.spanUnder(email))) continue;
+        this.hold(verdict, recordKey(email));
+        verdict.holders.add(TASK);
       }
     } catch {
       // Unread: see above.

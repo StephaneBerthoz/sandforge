@@ -1030,7 +1030,8 @@ that is tied to nobody still names its task.
 - Deleting what the run created deletes each of them by its own Id, before its
   email. Salesforce says it deletes the task an email names with the email, and
   nothing of the tasks of its other contacts. One the org had already deleted
-  is counted as already gone.
+  is counted as already gone. Where someone changed the task an email names
+  since the run, both stay, unless you include what changed.
 - Salesforce writes a task for every contact an email is tied to. Where the
   source holds none for one of them, the target has a task more than the
   source, as Salesforce wrote it. The run holds no Id for it, so the list of
