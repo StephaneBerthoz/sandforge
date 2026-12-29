@@ -978,6 +978,10 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
   /** What a second reload's account is written with: the contact of the first load's is {@link PLATFORM_CONTACT}. */
   const RELOADED_CONTACT = '003PLATFORM0002';
 
+  /** The user the load writes as, and the date of all it writes until a test says otherwise. */
+  const USER = '005000000000001AAA';
+  const LOADED = '2026-11-03T09:00:00.000+0000';
+
   /** The case on the person account, naming its contact, under a key of its own. */
   const CASE = {
     referenceId: 'Case-000001',
@@ -1021,7 +1025,14 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
       const outcomes = await insert(org, objectApiName, records);
       outcomes.forEach(({ id: Id, success }, index) => {
         if (!success || Id === undefined) return;
-        const row: Record<string, unknown> = { ...records[index], Id };
+        const row: Record<string, unknown> = {
+          ...records[index],
+          Id,
+          CreatedDate: LOADED,
+          LastModifiedDate: LOADED,
+          SystemModstamp: LOADED,
+          LastModifiedById: USER,
+        };
         rows[objectApiName].push(row);
         if (objectApiName !== 'Account') return;
         row.PersonContactId = `003PLATFORM000${rows.Account.length}`;
@@ -1054,6 +1065,7 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
         );
       },
     });
+    deps.orgAccess.userId = async () => USER;
     await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
     return { deps, contacts, rows, reload: makeOptions(deps, dataset, { reload: true }) };
   }
@@ -1151,6 +1163,77 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
       name === 'Case' ? records : [],
     );
     expect(cases.map(({ ContactId }) => ContactId ?? null)).not.toContain(PLATFORM_CONTACT);
+  });
+
+  describe('the date the purge leaves on the account', () => {
+    /** Date the account of the first load, as `by` changing it does. */
+    const date = (rows: Record<string, Array<Record<string, unknown>>>, at: string, by = USER) =>
+      Object.assign(rows.Account[0], { LastModifiedDate: at, LastModifiedById: by });
+    const SWEPT = '2026-11-03T09:10:01.000+0000';
+    const AFTER = '2026-11-03T09:10:09.000+0000';
+    /** What the first load, replaced, keeps of the dates of its records. */
+    const kept = async (sasDir: string) => (await recordedLoads(sasDir)).at(-1)?.removalStamps;
+
+    it.each([
+      ['before its first delete alone', undefined, SWEPT],
+      ['after its last one too', AFTER, AFTER],
+    ])(
+      'is kept with its load though its sweep moved it %s, the account counting what it deleted',
+      async (_when, last, left) => {
+        const { deps, rows, reload } = await loadedPerson();
+        const purgeSweep = {
+          first: async () => date(rows, SWEPT),
+          afterPurge: async () => last && date(rows, last),
+        };
+
+        const report = await new FrozenDatasetLoader(deps).load({ ...reload, purgeSweep });
+
+        expect(report.purge.deactivated).toEqual({ Contact: 1 });
+        expect(await kept(deps.sasDir)).toEqual({ [PERSON]: left });
+      },
+    );
+
+    it('is kept when the purge stops once its sweep moved it', async () => {
+      const { deps, contacts, rows, reload } = await loadedPerson();
+      const stop = new AbortController();
+      const first = async () => {
+        date(rows, SWEPT);
+        stop.abort();
+      };
+
+      const load = new FrozenDatasetLoader(deps).load({
+        ...reload,
+        signal: stop.signal,
+        purgeSweep: { first, afterPurge: async () => undefined },
+      });
+
+      await expect(load).rejects.toBeInstanceOf(FrozenLoadCancelledError);
+      expect(contacts[0].IsActive__c).toBe(true);
+      expect(await kept(deps.sasDir)).toEqual({ [PERSON]: SWEPT });
+    });
+
+    it('is not kept when someone changed the account before the purge, or since it began', async () => {
+      const someone = '005000000000077AAA';
+      const before = await loadedPerson();
+      date(before.rows, '2026-11-03T09:05:00.000+0000', someone);
+      const during = await loadedPerson();
+      const sweep = (rows: typeof before.rows, by: string) => ({
+        first: async () => date(rows, SWEPT, by),
+        afterPurge: async () => undefined,
+      });
+
+      await new FrozenDatasetLoader(before.deps).load({
+        ...before.reload,
+        purgeSweep: sweep(before.rows, USER),
+      });
+      await new FrozenDatasetLoader(during.deps).load({
+        ...during.reload,
+        purgeSweep: sweep(during.rows, someone),
+      });
+
+      expect(await kept(before.deps.sasDir)).toEqual({});
+      expect(await kept(during.deps.sasDir)).toEqual({});
+    });
   });
 
   it('leaves the contact a key finds with its account, both found again', async () => {

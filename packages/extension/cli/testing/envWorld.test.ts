@@ -30,6 +30,7 @@ vi.mock('../../src/core/connection/ConnectionHelper.js', async (original) => ({
 
 import type { Connection } from 'jsforce';
 import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
+import { makeConn } from '../sfSession.js';
 import { EnvWorld, runInProcess } from './envWorld.js';
 import { freezeDataset } from './frozenDataset.js';
 
@@ -312,6 +313,26 @@ describe('the world of the environment’s tests', () => {
     ).toEqual([first, ...others].map((contact) => [set['Id'], contact]));
     expect(set['CreatedById']).not.toBe(world.records('Contact')[0]['CreatedById']);
     expect(plain.records('DuplicateRecordSet')).toEqual([]);
+  });
+
+  it('dates an account as an opportunity of it is written or deleted when told that accounts count theirs', async () => {
+    const world = new EnvWorld({ scratch: true, countsOpportunities: true });
+    const old = '2026-01-05T08:00:00.000+0000';
+    const [account] = world.copyIn('Account', [{ Name: 'Counted' }]);
+    const dated = () => world.records('Account')[0]?.['LastModifiedDate'];
+    world.org.touch('Account', account, old);
+    const conn = makeConn({} as Parameters<typeof makeConn>[0]);
+
+    const [{ id }] = (await conn
+      .sobject('Opportunity')
+      .create([{ Name: 'One', AccountId: account }])) as Array<{ id: string }>;
+    const written = dated();
+    world.org.touch('Account', account, old);
+    await world.org.destroy('Opportunity', [id]);
+
+    expect(written).not.toBe(old);
+    expect(dated()).not.toBe(old);
+    expect(world.records('Opportunity')).toEqual([]);
   });
 
   it('hands a removal its org with the methods on it, so that a sweep that spreads it still reads', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { asTheirLoadLeft, keepStamps, stampsLeft } from './purgeStamps.js';
+import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
 
 const FIRST = '001000000000001AAA';
 const SECOND = '001000000000002AAA';
@@ -21,16 +21,19 @@ describe('asTheirLoadLeft', () => {
       { Id: FIRST, LastModifiedDate: LOADED },
       { Id: SECOND, LastModifiedDate: LATER },
     );
-    expect(await asTheirLoadLeft(read, 'Account', [FIRST, SECOND], datedBy)).toEqual([FIRST]);
+    expect(await asTheirLoadLeft(read, 'Account', [FIRST, SECOND], datedBy)).toEqual(
+      new Map([[FIRST, LOADED]]),
+    );
     expect(read).toHaveBeenCalledWith('Account', ['LastModifiedDate'], [FIRST, SECOND]);
   });
 
   it('tells none of a load the target did not date, nor when the read fails, and reads nothing for none', async () => {
     const read = answering({ Id: FIRST, LastModifiedDate: LOADED });
-    expect(await asTheirLoadLeft(read, 'Account', [FIRST], new Map())).toEqual([]);
-    expect(await asTheirLoadLeft(failing, 'Account', [FIRST], datedBy)).toEqual([]);
+    const none = new Map();
+    expect(await asTheirLoadLeft(read, 'Account', [FIRST], new Map())).toEqual(none);
+    expect(await asTheirLoadLeft(failing, 'Account', [FIRST], datedBy)).toEqual(none);
     read.mockClear();
-    expect(await asTheirLoadLeft(read, 'Account', [], datedBy)).toEqual([]);
+    expect(await asTheirLoadLeft(read, 'Account', [], datedBy)).toEqual(none);
     expect(read).not.toHaveBeenCalled();
   });
 });
@@ -63,5 +66,26 @@ describe('keepStamps', () => {
     await expect(
       keepStamps({ recordStamps: failing }, { [FIRST]: LATER }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('keepDatesMoved', () => {
+  it('keeps the dates that moved since they were read, asks the user of none, and keeps nothing for those that did not', async () => {
+    const recordStamps = vi.fn(async () => true);
+    const user = vi.fn(async () => USER);
+    const read = answering(
+      { Id: FIRST, LastModifiedDate: LATER, LastModifiedById: USER },
+      { Id: SECOND, LastModifiedDate: LOADED, LastModifiedById: USER },
+    );
+
+    await keepDatesMoved({ recordStamps }, read, 'Account', new Map(), user);
+    expect(user).not.toHaveBeenCalled();
+    const unmoved = answering({ Id: SECOND, LastModifiedDate: LOADED, LastModifiedById: USER });
+    await keepDatesMoved({ recordStamps }, unmoved, 'Account', new Map([[SECOND, LOADED]]), user);
+    expect(recordStamps).not.toHaveBeenCalled();
+
+    const before = new Map([FIRST, SECOND].map((id) => [id, LOADED]));
+    await keepDatesMoved({ recordStamps }, read, 'Account', before, user);
+    expect(recordStamps.mock.calls).toEqual([[{ [FIRST]: LATER }]]);
   });
 });

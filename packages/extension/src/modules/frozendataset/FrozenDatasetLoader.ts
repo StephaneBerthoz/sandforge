@@ -211,7 +211,7 @@ import {
   contactsGoneWith,
   type MatchedContacts,
 } from './personContactsKept.js';
-import { asTheirLoadLeft, keepStamps, stampsLeft } from './purgeStamps.js';
+import { asTheirLoadLeft, keepDatesMoved, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
   keysSharedOf,
@@ -2641,6 +2641,18 @@ export class FrozenDatasetLoader {
         for (const objectApiName of Object.keys(this.config.undeletableObjects ?? {})) {
           for (const id of plan.residuals.get(objectApiName) ?? []) toDeactivate.push(id);
         }
+        // The person accounts it keeps, as they stand before anything of the
+        // purge goes: the deactivation of a contact dates its account, and so
+        // does the delete of a record the account counts, one its sweep takes
+        // included. Read once some were gone, an account nobody had touched
+        // was one changed since its load, and that load's removal kept it.
+        const read = this.readRecords.bind(this, orgId);
+        const people = await asTheirLoadLeft(
+          read,
+          ACCOUNT,
+          [...plan.personAccounts.values()],
+          plan.datedBy,
+        );
         try {
           // What the target's automation made for the loads replaced goes
           // around their records, as a removal's sweep goes around a load's:
@@ -2666,6 +2678,10 @@ export class FrozenDatasetLoader {
         } catch (err: unknown) {
           emit(purgeLine(err instanceof FrozenLoadCancelledError ? undefined : { cause: err }));
           throw err;
+        } finally {
+          await keepDatesMoved(this.deps.mappingStore, read, ACCOUNT, people, () =>
+            this.runningUser(orgId),
+          );
         }
         // Through its purge, the reload has judged every record of a load
         // that does not say what it created: purged, reused or left as one
@@ -4514,7 +4530,7 @@ export class FrozenDatasetLoader {
    */
   private async purgeResiduals(
     options: FrozenLoadOptions,
-    plan: Pick<PurgePlan, 'residuals' | 'datedBy' | 'personAccounts'>,
+    plan: Pick<PurgePlan, 'residuals' | 'datedBy'>,
     reverseOrder: string[],
     purge: PurgeReport,
     checkpoint: () => Promise<void>,
@@ -4540,17 +4556,10 @@ export class FrozenDatasetLoader {
     // org its status back. Stopped between an order set to Draft and its
     // delete, a reload left the order deactivated, and the load that created
     // it named with an order modified after it: that load's removal kept the
-    // order as changed since. A person account that was as its load left it
-    // is dated anew by the deactivation of its contact: kept with it too.
-    const read = this.readRecords.bind(this, options.orgId);
-    let people: string[] = [];
+    // order as changed since.
     const giveBack = async (): Promise<void> => {
       const left = drafted.splice(0);
       if (left.length > 0) await this.giveStatusesBack(options, left, purge);
-      const dated = people.splice(0);
-      if (dated.length === 0) return;
-      const user = await this.runningUser(options.orgId);
-      await keepStamps(this.deps.mappingStore, await stampsLeft(read, ACCOUNT, dated, user));
     };
     const stop = async (): Promise<void> => {
       if (options.signal?.aborted) await giveBack();
@@ -4573,10 +4582,6 @@ export class FrozenDatasetLoader {
         if (deactivationField !== undefined) {
           await stop();
           await this.checkGuard(options, 'update', objectApiName, ids.length);
-          if (objectApiName === CONTACT) {
-            const accounts = [...plan.personAccounts.values()];
-            people = await asTheirLoadLeft(read, ACCOUNT, accounts, plan.datedBy);
-          }
           const outcomes = await this.updateRecords(
             options.orgId,
             objectApiName,

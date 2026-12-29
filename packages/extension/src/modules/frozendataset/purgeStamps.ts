@@ -4,9 +4,10 @@
  *
  * An order set to Draft for its delete then given its status back, or a
  * person account whose contact the purge deactivated — one record to the org,
- * which dates both when either is written —, holds a date later than its
- * load's. Read by that date alone, the load's removal keeps it as changed
- * since, and the next reload is refused over it, nobody having touched it.
+ * which dates both when either is written —, or that counts what the purge
+ * deleted, holds a date later than its load's. Read by that date alone, the
+ * load's removal keeps it as changed since, and the next reload is refused
+ * over it, nobody having touched it.
  */
 
 /** A record by its first fifteen characters: the same record, whichever length its id is written in. */
@@ -22,27 +23,31 @@ type ReadRecords = (
 ) => Promise<Array<Record<string, unknown>>>;
 
 /**
- * Of `ids`, those still as their load left them: modified no later than the
- * date `datedBy` holds for each, by its key. None when they cannot be read,
- * or are not dated: nothing tells then what someone changed.
+ * Of `ids`, those still as their load left them, each with its
+ * `LastModifiedDate`: no later than the date `datedBy` holds for it, by its
+ * key. None when they cannot be read, or are not dated: nothing tells then
+ * what someone changed.
  */
 export async function asTheirLoadLeft(
   read: ReadRecords,
   objectApiName: string,
   ids: readonly string[],
   datedBy: ReadonlyMap<string, number>,
-): Promise<string[]> {
-  if (ids.length === 0) return [];
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
   try {
     const rows = await read(objectApiName, ['LastModifiedDate'], ids);
-    return rows.flatMap(({ Id, LastModifiedDate }) =>
-      typeof Id === 'string' &&
-      Date.parse(String(LastModifiedDate)) <= (datedBy.get(recordKey(Id)) ?? Number.NaN)
-        ? [Id]
-        : [],
+    return new Map(
+      rows.flatMap(({ Id, LastModifiedDate }): Array<[string, string]> =>
+        typeof Id === 'string' &&
+        typeof LastModifiedDate === 'string' &&
+        Date.parse(LastModifiedDate) <= (datedBy.get(recordKey(Id)) ?? Number.NaN)
+          ? [[Id, LastModifiedDate]]
+          : [],
+      ),
     );
   } catch {
-    return [];
+    return new Map();
   }
 }
 
@@ -90,4 +95,22 @@ export async function keepStamps(
   } catch {
     // As unread: the removal reads them as changed since the load.
   }
+}
+
+/**
+ * Keep with their loads the dates a purge left on the records of `before`,
+ * which {@link asTheirLoadLeft} read as it began: those it moved, whatever
+ * moved them, once its last delete is through or it stopped.
+ */
+export async function keepDatesMoved(
+  store: Parameters<typeof keepStamps>[0],
+  read: ReadRecords,
+  objectApiName: string,
+  before: ReadonlyMap<string, string>,
+  user: () => Promise<string | undefined>,
+): Promise<void> {
+  if (before.size === 0) return;
+  const left = await stampsLeft(read, objectApiName, [...before.keys()], await user());
+  const moved = Object.entries(left).filter(([id, date]) => date !== before.get(id));
+  await keepStamps(store, Object.fromEntries(moved));
 }

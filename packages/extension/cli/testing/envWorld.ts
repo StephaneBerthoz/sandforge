@@ -317,6 +317,30 @@ const CHILDREN_WITH_RELATIONS: Readonly<Record<string, readonly MemoryChild[]>> 
   Contact: [{ childSObject: RELATION, field: 'ContactId', cascadeDelete: true }],
 };
 
+/** An opportunity, in an org whose accounts count theirs. */
+const OPPORTUNITY = 'Opportunity';
+
+const OPPORTUNITY_FIELDS: readonly WorldField[] = [
+  { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+  { name: 'Name', type: 'string', createable: true, nillable: false, length: 120 },
+  { name: 'StageName', type: 'string', createable: true, nillable: false, length: 255 },
+  { name: 'CloseDate', type: 'date', createable: true, nillable: false },
+  {
+    name: 'AccountId',
+    type: 'reference',
+    createable: true,
+    nillable: true,
+    length: 18,
+    referenceTo: ['Account'],
+    relationshipName: 'Account',
+  },
+];
+
+/** Each opportunity deleted along with its account. */
+const CHILDREN_WITH_OPPORTUNITIES: Readonly<Record<string, readonly MemoryChild[]>> = {
+  Account: [{ childSObject: OPPORTUNITY, field: 'AccountId', cascadeDelete: true }],
+};
+
 /** What an org's duplicate rule writes of contacts it finds alike: a set, and an item for each. */
 const ALIKE_SET = 'DuplicateRecordSet';
 const ALIKE_ITEM = 'DuplicateRecordItem';
@@ -369,6 +393,22 @@ function bothChildren(
  * say so of, and says so instead of taking what the org's automation made.
  */
 class DeletingOrg extends MemoryRestoreOrg {
+  /** Set for an org whose accounts count their opportunities: see {@link EnvWorldOptions.countsOpportunities}. */
+  countsOpportunities = false;
+
+  protected override removed(objectApiName: string, row: MemoryRow): void {
+    super.removed(objectApiName, row);
+    if (objectApiName === OPPORTUNITY) this.countAgain(row);
+  }
+
+  /** Count the opportunities of an account again, one of them written or deleted: the count dates the account. */
+  countAgain(opportunity: Readonly<Record<string, unknown>>): void {
+    const account = String(opportunity['AccountId']);
+    if (this.countsOpportunities && this.liveRow('Account', account)) {
+      this.edit('Account', account, {});
+    }
+  }
+
   override async describe(objectApiName: string): Promise<unknown> {
     return { deletable: true, ...((await super.describe(objectApiName)) as object) };
   }
@@ -443,6 +483,12 @@ export interface EnvWorldOptions {
    * set, by its Automated Process user, two seconds after the save.
    */
   reportsAlikeContacts?: true;
+  /**
+   * Set for an org whose accounts count their opportunities in a roll-up
+   * summary: one written, or deleted, dates its account as the user who wrote
+   * or deleted it, as an org was seen to in a removal.
+   */
+  countsOpportunities?: true;
   /** A Seed template the org takes whole: its objects described, and the standard price book held. */
   template?: SeedTemplate;
 }
@@ -476,7 +522,7 @@ const page = (records: unknown[]) => ({ totalSize: records.length, done: true, r
 
 /** The world: an org in memory, a connection to it, and the runner of the scripts against it. */
 export class EnvWorld {
-  readonly org: MemoryRemovalOrg;
+  readonly org: DeletingOrg;
   readonly organizationId: string;
   /** The org a forge resource clones from, when the world has one. */
   readonly source: MemoryRemovalOrg | undefined;
@@ -509,6 +555,7 @@ export class EnvWorld {
           }
         : {}),
       ...(options.reportsAlikeContacts ? ALIKE_FIELDS : {}),
+      ...(options.countsOpportunities ? { [OPPORTUNITY]: OPPORTUNITY_FIELDS } : {}),
       ...(options.template !== undefined ? objectsOf(options.template) : {}),
     };
     const children = options.opensFollowUps
@@ -516,13 +563,15 @@ export class EnvWorld {
       : options.relatesContacts
         ? CHILDREN_WITH_RELATIONS
         : CHILDREN;
-    this.children = options.reportsAlikeContacts
-      ? bothChildren(children, ALIKE_CHILDREN)
-      : children;
+    this.children = [
+      ...(options.reportsAlikeContacts ? [ALIKE_CHILDREN] : []),
+      ...(options.countsOpportunities ? [CHILDREN_WITH_OPPORTUNITIES] : []),
+    ].reduce(bothChildren, children);
     this.organizationId = options.organizationId ?? '00D000000000009AAA';
     this.sourceOrganizationId = options.source?.organizationId ?? SOURCE_ORG_ID;
     // Its updates made, as a rewind's give-back sends them (`envCheckpointWorld.ts`).
     this.org = new DeletingOrg(this.children);
+    this.org.countsOpportunities = options.countsOpportunities === true;
     // Its fields described to a removal, its sweep and a verification as they
     // are to a write: a sweep reads who created a record, and when, by them.
     for (const name of Object.keys(this.objects)) {
@@ -809,6 +858,7 @@ export class EnvWorld {
               orgStamp(Date.now()),
             );
             if (this.options.opensFollowUps && objectApiName === 'Contact') this.openFollowUp(id);
+            if (objectApiName === OPPORTUNITY) this.org.countAgain(record);
             return { success: true, id, errors: [] };
           }),
         // What a Frozen reload's purge deletes, and what it sets again.

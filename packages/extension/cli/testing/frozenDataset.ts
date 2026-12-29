@@ -3,8 +3,8 @@
  * written by the module's own writer — `FrozenDatasetWriter`, behind the
  * non-reidentification control's verdict, with a manifest the module builds —
  * into a folder of the test's own, outside the repository as every dataset
- * is: `n` accounts, and `perAccount` contacts under each, each named
- * `SFENV <mark> <rank>`.
+ * is: `n` accounts, and `perAccount` contacts and `opportunities`
+ * opportunities under each, each named `SFENV <mark> <rank>`.
  *
  * Nothing of a real dataset is copied here: the records are made up, their
  * referenceIds are ranks as an extraction gives them, and no field holds a
@@ -22,6 +22,8 @@ export interface FrozenFixture {
   accounts: number;
   /** The contacts under each account. */
   perAccount: number;
+  /** The opportunities under each account; none unless given. */
+  opportunities?: number;
   /** What the records are named by: `SFENV <mark> <rank>`. */
   mark: string;
   /** The manifest's version. */
@@ -58,12 +60,29 @@ export async function freezeDataset(dir: string, fixture: FrozenFixture): Promis
       },
     })),
   );
+  const opportunities = accounts.flatMap((account, i) =>
+    Array.from({ length: fixture.opportunities ?? 0 }, (_, j) => {
+      const rank = i * (fixture.opportunities ?? 0) + j + 1;
+      return {
+        referenceId: referenceIdOf('Opportunity', rank),
+        fields: {
+          Name: `SFENV ${fixture.mark} ${rank}`,
+          StageName: 'Prospecting',
+          CloseDate: '2027-03-31',
+          AccountId: account.referenceId,
+        },
+      };
+    }),
+  );
   const version = fixture.version ?? '1.0.0';
   const dataset: FrozenDataset = {
     datasetVersion: version,
     objects: [
       { objectApiName: 'Account', records: accounts },
       ...(contacts.length > 0 ? [{ objectApiName: 'Contact', records: contacts }] : []),
+      ...(opportunities.length > 0
+        ? [{ objectApiName: 'Opportunity', records: opportunities }]
+        : []),
     ],
     recordTypes: {},
     personContactSidecar: [],
@@ -77,7 +96,11 @@ export async function freezeDataset(dir: string, fixture: FrozenFixture): Promis
     rulesVersion: '1.0.0',
     volumetry: {
       budgetMax: 2500,
-      measured: { Account: accounts.length, Contact: contacts.length },
+      measured: {
+        Account: accounts.length,
+        Contact: contacts.length,
+        ...(opportunities.length > 0 ? { Opportunity: opportunities.length } : {}),
+      },
       measuredAt: at,
     },
     nonReidentification: control,

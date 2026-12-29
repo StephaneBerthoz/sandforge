@@ -26,7 +26,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 
 import type { ForgeSweepResult, FrozenOthersUnderKept } from '@sandforge/shared';
 import { EnvWorld } from './testing/envWorld.js';
-import { freezeDataset } from './testing/frozenDataset.js';
+import { freezeDataset, type FrozenFixture } from './testing/frozenDataset.js';
 
 /*
  * `sandforge-frozen load --reload` over a contact someone made by hand under
@@ -285,15 +285,15 @@ describe('load --reload over what earlier reloads left deactivated', () => {
 });
 
 describe('load --reload over the person accounts of the loads before', () => {
-  beforeEach(async () => {
+  /** Freeze one account, which the tests make a person's once loaded, as the dataset the command loads. */
+  async function onePerson(fixture: Partial<FrozenFixture> = {}): Promise<void> {
     const sas = { ...JSON.parse(readFileSync(config, 'utf8')) } as Record<string, unknown>;
-    const datasetDir = await freezeDataset(join(dir, 'people'), {
-      accounts: 1,
-      perAccount: 0,
-      mark: 'person',
-    });
+    const one = { accounts: 1, perAccount: 0, mark: 'person', ...fixture };
+    const datasetDir = await freezeDataset(join(dir, `people-${one.mark}`), one);
     writeFileSync(config, JSON.stringify({ ...sas, datasetDir }));
-  });
+  }
+
+  beforeEach(() => onePerson());
 
   it('deactivates and counts the contact of the one it replaces, at each reload, and leaves the last load’s active', async () => {
     await frozen(0, 'load');
@@ -328,6 +328,32 @@ describe('load --reload over the person accounts of the loads before', () => {
     expect(last.code, last.said).toBe(0);
     expect(earlier.code, earlier.said).toBe(0);
     expect(accounts()).toEqual([]);
+  });
+
+  it('leaves the removal of its load each account the purge dated as it deleted what the account counts', async () => {
+    // The opportunities go before the contact is deactivated: read there, the
+    // account was one someone had changed since its load, and stayed.
+    world = new EnvWorld({ scratch: true, relatesContacts: true, countsOpportunities: true });
+    await onePerson({ opportunities: 1, mark: 'counted' });
+    await frozen(0, 'load');
+    lastAsPerson();
+    const reloads = [];
+    for (let n = 0; n < 2; n++) {
+      reloads.push(await frozen(600, 'load', '--reload'));
+      lastAsPerson();
+    }
+
+    const removals = [];
+    for (let n = 0; n < 3; n++) removals.push(await frozen(600, 'remove'));
+
+    expect(reloads.map(({ code, said }) => [code, said])).toEqual(
+      reloads.map(({ said }) => [0, said]),
+    );
+    expect(removals.map(({ code, said }) => [code, said])).toEqual(
+      removals.map(({ said }) => [0, said]),
+    );
+    expect(accounts()).toEqual([]);
+    expect(world.records('Contact')).toEqual([]);
   });
 
   it('keeps the account and its contact when someone brought that contact back, and is refused over them', async () => {
