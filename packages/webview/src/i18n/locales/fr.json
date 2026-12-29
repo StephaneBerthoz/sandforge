@@ -7909,7 +7909,8 @@
           "controlling-value": "la valeur du champ de contrôle ne l'autorise pas",
           "notInSource": "la source n'a pas ce champ",
           "notCreateableInSource": "la source ne permet pas de renseigner ce champ",
-          "excluded": "l'exécution laisse le champ de côté ou l'écrit sous un autre nom"
+          "excluded": "l'exécution laisse le champ de côté ou l'écrit sous un autre nom",
+          "requiredCycle": "la cible exige une relation entre les deux objets dans les deux sens, et aucun ordre n'écrit les deux"
         }
       },
       "detailSentence": {

@@ -104,6 +104,7 @@ import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import { objectsARuleMayBlock } from './ruledRows.js';
 import type { SecondPassRule, SecondPassRules } from './stages/SimulatedSecondPass.js';
 import { gapsHeldToPersonAccounts } from './personAccountGaps.js';
+import { lookupsOfARequiredCycle } from './stages/targetRequiredLookups.js';
 import { ACCOUNT, accountKindRequiring } from '../../core/common/platformRecords.js';
 
 /**
@@ -1309,6 +1310,26 @@ export class TargetGapReader {
       );
     }
 
+    // Two objects each waiting for a record of the other: no order writes both.
+    const written = new Map([...targetFields].filter(([name]) => !closedInTarget.has(name)));
+    for (const { objectApiName, field, parent } of lookupsOfARequiredCycle(written)) {
+      const found = fieldGapsOf.get(objectApiName) ?? [];
+      if (found.some((gap) => gap.kind === 'required_field_missing' && gap.field === field)) {
+        continue;
+      }
+      fieldGapsOf.set(objectApiName, [
+        ...found,
+        gapOf({
+          kind: 'required_field_missing',
+          severity: 'blocking',
+          objectApiName,
+          field,
+          detail: { type: 'reference', reason: 'requiredCycle', referenceTo: [parent] },
+          decisions: ['set_default', 'exclude_object', 'ignore'],
+        }),
+      ]);
+    }
+
     const gaps: ForgeGap[] = [
       ...rules.map((rule) =>
         validationGap(
@@ -1538,7 +1559,10 @@ function duplicateGap(
 }
 
 /** Why the run does not write a field the target has. */
-type NotWritten = Exclude<(typeof FORGE_GAP_DETAIL_VALUES)['reason'][number], ForgePicklistRefusal>;
+type NotWritten = Exclude<
+  (typeof FORGE_GAP_DETAIL_VALUES)['reason'][number],
+  ForgePicklistRefusal | 'requiredCycle'
+>;
 
 /**
  * The fields only the target requires, and the lookup filters of the lookups
@@ -1860,6 +1884,14 @@ function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] =
   const detail = gap.detail ?? {};
   switch (gap.kind) {
     case 'required_field_missing':
+      if (detail.reason === 'requiredCycle') {
+        return (
+          `required field ${gap.field ?? ''} (${text(detail.type)}): the target requires it, and ` +
+          `the ${textsOf(detail.referenceTo).join(', ')} it names cannot be written before the ` +
+          `${gap.objectApiName}: the target requires a lookup the other way too, and no order ` +
+          'writes both: every row is refused unless it is given a value'
+        );
+      }
       return (
         `required field ${gap.field ?? ''} (${text(detail.type)}): only the target requires it, ` +
         `and the run does not write it (${NOT_WRITTEN_WORDS[text(detail.reason)] ?? text(detail.reason)}): ` +

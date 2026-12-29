@@ -34,6 +34,11 @@ import {
   qualifiedRecordTypeName,
   type RecordTypeNameParts,
 } from '../../../core/metadata/recordTypeNames.js';
+import {
+  isAccountOfAnOrder,
+  orderWithoutItsAccount,
+  requiredInTarget,
+} from './targetRequiredLookups.js';
 
 /** A gap as a detector finds it: its id and source are the collector's to give. */
 export type FoundGap = Omit<ForgeGap, 'id' | 'source'>;
@@ -335,21 +340,6 @@ function isEmpty(value: unknown): boolean {
 }
 
 /**
- * Whether the target requires a field at insert and gives it no value of its
- * own: it may not be empty, a write can set it, the platform fills nothing in,
- * and it is no checkbox, which is never empty.
- */
-function requiredInTarget(field: FieldInfo): boolean {
-  return (
-    field.createable &&
-    field.nillable === false &&
-    field.defaultedOnCreate !== true &&
-    field.calculated !== true &&
-    field.type !== 'boolean'
-  );
-}
-
-/**
  * The fields the target requires at insert that a row leaves empty, as a run
  * sends it: what a `required_field_missing` gap counts, and what a simulation
  * counts the row refused for (`ForgeExecutor.simulateWrite`), as the target
@@ -362,6 +352,8 @@ function requiredInTarget(field: FieldInfo): boolean {
  * refused, which the run then created. A person account sent with its name is
  * one the target takes as a business account. The name of its kind is asked of
  * each, though the describe of an org with person accounts calls both optional.
+ * So is the account of an order (`orderWithoutItsAccount`): a dry run said two
+ * orders inserted whose account it had just counted refused.
  *
  * @param fields - The target's describe of the object.
  */
@@ -374,9 +366,12 @@ export function requiredLeftEmpty(
   const kind = accountKindOf(source, !isEmpty(payload['Name']));
   const names = accountNamesOf(objectApiName, fields);
   const nameOfItsKind = heldToAccountKind('person', kind) ? names?.person : names?.business;
+  const wantsItsAccount = orderWithoutItsAccount(objectApiName, payload);
   return fields.filter(
     (field) =>
-      (requiredInTarget(field) || (field === nameOfItsKind && field.createable)) &&
+      (requiredInTarget(field) ||
+        (field === nameOfItsKind && field.createable) ||
+        (wantsItsAccount && field.createable && isAccountOfAnOrder(objectApiName, field.name))) &&
       isEmpty(payload[field.name]) &&
       !leftOutForAccountKind(objectApiName, field.name, kind),
   );
@@ -434,7 +429,11 @@ export function rowGapsOf(input: RowChecksInput, gaps: SimulationGaps): void {
   const byName = new Map(targetFields.map((field) => [field.name, field]));
   const names = accountNamesOf(objectApiName, targetFields);
   const required = targetFields.filter(
-    (field) => requiredInTarget(field) || field === names?.business || field === names?.person,
+    (field) =>
+      requiredInTarget(field) ||
+      field === names?.business ||
+      field === names?.person ||
+      isAccountOfAnOrder(objectApiName, field.name),
   );
   const texts = targetFields.filter(
     (f) => f.createable && TEXT_TYPES.has(f.type ?? '') && (f.length ?? 0) > 0,

@@ -177,6 +177,8 @@ function cycleOrgs(
     hangsOn?: (soql: string) => boolean;
     /** The describes of both orgs, when not `FIELDS`. */
     fields?: Record<string, FieldInfo[]>;
+    /** The target's own describes, which its inserts are held to: a field it requires, left empty, refuses the row. */
+    targetFields?: Record<string, FieldInfo[]>;
   } = {},
 ) {
   const sent: Record<string, Array<Record<string, unknown>>> = {};
@@ -202,7 +204,9 @@ function cycleOrgs(
   });
   const deps = {
     describeFields: vi.fn(
-      async (_org: string, object: string) => (options.fields ?? FIELDS)[object] ?? [field('Id')],
+      async (org: string, object: string) =>
+        (org === 'tgt' ? options.targetFields : undefined)?.[object] ??
+        (options.fields ?? FIELDS)[object] ?? [field('Id')],
     ),
     queryRecords: vi.fn(async (org: string, soql: string) => {
       if (org === 'src' && options.hangsOn?.(soql)) return new Promise<never>(() => {});
@@ -232,6 +236,18 @@ function cycleOrgs(
             { fake: 'cycle' },
           );
           if (refusal) return refused(refusal.statusCode, refusal.message);
+          const wanted = (options.targetFields?.[object] ?? [])
+            .filter((f) => f.createable && f.nillable === false && !row[f.name])
+            .map((f) => f.name);
+          if (wanted.length > 0) {
+            return refused(
+              'REQUIRED_FIELD_MISSING',
+              `Required fields are missing: [${wanted.join(', ')}]`,
+            );
+          }
+          if (object === 'Order' && !row['AccountId'] && !row['ContractId']) {
+            return refused('REQUIRED_FIELD_MISSING', 'Select an account.');
+          }
           if (object === 'AccountContactRelation') {
             const contact = target['Contact'].find((held) => held['Id'] === row['ContactId']);
             if (typeof contact?.['AccountId'] !== 'string') {
@@ -962,5 +978,200 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
       expect(messages.join(' ')).toContain('EIO: i/o error, read');
       expect(messages.join(' ')).not.toContain('private contact with an account. [ContactId]');
     });
+  });
+});
+
+describe('ForgeExecutor, a lookup only the target requires, in a cycle', () => {
+  const ORDER = id('801', 1);
+  const optional = (name: string, parent: string): FieldInfo =>
+    field(name, { isReference: true, referenceTo: [parent], nillable: true });
+  /** The source's describes: every lookup of the cycle optional, as the account of an order is said to be. */
+  const inTheSource: Record<string, FieldInfo[]> = {
+    ...FIELDS,
+    Order: [field('Id'), optional('AccountId', 'Account'), optional('ContractId', 'Contract')],
+    OrderItem: [
+      field('Id'),
+      field('OrderId', { isReference: true, referenceTo: ['Order'], nillable: false }),
+    ],
+  };
+  const requiring = (object: string, name: string): Record<string, FieldInfo[]> => ({
+    ...inTheSource,
+    [object]: inTheSource[object].map((f) => (f.name === name ? { ...f, nillable: false } : f)),
+  });
+  /** The account may not go without its contact, in the target alone. */
+  const inTheTarget = requiring('Account', PRIMARY);
+  const graph: ForgeGraph = {
+    ...CYCLE,
+    nodes: [
+      node('Account', 0),
+      node('Contact', 1),
+      node('AccountContactRelation', 2),
+      node('Order', 1),
+      node('OrderItem', 2),
+    ],
+    edges: [
+      ...CYCLE.edges,
+      {
+        sourceObject: 'Account',
+        targetObject: 'Order',
+        relationshipName: 'Orders',
+        type: 'lookup',
+      },
+      {
+        sourceObject: 'Order',
+        targetObject: 'OrderItem',
+        relationshipName: 'OrderItems',
+        type: 'lookup',
+        required: true,
+      },
+    ],
+  };
+  const tables = (): Record<string, FakeRow[]> => ({
+    ...allNamingOne(),
+    Order: [{ Id: ORDER, AccountId: FIRST, ContractId: null }],
+    OrderItem: [{ Id: id('802', 1), OrderId: ORDER }],
+  });
+  const FROM_RECORDS: ExecuteOptions = {
+    roots: { objectApiName: 'Account', ids: [FIRST, SECOND, THIRD], cap: 10 },
+  };
+  const cloned = async (
+    dryRun: boolean,
+    more: ExecuteOptions,
+    targetFields: Record<string, FieldInfo[]> = inTheTarget,
+    rows = tables(),
+    of: ForgeGraph = graph,
+  ) => {
+    const orgs = cycleOrgs(
+      rows,
+      { Account: [], Contact: [], AccountContactRelation: [], Order: [], OrderItem: [] },
+      { fields: inTheSource, targetFields },
+    );
+    const summary = await new ForgeExecutor(orgs.deps).execute(of, 'src', 'tgt', () => {}, {
+      dryRun,
+      ...more,
+    });
+    return { ...orgs, summary };
+  };
+  const written = ({ deps }: { deps: ReturnType<typeof cycleOrgs>['deps'] }) =>
+    deps.insertRecords.mock.calls.map(([, object]) => object);
+
+  it('writes the contacts first in a clone from records, then the account with its contact, then each contact its account', async () => {
+    const dry = await cloned(true, FROM_RECORDS);
+    const real = await cloned(false, FROM_RECORDS);
+
+    expect(written(real).slice(0, 2)).toEqual(['Contact', 'Account']);
+    expect(written(real).indexOf('Order')).toBeGreaterThan(1);
+    expect(real.sent['Account']?.every((row) => typeof row[PRIMARY] === 'string')).toBe(true);
+    expect(real.target['Contact']?.every((row) => typeof row['AccountId'] === 'string')).toBe(true);
+    expect([dry.summary.failedCount, real.summary.failedCount]).toEqual([0, 0]);
+    expect([dry.summary.errors, real.summary.errors]).toEqual([[], []]);
+    expect(dry.summary.wouldInsertCount).toBe(real.summary.successCount);
+    for (const object of ['Account', 'Contact', 'AccountContactRelation', 'Order', 'OrderItem']) {
+      expect(real.target[object]).toHaveLength(tables()[object].length);
+    }
+    expect(dry.summary.gaps ?? []).toEqual([]);
+  });
+
+  it.each(WHOLE_TABLES)(
+    'writes the contacts first in a clone of whole tables %s, where the relations would have the accounts first',
+    async (_, wholeTables) => {
+      const real = await cloned(false, wholeTables);
+
+      expect(written(real).slice(0, 2)).toEqual(['Contact', 'Account']);
+      expect(real.target['Account']).toHaveLength(3);
+      expect(real.target['Order']).toHaveLength(1);
+      expect(real.target['Contact']?.every((row) => typeof row['AccountId'] === 'string')).toBe(
+        true,
+      );
+    },
+  );
+
+  it('writes them so in a clone of whole tables that carries prices', async () => {
+    const priced = { ...graph, nodes: [...graph.nodes, node('PricebookEntry', 2)] };
+    const real = await cloned(false, {}, inTheTarget, tables(), priced);
+
+    expect(written(real).slice(0, 2)).toEqual(['Contact', 'Account']);
+    expect(real.target['Account']).toHaveLength(3);
+  });
+
+  it('says a lookup a field map renames required under the name the run writes it', async () => {
+    const renamed: Record<string, FieldInfo[]> = {
+      ...inTheSource,
+      Account: [
+        ...inTheSource['Account'].filter((f) => f.name !== PRIMARY),
+        field('Main_Contact__c', {
+          isReference: true,
+          referenceTo: ['Contact'],
+          nillable: false,
+        }),
+      ],
+    };
+    const real = await cloned(
+      false,
+      { ...FROM_RECORDS, fieldMappings: { Account: { [PRIMARY]: 'Main_Contact__c' } } },
+      renamed,
+    );
+
+    expect(written(real).slice(0, 2)).toEqual(['Contact', 'Account']);
+    expect(real.target['Account']).toHaveLength(3);
+  });
+
+  it('finds, in its dry run, the lookup no order fills in, where the target requires both ways, and a value given settles it', async () => {
+    const both = {
+      ...inTheTarget,
+      Contact: requiring('Contact', 'AccountId')['Contact'],
+    };
+    const dry = await cloned(true, FROM_RECORDS, both);
+
+    expect(dry.summary.gaps).toContainEqual(
+      expect.objectContaining({
+        id: forgeGapId('required_field_missing', 'Account', PRIMARY),
+        severity: 'blocking',
+        rows: 3,
+      }),
+    );
+    // The value is a record of the target; the second pass then gives each
+    // account the contact it had.
+    const given = await cloned(
+      false,
+      {
+        ...FROM_RECORDS,
+        decisions: {
+          defaultValues: [{ object: 'Account', field: PRIMARY, value: id('003', 900) }],
+        },
+      },
+      both,
+    );
+    expect(given.summary.failedCount).toBe(0);
+    expect(given.target['Account']).toHaveLength(3);
+    expect(given.target['Contact']).toHaveLength(2);
+  });
+
+  it('counts refused, in its dry run as in the run, the orders of an account the target refuses, and their items', async () => {
+    // The first account names no contact: the target takes no order without
+    // an account, though its describe calls the field optional.
+    const rows = tables();
+    rows['Account'] = rows['Account'].map((row) =>
+      row['Id'] === FIRST ? { ...row, [PRIMARY]: null } : row,
+    );
+    const dry = await cloned(true, FROM_RECORDS, inTheTarget, rows);
+    const real = await cloned(false, FROM_RECORDS, inTheTarget, rows);
+
+    const failed = (summary: ExecutionSummary, object: string): number =>
+      summary.errors
+        .filter((error) => error.objectApiName === object)
+        .reduce((sum, error) => sum + error.failedCount, 0);
+    for (const object of ['Account', 'Order', 'OrderItem', 'AccountContactRelation']) {
+      expect([object, failed(dry.summary, object)]).toEqual([object, failed(real.summary, object)]);
+    }
+    expect([failed(real.summary, 'Order'), failed(real.summary, 'OrderItem')]).toEqual([1, 1]);
+    expect(dry.summary.wouldInsertCount).toBe(real.summary.successCount);
+    expect(dry.summary.gaps).toContainEqual(
+      expect.objectContaining({
+        id: forgeGapId('required_field_missing', 'Order', 'AccountId'),
+        severity: 'blocking',
+        rows: 1,
+      }),
+    );
   });
 });

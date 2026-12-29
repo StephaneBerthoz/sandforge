@@ -1666,6 +1666,75 @@ describe('TargetGapReader — fields only the target requires', () => {
     ]);
   });
 
+  describe('two objects the target requires a lookup between both ways', () => {
+    const at = (name: string, parent: string, more: Partial<GapField> = {}): GapField =>
+      field(name, { type: 'reference', referenceTo: [parent], nillable: false, ...more });
+    const orgs = (ofTheContact: Partial<GapField> = {}): FakeOrgs => ({
+      targetFields: {
+        Account: [at('Main_Contact__c', 'Contact')],
+        Contact: [at('AccountId', 'Account', ofTheContact)],
+      },
+      sourceFields: {
+        Account: [at('Main_Contact__c', 'Contact', { nillable: true })],
+        Contact: [at('AccountId', 'Account', { nillable: true })],
+      },
+    });
+
+    it('is a blocking gap that names each lookup, as no order writes both', async () => {
+      const read = await readGaps([node('Account'), node('Contact')], orgs());
+
+      expect(
+        ofKind(read, 'required_field_missing').map((g) => [
+          g.objectApiName,
+          g.field,
+          g.severity,
+          g.detail?.reason,
+          g.decisions,
+        ]),
+      ).toEqual([
+        [
+          'Account',
+          'Main_Contact__c',
+          'blocking',
+          'requiredCycle',
+          ['set_default', 'exclude_object', 'ignore'],
+        ],
+        [
+          'Contact',
+          'AccountId',
+          'blocking',
+          'requiredCycle',
+          ['set_default', 'exclude_object', 'ignore'],
+        ],
+      ]);
+      expect(gapLines(read, 'the target').join('\n')).toContain(
+        'BLOCKING: required field Main_Contact__c (reference): the target requires it, and the ' +
+          'Contact it names cannot be written before the Account: the target requires a lookup ' +
+          'the other way too, and no order writes both: every row is refused unless it is given ' +
+          'a value',
+      );
+    });
+
+    it('is no gap where one of the two may be left empty: the run writes that object first', async () => {
+      const read = await readGaps([node('Account'), node('Contact')], orgs({ nillable: true }));
+
+      expect(ofKind(read, 'required_field_missing')).toEqual([]);
+    });
+
+    it('is no gap of a run that leaves one of the two out, whose field is then said not written', async () => {
+      const read = await readGaps([node('Account'), node('Contact')], orgs(), {
+        fieldExclusions: { Account: ['Main_Contact__c'] },
+      });
+
+      expect(
+        ofKind(read, 'required_field_missing').map((g) => [g.field, g.detail?.reason]),
+      ).toContainEqual(['Main_Contact__c', 'excluded']);
+      expect(
+        ofKind(read, 'required_field_missing').filter((g) => g.field === 'Main_Contact__c'),
+      ).toHaveLength(1);
+    });
+  });
+
   describe('a field a person account alone holds', () => {
     const PERSON = '001000000000001AAA';
     const COMPANY = '001000000000002AAA';

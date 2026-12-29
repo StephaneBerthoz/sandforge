@@ -7909,7 +7909,8 @@
           "controlling-value": "o valor do campo controlador não o permite",
           "notInSource": "a origem não tem esse campo",
           "notCreateableInSource": "a origem não permite preencher esse campo",
-          "excluded": "a execução deixa o campo de fora ou o grava com outro nome"
+          "excluded": "a execução deixa o campo de fora ou o grava com outro nome",
+          "requiredCycle": "o destino exige uma pesquisa entre os dois objetos nos dois sentidos, e nenhuma ordem grava os dois"
         }
       },
       "detailSentence": {

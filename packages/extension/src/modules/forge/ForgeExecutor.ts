@@ -222,6 +222,11 @@ import { withCurrenciesRead } from './currencyRequests.js';
 import { countOrphanParentCopied, orphanParentsCopiedOf } from './stages/orphanParentsCopied.js';
 import { withParentsFetched } from './stages/parentsFetched.js';
 import {
+  asTheTargetRequires,
+  requiredLookupEdges,
+  targetMayRequireMore,
+} from './stages/targetRequiredLookups.js';
+import {
   CurrencyReplacementTally,
   currencyFieldsOf,
   currencyReplacementsNote,
@@ -6636,11 +6641,10 @@ export class ForgeExecutor {
       const owed = state.store.owedLeftByEarlierParts();
       state.pendingFkUpdates.push(...(await this.notSetSince(state, owed)));
     }
-    const runOrder = twoPhase ? sortedNodes : await this.singlePassOrder(state);
     // A scoped read takes its turns in this order, save a node that waits for
     // a parent still to come: see `readInTurn`.
     if (twoPhase && state.scopeCache) {
-      for (const node of runOrder) if (node.included) state.turnsAhead.add(node.objectApiName);
+      for (const node of sortedNodes) if (node.included) state.turnsAhead.add(node.objectApiName);
     }
 
     // The standard price book, when the run carries prices at all. See
@@ -6754,6 +6758,8 @@ export class ForgeExecutor {
       state.writtenObjects.add(node.objectApiName);
     }
 
+    // Once what the target takes no record of is known: the order asks its describes.
+    const runOrder = twoPhase ? sortedNodes : await this.singlePassOrder(state);
     // A sample of the whole org draws its plan, or takes one up, before its
     // gate: the gate counts the plan, and the run reads it.
     if (streamed) await this.planTheSample(state, runOrder);
@@ -7034,7 +7040,7 @@ export class ForgeExecutor {
     // writes nothing: stopped before it, a dry run said "would be inserted" of
     // rows the write stage holds back, cleans or changes.
     if (twoPhase) {
-      for (const node of this.writeOrderOf(state)) {
+      for (const node of await this.writeOrderOf(state)) {
         if (this.isAborted) {
           throw new ForgeAbortedError(
             'Forge execution was aborted by user request. Remaining objects were not processed.',
@@ -11762,13 +11768,30 @@ export class ForgeExecutor {
    * The order a record-scoped run writes its nodes in, once every one of
    * them has been read: required parents first, and the catalog as
    * `catalogWriteEdges` lays it out — its lines being the nodes whose fields,
-   * as read, point at a price.
+   * as read, point at a price. What the target alone requires is read from
+   * the describe each node's write holds its rows to.
    */
-  private writeOrderOf(state: ExecutionState): ForgeGraphNode[] {
-    return this.orderByFields(
-      state,
-      new Map([...state.preread].map(([objectApiName, read]) => [objectApiName, read.fieldInfos])),
+  private async writeOrderOf(state: ExecutionState): Promise<ForgeGraphNode[]> {
+    const objects = new Set(state.preread.keys());
+    const fields = await Promise.all(
+      [...state.preread].map(async ([objectApiName, read]) => {
+        if (!targetMayRequireMore(objectApiName, read.fieldInfos, objects)) {
+          return [objectApiName, read.fieldInfos] as const;
+        }
+        const target = await (read.targetSetsPending ??
+          settledTargetFieldSets(this.deps.describeFields, state.targetOrgId, objectApiName));
+        return [
+          objectApiName,
+          asTheTargetRequires(
+            objectApiName,
+            read.fieldInfos,
+            target.ok ? target.sets.fields : undefined,
+            state.config.fieldMappings[objectApiName],
+          ),
+        ] as const;
+      }),
     );
+    return this.orderByFields(state, new Map(fields));
   }
 
   /**
@@ -11802,7 +11825,8 @@ export class ForgeExecutor {
    * own: their records first, as any required parent's
    * (`readParentsOutsideTheGraph`).
    *
-   * @param fieldsByObject - The source fields of each object the run writes.
+   * @param fieldsByObject - The source fields of each object the run writes,
+   *   as the target requires them (`asTheTargetRequires`).
    * @param orders - Orders a run read page by page adds: see `contactRelationWriteEdges`.
    */
   private orderByFields(
@@ -11815,29 +11839,10 @@ export class ForgeExecutor {
         ? { ...state.graph, nodes: [...state.graph.nodes, ...state.parentsOutside.values()] }
         : state.graph;
     const objects = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
-    const required: ForgeGraphEdge[] = [];
-    const lines: string[] = [];
-    for (const [child, fields] of fieldsByObject) {
-      if (pricesFrom(fields)) lines.push(child);
-      for (const field of fields) {
-        if (
-          !field.isReference ||
-          !isSettableField(field) ||
-          !isRequiredLookup(child, field.name, field.nillable)
-        )
-          continue;
-        for (const parent of field.referenceTo ?? []) {
-          if (parent === child || !objects.has(parent)) continue;
-          required.push({
-            sourceObject: parent,
-            targetObject: child,
-            relationshipName: field.name,
-            type: 'lookup',
-            required: true,
-          });
-        }
-      }
-    }
+    const required = requiredLookupEdges(objects, fieldsByObject);
+    const lines = [...fieldsByObject].flatMap(([child, fields]) =>
+      pricesFrom(fields) ? [child] : [],
+    );
     const catalog = catalogWriteEdges(objects, lines);
     // In an org with several currencies, the records lines take their
     // currency from before the prices: see `pricesInTheCurrencyWritten`.
@@ -11883,50 +11888,84 @@ export class ForgeExecutor {
    * And an opportunity's team members before its splits:
    * see `opportunityTeamWriteEdges`. And the accounts before the contacts
    * when the run writes the relations between them: see
-   * `contactRelationWriteEdges`.
+   * `contactRelationWriteEdges`. And what a lookup the target alone requires
+   * names before the rows that hold it: see `asTheTargetRequires`.
    */
   private async singlePassOrder(state: ExecutionState): Promise<ForgeGraphNode[]> {
-    const included = state.graph.nodes.filter((n) => n.included);
-    if (!included.some((n) => isPricebookEntry(n.objectApiName))) {
-      const objects = new Set(included.map((n) => n.objectApiName));
-      const people = new Map<string, readonly FieldInfo[]>();
-      if (objects.has(ACCOUNT) && objects.has(CONTACT)) {
-        const described = await Promise.allSettled(
-          [ACCOUNT, CONTACT].map((object) => this.deps.describeFields(state.sourceOrgId, object)),
-        );
-        described.forEach((fields, i) => {
-          if (fields.status === 'fulfilled') people.set([ACCOUNT, CONTACT][i], fields.value);
-        });
-      }
-      return sortNodesForWriting(withWhatTheFieldsSayOfEdges(state.graph, people), [
+    const included = state.graph.nodes.filter((n) => n.included).map((n) => n.objectApiName);
+    const objects = new Set(included);
+    if (!included.some((name) => isPricebookEntry(name))) {
+      const people = [ACCOUNT, CONTACT].filter(() => objects.has(ACCOUNT) && objects.has(CONTACT));
+      const { fields, required } = await this.lookupsInBothOrgs(state, included, new Set(people));
+      return sortNodesForWriting(withWhatTheFieldsSayOfEdges(state.graph, fields), [
+        ...required,
         ...emailWriteEdges(objects),
-        ...personAccountWriteEdges(objects, people),
-        ...contactRelationWriteEdges(objects, people, state.graph.edges),
+        ...personAccountWriteEdges(objects, fields),
+        ...contactRelationWriteEdges(objects, fields, [...state.graph.edges, ...required]),
         ...opportunityTeamWriteEdges(objects),
       ]);
     }
-    const fieldsByObject = new Map<string, readonly FieldInfo[]>();
-    for (let i = 0; i < included.length; i += CONCURRENT_DESCRIBE_LIMIT) {
-      if (this.isAborted) break;
-      const wave = included.slice(i, i + CONCURRENT_DESCRIBE_LIMIT);
-      const settled = await Promise.allSettled(
-        wave.map((node) => this.deps.describeFields(state.sourceOrgId, node.objectApiName)),
-      );
-      settled.forEach((described, j) => {
-        if (described.status === 'fulfilled') {
-          fieldsByObject.set(wave[j].objectApiName, described.value);
-        }
-      });
-    }
+    const { fields } = await this.lookupsInBothOrgs(state, included, objects);
     return this.orderByFields(
       state,
-      fieldsByObject,
-      contactRelationWriteEdges(
-        new Set(included.map((n) => n.objectApiName)),
-        fieldsByObject,
-        state.graph.edges,
-      ),
+      fields,
+      contactRelationWriteEdges(objects, fields, state.graph.edges),
     );
+  }
+
+  /**
+   * What the describes of both orgs say of the lookups of `names`, a few
+   * objects at a time: the source fields of those in `kept`, as the target
+   * requires them (`asTheTargetRequires`), and an edge for each lookup of any
+   * of them the target alone requires. Of the others nothing is kept: a clone
+   * of the whole org has thousands of objects. Each is described for its own
+   * read and write all the same; one whose describe fails says nothing here,
+   * its own read reports why.
+   */
+  private async lookupsInBothOrgs(
+    state: ExecutionState,
+    names: readonly string[],
+    kept: ReadonlySet<string>,
+  ): Promise<{ fields: Map<string, readonly FieldInfo[]>; required: ForgeGraphEdge[] }> {
+    const objects = new Set(names);
+    const fields = new Map<string, readonly FieldInfo[]>();
+    const required: ForgeGraphEdge[] = [];
+    const describe = async (org: string, name: string): Promise<FieldInfo[] | undefined> => {
+      try {
+        return await this.deps.describeFields(org, name);
+      } catch {
+        return undefined;
+      }
+    };
+    for (let i = 0; i < names.length; i += CONCURRENT_DESCRIBE_LIMIT) {
+      if (this.isAborted) break;
+      const wave = names.slice(i, i + CONCURRENT_DESCRIBE_LIMIT);
+      const described = await Promise.all(
+        wave.map((name) =>
+          describe(state.sourceOrgId, name).then(
+            async (source) =>
+              [
+                source,
+                source &&
+                state.writtenObjects.has(name) &&
+                targetMayRequireMore(name, source, objects)
+                  ? await describe(state.targetOrgId, name)
+                  : undefined,
+              ] as const,
+          ),
+        ),
+      );
+      described.forEach(([source, target], j) => {
+        if (!source) return;
+        const name = wave[j];
+        const asked = asTheTargetRequires(name, source, target, state.config.fieldMappings[name]);
+        const said = new Set(source);
+        const alone = asked.filter((field) => !said.has(field));
+        required.push(...requiredLookupEdges(objects, new Map([[name, alone]])));
+        if (kept.has(name)) fields.set(name, asked);
+      });
+    }
+    return { fields, required };
   }
 
   /**

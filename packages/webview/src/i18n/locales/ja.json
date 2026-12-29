@@ -7218,7 +7218,8 @@
           "controlling-value": "制御項目の値がこの値を許可していません",
           "notInSource": "ソースにこの項目がありません",
           "notCreateableInSource": "ソースではこの項目を設定できません",
-          "excluded": "実行がこの項目を除外するか、別の名前で書き込みます"
+          "excluded": "実行がこの項目を除外するか、別の名前で書き込みます",
+          "requiredCycle": "ターゲットは 2 つのオブジェクト間の参照を双方向で必須としており、どの順序でも両方を書き込めません"
         }
       },
       "detailSentence": {

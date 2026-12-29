@@ -95,6 +95,7 @@ export const FORGE_GAP_DETAIL_VALUES = {
     'notInSource',
     'notCreateableInSource',
     'excluded',
+    'requiredCycle',
   ],
 } as const satisfies Partial<Record<ForgeGapDetailKey, readonly string[]>>;
 

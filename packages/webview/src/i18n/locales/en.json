@@ -7909,7 +7909,8 @@
           "controlling-value": "the controlling field's value does not allow it",
           "notInSource": "the source has no such field",
           "notCreateableInSource": "the source does not let the field be set",
-          "excluded": "the run leaves the field out or writes it under another name"
+          "excluded": "the run leaves the field out or writes it under another name",
+          "requiredCycle": "the target requires a lookup between the two objects both ways, and no order writes both"
         }
       },
       "detailSentence": {
