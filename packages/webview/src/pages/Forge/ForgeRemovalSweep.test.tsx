@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, renderHook, screen, act, within, fireEvent } from '@testing-library/react';
 import type { BaseMessage, ForgeSweepListing, ForgeSweepResult } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
 import en from '../../i18n/locales/en.json';
 import es from '../../i18n/locales/es.json';
@@ -417,6 +417,53 @@ describe('ForgeSweepListingView', () => {
     expect(screen.getByTestId('forge-sweep-unread-ContentDocumentLink').textContent).toBe(
       'Not looked at, ContentDocumentLink: It keeps no creator.',
     );
+  });
+
+  it('gives the reasons of its own in the language of the page, and the words of the org as they are', async () => {
+    const reason = 'said in English';
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <ForgeSweepListingView
+          listing={{
+            ...LISTING,
+            unread: [
+              { objectApiName: 'ContentDocumentLink', reason, code: 'undated', undated: true },
+              { objectApiName: 'Order', reason, code: 'notQueryable' },
+              { objectApiName: 'Quote', reason, code: 'notDeletable' },
+              { objectApiName: 'Risk__c', reason, code: 'noSuchObject' },
+              { objectApiName: 'Relation', reason, code: 'flagUnread', field: 'IsDirect' },
+              {
+                objectApiName: 'Contact',
+                reason,
+                code: 'tieUnread',
+                field: 'Case__c',
+                said: 'INVALID_FIELD',
+              },
+              { objectApiName: 'FeedItem', reason, code: 'overBound', bound: 10_000 },
+              { objectApiName: 'Asset', reason: 'INSUFFICIENT_ACCESS' },
+            ],
+          }}
+        />,
+      );
+
+      const said = (name: string) =>
+        screen.getByTestId(`forge-sweep-unread-${name}`).textContent?.replace(/\s/g, ' ');
+      expect(said('ContentDocumentLink')).toBe(
+        "Non examiné, ContentDocumentLink : il ne garde ni créateur ni date de création qui diraient ce que l'utilisateur de l'exécution a créé dans la fenêtre : ses enregistrements partent avec ceux auxquels ils appartiennent.",
+      );
+      expect(said('Order')).toContain("l'org ne permet pas de l'interroger");
+      expect(said('Quote')).toContain("l'org ne permet pas de supprimer ses enregistrements");
+      expect(said('Risk__c')).toContain("l'org n'a pas cet objet");
+      expect(said('Relation')).toContain('ne peut pas lire IsDirect');
+      expect(said('Contact')).toContain('son champ Case__c');
+      expect(said('Contact')).toContain('(INVALID_FIELD)');
+      expect(said('FeedItem')).toContain('plus de 10 000 enregistrements');
+      expect(said('Asset')).toBe('Non examiné, Asset : INSUFFICIENT_ACCESS');
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('says an object over the bound is not swept', () => {

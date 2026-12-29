@@ -24,7 +24,6 @@ import type {
   FrozenLoadApiRequests,
   FrozenLoadAutomationInfo,
   FrozenLoadEmailsInfo,
-  FrozenLoadRecordsInfo,
   FrozenLoadReportInfo,
   FrozenLoadStorageInfo,
   FrozenManifestInfo,
@@ -165,9 +164,9 @@ import {
 } from '../../modules/checkpoint/beforeRunCheckpoint.js';
 import { previewedObjects, removalSpanOf } from '../../modules/frozendataset/loadRemovalReads.js';
 import { keepLoadDates, loadWindowOf } from '../../modules/frozendataset/removalWindow.js';
+import { loadsOfStatus } from '../../modules/frozendataset/loadsOfStatus.js';
 import { targetDescribeOf } from '../../modules/frozendataset/targetDescribe.js';
 import {
-  callInfoOf,
   calledOf,
   openCallsOfLoad,
   loadRemovalStatus,
@@ -289,13 +288,11 @@ import {
   keptWithoutARule,
   leftToThePlatformCoverage,
   loadCreatedRecords,
-  loadRecordsInfo,
   loadRecordsKept,
   loadRecordsLeft,
   loadsSweptWith,
   loadToRemove,
   loadTokensFromSas,
-  mappedOrgIds,
   parseManifest,
   parsePseudonymRules,
   readCountingContract,
@@ -7621,27 +7618,14 @@ export class FrozenDatasetHandler implements DomainHandler {
 
     const lastRun = this.deps.configStore.get<FrozenLastRun>(LAST_RUN_KEY);
 
-    // Read as written: the page is told what a removal would take without
-    // anything being asked of the org — of the load a removal takes next, in
-    // each org the sas holds a mapping of. The page shows the one of the
-    // target it has selected.
-    const loadRecords: FrozenLoadRecordsInfo[] = [];
-    const threshold = robustnessConfigOf(this.deps).bulk.threshold;
-    try {
-      const sas = guard.assertOutsideRepo(sasDir);
-      for (const orgId of await mappedOrgIds(sas, guard)) {
-        try {
-          const load = loadToRemove(
-            await new SasReferenceIdMappingStore(sas, { guard, orgId }).recordedLoads(),
-          );
-          if (load) loadRecords.push({ ...loadRecordsInfo(load), ...callInfoOf(load, threshold) });
-        } catch {
-          // A mapping that cannot be read hides no other org's.
-        }
-      }
-    } catch {
-      loadRecords.length = 0;
-    }
+    // Read as written: the page is told what a removal would take, and which
+    // load stopped before its end, without anything being asked of the org.
+    // It shows the load of the target it has selected.
+    const { loadRecords, loadsCutShort, removedSince } = await loadsOfStatus(
+      sasDir,
+      guard,
+      robustnessConfigOf(this.deps).bulk.threshold,
+    );
 
     const status: FrozenStatusInfo = {
       configured: config !== null,
@@ -7655,8 +7639,12 @@ export class FrozenDatasetHandler implements DomainHandler {
         ? { status: lastRun.status, orgId: lastRun.targetOrgId, at: lastRun.at }
         : null,
       lastLoads: this.lastLoadInfos(),
-      lastVerifies: this.lastVerifyInfos(),
+      lastVerifies: this.lastVerifyInfos().map((verify) => {
+        const loadRemovedAt = removedSince(verify.orgId, verify.measuredAt);
+        return loadRemovedAt === undefined ? verify : { ...verify, loadRemovedAt };
+      }),
       ...(loadRecords.length > 0 ? { loadRecords } : {}),
+      ...(loadsCutShort.length > 0 ? { loadsCutShort } : {}),
       rules: await this.rulesFileInfo(config),
     };
     const response = buildResponse(this.deps, msg, 'frozen:status:response', { status });

@@ -7318,7 +7318,16 @@
       "selection": "Selección",
       "noSelection": "Ninguna selección aún",
       "lastVerify": "Última verificación",
+      "verifiedLoadRemoved": "{{org}}: se retiraron registros de la carga verificada el {{date}}",
       "saltMismatch": "La sal de este editor ({{current}}) no es aquella con la que se construyó este dataset ({{manifest}}). Una nueva extracción con ella daría a los mismos registros seudónimos distintos de los de este dataset. Vuelva a definir antes esa sal, con «SandForge: Usar una sal para el dataset congelado» o SANDFORGE_FROZEN_SALT."
+    },
+    "loadCutShort": {
+      "stopped": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar.",
+      "stoppedDuring_one": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar, durante una llamada de {{formatted}} fila de {{object}}.",
+      "stoppedDuring_other": "La carga en {{org}} iniciada el {{date}} se detuvo antes de terminar, durante una llamada de {{formatted}} filas de {{object}}.",
+      "card": "Con {{org}} como destino, Cargar nombra lo que dejó allí y lo retira.",
+      "noRecord": "Ningún archivo nombra un registro que haya creado. Una carga en {{org}} se rechaza mientras esa llamada siga abierta, y dice cómo resolverla.",
+      "show": "Abrir Cargar con {{org}} como destino"
     },
     "firstScreen": {
       "nothingFrozen": "Todavía no hay nada congelado en este equipo. En Extraer: guarde los ajustes del dataset, elija los registros raíz y después extraiga y seudonimice.",
@@ -8071,6 +8080,15 @@
       "handWork_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: probablemente trabajo manual",
       "handWork_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: probablemente trabajo manual",
       "unread": "No examinado, {{object}}: {{reason}}",
+      "unreadReason": {
+        "notQueryable": "la org no permite consultarlo.",
+        "notDeletable": "la org no permite eliminar sus registros.",
+        "undated": "no guarda ni creador ni fecha de creación que digan qué creó el usuario de la ejecución en la ventana: sus registros se van con los registros a los que pertenecen.",
+        "flagUnread": "no se pudo leer cuáles de sus registros escribió la plataforma con su contacto: el usuario con el que SandForge se conecta no puede leer {{field}}.",
+        "noSuchObject": "la org no tiene ese objeto.",
+        "tieUnread": "no se pudo leer a qué apunta su campo {{field}} entre los registros encontrados ({{said}}): lo que solo él vincula se deja como sin vínculo.",
+        "overBound": "más de {{bound}} registros creados por el usuario de la ejecución en la ventana: ninguno se barre, porque son más de los que una ejecución provoca."
+      },
       "flowsNotRead_one": "{{formatted}} Flow de los objetos de la ejecución no se leyó: lo que crea no se examina.",
       "flowsNotRead_other": "{{formatted}} Flows de los objetos de la ejecución no se leyeron: lo que crean no se examina.",
       "triggers_one": "{{formatted}} desencadenador Apex en los objetos de la ejecución: ningún metadato dice lo que crea.",

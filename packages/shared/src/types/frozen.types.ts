@@ -1649,6 +1649,32 @@ export interface FrozenLastVerifyInfo {
   measuredAt: string;
   /** Set when a check of it was not made: its `passed` is then said not fully checked. */
   notChecked?: true;
+  /**
+   * When a removal last took records of the load it verified, ISO 8601: the
+   * verdict then says nothing of the org any more. Absent while no removal
+   * reached that load.
+   */
+  loadRemovedAt?: string;
+}
+
+/**
+ * The newest load into an org that stopped before its end — its window or
+ * its process killed —, as the sas of this machine still tells it, read
+ * without asking the org. Told until a load, or a removal of it, writes the
+ * mapping again, and as long as the call it was killed during stays open.
+ */
+export interface FrozenLoadCutShort {
+  /** The registered org the load wrote to. */
+  orgId: string;
+  /** When the load began, on this machine's clock, ISO 8601. */
+  startedAt: string;
+  /**
+   * The load as `loadRecords` names it. Absent for one that stopped before it
+   * named a record it created, which no removal takes back.
+   */
+  loadedAt?: string;
+  /** The call it was killed during, that nothing settled yet. */
+  call?: { objectApiName: string; rows: number };
 }
 
 /**
@@ -1830,6 +1856,8 @@ export interface FrozenStatusInfo {
    * named. Absent when no load wrote a mapping.
    */
   loadRecords?: FrozenLoadRecordsInfo[];
+  /** Per org, the newest load into it that stopped before its end; absent when none did. */
+  loadsCutShort?: FrozenLoadCutShort[];
   /** The rules file an extraction would read: where it is, and what it holds. */
   rules?: FrozenRulesFileInfo;
 }

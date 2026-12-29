@@ -7318,7 +7318,16 @@
       "selection": "Auswahl",
       "noSelection": "Noch keine Auswahl",
       "lastVerify": "Letzte Prüfung",
+      "verifiedLoadRemoved": "{{org}}: Datensätze des geprüften Ladevorgangs wurden am {{date}} entfernt",
       "saltMismatch": "Das Salt dieses Editors ({{current}}) ist nicht das, mit dem dieses Dataset erstellt wurde ({{manifest}}). Eine neue Extraktion damit gäbe denselben Datensätzen andere Pseudonyme als in diesem Dataset. Setzen Sie zuerst wieder dieses Salt, mit „SandForge: Ein Salt für das eingefrorene Dataset verwenden“ oder SANDFORGE_FROZEN_SALT."
+    },
+    "loadCutShort": {
+      "stopped": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an.",
+      "stoppedDuring_one": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an, während eines Aufrufs mit {{formatted}} {{object}}-Zeile.",
+      "stoppedDuring_other": "Der Ladevorgang in {{org}}, begonnen am {{date}}, hielt vor seinem Ende an, während eines Aufrufs mit {{formatted}} {{object}}-Zeilen.",
+      "card": "Mit {{org}} als Ziel nennt „Laden“, was er dort hinterlassen hat, und nimmt es zurück.",
+      "noRecord": "Keine Datei nennt einen Datensatz, den er erstellt hat. Ein Ladevorgang in {{org}} wird abgelehnt, solange dieser Aufruf offen ist, und sagt, wie er geklärt wird.",
+      "show": "„Laden“ mit {{org}} als Ziel öffnen"
     },
     "firstScreen": {
       "nothingFrozen": "Auf diesem Rechner ist noch nichts eingefroren. Unter Extrahieren: Dataset-Einstellungen speichern, Stammdatensätze auswählen, dann extrahieren und pseudonymisieren.",
@@ -8071,6 +8080,15 @@
       "handWork_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleibt: wohl Handarbeit",
       "handWork_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleiben: wohl Handarbeit",
       "unread": "Nicht angesehen, {{object}}: {{reason}}",
+      "unreadReason": {
+        "notQueryable": "Die Org lässt keine Abfrage darauf zu.",
+        "notDeletable": "Die Org lässt das Löschen seiner Datensätze nicht zu.",
+        "undated": "Es speichert weder Ersteller noch Erstelldatum, die zeigen würden, was der Benutzer des Durchlaufs im Zeitfenster erstellt hat: Seine Datensätze gehen mit den Datensätzen, zu denen sie gehören.",
+        "flagUnread": "Welche seiner Datensätze die Plattform mit ihrem Kontakt geschrieben hat, konnte nicht gelesen werden: Der Benutzer, mit dem SandForge sich verbindet, darf {{field}} nicht lesen.",
+        "noSuchObject": "Die Org hat kein solches Objekt.",
+        "tieUnread": "Worauf sein Feld {{field}} unter den gefundenen Datensätzen verweist, konnte nicht gelesen werden ({{said}}): Was nur dieses Feld verbindet, bleibt als unverbunden stehen.",
+        "overBound": "Mehr als {{bound}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat: Keiner wird aufgeräumt, denn so viele übersteigen die Nebenwirkungen eines Durchlaufs."
+      },
       "flowsNotRead_one": "{{formatted}} Flow auf den Objekten des Durchlaufs wurde nicht gelesen: Was er erstellt, wird nicht angesehen.",
       "flowsNotRead_other": "{{formatted}} Flows auf den Objekten des Durchlaufs wurden nicht gelesen: Was sie erstellen, wird nicht angesehen.",
       "triggers_one": "{{formatted}} Apex-Trigger auf den Objekten des Durchlaufs: Keine Metadaten sagen, was er erstellt.",

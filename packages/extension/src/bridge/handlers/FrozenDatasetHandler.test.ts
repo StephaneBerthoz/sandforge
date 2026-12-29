@@ -3195,6 +3195,64 @@ describe('FrozenDatasetHandler', () => {
       });
     });
 
+    // Seen in VS Code opened again after it was killed during a load: the page
+    // showed Passed, of a load removed since, and nothing of the one cut short.
+    it('says when the load a verification was of was removed, and which load stopped before its end', async () => {
+      const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-frozen-status-'));
+      tmpDirs.push(sasDir);
+      const account = '001XX00000AbCdEAAA';
+      const loadedAt = '2026-09-24T10:02:00.000Z';
+      const removedAt = '2026-09-24T10:30:00.000Z';
+      const mapping = new SasReferenceIdMappingStore(sasDir, {
+        guard: new SasPathGuard(path.join(os.tmpdir(), 'no-repository-here')),
+        orgId: 'org-dev',
+        now: () => new Date(loadedAt),
+      });
+      await mapping.persist(new Map([['Account-1', account]]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-1'] }],
+        startedAt: new Date('2026-09-24T10:00:00.000Z'),
+        earlier: { settled: [] },
+      });
+      await mapping.recordRemoval(loadedAt, {
+        gone: [account],
+        stamps: {},
+        mark: { removedAt, deleted: 1, alreadyGone: 0, kept: 0, refused: 0 },
+      });
+      const startedAt = '2026-09-24T11:00:00.000Z';
+      fs.writeFileSync(
+        path.join(sasDir, `referenceid-mapping.org-dev.load-${Date.parse(startedAt)}.ndjson`),
+        [
+          { journal: { startedAt, pid: 2_147_483_646 } },
+          { at: '2026-09-24T11:00:01.000Z', object: 'Contact', sending: 150 },
+        ]
+          .map((line) => `${JSON.stringify(line)}\n`)
+          .join(''),
+      );
+      deps = createMockDeps({ ...createMockConfig(), sasDir });
+      const measuredAt = '2026-09-24T10:02:30.000Z';
+      deps.configStore.set('frozen:lastVerifies', {
+        'org-dev': { status: 'passed', measuredAt },
+        'org-qa': { status: 'passed', measuredAt },
+      });
+      handler = new FrozenDatasetHandler(deps);
+
+      await handler.handle(buildMsg('frozen:status'));
+
+      const [{ payload }] = posted(deps, 'frozen:status:response');
+      expect(payload.status).toMatchObject({
+        lastVerifies: [
+          { orgId: 'org-dev', status: 'passed', measuredAt, loadRemovedAt: removedAt },
+          { orgId: 'org-qa', status: 'passed', measuredAt },
+        ],
+        loadsCutShort: [
+          { orgId: 'org-dev', startedAt, call: { objectApiName: 'Contact', rows: 150 } },
+        ],
+      });
+      expect((payload.status as FrozenStatusInfo).lastVerifies[1]).not.toHaveProperty(
+        'loadRemovedAt',
+      );
+    });
+
     it('reports the salt fingerprint (12 hex) when the env var is set', async () => {
       vi.stubEnv('SANDFORGE_FROZEN_SALT', 'test-salt');
       deps = createMockDeps(createMockConfig());

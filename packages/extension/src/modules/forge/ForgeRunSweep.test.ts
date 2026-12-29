@@ -501,7 +501,12 @@ describe('listSweep: the direct relation of a contact', () => {
 
     expect(listing.found).toEqual([]);
     expect(listing.unread).toEqual([
-      { objectApiName: 'AccountContactRelation', reason: expect.stringContaining('IsDirect') },
+      {
+        objectApiName: 'AccountContactRelation',
+        reason: expect.stringContaining('IsDirect'),
+        code: 'flagUnread',
+        field: 'IsDirect',
+      },
     ]);
   });
 });
@@ -1489,16 +1494,64 @@ describe('listSweep', () => {
     org.shape('ContentDocumentLink', { fields: ['Id', 'LinkedEntityId', 'SystemModstamp'] });
     const listing = await listSweep(org, input({ automation: { creates: ['Insured_Risk__c'] } }));
     expect(listing.unread).toEqual([
-      { objectApiName: 'Insured_Risk__c', reason: 'The org has no such object.' },
+      {
+        objectApiName: 'Insured_Risk__c',
+        reason: 'The org has no such object.',
+        code: 'noSuchObject',
+      },
       {
         objectApiName: 'ContentDocumentLink',
         reason: expect.stringContaining('keeps no creator or creation date'),
+        code: 'undated',
         undated: true,
       },
     ]);
     // Said not looked at, it is not also named among the objects looked at:
     // no read by creator and date ever covers it.
     expect(listing.looked).not.toContain('ContentDocumentLink');
+  });
+
+  it('gives each reason of its own a code a page words in its language, and none to what the org answers', async () => {
+    const org = orgAfterRun();
+    const describe = org.describe.bind(org);
+    for (const [object, prefix] of [
+      ['Task', '00T'],
+      ['FeedItem', '0D5'],
+      ['Asset', '02i'],
+    ]) {
+      org.add(object, rec(id(prefix, 1), object, RUN_USER, DURING));
+    }
+    org.describe = async (name) => {
+      if (name === 'Asset') throw new Error('INSUFFICIENT_ACCESS: Asset');
+      const described = (await describe(name)) as Record<string, unknown>;
+      if (name === 'Task') return { ...described, queryable: false };
+      return name === 'FeedItem' ? { ...described, deletable: false } : described;
+    };
+    // A case of the run's user the run did not write, and the one lookup of
+    // the run's contact that would tie it.
+    org.add('Case', rec(id('500', 9), 'Other case', RUN_USER, DURING));
+    const query = org.query.bind(org);
+    org.query = async (soql) => {
+      if (soql.includes('Source_Case__c IN')) throw new Error('INVALID_FIELD: Source_Case__c');
+      return query(soql);
+    };
+
+    const { unread } = await listSweep(org, input());
+
+    const of = (name: string) => unread.find((one) => one.objectApiName === name);
+    expect(of('Task')?.code).toBe('notQueryable');
+    expect(of('FeedItem')?.code).toBe('notDeletable');
+    expect(of('Contact')).toEqual({
+      objectApiName: 'Contact',
+      reason: expect.stringContaining('What its Source_Case__c points at'),
+      code: 'tieUnread',
+      field: 'Source_Case__c',
+      said: 'INVALID_FIELD: Source_Case__c',
+    });
+    expect(of('Asset')).toEqual({
+      objectApiName: 'Asset',
+      reason: 'INSUFFICIENT_ACCESS: Asset',
+    });
   });
 
   it('refuses a run whose writes the target did not date, and reads nothing more', async () => {
@@ -1849,6 +1902,8 @@ describe('sweepRunRecords', () => {
       {
         objectApiName: 'FeedItem',
         reason: expect.stringContaining(`More than ${SWEEP_OBJECT_BOUND}`),
+        code: 'overBound',
+        bound: SWEEP_OBJECT_BOUND,
       },
     ]);
   });

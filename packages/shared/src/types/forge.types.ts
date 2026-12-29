@@ -1984,10 +1984,37 @@ export interface ForgeSweepClasses {
   >;
 }
 
+/**
+ * The reasons a sweep gives of its own for an object it could not look at:
+ * the org does not let it be queried, or its records be deleted; it keeps no
+ * creator nor date; which of its records the platform wrote may not be read;
+ * the org has no such object; what one of its lookups points at could not be
+ * read; more of its records were created than a sweep tells apart.
+ */
+export type ForgeSweepUnreadCode =
+  | 'notQueryable'
+  | 'notDeletable'
+  | 'undated'
+  | 'flagUnread'
+  | 'noSuchObject'
+  | 'tieUnread'
+  | 'overBound';
+
 /** An object a sweep could not look at, and why, in the org's words or the sweep's. */
 export interface ForgeSweepUnread {
   objectApiName: string;
   reason: string;
+  /**
+   * Which of the sweep's own reasons `reason` is, for a page to word it in
+   * its language. Left out where `reason` is what the org answered.
+   */
+  code?: ForgeSweepUnreadCode;
+  /** The field `flagUnread` and `tieUnread` name. */
+  field?: string;
+  /** What the org answered as `tieUnread` was read. */
+  said?: string;
+  /** How many records created in the window a sweep tells apart, of `overBound`. */
+  bound?: number;
   /**
    * Set when no read by creator and date ever covers the object: it keeps
    * neither (`ContentDocumentLink`), and its records go with the records they

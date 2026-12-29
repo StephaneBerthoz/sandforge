@@ -723,16 +723,18 @@ async function sweptObjectOf(
   describeOf: (objectApiName: string) => Promise<DescribedObject>,
   /** The objects of the calls the run stopped during: a post there may be a call's own. */
   calledObjects?: readonly string[],
-): Promise<SweptObject | { reason: string; undated?: true }> {
+): Promise<SweptObject | Omit<ForgeSweepUnread, 'objectApiName'>> {
   let described;
   try {
     described = await describeOf(objectApiName);
   } catch (err: unknown) {
     return { reason: extractErrorMessage(err) };
   }
-  if (described.queryable === false) return { reason: 'The org does not let it be queried.' };
+  if (described.queryable === false) {
+    return { reason: 'The org does not let it be queried.', code: 'notQueryable' };
+  }
   if (described.deletable !== true) {
-    return { reason: 'The org does not let its records be deleted.' };
+    return { reason: 'The org does not let its records be deleted.', code: 'notDeletable' };
   }
   const fields = new Set(described.fields.map((field) => field.name));
   if (!fields.has('CreatedById') || !fields.has('CreatedDate')) {
@@ -740,6 +742,7 @@ async function sweptObjectOf(
       reason:
         'It keeps no creator or creation date to tell what the run’s user created in the ' +
         'window: its records go with the records they belong to.',
+      code: 'undated',
       undated: true,
     };
   }
@@ -749,6 +752,8 @@ async function sweptObjectOf(
       reason:
         'Which of its records the platform wrote with their contact could not be read: the ' +
         `user SandForge connects as may not read ${DIRECT_FLAG}.`,
+      code: 'flagUnread',
+      field: DIRECT_FLAG,
     };
   }
   const modified = fields.has('LastModifiedDate')
@@ -1121,7 +1126,13 @@ async function objectsToCount(
     if (has(name) || never(name)) return;
     const spelled = inOrg(name)?.name;
     if (!spelled) {
-      if (said) listing.unread.push({ objectApiName: name, reason: 'The org has no such object.' });
+      if (said) {
+        listing.unread.push({
+          objectApiName: name,
+          reason: 'The org has no such object.',
+          code: 'noSuchObject',
+        });
+      }
       return;
     }
     if (looked.length >= bound) {
@@ -1184,11 +1195,15 @@ async function pointersOf(
               )
             ).records;
           } catch (err: unknown) {
+            const refused = extractErrorMessage(err);
             listing.unread.push({
               objectApiName: anchorObject,
               reason:
                 `What its ${field.name} points at among the records found could not be read ` +
-                `(${extractErrorMessage(err)}): what only it ties is left as tied to nothing.`,
+                `(${refused}): what only it ties is left as tied to nothing.`,
+              code: 'tieUnread',
+              field: field.name,
+              said: refused,
             });
             continue;
           }
@@ -1519,11 +1534,7 @@ async function findTied(
     // named ContentDocumentLink both looked at and not, whatever the run.
     const swept = await sweptObjectOf(objectApiName, describes.of, input.calledObjects);
     if ('reason' in swept) {
-      listing.unread.push({
-        objectApiName,
-        reason: swept.reason,
-        ...(swept.undated ? { undated: true as const } : {}),
-      });
+      listing.unread.push({ objectApiName, ...swept });
       if (swept.undated) listing.looked = listing.looked.filter((name) => name !== objectApiName);
       continue;
     }
@@ -1753,7 +1764,7 @@ async function setsOfWhatItTakes(
   if (sets.length === 0) return;
   const object = await sweptObjectOf(DUPLICATE_SET_OBJECT, describes.of);
   if ('reason' in object) {
-    findings.listing.unread.push({ objectApiName: DUPLICATE_SET_OBJECT, reason: object.reason });
+    findings.listing.unread.push({ objectApiName: DUPLICATE_SET_OBJECT, ...object });
     return;
   }
   const reports = new Map<string, string[]>();
@@ -2310,6 +2321,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
               reason:
                 `More than ${SWEEP_OBJECT_BOUND} records created by the run's user in the window: ` +
                 'none is swept, as that many are more than the run’s side effects come to.',
+              code: 'overBound',
+              bound: SWEEP_OBJECT_BOUND,
             })),
         ],
         ...(listing.automationGaps ? { automationGaps: listing.automationGaps } : {}),

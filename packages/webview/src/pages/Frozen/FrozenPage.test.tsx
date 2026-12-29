@@ -2151,6 +2151,57 @@ describe('FrozenPage', () => {
       );
     });
 
+    it('gives no verdict of a load a removal took since, says when, and shows first one that still holds', () => {
+      const removed = {
+        orgId: 'org-2',
+        status: 'passed' as const,
+        measuredAt: '2026-08-01T12:05:00Z',
+        loadRemovedAt: '2026-08-03T12:00:00Z',
+      };
+      useFrozenStore.setState({ status: statusFixture({ lastVerifies: [removed] }) });
+      const { rerender } = render(<FrozenPage />);
+
+      expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe('—');
+      expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe(
+        'QA: records of the load verified were removed on Aug 3, 2026',
+      );
+
+      act(() =>
+        useFrozenStore.setState({
+          status: statusFixture({
+            lastVerifies: [
+              removed,
+              { orgId: 'org-1', status: 'failed', measuredAt: '2026-08-01T11:05:00Z' },
+            ],
+          }),
+        }),
+      );
+      rerender(<FrozenPage />);
+
+      expect(within(lastVerifyCard()).getByTestId('kpi-value').textContent).toBe('Failed');
+      expect(within(lastVerifyCard()).getByTestId('kpi-subtitle').textContent).toBe('Dev');
+    });
+
+    it('names a load that stopped before its end as the page opens, before any target is picked', () => {
+      useFrozenStore.setState({
+        status: statusFixture({
+          loadsCutShort: [
+            {
+              orgId: 'org-2',
+              startedAt: '2026-08-04T09:00:00',
+              loadedAt: '2026-08-04T09:00:05',
+              call: { objectApiName: 'Contact', rows: 150 },
+            },
+          ],
+        }),
+      });
+      render(<FrozenPage />);
+
+      expect(screen.getByTestId('frozen-load-cut-short-org-2').textContent).toContain(
+        'The load into QA begun on 2026-08-04 09:00 stopped before its end, during a call of 150 Contact rows.',
+      );
+    });
+
     it("shows the target's once one is picked in the Load tab, and none for an org never verified", async () => {
       render(<FrozenPage />);
       fireEvent.click(screen.getByTestId('page-tab-load'));

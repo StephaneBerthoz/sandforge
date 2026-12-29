@@ -10,6 +10,8 @@ import type {
   ForgeSweepMark,
   ForgeSweepObjectResult,
   ForgeSweepResult,
+  ForgeSweepUnread,
+  ForgeSweepUnreadCode,
 } from '@sandforge/shared';
 import { redatedInAll } from '@sandforge/shared';
 import { cn } from '../../theme';
@@ -346,6 +348,31 @@ export function foundNothingLeft(listing: ForgeSweepListing): boolean {
   );
 }
 
+/** The words of each reason a sweep gives of its own for an object it left unread. */
+const UNREAD_REASONS: Record<ForgeSweepUnreadCode, string> = {
+  notQueryable: 'runRemoval.sweep.unreadReason.notQueryable',
+  notDeletable: 'runRemoval.sweep.unreadReason.notDeletable',
+  undated: 'runRemoval.sweep.unreadReason.undated',
+  flagUnread: 'runRemoval.sweep.unreadReason.flagUnread',
+  noSuchObject: 'runRemoval.sweep.unreadReason.noSuchObject',
+  tieUnread: 'runRemoval.sweep.unreadReason.tieUnread',
+  overBound: 'runRemoval.sweep.unreadReason.overBound',
+};
+
+/**
+ * Why a sweep did not look at an object, in the page's language: the sweep's
+ * own reasons carry a code. What the org answered has none, and is shown as
+ * the org says it.
+ */
+function unreadReason(t: TFunction, unread: ForgeSweepUnread): string {
+  if (unread.code === undefined) return unread.reason;
+  return t(UNREAD_REASONS[unread.code], {
+    field: unread.field,
+    said: unread.said,
+    bound: unread.bound === undefined ? undefined : formatNumber(unread.bound),
+  });
+}
+
 /**
  * What a sweep could not look at, what of the target's automation it could
  * not read, and the hand work that refuses it: said under its listing and
@@ -381,7 +408,7 @@ const SweepNotes: React.FC<{
         >
           {t('runRemoval.sweep.unread', {
             object: unread.objectApiName,
-            reason: unread.reason,
+            reason: unreadReason(t, unread),
           })}
         </p>
       ))}

@@ -7318,7 +7318,16 @@
       "selection": "Sélection",
       "noSelection": "Aucune sélection",
       "lastVerify": "Dernière vérification",
+      "verifiedLoadRemoved": "{{org}} : des enregistrements du chargement vérifié ont été retirés le {{date}}",
       "saltMismatch": "Le sel de cet éditeur ({{current}}) n'est pas celui avec lequel ce jeu de données a été construit ({{manifest}}). Une nouvelle extraction avec ce sel donnerait aux mêmes enregistrements d'autres pseudonymes que ceux de ce jeu de données. Redéfinissez d'abord ce sel, avec « SandForge : Utiliser un sel pour le Jeu de données figé » ou SANDFORGE_FROZEN_SALT."
+    },
+    "loadCutShort": {
+      "stopped": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin.",
+      "stoppedDuring_one": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin, pendant un appel de {{formatted}} ligne {{object}}.",
+      "stoppedDuring_other": "Le chargement dans {{org}} commencé le {{date}} s'est arrêté avant la fin, pendant un appel de {{formatted}} lignes {{object}}.",
+      "card": "Avec {{org}} pour cible, Charger nomme ce qu'il y a laissé et le retire.",
+      "noRecord": "Aucun fichier ne nomme d'enregistrement qu'il aurait créé. Un chargement dans {{org}} est refusé tant que cet appel est ouvert, et dit comment le régler.",
+      "show": "Ouvrir Charger avec {{org}} pour cible"
     },
     "firstScreen": {
       "nothingFrozen": "Rien n'est encore figé sur cette machine. Dans Extraire : enregistrez les réglages du jeu, choisissez les enregistrements racines, puis extrayez et pseudonymisez.",
@@ -8071,6 +8080,15 @@
       "handWork_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, est laissé : travail à la main, sans doute",
       "handWork_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, sont laissés : travail à la main, sans doute",
       "unread": "Non examiné, {{object}} : {{reason}}",
+      "unreadReason": {
+        "notQueryable": "l'org ne permet pas de l'interroger.",
+        "notDeletable": "l'org ne permet pas de supprimer ses enregistrements.",
+        "undated": "il ne garde ni créateur ni date de création qui diraient ce que l'utilisateur de l'exécution a créé dans la fenêtre : ses enregistrements partent avec ceux auxquels ils appartiennent.",
+        "flagUnread": "impossible de lire lesquels de ses enregistrements la plateforme a écrits avec leur contact : l'utilisateur avec lequel SandForge se connecte ne peut pas lire {{field}}.",
+        "noSuchObject": "l'org n'a pas cet objet.",
+        "tieUnread": "impossible de lire ce que son champ {{field}} désigne parmi les enregistrements trouvés ({{said}}) : ce que lui seul relie est laissé comme sans lien.",
+        "overBound": "plus de {{bound}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre : aucun n'est balayé, car c'est plus que ce que l'exécution entraîne d'ordinaire."
+      },
       "flowsNotRead_one": "{{formatted}} Flow des objets de l'exécution n'a pas été lu : ce qu'il crée n'est pas examiné.",
       "flowsNotRead_other": "{{formatted}} Flows des objets de l'exécution n'ont pas été lus : ce qu'ils créent n'est pas examiné.",
       "triggers_one": "{{formatted}} déclencheur Apex sur les objets de l'exécution : aucune métadonnée ne dit ce qu'il crée.",

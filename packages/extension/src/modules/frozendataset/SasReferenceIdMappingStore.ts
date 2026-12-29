@@ -376,6 +376,16 @@ export interface StoppedCall {
   namesRecords?: true;
 }
 
+/** A load that stopped before its end: see {@link SasReferenceIdMappingStore.loadsAndCutShort}. */
+export interface LoadCutShort {
+  /** When the load began, on this machine's clock. */
+  startedAt: string;
+  /** The load as {@link RecordedLoad.endedAt} names it; absent when it named no record. */
+  loadedAt?: string;
+  /** The call it was killed during, that nothing settled. */
+  call?: JournalCall;
+}
+
 /**
  * The journal of a load another process writes now: a load under way in
  * another window, or a load killed whose process id another process has
@@ -1504,7 +1514,46 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
    * @returns Empty when no load wrote a mapping yet.
    */
   async recordedLoads(): Promise<RecordedLoad[]> {
-    const payload = await this.read();
+    return this.loadsOf(await this.read());
+  }
+
+  /**
+   * The loads {@link recordedLoads} reads and, from the same read, those that
+   * stopped before their end, the newest first: what a journal still tells,
+   * and what the file holds with the call it was killed during open. A load
+   * stopped before it named a record is told by its call alone, and so is
+   * none of the first list. Nothing is asked of the target.
+   */
+  async loadsAndCutShort(): Promise<{ loads: RecordedLoad[]; cutShort: LoadCutShort[] }> {
+    const { payload, scanned } = await this.readWithJournals();
+    const loads = this.loadsOf(payload);
+    const told = new Set(scanned.flatMap(({ read }) => (read.load ? [endedAtOf(read.load)] : [])));
+    const cutShort = loads.flatMap((load): LoadCutShort[] => {
+      const call = load.inFlight?.settlement === undefined ? load.inFlight : undefined;
+      if (!told.has(load.endedAt) && call === undefined) return [];
+      return [
+        {
+          startedAt: load.startedAt ?? load.endedAt,
+          loadedAt: load.endedAt,
+          ...(call ? { call } : {}),
+        },
+      ];
+    });
+    const org = payload?.organizationId;
+    for (const { read } of scanned) {
+      const [call] = read.load ? [] : callsOpenOf(read);
+      const { organizationId, startedAt } = read;
+      // One of the org a refresh replaced left nothing in the org there is now.
+      if (!call || (org && organizationId && !sameOrg(org, organizationId))) continue;
+      cutShort.push({ startedAt, call });
+    }
+    return {
+      loads,
+      cutShort: cutShort.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt)),
+    };
+  }
+
+  private loadsOf(payload: MappingFilePayload | undefined): RecordedLoad[] {
     if (payload === undefined) return [];
     const orgId = typeof payload.orgId === 'string' ? payload.orgId : '';
     const last = loadPartsOf(payload);

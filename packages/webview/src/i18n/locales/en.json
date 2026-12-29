@@ -7318,7 +7318,16 @@
       "selection": "Selection",
       "noSelection": "No selection yet",
       "lastVerify": "Last verification",
+      "verifiedLoadRemoved": "{{org}}: records of the load verified were removed on {{date}}",
       "saltMismatch": "The salt in this editor ({{current}}) is not the one this dataset was built with ({{manifest}}). A new extraction with it would give the same records different pseudonyms than this dataset holds. Set that salt again first, with \"SandForge: Use a Frozen Dataset Salt\" or SANDFORGE_FROZEN_SALT."
+    },
+    "loadCutShort": {
+      "stopped": "The load into {{org}} begun on {{date}} stopped before its end.",
+      "stoppedDuring_one": "The load into {{org}} begun on {{date}} stopped before its end, during a call of {{formatted}} {{object}} row.",
+      "stoppedDuring_other": "The load into {{org}} begun on {{date}} stopped before its end, during a call of {{formatted}} {{object}} rows.",
+      "card": "With {{org}} as the target, Load names what it left there and takes it back.",
+      "noRecord": "No file names a record it created. A load into {{org}} is refused while that call is open, and says how to settle it.",
+      "show": "Open Load with {{org}} as the target"
     },
     "firstScreen": {
       "nothingFrozen": "Nothing is frozen on this machine yet. On Extract: save the dataset settings, choose the root records, then extract and pseudonymize.",
@@ -8071,6 +8080,15 @@
       "handWork_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, likely",
       "handWork_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, likely",
       "unread": "Not looked at, {{object}}: {{reason}}",
+      "unreadReason": {
+        "notQueryable": "The org does not let it be queried.",
+        "notDeletable": "The org does not let its records be deleted.",
+        "undated": "It keeps no creator or creation date to tell what the run's user created in the window: its records go with the records they belong to.",
+        "flagUnread": "Which of its records the platform wrote with their contact could not be read: the user SandForge connects as may not read {{field}}.",
+        "noSuchObject": "The org has no such object.",
+        "tieUnread": "What its {{field}} points at among the records found could not be read ({{said}}): what only it ties is left as tied to nothing.",
+        "overBound": "More than {{bound}} records created by the run's user in the window: none is swept, as that many are more than the run's side effects come to."
+      },
       "flowsNotRead_one": "{{formatted}} Flow on the run's objects was not read: what it creates is not looked at.",
       "flowsNotRead_other": "{{formatted}} Flows on the run's objects were not read: what they create is not looked at.",
       "triggers_one": "{{formatted}} Apex trigger on the run's objects: no metadata says what it creates.",

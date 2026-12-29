@@ -13,6 +13,7 @@ import { KPICard } from '../../components/ui/KPICard';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { useFrozenPushChannels } from './useFrozenBridge';
 import { FrozenExtractTab } from './FrozenExtractTab';
+import { FrozenLoadsCutShort } from './FrozenLoadsCutShort';
 import { frozenVerdictShown } from './frozenVerdictShown';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { PartBoundary } from '../../components/ui/PartBoundary';
@@ -63,6 +64,15 @@ function askedLanding(
     ...(intent.frozenTab ? { tab: intent.frozenTab } : {}),
     ...(target && orgs.some((org) => org.id === target) ? { targetOrgId: target } : {}),
   };
+}
+
+/** The verification measured last, of those given. */
+function latestVerify(verifies: readonly FrozenLastVerifyInfo[]): FrozenLastVerifyInfo | undefined {
+  return verifies.reduce<FrozenLastVerifyInfo | undefined>(
+    (latest, verify) =>
+      latest === undefined || verify.measuredAt > latest.measuredAt ? verify : latest,
+    undefined,
+  );
 }
 
 /** How long a read is waited for before its skeleton is drawn: the panel's wait for a page. */
@@ -193,18 +203,24 @@ export const FrozenPage: React.FC = () => {
    * whichever org was verified last beside another picked as the target.
    * Before a target is picked — the tab no longer takes the side panel's org,
    * the dataset's source as often as not — the latest of any org, named.
+   *
+   * The verdict of a load a removal took records of since says nothing of the
+   * org: it showed Passed beside an org the verified records had left. The
+   * card says when they went instead, and a verdict that still holds comes
+   * before it.
    */
+  const verifies = status?.lastVerifies ?? [];
   const lastVerify = targetOrgId
-    ? status?.lastVerifies.find((verify) => verify.orgId === targetOrgId)
-    : status?.lastVerifies.reduce<FrozenLastVerifyInfo | undefined>(
-        (latest, verify) =>
-          latest === undefined || verify.measuredAt > latest.measuredAt ? verify : latest,
-        undefined,
-      );
-  const verifyShown =
-    lastVerify && frozenVerdictShown(lastVerify.status, lastVerify.notChecked === true);
+    ? verifies.find((verify) => verify.orgId === targetOrgId)
+    : (latestVerify(verifies.filter((verify) => verify.loadRemovedAt === undefined)) ??
+      latestVerify(verifies));
+  const verifiedStands = lastVerify !== undefined && lastVerify.loadRemovedAt === undefined;
+  const verifyShown = verifiedStands
+    ? frozenVerdictShown(lastVerify.status, lastVerify.notChecked === true)
+    : undefined;
   const verifiedOrg = targetOrgId || lastVerify?.orgId;
   const targetAlias = orgDisplayName(orgs.find((org) => org.id === verifiedOrg)) || undefined;
+  const removedOn = formatStoredDate(lastVerify?.loadRemovedAt, (date) => formatDate(date));
 
   /*
    * The salt keys every pseudonym an extraction writes. A load replays the
@@ -250,6 +266,8 @@ export const FrozenPage: React.FC = () => {
         </div>
       )}
 
+      <FrozenLoadsCutShort loads={status?.loadsCutShort} />
+
       {nothingYet && (
         <p className="text-sm text-text-secondary" data-testid="frozen-first-screen">
           {t('frozen.firstScreen.nothingFrozen')}
@@ -292,7 +310,14 @@ export const FrozenPage: React.FC = () => {
             icon="verified"
             label={t('frozen.status.lastVerify')}
             value={verifyShown ? t(verifyShown.label) : '—'}
-            subtitle={targetAlias}
+            subtitle={
+              removedOn === null
+                ? targetAlias
+                : t('frozen.status.verifiedLoadRemoved', {
+                    org: targetAlias ?? verifiedOrg,
+                    date: removedOn,
+                  })
+            }
             variant={
               verifyShown === undefined || verifyShown.variant === 'default'
                 ? 'default'
