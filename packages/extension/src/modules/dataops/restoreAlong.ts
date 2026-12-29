@@ -18,6 +18,7 @@ import { orgAheadOf } from '../sync/SyncRunRestore.js';
 import { tellingWhatComesAlong, type BinReads } from './comesAlong.js';
 import type { MaskingsTold } from './maskingsTold.js';
 import { orgSession } from './RecordRemoval.js';
+import type { MaskingNotice } from './restoredRuns.js';
 
 /** What says when the records of a backup were read. */
 export interface BackupRead {
@@ -50,6 +51,8 @@ export interface RestoreTelling {
   before(objectApiName: string, ids: readonly string[]): Promise<void>;
   /** What could not be looked for, a sentence each, with what to do. */
   notes(): string[];
+  /** The same, each by the code the panel words it by. */
+  notices(): MaskingNotice[];
 }
 
 /**
@@ -99,5 +102,6 @@ export function tellingRestore(
       );
     },
     notes: along.notes,
+    notices: along.notices,
   };
 }

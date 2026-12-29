@@ -314,8 +314,6 @@
       "cancelled": "You stopped the restore of {{org}} before its end: the same restore puts the rest back.",
       "written_one": "{{formatted}} record written back.",
       "written_other": "{{formatted}} records written back.",
-      "broughtBack_one": "{{formatted}} brought back from the recycle bin.",
-      "broughtBack_other": "{{formatted}} brought back from the recycle bin.",
       "unchanged_one": "{{formatted}} already held the backup's values.",
       "unchanged_other": "{{formatted}} already held the backup's values.",
       "refused_one": "The org refused {{formatted}}, which stays as it is.",
@@ -418,7 +416,8 @@
       "readsAgain_one": "The masking in slices {{set}}, held to a filter, is still open, and {{formatted}} record it is to read again holds its values. On the Masking tab of DataOps, “Resume” reads it again with the filter and masks it if the filter still chooses it, and “Abandon the run” leaves it as it is now.",
       "readsAgain_other": "The masking in slices {{set}}, held to a filter, is still open, and {{formatted}} records it is to read again hold their values. On the Masking tab of DataOps, “Resume” reads them again with the filter and masks those it still chooses, and “Abandon the run” leaves them as they are now.",
       "neverRead_one": "{{formatted}} {{object}} record came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves it as it is. Once that masking is done, a new run with the same filter masks it if the filter keeps it.",
-      "neverRead_other": "{{formatted}} {{object}} records came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves them as they are. Once that masking is done, a new run with the same filter masks those the filter keeps."
+      "neverRead_other": "{{formatted}} {{object}} records came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves them as they are. Once that masking is done, a new run with the same filter masks those the filter keeps.",
+      "notTold": "Which {{object}} records came back from the recycle bin with the others could not be read ({{why}}), so the stopped masking was not told of them. Once its resume is done, run that masking again as a new run: it goes over every record."
     },
     "saveRefused": {
       "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",

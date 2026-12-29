@@ -8,9 +8,11 @@ import {
   TRANSFORM_RULE_BAD_PATTERN,
   TRANSFORM_RULE_NO_FIELD,
   type BaseMessage,
+  type RestoreBroken,
 } from '@sandforge/shared';
 import { saidByPage } from '../utils/channelWords';
 import { formatNumber } from '../utils/formatters';
+import { noticesWords } from '../utils/hostNotices';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
@@ -390,8 +392,20 @@ function transformBadPatternWords(rules: unknown): string | undefined {
 export function handlerErrorWords(
   requestType: string,
   errorType: string,
-  payload: { message?: unknown; code?: unknown } | undefined,
+  payload: { message?: unknown; code?: unknown; restoreBroken?: RestoreBroken } | undefined,
 ): { code: string | null; words: string } {
+  // A restore that broke part way: what broke it, then what it told before.
+  const { restoreBroken, ...error } = payload ?? {};
+  if (restoreBroken) {
+    const broke = handlerErrorWords(requestType, errorType, {
+      ...error,
+      message: restoreBroken.said,
+    });
+    const told = noticesWords(restoreBroken.notices, (key, options) => i18n.t(key, options));
+    if (told.length === 0) return broke;
+    const ended = /[.。!?]$/u.test(broke.words) ? broke.words : `${broke.words}.`;
+    return { ...broke, words: [ended, ...told].join(' ') };
+  }
   const code = typeof payload?.code === 'string' ? payload.code : null;
   const said = typeof payload?.message === 'string' ? payload.message : undefined;
   const words =

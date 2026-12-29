@@ -314,8 +314,6 @@
       "cancelled": "Vous avez arrêté la restauration de {{org}} avant la fin : la même restauration remet le reste.",
       "written_one": "{{formatted}} enregistrement réécrit.",
       "written_other": "{{formatted}} enregistrements réécrits.",
-      "broughtBack_one": "{{formatted}} rétabli depuis la corbeille.",
-      "broughtBack_other": "{{formatted}} rétablis depuis la corbeille.",
       "unchanged_one": "{{formatted}} avait déjà les valeurs de la sauvegarde.",
       "unchanged_other": "{{formatted}} avaient déjà les valeurs de la sauvegarde.",
       "refused_one": "L'org en a refusé {{formatted}}, qui reste tel quel.",
@@ -418,7 +416,8 @@
       "readsAgain_one": "Le masquage en tranches {{set}}, limité par un filtre, est encore ouvert, et {{formatted}} enregistrement qu'il doit relire contient ses valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » le relit avec le filtre et le masque si le filtre le retient encore, et « Abandonner l'exécution » le laisse tel qu'il est maintenant.",
       "readsAgain_other": "Le masquage en tranches {{set}}, limité par un filtre, est encore ouvert, et {{formatted}} enregistrements qu'il doit relire contiennent leurs valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » les relit avec le filtre et masque ceux qu'il retient encore, et « Abandonner l'exécution » les laisse tels qu'ils sont maintenant.",
       "neverRead_one": "{{formatted}} enregistrement {{object}} est revenu de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, l'ait jamais lu : sa reprise le laisse tel quel. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre le masque si le filtre le retient.",
-      "neverRead_other": "{{formatted}} enregistrements {{object}} sont revenus de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, les ait jamais lus : sa reprise les laisse tels quels. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre masque ceux que le filtre retient."
+      "neverRead_other": "{{formatted}} enregistrements {{object}} sont revenus de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, les ait jamais lus : sa reprise les laisse tels quels. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre masque ceux que le filtre retient.",
+      "notTold": "Les enregistrements {{object}} revenus de la corbeille avec les autres n'ont pas pu être lus ({{why}}) : le masquage arrêté n'en a pas été averti. Une fois sa reprise terminée, relancez ce masquage par une nouvelle exécution : elle passe sur tous les enregistrements."
     },
     "saveRefused": {
       "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",

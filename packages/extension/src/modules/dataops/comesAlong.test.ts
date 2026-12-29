@@ -179,6 +179,7 @@ describe('an undelete that tells the maskings left stopped what comes along', ()
 
     expect(told).toEqual([`Contact ${CONTACT} true ${heldAt}`, `undelete ${ACCOUNT}`]);
     expect(act.notes()).toEqual([]);
+    expect(act.notices()).toEqual([]);
   });
 
   it('says of which objects they could not be looked for and what to run then, and brings the records back all the same', async () => {
@@ -199,6 +200,13 @@ describe('an undelete that tells the maskings left stopped what comes along', ()
       expect.stringMatching(
         /^Which Contact records came back .+ could not be read \(.*Your query timed out\).+ run that masking again as a new run: it goes over every record\.$/,
       ),
+    ]);
+    // By the code the panel words it by, with the same reason.
+    expect(act.notices()).toEqual([
+      {
+        code: 'MASKING_NOT_TOLD',
+        params: { object: 'Contact', why: expect.stringContaining('Your query timed out') },
+      },
     ]);
   });
 

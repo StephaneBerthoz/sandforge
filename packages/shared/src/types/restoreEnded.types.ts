@@ -30,9 +30,27 @@ export interface RestoreLeftMasked {
   after: { objectApiName: string; slices: number[] };
 }
 
+/** What a restore says beside its own words, by the code of the notification that says it alone. */
+export interface RestoreNotice {
+  code: string;
+  params: Record<string, string | number>;
+}
+
+/**
+ * What a restore that broke part way says, for its page to word it: the
+ * `message` of its error says both, in English.
+ */
+export interface RestoreBroken {
+  /** What broke it, as it was said. */
+  said: string;
+  /** What it told, or what the duplicate rules wrote, before it broke. */
+  notices: RestoreNotice[];
+}
+
 /**
  * What a restore that ended short of its backup, or told something of what it
  * brought back, did: for its notification to say in the interface language.
+ * What it brought back from the recycle bin is said by a notification of its own.
  */
 export interface RestoreEndedShort {
   /** The org it wrote to, as the user calls it. */
@@ -41,8 +59,6 @@ export interface RestoreEndedShort {
   cancelled?: true;
   /** Rows written back that the org held once read again. */
   written: number;
-  /** Records it brought back from the recycle bin. */
-  broughtBack: number;
   /** Rows the org already held as the backup does. */
   unchanged: number;
   /** Rows the org refused. */
@@ -64,9 +80,8 @@ export interface RestoreEndedShort {
    */
   landedLate?: Array<{ objectApiName: string; count: number }>;
   /**
-   * What the maskings left stopped were told of the records put back, and
-   * what the duplicate rules wrote, as the notifications that say it alone
-   * carry it.
+   * What the maskings left stopped were told of the records put back, or could
+   * not be, and what the duplicate rules wrote.
    */
-  notices?: Array<{ code: string; params: Record<string, string | number> }>;
+  notices?: RestoreNotice[];
 }

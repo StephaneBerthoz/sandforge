@@ -26,6 +26,7 @@ import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlV
 import { idKey } from '../forge/sample/sampleRank.js';
 import type { RecordsOf } from './leftOutInBin.js';
 import type { MaskingsTold } from './maskingsTold.js';
+import type { MaskingNotice } from './restoredRuns.js';
 
 /** What the recycle bin of an org is read through. */
 export interface BinReads {
@@ -210,6 +211,8 @@ export interface TellingAlong {
   undelete: (ids: string[]) => Promise<unknown>;
   /** What could not be looked for, a sentence each, with what to do; none before the first undelete. */
   notes(): string[];
+  /** The same, each by the code the panel words it by. */
+  notices(): MaskingNotice[];
 }
 
 /**
@@ -229,7 +232,7 @@ export function tellingWhatComesAlong(
   { heldAt, aheadMs }: { heldAt: string; aheadMs: () => Promise<number> },
 ): TellingAlong {
   const objects = maskings?.goneThrough(heldAt) ?? [];
-  if (!maskings || objects.length === 0) return { undelete, notes: () => [] };
+  if (!maskings || objects.length === 0) return { undelete, notes: () => [], notices: () => [] };
   const bin = new ComesAlong(
     org,
     objects,
@@ -255,5 +258,10 @@ export function tellingWhatComesAlong(
           'Once its resume is done, run that masking again as a new run: it goes over every ' +
           'record.',
       ),
+    notices: () =>
+      [...bin.unread].map(([object, why]) => ({
+        code: 'MASKING_NOT_TOLD',
+        params: { object, why },
+      })),
   };
 }

@@ -6,7 +6,6 @@ import { restoreEndedWords } from './restoreEnded';
 const ENDED = {
   org: 'uat',
   written: 1200,
-  broughtBack: 0,
   unchanged: 0,
   failed: 0,
 };
@@ -26,7 +25,6 @@ describe('restoreEndedWords', () => {
       words(
         {
           ...ENDED,
-          broughtBack: 2,
           unchanged: 1,
           failed: 3,
           refusal: { objectApiName: 'Contact', said: 'Name is required.' },
@@ -36,8 +34,8 @@ describe('restoreEndedWords', () => {
         ['A duplicate rule wrote 3 sets.'],
       ),
     ).toBe(
-      'The restore of uat ended. 1,200 records written back. 2 brought back from the recycle ' +
-        "bin. 1 already held the backup's values. The org refused 3, which stay as they are. " +
+      "The restore of uat ended. 1,200 records written back. 1 already held the backup's " +
+        'values. The org refused 3, which stay as they are. ' +
         'The org said, of Contact: Name is required. The masking its backup was taken for still ' +
         'counts: a rewind, an undo and a replay still ask about it. The Backups tab of DataOps ' +
         'says what is left as it was, or could not be read back, and why. A duplicate rule wrote 3 sets.',
@@ -51,7 +49,6 @@ describe('restoreEndedWords', () => {
       'Vous avez arrêté la restauration de uat avant la fin : la même restauration remet le reste.',
     );
     expect(said).toContain('1 enregistrement réécrit.');
-    expect(said).not.toContain('corbeille');
     // Its page lists nothing of it: it is not sent there.
     expect(said).not.toContain('Sauvegardes');
   });

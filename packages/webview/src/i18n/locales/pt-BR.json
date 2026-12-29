@@ -314,8 +314,6 @@
       "cancelled": "Você parou a restauração de {{org}} antes do fim: a mesma restauração devolve o restante.",
       "written_one": "{{formatted}} registro regravado.",
       "written_other": "{{formatted}} registros regravados.",
-      "broughtBack_one": "{{formatted}} recuperado da lixeira.",
-      "broughtBack_other": "{{formatted}} recuperados da lixeira.",
       "unchanged_one": "{{formatted}} já tinha os valores do backup.",
       "unchanged_other": "{{formatted}} já tinham os valores do backup.",
       "refused_one": "A org recusou {{formatted}}, que fica como está.",
@@ -418,7 +416,8 @@
       "readsAgain_one": "O mascaramento em partes {{set}}, limitado por um filtro, ainda está aberto, e {{formatted}} registro que ele deve reler contém seus valores. Na aba Mascaramento do DataOps, “Retomar” o relê com o filtro e o mascara se o filtro ainda o escolher, e “Abandonar a execução” o deixa como está agora.",
       "readsAgain_other": "O mascaramento em partes {{set}}, limitado por um filtro, ainda está aberto, e {{formatted}} registros que ele deve reler contêm seus valores. Na aba Mascaramento do DataOps, “Retomar” os relê com o filtro e mascara os que ele ainda escolher, e “Abandonar a execução” os deixa como estão agora.",
       "neverRead_one": "{{formatted}} registro de {{object}} voltou da lixeira sem que o mascaramento em partes {{set}}, limitado por um filtro, o tivesse lido: sua retomada o deixa como está. Quando esse mascaramento terminar, uma nova execução com o mesmo filtro o mascara se o filtro o escolher.",
-      "neverRead_other": "{{formatted}} registros de {{object}} voltaram da lixeira sem que o mascaramento em partes {{set}}, limitado por um filtro, os tivesse lido: sua retomada os deixa como estão. Quando esse mascaramento terminar, uma nova execução com o mesmo filtro mascara os que o filtro escolher."
+      "neverRead_other": "{{formatted}} registros de {{object}} voltaram da lixeira sem que o mascaramento em partes {{set}}, limitado por um filtro, os tivesse lido: sua retomada os deixa como estão. Quando esse mascaramento terminar, uma nova execução com o mesmo filtro mascara os que o filtro escolher.",
+      "notTold": "Não foi possível ler quais registros de {{object}} voltaram da lixeira com os outros ({{why}}): o mascaramento parado não sabe deles. Quando a retomada dele terminar, execute de novo esse mascaramento como uma nova execução: ela percorre todos os registros."
     },
     "saveRefused": {
       "denied": "Nada foi salvo: seu usuário não pode gravar {{path}}. Salve de novo em uma pasta sua, por exemplo a sua pasta pessoal.",

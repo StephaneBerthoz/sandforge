@@ -357,7 +357,6 @@ describe('BridgeProvider', () => {
         restoreEnded: {
           org: 'uat',
           written: 0,
-          broughtBack: 0,
           unchanged: 0,
           failed: 2,
           refusal: { objectApiName: 'Contact', said: 'Name is required' },

@@ -7,7 +7,7 @@ import i18n from '../i18n';
 import fr from '../i18n/locales/fr.json';
 import { sayErrorsOf } from '../utils/channelWords';
 
-import { RUN_OUTLIVED_WAIT, useMessageResponse } from './useMessageResponse';
+import { handlerErrorWords, RUN_OUTLIVED_WAIT, useMessageResponse } from './useMessageResponse';
 import type { MessageResponseHandler, UseMessageResponseOptions } from './useMessageResponse';
 
 /** Dispatch a simulated extension-to-webview message. */
@@ -383,6 +383,33 @@ describe('useMessageResponse', () => {
 
     expect(result.current.loading).toBe(false);
     expect(result.current.data).toEqual({ enabled: true });
+  });
+
+  it('says what broke a restore, then what it told beside, each in the interface language', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    const broken = {
+      code: 'UNKNOWN',
+      message: 'socket hang up. Which Contact records came back from the recycle bin …',
+      restoreBroken: {
+        said: 'socket hang up',
+        notices: [
+          { code: 'MASKING_NOT_TOLD', params: { object: 'Contact', why: 'QUERY_TIMEOUT' } },
+        ],
+      },
+    };
+    const { words, code } = handlerErrorWords('dataops:rollback', 'dataops:error', broken);
+    expect(code).toBe('UNKNOWN');
+    expect(words).toMatch(/^socket hang up\. .*Contact revenus de la corbeille .*QUERY_TIMEOUT/);
+    expect(words).not.toContain('came back');
+    // The duplicate rules wrote nothing: what broke it is all there is to say.
+    expect(
+      handlerErrorWords('dataops:rollback', 'dataops:error', {
+        ...broken,
+        restoreBroken: { said: 'socket hang up', notices: [] },
+      }).words,
+    ).toBe('socket hang up');
+    await i18n.changeLanguage('en');
   });
 
   it('should allow setLoading and setError to be called externally', () => {

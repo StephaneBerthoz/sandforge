@@ -47,8 +47,8 @@ export function restoreShortfallWords(
 
 /**
  * What a restore did, in the words of its notification: what it wrote, what
- * it brought back, what the org refused and why, what its backup had not,
- * what stays masked, and where the rest is said.
+ * the org refused and why, what its backup had not, what stays masked, and
+ * where the rest is said.
  *
  * @param told - Its `notices`, in the words of the notifications that say each alone.
  */
@@ -57,7 +57,7 @@ export function restoreEndedWords(
   t: Translate,
   told: readonly string[] = [],
 ): string {
-  const { org, written, broughtBack, unchanged, failed, refusal, shortfall, leftMasked } = ended;
+  const { org, written, unchanged, failed, refusal, shortfall, leftMasked } = ended;
   const landedLate = ended.landedLate?.map(
     (of) => `${of.objectApiName} (${formatNumber(of.count)})`,
   );
@@ -65,7 +65,6 @@ export function restoreEndedWords(
   return [
     t(ended.cancelled ? 'common.restoreEnded.cancelled' : 'common.restoreEnded.ended', { org }),
     t('common.restoreEnded.written', counted(written)),
-    ...(broughtBack > 0 ? [t('common.restoreEnded.broughtBack', counted(broughtBack))] : []),
     ...(unchanged > 0 ? [t('common.restoreEnded.unchanged', counted(unchanged))] : []),
     ...(failed > 0 ? [t('common.restoreEnded.refused', counted(failed))] : []),
     ...(refusal

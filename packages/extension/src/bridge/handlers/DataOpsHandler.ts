@@ -333,7 +333,7 @@ import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { giveUpMasking } from './giveUpMasking.js';
-import { restoreEndedOf } from '../../modules/dataops/restoreEnded.js';
+import { restoreEndedOf, restoreBrokenOf } from '../../modules/dataops/restoreEnded.js';
 import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
@@ -4706,7 +4706,7 @@ export class DataOpsHandler implements DomainHandler {
         notLookedFor.length > 0 ||
         duplicatesLeft(duplicates)
       ) {
-        // The count of what came back under its code: the warning is in English alone.
+        // What came back is counted under its own code, not in the warning too.
         sayBroughtBack();
         sendNotification(
           this.deps,
@@ -4722,7 +4722,11 @@ export class DataOpsHandler implements DomainHandler {
               maskingCounts: (left?.fields.length ?? 0) > 0,
               leftMasked,
               landedLate: since?.landedLate ?? [],
-              notices: [...putBack.notices(), duplicatesNotice(duplicates)],
+              notices: [
+                ...comingBack.notices(),
+                ...putBack.notices(),
+                duplicatesNotice(duplicates),
+              ],
             }),
           },
         );
@@ -4745,18 +4749,27 @@ export class DataOpsHandler implements DomainHandler {
         .filter((said) => said)
         .join(' ');
       sayBroughtBack();
+      const said = extractErrorMessage(err);
       // Dual channel, single display (see handleBackup).
       sendHandlerError(
         this.deps,
         'dataops:rollback',
         'dataops:error',
         msg,
-        duplicatesSaid
-          ? new Error(`${extractErrorMessage(err).replace(/\.?$/, '.')} ${duplicatesSaid}`)
-          : err,
+        duplicatesSaid ? new Error(`${said.replace(/\.?$/, '.')} ${duplicatesSaid}`) : err,
         {
           code: guardRefusalCode(err),
-          ...(duplicates ? { extraPayload: { duplicates } } : {}),
+          extraPayload: {
+            ...(duplicates ? { duplicates } : {}),
+            ...(duplicatesSaid
+              ? {
+                  restoreBroken: restoreBrokenOf(said, [
+                    ...(comingBack?.notices() ?? []),
+                    duplicatesNotice(duplicates),
+                  ]),
+                }
+              : {}),
+          },
         },
       );
       sendOperationFailed(this.deps, rollbackOpId, extractErrorMessage(err), true, {

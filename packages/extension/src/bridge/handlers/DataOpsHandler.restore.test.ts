@@ -750,7 +750,15 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         /Which Contact records came back .* could not be read \(QUERY_TIMEOUT\).* run that masking again as a new run/,
       );
       expect(last('dataops:rollback:response')).toMatchObject({ status: 'success', message: said });
-      expect(last('notification')).toMatchObject({ level: 'warning', message: said });
+      // To the panel by its code too, for the notification to say it in its own language.
+      const notices = [
+        { code: 'MASKING_NOT_TOLD', params: { object: 'Contact', why: 'QUERY_TIMEOUT' } },
+      ];
+      expect(last('notification')).toMatchObject({
+        level: 'warning',
+        message: said,
+        restoreEnded: { notices },
+      });
 
       // Said by a restore that fails after them too.
       org.delete('Account', ACCOUNT_ID);
@@ -761,6 +769,8 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         message: expect.stringMatching(
           /ECONNRESET\. Which Contact records came back .*QUERY_TIMEOUT/,
         ),
+        // What broke it apart, in the words of the org.
+        restoreBroken: { said: expect.stringMatching(/ECONNRESET$/), notices },
       });
     });
 
@@ -812,7 +822,6 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(last('notification')?.restoreEnded).toEqual({
         org: expect.any(String),
         written: 0,
-        broughtBack: 1,
         unchanged: expect.any(Number),
         failed: 1,
         refusal: { objectApiName: 'Contact', said: expect.stringContaining('Title is locked') },
@@ -854,7 +863,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         notHeld: { total: 1 },
       });
       expect(last('operation:completed')).toMatchObject({ result: { totalRecords: 2 } });
-      // The warning is worded in English alone: the count goes out beside it, under its code.
+      // The count goes out beside the warning, under its code, and is not in its words too.
       expect(allOf('notification')).toMatchObject([
         {
           level: 'info',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { restoreEndedOf } from './restoreEnded.js';
+import { restoreBrokenOf, restoreEndedOf } from './restoreEnded.js';
 
 const TOTALS = { totalRestored: 3, totalBroughtBack: 1, totalFailed: 2, totalUnchanged: 4 };
 const NONE = {
@@ -29,7 +29,6 @@ describe('restoreEndedOf', () => {
     ).toEqual({
       org: 'uat',
       written: 3,
-      broughtBack: 1,
       unchanged: 4,
       failed: 2,
       refusal: { objectApiName: 'Contact', said: 'REQUIRED_FIELD_MISSING: Name is required' },
@@ -92,5 +91,15 @@ describe('restoreEndedOf', () => {
     ]) {
       expect(left).toMatchObject({ listed: true });
     }
+  });
+});
+
+describe('restoreBrokenOf', () => {
+  it('sets what broke the restore apart from what it told before, by code', () => {
+    // The duplicate rules left nothing: no code.
+    expect(restoreBrokenOf('socket hang up', [STARTS_OVER, {}])).toEqual({
+      said: 'socket hang up',
+      notices: [STARTS_OVER],
+    });
   });
 });

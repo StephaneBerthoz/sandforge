@@ -314,8 +314,6 @@
       "cancelled": "Usted detuvo la restauración de {{org}} antes del final: la misma restauración devuelve el resto.",
       "written_one": "{{formatted}} registro reescrito.",
       "written_other": "{{formatted}} registros reescritos.",
-      "broughtBack_one": "{{formatted}} recuperado de la papelera de reciclaje.",
-      "broughtBack_other": "{{formatted}} recuperados de la papelera de reciclaje.",
       "unchanged_one": "{{formatted}} ya tenía los valores del respaldo.",
       "unchanged_other": "{{formatted}} ya tenían los valores del respaldo.",
       "refused_one": "La org rechazó {{formatted}}, que queda como está.",
@@ -418,7 +416,8 @@
       "readsAgain_one": "El enmascaramiento en tramos {{set}}, limitado por un filtro, sigue abierto, y {{formatted}} registro que debe volver a leer contiene sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» lo vuelve a leer con el filtro y lo enmascara si el filtro aún lo elige, y «Abandonar la ejecución» lo deja como está ahora.",
       "readsAgain_other": "El enmascaramiento en tramos {{set}}, limitado por un filtro, sigue abierto, y {{formatted}} registros que debe volver a leer contienen sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» los vuelve a leer con el filtro y enmascara los que aún elige, y «Abandonar la ejecución» los deja como están ahora.",
       "neverRead_one": "{{formatted}} registro de {{object}} volvió de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, lo hubiera leído: su reanudación lo deja como está. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro lo enmascara si el filtro lo elige.",
-      "neverRead_other": "{{formatted}} registros de {{object}} volvieron de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, los hubiera leído: su reanudación los deja como están. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro enmascara los que el filtro elige."
+      "neverRead_other": "{{formatted}} registros de {{object}} volvieron de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, los hubiera leído: su reanudación los deja como están. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro enmascara los que el filtro elige.",
+      "notTold": "No se pudo leer qué registros de {{object}} volvieron de la papelera de reciclaje con los demás ({{why}}): el enmascaramiento detenido no sabe de ellos. Cuando termine su reanudación, ejecute de nuevo ese enmascaramiento como una ejecución nueva: recorre todos los registros."
     },
     "saveRefused": {
       "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",

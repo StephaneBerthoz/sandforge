@@ -1,16 +1,15 @@
 import type {
   DataOpsRollbackResponse,
+  RestoreBroken,
   RestoreEndedShort,
   RestoreLeftMasked,
+  RestoreNotice,
   RestoreShortObject,
 } from '@sandforge/shared';
 
 /** The counts of a restore, as its answer carries them. */
 type RestoreTotals = Required<
-  Pick<
-    DataOpsRollbackResponse['payload'],
-    'totalRestored' | 'totalBroughtBack' | 'totalFailed' | 'totalUnchanged'
-  >
+  Pick<DataOpsRollbackResponse['payload'], 'totalRestored' | 'totalFailed' | 'totalUnchanged'>
 >;
 
 /** What a restore came to beside its counts. */
@@ -30,8 +29,18 @@ export interface RestoreEnding {
   /** Of each object, the records it took for what an update of the Sync run wrote late. */
   landedLate: NonNullable<RestoreEndedShort['landedLate']>;
   /** What else it says, by the codes of the notifications that say it alone; none for nothing. */
-  notices: ReadonlyArray<{ code?: string; params?: Record<string, string | number> }>;
+  notices: ReadonlyArray<Partial<RestoreNotice>>;
 }
+
+/** The notices that say something: what left nothing has no code. */
+const noticesLeft = (notices: RestoreEnding['notices']): RestoreNotice[] =>
+  notices.flatMap(({ code, params = {} }) => (code === undefined ? [] : [{ code, params }]));
+
+/** What the error of a restore that broke part way says, by `said`, what broke it, and by code. */
+export const restoreBrokenOf = (
+  said: string,
+  notices: RestoreEnding['notices'],
+): RestoreBroken => ({ said, notices: noticesLeft(notices) });
 
 /**
  * What the notification of a restore says, for the panel to say it in the
@@ -46,15 +55,12 @@ export function restoreEndedOf(
   const { cancelled, errors, shortfall, leftRecords, maskingCounts, leftMasked, landedLate } =
     ending;
   const [refusal] = errors;
-  const notices = ending.notices.flatMap(({ code, params = {} }) =>
-    code === undefined ? [] : [{ code, params }],
-  );
+  const notices = noticesLeft(ending.notices);
   const listed = totals.totalFailed > 0 || shortfall.length > 0 || leftRecords || maskingCounts;
   return {
     org,
     ...(cancelled ? { cancelled: true as const } : {}),
     written: totals.totalRestored,
-    broughtBack: totals.totalBroughtBack,
     unchanged: totals.totalUnchanged,
     failed: totals.totalFailed,
     ...(refusal

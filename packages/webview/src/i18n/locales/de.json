@@ -314,8 +314,6 @@
       "cancelled": "Sie haben die Wiederherstellung von {{org}} vor dem Ende gestoppt: Dieselbe Wiederherstellung schreibt den Rest zurück.",
       "written_one": "{{formatted}} Datensatz zurückgeschrieben.",
       "written_other": "{{formatted}} Datensätze zurückgeschrieben.",
-      "broughtBack_one": "{{formatted}} aus dem Papierkorb zurückgeholt.",
-      "broughtBack_other": "{{formatted}} aus dem Papierkorb zurückgeholt.",
       "unchanged_one": "{{formatted}} hatte bereits die Werte der Sicherung.",
       "unchanged_other": "{{formatted}} hatten bereits die Werte der Sicherung.",
       "refused_one": "Die Org hat {{formatted}} abgelehnt; er bleibt unverändert.",
@@ -418,7 +416,8 @@
       "readsAgain_one": "Die Maskierung in Abschnitten {{set}}, auf einen Filter beschränkt, ist noch offen, und {{formatted}} Datensatz, den sie erneut lesen soll, enthält seine Werte. Auf der Registerkarte „Maskierung“ von DataOps liest „Fortsetzen“ ihn erneut mit dem Filter und maskiert ihn, wenn der Filter ihn noch auswählt, und „Den Lauf aufgeben“ lässt ihn, wie er jetzt ist.",
       "readsAgain_other": "Die Maskierung in Abschnitten {{set}}, auf einen Filter beschränkt, ist noch offen, und {{formatted}} Datensätze, die sie erneut lesen soll, enthalten ihre Werte. Auf der Registerkarte „Maskierung“ von DataOps liest „Fortsetzen“ sie erneut mit dem Filter und maskiert die, die er noch auswählt, und „Den Lauf aufgeben“ lässt sie, wie sie jetzt sind.",
       "neverRead_one": "{{formatted}} Datensatz von {{object}} kam aus dem Papierkorb zurück, den die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt ihn, wie er ist. Ist diese Maskierung fertig, maskiert ihn ein neuer Lauf mit demselben Filter, wenn der Filter ihn auswählt.",
-      "neverRead_other": "{{formatted}} Datensätze von {{object}} kamen aus dem Papierkorb zurück, die die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt sie, wie sie sind. Ist diese Maskierung fertig, maskiert ein neuer Lauf mit demselben Filter die, die der Filter auswählt."
+      "neverRead_other": "{{formatted}} Datensätze von {{object}} kamen aus dem Papierkorb zurück, die die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt sie, wie sie sind. Ist diese Maskierung fertig, maskiert ein neuer Lauf mit demselben Filter die, die der Filter auswählt.",
+      "notTold": "Welche Datensätze von {{object}} mit den anderen aus dem Papierkorb zurückkamen, ließ sich nicht lesen ({{why}}): Die gestoppte Maskierung weiß nichts von ihnen. Ist ihre Fortsetzung fertig, führen Sie diese Maskierung als neuen Lauf erneut aus: Er geht alle Datensätze durch."
     },
     "saveRefused": {
       "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
