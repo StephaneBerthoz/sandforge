@@ -19,7 +19,7 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
-import { RESENDS_OF_AN_UNREACHED_CALL } from './stages/BatchWriter.js';
+import { RESENDS_OF_AN_UNREACHED_CALL } from './unreachedCalls.js';
 
 /** The deps of a run that write to its target. */
 export const TARGET_WRITES: ReadonlySet<PropertyKey> = new Set([

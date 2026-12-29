@@ -2724,7 +2724,8 @@ export function jsonResult(summary: ExecutionSummary, readCeiling?: number) {
 export function objectOutcomeLine(event: ForgeProgressEvent): string | undefined {
   // What a dry run's read brings is a step the simulated write ends: printed
   // as it was before the write was simulated, the line the read says it on.
-  if (event.status === 'running' && event.message.startsWith('[dry-run] ')) {
+  // So is a wait for a target no call reaches, which a run says it makes.
+  if (event.status === 'running' && /^\[(?:dry-run|waiting)\] /.test(event.message)) {
     return `  ${event.message}`;
   }
   if (event.status === 'scanning') {

@@ -53,6 +53,57 @@ function orgOf(child: 'Contact' | 'Order') {
   );
 }
 
+describe('ForgeExecutor, a target out of reach for some seconds', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  // Four calls in a row that never arrived were a target gone for good: a
+  // pass of four calls or more met them in one go, without a wait.
+  it.each([
+    ['the lookups', 'Contact'],
+    ['the statuses', 'Order'],
+  ] as const)(
+    'is waited for as %s are given, as it is for a row, and the run says it waits',
+    async (_what, child) => {
+      const org = orgOf(child);
+      let calls = 0;
+      const said: string[] = [];
+      const deps = {
+        ...org.deps,
+        updateRecords: async (...args: Parameters<typeof org.deps.updateRecords>) => {
+          calls++;
+          if (calls <= 3) {
+            throw Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+          }
+          return org.deps.updateRecords(...args);
+        },
+      };
+      const running = new ForgeExecutor(deps).execute(
+        graphOf([graphNode('Account', 0), graphNode(child, 1)], [graphEdge('Account', child)]),
+        'src',
+        'tgt',
+        ({ message }) => {
+          if (message.startsWith('[waiting] ')) said.push(message);
+        },
+        { rootRecordId: ACCOUNT, rootObjectApiName: 'Account' },
+      );
+      await vi.runAllTimersAsync();
+      const summary = await running;
+
+      expect(summary.errors).toEqual([]);
+      expect(calls).toBe(6);
+      expect(said).toHaveLength(3);
+      expect(said[0]).toMatch(
+        new RegExp(
+          `^\\[waiting\\] ${child}: a call never reached the target \\(connect ECONNREFUSED\\)\\. ` +
+            'Sent again in [12] s \\(1 of 3\\)\\.$',
+        ),
+      );
+      expect(said[2]).toContain('(3 of 3)');
+    },
+  );
+});
+
 describe('ForgeExecutor, a target no update reaches any more', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
   afterEach(() => void vi.useRealTimers());

@@ -37,6 +37,7 @@ import {
 } from './sandforge-clone';
 import type { ExecutionSummary, ForgeProgressEvent } from '../src/modules/forge/ForgeExecutor.js';
 import { SHORT_TEXTS_LINE } from '../src/modules/forge/ForgeAnonymizer.js';
+import { waitingForTheTarget } from '../src/modules/forge/unreachedCalls.js';
 import type { ForgeGap, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 
 const mockAskSf = vi.mocked(askSf);
@@ -1817,6 +1818,14 @@ describe('sandforge-clone object outcomes', () => {
         event('running', 'Simulating the write of 2 Contact records: nothing is sent...'),
       ),
     ).toBeUndefined();
+  });
+
+  it('prints that the run waits for a target no call reaches', () => {
+    const waits = waitingForTheTarget('Contact', new Error('getaddrinfo EAI_AGAIN'), 1_500, 0);
+    expect(objectOutcomeLine(waits)).toBe(
+      '  [waiting] Contact: a call never reached the target (getaddrinfo EAI_AGAIN). ' +
+        'Sent again in 2 s (1 of 3).',
+    );
   });
 
   it('prints a skipped object with the reason it was skipped, as it prints the others', () => {

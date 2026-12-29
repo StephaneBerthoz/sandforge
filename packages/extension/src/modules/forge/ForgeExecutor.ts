@@ -393,6 +393,7 @@ import {
 } from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
+import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { targetClock } from './journalClock.js';
 import { ResumeStamps } from './resumeStamps.js';
@@ -5492,6 +5493,12 @@ export class ForgeExecutor {
   private running: ExecutionState | null = null;
   /** Whether the target still takes the run's writes, asked after each of them. */
   private readonly target = new TargetWatch();
+  /** The waits of its writes while no call reaches the target; `rowDeps` are its rows' writer's. */
+  private readonly unreached = new UnreachedCalls(
+    () => this.target.gone,
+    () => this.isAborted,
+  );
+  private readonly rowDeps: ForgeExecutorDeps;
   /** What a part that takes a run up keeps of how its writes date the records of the parts before it. */
   private readonly stamps = new ResumeStamps(() => this.target.gone);
 
@@ -5501,7 +5508,9 @@ export class ForgeExecutor {
    *   (`readingInColumnGroups`).
    */
   constructor(deps: ForgeExecutorDeps) {
-    this.deps = this.stamps.watching(this.target.watching(readingInColumnGroups(deps)));
+    const writes = this.stamps.watching(this.target.watching(readingInColumnGroups(deps)));
+    this.deps = this.unreached.waitingOut(writes);
+    this.rowDeps = this.unreached.waitingOut(writes, UPDATES_ALONE);
   }
 
   /**
@@ -5847,6 +5856,7 @@ export class ForgeExecutor {
     this.isPaused = false;
     this.pauseResolve = null;
     this.target.begin();
+    this.unreached.tell = onProgress;
     // Before the first describe of the objects the run adds: every request
     // from here on is the run's.
     const requestsBefore = this.deps.requestsSent?.();
@@ -5992,7 +6002,7 @@ export class ForgeExecutor {
             )
           : this.deps,
       ),
-      batchWriter: new BatchWriter(this.deps, this.deps.batchStrategy, undefined, splitting),
+      batchWriter: new BatchWriter(this.rowDeps, this.deps.batchStrategy, undefined, splitting),
       splitting,
       smallerCallsSaid: new Map<string, number>(),
       failedObjects: new Set<string>(),

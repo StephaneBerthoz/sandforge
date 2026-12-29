@@ -157,6 +157,11 @@ import {
 import { waysToWriteApart } from '../refusalWaysOut.js';
 import { MatchingRuleItems } from '../matchingRuleItems.js';
 import {
+  RESEND_DELAY_MS,
+  RESENDS_OF_AN_UNREACHED_CALL,
+  waitingForTheTarget,
+} from '../unreachedCalls.js';
+import {
   notSentAloneNote,
   refusedWithoutARecord,
   RuledRowsSent,
@@ -206,14 +211,6 @@ export const WRITE_API_MAX_BATCH: Readonly<Record<ResolvedBatchStrategy['api'], 
  */
 
 /**
- * Times a call is sent again when what it threw proves it never reached the
- * target — no connection, no address for its host, the edge's word that the
- * org is unavailable: the target holds none of its rows, so none can be
- * written twice. See `whatTheWriteLeft`.
- */
-export const RESENDS_OF_AN_UNREACHED_CALL = 3;
-
-/**
  * Times a row is sent again that the target refused for a record it could not
  * lock (`UNABLE_TO_LOCK_ROW`). A call commits each of its rows on its own
  * (`allOrNone` false), so a row refused so was not written: another
@@ -228,9 +225,6 @@ const RESENDS_OF_A_LOCKED_ROW = 3;
  * another.
  */
 const ROUNDS_WITHOUT_FIELDS = 3;
-
-/** The wait before the first of those sends: doubled before each next one, up to half of it left to chance. */
-const RESEND_DELAY_MS = 2_000;
 
 /** Wait `ms` milliseconds. */
 function sleep(ms: number): Promise<void> {
@@ -2065,11 +2059,7 @@ export class BatchWriter {
           return { thrown, left, tries: resends + 1 };
         }
         const delay = this.backoff.calculateDelay(resends);
-        logger.warn(
-          `[forge] ${write.objectApiName}: a call of ${nRecords(payloads.length)} never reached ` +
-            `the target (${extractErrorMessage(thrown)}) — sent again in ${delay} ms ` +
-            `(${resends + 1}/${RESENDS_OF_AN_UNREACHED_CALL}).`,
-        );
+        input.onProgress(waitingForTheTarget(write.objectApiName, thrown, delay, resends));
         await this.wait(delay);
         await input.waitIfPaused();
       }
