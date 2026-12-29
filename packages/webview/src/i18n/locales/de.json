@@ -10561,7 +10561,7 @@
       "numbersExhausted_one": "{{count}} Telefonnummer leer gelassen: Die 10.000 fiktiven Nummern des Bereichs wurden alle an andere Nummern des Laufs vergeben.",
       "numbersExhausted_other": "{{count}} Telefonnummern leer gelassen: Die 10.000 fiktiven Nummern des Bereichs wurden alle an andere Nummern des Laufs vergeben.",
       "neutralized": "Vor dem Schreiben neutralisiert: {{values}} in {{fields}}. Jede E-Mail-Adresse wurde unter .invalid geschrieben und jede Telefonnummer als fiktive Nummer, sodass das, was die Automatisierung der Ziel-Org an sie gesendet hat, niemanden erreicht hat.",
-      "none": "Vor dem Schreiben neutralisiert: Die geschriebenen Datensätze enthielten weder E-Mail-Adressen noch Telefonnummern.",
+      "none": "Nichts zu neutralisieren: Die geschriebenen Datensätze enthielten keine E-Mail-Adresse und keine Telefonnummer.",
       "kept": "So geschrieben, wie die Quelle sie enthält, wie für diesen Lauf gewünscht: Die Automatisierung der Ziel-Org kann echten Personen E-Mails oder SMS gesendet haben.",
       "keptBesideFramework": "Das Framework hat die E-Mail-Adressen und Telefonnummern in {{fields}} ersetzt. Die aller anderen Felder wurden so geschrieben, wie die Quelle sie enthält, wie für diesen Lauf gewünscht: Die Automatisierung der Ziel-Org kann darüber echten Personen E-Mails oder SMS gesendet haben.",
       "neutralizedSimulated": "Ein echter Lauf würde {{values}} in {{fields}} neutralisieren: jede E-Mail-Adresse unter .invalid und jede Telefonnummer als fiktive Nummer.",
@@ -10577,7 +10577,9 @@
       "refusedOtherForm_one": "{{count}} Datensatz in einer anderen Form",
       "refusedOtherForm_other": "{{count}} Datensätze in einer anderen Form",
       "refusedWithoutField_one": "{{count}} Datensatz ohne das Feld",
-      "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld"
+      "refusedWithoutField_other": "{{count}} Datensätze ohne das Feld",
+      "noneReachable": "Nichts zu neutralisieren: Keine E-Mail-Adresse und keine Telefonnummer der geschriebenen Datensätze konnte jemanden erreichen. Jede Adresse stand bereits unter .invalid oder .test, und jede Nummer war bereits fiktiv.",
+      "noneReachableSimulated": "Nichts zu neutralisieren: Keine E-Mail-Adresse und keine Telefonnummer der Datensätze, die ein echter Lauf schreiben würde, könnte jemanden erreichen. Jede Adresse steht bereits unter .invalid oder .test, und jede Nummer ist bereits fiktiv."
     },
     "heldInKeys": {
       "title": "Unverändert übernommene Schlüssel",

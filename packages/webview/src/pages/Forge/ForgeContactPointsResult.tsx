@@ -15,6 +15,20 @@ export interface ForgeContactPointsResultProps {
 }
 
 /**
+ * What is said of a run that changed no value: its records held none, or held
+ * some that reached no one already, as an anonymization writes them. A run
+ * kept from before these were counted is said the second way, true of both.
+ */
+function noneKey(report: ForgeContactPointsReport, simulation: boolean) {
+  if (report.alreadyUnreachable === 0) {
+    return simulation ? 'runResults.contactPoints.noneSimulated' : 'runResults.contactPoints.none';
+  }
+  return simulation
+    ? 'runResults.contactPoints.noneReachableSimulated'
+    : 'runResults.contactPoints.noneReachable';
+}
+
+/**
  * What a run did with the email addresses and phone numbers of the records it
  * wrote: neutralized them — every address under `.invalid`, every number a
  * fictional one — with how many values in how many fields, field by field; or
@@ -60,9 +74,7 @@ export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> =
         </p>
       ) : report.values === 0 ? (
         <p className="mt-0.5" data-testid="forge-results-contact-points-summary">
-          {t(
-            simulation ? 'runResults.contactPoints.noneSimulated' : 'runResults.contactPoints.none',
-          )}
+          {t(noneKey(report, simulation))}
         </p>
       ) : (
         <>
@@ -89,29 +101,30 @@ export const ForgeContactPointsResult: React.FC<ForgeContactPointsResultProps> =
               {t('runResults.contactPoints.numbersExhausted', { count: report.numbersExhausted })}
             </p>
           )}
-          {report.refusedForms && report.refusedForms.length > 0 && (
-            // A rule of the target that refuses .invalid, or a phone's
-            // layout: what went in under another form, or without the field,
-            // which the sentence above would otherwise hide.
-            <div className="mt-1" data-testid="forge-results-contact-points-refused">
-              <p>{t('runResults.contactPoints.refusedForms')}</p>
-              <ul className="mt-0.5 space-y-0.5">
-                {report.refusedForms.map(({ objectApiName, field, otherForm, withoutField }) => (
-                  <li
-                    key={`${objectApiName}.${field}`}
-                    data-testid="forge-results-contact-points-refused-row"
-                  >
-                    <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
-                    {` — ${t('runResults.contactPoints.refusedOtherForm', { count: otherForm })}, ${t(
-                      'runResults.contactPoints.refusedWithoutField',
-                      { count: withoutField },
-                    )}`}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </>
+      )}
+      {report.neutralized && report.refusedForms && report.refusedForms.length > 0 && (
+        // A rule of the target that refuses .invalid, or a phone's
+        // layout: what went in under another form, or without the field,
+        // which the sentence above would otherwise hide -- of a run that
+        // had nothing to neutralize too, its addresses already unreachable.
+        <div className="mt-1" data-testid="forge-results-contact-points-refused">
+          <p>{t('runResults.contactPoints.refusedForms')}</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {report.refusedForms.map(({ objectApiName, field, otherForm, withoutField }) => (
+              <li
+                key={`${objectApiName}.${field}`}
+                data-testid="forge-results-contact-points-refused-row"
+              >
+                <span className="font-mono text-text-primary">{`${objectApiName}.${field}`}</span>
+                {` — ${t('runResults.contactPoints.refusedOtherForm', { count: otherForm })}, ${t(
+                  'runResults.contactPoints.refusedWithoutField',
+                  { count: withoutField },
+                )}`}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

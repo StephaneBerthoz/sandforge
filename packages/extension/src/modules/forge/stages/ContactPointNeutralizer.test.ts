@@ -171,7 +171,12 @@ describe('ContactPointNeutralizer', () => {
     );
 
     expect(rows).toEqual([{ Email: 'jane@acme.com.INVALID' }, { Email: '' }, { Email: null }]);
-    expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+    expect(neutralizer.report()).toEqual({
+      neutralized: true,
+      fields: [],
+      values: 0,
+      alreadyUnreachable: 1,
+    });
   });
 
   it('leaves an address under .test, the form a run writes once the target refused .invalid, in a field and in a text', () => {
@@ -185,7 +190,12 @@ describe('ContactPointNeutralizer', () => {
     expect(rows).toEqual([
       { Email: 'jane@acme.com.test', Notification_Email__c: 'cc ana@acme.com.TEST' },
     ]);
-    expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+    expect(neutralizer.report()).toEqual({
+      neutralized: true,
+      fields: [],
+      values: 0,
+      alreadyUnreachable: 2,
+    });
   });
 
   it('says, field by field, the rows a rule of the target refused under the first form, written under another or without the field', () => {
@@ -673,7 +683,12 @@ describe('ContactPointNeutralizer', () => {
       const taken = madeBy(neutralizer);
       madeBy(neutralizer);
 
-      expect(neutralizer.report()).toEqual({ neutralized: true, fields: [], values: 0 });
+      expect(neutralizer.report()).toEqual({
+        neutralized: true,
+        fields: [],
+        values: 0,
+        alreadyUnreachable: 0,
+      });
       neutralizer.wrote('Contact', taken);
       neutralizer.wrote('Contact', taken);
 
@@ -688,6 +703,34 @@ describe('ContactPointNeutralizer', () => {
 
       neutralizer.wrote('Contact', madeBy(neutralizer), { writable: new Set(['Email']) });
       expect(countedBy(neutralizer)).toEqual({ Email: 2 });
+    });
+
+    it('counts apart the values that reached no one already, of the rows the target took', () => {
+      const neutralizer = new ContactPointNeutralizer('salt');
+      const fields = [...FIELDS, field('Notify_Emails__c', 'textarea', 255)];
+      const read = () => ({
+        Email: 'jane@acme.com.test',
+        Phone: '+33 6 39 98 12 34',
+        Notify_Emails__c: 'to a@acme.com.invalid',
+      });
+      const [taken, refused, narrowed] = [read(), read(), read()];
+      const none = { Email: '', Phone: 'none', Notify_Emails__c: 'nobody' };
+      for (const row of [taken, refused, narrowed, none]) {
+        neutralizer.forObject('Contact', fields)?.(row);
+      }
+
+      neutralizer.wrote('Contact', none);
+      expect(neutralizer.report().alreadyUnreachable).toBe(0);
+      neutralizer.wrote('Contact', taken);
+      neutralizer.wrote('Contact', taken);
+      neutralizer.wrote('Contact', narrowed, { writable: new Set(['Email']) });
+
+      expect(neutralizer.report()).toEqual({
+        neutralized: true,
+        fields: [],
+        values: 0,
+        alreadyUnreachable: 4,
+      });
     });
 
     it('counts a value a rule refused in every form with the field it went without', () => {

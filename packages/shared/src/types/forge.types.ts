@@ -3532,6 +3532,14 @@ export interface ForgeContactPointsReport {
    */
   values: number;
   /**
+   * The values the rows written held unreachable already, and the run left as
+   * they were: an address under `.invalid` or `.test`, a number of the range
+   * kept for fiction, as an anonymization writes them. Zero of a run that
+   * neutralized nothing for want of any; absent of one that neutralized some
+   * and met none.
+   */
+  alreadyUnreachable?: number;
+  /**
    * The phone numbers left out, their field empty, because every fictional
    * number of the range was already given to another number of the run: the
    * range holds 10 000. Absent when none was.

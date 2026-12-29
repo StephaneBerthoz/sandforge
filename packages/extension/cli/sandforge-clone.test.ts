@@ -3070,6 +3070,7 @@ describe('sandforge-clone describes', () => {
           neutralized: !keep,
           fields: [],
           values: 0,
+          ...(keep ? {} : { alreadyUnreachable: 0 }),
         });
       }
     });

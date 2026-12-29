@@ -2232,12 +2232,13 @@ export function contactPointLines(report: ForgeContactPointsReport | undefined):
           'field written as read (--keep-contact-points)',
     ];
   }
-  if (report.values === 0) return ['emails and phone numbers: none to neutralize'];
+  const refused = refusedFormsLines(report).map((line) => `  ${line}`);
+  if (report.values === 0) return ['emails and phone numbers: none to neutralize', ...refused];
   const fields = report.fields.map((f) => `${f.objectApiName}.${f.field} ${f.values}`).join(', ');
   return [
     `emails and phone numbers: ${report.values} neutralized (${fields}) -- addresses under ` +
       '.invalid, numbers fictional',
-    ...refusedFormsLines(report).map((line) => `  ${line}`),
+    ...refused,
   ];
 }
 

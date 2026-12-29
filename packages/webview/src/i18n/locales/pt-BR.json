@@ -10561,7 +10561,7 @@
       "numbersExhausted_one": "{{count}} número de telefone deixado vazio: os 10.000 números fictícios do intervalo foram todos dados a outros números da execução.",
       "numbersExhausted_other": "{{count}} números de telefone deixados vazios: os 10.000 números fictícios do intervalo foram todos dados a outros números da execução.",
       "neutralized": "Neutralizados antes da gravação: {{values}} em {{fields}}. Cada endereço de e-mail foi gravado sob .invalid e cada número de telefone como um número fictício, para que o que a automação da org de destino lhes enviou não alcançasse ninguém.",
-      "none": "Neutralizados antes da gravação: os registros gravados não continham endereço de e-mail nem número de telefone.",
+      "none": "Nada a neutralizar: os registros gravados não continham nenhum endereço de e-mail nem número de telefone.",
       "kept": "Gravados como a origem os tem, como foi pedido: a automação da org de destino pode ter enviado e-mails ou SMS a pessoas reais.",
       "keptBesideFramework": "O framework substituiu os e-mails e números de telefone de {{fields}}. Os de qualquer outro campo foram gravados como a origem os tem, como foi pedido: a automação da org de destino pode ter enviado por eles e-mails ou SMS a pessoas reais.",
       "neutralizedSimulated": "Uma execução real neutralizaria {{values}} em {{fields}}: cada endereço de e-mail sob .invalid e cada número de telefone como um número fictício.",
@@ -10577,7 +10577,9 @@
       "refusedOtherForm_one": "{{count}} registro em outra forma",
       "refusedOtherForm_other": "{{count}} registros em outra forma",
       "refusedWithoutField_one": "{{count}} registro sem o campo",
-      "refusedWithoutField_other": "{{count}} registros sem o campo"
+      "refusedWithoutField_other": "{{count}} registros sem o campo",
+      "noneReachable": "Nada a neutralizar: nenhum endereço de e-mail nem número de telefone dos registros gravados podia alcançar alguém. Cada endereço já estava sob .invalid ou .test, e cada número já era fictício.",
+      "noneReachableSimulated": "Nada a neutralizar: nenhum endereço de e-mail nem número de telefone dos registros que uma execução real gravaria poderia alcançar alguém. Cada endereço já está sob .invalid ou .test, e cada número já é fictício."
     },
     "heldInKeys": {
       "title": "Chaves mantidas como foram lidas",

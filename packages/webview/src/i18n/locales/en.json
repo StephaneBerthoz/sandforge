@@ -10561,7 +10561,7 @@
       "numbersExhausted_one": "{{count}} phone number left empty: the range's 10,000 fictional numbers were all given to other numbers of the run.",
       "numbersExhausted_other": "{{count}} phone numbers left empty: the range's 10,000 fictional numbers were all given to other numbers of the run.",
       "neutralized": "Neutralized before writing: {{values}} in {{fields}}. Every email address went in under .invalid and every phone number as a fictional one, so what the target org's automation sent to them reached no one.",
-      "none": "Neutralized before writing: the records written held no email address or phone number.",
+      "none": "Nothing to neutralize: the records written held no email address or phone number.",
       "kept": "Written as the source holds them, as the run was asked: the target org's automation may have emailed or texted real people.",
       "keptBesideFramework": "The framework replaced the emails and phone numbers of {{fields}}. Those of any other field were written as the source holds them, as the run was asked: the target org's automation may have emailed or texted real people through them.",
       "neutralizedSimulated": "A real run would neutralize {{values}} in {{fields}}: every email address under .invalid and every phone number as a fictional one.",
@@ -10577,7 +10577,9 @@
       "refusedOtherForm_one": "{{count}} record under another form",
       "refusedOtherForm_other": "{{count}} records under another form",
       "refusedWithoutField_one": "{{count}} record without the field",
-      "refusedWithoutField_other": "{{count}} records without the field"
+      "refusedWithoutField_other": "{{count}} records without the field",
+      "noneReachable": "Nothing to neutralize: no email address or phone number of the records written could reach anyone. Each was already under .invalid or .test, or a fictional number.",
+      "noneReachableSimulated": "Nothing to neutralize: no email address or phone number of the records a real run would write could reach anyone. Each is already under .invalid or .test, or a fictional number."
     },
     "heldInKeys": {
       "title": "Keys kept as read",

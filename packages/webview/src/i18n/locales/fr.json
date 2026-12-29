@@ -10561,7 +10561,7 @@
       "numbersExhausted_one": "{{count}} numéro de téléphone laissé vide : les 10 000 numéros fictifs de la plage ont tous été donnés à d'autres numéros de l'exécution.",
       "numbersExhausted_other": "{{count}} numéros de téléphone laissés vides : les 10 000 numéros fictifs de la plage ont tous été donnés à d'autres numéros de l'exécution.",
       "neutralized": "Neutralisés avant l'écriture : {{values}} dans {{fields}}. Chaque adresse e-mail a été écrite sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif : ce que l'automatisation de l'org cible leur a envoyé n'a atteint personne.",
-      "none": "Neutralisés avant l'écriture : les enregistrements écrits ne contenaient ni adresse e-mail ni numéro de téléphone.",
+      "none": "Rien à neutraliser : les enregistrements écrits ne contenaient ni adresse e-mail ni numéro de téléphone.",
       "kept": "Écrits tels que la source les contient, comme demandé : l'automatisation de l'org cible a pu envoyer des e-mails ou des SMS à de vraies personnes.",
       "keptBesideFramework": "Le cadre de conformité a remplacé les e-mails et les numéros de téléphone de {{fields}}. Ceux de tout autre champ ont été écrits tels que la source les contient, comme demandé : l'automatisation de l'org cible a pu s'en servir pour envoyer des e-mails ou des SMS à de vraies personnes.",
       "neutralizedSimulated": "Une vraie exécution neutraliserait {{values}} dans {{fields}} : chaque adresse e-mail sous .invalid et chaque numéro de téléphone sous la forme d'un numéro fictif.",
@@ -10577,7 +10577,9 @@
       "refusedOtherForm_one": "{{count}} enregistrement sous une autre forme",
       "refusedOtherForm_other": "{{count}} enregistrements sous une autre forme",
       "refusedWithoutField_one": "{{count}} enregistrement sans le champ",
-      "refusedWithoutField_other": "{{count}} enregistrements sans le champ"
+      "refusedWithoutField_other": "{{count}} enregistrements sans le champ",
+      "noneReachable": "Rien à neutraliser : aucune adresse e-mail ni aucun numéro de téléphone des enregistrements écrits ne pouvait atteindre quelqu'un. Chaque adresse était déjà sous .invalid ou .test, et chaque numéro déjà fictif.",
+      "noneReachableSimulated": "Rien à neutraliser : aucune adresse e-mail ni aucun numéro de téléphone des enregistrements qu'un vrai run écrirait ne pourrait atteindre quelqu'un. Chaque adresse est déjà sous .invalid ou .test, et chaque numéro déjà fictif."
     },
     "heldInKeys": {
       "title": "Clés gardées telles quelles",

@@ -134,12 +134,72 @@ describe('ForgeContactPointsResult', () => {
   });
 
   it('says so when the records written held none', () => {
-    render(<ForgeContactPointsResult report={{ neutralized: true, fields: [], values: 0 }} />);
+    render(
+      <ForgeContactPointsResult
+        report={{ neutralized: true, fields: [], values: 0, alreadyUnreachable: 0 }}
+      />,
+    );
 
     expect(screen.getByTestId('forge-results-contact-points-summary').textContent).toBe(
-      i18n.t('runResults.contactPoints.none'),
+      'Nothing to neutralize: the records written held no email address or phone number.',
     );
     expect(screen.queryAllByTestId('forge-results-contact-points-row')).toEqual([]);
+  });
+
+  it('says of addresses that reached no one already that none was to neutralize, never that there was none', () => {
+    const report: ForgeContactPointsReport = { neutralized: true, fields: [], values: 0 };
+    const { rerender } = render(
+      <ForgeContactPointsResult report={{ ...report, alreadyUnreachable: 6 }} />,
+    );
+    const summary = () => screen.getByTestId('forge-results-contact-points-summary').textContent;
+
+    expect(summary()).toBe(
+      'Nothing to neutralize: no email address or phone number of the records written could reach ' +
+        'anyone. Each was already under .invalid or .test, or a fictional number.',
+    );
+
+    // A run kept from before the count: which of the two it was is not known.
+    rerender(<ForgeContactPointsResult report={report} />);
+    expect(summary()).toContain('no email address or phone number of the records written could');
+
+    rerender(<ForgeContactPointsResult report={{ ...report, alreadyUnreachable: 6 }} simulation />);
+    expect(summary()).toBe(
+      'Nothing to neutralize: no email address or phone number of the records a real run would ' +
+        'write could reach anyone. Each is already under .invalid or .test, or a fictional number.',
+    );
+  });
+
+  it('lists the addresses a rule of the target had go in under another form, though it neutralized none', () => {
+    // Run for real: six addresses already under .invalid went in under .test,
+    // and the result said the records held no address.
+    render(
+      <ForgeContactPointsResult
+        report={{
+          neutralized: true,
+          fields: [],
+          values: 0,
+          alreadyUnreachable: 6,
+          refusedForms: [
+            {
+              objectApiName: 'Contact',
+              field: 'Email',
+              kind: 'email',
+              otherForm: 6,
+              withoutField: 0,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-results-contact-points-summary').textContent).not.toContain(
+      'held no email',
+    );
+    expect(
+      screen
+        .getAllByTestId('forge-results-contact-points-refused-row')
+        .map((row) => row.textContent),
+    ).toEqual(['Contact.Email — 6 records under another form, 0 records without the field']);
   });
 
   it('warns that the records went with their own addresses and numbers when the run kept them', () => {

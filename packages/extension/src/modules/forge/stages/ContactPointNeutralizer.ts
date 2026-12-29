@@ -144,6 +144,12 @@ export function contactPointsInText(kind: ForgeContactPointKind, text: string): 
   return text.match(kind === 'email' ? ADDRESS_IN_TEXT : PHONE_IN_TEXT) ?? [];
 }
 
+/** Whether a value a run left as it is holds an address, or a number, and so one that reaches no one. */
+function reachesNoOne(point: ContactPointField, value: string): boolean {
+  if (!point.typed) return contactPointsInText(point.kind, value).length > 0;
+  return point.kind === 'email' ? ENDS_INVALID.test(value.trim()) : isFictionalNumber(value);
+}
+
 /** A value made of a number alone: digits, a `+`, and the separators a number is written with. */
 const NUMBER_ONLY = /^[\d\s.()/+-]+$/;
 
@@ -379,6 +385,12 @@ export class ContactPointNeutralizer {
   /** Per row neutralized, what was changed of it, until the target takes it: see {@link wrote}. */
   private readonly made = new WeakMap<Record<string, unknown>, MadeUnreachable[]>();
 
+  /** Per row, the fields whose value reached no one already, until the target takes it: see {@link wrote}. */
+  private readonly unreachableAsRead = new WeakMap<Record<string, unknown>, string[]>();
+
+  /** Of the rows the target took, the values that reached no one already. */
+  private alreadyUnreachable = 0;
+
   /** Per object, in the order the run wrote them, the fields neutralized and how many values. */
   private readonly counted = new Map<
     string,
@@ -428,7 +440,13 @@ export class ContactPointNeutralizer {
         if (typeof value !== 'string') continue;
         const exhausted = this.exhausted;
         const neutralized = this.apart(objectApiName, point, value);
-        if (neutralized === value) continue;
+        if (neutralized === value) {
+          if (!reachesNoOne(point, value)) continue;
+          const asRead = this.unreachableAsRead.get(row) ?? [];
+          asRead.push(point.name);
+          this.unreachableAsRead.set(row, asRead);
+          continue;
+        }
         // Left out, the field goes in empty: what it held could not be written
         // unreachable within the field's length.
         if (neutralized === null) delete row[point.name];
@@ -474,6 +492,12 @@ export class ContactPointNeutralizer {
       this.exhaustedWritten += point.exhausted;
     }
     this.made.delete(row);
+    for (const field of this.unreachableAsRead.get(row) ?? []) {
+      if (writable && !writable.has(field)) continue;
+      const inTheRow = sent[field] !== undefined && sent[field] !== null;
+      if (inTheRow || without.has(field)) this.alreadyUnreachable += 1;
+    }
+    this.unreachableAsRead.delete(row);
   }
 
   /**
@@ -579,6 +603,9 @@ export class ContactPointNeutralizer {
       neutralized: true,
       fields,
       values,
+      ...(values === 0 || this.alreadyUnreachable > 0
+        ? { alreadyUnreachable: this.alreadyUnreachable }
+        : {}),
       ...(this.exhaustedWritten > 0 ? { numbersExhausted: this.exhaustedWritten } : {}),
       ...(this.refusedForms.size > 0
         ? { refusedForms: [...this.refusedForms.values()].map((entry) => ({ ...entry })) }

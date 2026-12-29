@@ -234,7 +234,9 @@ for.
   the field has it go again with the same number in up to three other
   layouts — `+33 (0)6 39 98 XX XX`, `+33(0)63998XXXX`, `+3363998XXXX` — then
   without the field; the summary counts, field by field, the rows written
-  under another form and those written without it (`refusedForms`).
+  under another form and those written without it (`refusedForms`). It counts
+  too the addresses and numbers that reached no one already and were left as
+  they are (`alreadyUnreachable`).
 - A text field whose API name gives it to either — `Notification_Email__c`,
   `SMS_Number__c` — has each address, or each run of seven digits or more, in
   its value treated so; a checkbox or a picklist named like one is left alone.

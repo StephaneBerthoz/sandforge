@@ -70,6 +70,26 @@ describe('contactPointsOfResult', () => {
     expect(contactPointsOfResult(new ContactPointNeutralizer('k'), true)).toBeUndefined();
   });
 
+  it('says the forms a rule of the target refused of addresses that reached no one already', () => {
+    const neutralizer = new ContactPointNeutralizer('k');
+    const row: Record<string, unknown> = { LastName: 'Doe', Email: 'jane@acme.com.invalid' };
+    neutralizeSyncRows(neutralizer, 'Contact', FIELDS, [row]);
+    neutralizer.wrote('Contact', row, {
+      sent: { ...row, Email: 'jane@acme.com.test' },
+      refused: [{ field: 'Email', kind: 'email', how: 'otherForm' }],
+    });
+
+    expect(contactPointsOfResult(neutralizer, true)).toEqual({
+      neutralized: true,
+      fields: [],
+      values: 0,
+      alreadyUnreachable: 1,
+      refusedForms: [
+        { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+      ],
+    });
+  });
+
   it('says a run that keeps them wrote them as read, once it wrote a record', () => {
     expect(contactPointsOfResult(undefined, true)).toEqual({
       neutralized: false,

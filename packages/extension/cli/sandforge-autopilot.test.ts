@@ -1071,6 +1071,28 @@ describe('contactPointLines', () => {
     expect(contactPointLines({ neutralized: true, fields: [], values: 0 })).toEqual([
       'emails and phone numbers: none to neutralize',
     ]);
+    // Already unreachable, they went in under another form all the same.
+    expect(
+      contactPointLines({
+        neutralized: true,
+        fields: [],
+        values: 0,
+        alreadyUnreachable: 6,
+        refusedForms: [
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 6,
+            withoutField: 0,
+          },
+        ],
+      }),
+    ).toEqual([
+      'emails and phone numbers: none to neutralize',
+      expect.stringContaining('refused under the first form by a validation rule'),
+      '    Contact.Email  6 under .test, 0 without it',
+    ]);
     expect(contactPointLines({ neutralized: false, fields: [], values: 0 })).toEqual([
       'emails and phone numbers: written as read (--keep-contact-points)',
     ]);

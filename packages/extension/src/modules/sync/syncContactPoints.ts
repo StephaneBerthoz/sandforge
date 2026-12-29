@@ -30,7 +30,8 @@ export function contactPointsOfRun(
  * Forge run's says it (`SyncExecutionResult.contactPoints`): what its
  * neutralizer changed, field by field, or that it kept them as read, as its
  * configuration asked, once it wrote a record. Nothing when it neutralized
- * none, or kept them and wrote nothing.
+ * none and the target refused no form of those already unreachable, or when
+ * it kept them and wrote nothing.
  *
  * @param neutralizer - The run's neutralizer; none when it keeps them.
  * @param wrote - Whether the run wrote a record.
@@ -41,7 +42,7 @@ export function contactPointsOfResult(
 ): ForgeContactPointsReport | undefined {
   if (!neutralizer) return wrote ? { neutralized: false, fields: [], values: 0 } : undefined;
   const report = neutralizer.report();
-  return report.values > 0 ? report : undefined;
+  return report.values > 0 || report.refusedForms ? report : undefined;
 }
 
 /**

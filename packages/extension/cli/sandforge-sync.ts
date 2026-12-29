@@ -2276,6 +2276,12 @@ export function contactPointLines(report: ForgeContactPointsReport | undefined):
         'automation may have emailed or texted the people the records name',
     ];
   }
+  if (report.values === 0) {
+    return [
+      'emails and phone numbers: none to neutralize',
+      ...refusedFormsLines(report).map((line) => `  ${line}`),
+    ];
+  }
   return [
     `emails and phone numbers: ${report.values} value(s) in ${report.fields.length} field(s) ` +
       "neutralized, addresses under .invalid and numbers fictional, so what the target's " +
