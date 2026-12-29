@@ -39,6 +39,7 @@ export type NodeOutcome = Partial<
     | 'cutSinceFit'
     | 'recordTypeGiven'
     | 'sentAgainForALock'
+    | 'elapsedMs'
   >
 >;
 
@@ -81,7 +82,9 @@ export interface LiveStats {
   recordsTotal: number;
   apiCallsUsed: number;
   apiCallsEstimated: number;
+  /** How long the run took, as its end says it; 0 before. */
   elapsedMs: number;
+  /** The wave under way, counted from 1, the last once the run ended; 0 before. */
   currentWave: number;
   totalWaves: number;
 }
@@ -111,6 +114,8 @@ export interface AutopilotRunUnderWay {
   requestId: string;
   /** When it was sent, in epoch milliseconds. */
   sentAt: number;
+  /** When it announced its first object, its checks and questions behind it; absent before. */
+  startedAt?: number;
 }
 
 /** Default live stats values */
@@ -476,6 +481,7 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.sentAgainForALock !== undefined) {
         carried.sentAgainForALock = outcome.sentAgainForALock;
       }
+      if (outcome.elapsedMs !== undefined) carried.elapsedMs = outcome.elapsedMs;
       return {
         graph: {
           ...state.graph,

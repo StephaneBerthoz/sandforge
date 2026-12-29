@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AutopilotGraph, AutopilotNodeProgress, ExecutionPlan } from '@sandforge/shared';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
 import { useAutopilotStore } from '../../stores/useAutopilotStore';
 import {
   applyLeftRunError,
+  applyNodeProgress,
   followRunWhileAway,
   runRefusalWords,
   sourceRefusalOf,
@@ -79,5 +81,83 @@ describe('the messages of an Autopilot run', () => {
     stop();
     post(runError({ message: 'Too late' }));
     expect(useAutopilotStore.getState().step).toBe('executing');
+  });
+});
+
+describe('the progress of an Autopilot run', () => {
+  /** A node's message, as the extension sends it. */
+  function progress(
+    objectName: string,
+    status: AutopilotNodeProgress['payload']['status'],
+    wave: number,
+    rest: Partial<AutopilotNodeProgress['payload']> = {},
+  ): void {
+    applyNodeProgress({
+      id: 'ext-1',
+      type: 'autopilot:node-progress',
+      timestamp: Date.now(),
+      correlationId: 'run-1',
+      payload: { nodeId: objectName, objectName, status, wave, ...rest },
+    });
+  }
+  const currentWave = (): number => useAutopilotStore.getState().liveStats.currentWave;
+  const elapsedOf = (name: string): number | undefined =>
+    useAutopilotStore.getState().graph?.nodes.find((n) => n.objectApiName === name)?.elapsedMs;
+
+  beforeEach(() => {
+    const store = useAutopilotStore.getState();
+    store.reset();
+    const waves = [['Account', 'Campaign'], ['Contact']];
+    store.setPlan({
+      waves: waves.map((objects, order) => ({ order, objects, dependsOn: [] })),
+    } as unknown as ExecutionPlan);
+    store.setGraph({
+      nodes: waves.flat().map((objectApiName) => ({
+        objectApiName,
+        status: 'pending',
+        elapsedMs: 0,
+      })),
+      edges: [],
+    } as unknown as AutopilotGraph);
+    store.setRun({ requestId: 'run-1', sentAt: Date.now() });
+  });
+
+  it('counts its waves from one, says the one under way, and stands at the last once it ended', () => {
+    // Every object is announced before the first is written.
+    progress('Account', 'processing', 0);
+    progress('Campaign', 'processing', 0);
+    progress('Contact', 'processing', 1);
+    expect(currentWave()).toBe(1);
+
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    expect(currentWave()).toBe(1);
+    progress('Campaign', 'failed', 0, { error: 'refused' });
+    expect(currentWave()).toBe(2);
+
+    // Each object settled once more as the run ends.
+    progress('Contact', 'completed', 1, { recordCount: 3 });
+    progress('Account', 'completed', 0, { recordCount: 4 });
+    progress('Campaign', 'failed', 0, { error: 'refused' });
+    progress('Contact', 'completed', 1, { recordCount: 3 });
+    expect(currentWave()).toBe(2);
+  });
+
+  it('keeps how long each object took, which the end of the run does not say again', () => {
+    progress('Account', 'completed', 0, { recordCount: 4, elapsedMs: 5200 });
+    progress('Account', 'completed', 0, { recordCount: 4 });
+
+    expect(elapsedOf('Account')).toBe(5200);
+    expect(elapsedOf('Contact')).toBe(0);
+  });
+
+  it('dates the run from the first object it announces, and once', () => {
+    expect(useAutopilotStore.getState().run?.startedAt).toBeUndefined();
+    progress('Account', 'processing', 0);
+    const startedAt = useAutopilotStore.getState().run?.startedAt;
+    expect(startedAt).toBeTypeOf('number');
+
+    useAutopilotStore.getState().setRun({ requestId: 'run-1', sentAt: 1, startedAt: 2 });
+    progress('Contact', 'processing', 1);
+    expect(useAutopilotStore.getState().run?.startedAt).toBe(2);
   });
 });

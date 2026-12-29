@@ -840,6 +840,8 @@ export interface AutopilotNodeFailedEvent extends AutopilotEvent {
   readonly linkedCount: number;
   /** Why the records were refused */
   readonly refusals: AutopilotRefusal[];
+  /** Elapsed time in milliseconds; absent when the object failed before it was timed */
+  readonly elapsedMs?: number;
 }
 
 // ─── Compliance & Anonymization Types ────────────────────────────────────────

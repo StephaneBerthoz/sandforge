@@ -76,7 +76,7 @@ const pulseVariants: Variants = {
  * ObjectNode — Custom ReactFlow node representing a Salesforce object
  * in the autopilot dependency graph.
  *
- * Displays object name, progress bar, record counts, elapsed time,
+ * Displays object name, progress bar, record counts, how long it took once known,
  * and a PII indicator. Active nodes pulse with framer-motion.
  */
 /** The node the Autopilot graph draws for one object of the plan. */
@@ -153,7 +153,10 @@ export const ObjectNode: React.FC<NodeProps<ObjectFlowNode>> = ({ data }) => {
         {skipped ? (
           <span data-testid="node-skipped">{t('autopilot.graph.skipped')}</span>
         ) : (
-          <span data-testid="elapsed-time">{formatDuration(data.elapsedMs)}</span>
+          // Known once the object settled: "0ms" stood under each one until then.
+          data.elapsedMs > 0 && (
+            <span data-testid="elapsed-time">{formatDuration(data.elapsedMs)}</span>
+          )
         )}
       </div>
 

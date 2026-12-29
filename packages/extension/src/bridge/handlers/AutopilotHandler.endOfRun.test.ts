@@ -144,6 +144,7 @@ type NodeProgress = {
   notSent?: number;
   error?: string;
   refusals?: Array<{ statusCode: string; count: number }>;
+  elapsedMs?: number;
 };
 
 describe('AutopilotHandler — the status each node of a run ends on', () => {
@@ -813,6 +814,46 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
       uncountedWritesOf(target, 150, sized)?.mb ?? 0,
       9,
     );
+  });
+
+  describe('how long each object took', () => {
+    it('is said as the object settles, written or refused', async () => {
+      const rows = {
+        Account: [{ Id: 'acc1', Name: 'Acme' }],
+        Lead: [{ Id: 'led1', LastName: 'One' }],
+      };
+      const source = sourceOf(rows);
+      const { running } = await startRun({
+        id: 'exec-elapsed',
+        plan: planOf(['Account', 'Lead']),
+        rows,
+        edges: [],
+        batchSize: 200,
+        query: async (...args) => {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return source(...args);
+        },
+        insert: (objectApiName, records) =>
+          records.map(() =>
+            objectApiName === 'Lead'
+              ? refused('REQUIRED_FIELD_MISSING', 'Required fields are missing: [Company]', [
+                  'Company',
+                ])
+              : { id: '001T00000000001', success: true, errors: [] },
+          ),
+      });
+      await running;
+
+      const postToWebview = deps.broker.postToWebview as Mock<(message: BaseMessage) => void>;
+      const settled = postToWebview.mock.calls
+        .map(([message]) => message as BaseMessage & { payload: NodeProgress })
+        .filter((m) => m.type === 'autopilot:node-progress' && m.payload.elapsedMs !== undefined)
+        .map(({ payload }) => [payload.objectName, payload.status, (payload.elapsedMs ?? 0) > 0]);
+      expect(settled).toEqual([
+        ['Account', 'completed', true],
+        ['Lead', 'failed', true],
+      ]);
+    });
   });
 
   describe('the compliance report of a run', () => {

@@ -172,7 +172,7 @@ export const AutopilotPage: React.FC = () => {
       apiCallsUsed: 0,
       apiCallsEstimated: plan?.estimatedApiCalls ?? 0,
       elapsedMs: 0,
-      currentWave: 0,
+      currentWave: plan?.waves.length ? 1 : 0,
       totalWaves: plan?.waves.length ?? 0,
     });
     // Emails and phone numbers neutralized unless the review's box was unticked.

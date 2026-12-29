@@ -68,6 +68,11 @@ describe('ObjectNode', () => {
     expect(screen.getByTestId('elapsed-time').textContent).toBe('12s');
   });
 
+  it('says no duration of an object whose own is not known', () => {
+    renderObjectNode({ ...defaultData, elapsedMs: 0 });
+    expect(screen.queryByTestId('elapsed-time')).toBeNull();
+  });
+
   it('should show PII indicator when hasPii is true', () => {
     renderObjectNode({ ...defaultData, hasPii: true });
     expect(screen.getByTestId('pii-indicator')).toBeDefined();

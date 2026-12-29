@@ -2005,6 +2005,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
               failureCount: objResult.failure,
               linkedCount: objResult.linked,
               refusals: objResult.refusals,
+              elapsedMs: objResult.elapsedMs,
             }),
           );
         } else {

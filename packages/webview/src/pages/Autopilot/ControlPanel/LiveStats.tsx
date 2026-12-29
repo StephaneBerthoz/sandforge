@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { useElapsedSince } from '../../../hooks/useElapsedSince';
 import { formatDuration, uiLocale } from '../../../utils/formatters';
 import { ProgressBar, ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 
@@ -16,6 +17,11 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
   const liveStats = useAutopilotStore((s) => s.liveStats);
   const executionStatus = useAutopilotStore((s) => s.executionStatus);
   const finished = executionStatus === 'completed';
+  // The end of a run says how long it took: until then, the time since it
+  // started. It read "0ms" from its first record to its last.
+  const startedAt = useAutopilotStore((s) => s.run?.startedAt ?? null);
+  const sinceStart = useElapsedSince(startedAt);
+  const ran = finished ? liveStats.elapsedMs : startedAt !== null ? sinceStart : undefined;
   const percent = Math.round(
     (liveStats.recordsProcessed / Math.max(liveStats.recordsTotal, 1)) * 100,
   );
@@ -67,8 +73,8 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
         <span className="text-[10px] uppercase tracking-wider text-text-secondary">
           {t('autopilot.control.elapsed')}
         </span>
-        <span className="text-lg font-bold text-text-primary">
-          {formatDuration(liveStats.elapsedMs)}
+        <span className="text-lg font-bold text-text-primary" data-testid="live-stats-elapsed">
+          {ran === undefined ? '—' : formatDuration(ran)}
         </span>
       </div>
 
@@ -77,7 +83,7 @@ export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
         <span className="text-[10px] uppercase tracking-wider text-text-secondary">
           {t('autopilot.control.currentWave')}
         </span>
-        <span className="text-lg font-bold text-text-primary">
+        <span className="text-lg font-bold text-text-primary" data-testid="live-stats-wave">
           {liveStats.currentWave} / {liveStats.totalWaves}
         </span>
       </div>

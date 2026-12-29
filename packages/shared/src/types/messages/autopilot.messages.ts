@@ -266,6 +266,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     error?: string;
     /** API calls this node cost, so the page can total them as the run goes. */
     apiCallsUsed?: number;
+    /** How long the node took, in milliseconds, said as it settles; absent when not known. */
+    elapsedMs?: number;
   };
 }
 

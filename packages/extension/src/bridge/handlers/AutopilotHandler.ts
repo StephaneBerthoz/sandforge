@@ -1845,6 +1845,9 @@ export class AutopilotHandler implements DomainHandler {
         scanResult.recordCounts,
         (event) => {
           const name = String(event.objectApiName);
+          // An object whose last records went in after the others is said
+          // again, untimed: the time it said first stands.
+          const took = event.elapsedMs ? { elapsedMs: event.elapsedMs } : {};
           written.set(name, {
             ...emptyCounts(name),
             ...(event.type === 'node-completed'
@@ -1867,6 +1870,7 @@ export class AutopilotHandler implements DomainHandler {
               linkedCount: event.linkedCount,
               refusals: event.refusals,
               apiCallsUsed: event.apiCallsUsed,
+              ...took,
             });
           } else {
             this.sendNodeProgress(msg, name, 'failed', waveOf.get(name) ?? 0, {
@@ -1880,6 +1884,7 @@ export class AutopilotHandler implements DomainHandler {
               // Joined, a node of five hundred refused records sent five
               // hundred messages as one line.
               error: event.errors[0] ?? `Execution failed for ${name}`,
+              ...took,
             });
           }
         },

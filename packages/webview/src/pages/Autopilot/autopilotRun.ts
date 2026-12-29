@@ -122,10 +122,33 @@ const NODE_STATUS: Record<AutopilotNodeRunStatus, AutopilotNodeStatus> = {
   stopped: 'skipped',
 };
 
+/** The statuses of a node the run is done with. */
+const SETTLED: ReadonlySet<AutopilotNodeStatus> = new Set(['completed', 'failed', 'skipped']);
+
+/**
+ * The wave the run is at, counted from 1: the first that holds an object it is
+ * not done with, and the last once it is done with them all. A message says
+ * its own object's wave, counted from 0: shown as it came, the first wave read
+ * "0 / 2", and a run of two waves ended on "1 / 2".
+ */
+function waveUnderWay(): number {
+  const { plan, graph } = useAutopilotStore.getState();
+  const waves = plan?.waves ?? [];
+  const left = new Set(
+    graph?.nodes.filter((node) => !SETTLED.has(node.status)).map((node) => node.objectApiName),
+  );
+  const at = waves.findIndex((wave) => wave.objects.some((name) => left.has(name)));
+  return at === -1 ? waves.length : at + 1;
+}
+
 /** Where a node of the run got to, on the graph and in the run's figures. */
 export function applyNodeProgress(msg: AutopilotNodeProgress): void {
   const store = useAutopilotStore.getState();
   const mappedStatus = NODE_STATUS[msg.payload.status] ?? 'pending';
+  // Every object is announced as the run starts: the first dates it.
+  if (store.run && store.run.startedAt === undefined) {
+    store.setRun({ ...store.run, startedAt: Date.now() });
+  }
   store.updateNodeStatus(msg.payload.objectName, mappedStatus);
   // When the node settled, as the host stamped the message: what the
   // compliance report's timeline says, and nothing else.
@@ -160,6 +183,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     cutSinceFit: msg.payload.cutSinceFit,
     recordTypeGiven: msg.payload.recordTypeGiven,
     sentAgainForALock: msg.payload.sentAgainForALock,
+    elapsedMs: msg.payload.elapsedMs,
   });
   if (msg.payload.status === 'failed' && msg.payload.error) {
     store.addError(`${msg.payload.objectName}: ${msg.payload.error}`);
@@ -181,7 +205,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     0,
   );
   store.updateLiveStats({
-    currentWave: msg.payload.wave,
+    currentWave: waveUnderWay(),
     recordsProcessed,
     ...(msg.payload.apiCallsUsed !== undefined
       ? { apiCallsUsed: store.liveStats.apiCallsUsed + msg.payload.apiCallsUsed }
