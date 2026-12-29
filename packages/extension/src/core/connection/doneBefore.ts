@@ -4,8 +4,8 @@
  *
  * A delete took its records: found deleted by the next send, they were said
  * gone before it, and what gives back the records a run deleted had none of
- * them. An undelete is read so too: what the next send no longer finds in the
- * recycle bin, the first one took out of it. A file linked to a record is
+ * them. An undelete is read so too: of what the next send no longer finds in
+ * the recycle bin, the first one took out what the org dates back since. A file linked to a record is
  * refused a second link to it, and an article published twice may be refused
  * too: both are looked at in the org first, and only what is not done goes
  * again.
@@ -16,6 +16,7 @@ import {
   keyOf,
   named,
   readRows,
+  since,
   type Answer,
   type Carry,
   type Options,
@@ -119,13 +120,32 @@ export function isUndelete({ method, url, body }: Request): boolean {
 /** What the org says of a record its recycle bin does not hold. */
 const NOT_IN_BIN = /Entity is not in the recycle bin/i;
 
-/** `answer`, of an undelete whose first answer was lost: what is no longer in the bin, the first one took out. */
-export function undeletedBefore(request: Request, answer: Answer): Answer {
+/** The address of the SOAP API, the version of which its REST calls go by too. */
+const SOAP = /^(.*)\/services\/Soap\/u\/([\d.]+)/i;
+
+/**
+ * `answer`, of an undelete whose first answer was lost: of the records it does
+ * not find in the bin, those the org dates back since that first send came
+ * back with it. The others keep the org's refusal: never in the bin, or out of
+ * it before, they came back with no send of the call.
+ */
+export async function undeletedBefore(
+  carry: Carry,
+  request: Request,
+  answer: Answer,
+  firstSentAt: number,
+): Promise<Answer> {
+  const [, host, version] = SOAP.exec(request.url) ?? [];
   const ids = [...String(request.body).matchAll(/<(?:\w+:)?ids>(\w+)</g)].map(([, id]) => id);
+  const results = [...answer.body.matchAll(/<result>[\s\S]*?<\/result>/g)].map(([row]) => row);
+  const notThere = ids.filter((_, at) => NOT_IN_BIN.test(results[at] ?? ''));
+  if (notThere.length === 0) return answer;
+  const org = { carry, request, api: `${host}/services/data/v${version}/` };
+  const back = await since('back', org, notThere, firstSentAt);
   let at = 0;
   const body = answer.body.replace(/<result>[\s\S]*?<\/result>/g, (result) => {
     const id = ids[at++];
-    return id !== undefined && NOT_IN_BIN.test(result)
+    return id !== undefined && NOT_IN_BIN.test(result) && back.has(keyOf(id))
       ? `<result><id>${id}</id><success>true</success></result>`
       : result;
   });

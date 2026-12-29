@@ -1,6 +1,13 @@
 import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectionTo, DroppingOrg, shortWaits, type Drop } from '../../test/droppingOrg.js';
+import {
+  changedOn,
+  connectionTo,
+  DroppingOrg,
+  LATER,
+  shortWaits,
+  type Drop,
+} from '../../test/droppingOrg.js';
 import { publishArticleVersion } from '../common/articlePublication.js';
 
 const A = '001000000000001AAA';
@@ -55,10 +62,31 @@ describe('a call sent again after one whose answer was lost', () => {
       [A, true],
       [B, true],
     ]);
-    expect(org.calls).toEqual([`undelete ${A} ${B}`, `undelete ${A} ${B}`]);
+    expect(org.calls.filter((call) => call.startsWith('undelete'))).toHaveLength(2);
 
     const [none] = await conn.soap.undelete([NOWHERE]);
     expect(none.success).toBe(false);
+  });
+
+  it.each<Drop>(['before', 'after'])(
+    'says no record back that the bin did not hold, the undelete dropped %s the org had it',
+    async (drop) => {
+      const org = new DroppingOrg();
+      org.bin.set(B, { Id: B, ...changedOn(-LATER) });
+      org.drops = [drop];
+      const conn = await connectedTo(org);
+      const [none, back] = await conn.soap.undelete([A, B]);
+      expect(none.success).toBe(false);
+      expect(JSON.stringify(none)).toContain('Entity is not in the recycle bin');
+      expect(back).toMatchObject({ id: B, success: true });
+    },
+  );
+
+  it('says no record back that was in the org before the undelete', async () => {
+    const org = new DroppingOrg({ Id: A });
+    org.drops = ['before'];
+    const conn = await connectedTo(org);
+    expect((await conn.soap.undelete([A]))[0].success).toBe(false);
   });
 
   it.each<[Drop, number]>([

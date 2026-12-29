@@ -166,3 +166,57 @@ export async function userOf(
   const id = /\/(005\w{12,15})$/.exec(String(identity))?.[1];
   return id === undefined ? undefined : keyOf(id);
 }
+
+/** The objects of the org of each connection, by the first characters of their records' ids. */
+const objects = new WeakMap<Carry, ReadonlyMap<string, string>>();
+
+/** The object of each first characters an id has, read once a connection: a call by ids alone names none. */
+async function objectsByPrefix(
+  carry: Carry,
+  request: Request,
+  api: string,
+): Promise<ReadonlyMap<string, string>> {
+  const known = objects.get(carry);
+  if (known) return known;
+  const { sobjects } = named((await ask(carry, request, `${api}sobjects`))?.json);
+  const byPrefix = new Map<string, string>();
+  for (const { name, keyPrefix, queryable } of (Array.isArray(sobjects) ? sobjects : []).map(
+    named,
+  )) {
+    if (typeof keyPrefix !== 'string' || queryable !== true || byPrefix.has(keyPrefix)) continue;
+    byPrefix.set(keyPrefix, String(name));
+  }
+  if (byPrefix.size > 0) objects.set(carry, byPrefix);
+  return byPrefix;
+}
+
+/**
+ * Of the records `ids`, those the org has deleted, or brought back, since
+ * `sentAt`: it dates both. One it does not show, or of an object it dates
+ * nothing of, is not among them.
+ */
+export async function since(
+  became: 'deleted' | 'back',
+  { carry, request, api }: { carry: Carry; request: Request; api: string },
+  ids: readonly string[],
+  sentAt: number,
+): Promise<ReadonlySet<string>> {
+  const byObject = new Map<string, string[]>();
+  const names = await objectsByPrefix(carry, request, api);
+  for (const id of ids) {
+    const name = names.get(id.slice(0, 3));
+    if (name !== undefined) byObject.set(name, [...(byObject.get(name) ?? []), id]);
+  }
+  const found = new Set<string>();
+  for (const [name, of] of byObject) {
+    const soql = `SELECT Id, IsDeleted, SystemModstamp FROM ${name} WHERE Id IN (${inList(of)})`;
+    const read = await readRows(carry, request, api, soql, true);
+    if (!read) continue;
+    const from = datedFrom(sentAt, read.ahead);
+    for (const { Id, IsDeleted, SystemModstamp } of read.rows) {
+      if (IsDeleted !== (became === 'deleted')) continue;
+      if (Date.parse(String(SystemModstamp)) >= from) found.add(keyOf(Id));
+    }
+  }
+  return found;
+}

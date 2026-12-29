@@ -308,7 +308,7 @@ async function again(
   const answer = await carry(request, options);
   return request.method === 'DELETE'
     ? deletedBefore(request, answer)
-    : undeletedBefore(request, answer);
+    : undeletedBefore(carry, request, answer, before.firstSentAt);
 }
 
 /**

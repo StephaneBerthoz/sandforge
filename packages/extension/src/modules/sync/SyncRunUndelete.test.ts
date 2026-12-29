@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { undeleteLeftOver, undeleteRunDeletions } from './SyncRunUndelete';
 import { KEPT_IN_BIN_WORDS } from '../../core/removal/recycleBin';
+import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
@@ -317,4 +318,42 @@ describe('undeleteRunDeletions', () => {
     expect(outcome.objects[0]).toMatchObject({ refused: 1, goneForGood: 0 });
     expect(outcome.left).toEqual([C2]);
   });
+});
+
+describe('undeleteRunDeletions, over a connection that drops', () => {
+  let close: (() => void) | undefined;
+  beforeEach(() => vi.stubGlobal('setTimeout', shortWaits()));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    close?.();
+  });
+
+  it.each(['before', 'after'] as const)(
+    'names gone the record the bin was emptied of, its undelete dropped %s the org had it',
+    async (drop) => {
+      const [emptied, held] = [fakeId('001', 1), fakeId('001', 2)];
+      const org = new DroppingOrg();
+      for (const Id of [emptied, held]) org.bin.set(Id, { Id });
+      org.emptied.add(emptied);
+      org.drops = [drop];
+      const to = await connectionTo(org);
+      ({ close } = to);
+      const { conn } = to;
+
+      const outcome = await undeleteRunDeletions({
+        org: {
+          query: async (soql) => conn.query(soql),
+          queryDeleted: async (soql) => conn.query(soql, { scanAll: true }),
+        },
+        plan: [{ objectApiName: 'Account', ids: [emptied, held] }],
+        undelete: (ids) => conn.soap.undelete(ids),
+        settleNotInBin: true,
+      });
+
+      // Said back, it would be made again by nobody.
+      expect(outcome).toMatchObject({ gone: [emptied], left: [] });
+      expect(outcome.objects[0]).toMatchObject({ undeleted: 1, goneForGood: 1 });
+      expect([...org.records.keys()]).toEqual([held]);
+    },
+  );
 });

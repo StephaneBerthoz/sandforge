@@ -4,6 +4,7 @@ import {
   fromTheEdge,
   inList,
   readRows,
+  since,
   userOf,
   type Answer,
   type Carry,
@@ -101,6 +102,33 @@ describe('what the org holds, read as a call goes again', () => {
       '005000000000001',
     );
     expect(await userOf(carrying(answered(200, {})).carry, UPDATE, API)).toBeUndefined();
+  });
+
+  it('tells the records deleted since the call was sent, and those back, by the date the org gives them', async () => {
+    const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+    const rows = [
+      { Id: '001000000000001AAA', IsDeleted: true, SystemModstamp: at(0) },
+      { Id: '001000000000002AAA', IsDeleted: true, SystemModstamp: at(-60_000) },
+      { Id: '001000000000003AAA', IsDeleted: false, SystemModstamp: at(0) },
+    ];
+    const asked: string[] = [];
+    const carry: Carry = async ({ url }) => {
+      asked.push(decodeURIComponent(url.slice(API.length)));
+      const sobjects = [
+        { name: 'Account', keyPrefix: '001', queryable: true },
+        { name: 'NotRead', keyPrefix: '00x', queryable: false },
+      ];
+      return answered(200, url.endsWith('sobjects') ? { sobjects } : { records: rows });
+    };
+    const ids = [...rows.map(({ Id }) => Id), '00x000000000001AAA'];
+    const org = { carry, request: UPDATE, api: API };
+    expect(await since('deleted', org, ids, Date.now())).toEqual(new Set(['001000000000001']));
+    expect(await since('back', org, ids, Date.now())).toEqual(new Set(['001000000000003']));
+    // The objects of an org are read once a connection.
+    expect(asked.filter((url) => url === 'sobjects')).toHaveLength(1);
+    expect(asked.at(-1)).toMatch(
+      /^queryAll\?q=SELECT Id, IsDeleted, SystemModstamp FROM Account WHERE Id IN \('0010/,
+    );
   });
 
   it('lists each id once', () => {
