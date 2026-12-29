@@ -198,20 +198,38 @@ describe('SyncConfigStore', () => {
 
   describe('the names the next run is awaited to read', () => {
     const awaited = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org', objects: ['Contact'] };
+    /** Every name read: none awaited. */
+    const read = { ...awaited, objects: [] };
     const kept = () => {
       const load = store.loadDelta('cfg-1');
-      return load.kind === 'stored' ? load.state.namesAwaited : load.kind;
+      return load.kind === 'stored' ? load.state.awaitedNames : load.kind;
     };
 
     it('keeps them beside the watermarks, before the first of them too, until they are read', () => {
       const awaitNames = store.deltaStore().awaitNames!;
-      awaitNames('cfg-1', undefined);
+      awaitNames('cfg-1', read);
       expect(kept()).toBe('none');
       awaitNames('cfg-1', awaited);
       store.recordWatermark('cfg-1', watermark());
-      expect(kept()).toEqual(awaited);
-      awaitNames('cfg-1', undefined);
+      expect(kept()).toEqual([awaited]);
+      awaitNames('cfg-1', read);
       expect(kept()).toBeUndefined();
+      expect(store.loadDelta('cfg-1')).toMatchObject({ state: { entries: [watermark()] } });
+    });
+
+    it('keeps those of each pair of orgs, the one an earlier version kept alone among them', () => {
+      const elsewhere = { ...awaited, targetOrgId: 'uat-org' };
+      configStore.set(
+        'sync:delta:cfg-1',
+        { version: 1, entries: [watermark()], namesAwaited: awaited },
+        'syncDelta',
+      );
+      const awaitNames = store.deltaStore().awaitNames!;
+
+      awaitNames('cfg-1', elsewhere);
+      expect(kept()).toEqual([awaited, elsewhere]);
+      awaitNames('cfg-1', read);
+      expect(kept()).toEqual([elsewhere]);
       expect(store.loadDelta('cfg-1')).toMatchObject({ state: { entries: [watermark()] } });
     });
 

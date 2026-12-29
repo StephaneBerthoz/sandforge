@@ -133,6 +133,13 @@ export const syncWatermarkSchema = z.object({
     .optional(),
 });
 
+/** The objects whose names the next run between two orgs is awaited to read. */
+const awaitedNamesSchema = z.object({
+  sourceOrgId: z.string().min(1).max(200),
+  targetOrgId: z.string().min(1).max(200),
+  objects: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/)).max(MAX_WATERMARKS),
+});
+
 /** Every watermark of one configuration. */
 export const syncDeltaStateSchema = z.object({
   version: z.literal(1),
@@ -145,19 +152,19 @@ export const syncDeltaStateSchema = z.object({
    * the next run to read the same records again. Once each: a run that finds
    * the same object unread again records its watermarks, or a failure that
    * comes back would have every record written at every run. A run that reads
-   * every name clears them.
+   * every name clears them. One entry for each pair of orgs: kept for the
+   * last run alone, two sandboxes synced in turn each made the other's be
+   * forgotten, and had every record written at every run.
    */
-  namesAwaited: z
-    .object({
-      sourceOrgId: z.string().min(1).max(200),
-      targetOrgId: z.string().min(1).max(200),
-      objects: z.array(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/)).max(MAX_WATERMARKS),
-    })
-    .optional(),
+  awaitedNames: z.array(awaitedNamesSchema).max(MAX_WATERMARKS).optional(),
+  /** Those of the last run alone, as versions up to 1.95.1 kept them: read with the others. */
+  namesAwaited: awaitedNamesSchema.optional(),
 });
 
 export type SyncWatermark = z.infer<typeof syncWatermarkSchema>;
 export type SyncDeltaState = z.infer<typeof syncDeltaStateSchema>;
+/** See {@link SyncDeltaState.awaitedNames}. */
+export type SyncAwaitedNames = z.infer<typeof awaitedNamesSchema>;
 
 /** What the store holds for a configuration. */
 export type SyncDeltaLoad =
@@ -192,10 +199,11 @@ export interface SyncDeltaStore {
   /** Record one object's watermark, replacing the one it had. */
   record(configId: string, watermark: SyncWatermark): void;
   /**
-   * Keep the objects whose names the next run is awaited to read, or that
-   * there is none. A run leaves no watermark where it was for them without it.
+   * Keep the objects whose names the next run between two orgs is awaited to
+   * read, or, given none, that there is none. A run leaves no watermark where
+   * it was for them without it.
    */
-  awaitNames?(configId: string, awaited: SyncDeltaState['namesAwaited']): void;
+  awaitNames?(configId: string, awaited: SyncAwaitedNames): void;
   /**
    * Mark the watermarks between two orgs one of which another org answers for
    * now, and forget what the configuration wrote in a target replaced: see

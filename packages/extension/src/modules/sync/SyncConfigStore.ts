@@ -2,6 +2,7 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import type { SyncConfig } from '@sandforge/shared';
 import {
   readDeltaState,
+  type SyncAwaitedNames,
   type SyncDeltaLoad,
   type SyncDeltaState,
   type SyncDeltaStore,
@@ -15,6 +16,7 @@ import {
   type SyncFileMapLoad,
   type SyncFileStore,
 } from './SyncFiles.js';
+import { awaitedNamesOf, betweenSameOrgs } from './namesAwaited.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { readOwnWrites, withOwnWrite, type SyncOwnWritesStore } from './ownWrites.js';
 
@@ -196,20 +198,22 @@ export class SyncConfigStore {
   /**
    * Keep the objects whose names a run could not read and the next one is
    * awaited to, its watermarks left where they were for it, or clear them.
+   * Those of another pair of orgs stay: see `awaitedNames`.
    *
    * @param id - The configuration ID.
-   * @param awaited - Those objects and the orgs of the run; none once every name was read.
+   * @param awaited - Those objects and the orgs of the run; no object once every name was read.
    */
-  private awaitNames(id: string, awaited: SyncDeltaState['namesAwaited']): void {
+  private awaitNames(id: string, awaited: SyncAwaitedNames): void {
     const current = this.loadDelta(id);
-    const { namesAwaited, ...state } =
-      current.kind === 'stored' ? current.state : { version: 1 as const, entries: [] };
-    if (!awaited && !namesAwaited) return;
-    this.configStore.set(
-      `${SYNC_DELTA_PREFIX}${id}`,
-      { ...state, ...(awaited ? { namesAwaited: awaited } : {}) },
-      SYNC_DELTA_CATEGORY,
-    );
+    const state: SyncDeltaState =
+      current.kind === 'stored' ? { ...current.state } : { version: 1, entries: [] };
+    const before = awaitedNamesOf(state);
+    const others = before.filter((one) => !betweenSameOrgs(one, awaited));
+    if (awaited.objects.length === 0 && others.length === before.length) return;
+    delete state.namesAwaited;
+    state.awaitedNames = awaited.objects.length > 0 ? [...others, awaited] : others;
+    if (state.awaitedNames.length === 0) delete state.awaitedNames;
+    this.configStore.set(`${SYNC_DELTA_PREFIX}${id}`, state, SYNC_DELTA_CATEGORY);
   }
 
   /**

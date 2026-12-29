@@ -13,7 +13,12 @@
 
 import type { SyncConfig } from '@sandforge/shared';
 import { logger } from '../../logger.js';
-import type { SyncDeltaLoad, SyncDeltaStore } from './SyncDelta.js';
+import type {
+  SyncAwaitedNames,
+  SyncDeltaLoad,
+  SyncDeltaState,
+  SyncDeltaStore,
+} from './SyncDelta.js';
 
 /** The names one run asked its source for, as far as its watermarks go. */
 export interface NamesOfARun {
@@ -23,6 +28,23 @@ export interface NamesOfARun {
   readonly namesMissing: boolean;
   /** Of the objects it did not give those of, those the next run may be given. */
   readonly namesMissedForNow: ReadonlySet<string>;
+}
+
+/** Whether two states of a configuration are of runs between the same orgs. */
+export function betweenSameOrgs(
+  a: Pick<SyncAwaitedNames, 'sourceOrgId' | 'targetOrgId'>,
+  b: Pick<SyncAwaitedNames, 'sourceOrgId' | 'targetOrgId'>,
+): boolean {
+  return a.sourceOrgId === b.sourceOrgId && a.targetOrgId === b.targetOrgId;
+}
+
+/** The names a configuration awaits, of each pair of orgs, those an earlier version kept among them. */
+export function awaitedNamesOf(
+  state: Pick<SyncDeltaState, 'awaitedNames' | 'namesAwaited'>,
+): SyncAwaitedNames[] {
+  const { awaitedNames = [], namesAwaited } = state;
+  const known = !namesAwaited || awaitedNames.some((one) => betweenSameOrgs(one, namesAwaited));
+  return known ? awaitedNames : [...awaitedNames, namesAwaited];
 }
 
 /** The names a saved delta configuration awaits from run to run: see the module's comment. */
@@ -40,10 +62,8 @@ export class NamesAwaited {
     private readonly store: Pick<SyncDeltaStore, 'awaitNames'>,
     stored: SyncDeltaLoad,
   ) {
-    const awaited = stored.kind === 'stored' ? stored.state.namesAwaited : undefined;
-    const ofThese =
-      awaited?.sourceOrgId === config.sourceOrgId && awaited.targetOrgId === config.targetOrgId;
-    this.before = new Set(ofThese ? awaited.objects : []);
+    const awaited = stored.kind === 'stored' ? awaitedNamesOf(stored.state) : [];
+    this.before = new Set(awaited.find((one) => betweenSameOrgs(one, config))?.objects);
   }
 
   /** Whether the watermarks stay where they are, for the next run to read the same records again. */
@@ -72,7 +92,7 @@ export class NamesAwaited {
         const objects = [...new Set([...this.before, ...missed])];
         this.store.awaitNames?.(id, { sourceOrgId, targetOrgId, objects });
       } else if (!this.names.namesMissing && !stopped) {
-        this.store.awaitNames?.(id, undefined);
+        this.store.awaitNames?.(id, { sourceOrgId, targetOrgId, objects: [] });
       }
     } catch (err: unknown) {
       // What the run wrote stands; the next one may read the same records twice.
