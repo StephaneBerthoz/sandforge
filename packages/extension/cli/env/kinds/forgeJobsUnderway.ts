@@ -40,7 +40,7 @@ export function withJobsStillWriting(
       const own = said.find(({ object }) => object === job.objectApiName);
       const reason = [
         ...(own?.reason !== undefined ? [own.reason] : []),
-        ...jobsStillWritingWords([job], 'take the run back again'),
+        ...jobsStillWritingWords([job], 'run this command again'),
       ].join('; ');
       return [
         ...said.filter((object) => object !== own),

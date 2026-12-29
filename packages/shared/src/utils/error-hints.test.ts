@@ -258,7 +258,7 @@ const REFUSALS: ReadonlyArray<{
   },
   {
     message:
-      'Bulk API job 750000000000001AAA is still writing 600 Contact row(s): remove the run again once it has ended, which takes what it wrote. Nothing was deleted.',
+      'Bulk API job 750000000000001AAA is still writing 600 Contact row(s): run the removal again once it has ended, which deletes what it wrote. Nothing was deleted.',
     code: 'JOB_UNDERWAY',
     hint: 'jobUnderway',
     severity: 'warning',

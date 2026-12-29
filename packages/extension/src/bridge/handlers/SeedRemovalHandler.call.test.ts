@@ -605,8 +605,8 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
     const named = {
       code: 'JOB_UNDERWAY',
       message:
-        `Bulk API job ${JOB}, of 2100 Contact row(s), has not ended in the org: remove the run ` +
-        'again once it has, which takes what it wrote. Nothing was deleted.',
+        `Bulk API job ${JOB}, of 2100 Contact row(s), has not ended in the org: start the removal ` +
+        'of the run again once it has, which deletes what it wrote. Nothing was deleted.',
     };
     let ended = false;
     vi.mocked(getJsforceConnection).mockResolvedValue({

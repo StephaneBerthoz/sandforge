@@ -6,8 +6,8 @@ import { withJobsStillWriting } from './forgeJobsUnderway.js';
 const JOB = { objectApiName: 'Case', jobId: '750000000000004AAA', rows: 600, processed: 200 };
 const ACCOUNT: EnvStepObject = { object: 'Account', created: 0, refused: 0, deleted: 2, kept: 0 };
 const WORDS =
-  'Bulk API job 750000000000004AAA is still writing 600 Case row(s), 200 processed so far: take ' +
-  'the run back again once it has ended, which takes what it wrote.';
+  'Bulk API job 750000000000004AAA is still writing 600 Case row(s), 200 processed so far: run ' +
+  'this command again once it has ended, which deletes what it wrote.';
 
 /** What `sandforge-clone --remove --json` answers, read as an environment reads it. */
 const removal = (underway?: unknown) =>

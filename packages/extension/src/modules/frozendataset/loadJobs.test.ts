@@ -156,11 +156,11 @@ describe('refusedForItsJobs', () => {
 
     expect(await said(readOf('JobComplete'))).toMatchObject({
       code: 'LOAD_JOB_ENDED',
-      message: expect.stringContaining('check what a removal takes now, then confirm it again'),
+      message: expect.stringContaining('check what a removal deletes now, then confirm it again'),
     });
     expect(await said(readOf('InProgress'))).toMatchObject({
       code: 'JOB_UNDERWAY',
-      message: expect.stringContaining('remove the load again once it has'),
+      message: expect.stringContaining('start the removal of the load again once it has'),
     });
     expect(await said(readOf(new Error('NOT_FOUND')))).toBe(REMOVED);
     expect(await said(async () => [])).toBe(REMOVED);

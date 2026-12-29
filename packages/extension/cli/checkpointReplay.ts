@@ -1018,7 +1018,7 @@ export function replayWords(
       break;
     }
     case 'JOB_UNDERWAY':
-      return message.replaceAll('remove the load again', 'remove the replay again');
+      return message.replaceAll('the removal of the load', 'the removal of the replay');
     case 'GUARD_REFUSED':
       // Said in a load's words, it sent to a selection a replay never makes.
       if (payload.guard === 'empty-dataset') {

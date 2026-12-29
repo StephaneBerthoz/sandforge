@@ -1637,7 +1637,7 @@ describe('a run whose ids are in its journal', () => {
           message: expect.stringMatching(
             new RegExp(
               `^Bulk API job ${JOB} is still writing \\d+ Contact row\\(s\\), 2 processed so far: ` +
-                'remove the run again once it has ended, which takes what it wrote\\. Nothing was deleted\\.$',
+                'run the removal again once it has ended, which deletes what it wrote\\. Nothing was deleted\\.$',
             ),
           ),
         });

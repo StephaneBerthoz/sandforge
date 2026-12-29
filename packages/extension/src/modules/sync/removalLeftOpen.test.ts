@@ -50,7 +50,7 @@ describe('a removal with nothing to take, a Bulk API job of the run unanswered',
       code: 'JOB_UNDERWAY',
       message:
         'Bulk API job 750000000000001AAA, of 2100 Contact row(s), has not ended in the org: ' +
-        'remove the load again once it has, which takes what it wrote. Nothing was deleted.',
+        'start the removal of the load again once it has, which deletes what it wrote. Nothing was deleted.',
     });
     expect(refusedWhileItsJobRuns([unread], states)).toBeUndefined();
   });

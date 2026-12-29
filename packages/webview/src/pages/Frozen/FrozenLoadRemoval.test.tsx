@@ -1934,8 +1934,8 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
 
     expect(screen.getByTestId('frozen-removal-error').textContent).toContain(
       'A Bulk API job of this load has not ended in the org, and what it writes after a removal ' +
-        'would stay. Nothing was removed. Wait for the job to end, then remove the load again: ' +
-        'the removal takes what the job wrote.',
+        'would stay. Nothing was deleted. Wait for the job to end, then run the removal again: ' +
+        'it deletes what the job wrote.',
     );
   });
 

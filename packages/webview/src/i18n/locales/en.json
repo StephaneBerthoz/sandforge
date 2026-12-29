@@ -1883,8 +1883,8 @@
     "targetField": "Target Field",
     "alreadyCopied_one": "{{count}} record already copied by an earlier run of this configuration, left as it was.",
     "alreadyCopied_other": "{{count}} records already copied by an earlier run of this configuration, left as they were.",
-    "alreadyCopiedNotAnonymized_one": "This run doesn't anonymize it: if that earlier run didn't either, it keeps the source's personal data. Remove what that run created, from the history, and run this again, or mask it in the target in DataOps.",
-    "alreadyCopiedNotAnonymized_other": "This run doesn't anonymize them: if that earlier run didn't either, they keep the source's personal data. Remove what that run created, from the history, and run this again, or mask them in the target in DataOps.",
+    "alreadyCopiedNotAnonymized_one": "This run doesn't anonymize it: if that earlier run didn't either, it keeps the source's personal data. Delete what that run created, from the history, and run this again, or mask it in the target in DataOps.",
+    "alreadyCopiedNotAnonymized_other": "This run doesn't anonymize them: if that earlier run didn't either, they keep the source's personal data. Delete what that run created, from the history, and run this again, or mask them in the target in DataOps.",
     "alreadyLinked_one": "{{count}} record already linked by an earlier run of this configuration to a record the target held, left as it was.",
     "alreadyLinked_other": "{{count}} records already linked by an earlier run of this configuration to records the target held, left as they were.",
     "alreadyLinkedToCopy_one": "{{count}} record already linked by an earlier run of this configuration to a copy the run of {{time}} made, left as it was.",
@@ -2283,7 +2283,7 @@
         "anonymization_rule_changed": "also: anonymization rules updated by SandForge"
       },
       "toggleDetails": "Each object reads the records its source changed since its last successful run, starting five minutes earlier to catch saves that landed during a read. The first run, a run after its filter, fields, key or mapping changed, its files or its anonymization were turned on or off, or its salt changed, and a run after \"Run full next time\" read everything. What a delta run reads twice it writes twice, so every object must be written by upsert on an External ID, or by update. A watermark is kept for a saved configuration only: save it, then run it from here, from the saved configurations or on a schedule.",
-      "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. So is one from which records of an object of the run still hang in the target: the notes say how many. Whatever else hangs from a deleted record there, by a master-detail or a cascading lookup, is deleted with it. An object read whole because its filter, its fields or its anonymization changed looks for them too; a first run, and one after \"Run full next time\", cannot say since when and look for none. They are deleted once every record is written. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there; one that went before the record it names, as a case before its contact, or by an earlier run, does not come back once that record is deleted too.",
+      "deletesDetails": "Off unless ticked. A delta run reads the source's recycle bin for the records deleted since its last good run, within the object's filter, and deletes the one target record each is tied to by the key the write matches on. A target record it cannot tie to exactly one deleted record, or whose key a source record still holds, is kept. So is one from which records of an object of the run still hang in the target: the notes say how many. Whatever else hangs from a deleted record there, by a master-detail or a cascading lookup, is deleted with it. An object read whole because its filter, its fields or its anonymization changed looks for them too; a first run, and one after \"Run full next time\", cannot say since when and look for none. They are deleted once every record is written. Records emptied from the recycle bin are not seen. Production Guard judges the run as a delete. Removing the run brings them back from the target's recycle bin while they are there; one deleted before the record it names, as a case before its contact, or by an earlier run, does not come back once that record is deleted too.",
       "toggleHint": "Reads only the records changed since this saved configuration's last good run.",
       "deletesHint": "Also deletes in the target the records deleted in the source since that run."
     },
@@ -2879,7 +2879,7 @@
       "leftOutAsConfirmed": "Left out of the run, as confirmed before it wrote.",
       "earlierRunsUnread": "What earlier runs of this configuration wrote could not be read ({{why}}): a lookup at a record one of them wrote went as the source holds it.",
       "linksUnkept": "Which record of the target each record this run wrote became could not all be kept ({{why}}): a later run may send a lookup at one of them as the source holds it.",
-      "createdUnkept": "What this run created could not all be kept ({{why}}): removing the run may leave some of it in the target.",
+      "createdUnkept": "What this run created could not all be kept ({{why}}): deleting what it created may leave some of it in the target.",
       "personLookupsUnread": "Whether earlier runs left records without the contact of a person account could not be told ({{why}}): the next run looks again.",
       "owedUnsettled": "The lookups owed that this run set, found set or found gone could not all be kept as paid ({{why}}): the next run reads them again and leaves them as they are.",
       "watermarkUnsaved": "The watermark could not be saved, so the next run reads from the previous one: {{why}}",
@@ -2890,8 +2890,8 @@
       "hangingFromUnread": "What some records of {{object}} hang from could not be read in the target ({{why}}): each was sent on its own, and the removal of the run cannot bring back one whose parent it deleted after.",
       "relationsDeletedFirst_one": "{{count}} relation to another account of a contact that goes with these accounts was deleted first, as Salesforce asks before it deletes an account: the removal of the run cannot bring it back.",
       "relationsDeletedFirst_other": "{{count}} relations to other accounts of the contacts that go with these accounts were deleted first, as Salesforce asks before it deletes an account: the removal of the run cannot bring them back.",
-      "goneWithTheirsUnknown_one": "Whether {{count}} record of {{object}} went with the record of {{parent}} it hangs from is not known, the answer to that delete being lost: the next run looks for it.",
-      "goneWithTheirsUnknown_other": "Whether {{count}} records of {{object}} went with the records of {{parent}} they hang from is not known, the answer to that delete being lost: the next run looks for them.",
+      "goneWithTheirsUnknown_one": "Whether {{count}} record of {{object}} was deleted with the record of {{parent}} it hangs from is not known, the answer to that delete being lost: the next run looks for it.",
+      "goneWithTheirsUnknown_other": "Whether {{count}} records of {{object}} were deleted with the records of {{parent}} they hang from is not known, the answer to that delete being lost: the next run looks for them.",
       "notComingBack_one": "{{count}} record of {{object}} was deleted before a record it hangs from or names, which the run deleted too: Salesforce does not restore it from the recycle bin, so the removal of the run cannot bring it back.",
       "notComingBack_other": "{{count}} records of {{object}} were deleted before a record they hang from or name, which the run deleted too: Salesforce restores none of those from the recycle bin, so the removal of the run cannot bring them back.",
       "filesUnplanned_one": "{{count}} record written was not in the source when the files were looked up: the next run copies its files.",
@@ -8413,8 +8413,8 @@
         "action": "Check what a removal deletes now, then confirm it again."
       },
       "jobUnderway": {
-        "explanation": "A Bulk API job of this load has not ended in the org, and what it writes after a removal would stay. Nothing was removed.",
-        "action": "Wait for the job to end, then remove the load again: the removal takes what the job wrote."
+        "explanation": "A Bulk API job of this load has not ended in the org, and what it writes after a removal would stay. Nothing was deleted.",
+        "action": "Wait for the job to end, then run the removal again: it deletes what the job wrote."
       },
       "targetRefreshed": {
         "explanation": "The target org was refreshed after the load: the refresh deleted the records it created, and nothing was changed.",
@@ -8596,7 +8596,7 @@
         "noLoad": "No replay of this checkpoint into this org is recorded on this machine, and nothing was changed. Replay it there first.",
         "loadChanged": "Another replay into this org was recorded since this one was shown, and nothing was deleted. Check what a removal deletes now, then confirm it again.",
         "loadJobEnded": "A Bulk API job of this replay had not answered: read back now, it has ended, and what it created is named with this replay. Nothing was deleted. Check what a removal deletes now, then confirm it again.",
-        "jobUnderway": "A Bulk API job of this replay has not ended in the org, and what it writes after a removal would stay. Nothing was removed. Wait for it to end, then remove the replay again: the removal takes what the job wrote.",
+        "jobUnderway": "A Bulk API job of this replay has not ended in the org, and what it writes after a removal would stay. Nothing was deleted. Wait for it to end, then run the removal again: it deletes what the job wrote.",
         "targetRefreshed": "The org was refreshed after the replay: the refresh deleted the records it created, and nothing was changed. Replay the checkpoint again.",
         "loadStopped": "The last replay stopped part way and wrote no counting contract, and nothing was verified. Delete its records, then replay again and verify.",
         "loadRemoved": "The records the last replay created were deleted: there is nothing to verify. Replay again, then verify.",
@@ -9541,7 +9541,7 @@
       "records_one": "{{object}}: {{count}} record got its status back but lacks {{lacking}} records it has in the source: {{ids}}.",
       "records_other": "{{object}}: {{count}} records got their status back but lack {{lacking}} records they have in the source: {{ids}}.",
       "wayOut": "They are not whole. Settle first why the missing records were left out; then, in the target org, set each one back to a draft, add what it lacks and give it its status again.",
-      "wayOutClone": "They are not whole. Settle first why the missing records were left out. Then remove what this clone created and clone again; or, in the target org, set each one back to a draft, add what it lacks and give it its status again."
+      "wayOutClone": "They are not whole. Settle first why the missing records were left out. Then delete what this clone created and clone again; or, in the target org, set each one back to a draft, add what it lacks and give it its status again."
     },
     "targetWords": "The target's words:"
   },
@@ -10220,7 +10220,7 @@
     },
     "jobUnderway": {
       "explanation": "The run was stopped while a Bulk API job of it was still going: Salesforce writes that job to its end, and what it writes after a removal would stay behind. Nothing was deleted.",
-      "action": "Wait for the job to end: Setup in the org lists its Bulk API jobs. Then remove the run again: the removal takes everything the job wrote. A job left open is aborted by a removal made an hour after it was opened."
+      "action": "Wait for the job to end: Setup in the org lists its Bulk API jobs. Then run the removal again: it deletes everything the job wrote. A job left open is aborted by a removal made an hour after it was opened."
     },
     "runOrgUnregistered": {
       "explanation": "The org this run wrote to is no longer registered in SandForge. Nothing was read.",

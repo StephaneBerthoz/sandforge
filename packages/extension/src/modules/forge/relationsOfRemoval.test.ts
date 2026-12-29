@@ -156,9 +156,9 @@ describe('removalWords', () => {
   it('says what the removal takes, its records first', () => {
     const words = (records: number, sets: boolean, relations: number): string =>
       removalWords({ records, sets, relations });
-    expect(words(7, true, 2)).toBe('Removing 7 record(s) a Forge run created');
+    expect(words(7, true, 2)).toBe('Deleting 7 record(s) a Forge run created');
     expect(words(0, true, 2)).toContain('duplicate record sets');
     expect(words(0, false, 2)).toBe('Emptying again what a Forge run filled of 2 relation(s)');
-    expect(words(0, false, 0)).toContain('Sweeping what the target’s automation created');
+    expect(words(0, false, 0)).toContain('Deleting what the target’s automation created');
   });
 });

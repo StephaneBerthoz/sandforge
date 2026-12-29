@@ -39,8 +39,8 @@ export const RUN_SENTENCES: readonly Wording[] = [
   ),
   wording(
     'syncNotes.run.createdUnkept',
-    'What this run created could not all be kept ({{why}}): removing the run may leave some of ' +
-      'it in the target.',
+    'What this run created could not all be kept ({{why}}): [deleting what it created|removing ' +
+      'the run] may leave some of it in the target.',
   ),
   wording(
     'syncNotes.run.personLookupsUnread',
@@ -91,8 +91,8 @@ export const RUN_SENTENCES: readonly Wording[] = [
   ),
   wording(
     'syncNotes.run.goneWithTheirsUnknown',
-    'Whether {{count}} record(s) of {{object}} went with the record(s) of {{parent}} they hang ' +
-      'from is not known, the answer to that delete being lost: the next run looks for them.',
+    'Whether {{count}} record(s) of {{object}} [were deleted|went] with the record(s) of ' +
+      '{{parent}} they hang from is not known, the answer to that delete being lost: the next run looks for them.',
   ),
   wording(
     'syncNotes.run.notComingBack',

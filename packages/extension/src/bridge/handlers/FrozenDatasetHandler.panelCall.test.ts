@@ -464,8 +464,8 @@ describe('the call of a Frozen load killed during one, on the panel', () => {
       expect(refusal()).toMatchObject({
         code: 'JOB_UNDERWAY',
         message:
-          `Bulk API job ${JOB}, of 900 Contact row(s), has not ended in the org: remove the ` +
-          'load again once it has, which takes what it wrote. Nothing was deleted.',
+          `Bulk API job ${JOB}, of 900 Contact row(s), has not ended in the org: start the ` +
+          'removal of the load again once it has, which deletes what it wrote. Nothing was deleted.',
       });
 
       vi.mocked(deps.broker.postToWebview).mockClear();

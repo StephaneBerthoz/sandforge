@@ -172,5 +172,5 @@ export async function refusedForItsJobs<Load extends { orgId: string }>(
 
 /** Why a removal confirmed before the jobs were read deletes nothing: it would take more than was confirmed. */
 export function jobEndedWords(jobs: readonly LoadJobRead[]): string {
-  return `${joinedWords(jobs)}, and nothing was removed: check what a removal takes now, then confirm it again.`;
+  return `${joinedWords(jobs)}, and nothing was deleted: check what a removal deletes now, then confirm it again.`;
 }

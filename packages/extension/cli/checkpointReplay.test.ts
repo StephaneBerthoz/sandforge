@@ -1994,11 +1994,11 @@ describe('replayWords', () => {
       said(
         'JOB_UNDERWAY',
         'Bulk API job 750000000000001AAA, of 900 Contact row(s), has not ended in the org: ' +
-          'remove the load again once it has, which takes what it wrote. Nothing was deleted.',
+          'start the removal of the load again once it has, which deletes what it wrote. Nothing was deleted.',
       ),
     ).toBe(
       'Bulk API job 750000000000001AAA, of 900 Contact row(s), has not ended in the org: ' +
-        'remove the replay again once it has, which takes what it wrote. Nothing was deleted.',
+        'start the removal of the replay again once it has, which deletes what it wrote. Nothing was deleted.',
     );
     expect(
       said(

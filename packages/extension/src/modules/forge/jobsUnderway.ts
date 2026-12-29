@@ -47,10 +47,10 @@ export function jobsStillWritingWords(jobs: readonly ForgeJobUnderway[], again: 
     state === 'Open'
       ? `Bulk API job ${jobId} is still open, with ${rows} ${objectApiName} row(s) it may ` +
         `write: ${again} ${openUntil !== undefined ? `from ${openUntil}` : 'an hour after it was opened'}, ` +
-        'which aborts it, or takes what it wrote if it has ended.'
+        'which aborts it, or deletes what it wrote if it has ended.'
       : `Bulk API job ${jobId} is still writing ${rows} ${objectApiName} row(s)` +
         `${processed !== undefined ? `, ${processed} processed so far` : ''}: ${again} once it ` +
-        'has ended, which takes what it wrote.',
+        'has ended, which deletes what it wrote.',
   );
 }
 
@@ -63,5 +63,7 @@ export const JOB_UNDERWAY = 'JOB_UNDERWAY';
  * what the job writes after it would stay in the org, out of its reach.
  */
 export function removalWaitsForJobs(jobs: readonly ForgeJobUnderway[]): string {
-  return [...jobsStillWritingWords(jobs, 'remove the run again'), 'Nothing was deleted.'].join(' ');
+  return [...jobsStillWritingWords(jobs, 'run the removal again'), 'Nothing was deleted.'].join(
+    ' ',
+  );
 }

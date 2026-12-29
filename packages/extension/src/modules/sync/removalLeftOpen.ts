@@ -74,8 +74,8 @@ export function refusedWhileItsJobRuns(
     message: [
       ...running.map(
         (job) =>
-          `${jobWords(job)} has not ended in the org: remove the ${what} again once it has, ` +
-          'which takes what it wrote.',
+          `${jobWords(job)} has not ended in the org: start the removal of the ${what} again once it has, ` +
+          'which deletes what it wrote.',
       ),
       'Nothing was deleted.',
     ].join(' '),

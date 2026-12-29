@@ -205,10 +205,10 @@ export async function writtenAgainLines(
       );
     }),
     args.includeChanged
-      ? 'what the later runs wrote in them goes with them, as --include-changed asks'
-      : 'such a record reads as changed since the run, and stays, until the later run is taken ' +
-        `back: take the later runs back first, the newest first, or take them as they are now ` +
-        `with ${option}, what the later runs wrote in them included`,
+      ? 'what the later runs wrote in them is deleted with them, as --include-changed asks'
+      : 'such a record reads as changed since the run, and stays, until the later run is undone: ' +
+        `undo the later runs first, the newest first, or delete them as they are now with ` +
+        `${option}, what the later runs wrote in them included`,
   ];
 }
 

@@ -121,9 +121,9 @@ export function removalJudgedAs(
 
 /** What a removal is listed as while it runs; the sweep it asks for when it takes nothing of the run's. */
 export function removalWords({ records, sets, relations }: TakenOfARun): string {
-  if (records > 0) return `Removing ${records} record(s) a Forge run created`;
-  if (sets) return 'Removing the duplicate record sets a Forge run’s records went in';
+  if (records > 0) return `Deleting ${records} record(s) a Forge run created`;
+  if (sets) return 'Deleting the duplicate record sets a Forge run’s records went in';
   return relations > 0
     ? `Emptying again what a Forge run filled of ${relations} relation(s)`
-    : 'Sweeping what the target’s automation created during a Forge run';
+    : 'Deleting what the target’s automation created during a Forge run';
 }

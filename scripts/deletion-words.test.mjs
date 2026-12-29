@@ -154,6 +154,7 @@ const HOST_ACTS = [
 const SAYS_IT_BESIDE = [
   /\b(?:take|takes|taking|taken|took)\b(?:\s+(?!(?:can|come|comes|came|put|puts|bring|brings|give|gives|is|was|are)\b)[^\s.,;:]+){0,3}\s+(?:back|along)\b/i,
   /\bswept\b/i,
+  /\b(?:take|takes|took|taken)\s+(?:what|everything|all)\s+(?:it|they|the\s+\S+)\s+(?:had\s+)?(?:wrote|written|created)\b/i,
   /\b(?:sweeps?|removals?|reloads?|purges?)\s+(?:would\s+|will\s+|then\s+|also\s+)?(?:take|takes|took)\b/i,
   /\b(?:changes|edits|records?|values)\s+(?:go|goes|went)\s+with\b(?!\s+the\s+source)/i,
 ];
@@ -373,6 +374,7 @@ test('the words RULE 2 refuses are read as a reader meets them', () => {
     'What the sweep takes from QA',
     'Also took along 3 records',
     '4 records swept',
+    'the removal again once it has ended, which takes what the job wrote',
     'their changes go with the records',
   ]) {
     assert.notEqual(saysItBeside(text), null, text);

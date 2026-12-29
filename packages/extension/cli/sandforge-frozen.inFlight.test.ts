@@ -900,7 +900,9 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
           status: 'partial',
           jobsUnanswered: [{ ...UNANSWERED, state: 'running' }],
         });
-        expect(stderr).toContain('remove the load again once it has, which takes what it wrote');
+        expect(stderr).toContain(
+          'start the removal of the load again once it has, which deletes what it wrote',
+        );
         expect(stderr).not.toContain('nothing to remove');
 
         withTheJob('JobComplete');

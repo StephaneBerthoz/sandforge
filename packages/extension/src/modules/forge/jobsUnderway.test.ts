@@ -45,9 +45,9 @@ describe('the Bulk API jobs of a run the org has not ended, as its removal says 
   it('are named with when the removal takes what they write', () => {
     expect(jobsStillWritingWords([RUNNING, OPEN], 'run this line again')).toEqual([
       'Bulk API job 750000000000001AAA is still writing 2100 Product2 row(s), 600 processed so ' +
-        'far: run this line again once it has ended, which takes what it wrote.',
+        'far: run this line again once it has ended, which deletes what it wrote.',
       'Bulk API job 750000000000002AAA is still open, with 12 Case row(s) it may write: run this ' +
-        'line again from 2026-01-05T10:00:00.000Z, which aborts it, or takes what it wrote if it ' +
+        'line again from 2026-01-05T10:00:00.000Z, which aborts it, or deletes what it wrote if it ' +
         'has ended.',
     ]);
     const unknownEnd = { ...OPEN, openUntil: undefined };
@@ -56,10 +56,10 @@ describe('the Bulk API jobs of a run the org has not ended, as its removal says 
     );
   });
 
-  it('hold the panel’s removal back, which says when to remove the run again', () => {
+  it('hold the panel’s removal back, which says when to run the removal again', () => {
     expect(removalWaitsForJobs([RUNNING])).toBe(
       'Bulk API job 750000000000001AAA is still writing 2100 Product2 row(s), 600 processed so ' +
-        'far: remove the run again once it has ended, which takes what it wrote. Nothing was ' +
+        'far: run the removal again once it has ended, which deletes what it wrote. Nothing was ' +
         'deleted.',
     );
   });

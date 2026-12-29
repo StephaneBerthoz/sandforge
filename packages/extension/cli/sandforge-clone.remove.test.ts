@@ -1243,7 +1243,7 @@ describe('sandforge-clone --remove', () => {
       expect(job.abort).not.toHaveBeenCalled();
       expect(printed.join('\n')).toContain('removal: PARTIAL');
       expect(printed.join('\n')).toMatch(
-        /Bulk API job 750000000000002AAA is still open, with 2 Case row\(s\) it may write: run this line again from \S+Z, which aborts it, or takes what it wrote if it has ended\./,
+        /Bulk API job 750000000000002AAA is still open, with 2 Case row\(s\) it may write: run this line again from \S+Z, which aborts it, or deletes what it wrote if it has ended\./,
       );
       expect(printed.join('\n')).toContain(
         `  Case: Bulk API job ${JOB} is Open, 0 row(s) processed: the run stopped before it ` +
@@ -1312,7 +1312,7 @@ describe('sandforge-clone --remove', () => {
       }
       const STILL =
         `Bulk API job ${JOB} is still writing 2 Case row(s), 1 processed so far: run this line ` +
-        'again once it has ended, which takes what it wrote.';
+        'again once it has ended, which deletes what it wrote.';
 
       it('ends partial, exit 3, and says the job is still writing in place of a run that created nothing', async () => {
         const { journal } = killedInItsJob();
@@ -2000,7 +2000,9 @@ describe('sandforge-clone --remove', () => {
       expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
       expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([]);
       expect(removalOptions().relationsFilled?.[0].relations).toEqual(FILLED);
-      expect(printed).toContain('nothing left of the run to remove but what it filled');
+      expect(printed).toContain(
+        'nothing left of the run to delete, only what it filled to empty again',
+      );
 
       // Given back, every one: a third removal has nothing left to take.
       vi.mocked(removeRunRecords).mockClear();
