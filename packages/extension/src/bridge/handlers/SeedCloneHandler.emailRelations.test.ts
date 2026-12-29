@@ -256,6 +256,25 @@ describe('SeedCloneHandler — the relations of an email', () => {
     expect(relationsOf(result)).toMatchObject({ insertedCount: 2, failedCount: 0 });
   });
 
+  it("never ties the email to the target's own contact in place of one the target refused", async () => {
+    // A sandbox made from the source holds the contact under the same id.
+    target.tables['Contact'].push({ Id: KIM, LastName: 'Kim' });
+    writer.insert.mockImplementation(async (name: string, records: Record<string, unknown>[]) =>
+      name === 'Contact'
+        ? records.map(() => ({ success: false, errors: ['DUPLICATES_DETECTED: Use one of these'] }))
+        : target.insert(name, records),
+    );
+
+    const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
+
+    expect(target.tied()).toEqual([]);
+    expect(relationsOf(result)).toMatchObject({
+      insertedCount: 0,
+      failedCount: 0,
+      emailRelationsUntied: 2,
+    });
+  });
+
   it('ties the email to a contact outside the clone the target holds under the same id', async () => {
     target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
 

@@ -846,6 +846,17 @@ describe('cloneRequestsEstimate', () => {
     );
   });
 
+  it('counts the reads of the records outside the clone its own name', () => {
+    const contacts = [
+      { objectApiName: 'Contact', rows: 450 },
+      { objectApiName: 'Account', rows: 450 },
+    ];
+    const inserted = cloneRequestsEstimate(contacts, path);
+    expect(cloneRequestsEstimate(contacts, { ...path, namesOthers: new Set(['Contact']) })).toBe(
+      inserted + 3,
+    );
+  });
+
   it('counts the status given back to the orders and contracts written as drafts', () => {
     const known = { ...path, ...rules({ Order: false, Account: false }) };
     const inserted = cloneRequestsEstimate([{ objectApiName: 'Account', rows: 150 }], known);

@@ -81,8 +81,10 @@ export interface PersonContactsFound {
  * its contact goes as any other, as every one does into an org without person
  * accounts.
  *
- * An account the clone does not write is looked for under the id the source
- * gave it: two sandboxes of one org hold it alike. Not found, its contact is
+ * An account outside the clone is looked for under the id the source gave it:
+ * two sandboxes of one org hold it alike. One the clone set out to write and
+ * did not is not: refused, its contact was linked to the target's own, and
+ * every record of the contact went in under it. Not found, the contact is
  * held back, and so are all of them when the target cannot be asked: sent,
  * each would stand as a contact of its own.
  *
@@ -112,12 +114,21 @@ export async function personContactsOfTheClone(input: {
     const written = input.writtenAs(account);
     return [{ id, account: written ?? account, source: account, written: written !== undefined }];
   });
-  const asked = [...new Set(persons.map((person) => person.account))].filter((id) => id !== '');
+  /** Whether the clone set out to write an account: all of them, when they could not be read. */
+  const ofTheClone = (account: string): boolean =>
+    input.copied.has(ACCOUNT) && input.accountsRead?.has(account) !== false;
+  const asked = [
+    ...new Set(
+      persons
+        .filter(({ written, source }) => written || !ofTheClone(source))
+        .map((person) => person.account),
+    ),
+  ].filter((id) => id !== '');
   if (persons.length === 0) return found;
 
   let contacts: Map<string, string>;
   try {
-    contacts = await personContactsOfAccounts(input.query, asked);
+    contacts = asked.length > 0 ? await personContactsOfAccounts(input.query, asked) : new Map();
   } catch (err: unknown) {
     const why = extractErrorMessage(err);
     for (const { id } of persons) found.heldBack.set(id, contactNotLookedUp(why));

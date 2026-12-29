@@ -785,6 +785,97 @@ describe('CloneResultsPanel', () => {
     ]);
   });
 
+  describe('the records whose parent did not go in', () => {
+    afterEach(async () => {
+      await i18n.changeLanguage('en');
+    });
+    const [accounts, contacts] = mockSuccessResult.objectResults;
+
+    it('says them apart from what the target refused, under their object and record by record', async () => {
+      // Under the code and the English sentence of the run, a French page read
+      // half in English.
+      await i18n.changeLanguage('fr');
+      const parent = {
+        objectApiName: 'Account',
+        field: 'AccountId',
+        sourceId: '001Fk00000AcMeAIAV',
+        why: 'refused' as const,
+      };
+      const held = {
+        sourceId: '003Fk00000DoEjOIAV',
+        message: 'PARENT_REFUSED: the Account record its AccountId names was refused in this run',
+        parent,
+      };
+      const result: CloneExecutionResult = {
+        ...mockPartialResult,
+        objectResults: [
+          {
+            ...mockPartialResult.objectResults[1],
+            failedCount: 3,
+            errors: [...mockPartialResult.objectResults[1].errors, held],
+          },
+        ],
+      };
+      render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+      // The two refusals are all listed: no line says only the first are.
+      expect(screen.getByTestId('clone-result-errors-Contact').textContent).toContain(
+        'REQUIRED_FIELD_MISSING',
+      );
+      expect(screen.queryByTestId('clone-result-errors-listed-Contact')).toBeNull();
+      expect(screen.getByTestId('clone-result-held-Contact').textContent).toContain(
+        "1 enregistrement non envoyé : l'enregistrement Account dont il dépend (AccountId) a été refusé, plus haut.",
+      );
+      expect(
+        screen.getByText(
+          "Non envoyé : il dépend de l'enregistrement Account 001Fk00000AcMeAIAV (AccountId), qui n'est pas entré.",
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText(/PARENT_REFUSED/)).toBeNull();
+    });
+
+    it('counts the lookups written empty as something it is short of', () => {
+      const result: CloneExecutionResult = {
+        ...mockSuccessResult,
+        objectResults: [
+          accounts,
+          {
+            ...contacts,
+            lookupsLeftEmpty: [
+              { field: 'ReportsToId', records: 2, why: 'notWritten' },
+              { field: 'Broker__c', records: 1, why: 'notInTarget' },
+            ],
+          },
+        ],
+      };
+      render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+      expect(screen.getByTestId('clone-results-lookups-empty-notWritten').textContent).toContain(
+        'Contact — ReportsToId on 2 records',
+      );
+      expect(screen.getByTestId('clone-results-lookups-empty-notInTarget').textContent).toContain(
+        'Contact — Broker__c on 1 record',
+      );
+      expect(screen.getByTestId('clone-result').getAttribute('data-outcome')).toBe('short');
+    });
+
+    it('says the records tied to one the target held under the same id, which is no loss', () => {
+      const result: CloneExecutionResult = {
+        ...mockSuccessResult,
+        objectResults: [
+          accounts,
+          { ...contacts, lookupsUnderSameId: [{ field: 'AccountId', records: 3 }] },
+        ],
+      };
+      render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+      const tied = screen.getByTestId('clone-results-lookups-same-id');
+      expect(tied.textContent).toMatch(/already held under the same Id as the source org:/);
+      expect(tied.textContent).toContain('Contact — AccountId on 3 records');
+      expect(screen.getByTestId('clone-result').getAttribute('data-outcome')).toBe('done');
+    });
+  });
+
   it('says which orders stay drafts, with the reason of the target or that the clone was cancelled', () => {
     const result: CloneExecutionResult = {
       ...mockSuccessResult,

@@ -21,6 +21,7 @@ import { SeedRunRemoval } from '../SeedRunRemoval';
 import { ClonePicklistValues } from './ClonePicklistValues';
 import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
+import { CloneRowsHeldBack, heldBackRowText } from './CloneRowsHeldBack';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RunReactionPart } from '../../../components/ui/RunReactionPart';
 import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
@@ -45,6 +46,39 @@ export interface CloneResultsPanelProps {
   /** Callback when user clicks Done. */
   onDone: () => void;
 }
+
+/** Lookups of the clone's records under one sentence, how many records each, by object. */
+const LookupsByObject: React.FC<{
+  title: string;
+  objects: ReadonlyArray<{
+    objectApiName: string;
+    lookups: ReadonlyArray<{ field: string; records: number }>;
+  }>;
+  testId: string;
+}> = ({ title, objects, testId }) => {
+  const { t } = useTranslation();
+  return (
+    <div
+      className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+      role="status"
+      data-testid={testId}
+    >
+      <p>{title}</p>
+      <ul className="mt-1 flex flex-col gap-0.5">
+        {objects.map(({ objectApiName, lookups }) => (
+          <li key={objectApiName}>
+            <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
+            {` — ${lookups
+              .map(({ field, records }) =>
+                t('seed.clone.results.lookupNotCarried', { field, count: records }),
+              )
+              .join(', ')}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
 
 /**
  * The results of a copy in the order every run's are read in: one sentence of
@@ -96,6 +130,21 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const writtenWithout = result.objectResults.flatMap(({ objectApiName, writtenWithoutFields }) =>
     writtenWithoutFields ? [{ objectApiName, written: writtenWithoutFields }] : [],
   );
+  /** Per object, the lookups written empty, and those at a record the target held under the same id. */
+  const lookupsOf = (
+    of: (object: CloneObjectResult) => Array<{ field: string; records: number }>,
+  ) =>
+    result.objectResults.flatMap((object) => {
+      const lookups = of(object);
+      return lookups.length > 0 ? [{ objectApiName: object.objectApiName, lookups }] : [];
+    });
+  const lookupsEmpty = (['notWritten', 'notInTarget'] as const).flatMap((why) => {
+    const objects = lookupsOf(({ lookupsLeftEmpty = [] }) =>
+      lookupsLeftEmpty.filter((lookup) => lookup.why === why),
+    );
+    return objects.length > 0 ? [{ why, objects }] : [];
+  });
+  const lookupsUnderSameId = lookupsOf((object) => object.lookupsUnderSameId ?? []);
   /** Per object, the orders or contracts that did not get their status back. */
   const statusesLeftDraft = result.objectResults.flatMap(({ objectApiName, statusesLeftDraft }) =>
     statusesLeftDraft ? [{ objectApiName, ...statusesLeftDraft }] : [],
@@ -153,9 +202,13 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   ];
 
   /** Error table columns. */
-  const errorColumns: DataTableColumn<{ sourceId: string; message: string }>[] = [
+  const errorColumns: DataTableColumn<CloneObjectResult['errors'][number]>[] = [
     { key: 'sourceId', header: 'Source ID' },
-    { key: 'message', header: t('common.error') },
+    {
+      key: 'message',
+      header: t('common.error'),
+      render: ({ message, parent }) => (parent ? heldBackRowText(t, parent) : message),
+    },
   ];
 
   /** Export all ID mappings as CSV and trigger download. */
@@ -370,6 +423,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             lookupsNotCarried.length +
             picklistValues.length +
             writtenWithout.length +
+            lookupsEmpty.length +
             statusesLeftDraft.length +
             statusesGivenShort.length +
             encryptedLeftOut.length +
@@ -488,25 +542,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                 records went in without it, owned by the user the clone writes as,
                 where the target refused every one of them. */}
             {lookupsNotCarried.length > 0 && (
-              <div
-                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
-                role="status"
-                data-testid="clone-results-lookups-not-carried"
-              >
-                <p>{t('seed.clone.results.lookupsNotCarried')}</p>
-                <ul className="mt-1 flex flex-col gap-0.5">
-                  {lookupsNotCarried.map(({ objectApiName, lookups }) => (
-                    <li key={objectApiName}>
-                      <span className="font-mono text-(--sf-text-primary)">{objectApiName}</span>
-                      {` — ${lookups
-                        .map(({ field, records }) =>
-                          t('seed.clone.results.lookupNotCarried', { field, count: records }),
-                        )
-                        .join(', ')}`}
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <LookupsByObject
+                title={t('seed.clone.results.lookupsNotCarried')}
+                objects={lookupsNotCarried}
+                testId="clone-results-lookups-not-carried"
+              />
             )}
 
             <ClonePicklistValues changes={picklistValues} />
@@ -526,6 +566,20 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                   testId={`clone-results-written-without-${objectApiName}`}
                 />
               </div>
+            ))}
+            {/* A record named that did not go in, or that neither the clone nor
+                the target holds: written without it, never under its source id. */}
+            {lookupsEmpty.map(({ why, objects }) => (
+              <LookupsByObject
+                key={why}
+                title={t(
+                  why === 'notWritten'
+                    ? 'seed.clone.results.lookupsLeftEmpty'
+                    : 'seed.clone.results.lookupsNotInTarget',
+                )}
+                objects={objects}
+                testId={`clone-results-lookups-empty-${why}`}
+              />
             ))}
 
             {/* A trigger or a Flow of the target passed a limit on a whole call:
@@ -577,10 +631,14 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                   </span>
                   <RecordErrorGroups
                     objectApiName={objResult.objectApiName}
-                    errors={objResult.errors.map(({ message }) => message)}
+                    errors={objResult.errors.flatMap(({ message, parent }) =>
+                      parent ? [] : [message],
+                    )}
                     recordsFailed={objResult.failedCount}
+                    recordsListed={objResult.errors.length}
                     testIdPrefix="clone-result"
                   />
+                  <CloneRowsHeldBack result={result} objectResult={objResult} />
                 </div>
               ))}
             </div>
@@ -642,6 +700,16 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
         />
 
         {!secondPassShort && secondPassNote}
+
+        {/* No loss: the target holds the record under the source's id, as a
+            sandbox made from it does. Said, since the clone did not write it. */}
+        {lookupsUnderSameId.length > 0 && (
+          <LookupsByObject
+            title={t('seed.clone.results.lookupsUnderSameId')}
+            objects={lookupsUnderSameId}
+            testId="clone-results-lookups-same-id"
+          />
+        )}
 
         {/* No refusal: the records the target would have refused for their
             currency went in another one, as Sync writes them. */}

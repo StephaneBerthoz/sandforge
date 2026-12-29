@@ -282,10 +282,17 @@ describe('SeedCloneHandler — the second pass', () => {
     ).toContain('Pass 2 (cycle FK update): 1/1 resolved');
   });
 
-  it("fills in an account's parent once it is in, and sends as read a parent the clone does not write", async () => {
+  it("fills in an account's parent once it is in, and sends as read one outside the clone the target holds", async () => {
     // Written in one insert, a child named its parent's source id: refused,
     // or tied to a record the target held under that id.
     orgWithAccountsAndContacts();
+    const connection = await mockGetConn('tgt-org', {} as never, {} as never);
+    Object.assign(connection, {
+      query: vi.fn(async (soql: string) => ({
+        records: soql.includes(ELSEWHERE_ACCOUNT) ? [{ Id: ELSEWHERE_ACCOUNT }] : [],
+        done: true,
+      })),
+    });
     const rows = {
       Account: [
         { Id: ACME, Name: 'Acme', ParentId: null },

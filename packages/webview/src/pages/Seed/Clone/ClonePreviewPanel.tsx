@@ -81,6 +81,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
     ({ objectApiName, recordCount }) =>
       objectApiName === 'AccountContactRelation' && recordCount > 0,
   );
+  const namesOthers = previewResult.namesOthers ?? [];
   const sourceOnlyLookups = previewResult.sourceOnlyLookups ?? [];
   const targetOnlyRequired = previewResult.targetOnlyRequiredLookups ?? [];
   const notCreateable = previewResult.notCreateableInTarget ?? [];
@@ -190,6 +191,18 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
             >
               {t('runResults.directRelations.plan')}
             </p>
+          )}
+          {/* What a record names outside the clone is asked of the target as it
+              goes: what becomes of the record is said before Execute. */}
+          {namesOthers.length > 0 && (
+            <div className="flex flex-col gap-1 mt-3" data-testid="clone-preview-names-others">
+              <span className="text-xs text-(--sf-text-secondary)">
+                {t('seed.clone.preview.namesOthers')}
+              </span>
+              <span className="text-xs font-mono text-(--sf-text-primary)">
+                {namesOthers.join(', ')}
+              </span>
+            </div>
           )}
           {/* A lookup the source has and the target lacks: the order above
               is the target's, and the clone leaves it out of every record. */}

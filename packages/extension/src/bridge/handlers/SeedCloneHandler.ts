@@ -82,6 +82,11 @@ import {
 } from '../../core/common/refusedFields.js';
 import { insertCopies } from '../../modules/seed/cloneInsert.js';
 import {
+  CloneParents,
+  objectsNamingOthers,
+  type CloneRowHeld,
+} from '../../modules/seed/cloneParents.js';
+import {
   mapCloneRecordTypes,
   mayHoldRowsBack,
   recordTypesRead,
@@ -102,6 +107,7 @@ import { writeStops } from '../../core/engine/callLines.js';
 import { endedByItsFile, endStoppedRun } from './stoppedRunEnd.js';
 import type { PendingFkUpdate } from '../../modules/forge/stages/BatchWriter.js';
 import { idsTheTargetLacks } from '../../modules/forge/stages/TargetHolds.js';
+import { isNeverCopiedWhenPicked } from '../../modules/forge/excludedObjects.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import {
   PRICEBOOK_OBJECT,
@@ -413,6 +419,8 @@ interface HeldPreview extends PreviewedOrgs {
   currencies: boolean;
   /** Whether an object of the clone is, or names, a price book: the run reads the standard ones. */
   pricebooks: boolean;
+  /** The objects whose records may name one outside the clone: the run asks the target for each. */
+  namesOthers: ReadonlySet<string>;
 }
 
 /**
@@ -1000,6 +1008,10 @@ export class SeedCloneHandler implements DomainHandler {
       // Read from the source and left out of every record by the run: named
       // before anything is written, as the order no longer goes by them.
       const sourceOnlyLookups = lookupsOnlyTheSourceHas(insertOrder, sourceDescribes, describeMap);
+      const namesOthers = objectsNamingOthers(
+        insertOrder,
+        lookupsBothHave(describeMap, sourceDescribes),
+      );
       // Required by the target and read from no field of the source: the
       // target refuses every record of their object, and the preview says so.
       const targetOnlyRequiredLookups = requiredLookupsOnlyTheTargetHas(
@@ -1026,6 +1038,7 @@ export class SeedCloneHandler implements DomainHandler {
         insertOrder,
         ...(filledAfterInsert.length > 0 ? { filledAfterInsert } : {}),
         ...(draftsFirst.length > 0 ? { draftsFirst } : {}),
+        ...(namesOthers.length > 0 ? { namesOthers } : {}),
         ...(sourceOnlyLookups.length > 0 ? { sourceOnlyLookups } : {}),
         ...(targetOnlyRequiredLookups.length > 0 ? { targetOnlyRequiredLookups } : {}),
         ...(notCreateableInTarget.length > 0 ? { notCreateableInTarget } : {}),
@@ -1054,6 +1067,7 @@ export class SeedCloneHandler implements DomainHandler {
             [describeMap, sourceDescribes].every((org) => holdsACurrency(org.get(name))),
           ),
           pricebooks: objectNames.some((name) => meetsAPricebook(name, describeMap.get(name))),
+          namesOthers: new Set(namesOthers),
         },
       );
     } catch (err: unknown) {
@@ -1092,7 +1106,7 @@ export class SeedCloneHandler implements DomainHandler {
     orgs: PreviewedOrgs,
     recordCounts: ReadonlyMap<string, number>,
     secondPass: ReadonlySet<string>,
-    reads: Pick<HeldPreview, 'personAccounts' | 'currencies' | 'pricebooks'>,
+    reads: Pick<HeldPreview, 'personAccounts' | 'currencies' | 'pricebooks' | 'namesOthers'>,
   ): void {
     this.previewedOrgs.set(previewId, {
       sourceOrgId: orgs.sourceOrgId,
@@ -1825,8 +1839,18 @@ export class SeedCloneHandler implements DomainHandler {
         () => currencies.both(),
       );
 
-      /** Per id a row names in a lookup at a user or a queue, whether the target holds it: asked once a run. */
+      /** Per id a row names that the clone does not write, whether the target holds it: asked once a run. */
       const targetHolds = new Map<string, boolean>();
+      /** The records the clone reads, and what becomes of a lookup at one that did not go in. */
+      const parents = new CloneParents({
+        describes: describeMap,
+        writtenAs: (sourceId) => globalIdMap.get(sourceId),
+        holds: targetHolds,
+        query: readTarget,
+        describeTarget: async (name) =>
+          (await targetConn.describe(name)) as DescribeSObjectResultLike,
+        sourceObjects: async () => (await sourceConn.describeGlobal()).sobjects,
+      });
       /** Per object and lookup, the records written without it, the target holding no record of the id. */
       const lookupsNotCarried = new Map<string, Map<string, number>>();
       /**
@@ -1890,6 +1914,8 @@ export class SeedCloneHandler implements DomainHandler {
           rows: writeRecords,
           known: targetHolds,
           query: readTarget,
+          // A lookup at an object a person can pick is settled by its record.
+          neverCopied: isNeverCopiedWhenPicked,
         });
         if (lacking.size === 0) return;
         const counted = lookupsNotCarried.get(objectApiName) ?? new Map<string, number>();
@@ -2054,6 +2080,7 @@ export class SeedCloneHandler implements DomainHandler {
             typeof sourceRecords[i]?.['Id'] === 'string' ? sourceRecords[i]['Id'] : '';
           if (outcome.success) {
             objectResult.insertedCount++;
+            parents.wrote(objectResult.objectApiName, sourceId);
             if (sourceId && outcome.id) {
               globalIdMap.set(sourceId, outcome.id);
               objectResult.idMappings.push({ sourceId, targetId: outcome.id });
@@ -2079,6 +2106,18 @@ export class SeedCloneHandler implements DomainHandler {
             notWritten.set(sourceId, { objectApiName: objectResult.objectApiName, why });
           }
         });
+      };
+
+      /** Count the rows held back into `objectResult`: failed, each with why. */
+      const countHeldBack = (
+        held: ReadonlyMap<string, CloneRowHeld>,
+        objectResult: CloneObjectResult,
+      ): void => {
+        for (const [sourceId, why] of held) {
+          objectResult.failedCount++;
+          objectResult.errors.push({ sourceId, ...why });
+          notWritten.set(sourceId, { objectApiName: objectResult.objectApiName, why: why.message });
+        }
       };
 
       /**
@@ -2387,14 +2426,14 @@ export class SeedCloneHandler implements DomainHandler {
        */
       const writeEmailsAfterTheirTask = async (): Promise<void> => {
         tasksToCome = false;
-        const emails = emailsAfterTheirTask.splice(0, emailsAfterTheirTask.length);
+        let emails = emailsAfterTheirTask.splice(0, emailsAfterTheirTask.length);
         const emailResult = objectResults.find((r) => r.objectApiName === EMAIL_MESSAGE);
         if (emails.length === 0 || !emailResult || cancelled) return;
         if (abortController.signal.aborted) {
           cancelled = true;
           return;
         }
-        const writeRecords = emails.map((record) =>
+        let writeRecords = emails.map((record) =>
           prepareRecordForWrite(
             EMAIL_MESSAGE,
             record,
@@ -2403,13 +2442,25 @@ export class SeedCloneHandler implements DomainHandler {
             globalIdMap,
           ),
         );
-        const owed = leaveForTheSecondPass(
+        let owed = leaveForTheSecondPass(
           EMAIL_MESSAGE,
           emails,
           writeRecords,
           filledAfter,
           globalIdMap,
         );
+        const held = await parents.settle({
+          objectApiName: EMAIL_MESSAGE,
+          read: emails,
+          rows: writeRecords,
+        });
+        if (held.size > 0) {
+          const goes = emails.map((email) => !held.has(String(email['Id'])));
+          emails = emails.filter((_, i) => goes[i]);
+          writeRecords = writeRecords.filter((_, i) => goes[i]);
+          owed = owed.filter((_, i) => goes[i]);
+          countHeldBack(held, emailResult);
+        }
         const { outcomes, stopped } = await write(EMAIL_MESSAGE, writeRecords, emails);
         count(outcomes, emails, emailResult, owed);
         written.records += emails.length;
@@ -2445,6 +2496,7 @@ export class SeedCloneHandler implements DomainHandler {
           read = await fetcher.fetchRecords(sourceConn, objectApiName, objectConfig.whereClause);
         } catch (fetchErr: unknown) {
           objectLevelFailures++;
+          parents.couldNotRead(objectApiName);
           objectResults.push({
             objectApiName,
             sourceCount: 0,
@@ -2457,6 +2509,7 @@ export class SeedCloneHandler implements DomainHandler {
         }
 
         drafts.read(objectApiName, read);
+        parents.read(objectApiName, read);
         if (objectApiName === ACCOUNT) {
           accountsRead = new Set(read.map((account) => String(account['Id'])));
         }
@@ -2473,6 +2526,10 @@ export class SeedCloneHandler implements DomainHandler {
             describeMap.get(objectApiName),
             sourceDescribes.get(objectApiName),
           ).map(({ name }) => name),
+        );
+        parents.notSent(
+          read.filter((record) => leftToThePlatform.has(String(record['Id']))),
+          'leftToThePlatform',
         );
         let leftOut = read.length - sourceRecords.length;
         const tiedEmails =
@@ -2501,10 +2558,23 @@ export class SeedCloneHandler implements DomainHandler {
             (_, i) => !withoutAddress.has(String(sourceRecords[i]['Id'])),
           );
           sourceRecords = sourceRecords.filter(({ Id: id }) => !withoutAddress.has(String(id)));
+          const tied = writeRecords.every((row) => TIED_TO in row);
           const untied = await untiedRelations(
-            sourceRecords.map((row, i) => ({ sent: writeRecords[i], read: row[TIED_TO] })),
+            sourceRecords.map((row, i) => {
+              if (!parents.unwritten(row[TIED_TO])) {
+                return { sent: writeRecords[i], read: row[TIED_TO] };
+              }
+              // A contact the clone read and did not write: tied to nobody,
+              // never to the target's own of the same id.
+              delete writeRecords[i][TIED_TO];
+              return { sent: writeRecords[i], read: undefined };
+            }),
             readTarget,
-            writeRecords.every((row) => TIED_TO in row),
+            tied,
+          );
+          parents.notSent(
+            sourceRecords.filter((_, i) => untied.has(i)),
+            'leftToThePlatform',
           );
           emailRelationsUntied = [...untied.values()].filter((why) => why.untied).length;
           leftOut += untied.size;
@@ -2541,14 +2611,14 @@ export class SeedCloneHandler implements DomainHandler {
         );
 
         /** The rows not sent, by their source id, with why: counted failed. */
-        const notSent = new Map<string, string>();
+        const notSent = new Map<string, CloneRowHeld>();
         mapCloneRecordTypes(
           objectApiName,
           writeRecords,
           sourceRecordTypes.get(objectApiName) ?? [],
           targetObjects.get(objectApiName)?.recordTypes ?? [],
         ).forEach((why, i) => {
-          if (why !== undefined) notSent.set(String(sourceRecords[i]?.['Id']), why);
+          if (why !== undefined) notSent.set(String(sourceRecords[i]?.['Id']), { message: why });
         });
 
         // A type closed to the running user in the target refuses every
@@ -2599,10 +2669,29 @@ export class SeedCloneHandler implements DomainHandler {
             (record) => !tiedEmails.has(String(record['Id'])) && waitsForItsTask(record),
           );
           emailsAfterTheirTask.push(...sourceRecords.filter((_, i) => waits[i]));
+          parents.notSent(emailsAfterTheirTask, 'waiting');
           sourceRecords = sourceRecords.filter((_, i) => !waits[i]);
           writeRecords = writeRecords.filter((_, i) => !waits[i]);
           owed = owed.filter((_, i) => !waits[i]);
         }
+        /** Take the rows held back out of those that go. */
+        const leaveOutNotSent = (): void => {
+          if (notSent.size === 0) return;
+          const goes = sourceRecords.map((record) => !notSent.has(String(record['Id'])));
+          sourceRecords = sourceRecords.filter((_, i) => goes[i]);
+          writeRecords = writeRecords.filter((_, i) => goes[i]);
+          owed = owed.filter((_, i) => goes[i]);
+        };
+        /** Settle the lookups at a record the clone did not write: see `CloneParents`. */
+        const settleParents = async (): Promise<void> => {
+          const held = await parents.settle({
+            objectApiName,
+            read: sourceRecords,
+            rows: writeRecords,
+          });
+          for (const [id, why] of held) notSent.set(id, why);
+          leaveOutNotSent();
+        };
 
         // The task the platform wrote with one of the clone's emails is the
         // one read from the source: linked, never sent a second time. So is
@@ -2619,13 +2708,14 @@ export class SeedCloneHandler implements DomainHandler {
           writtenAs: (sourceId) => globalIdMap.get(sourceId),
           query: readTarget,
         });
-        for (const [id, why] of personContacts.heldBack) notSent.set(id, why);
-        if (notSent.size > 0) {
-          const sent = sourceRecords.map((record) => !notSent.has(String(record['Id'])));
-          sourceRecords = sourceRecords.filter((_, i) => sent[i]);
-          writeRecords = writeRecords.filter((_, i) => sent[i]);
-          owed = owed.filter((_, i) => sent[i]);
-        }
+        for (const [id, why] of personContacts.heldBack) notSent.set(id, { message: why });
+        leaveOutNotSent();
+        // Before the target is asked for the relations it holds: asked by the
+        // source's ids, one made from the source answers with its own.
+        const isRelation =
+          objectApiName === ACCOUNT_CONTACT_RELATION ||
+          ACTIVITY_OF_RELATION[objectApiName] !== undefined;
+        if (isRelation) await settleParents();
         const directRelations =
           objectApiName === ACCOUNT_CONTACT_RELATION
             ? await directRelationsTheTargetHolds(writeRecords)
@@ -2678,11 +2768,19 @@ export class SeedCloneHandler implements DomainHandler {
             }
             if (directRelations?.isOfTheClone(i) || tasksLinked) {
               owe(objectApiName, id, String(record['Id']), owed[i] ?? []);
+              parents.wrote(objectApiName, String(record['Id']));
             }
           });
           sourceRecords = sourceRecords.filter((_, i) => sent[i]);
           writeRecords = writeRecords.filter((_, i) => sent[i]);
           owed = owed.filter((_, i) => sent[i]);
+        }
+        if (!isRelation) await settleParents();
+        // A role the platform wrote is given no lookup of the source's either.
+        if (objectApiName === OPPORTUNITY_CONTACT_ROLE && linkedRows.length > 0) {
+          const roles = linkedRows.map(([row]) => row);
+          await parents.settle({ objectApiName, read: roles, rows: linkedWrites, linked: true });
+          for (const { Id: id } of roles) parents.wrote(objectApiName, String(id));
         }
 
         // Reading an object takes a while: a cancel that came meanwhile is
@@ -2809,11 +2907,7 @@ export class SeedCloneHandler implements DomainHandler {
         }
         count(outcomes, sourceRecords, objectResult, owed);
         if (priced) linkPricesLeftOut(objectResult, priced, globalIdMap);
-        for (const [sourceId, message] of notSent) {
-          objectResult.failedCount++;
-          objectResult.errors.push({ sourceId, message });
-          notWritten.set(sourceId, { objectApiName, why: message });
-        }
+        countHeldBack(notSent, objectResult);
         objectResults.push(objectResult);
         written.records += sourceRecords.length;
         if (cancelled) break;
@@ -2901,6 +2995,9 @@ export class SeedCloneHandler implements DomainHandler {
         // And without the values its restricted picklists refused.
         const without = withoutFields.get(objectResult.objectApiName);
         if (without) objectResult.writtenWithoutFields = without;
+        // And without a record the clone did not write, or under the one the
+        // target holds with the same id.
+        Object.assign(objectResult, parents.saidOf(objectResult.objectApiName));
         // And in another currency, the target not holding theirs active.
         const replaced = currencies.replacedOf(objectResult.objectApiName);
         if (replaced.length > 0) objectResult.currenciesReplaced = replaced;

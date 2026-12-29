@@ -43,6 +43,7 @@ import {
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
+import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import {
   fitBudgetOf,
@@ -427,8 +428,9 @@ export function importRunReads(describes = 0, automation = 0): number {
  * writes after it (`secondPass`), 200 a call (`fillOwedLookups`); the
  * target's currencies, read where both orgs hold several (`currencies`), and
  * its standard price book (`pricebooks`), the standard prices going in calls
- * of their own before the others; and what it reads of the target as it
- * writes them ({@link importRunReads}).
+ * of their own before the others; the records outside the clone its own name,
+ * asked 200 ids a query, counted as one a record (`namesOthers`); and what it
+ * reads of the target as it writes them ({@link importRunReads}).
  *
  * Its records alone were counted: a clone of 600 accounts whose parent
  * account goes in on the second pass sends three updates more than them.
@@ -443,6 +445,8 @@ export function cloneRequestsEstimate(
     currencies?: boolean;
     /** Whether an object of the clone is, or names, a price book. */
     pricebooks?: boolean;
+    /** The objects whose records may name one outside the clone, which the target is asked for. */
+    namesOthers?: ReadonlySet<string>;
     /** What the read of the target's automation sent just before the gate (`automationReadRequests`). */
     automationRead?: number;
   },
@@ -477,6 +481,9 @@ export function cloneRequestsEstimate(
     runRequestsEstimate(secondPass) +
     (path.currencies === true ? CURRENCY_REQUESTS_MOST : 0) +
     (path.pricebooks === true ? STANDARD_PRICEBOOK_READ : 0) +
+    objects
+      .filter(({ objectApiName }) => path.namesOthers?.has(objectApiName) === true)
+      .reduce((sum, { rows: naming }) => sum + Math.ceil(naming / RECORDS_PER_CALL), 0) +
     // In two writes, each a job past the threshold, one call more under it.
     (prices > path.threshold
       ? importRequestsEstimate([{ objectApiName: PRICEBOOK_ENTRY_OBJECT, rows: prices }], path)

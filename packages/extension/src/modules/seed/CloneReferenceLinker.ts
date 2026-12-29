@@ -36,6 +36,8 @@ export interface DescribeSObjectResultLike {
   fields: DescribeField[];
   /** Whether the org lets its user create the object's records; unknown reads as let. */
   createable?: boolean;
+  /** The lookups at its records, with whether deleting one takes the record along. */
+  childRelationships?: Array<{ childSObject: string; field: string; cascadeDelete?: boolean }>;
 }
 
 /**

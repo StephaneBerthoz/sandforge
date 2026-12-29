@@ -375,6 +375,19 @@ describe('ClonePreviewPanel', () => {
     );
   });
 
+  it('says before Execute what becomes of a record that names one the clone does not read', () => {
+    const panel = (previewResult: ClonePreviewResult) => (
+      <ClonePreviewPanel previewResult={previewResult} onExecute={vi.fn()} onBack={vi.fn()} />
+    );
+    const { rerender } = render(panel(mockPreview));
+    expect(screen.queryByTestId('clone-preview-names-others')).toBeNull();
+
+    rerender(panel({ ...mockPreview, namesOthers: ['Contact', 'Case'] }));
+    const others = screen.getByTestId('clone-preview-names-others');
+    expect(others.textContent).toContain('Contact, Case');
+    expect(others.textContent).toMatch(/as a contact to its account, is not sent/);
+  });
+
   it('names the lookups only the source org has, whose values the clone will not write', () => {
     // A key contact deployed to the source alone: the run leaves it out of
     // every record, and its order does not go by it.

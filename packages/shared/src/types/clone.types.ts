@@ -160,6 +160,18 @@ export interface CloneObjectResult {
    */
   writtenWithoutFields?: SyncObjectResult['writtenWithoutFields'];
   /**
+   * Per lookup, the records written without it: the record it named is one of
+   * the copy's that did not go in, or one outside the copy the target holds
+   * none of. Absent when there are none.
+   */
+  lookupsLeftEmpty?: CloneLookupEmpty[];
+  /**
+   * Per lookup, the records written under a record the copy did not write,
+   * which the target holds under the id it has in the source, as a sandbox
+   * made from it does. Absent when there are none.
+   */
+  lookupsUnderSameId?: Array<{ field: string; records: number }>;
+  /**
    * The records written in another currency than they were read in, the
    * target not holding theirs active: in its corporate currency, or in that of
    * the record they belong to, their amounts converted. Absent when none was.
@@ -214,8 +226,35 @@ export interface CloneObjectResult {
   limitCostOfUpdates?: SeedLimitCost;
   /** Mapping of source record IDs to target record IDs, linked records included */
   idMappings: Array<{ sourceId: string; targetId: string }>;
-  /** Errors encountered during insertion */
-  errors: Array<{ sourceId: string; message: string }>;
+  /**
+   * Errors encountered during insertion. One with a `parent` was not sent: the
+   * record it belongs to did not go in.
+   */
+  errors: Array<{ sourceId: string; message: string; parent?: CloneUnwrittenParent }>;
+}
+
+/** A lookup that records went in without: see `CloneObjectResult.lookupsLeftEmpty`. */
+export interface CloneLookupEmpty {
+  field: string;
+  records: number;
+  /** The record it named did not go in with the copy, or is not in the target. */
+  why: 'notWritten' | 'notInTarget';
+}
+
+/**
+ * The record one that was not sent belongs to — a contact's account, a role's
+ * opportunity — and why it is not in the target: `refused` or held back in its
+ * turn; `leftToThePlatform`, which writes it itself; `waiting`, an email that
+ * goes in after the tasks; `unread`, its object's read having failed; or
+ * `outside` the copy, the target holding no record under its id.
+ */
+export interface CloneUnwrittenParent {
+  objectApiName: string;
+  /** The lookup that names it. */
+  field: string;
+  /** Its id in the source. */
+  sourceId: string;
+  why: 'refused' | 'leftToThePlatform' | 'waiting' | 'unread' | 'outside';
 }
 
 /**
@@ -386,6 +425,13 @@ export interface ClonePreviewResult {
    * no other way. Absent when the clone writes none.
    */
   draftsFirst?: string[];
+  /**
+   * The objects of the clone with a lookup at one it does not hold, users and
+   * queues aside: what a record names there is asked of the target as the
+   * clone writes it, and kept, left empty, or a reason not to send the record.
+   * Absent when there are none.
+   */
+  namesOthers?: string[];
   /**
    * The lookups between the clone's objects that the source org has and the
    * target does not: the clone leaves them out of every record, so their

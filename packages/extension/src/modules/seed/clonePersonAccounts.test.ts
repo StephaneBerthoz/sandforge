@@ -90,6 +90,26 @@ describe('personContactsOfTheClone', () => {
     expect(found.linked).toEqual(new Map([['003a', '003T']]));
   });
 
+  it("never links the contact of an account the target refused to the target's own", async () => {
+    // A sandbox made from the source holds the account and its contact under
+    // the source's ids: what named the contact went in under the target's.
+    const query = vi.fn(async () => [{ Id: '001a', PersonContactId: '003T' }]);
+    const refused = await personContactsOfTheClone({
+      objectApiName: 'Contact',
+      rows,
+      target,
+      copied: new Set(['Account', 'Contact']),
+      accountsRead: new Set(['001a']),
+      writtenAs: () => undefined,
+      query,
+    });
+    expect(refused.linked.size).toBe(0);
+    expect([...refused.heldBack]).toEqual([
+      ['003a', expect.stringContaining('this clone read and could not write')],
+    ]);
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('sends as any contact the one of an account the target took as a business account', async () => {
     const found = await personContactsOfTheClone({
       objectApiName: 'Contact',
