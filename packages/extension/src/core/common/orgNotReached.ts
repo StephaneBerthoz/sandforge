@@ -163,6 +163,7 @@ const NO_WAY: ReadonlySet<string> = new Set([
 const NEVER_CONNECTED = /^(?:getaddrinfo|connect) (E[A-Z_]+)(?: (\S+))?/;
 
 /** What the agent of a proxy says of one that hung up before it said yes or no. */
+export const PROXY_HUNG_UP_WORDS = 'Proxy connection ended before receiving CONNECT response';
 const PROXY_HUNG_UP = /^Proxy connection ended before receiving CONNECT/;
 
 /**

@@ -14,16 +14,23 @@
  *
  * Every call of jsforce goes through the connection's transport, whatever the
  * API: what it says there, once, every reader of the error is told.
+ *
+ * A call whose connection closes before its answer came whole settles here
+ * too: neither jsforce nor its agent does it. The agent of a proxy waits for
+ * ever for the answer of one that hung up, and jsforce for the end of an
+ * answer cut short: the run that made the call waited with it, and the timer
+ * jsforce sets on each call kept a command from ending for half an hour.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe } from 'node:diagnostics_channel';
+import type { IncomingMessage } from 'node:http';
 import type { Socket } from 'node:net';
 import type { TLSSocket } from 'node:tls';
 import type { Connection } from 'jsforce';
 import {
   notReached,
-  proxyHungUp,
+  PROXY_HUNG_UP_WORDS,
   proxyUnreadable,
   refusedByProxy,
   type NamedProxy,
@@ -38,8 +45,8 @@ type Answer = Awaited<ReturnType<Transport['httpRequest']>>;
 interface Call {
   /** Whether the last answer it was given came in the clear. */
   inTheClear: boolean;
-  /** Told that a connection made for it was closed with nothing said and no error. */
-  hungUp: () => void;
+  /** That answer, from its headers on; jsforce asks some calls again, and reads the last. */
+  answer?: IncomingMessage;
 }
 
 /** The call each answer is for, kept by Node from where the call was sent. */
@@ -49,26 +56,40 @@ const calls = new AsyncLocalStorage<Call>();
 let hearing = false;
 
 /**
- * Note, on the call it is for, which connection each answer comes on, and one
- * closed without a word: the agent waits for ever for what a proxy that hangs
- * up will say, and a script ended there with nothing said and exit code 0.
+ * Fail the connection to a proxy that ends while its agent still waits for it
+ * to say yes or no, as later versions of the agent do: this one goes on
+ * waiting. The agent alone reads the connection until then; the call over it
+ * reads it later, and sees its end by itself.
  */
+function failOnceHungUp(socket: Socket): void {
+  socket.once('end', () => {
+    if (socket.listenerCount('readable') === 0) return;
+    // The code of a connection never made: the org had nothing of the call.
+    socket.destroy(Object.assign(new Error(PROXY_HUNG_UP_WORDS), { code: 'ECONNREFUSED' }));
+  });
+}
+
+/** The error of a call the org answered, its connection lost before the end of the answer. */
+function answerCut(url: string): Error {
+  return Object.assign(
+    new Error(`The connection to ${new URL(url).host} was cut before the end of the answer.`),
+    { code: 'ECONNRESET' },
+  );
+}
+
+/** Note, on the call it is for, which connection each answer comes on. */
 function hearAnswers(): void {
   if (hearing) return;
   hearing = true;
   subscribe('net.client.socket', (message) => {
-    const call = calls.getStore();
-    if (call === undefined) return;
-    const { socket } = message as { socket: Socket };
-    socket.once('close', (failed: boolean) => {
-      if (!failed && socket.bytesRead === 0) call.hungUp();
-    });
+    if (calls.getStore() !== undefined) failOnceHungUp((message as { socket: Socket }).socket);
   });
   subscribe('http.client.response.finish', (message) => {
     const call = calls.getStore();
     if (call === undefined) return;
-    const { response } = message as { response: { socket: Partial<TLSSocket> } };
-    call.inTheClear = response.socket.encrypted !== true;
+    const { response } = message as { response: IncomingMessage };
+    call.answer = response;
+    call.inTheClear = (response.socket as Partial<TLSSocket>).encrypted !== true;
   });
 }
 
@@ -125,7 +146,7 @@ export function sayingWhoAnswered<C extends object>(
     // Before the call: read as it is, the address sends it to the user as if
     // it were a host, or throws out of reach of whoever waits for the answer.
     if (proxy?.unreadable === true) throw proxyUnreadable(proxy);
-    const call: Call = { inTheClear: false, hungUp: () => undefined };
+    const call: Call = { inTheClear: false };
     const answer = calls.run(call, () => carry(request, options));
     const refusal = (status: number): ProxyRefusedError | undefined =>
       // No server but a proxy says 407, over TLS or not.
@@ -133,15 +154,19 @@ export function sayingWhoAnswered<C extends object>(
         ? refusedByProxy(status, new URL(url).host, proxy)
         : undefined;
     const said = new Promise<Answer>((resolve, reject) => {
-      if (proxy !== undefined) {
-        call.hungUp = () => {
-          reject(proxyHungUp(proxy));
-        };
-      }
       // At its headers: the page of a refusal may never come whole.
       answer.stream().once('response', ({ statusCode }: { statusCode: number }) => {
         const refused = refusal(statusCode);
         if (refused !== undefined) reject(refused);
+        // From there on jsforce reads it to an end it may never have. Said on
+        // the stream, the cut would be a rejection of jsforce's own reading,
+        // which nothing of its catches.
+        const { answer: given } = call;
+        const closed = (): void => {
+          if (given?.complete === false) reject(answerCut(url));
+        };
+        if (given?.closed === true) closed();
+        else given?.once('close', closed);
       });
       answer.then(
         (whole) => {
