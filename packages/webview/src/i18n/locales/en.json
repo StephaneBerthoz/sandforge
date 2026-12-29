@@ -6289,7 +6289,8 @@
     },
     "refusedEarlier": {
       "title": "Refused by an earlier part of this run",
-      "hint": "The run was resumed: these records were refused or held back before it stopped, and this part did not send them again. They are not in the target org, and none of the totals here counts them. The results of the earlier part said why.",
+      "hint": "The run was resumed: these records were refused or held back before it stopped, and this part did not send them again. So this run did not write them, and none of the totals here counts them. The results of the earlier part said why.",
+      "mayBeHeld": "The target org may already hold the records refused with {{code}}.",
       "records_one": "{{formatted}} record",
       "records_other": "{{formatted}} records"
     },

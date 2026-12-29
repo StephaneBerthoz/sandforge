@@ -6289,7 +6289,8 @@
     },
     "refusedEarlier": {
       "title": "Recusados por uma parte anterior desta execução",
-      "hint": "A execução foi retomada: estes registros foram recusados ou retidos antes de ela parar, e esta parte não os enviou de novo. Eles não estão na org de destino, e nenhum dos totais daqui os conta. Os resultados da parte anterior diziam o motivo.",
+      "hint": "A execução foi retomada: estes registros foram recusados ou retidos antes de ela parar, e esta parte não os enviou de novo. Portanto, esta execução não os gravou, e nenhum dos totais daqui os conta. Os resultados da parte anterior diziam o motivo.",
+      "mayBeHeld": "A org de destino talvez já contenha os registros recusados com {{code}}.",
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros"
     },

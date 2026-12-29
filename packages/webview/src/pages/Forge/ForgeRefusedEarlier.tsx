@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next';
 import type { ForgeExecutionError } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 
+/** What an org answers a record whose unique value it holds already: it may hold the record itself. */
+const HELD_ALREADY = 'DUPLICATE_VALUE';
+
 /** Props for {@link ForgeRefusedEarlier}. */
 export interface ForgeRefusedEarlierProps {
   /** The run's reports; nothing is said when none is of an earlier part. */
@@ -37,6 +40,11 @@ export const ForgeRefusedEarlier: React.FC<ForgeRefusedEarlierProps> = ({ report
           </li>
         ))}
       </ul>
+      {earlier.some(({ codes }) => codes.includes(HELD_ALREADY)) && (
+        <p className="mt-1" data-testid="forge-results-refused-earlier-held">
+          {t('forgeRun.refusedEarlier.mayBeHeld', { code: HELD_ALREADY })}
+        </p>
+      )}
     </div>
   );
 };

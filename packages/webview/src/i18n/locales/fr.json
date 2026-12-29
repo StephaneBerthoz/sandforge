@@ -6289,7 +6289,8 @@
     },
     "refusedEarlier": {
       "title": "Refusés par une partie précédente de cette exécution",
-      "hint": "L'exécution a été reprise : ces enregistrements avaient été refusés ou retenus avant son arrêt, et cette partie ne les a pas renvoyés. Ils ne sont pas dans l'org cible, et aucun des totaux d'ici ne les compte. Les résultats de la partie précédente en donnaient la raison.",
+      "hint": "L'exécution a été reprise : ces enregistrements avaient été refusés ou retenus avant son arrêt, et cette partie ne les a pas renvoyés. Cette exécution ne les a donc pas écrits, et aucun des totaux d'ici ne les compte. Les résultats de la partie précédente en donnaient la raison.",
+      "mayBeHeld": "L'org cible contient peut-être déjà les enregistrements refusés avec {{code}}.",
       "records_one": "{{formatted}} enregistrement",
       "records_other": "{{formatted}} enregistrements"
     },

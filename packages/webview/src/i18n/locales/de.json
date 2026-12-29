@@ -6289,7 +6289,8 @@
     },
     "refusedEarlier": {
       "title": "Von einem früheren Teil dieses Laufs abgelehnt",
-      "hint": "Der Lauf wurde fortgesetzt: Diese Datensätze wurden abgelehnt oder zurückgehalten, bevor er stoppte, und dieser Teil hat sie nicht erneut gesendet. Sie sind nicht in der Ziel-Org, und keine der Summen hier zählt sie. Die Ergebnisse des früheren Teils nannten den Grund.",
+      "hint": "Der Lauf wurde fortgesetzt: Diese Datensätze wurden abgelehnt oder zurückgehalten, bevor er stoppte, und dieser Teil hat sie nicht erneut gesendet. Dieser Lauf hat sie also nicht geschrieben, und keine der Summen hier zählt sie. Die Ergebnisse des früheren Teils nannten den Grund.",
+      "mayBeHeld": "Die Ziel-Org enthält die mit {{code}} abgelehnten Datensätze möglicherweise bereits.",
       "records_one": "{{formatted}} Datensatz",
       "records_other": "{{formatted}} Datensätze"
     },

@@ -6289,7 +6289,8 @@
     },
     "refusedEarlier": {
       "title": "Rechazados por una parte anterior de esta ejecución",
-      "hint": "La ejecución se reanudó: estos registros se rechazaron o se retuvieron antes de que se detuviera, y esta parte no volvió a enviarlos. No están en la org de destino, y ninguno de los totales de aquí los cuenta. Los resultados de la parte anterior daban el motivo.",
+      "hint": "La ejecución se reanudó: estos registros se rechazaron o se retuvieron antes de que se detuviera, y esta parte no volvió a enviarlos. Así que esta ejecución no los escribió, y ninguno de los totales de aquí los cuenta. Los resultados de la parte anterior daban el motivo.",
+      "mayBeHeld": "La org de destino quizá ya contenga los registros rechazados con {{code}}.",
       "records_one": "{{formatted}} registro",
       "records_other": "{{formatted}} registros"
     },
