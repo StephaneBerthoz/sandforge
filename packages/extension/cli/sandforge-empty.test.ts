@@ -761,6 +761,33 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     });
   };
 
+  it('says whose undo it ends, before it runs and once it ran', async () => {
+    const startedAt = '2026-11-12T10:00:00.000Z';
+    const before = 'em-20261112-100000-abcd';
+    const lines = await linesOf(() => ({}), { endsUndoOf: { runId: before, startedAt } });
+    expect(lines).toContain(
+      `ends the undo of ${before}, the emptying of DEV begun ${startedAt}: --undo ${before} ` +
+        'brings back what it deleted until this one has run',
+    );
+
+    const ran = {
+      runId: 'em-20261113-100000-abcd',
+      status: 'success',
+      hard: false,
+      passes: [],
+      totals: { deleted: 1, gone: 0, refused: 0, notReached: 0 },
+      undo: { offered: true },
+      notes: [],
+      startedAt,
+      finishedAt: startedAt,
+    } as const;
+    const said = 'no undo any more of the emptying before';
+    expect(runLines('DEV', { ...ran, passes: [], notes: [] }).join('\n')).not.toContain(said);
+    expect(runLines('DEV', { ...ran, passes: [], notes: [], removedRuns: [before] })).toContain(
+      `${said}: ${before}`,
+    );
+  });
+
   it('says a count cut short at least, or about where it may count more too, and the objects whose routes were not read', async () => {
     const lines = await linesOf(() => ({
       along: [

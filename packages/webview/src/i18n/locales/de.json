@@ -11884,6 +11884,7 @@
       "stopped": "Die Simulation wurde angehalten, bevor alle Zählungen vorlagen: Simulieren Sie erneut, um zu leeren.",
       "stale": "Die Optionen haben sich seit dieser Simulation geändert: Simulieren Sie erneut, bevor Sie leeren.",
       "openRun": "Das letzte Leeren von {{org}} ({{runId}}, begonnen am {{at}}) hat mittendrin angehalten. Setzen Sie es fort oder machen Sie es rückgängig, bevor ein weiteres beginnt: Sein Rückgängig erreicht die Org dann noch so, wie sie war.",
+      "endsUndoOf": "Das letzte Leeren von {{org}} ({{runId}}, begonnen am {{at}}) lässt sich noch rückgängig machen, bis dieses läuft: Rückgängig erreicht nur das letzte Leeren. Um zurückzuholen, was es gelöscht hat, machen Sie es zuerst rückgängig.",
       "resume": "Fortsetzen…",
       "undoOpen": "Rückgängig machen…",
       "passes": "Jedes Objekt, in der Reihenfolge, in der der Lauf es löscht",

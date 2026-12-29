@@ -11884,6 +11884,7 @@
       "stopped": "La simulation a été arrêtée avant que tous les comptes soient faits : simulez de nouveau pour vider.",
       "stale": "Les options ont changé depuis cette simulation : simulez de nouveau avant de vider.",
       "openRun": "Le dernier vidage de {{org}} ({{runId}}, commencé le {{at}}) s'est arrêté en cours de route. Reprenez-le, ou annulez-le, avant d'en lancer un autre : son Annuler atteint alors encore l'org telle qu'elle était.",
+      "endsUndoOf": "Le dernier vidage de {{org}} ({{runId}}, commencé le {{at}}) peut encore être annulé, tant que celui-ci n'a pas eu lieu : Annuler n'atteint que le dernier vidage. Pour rétablir ce qu'il a supprimé, annulez-le d'abord.",
       "resume": "Le reprendre…",
       "undoOpen": "L'annuler…",
       "passes": "Chaque objet, dans l'ordre où le run le supprime",

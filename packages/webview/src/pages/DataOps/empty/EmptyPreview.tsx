@@ -381,6 +381,20 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
         </div>
       )}
 
+      {answer.endsUndoOf && (
+        <p className="text-status-warning" data-testid="empty-preview-ends-undo">
+          {t('dataopsEmpty.preview.endsUndoOf', {
+            org,
+            runId: answer.endsUndoOf.runId,
+            at:
+              formatStoredDate(
+                answer.endsUndoOf.startedAt,
+                dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }).format,
+              ) ?? t('common.dateUnknown'),
+          })}
+        </p>
+      )}
+
       {preview.passes.length > 0 && (
         <div
           role="region"

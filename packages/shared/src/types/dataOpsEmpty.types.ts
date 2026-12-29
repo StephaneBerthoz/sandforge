@@ -491,4 +491,9 @@ export interface DataOpsEmptyPreviewKept {
   checkpoint?: RunCheckpointEstimate;
   /** The org's last emptying, when it stopped part way: resume or undo it first. */
   openRun?: { runId: string; startedAt: string };
+  /**
+   * The org's last emptying, when Undo can still bring back what it deleted:
+   * Undo reaches the last emptying alone, and this one, once ended, ends it.
+   */
+  endsUndoOf?: { runId: string; startedAt: string };
 }

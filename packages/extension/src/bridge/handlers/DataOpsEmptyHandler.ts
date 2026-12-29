@@ -180,6 +180,7 @@ function keptForPage(kept: EmptyKeptPreview): DataOpsEmptyPreviewKept {
     peopleActive: kept.peopleActive,
     ...(kept.checkpoint ? { checkpoint: kept.checkpoint } : {}),
     ...(kept.openRun ? { openRun: kept.openRun } : {}),
+    ...(kept.endsUndoOf ? { endsUndoOf: kept.endsUndoOf } : {}),
   };
 }
 

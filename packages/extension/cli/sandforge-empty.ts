@@ -798,6 +798,13 @@ export function previewLines(target: string, answer: EmptyPreviewAnswer): string
         `${answer.openRun.runId} takes it up, --undo ${answer.openRun.runId} brings back what it deleted`,
     );
   }
+  if (answer.endsUndoOf) {
+    const { runId, startedAt } = answer.endsUndoOf;
+    lines.push(
+      `ends the undo of ${runId}, the emptying of ${target} begun ${startedAt}: --undo ${runId} ` +
+        'brings back what it deleted until this one has run',
+    );
+  }
   if (answer.automation.lines.length > 0) lines.push('', ...answer.automation.lines);
   return lines;
 }
@@ -940,6 +947,9 @@ export function runLines(target: string, result: DataOpsEmptyRunResult, staging 
     lines.push('the checkpoint taken first was deleted again: the run deleted nothing');
   }
   for (const note of result.notes) lines.push(note);
+  if (result.removedRuns && result.removedRuns.length > 0) {
+    lines.push(`no undo any more of the emptying before: ${result.removedRuns.join(', ')}`);
+  }
   if (result.status === 'cancelled' || result.status === 'failure') {
     lines.push(
       `${commandOf('empty')} --target ${target} --resume ${result.runId} --yes takes it up; ` +
@@ -1348,6 +1358,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
       peopleActive: preview.peopleActive,
       ...(preview.checkpoint ? { checkpoint: preview.checkpoint } : {}),
       ...(preview.openRun ? { openRun: preview.openRun } : {}),
+      ...(preview.endsUndoOf ? { endsUndoOf: preview.endsUndoOf } : {}),
       automation: preview.automation,
     };
     const estimate = preview.preview.cost.api.estimate;

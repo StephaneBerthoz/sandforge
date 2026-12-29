@@ -11884,6 +11884,7 @@
       "stopped": "A simulação foi parada antes de todas as contagens: simule de novo para esvaziar.",
       "stale": "As opções mudaram desde esta simulação: simule de novo antes de esvaziar.",
       "openRun": "O último esvaziamento de {{org}} ({{runId}}, iniciado em {{at}}) parou no meio. Retome-o, ou desfaça-o, antes de começar outro: assim seu Desfazer ainda alcança a org como ela estava.",
+      "endsUndoOf": "O último esvaziamento de {{org}} ({{runId}}, iniciado em {{at}}) ainda pode ser desfeito, até que este seja executado: Desfazer alcança apenas o último esvaziamento. Para trazer de volta o que ele excluiu, desfaça-o antes.",
       "resume": "Retomá-lo…",
       "undoOpen": "Desfazê-lo…",
       "passes": "Cada objeto, na ordem em que a execução o exclui",

@@ -2401,7 +2401,9 @@ comes back ([Told of what comes back](#told-of-what-comes-back)). An earlier ver
 undo of an emptying it ran names each order it brought back that is in Draft,
 which may have been activated before, and ends **partial** too; with none, it
 says nothing of orders. It reaches the org's last emptying alone: once a run ends,
-the journals of the org's earlier ones go. It is refused for a run that
+the journals of the org's earlier ones go. The simulation of an emptying says so
+beforehand, while the one before it can still be undone (`endsUndoOf` under `--json`):
+undo that one first to bring back what it deleted. It is refused for a run that
 deleted for good.
 
 A run killed, or whose connection broke, as it deleted leaves the org to go on

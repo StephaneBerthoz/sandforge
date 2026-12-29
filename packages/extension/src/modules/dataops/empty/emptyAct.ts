@@ -79,7 +79,11 @@ import {
 } from '../../checkpoint/checkpointFields.js';
 import { grantsByObject } from '../../checkpoint/checkpointGuard.js';
 import { globalObjectSchema } from '../../checkpoint/checkpointScope.js';
-import type { OrgLockHolder, OrgLockOutcome } from '../../checkpoint/OrgCheckpointStore.js';
+import {
+  RECYCLE_BIN_DAYS,
+  type OrgLockHolder,
+  type OrgLockOutcome,
+} from '../../checkpoint/OrgCheckpointStore.js';
 import {
   dataOpsStop,
   holdDataOpsMute,
@@ -108,6 +112,7 @@ import {
   type EmptyJournal,
   type EmptyJournalHead,
   type EmptyJournalStore,
+  type EmptyRunState,
 } from './emptyJournal.js';
 import { deletesUnderway } from './emptyCalls.js';
 import type { EmptyOrg } from './emptyOrg.js';
@@ -396,11 +401,19 @@ function refusedFor(
   return { ran: false, refusal, ...(also.length > 0 ? { alsoRefused: also } : {}), ...extra };
 }
 
-/** The org's last emptying, when it stopped part way, and its journal. */
-async function openRunOf(
+/** An org's last emptying, its journal and where it stands. */
+interface LastEmptying {
+  runId: string;
+  startedAt: string;
+  journal: EmptyJournal;
+  state: EmptyRunState;
+}
+
+/** The org's last emptying, when its journal reads. */
+async function lastEmptyingOf(
   store: EmptyJournalStore,
   organizationId: string,
-): Promise<{ runId: string; startedAt: string; journal: EmptyJournal } | undefined> {
+): Promise<LastEmptying | undefined> {
   const last = await store.lastOf(organizationId);
   if (!last) return undefined;
   let journal: EmptyJournal;
@@ -411,7 +424,28 @@ async function openRunOf(
     throw err;
   }
   const state = await journal.state();
-  return state.open ? { runId: last.runId, startedAt: state.head.startedAt, journal } : undefined;
+  return { runId: last.runId, startedAt: state.head.startedAt, journal, state };
+}
+
+/** The org's last emptying, when it stopped part way. */
+async function openRunOf(
+  store: EmptyJournalStore,
+  organizationId: string,
+): Promise<LastEmptying | undefined> {
+  const last = await lastEmptyingOf(store, organizationId);
+  return last?.state.open ? last : undefined;
+}
+
+/** Whether Undo can still bring back what `last` deleted: another emptying of the org ends that. */
+function stillUndone(last: LastEmptying, now: Date): boolean {
+  const { head, open, undone, deletedAny } = last.state;
+  return (
+    !open &&
+    !undone &&
+    deletedAny &&
+    head.deleteMode === 'recycle' &&
+    now.getTime() - Date.parse(last.startedAt) < RECYCLE_BIN_DAYS * 24 * 60 * 60_000
+  );
 }
 
 /** The refusal of a new run while the org's last one is open. */
@@ -650,7 +684,8 @@ export async function previewEmptyAct(
     ...(context.voice ? { voice: context.voice } : {}),
     ...writesAsked(firstRead.preview),
   });
-  const open = await openRunOf(context.store, guard.org.id);
+  const last = await lastEmptyingOf(context.store, guard.org.id);
+  const open = last?.state.open ? last : undefined;
   const checkpoint =
     ask.checkpointFirst === true && context.checkpoints
       ? await context.checkpoints.scope(checkpointAsk(context, firstRead.preview, answer.answer), {
@@ -678,6 +713,9 @@ export async function previewEmptyAct(
     peopleActive: keptPeople(read.people),
     ...(checkpoint ? { checkpoint } : {}),
     ...(open ? { openRun: { runId: open.runId, startedAt: open.startedAt } } : {}),
+    ...(last && stillUndone(last, context.now?.() ?? new Date())
+      ? { endsUndoOf: { runId: last.runId, startedAt: last.startedAt } }
+      : {}),
   };
   const refusals = await gateRefusals(context, guard.org.id, read, {
     deleteMode: ask.deleteMode,

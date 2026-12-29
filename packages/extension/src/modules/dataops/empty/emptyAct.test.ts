@@ -919,6 +919,26 @@ describe('a run, and its undo', () => {
   });
 });
 
+describe('the Undo of the emptying before', () => {
+  it('is told by the simulation of the next one, which ends it, until it was undone or its bin let go', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const first = await previewed(contextOf(org), { mode: 'objects', objects: ['Contact'] });
+    expect(first.endsUndoOf).toBeUndefined();
+    const run = await runEmptyAct(contextOf(org), { confirmed: first, accord: {} });
+    if (!run.ran) throw new Error(run.refusal.message);
+    const { runId, startedAt } = run.result;
+
+    const other = { mode: 'objects', objects: ['Case'] } as const;
+    expect((await previewed(contextOf(org), other)).endsUndoOf).toEqual({ runId, startedAt });
+    const later = (days: number) => () => new Date(Date.parse(startedAt) + days * 24 * 60 * 60_000);
+    expect((await previewed(contextOf(org, { now: later(14) }), other)).endsUndoOf).toBeDefined();
+    expect((await previewed(contextOf(org, { now: later(16) }), other)).endsUndoOf).toBeUndefined();
+
+    await undoEmptyAct(contextOf(org), { runId, accord: {} });
+    expect((await previewed(contextOf(org), other)).endsUndoOf).toBeUndefined();
+  });
+});
+
 describe('a cancel, and its resume', () => {
   it('stops before the next call, leaves the run open, and refuses another run until it is resumed', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());

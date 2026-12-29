@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import '../../../i18n';
 import { EmptyPreview, type EmptyPreviewProps } from './EmptyPreview';
@@ -251,6 +251,20 @@ describe('EmptyPreview', () => {
     expect(onResume).toHaveBeenCalledWith('em-20261112-100000-abcd');
     fireEvent.click(screen.getByTestId('empty-preview-undo-open'));
     expect(onUndoOpen).toHaveBeenCalledWith('em-20261112-100000-abcd');
+  });
+
+  it('says the emptying before can no longer be undone once this one has run', () => {
+    renderPreview({ answer: previewAnswer() });
+    expect(screen.queryByTestId('empty-preview-ends-undo')).toBeNull();
+    cleanup();
+    renderPreview({
+      answer: previewAnswer({
+        endsUndoOf: { runId: 'em-20261112-100000-abcd', startedAt: '2026-11-12T10:00:00.000Z' },
+      }),
+    });
+    expect(screen.getByTestId('empty-preview-ends-undo')).toHaveTextContent(
+      /em-20261112-100000-abcd.*Undo/,
+    );
   });
 
   it('draws no button when the org holds nothing to delete', () => {

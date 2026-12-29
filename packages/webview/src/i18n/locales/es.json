@@ -11884,6 +11884,7 @@
       "stopped": "La simulación se detuvo antes de tener todos los recuentos: simule de nuevo para vaciar.",
       "stale": "Las opciones cambiaron desde esta simulación: simule de nuevo antes de vaciar.",
       "openRun": "El último vaciado de {{org}} ({{runId}}, iniciado el {{at}}) se detuvo a medias. Reanúdelo, o deshágalo, antes de que empiece otro: así su Deshacer aún alcanza la org tal como estaba.",
+      "endsUndoOf": "El último vaciado de {{org}} ({{runId}}, iniciado el {{at}}) aún puede deshacerse, hasta que este se ejecute: Deshacer solo alcanza el último vaciado. Para recuperar lo que eliminó, deshágalo antes.",
       "resume": "Reanudarlo…",
       "undoOpen": "Deshacerlo…",
       "passes": "Cada objeto, en el orden en que la ejecución lo elimina",

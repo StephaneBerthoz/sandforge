@@ -11884,6 +11884,7 @@
       "stopped": "The simulation was stopped before every count was in: simulate again to empty.",
       "stale": "The options changed since this simulation: simulate again before you empty.",
       "openRun": "The last emptying of {{org}} ({{runId}}, started {{at}}) stopped part way. Resume it, or undo it, before another one starts: its Undo then still reaches the org as it was.",
+      "endsUndoOf": "The last emptying of {{org}} ({{runId}}, started {{at}}) can still be undone, until this one runs: Undo reaches the last emptying alone. To bring back what it deleted, undo it first.",
       "resume": "Resume it…",
       "undoOpen": "Undo it…",
       "passes": "Each object, in the order the run deletes it",
