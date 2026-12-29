@@ -49,6 +49,17 @@ export interface RelationsRead {
 const keyOf = (id: string): string => id.slice(0, 15);
 
 /**
+ * Whether the target relates contacts to accounts beside their own: each of
+ * those relations is deleted with either account.
+ *
+ * @throws When the target would not describe its accounts.
+ */
+export async function relatesContacts(describe: RelationReads['describe']): Promise<boolean> {
+  const { deletedWith } = (await describe?.(ACCOUNT)) ?? {};
+  return deletedWith?.has(`${ACCOUNT_CONTACT_RELATION}.AccountId`) === true;
+}
+
+/**
  * What keeps what the relations a run takes hold (`DeletionsCarriedDeps.keepRelations`):
  * in the backup its removal gives back what it wrote over from, on disk, then
  * their ids in the run's file, both before the call that takes them.
@@ -97,8 +108,7 @@ export async function relationsTaken(
   if (!query || accounts.length + contacts.length === 0) return { relations: [] };
   const relations = new Map<string, RelationTaken>();
   try {
-    const { deletedWith } = (await describe?.(ACCOUNT)) ?? {};
-    if (!deletedWith?.has(`${ACCOUNT_CONTACT_RELATION}.AccountId`)) return { relations: [] };
+    if (!(await relatesContacts(describe))) return { relations: [] };
     const holds = new Set(going.flatMap((record) => [...record.goesWith]));
     const holding = accounts.filter((id) => holds.has(keyOf(id)));
     /** The account of each contact: what takes the contact along. */

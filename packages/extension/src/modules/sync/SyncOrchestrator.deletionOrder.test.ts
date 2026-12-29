@@ -506,9 +506,14 @@ describe('the deletions of a delta run', () => {
       expect(pair.target.has(RT)).toBe(true);
     });
 
-    it('are asked about with the relation, before the first write', async () => {
+    /** What a run of the pair asks about before its first write, which is declined. */
+    const askedOf = async (
+      more: Parameters<typeof orgs>[0],
+      also: (pair: ReturnType<typeof orgs>) => void = () => undefined,
+    ) => {
       const holds: SyncCountedWrite[] = [];
       const pair = related({
+        ...more,
         writeGate: {
           asks: true,
           measure: async () => {
@@ -523,13 +528,42 @@ describe('the deletions of a delta run', () => {
           },
         },
       });
-
+      also(pair);
       await expect(pair.run()).rejects.toThrow('Nothing was written.');
-
-      expect(holds.map(({ deletions }) => deletions)).toEqual([
-        { records: 2, notComingBack: [], relationsMadeAgain: 1 },
-      ]);
       expect(pair.writes()).toEqual([]);
+      return holds.map(({ deletions }) => deletions);
+    };
+
+    it('are asked about with the relation, before the first write', async () => {
+      expect(await askedOf({})).toEqual([{ records: 2, notComingBack: [], relationsMadeAgain: 1 }]);
+    });
+
+    describe('of a configuration of accounts alone, the source having deleted both', () => {
+      const alone = { run: { objects: [object('Account', 0)] } };
+      const bothDeleted = (pair: ReturnType<typeof orgs>): void => {
+        pair.source.Account = pair.source.Account.filter(({ Id }) => Id !== D);
+        pair.deleted.Account.push({ Id: D, Ext_Id__c: 'D', Name: 'D' });
+      };
+
+      it('are foreseen with the relation, as the run then takes it', async () => {
+        const pair = related(alone);
+        bothDeleted(pair);
+
+        const [foreseen] = (await pair.simulate()).objects;
+
+        expect(foreseen.delta).toMatchObject({ deleted: 2, relationsNotComingBack: 1 });
+        expect(foreseen.notes).toEqual([relationsMadeAgainWords(1)]);
+
+        const [ran] = (await pair.run()).objectResults;
+        expect(ran.delta).toMatchObject({ deleted: 2, relationsNotComingBack: 1 });
+        expect(pair.target.has(RT)).toBe(false);
+      });
+
+      it('are asked about with the relation', async () => {
+        expect(await askedOf(alone, bothDeleted)).toEqual([
+          { records: 2, notComingBack: [], relationsMadeAgain: 1 },
+        ]);
+      });
     });
 
     it('keep what the relation holds before it goes, and count it with those the run took', async () => {

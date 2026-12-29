@@ -317,6 +317,60 @@ describe('foreseeNeverBack', () => {
     expect([...counts]).toEqual([['CampaignMember', 1]]);
   });
 
+  describe('of accounts alone, one contact of which a person related to the other', () => {
+    const R1 = fakeId('07k', 1);
+    const RELATED: Tying = {
+      deletedWith: new Set(['Contact.AccountId', 'AccountContactRelation.AccountId']),
+    };
+    const accountsAlone = async (describe: (name: string) => Promise<Tying>) => {
+      const { query } = reading({
+        Contact: [{ Id: C1, AccountId: A1 }],
+        AccountContactRelation: [{ Id: R1, ContactId: C1, AccountId: A2 }],
+      });
+      const asked: string[] = [];
+      const unread: string[] = [];
+      const counts = await foreseeNeverBack({
+        written: ['Account'],
+        named: async (name) => {
+          asked.push(name);
+          return [A1, A2];
+        },
+        describe,
+        // The statement names the accounts: the relation is found by the one it leads to.
+        query: async (soql) =>
+          soql.includes('FROM AccountContactRelation') && soql.includes(A2)
+            ? [{ Id: R1, ContactId: C1, AccountId: A2 }]
+            : query(soql),
+        relationsUnread: (why) => unread.push(why),
+      });
+      return { counts: [...counts], asked, unread };
+    };
+
+    it('counts the relation, though the run deletes from no other object', async () => {
+      expect(await accountsAlone(async () => RELATED)).toEqual({
+        counts: [['AccountContactRelation', 1]],
+        asked: ['Account'],
+        unread: [],
+      });
+    });
+
+    it('asks nothing in an org that relates a contact to its own account alone', async () => {
+      const without = async () => ({ deletedWith: new Set(['Contact.AccountId']) });
+      expect(await accountsAlone(without)).toEqual({ counts: [], asked: [], unread: [] });
+    });
+
+    it('says that the relations could not be read of accounts the target would not describe', async () => {
+      const refused = async () => {
+        throw new Error('timed out');
+      };
+      expect(await accountsAlone(refused)).toEqual({
+        counts: [],
+        asked: ['Account'],
+        unread: ['timed out'],
+      });
+    });
+  });
+
   it('says why the relations of contacts to other accounts could not be read', async () => {
     const unread: string[] = [];
     const counts = await foreseeNeverBack({

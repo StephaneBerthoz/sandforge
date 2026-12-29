@@ -334,6 +334,22 @@ describe('the deletions a delta run carries', () => {
     expect(carried.answered('Account').notes).toEqual([]);
   });
 
+  it('count lost, and foresee, the relation between two accounts deleted by a run that names no contact', async () => {
+    const org = target();
+    related(org, R1, C1, A2);
+    const named: Named = [['Account', [A1, A2]]];
+
+    expect(await foreseen(org, named)).toEqual({ AccountContactRelation: 1 });
+
+    const { carried, deleted } = await carry(org, named);
+
+    expect(deleted.get('AccountContactRelation')).toEqual([R1]);
+    expect(carried.answered('Account')).toMatchObject({ relationsNotComingBack: 1 });
+    await bringBack(org, named);
+    expect(held(org, 'Contact')).toContain(C1);
+    expect(held(org, 'AccountContactRelation')).toEqual([]);
+  });
+
   it('count lost the relation of a contact and an account deleted each on its own', async () => {
     const org = target();
     // The contact's own account stays; the one it was also related to goes too.

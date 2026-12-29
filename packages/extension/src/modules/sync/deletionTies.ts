@@ -14,7 +14,7 @@
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { REFUSING_CASCADES } from '../../core/removal/refusingCascades.js';
 import { emptyOrderOf } from '../dataops/empty/emptyOrder.js';
 import {
@@ -24,7 +24,7 @@ import {
   type Relation,
 } from '../dataops/empty/emptyRelations.js';
 import { idLists } from '../dataops/RecordRemoval.js';
-import { relationsTaken } from './relationsTaken.js';
+import { relatesContacts, relationsTaken } from './relationsTaken.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 /** Records asked about in one statement. */
@@ -448,7 +448,10 @@ export async function foreseenWords(
 export interface DeletionsForeseen {
   /** The objects the run may delete from, in the order it writes them. */
   written: readonly string[];
-  /** The records of the target it would delete of one: asked only where a lookup ties the objects. */
+  /**
+   * The records of the target it would delete of one: asked only where a
+   * lookup ties the objects, or contacts may be related to the accounts.
+   */
   named: (objectApiName: string) => Promise<readonly string[]>;
   describe?: (objectApiName: string) => Promise<TyingFields>;
   query?: (soql: string) => Promise<readonly unknown[]>;
@@ -477,7 +480,12 @@ export async function foreseeNeverBack({
   const among = await relationsAmong(names, describe);
   const counts = new Map<string, number>();
   const tied = among.relations.some(({ kind }) => kind !== 'lookup');
-  if (!tied && among.onlyWithAnother.size === 0) return counts;
+  if (!tied && among.onlyWithAnother.size === 0) {
+    // Accounts alone may take a relation of a contact the run does not name.
+    // Not told whether they do, the read of the relations says why.
+    const related = names.includes(ACCOUNT) && (await relatesContacts(describe).catch(() => true));
+    if (!related) return counts;
+  }
   const records: RecordTies[] = [];
   for (const name of names) {
     const ids = await named(name);

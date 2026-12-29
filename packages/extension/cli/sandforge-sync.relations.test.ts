@@ -8,6 +8,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { SyncResult, SyncSimulationResult } from '@sandforge/shared';
 import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -279,6 +280,25 @@ describe('sandforge-sync, a relation a person made with a contact of an account 
     expect(lines).toContain('"relationsKept"');
     expect(lines.indexOf('"relationsKept"')).toBeLessThan(lines.indexOf('"deleted"'));
     expect(lines + JSON.stringify(printed)).not.toContain('Influencer');
+  });
+
+  it('is counted by the dry run as the run then counts it, though accounts alone are configured', async () => {
+    expect((await sync('--json')).code).toBe(DONE_EXIT);
+    const dry = await sync('--dry-run', '--json');
+
+    expect(dry.code, dry.stderr).toBe(DONE_EXIT);
+    const { simulation } = JSON.parse(dry.stdout) as { simulation: SyncSimulationResult };
+    expect(simulation.objects[0].delta).toMatchObject({ deleted: 2, relationsNotComingBack: 1 });
+    expect(simulation.objects[0].notes).toContainEqual(
+      expect.stringContaining('Up to 1 relation(s) of contacts to other accounts'),
+    );
+    expect(target.all(RELATION)).toHaveLength(1);
+
+    const ran = JSON.parse((await sync('--json')).stdout) as { result: SyncResult };
+    expect(ran.result.objectResults[0].delta).toMatchObject({
+      deleted: 2,
+      relationsNotComingBack: 1,
+    });
   });
 
   it('is made again by the removal from the summary alone, after the preview said so', async () => {
