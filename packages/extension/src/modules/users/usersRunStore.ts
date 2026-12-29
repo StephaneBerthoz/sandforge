@@ -136,6 +136,8 @@ export const usersHeldUserSchema = z.strictObject({
  */
 const openCallSchema = z.strictObject({
   at: instantSchema,
+  /** The run that sent it, when it is one this run replaced. */
+  run: runSchema.optional(),
   /** The accesses it gives: whose, which by name, and the id of the set, the license or the group. */
   gives: z
     .array(

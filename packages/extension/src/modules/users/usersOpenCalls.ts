@@ -54,7 +54,10 @@ export interface UsersCallsRead {
   unsure: Map<string, Array<{ change: UsersChange; why: string }>>;
   /** What is said of the calls: absent when the run had none open. */
   said?: string;
-  /** Set when the file does not say what the run was giving as it stopped. */
+  /**
+   * Set when the file does not say what the run was giving as it stopped, or
+   * says it of a user it holds nothing of.
+   */
   untold?: true;
 }
 
@@ -142,7 +145,8 @@ function datedFrom(call: UsersOpenCall, at: string): boolean {
 /** What is read of the open calls, shared by its two halves. */
 interface Reading {
   org: Pick<UsersOrg, 'query'>;
-  run: number;
+  /** The run that sent a call: this one, or one it replaced. */
+  runOf: (call: UsersOpenCall) => number;
   calls: readonly UsersOpenCall[];
   /** The run's users, by the first 15 characters of their ids: written in. */
   users: ReadonlyMap<string, UsersHeldUser>;
@@ -167,7 +171,7 @@ function stillComing(run: number, until: string): string {
 async function withWhatWasGiven(
   reading: Reading,
 ): Promise<{ given: number; left: Map<UsersOpenCall, UsersGiven[]> }> {
-  const { org, run, calls, users, doubt, mayLastUntil } = reading;
+  const { org, runOf, calls, users, doubt, mayLastUntil } = reading;
   const left = new Map<UsersOpenCall, UsersGiven[]>();
   const leave = (call: UsersOpenCall, give: UsersGiven): void => {
     left.set(call, [...(left.get(call) ?? []), give]);
@@ -207,32 +211,27 @@ async function withWhatWasGiven(
         doubt(
           give.userId,
           accessChange(give, 'removed'),
-          `run ${run} was stopped as it gave it, and the org would not say whether the user has ` +
+          `run ${runOf(call)} was stopped as it gave it, and the org would not say whether the user has ` +
             `it (${read.unread}): a removal reads it again`,
         );
         continue;
       }
-      const { found } = user.applied;
-      const known = new Set(
-        [
-          ...user.accesses.map((access) => access.id),
-          ...(found?.permissionSetAssignments ?? []),
-          ...(found?.groupMembers ?? []),
-          ...(found?.permissionSetLicenseAssignments ?? []),
-        ].map(idKey),
-      );
+      // What the run found there is not told from what the call gave: it was
+      // sent before a run that replaced its own found anything, and gives
+      // nothing the user had before it.
+      const known = new Set(user.accesses.map((access) => idKey(access.id)));
       const rows = rowsOf({ gives: [give] });
       const until = mayLastUntil(call, landed);
       if (rows.length === 0 && until !== undefined) {
         leave(call, give);
-        doubt(give.userId, accessChange(give, 'removed'), stillComing(run, until));
+        doubt(give.userId, accessChange(give, 'removed'), stillComing(runOf(call), until));
       }
       for (const row of rows.filter((each) => !known.has(idKey(each.id)))) {
         if (!datedFrom(call, row.at)) {
           doubt(
             give.userId,
             accessChange(give, 'removed'),
-            `run ${run} was stopped as it gave it, and the org dates it ` +
+            `run ${runOf(call)} was stopped as it gave it, and the org dates it ` +
               `${row.at || 'from no time it says'}, not from that call: take it back in Setup if ` +
               'nobody else gave it',
           );
@@ -247,6 +246,9 @@ async function withWhatWasGiven(
         });
         user.applied.done.push(accessChange(give, 'added'));
         user.applied.created = withCreated(user.applied.created, object, row.id);
+        const { found, ...applied } = user.applied;
+        const others = found && withoutId(found, row.id);
+        user.applied = { ...applied, ...(others ? { found: others } : {}) };
       }
     }
   }
@@ -257,7 +259,7 @@ async function withWhatWasGiven(
 async function withWhatWasSet(
   reading: Reading,
 ): Promise<{ given: number; left: Map<UsersOpenCall, UsersSet[]> }> {
-  const { org, run, calls, users, doubt, mayLastUntil } = reading;
+  const { org, runOf, calls, users, doubt, mayLastUntil } = reading;
   const left = new Map<UsersOpenCall, UsersSet[]>();
   const sets = calls.flatMap((call) => call.sets.map((set) => ({ call, set })));
   const rowsOf = async (
@@ -320,7 +322,7 @@ async function withWhatWasSet(
         : set.isFrozen !== undefined
           ? { what: 'frozen', from: set.isFrozen, to: before.isFrozen }
           : { what: 'profile', from: set.profileId ?? before.profileId, to: before.profileId },
-      stillComing(run, until),
+      stillComing(runOf(call), until),
     );
   }
   return { given, left };
@@ -369,7 +371,7 @@ export async function readOpenCalls(
   );
   const reading: Reading = {
     org,
-    run: record.run,
+    runOf: ({ run = record.run }) => run,
     calls,
     users,
     doubt: (userId, change, why) => {
@@ -390,10 +392,21 @@ export async function readOpenCalls(
   const mailed = calls.flatMap((call) =>
     call.asks.map((userId) => users.get(idKey(userId))?.applied.username ?? userId),
   );
+  const sentBy = [
+    ...new Set(calls.filter((call) => call.gives.length + call.sets.length > 0).map(reading.runOf)),
+  ];
+  const who = `run${sentBy.length > 1 ? 's' : ''} ${sentBy.join(' and ')}`;
+  // A user the file holds nothing of: named, where nothing says what it had before.
+  const unheld = calls
+    .flatMap((call) => [
+      ...call.gives.map((give) => ({ userId: give.userId, what: give.name })),
+      ...call.sets.map((of) => ({ userId: of.userId, what: 'the user itself' })),
+    ])
+    .filter((row) => !users.has(idKey(row.userId)));
   const said = [
     ...(asked > 0
       ? [
-          `run ${record.run} never read the answer of a call that had ${asked} change(s) to make: ` +
+          `${who} never read the answer of a call that had ${asked} change(s) to make: ` +
             `${gave.given + set.given} of them read in the org, and taken as the run's`,
         ]
       : []),
@@ -401,6 +414,13 @@ export async function readOpenCalls(
       ? [
           `run ${record.run} was stopped as it asked the address of ${named(mailed)} back: ` +
             'Salesforce may have mailed each a link, which nothing takes back',
+        ]
+      : []),
+    ...(unheld.length > 0
+      ? [
+          `the file of run ${record.run} holds nothing of ` +
+            `${named([...new Set(unheld.map((row) => row.userId))])}, whom such a call was to ` +
+            `change: look in Setup at ${named([...new Set(unheld.map((row) => row.what))])}`,
         ]
       : []),
   ];
@@ -411,6 +431,7 @@ export async function readOpenCalls(
       openCalls: calls
         .map((call) => ({
           at: call.at,
+          ...(call.run !== undefined ? { run: call.run } : {}),
           gives: gave.left.get(call) ?? [],
           sets: set.left.get(call) ?? [],
           asks: [],
@@ -419,6 +440,7 @@ export async function readOpenCalls(
     },
     unsure,
     ...(said.length > 0 ? { said: said.join('; ') } : {}),
+    ...(unheld.length > 0 ? { untold: true as const } : {}),
   };
 }
 
@@ -445,6 +467,23 @@ export function openCallsNotes(read: UsersCallsRead): string[] {
       ? [unsure.slice(0, NAMED).join('; ') + (more > 0 ? `; and ${more} more` : '')]
       : []),
   ].map((note) => note.slice(0, 10_000));
+}
+
+/** The ids a run found, `id` left out; none when it was the only one. */
+function withoutId(
+  found: NonNullable<UsersHeldUser['applied']['found']>,
+  id: string,
+): UsersHeldUser['applied']['found'] {
+  const others = (ids: readonly string[]): string[] =>
+    ids.filter((each) => idKey(each) !== idKey(id));
+  const left = {
+    permissionSetAssignments: others(found.permissionSetAssignments),
+    groupMembers: others(found.groupMembers),
+    permissionSetLicenseAssignments: others(found.permissionSetLicenseAssignments ?? []),
+  };
+  if (Object.values(left).every((ids) => ids.length === 0)) return undefined;
+  const { permissionSetLicenseAssignments: licenses, ...rest } = left;
+  return { ...rest, ...(licenses.length > 0 ? { permissionSetLicenseAssignments: licenses } : {}) };
 }
 
 /** The ids a run created, `id` of `object` with them. */

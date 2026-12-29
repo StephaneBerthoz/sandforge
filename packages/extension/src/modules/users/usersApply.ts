@@ -124,7 +124,7 @@ export async function planUsersIn(input: UsersPlanInput): Promise<{
     state,
     plan,
     answer: usersPlanAnswerOf(plan, input.organization, state.requests),
-    openCalls: previous?.openCalls ?? [],
+    openCalls: (previous?.openCalls ?? []).map((call) => ({ run: previous?.run, ...call })),
   };
 }
 
@@ -286,14 +286,26 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
    */
   const openCalls: UsersOpenCall[] = [...openBefore];
 
-  const bodyOf = (status: UsersRunRecord['status'], ended: boolean) => ({
+  /** The users those name: a removal reads what a call gave one into what the file holds of them. */
+  const named = (): Set<string> =>
+    new Set(
+      openCalls
+        .flatMap((call) => [...call.gives, ...call.sets].map((row) => row.userId))
+        .map(idKey),
+    );
+
+  const bodyOf = (
+    status: UsersRunRecord['status'],
+    ended: boolean,
+    cut: ReadonlySet<string> = named(),
+  ) => ({
     ...(input.previous ? { replaces: input.previous.run } : {}),
     status,
     startedAt,
     ...(ended ? { endedAt: now().toISOString() } : {}),
     emailsToPeople: emailsSent,
     users: working
-      .filter((one) => one.planned.inFile || holds(one))
+      .filter((one) => one.planned.inFile || holds(one) || cut.has(idKey(one.userId)))
       .map((one) => ({
         applied: appliedOf(one),
         after: afterOf(one),

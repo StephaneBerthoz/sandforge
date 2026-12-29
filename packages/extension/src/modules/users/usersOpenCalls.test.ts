@@ -401,6 +401,144 @@ describe('a run that replaces one killed during a call', () => {
   });
 });
 
+describe('the removal of a run that replaced one killed during a call', () => {
+  /** Paul alone: neither user a call of the first run was cut at. */
+  const PAUL = TESTERS.filter(({ username }) => username === 'paul.qa@acme.com');
+
+  /** Replace the run `store` holds by one whose file names `users`, written through `port`. */
+  async function replaced(
+    org: UsersTestOrg,
+    store: UsersRunStore,
+    port: UsersOrg = usersOrgOf(org.connection),
+    users: UsersConfigUser[] = PAUL,
+  ) {
+    const previous = await store.read(ACME.organizationId, 1);
+    if (!previous) throw new Error('no run');
+    const outcome = await applyUsers({
+      org: port,
+      organization: ORG,
+      users,
+      previous,
+      store,
+      acceptUserEmails: true,
+      now: () => NOW,
+    });
+    if (outcome.kind !== 'applied') throw new Error('refused');
+    return outcome.record;
+  }
+
+  function removeTheSecond(org: UsersTestOrg, store: UsersRunStore, now: Date) {
+    return removeUsersRun({
+      org: usersOrgOf(org.connection),
+      organization: ORG,
+      store,
+      run: 2,
+      now: () => now,
+    });
+  }
+
+  /** The org, deaf to when an access is dated. */
+  function undated(org: UsersTestOrg): UsersOrg {
+    const real = usersOrgOf(org.connection);
+    return {
+      ...real,
+      query: (soql) =>
+        soql.includes('SystemModstamp')
+          ? Promise.reject(new Error('No such column SystemModstamp'))
+          : real.query(soql),
+    };
+  }
+
+  it('takes back what the org gave a user the file dropped, once the second run had read it', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = await killedDuring(org, givesSets, 'never arrived');
+    const record = await replaced(org, store);
+    expect(record.openCalls).toMatchObject([{ gives: [{ userId: ACME.users.jane }] }]);
+    // The org commits the call of the first run only now.
+    await usersOrgOf(org.connection).create('PermissionSetAssignment', [
+      { AssigneeId: ACME.users.jane, PermissionSetId: ACME.permissionSets.qaTools },
+    ]);
+
+    const answer = await removeTheSecond(org, store, LATER);
+
+    expect(usersRemoveAnswerSchema.parse(answer)).toEqual(answer);
+    expect(org.assignments).toEqual([]);
+    expect(answer.status).toBe('success');
+    expect(answer.users.map((user) => user.userId)).toContain(ACME.users.jane);
+    expect(answer.cutShort).toBe(
+      'run 1 never read the answer of a call that had 1 change(s) to make: 1 of them read in the ' +
+        "org, and taken as the run's",
+    );
+  });
+
+  it.each([
+    ['dropped', PAUL],
+    ['still names', TESTERS],
+  ])(
+    'takes back what the org had given a user the file %s, and would not date as the second run read it',
+    async (_what, users) => {
+      const org = usersTestOrg(acmeSetup());
+      const store = await killedDuring(org, givesSets, 'done by the org');
+      await replaced(org, store, undated(org), users);
+      expect(org.assignments).toHaveLength(1);
+
+      const answer = await removeTheSecond(org, store, LATER);
+
+      expect(org.assignments).toEqual([]);
+      expect(answer.status).toBe('success');
+      expect(answer.cutShort).toContain('1 of them read in the org');
+    },
+  );
+
+  it('puts back what the call set of the user, and names it, partial, while nobody can tell', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = await killedDuring(org, (call) => call.object === 'UserLogin', 'never arrived');
+    const record = await replaced(org, store);
+    const cut = record.openCalls?.flatMap((call) => call.sets.map((set) => set.userId));
+    expect(cut).toContain(ACME.users.erp);
+
+    const early = await removeTheSecond(org, store, NOW);
+    expect(early.status).toBe('partial');
+    const erp = early.users.find((user) => user.userId === ACME.users.erp);
+    expect(erp?.kept?.[0]?.why).toMatch(/^run 1 was stopped as it wrote it; the org does not/);
+
+    userIn(org, ACME.users.erp).frozen = true;
+    const late = await removeTheSecond(org, store, LATER);
+    expect(late.status).toBe('success');
+    expect(userIn(org, ACME.users.erp).frozen).not.toBe(true);
+  });
+
+  it('names a user the file holds nothing of, partial, whom a call was to change', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = await killedDuring(org, givesSets, 'done by the org');
+    const kept = await store.read(ACME.organizationId, 1);
+    if (!kept) throw new Error('no run');
+    await store.write({
+      ...kept,
+      users: kept.users.filter((user) => user.applied.userId !== ACME.users.jane),
+    });
+
+    const answer = await remove(org, store, LATER);
+
+    expect(answer.status).toBe('partial');
+    expect(answer.cutShort).toContain(
+      `the file of run 1 holds nothing of ${ACME.users.jane}, whom such a call was to change: ` +
+        'look in Setup at QA_Tools',
+    );
+    expect(org.assignments).toHaveLength(1);
+  });
+
+  it('lets go of a user the file dropped once what the call gave it was read and taken back', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const store = await killedDuring(org, givesSets, 'done by the org');
+    const record = await replaced(org, store);
+
+    expect(org.assignments).toEqual([]);
+    expect(record.openCalls).toBeUndefined();
+    expect(record.users.map((user) => user.applied.userId)).toEqual([ACME.users.paul]);
+  });
+});
+
 describe('what a plan says of the calls of the run it replaces', () => {
   it('names what was read and what nobody can tell, and nothing of a run every call of which was answered', async () => {
     const org = usersTestOrg(acmeSetup());
