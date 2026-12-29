@@ -66,6 +66,7 @@ import {
   MemoryRemovalOrg,
   orgStamp,
   type MemoryChild,
+  type MemoryOrgRequest,
   type MemoryRow,
 } from '../../src/test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../src/test/memoryRestoreOrg.js';
@@ -161,6 +162,7 @@ const PREFIX: Readonly<Record<string, string>> = {
   Pricebook2: '01s',
   PricebookEntry: '01u',
   Product2: '01t',
+  Follow_Up__c: 'a0F',
 };
 
 /** The type a rule's field is described with; a text for what a rule draws as one. */
@@ -244,6 +246,40 @@ const CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
   Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }],
 };
 
+/** What the org's flow opens on each contact: an object of the org's own, with a lookup to the contact. */
+const FOLLOW_UP = 'Follow_Up__c';
+
+const FOLLOW_UP_FIELDS: readonly WorldField[] = [
+  { name: 'Id', type: 'id', createable: false, nillable: false, length: 18 },
+  { name: 'Name', type: 'string', createable: true, nillable: true, length: 80 },
+  {
+    name: 'Contact__c',
+    type: 'reference',
+    createable: true,
+    nillable: true,
+    length: 18,
+    referenceTo: ['Contact'],
+    relationshipName: 'Contact__r',
+  },
+];
+
+/** The same objects, with the lookup's: the contact's deletion empties it, and leaves the record. */
+const CHILDREN_WITH_FOLLOW_UPS: Readonly<Record<string, readonly MemoryChild[]>> = {
+  ...CHILDREN,
+  Contact: [{ childSObject: FOLLOW_UP, field: 'Contact__c' }],
+};
+
+/**
+ * The org to fill, whose describes say records may be deleted, but those of
+ * an object a test puts in `undeletable`: a sweep reads no object they do not
+ * say so of, and says so instead of taking what the org's automation made.
+ */
+class DeletingOrg extends MemoryRestoreOrg {
+  override async describe(objectApiName: string): Promise<unknown> {
+    return { deletable: true, ...((await super.describe(objectApiName)) as object) };
+  }
+}
+
 /** The source org a forge resource clones from. */
 export interface EnvWorldSource {
   /** The sf CLI alias it is reached by. */
@@ -267,6 +303,12 @@ export interface EnvWorldOptions {
   tick?: () => void;
   /** A source org the clone reads from: every other alias reaches the target. */
   source?: EnvWorldSource;
+  /**
+   * Set for an org with a flow that opens a follow-up on each contact a
+   * script writes, as the user it writes as: what the org's automation made
+   * for a run, which a removal leaves and a sweep takes.
+   */
+  opensFollowUps?: true;
   /** A Seed template the org takes whole: its objects described, and the standard price book held. */
   template?: SeedTemplate;
 }
@@ -318,15 +360,25 @@ export class EnvWorld {
   private made = 0;
   private readonly options: EnvWorldOptions;
   private readonly objects: Readonly<Record<string, readonly WorldField[]>>;
+  private readonly children: Readonly<Record<string, readonly MemoryChild[]>>;
 
   constructor(options: EnvWorldOptions = {}) {
     this.options = options;
-    this.objects =
-      options.template === undefined ? OBJECTS : { ...OBJECTS, ...objectsOf(options.template) };
+    this.objects = {
+      ...OBJECTS,
+      ...(options.opensFollowUps ? { [FOLLOW_UP]: FOLLOW_UP_FIELDS } : {}),
+      ...(options.template !== undefined ? objectsOf(options.template) : {}),
+    };
+    this.children = options.opensFollowUps ? CHILDREN_WITH_FOLLOW_UPS : CHILDREN;
     this.organizationId = options.organizationId ?? '00D000000000009AAA';
     this.sourceOrganizationId = options.source?.organizationId ?? SOURCE_ORG_ID;
     // Its updates made, as a rewind's give-back sends them (`envCheckpointWorld.ts`).
-    this.org = new MemoryRestoreOrg(CHILDREN);
+    this.org = new DeletingOrg(this.children);
+    // Its fields described to a removal, its sweep and a verification as they
+    // are to a write: a sweep reads who created a record, and when, by them.
+    for (const name of Object.keys(this.objects)) {
+      this.org.changeSchema(name, this.describeOf(name).fields as unknown[]);
+    }
     this.source = options.source !== undefined ? new MemoryRemovalOrg(CHILDREN) : undefined;
     if (options.template !== undefined) {
       this.copyIn('Pricebook2', [{ Name: 'Standard Price Book', IsStandard: true }]);
@@ -371,30 +423,14 @@ export class EnvWorld {
       }));
     }
     // A file that runs the clone reads its verification from the memory orgs,
-    // the target's objects described with their fields, as the org to fill
-    // describes them: a seed's verification reads the lookups it declared.
+    // the target's objects described with their fields: a seed's verification
+    // reads the lookups it declared.
     if (vi.isMockFunction(verifiedOrg)) {
-      const target: VerifiedOrg = {
-        query: (soql) => this.org.query(soql),
-        queryAll: (soql) => this.org.queryAll(soql),
-        describe: async (objectApiName) => {
-          const described = (await this.org.describe(objectApiName)) as { fields?: unknown[] };
-          return this.objects[objectApiName] === undefined
-            ? described
-            : {
-                ...described,
-                fields: [
-                  ...(described.fields ?? []),
-                  ...(this.describeOf(objectApiName).fields as unknown[]),
-                ],
-              };
-        },
-        describeGlobal: () => this.org.describeGlobal(),
-        serverTime: () => this.org.serverTime(),
-      };
       vi.mocked(verifiedOrg).mockImplementation(
         (connection) =>
-          (connection === (sourceConn as unknown) ? this.source : target) as unknown as VerifiedOrg,
+          (connection === (sourceConn as unknown)
+            ? this.source
+            : this.org) as unknown as VerifiedOrg,
       );
     }
   }
@@ -476,7 +512,7 @@ export class EnvWorld {
       // What a masking asks before it writes over a record.
       updateable: true,
       recordTypeInfos: RECORD_TYPES[objectApiName] ?? [],
-      childRelationships: (CHILDREN[objectApiName] ?? []).map((child) => ({
+      childRelationships: (this.children[objectApiName] ?? []).map((child) => ({
         childSObject: child.childSObject,
         field: child.field,
         relationshipName: `${child.childSObject}s`,
@@ -498,6 +534,21 @@ export class EnvWorld {
         ...field,
       })),
     };
+  }
+
+  /** What the org's flow does as a contact is written: a follow-up on it, by the user who wrote it. */
+  private openFollowUp(contactId: string): void {
+    this.org.add(
+      FOLLOW_UP,
+      {
+        Id: `${PREFIX[FOLLOW_UP]}${String(this.made++).padStart(12, '0')}AAA`,
+        Name: 'Welcome call',
+        Contact__c: contactId,
+        CreatedById: MEMORY_ORG_USER,
+        LastModifiedById: MEMORY_ORG_USER,
+      },
+      orgStamp(Date.now()),
+    );
   }
 
   private connection(): Record<string, unknown> {
@@ -529,6 +580,7 @@ export class EnvWorld {
               },
               orgStamp(Date.now()),
             );
+            if (this.options.opensFollowUps && objectApiName === 'Contact') this.openFollowUp(id);
             return { success: true, id, errors: [] };
           }),
         // What a Frozen reload's purge deletes, and what it sets again.
@@ -596,6 +648,8 @@ export class EnvWorld {
         if (url.endsWith('/tooling/composite') && typeof request !== 'string') {
           return compositeOfNothing(request.body);
         }
+        // The reads a sweep groups: what the run's user created in the window.
+        if (url.endsWith('/composite')) return this.org.request(request as MemoryOrgRequest);
         throw new Error(`The world's org answers no request to ${url}`);
       },
     };

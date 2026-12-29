@@ -38,6 +38,7 @@ import { loadOrg } from './sfSession.js';
 import { commandOf, typedWord } from './invocation.js';
 import { sfDisplayFailure } from './sfFailure.js';
 import { acquireEnvLock } from './env/envLock.js';
+import { MEMORY_ORG_USER, orgStamp } from '../src/test/memoryRemovalOrg.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
   envRelayOf,
@@ -766,6 +767,58 @@ describe('destroy --sweep', () => {
     // Nothing taken back: the destroy stopped at its plan, not part way.
     expect(world.records('Account')).toHaveLength(2);
     expect(world.records('Contact')).toHaveLength(2);
+  });
+
+  describe('of an org whose flow opens a follow-up on each contact written', () => {
+    /** The follow-ups the org holds, by Id. */
+    const followUps = () => world.records('Follow_Up__c').map((record) => record['Id']);
+    /** What a destroy's step says its sweep did, of the resource named. */
+    const sweptBy = (answer: unknown, resource: string): unknown =>
+      envRunResultSchema.parse(answer).steps.find((step) => step.resource === resource)?.answer;
+    let opened: unknown[];
+
+    beforeEach(async () => {
+      worldOf({ sandbox: true, scratch: true, opensFollowUps: true });
+      expect((await run(['apply', '--org', 'TGT', '--yes'])).code).toBe(0);
+      opened = followUps();
+      expect(opened).toHaveLength(2);
+      // In the same minutes, the same user opened one on a contact of its own.
+      const [other] = world.copyIn('Contact', [{ LastName: 'Someone else' }]);
+      world.org.add(
+        'Follow_Up__c',
+        { Id: 'a0FBYHAND000001AAA', Contact__c: other, CreatedById: MEMORY_ORG_USER },
+        orgStamp(Date.now()),
+      );
+    });
+
+    it('takes them with --sweep, and leaves the one the same user opened on another contact, said as left', async () => {
+      const destroyed = await run(['destroy', '--org', 'TGT', '--sweep', '--yes', '--json']);
+
+      expect(destroyed.code).toBe(0);
+      expect(world.org.deletes.find((sent) => sent.objectApiName === 'Follow_Up__c')?.ids).toEqual(
+        opened,
+      );
+      expect(followUps()).toEqual(['a0FBYHAND000001AAA']);
+      expect(sweptBy(destroyed.answer, 'contacts')).toMatchObject({
+        result: {
+          sweep: {
+            status: 'success',
+            objects: [{ objectApiName: 'Follow_Up__c', found: 2, deleted: 2 }],
+            unread: [],
+            left: [{ class: 'untied', objects: [{ objectApiName: 'Follow_Up__c', count: 1 }] }],
+          },
+        },
+      });
+    });
+
+    it('leaves them in the org without --sweep, the contacts gone', async () => {
+      const destroyed = await run(['destroy', '--org', 'TGT', '--yes', '--json']);
+
+      expect(destroyed.code).toBe(0);
+      expect(world.records('Contact')).toHaveLength(1);
+      expect(followUps()).toEqual([...opened, 'a0FBYHAND000001AAA']);
+      expect(sweptBy(destroyed.answer, 'contacts')).not.toHaveProperty('result.sweep');
+    });
   });
 
   it('gives a destroy its seed removal refused, with --json, the code of that refusal beside its words', async () => {
