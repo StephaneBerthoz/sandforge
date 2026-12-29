@@ -16,7 +16,14 @@ import { tellingRuns, type RunsPutBack } from './restoredRuns.js';
 /** The maskings left stopped an act tells: a window's, those of a store of the command line, or both. */
 export type MaskingsTold = Pick<
   RunsPutBack,
-  'before' | 'beforeUndelete' | 'beforeCreate' | 'madeAgain' | 'touched' | 'sentence' | 'lines'
+  | 'before'
+  | 'beforeUndelete'
+  | 'beforeCreate'
+  | 'goneThrough'
+  | 'madeAgain'
+  | 'touched'
+  | 'sentence'
+  | 'lines'
 >;
 
 /** The maskings of several stores, told as one. */
@@ -35,6 +42,7 @@ export function everyMaskingTold(
     before: (...told) => each((store) => store.before(...told)),
     beforeUndelete: (...told) => each((store) => store.beforeUndelete(...told)),
     beforeCreate: (...told) => each((store) => store.beforeCreate(...told)),
+    goneThrough: (heldAt) => [...new Set(all.flatMap((store) => store.goneThrough(heldAt)))],
     madeAgain: (ids) => {
       for (const store of all) store.madeAgain(ids);
     },

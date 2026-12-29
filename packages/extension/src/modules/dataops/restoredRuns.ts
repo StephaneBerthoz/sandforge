@@ -255,6 +255,34 @@ export class RunsPutBack {
     );
   }
 
+  /**
+   * The objects the runs left stopped have gone through, wholly or in part: of
+   * any other, a record that comes back is read by the resume as it is.
+   *
+   * @param heldAt - As {@link before} takes it: a set that did nothing since
+   *   had left what comes back as it is.
+   */
+  goneThrough(heldAt?: string): string[] {
+    const { orgId, checkpoints, journals, sets } = this.deps;
+    for (const templateId of checkpoints.templatesOf(orgId)) {
+      if (!this.adopted.has(templateId)) journals.adopted(orgId, templateId);
+      this.adopted.add(templateId);
+    }
+    const open = sets
+      .list(orgId)
+      .filter(
+        (set) =>
+          set.kind === 'masking' && set.state === 'open' && !endedBy(set.lastActivityAt, heldAt),
+      );
+    return [
+      ...new Set(
+        [...checkpoints.progressOn(orgId), ...open.flatMap((set) => set.objects)].map(
+          ({ objectApiName }) => objectApiName,
+        ),
+      ),
+    ];
+  }
+
   /** What the result of a restore adds, `; …`; empty when it touched no run. */
   sentence(voice: DataOpsVoice | undefined, onCommandLine: boolean): string {
     return this.lines(voice, onCommandLine)

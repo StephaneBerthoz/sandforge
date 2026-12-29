@@ -71,6 +71,7 @@ import {
   type UndeleteCall,
 } from './SyncRunUndelete.js';
 import { aheadAt } from './clockReadings.js';
+import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import {
   changedAsEarlierRunWrote,
@@ -425,7 +426,13 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     input.undelete ?? (() => Promise.reject(new Error('The recycle bin is not reached here.'))),
     { heldAt: run.startedAt },
   );
-  const undelete = input.undelete ? told.undelete : undefined;
+  // A contact the run deleted with its account comes back with it, unnamed.
+  const along = tellingWhatComesAlong(input.maskings, input.org, told.undelete, {
+    heldAt: run.startedAt,
+    aheadMs: async () =>
+      (aheadAt(run.clock, run.startedAt) ?? (await orgAheadOf(input.org))) - CLOCK_LEEWAY_MS,
+  });
+  const undelete = input.undelete ? along.undelete : undefined;
   if (bringBack.length > 0 && !undelete) {
     notes.push(
       `The ${plannedUndelete} record(s) the run deleted could not be brought back from the ` +
@@ -497,6 +504,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
+            notes.push(...along.notes());
             if (unchanged && undeleted.wrote) {
               const writerOf = writerOnce(input.org);
               for (const { objectApiName, ids } of back) {

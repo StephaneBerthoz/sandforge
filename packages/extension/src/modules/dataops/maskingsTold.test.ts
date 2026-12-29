@@ -18,6 +18,7 @@ function store(calls: string[], name: string, lines: string[] = []): MaskingsTol
     before: vi.fn(kept('before')),
     beforeUndelete: vi.fn(kept('beforeUndelete')),
     beforeCreate: vi.fn(kept('beforeCreate')),
+    goneThrough: () => ['Contact', name],
     madeAgain: (ids) => void calls.push(`${name} madeAgain ${ids.join()}`),
     touched: lines.length > 0,
     lines: () => lines,
@@ -44,6 +45,7 @@ describe('the maskings of several stores', () => {
       'disk madeAgain 003000000000002',
     ]);
     expect(told?.touched).toBe(true);
+    expect(told?.goneThrough()).toEqual(['Contact', 'window', 'disk']);
     expect(told?.sentence(undefined, true)).toBe('; a run starts over; a set masks them again');
     expect(maskingsSaid(told, 'page', false)).toEqual([
       'A run starts over.',

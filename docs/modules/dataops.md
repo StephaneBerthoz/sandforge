@@ -1501,11 +1501,13 @@ them as they are, and is not told.
   line that ran it, with `--abandon`: no resume carries it on then
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
-  undo, and by a restore whose backup holds it, in a slice left out too. What
-  the backup does not hold is not told, nor what comes back that way with the
-  removal of a Sync run or the undo of an emptying: they tell the records they
-  name themselves. When a record came back so, give the masking up if it is in
-  slices, then run it again rather than resume it
+  undo, and by a restore whose backup holds it, in a slice left out too. The
+  removal of a Sync run and the undo of an emptying look for them before they
+  bring anything back: they read, in the recycle bin, the records of the
+  objects the masking went through and those above them, deleted since the run
+  began. A read the org refuses is said with its reason. What a backup does not
+  hold is not told by its restore. When a record came back untold, give the
+  masking up if it is in slices, then run it again rather than resume it
 
 #### In slices from the command line
 

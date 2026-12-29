@@ -493,6 +493,7 @@ describe('a run, and its undo', () => {
     const told: string[] = [];
     const maskingRuns = (orgId: string): MaskingsTold =>
       ({
+        goneThrough: () => [],
         beforeUndelete: async (ids: readonly string[], _: unknown, heldAt: string) => {
           expect(org.live('Contact')).toEqual([]);
           told.push(`${orgId} ${heldAt}`, ...ids);
@@ -546,6 +547,41 @@ describe('a run, and its undo', () => {
     });
     expect(org.live('Badge__c')).toEqual([badge(1), badge(3)]);
     expect(org.live('Undated__c')).toHaveLength(1);
+  });
+
+  it('tells with Undo the maskings left stopped of the contacts that come back with their accounts, before the accounts', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const context = contextOf(org);
+    const kept = await previewed(context, {
+      mode: 'objects',
+      objects: ['Account', 'Case', 'Order'],
+    });
+    const run = await runEmptyAct(context, { confirmed: kept, accord: {}, acceptNoUndo: true });
+    if (!run.ran) throw new Error(run.refusal.message);
+    expect(org.live('Contact')).toEqual([SALES.contactAlone]);
+    const told: string[] = [];
+    const maskingRuns = (): MaskingsTold =>
+      ({
+        goneThrough: () => ['Contact'],
+        before: async (objectApiName: string, rows: ReadonlyArray<{ id: string }>) => {
+          expect(objectApiName).toBe('Contact');
+          for (const { id } of rows) {
+            expect(org.live('Contact')).not.toContain(id);
+            told.push(id);
+          }
+        },
+        beforeUndelete: async () => undefined,
+        lines: () => [],
+      }) as unknown as MaskingsTold;
+
+    const undone = await undoEmptyAct(
+      { ...context, maskingRuns },
+      { runId: run.result.runId, accord: {} },
+    );
+
+    expect(undone.ran).toBe(true);
+    expect(told.sort()).toEqual([SALES.contact1, SALES.contact2].sort());
+    expect(org.live('Contact').sort()).toEqual([...told, SALES.contactAlone].sort());
   });
 
   it('brings back with Undo, parents first, everything the run deleted and what went along', async () => {

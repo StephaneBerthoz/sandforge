@@ -125,6 +125,7 @@ export function maskingsOfStore(
       before: (...args) => told.before(...args),
       beforeUndelete: (...args) => told.beforeUndelete(...args),
       beforeCreate: (...args) => told.beforeCreate(...args),
+      goneThrough: (heldAt) => told.goneThrough(heldAt),
       madeAgain: (ids) => told.madeAgain(ids),
       get touched() {
         return told.touched;

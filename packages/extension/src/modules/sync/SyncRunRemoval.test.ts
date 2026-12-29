@@ -1,11 +1,22 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { ConfigStore } from '../../core/storage/ConfigStore';
 import { heldBeforeTheRun, removeSyncRun, type SyncRemovalConfigs } from './SyncRunRemoval';
 import type { SyncRunKept, SyncRunRemovalState } from './SyncRunCreations';
 import { syncRemovalPlan, syncRestorePlan } from './SyncRunCreations';
 import type { BackupReader } from './SyncRunRestore';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend';
+import { openMasking } from '../../test/openMasking';
+import { BackupRecordStore, nodeBackupFiles } from '../dataops/BackupRecordStore';
+import { MaskingCheckpointStore } from '../dataops/MaskingCheckpointStore';
 import type { MaskingsTold } from '../dataops/maskingsTold';
+import { RunsPutBack } from '../dataops/restoredRuns';
+import { BackupSetStore } from '../dataops/slices/backupSet';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -604,6 +615,7 @@ describe('removeSyncRun, of a run that deleted the record a lookup it does not c
     const lastNameOf = (id: string): unknown =>
       org.all('Contact').find((row) => row.Id === id)?.LastName ?? 'in the bin';
     const maskings = {
+      goneThrough: () => ['Contact'],
       before: async (
         objectApiName: string,
         rows: ReadonlyArray<{ id: string }>,
@@ -632,6 +644,59 @@ describe('removeSyncRun, of a run that deleted the record a lookup it does not c
       `undelete ${BOSS} in the bin ${deleting.startedAt}`,
       `Contact ${REPORT} After ${deleting.startedAt}`,
     ]);
+  });
+
+  it('has a masking left open mask again the contact that comes back with the account the run deleted', async () => {
+    const ACCOUNT = fakeId('001', 5);
+    let offset = -10 * 60_000;
+    const org = new MemoryRestoreOrg(
+      { Account: [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }] },
+      { now: () => Date.now() + offset },
+    );
+    org.changeSchema('Contact', [
+      { name: 'AccountId', type: 'reference', referenceTo: ['Account'] },
+    ]);
+    org.add('Account', { Id: ACCOUNT }, minutesAgo(600));
+    org.add('Contact', { Id: C1, AccountId: ACCOUNT, LastName: 'Doe' }, minutesAgo(600));
+    org.trash('Account', ACCOUNT);
+    offset = 0;
+    const folder = mkdtempSync(join(tmpdir(), 'sandforge-sync-removal-'));
+    const config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    const { listed } = openMasking(config, folder, {
+      orgId: 'tgt-org',
+      objectApiName: 'Contact',
+      field: 'LastName',
+      lastId: fakeId('003', 9),
+      lastActivityAt: minutesAgo(5),
+    });
+    const maskings = new RunsPutBack({
+      orgId: 'tgt-org',
+      checkpoints: new MaskingCheckpointStore(config),
+      journals: { adopted: () => new MaskingCheckpointStore(config) },
+      sets: new BackupSetStore(config),
+      files: new BackupRecordStore(nodeBackupFiles(folder)),
+    });
+
+    const { result, notes } = await removeSyncRun({
+      run: { ...run(), created: [], deleted: [{ objectApiName: 'Account', ids: [ACCOUNT] }] },
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      undelete: (ids) => org.undelete(ids),
+      maskings,
+    });
+
+    expect(result.undeleted).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', undeleted: 1 }),
+    ]);
+    expect(org.all('Contact').map((row) => row.LastName)).toEqual(['Doe']);
+    expect(await listed()).toEqual([C1]);
+    expect(maskings.lines('page', false)).toEqual([
+      expect.stringContaining('1 of the records it had handled hold their values again'),
+    ]);
+    expect(notes).toEqual([]);
+    rmSync(folder, { recursive: true, force: true });
   });
 
   it('keeps a record someone changed between the run and its removal, before the undelete', async () => {

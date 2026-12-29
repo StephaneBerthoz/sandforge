@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { openMasking } from '../../test/openMasking.js';
 import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import { MaskingCheckpointStore, type MaskingProgress } from './MaskingCheckpointStore.js';
 import {
@@ -101,6 +102,26 @@ describe('a masking run that stopped, once its records are put back', () => {
     expect([kept('tpl-1'), kept('tpl-2')]).toEqual([false, false]);
     expect(restore.touched).toBe(true);
     expect(restore.sentence(undefined, true)).toBe(`; ${RUN_FORGOTTEN}`);
+  });
+
+  it('names the objects the runs left stopped have gone through, and none of a set closed or that did nothing since', () => {
+    stopped('tpl-1', [{ objectApiName: 'Contact', done: true, refused: [] }]);
+    const setOn = (objectApiName: string, setId: string, state: 'open' | 'done'): void => {
+      const { set } = openMasking(config, folder, {
+        orgId: 'org-1',
+        setId,
+        objectApiName,
+        field: 'Email',
+        lastId: idOf(9),
+        lastActivityAt: '2026-01-02T00:00:00.000Z',
+      });
+      if (state !== 'open') new BackupSetStore(config).save({ ...set(), state });
+    };
+    setOn('Lead', 'set-1', 'open');
+    setOn('Case', 'set-2', 'done');
+
+    expect(putBack().goneThrough()).toEqual(['Contact', 'Lead']);
+    expect(putBack().goneThrough('2026-01-03T00:00:00.000Z')).toEqual(['Contact']);
   });
 
   it('keeps the place of a run that has still to read, or to try again, the records put back', async () => {

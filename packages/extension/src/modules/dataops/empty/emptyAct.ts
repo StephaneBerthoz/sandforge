@@ -68,6 +68,8 @@ import type { DeleteMode } from '../../../core/removal/deleteRecords.js';
 import type { MuteLeaseOptions, HeldMute } from '../../forge/AutomationMuteLease.js';
 import { muteLeaseRequests, muteLines } from '../../forge/AutomationMuteLease.js';
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
+import { CLOCK_LEEWAY_MS } from '../../forge/ForgeRunRemoval.js';
+import { orgAheadOf } from '../../sync/SyncRunRestore.js';
 import type { BeforeRunAsk, BeforeRunCheckpoints } from '../../checkpoint/beforeRunCheckpoint.js';
 import {
   checkpointDescribeSchema,
@@ -83,6 +85,7 @@ import {
   type DataOpsAutomationOrg,
   type DataOpsVoice,
 } from '../dataOpsAutomation.js';
+import { alongRequestsOf, tellingWhatComesAlong } from '../comesAlong.js';
 import { maskingsSaid, tellingMaskings, type MaskingsTold } from '../maskingsTold.js';
 import { accessNarrowedSince, emptyAccessOf } from './emptyAccess.js';
 import {
@@ -1376,8 +1379,9 @@ export async function undoEmptyAct(
   // Priced before its first undelete, its reads counted as sent, as a run's
   // is: its JSON gave what it sent alone.
   const adds = context.onWriting ? await undoAddsOf(journal) : [];
+  const maskings = context.maskingRuns?.(context.orgId);
   const estimate = undoRequestsOf(
-    await undoCallsOf(journal),
+    (await undoCallsOf(journal)) + alongRequestsOf(maskings, journal.head.startedAt),
     context.requestsSent !== undefined ? context.requestsSent() - sentBefore : 0,
     muteLeaseRequests(answer.mute?.plan),
   );
@@ -1402,9 +1406,12 @@ export async function undoEmptyAct(
     let mutedAutomation: MutedAutomation | undefined;
     let outcome: Awaited<ReturnType<typeof undoEmpty>>;
     // Everything it brings back was deleted after the emptying started.
-    const maskings = context.maskingRuns?.(context.orgId);
-    const { undelete } = tellingMaskings(maskings, org, (ids) => org.undelete(ids), {
-      heldAt: journal.head.startedAt,
+    const { startedAt } = journal.head;
+    const told = tellingMaskings(maskings, org, (ids) => org.undelete(ids), { heldAt: startedAt });
+    // What went along with a parent comes back with it, named by no pass.
+    const { undelete, notes: alongNotes } = tellingWhatComesAlong(maskings, org, told.undelete, {
+      heldAt: startedAt,
+      aheadMs: async () => (await orgAheadOf(org)) - CLOCK_LEEWAY_MS,
     });
     context.onWriting?.(adds);
     try {
@@ -1428,6 +1435,7 @@ export async function undoEmptyAct(
         objects: outcome.objects,
         notes: [
           ...outcome.notes,
+          ...alongNotes(),
           ...(mutedAutomation
             ? muteLines(mutedAutomation, orgName).map((line) => line.trim())
             : []),

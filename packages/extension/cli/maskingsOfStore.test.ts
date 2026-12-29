@@ -82,6 +82,7 @@ describe('the maskings sandforge dataops left stopped, told by another command',
     );
 
     const maskings = told();
+    expect(maskings?.goneThrough()).toEqual(['Contact']);
     await maskings?.before('Contact', [{ id: contact(3), fields: ['Email'] }]);
 
     expect(await byAlias.listed()).toEqual([contact(3)]);
