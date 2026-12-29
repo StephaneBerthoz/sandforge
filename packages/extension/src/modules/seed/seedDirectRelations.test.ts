@@ -218,6 +218,64 @@ describe('SeedDirectRelations.writeEachOnce', () => {
     expect(relations.result().writtenByThePlatform).toBeUndefined();
   });
 
+  it('sends together, after three writes, all it still holds for two the org keeps refusing', async () => {
+    const refusing = (): { calls: Rows[]; write: (rows: Rows) => Promise<SentAgain> } => {
+      const calls: Rows[] = [];
+      const write = async (rows: Rows): Promise<SentAgain> => {
+        calls.push(rows);
+        const errors = rows.map(() => 'Role required.');
+        const answer = { successIds: [], errors, rows: errors.map((error) => ({ error })) };
+        return { result: answer, unsent: [] };
+      };
+      return { calls, write };
+    };
+    const relations = new SeedDirectRelations(deps([]));
+    const of = (count: number, over: Record<string, unknown> = {}): Rows =>
+      Array.from({ length: count }, (_, n) => generated({ Roles: `R${n}`, ...over }));
+    const one = refusing();
+    const { result } = await relations.writeEachOnce(of(200), one.write);
+
+    expect(one.calls.map((rows) => rows.length)).toEqual([1, 1, 1, 197]);
+    // Each sent once, and counted as refused.
+    expect(one.calls.flat().map(({ Roles }) => Roles)).toEqual(of(200).map(({ Roles }) => Roles));
+    expect(result.errors).toHaveLength(200);
+    expect(relations.result()).toEqual({ linkedIds: [], notes: [] });
+
+    const two = refusing();
+    await relations.writeEachOnce([...of(2), ...of(50, { AccountId: OTHER })], two.write);
+    expect(two.calls.map((rows) => rows.length)).toEqual([2, 2, 1, 47]);
+  });
+
+  it('links to the one the org takes of those sent together the ones it refuses as a second of the two', async () => {
+    const relations = new SeedDirectRelations(deps([]));
+    const second = 'DUPLICATE_VALUE: This contact already has a relationship with this account.';
+    const no = (error: string): InsertResult => ({
+      successIds: [],
+      errors: [error],
+      rows: [{ error }],
+    });
+    const { calls, write } = writes(no('No R0.'), no('No R1.'), no('No R2.'), {
+      successIds: ['d'],
+      errors: ['No R3.', second, second],
+      rows: [{ error: 'No R3.' }, { id: 'd' }, { error: second }, { error: second }],
+    });
+    const { result } = await relations.writeEachOnce(
+      Array.from({ length: 7 }, (_, n) => generated({ Roles: `R${n}` })),
+      write,
+    );
+
+    expect(calls.map((rows) => rows.length)).toEqual([1, 1, 1, 4]);
+    expect(result).toEqual({
+      successIds: ['d'],
+      errors: ['No R0.', 'No R1.', 'No R2.', 'No R3.'],
+      rows: [
+        ...['No R0.', 'No R1.', 'No R2.', 'No R3.'].map((error) => ({ error })),
+        ...['d', 'd', 'd'].map((id) => ({ id })),
+      ],
+    });
+    expect(relations.result().writtenByThePlatform).toEqual({ records: 2, given: 0 });
+  });
+
   it('sends nothing more once the run is stopped, and says it stopped', async () => {
     const relations = new SeedDirectRelations(deps([], { stopped: () => true }));
     const { calls, write } = writes({

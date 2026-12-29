@@ -383,4 +383,30 @@ describe('SeedOrchestrator — the relation the platform makes of a contact with
       writtenByThePlatform: { records: 1, given: 0 },
     });
   });
+
+  it('writes in four calls, with a read each, the relations of one contact and one account the org refuses all of', async () => {
+    const target = relatingTarget();
+    const insert = target.insert.getMockImplementation()!;
+    target.insert.mockImplementation(async (orgId, objectApiName, records, size) => {
+      if (objectApiName !== RELATION) return insert(orgId, objectApiName, records, size);
+      const errors = records.map(() => 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Role required.');
+      return { successIds: [], errors, rows: errors.map((error) => ({ error })) };
+    });
+    const result = await new SeedOrchestrator(deps(target)).execute(
+      joining(SECOND_ACCOUNT, [[200, numbered]]),
+      'org',
+    );
+
+    const calls = target.insert.mock.calls.filter(
+      ([, objectApiName]) => objectApiName === RELATION,
+    );
+    expect(calls).toHaveLength(4);
+    expect(calls.reduce((sum, [, , records]) => sum + records.length, 0)).toBe(200);
+    const reads = target.readTarget.mock.calls.filter(([soql]) => soql.includes(RELATION));
+    expect(reads.length).toBeLessThanOrEqual(4);
+    expect(result.objectResults.find((r) => r.objectApiName === RELATION)).toMatchObject({
+      recordsCreated: 0,
+      recordsFailed: 200,
+    });
+  });
 });

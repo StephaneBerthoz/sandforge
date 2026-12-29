@@ -57,6 +57,16 @@ export function relationsNotLookedUpNote(why: string): string {
   );
 }
 
+/**
+ * The writes of a slice that send one relation of each contact and account
+ * still without one. What the org refused as many of goes together in one
+ * more: a rule that refuses them all would have each sent in a call of its own.
+ */
+const WRITES_ONE_OF_EACH = 3;
+
+/** How the org's refusal of a second relation of a contact and an account begins. */
+const SECOND_OF_THE_TWO = 'DUPLICATE_VALUE';
+
 /** What a relation written is answered when the insert did not say the id of each of its rows. */
 const ID_NOT_SAID: InsertedRow = { id: '', unmatched: true };
 
@@ -85,9 +95,12 @@ export class SeedDirectRelations {
    * an update of the platform's own names it once. One generated for two that
    * a relation of the run joins already, in this slice or before it, is
    * answered with that one's id, its fields not written. It goes when the org
-   * refused the first: nothing is counted that was not sent.
+   * refused the first: nothing is counted that was not sent. Past
+   * {@link WRITES_ONE_OF_EACH} writes, all that are left go in one, of which
+   * the org takes one of the two at most.
    *
-   * @param write - Links and sends relations of distinct contacts and accounts.
+   * @param write - Links and sends relations, of distinct contacts and
+   *   accounts but in the last call.
    */
   async writeEachOnce(
     records: Record<string, unknown>[],
@@ -106,7 +119,7 @@ export class SeedDirectRelations {
         if (first) {
           rows[row.at] = first;
           this.again++;
-        } else if (row.pair !== undefined && pairs.has(row.pair)) {
+        } else if (turn < WRITES_ONE_OF_EACH && row.pair !== undefined && pairs.has(row.pair)) {
           waiting.push(row);
         } else {
           going.push(row);
@@ -116,22 +129,49 @@ export class SeedDirectRelations {
       if (turn > 0 && going.length > 0 && this.deps.stopped()) kept.result.stopped = true;
       // A slice of no record is sent all the same, as every object's is.
       if (kept.result.stopped || (going.length === 0 && (turn > 0 || records.length > 0))) break;
-      const sent = await write(going.map(({ record }) => record));
+      const answer = await write(going.map(({ record }) => record));
+      const sent = turn < WRITES_ONE_OF_EACH ? answer : this.withTheSecondsLinked(going, answer);
       keepWhatASliceWrote(kept, sent);
       if (sent.result.stopped) kept.result.stopped = true;
       const answered = sent.result.rows;
       if (!answered) answeredByRow = false;
       const allTaken = sent.result.errors.length === 0 && !sent.result.stopped;
       going.forEach(({ at, pair }, i) => {
-        const answer = answered?.[i];
-        if (answer) rows[at] = answer;
+        const row = answered?.[i];
+        if (row) rows[at] = row;
         if (pair === undefined) return;
-        if (answer?.id && (allTaken || !answer.unmatched)) this.joined.set(pair, answer);
+        if (row?.id && (allTaken || !row.unmatched)) this.joined.set(pair, row);
         else if (!answered && allTaken) this.joined.set(pair, ID_NOT_SAID);
       });
       left = waiting;
     }
     return answeredByRow ? { ...kept, result: { ...kept.result, rows } } : kept;
+  }
+
+  /**
+   * What a write that sent several relations of one contact and account
+   * answered, those the org refused as a second one of the two linked to the
+   * one it took, as those never sent are.
+   */
+  private withTheSecondsLinked(
+    going: ReadonlyArray<{ pair: string | undefined }>,
+    sent: SentAgain,
+  ): SentAgain {
+    const { rows, stopped } = sent.result;
+    if (stopped || rows?.length !== going.length) return sent;
+    const taken = new Map<string, InsertedRow>();
+    rows.forEach((row, i) => {
+      const { pair } = going[i];
+      if (pair !== undefined && row.id && !row.unmatched && !taken.has(pair)) taken.set(pair, row);
+    });
+    const linked = rows.map((row, i) => {
+      const { pair } = going[i];
+      const second = !row.id && !row.unmatched && row.error?.startsWith(SECOND_OF_THE_TWO);
+      return (second && pair !== undefined ? taken.get(pair) : undefined) ?? row;
+    });
+    this.again += linked.filter((row, i) => row !== rows[i]).length;
+    const errors = linked.flatMap((row) => (row.id ? [] : [row.error ?? 'Unknown insert error']));
+    return { ...sent, result: { ...sent.result, errors, rows: linked } };
   }
 
   /**
