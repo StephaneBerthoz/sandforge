@@ -11,6 +11,7 @@ import {
   giveTasksTheirFields,
   isAWho,
   isEmailTask,
+  isTiedTo,
   pairedEmailTasks,
   relationsOfEmails,
   type TaskAnswer,
@@ -34,7 +35,7 @@ function org(tables: Record<string, FakeRow[]>) {
   };
 }
 
-describe('isEmailTask, isAWho', () => {
+describe('isEmailTask, isAWho, isTiedTo', () => {
   it('tell the task of an email by its subtype, and a person Salesforce writes one for by its id', () => {
     expect(isEmailTask({ TaskSubtype: 'Email' })).toBe(true);
     expect(isEmailTask({ TaskSubtype: 'Call' })).toBe(false);
@@ -43,6 +44,13 @@ describe('isEmailTask, isAWho', () => {
       true,
       true,
       false,
+      false,
+      false,
+    ]);
+    expect([KIM, id('00Q', 1), id('005', 1), id('001', 1), null].map(isTiedTo)).toEqual([
+      true,
+      true,
+      true,
       false,
       false,
     ]);
@@ -92,7 +100,7 @@ describe('emailsToTie', () => {
     { EmailMessageId: FOUR, RelationId: null },
   ];
 
-  it('names those of a contact with a copy, or that the target holds under the same id, and no user', async () => {
+  it('names those of a contact with a copy, or of a contact or a user the target holds under the same id', async () => {
     const { query, asked } = org({ Contact: [{ Id: LEE }], User: [{ Id: id('005', 1) }] });
 
     const tied = await emailsToTie(
@@ -101,8 +109,8 @@ describe('emailsToTie', () => {
       query,
     );
 
-    expect([...tied].sort()).toEqual([ONE, TWO]);
-    expect(asked).toHaveLength(1);
+    expect([...tied].sort()).toEqual([ONE, TWO, FOUR]);
+    expect(asked).toHaveLength(2);
   });
 
   it('asks nothing when every person has a copy', async () => {

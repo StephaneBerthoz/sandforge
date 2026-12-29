@@ -79,7 +79,11 @@ function writing(
   const objects = over.objects ?? ['Contact', 'EmailMessage', 'EmailMessageRelation', 'Task'];
   const run: EmailsOfTheRun = {
     graph: { nodes: objects.map((objectApiName) => ({ included: true, objectApiName })) },
-    config: { fieldExclusions: {}, writtenBefore: { byTheRunRetried: () => false } },
+    config: {
+      fieldExclusions: {},
+      ownerMappings: {},
+      writtenBefore: { byTheRunRetried: () => false },
+    },
     readsEverythingFirst: !pages,
     preread: new Map(
       pages ? [] : Object.entries(tables).map(([name, records]) => [name, { records }]),
@@ -124,13 +128,32 @@ describe('EmailTasks', () => {
       expect(source).not.toHaveBeenCalled();
     });
 
-    it('are asked of the source by a run that reads page by page, and none when it does not answer', async () => {
+    it('are asked of the source by a run that reads page by page: all when it does not answer, none of those that waited', async () => {
       const { stage, run, source, tables } = writing({ pages: true });
 
       expect([...(await stage.tiedAmong(run, tables['EmailMessage']))]).toEqual([EMAIL]);
       expect(source).toHaveBeenCalledTimes(1);
-      source.mockRejectedValueOnce(new Error('ECONNRESET'));
-      expect((await stage.tiedAmong(run, tables['EmailMessage'])).size).toBe(0);
+      source.mockRejectedValue(new Error('ECONNRESET'));
+      expect((await stage.tiedAmong(run, tables['EmailMessage'])).size).toBe(1);
+      expect((await stage.tiedAmong(run, tables['EmailMessage'], 'untied')).size).toBe(0);
+    });
+
+    it('are those of a user alone, whom the run names or finds in the target', async () => {
+      const tables = tiedEmail();
+      const AGENT = '005SRC000000001AAA';
+      tables['EmailMessageRelation'] = [
+        { ...tables['EmailMessageRelation'][0], RelationId: AGENT },
+      ];
+      const { stage, run } = writing({ tables });
+      const among = async (over: Partial<EmailsOfTheRun> = {}): Promise<number> =>
+        (await stage.tiedAmong({ ...run, ...over }, tables['EmailMessage'])).size;
+      const learn = vi.fn(async () => undefined);
+
+      expect(await among()).toBe(0);
+      expect(await among({ sameOwners: { learn, userId: () => '005TGT000000001AAA' } })).toBe(1);
+      expect(learn).toHaveBeenCalledWith(new Set([AGENT]));
+      const ownerMappings = { [AGENT]: '005TGT000000001AAA' };
+      expect(await among({ config: { ...run.config, ownerMappings } })).toBe(1);
     });
 
     it('are none of a run that writes no relation, or leaves out whom they name', async () => {

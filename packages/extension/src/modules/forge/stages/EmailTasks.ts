@@ -30,6 +30,7 @@ import {
   type TaskToPair,
 } from '../../../core/common/emailTasks.js';
 import { EMAIL_RELATION, TIED_TO } from '../../../core/common/emailRelations.js';
+import { USER_KEY_PREFIX } from '../../../core/common/sameOwners.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   EMAIL_MESSAGE,
@@ -55,6 +56,7 @@ export interface EmailsOfTheRun {
   readonly graph: { readonly nodes: ReadonlyArray<{ included: boolean; objectApiName: string }> };
   readonly config: {
     readonly fieldExclusions: Readonly<Record<string, readonly string[]>>;
+    readonly ownerMappings: Readonly<Record<string, string>>;
     /** What the runs this one retries wrote. */
     readonly writtenBefore: { byTheRunRetried(sourceId: string): boolean };
   };
@@ -62,6 +64,11 @@ export interface EmailsOfTheRun {
   readonly readsEverythingFirst: boolean;
   readonly preread: ReadonlyMap<string, { readonly records: ReadonlyArray<Row> }>;
   readonly remapper: IdRemapper;
+  /** The target's users the run gives its records to, when it looks for them. */
+  readonly sameOwners?: {
+    learn(ids: Iterable<string>): Promise<void>;
+    userId(sourceId: string): string | undefined;
+  };
   readonly simulated: { idFor(keyPrefix: string | null | undefined): string } | null;
 }
 
@@ -122,6 +129,8 @@ const personOn = (who: unknown, what: unknown): string => `${text(who)}|${text(w
 /** The record an email is on. */
 const recordOf = (email: Readonly<Row>): string =>
   text(email['RelatedToId']) || text(email['ParentId']);
+
+const isAUser = (id: string): boolean => id.startsWith(USER_KEY_PREFIX);
 
 /** The first characters of a task's id. */
 const TASK_KEY_PREFIX = '00T';
@@ -192,13 +201,20 @@ export class EmailTasks {
   }
 
   /**
-   * The ids of the emails among `rows` to be tied to a contact or a lead:
-   * they go in without the task they name, which Salesforce writes again as
-   * their relations tie them, and wait for none. Of a run that reads its
-   * tables a page at a time, the source is asked whom they name; where it
-   * does not answer, none is tied, their relations being read no more.
+   * The ids of the emails among `rows` to be tied to a contact, a lead or a
+   * user: they go in without the task they name, which Salesforce writes again
+   * as their relations tie them, and wait for none. Of a run that reads its
+   * tables a page at a time, the source is asked whom they name.
+   *
+   * @param unread - What they are where the source does not answer: tied, as
+   *   they first go in, for no task to be lost; not tied, of those that waited
+   *   all the same, for each to go in.
    */
-  async tiedAmong(run: EmailsOfTheRun, rows: ReadonlyArray<Row>): Promise<ReadonlySet<string>> {
+  async tiedAmong(
+    run: EmailsOfTheRun,
+    rows: ReadonlyArray<Row>,
+    unread: 'tied' | 'untied' = 'tied',
+  ): Promise<ReadonlySet<string>> {
     if (!this.ties(run)) return NOBODY;
     // One on no case goes in without its task whatever it is tied to: only a
     // simulation asks of it, to say which tasks Salesforce would write.
@@ -208,15 +224,20 @@ export class EmailTasks {
     if (asked.length === 0) return NOBODY;
     let tied: ReadonlySet<string>;
     try {
+      const relations = run.readsEverythingFirst
+        ? this.relationsInHand(run, asked)
+        : await relationsOfEmails(this.ask.source, asked.map(idOf));
+      const users = relations.map((row) => text(row[TIED_TO])).filter(isAUser);
+      if (users.length > 0) await run.sameOwners?.learn(new Set(users));
+      const userOf = (id: string): string | undefined =>
+        isAUser(id) ? (run.config.ownerMappings[id] ?? run.sameOwners?.userId(id)) : undefined;
       tied = await emailsToTie(
-        run.readsEverythingFirst
-          ? this.relationsInHand(run, asked)
-          : await relationsOfEmails(this.ask.source, asked.map(idOf)),
-        (id) => run.remapper.get(id),
+        relations,
+        (id) => run.remapper.get(id) ?? userOf(id),
         this.ask.target,
       );
     } catch {
-      return NOBODY;
+      return unread === 'tied' ? new Set(asked.map(idOf)) : NOBODY;
     }
     if (run.simulated) {
       for (const row of asked) if (tied.has(idOf(row))) this.onWhat.set(idOf(row), recordOf(row));
@@ -281,7 +302,7 @@ export class EmailTasks {
     try {
       const naming = await this.emailsOf(run, cleaned);
       found = run.simulated
-        ? { records: this.simulated(run, cleaned, naming, target), withoutTheirs: new Map() }
+        ? this.simulated(run, cleaned, naming, target)
         : await this.found(run, cleaned, payloads, naming, target);
     } catch (err: unknown) {
       if (!this.notLookedUp) {
@@ -500,8 +521,9 @@ export class EmailTasks {
     cleaned: readonly CleanedRecord[],
     naming: ReadonlyMap<string, Readonly<Row>>,
     target: TasksInTheTarget,
-  ): Map<number, Row> {
+  ): TasksFound {
     const records = new Map<number, Row>();
+    const withoutTheirs = new Map<string, string>();
     const link = (index: number, key: string | undefined): void => {
       records.set(index, { Id: run.simulated?.idFor(target.keyPrefix) ?? '' });
       if (key !== undefined && (this.awaited.get(key) ?? 0) > 0) this.await(key, -1);
@@ -521,7 +543,14 @@ export class EmailTasks {
       const key = personOn(source['WhoId'], source['WhatId']);
       if ((this.awaited.get(key) ?? 0) > 0) link(index, key);
     });
-    return records;
+    cleaned.forEach(({ source }, index) => {
+      const email = records.has(index) ? undefined : naming.get(idOf(source));
+      // Tied to a user alone, it goes in without the task no write makes for it.
+      if (email && this.onWhat.has(idOf(email)) && emailOnACase(email)) {
+        withoutTheirs.set(idOf(source), idOf(email));
+      }
+    });
+    return { records, withoutTheirs };
   }
 }
 

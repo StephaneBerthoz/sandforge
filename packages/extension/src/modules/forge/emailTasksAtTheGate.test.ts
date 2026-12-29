@@ -44,9 +44,11 @@ describe('emailTaskRequestsOf', () => {
     const objects = { EmailMessage: [one], EmailMessageRelation: relations };
 
     expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 3);
-    // One of a user alone keeps its task, whatever the target holds.
+    // Of a user alone, whom no task is of: the user, what the email names, and its fields.
     const ofAUser = [{ EmailMessageId: one.Id, RelationId: id('005', 1) }];
-    expect(emailTaskRequestsOf(holding({ ...objects, EmailMessageRelation: ofAUser }))).toBe(0);
+    expect(
+      emailTaskRequestsOf(holding({ ...objects, EmailMessageRelation: ofAUser, Task: tasks })),
+    ).toBe(1 + 4);
   });
 
   it('counts the read of a task its email names, of nobody the email is told of', () => {

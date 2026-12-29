@@ -81,6 +81,10 @@ async function askedByLists(
 export const isAWho = (id: unknown): boolean =>
   typeof id === 'string' && (id.startsWith('003') || id.startsWith('00Q'));
 
+/** Whether an id is of a record an email can be tied to: a contact's, a lead's or a user's. */
+export const isTiedTo = (id: unknown): boolean =>
+  isAWho(id) || (typeof id === 'string' && id.startsWith('005'));
+
 /** The relations the source holds of the emails `ids`, with whom each names. */
 export async function relationsOfEmails(
   query: SoqlQuery,
@@ -95,25 +99,28 @@ export async function relationsOfEmails(
 }
 
 /**
- * The emails these relations are to tie to a contact or a lead, by the id a
- * relation names its email under: one whose person has a copy, or is held by
- * the target under the source's id, as the relation is tied when it goes
- * (`untiedRelations`). Told of a user alone, an email keeps its task.
+ * The emails these relations are to tie to a contact, a lead or a user, by the
+ * id a relation names its email under: one whose person has a copy, or is held
+ * by the target under the source's id, as the relation is tied when it goes
+ * (`untiedRelations`).
+ *
+ * One of a user alone is among them: whether Salesforce writes its task again
+ * is not known, and a task written before would be lost if it does.
  *
  * @param copyOf - The target's record of an id of the source, once written.
- * @param isWho - Whether an id is a contact's or a lead's.
+ * @param tiesTo - Whether an id is of a record an email can be tied to.
  */
 export async function emailsToTie(
   relations: Iterable<Row>,
   copyOf: (id: string) => string | undefined,
   target: SoqlQuery | undefined,
-  isWho: (id: string) => boolean = isAWho,
+  tiesTo: (id: string) => boolean = isTiedTo,
 ): Promise<Set<string>> {
   const tied = new Set<string>();
   const toAsk: Array<{ email: string; read: string }> = [];
   for (const relation of relations) {
     const [email, read] = [relation['EmailMessageId'], relation[TIED_TO]];
-    if (typeof email !== 'string' || typeof read !== 'string' || !isWho(read)) continue;
+    if (typeof email !== 'string' || typeof read !== 'string' || !tiesTo(read)) continue;
     if (copyOf(read) !== undefined) tied.add(email);
     else toAsk.push({ email, read });
   }

@@ -14771,9 +14771,9 @@ export class ForgeExecutor {
       await this.streamNode(node, state, {
         name: EMAILS_AFTER_THEIR_TASK,
         where: 'ActivityId != null',
-        keep: (row) => waitsForItsTask(row),
+        keep: (row) => waitsForItsTask(row) && state.remapper.get(String(row['Id'])) === undefined,
         // Tied to somebody, they went in with the others: see `EmailTasks`.
-        without: (rows) => state.emailTasks.tiedAmong(state, rows),
+        without: (rows) => state.emailTasks.tiedAmong(state, rows, 'untied'),
         expected,
         stopped: `Stopped ${EMAIL_MESSAGE} after their task`,
         end: {

@@ -88,6 +88,8 @@ export class EmailTarget {
   readonly updated: Record<string, Array<Record<string, unknown>>> = {};
   /** The objects sent, in the order of their first row. */
   readonly order: string[] = [];
+  /** Whether it writes the task of an email again as it ties it to a user, as it does for a contact. */
+  rewritesForUsers = false;
   private issued = 0;
 
   query(soql: string): FakeRow[] {
@@ -245,11 +247,13 @@ export class EmailTarget {
 
   /** The tasks the platform writes again for the emails these relations tie. */
   private writeTasksOfTheTied(relations: readonly Readonly<Record<string, unknown>>[]): void {
-    const people = new Map<unknown, Set<string>>();
+    const people = new Map<unknown, Set<string | null>>();
     for (const { EmailMessageId: email, RelationId: who } of relations) {
-      if (isAWho(who)) people.set(email, (people.get(email) ?? new Set()).add(who));
+      if (!isAWho(who) && !this.rewritesForUsers) continue;
+      people.set(email, (people.get(email) ?? new Set()).add(isAWho(who) ? who : null));
     }
     for (const [id, whos] of people) {
+      if (whos.size > 1) whos.delete(null);
       const email = this.tables['EmailMessage'].find((each) => each['Id'] === id);
       if (!email) continue;
       const named = this.tables['Task'].findIndex((task) => task['Id'] === email['ActivityId']);

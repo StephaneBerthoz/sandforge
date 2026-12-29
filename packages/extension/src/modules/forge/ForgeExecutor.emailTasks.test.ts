@@ -299,6 +299,50 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     ]);
   });
 
+  describe('its email tied to a user alone', () => {
+    const AGENT = '005SRC000000001AAA';
+    const tables = (): Record<string, FakeRow[]> => {
+      const source = tiedEmail();
+      source['EmailMessageRelation'] = [
+        { ...source['EmailMessageRelation'][0], RelationId: AGENT },
+      ];
+      source['Task'] = [{ ...source['Task'][0], WhoId: null }];
+      return source;
+    };
+    const holding = (rewritesForUsers: boolean): EmailTarget => {
+      const target = new EmailTarget();
+      target.tables['User'] = [{ Id: AGENT }];
+      target.rewritesForUsers = rewritesForUsers;
+      return target;
+    };
+
+    it('is there once with its words, were Salesforce to write it again', async () => {
+      const { target, summary } = await run({ tables: tables(), target: holding(true) });
+
+      expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
+      expect(target.deleted).toEqual([]);
+      expect(tasksHeld(target)).toEqual([`nobody: ${TYPED.Status}, ${TYPED.Description}`]);
+      expect(summary.failedCount).toBe(0);
+    });
+
+    it('is there once were it not to, the email said left without it, in a dry run as in its run', async () => {
+      const said = [];
+      for (const dryRun of [false, true]) {
+        const { target, summary } = await run({
+          tables: tables(),
+          target: holding(false),
+          options: { dryRun },
+        });
+        if (!dryRun) {
+          expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
+          expect(tasksHeld(target)).toEqual([`nobody: ${TYPED.Status}, ${TYPED.Description}`]);
+        }
+        said.push(saidOf(summary));
+      }
+      for (const words of said) expect(words).toContain("Lookup 'ActivityId' left empty");
+    });
+  });
+
   it('go in beside the platform’s when it made none for them', async () => {
     const tables = tiedEmail();
     const CALL = '00TSRC000000003AAA';

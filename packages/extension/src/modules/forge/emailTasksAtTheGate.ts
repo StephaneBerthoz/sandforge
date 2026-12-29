@@ -10,6 +10,7 @@ import {
   emailsByTask,
   isAWho,
   isEmailTask,
+  isTiedTo,
 } from '../../core/common/emailTasks.js';
 import { EMAIL_MESSAGE, TASK, emailOnACase } from '../../core/common/platformRecords.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
@@ -32,7 +33,7 @@ function peopleOf(relations: readonly Row[]): Map<unknown, Set<unknown>> {
   const people = new Map<unknown, Set<unknown>>();
   for (const relation of relations) {
     const [email, who] = [relation['EmailMessageId'], relation[TIED_TO]];
-    if (isAWho(who)) people.set(email, (people.get(email) ?? new Set()).add(who));
+    if (isTiedTo(who)) people.set(email, (people.get(email) ?? new Set()).add(who));
   }
   return people;
 }
