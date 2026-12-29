@@ -299,6 +299,7 @@ export {
   forgeRunLinkedKept,
   forgeRunLinkedKeptCount,
   forgeRunRecordsLeft,
+  forgeRunRelationsLeft,
   removalTookAll,
   withUnattributed,
   type ForgeRunCounted,

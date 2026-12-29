@@ -1954,6 +1954,34 @@ export interface ForgeUndoResult {
    * Absent when no other part has records an earlier removal left.
    */
   otherPartsLeft?: Array<{ forgeId: string; records: number }>;
+  /**
+   * What became of the relations of contacts the target held before the run
+   * whose empty fields it had filled (`ForgeDirectRelations.filled`): the
+   * removal empties them again, and deletes none. Absent when it filled none,
+   * or an earlier removal gave them all back.
+   */
+  relations?: ForgeRelationsGivenBack;
+}
+
+/**
+ * What a removal did with the relations of contacts the target held whose
+ * empty fields the run had filled; in a preview, what it would do.
+ */
+export interface ForgeRelationsGivenBack {
+  /** The relations it set out to empty those fields of again. */
+  planned: number;
+  /** Those it emptied them of. */
+  givenBack: number;
+  /** Those that hold none of them any more, or are no longer in the org. */
+  alreadyEmpty: number;
+  /** Those it left as they are: someone modified them since the run. */
+  keptChanged: number;
+  /** Those the org refused, or did not let it read. */
+  refused: number;
+  /** Those a stop kept it from reaching. Absent when it reached every one. */
+  notReached?: number;
+  /** The org's words on those refused, each once. */
+  reasons: string[];
 }
 
 /**
@@ -2473,6 +2501,13 @@ export interface ForgeUndoMark {
    * them takes them. Absent when there were none.
    */
   notVisible?: number;
+  /**
+   * Relations of contacts the target held that the last removal left with the
+   * fields the run had filled (`ForgeUndoResult.relations`): kept, refused, or
+   * not reached. None once they are all given back; absent from the mark of a
+   * run that filled none.
+   */
+  relationsLeft?: number;
 }
 
 /** Records of one object, counted: what a removal leaves, or takes, of a run whose ids are in its journal. */
@@ -2521,6 +2556,11 @@ export interface ForgeRemovalPlan {
   objects: Array<{ objectApiName: string; ids: string[] }>;
   /** Records the run linked to, which a removal leaves where they are. */
   linked: number;
+  /**
+   * The relations of contacts the target held whose empty fields the run
+   * filled (`ForgeDirectRelations.filled`): what a removal empties again.
+   */
+  relationsFilled?: ForgeDirectRelations['filled'];
   /** Rows a call of the run may have written under ids it never learned. */
   mayHaveBeenWritten?: number;
   /** What the removals of the run's records did, once one took some. */

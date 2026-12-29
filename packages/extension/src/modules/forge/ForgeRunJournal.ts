@@ -10,6 +10,7 @@ import {
   runCheckpointNoteCodeFields,
   withUnattributed,
   type ForgeLastModified,
+  type ForgeRelationFilled,
   type ForgeStampedAtResume,
   type ForgeRemovalPlan,
   type ForgeWrittenBetween,
@@ -57,7 +58,7 @@ import {
   type InFlightReconciliation,
   type InFlightTarget,
 } from './ForgeInFlight.js';
-import { HashedKeys, JournalPart, unattributedOf } from './journalRecords.js';
+import { HashedKeys, JournalPart, relationFilledOf, unattributedOf } from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { addedInMemory } from './addedInMemory.js';
 import { JournalUnwrittenError } from './forgeAborted.js';
@@ -437,6 +438,12 @@ export interface ForgeRunJournalRead {
    * parts names is left out. Absent when there is none.
    */
   unattributed?: ForgeRemovalPlan['objects'];
+  /**
+   * The relations of contacts the target held whose empty fields the parts
+   * read filled (`ForgeRunStore.filled`): what a removal empties again.
+   * Absent when there is none.
+   */
+  relationsFilled?: ForgeRelationFilled[];
   /**
    * Per object, the rows the parts read linked to what the platform wrote
    * itself with a record the run created, as each counted them
@@ -1154,6 +1161,26 @@ export class ForgeRunJournal {
   }
 
   /**
+   * The relations the part `part` of the journal `journalId` filled fields of
+   * (`ForgeRunJournalRead.relationsFilled`), its records left unread.
+   * Undefined when the journal is gone or is not that run's.
+   */
+  async relationsFilledOf(
+    journalId: string,
+    part: number,
+  ): Promise<ForgeRelationFilled[] | undefined> {
+    if (!(await this.head(journalId))) return undefined;
+    const filled: ForgeRelationFilled[] = [];
+    let current = -1;
+    for await (const line of this.deps.readLines(this.filePath(journalId))) {
+      if (line.startsWith('{"part"')) current++;
+      const relation = current === part ? relationFilledOf(line) : undefined;
+      if (relation) filled.push(relation);
+    }
+    return filled;
+  }
+
+  /**
    * The rows of the Id map of the part `part` of the journal `journalId`,
    * read from the journal as they are written (`JournalPart.idMapRows`): the
    * rows {@link idsOf} gives whole. Undefined as for {@link recordsOf}.
@@ -1405,6 +1432,8 @@ export class ForgeRunJournal {
     let withTheirRecord = new Set<string>();
     /** Per object, the rows the parts read counted written by the platform with a record of the run. */
     let byThePlatform = new Map<string, number>();
+    /** The relations the parts read filled fields of. */
+    let filled: ForgeRelationFilled[] = [];
     /** The roots of a clone from records, the last line that names them. */
     let roots: StoredRoots | undefined;
     const newPart = (): void => {
@@ -1416,6 +1445,7 @@ export class ForgeRunJournal {
         unattributed = new Map();
         withTheirRecord = new Set();
         byThePlatform = new Map();
+        filled = [];
       }
     };
     /** Whether the part under way is one whose records are read. */
@@ -1441,6 +1471,11 @@ export class ForgeRunJournal {
           const ids = unattributed.get(unmatched.object) ?? new Set<string>();
           for (const id of unmatched.ids) ids.add(id);
           unattributed.set(unmatched.object, ids);
+          continue;
+        }
+        const relation = relationFilledOf(line);
+        if (relation) {
+          if (reading()) filled.push(relation);
           continue;
         }
         const [tag, sourceId, targetId, object] = value as unknown[];
@@ -1570,6 +1605,7 @@ export class ForgeRunJournal {
           : {}),
       },
       ...(unmatched.length > 0 ? { unattributed: unmatched } : {}),
+      ...(filled.length > 0 ? { relationsFilled: filled } : {}),
       ...(byThePlatform.size > 0
         ? {
             writtenByThePlatform: [...byThePlatform].map(([objectApiName, rows]) => ({

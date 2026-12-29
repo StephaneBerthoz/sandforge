@@ -3,6 +3,7 @@ import type {
   ForgeFoundAtResume,
   ForgeLastModified,
   ForgeRedatedByAutomation,
+  ForgeRelationsGivenBack,
   ForgeStampedAtResume,
   ForgeRemovalCount,
   ForgeRemovalSpan,
@@ -108,6 +109,7 @@ import {
   type Landing,
   type LateCall,
 } from './lateLanding.js';
+import { relationsToGiveBack, type RelationsFilled } from './relationsGivenBack.js';
 import { postedWithRunsWrite } from './sweepPlatformRows.js';
 import { MADE_WITHIN_MS, SAME_SAVE_MS, TIE_LEAD_MS } from './sweepTies.js';
 import { unansweredByRecord, type StatusUnanswered } from './statusSent.js';
@@ -676,6 +678,12 @@ export interface RunRemovalOptions {
    * and let what was added to its records since go with them.
    */
   includeChanged: boolean;
+  /**
+   * What the run filled of the relations of contacts the target held before
+   * it: emptied again before anything is deleted, those someone wrote to
+   * since left as they are (`relationsGivenBack.ts`). None is deleted.
+   */
+  relationsFilled?: RelationsFilled;
   /**
    * The sweep of what the target's automation created during the run
    * (`sweepRunRecords`), made once the removal has read the run's records —
@@ -1443,6 +1451,8 @@ export interface RunRemovalOutcome {
   objects: ForgeUndoObjectResult[];
   /** Whether the removal was stopped before it was through. */
   cancelled: boolean;
+  /** What became of what the run filled of relations it did not make (`relationsFilled`). */
+  relations?: ForgeRelationsGivenBack;
   /**
    * The run's records the removal deleted, or found gone, by their ids as the
    * plan names them: what a caller that keeps the run's records — a Frozen
@@ -2446,6 +2456,19 @@ export async function removeRunRecords(
           new Set(order.map(({ objectApiName }) => objectApiName)),
         )
       : undefined;
+  // Read before the first write, as the records are.
+  const relations = options.relationsFilled
+    ? await relationsToGiveBack(
+        session,
+        options.relationsFilled.relations,
+        {
+          end: relationsEndOf(options, spans, clock.aheadMs),
+          ...(options.runUserId ? { user: recordKey(options.runUserId) } : {}),
+          includeChanged: options.includeChanged,
+        },
+        stopped,
+      )
+    : undefined;
   // What hangs from a record of a part is read against when the part wrote: a
   // call under way when it was killed, landed after its end, included, save by save.
   const writingSpans = [...spans, ...spans.flatMap(({ landed }) => landed?.saves ?? [])];
@@ -2541,6 +2564,7 @@ export async function removeRunRecords(
       stamps: {},
       left: () => everyRecordOf(handed),
       preview,
+      ...(relations ? { relations: relations.said() } : {}),
       ...(duplicateSets.length > 0 ? { duplicateSets } : {}),
       ...(kept.size > 0 ? { previewKept: kept } : {}),
     };
@@ -2594,6 +2618,7 @@ export async function removeRunRecords(
 
   if (stopped()) return untouched();
   await options.beforeFirstWrite?.();
+  await relations?.give(stopped);
   // The sweep, once what changed since the run has been read: a roll-up its
   // deletes recalculate stamps a record of the run as modified, which that
   // reading, taken before, never takes for a change. Swept first, on a
@@ -2730,6 +2755,7 @@ export async function removeRunRecords(
       ...(undeletable.length > 0 ? { undeletable } : {}),
       objects,
       cancelled,
+      ...(relations ? { relations: relations.said() } : {}),
       gone,
       left: () => recordsWhere(handed, handed.objects, (_object, _id, taken) => !taken),
       stamps,
@@ -4584,6 +4610,28 @@ function runSpan(
       ? { late: { after, start: span.start, objects: options.landedLate } }
       : {}),
   };
+}
+
+/**
+ * When the run may last have written to a relation, by the org's clock: the
+ * end of its records' span, or, later, when it was recorded or stopped, as
+ * it goes on to relations once its last record is created.
+ */
+function relationsEndOf(
+  options: Pick<
+    RunRemovalOptions,
+    'relationsFilled' | 'runStoppedAt' | 'runRecordedAt' | 'runRecordedAheadMs'
+  >,
+  spans: ReadonlyArray<Pick<PartSpan, 'end'>>,
+  orgAheadMs: number,
+): number {
+  const ahead = options.runRecordedAheadMs ?? orgAheadMs;
+  const dates = [
+    options.relationsFilled?.recordedAt,
+    options.runStoppedAt,
+    options.runRecordedAt,
+  ].map((date) => (date?.getTime() ?? Number.NaN) + ahead + CLOCK_LEEWAY_MS);
+  return Math.max(...[...spans.map(({ end }) => end), ...dates].filter(Number.isFinite));
 }
 
 /** {@link runSpan}, as the dates the run was given, or its records and its record, tell it. */

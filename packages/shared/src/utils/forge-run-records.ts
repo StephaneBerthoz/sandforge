@@ -183,6 +183,22 @@ export function removalTookAll(mark: ForgeUndoMark | undefined): boolean {
 }
 
 /**
+ * How many relations of contacts the target held still hold what the run
+ * filled of them, as its removals left them: what a removal gives back now,
+ * whether or not a record of the run is left to delete.
+ *
+ * @param run - A run's history entry, or the plan kept of it.
+ */
+export function forgeRunRelationsLeft(
+  run: Pick<ForgeExecutionResult, 'directRelations' | 'undo' | 'journalGone'> &
+    Pick<ForgeRemovalPlan, 'relationsFilled'>,
+): number {
+  const filled = run.relationsFilled ?? run.directRelations?.filled;
+  if (!filled || (run.journalGone && filled.relations.length < filled.records)) return 0;
+  return run.undo?.relationsLeft ?? filled.records;
+}
+
+/**
  * What a removal of a run's records takes now: the records it created, as
  * {@link forgeRunCreatedRecords} reads them, that its removals have not taken
  * — in the same order — and nothing once one of them took all that was left.
@@ -235,9 +251,13 @@ export function forgeRemovalPlanOf(entry: ForgeExecutionResult): ForgeRemovalPla
     entry.remapInJournal && entry.journalId !== undefined && entry.journalPart !== undefined
       ? { journalId: entry.journalId, part: entry.journalPart, left: forgeRunCountsLeft(entry) }
       : undefined;
-  if (entry.remapInJournal && (!inJournal || inJournal.left.length === 0)) return undefined;
+  const relationsLeft = forgeRunRelationsLeft(entry) > 0;
+  if (entry.remapInJournal && (!inJournal || (inJournal.left.length === 0 && !relationsLeft))) {
+    return undefined;
+  }
   const objects = inJournal ? [] : forgeRunCreatedRecords(entry);
-  if (!inJournal && objects.length === 0) return undefined;
+  if (!inJournal && objects.length === 0 && !relationsLeft) return undefined;
+  const filled = entry.directRelations?.filled;
   const unreachable = (entry.mayHaveBeenWritten ?? []).reduce(
     (sum, { sourceIds }) => sum + sourceIds.length,
     0,
@@ -255,6 +275,7 @@ export function forgeRemovalPlanOf(entry: ForgeExecutionResult): ForgeRemovalPla
     objects,
     ...(inJournal ? { inJournal } : {}),
     linked: forgeRunLinkedKeptCount(entry),
+    ...(filled ? { relationsFilled: { ...filled } } : {}),
     ...(unreachable > 0 ? { mayHaveBeenWritten: unreachable } : {}),
     ...(entry.undo ? { undo: { ...entry.undo } } : {}),
     ...(entry.removalStamps ? { removalStamps: { ...entry.removalStamps } } : {}),

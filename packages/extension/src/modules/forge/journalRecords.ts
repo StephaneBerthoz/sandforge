@@ -1,6 +1,7 @@
-import type { IdMapRow } from '@sandforge/shared';
+import type { ForgeRelationFilled, IdMapRow } from '@sandforge/shared';
 import type { RecordKeys, RunRecords } from './ForgeRunRemoval.js';
 import {
+  FILLED_TAG,
   hashA,
   hashB,
   journalLines,
@@ -87,6 +88,24 @@ export function unattributedOf(text: string): { object: string; ids: string[] } 
     object,
     ids: ids.filter((id): id is string => typeof id === 'string' && RECORD_ID.test(id)),
   };
+}
+
+/** The relation of a contact the target held a line says the run filled fields of; nothing for any other line. */
+export function relationFilledOf(text: string): ForgeRelationFilled | undefined {
+  if (!text.startsWith(`["${FILLED_TAG}"`)) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const [, id, fields] = value as unknown[];
+  if (typeof id !== 'string' || !RECORD_ID.test(id) || !Array.isArray(fields)) return undefined;
+  const named = fields.filter(
+    (field): field is string => typeof field === 'string' && OBJECT_NAME.test(field),
+  );
+  return named.length > 0 ? { id, fields: named } : undefined;
 }
 
 /** A record's key: the first fifteen characters of its id. */

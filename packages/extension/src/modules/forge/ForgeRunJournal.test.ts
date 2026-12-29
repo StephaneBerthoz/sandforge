@@ -441,6 +441,39 @@ describe("a run's journal", () => {
     expect(await journal.readAt(journal.pathOf('rest'))).not.toHaveProperty('unattributed');
   });
 
+  it('reads the relations of contacts the target held whose empty fields the parts read filled, part by part', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('filled', 'tgt-org', STARTED, RESUME);
+    const first = journal.open('filled');
+    first.beginPart(STARTED);
+    first.setMapping('created', ACCOUNT_A, NEW_ACCOUNT_A, 'Account');
+    first.filled([{ id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] }]);
+    first.close();
+    await journal.stop('filled', 'cancelled', 'forge-first');
+    await journal.resumingAt(journal.pathOf('filled'));
+    const store = journal.openAt(journal.pathOf('filled'));
+    store.beginPart(STARTED);
+    store.filled([{ id: '07k000000000002AAA', fields: ['Roles'] }]);
+    store.close();
+    const file = journal.pathOf('filled');
+    const [one, two] = [
+      { id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] },
+      { id: '07k000000000002AAA', fields: ['Roles'] },
+    ];
+
+    expect((await journal.readAt(file, 'all'))?.relationsFilled).toEqual([one, two]);
+    expect((await journal.readAt(file, 0))?.relationsFilled).toEqual([one]);
+    expect((await journal.readAt(file))?.relationsFilled).toEqual([two]);
+    expect(await journal.relationsFilledOf('filled', 0)).toEqual([one]);
+    expect(await journal.relationsFilledOf('filled', 1)).toEqual([two]);
+    expect(await journal.relationsFilledOf('gone', 0)).toBeUndefined();
+    // They are no record of the run, and a journal that filled none says none.
+    expect((await journal.readAt(file, 'all'))?.remap.linked).toEqual([]);
+    await runThatWrote(journal, 'plain', RESUME);
+    expect(await journal.readAt(journal.pathOf('plain'))).not.toHaveProperty('relationsFilled');
+  });
+
   // Run for real on a whole org, the target refused the second of a pair of
   // accounts as a copy of the first, which the run had just written, and the
   // second row was linked to it: the record stayed the run's.
