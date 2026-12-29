@@ -8181,7 +8181,8 @@
       "callJobNamed": "{{call}}: {{org}} runs it on to its end, whatever became of the load. Removing the load, or loading the same data again, reads it back by its id first, and what it created goes with this load.",
       "callJobWord": "Once {{org}} can no longer be asked about the job, and you are sure nothing it wrote is left, the command line settles it at your word, deleting nothing:",
       "callSettled": "{{call}} is settled: the sweep found nothing of it left in its window, and no load into {{org}} is refused for it any more.",
-      "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what takes it."
+      "callStillNamed": "{{call}} stays named, and every load of the same data into {{org}} stays refused for it. The line below says why, and what takes it.",
+      "callRecordsUnread": "The records of the load could not be read from the sas, and the org's clock is checked against them: {{said}}"
     },
     "reloadRefused": {
       "title": "Reload refused: nothing was written to {{org}}",
@@ -8576,6 +8577,8 @@
       "refused": "The sweep is refused, and deletes nothing: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, likely",
       "handWork_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, likely",
+      "handWorkOfCalls_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, or what the run itself wrote in a call no answer came for",
+      "handWorkOfCalls_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, or, for {{ofCalls}} of them at most, what the run itself wrote in a call no answer came for",
       "unread": "Not looked at, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "The org does not let it be queried.",
@@ -8597,6 +8600,7 @@
         "guardBlocked": "Production Guard refused it: {{said}}",
         "declined": "It was cancelled at Production Guard's confirmation.",
         "handWork": "The run's user created records in the window tied to nothing of the run, on objects people make by hand ({{objects}}): hand work, likely. They are left, and so is everything tied to nothing: what was made by hand could not be told from what the automation made.",
+        "handWorkOfCalls": "The run's user created records in the window tied to nothing of the run, on objects people make by hand ({{objects}}): hand work, or what the run itself wrote in a call no answer came for. They are left, and so is everything tied to nothing: nothing in the org tells one from the other.",
         "otherRuns_one": "Another run of this machine wrote to the target in this run's window: what is tied to nothing of this run may be its, and is left.",
         "otherRuns_other": "{{formatted}} other runs of this machine wrote to the target in this run's window: what is tied to nothing of this run may be theirs, and is left.",
         "otherMachines": "The runs of another machine, or of a CI, in the same window are not seen.",
@@ -8680,6 +8684,7 @@
       "resultAfterRemovalUnder_one": "{{formatted}} of them once the removal was through: the org had not taken it along with the record of the run it hung from",
       "resultAfterRemovalUnder_other": "{{formatted}} of them once the removal was through: the org had not taken them along with the records of the run they hung from",
       "resultSuccessLeft": "What the sweep took is gone from {{org}}; what it left stays, as said below.",
+      "resultTookNothing": "The sweep deleted nothing in {{org}}: what it found stays, as said below.",
       "leftLate_one": "{{formatted}} record that came late stays ({{objects}}).",
       "leftLate_other": "{{formatted}} records that came late stay ({{objects}}).",
       "leftUntied_one": "{{formatted}} record tied to nothing of the run stays ({{objects}}).",
@@ -8690,7 +8695,33 @@
       "goneAlongUntied_other": "{{formatted}} records tied to nothing of the run went with the run's records: they are no longer in {{org}} ({{objects}}).",
       "leftTick": "A tick under the sweep's list takes them.",
       "left_one": "The last list of the sweep shows {{formatted}} record in {{org}} that no removal has taken. Remove it with “Sweep first” ticked: the list is read again before you confirm.",
-      "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has taken. Remove them with “Sweep first” ticked: the list is read again before you confirm."
+      "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has taken. Remove them with “Sweep first” ticked: the list is read again before you confirm.",
+      "callStays": {
+        "notRead": "The sweep read nothing in {{org}}.",
+        "refused": "The sweep was refused, as its result says: nothing looked for what the call wrote.",
+        "notThrough": "The sweep did not go to its end: what the call wrote may be among what it left.",
+        "notLooked": "The sweep did not look at {{object}}: check in {{org}} what the call left there.",
+        "clockUnread": "The clock of {{org}} could not be read, and the call is dated by this computer's: it cannot be placed in the window.",
+        "windowShort": "The window the sweep looked through does not reach a minute past the call.",
+        "overBound": "The run's user created {{formatted}} {{object}} records or more in the window, past what a sweep takes of one object: none was deleted. Look at them in {{org}}, and delete there the call's own.",
+        "unread": "The sweep could not read {{object}}: check in {{org}} what the call left there.",
+        "tied_one": "{{formatted}} {{object}} record tied to the run is still in {{org}}: a removal with “Sweep first” ticked takes it.",
+        "tied_other": "{{formatted}} {{object}} records tied to the run are still in {{org}}: a removal with “Sweep first” ticked takes them.",
+        "late_one": "{{formatted}} {{object}} record that came late is still in {{org}}: the sweep takes it with its box for what came late ticked.",
+        "late_other": "{{formatted}} {{object}} records that came late are still in {{org}}: the sweep takes them with its box for what came late ticked.",
+        "untied_one": "{{formatted}} {{object}} record tied to nothing of the run is still in {{org}}: the sweep takes it with its box for what is tied to nothing ticked, unless that box is refused.",
+        "untied_other": "{{formatted}} {{object}} records tied to nothing of the run are still in {{org}}: the sweep takes them with its box for what is tied to nothing ticked, unless that box is refused.",
+        "handWork_one": "{{formatted}} {{object}} record created from {{from}} to {{to}} is still in {{org}}: the call wrote it, or someone did by hand, and nothing tells which. No sweep takes it: look at it in {{org}}, and delete it there if it is the call's.",
+        "handWork_other": "{{formatted}} {{object}} records created from {{from}} to {{to}} are still in {{org}}: the call wrote them, {{rows}} at most, or someone did by hand, and nothing tells which. No sweep takes them: look at them in {{org}}, and delete there the call's own.",
+        "kept_one": "{{formatted}} {{object}} record the sweep found is still in {{org}}: it kept it, or the org refused to delete it, as its result says.",
+        "kept_other": "{{formatted}} {{object}} records the sweep found are still in {{org}}: it kept them, or the org refused to delete them, as its result says.",
+        "undated": "The dates of the run's records could not be read, and nothing else tells how the clock of {{org}} stood against this computer's: the call cannot be placed in the window.",
+        "clockApart": "The clock of {{org}} stands {{formatted}} s from where it stood as the run wrote: the call cannot be placed in the window.",
+        "unseen": "Nothing of it was found, but the user SandForge connects as may not see every record of {{org}}: a removal by a user who has View All Data settles it.",
+        "fileRefused": "Nothing of it was found, but the run's file could not be written: the next removal names the call again.",
+        "runGone": "Nothing the run created is left in {{org}} or its recycle bin to date the call by, and no sweep settles it. Once you are sure nothing it wrote is left, the command line settles it at your word.",
+        "userUnknown": "The run created nothing that tells the user it wrote as, and no sweep settles the call. Once you are sure nothing it wrote is left, the command line settles it at your word."
+      }
     },
     "automation": {
       "broughtBack": "after undelete, as the removal brings it back from the recycle bin",

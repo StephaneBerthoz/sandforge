@@ -23,12 +23,13 @@ import {
   aliasWordOf,
   ALIAS_PLACEHOLDER,
 } from '@sandforge/shared';
-import type { FrozenLoadCallInfo } from '@sandforge/shared';
+import type { FrozenLoadCallInfo, FrozenLoadCallResult } from '@sandforge/shared';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody } from '../../components/ui/Card';
+import { CallStaysReason } from '../../components/ui/CallStaysReason';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
@@ -657,6 +658,73 @@ interface FrozenRemovalCallProps {
 }
 
 /**
+ * What settles at the person's word a call no sweep can check, and the
+ * command that takes it.
+ */
+const FrozenCallWord: React.FC<Omit<FrozenRemovalCallProps, 'named'>> = ({
+  call,
+  org,
+  targetWord,
+  replay,
+}) => {
+  const { t } = useTranslation();
+  const word =
+    call.jobId !== undefined
+      ? `--accept-unread-job ${call.jobId}`
+      : `--accept-unread-call ${call.objectApiName}@${call.at}`;
+  return (
+    <>
+      <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-word">
+        {t(
+          call.jobId !== undefined
+            ? 'frozen.removal.callJobWord'
+            : call.job
+              ? 'frozen.removal.callJob'
+              : 'frozen.removal.callWord',
+          { org },
+        )}
+      </p>
+      <code className="text-[10px] font-mono text-text-primary wrap-break-word">
+        {replay
+          ? word
+          : `sandforge frozen remove --config <file>.sandforge-frozen.json --target ${targetWord} ${word}`}
+      </code>
+      {!replay && targetWord === ALIAS_PLACEHOLDER && (
+        <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
+      )}
+    </>
+  );
+};
+
+/**
+ * Why a call stays named once the removal is through: a load's own reasons
+ * here, a run's by the component Seed's and Sync's cards share.
+ */
+const FrozenCallStays: React.FC<
+  Omit<FrozenRemovalCallProps, 'named' | 'call'> & { call: FrozenLoadCallResult }
+> = ({ call, org, targetWord, replay }) => {
+  const { t } = useTranslation();
+  const { why } = call;
+  switch (why?.code) {
+    case 'runGone':
+    case 'mayBeJob':
+    case 'job':
+      return <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} />;
+    case 'recordsUnread':
+    case 'failed':
+      return (
+        <p className="text-[10px] text-text-secondary wrap-break-word">
+          {why.code === 'failed'
+            ? why.said
+            : t('frozen.removal.callRecordsUnread', { said: why.said })}
+        </p>
+      );
+    default:
+      return <CallStaysReason why={why} said={call.said} call={call} org={org} />;
+  }
+};
+
+/**
  * A call of the load no answer came for that nothing settled — the one it was
  * killed during, or one that broke once it was out —, named on the
  * card as Seed's and Sync's pages name theirs, and what settles it: while
@@ -678,10 +746,6 @@ const FrozenRemovalCall: React.FC<FrozenRemovalCallProps> = ({
   replay,
 }) => {
   const { t } = useTranslation();
-  const word =
-    call.jobId !== undefined
-      ? `--accept-unread-job ${call.jobId}`
-      : `--accept-unread-call ${call.objectApiName}@${call.at}`;
   return (
     <div className="flex flex-col gap-0.5" data-testid="frozen-removal-call">
       <p className="text-[11px] text-status-warning">
@@ -695,26 +759,7 @@ const FrozenRemovalCall: React.FC<FrozenRemovalCallProps> = ({
           {t('frozen.removal.callSweep', { org })}
         </p>
       ) : (
-        <>
-          <p className="text-[11px] text-text-secondary" data-testid="frozen-removal-call-word">
-            {t(
-              call.jobId !== undefined
-                ? 'frozen.removal.callJobWord'
-                : call.job
-                  ? 'frozen.removal.callJob'
-                  : 'frozen.removal.callWord',
-              { org },
-            )}
-          </p>
-          <code className="text-[10px] font-mono text-text-primary wrap-break-word">
-            {replay
-              ? word
-              : `sandforge frozen remove --config <file>.sandforge-frozen.json --target ${targetWord} ${word}`}
-          </code>
-          {!replay && targetWord === ALIAS_PLACEHOLDER && (
-            <p className="text-[10px] text-text-secondary">{t('asCode.noAlias', { org })}</p>
-          )}
-        </>
+        <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} />
       )}
     </div>
   );
@@ -1099,9 +1144,14 @@ export const FrozenLoadRemoval: React.FC<FrozenLoadRemovalProps> = ({
                   { call: callNamed(resultCall), org: org ?? records.orgId },
                 )}
               </p>
-              {/* Why it stays named is the host's line: what is left, and what takes it. */}
-              {!resultCall.settled && resultCall.said !== '' && (
-                <p className="text-[10px] text-text-secondary wrap-break-word">{resultCall.said}</p>
+              {/* Why it stays named: what is left, and what takes it. */}
+              {!resultCall.settled && (
+                <FrozenCallStays
+                  call={resultCall}
+                  org={org ?? records.orgId}
+                  targetWord={targetOrg ? aliasWordOf(targetOrg) : ALIAS_PLACEHOLDER}
+                  replay={replay !== undefined}
+                />
               )}
             </div>
           ))}

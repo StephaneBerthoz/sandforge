@@ -87,6 +87,8 @@ describe('the call a page removal names', () => {
 
     expect(said).toMatchObject({ objectApiName: 'Contact', rows: 3, settled: false });
     expect(said?.said).toContain('stays named: the sweep read nothing');
+    // What the page words in its language: the line is the log's.
+    expect(said?.why).toEqual({ code: 'notRead' });
     expect(settleInFlight).not.toHaveBeenCalled();
   });
 

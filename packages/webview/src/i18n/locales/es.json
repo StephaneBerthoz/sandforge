@@ -8181,7 +8181,8 @@
       "callJobNamed": "{{call}}: {{org}} lo lleva hasta su fin, sea lo que sea lo que ocurrió con la carga. Retirar la carga, o cargar de nuevo los mismos datos, lo relee primero por su Id, y lo que creó se va con esta carga.",
       "callJobWord": "Cuando ya no se pueda preguntar a {{org}} por el job, y una vez seguro de que no queda nada de lo que escribió, la línea de comandos lo resuelve bajo su palabra, sin eliminar nada:",
       "callSettled": "{{call}} está resuelta: el barrido no encontró nada de ella en su ventana, y ya no se rechaza ninguna carga en {{org}} por ella.",
-      "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la toma."
+      "callStillNamed": "{{call}} sigue nombrada, y toda carga de los mismos datos en {{org}} sigue rechazada por ella. La línea de abajo dice por qué, y qué la toma.",
+      "callRecordsUnread": "No se pudieron leer del sas los registros de la carga, y el reloj de la org se comprueba con ellos: {{said}}"
     },
     "reloadRefused": {
       "title": "Recarga rechazada: no se escribió nada en {{org}}",
@@ -8576,6 +8577,8 @@
       "refused": "El barrido se rechaza y no elimina nada: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: probablemente trabajo manual",
       "handWork_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: probablemente trabajo manual",
+      "handWorkOfCalls_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: trabajo manual, o lo que la propia ejecución escribió en una llamada sin respuesta",
+      "handWorkOfCalls_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: trabajo manual o, en {{ofCalls}} de ellos como máximo, lo que la propia ejecución escribió en una llamada sin respuesta",
       "unread": "No examinado, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "la org no permite consultarlo.",
@@ -8597,6 +8600,7 @@
         "guardBlocked": "Production Guard lo rechazó: {{said}}",
         "declined": "se canceló en la confirmación de Production Guard.",
         "handWork": "el usuario de la ejecución creó en la ventana registros sin vínculo con la ejecución, en objetos que se rellenan a mano ({{objects}}): probablemente trabajo manual. Se dejan, como todo lo que no tiene vínculo: nada distingue lo hecho a mano de lo que creó la automatización.",
+        "handWorkOfCalls": "el usuario de la ejecución creó en la ventana registros sin vínculo con la ejecución, en objetos que se rellenan a mano ({{objects}}): trabajo manual, o lo que la propia ejecución escribió en una llamada sin respuesta. Se dejan, como todo lo que no tiene vínculo: nada en la org distingue lo uno de lo otro.",
         "otherRuns_one": "otra ejecución de esta máquina escribió en el destino en la ventana de esta: lo que no tiene vínculo con esta ejecución puede ser de la otra, y se deja.",
         "otherRuns_other": "{{formatted}} ejecuciones más de esta máquina escribieron en el destino en la ventana de esta: lo que no tiene vínculo con esta ejecución puede ser de ellas, y se deja.",
         "otherMachines": "las ejecuciones de otra máquina o de una CI en la misma ventana no se ven.",
@@ -8680,6 +8684,7 @@
       "resultAfterRemovalUnder_one": "{{formatted}} de ellos al terminar la eliminación: la org no se lo había llevado con el registro de la ejecución del que dependía",
       "resultAfterRemovalUnder_other": "{{formatted}} de ellos al terminar la eliminación: la org no se los había llevado con los registros de la ejecución de los que dependían",
       "resultSuccessLeft": "Lo que tomó el barrido ya no está en {{org}}; lo que dejó sigue ahí, como se indica abajo.",
+      "resultTookNothing": "El barrido no eliminó nada en {{org}}: lo que encontró sigue ahí, como se indica abajo.",
       "leftLate_one": "Queda {{formatted}} registro que llegó tarde ({{objects}}).",
       "leftLate_other": "Quedan {{formatted}} registros que llegaron tarde ({{objects}}).",
       "leftUntied_one": "Queda {{formatted}} registro sin vínculo con la ejecución ({{objects}}).",
@@ -8690,7 +8695,33 @@
       "goneAlongUntied_other": "{{formatted}} registros sin vínculo con la ejecución se fueron con sus registros: ya no están en {{org}} ({{objects}}).",
       "leftTick": "Una casilla bajo la lista del barrido los toma.",
       "left_one": "La última lista del barrido muestra {{formatted}} registro en {{org}} que ninguna eliminación se ha llevado. Quítelo con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
-      "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme."
+      "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
+      "callStays": {
+        "notRead": "El barrido no leyó nada en {{org}}.",
+        "refused": "El barrido fue rechazado, como indica su resultado: nada buscó lo que escribió la llamada.",
+        "notThrough": "El barrido no llegó a su fin: lo que escribió la llamada puede estar entre lo que dejó.",
+        "notLooked": "El barrido no examinó {{object}}: compruebe en {{org}} lo que la llamada dejó allí.",
+        "clockUnread": "No se pudo leer el reloj de {{org}}, y la llamada está fechada por el de este equipo: no se puede situar en la ventana.",
+        "windowShort": "La ventana que recorrió el barrido no llega a un minuto después de la llamada.",
+        "overBound": "El usuario de la ejecución creó en la ventana {{formatted}} registros de {{object}} o más, por encima de lo que un barrido toma de un objeto: no se eliminó ninguno. Mírelos en {{org}} y elimine allí los de la llamada.",
+        "unread": "El barrido no pudo leer {{object}}: compruebe en {{org}} lo que la llamada dejó allí.",
+        "tied_one": "Queda en {{org}} {{formatted}} registro de {{object}} vinculado a la ejecución: una retirada con «Barrer primero» marcado lo toma.",
+        "tied_other": "Quedan en {{org}} {{formatted}} registros de {{object}} vinculados a la ejecución: una retirada con «Barrer primero» marcado los toma.",
+        "late_one": "Queda en {{org}} {{formatted}} registro de {{object}} que llegó tarde: el barrido lo toma con la casilla de lo que llegó tarde marcada.",
+        "late_other": "Quedan en {{org}} {{formatted}} registros de {{object}} que llegaron tarde: el barrido los toma con la casilla de lo que llegó tarde marcada.",
+        "untied_one": "Queda en {{org}} {{formatted}} registro de {{object}} sin vínculo con la ejecución: el barrido lo toma con la casilla de lo que no tiene vínculo marcada, salvo que se rechace.",
+        "untied_other": "Quedan en {{org}} {{formatted}} registros de {{object}} sin vínculo con la ejecución: el barrido los toma con la casilla de lo que no tiene vínculo marcada, salvo que se rechace.",
+        "handWork_one": "Queda en {{org}} {{formatted}} registro de {{object}} creado del {{from}} al {{to}}: lo escribió la llamada, o alguien a mano, y nada dice cuál de los dos. Ningún barrido lo toma: mírelo en {{org}} y elimínelo allí si es de la llamada.",
+        "handWork_other": "Quedan en {{org}} {{formatted}} registros de {{object}} creados del {{from}} al {{to}}: los escribió la llamada, {{rows}} como máximo, o alguien a mano, y nada dice cuáles. Ningún barrido los toma: mírelos en {{org}} y elimine allí los de la llamada.",
+        "kept_one": "Queda en {{org}} {{formatted}} registro de {{object}} que encontró el barrido: lo conservó, o la org rechazó eliminarlo, como indica su resultado.",
+        "kept_other": "Quedan en {{org}} {{formatted}} registros de {{object}} que encontró el barrido: los conservó, o la org rechazó eliminarlos, como indica su resultado.",
+        "undated": "No se pudieron leer las fechas de los registros de la ejecución, y nada más dice la diferencia entre el reloj de {{org}} y el de este equipo: la llamada no se puede situar en la ventana.",
+        "clockApart": "El reloj de {{org}} está a {{formatted}} s de donde estaba durante la ejecución: la llamada no se puede situar en la ventana.",
+        "unseen": "No se encontró nada de ella, pero el usuario con el que SandForge se conecta quizá no vea todos los registros de {{org}}: una retirada por un usuario que tenga View All Data la resuelve.",
+        "fileRefused": "No se encontró nada de ella, pero no se pudo escribir el archivo de la ejecución: la próxima retirada volverá a nombrar la llamada.",
+        "runGone": "No queda en {{org}} ni en su papelera nada de lo que creó la ejecución para fechar la llamada, y ningún barrido la resuelve. Una vez seguro de que no queda nada de lo que escribió, la línea de comandos la resuelve bajo su palabra.",
+        "userUnknown": "La ejecución no creó nada que diga con qué usuario escribía, y ningún barrido resuelve la llamada. Una vez seguro de que no queda nada de lo que escribió, la línea de comandos la resuelve bajo su palabra."
+      }
     },
     "automation": {
       "broughtBack": "tras recuperarlo, cuando la eliminación lo recupera de la papelera",

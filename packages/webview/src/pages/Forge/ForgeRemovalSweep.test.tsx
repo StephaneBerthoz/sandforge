@@ -1269,7 +1269,17 @@ describe('ForgeRunSweepResult', () => {
       <ForgeRunSweepResult
         result={{
           status: 'success',
-          objects: [],
+          objects: [
+            {
+              objectApiName: 'Event',
+              found: 1,
+              deleted: 1,
+              alreadyGone: 0,
+              keptChanged: 0,
+              refused: 0,
+              reasons: [],
+            },
+          ],
           unread: [],
           handWork: [],
           left: [
@@ -1301,6 +1311,69 @@ describe('ForgeRunSweepResult', () => {
     expect(screen.getByTestId('forge-sweep-left-untied').textContent).toBe(
       "7 records tied to nothing of the run stay (Task (5), Note (2)).A tick under the sweep's list takes them.",
     );
+  });
+
+  it('never says nothing it found is left over records it names left, nor that a person made what the run may have', () => {
+    // Live, a page said "Nothing the sweep found is left" over the 25 leads
+    // of the call the run was cut during, which it called hand work.
+    render(
+      <ForgeRunSweepResult
+        result={{
+          status: 'success',
+          objects: [],
+          unread: [],
+          handWork: [
+            { objectApiName: 'Lead', count: 30, ofCalls: 25 },
+            { objectApiName: 'Case', count: 1 },
+          ],
+        }}
+        org="DEV-SANDBOX"
+      />,
+    );
+
+    expect(screen.getByRole('heading').textContent).toBe(
+      'The sweep deleted nothing in DEV-SANDBOX: what it found stays, as said below.',
+    );
+    expect(screen.getByTestId('forge-sweep-hand-work-Lead').textContent).toBe(
+      "Lead: 30 records the run's user created in the window, tied to nothing of the run, are " +
+        'left: hand work, or, for 25 of them at most, what the run itself wrote in a call no ' +
+        'answer came for',
+    );
+    expect(screen.getByTestId('forge-sweep-hand-work-Case').textContent).toContain(
+      'is left: hand work, likely',
+    );
+  });
+
+  it('refuses what is tied to nothing without calling hand work what the run may have written', () => {
+    render(
+      <ForgeRunSweepResult
+        result={{
+          status: 'success',
+          objects: [],
+          unread: [],
+          handWork: [{ objectApiName: 'Lead', count: 25, ofCalls: 25 }],
+          left: [
+            {
+              class: 'untied',
+              objects: [{ objectApiName: 'Task', count: 2 }],
+              option: '--sweep-untied',
+              refusal: 'host words',
+              refusalReasons: [
+                {
+                  code: 'handWork',
+                  objects: [{ objectApiName: 'Lead', count: 25, ofCalls: 25 }],
+                },
+              ],
+            },
+          ],
+        }}
+        org="DEV-SANDBOX"
+      />,
+    );
+
+    const left = screen.getByTestId('forge-sweep-left-untied').textContent;
+    expect(left).toContain('(Lead (25)): hand work, or what the run itself wrote in a call');
+    expect(left).not.toContain('hand work, likely');
   });
 
   it('says what it found and kept that went with the run’s records, no longer in the org', () => {

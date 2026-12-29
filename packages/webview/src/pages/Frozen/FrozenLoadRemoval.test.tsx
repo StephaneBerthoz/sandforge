@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act, within } from '@testing-library/react';
 import type {
   BaseMessage,
   ForgeTargetAutomation,
@@ -1953,7 +1953,55 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
     expect(screen.queryByTestId('frozen-removal-call')).toBeNull();
   });
 
-  it('says why the call stays named, in the host’s words', () => {
+  it('says why the call stays named in the page’s words, a load’s own reasons with what settles it', () => {
+    const resultOf = (
+      call: Partial<NonNullable<FrozenRemovalResult['inFlightCall']>>,
+    ): string | null => {
+      cleanup();
+      mockPostMessage.mockClear();
+      render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
+      confirmWithItsSweep();
+      answerRemoval('frozen:remove:response', {
+        operationId: 'op-1',
+        result: {
+          ...TOOK_ALL,
+          inFlightCall: {
+            ...CALL,
+            datable: true,
+            settled: false,
+            said: 'the call of 150 Contact row(s) the run stopped during stays named: …',
+            ...call,
+          },
+        },
+      });
+      return screen.getByTestId('frozen-removal-call-result').textContent;
+    };
+
+    const left = resultOf({
+      why: {
+        code: 'left',
+        left: { tied: 0, late: 0, untied: 0, handWork: 25, kept: 0 },
+        window: { from: '2026-09-24T09:59:59Z', to: '2026-09-24T10:03:00Z' },
+      },
+    });
+    expect(left).toContain('25 Contact records created from 2026-09-24');
+    const gone = resultOf({ why: { code: 'runGone' } });
+    expect(gone).toContain('Nothing the load created is left in DEV-SANDBOX');
+    expect(gone).toContain(`--accept-unread-call Contact@${CALL.at}`);
+    const job = resultOf({ why: { code: 'job' }, jobId: '750000000000001AAA' });
+    expect(job).toContain('--accept-unread-job 750000000000001AAA');
+    const unread = resultOf({ why: { code: 'recordsUnread', said: 'EBUSY' } });
+    expect(unread).toContain('could not be read from the sas');
+    expect(unread).toContain('EBUSY');
+    for (const words of [left, gone, job, unread]) expect(words).not.toContain('row(s)');
+
+    // What the org answered has no words of the page.
+    expect(resultOf({ why: { code: 'failed', said: 'INVALID_SESSION_ID' } })).toContain(
+      'INVALID_SESSION_ID',
+    );
+  });
+
+  it('shows the log’s line of a call left named when nothing else says why', () => {
     render(<FrozenLoadRemoval records={CALLED} onAnswered={vi.fn()} />);
     confirmWithItsSweep();
     const why =

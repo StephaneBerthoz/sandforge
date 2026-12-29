@@ -8181,7 +8181,8 @@
       "callJobNamed": "{{call}}: {{org}} führt ihn bis zu seinem Ende aus, was auch immer aus dem Ladevorgang wurde. Das Entfernen des Ladevorgangs oder ein erneutes Laden derselben Daten liest ihn zuerst über seine Id zurück, und was er erstellt hat, geht mit diesem Ladevorgang.",
       "callJobWord": "Wenn {{org}} zu dem Job nicht mehr befragt werden kann und Sie sicher sind, dass nichts von ihm übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort, ohne etwas zu löschen:",
       "callSettled": "{{call}} ist erledigt: Das Aufräumen hat in seinem Fenster nichts mehr davon gefunden, und kein Ladevorgang in {{org}} wird mehr seinetwegen abgelehnt.",
-      "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn nimmt."
+      "callStillNamed": "{{call}} bleibt genannt, und jeder Ladevorgang derselben Daten in {{org}} bleibt seinetwegen abgelehnt. Die Zeile unten sagt, warum, und was ihn nimmt.",
+      "callRecordsUnread": "Die Datensätze des Ladevorgangs konnten nicht aus dem sas gelesen werden, und die Uhr der Org wird an ihnen geprüft: {{said}}"
     },
     "reloadRefused": {
       "title": "Neuladen abgelehnt: In {{org}} wurde nichts geschrieben",
@@ -8576,6 +8577,8 @@
       "refused": "Das Aufräumen wird abgelehnt und löscht nichts: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleibt: wohl Handarbeit",
       "handWork_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleiben: wohl Handarbeit",
+      "handWorkOfCalls_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleibt: Handarbeit, oder was der Durchlauf selbst in einem unbeantworteten Aufruf geschrieben hat",
+      "handWorkOfCalls_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleiben: Handarbeit, oder, bei höchstens {{ofCalls}} davon, was der Durchlauf selbst in einem unbeantworteten Aufruf geschrieben hat",
       "unread": "Nicht angesehen, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "Die Org lässt keine Abfrage darauf zu.",
@@ -8597,6 +8600,7 @@
         "guardBlocked": "Production Guard hat es abgelehnt: {{said}}",
         "declined": "Es wurde bei der Bestätigung von Production Guard abgebrochen.",
         "handWork": "Der Benutzer des Durchlaufs hat im Zeitfenster Datensätze ohne Verbindung zum Durchlauf erstellt, in Objekten, die man von Hand füllt ({{objects}}): wohl Handarbeit. Sie bleiben, wie alles ohne Verbindung zum Durchlauf: Handarbeit lässt sich nicht von dem unterscheiden, was die Automatisierung erstellt hat.",
+        "handWorkOfCalls": "Der Benutzer des Durchlaufs hat im Zeitfenster Datensätze ohne Verbindung zum Durchlauf erstellt, in Objekten, die man von Hand füllt ({{objects}}): Handarbeit, oder was der Durchlauf selbst in einem unbeantworteten Aufruf geschrieben hat. Sie bleiben, wie alles ohne Verbindung zum Durchlauf: Nichts in der Org unterscheidet das eine vom anderen.",
         "otherRuns_one": "Ein anderer Durchlauf dieses Rechners hat im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von jenem stammen und bleibt.",
         "otherRuns_other": "{{formatted}} andere Durchläufe dieses Rechners haben im Zeitfenster dieses Durchlaufs in das Ziel geschrieben: Was keine Verbindung zu diesem Durchlauf hat, kann von ihnen stammen und bleibt.",
         "otherMachines": "Durchläufe eines anderen Rechners oder einer CI im selben Zeitfenster sind nicht zu sehen.",
@@ -8680,6 +8684,7 @@
       "resultAfterRemovalUnder_one": "{{formatted}} davon nach dem Entfernen: die Org hatte ihn nicht mit dem Datensatz des Durchlaufs mitgenommen, an dem er hing",
       "resultAfterRemovalUnder_other": "{{formatted}} davon nach dem Entfernen: die Org hatte sie nicht mit den Datensätzen des Durchlaufs mitgenommen, an denen sie hingen",
       "resultSuccessLeft": "Was das Aufräumen genommen hat, ist nicht mehr in {{org}}; was es gelassen hat, bleibt, wie unten angegeben.",
+      "resultTookNothing": "Das Aufräumen hat in {{org}} nichts gelöscht: Was es gefunden hat, bleibt, wie unten angegeben.",
       "leftLate_one": "{{formatted}} spät gekommener Datensatz bleibt ({{objects}}).",
       "leftLate_other": "{{formatted}} spät gekommene Datensätze bleiben ({{objects}}).",
       "leftUntied_one": "{{formatted}} Datensatz ohne Verbindung zum Durchlauf bleibt ({{objects}}).",
@@ -8690,7 +8695,33 @@
       "goneAlongUntied_other": "{{formatted}} Datensätze ohne Verbindung zum Durchlauf sind mit dessen Datensätzen gegangen: Sie sind nicht mehr in {{org}} ({{objects}}).",
       "leftTick": "Ein Häkchen unter der Liste des Aufräumens nimmt sie mit.",
       "left_one": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensatz in {{org}}, den noch kein Entfernen genommen hat. Entfernen Sie ihn mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen.",
-      "left_other": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensätze in {{org}}, die noch kein Entfernen genommen hat. Entfernen Sie sie mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen."
+      "left_other": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensätze in {{org}}, die noch kein Entfernen genommen hat. Entfernen Sie sie mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen.",
+      "callStays": {
+        "notRead": "Das Aufräumen hat in {{org}} nichts gelesen.",
+        "refused": "Das Aufräumen wurde abgelehnt, wie sein Ergebnis angibt: Nach dem, was der Aufruf geschrieben hat, wurde nicht gesucht.",
+        "notThrough": "Das Aufräumen lief nicht bis zum Ende: Was der Aufruf geschrieben hat, kann unter dem sein, was es gelassen hat.",
+        "notLooked": "Das Aufräumen hat {{object}} nicht angesehen: Prüfen Sie in {{org}}, was der Aufruf dort hinterlassen hat.",
+        "clockUnread": "Die Uhr von {{org}} konnte nicht gelesen werden, und der Aufruf ist nach der Uhr dieses Rechners datiert: Er lässt sich im Zeitfenster nicht einordnen.",
+        "windowShort": "Das vom Aufräumen durchsuchte Zeitfenster reicht nicht bis eine Minute nach dem Aufruf.",
+        "overBound": "Der Benutzer des Durchlaufs hat im Zeitfenster {{formatted}} oder mehr {{object}}-Datensätze erstellt, mehr als ein Aufräumen von einem Objekt nimmt: Keiner wurde gelöscht. Sehen Sie sie in {{org}} an und löschen Sie dort die des Aufrufs.",
+        "unread": "Das Aufräumen konnte {{object}} nicht lesen: Prüfen Sie in {{org}}, was der Aufruf dort hinterlassen hat.",
+        "tied_one": "{{formatted}} {{object}}-Datensatz mit Verbindung zum Durchlauf ist noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ nimmt ihn mit.",
+        "tied_other": "{{formatted}} {{object}}-Datensätze mit Verbindung zum Durchlauf sind noch in {{org}}: Ein Entfernen mit aktiviertem „Zuerst aufräumen“ nimmt sie mit.",
+        "late_one": "{{formatted}} spät gekommener {{object}}-Datensatz ist noch in {{org}}: Das Aufräumen nimmt ihn mit, wenn das Häkchen für spät Gekommenes gesetzt ist.",
+        "late_other": "{{formatted}} spät gekommene {{object}}-Datensätze sind noch in {{org}}: Das Aufräumen nimmt sie mit, wenn das Häkchen für spät Gekommenes gesetzt ist.",
+        "untied_one": "{{formatted}} {{object}}-Datensatz ohne Verbindung zum Durchlauf ist noch in {{org}}: Das Aufräumen nimmt ihn mit, wenn das Häkchen für Unverbundenes gesetzt ist, sofern es nicht abgelehnt wird.",
+        "untied_other": "{{formatted}} {{object}}-Datensätze ohne Verbindung zum Durchlauf sind noch in {{org}}: Das Aufräumen nimmt sie mit, wenn das Häkchen für Unverbundenes gesetzt ist, sofern es nicht abgelehnt wird.",
+        "handWork_one": "{{formatted}} {{object}}-Datensatz, erstellt von {{from}} bis {{to}}, ist noch in {{org}}: Der Aufruf hat ihn geschrieben oder jemand von Hand, und nichts zeigt, wer von beiden. Kein Aufräumen nimmt ihn mit: Sehen Sie ihn in {{org}} an und löschen Sie ihn dort, wenn er vom Aufruf stammt.",
+        "handWork_other": "{{formatted}} {{object}}-Datensätze, erstellt von {{from}} bis {{to}}, sind noch in {{org}}: Der Aufruf hat sie geschrieben, höchstens {{rows}}, oder jemand von Hand, und nichts zeigt, welche. Kein Aufräumen nimmt sie mit: Sehen Sie sie in {{org}} an und löschen Sie dort die des Aufrufs.",
+        "kept_one": "{{formatted}} vom Aufräumen gefundener {{object}}-Datensatz ist noch in {{org}}: Es hat ihn behalten, oder die Org hat das Löschen abgelehnt, wie sein Ergebnis angibt.",
+        "kept_other": "{{formatted}} vom Aufräumen gefundene {{object}}-Datensätze sind noch in {{org}}: Es hat sie behalten, oder die Org hat das Löschen abgelehnt, wie sein Ergebnis angibt.",
+        "undated": "Die Daten der Datensätze des Durchlaufs konnten nicht gelesen werden, und nichts sonst zeigt, wie die Uhr von {{org}} zu der dieses Rechners stand: Der Aufruf lässt sich im Zeitfenster nicht einordnen.",
+        "clockApart": "Die Uhr von {{org}} weicht um {{formatted}} s von ihrem Stand während des Durchlaufs ab: Der Aufruf lässt sich im Zeitfenster nicht einordnen.",
+        "unseen": "Nichts davon wurde gefunden, aber der Benutzer, mit dem SandForge sich verbindet, sieht womöglich nicht alle Datensätze von {{org}}: Ein Entfernen durch einen Benutzer mit View All Data erledigt ihn.",
+        "fileRefused": "Nichts davon wurde gefunden, aber die Datei des Durchlaufs konnte nicht geschrieben werden: Das nächste Entfernen nennt den Aufruf erneut.",
+        "runGone": "Nichts, was der Durchlauf erstellt hat, ist in {{org}} oder im Papierkorb übrig, um den Aufruf zu datieren, und kein Aufräumen erledigt ihn. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort.",
+        "userUnknown": "Der Durchlauf hat nichts erstellt, das zeigt, als welcher Benutzer er schrieb, und kein Aufräumen erledigt den Aufruf. Sobald Sie sicher sind, dass nichts davon übrig ist, erledigt ihn die Befehlszeile auf Ihr Wort."
+      }
     },
     "automation": {
       "broughtBack": "nach dem Wiederherstellen, wenn das Entfernen ihn aus dem Papierkorb zurückholt",

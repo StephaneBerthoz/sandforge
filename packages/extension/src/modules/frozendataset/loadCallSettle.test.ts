@@ -114,6 +114,7 @@ describe('settleLoadCall', () => {
 
     await expect(settled).resolves.toMatchObject({ settled: false });
     expect((await settled).line).toContain('could not be read from the sas (EBUSY)');
+    expect((await settled).why).toEqual({ code: 'recordsUnread', said: 'EBUSY' });
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
@@ -126,6 +127,7 @@ describe('settleLoadCall', () => {
     await expect(settled).resolves.toEqual({
       settled: false,
       unchecked: 'runGone',
+      why: { code: 'runGone' },
       line:
         '  the call of 3 Contact row(s) the run stopped during stays named: nothing the load ' +
         'created is named in the sas any more to set the call in its window by: remove --target ' +
@@ -150,6 +152,7 @@ describe('settleLoadCall', () => {
         '--target TGT --yes, with --include-changed if a record changed since —, then remove ' +
         '--target TGT --accept-unread-call ' +
         `Contact@${CALL.at} settles it at your word, deleting nothing`,
+      why: { code: 'mayBeJob' },
     });
     expect(store.settleCall).not.toHaveBeenCalled();
   });
@@ -181,6 +184,7 @@ describe('settleLoadCall', () => {
     await expect(settled).resolves.toEqual({
       settled: false,
       line: `  ${jobReadBackWords({ ...CALL, rows: 5_000, job }, 'remove --target TGT')}`,
+      why: { code: 'job' },
     });
     expect((await settled).line).toContain(`Bulk API job ${job} of 5000 Contact row(s)`);
     expect(store.settleCall).not.toHaveBeenCalled();
@@ -218,6 +222,7 @@ describe('settleLoadCall', () => {
 
     await expect(settled).resolves.toMatchObject({ settled: false });
     expect((await settled).line).toContain("the run's records could not be dated");
+    expect((await settled).why).toEqual({ code: 'undated' });
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 });
@@ -267,7 +272,13 @@ describe('the call of a load, as the panel names it', () => {
       ],
     });
     expect(calledOf({ inFlight: CALL, unanswered: [{ ...broke, objectApiName: 'Case' }] })).toEqual(
-      { calledObjects: ['Contact', 'Case'] },
+      {
+        calledObjects: ['Contact', 'Case'],
+        unansweredRows: [
+          { objectApiName: 'Contact', rows: CALL.rows },
+          { objectApiName: 'Case', rows: broke.rows },
+        ],
+      },
     );
   });
 
@@ -283,7 +294,10 @@ describe('the call of a load, as the panel names it', () => {
   it('has the sweep look at the object of the call open, and of none settled', () => {
     const settled = { ...CALL, settlement: { by: 'sweep' as const, settledAt: CALL.at } };
 
-    expect(calledOf(load)).toEqual({ calledObjects: ['Contact'] });
+    expect(calledOf(load)).toEqual({
+      calledObjects: ['Contact'],
+      unansweredRows: [{ objectApiName: 'Contact', rows: CALL.rows }],
+    });
     expect(calledOf({ inFlight: settled })).toEqual({});
     expect(calledOf({})).toEqual({});
   });
@@ -319,6 +333,7 @@ describe('the call of a load, as the panel names it', () => {
         inFlightCall: {
           settled: false,
           said: expect.stringContaining('stays named: the listing could not be read back'),
+          why: { code: 'failed', said: 'the listing could not be read back' },
         },
       },
       left: { objectApiName: 'Contact' },

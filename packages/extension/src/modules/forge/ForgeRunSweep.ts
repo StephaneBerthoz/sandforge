@@ -113,6 +113,7 @@ import {
   type FoundChange,
 } from './changedWhileWriting.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead } from './duplicateRecordSets.js';
+import { handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -420,6 +421,11 @@ export interface SweepInput {
    * object no other list holds had that object looked at by no sweep.
    */
   calledObjects?: readonly string[];
+  /**
+   * The rows of the calls and of the Bulk API jobs of the run no answer came
+   * for: what of the hand work found the run may have written itself.
+   */
+  unansweredRows?: readonly UnansweredRows[];
   /** Every record the run's id map holds — written, linked to or matched — by key: never swept. */
   remap: RecordKeys;
   /** What the target's automation creates, as {@link sweepAutomationOf} reads it. */
@@ -1264,6 +1270,7 @@ function classify(
   findings: SweepFindings,
   lastWrite: number,
   removalSpans: readonly ForgeRemovalSpan[],
+  unanswered: SweepInput['unansweredRows'],
 ): void {
   const { listing } = findings;
   const handWorkKeys = new Set(HAND_WORK_OBJECTS.map((name) => name.toLowerCase()));
@@ -1307,7 +1314,7 @@ function classify(
         ...(row.name !== undefined ? { name: row.name } : {}),
       });
     }
-    if (handWork > 0) listing.handWork.push({ objectApiName, count: handWork });
+    if (handWork > 0) listing.handWork.push(handWorkFound(objectApiName, handWork, unanswered));
     if (kept.length === 0) continue;
     const classes: ForgeSweepClasses = { made: 0, madeOver: 0, late: 0, untied: 0 };
     let sameSave = 0;
@@ -1666,7 +1673,7 @@ async function findTied(
       }
     }
   }
-  classify(found, tied, ties, findings, last, removalSpans);
+  classify(found, tied, ties, findings, last, removalSpans, input.unansweredRows);
   const named = listing.found.flatMap(({ classes }) =>
     Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),
   );

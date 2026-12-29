@@ -1098,6 +1098,8 @@ describe("a run's journal", () => {
       lastAt: '2026-10-13T11:02:00.000Z',
     });
     expect(journal.calledObjectsAt(file)).toEqual(['Case', 'Contact']);
+    // None of these calls carried a row the journal names no record of.
+    expect(journal.openCallsAt(file)).toEqual([]);
   });
 
   describe('dated as the target dated its writes', () => {

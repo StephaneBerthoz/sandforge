@@ -446,8 +446,18 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       inFlightCall: { objectApiName: 'Account', rows: 2, settled: false },
     });
     expect(removed()?.inFlightCall?.said).toContain(
-      '2 as hand work, which no sweep takes: to delete by hand',
+      '2 the call or a person made, which no sweep takes: to look at and delete by hand',
     );
+    // What the page words in its language: the line above is the log's.
+    expect(removed()?.inFlightCall?.why).toMatchObject({
+      code: 'left',
+      left: { tied: 0, late: 0, untied: 0, handWork: 2, kept: 0 },
+      window: { from: expect.any(String), to: expect.any(String) },
+    });
+    // Its call sent two: neither is said to be a person's work.
+    expect(removed()?.sweep?.handWork).toEqual([
+      { objectApiName: 'Account', count: 2, ofCalls: 2 },
+    ]);
   });
 
   it('settles by the confirmation’s list a call that broke once out, finding nothing of it, deleting nothing', async () => {

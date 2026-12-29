@@ -60,6 +60,7 @@ import {
 } from '../Forge/ForgeRemovalAutomation';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
+import { CallStaysReason } from '../../components/ui/CallStaysReason';
 
 /**
  * How long a removal may keep the card waiting: Production Guard may wait on a
@@ -170,8 +171,7 @@ const UncheckedCall: React.FC<{
 
 /**
  * What the removal made of the call its run stopped during, under its
- * result: settled by its sweep, or still named with the host's line that
- * says why and what takes it; of a call no sweep can check, the command
+ * result: settled by its sweep, or still named with why and what takes it; of a call no sweep can check, the command
  * line that settles it at the person's word.
  */
 export const RemovalCallSaid: React.FC<{
@@ -200,15 +200,15 @@ export const RemovalCallSaid: React.FC<{
   return (
     <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call`}>
       <p className={`text-[11px] ${call.settled ? 'text-text-secondary' : 'text-status-warning'}`}>
-        {/* Why it stays named is the host's line below: the sweep refused, a
-            window too short, the org's clock, what is left and what takes it. */}
+        {/* Why it stays named is said below: the sweep refused, a window too
+            short, the org's clock, what is left and what takes it. */}
         {t(call.settled ? keys.settled : call.unswept ? keys.unswept : keys.stillNamed, {
           call: callNamedOf(t, call),
           org,
         })}
       </p>
-      {!call.settled && call.said !== '' && (
-        <p className="text-[10px] text-text-secondary wrap-break-word">{call.said}</p>
+      {!call.settled && !call.unswept && (
+        <CallStaysReason why={call.why} said={call.said} call={call} org={org} />
       )}
     </div>
   );

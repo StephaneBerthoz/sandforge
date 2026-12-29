@@ -30,7 +30,7 @@ import type {
   ForgeUndoStatus,
   RunDeliverability,
 } from './forge.types.js';
-import type { SyncObjectResult, SyncValidationRule } from './sync.types.js';
+import type { SyncObjectResult, SyncValidationRule, CallStaysWhy } from './sync.types.js';
 import type { SeedLimitCost } from './seed.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
@@ -1597,6 +1597,27 @@ export interface FrozenLoadCallInfo {
   broke?: true;
 }
 
+/** Why such a call stays named after the removal of its load: a run's reasons, and a load's own. */
+export type FrozenCallStaysWhy =
+  | CallStaysWhy
+  /** The load's records could not be read from the sas (`said`). */
+  | { code: 'recordsUnread'; said: string }
+  /** It may have gone as a Bulk API job, which nothing names by its id. */
+  | { code: 'mayBeJob' }
+  /** It went as a Bulk API job, read back by its id. */
+  | { code: 'job' }
+  /** Settling it failed, and with what (`said`). */
+  | { code: 'failed'; said: string };
+
+/** What the sweep of a load's removal made of such a call. */
+export interface FrozenLoadCallResult extends FrozenLoadCallInfo {
+  settled: boolean;
+  /** The line of the log, in English. */
+  said: string;
+  /** Why it stays named, for the page to word. Absent once settled. */
+  why?: FrozenCallStaysWhy;
+}
+
 /**
  * What removing the records a load created did, object by object — Forge's
  * removal, run on the records the load's mapping names.
@@ -1648,12 +1669,13 @@ export interface FrozenRemovalResult {
    * made of the call: settled once it looked through the call's window on
    * its object and nothing of it is left there, the org's clock set against
    * the load's records; named still otherwise, `said` saying why and what
-   * takes it. Of several, one left named first. Absent for a load every call
-   * of which answered, or a removal asked without its sweep.
+   * takes it, and `why` the same for the page to word. Of several, one left
+   * named first. Absent for a load every call of which answered, or a removal
+   * asked without its sweep.
    */
-  inFlightCall?: FrozenLoadCallInfo & { settled: boolean; said: string };
+  inFlightCall?: FrozenLoadCallResult;
   /** What that sweep made of the load's other calls no answer came for, when it left several. */
-  otherCalls?: Array<FrozenLoadCallInfo & { settled: boolean; said: string }>;
+  otherCalls?: FrozenLoadCallResult[];
 }
 
 /**

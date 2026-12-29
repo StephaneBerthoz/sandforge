@@ -2236,9 +2236,18 @@ describe('sandforge-sync --remove', () => {
 
         expect(exit.stderr()).toContain(
           '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
-            "record(s) the run's user created in its window are still in the org — 3 as hand " +
-            'work, which no sweep takes: to delete by hand, created from ',
+            "record(s) the run's user created in its window are still in the org — 3 the call or " +
+            'a person made, which no sweep takes: to look at and delete by hand, created from ',
         );
+        // The run's own call sent three: none of them is said to be a person's work.
+        expect(exit.stderr()).toContain(
+          "  created by the run's user in the window, tied to nothing of the run: Contact: 3 (at " +
+            "most 3 of them the run's own) (left): hand work, or what the run wrote in a call no " +
+            "answer came for: look at them in the org, and delete there the run's own",
+        );
+        expect(JSON.parse(stdout).listing.handWork).toEqual([
+          { objectApiName: 'Contact', count: 3, ofCalls: 3 },
+        ]);
         expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(org.deletes).toEqual([]);

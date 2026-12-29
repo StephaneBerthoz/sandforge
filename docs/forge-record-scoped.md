@@ -440,11 +440,12 @@ trigger creates. An object that keeps no creator or creation date —
 `ContentDocumentLink` — is said and not looked at; past 10 000 records, an
 object is said and left. Every row the org answers is checked again against
 the user and the window before its delete is sent. The sweep is refused,
-deleting nothing, when the run's user created records in the window on
-objects neither the run nor the automation reaches (`Account`, `Contact`,
+deleting nothing, when the run's user created records in the window, tied to
+nothing of the run, on objects people fill by hand (`Account`, `Contact`,
 `Lead`, `Opportunity`, `Case`, `Campaign`, `Contract`, `Order`, `Asset`,
-`Product2`, less those): hand work, likely, which could not be told from what
-the automation created. Production Guard judges its deletes as the removal's;
+`Product2`): hand work, likely, which could not be told from what the
+automation created. Of a run a call of which got no answer, some may be what
+the run wrote itself: the most it can have written is said beside the count. Production Guard judges its deletes as the removal's;
 a record changed since the run by anyone but a removal of it stays unless the
 request includes what changed; children go before their parents, and a stop
 is honoured between two calls. The removal makes the sweep once it has read

@@ -36,6 +36,7 @@ import { removalOrg, type RunRemovalOptions } from '../../src/modules/forge/Forg
 import { lastModifiedSchema } from '../../src/modules/forge/changedWhileWriting.js';
 import { storageWrittenDirIn } from '../../src/modules/forge/storageWritten.js';
 import { DUPLICATE_SET_OBJECT } from '../../src/modules/forge/duplicateRecordSets.js';
+import { handWorkCounts } from '../../src/modules/forge/handWorkOfCalls.js';
 import {
   SWEEP_LEAD_MS,
   SWEEP_LOOK_BOUND,
@@ -85,7 +86,12 @@ import {
   namedIn,
   redatedByAutomationLines,
 } from './redatedByAutomation.js';
-import { calledObjectsOf, callWritesOf, windowOfItsJournal, writtenOverOf } from './writtenOver.js';
+import {
+  callWritesOf,
+  unansweredCallsOf,
+  windowOfItsJournal,
+  writtenOverOf,
+} from './writtenOver.js';
 import { writtenSince } from '../../src/modules/seed/seedRunSweep.js';
 
 /** A 15- or 18-character Salesforce ID. */
@@ -750,14 +756,18 @@ function sweepGapLines(listing: Pick<ForgeSweepListing, 'automationGaps'>): stri
   ];
 }
 
-/** What a sweep could not look at, and the hand work that refuses it. */
+/** What a sweep could not look at, and the hand work it leaves: whose each may be. */
 function sweepNoteLines(listing: Pick<ForgeSweepListing, 'unread' | 'handWork'>): string[] {
   return [
     ...listing.unread.map((unread) => `  not looked at: ${unread.objectApiName}: ${unread.reason}`),
     ...listing.handWork.map(
       (count) =>
-        `  created by the run's user in the window, where neither the run nor its automation writes: ` +
-        `${count.objectApiName}: ${count.count} (left)`,
+        "  created by the run's user in the window, tied to nothing of the run: " +
+        `${handWorkCounts([count])} (left): ` +
+        (count.ofCalls === undefined
+          ? 'hand work, likely'
+          : 'hand work, or what the run wrote in a call no answer came for: look at them in the ' +
+            "org, and delete there the run's own"),
     ),
   ];
 }
@@ -1435,7 +1445,6 @@ export async function cliSweepInput(
     part,
     created: theirs,
   }));
-  const calledObjects = calledObjectsOf(summary, journals);
   const told = sweepAutomationOf(automation);
   return {
     // What the run wrote over, it may have written before its first creation
@@ -1445,7 +1454,7 @@ export async function cliSweepInput(
         ? await writtenSince(window, callWritesOf(conn, summary, journals))
         : window,
     created,
-    ...(calledObjects.length > 0 ? { calledObjects } : {}),
+    ...unansweredCallsOf(summary, journals),
     remap: new Set(
       [...Object.values(summary.result.remapTable), ...otherPartIdsOf(ofTheRun)].map((id) =>
         id.slice(0, 15),

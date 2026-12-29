@@ -504,8 +504,7 @@ ${checkpointFirstHelp({
                          in the window — a load swept with it is none, a load
                          this command ran from another sas into the org is one
                          —, or when that user created records in the window on
-                         objects neither the load nor the automation reaches
-                         (hand work, likely)
+                         objects people fill by hand (hand work, likely)
   --sweep-list           with remove: list what --sweep would delete, per object
                          with a few names and how many it ties to the load, and
                          for each other load it sweeps with it, and delete nothing;

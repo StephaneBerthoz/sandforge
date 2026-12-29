@@ -547,6 +547,20 @@ describe('a sweep asked with a removal', () => {
     expect(deleted()).not.toContain(id('00T', 7));
   });
 
+  it('says a lead may be the run’s own when a call of leads got no answer', async () => {
+    org.shape('Lead', {});
+    org.add('Lead', rec(id('00Q', 1), 'Lead', USER, at(60)));
+    store.set(
+      'forge:history',
+      [runEntry({ mayHaveBeenWritten: [{ objectApiName: 'Lead', sourceIds: [src('00Q', 1)] }] })],
+      'forge',
+    );
+
+    await handler.handle(buildMsg('forge:undo-sweep:request', { forgeId: 'forge-1' }));
+
+    expect(listed()?.handWork).toEqual([{ objectApiName: 'Lead', count: 1, ofCalls: 1 }]);
+  });
+
   it('keeps what is tied to nothing while a run of another module wrote in its window', async () => {
     const told: Array<[string, unknown]> = [];
     const during = Date.parse(FIRST_WRITE) + 60_000;

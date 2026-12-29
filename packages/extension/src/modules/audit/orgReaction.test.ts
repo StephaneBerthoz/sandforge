@@ -146,6 +146,17 @@ describe('observeOrgReaction', () => {
     // Hand work is never counted as the run's.
     expect(reaction.made.some((count) => count.objectApiName === 'Contact')).toBe(false);
     expect(reaction.readAfterMs).toBe(4_000);
+    // Of a run whose call of contacts broke, it may be the run's own.
+    const broken = await observeOrgReaction(
+      sweepOrg(org),
+      inputOf({ unansweredRows: [{ objectApiName: 'Contact', rows: 3 }] }),
+      options,
+    );
+    expect(broken.handWork).toEqual([{ objectApiName: 'Contact', count: 1, ofCalls: 1 }]);
+    expect(orgReactionLines(broken)).toContain(
+      '  hand work in the window, or what the run wrote in a call no answer came for, counted ' +
+        "apart: Contact: 1 (at most 1 of them the run's own)",
+    );
     expect(reaction.window).toEqual({ from: '2026-10-15T08:59:59Z', to: '2026-10-15T09:01:10Z' });
   });
 

@@ -20,6 +20,7 @@ import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { TargetAutomationReader } from '../../src/modules/forge/TargetAutomationReader.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../../src/test/tiedTargetOrg.js';
 import { main } from '../sandforge-clone.js';
+import { unansweredCallsOf } from './writtenOver.js';
 
 /** Thrown in place of `process.exit`, with its code. */
 class ExitCalled extends Error {
@@ -435,5 +436,34 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
     expect(listed.listing?.found).toMatchObject([
       { objectApiName: 'Invoice__c', count: 2, classes: { untied: 2 } },
     ]);
+  });
+
+  it('says the leads of a call that lost its answer may be the run’s own, from its journal and from its summary', async () => {
+    const journals = nodeRunJournal(join(dir, 'journal'));
+    vi.setSystemTime(at('10:00:00'));
+    await journals.begin('leads', ORG_ID, new Date(), undefined, USER);
+    const store = journals.open('leads');
+    store.beginPart(new Date());
+    vi.setSystemTime(at('10:00:01'));
+    insertCallsIn(store).sending('Lead', [
+      { sourceId: fakeId('00Q', 901), payload: { LastName: 'L1' } },
+      { sourceId: fakeId('00Q', 902), payload: { LastName: 'L2' } },
+    ]);
+    store.close();
+    vi.setSystemTime(at('10:00:06'));
+    await journals.stop('leads', 'failure', 'leads#0');
+    vi.setSystemTime(at('10:05:00'));
+    org.shape('Lead', {});
+    org.add('Lead', made(fakeId('00Q', 1), '10:00:02'), made(fakeId('00Q', 2), '10:00:02'));
+
+    const listed = await remove(journals.pathOf('leads'), '--sweep-list');
+
+    expect(listed.listing?.handWork).toEqual([{ objectApiName: 'Lead', count: 2, ofCalls: 2 }]);
+    expect(stderr).toContain('hand work, or what the run wrote in a call no answer came for');
+    expect(
+      unansweredCallsOf({
+        result: { mayHaveBeenWritten: [{ objectApiName: 'Lead', sourceIds: ['a', 'b'] }] },
+      } as never),
+    ).toEqual({ calledObjects: ['Lead'], unansweredRows: [{ objectApiName: 'Lead', rows: 2 }] });
   });
 });

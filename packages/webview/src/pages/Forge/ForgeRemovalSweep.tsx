@@ -441,7 +441,12 @@ function refusalReason(t: TFunction, reason: ForgeSweepRefusalReason): string {
     case 'lateOfAnotherRun':
       return [t(key), ...unendedWords(t, reason.unended)].join(' ');
     case 'handWork':
-      return t(key, { objects: perObject(reason.objects) });
+      return t(
+        reason.objects.some((object) => object.ofCalls !== undefined)
+          ? 'runRemoval.sweep.refusalReason.handWorkOfCalls'
+          : key,
+        { objects: perObject(reason.objects) },
+      );
     case 'userGone':
       return reason.said === undefined
         ? t(key)
@@ -520,9 +525,14 @@ const SweepNotes: React.FC<{
           data-testid={`forge-sweep-hand-work-${count.objectApiName}`}
           className="text-status-warning"
         >
-          {counted(t, 'runRemoval.sweep.handWork', count.count, {
-            object: count.objectApiName,
-          })}
+          {/* The run's own calls that got no answer may have written them:
+              said to be made by hand, they were left as someone's. */}
+          {count.ofCalls === undefined
+            ? counted(t, 'runRemoval.sweep.handWork', count.count, { object: count.objectApiName })
+            : counted(t, 'runRemoval.sweep.handWorkOfCalls', count.count, {
+                object: count.objectApiName,
+                ofCalls: formatNumber(count.ofCalls),
+              })}
         </p>
       ))}
       {notes.refusal !== undefined && (
@@ -922,8 +932,8 @@ export interface ForgeRunSweepResultProps {
  * run's own, already gone, kept as changed since the run, refused with the
  * org's words —, what it found and left, by class, and what it could not look
  * at, or why it was refused. A sweep that took all it was asked to and left
- * what came late or is tied to nothing is a success: its first line no longer
- * says that nothing it found is left.
+ * what came late, is tied to nothing, or may be hand work, is a success: its
+ * first line no longer says that nothing it found is left.
  */
 export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
   result,
@@ -935,8 +945,10 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
   const heading = useOutcomeFocus<HTMLHeadingElement>(result);
   const left = result.left ?? [];
   const title =
-    result.status === 'success' && left.length > 0
-      ? 'runRemoval.sweep.resultSuccessLeft'
+    result.status === 'success' && (left.length > 0 || result.handWork.length > 0)
+      ? result.objects.some((object) => object.deleted + object.alreadyGone > 0)
+        ? 'runRemoval.sweep.resultSuccessLeft'
+        : 'runRemoval.sweep.resultTookNothing'
       : RESULT_TITLE_KEYS[result.status];
   return (
     <section

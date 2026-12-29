@@ -8181,7 +8181,8 @@
       "callJobNamed": "{{call}}: {{org}} o leva até o fim, seja o que for que aconteceu com a carga. Remover a carga, ou carregar de novo os mesmos dados, relê primeiro o job pelo seu Id, e o que ele criou vai embora com esta carga.",
       "callJobWord": "Quando não for mais possível consultar {{org}} sobre o job, e você tiver certeza de que nada do que ele gravou resta, a linha de comando o resolve sob sua palavra, sem excluir nada:",
       "callSettled": "{{call}} está resolvida: a varredura não encontrou nada dela em sua janela, e nenhuma carga em {{org}} é mais recusada por ela.",
-      "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por ela. A linha abaixo diz por quê, e o que a leva."
+      "callStillNamed": "{{call}} continua nomeada, e toda carga dos mesmos dados em {{org}} continua recusada por ela. A linha abaixo diz por quê, e o que a leva.",
+      "callRecordsUnread": "Não foi possível ler do sas os registros da carga, e o relógio da org é conferido por eles: {{said}}"
     },
     "reloadRefused": {
       "title": "Recarga recusada: nada foi gravado em {{org}}",
@@ -8576,6 +8577,8 @@
       "refused": "A varredura é recusada e não exclui nada: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} registro criado pelo usuário da execução na janela, sem vínculo com a execução, é deixado: provavelmente trabalho manual",
       "handWork_other": "{{object}}: {{formatted}} registros criados pelo usuário da execução na janela, sem vínculo com a execução, são deixados: provavelmente trabalho manual",
+      "handWorkOfCalls_one": "{{object}}: {{formatted}} registro criado pelo usuário da execução na janela, sem vínculo com a execução, é deixado: trabalho manual, ou o que a própria execução gravou em uma chamada sem resposta",
+      "handWorkOfCalls_other": "{{object}}: {{formatted}} registros criados pelo usuário da execução na janela, sem vínculo com a execução, são deixados: trabalho manual ou, em no máximo {{ofCalls}} deles, o que a própria execução gravou em uma chamada sem resposta",
       "unread": "Não examinado, {{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "a org não permite consultá-lo.",
@@ -8597,6 +8600,7 @@
         "guardBlocked": "o Production Guard a recusou: {{said}}",
         "declined": "ela foi cancelada na confirmação do Production Guard.",
         "handWork": "o usuário da execução criou na janela registros sem vínculo com a execução, em objetos que se preenchem à mão ({{objects}}): provavelmente trabalho manual. Eles são deixados, como tudo o que não tem vínculo: nada distingue o que foi feito à mão do que a automação criou.",
+        "handWorkOfCalls": "o usuário da execução criou na janela registros sem vínculo com a execução, em objetos que se preenchem à mão ({{objects}}): trabalho manual, ou o que a própria execução gravou em uma chamada sem resposta. Eles são deixados, como tudo o que não tem vínculo: nada na org distingue uma coisa da outra.",
         "otherRuns_one": "outra execução desta máquina gravou no destino na janela desta: o que não tem vínculo com esta execução pode ser da outra, e é deixado.",
         "otherRuns_other": "{{formatted}} outras execuções desta máquina gravaram no destino na janela desta: o que não tem vínculo com esta execução pode ser delas, e é deixado.",
         "otherMachines": "as execuções de outra máquina ou de uma CI na mesma janela não são vistas.",
@@ -8680,6 +8684,7 @@
       "resultAfterRemovalUnder_one": "{{formatted}} deles ao fim da remoção: a org não o tinha levado junto com o registro da execução do qual dependia",
       "resultAfterRemovalUnder_other": "{{formatted}} deles ao fim da remoção: a org não os tinha levado junto com os registros da execução dos quais dependiam",
       "resultSuccessLeft": "O que a varredura pegou saiu de {{org}}; o que ela deixou continua lá, como dito abaixo.",
+      "resultTookNothing": "A varredura não excluiu nada em {{org}}: o que ela encontrou continua lá, como dito abaixo.",
       "leftLate_one": "{{formatted}} registro que chegou tarde ficou ({{objects}}).",
       "leftLate_other": "{{formatted}} registros que chegaram tarde ficaram ({{objects}}).",
       "leftUntied_one": "{{formatted}} registro sem vínculo com a execução ficou ({{objects}}).",
@@ -8690,7 +8695,33 @@
       "goneAlongUntied_other": "{{formatted}} registros sem vínculo com a execução se foram com os registros dela: não estão mais em {{org}} ({{objects}}).",
       "leftTick": "Uma caixa sob a lista da varredura os inclui.",
       "left_one": "A última lista da varredura mostra {{formatted}} registro em {{org}} que nenhuma remoção levou. Remova-o com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
-      "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar."
+      "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
+      "callStays": {
+        "notRead": "A varredura não leu nada em {{org}}.",
+        "refused": "A varredura foi recusada, como diz o resultado dela: nada procurou o que a chamada gravou.",
+        "notThrough": "A varredura não foi até o fim: o que a chamada gravou pode estar entre o que ela deixou.",
+        "notLooked": "A varredura não examinou {{object}}: verifique em {{org}} o que a chamada deixou lá.",
+        "clockUnread": "Não foi possível ler o relógio de {{org}}, e a chamada é datada pelo deste computador: ela não pode ser situada na janela.",
+        "windowShort": "A janela que a varredura percorreu não chega a um minuto depois da chamada.",
+        "overBound": "O usuário da execução criou na janela {{formatted}} registros de {{object}} ou mais, além do que uma varredura pega de um objeto: nenhum foi excluído. Veja-os em {{org}} e exclua lá os da chamada.",
+        "unread": "A varredura não conseguiu ler {{object}}: verifique em {{org}} o que a chamada deixou lá.",
+        "tied_one": "{{formatted}} registro de {{object}} vinculado à execução ainda está em {{org}}: uma remoção com “Varrer primeiro” marcado o inclui.",
+        "tied_other": "{{formatted}} registros de {{object}} vinculados à execução ainda estão em {{org}}: uma remoção com “Varrer primeiro” marcado os inclui.",
+        "late_one": "{{formatted}} registro de {{object}} que chegou tarde ainda está em {{org}}: a varredura o inclui com a caixa do que chegou tarde marcada.",
+        "late_other": "{{formatted}} registros de {{object}} que chegaram tarde ainda estão em {{org}}: a varredura os inclui com a caixa do que chegou tarde marcada.",
+        "untied_one": "{{formatted}} registro de {{object}} sem vínculo com a execução ainda está em {{org}}: a varredura o inclui com a caixa do que não tem vínculo marcada, a menos que ela seja recusada.",
+        "untied_other": "{{formatted}} registros de {{object}} sem vínculo com a execução ainda estão em {{org}}: a varredura os inclui com a caixa do que não tem vínculo marcada, a menos que ela seja recusada.",
+        "handWork_one": "{{formatted}} registro de {{object}} criado de {{from}} a {{to}} ainda está em {{org}}: a chamada o gravou, ou alguém à mão, e nada diz qual dos dois. Nenhuma varredura o inclui: veja-o em {{org}} e exclua-o lá se for da chamada.",
+        "handWork_other": "{{formatted}} registros de {{object}} criados de {{from}} a {{to}} ainda estão em {{org}}: a chamada os gravou, no máximo {{rows}}, ou alguém à mão, e nada diz quais. Nenhuma varredura os inclui: veja-os em {{org}} e exclua lá os da chamada.",
+        "kept_one": "{{formatted}} registro de {{object}} que a varredura encontrou ainda está em {{org}}: ela o manteve, ou a org recusou excluí-lo, como diz o resultado dela.",
+        "kept_other": "{{formatted}} registros de {{object}} que a varredura encontrou ainda estão em {{org}}: ela os manteve, ou a org recusou excluí-los, como diz o resultado dela.",
+        "undated": "Não foi possível ler as datas dos registros da execução, e nada mais diz a diferença entre o relógio de {{org}} e o deste computador: a chamada não pode ser situada na janela.",
+        "clockApart": "O relógio de {{org}} está a {{formatted}} s de onde estava durante a execução: a chamada não pode ser situada na janela.",
+        "unseen": "Nada dela foi encontrado, mas o usuário com que o SandForge se conecta talvez não veja todos os registros de {{org}}: uma remoção por um usuário que tenha View All Data a resolve.",
+        "fileRefused": "Nada dela foi encontrado, mas não foi possível gravar o arquivo da execução: a próxima remoção nomeará a chamada de novo.",
+        "runGone": "Nada do que a execução criou resta em {{org}} nem na lixeira para datar a chamada, e nenhuma varredura a resolve. Quando tiver certeza de que nada do que ela gravou resta, a linha de comando a resolve sob sua palavra.",
+        "userUnknown": "A execução não criou nada que diga com que usuário gravava, e nenhuma varredura resolve a chamada. Quando tiver certeza de que nada do que ela gravou resta, a linha de comando a resolve sob sua palavra."
+      }
     },
     "automation": {
       "broughtBack": "depois da restauração, quando a remoção o recupera da lixeira",

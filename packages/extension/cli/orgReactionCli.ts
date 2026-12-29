@@ -25,6 +25,7 @@ import {
 import type { ApiBudgetCheck } from '../src/modules/forge/ForgeRunGate.js';
 import type { SweepInput, SweepOrg } from '../src/modules/forge/ForgeRunSweep.js';
 import { seedSweepInput } from '../src/modules/seed/seedRunSweep.js';
+import { unansweredRowsOf } from '../src/modules/sync/inFlightCall.js';
 import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import { commandOf, typedWord } from './invocation.js';
 import type { Tool } from './sandforge.js';
@@ -49,7 +50,17 @@ export const ORG_REACTION_DATING_STATEMENTS = 2;
  */
 export type RunKeptForReaction = Pick<SyncRunKept, 'runId' | 'startedAt' | 'created'> &
   Partial<
-    Pick<SyncRunKept, 'overwritten' | 'firstWrittenAt' | 'lastWriteAt' | 'lastWrittenAt' | 'end'>
+    Pick<
+      SyncRunKept,
+      | 'overwritten'
+      | 'firstWrittenAt'
+      | 'lastWriteAt'
+      | 'lastWrittenAt'
+      | 'end'
+      | 'inFlight'
+      | 'brokenCalls'
+      | 'jobs'
+    >
   >;
 
 /** What builds the input of the read: what a sweep of the run is told, over the org it is handed. */
@@ -315,7 +326,7 @@ export function runFileReactionInput(ask: {
       }),
       ...(ask.muted ? { muted: ask.muted } : {}),
     });
-    return seedSweepInput(
+    const input = await seedSweepInput(
       org,
       run.created,
       ask.automation,
@@ -331,6 +342,8 @@ export function runFileReactionInput(ask: {
       { ...(ask.runUserId !== undefined ? { runUserId: ask.runUserId } : {}), ties },
       ORG_REACTION_DATING_STATEMENTS,
     );
+    const unanswered = unansweredRowsOf(run);
+    return unanswered.length > 0 ? { ...input, unansweredRows: unanswered } : input;
   };
 }
 

@@ -732,8 +732,7 @@ ${CHANGED_RULE_HELP}
                          would take; refused when another run of this
                          machine wrote to the target in the window, or when
                          that user created records in the window on objects
-                         neither the run nor the automation reaches (hand
-                         work, likely)
+                         people fill by hand (hand work, likely)
   --sweep-list           list what --sweep would delete, per object with a few
                          names and how many it ties to the run, and delete
                          nothing, the run's records included; exit 3, as a

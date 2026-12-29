@@ -2510,6 +2510,19 @@ describe('what a sweep lists', () => {
     expect(listing.untied?.refusal).toMatch(/runs of another machine, or of a CI/);
     expect(listing.late).toEqual([{ objectApiName: 'Task', count: 2 }]);
     expect(org.deletes).toEqual([]);
+
+    // Of a run cut during a call of three opportunities, the one found may be
+    // its own: said to be made by hand, it was left in the org as someone's.
+    const cut = await listSweep(org, {
+      ...tiedInput(),
+      unansweredRows: [{ objectApiName: 'Opportunity', rows: 3 }],
+    });
+    expect(cut.handWork).toEqual([{ objectApiName: 'Opportunity', count: 1, ofCalls: 1 }]);
+    expect(cut.untied?.refusal).not.toContain('hand work, likely');
+    expect(cut.untied?.refusalReasons?.[0]).toEqual({
+      code: 'handWork',
+      objects: [{ objectApiName: 'Opportunity', count: 1, ofCalls: 1 }],
+    });
   });
 
   it('looks at the children of the run’s objects people work with, and at none of what the org keeps for itself', async () => {

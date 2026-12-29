@@ -291,6 +291,40 @@ describe('sandforge seed, what the target did after the run', () => {
     expect(stderr.join('')).not.toContain('hand work in the window');
   });
 
+  it('says a contact may be the run’s own when a call of contacts broke once it was out', async () => {
+    const org = fakeOrg();
+    org.shape('Contact', { references: { AccountId: ['Account'] } });
+    const get = SyncRunCreations.prototype.get;
+    vi.spyOn(SyncRunCreations.prototype, 'get').mockImplementation(async function (
+      this: SyncRunCreations,
+      runId: string,
+    ) {
+      const kept = await get.call(this, runId);
+      const at = new Date().toISOString();
+      if (org.rows.get('Contact')?.length === 0) {
+        org.add('Contact', {
+          Id: '003000000000001AAA',
+          CreatedById: RUN_USER,
+          CreatedDate: at,
+          LastModifiedDate: at,
+          LastModifiedById: RUN_USER,
+          SystemModstamp: at,
+        });
+      }
+      return kept && { ...kept, brokenCalls: [{ objectApiName: 'Contact', rows: 2, at }] };
+    });
+
+    await main(argv('--json'));
+
+    expect(summary()['orgReaction']).toMatchObject({
+      handWork: [{ objectApiName: 'Contact', count: 1, ofCalls: 1 }],
+    });
+    expect(stderr.join('')).toContain(
+      'hand work in the window, or what the run wrote in a call no answer came for, counted ' +
+        "apart: Contact: 1 (at most 1 of them the run's own)",
+    );
+  });
+
   it('reads nothing after a dry run, and prices the read as its observe part', async () => {
     const org = fakeOrg();
 

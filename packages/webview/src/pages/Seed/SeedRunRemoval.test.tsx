@@ -632,6 +632,11 @@ describe('SeedRunRemoval', () => {
           rows: 20,
           settled: false,
           said: "the call of 20 Contact row(s) the run stopped during stays named: 2 Contact record(s) the run's user created in its window are still in the org",
+          why: {
+            code: 'left',
+            left: { tied: 0, late: 0, untied: 0, handWork: 2, kept: 0 },
+            window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+          },
         },
       },
       operationId: 'req',
@@ -643,7 +648,8 @@ describe('SeedRunRemoval', () => {
       'The call of 20 Contact rows the run stopped during stays named: what it wrote may still ' +
         'be in DEV-SANDBOX.',
     );
-    expect(call).toContain('2 Contact record(s) the run');
+    expect(call).toContain('2 Contact records created from 2026-10-17');
+    expect(call).not.toContain('row(s)');
     expect(call).not.toContain('configuration');
     // Partial for its call alone: never "the others stay, as listed" with none listed.
     const title = screen.getByTestId('forge-removal-result').querySelector('h4')?.textContent;

@@ -187,7 +187,11 @@ describe('what a sweep of a run that stopped during a call is told', () => {
       },
     );
 
-    expect(input).toEqual({ ...built, calledObjects: ['Contact'] });
+    expect(input).toEqual({
+      ...built,
+      calledObjects: ['Contact'],
+      unansweredRows: [{ objectApiName: 'Contact', rows: CALL.rows }],
+    });
     expect(clock.ahead()).toBeDefined();
     expect(removal.queryDeleted).not.toHaveBeenCalled();
     expect(await clock.recordsDated()).toEqual({
@@ -209,7 +213,11 @@ describe('what a sweep of a run that stopped during a call is told', () => {
       async () => built,
     );
 
-    expect(input).toEqual({ ...built, calledObjects: ['Task'] });
+    expect(input).toEqual({
+      ...built,
+      calledObjects: ['Task'],
+      unansweredRows: [{ objectApiName: 'Task', rows: 250 }],
+    });
     // The window is the one built from the run's writes, untouched.
     expect(input.writtenBetween).toBe(built.writtenBetween);
   });
@@ -429,33 +437,39 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
   });
 
   it('did not when its window stops short of a minute after the call, or begins after it', () => {
-    expect(callUncovered(listing(AT + ahead - 5_000, AT + ahead + 30_000), CALL, ahead)).toContain(
-      "the sweep's window does not reach a minute past the call",
-    );
+    expect(callUncovered(listing(AT + ahead - 5_000, AT + ahead + 30_000), CALL, ahead)).toEqual({
+      why: { code: 'windowShort' },
+      words: "the sweep's window does not reach a minute past the call",
+    });
     expect(
-      callUncovered(listing(AT + ahead + 5_000, AT + ahead + SWEEP_TRAIL_MS), CALL, ahead),
+      callUncovered(listing(AT + ahead + 5_000, AT + ahead + SWEEP_TRAIL_MS), CALL, ahead)?.words,
     ).toContain("the sweep's window does not reach a minute past the call");
   });
 
   it('did not when the org’s clock was not read: the call’s date is this machine’s', () => {
-    expect(callUncovered(listing(AT - 5_000, AT + SWEEP_TRAIL_MS), CALL, undefined)).toContain(
-      "the org's clock could not be read",
-    );
+    expect(callUncovered(listing(AT - 5_000, AT + SWEEP_TRAIL_MS), CALL, undefined)).toEqual({
+      why: { code: 'clockUnread' },
+      words: "the org's clock could not be read, and the call's date is this machine's",
+    });
   });
 
   it('did not when it never looked at the call’s object, or could not read it', () => {
     const window = [AT + ahead - 5_000, AT + ahead + SWEEP_TRAIL_MS] as const;
-    const unseen =
-      'the sweep did not look at Contact: what the call left there is to check by hand';
-    expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toBe(unseen);
+    const unseen = {
+      why: { code: 'notLooked' },
+      words: 'the sweep did not look at Contact: what the call left there is to check by hand',
+    };
+    expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toEqual(unseen);
     expect(
       callUncovered(
         listing(...window, { unread: [{ objectApiName: 'Contact', reason: 'refused' }] }),
         CALL,
         ahead,
       ),
-    ).toBe(unseen);
-    expect(callUncovered(listing(...window, { notLooked: ['Contact'] }), CALL, ahead)).toBe(unseen);
+    ).toEqual(unseen);
+    expect(callUncovered(listing(...window, { notLooked: ['Contact'] }), CALL, ahead)).toEqual(
+      unseen,
+    );
   });
 
   it('did not when the sweep was refused, or read nothing', () => {
@@ -465,11 +479,16 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
         CALL,
         ahead,
       ),
-    ).toBe('the sweep was refused');
-    expect(callUncovered(undefined, CALL, ahead)).toBe('the sweep read nothing');
-    expect(callUncovered({ looked: [], found: [], unread: [], handWork: [] }, CALL, ahead)).toBe(
-      'the sweep was refused',
-    );
+    ).toEqual({ why: { code: 'refused' }, words: 'the sweep was refused' });
+    expect(callUncovered(undefined, CALL, ahead)).toEqual({
+      why: { code: 'notRead' },
+      words: 'the sweep read nothing',
+    });
+    expect(
+      callUncovered({ looked: [], found: [], unread: [], handWork: [] }, CALL, ahead),
+    ).toMatchObject({
+      why: { code: 'refused' },
+    });
   });
 });
 
@@ -550,9 +569,15 @@ describe('settling the call once a sweep looked through its window', () => {
         '  the call of 3 Contact row(s) the run stopped during stays named: 154 Contact ' +
         "record(s) the run's user created in its window are still in the org — 2 tied to the " +
         'run, which --sweep takes; 1 made late, which --sweep-late takes; 1 tied to nothing, ' +
-        'which --sweep-untied takes unless hand work is seen; 150 as hand work, which no sweep ' +
-        `takes: to delete by hand, created from ${covering.window?.from} to ` +
-        `${covering.window?.to}, at most 3 of them the call's; --sweep-list lists them`,
+        'which --sweep-untied takes unless hand work is seen; 150 the call or a person made, ' +
+        `which no sweep takes: to look at and delete by hand, created from ` +
+        `${covering.window?.from} to ${covering.window?.to}, at most 3 of them the call's; ` +
+        '--sweep-list lists them',
+      why: {
+        code: 'left',
+        left: { tied: 2, late: 1, untied: 1, handWork: 150, kept: 0 },
+        window: covering.window,
+      },
     });
   });
 
@@ -588,10 +613,14 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(settled.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
         "the run's user created in its window are still in the org — 1 made late, which " +
-        '--sweep-late takes; 2 as hand work, which no sweep takes: to delete by hand, created ' +
-        `from ${covering.window?.from} to ${covering.window?.to}; 2 the sweep kept or the org ` +
-        'refused; --sweep-list lists them',
+        '--sweep-late takes; 2 the call or a person made, which no sweep takes: to look at and ' +
+        `delete by hand, created from ${covering.window?.from} to ${covering.window?.to}; 2 the ` +
+        'sweep kept or the org refused; --sweep-list lists them',
     );
+    expect(settled.why).toMatchObject({
+      code: 'left',
+      left: { tied: 0, late: 1, untied: 0, handWork: 2, kept: 2 },
+    });
   });
 
   it('keeps naming the call, after a sweep, when its object was past the bound a sweep takes, or not read', async () => {
@@ -621,6 +650,8 @@ describe('settling the call once a sweep looked through its window', () => {
         "record(s) or more the run's user created in its window, past what a sweep takes of " +
         'one object: none of them is swept, and what is left there is to check and delete by hand',
     );
+    expect(pastBound.why).toEqual({ code: 'overBound', count: 10_000 });
+    expect(unread.why).toEqual({ code: 'unread' });
     expect(unread.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: the sweep could not ' +
         'read Contact: what is left there is to check by hand',
@@ -655,6 +686,7 @@ describe('settling the call once a sweep looked through its window', () => {
       line:
         '  the call of 3 Contact row(s) the run stopped during stays named: ' +
         "the org's clock could not be read, and the call's date is this machine's",
+      why: { code: 'clockUnread' },
     });
   });
 

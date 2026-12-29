@@ -15,6 +15,7 @@ import type {
   ForgeRedatedByAutomation,
   ForgeRefusedField,
   ForgeSweepResult,
+  ForgeSweepWindow,
   ForgeUndoMark,
   ForgeUndoObjectResult,
   ForgeUndoStatus,
@@ -833,6 +834,57 @@ export interface SyncRunRemovalInfo {
   refusal?: { code: SyncRemovalRefusalCode; message: string };
 }
 
+/** What of the call's object a sweep, or its listing, left in the call's window, by what takes it. */
+export interface CallStaysLeft {
+  /** Tied to the run: what the sweep takes. */
+  tied: number;
+  /** Tied to the run, made late: what the sweep takes with its box for it. */
+  late: number;
+  /** Tied to nothing of the run: what the sweep takes with its box for it, unless refused. */
+  untied: number;
+  /** Tied to nothing, on an object people fill by hand: the call's, or someone's, which no sweep takes. */
+  handWork: number;
+  /** Kept by the sweep, or refused by the org. */
+  kept: number;
+}
+
+/**
+ * Why a call no answer came for stays named after a sweep, or its listing:
+ * for a page to say it in its language, where the line of the run's log is
+ * in English.
+ */
+export type CallStaysWhy =
+  /** The sweep read nothing. */
+  | { code: 'notRead' }
+  /** The sweep was refused. */
+  | { code: 'refused' }
+  /** The sweep was stopped, or failed, before its end. */
+  | { code: 'notThrough' }
+  /** The call's object was not looked at. */
+  | { code: 'notLooked' }
+  /** The org's clock could not be read, and the call is dated by this machine's. */
+  | { code: 'clockUnread' }
+  /** The window looked through does not hold the call and a minute past it. */
+  | { code: 'windowShort' }
+  /** That many records or more of its object, past what a sweep takes of one. */
+  | { code: 'overBound'; count: number }
+  /** The sweep could not read the call's object. */
+  | { code: 'unread' }
+  /** Records of its object are still there, created in that window. */
+  | { code: 'left'; left: CallStaysLeft; window: ForgeSweepWindow }
+  /** The run's records could not be dated, to check the org's clock by. */
+  | { code: 'undated' }
+  /** The org's clock stands that many seconds from where it stood as the run wrote. */
+  | { code: 'clockApart'; seconds: number }
+  /** Nothing of it was found, by a user who may not see every record. */
+  | { code: 'unseen' }
+  /** Nothing of it was found, and the run's file could not take the mark. */
+  | { code: 'fileRefused' }
+  /** Nothing the run created is left to date the call's window by. */
+  | { code: 'runGone' }
+  /** The run created nothing that tells the user it wrote as. */
+  | { code: 'userUnknown' };
+
 /**
  * Of a Seed or a Sync run that stopped during a REST call, what its removal
  * from the page made of the call: settled once its sweep found nothing of the
@@ -845,6 +897,8 @@ export interface RunRemovalCall {
   rows: number;
   settled: boolean;
   said: string;
+  /** Why it stays named, for the page to word: `said` is the line of the log. Absent once settled. */
+  why?: CallStaysWhy;
   unswept?: true;
   /** Set for a call that broke once it was out, which the run did not stop during. */
   broke?: true;

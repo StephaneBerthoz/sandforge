@@ -13,7 +13,8 @@ import type { RunSummary } from './sweepCli.js';
 import { nodeRunJournal, type ForgeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
 import { windowStillTold, type JournalDatesTarget } from '../../src/modules/forge/journalDates.js';
 import { removalOrg } from '../../src/modules/forge/ForgeRunRemoval.js';
-import type { SweepTies } from '../../src/modules/forge/ForgeRunSweep.js';
+import type { SweepInput, SweepTies } from '../../src/modules/forge/ForgeRunSweep.js';
+import { unansweredOf } from '../../src/modules/forge/handWorkOfCalls.js';
 import { aheadOf, type RunWrites } from '../../src/modules/seed/seedRunSweep.js';
 import { aheadAt } from '../../src/modules/sync/clockReadings.js';
 
@@ -89,17 +90,22 @@ export async function windowOfItsJournal(
 
 /**
  * The objects of the calls whose answer the run never kept, for its sweep to
- * look at (`SweepInput.calledObjects`): none of its records names them. From
- * its journal, a run killed during a call having printed no summary; from the
+ * look at (`SweepInput.calledObjects`): none of its records names them; and
+ * how many rows of each it sent, which it may have written there. From its
+ * journal, a run killed during a call having printed no summary; from the
  * summary once the journal is gone.
  */
-export function calledObjectsOf(
+export function unansweredCallsOf(
   summary: JournaledRun,
   journals: ForgeRunJournal = nodeRunJournal(journalDirOf()),
-): string[] {
-  return summary.journal !== undefined && existsSync(summary.journal)
-    ? journals.calledObjectsAt(summary.journal)
-    : (summary.result.mayHaveBeenWritten ?? []).map((lost) => lost.objectApiName);
+): Pick<SweepInput, 'calledObjects' | 'unansweredRows'> {
+  if (summary.journal === undefined || !existsSync(summary.journal)) {
+    return unansweredOf(summary.result.mayHaveBeenWritten);
+  }
+  const calledObjects = journals.calledObjectsAt(summary.journal);
+  return calledObjects.length > 0
+    ? { calledObjects, unansweredRows: journals.openCallsAt(summary.journal) }
+    : {};
 }
 
 /**

@@ -133,6 +133,7 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
       expect(settled).toEqual({
         settled: false,
         line: '  the call of 2 Contact row(s) the run stopped during stays named: the sweep did not go through',
+        why: { code: 'notThrough' },
       });
     }
     expect(store.settleInFlight).not.toHaveBeenCalled();
@@ -186,6 +187,7 @@ describe('settleCoveredCall, by what a user without View All Data was shown', ()
         'found, but the user the org is read as has no View All Data, and a record it cannot ' +
         "see may still be there: the run's removal, its sweep or its listing, settles the call " +
         'as a user who has View All Data',
+      why: { code: 'unseen' },
     });
     expect(store.settleInFlight).not.toHaveBeenCalled();
   });
@@ -253,6 +255,7 @@ describe('settleCoveredCall, of a run that created nothing', () => {
       line:
         '  the call of 2 Contact row(s) the run stopped during stays named: ' +
         "the sweep's window does not reach a minute past the call",
+      why: { code: 'windowShort' },
     });
     expect(store.settleInFlight).not.toHaveBeenCalled();
   });

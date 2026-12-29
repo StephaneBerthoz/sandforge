@@ -34,9 +34,17 @@
  * options of their own removal in what they say (`OptionWords`).
  */
 
-import type { ForgeSweepListing, ForgeSweepResult, ForgeWrittenBetween } from '@sandforge/shared';
+import type {
+  CallStaysLeft,
+  CallStaysWhy,
+  ForgeSweepListing,
+  ForgeSweepResult,
+  ForgeSweepWindow,
+  ForgeWrittenBetween,
+} from '@sandforge/shared';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { unseenIn, type ReadAsConnection } from '../../core/metadata/readAs.js';
+import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import { SWEEP_TRAIL_MS, USER_UNTOLD_REFUSAL, type SweepInput } from '../forge/ForgeRunSweep.js';
 import { createdRead, type RunWrites } from '../seed/seedRunSweep.js';
 import { aheadAt } from './clockReadings.js';
@@ -131,7 +139,7 @@ export function callWord(call: Pick<InFlightCall, 'objectApiName' | 'at'>): stri
  * line, or at the run's end, and its removal ended on 0.
  */
 export function restCallsOpen(
-  run: Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>,
+  run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls'>>,
 ): InFlightCall[] {
   const call = run.inFlight;
   const underWay =
@@ -145,6 +153,20 @@ export function restCallsOpen(
     broke: true,
   }));
   return [...underWay, ...broken];
+}
+
+/**
+ * The rows a run sent that no answer came for, by object, REST calls first
+ * ({@link restCallsOpen}), then each Bulk API job no line of its file answers:
+ * what its user is seen to have created there may be the run's own.
+ */
+export function unansweredRowsOf(
+  run: Partial<Pick<SyncRunKept, 'end' | 'inFlight' | 'brokenCalls' | 'jobs'>>,
+): UnansweredRows[] {
+  return [...restCallsOpen(run), ...(run.jobs ?? [])].map(({ objectApiName, rows }) => ({
+    objectApiName,
+    rows,
+  }));
 }
 
 /**
@@ -402,7 +424,8 @@ const RECORDS_DATING_STATEMENTS = 2;
  * What a sweep of a run is told, built by `build` given the org's clock as
  * {@link orgClock} keeps it; of a run that stopped during a REST call, with
  * the call's object among those it looks at (`SweepInput.calledObjects`),
- * and the run's records dated for the call to be settled by
+ * the rows it carried, which the run may have written there itself
+ * (`SweepInput.unansweredRows`), and the run's records dated for the call to be settled by
  * ({@link callAfterSweep}). The object of a Bulk API job no line of the
  * run's file answers is looked at too, in the run's own window: what a
  * listing shows of it is for the person to judge before settling a job the
@@ -417,12 +440,8 @@ export async function sweepInputOfRun(
 ): Promise<SweepInput> {
   const input = await build(clock.of(() => removal.serverTime()));
   const calls = restCallsOpen(run);
-  const objects = [
-    ...new Set([
-      ...calls.map((call) => call.objectApiName),
-      ...(run.jobs ?? []).map((job) => job.objectApiName),
-    ]),
-  ];
+  const unanswered = unansweredRowsOf(run);
+  const objects = [...new Set(unanswered.map((one) => one.objectApiName))];
   if (objects.length === 0) return input;
   if (calls.length > 0) {
     clock.readsOrg(removal);
@@ -448,12 +467,18 @@ export async function sweepInputOfRun(
       return middle.written ?? (middle.complete ? null : undefined);
     });
   }
-  return { ...input, calledObjects: objects };
+  return { ...input, calledObjects: objects, unansweredRows: unanswered };
 }
 
 /** Whether `names` holds `name`, spelled either way. */
 function holds(names: readonly string[] | undefined, name: string): boolean {
   return (names ?? []).some((known) => known.toLowerCase() === name.toLowerCase());
+}
+
+/** Why a call stays named: for a page to word in its language, and as the run's log says it. */
+export interface CallStays {
+  why: CallStaysWhy;
+  words: string;
 }
 
 /**
@@ -469,23 +494,34 @@ export function callUncovered(
   listing: ForgeSweepListing | undefined,
   call: InFlightCall,
   ahead: number | undefined,
-): string | undefined {
-  if (!listing) return 'the sweep read nothing';
-  if (listing.refusal !== undefined || listing.window === undefined) return 'the sweep was refused';
+): CallStays | undefined {
+  if (!listing) return { why: { code: 'notRead' }, words: 'the sweep read nothing' };
+  if (listing.refusal !== undefined || listing.window === undefined) {
+    return { why: { code: 'refused' }, words: 'the sweep was refused' };
+  }
   const object = call.objectApiName;
   const unread = listing.unread.map((entry) => entry.objectApiName);
   if (!holds(listing.looked, object) || holds(unread, object) || holds(listing.notLooked, object)) {
-    return `the sweep did not look at ${object}: what the call left there is to check by hand`;
+    return {
+      why: { code: 'notLooked' },
+      words: `the sweep did not look at ${object}: what the call left there is to check by hand`,
+    };
   }
   if (ahead === undefined) {
-    return "the org's clock could not be read, and the call's date is this machine's";
+    return {
+      why: { code: 'clockUnread' },
+      words: "the org's clock could not be read, and the call's date is this machine's",
+    };
   }
   const went = Date.parse(call.at) + ahead;
   const from = Date.parse(listing.window.from);
   const to = Date.parse(listing.window.to);
   // The window is said to the second: a second's leeway either side.
   if (!(from <= went + 1_000 && to + 1_000 >= went + SWEEP_TRAIL_MS)) {
-    return "the sweep's window does not reach a minute past the call";
+    return {
+      why: { code: 'windowShort' },
+      words: "the sweep's window does not reach a minute past the call",
+    };
   }
   return undefined;
 }
@@ -509,37 +545,28 @@ async function clockApart(
   run: Pick<SyncRunKept, 'created' | 'firstWrittenAt' | 'lastWrittenAt'>,
   clock: Pick<OrgClock, 'recordsDated'>,
   ahead: number,
-): Promise<string | undefined> {
+): Promise<CallStays | undefined> {
   if (!run.created.some((object) => object.ids.length > 0)) return undefined;
   const dated = await clock.recordsDated();
   const first = Date.parse(run.firstWrittenAt ?? '');
   const last = Date.parse(run.lastWrittenAt ?? '');
   if (!dated || !Number.isFinite(first) || !Number.isFinite(last)) {
-    return "the run's records could not be dated, to check the org's clock against the run's";
+    return {
+      why: { code: 'undated' },
+      words: "the run's records could not be dated, to check the org's clock against the run's",
+    };
   }
   // As the run wrote, the org stood between these two of this machine's clock.
   const atLeast = Date.parse(dated.last) - last - CLOCK_LEEWAY_MS;
   const atMost = Date.parse(dated.first) - first + CLOCK_LEEWAY_MS;
   if (ahead >= atLeast && ahead <= atMost) return undefined;
   const off = Math.round(Math.min(Math.abs(ahead - atLeast), Math.abs(ahead - atMost)) / 1000);
-  return (
-    `the org's clock stands ${off}s from where it stood as the run wrote, by how it dated the ` +
-    "run's records: the call cannot be placed in the window"
-  );
-}
-
-/** What a sweep, or its listing, leaves in the call's window of the call's object, by what takes it. */
-interface CallLeft {
-  /** Tied to the run: what `--sweep` takes. */
-  tied: number;
-  /** Tied to the run, made late: what `--sweep-late` takes. */
-  late: number;
-  /** Tied to nothing of the run: what `--sweep-untied` takes, unless refused. */
-  untied: number;
-  /** On an object people make by hand, tied to nothing: no sweep takes it. */
-  handWork: number;
-  /** Kept by the sweep — changed since, held, refused by the org — or not classed. */
-  kept: number;
+  return {
+    why: { code: 'clockApart', seconds: off },
+    words:
+      `the org's clock stands ${off}s from where it stood as the run wrote, by how it dated the ` +
+      "run's records: the call cannot be placed in the window",
+  };
 }
 
 /** What of `object` `counts` names. */
@@ -561,7 +588,7 @@ function callLeft(
   object: string,
   listing: ForgeSweepListing,
   sweep: ForgeSweepResult | undefined,
-): CallLeft {
+): CallStaysLeft {
   const handWork = countOf((sweep ?? listing).handWork, object);
   if (sweep) {
     const left = (kind: 'late' | 'untied'): number =>
@@ -595,14 +622,16 @@ function callLeft(
  * does. What is to delete by hand is said with the span it was created in,
  * as the listing says it, and with how many of it the call can have made when
  * there are more: a person has to find those records in the org, among what
- * people made there, and "in its window" gave no date to look by.
+ * people made there, and "in its window" gave no date to look by. Whose they
+ * are nothing says: the call's own were named "hand work" here, and left in
+ * the org as someone's.
  */
 function callLeftWords(
   call: Pick<InFlightCall, 'objectApiName' | 'rows'>,
-  left: CallLeft,
-  window: ForgeSweepListing['window'],
+  left: CallStaysLeft,
+  window: ForgeSweepWindow,
   sweepOptionWords: OptionWords = asItIs,
-): string | undefined {
+): CallStays | undefined {
   const object = call.objectApiName;
   const total = left.tied + left.late + left.untied + left.handWork + left.kept;
   if (total === 0) return undefined;
@@ -614,22 +643,26 @@ function callLeftWords(
         'unless hand work is seen'
       : '',
     left.handWork > 0
-      ? `${left.handWork} as hand work, which no sweep takes: to delete by hand` +
-        (window ? `, created from ${window.from} to ${window.to}` : '') +
+      ? `${left.handWork} the call or a person made, which no sweep takes: to look at and delete by hand` +
+        `, created from ${window.from} to ${window.to}` +
         (left.handWork > call.rows ? `, at most ${call.rows} of them the call's` : '')
       : '',
     left.kept > 0 ? `${left.kept} the sweep kept or the org refused` : '',
   ].filter(Boolean);
-  return (
-    `${total} ${object} record(s) the run's user created in its window are still in the org — ` +
-    `${parts.join('; ')}; ${sweepOptionWords('--sweep-list')} lists them`
-  );
+  return {
+    why: { code: 'left', left, window },
+    words:
+      `${total} ${object} record(s) the run's user created in its window are still in the org — ` +
+      `${parts.join('; ')}; ${sweepOptionWords('--sweep-list')} lists them`,
+  };
 }
 
 /** What settling the call did, and the line that says it. */
 export interface CallSettled {
   settled: boolean;
   line: string;
+  /** Why it stays named, for a page to word in its language. Absent once settled. */
+  why?: CallStaysWhy;
   /** Set when its window cannot be checked, and why ({@link InFlightCall.unchecked}). */
   unchecked?: CallUnchecked;
 }
@@ -675,9 +708,10 @@ export async function settleCoveredCall(input: {
   const named = call.broke
     ? `  the call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
     : `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
-  const stays = (why: string): CallSettled => ({
+  const stays = ({ why, words }: CallStays): CallSettled => ({
     settled: false,
-    line: `${named} stays named: ${why}`,
+    line: `${named} stays named: ${words}`,
+    why,
   });
   // Nothing of the run left in the org or its recycle bin: the window has
   // nothing of the org's to be dated by, and this machine's clock alone set
@@ -689,10 +723,12 @@ export async function settleCoveredCall(input: {
     (await input.clock.recordsDated()) === null
   ) {
     return {
-      ...stays(
-        "nothing the run created is left in the org or its recycle bin to date the call's " +
+      ...stays({
+        why: { code: 'runGone' },
+        words:
+          "nothing the run created is left in the org or its recycle bin to date the call's " +
           `window, which cannot be checked: ${accepting}`,
-      ),
+      }),
       unchecked: 'runGone',
     };
   }
@@ -704,10 +740,12 @@ export async function settleCoveredCall(input: {
   // the org's clock unread — is no word to settle at.
   if (listing?.refusal === USER_UNTOLD_REFUSAL) {
     return {
-      ...stays(
-        `the sweep was refused (${listing.refusal}), and the run created nothing to tell the ` +
+      ...stays({
+        why: { code: 'userUnknown' },
+        words:
+          `the sweep was refused (${listing.refusal}), and the run created nothing to tell the ` +
           `user it wrote as: ${accepting}`,
-      ),
+      }),
       unchecked: 'userUnknown',
     };
   }
@@ -715,7 +753,9 @@ export async function settleCoveredCall(input: {
   const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
   const uncovered = callUncovered(listing, call, ahead);
   if (uncovered !== undefined) return stays(uncovered);
-  if (!listing || ahead === undefined) return stays('the sweep read nothing');
+  if (!listing?.window || ahead === undefined) {
+    return stays({ why: { code: 'notRead' }, words: 'the sweep read nothing' });
+  }
   // A sweep that did not run through — refused, stopped, or a part that threw
   // after its listing was read, which ends it in failure with none of its
   // objects, counted from which nothing was left, and always says why — is no
@@ -726,7 +766,7 @@ export async function settleCoveredCall(input: {
     sweep &&
     (sweep.refusal !== undefined || sweep.status === 'refused' || sweep.status === 'cancelled')
   ) {
-    return stays('the sweep did not go through');
+    return stays({ why: { code: 'notThrough' }, words: 'the sweep did not go through' });
   }
   // An object past the bound a sweep takes of one object, or one the sweep
   // could not read, is no object read whole: once a sweep had run, nothing of
@@ -736,11 +776,13 @@ export async function settleCoveredCall(input: {
     (found) => holds([found.objectApiName], object) && found.overBound,
   );
   if (pastBound) {
-    return stays(
-      `${pastBound.count} ${object} record(s) or more the run's user created in its window, past ` +
+    return stays({
+      why: { code: 'overBound', count: pastBound.count },
+      words:
+        `${pastBound.count} ${object} record(s) or more the run's user created in its window, past ` +
         'what a sweep takes of one object: none of them is swept, and what is left there is to ' +
         'check and delete by hand',
-    );
+    });
   }
   if (
     sweep &&
@@ -749,7 +791,10 @@ export async function settleCoveredCall(input: {
       object,
     )
   ) {
-    return stays(`the sweep could not read ${object}: what is left there is to check by hand`);
+    return stays({
+      why: { code: 'unread' },
+      words: `the sweep could not read ${object}: what is left there is to check by hand`,
+    });
   }
   const left = callLeftWords(
     call,
@@ -763,11 +808,13 @@ export async function settleCoveredCall(input: {
   // Asked last, of a call nothing else keeps named: one read of the org.
   const unseen = await input.clock.unseen();
   if (unseen !== undefined) {
-    return stays(
-      `nothing of it was found, but ${unseen}, and a record it cannot see may still be there: ` +
+    return stays({
+      why: { code: 'unseen' },
+      words:
+        `nothing of it was found, but ${unseen}, and a record it cannot see may still be there: ` +
         "the run's removal, its sweep or its listing, settles the call as a user who has View " +
         'All Data',
-    );
+    });
   }
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const kept = await input.store
@@ -786,6 +833,7 @@ export async function settleCoveredCall(input: {
         line:
           `${named}: ${looked}, but the run's file could not take the mark: the next removal ` +
           'names the call again',
+        why: { code: 'fileRefused' },
       };
 }
 
@@ -827,7 +875,8 @@ export async function callAfterSweep(input: {
   /** Set where the org takes no delete: see {@link settleCoveredCall}. */
   noDelete?: boolean;
   by: CallSettledBy;
-  say: (line: string) => void;
+  /** Told each line, and why the call it is about stays named, when it does. */
+  say: (line: string, why?: CallStaysWhy) => void;
   now?: () => Date;
 }): Promise<InFlightCall | undefined> {
   const { store, call, say, ...rest } = input;
@@ -837,7 +886,7 @@ export async function callAfterSweep(input: {
   let named: InFlightCall | undefined;
   for (const one of [call, ...restCallsOpen(input.run).filter((other) => !same(other))]) {
     const settled = await settleCoveredCall({ ...rest, store, call: one });
-    say(settled.line);
+    say(settled.line, settled.why);
     if (!settled.settled)
       named ??= settled.unchecked ? { ...one, unchecked: settled.unchecked } : one;
   }

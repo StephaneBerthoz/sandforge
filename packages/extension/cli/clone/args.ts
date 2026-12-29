@@ -1115,8 +1115,7 @@ Remove what a run created:
                          would take; refused when another run of this
                          machine wrote to the target in the run's window, or
                          when that user created records there on objects
-                         neither the run nor the automation reaches (hand
-                         work, likely)
+                         people fill by hand (hand work, likely)
   --sweep-user <id>      with --sweep or --sweep-list, the user the run wrote as,
                          for a run whose summary does not keep it: the sweep
                          reads it otherwise from the run's records, and is

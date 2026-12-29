@@ -7,7 +7,12 @@
  * records could still be in the org.
  */
 
-import type { ForgeSweepListing, ForgeSweepResult, RunRemovalCall } from '@sandforge/shared';
+import type {
+  CallStaysWhy,
+  ForgeSweepListing,
+  ForgeSweepResult,
+  RunRemovalCall,
+} from '@sandforge/shared';
 import {
   callAfterSweep,
   type InFlightCall,
@@ -102,6 +107,7 @@ export async function callOfRemoval(input: {
     };
   }
   let said = '';
+  let stays: CallStaysWhy | undefined;
   const after = await callAfterSweep({
     store: input.store,
     run,
@@ -112,9 +118,12 @@ export async function callOfRemoval(input: {
     // The card shows the line: what takes what is left, as this page asks it.
     optionWords: PANEL_OPTION_WORDS,
     by: 'sweep',
-    say: (line) => {
+    say: (line, why) => {
       // Of a run with more than one call, the line of the one left named.
-      if (!said.includes(' stays named: ')) said = line.trim();
+      if (stays === undefined) {
+        said = line.trim();
+        stays = why;
+      }
       input.log(line.trim());
     },
   });
@@ -126,6 +135,7 @@ export async function callOfRemoval(input: {
     rows: named.rows,
     settled: after?.settled === true,
     said,
+    ...(stays ? { why: stays } : {}),
     ...brokeOf(named),
   };
 }

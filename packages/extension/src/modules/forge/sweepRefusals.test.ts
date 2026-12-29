@@ -22,6 +22,20 @@ describe('sweepRefusalOf', () => {
     );
   });
 
+  it('calls hand work nothing the run may have written itself, in a call no answer came for', () => {
+    expect(
+      sweepRefusalOf({
+        code: 'handWork',
+        objects: [{ objectApiName: 'Lead', count: 25, ofCalls: 25 }],
+      }).refusal,
+    ).toBe(
+      "The run's user created records in the run's window tied to nothing of the run, on objects " +
+        "people make by hand (Lead: 25 (at most 25 of them the run's own)): hand work, or what " +
+        'the run wrote in a call no answer came for. They are left, and so is everything tied to ' +
+        'nothing: nothing in the org tells one from the other.',
+    );
+  });
+
   it('says what a reason names, and what the org answered where it did', () => {
     expect(sweepRefusalOf({ code: 'otherRuns', runs: 3 }).refusal).toMatch(/^3 other runs of this/);
     expect(sweepRefusalOf({ code: 'severalUsers', users: 2 }).refusal).toContain(

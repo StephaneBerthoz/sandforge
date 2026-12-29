@@ -38,6 +38,7 @@ import {
   type SweepInput,
   type SweepOrg,
 } from '../forge/ForgeRunSweep.js';
+import { handWorkCounts, mayBeOfCalls } from '../forge/handWorkOfCalls.js';
 
 /**
  * The most objects the read counts the records of: the run's objects, the
@@ -382,7 +383,11 @@ export async function observeOrgReaction(
       made: classCounts(listing, ['made', 'madeOver']),
       late: classCounts(listing, ['late']),
       untied: classCounts(listing, ['untied']),
-      handWork: listing.handWork.map(({ objectApiName, count }) => ({ objectApiName, count })),
+      handWork: listing.handWork.map(({ objectApiName, count, ofCalls }) => ({
+        objectApiName,
+        count,
+        ...(ofCalls !== undefined ? { ofCalls } : {}),
+      })),
       ...jobs,
       looked: listing.looked.length,
       notLooked: listing.notLooked?.length ?? 0,
@@ -534,7 +539,12 @@ export function orgReactionLines(reaction: RunOrgReaction, later?: string): stri
         ]
       : []),
     ...(reaction.handWork.length > 0
-      ? [`  hand work in the window, never counted as the run's: ${countsWords(reaction.handWork)}`]
+      ? [
+          mayBeOfCalls(reaction.handWork)
+            ? '  hand work in the window, or what the run wrote in a call no answer came for, ' +
+              `counted apart: ${handWorkCounts(reaction.handWork)}`
+            : `  hand work in the window, never counted as the run's: ${handWorkCounts(reaction.handWork)}`,
+        ]
       : []),
     reaction.jobsUnread !== undefined
       ? `  Apex jobs not read: ${reaction.jobsUnread}`

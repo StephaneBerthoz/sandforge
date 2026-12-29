@@ -388,6 +388,11 @@ describe('SyncRunRemoval', () => {
           rows: 2,
           settled: false,
           said: 'the call of 2 Account row(s) the run stopped during stays named: 2 Account record(s) …',
+          why: {
+            code: 'left',
+            left: { tied: 0, late: 0, untied: 0, handWork: 2, kept: 0 },
+            window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:02:00Z' },
+          },
         },
       },
     });
@@ -398,7 +403,10 @@ describe('SyncRunRemoval', () => {
         'configuration is refused for it: what it wrote may still be in DEV-SANDBOX. The ' +
         "removal's line below says why, and what takes it.",
     );
-    expect(call).toContain('stays named: 2 Account record(s)');
+    expect(call).toContain('2 Account records created from 2026-10-17');
+    expect(call).toContain('the call wrote them, 2 at most, or someone did by hand');
+    // The line of the log is English in every language of the page.
+    expect(call).not.toContain('row(s)');
     // "The others stay, as listed" was its title, with none listed.
     expect(screen.getByTestId('forge-removal-result').textContent).toBe(
       "Every record this run's file names was removed from DEV-SANDBOX; what is said above may " +
@@ -553,6 +561,7 @@ describe('SyncRunRemoval', () => {
           said:
             "the call of 3 Contact row(s) the run stopped during stays named: the sweep's window " +
             'does not reach a minute past the call',
+          why: { code: 'windowShort' },
         },
       },
     });
@@ -560,7 +569,10 @@ describe('SyncRunRemoval', () => {
     const call = screen.getByTestId('sync-removal-call').textContent ?? '';
     expect(call).not.toContain('tied to nothing');
     expect(call).not.toContain('Delete');
-    expect(call).toContain("the sweep's window does not reach a minute past the call");
+    expect(call).toContain(
+      'The window the sweep looked through does not reach a minute past the call.',
+    );
+    expect(call).not.toContain('row(s)');
   });
 
   it('names a call that broke once out as one that broke, in every state the card says it', () => {

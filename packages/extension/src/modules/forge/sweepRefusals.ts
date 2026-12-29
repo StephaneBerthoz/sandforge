@@ -6,21 +6,13 @@
  * is shown as it came.
  */
 
-import type {
-  ForgeRemovalLeftCount,
-  ForgeSweepRefusalReason,
-  ForgeUnendedRun,
-} from '@sandforge/shared';
+import type { ForgeSweepRefusalReason, ForgeUnendedRun } from '@sandforge/shared';
+import { handWorkCounts, mayBeOfCalls } from './handWorkOfCalls.js';
 
 /** A refusal as a listing or a result carries it: said in English, and its reasons. */
 export interface SweepRefusal {
   refusal: string;
   refusalReasons: ForgeSweepRefusalReason[];
-}
-
-/** Records per object, as a sentence names them. */
-function countsWords(counts: readonly ForgeRemovalLeftCount[]): string {
-  return counts.map((count) => `${count.objectApiName}: ${count.count}`).join(', ');
 }
 
 /** A reason worded here: a gone journal is said by the run's history, with what takes the run back. */
@@ -100,9 +92,12 @@ function wordsOf(reason: SweepRefusalReason): string {
     case 'handWork':
       return (
         `The run's user created records in the run's window tied to nothing of the run, on objects ` +
-        `people make by hand (${countsWords(reason.objects)}): hand work, likely, in the same ` +
-        'span. They are left, and so is everything tied to nothing: what was made by hand could ' +
-        'not be told from what the automation made.'
+        `people make by hand (${handWorkCounts(reason.objects)}): ` +
+        (mayBeOfCalls(reason.objects)
+          ? 'hand work, or what the run wrote in a call no answer came for. They are left, and so ' +
+            'is everything tied to nothing: nothing in the org tells one from the other.'
+          : 'hand work, likely, in the same span. They are left, and so is everything tied to ' +
+            'nothing: what was made by hand could not be told from what the automation made.')
       );
     case 'otherRuns':
       return (

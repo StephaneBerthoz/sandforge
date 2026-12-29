@@ -2144,7 +2144,7 @@ export type ForgeSweepRefusalReason =
   /** A person declined them at Production Guard's confirmation. */
   | { code: 'declined' }
   /** Records tied to nothing of the run, on objects people make by hand. */
-  | { code: 'handWork'; objects: ForgeRemovalLeftCount[] }
+  | { code: 'handWork'; objects: ForgeSweepHandWork[] }
   /** That many other runs of this machine wrote in the window, and those of them that never said they ended. */
   | { code: 'otherRuns'; runs: number; unended?: ForgeUnendedRun[] }
   /** Said after either of those two: the runs of another machine are not seen. */
@@ -2219,7 +2219,7 @@ export interface ForgeSweepListing {
    * refuse only what is tied to nothing (`untied.refusal`) — an asset a case
    * of the run names is the run's, not hand work.
    */
-  handWork: ForgeRemovalLeftCount[];
+  handWork: ForgeSweepHandWork[];
   /**
    * Per object, the records found tied to nothing of the run (class
    * `untied`): listed and kept unless the removal asks for them
@@ -2308,7 +2308,7 @@ export interface RunOrgReaction {
   /** Created by the run's user in its window, tied to nothing of it. */
   untied: ForgeRemovalLeftCount[];
   /** Hand work in the window: never counted as the run's. */
-  handWork: ForgeRemovalLeftCount[];
+  handWork: ForgeSweepHandWork[];
   jobs: RunOrgReactionJobs[];
   /** Set when the read of the jobs stopped at its bound: 200 or more. */
   jobsOverBound?: true;
@@ -2444,7 +2444,7 @@ export interface ForgeSweepResult {
   objects: ForgeSweepObjectResult[];
   unread: ForgeSweepUnread[];
   automationGaps?: ForgeSweepAutomationGaps;
-  handWork: ForgeRemovalLeftCount[];
+  handWork: ForgeSweepHandWork[];
   /** What it found and left, by class, once it was through its question; absent when nothing was. */
   left?: ForgeSweepLeftClass[];
   /**
@@ -2521,6 +2521,19 @@ export interface ForgeUndoMark {
 export interface ForgeRemovalLeftCount {
   objectApiName: string;
   count: number;
+}
+
+/**
+ * Records a sweep names hand work, of one object: created by the run's user in
+ * its window, tied to nothing of it, on an object people fill by hand.
+ */
+export interface ForgeSweepHandWork extends ForgeRemovalLeftCount {
+  /**
+   * Of `count`, the most the run itself can have written: the rows of its
+   * calls and of its Bulk API jobs no answer came for, whose records nothing
+   * names. Absent when every row it sent was answered.
+   */
+  ofCalls?: number;
 }
 
 /**

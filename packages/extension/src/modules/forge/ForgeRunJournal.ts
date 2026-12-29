@@ -52,6 +52,8 @@ import type { ClockReading } from '../sync/clockReadings.js';
 import {
   callsInFlight,
   objectsInFlight,
+  openCallsOf,
+  type OpenInsertCall,
   reconcileInFlight,
   rowsSentIn,
   sourceIdsNamedIn,
@@ -912,6 +914,16 @@ export class ForgeRunJournal {
     const file = this.deps.openRunFile(filePath);
     try {
       return objectsInFlight(file);
+    } finally {
+      file.close();
+    }
+  }
+
+  /** Those calls, each with the rows of it no record is named of: see {@link openCallsOf}. */
+  openCallsAt(filePath: string): OpenInsertCall[] {
+    const file = this.deps.openRunFile(filePath);
+    try {
+      return openCallsOf(file);
     } finally {
       file.close();
     }

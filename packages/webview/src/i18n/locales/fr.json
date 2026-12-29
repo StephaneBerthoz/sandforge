@@ -8181,7 +8181,8 @@
       "callJobNamed": "{{call}} : {{org}} le mène à son terme, quoi qu’il soit arrivé au chargement. Retirer le chargement, ou charger de nouveau les mêmes données, le relit d’abord par son Id, et ce qu’il a créé part avec ce chargement.",
       "callJobWord": "Quand {{org}} ne peut plus être interrogée sur ce job, et une fois sûr qu’il ne reste rien de ce qu’il a écrit, la ligne de commande le règle sur votre parole, sans rien supprimer :",
       "callSettled": "{{call}} est réglé : le balayage n’en a rien trouvé dans sa fenêtre, et plus aucun chargement dans {{org}} n’est refusé pour lui.",
-      "callStillNamed": "{{call}} reste nommé, et tout chargement des mêmes données dans {{org}} reste refusé pour lui. La ligne ci-dessous dit pourquoi, et ce qui le prend."
+      "callStillNamed": "{{call}} reste nommé, et tout chargement des mêmes données dans {{org}} reste refusé pour lui. La ligne ci-dessous dit pourquoi, et ce qui le prend.",
+      "callRecordsUnread": "Les enregistrements du chargement n’ont pas pu être lus dans le sas, et l’horloge de l’org se vérifie sur eux : {{said}}"
     },
     "reloadRefused": {
       "title": "Rechargement refusé : rien n'a été écrit dans {{org}}",
@@ -8576,6 +8577,8 @@
       "refused": "Le balayage est refusé et ne supprime rien : {{reason}}",
       "handWork_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, est laissé : travail à la main, sans doute",
       "handWork_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, sont laissés : travail à la main, sans doute",
+      "handWorkOfCalls_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, est laissé : travail à la main, ou ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
+      "handWorkOfCalls_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, sont laissés : travail à la main, ou, pour {{ofCalls}} d'entre eux au plus, ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
       "unread": "Non examiné, {{object}} : {{reason}}",
       "unreadReason": {
         "notQueryable": "l'org ne permet pas de l'interroger.",
@@ -8597,6 +8600,7 @@
         "guardBlocked": "Production Guard l'a refusé : {{said}}",
         "declined": "il a été annulé à la confirmation de Production Guard.",
         "handWork": "l'utilisateur de l'exécution a créé dans la fenêtre des enregistrements sans lien avec l'exécution, sur des objets que l'on remplit à la main ({{objects}}) : travail à la main, sans doute. Ils sont laissés, comme tout ce qui est sans lien : rien ne distingue ce qui a été fait à la main de ce que l'automatisation a créé.",
+        "handWorkOfCalls": "l'utilisateur de l'exécution a créé dans la fenêtre des enregistrements sans lien avec l'exécution, sur des objets que l'on remplit à la main ({{objects}}) : travail à la main, ou ce que l'exécution a écrit elle-même dans un appel resté sans réponse. Ils sont laissés, comme tout ce qui est sans lien : rien dans l'org ne distingue l'un de l'autre.",
         "otherRuns_one": "une autre exécution de cette machine a écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être de l'autre, et est laissé.",
         "otherRuns_other": "{{formatted}} autres exécutions de cette machine ont écrit dans la cible pendant la fenêtre de celle-ci : ce qui est sans lien avec cette exécution vient peut-être d'elles, et est laissé.",
         "otherMachines": "les exécutions d'une autre machine ou d'une CI dans la même fenêtre ne sont pas vues.",
@@ -8680,6 +8684,7 @@
       "resultAfterRemovalUnder_one": "{{formatted}} d'entre eux une fois le retrait terminé : l'org ne l'avait pas emporté avec l'enregistrement de l'exécution dont il dépendait",
       "resultAfterRemovalUnder_other": "{{formatted}} d'entre eux une fois le retrait terminé : l'org ne les avait pas emportés avec les enregistrements de l'exécution dont ils dépendaient",
       "resultSuccessLeft": "Ce que le balayage a pris a quitté {{org}} ; ce qu'il a laissé reste, comme dit ci-dessous.",
+      "resultTookNothing": "Le balayage n'a rien supprimé dans {{org}} : ce qu'il a trouvé y reste, comme dit ci-dessous.",
       "leftLate_one": "{{formatted}} enregistrement arrivé tard reste ({{objects}}).",
       "leftLate_other": "{{formatted}} enregistrements arrivés tard restent ({{objects}}).",
       "leftUntied_one": "{{formatted}} enregistrement sans lien avec l'exécution reste ({{objects}}).",
@@ -8690,7 +8695,33 @@
       "goneAlongUntied_other": "{{formatted}} enregistrements sans lien avec l'exécution sont partis avec ses enregistrements : ils ne sont plus dans {{org}} ({{objects}}).",
       "leftTick": "Une case sous la liste du balayage les prend.",
       "left_one": "La dernière liste du balayage montre {{formatted}} enregistrement dans {{org}} qu'aucun retrait n'a pris. Retirez-le en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
-      "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez."
+      "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
+      "callStays": {
+        "notRead": "Le balayage n'a rien lu dans {{org}}.",
+        "refused": "Le balayage a été refusé, comme le dit son résultat : rien n'a cherché ce que l'appel a écrit.",
+        "notThrough": "Le balayage n'est pas allé à son terme : ce que l'appel a écrit peut être dans ce qu'il a laissé.",
+        "notLooked": "Le balayage n'a pas examiné {{object}} : vérifiez dans {{org}} ce que l'appel y a laissé.",
+        "clockUnread": "L'horloge de {{org}} n'a pas pu être lue, et l'appel est daté par celle de cette machine : impossible de le situer dans la fenêtre.",
+        "windowShort": "La fenêtre parcourue par le balayage ne va pas jusqu'à une minute après l'appel.",
+        "overBound": "L'utilisateur de l'exécution a créé dans la fenêtre {{formatted}} enregistrements {{object}} ou plus, au-delà de ce qu'un balayage prend d'un objet : aucun n'a été supprimé. Regardez-les dans {{org}}, et supprimez-y ceux de l'appel.",
+        "unread": "Le balayage n'a pas pu lire {{object}} : vérifiez dans {{org}} ce que l'appel y a laissé.",
+        "tied_one": "{{formatted}} enregistrement {{object}} lié à l'exécution est encore dans {{org}} : un retrait avec « Balayer d'abord » coché le prend.",
+        "tied_other": "{{formatted}} enregistrements {{object}} liés à l'exécution sont encore dans {{org}} : un retrait avec « Balayer d'abord » coché les prend.",
+        "late_one": "{{formatted}} enregistrement {{object}} arrivé tard est encore dans {{org}} : le balayage le prend quand la case de ce qui est arrivé tard est cochée.",
+        "late_other": "{{formatted}} enregistrements {{object}} arrivés tard sont encore dans {{org}} : le balayage les prend quand la case de ce qui est arrivé tard est cochée.",
+        "untied_one": "{{formatted}} enregistrement {{object}} sans lien avec l'exécution est encore dans {{org}} : le balayage le prend quand la case de ce qui est sans lien est cochée, sauf si cette case est refusée.",
+        "untied_other": "{{formatted}} enregistrements {{object}} sans lien avec l'exécution sont encore dans {{org}} : le balayage les prend quand la case de ce qui est sans lien est cochée, sauf si cette case est refusée.",
+        "handWork_one": "{{formatted}} enregistrement {{object}} créé du {{from}} au {{to}} est encore dans {{org}} : l'appel l'a écrit, ou quelqu'un à la main, et rien ne dit lequel. Aucun balayage ne le prend : regardez-le dans {{org}}, et supprimez-l'y s'il vient de l'appel.",
+        "handWork_other": "{{formatted}} enregistrements {{object}} créés du {{from}} au {{to}} sont encore dans {{org}} : l'appel les a écrits, {{rows}} au plus, ou quelqu'un à la main, et rien ne dit lesquels. Aucun balayage ne les prend : regardez-les dans {{org}}, et supprimez-y ceux de l'appel.",
+        "kept_one": "{{formatted}} enregistrement {{object}} trouvé par le balayage est encore dans {{org}} : il l'a gardé, ou l'org a refusé de le supprimer, comme le dit son résultat.",
+        "kept_other": "{{formatted}} enregistrements {{object}} trouvés par le balayage sont encore dans {{org}} : il les a gardés, ou l'org a refusé de les supprimer, comme le dit son résultat.",
+        "undated": "Les dates des enregistrements de l'exécution n'ont pas pu être lues, et rien d'autre ne dit l'écart entre l'horloge de {{org}} et celle de cette machine : impossible de situer l'appel dans la fenêtre.",
+        "clockApart": "L'horloge de {{org}} est à {{formatted}} s de là où elle était pendant l'exécution : impossible de situer l'appel dans la fenêtre.",
+        "unseen": "Rien n'en a été trouvé, mais l'utilisateur avec lequel SandForge se connecte ne voit peut-être pas tous les enregistrements de {{org}} : un retrait par un utilisateur qui a View All Data le tranche.",
+        "fileRefused": "Rien n'en a été trouvé, mais le fichier de l'exécution n'a pas pu être écrit : le prochain retrait nommera de nouveau l'appel.",
+        "runGone": "Plus rien de ce que l'exécution a créé ne reste dans {{org}} ni dans sa corbeille pour dater l'appel, et aucun balayage ne le tranche. Une fois sûr qu'il ne reste rien de ce qu'il a écrit, la ligne de commande le tranche sur votre parole.",
+        "userUnknown": "L'exécution n'a rien créé qui dise avec quel utilisateur elle écrivait, et aucun balayage ne tranche l'appel. Une fois sûr qu'il ne reste rien de ce qu'il a écrit, la ligne de commande le tranche sur votre parole."
+      }
     },
     "automation": {
       "broughtBack": "après restauration, quand le retrait le rétablit depuis la corbeille",

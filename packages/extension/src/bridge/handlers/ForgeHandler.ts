@@ -276,6 +276,7 @@ import {
   type RunRemovalOutcome,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { automationNames } from '../../modules/forge/changedWhileWriting.js';
+import { unansweredOf } from '../../modules/forge/handWorkOfCalls.js';
 import {
   listSweep,
   sweepAuditDetails,
@@ -8807,6 +8808,7 @@ export class ForgeHandler implements DomainHandler {
         remap,
         automation: sweepAutomationOf(automation),
         ...(entry.runUserId ? { runUserId: entry.runUserId } : {}),
+        ...unansweredOf(entry.mayHaveBeenWritten),
         readWhoChanged: true,
         ofPart: entry.forgeId,
         ties: await this.tiesOf(entry),
