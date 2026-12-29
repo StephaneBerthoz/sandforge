@@ -2140,6 +2140,12 @@ its article, every version with it, which a cleanup does not. `sandforge cleanup
 --objects Knowledge__kav` says so and exits `1`, with none counted. Remove
 the run that wrote them, or delete the articles in Knowledge.
 
+`sandforge cleanup` asks what the panel asks of a sandbox marked **Staging** in
+the extension on the same machine, before its first delete: at a terminal the
+org's alias is typed once what it found is said; with nobody to answer it is
+refused (`STAGING_UNCONFIRMED`, exit `1`, nothing deleted) unless the line gives
+`--accept-staging`, and its dry run says so.
+
 A delete takes **at most 1,000 records at a time** (stale records the oldest
 first); run it again for the rest. An export takes 1,000 at a time too, and
 **Export the next 1,000** carries on past the records the last one took, in the

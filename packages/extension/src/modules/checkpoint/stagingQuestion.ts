@@ -145,6 +145,11 @@ const ASKED_ACTS = {
     refused: 'Removal',
     toGoOn: 'remove what the run created',
   },
+  cleanup: {
+    before: 'a cleanup deletes records there',
+    refused: 'Cleanup',
+    toGoOn: 'delete the records it finds',
+  },
 } as const satisfies Record<string, AskedAct>;
 
 /** The acts {@link stagingRefusal} words. */

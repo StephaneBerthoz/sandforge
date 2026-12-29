@@ -38,7 +38,7 @@ import { elapsedSince } from './elapsedSince.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { cleanupVerdict } from './moduleVerdicts.js';
-import { refuseProductionTarget, targetRefusal } from './targetKind.js';
+import { refuseProductionTarget, targetRefusal, typeTarget } from './targetKind.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { dryRunExit, endWith } from './exitCodes.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -69,6 +69,14 @@ import { isArticleVersionObject } from '../src/core/common/articleReads.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
 import { auditCleanupRun } from './cleanupAudit.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
+import {
+  ACCEPT_STAGING,
+  stagingArgsOf,
+  stagingStop,
+  stagingUnconfirmed,
+  type StagingArgs,
+  type StagingAsk,
+} from './stagingGate.js';
 
 /** SF user/record ID. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -98,7 +106,7 @@ const DEFAULT_OBJECTS = [
   'Account',
 ];
 
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   target: string;
   since: string;
   /** `since` as the SOQL date literal it was validated into. */
@@ -143,7 +151,14 @@ Options:
                         cleanup exits 3: run it again, or give a higher --max.
   --dry-run             Print counts and what the target runs as they would
                         go, don't delete.
-${dataOpsAutomationHelp('deleted', '--dry-run')}  --json                print per object the records found, deleted and
+${dataOpsAutomationHelp('deleted', '--dry-run')}  --accept-staging      delete although the target is a sandbox marked
+                        Staging in the extension on this machine, which may
+                        hold real data. Without it the cleanup asks for the
+                        target's alias at a terminal once it says what it
+                        found, and is refused elsewhere, exit 1
+                        (STAGING_UNCONFIRMED), nothing deleted; --dry-run
+                        says so
+  --json                print per object the records found, deleted and
                         refused as JSON on stdout, every other line on stderr
   -h, --help            Show this help.
 
@@ -167,7 +182,8 @@ not be read or deleted (one the target does not have is passed over),
 or the cleanup was refused for what the target runs as it deletes, without
 --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it delivers, without
 --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it has left today
-(EMAILS_EXCEEDED), or a mute refused — a --dry-run that saw a real run would be
+(EMAILS_EXCEEDED), or a mute refused, or in a sandbox marked Staging that
+nobody answered for (STAGING_UNCONFIRMED, DECLINED) — a --dry-run that saw a real run would be
 refused among them —, or its session ended before it deleted anything
 (SESSION_REFUSED, said before the others); 2 a bad command line; 3 the target
 refused to delete some of the records found, or an object holds more than
@@ -176,7 +192,7 @@ refused to delete some of the records found, or an object holds more than
 
 /** What the line reads. */
 const FLAGS: CommandFlags = {
-  switches: ['--dry-run', '--json', ...DATAOPS_AUTOMATION_SWITCHES],
+  switches: ['--dry-run', '--json', ACCEPT_STAGING, ...DATAOPS_AUTOMATION_SWITCHES],
   values: ['--target', '--since', '--objects', '--max'],
 };
 
@@ -272,6 +288,7 @@ function parseArgs(argv: string[]): CliArgs {
     dryRun: has('--dry-run'),
     json: has('--json'),
     accord: accordOf(args),
+    ...stagingArgsOf(args),
   };
 }
 
@@ -537,6 +554,25 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // neither the before delete flow nor the after delete trigger of Contact,
   // each of which ran on its own delete. Said, not read, and not counted.
   if (found.size > 0) say(alongLine(args.target));
+  if (found.size > 0 && !production) {
+    // Production Guard's question, as the panel puts it before its delete,
+    // last: at a terminal it is asked of a cleanup nothing else refuses.
+    const typedNow = async (): Promise<string> =>
+      (await typeTarget(conn).catch(() => undefined))?.id ?? '';
+    const ask: StagingAsk = {
+      act: 'cleanup',
+      target: args.target,
+      organizationId: typedTarget?.id ?? org.orgId ?? (await typedNow()),
+      deletes: found.size,
+      ...(args.acceptStaging ? { acceptStaging: true } : {}),
+    };
+    const unanswered = args.dryRun
+      ? await stagingUnconfirmed(ask)
+      : refusals.length === 0
+        ? await stagingStop(ask, 'delete them')
+        : undefined;
+    if (unanswered) refusals = [...refusals, unanswered];
+  }
   let held: HeldMute | undefined;
   /** Why a real run deleted none of the records it found, by code. */
   let refused: { code: string } | undefined;

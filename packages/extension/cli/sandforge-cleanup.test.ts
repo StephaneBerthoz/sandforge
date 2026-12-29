@@ -51,6 +51,7 @@ import {
   type CleanupObject,
 } from './sandforge-cleanup';
 import { holdDataOpsMute } from '../src/modules/dataops/dataOpsAutomation.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 
 const mockAskSf = vi.mocked(askSf);
@@ -569,6 +570,65 @@ describe('sandforge-cleanup', () => {
         await run(argv('--objects', 'Case', '--accept-automation'));
         expect(process.exitCode).toBeUndefined();
         expect(destroyed).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('in a sandbox the editor marks Staging', () => {
+      const STAGED = '00D000000000001AAA';
+
+      beforeEach(() => keepStagingMark(STAGED, true));
+      afterEach(async () => {
+        await keepStagingMark(STAGED, false);
+        process.exitCode = undefined;
+      });
+
+      it('deletes nothing where nobody answers without --accept-staging, exit 1, and says so under its code', async () => {
+        const { destroyed } = org({ IsSandbox: true });
+        const before = trail().length;
+
+        await run(argv('--objects', 'Case', '--json'));
+
+        expect(process.exitCode).toBe(1);
+        expect(destroyed).not.toHaveBeenCalled();
+        const said =
+          'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+          'cleanup deletes records there. Cleanup refused; give --accept-staging to delete the ' +
+          'records it finds all the same. No record was written.';
+        expect(JSON.parse(stdout)).toMatchObject({
+          refused: { code: 'STAGING_UNCONFIRMED', message: said },
+        });
+        expect(stderr).toContain(`refused (STAGING_UNCONFIRMED): ${said}`);
+        expect(
+          trail()
+            .slice(before)
+            .map((e) => [e.outcome, e.details['code']]),
+        ).toEqual([['stopped', 'STAGING_UNCONFIRMED']]);
+      });
+
+      it('says so on a dry run, which exits as the run would, and deletes with --accept-staging', async () => {
+        const { destroyed } = org({ IsSandbox: true });
+
+        await run(argv('--objects', 'Case', '--dry-run'));
+        expect(process.exitCode).toBe(1);
+        expect(printed.join('\n')).toContain('would be refused (STAGING_UNCONFIRMED)');
+        process.exitCode = undefined;
+
+        await run(argv('--objects', 'Case', '--dry-run', '--accept-staging'));
+        expect(process.exitCode).toBeUndefined();
+        expect(destroyed).not.toHaveBeenCalled();
+
+        await run(argv('--objects', 'Case', '--accept-staging'));
+        expect(process.exitCode).toBeUndefined();
+        expect(destroyed).toHaveBeenCalledTimes(1);
+      });
+
+      it('asks nothing when it finds nothing to delete', async () => {
+        org({ IsSandbox: true }, undefined, []);
+
+        await run(argv('--objects', 'Case'));
+
+        expect(process.exitCode).toBeUndefined();
+        expect(stderr).not.toContain('STAGING');
       });
     });
 
