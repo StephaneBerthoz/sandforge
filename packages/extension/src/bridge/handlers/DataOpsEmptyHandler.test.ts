@@ -287,7 +287,7 @@ describe('DataOpsEmptyHandler', () => {
     const before = new Date().toISOString();
     await handler.handle(request('dataops:empty:run', { orgId, previewId }, 'run-noted'));
     const began = String(startOf('run-noted'));
-    expect([before, began, deleting].toSorted()).toEqual([before, began, deleting]);
+    expect([before, began, deleting].sort()).toEqual([before, began, deleting]);
     const { result } = answer<{ result: DataOpsEmptyRunResult }>(
       deps,
       'dataops:empty:run:response',

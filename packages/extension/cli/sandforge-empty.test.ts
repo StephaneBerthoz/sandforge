@@ -983,10 +983,7 @@ describe('sandforge-empty: a run', () => {
 
     expect([ran.code, undone.code]).toEqual([0, 0]);
     const entries = trail().slice(before);
-    expect(entries.map((entry) => entry.action).toSorted()).toEqual([
-      'cleanup_delete',
-      'empty_undo',
-    ]);
+    expect(entries.map((entry) => entry.action).sort()).toEqual(['cleanup_delete', 'empty_undo']);
     for (const entry of entries) {
       expect(Date.parse(String(entry.details['startedAt']))).toBeLessThanOrEqual(
         Date.parse(entry.timestamp),
