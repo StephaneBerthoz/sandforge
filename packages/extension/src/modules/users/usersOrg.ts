@@ -24,6 +24,7 @@ import { recordWriteHeaders } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { onOneLine } from '../../core/common/onOneLine.js';
 import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 
 /** The rows one sObject Collections call holds at most: the org refuses a 201st. */
 export const USERS_COLLECTION_ROWS = 200;
@@ -52,6 +53,8 @@ export interface UsersSaveResult {
   id?: string;
   success: boolean;
   errors: UsersOrgError[];
+  /** Set when the call broke once it was out: the org may have done it all the same. */
+  broke?: true;
 }
 
 /** See the module's comment. */
@@ -122,8 +125,22 @@ function codeOf(err: unknown): string {
 
 /** A call the org refused whole, said as the refusal of each of its rows. */
 function refusedWhole(err: unknown, count: number): UsersSaveResult[] {
-  const error: UsersOrgError = { code: codeOf(err), message: extractErrorMessage(err), fields: [] };
-  return Array.from({ length: count }, () => ({ success: false, errors: [error] }));
+  const broke = whatTheWriteLeft(err) === 'may-have-written';
+  const error: UsersOrgError = {
+    code: codeOf(err),
+    message:
+      extractErrorMessage(err) +
+      (broke
+        ? ' — the call was out and its answer never came back: the org may have done it all the ' +
+          'same, which a removal of the run reads'
+        : ''),
+    fields: [],
+  };
+  return Array.from({ length: count }, () => ({
+    success: false,
+    errors: [error],
+    ...(broke ? { broke: true as const } : {}),
+  }));
 }
 
 /** One row of what the org answered, its errors' code under either name jsforce gives it. */

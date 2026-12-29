@@ -72,6 +72,7 @@ import {
   type UsersPlanOptions,
   type UsersRefusal,
 } from './usersPlan.js';
+import { openCallsNotes, readOpenCalls } from './usersOpenCalls.js';
 import { addressRestoredOf, idKey, readUsersState, type UsersOrgState } from './usersResolve.js';
 import type { UsersRunRecord } from './usersRunStore.js';
 
@@ -444,14 +445,19 @@ export function writtenByPlan(plan: UsersPlan): string[] {
   return [...(users ? ['User'] : []), ...(logins ? ['UserLogin'] : [])];
 }
 
-/** The objects whose rows a removal of `record` may update. */
+/** The objects whose rows a removal of `record` may update, what a call cut short set included. */
 export function writtenByRemoval(record: UsersRunRecord): string[] {
-  const users = record.users.some(
-    (user) =>
-      user.after.isActive !== user.applied.before.isActive ||
-      idKey(user.after.profileId) !== idKey(user.applied.before.profileId),
-  );
-  const logins = record.users.some((user) => user.after.isFrozen !== user.applied.before.isFrozen);
+  const sets = (record.openCalls ?? []).flatMap((call) => call.sets);
+  const users =
+    sets.some((set) => set.isActive !== undefined || set.profileId !== undefined) ||
+    record.users.some(
+      (user) =>
+        user.after.isActive !== user.applied.before.isActive ||
+        idKey(user.after.profileId) !== idKey(user.applied.before.profileId),
+    );
+  const logins =
+    sets.some((set) => set.isFrozen !== undefined) ||
+    record.users.some((user) => user.after.isFrozen !== user.applied.before.isFrozen);
   return [...(users ? ['User'] : []), ...(logins ? ['UserLogin'] : [])];
 }
 
@@ -501,6 +507,8 @@ export interface UsersGatedPlan {
   deliverability?: DeliverabilityRead;
   automation: UsersAutomationRead;
   automationRefusal?: UsersRefusal;
+  /** What was read of the calls the run it replaces never read the answer of: absent when it had none. */
+  notes?: string[];
   /** The requests sent outside the users port: the deliverability's and the automation's. */
   outsideRequests: number;
 }
@@ -512,12 +520,15 @@ export interface UsersGatedPlan {
  * the org runs on the rows the plan writes.
  */
 export async function planUsersGated(input: UsersGatedPlanInput): Promise<UsersGatedPlan> {
+  const now = input.now ?? new Date();
+  const read = input.previous && (await readOpenCalls(input.org, input.previous, now));
+  const previous = read?.record;
   const state = await readUsersState(input.org, input.users, {
-    now: input.now ?? new Date(),
-    ...(input.previous ? { previous: input.previous } : {}),
+    now,
+    ...(previous ? { previous } : {}),
   });
   let options: UsersPlanOptions = {
-    ...(input.previous ? { previous: input.previous } : {}),
+    ...(previous ? { previous } : {}),
     acceptUserEmails: input.acceptUserEmails,
     acceptEmails: input.acceptEmails,
   };
@@ -543,6 +554,7 @@ export async function planUsersGated(input: UsersGatedPlanInput): Promise<UsersG
     ...(deliverability ? { deliverability } : {}),
     automation,
     ...(refusal ? { automationRefusal: refusal } : {}),
+    ...(read?.said !== undefined ? { notes: openCallsNotes(read) } : {}),
     outsideRequests: (deliverability?.requests ?? 0) + automationRequestsOf(automation),
   };
 }
@@ -563,7 +575,11 @@ export function gatedPlanAnswerOf(
     ...(planned.refusals ?? []),
     ...(gated.automationRefusal ? [gated.automationRefusal] : []),
   ];
-  return { ...planned, ...(refusals.length > 0 ? { refusals } : {}) };
+  return {
+    ...planned,
+    ...(refusals.length > 0 ? { refusals } : {}),
+    ...(gated.notes ? { notes: gated.notes } : {}),
+  };
 }
 
 // ─── The users to hand back ──────────────────────────────────────────────────

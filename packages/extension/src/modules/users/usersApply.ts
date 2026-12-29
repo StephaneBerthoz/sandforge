@@ -22,8 +22,10 @@
  * 7. a read of what it wrote, the permission set licenses it assigned
  *    included.
  *
- * After each step the run file says what the run holds, so that a removal
- * takes back what a run cut short created. What the org refuses at a write
+ * Before each call the run file names what it is about to give or set, and
+ * after each step what the run holds, so that a removal takes back what a
+ * run cut short created: written after the step alone, a run killed as it
+ * gave ten permission sets said nothing of them. What the org refuses at a write
  * — a license taken since the plan, a deactivation it will not do — is no
  * blocking: the user is named with the org's code and words, the others go
  * on, and the run ends partial. An assignment the org calls a duplicate was
@@ -65,7 +67,13 @@ import {
 } from './usersPlan.js';
 import { presentOf } from './usersPresence.js';
 import { addressRestoredOf, idKey, readUsersState, type UsersOrgState } from './usersResolve.js';
-import type { UsersHeldAccess, UsersRunRecord, UsersRunStore } from './usersRunStore.js';
+import { readOpenCalls } from './usersOpenCalls.js';
+import type {
+  UsersHeldAccess,
+  UsersOpenCall,
+  UsersRunRecord,
+  UsersRunStore,
+} from './usersRunStore.js';
 
 /** What a plan of `sandforge users` is given. */
 export interface UsersPlanInput extends UsersPlanOptions {
@@ -90,21 +98,34 @@ export type UsersApplyOutcome =
   | { kind: 'applied'; answer: UsersApplyAnswer; record: UsersRunRecord };
 
 /** The plan of a run, read from the org: what `sandforge users plan` answers, and an apply's first part. */
-export async function planUsersIn(
-  input: UsersPlanInput,
-): Promise<{ state: UsersOrgState; plan: UsersPlan; answer: UsersPlanAnswer }> {
+export async function planUsersIn(input: UsersPlanInput): Promise<{
+  state: UsersOrgState;
+  plan: UsersPlan;
+  answer: UsersPlanAnswer;
+  /** The calls of the run it replaces whose end nobody can tell yet: the run holds them. */
+  openCalls: UsersOpenCall[];
+}> {
   const now = input.now ?? (() => new Date());
+  // What a run cut short gave in a call it never read the answer of is held as
+  // the rest of it: taken for what the user had before, nothing took it back.
+  const read = input.previous && (await readOpenCalls(input.org, input.previous, now()));
+  const previous = read?.record;
   const state = await readUsersState(input.org, input.users, {
     now: now(),
-    ...(input.previous ? { previous: input.previous } : {}),
+    ...(previous ? { previous } : {}),
   });
   const plan = planUsers(state, input.users, {
-    ...(input.previous ? { previous: input.previous } : {}),
+    ...(previous ? { previous } : {}),
     ...(input.acceptUserEmails !== undefined ? { acceptUserEmails: input.acceptUserEmails } : {}),
     ...(input.deliverability !== undefined ? { deliverability: input.deliverability } : {}),
     ...(input.acceptEmails !== undefined ? { acceptEmails: input.acceptEmails } : {}),
   });
-  return { state, plan, answer: usersPlanAnswerOf(plan, input.organization, state.requests) };
+  return {
+    state,
+    plan,
+    answer: usersPlanAnswerOf(plan, input.organization, state.requests),
+    openCalls: previous?.openCalls ?? [],
+  };
 }
 
 // ─── One user, as the run goes ───────────────────────────────────────────────
@@ -220,7 +241,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   const { org, store, signal } = input;
   const now = input.now ?? (() => new Date());
   const startedRequests = org.requests();
-  const { state, plan, answer: planned } = await planUsersIn(input);
+  const { state, plan, answer: planned, openCalls: openBefore } = await planUsersIn(input);
   if (plan.refusals.length > 0) return { kind: 'refused', plan: planned };
   if (idKey(state.connected.organizationId) !== idKey(input.organization.organizationId)) {
     throw new Error(
@@ -259,6 +280,11 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   const usernames = working.map((one) => one.planned.username);
   let emailsSent = 0;
   const startedAt = now().toISOString();
+  /**
+   * The calls the org has not answered, the one under way last: those of the
+   * run this one replaces whose end nobody can tell yet are this one's too.
+   */
+  const openCalls: UsersOpenCall[] = [...openBefore];
 
   const bodyOf = (status: UsersRunRecord['status'], ended: boolean) => ({
     ...(input.previous ? { replaces: input.previous.run } : {}),
@@ -274,6 +300,8 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         accesses: one.accesses,
         inFile: one.planned.inFile,
       })),
+    // Once ended, only when some never were answered: see `UsersRunRecord.openCalls`.
+    ...(!ended || openCalls.length > 0 ? { openCalls } : {}),
   });
   const recordOf = (
     run: number,
@@ -292,6 +320,39 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   /** Per user, the permission set licenses the org refused, by their first 15 characters: the sets needing them are not sent. */
   const seatsRefused = new Map<Working, Map<string, { code: string; name: string }>>();
 
+  /**
+   * Send a call once the run's file names what it is about to do, row by row
+   * as `rows` gives it, and close it there once the org answered: a line the
+   * disk refuses sends nothing, and a row whose call broke once it was out
+   * stays named.
+   */
+  const calling = async <K extends 'gives' | 'sets' | 'asks'>(
+    kind: K,
+    rows: UsersOpenCall[K],
+    send: () => Promise<UsersSaveResult[]>,
+  ): Promise<UsersSaveResult[]> => {
+    const open: UsersOpenCall = {
+      at: now().toISOString(),
+      gives: [],
+      sets: [],
+      asks: [],
+      [kind]: rows,
+    };
+    openCalls.push(open);
+    try {
+      await store.write(recordOf(run, 'running', false));
+    } catch (err: unknown) {
+      // Never sent: not a call the org may have done.
+      openCalls.pop();
+      throw err;
+    }
+    const answers = await send();
+    openCalls.splice(openCalls.indexOf(open), 1);
+    const unanswered = rows.filter((_, at) => answers[at]?.broke === true);
+    if (unanswered.length > 0) openCalls.push({ ...open, [kind]: unanswered });
+    return answers;
+  };
+
   /** Update one field of each user of `rows`, as one collection: what the org took, written in. */
   const updateUsers = async (
     rows: Working[],
@@ -299,9 +360,23 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     test: (change: UsersChange) => boolean,
     object: 'User' | 'UserLogin',
     took: (one: Working) => void,
+    sets: (one: Working) => Omit<UsersOpenCall['sets'][number], 'userId'> | 'address',
   ): Promise<void> => {
     if (rows.length === 0) return;
-    const answers = await org.update(object, rows.map(write));
+    const send = (): Promise<UsersSaveResult[]> => org.update(object, rows.map(write));
+    const [first] = rows.map(sets);
+    const answers =
+      first === 'address'
+        ? await calling(
+            'asks',
+            rows.map((one) => one.userId),
+            send,
+          )
+        : await calling(
+            'sets',
+            rows.map((one) => ({ userId: one.userId, ...(sets(one) as object) })),
+            send,
+          );
     rows.forEach((one, at) => {
       const change = changeOf(one.planned, test);
       if (answers[at]?.success === true) {
@@ -324,6 +399,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         (one) => {
           one.standing.profileId = one.planned.writes.profileId ?? one.standing.profileId;
         },
+        (one) => ({ profileId: one.planned.writes.profileId }),
       ),
     // 2. Deactivations, then activations.
     async () => {
@@ -336,6 +412,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
           (one) => {
             one.standing.isActive = isActive;
           },
+          () => ({ isActive }),
         );
       }
     },
@@ -349,6 +426,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         (one) => {
           one.standing.isFrozen = one.planned.writes.isFrozen ?? one.standing.isFrozen;
         },
+        (one) => ({ isFrozen: one.planned.writes.isFrozen }),
       ),
     // 4. The permission set licenses the sets need, then the sets and their groups.
     async () => {
@@ -356,12 +434,22 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         one.planned.writes.assignLicense.map((seat) => ({ one, seat })),
       );
       if (seats.length > 0) {
-        const answers = await org.create(
-          'PermissionSetLicenseAssign',
+        const answers = await calling(
+          'gives',
           seats.map(({ one, seat }) => ({
-            AssigneeId: one.userId,
-            PermissionSetLicenseId: seat.licenseId,
+            userId: one.userId,
+            what: 'permissionSetLicense' as const,
+            name: seat.name,
+            of: seat.licenseId,
           })),
+          () =>
+            org.create(
+              'PermissionSetLicenseAssign',
+              seats.map(({ one, seat }) => ({
+                AssigneeId: one.userId,
+                PermissionSetLicenseId: seat.licenseId,
+              })),
+            ),
         );
         seats.forEach(({ one, seat }, at) => {
           const answer = answers[at];
@@ -403,13 +491,23 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         }),
       );
       if (rows.length > 0) {
-        const answers = await org.create(
-          'PermissionSetAssignment',
-          rows.map(({ one, assign }) =>
-            assign.what === 'permissionSet'
-              ? { AssigneeId: one.userId, PermissionSetId: assign.setId }
-              : { AssigneeId: one.userId, PermissionSetGroupId: assign.setId },
-          ),
+        const answers = await calling(
+          'gives',
+          rows.map(({ one, assign }) => ({
+            userId: one.userId,
+            what: assign.what,
+            name: assign.name,
+            of: assign.setId,
+          })),
+          () =>
+            org.create(
+              'PermissionSetAssignment',
+              rows.map(({ one, assign }) =>
+                assign.what === 'permissionSet'
+                  ? { AssigneeId: one.userId, PermissionSetId: assign.setId }
+                  : { AssigneeId: one.userId, PermissionSetGroupId: assign.setId },
+              ),
+            ),
         );
         rows.forEach(({ one, assign }, at) => {
           const answer = answers[at];
@@ -468,9 +566,20 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         );
         if (rows.length > 0) {
           const known = new Set([...there.values()].map(idKey));
-          const answers = await org.create(
-            'GroupMember',
-            rows.map(({ one, join }) => ({ GroupId: join.groupId, UserOrGroupId: one.userId })),
+          const answers = await calling(
+            'gives',
+            rows.map(({ one, join }) => ({
+              userId: one.userId,
+              what: 'group' as const,
+              name: join.name,
+              type: join.type,
+              of: join.groupId,
+            })),
+            () =>
+              org.create(
+                'GroupMember',
+                rows.map(({ one, join }) => ({ GroupId: join.groupId, UserOrGroupId: one.userId })),
+              ),
           );
           rows.forEach(({ one, join }, at) => {
             const answer = answers[at];
@@ -504,6 +613,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
           emailsSent += 1;
           one.address = 'awaiting';
         },
+        () => 'address',
       ),
   ];
 

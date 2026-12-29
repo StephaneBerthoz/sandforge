@@ -252,6 +252,10 @@ usernames, booleans and the names of profiles, permission sets, their licenses
 and groups; never an address, never a person's name. In a home folder kept in git
 that does not leave ~/.sandforge out, the run says so, with the line to add to
 its .gitignore, on stderr and under notes with --json.
+The file names each call before it goes: of a run stopped during one, remove
+reads in the org what the call gave or set, takes it back with the rest and says
+so (cutShort with --json). What it cannot tell the run gave is kept and named,
+exit 3: an access the org dates from another time, a call it may still be at.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
@@ -262,7 +266,8 @@ Exit codes:
      (give --yes)
   3  partial: the org refused a write the plan took for possible — a license
      taken since, a deactivation it will not do —, the user named in the org's
-     code and words, the others set up; or a removal kept something, said why
+     code and words, the others set up; or a removal kept something, said why,
+     or could not tell what a run stopped during a call had given
   130  Ctrl-C (143 SIGTERM, 129 SIGHUP): the run ends after the step under
      way, its file saying what it holds, for remove to take back
 `;
@@ -738,6 +743,7 @@ function planLines(
     else what = 'as the config says already: nothing to do';
     lines.push(`  ${who}: ${what}`);
   }
+  for (const note of answer.notes ?? []) lines.push(note);
   if (answer.licenses !== undefined) {
     lines.push(
       `licenses: ${answer.licenses
@@ -828,6 +834,7 @@ function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
       lines.push(`  ${user.username}: kept ${changeWords(kept.change)}: ${kept.why}`);
     }
   }
+  if (answer.cutShort !== undefined) lines.push(`  ${answer.cutShort}`);
   for (const refusal of answer.refusals ?? []) lines.push(refusedLine(refusal));
   lines.push(`API requests: ${answer.apiRequests}`);
   return lines;
@@ -968,10 +975,11 @@ async function planOrApply(
     endWith(FAILED_EXIT);
     return;
   }
+  const notes = [...(answer.notes ?? []), ...(kept !== undefined ? [kept] : [])];
   const applied: UsersApplyAnswer = {
     ...outcome.answer,
     apiRequests: sentSoFar(gated.outsideRequests),
-    ...(kept !== undefined ? { notes: [kept] } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
   };
   auditUsersRun(reached, args.org, {
     action: 'users_apply',

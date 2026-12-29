@@ -2445,6 +2445,8 @@ export function usersStepLines(step: EnvStepResult): string[] {
   for (const kept of Array.isArray(removal?.kept) ? removal.kept : []) {
     lines.push(`      ${kept.username}: ${changeWords(kept.change)} kept, ${kept.why}`);
   }
+  const cutShort = removal?.answer?.cutShort;
+  if (cutShort !== undefined) lines.push(`      ${cutShort}`);
   return lines;
 }
 

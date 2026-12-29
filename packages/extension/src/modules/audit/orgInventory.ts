@@ -1240,6 +1240,12 @@ function usersRow(
     const object = ACCESS_OBJECT[access.what] ?? access.what;
     ids.set(object, [...(ids.get(object) ?? []), access.id]);
   }
+  // What it was giving as it stopped, no id known of it, may be in the org:
+  // counted with the rest, for its removal to read.
+  for (const give of (record.openCalls ?? []).flatMap((call) => call.gives)) {
+    const object = ACCESS_OBJECT[give.what] ?? give.what;
+    ids.set(object, [...(ids.get(object) ?? []), give.of]);
+  }
   if (ids.size === 0) return undefined;
   const state =
     matched === 'before'

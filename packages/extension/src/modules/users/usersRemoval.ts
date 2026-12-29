@@ -27,6 +27,11 @@
  * deactivation it will not do, a license taken since — is kept and named
  * in its code and words, and a later removal tries it again.
  *
+ * What a run cut short was giving as it stopped is in its file, never what it
+ * gave: it is read in the org first (`usersOpenCalls.ts`), and taken back with
+ * the rest. What nobody can tell the run gave is kept, named, the removal
+ * partial: said done, it left the access there with nothing to say so.
+ *
  * Never undone: an address asked back, which is its owner's to confirm and
  * which SandForge never puts under `.invalid` again; and the user itself,
  * which Salesforce does not delete.
@@ -43,6 +48,7 @@ import {
   type UsersOrgError,
 } from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
+import { accessChange, accessObjectOf, readOpenCalls } from './usersOpenCalls.js';
 import { presentOf } from './usersPresence.js';
 import { idKey, manageUsersOf } from './usersResolve.js';
 import {
@@ -151,9 +157,7 @@ export function undoOf(
 
 /** A held access's change, taken back. */
 function removedOf(access: UsersHeldAccess): UsersChange {
-  return access.what === 'group'
-    ? { what: 'group', name: access.name, type: access.type ?? 'Regular', to: 'removed' }
-    : { what: access.what, name: access.name, to: 'removed' };
+  return accessChange(access, 'removed');
 }
 
 /** A removal refused before anything was read of the users or written. */
@@ -201,7 +205,6 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       requests(),
     );
   }
-  const { record } = kept;
   const replacing = (await store.list(connected.organizationId)).find(
     (each) => each.replaces === run,
   );
@@ -219,6 +222,9 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     const refusal = noRightRefusal(connected.username, manageUsers);
     return refusedAnswer(input, refusal.code, refusal.message, requests());
   }
+
+  const read = await readOpenCalls(org, kept.record, now());
+  const { record } = read;
 
   // What the org holds now of each user the run holds.
   const held = record.users;
@@ -254,15 +260,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const ids = (object: UsersAccessObject) =>
     held.flatMap((user) =>
       user.accesses
-        .filter(
-          (access) =>
-            object ===
-            (access.what === 'group'
-              ? 'GroupMember'
-              : access.what === 'permissionSetLicense'
-                ? 'PermissionSetLicenseAssign'
-                : 'PermissionSetAssignment'),
-        )
+        .filter((access) => accessObjectOf(access.what) === object)
         .map((access) => access.id),
     );
   for (const object of [
@@ -457,7 +455,14 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   }
 
   const users = removing.map((one) => {
-    const kept = [...one.undo.kept, ...one.refused.map(({ change, why }) => ({ change, why }))];
+    const kept = [
+      ...one.undo.kept,
+      ...one.refused.map(({ change, why }) => ({ change, why })),
+      ...(read.unsure.get(idKey(one.user.applied.userId)) ?? []).map(({ change, why }) => ({
+        change,
+        why: wordsWithoutAddresses(why, usernames).slice(0, 2_000),
+      })),
+    ];
     return {
       username: one.user.applied.username,
       userId: one.user.applied.userId,
@@ -469,7 +474,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const keptCount = users.reduce((sum, user) => sum + (user.kept?.length ?? 0), 0);
   const status: UsersRemoveAnswer['status'] = cancelled
     ? 'cancelled'
-    : keptCount > 0
+    : keptCount > 0 || read.untold
       ? 'partial'
       : 'success';
   const journaled: UsersRunRecord = {
@@ -494,6 +499,12 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     run,
     status,
     users,
+    ...(read.said !== undefined
+      ? {
+          cutShort:
+            read.said + (read.untold ? '. Another removal of the run goes by its file alone' : ''),
+        }
+      : {}),
     apiRequests: requests(),
   };
 }

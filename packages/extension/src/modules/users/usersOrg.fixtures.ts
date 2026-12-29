@@ -213,9 +213,10 @@ export const USERS_ORG_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'PermissionSetGroupId',
     'IsActive',
     'ExpirationDate',
+    'SystemModstamp',
   ],
   Group: ['Id', 'Name', 'DeveloperName', 'Type', 'RelatedId', 'Email'],
-  GroupMember: ['Id', 'GroupId', 'UserOrGroupId'],
+  GroupMember: ['Id', 'GroupId', 'UserOrGroupId', 'SystemModstamp'],
   SetupAuditTrail: ['Id', 'Action', 'Section', 'Display', 'CreatedDate', 'CreatedById'],
   PermissionSetLicense: [
     'Id',
@@ -226,7 +227,7 @@ export const USERS_ORG_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'Status',
     'ExpirationDate',
   ],
-  PermissionSetLicenseAssign: ['Id', 'AssigneeId', 'PermissionSetLicenseId'],
+  PermissionSetLicenseAssign: ['Id', 'AssigneeId', 'PermissionSetLicenseId', 'SystemModstamp'],
   UserPermissionAccess: [
     'PermissionsManageUsers',
     'PermissionsAssignPermissionSets',
@@ -471,6 +472,11 @@ export interface UsersTestOrg {
   /** Who holds which permission set license, live. */
   licenseAssignments: TestLicenseAssignment[];
   auditTrail: TestAuditLine[];
+  /**
+   * When the org dates each access, by its id: from its clock as it created
+   * it, `2026-01-15T09:00:00.000+0000` for one it held already.
+   */
+  stamps: Map<string, string>;
   /** The used licenses of a license, as `UserLicense.UsedLicenses` answers it. */
   usedLicenses: (licenseId: string) => number;
   /** Its owner clicks the link sent to the address asked: the address is restored. */
@@ -503,6 +509,11 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
   const asked = new Map<string, string>();
   const pages = new Map<string, Array<Record<string, unknown>>>();
   const now = setup.now ?? (() => new Date('2026-11-20T08:14:00.000Z'));
+  const stamps = new Map<string, string>();
+  const stampOf = (id: string): string => stamps.get(id) ?? '2026-01-15T09:00:00.000+0000';
+  const stamp = (id: string): void => {
+    stamps.set(id, now().toISOString().replace('Z', '+0000'));
+  };
   let emails = 0;
   let created = 0;
   let cursors = 0;
@@ -581,6 +592,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           PermissionSetId: a.permissionSetId ?? null,
           PermissionSetGroupId: a.permissionSetGroupId ?? null,
           IsActive: true,
+          SystemModstamp: stampOf(a.id),
         }));
       case 'Group':
         return (setup.groups ?? []).map((group) => ({
@@ -590,7 +602,12 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           Type: group.type,
         }));
       case 'GroupMember':
-        return memberships.map((m) => ({ Id: m.id, GroupId: m.groupId, UserOrGroupId: m.userId }));
+        return memberships.map((m) => ({
+          Id: m.id,
+          GroupId: m.groupId,
+          UserOrGroupId: m.userId,
+          SystemModstamp: stampOf(m.id),
+        }));
       case 'SetupAuditTrail':
         return auditTrail.map((line, at) => ({
           Id: newId('0Ym', at + 1),
@@ -614,6 +631,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
           Id: a.id,
           AssigneeId: a.assigneeId,
           PermissionSetLicenseId: a.permissionSetLicenseId,
+          SystemModstamp: stampOf(a.id),
         }));
       case 'UserPermissionAccess':
         return [{ PermissionsManageUsers: setup.manageUsers ?? true }];
@@ -830,6 +848,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     }
     created += 1;
     const id = newId('0Pa', created);
+    stamp(id);
     assignments.push({
       id,
       assigneeId,
@@ -866,6 +885,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     }
     created += 1;
     const id = newId('2LA', 100 + created);
+    stamp(id);
     licenseAssignments.push({ id, assigneeId, permissionSetLicenseId: license.id });
     return { id, success: true, errors: [] };
   };
@@ -881,6 +901,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     if (held) return { id: held.id, success: true, errors: [] };
     created += 1;
     const id = newId('011', created);
+    stamp(id);
     memberships.push({ id, groupId, userId });
     return { id, success: true, errors: [] };
   };
@@ -1037,6 +1058,7 @@ export function usersTestOrg(setup: UsersTestOrgSetup): UsersTestOrg {
     memberships,
     licenseAssignments,
     auditTrail,
+    stamps,
     usedLicenses,
     confirmAddress: (userId) => {
       const user = users.find((u) => same(u.id, userId));

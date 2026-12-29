@@ -412,6 +412,19 @@ describe('what an apply of sandforge users answers, and its removal', () => {
     ).toBe(false);
   });
 
+  it('reads what was found of the calls a run cut short never read the answer of', () => {
+    const removed = {
+      org: ORG,
+      run: 1,
+      status: 'partial',
+      users: [],
+      apiRequests: 5,
+      cutShort: 'run 1 never read the answer of a call that had 1 change(s) to make: 0 read',
+    };
+    expect(usersRemoveAnswerSchema.safeParse(removed).success).toBe(true);
+    expect(usersRemoveAnswerSchema.safeParse({ ...removed, cutShort: '' }).success).toBe(false);
+  });
+
   it('reads what the org had taken back already as the removal came to it', () => {
     const removed = {
       org: ORG,

@@ -463,6 +463,8 @@ export const usersPlanAnswerSchema = z.strictObject({
     .array(usersRefusalSchema)
     .max(USERS_RUN_MAX + 20)
     .optional(),
+  /** What the plan says beside: what the run it replaces, cut short, was found to have done. */
+  notes: z.array(z.string().min(1).max(10_000)).max(10).optional(),
 });
 
 export type UsersPlanUser = z.infer<typeof usersPlanUserSchema>;
@@ -605,6 +607,12 @@ export const usersRemoveAnswerSchema = z.strictObject({
   status: usersStatusSchema,
   users: z.array(usersRemovedUserSchema).max(USERS_RUN_MAX),
   apiRequests: countSchema,
+  /**
+   * What was read in the org of the calls the run never had an answer to, the
+   * run cut short or its connection dropped: absent when every one was
+   * answered. What nobody can tell of them is under each user's `kept`.
+   */
+  cutShort: z.string().min(1).max(4_000).optional(),
   refusals: z
     .array(usersRefusalSchema)
     .max(USERS_RUN_MAX + 20)

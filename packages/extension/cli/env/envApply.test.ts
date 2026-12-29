@@ -1231,6 +1231,19 @@ describe('what an apply says', () => {
       { plan, steps: [step], status: 'success', state: { serial: 5 } },
       'destroy',
     );
+    // A run cut short: what was read of the call it was cut in, beside what it kept.
+    const cutShort = 'run 1 never read the answer of a call that had 2 change(s) to make';
+    expect(
+      runResultLines(
+        {
+          plan,
+          steps: [{ ...step, answer: { ...answer, answer: { ...answer.answer, cutShort } } }],
+          status: 'success',
+          state: { serial: 5 },
+        },
+        'destroy',
+      ),
+    ).toContain(`      ${cutShort}`);
     // Nothing of its users put back: the deletions alone.
     const accessesAlone = runResultLines(
       {

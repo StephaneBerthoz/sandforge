@@ -1318,6 +1318,60 @@ describe('a removal', () => {
     expect(stderr).toContain('CANNOT_UPDATE_DEFAULT_WORKFLOW_USER');
   });
 
+  it('takes back what the org gave in the call a run was killed in, says so, and ends on 3 for a run that names no call', async () => {
+    const { org } = reach(acmeSetup());
+    expect(
+      await run('apply', '--org', 'uat', '--config', configFile(), '--yes', '--accept-user-emails'),
+    ).toBe(0);
+    // The file as the run left it, killed as it gave the permission set.
+    const store = new UsersRunStore({ root: join(journal, 'users') });
+    const ended = await store.read(ACME.organizationId, 1);
+    if (!ended) throw new Error('no run');
+    const [assignment] = org.assignments;
+    if (!assignment) throw new Error('nothing given');
+    org.stamps.set(assignment.id, ended.startedAt);
+    const { endedAt, ...running } = ended;
+    expect(endedAt).toBeDefined();
+    const cut = {
+      ...running,
+      status: 'running' as const,
+      users: ended.users.map((user) => ({
+        ...user,
+        accesses: user.accesses.filter((access) => access.id !== assignment.id),
+      })),
+    };
+    await store.write({
+      ...cut,
+      openCalls: [
+        {
+          at: ended.startedAt,
+          gives: [
+            {
+              userId: assignment.assigneeId,
+              what: 'permissionSet',
+              name: 'QA_Tools',
+              of: ACME.permissionSets.qaTools,
+            },
+          ],
+          sets: [],
+          asks: [],
+        },
+      ],
+    });
+
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes', '--json')).toBe(0);
+    expect(usersRemoveAnswerSchema.parse(answer())).toMatchObject({ status: 'success' });
+    expect(org.assignments).toEqual([]);
+    expect(stderr).toContain(
+      'run 1 never read the answer of a call that had 1 change(s) to make: 1 of them read in the ' +
+        "org, and taken as the run's",
+    );
+
+    await store.write(cut);
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes')).toBe(3);
+    expect(stdout).toContain('does not say what it was giving as it stopped');
+  });
+
   it('refuses a removal that fires the org’s automation, exit 1, unless --accept-automation', async () => {
     const { org } = reach(acmeSetup());
     expect(

@@ -41,6 +41,7 @@ import {
   runFile,
   savedConfigFolder,
   usersRun,
+  RUN_USER,
 } from './orgInventory.fixtures.js';
 
 /*
@@ -1243,6 +1244,35 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     expect(rows.find((row) => row.runId === 'run-2')).toMatchObject({
       state: 'unfinished',
       takeBack: { command: { tool: 'users' } },
+    });
+  });
+
+  it('lists a run of users killed as it gave its first accesses, which its file names and holds none of yet', async () => {
+    const give = { userId: RUN_USER, what: 'permissionSet', name: 'QA_Tools' };
+    usersRun(journal, ORG, 1, [], {
+      status: 'running',
+      endedAt: undefined,
+      openCalls: [
+        {
+          at: '2026-11-30T08:00:10.000Z',
+          gives: [
+            { ...give, of: fakeId('0PS', 1) },
+            { ...give, name: 'QA_Reports', of: fakeId('0PS', 2) },
+          ],
+          sets: [],
+          asks: [],
+        },
+      ],
+    });
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: 'users',
+      state: 'unfinished',
+      objects: [{ objectApiName: 'PermissionSetAssignment', left: 2 }],
+      takeBack: { command: { tool: 'users', words: ['remove', '--org', 'TGT', '--run', '1'] } },
     });
   });
 

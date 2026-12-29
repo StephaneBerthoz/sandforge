@@ -12,9 +12,12 @@
  *     run-<n>.lock     while run n is at work: the process that runs it
  * ```
  *
- * A run file is written before the run's first write and again after each
- * of its steps, so that a run cut short still says what a removal takes
- * back. It is taken whole: written beside itself, then renamed over.
+ * A run file is written before each call that gives an access or sets a
+ * user, naming what the call is about to do (`openCalls`), and again after
+ * each step with what the org answered, so that a run cut short still says
+ * what a removal takes back: written after the step alone, a run killed
+ * during one said nothing of it. It is taken whole: written beside itself,
+ * then renamed over.
  *
  * A run under way and one killed leave the same file, with no end. The lock
  * beside it tells them apart (`linkedLock.ts`): held from the run's first
@@ -124,6 +127,42 @@ export const usersHeldUserSchema = z.strictObject({
   inFile: z.boolean(),
 });
 
+/**
+ * A call the org has not answered, as far as the run knows: when it went, on
+ * this machine's clock, and what it was about to do. A process killed leaves
+ * the one it had under way, a call whose connection dropped once it was out
+ * stays named too; a removal reads in the org what each came to
+ * (`usersOpenCalls.ts`). An address is never named, only whose is asked.
+ */
+const openCallSchema = z.strictObject({
+  at: instantSchema,
+  /** The accesses it gives: whose, which by name, and the id of the set, the license or the group. */
+  gives: z
+    .array(
+      z.strictObject({
+        userId: z.string().regex(/^005[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
+        what: heldAccessSchema.shape.what,
+        name: heldAccessSchema.shape.name,
+        type: heldAccessSchema.shape.type,
+        of: z.string().regex(/^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/),
+      }),
+    )
+    .max(USERS_RUN_MAX * (USERS_MAX_PERMISSION_SETS + USERS_MAX_PERMISSION_SET_GROUPS)),
+  /** What it sets of users. */
+  sets: z
+    .array(
+      z.strictObject({
+        userId: z.string().regex(/^005[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/),
+        isActive: userStandingSchema.shape.isActive.optional(),
+        isFrozen: userStandingSchema.shape.isFrozen.optional(),
+        profileId: userStandingSchema.shape.profileId.optional(),
+      }),
+    )
+    .max(USERS_RUN_MAX),
+  /** The users whose address it asks back: a link mailed to each, which nothing takes back. */
+  asks: z.array(z.string().regex(/^005[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/)).max(USERS_RUN_MAX),
+});
+
 /** One removal of a run: when, how it ended, how much it put back and kept, and the codes it met. */
 const removalSchema = z.strictObject({
   at: instantSchema,
@@ -146,11 +185,19 @@ export const usersRunRecordSchema = z.strictObject({
   endedAt: instantSchema.optional(),
   emailsToPeople: countSchema,
   users: z.array(usersHeldUserSchema).max(USERS_RUN_MAX),
+  /**
+   * The calls not answered: a list while the run writes, empty between two
+   * calls; kept once it ended only when some never were. A version before
+   * 1.96.0 reads no file that has the key, and wrote none of a run it never
+   * saw end: absent there, nobody can tell what that run was doing.
+   */
+  openCalls: z.array(openCallSchema).max(100).optional(),
   removals: z.array(removalSchema).max(1_000).optional(),
 });
 
 export type UsersHeldUser = z.infer<typeof usersHeldUserSchema>;
 export type UsersHeldAccess = z.infer<typeof heldAccessSchema>;
+export type UsersOpenCall = z.infer<typeof openCallSchema>;
 export type UsersRunRecord = z.infer<typeof usersRunRecordSchema>;
 
 /** What a run file keeps of a refusal of the org: its code, never its words. */

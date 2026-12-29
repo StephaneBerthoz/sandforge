@@ -470,15 +470,18 @@ export function usersDryRunCount(answer: UsersDryRunAnswer): EnvDryRunCount {
   const refusals = answer.refusals ?? [];
   const refusal = refusals.length > 0 ? refusals.map((r) => r.message).join(' ') : undefined;
   const codes = [...new Set(refusals.map((r) => r.code))];
-  const notes = (answer.licenses ?? [])
-    .filter((license) => license.toUse > 0)
-    .map(
-      (license) =>
-        `${license.name}: ${license.used} of ${license.total} used, ${license.toUse} more taken ` +
-        (license.permissionSetLicense
-          ? 'by the permission sets that need it'
-          : 'by the activations and the profiles'),
-    );
+  const notes = [
+    ...(answer.notes ?? []),
+    ...(answer.licenses ?? [])
+      .filter((license) => license.toUse > 0)
+      .map(
+        (license) =>
+          `${license.name}: ${license.used} of ${license.total} used, ${license.toUse} more taken ` +
+          (license.permissionSetLicense
+            ? 'by the permission sets that need it'
+            : 'by the activations and the profiles'),
+      ),
+  ];
   return {
     objects: [{ object: 'User', wouldCreate: changing }],
     total: changing,
