@@ -387,7 +387,7 @@ describe('Step4_Review', () => {
     };
     const { rerender } = render(<Step4Review {...defaultProps} scope={scope} />);
     expect(screen.getByTestId('step4-scope-direct-relations').textContent).toBe(
-      en.autopilot.step4.scope.directRelations,
+      en.runResults.directRelations.plan,
     );
 
     rerender(<Step4Review {...defaultProps} scope={{ ...scope, selected: ['Contact'] }} />);

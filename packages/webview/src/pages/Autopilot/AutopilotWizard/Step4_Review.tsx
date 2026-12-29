@@ -508,7 +508,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
           )}
           {copiesRelations && (
             <p className="text-xs text-text-secondary" data-testid="step4-scope-direct-relations">
-              {t('autopilot.step4.scope.directRelations')}
+              {t('runResults.directRelations.plan')}
             </p>
           )}
           {scope.currencies && (

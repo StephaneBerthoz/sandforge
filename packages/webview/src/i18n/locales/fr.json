@@ -2333,12 +2333,6 @@
     "written": {
       "byThePlatform_one": "{{count}} rôle de contact rattaché à celui que la plateforme a écrit avec son opportunité, pour le contact avec lequel elle est entrée, non écrit ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
       "byThePlatform_other": "{{count}} rôles de contact rattachés à ceux que la plateforme a écrits avec leur opportunité, pour le contact avec lequel chacune est entrée, non écrits ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
-      "directRelations_one": "{{count}} relation liée à celle que la plateforme crée entre son contact et le compte de celui-ci, non écrite ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
-      "directRelations_other": "{{count}} relations liées à celles que la plateforme crée entre un contact et son compte, non écrites ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
-      "directRelationsKept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
-      "directRelationsKept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
-      "directRelationsWithout_one": "{{count}} d'entre elles a reçu les autres champs sans {{fields}}, refusé par l'org cible.",
-      "directRelationsWithout_other": "{{count}} d'entre elles ont reçu les autres champs sans {{fields}}, refusé par l'org cible.",
       "conflicts_one": "{{count}} enregistrement écrit avait d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflicts_other": "{{count}} enregistrements écrits avaient d'autres valeurs dans la cible : « {{strategy}} » a décidé laquelle reste. Avec une valeur de la cible gardée : {{kept}}. Champs qui diffèrent : {{fields}}.",
       "conflictsAfterAnonymization": "L'objet est relu en entier parce que son anonymisation a changé : certains de ces enregistrements peuvent ne différer que pour cela, et une valeur gardée dans la cible reste alors telle quelle, données personnelles peut-être comprises. Pour la remplacer, exécutez la configuration en entier avec « {{strategy}} ».",
@@ -2348,7 +2342,6 @@
       "linkedToCopy_other": "{{count}} enregistrements liés à des copies faites par l'exécution du {{time}}, non écrits : la cible les a refusés comme doublons de ces copies. Ce que l'exécution écrit sous eux pointe vers elles, et supprimer cette exécution précédente efface les copies.",
       "linkedToCreated_one": "{{count}} enregistrement lié à un enregistrement créé par cette exécution, non écrit : la cible l'a refusé comme copie de celui-ci. Ce que l'exécution écrit sous lui pointe vers cet enregistrement, et supprimer l'exécution l'efface aussi.",
       "linkedToCreated_other": "{{count}} enregistrements liés à des enregistrements créés par cette exécution, non écrits : la cible les a refusés comme copies de ceux-ci. Ce que l'exécution écrit sous eux pointe vers ces enregistrements, et supprimer l'exécution les efface aussi.",
-      "refusal": "Les mots de la cible :",
       "notInTarget_one": "{{count}} enregistrement écrit sans {{fields}} : il désignait un enregistrement que l'org cible n'a pas.",
       "notInTarget_other": "{{count}} enregistrements écrits sans {{fields}} : ils désignaient des enregistrements que l'org cible n'a pas.",
       "ownerRefusedEarlier_one": "{{count}} enregistrement écrit sans {{fields}} dès le départ : l'org cible a refusé le même propriétaire plus tôt dans cette exécution, un utilisateur qu'elle n'a pas.",
@@ -7323,7 +7316,6 @@
         "required": "un enregistrement ne peut pas être écrit sans lui : ces enregistrements seront refusés",
         "standardNeeded": "{{object}} est pris bien que les objets standard n'aient pas été demandés : {{field}} ne peut pas rester vide.",
         "followedByDefault": "{{object}} est suivi bien que les objets standard n'aient pas été demandés, comme il l'est par défaut : {{fields}} y font référence.",
-        "directRelations": "La relation d'un contact avec son propre compte est celle que l'org cible crée avec le contact : l'exécution s'y lie, ne l'écrit pas une seconde fois et lui donne les champs de la source qui lui manquent. Celle d'un contact que l'org cible a déjà garde ses valeurs.",
         "currencies": "Devises que l'org cible n'a pas actives : {{currencies}}. Un enregistrement dans l'une d'elles est écrit en {{writtenIn}}, sa devise de société, ses montants convertis aux taux de l'org source ({{objects}}).",
         "cutShort": "{{object}} : les {{copied}} premiers de ses {{total}} enregistrements par Id sont copiés, avec les parents qu'ils désignent. Pour en copier davantage, augmentez sandforge.forge.maxRecordsPerObject dans les paramètres, jusqu'à 1 000 000 ; ou copiez avec Forge un échantillon de l'org entière qui tient dans la cible : Profondeur ALL.",
         "cutShortUncounted": "{{object}} : les {{copied}} premiers de ses enregistrements par Id sont copiés, avec les parents qu'ils désignent. Pour en copier davantage, augmentez sandforge.forge.maxRecordsPerObject dans les paramètres, jusqu'à 1 000 000 ; ou copiez avec Forge un échantillon de l'org entière qui tient dans la cible : Profondeur ALL."
@@ -8592,7 +8584,6 @@
       "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez."
     },
     "automation": {
-      "givenBack": "quand le retrait lui rend ses valeurs d'avant l'exécution",
       "broughtBack": "après restauration, quand le retrait le rétablit depuis la corbeille",
       "recreated": "quand le retour arrière le recrée, avec un nouvel Id"
     },
@@ -8712,11 +8703,6 @@
       "sessionRunCut": "{{source}} → {{target}}, lancée le {{started}} : la fenêtre s'est fermée avant son arrêt",
       "sessionElsewhere": "Écrit encore dans une autre fenêtre : elle pourra être retirée une fois arrêtée là-bas.",
       "realtimeSession": "une session Temps réel",
-      "automationTitle": "Ce que {{org}} exécute quand on revient sur cette exécution",
-      "automationLoading": "Lecture de ce que {{org}} exécute quand on revient sur cette exécution…",
-      "automationIntro": "Quand on revient sur cette exécution, {{org}} exécute :",
-      "automationNone": "Rien de ce que {{org}} automatise ne s'exécute quand on revient sur cette exécution.",
-      "automationError": "Ce que {{org}} exécute quand on revient sur cette exécution n'a pas pu être lu : {{reason}}",
       "confirmGiveBack_one": "Rendre {{formatted}} enregistrement",
       "confirmGiveBack_other": "Rendre {{formatted}} enregistrements",
       "confirmBringBack_one": "Rétablir {{formatted}} enregistrement",
@@ -9007,7 +8993,15 @@
       "intro": "Quand ces enregistrements sont supprimés, {{org}} exécute :",
       "none": "Rien de ce que {{org}} automatise ne s'exécute quand ces enregistrements sont supprimés.",
       "error": "Ce que {{org}} exécute quand ces enregistrements partent n'a pas pu être lu : {{reason}}",
-      "drafted": "quand la suppression le remet en Brouillon pour le supprimer"
+      "drafted": "quand la suppression le remet en Brouillon pour le supprimer",
+      "givenBack": "quand le retrait lui rend ses valeurs d'avant l'exécution",
+      "steps": {
+        "title": "Ce que {{org}} exécute quand on revient sur cette exécution",
+        "loading": "Lecture de ce que {{org}} exécute quand on revient sur cette exécution…",
+        "intro": "Quand on revient sur cette exécution, {{org}} exécute :",
+        "none": "Rien de ce que {{org}} automatise ne s'exécute quand on revient sur cette exécution.",
+        "error": "Ce que {{org}} exécute quand on revient sur cette exécution n'a pas pu être lu : {{reason}}"
+      }
     }
   },
   "runResults": {
@@ -9161,7 +9155,14 @@
       "wouldGive_one": "{{count}} relation serait liée à celle que la plateforme crée entre son contact et le compte de celui-ci, sans être écrite. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
       "wouldGive_other": "{{count}} relations seraient liées à celles que la plateforme crée entre un contact et son compte, sans être écrites. Recevraient les champs de la source qui leur manquent ({{fields}}) : {{given}}.",
       "kept_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides.",
-      "kept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides."
+      "kept_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : une relation que l'exécution ne vient pas de créer ne reçoit que les champs qu'elle a vides.",
+      "plan": "La relation d'un contact avec son propre compte est celle que l'org cible crée avec le contact : l'exécution s'y lie, ne l'écrit pas une seconde fois et lui donne les champs de la source qui lui manquent. Celle d'un contact que l'org cible a déjà garde ses valeurs.",
+      "given_one": "{{count}} relation liée à celle que la plateforme crée entre son contact et le compte de celui-ci, non écrite ; ayant reçu les champs de la source qui lui manquaient : {{given}}.",
+      "given_other": "{{count}} relations liées à celles que la plateforme crée entre un contact et son compte, non écrites ; ayant reçu les champs de la source qui leur manquaient : {{given}}.",
+      "without_one": "{{count}} d'entre elles a reçu les autres champs sans {{fields}}, refusé par l'org cible.",
+      "without_other": "{{count}} d'entre elles ont reçu les autres champs sans {{fields}}, refusé par l'org cible.",
+      "keptHeld_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
+      "keptHeld_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution."
     },
     "checkpointNow": {
       "why": "Avant que vos testeurs ne commencent, gardez {{org}} telle qu'elle est maintenant comme point où revenir. Revenir à ce point l'y ramène ensuite, quel que soit l'auteur des changements à venir.",
@@ -9298,7 +9299,8 @@
         "update": "mises à jour :",
         "delete": "suppressions de la purge :"
       }
-    }
+    },
+    "targetWords": "Les mots de la cible :"
   },
   "grappe": {
     "active": "Grappe",

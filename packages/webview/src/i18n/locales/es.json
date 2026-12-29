@@ -2333,12 +2333,6 @@
     "written": {
       "byThePlatform_one": "{{count}} rol de contacto vinculado al que la plataforma escribió con su oportunidad, para el contacto con el que entró, no escrito; con los campos del origen que le faltaban: {{given}}.",
       "byThePlatform_other": "{{count}} roles de contacto vinculados a los que la plataforma escribió con su oportunidad, para el contacto con el que entró cada una, no escritos; con los campos del origen que les faltaban: {{given}}.",
-      "directRelations_one": "{{count}} relación vinculada a la que la plataforma crea entre su contacto y la cuenta de este, no escrita; con los campos del origen que le faltaban: {{given}}.",
-      "directRelations_other": "{{count}} relaciones vinculadas a las que la plataforma crea entre un contacto y su cuenta, no escritas; con los campos del origen que les faltaban: {{given}}.",
-      "directRelationsKept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
-      "directRelationsKept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
-      "directRelationsWithout_one": "{{count}} de ellas recibió los demás campos sin {{fields}}, que la org de destino rechazó.",
-      "directRelationsWithout_other": "{{count}} de ellas recibieron los demás campos sin {{fields}}, que la org de destino rechazó.",
       "conflicts_one": "{{count}} registro escrito tenía otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflicts_other": "{{count}} registros escritos tenían otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como estaba, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",
@@ -2348,7 +2342,6 @@
       "linkedToCopy_other": "{{count}} registros vinculados a copias que hizo la ejecución del {{time}}, no escritos: el destino los rechazó como duplicados de esas copias. Lo que la ejecución escribe debajo apunta allí, y eliminar esa ejecución anterior borra las copias.",
       "linkedToCreated_one": "{{count}} registro vinculado a un registro creado por esta ejecución, no escrito: el destino lo rechazó como copia de ese registro. Lo que la ejecución escribe debajo apunta allí, y eliminar la ejecución borra también ese registro.",
       "linkedToCreated_other": "{{count}} registros vinculados a registros creados por esta ejecución, no escritos: el destino los rechazó como copias de esos registros. Lo que la ejecución escribe debajo apunta allí, y eliminar la ejecución borra también esos registros.",
-      "refusal": "Las palabras del destino:",
       "notInTarget_one": "{{count}} registro escrito sin {{fields}}: indicaba un registro que la org de destino no tiene.",
       "notInTarget_other": "{{count}} registros escritos sin {{fields}}: indicaban registros que la org de destino no tiene.",
       "ownerRefusedEarlier_one": "{{count}} registro escrito sin {{fields}} desde el principio: la org de destino rechazó el mismo propietario antes en esta ejecución, un usuario que no tiene.",
@@ -7323,7 +7316,6 @@
         "required": "un registro no puede escribirse sin él: esos registros serán rechazados",
         "standardNeeded": "{{object}} se toma aunque no se pidieron objetos estándar: {{field}} no puede quedar vacío.",
         "followedByDefault": "{{object}} se sigue aunque no se pidieron objetos estándar, como se hace por defecto: {{fields}} hacen referencia a él.",
-        "directRelations": "La relación de un contacto con su propia cuenta es la que la org de destino crea con el contacto: la ejecución se vincula a ella, no la escribe otra vez y le da los campos del origen que le faltan. La de un contacto que la org de destino ya tiene conserva sus valores.",
         "currencies": "Divisas que la org de destino no tiene activas: {{currencies}}. Un registro en una de ellas se escribe en {{writtenIn}}, su divisa corporativa, con sus importes convertidos a los tipos de la org de origen ({{objects}}).",
         "cutShort": "{{object}}: se copian los primeros {{copied}} de sus {{total}} registros por Id, con los registros principales a los que hacen referencia. Para copiar más, aumente sandforge.forge.maxRecordsPerObject en la configuración, hasta 1.000.000; o copie con Forge una muestra de toda la org que quepa en el destino: Profundidad ALL.",
         "cutShortUncounted": "{{object}}: se copian los primeros {{copied}} de sus registros por Id, con los registros principales a los que hacen referencia. Para copiar más, aumente sandforge.forge.maxRecordsPerObject en la configuración, hasta 1.000.000; o copie con Forge una muestra de toda la org que quepa en el destino: Profundidad ALL."
@@ -8592,7 +8584,6 @@
       "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme."
     },
     "automation": {
-      "givenBack": "cuando la eliminación le devuelve sus valores de antes de la ejecución",
       "broughtBack": "tras recuperarlo, cuando la eliminación lo recupera de la papelera",
       "recreated": "cuando el retroceso lo crea de nuevo, con un Id nuevo"
     },
@@ -8712,11 +8703,6 @@
       "sessionRunCut": "{{source}} → {{target}}, iniciada el {{started}}: la ventana se cerró antes de que se detuviera",
       "sessionElsewhere": "Todavía está escribiendo en otra ventana: se podrá quitar cuando se haya detenido allí.",
       "realtimeSession": "una sesión de Tiempo real",
-      "automationTitle": "Lo que {{org}} ejecuta cuando se deshace esta ejecución",
-      "automationLoading": "Leyendo lo que {{org}} ejecuta cuando se deshace esta ejecución…",
-      "automationIntro": "Cuando se deshace esta ejecución, {{org}} ejecuta:",
-      "automationNone": "Nada de lo que {{org}} automatiza se ejecuta cuando se deshace esta ejecución.",
-      "automationError": "No se pudo leer lo que {{org}} ejecuta cuando se deshace esta ejecución: {{reason}}",
       "confirmGiveBack_one": "Devolver {{formatted}} registro",
       "confirmGiveBack_other": "Devolver {{formatted}} registros",
       "confirmBringBack_one": "Recuperar {{formatted}} registro",
@@ -9007,7 +8993,15 @@
       "intro": "Al eliminar estos registros, {{org}} ejecuta:",
       "none": "Nada de lo que {{org}} automatiza se ejecuta al eliminar estos registros.",
       "error": "No se pudo leer lo que {{org}} ejecuta cuando se van estos registros: {{reason}}",
-      "drafted": "cuando la eliminación lo devuelve a Borrador para eliminarlo"
+      "drafted": "cuando la eliminación lo devuelve a Borrador para eliminarlo",
+      "givenBack": "cuando la eliminación le devuelve sus valores de antes de la ejecución",
+      "steps": {
+        "title": "Lo que {{org}} ejecuta cuando se deshace esta ejecución",
+        "loading": "Leyendo lo que {{org}} ejecuta cuando se deshace esta ejecución…",
+        "intro": "Cuando se deshace esta ejecución, {{org}} ejecuta:",
+        "none": "Nada de lo que {{org}} automatiza se ejecuta cuando se deshace esta ejecución.",
+        "error": "No se pudo leer lo que {{org}} ejecuta cuando se deshace esta ejecución: {{reason}}"
+      }
     }
   },
   "runResults": {
@@ -9161,7 +9155,14 @@
       "wouldGive_one": "{{count}} relación se vincularía a la que la plataforma crea entre su contacto y la cuenta de este, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
       "wouldGive_other": "{{count}} relaciones se vincularían a las que la plataforma crea entre un contacto y su cuenta, sin escribirse. Recibirían los campos del origen que les faltan ({{fields}}): {{given}}.",
       "kept_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos.",
-      "kept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos."
+      "kept_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: una relación que la ejecución no acaba de crear solo recibe los campos que tiene vacíos.",
+      "plan": "La relación de un contacto con su propia cuenta es la que la org de destino crea con el contacto: la ejecución se vincula a ella, no la escribe otra vez y le da los campos del origen que le faltan. La de un contacto que la org de destino ya tiene conserva sus valores.",
+      "given_one": "{{count}} relación vinculada a la que la plataforma crea entre su contacto y la cuenta de este, no escrita; con los campos del origen que le faltaban: {{given}}.",
+      "given_other": "{{count}} relaciones vinculadas a las que la plataforma crea entre un contacto y su cuenta, no escritas; con los campos del origen que les faltaban: {{given}}.",
+      "without_one": "{{count}} de ellas recibió los demás campos sin {{fields}}, que la org de destino rechazó.",
+      "without_other": "{{count}} de ellas recibieron los demás campos sin {{fields}}, que la org de destino rechazó.",
+      "keptHeld_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
+      "keptHeld_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución."
     },
     "checkpointNow": {
       "why": "Antes de que empiecen sus evaluadores, conserve {{org}} tal como está ahora como el punto al que volver. Retroceder la devuelve después a ese punto, quienquiera que la cambie a continuación.",
@@ -9298,7 +9299,8 @@
         "update": "actualizaciones:",
         "delete": "eliminaciones de la purga:"
       }
-    }
+    },
+    "targetWords": "Las palabras del destino:"
   },
   "grappe": {
     "active": "Grappe",

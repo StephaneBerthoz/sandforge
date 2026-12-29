@@ -2333,12 +2333,6 @@
     "written": {
       "byThePlatform_one": "{{count}} contact role linked to the one the platform wrote with its opportunity, for the contact it went in with, not written; given the source's fields it lacked: {{given}}.",
       "byThePlatform_other": "{{count}} contact roles linked to the ones the platform wrote with their opportunity, for the contact each went in with, not written; given the source's fields they lacked: {{given}}.",
-      "directRelations_one": "{{count}} relation linked to the one the platform makes of its contact with its account, not written; given the source's fields it lacked: {{given}}.",
-      "directRelations_other": "{{count}} relations linked to the ones the platform makes of a contact with its account, not written; given the source's fields they lacked: {{given}}.",
-      "directRelationsKept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
-      "directRelationsKept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
-      "directRelationsWithout_one": "{{count}} of them was given the other fields without {{fields}}, which the target refused.",
-      "directRelationsWithout_other": "{{count}} of them were given the other fields without {{fields}}, which the target refused.",
       "conflicts_one": "{{count}} record written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflicts_other": "{{count}} records written held other values in the target: “{{strategy}}” decided which stays. Left with a value of the target: {{kept}}. Fields that differ: {{fields}}.",
       "conflictsAfterAnonymization": "The object is read whole because the way it is anonymized changed: some of these records may differ for that alone, and a value the target keeps then stays as it was, personal data perhaps included. To replace it, run the configuration in full with “{{strategy}}”.",
@@ -2348,7 +2342,6 @@
       "linkedToCopy_other": "{{count}} records linked to copies the run of {{time}} made, not written: the target refused them as duplicates of those copies. What the run writes under them points there, and removing that earlier run deletes the copies.",
       "linkedToCreated_one": "{{count}} record linked to a record this run created, not written: the target refused it as a copy of that record. What the run writes under it points there, and removing the run deletes that record.",
       "linkedToCreated_other": "{{count}} records linked to records this run created, not written: the target refused them as copies of those records. What the run writes under them points there, and removing the run deletes those records.",
-      "refusal": "The target's words:",
       "notInTarget_one": "{{count}} record written without {{fields}}: it named a record the target org does not have.",
       "notInTarget_other": "{{count}} records written without {{fields}}: they named records the target org does not have.",
       "ownerRefusedEarlier_one": "{{count}} record written without {{fields}} from the start: the target org refused the same owner earlier in this run, a user it does not have.",
@@ -7323,7 +7316,6 @@
         "required": "a record cannot be written without it: those records will be refused",
         "standardNeeded": "{{object}} is taken although standard objects were not asked for: {{field}} cannot be left empty.",
         "followedByDefault": "{{object}} is followed although standard objects were not asked for, as it is by default: {{fields}} reference it.",
-        "directRelations": "The relation of a contact with its own account is the one the target org makes with the contact: the run links to it, does not write it again, and gives it the source's fields it lacks. One of a contact the target org already holds keeps the values it has.",
         "currencies": "Currencies the target org does not hold active: {{currencies}}. A record in one of them is written in {{writtenIn}}, its corporate currency, its amounts converted at the source org's rates ({{objects}}).",
         "cutShort": "{{object}}: the first {{copied}} of its {{total}} records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL.",
         "cutShortUncounted": "{{object}}: the first {{copied}} of its records by Id are copied, with the parents they name. To copy more, raise sandforge.forge.maxRecordsPerObject in Settings, up to 1,000,000; or copy a sample of the whole org that fits the target with Forge: Depth ALL."
@@ -8592,7 +8584,6 @@
       "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has taken. Remove them with “Sweep first” ticked: the list is read again before you confirm."
     },
     "automation": {
-      "givenBack": "as the removal gives it back its values from before the run",
       "broughtBack": "after undelete, as the removal brings it back from the recycle bin",
       "recreated": "as the rewind makes it again, with a new Id"
     },
@@ -8712,11 +8703,6 @@
       "sessionRunCut": "{{source}} → {{target}}, started {{started}}: the window closed before it stopped",
       "sessionElsewhere": "Still writing in another window: it can be taken back once it has stopped there.",
       "realtimeSession": "a Real-Time session",
-      "automationTitle": "What {{org}} runs as this run is taken back",
-      "automationLoading": "Reading what {{org}} runs as this run is taken back…",
-      "automationIntro": "As this run is taken back, {{org}} runs:",
-      "automationNone": "Nothing {{org}} automates runs as this run is taken back.",
-      "automationError": "What {{org}} runs as this run is taken back could not be read: {{reason}}",
       "confirmGiveBack_one": "Give back {{formatted}} record",
       "confirmGiveBack_other": "Give back {{formatted}} records",
       "confirmBringBack_one": "Bring back {{formatted}} record",
@@ -9007,7 +8993,15 @@
       "intro": "As it deletes these records, {{org}} runs:",
       "none": "Nothing {{org}} automates runs as these records are deleted.",
       "error": "What {{org}} runs as these records go could not be read: {{reason}}",
-      "drafted": "as the removal sets it back to Draft to delete it"
+      "drafted": "as the removal sets it back to Draft to delete it",
+      "givenBack": "as the removal gives it back its values from before the run",
+      "steps": {
+        "title": "What {{org}} runs as this run is taken back",
+        "loading": "Reading what {{org}} runs as this run is taken back…",
+        "intro": "As this run is taken back, {{org}} runs:",
+        "none": "Nothing {{org}} automates runs as this run is taken back.",
+        "error": "What {{org}} runs as this run is taken back could not be read: {{reason}}"
+      }
     }
   },
   "runResults": {
@@ -9161,7 +9155,14 @@
       "wouldGive_one": "{{count}} relation would be linked to the one the platform makes of its contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
       "wouldGive_other": "{{count}} relations would be linked to the ones the platform makes of a contact with its account, not written. Would be given the source's fields they lack ({{fields}}): {{given}}.",
       "kept_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty.",
-      "kept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty."
+      "kept_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: a relation the run did not just make is given only the fields it holds empty.",
+      "plan": "The relation of a contact with its own account is the one the target org makes with the contact: the run links to it, does not write it again, and gives it the source's fields it lacks. One of a contact the target org already holds keeps the values it has.",
+      "given_one": "{{count}} relation linked to the one the platform makes of its contact with its account, not written; given the source's fields it lacked: {{given}}.",
+      "given_other": "{{count}} relations linked to the ones the platform makes of a contact with its account, not written; given the source's fields they lacked: {{given}}.",
+      "without_one": "{{count}} of them was given the other fields without {{fields}}, which the target refused.",
+      "without_other": "{{count}} of them were given the other fields without {{fields}}, which the target refused.",
+      "keptHeld_one": "{{count}} of them keeps its own value of {{fields}}, which the source holds another of: the target org held the contact before the run.",
+      "keptHeld_other": "{{count}} of them keep their own value of {{fields}}, which the source holds another of: the target org held the contact before the run."
     },
     "checkpointNow": {
       "why": "Before your testers start, keep {{org}} as it is now: it becomes the point to come back to, and a rewind returns it there, whoever changes it next.",
@@ -9298,7 +9299,8 @@
         "update": "updates:",
         "delete": "purge's deletes:"
       }
-    }
+    },
+    "targetWords": "The target's words:"
   },
   "grappe": {
     "active": "Grappe",

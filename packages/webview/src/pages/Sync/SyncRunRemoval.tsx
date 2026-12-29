@@ -54,9 +54,9 @@ import {
 } from '../Forge/ForgeRemovalSweep';
 import {
   DELETE_WHEN_KEYS,
+  REMOVAL_STEPS_WORDS,
   RemovalAutomationView,
   type RemovalAutomationShown,
-  type RemovalAutomationWords,
 } from '../Forge/ForgeRemovalAutomation';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
@@ -381,21 +381,12 @@ export interface RunRemovalAutomationAnswer {
   steps: ForgeRemovalSteps;
 }
 
-/** What the confirmation's automation section says, as a removal of a Sync or Seed run takes it back. */
-const AUTOMATION_WORDS: RemovalAutomationWords = {
-  title: 'runRemoval.sync.automationTitle',
-  loading: 'runRemoval.sync.automationLoading',
-  intro: 'runRemoval.sync.automationIntro',
-  none: 'runRemoval.sync.automationNone',
-  error: 'runRemoval.sync.automationError',
-};
-
 /** Why a step of the removal other than its delete writes the record it fires on. */
 const STEP_KEYS: Readonly<Record<Exclude<ForgeRemovalStep, 'delete'>, string>> = {
   bringBack: 'runRemoval.automation.broughtBack',
   // A Sync run's removal makes nothing again: only a rewind to a checkpoint does.
   recreate: 'runRemoval.automation.recreated',
-  giveBack: 'runRemoval.automation.givenBack',
+  giveBack: 'orgAutomation.removal.givenBack',
   setToDraft: 'orgAutomation.removal.drafted',
 };
 
@@ -476,7 +467,7 @@ export const RunRemovalAutomation: React.FC<{
       testId={testId}
       org={org}
       targetOrgId={targetOrgId}
-      words={AUTOMATION_WORDS}
+      words={REMOVAL_STEPS_WORDS}
       shown={shown}
       error={read.error}
       reading={read.loading}

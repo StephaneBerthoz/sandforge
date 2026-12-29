@@ -2333,12 +2333,6 @@
     "written": {
       "byThePlatform_one": "{{count}} Kontaktrolle mit der verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
       "byThePlatform_other": "{{count}} Kontaktrollen mit denen verknüpft, die die Plattform mit ihrer Opportunity für deren Kontakt geschrieben hat, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
-      "directRelations_one": "{{count}} Beziehung mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
-      "directRelations_other": "{{count}} Beziehungen mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
-      "directRelationsKept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
-      "directRelationsKept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
-      "directRelationsWithout_one": "{{count}} davon erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
-      "directRelationsWithout_other": "{{count}} davon erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
       "conflicts_one": "{{count}} geschriebener Datensatz hatte im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflicts_other": "{{count}} geschriebene Datensätze hatten im Ziel andere Werte: „{{strategy}}“ hat entschieden, welcher bleibt. Mit einem behaltenen Wert des Ziels: {{kept}}. Abweichende Felder: {{fields}}.",
       "conflictsAfterAnonymization": "Das Objekt wird vollständig gelesen, weil sich seine Anonymisierung geändert hat: Einige dieser Datensätze weichen vielleicht nur deshalb ab, und ein im Ziel behaltener Wert bleibt dann, wie er war, möglicherweise mit personenbezogenen Daten. Um ihn zu ersetzen, führen Sie die Konfiguration vollständig mit „{{strategy}}“ aus.",
@@ -2348,7 +2342,6 @@
       "linkedToCopy_other": "{{count}} Datensätze mit Kopien verknüpft, die der Lauf vom {{time}} erstellt hat, nicht geschrieben: Das Ziel hat sie als Duplikate dieser Kopien abgelehnt. Was der Lauf darunter schreibt, verweist dorthin, und das Entfernen dieses früheren Laufs löscht die Kopien.",
       "linkedToCreated_one": "{{count}} Datensatz mit einem von diesem Lauf erstellten Datensatz verknüpft, nicht geschrieben: Das Ziel hat ihn als dessen Kopie abgelehnt. Was der Lauf darunter schreibt, verweist dorthin, und das Entfernen des Laufs löscht diesen Datensatz.",
       "linkedToCreated_other": "{{count}} Datensätze mit von diesem Lauf erstellten Datensätzen verknüpft, nicht geschrieben: Das Ziel hat sie als deren Kopien abgelehnt. Was der Lauf darunter schreibt, verweist dorthin, und das Entfernen des Laufs löscht diese Datensätze.",
-      "refusal": "Die Worte des Ziels:",
       "notInTarget_one": "{{count}} Datensatz ohne {{fields}} geschrieben: Er verwies auf einen Datensatz, den die Ziel-Org nicht hat.",
       "notInTarget_other": "{{count}} Datensätze ohne {{fields}} geschrieben: Sie verwiesen auf Datensätze, die die Ziel-Org nicht hat.",
       "ownerRefusedEarlier_one": "{{count}} Datensatz von Anfang an ohne {{fields}} geschrieben: Die Ziel-Org hat denselben Inhaber früher in diesem Lauf abgelehnt, einen Benutzer, den sie nicht hat.",
@@ -7323,7 +7316,6 @@
         "required": "ein Datensatz kann ohne ihn nicht geschrieben werden: Diese Datensätze werden abgelehnt",
         "standardNeeded": "{{object}} wird übernommen, obwohl keine Standardobjekte angefordert wurden: {{field}} darf nicht leer bleiben.",
         "followedByDefault": "{{object}} wird verfolgt, obwohl keine Standardobjekte angefordert wurden, wie standardmäßig: {{fields}} verweisen darauf.",
-        "directRelations": "Die Beziehung eines Kontakts zu seinem eigenen Account ist die, die die Ziel-Org mit dem Kontakt anlegt: Der Lauf verknüpft mit ihr, schreibt sie nicht noch einmal und ergänzt die Felder der Quelle, die ihr fehlen. Die eines Kontakts, den die Ziel-Org schon enthält, behält ihre Werte.",
         "currencies": "Währungen, die in der Ziel-Org nicht aktiv sind: {{currencies}}. Ein Datensatz in einer davon wird in {{writtenIn}} geschrieben, ihrer Unternehmenswährung, seine Beträge zu den Kursen der Quell-Org umgerechnet ({{objects}}).",
         "cutShort": "{{object}}: Die ersten {{copied}} seiner {{total}} Datensätze nach Id werden kopiert, mit den übergeordneten Datensätzen, auf die sie verweisen. Um mehr zu kopieren, erhöhen Sie sandforge.forge.maxRecordsPerObject in den Einstellungen, bis 1.000.000; oder kopieren Sie mit Forge eine Stichprobe der ganzen Org, die in das Ziel passt: Tiefe ALL.",
         "cutShortUncounted": "{{object}}: Die ersten {{copied}} seiner Datensätze nach Id werden kopiert, mit den übergeordneten Datensätzen, auf die sie verweisen. Um mehr zu kopieren, erhöhen Sie sandforge.forge.maxRecordsPerObject in den Einstellungen, bis 1.000.000; oder kopieren Sie mit Forge eine Stichprobe der ganzen Org, die in das Ziel passt: Tiefe ALL."
@@ -8592,7 +8584,6 @@
       "left_other": "Die letzte Liste des Aufräumens zeigt {{formatted}} Datensätze in {{org}}, die noch kein Entfernen genommen hat. Entfernen Sie sie mit aktiviertem „Zuerst aufräumen“: Die Liste wird vor Ihrer Bestätigung neu gelesen."
     },
     "automation": {
-      "givenBack": "wenn das Entfernen ihm seine Werte von vor dem Lauf zurückgibt",
       "broughtBack": "nach dem Wiederherstellen, wenn das Entfernen ihn aus dem Papierkorb zurückholt",
       "recreated": "wenn das Zurücksetzen ihn mit einer neuen Id neu anlegt"
     },
@@ -8712,11 +8703,6 @@
       "sessionRunCut": "{{source}} → {{target}}, gestartet am {{started}}: Das Fenster wurde vor ihrem Stopp geschlossen",
       "sessionElsewhere": "Schreibt noch in einem anderen Fenster: Sie kann entfernt werden, sobald sie dort gestoppt ist.",
       "realtimeSession": "einer Echtzeit-Sitzung",
-      "automationTitle": "Was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird",
-      "automationLoading": "Es wird gelesen, was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird…",
-      "automationIntro": "Wenn dieser Lauf zurückgenommen wird, führt {{org}} aus:",
-      "automationNone": "Nichts, was {{org}} automatisiert, läuft, wenn dieser Lauf zurückgenommen wird.",
-      "automationError": "Was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird, konnte nicht gelesen werden: {{reason}}",
       "confirmGiveBack_one": "{{formatted}} Datensatz zurückgeben",
       "confirmGiveBack_other": "{{formatted}} Datensätze zurückgeben",
       "confirmBringBack_one": "{{formatted}} Datensatz wiederherstellen",
@@ -9007,7 +8993,15 @@
       "intro": "Beim Löschen dieser Datensätze führt {{org}} aus:",
       "none": "Nichts, was {{org}} automatisiert, läuft beim Löschen dieser Datensätze.",
       "error": "Was {{org}} beim Entfernen dieser Datensätze ausführt, konnte nicht gelesen werden: {{reason}}",
-      "drafted": "wenn das Entfernen ihn zum Löschen auf Entwurf zurücksetzt"
+      "drafted": "wenn das Entfernen ihn zum Löschen auf Entwurf zurücksetzt",
+      "givenBack": "wenn das Entfernen ihm seine Werte von vor dem Lauf zurückgibt",
+      "steps": {
+        "title": "Was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird",
+        "loading": "Es wird gelesen, was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird…",
+        "intro": "Wenn dieser Lauf zurückgenommen wird, führt {{org}} aus:",
+        "none": "Nichts, was {{org}} automatisiert, läuft, wenn dieser Lauf zurückgenommen wird.",
+        "error": "Was {{org}} ausführt, wenn dieser Lauf zurückgenommen wird, konnte nicht gelesen werden: {{reason}}"
+      }
     }
   },
   "runResults": {
@@ -9161,7 +9155,14 @@
       "wouldGive_one": "{{count}} Beziehung würde mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
       "wouldGive_other": "{{count}} Beziehungen würden mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, und nicht geschrieben. Um die fehlenden Felder der Quelle ({{fields}}) würden ergänzt: {{given}}.",
       "kept_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind.",
-      "kept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind."
+      "kept_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Eine Beziehung, die der Lauf nicht gerade erst angelegt hat, erhält nur die Felder, die bei ihr leer sind.",
+      "plan": "Die Beziehung eines Kontakts zu seinem eigenen Account ist die, die die Ziel-Org mit dem Kontakt anlegt: Der Lauf verknüpft mit ihr, schreibt sie nicht noch einmal und ergänzt die Felder der Quelle, die ihr fehlen. Die eines Kontakts, den die Ziel-Org schon enthält, behält ihre Werte.",
+      "given_one": "{{count}} Beziehung mit der verknüpft, die die Plattform zwischen ihrem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "given_other": "{{count}} Beziehungen mit denen verknüpft, die die Plattform zwischen einem Kontakt und dessen Account anlegt, nicht geschrieben; um die fehlenden Felder der Quelle ergänzt: {{given}}.",
+      "without_one": "{{count}} davon erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
+      "without_other": "{{count}} davon erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
+      "keptHeld_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
+      "keptHeld_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf."
     },
     "checkpointNow": {
       "why": "Bevor Ihre Tester beginnen, halten Sie {{org}} im jetzigen Stand als Punkt fest, zu dem Sie zurückkehren können. Das Zurücksetzen bringt die Org dann dorthin zurück, egal wer sie danach ändert.",
@@ -9298,7 +9299,8 @@
         "update": "Aktualisierungen:",
         "delete": "Löschungen der Bereinigung:"
       }
-    }
+    },
+    "targetWords": "Die Worte des Ziels:"
   },
   "grappe": {
     "active": "Grappe",

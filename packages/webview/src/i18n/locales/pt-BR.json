@@ -2333,12 +2333,6 @@
     "written": {
       "byThePlatform_one": "{{count}} papel de contato vinculado ao que a plataforma gravou com sua oportunidade, para o contato com que ela entrou, não gravado; com os campos da origem que lhe faltavam: {{given}}.",
       "byThePlatform_other": "{{count}} papéis de contato vinculados aos que a plataforma gravou com sua oportunidade, para o contato com que cada uma entrou, não gravados; com os campos da origem que lhes faltavam: {{given}}.",
-      "directRelations_one": "{{count}} relação vinculada à que a plataforma cria entre seu contato e a conta dele, não gravada; com os campos da origem que lhe faltavam: {{given}}.",
-      "directRelations_other": "{{count}} relações vinculadas às que a plataforma cria entre um contato e sua conta, não gravadas; com os campos da origem que lhes faltavam: {{given}}.",
-      "directRelationsKept_one": "{{count}} delas mantém seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
-      "directRelationsKept_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
-      "directRelationsWithout_one": "{{count}} delas recebeu os outros campos sem {{fields}}, que a org de destino recusou.",
-      "directRelationsWithout_other": "{{count}} delas receberam os outros campos sem {{fields}}, que a org de destino recusou.",
       "conflicts_one": "{{count}} registro gravado tinha outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
       "conflicts_other": "{{count}} registros gravados tinham outros valores no destino: “{{strategy}}” decidiu qual fica. Com um valor do destino mantido: {{kept}}. Campos que diferem: {{fields}}.",
       "conflictsAfterAnonymization": "O objeto é lido por completo porque sua anonimização mudou: alguns destes registros podem diferir só por isso, e um valor mantido no destino fica então como estava, talvez com dados pessoais. Para substituí-lo, execute a configuração completa com “{{strategy}}”.",
@@ -2348,7 +2342,6 @@
       "linkedToCopy_other": "{{count}} registros vinculados a cópias feitas pela execução de {{time}}, não gravados: o destino os recusou como duplicatas dessas cópias. O que a execução grava abaixo deles aponta para elas, e remover essa execução anterior exclui as cópias.",
       "linkedToCreated_one": "{{count}} registro vinculado a um registro criado por esta execução, não gravado: o destino o recusou como cópia desse registro. O que a execução grava sob ele aponta para lá, e remover a execução exclui esse registro.",
       "linkedToCreated_other": "{{count}} registros vinculados a registros criados por esta execução, não gravados: o destino os recusou como cópias desses registros. O que a execução grava sob eles aponta para lá, e remover a execução exclui esses registros.",
-      "refusal": "As palavras do destino:",
       "notInTarget_one": "{{count}} registro gravado sem {{fields}}: ele indicava um registro que a org de destino não tem.",
       "notInTarget_other": "{{count}} registros gravados sem {{fields}}: eles indicavam registros que a org de destino não tem.",
       "ownerRefusedEarlier_one": "{{count}} registro gravado sem {{fields}} desde o início: a org de destino recusou o mesmo proprietário antes nesta execução, um usuário que ela não tem.",
@@ -7323,7 +7316,6 @@
         "required": "um registro não pode ser gravado sem ele: esses registros serão recusados",
         "standardNeeded": "{{object}} é levado embora objetos padrão não tenham sido pedidos: {{field}} não pode ficar vazio.",
         "followedByDefault": "{{object}} é seguido embora objetos padrão não tenham sido pedidos, como é por padrão: {{fields}} fazem referência a ele.",
-        "directRelations": "A relação de um contato com a própria conta é a que a org de destino cria com o contato: a execução se vincula a ela, não a grava de novo e lhe dá os campos da origem que lhe faltam. A de um contato que a org de destino já tem mantém seus valores.",
         "currencies": "Moedas que a org de destino não tem ativas: {{currencies}}. Um registro em uma delas é gravado em {{writtenIn}}, sua moeda corporativa, com seus valores convertidos pelas taxas da org de origem ({{objects}}).",
         "cutShort": "{{object}}: são copiados os primeiros {{copied}} dos seus {{total}} registros por Id, com os registros pai que eles referenciam. Para copiar mais, aumente sandforge.forge.maxRecordsPerObject nas configurações, até 1.000.000; ou copie com o Forge uma amostra da org inteira que caiba no destino: Profundidade ALL.",
         "cutShortUncounted": "{{object}}: são copiados os primeiros {{copied}} dos seus registros por Id, com os registros pai que eles referenciam. Para copiar mais, aumente sandforge.forge.maxRecordsPerObject nas configurações, até 1.000.000; ou copie com o Forge uma amostra da org inteira que caiba no destino: Profundidade ALL."
@@ -8592,7 +8584,6 @@
       "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar."
     },
     "automation": {
-      "givenBack": "quando a remoção lhe devolve seus valores de antes da execução",
       "broughtBack": "depois da restauração, quando a remoção o recupera da lixeira",
       "recreated": "quando o retrocesso o recria, com um Id novo"
     },
@@ -8712,11 +8703,6 @@
       "sessionRunCut": "{{source}} → {{target}}, iniciada em {{started}}: a janela foi fechada antes de ela parar",
       "sessionElsewhere": "Ainda está gravando em outra janela: poderá ser removida quando parar lá.",
       "realtimeSession": "uma sessão de Tempo real",
-      "automationTitle": "O que {{org}} executa quando esta execução é desfeita",
-      "automationLoading": "Lendo o que {{org}} executa quando esta execução é desfeita…",
-      "automationIntro": "Quando esta execução é desfeita, {{org}} executa:",
-      "automationNone": "Nada do que {{org}} automatiza é executado quando esta execução é desfeita.",
-      "automationError": "Não foi possível ler o que {{org}} executa quando esta execução é desfeita: {{reason}}",
       "confirmGiveBack_one": "Devolver {{formatted}} registro",
       "confirmGiveBack_other": "Devolver {{formatted}} registros",
       "confirmBringBack_one": "Recuperar {{formatted}} registro",
@@ -9007,7 +8993,15 @@
       "intro": "Ao excluir estes registros, {{org}} executa:",
       "none": "Nada do que {{org}} automatiza é executado ao excluir estes registros.",
       "error": "Não foi possível ler o que {{org}} executa quando estes registros saem: {{reason}}",
-      "drafted": "quando a remoção o volta para Rascunho para excluí-lo"
+      "drafted": "quando a remoção o volta para Rascunho para excluí-lo",
+      "givenBack": "quando a remoção lhe devolve seus valores de antes da execução",
+      "steps": {
+        "title": "O que {{org}} executa quando esta execução é desfeita",
+        "loading": "Lendo o que {{org}} executa quando esta execução é desfeita…",
+        "intro": "Quando esta execução é desfeita, {{org}} executa:",
+        "none": "Nada do que {{org}} automatiza é executado quando esta execução é desfeita.",
+        "error": "Não foi possível ler o que {{org}} executa quando esta execução é desfeita: {{reason}}"
+      }
     }
   },
   "runResults": {
@@ -9161,7 +9155,14 @@
       "wouldGive_one": "{{count}} relação seria vinculada à que a plataforma cria entre seu contato e a conta dele, sem ser gravada. Receberiam os campos da origem que lhes faltam ({{fields}}): {{given}}.",
       "wouldGive_other": "{{count}} relações seriam vinculadas às que a plataforma cria entre um contato e sua conta, sem serem gravadas. Receberiam os campos da origem que lhes faltam ({{fields}}): {{given}}.",
       "kept_one": "{{count}} delas mantém seu próprio valor de {{fields}}, diferente do da origem: uma relação que a execução não acabou de criar recebe só os campos que tem vazios.",
-      "kept_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: uma relação que a execução não acabou de criar recebe só os campos que tem vazios."
+      "kept_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: uma relação que a execução não acabou de criar recebe só os campos que tem vazios.",
+      "plan": "A relação de um contato com a própria conta é a que a org de destino cria com o contato: a execução se vincula a ela, não a grava de novo e lhe dá os campos da origem que lhe faltam. A de um contato que a org de destino já tem mantém seus valores.",
+      "given_one": "{{count}} relação vinculada à que a plataforma cria entre seu contato e a conta dele, não gravada; com os campos da origem que lhe faltavam: {{given}}.",
+      "given_other": "{{count}} relações vinculadas às que a plataforma cria entre um contato e sua conta, não gravadas; com os campos da origem que lhes faltavam: {{given}}.",
+      "without_one": "{{count}} delas recebeu os outros campos sem {{fields}}, que a org de destino recusou.",
+      "without_other": "{{count}} delas receberam os outros campos sem {{fields}}, que a org de destino recusou.",
+      "keptHeld_one": "{{count}} delas mantém seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
+      "keptHeld_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução."
     },
     "checkpointNow": {
       "why": "Antes que seus testadores comecem, guarde {{org}} como está agora como o ponto ao qual voltar. Retroceder depois a devolve a esse ponto, não importa quem a altere em seguida.",
@@ -9298,7 +9299,8 @@
         "update": "atualizações:",
         "delete": "exclusões do expurgo:"
       }
-    }
+    },
+    "targetWords": "As palavras do destino:"
   },
   "grappe": {
     "active": "Grappe",

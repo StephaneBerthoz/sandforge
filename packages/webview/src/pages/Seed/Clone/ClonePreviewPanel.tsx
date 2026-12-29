@@ -176,7 +176,7 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
               className="mt-3 text-xs text-(--sf-text-secondary)"
               data-testid="clone-preview-direct-relations"
             >
-              {t('autopilot.step4.scope.directRelations')}
+              {t('runResults.directRelations.plan')}
             </p>
           )}
           {/* A lookup the source has and the target lacks: the order above

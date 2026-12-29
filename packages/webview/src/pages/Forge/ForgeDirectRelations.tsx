@@ -37,7 +37,7 @@ export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said
   const words = (told: string | undefined): React.ReactNode =>
     told === undefined ? null : (
       <>
-        {` ${t('sync.written.refusal')} `}
+        {` ${t('runResults.targetWords')} `}
         <span className="font-mono wrap-break-word">{told}</span>
       </>
     );
@@ -56,12 +56,12 @@ export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said
                 given: wouldGive.records,
                 fields: wouldGive.fields.join(', '),
               })
-            : t('sync.written.directRelations', { count: records, given })}
+            : t('runResults.directRelations.given', { count: records, given })}
           {words(refusal)}
         </li>
         {without && (
           <li className="text-status-warning">
-            {t('sync.written.directRelationsWithout', {
+            {t('runResults.directRelations.without', {
               count: without.records,
               fields: without.fields.join(', '),
             })}
@@ -71,7 +71,9 @@ export const ForgeDirectRelations: React.FC<ForgeDirectRelationsProps> = ({ said
         {kept && (
           <li>
             {t(
-              leavesHeld ? 'sync.written.directRelationsKept' : 'runResults.directRelations.kept',
+              leavesHeld
+                ? 'runResults.directRelations.keptHeld'
+                : 'runResults.directRelations.kept',
               {
                 count: kept.records,
                 fields: kept.fields.join(', '),

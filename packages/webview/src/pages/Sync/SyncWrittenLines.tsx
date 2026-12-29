@@ -150,7 +150,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const words = (refusal: string | undefined): React.ReactNode =>
     refusal === undefined ? null : (
       <>
-        {` ${t('sync.written.refusal')} `}
+        {` ${t('runResults.targetWords')} `}
         <span className="font-mono wrap-break-word">{refusal}</span>
       </>
     );
@@ -210,7 +210,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       )}
       {relations && (
         <li data-testid={`${testId}-directRelations`}>
-          {t('sync.written.directRelations', {
+          {t('runResults.directRelations.given', {
             count: relations.records,
             given: relations.given,
           })}
@@ -219,7 +219,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       )}
       {relations?.without && (
         <li data-testid={`${testId}-directRelationsWithout`}>
-          {t('sync.written.directRelationsWithout', {
+          {t('runResults.directRelations.without', {
             count: relations.without.records,
             fields: relations.without.fields.join(', '),
           })}
@@ -228,7 +228,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       )}
       {relations?.kept && (
         <li data-testid={`${testId}-directRelationsKept`}>
-          {t('sync.written.directRelationsKept', {
+          {t('runResults.directRelations.keptHeld', {
             count: relations.kept.records,
             fields: relations.kept.fields.join(', '),
           })}

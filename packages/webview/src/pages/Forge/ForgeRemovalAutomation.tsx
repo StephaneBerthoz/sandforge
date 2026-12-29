@@ -74,13 +74,13 @@ const FORGE_WORDS: RemovalAutomationWords = {
   error: 'orgAutomation.removal.error',
 };
 
-/** The same of a removal that empties relations again, which deletes none of them. */
-const STEPS_WORDS: RemovalAutomationWords = {
-  title: 'runRemoval.sync.automationTitle',
-  loading: 'runRemoval.sync.automationLoading',
-  intro: 'runRemoval.sync.automationIntro',
-  none: 'runRemoval.sync.automationNone',
-  error: 'runRemoval.sync.automationError',
+/** The same of a removal that also writes to records it does not delete, a Sync run's among them. */
+export const REMOVAL_STEPS_WORDS: RemovalAutomationWords = {
+  title: 'orgAutomation.removal.steps.title',
+  loading: 'orgAutomation.removal.steps.loading',
+  intro: 'orgAutomation.removal.steps.intro',
+  none: 'orgAutomation.removal.steps.none',
+  error: 'orgAutomation.removal.steps.error',
 };
 
 /** The keys of what a removal's automation section says, each taking `{{org}}`. */
@@ -354,7 +354,7 @@ export const ForgeRemovalAutomation: React.FC<ForgeRemovalAutomationProps> = ({
                 fired.step === 'delete'
                   ? DELETE_WHEN_KEYS[fired.when]
                   : fired.step === 'giveBack'
-                    ? 'runRemoval.automation.givenBack'
+                    ? 'orgAutomation.removal.givenBack'
                     : 'orgAutomation.removal.drafted',
             })),
             bypasses: removalStepsBypassesOf(answer.automation, steps),
@@ -391,7 +391,7 @@ export const ForgeRemovalAutomation: React.FC<ForgeRemovalAutomationProps> = ({
       testId="forge-removal-automation"
       org={org}
       targetOrgId={targetOrgId}
-      words={shown && steps ? STEPS_WORDS : FORGE_WORDS}
+      words={shown && steps ? REMOVAL_STEPS_WORDS : FORGE_WORDS}
       shown={shown}
       error={read.error}
       reading={read.loading}
