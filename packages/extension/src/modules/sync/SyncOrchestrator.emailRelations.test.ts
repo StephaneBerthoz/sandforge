@@ -359,6 +359,97 @@ describe('SyncOrchestrator — the relations of an email', () => {
     );
   });
 
+  describe('of an email the target holds already, with other addresses than the source', () => {
+    /** The passes of one saved configuration on `target`: each finds what those before it copied. */
+    const passesOn = (target: EmailTarget) => {
+      const pairs = new Map<string, string>();
+      const deps: Partial<SyncOrchestratorDeps> = {
+        idMap: {
+          load: async () => new Map([...pairs].map(([id, copy]) => [id.slice(0, 15), copy])),
+          record: async (_config, _orgs, _object, made) => {
+            for (const [id, copy] of made) pairs.set(id, copy);
+          },
+        },
+        readSourceIds: async ({ objectApiName }) =>
+          (sourceRows()[objectApiName] ?? []).map((row) => String(row['Id'])),
+        findInTarget: async (_org, { objectApiName }, _field, ids) =>
+          new Map(
+            (target.tables[objectApiName] ?? []).flatMap(({ Id: id }) =>
+              ids.includes(String(id)) ? [[String(id).toLowerCase(), 1] as const] : [],
+            ),
+          ),
+      };
+      return (config: SyncConfig, rows = sourceRows()) =>
+        orchestrator(target, rows, deps).execute(config);
+    };
+    const relationsOf = (result: Awaited<ReturnType<SyncOrchestrator['execute']>>) =>
+      result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+
+    it('is not sent by the pass after the one that left the address out, and ties the email come since', async () => {
+      const target = new EmailTarget();
+      const pass = passesOn(target);
+      const withoutTo: SyncConfig = {
+        ...CONFIG,
+        objects: CONFIG.objects.map((object) =>
+          object.objectApiName === 'EmailMessage'
+            ? { ...object, excludedFields: ['ToAddress'] }
+            : object,
+        ),
+      };
+      expect(relationsOf(await pass(withoutTo))?.errors).toContain(NOT_WRITTEN);
+
+      const rows = sourceRows();
+      const since = '02s000000000005AAA';
+      rows['EmailMessage'].push({ ...rows['EmailMessage'][0], Id: since });
+      rows['EmailMessageRelation'].push({
+        ...relation(5, 'ToAddress', KIM, 'kim@example.com'),
+        EmailMessageId: since,
+      });
+      const second = await pass(CONFIG, rows);
+
+      const [, theNew] = target.tables['EmailMessage'].map((row) => String(row['Id']));
+      expect(target.sent['EmailMessage']).toHaveLength(2);
+      expect(target.sent['EmailMessageRelation'].map((row) => row['EmailMessageId'])).toEqual([
+        theNew,
+      ]);
+      expect(relationsOf(second)).toMatchObject({ success: 1, failed: 0 });
+      expect(relationsOf(second)?.errors).toContain(NOT_WRITTEN);
+    });
+
+    it.each([
+      ['is not sent of an address it does not hold', 'other@example.com', 0],
+      ['is sent of one it holds', 'other@example.com; kim@example.com.invalid', 1],
+    ])('found under the id of the source, %s', async (_, ToAddress, sent) => {
+      const target = new EmailTarget();
+      target.tables['Contact'].push({ Id: KIM, LastName: 'Kim', Email: 'kim@example.com' });
+      target.insert('EmailMessage', [{ Subject: 'Re: broken', ToAddress }]);
+      target.tables['EmailMessage'][0]['Id'] = EMAIL;
+      for (const row of target.tables['EmailMessageRelation']) row['EmailMessageId'] = EMAIL;
+
+      const result = await orchestrator(target).execute({
+        ...CONFIG,
+        objects: [objectConfig('EmailMessageRelation', 0)],
+      });
+
+      expect(target.tied()).toHaveLength(sent);
+      expect(relationsOf(result)).toMatchObject({ success: sent, failed: 0 });
+      expect(relationsOf(result)?.errors.includes(NOT_WRITTEN)).toBe(sent === 0);
+    });
+  });
+
+  it('sends the relations of two contacts of one address with it, each one of its own', async () => {
+    const target = new EmailTarget();
+    const rows = sourceRows();
+    rows['Contact'].push({ Id: LEE, LastName: 'Lee' });
+    rows['EmailMessageRelation'][2] = relation(3, 'ToAddress', LEE, 'kim@example.com');
+
+    const result = await orchestrator(target, rows).execute(CONFIG);
+
+    const [kim, lee] = target.tables['Contact'].map(({ Id: id }) => String(id));
+    expect(target.tied()).toEqual([`ToAddress ${kim}`, `ToAddress ${lee}`]);
+    expect(result.totalFailed).toBe(0);
+  });
+
   it('leaves them all to the platform when the user leaves out whom they are tied to', async () => {
     const target = new EmailTarget();
 

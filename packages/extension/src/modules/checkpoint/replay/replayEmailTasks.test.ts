@@ -42,12 +42,12 @@ const LOOKUPS: Readonly<Record<string, string[]>> = {
   WhatId: ['Case'],
 };
 
-it('has the task of each contact once in the other org, with what was typed on it', async () => {
+/** What a replay of a checkpoint of `source` leaves in an empty org, and its report. */
+async function replayed(source = tiedEmail()) {
   const dir = mkdtempSync(join(tmpdir(), 'sandforge-replay-emails-'));
   dirs.push(dir);
   const opened = openCheckpointStore({ root: join(dir, 'store'), locksDir: join(dir, 'locks') });
   if (!('store' in opened)) throw new Error(opened.refusal.reason);
-  const source = tiedEmail();
   const fieldsOf = (objectApiName: string): string[] => [
     ...new Set((source[objectApiName] ?? []).flatMap((row) => Object.keys(row))),
   ];
@@ -130,6 +130,12 @@ it('has the task of each contact once in the other org, with what was typed on i
     sasDir: replayFolder.dir,
   });
 
+  return { target, report };
+}
+
+it('has the task of each contact once in the other org, with what was typed on it', async () => {
+  const { target, report } = await replayed();
+
   expect(target.tied()).toHaveLength(2);
   expect(target.deleted).toEqual([]);
   expect(tasksHeld(target)).toEqual([
@@ -137,4 +143,18 @@ it('has the task of each contact once in the other org, with what was typed on i
     'Lee: Completed, To: kim@example.com\nCC: lee@example.com',
   ]);
   expect(report.status).toBe('completed');
+});
+
+it('ties an email to every contact but one of an address the checkpoint does not hold of it, which it says', async () => {
+  const source = tiedEmail();
+  delete source['EmailMessage'][0]['CcAddress'];
+
+  const { target, report } = await replayed(source);
+
+  const [kim] = target.tables['Contact'].map((row) => String(row['Id']));
+  expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+  expect(target.sent['EmailMessageRelation']).toHaveLength(1);
+  expect(report.leftToThePlatform?.filter(({ untied }) => untied !== undefined)).toEqual([
+    expect.objectContaining({ objectApiName: 'EmailMessageRelation', count: 1, untied: 'address' }),
+  ]);
 });

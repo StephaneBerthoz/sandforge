@@ -216,6 +216,23 @@ describe('SeedCloneHandler — the relations of an email', () => {
     ).toMatchObject({ objectApiName: 'EmailMessageRelation', values: 1 });
   });
 
+  it('ties two contacts of one address, each by a relation of its own', async () => {
+    const { Contact: contacts, EmailMessageRelation: relations } = ROWS;
+    ROWS['Contact'] = [...contacts, { Id: LEE, LastName: 'Lee' }];
+    ROWS['EmailMessageRelation'] = [
+      ...relations.slice(0, 2),
+      { ...relations[1], Id: relations[2]['Id'], RelationId: LEE },
+    ];
+
+    const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']).finally(() => {
+      Object.assign(ROWS, { Contact: contacts, EmailMessageRelation: relations });
+    });
+
+    const [kim, lee] = target.tables['Contact'].map((row) => String(row['Id']));
+    expect(target.tied()).toEqual([`ToAddress ${kim}`, `ToAddress ${lee}`]);
+    expect(relationsOf(result)).toMatchObject({ insertedCount: 2, failedCount: 0 });
+  });
+
   it('ties the email to a contact outside the clone the target holds under the same id', async () => {
     target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
 

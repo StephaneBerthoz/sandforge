@@ -10,6 +10,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
@@ -163,13 +164,29 @@ async function run(
 ) {
   const { tables = source(), drawn = graph(), options = {}, target = new EmailTarget() } = over;
   const events: ForgeProgressEvent[] = [];
+  // Nothing of the source is in its recycle bin, which a read of the tasks says it leaves out.
+  const held = Object.fromEntries(
+    Object.entries(tables).map(([object, rows]) => [
+      object,
+      rows.map((row): FakeRow => ({ IsDeleted: false, ...row })),
+    ]),
+  );
+  const read = (soql: string): FakeRow[] => {
+    if (/ WHERE /.test(soql) && !/ ORDER BY /.test(soql)) return selectRows(held, soql);
+    const statement = parseSoql(soql);
+    return selectFrom(held[statement.object] ?? [], statement).map((row) => ({ ...row }));
+  };
   const deps = {
     describeFields: vi.fn(async (org: string, object: string) =>
       (FIELDS[object] ?? [idField]).filter(({ name }) => !over.hidden?.[org]?.includes(name)),
     ),
     queryRecords: vi.fn(async (org: string, soql: string) =>
-      org === 'src' ? selectRows(tables, soql) : target.query(soql),
+      org === 'src' ? read(soql) : target.query(soql),
     ),
+    queryPages: async function* (_org: string, soql: string) {
+      yield read(soql);
+    },
+    countRecords: vi.fn(async (_org: string, soql: string) => read(soql).length),
     insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
       target.insert(object, rows),
     ),
@@ -179,7 +196,10 @@ async function run(
     'src',
     'tgt',
     (event) => events.push(event),
-    { rootRecordId: CASE, rootObjectApiName: 'Case', ...options },
+    {
+      ...(options.stream ? {} : { rootRecordId: CASE, rootObjectApiName: 'Case' }),
+      ...options,
+    },
   );
   const line = events.filter((e) => e.objectName === 'EmailMessageRelation').at(-1)?.message ?? '';
   return { summary, target, line };
@@ -330,6 +350,53 @@ describe('the relations of an email a clone writes', () => {
       expect(line).toContain('1 succeeded, 0 failed');
       expect(line).toContain('1 email relation not written: its email in the target');
     });
+
+    const everything = { everything: true as const };
+    it.each([
+      ['a Retry', {}, { retried: {} }],
+      [
+        'a run taken up',
+        { stream: everything },
+        {
+          stream: {
+            ...everything,
+            resumeAfter: {
+              Case: { lastId: CASE, read: 1 },
+              Contact: { lastId: LEE, read: 2 },
+              EmailMessage: { lastId: EMAIL, read: 1 },
+            },
+          },
+        },
+      ],
+    ])(
+      'are not sent by %s, which finds the email as the run before it wrote it, with less addresses than the source',
+      async (_, first, again) => {
+        const target = new EmailTarget();
+        const insert = target.insert.bind(target);
+        target.insert = (object, rows) =>
+          object === 'EmailMessageRelation'
+            ? rows.map(() => ({ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }))
+            : insert(object, rows);
+        const before = await run({
+          target,
+          options: { ...first, fieldExclusions: { EmailMessage: ['CcAddress'] } },
+        });
+        expect(target.tied()).toEqual([]);
+        target.insert = insert;
+
+        const { summary, line } = await run({
+          target,
+          options: { ...again, writtenBefore: before.summary.remapTable },
+        });
+
+        const [kim] = target.tables['Contact'].map((row) => row['Id']);
+        expect(target.tables['EmailMessage']).toHaveLength(1);
+        expect(target.sent['EmailMessageRelation']).toHaveLength(1);
+        expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+        expect(summary.failedCount).toBe(0);
+        expect(line).toContain('1 email relation not written: its email in the target');
+      },
+    );
 
     it('are said in the results with the fields to keep', async () => {
       const { summary } = await run({

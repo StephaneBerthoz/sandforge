@@ -133,7 +133,7 @@ async function copy(
     planOf(objects),
     edges,
     rules,
-    new Map(objects.map((name) => [name, ROWS[name].length])),
+    new Map(objects.map((name) => [name, rows[name].length])),
   );
   return { target, result, said: saidOf(result) };
 }
@@ -222,6 +222,34 @@ describe('AutopilotExecutor — the relations of an email', () => {
         expect(autopilotRunStatus(result)).toBe('success');
       },
     );
+  });
+
+  it('ties two contacts of one address, each by a relation of its own', async () => {
+    const LEE = '003000000000003AAA';
+    const [from, to] = ROWS['EmailMessageRelation'];
+    const rows = {
+      ...ROWS,
+      Contact: [...ROWS['Contact'], { Id: LEE, LastName: 'Lee' }],
+      EmailMessageRelation: [
+        from,
+        to,
+        { ...to, Id: '0CZ000000000009AAA', RelationId: LEE } satisfies Record<string, unknown>,
+      ],
+    };
+
+    const { target, result } = await copy(
+      ['Contact', 'EmailMessage', 'EmailMessageRelation'],
+      new EmailTarget(),
+      [],
+      rows,
+    );
+
+    const [kim, lee] = target.tables['Contact'].map(({ Id: id }) => String(id));
+    expect(target.tied()).toEqual([`ToAddress ${kim}`, `ToAddress ${lee}`]);
+    expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
+      written: 2,
+      failed: 0,
+    });
   });
 
   it('writes the email of a copy that anonymizes, an address for each recipient, and ties it', async () => {
