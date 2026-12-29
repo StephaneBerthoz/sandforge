@@ -10983,7 +10983,11 @@
       "ofAPersonAccount": "Salesforce computes the Name of a person account.",
       "ofABusinessAccount": "Only a person account holds that field, and this one is a business account.",
       "matchPersonAccounts": "Match Account on an External ID field, which both kinds of account can hold, or give the person accounts a configuration of their own: their WHERE clause is IsPersonAccount = true, and they are matched on PersonEmail, or on LastName and FirstName.",
-      "matchBusinessAccounts": "Match Account on an External ID field, which both kinds of account can hold, or give the business accounts a configuration of their own: their WHERE clause is IsPersonAccount = false, and they are matched on Name."
+      "matchBusinessAccounts": "Match Account on an External ID field, which both kinds of account can hold, or give the business accounts a configuration of their own: their WHERE clause is IsPersonAccount = false, and they are matched on Name.",
+      "parentNotHeld": "Not written: its key ({{fields}}) names by {{field}} a {{parent}} record the target does not hold. Created without its {{field}}, no later run would find this {{object}} record by that key, and each would create it again.",
+      "someParentNotHeld": "Not written: its key ({{fields}}) names by {{field}} a record the target does not hold. Created without its {{field}}, no later run would find this {{object}} record by that key, and each would create it again.",
+      "copyThatParent": "Copy that record in the same run, or take {{field}} out of the key.",
+      "matchOnAnExternalId": "Take {{field}} out of the key, or match {{object}} on an External ID field."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: this org does not have it, or field-level security hides it from the user SandForge connects as",

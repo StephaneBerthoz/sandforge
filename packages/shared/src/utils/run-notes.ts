@@ -446,6 +446,13 @@ const RECORD_TYPE_SENTENCES: readonly Wording[] = [
 const EITHER_KIND =
   'Match Account on an External ID field, which both kinds of account can hold, or give the ';
 
+const CREATED_AGAIN =
+  'the target does not hold. Created without its {{_}}, no later run would find this {{object}} ' +
+  'record by that key, and each would create it again. ';
+const NAMES_A_PARENT = `its key ({{fields}}) names by {{field}} a record of {{parent}} ${CREATED_AGAIN}`;
+const NAMES_SOME_PARENT = `its key ({{fields}}) names by {{field}} a record ${CREATED_AGAIN}`;
+const MATCH_ON_ANOTHER = 'Take {{_}} out of the key, or match {{_}} on an External ID field.';
+
 /** Of a Sync's record whose key finds none of the target's, or too many. */
 const KEY_SENTENCES: readonly Wording[] = [
   wording(
@@ -471,6 +478,22 @@ const KEY_SENTENCES: readonly Wording[] = [
     'runNotes.key.notFound',
     'no {{object}} record of the target holds its key ({{fields}}), and an update creates none. ' +
       'Not written.',
+  ),
+  wording(
+    ['runNotes.key.parentNotHeld', 'runNotes.key.copyThatParent'],
+    `${NAMES_A_PARENT}Copy that {{_}} record in the same run, or take {{_}} out of the key. Not written.`,
+  ),
+  wording(
+    ['runNotes.key.parentNotHeld', 'runNotes.key.matchOnAnExternalId'],
+    `${NAMES_A_PARENT}${MATCH_ON_ANOTHER} Not written.`,
+  ),
+  wording(
+    ['runNotes.key.someParentNotHeld', 'runNotes.key.copyThatParent'],
+    `${NAMES_SOME_PARENT}Copy that record in the same run, or take {{_}} out of the key. Not written.`,
+  ),
+  wording(
+    ['runNotes.key.someParentNotHeld', 'runNotes.key.matchOnAnExternalId'],
+    `${NAMES_SOME_PARENT}${MATCH_ON_ANOTHER} Not written.`,
   ),
   // An account whose kind holds no value of the key, and the key that finds it.
   wording('runNotes.key.ofAPersonAccount', 'Salesforce computes the Name of a person account.'),

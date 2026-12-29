@@ -9958,7 +9958,11 @@
       "ofAPersonAccount": "個人取引先の Name は Salesforce が計算します。",
       "ofABusinessAccount": "この項目を持つのは個人取引先だけで、これは法人取引先です。",
       "matchPersonAccounts": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、個人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = true とし、PersonEmail、または LastName と FirstName で照合します。",
-      "matchBusinessAccounts": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、法人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = false とし、Name で照合します。"
+      "matchBusinessAccounts": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、法人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = false とし、Name で照合します。",
+      "parentNotHeld": "書き込んでいません。キー ({{fields}}) の {{field}} が、ターゲットにない {{parent}} レコードを参照しています。{{field}} なしで作成すると、以降の実行はこの {{object}} レコードをこのキーで見つけられず、実行のたびに作成し直してしまいます。",
+      "someParentNotHeld": "書き込んでいません。キー ({{fields}}) の {{field}} が、ターゲットにないレコードを参照しています。{{field}} なしで作成すると、以降の実行はこの {{object}} レコードをこのキーで見つけられず、実行のたびに作成し直してしまいます。",
+      "copyThatParent": "そのレコードを同じ実行でコピーするか、{{field}} をキーから外してください。",
+      "matchOnAnExternalId": "{{field}} をキーから外すか、External ID 項目で {{object}} を照合してください。"
     },
     "seed": {
       "fieldsUnseen": "{{fields}} (この組織にないか、項目レベルセキュリティにより SandForge の接続ユーザーに表示されません)",

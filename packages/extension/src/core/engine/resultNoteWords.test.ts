@@ -7,6 +7,7 @@ import { recordParentsRefusals } from '../../modules/seed/existingParents.js';
 import { SeedValidator, refusalText } from '../../modules/seed/SeedValidator.js';
 import { keyForKind, keylessKindReason } from '../../modules/sync/accountKindKey.js';
 import { withDirectRelations } from '../../modules/sync/directRelations.js';
+import { parentNotHeldMessage } from '../../modules/sync/matchKeyParents.js';
 import { matchKeyNotFoundMessage, resolveMatchKeys } from '../../modules/sync/syncMatchKeys.js';
 import { CHANGED_SINCE_SENT } from '../connection/sentAgain.js';
 import { mayHaveBeenWrittenWords } from './brokenCall.js';
@@ -266,6 +267,40 @@ describe('what a result says of the records it did not send, as the panel is tol
       ['key.empty'],
       ['key.notFound'],
     ]);
+  });
+
+  it('words a key of a Sync that names a parent the target does not hold, and the ways out', () => {
+    const fields = [{ name: 'AccountId' }, { name: 'LastName' }] as never;
+    const refused = (object: string, field: string, parents: readonly string[]): string =>
+      parentNotHeldMessage(object, fields, field, parents);
+
+    expect(
+      [
+        refused('Contact', 'AccountId', ['Account']),
+        refused('Task', 'WhatId', ['Account', 'Case']),
+        refused('Account', 'ParentId', ['Account']),
+        refused('Case', 'Source__c', ['Case', 'Account']),
+      ].map(said),
+    ).toEqual([
+      ['key.parentNotHeld', 'key.copyThatParent'],
+      ['key.someParentNotHeld', 'key.copyThatParent'],
+      ['key.parentNotHeld', 'key.matchOnAnExternalId'],
+      ['key.someParentNotHeld', 'key.matchOnAnExternalId'],
+    ]);
+    expect(runNoteWords(refused('Contact', 'AccountId', ['Account']))).toMatchObject({
+      before: 'MATCH_KEY_PARENT_NOT_FOUND: ',
+      words: [
+        {
+          params: {
+            fields: 'AccountId, LastName',
+            field: 'AccountId',
+            parent: 'Account',
+            object: 'Contact',
+          },
+        },
+        {},
+      ],
+    });
   });
 
   it('words the relations of contacts a Sync did not look up', () => {

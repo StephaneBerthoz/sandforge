@@ -10983,7 +10983,11 @@
       "ofAPersonAccount": "Salesforce calcula el Name de una cuenta personal.",
       "ofABusinessAccount": "Solo una cuenta personal tiene ese campo, y esta es una cuenta empresarial.",
       "matchPersonAccounts": "Empareje Account por un campo de ID externo, que pueden tener los dos tipos de cuenta, o dé a las cuentas personales una configuración propia: su cláusula WHERE es IsPersonAccount = true, y se emparejan por PersonEmail, o por LastName y FirstName.",
-      "matchBusinessAccounts": "Empareje Account por un campo de ID externo, que pueden tener los dos tipos de cuenta, o dé a las cuentas empresariales una configuración propia: su cláusula WHERE es IsPersonAccount = false, y se emparejan por Name."
+      "matchBusinessAccounts": "Empareje Account por un campo de ID externo, que pueden tener los dos tipos de cuenta, o dé a las cuentas empresariales una configuración propia: su cláusula WHERE es IsPersonAccount = false, y se emparejan por Name.",
+      "parentNotHeld": "No escrito: su clave ({{fields}}) apunta por {{field}} a un registro {{parent}} que el destino no tiene. Creado sin su {{field}}, ninguna ejecución posterior encontraría este registro {{object}} por esa clave, y cada una lo crearía de nuevo.",
+      "someParentNotHeld": "No escrito: su clave ({{fields}}) apunta por {{field}} a un registro que el destino no tiene. Creado sin su {{field}}, ninguna ejecución posterior encontraría este registro {{object}} por esa clave, y cada una lo crearía de nuevo.",
+      "copyThatParent": "Copie ese registro en la misma ejecución, o quite {{field}} de la clave.",
+      "matchOnAnExternalId": "Quite {{field}} de la clave, o empareje {{object}} por un campo External ID."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: no existe en esta org, o la seguridad a nivel de campo lo oculta al usuario con el que se conecta SandForge",

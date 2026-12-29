@@ -10983,7 +10983,11 @@
       "ofAPersonAccount": "Salesforce berechnet den Name eines Personenaccounts.",
       "ofABusinessAccount": "Nur ein Personenaccount hat dieses Feld, und dies ist ein Geschäftsaccount.",
       "matchPersonAccounts": "Gleichen Sie Account über ein externes ID-Feld ab, das beide Arten von Accounts haben können, oder geben Sie den Personenaccounts eine eigene Konfiguration: Ihre WHERE-Klausel ist IsPersonAccount = true, und sie werden über PersonEmail oder über LastName und FirstName abgeglichen.",
-      "matchBusinessAccounts": "Gleichen Sie Account über ein externes ID-Feld ab, das beide Arten von Accounts haben können, oder geben Sie den Geschäftsaccounts eine eigene Konfiguration: Ihre WHERE-Klausel ist IsPersonAccount = false, und sie werden über Name abgeglichen."
+      "matchBusinessAccounts": "Gleichen Sie Account über ein externes ID-Feld ab, das beide Arten von Accounts haben können, oder geben Sie den Geschäftsaccounts eine eigene Konfiguration: Ihre WHERE-Klausel ist IsPersonAccount = false, und sie werden über Name abgeglichen.",
+      "parentNotHeld": "Nicht geschrieben: Sein Schlüssel ({{fields}}) nennt über {{field}} einen Datensatz {{parent}}, den das Ziel nicht hat. Ohne {{field}} erstellt, würde kein späterer Lauf diesen Datensatz {{object}} über diesen Schlüssel finden, und jeder würde ihn erneut erstellen.",
+      "someParentNotHeld": "Nicht geschrieben: Sein Schlüssel ({{fields}}) nennt über {{field}} einen Datensatz, den das Ziel nicht hat. Ohne {{field}} erstellt, würde kein späterer Lauf diesen Datensatz {{object}} über diesen Schlüssel finden, und jeder würde ihn erneut erstellen.",
+      "copyThatParent": "Kopieren Sie diesen Datensatz im selben Lauf mit, oder nehmen Sie {{field}} aus dem Schlüssel.",
+      "matchOnAnExternalId": "Nehmen Sie {{field}} aus dem Schlüssel, oder gleichen Sie {{object}} über ein External-ID-Feld ab."
     },
     "seed": {
       "fieldsUnseen": "{{fields}}: in dieser Org nicht vorhanden oder durch die Feldebenensicherheit vor dem Benutzer verborgen, als der sich SandForge verbindet",

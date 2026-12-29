@@ -10983,7 +10983,11 @@
       "ofAPersonAccount": "Salesforce calcule le Name d'un compte personnel.",
       "ofABusinessAccount": "Seul un compte personnel a ce champ, et celui-ci est un compte professionnel.",
       "matchPersonAccounts": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes personnels une configuration à eux : leur clause WHERE est IsPersonAccount = true, et ils sont appariés sur PersonEmail, ou sur LastName et FirstName.",
-      "matchBusinessAccounts": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes professionnels une configuration à eux : leur clause WHERE est IsPersonAccount = false, et ils sont appariés sur Name."
+      "matchBusinessAccounts": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes professionnels une configuration à eux : leur clause WHERE est IsPersonAccount = false, et ils sont appariés sur Name.",
+      "parentNotHeld": "Pas écrit : sa clé ({{fields}}) désigne par {{field}} un enregistrement {{parent}} que la cible n'a pas. Créé sans son {{field}}, cet enregistrement {{object}} ne serait retrouvé par cette clé à aucune exécution suivante, et chacune le recréerait.",
+      "someParentNotHeld": "Pas écrit : sa clé ({{fields}}) désigne par {{field}} un enregistrement que la cible n'a pas. Créé sans son {{field}}, cet enregistrement {{object}} ne serait retrouvé par cette clé à aucune exécution suivante, et chacune le recréerait.",
+      "copyThatParent": "Copiez cet enregistrement dans la même exécution, ou retirez {{field}} de la clé.",
+      "matchOnAnExternalId": "Retirez {{field}} de la clé, ou rapprochez {{object}} sur un champ External ID."
     },
     "seed": {
       "fieldsUnseen": "{{fields}} : absent de cette org, ou caché par la sécurité au niveau du champ à l'utilisateur sous lequel SandForge se connecte",
