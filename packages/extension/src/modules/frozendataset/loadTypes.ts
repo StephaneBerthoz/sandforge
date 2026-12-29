@@ -16,6 +16,7 @@ import type {
   FrozenKeysLeftEmpty,
   FrozenKeysShared,
   FrozenLeftToThePlatform,
+  FrozenLoadPlanInfo,
   FrozenOthersUnderKept,
   FrozenPricesStoodFor,
   FrozenSentAgainForALock,
@@ -580,6 +581,15 @@ export interface PurgeReport {
    * load of the sas wrote: someone's, or told as neither. Absent when none.
    */
   othersUnderKept?: FrozenOthersUnderKept;
+}
+
+/** What a plan of a load says beside what was read, or counts by. */
+export interface LoadPlanContext extends Pick<FrozenLoadPlanInfo, 'orgId' | 'mode' | 'plannedAt'> {
+  undeletableObjects: Readonly<Record<string, string>>;
+  requiredFieldDefaults: Readonly<Record<string, unknown>>;
+  excludedObjects?: readonly string[];
+  /** The currency the platform makes a contact's relation in, when one is loaded. */
+  relationCurrency?: string;
 }
 
 /** Final load report — every exclusion/adjustment is listed here. */

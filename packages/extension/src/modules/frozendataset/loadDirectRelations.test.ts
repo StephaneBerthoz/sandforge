@@ -4,6 +4,7 @@ import {
   linkDirectRelationsOfTheLoad,
   loadDirectRelationsLines,
   relationsHeldOfTheLoad,
+  relationCurrencyOf,
   relationsToGiveOf,
 } from './loadDirectRelations.js';
 
@@ -171,6 +172,27 @@ describe('relationsHeldOfTheLoad', () => {
     expect(await relationsHeldOfTheLoad({ ...input, purged, query: async () => held })).toEqual(
       new Set(['R-1']),
     );
+  });
+});
+
+describe('relationCurrencyOf', () => {
+  const asked = (fields: Record<string, unknown>) => {
+    const query = vi.fn(async () => [{ DefaultCurrencyIsoCode: 'USD' }]);
+    const aligned = new Map([['AccountContactRelation', [{ referenceId: 'R-1', fields }]]]);
+    const runningUser = async (): Promise<string> => '005000000000001AAA';
+    return { query, answer: relationCurrencyOf(aligned, { query, runningUser }) };
+  };
+
+  it('is that of the user who loads, where the dataset holds one of a relation', async () => {
+    const { query, answer } = asked({ Roles: 'Evaluator', CurrencyIsoCode: 'EUR' });
+    expect(await answer).toBe('USD');
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing where the dataset holds none', async () => {
+    const { query, answer } = asked({ Roles: 'Evaluator' });
+    expect(await answer).toBeUndefined();
+    expect(query).not.toHaveBeenCalled();
   });
 });
 

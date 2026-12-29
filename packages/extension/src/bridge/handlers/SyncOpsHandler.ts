@@ -1823,6 +1823,8 @@ export class SyncOpsHandler implements DomainHandler {
         // them: never called by a simulation, its requests counted as the
         // run's gate counts them.
         queryTargetRows: readers.queryTargetRows,
+        // The platform makes a contact's own relation in this user's currency.
+        runningUser: async () => (await readers.targetConn.identity()).user_id,
         querySourceRows: readers.querySourceRows,
         // Mapped as the run maps them.
         recordTypes: readers.recordTypes,

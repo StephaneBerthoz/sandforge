@@ -90,6 +90,28 @@ const DESCRIBES: Record<string, TargetWriteFields> = {
   }),
 };
 
+/** The relations of an org that holds several currencies. */
+const IN_SEVERAL_CURRENCIES = targetWriteFieldsOf({
+  name: RELATION,
+  fields: [
+    ...['AccountId', 'ContactId'].map((name) => ({
+      name,
+      createable: true,
+      updateable: false,
+      type: 'reference',
+      nillable: false,
+      referenceTo: [name === 'AccountId' ? 'Account' : 'Contact'],
+    })),
+    ...['Roles', 'IsActive', 'MetBy__c', 'CurrencyIsoCode'].map((name) => ({
+      name,
+      createable: true,
+      updateable: true,
+      type: 'string',
+      nillable: name !== 'CurrencyIsoCode',
+    })),
+  ],
+});
+
 type Row = Record<string, unknown>;
 
 function sourceRows(): Record<string, Row[]> {
@@ -640,6 +662,43 @@ describe('SyncOrchestrator — what its gate and its simulation count of that re
     expect(simulation.writeCheck?.relationsByThePlatform).toBeUndefined();
     expect(simulation.writeCheck?.notWritten).toBeUndefined();
     expect(target.sent).toEqual([]);
+  });
+
+  it('names the currency among them for the relations it differs on alone', async () => {
+    // The platform makes the relation in the currency of the user who writes
+    // the contact, whatever the contact's own.
+    const rows = sourceRows();
+    rows[RELATION] = rows[RELATION].slice(0, 2).map((row) => ({
+      ...row,
+      Roles: null,
+      IsActive: true,
+      MetBy__c: null,
+      CurrencyIsoCode: 'USD',
+    }));
+    const inUse = (code: string): Partial<SyncOrchestratorDeps> => {
+      const target = targetOrg();
+      return {
+        describeTargetFields: async (object) =>
+          object === RELATION ? IN_SEVERAL_CURRENCIES : DESCRIBES[object],
+        runningUser: async () => '005000000000001AAA',
+        queryTargetRows: async (soql) =>
+          soql === "SELECT DefaultCurrencyIsoCode FROM User WHERE Id = '005000000000001AAA'"
+            ? [{ DefaultCurrencyIsoCode: code }]
+            : target.query(soql),
+      };
+    };
+    const notesOf = async (code: string): Promise<string[] | undefined> => {
+      const simulation = await orchestrator(targetOrg(), rows, inUse(code)).simulate(CONFIG);
+      return simulation.objects.find((o) => o.objectApiName === RELATION)?.notes;
+    };
+    const linked =
+      '2 record(s) would be linked to the relation the platform makes with their contact, for ' +
+      'its account, not inserted';
+
+    expect(await notesOf('USD')).toContain(`${linked}.`);
+    expect(await notesOf('EUR')).toContain(
+      `${linked}: an update gives it the source's fields it lacks (CurrencyIsoCode).`,
+    );
   });
 
   it('simulates what the relation of a contact the target holds keeps', async () => {

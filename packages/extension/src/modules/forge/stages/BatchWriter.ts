@@ -1346,6 +1346,7 @@ export class BatchWriter {
           | 'describeFields'
           | 'bulkWriteRecords'
           | 'insertAlone'
+          | 'runningUser'
         >
       >,
     batchStrategy?: ForgeBatchStrategyService,

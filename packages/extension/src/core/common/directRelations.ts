@@ -38,6 +38,7 @@ import {
   idsOfInList,
   type SoqlQuery,
 } from './platformRecords.js';
+import { madeWithIt } from './relationCurrency.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
 import {
   CHANGED_EACH_TIME,
@@ -99,6 +100,11 @@ export interface DirectRelation {
   id?: string;
   /** What it holds of the fields the row carries; absent as `id` is. */
   held?: Readonly<Record<string, unknown>>;
+  /**
+   * In a simulation, the currency the platform will make it in
+   * (`currencyOfNewRelations`); absent when no row carries one, or not known.
+   */
+  currency?: string;
   /** Whether the run created its contact, the relation being the platform's of a moment before. */
   ofItsContact: boolean;
 }
@@ -340,6 +346,8 @@ export function relationsOfSoql(
  *   duplicate it does not name.
  * @param input.simulated - Whether nothing is written: the relation of a
  *   contact the run would write is told from the account it would go in with.
+ * @param input.currency - The currency the platform will make that relation
+ *   in, once `simulated` (`currencyOfNewRelations`).
  * @throws What the target answered a read it refused.
  */
 export async function findDirectRelations(input: {
@@ -351,6 +359,7 @@ export async function findDirectRelations(input: {
   ownWrites?: readonly ForgeRelationWrites[];
   others?: Map<number, string>;
   simulated?: boolean;
+  currency?: string;
 }): Promise<Map<number, DirectRelation>> {
   const { rows, fields, contactOf, keys = [], query, ownWrites = [], simulated = false } = input;
   const found = new Map<number, DirectRelation>();
@@ -369,7 +378,10 @@ export async function findDirectRelations(input: {
       written.account !== undefined &&
       idKey(written.account) === idKey(payload[ACCOUNT_FIELD])
     ) {
-      found.set(at, { ofItsContact: written.created });
+      found.set(at, {
+        ofItsContact: written.created,
+        ...(input.currency !== undefined ? { currency: input.currency } : {}),
+      });
     }
   }
   if (toRead.size === 0 || !query) return found;
@@ -442,7 +454,7 @@ export function relationsGiven(
       const value = payload[field];
       if (value === undefined) continue;
       if (relation.held === undefined) {
-        if (isFilled(value) && !(field === 'IsActive' && value === true)) given[field] = value;
+        if (isFilled(value) && !madeWithIt(field, value, relation.currency)) given[field] = value;
         continue;
       }
       if (holds(relation.held[field], value)) continue;

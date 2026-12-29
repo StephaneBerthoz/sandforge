@@ -3129,6 +3129,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     queryTargetRows: targetRows,
     // The tasks the target writes for the run's emails are the run's: it keeps no value of them.
     ...(keeper ? { madeForTheRun: madeForTheRunBy(keeper) } : {}),
+    // The currency a dry run counts the platform's own relations in is this user's.
+    runningUser: async () => (await targetConn.identity()).user_id,
     // What it writes, counted before the first write and held to the gate,
     // and what an earlier run of a saved configuration copied, left as it is.
     countSource: cliCountFn(sourceConn, args.maxRecordsPerObject),

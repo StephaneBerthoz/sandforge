@@ -258,6 +258,7 @@ import {
   type CurrencyChange,
   type RunCurrencies,
 } from '../../core/common/recordCurrencies.js';
+import { currencyOfNewRelations } from '../../core/common/relationCurrency.js';
 import {
   anonymizedWithOf,
   changedSinceLiteral,
@@ -528,6 +529,12 @@ export interface SyncOrchestratorDeps {
    * those Salesforce restores no more. Without it, they are said to be lost.
    */
   keepRelations?: DeletionsCarriedDeps['keepRelations'];
+  /**
+   * The id of the user the run writes to the target as: what a simulation
+   * reads the currency of the relations the platform makes from. Without it,
+   * it names no currency among what an update gives them.
+   */
+  runningUser?: () => Promise<string | undefined>;
   /**
    * The same over the source: what tells which of the contacts a run's
    * records name are of person accounts (`namedPersonContacts`). Without it,
@@ -6699,15 +6706,21 @@ export class SyncOrchestrator {
     });
     const rows = asSent.payloads.map((payload, k) => ({ at: asSent.sentAt[k], payload }));
     const fields = givenFieldsOf(rows, target);
+    const rowsOf = query
+      ? { query: async (soql: string) => (await query(soql)) as Array<Record<string, unknown>> }
+      : {};
+    const { runningUser } = this.deps;
+    const currency = simulated
+      ? await currencyOfNewRelations({ fields, ...rowsOf, runningUser })
+      : undefined;
     const found = await directRelationsOf({
       config: objectConfig,
       rows,
       fields,
       links: run.links,
-      ...(query
-        ? { query: async (soql) => (await query(soql)) as Array<Record<string, unknown>> }
-        : {}),
+      ...rowsOf,
       simulated,
+      ...(currency !== undefined ? { currency } : {}),
     });
     return { rows, fields, target, found };
   }

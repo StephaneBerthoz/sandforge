@@ -182,6 +182,8 @@ function setup(
   target: RelatingTarget,
   config?: FrozenLoadConfig,
   fixed: readonly string[] = [],
+  /** The user the load writes as; absent, the target does not say. */
+  userId?: string,
 ) {
   const sasDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sandforge-relations-test-'));
   tmpDirs.push(sasDir);
@@ -207,6 +209,7 @@ function setup(
         })),
       })),
       picklistValues: vi.fn(async () => []),
+      ...(userId !== undefined ? { userId: async () => userId } : {}),
     },
     writer: target.writer,
     guard,
@@ -512,6 +515,35 @@ describe('FrozenDatasetLoader — the relation of a contact with its own account
       toInsert: 0,
       writtenByThePlatform: 3,
       relationsToGive: { records: 2, fields: ['IsActive', 'Roles'] },
+    });
+    expect(target.sent).toEqual([]);
+  });
+
+  it('counts a currency its simulation finds in the target for the relations it differs on alone', async () => {
+    // The target makes each in the currency of the user the load writes as.
+    const target = new RelatingTarget();
+    target.records.set('005000000000001AAA', {
+      type: 'User',
+      Id: '005000000000001AAA',
+      DefaultCurrencyIsoCode: 'USD',
+    });
+    const { loader, options } = setup(
+      dataset([
+        { IsActive: true, CurrencyIsoCode: 'USD' },
+        { IsActive: true, CurrencyIsoCode: 'USD', Roles: 'Decision Maker' },
+        { IsActive: true, CurrencyIsoCode: 'EUR' },
+      ]),
+      target,
+      undefined,
+      [],
+      '005000000000001AAA',
+    );
+
+    const plan = await loader.planLoad(options());
+
+    expect(ofRelations(plan.perObject)).toMatchObject({
+      writtenByThePlatform: 3,
+      relationsToGive: { records: 2, fields: ['CurrencyIsoCode', 'Roles'] },
     });
     expect(target.sent).toEqual([]);
   });

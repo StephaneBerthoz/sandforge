@@ -87,6 +87,7 @@ export async function directRelationsOf(input: {
   links: Pick<SyncRunLinks, 'contactWritten'>;
   query?: (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
   simulated?: boolean;
+  currency?: string;
 }): Promise<Map<number, DirectRelation>> {
   const { config, links, ...rest } = input;
   return findDirectRelations({

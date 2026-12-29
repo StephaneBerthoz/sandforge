@@ -153,14 +153,21 @@ function twoOrgs(
     source?: Record<string, Row[]>;
     /** The describes of both orgs, when not `FIELDS`. */
     fields?: Record<string, FieldInfo[]>;
+    /** The currency of the user the run writes as, in an org that holds several. */
+    currency?: string;
     /** The words the target refuses an update of a relation with, and the fields it names. */
     refuse?: (sent: Row) => { words: string; fields: string[]; code?: string } | undefined;
   } = {},
 ) {
   const tables = options.source ?? source();
   const target: Record<string, Row[]> = { Account: [], Contact: [], [RELATION]: [] };
+  if (options.currency) {
+    target['User'] = [{ Id: RUN_USER, DefaultCurrencyIsoCode: options.currency }];
+  }
   const inserted: Record<string, Row[]> = {};
   const updated: Record<string, Row[]> = {};
+  /** The object of each query sent, to either org. */
+  const asked: string[] = [];
   const rules = { refuse: options.refuse };
   let next = 0;
   let seconds = 0;
@@ -180,6 +187,8 @@ function twoOrgs(
       IsActive: true,
       Roles: null,
       Assistant_Email__c: null,
+      // The currency of the user who writes, whatever the contact's.
+      ...(options.currency ? { CurrencyIsoCode: options.currency } : {}),
       CreatedDate: made['LastModifiedDate'],
       ...made,
     });
@@ -204,6 +213,7 @@ function twoOrgs(
     describeFields: async (_org, object) => (options.fields ?? FIELDS)[object] ?? [field('Id')],
     queryRecords: async (org, soql) => {
       const statement = parseSoql(soql);
+      asked.push(statement.object);
       const rows = (org === 'src' ? tables : target)[statement.object] ?? [];
       return selectFrom(rows, statement).map((row) => ({ ...row }));
     },
@@ -256,6 +266,7 @@ function twoOrgs(
         return { id: String(row['Id']), success: true, errors: [] };
       }),
     isObjectCreatable: async () => true,
+    ...(options.currency ? { runningUser: async () => RUN_USER } : {}),
   };
   const clone = async (more: ExecuteOptions = {}, graph: ForgeGraph = GRAPH) => {
     const events: ForgeProgressEvent[] = [];
@@ -276,7 +287,7 @@ function twoOrgs(
       (held) => held['ContactId'] === contact?.['Id'] && (held['IsDirect'] === true) === direct,
     );
   };
-  return { deps, clone, target, inserted, updated, relationOf, rules, edit };
+  return { deps, clone, target, inserted, updated, asked, relationOf, rules, edit };
 }
 
 /** The ways a clone goes: read whole, page by page, and from the records of its accounts. */
@@ -337,6 +348,49 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
       "3 would be given the source's fields they lack (IsActive, Roles).",
     );
   });
+
+  it.each(WAYS)(
+    'counts in the dry run the relations the run gives a field, and no currency it finds there, in a clone %s',
+    async (_, way) => {
+      // The platform makes a relation in the currency of the user who writes
+      // it: read on a real org, those of contacts in euros and in pounds were
+      // all in the user's dollars.
+      const currency = field('CurrencyIsoCode', { type: 'picklist', nillable: false });
+      const fields = Object.fromEntries(
+        Object.entries(FIELDS).map(([object, described]) => [object, [...described, currency]]),
+      );
+      const inUse = { [BUYER]: 'EUR', [LEFT]: 'USD', [PLAIN]: 'GBP', [DECIDER]: 'USD' };
+      const tables = source();
+      tables['Account'] = tables['Account'].map((row) => ({ ...row, CurrencyIsoCode: 'EUR' }));
+      tables['Contact'] = tables['Contact'].map((row) => ({
+        ...row,
+        CurrencyIsoCode: inUse[String(row['Id'])],
+      }));
+      // Two of them hold what the platform makes: the plain one, and that of
+      // the contact in pounds; one is in another currency, and nothing else.
+      tables[RELATION] = tables[RELATION].map((row) => ({
+        ...row,
+        IsActive: true,
+        Roles: row['ContactId'] === DECIDER ? 'Decision Maker' : null,
+        CurrencyIsoCode: row['ContactId'] === LEFT ? 'EUR' : 'USD',
+      }));
+      const orgs = twoOrgs({ source: tables, fields, currency: 'USD' });
+
+      const dry = await orgs.clone({ ...way, dryRun: true });
+      const askedOfTheUser = orgs.asked.filter((object) => object === 'User');
+      const { summary } = await orgs.clone(way);
+
+      expect(dry.summary.directRelations).toEqual({
+        records: 4,
+        given: 0,
+        wouldGive: { records: 2, fields: ['CurrencyIsoCode', 'Roles'] },
+      });
+      expect(askedOfTheUser).toHaveLength(1);
+      expect(summary.directRelations).toEqual({ records: 4, given: 2 });
+      expect(orgs.relationOf('Left')).toMatchObject({ CurrencyIsoCode: 'EUR' });
+      expect(orgs.relationOf('Buyer')).toMatchObject({ CurrencyIsoCode: 'USD', Roles: null });
+    },
+  );
 
   it.each([
     ['read whole', {}],

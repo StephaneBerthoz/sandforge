@@ -35,6 +35,10 @@ import {
   CONTACT_FIELD,
   type SoqlQuery,
 } from '../../core/common/platformRecords.js';
+import {
+  currencyOfNewRelations,
+  type RelationCurrencyAsked,
+} from '../../core/common/relationCurrency.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 
 /** A record of the dataset, as the target takes it, its lookups by referenceId. */
@@ -226,20 +230,41 @@ export function inTheTarget(
 }
 
 /**
+ * The currency the platform makes the relations of a load's contacts in, for
+ * the plan that counts those an update gives a field: nothing asked where the
+ * dataset holds no currency of theirs.
+ */
+export function relationCurrencyOf(
+  aligned: ReadonlyMap<string, readonly LoadRecord[]>,
+  asked: Omit<RelationCurrencyAsked, 'fields'>,
+): Promise<string | undefined> {
+  const relations = aligned.get(ACCOUNT_CONTACT_RELATION) ?? [];
+  const fields = [...new Set(relations.flatMap((relation) => Object.keys(relation.fields)))];
+  return currencyOfNewRelations({ ...asked, fields });
+}
+
+/**
  * Of the relations a load would link to the ones the platform makes with the
  * contacts it inserts, those an update would give a field, and which:
  * nothing when none lacks one.
+ *
+ * @param currency - The currency the platform makes them in
+ *   (`currencyOfNewRelations`).
  */
 export function relationsToGiveOf(
   relations: readonly LoadRecord[],
   linked: { has(referenceId: string): boolean },
   fixedAtInsert: ReadonlySet<string>,
+  currency?: string,
 ): { records: number; fields: string[] } | undefined {
   const rows = relations
     .filter(({ referenceId }) => linked.has(referenceId))
     .map(({ fields }, at): RelationRow => ({ at, payload: fields }));
   const made = new Map(
-    rows.map(({ at }): [number, DirectRelation] => [at, { ofItsContact: true }]),
+    rows.map(({ at }): [number, DirectRelation] => [
+      at,
+      { ofItsContact: true, ...(currency !== undefined ? { currency } : {}) },
+    ]),
   );
   const { updates } = relationsGiven(
     rows,

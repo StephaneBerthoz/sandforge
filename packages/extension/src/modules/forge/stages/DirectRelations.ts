@@ -46,6 +46,8 @@ import {
   CONTACT_FIELD,
   directAccountContactRelations,
 } from '../../../core/common/platformRecords.js';
+import { CURRENCY_FIELD } from '../../../core/common/recordCurrencies.js';
+import { currencyOfNewRelations } from '../../../core/common/relationCurrency.js';
 import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PrivateContacts } from '../privateContacts.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
@@ -131,10 +133,15 @@ export class DirectRelations {
   private fields?: RelationFields;
   /** The target's clock, asked once a run that fills relations the target held. */
   private clock?: OrgClock;
+  /** Of a simulation: the currency the platform will make the relations in, asked once a run. */
+  private currency?: { readonly of: string | undefined };
 
   constructor(
     private readonly deps: Partial<
-      Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields' | 'orgTime'>
+      Pick<
+        ForgeExecutorDeps,
+        'queryRecords' | 'updateRecords' | 'describeFields' | 'orgTime' | 'runningUser'
+      >
     >,
     /** What its updates go through, the run's own. */
     through?: RelationUpdatesThrough,
@@ -159,6 +166,28 @@ export class DirectRelations {
       updatable: new Set(described.filter((f) => f.updateable !== false).map((f) => f.name)),
     };
     return this.fields;
+  }
+
+  /** In a simulation, the currency the platform will make the relations in, when one is to give. */
+  private async currencyOfThoseMade(
+    targetOrgId: string,
+    fields: readonly string[],
+  ): Promise<Pick<DirectRelation, 'currency'>> {
+    if (!fields.includes(CURRENCY_FIELD)) return {};
+    const { queryRecords, runningUser } = this.deps;
+    this.currency ??= {
+      of: await currencyOfNewRelations({
+        fields,
+        ...(runningUser ? { runningUser: () => runningUser(targetOrgId) } : {}),
+        ...(queryRecords
+          ? {
+              query: (soql: string): Promise<Record<string, unknown>[]> =>
+                queryRecords(targetOrgId, soql),
+            }
+          : {}),
+      }),
+    };
+    return this.currency.of !== undefined ? { currency: this.currency.of } : {};
   }
 
   /**
@@ -376,10 +405,8 @@ export class DirectRelations {
     /** The account another relation of such a contact names, by the row's place. */
     const others = new Map<number, { account: string; written: boolean }>();
     for (const [at, contact] of contacts) {
-      if (contact === 'withTheRun') {
-        linked.set(at, 'withTheRun');
-        found.set(at, { ofItsContact: true });
-      } else {
+      if (contact === 'withTheRun') linked.set(at, 'withTheRun');
+      else {
         const id = idKey(contact.id);
         held.set(id, [...(held.get(id) ?? []), at]);
         if ('account' in contact) others.set(at, contact);
@@ -391,6 +418,10 @@ export class DirectRelations {
         ? givenFieldsOf(rows, await this.fieldsOfTheTarget(targetOrgId))
         : [];
     const { queryRecords } = this.deps;
+    if (linked.size > 0) {
+      const currency = await this.currencyOfThoseMade(targetOrgId, fields);
+      for (const at of linked.keys()) found.set(at, { ofItsContact: true, ...currency });
+    }
     if (queryRecords && held.size > 0) {
       const query = (soql: string): Promise<Record<string, unknown>[]> =>
         queryRecords(targetOrgId, soql);

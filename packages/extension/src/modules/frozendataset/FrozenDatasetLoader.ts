@@ -184,6 +184,7 @@ import type { FrozenManifest } from './manifest.js';
 import {
   directRelationsNoteOf,
   linkDirectRelationsOfTheLoad,
+  relationCurrencyOf,
   relationsHeldOfTheLoad,
   relationsToGiveOf,
 } from './loadDirectRelations.js';
@@ -261,6 +262,7 @@ import {
   type FrozenLoadConfig,
   type FrozenLoadProgressEvent,
   type FrozenLoadReport,
+  type LoadPlanContext,
   type MissingRequiredField,
   type PerObjectLoadResult,
   type PicklistRule,
@@ -1694,6 +1696,10 @@ export class FrozenDatasetLoader {
       undeletableObjects: this.config.undeletableObjects ?? {},
       requiredFieldDefaults: this.config.requiredFieldDefaults ?? {},
       excludedObjects: this.config.excludedObjects ?? [],
+      relationCurrency: await relationCurrencyOf(prepared.alignedByObject, {
+        runningUser: () => this.runUserIdOf(options.orgId),
+        query: (soql) => this.deps.orgAccess.query(options.orgId, soql),
+      }),
     });
     return this.withValidationRules(plan);
   }
@@ -6667,14 +6673,7 @@ function withTheirRecordOf(
 function loadPlanOf(
   prepared: PreparedLoad,
   purge: PurgePlan | undefined,
-  context: {
-    orgId: string;
-    mode: FrozenLoadPlanInfo['mode'];
-    plannedAt: string;
-    undeletableObjects: Readonly<Record<string, string>>;
-    requiredFieldDefaults: Readonly<Record<string, unknown>>;
-    excludedObjects?: readonly string[];
-  },
+  context: LoadPlanContext,
 ): FrozenLoadPlanInfo {
   const { working, loading, alignedByObject, reused, reusedByKeys, alignment, ranks } = prepared;
   // A person account's contact goes in with its account, and is counted
@@ -6726,6 +6725,7 @@ function loadPlanOf(
             toWrite,
             withTheirRecord,
             prepared.fixedAtInsert.get(objectApiName) ?? new Set(),
+            context.relationCurrency,
           )
         : undefined;
     // What only the write tells: the lookups the target filters that the
