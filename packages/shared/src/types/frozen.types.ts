@@ -221,6 +221,12 @@ export interface FrozenProjectConfig {
   excludedObjects?: string[];
   /** Per-object fields excluded from the extraction SELECT clause. */
   excludedFields?: Record<string, string[]>;
+  /**
+   * Take the tasks and events the source archived with the others: counted by
+   * the selection, held by the dataset, loaded as any activity. Left out by
+   * default, and counted by the extraction.
+   */
+  archivedActivities?: boolean;
   /** Sas directory override (default: `~/.sandforge-sas/<workspace>`). Must be outside the repo. */
   sasDir?: string;
   /** Frozen dataset output directory (default: `<sasDir>/dataset`). */
@@ -380,6 +386,23 @@ export interface FrozenExclusionCost {
   note: string;
 }
 
+/**
+ * The tasks, or the events, the source archived among those the dataset's
+ * records bring: Salesforce archives an activity once it is old, and a plain
+ * query answers it no more.
+ */
+export interface FrozenArchivedActivities {
+  /** `Task` or `Event`. */
+  objectApiName: string;
+  /**
+   * How many the dataset holds when it takes them, how many it left out
+   * otherwise. Null when the source would not count them.
+   */
+  count: number | null;
+  /** Whether the configuration has the dataset take them (`archivedActivities`). */
+  taken: boolean;
+}
+
 /** The root records a selection kept that the extraction did not read, of how many. */
 export interface FrozenRootsNotRead {
   /** Deleted since the selection, or no longer seen by the user the source is read as. */
@@ -441,6 +464,12 @@ export interface FrozenManifestCoverage extends FrozenGraphCoverage {
    * its words, when it would not: the fields are left out all the same.
    */
   encryptedUnread?: string;
+  /**
+   * The tasks and events the source archived, per object read: how many the
+   * dataset holds, or left out, none included. Absent when it read neither
+   * object, and from manifests written before it was recorded.
+   */
+  archivedActivities?: FrozenArchivedActivities[];
 }
 
 /**

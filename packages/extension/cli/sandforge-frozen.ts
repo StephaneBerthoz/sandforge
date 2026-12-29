@@ -58,6 +58,7 @@ import type {
   ForgeSweepListing,
   ForgeRunObjectRecords,
   ForgeTargetAutomation,
+  FrozenArchivedActivities,
   FrozenDiscoveryOrigin,
   FrozenLoadApiRequests,
   FrozenLoadAutomationInfo,
@@ -271,6 +272,7 @@ import {
   otherSasRunsOf,
   sasMarkOf,
 } from '../src/modules/frozendataset/otherSasLoads.js';
+import { archivedActivityLines } from '../src/modules/frozendataset/archivedActivityReads.js';
 import { loadEmailsLines } from '../src/modules/frozendataset/loadEmails.js';
 import { loadAutomationLines } from '../src/modules/frozendataset/loadAutomation.js';
 import { alreadyGoneNote } from '../src/modules/frozendataset/purgedRecords.js';
@@ -2018,6 +2020,7 @@ export function messageLines(
           proposedKeepsCleared?: string[];
           encryptedNotKept?: string[];
           encryptedUnread?: string;
+          archivedActivities?: FrozenArchivedActivities[];
         };
       };
       const discovery = p.discovery as FrozenDiscoveryOrigin | undefined;
@@ -2044,6 +2047,7 @@ export function messageLines(
                 (m.coverage?.filesLeftOut ?? []).join(', '),
             ]
           : []),
+        ...archivedActivityLines(m.coverage?.archivedActivities),
         // Not in the dataset: no load could write them.
         ...(m.coverage?.leftToThePlatform ?? []).map(
           (left) => `${left.objectApiName}: ${left.note}`,

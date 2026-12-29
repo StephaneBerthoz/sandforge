@@ -3070,6 +3070,35 @@ describe('messageLines', () => {
     );
   });
 
+  it('counts at extraction the tasks and events the source archived, and says how to take them', () => {
+    const extracted = (taken: boolean) =>
+      messageLines({
+        type: 'frozen:extract:response',
+        payload: {
+          recordCount: 2,
+          datasetDir: '/sas/dataset',
+          manifest: {
+            version: '1.0.0',
+            volumetry: { measured: { Task: 2 } },
+            coverage: {
+              objects: 1,
+              truncated: false,
+              maxNodes: 50,
+              unboundedObjects: [],
+              filesLeftOut: [],
+              archivedActivities: [{ objectApiName: 'Task', count: 12, taken }],
+            },
+          },
+        },
+      });
+
+    expect(extracted(false)).toContain(
+      'left out, archived by the source: 12 Task — set "archivedActivities": true in the ' +
+        'configuration to take them, then extract again',
+    );
+    expect(extracted(true)).toContain('archived by the source, taken with the others: 12 Task');
+  });
+
   it('names at extraction the encrypted fields it did not keep, and why', () => {
     const extracted = (why: { encryptedUnread?: string } = {}) =>
       messageLines({

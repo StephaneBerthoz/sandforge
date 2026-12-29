@@ -17,7 +17,11 @@
  * the referenceId mapping in the sas. FrozenDatasetHandler wires both.
  */
 
-import type { ForgeWrittenBetween, FrozenExclusionCost } from '@sandforge/shared';
+import type {
+  ForgeWrittenBetween,
+  FrozenArchivedActivities,
+  FrozenExclusionCost,
+} from '@sandforge/shared';
 import type { GivenRecordType } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeNameParts } from '../../core/metadata/recordTypeNames.js';
 import type { RowsLeftOut } from '../../core/common/platformRecords.js';
@@ -109,6 +113,12 @@ export interface ExtractedDataset {
   encryptedNotKept?: string[];
   /** Why the source would not say whether its user views encrypted data, when it would not. */
   encryptedUnread?: string;
+  /**
+   * The tasks and events the source archived, per object the extraction read:
+   * how many it holds, or left out. Absent when it read neither object, or
+   * could not read them so.
+   */
+  archivedActivities?: FrozenArchivedActivities[];
 }
 
 /** A pseudonymized record of the frozen dataset. */

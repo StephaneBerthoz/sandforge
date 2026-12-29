@@ -1552,6 +1552,7 @@ export const frozenProjectConfigPayloadSchema = z.object({
   maxNodes: z.number().int().min(10).max(500).optional(),
   excludedObjects: z.array(sfApiNameSchema).max(200).optional(),
   excludedFields: z.record(sfApiNameSchema, z.array(sfApiNameSchema).max(500)).optional(),
+  archivedActivities: z.boolean().optional(),
   sasDir: z.string().min(1).max(500).optional(),
   datasetDir: z.string().min(1).max(500).optional(),
   rulesFilePath: z.string().min(1).max(500).optional(),

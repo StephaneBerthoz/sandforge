@@ -7716,7 +7716,10 @@
       "filesLeftOut": "Left out — these objects hold files, and an extraction does not read a file's content: {{objects}}",
       "leftToThePlatform": "Left out — the platform writes these records, or what they depend on, itself: {{objects}}",
       "exclusionCosts": "Cannot be loaded as they are — they need an object excludedObjects leaves out: {{objects}}",
-      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}. Give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration."
+      "requiredLeftEmpty": "Required by the source and left empty by the rules — a load will ask a value for each: {{fields}}. Give each a rule that pseudonymizes it rather than clearing it and extract again, or declare its value in requiredFieldDefaults of the configuration.",
+      "archivedLeftOut": "Left out — tasks and events the source archived: {{objects}}. To take them, set archivedActivities to true in the advanced configuration, then extract again.",
+      "archivedTaken": "Taken with the others — tasks and events the source archived: {{objects}}",
+      "archivedUncounted": "not counted by the source"
     },
     "keptWithoutARule": {
       "note": "Kept unmasked, with no rule, as values of the schema rather than anyone's words: {{fields}}. Review them: one that says something about a person is better cleared.",

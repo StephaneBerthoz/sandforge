@@ -72,6 +72,7 @@ import {
 import { SasPathGuard } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import { renderQueryTemplate } from './queryTemplates.js';
+import { ArchivedActivityReads } from './archivedActivityReads.js';
 import type { ExtractedDataset, ExtractedRecord, RecordTypeMapEntry } from './types.js';
 
 /**
@@ -237,6 +238,11 @@ const ISO_INSTANT_REGEX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 export interface FrozenExtractorDeps {
   /** Execute a SOQL query, returning plain records. */
   query: (soql: string) => Promise<Record<string, unknown>[]>;
+  /**
+   * Execute a SOQL query through the org's `queryAll`: what reads the tasks
+   * and events it archived. Left out, they are neither read nor counted.
+   */
+  queryArchived?: (soql: string) => Promise<Record<string, unknown>[]>;
   /** Describe the fields of an object (scope detection + SELECT clause). */
   describeFields: (objectApiName: string) => Promise<ScopableField[]>;
   /**
@@ -282,6 +288,12 @@ export interface FrozenExtractionOptions {
    * said instead (`ExtractedDataset.exclusionCosts`).
    */
   excludedObjects?: readonly string[];
+  /**
+   * Take the tasks and events the source archived with the others
+   * (`FrozenProjectConfig.archivedActivities`). Not asked, they are counted
+   * and left out (`ExtractedDataset.archivedActivities`).
+   */
+  archivedActivities?: boolean;
   /** Override for the RecordType pull template (`{{TOKEN}}` allowed). */
   recordTypesSoqlTemplate?: string;
   /** Token values (from the sas) for `{{TOKEN}}` placeholders. */
@@ -372,6 +384,11 @@ export class FrozenDatasetExtractor {
      * part of its dataset is not frozen.
      */
     const unbounded = new Set<string>();
+    const queryArchived = this.deps.queryArchived;
+    const archived = new ArchivedActivityReads(
+      queryArchived && ((soql) => readColumnsApart(soql, queryArchived)),
+      options.archivedActivities === true,
+    );
     /** Per object, the fields that hold a file's bytes (`base64`). */
     const fileFields: Record<string, string[]> = {};
 
@@ -418,7 +435,7 @@ export class FrozenDatasetExtractor {
       const fields = await describe(node.objectApiName);
       const selectFields = this.selectFields(node.objectApiName, fields, options.excludedFields);
       const hasCreatedDate = fields.some((f) => f.name === 'CreatedDate');
-      const built = this.soqlBuilder.build({
+      const ask = {
         node,
         fields: withCatalogLookupsOpen(node.objectApiName, fields),
         selectFields,
@@ -462,7 +479,8 @@ export class FrozenDatasetExtractor {
         // brought them all: run for real, three cases measured sixty thousand
         // records, and it took fourteen exclusions to load anything.
         fromAboveOnly: true,
-      });
+      };
+      const built = this.soqlBuilder.build(ask);
       if (!built.scoped) {
         // Unscoped node (no path to the root) — nothing to pull.
         continue;
@@ -479,6 +497,11 @@ export class FrozenDatasetExtractor {
         if (index < built.byIdCount) continue;
         for (const row of answered) if (typeof row.Id === 'string') reached.push(row.Id);
       }
+      const past = await archived.read(node.objectApiName, read, ask, (otherwise) =>
+        this.soqlBuilder.build({ ...ask, ...otherwise }),
+      );
+      for (const row of past.rows) read.push(row);
+      for (const id of past.reached) reached.push(id);
       const rows = leftToThePlatform.keep(
         node.objectApiName,
         await this.keepWhatStatusesNeed(
@@ -627,6 +650,7 @@ export class FrozenDatasetExtractor {
       });
 
     const recordTypeMap = await this.pullRecordTypes(options);
+    const archivedActivities = archived.said(recordsByObject);
 
     await makeSasFolder(sasDir);
     const rtMapPath = guard.assertOutsideRepo(path.join(sasDir, RT_MAP_FILE_NAME));
@@ -642,6 +666,7 @@ export class FrozenDatasetExtractor {
       leftToThePlatform: leftToThePlatform.counts(),
       ...(exclusionCosts.length > 0 ? { exclusionCosts } : {}),
       ...(notKept.encryptedNotKept.length > 0 ? notKept : {}),
+      ...(archivedActivities.length > 0 ? { archivedActivities } : {}),
     };
   }
 

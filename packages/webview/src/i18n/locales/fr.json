@@ -7716,7 +7716,10 @@
       "filesLeftOut": "Laissés de côté — ces objets contiennent des fichiers, et une extraction ne lit pas le contenu d'un fichier : {{objects}}",
       "leftToThePlatform": "Laissés de côté — la plateforme écrit elle-même ces enregistrements, ou ce dont ils dépendent : {{objects}}",
       "exclusionCosts": "Ne peuvent pas être chargés tels quels — il leur faut un objet qu'excludedObjects laisse de côté : {{objects}}",
-      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration."
+      "requiredLeftEmpty": "Obligatoires dans la source et laissés vides par les règles — un chargement demandera une valeur pour chacun : {{fields}}. Donnez à chacun une règle qui le pseudonymise au lieu de le vider, puis extrayez à nouveau, ou déclarez sa valeur dans requiredFieldDefaults de la configuration.",
+      "archivedLeftOut": "Laissés de côté — les tâches et événements que la source a archivés : {{objects}}. Pour les prendre, mettez archivedActivities à true dans la configuration avancée, puis extrayez à nouveau.",
+      "archivedTaken": "Pris avec les autres — les tâches et événements que la source a archivés : {{objects}}",
+      "archivedUncounted": "non comptés par la source"
     },
     "keptWithoutARule": {
       "note": "Gardés en clair sans règle, comme valeurs du schéma plutôt que mots de quelqu'un : {{fields}}. Passez-les en revue : celui qui dit quelque chose d'une personne gagne à être effacé.",

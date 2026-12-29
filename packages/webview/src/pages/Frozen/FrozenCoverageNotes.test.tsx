@@ -140,6 +140,40 @@ describe('FrozenCoverageNotes', () => {
     expect(text).toContain('OpportunityLineItem (3) → PricebookEntry, Order (2) → PricebookEntry');
   });
 
+  it('counts the tasks and events the source archived, and says how to take those left out', () => {
+    const { rerender, container } = render(
+      <FrozenCoverageNotes
+        archivedActivities={[
+          { objectApiName: 'Event', count: null, taken: false },
+          { objectApiName: 'Task', count: 12, taken: false },
+        ]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage').textContent).toBe(
+      'Left out — tasks and events the source archived: Event (not counted by the source), ' +
+        'Task (12). To take them, set archivedActivities to true in the advanced configuration, ' +
+        'then extract again.',
+    );
+    rerender(
+      <FrozenCoverageNotes
+        archivedActivities={[{ objectApiName: 'Task', count: 12, taken: true }]}
+        testId="coverage"
+      />,
+    );
+    expect(screen.getByTestId('coverage').textContent).toBe(
+      'Taken with the others — tasks and events the source archived: Task (12)',
+    );
+    // None archived: nothing to say.
+    rerender(
+      <FrozenCoverageNotes
+        archivedActivities={[{ objectApiName: 'Task', count: 0, taken: false }]}
+        testId="coverage"
+      />,
+    );
+    expect(container.textContent).toBe('');
+  });
+
   it('names the required fields the rules leave empty, as the dataset is frozen', () => {
     render(
       <FrozenCoverageNotes

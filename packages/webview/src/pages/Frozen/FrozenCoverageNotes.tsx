@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
+  FrozenArchivedActivities,
   FrozenExclusionCost,
   FrozenGraphCoverage,
   FrozenLeftToThePlatform,
@@ -23,6 +24,8 @@ export interface FrozenCoverageNotesProps {
   exclusionCosts?: readonly FrozenExclusionCost[];
   /** Fields, as `Object.Field`, the source requires and the rules leave empty. */
   requiredLeftEmpty?: readonly string[];
+  /** The tasks and events the source archived, left out or taken. */
+  archivedActivities?: readonly FrozenArchivedActivities[];
   /** Test id of the list. */
   testId: string;
 }
@@ -43,10 +46,19 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
   leftToThePlatform = [],
   exclusionCosts = [],
   requiredLeftEmpty = [],
+  archivedActivities = [],
   testId,
 }) => {
   const { t } = useTranslation();
   const truncated = graph?.truncated === true;
+  // One count the source refused is said: left out, no number tells it.
+  const archived = (taken: boolean): string =>
+    archivedActivities
+      .filter((of) => of.taken === taken && of.count !== 0)
+      .map((of) => `${of.objectApiName} (${of.count ?? t('frozen.coverage.archivedUncounted')})`)
+      .join(', ');
+  const archivedLeftOut = archived(false);
+  const archivedTaken = archived(true);
   if (
     !truncated &&
     !rootsNotRead &&
@@ -54,7 +66,9 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     filesLeftOut.length === 0 &&
     leftToThePlatform.length === 0 &&
     exclusionCosts.length === 0 &&
-    requiredLeftEmpty.length === 0
+    requiredLeftEmpty.length === 0 &&
+    archivedLeftOut === '' &&
+    archivedTaken === ''
   ) {
     return null;
   }
@@ -93,6 +107,16 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
       {filesLeftOut.length > 0 && (
         <li className="text-[11px] text-text-secondary">
           {t('frozen.coverage.filesLeftOut', { objects: filesLeftOut.join(', ') })}
+        </li>
+      )}
+      {archivedLeftOut !== '' && (
+        <li className="text-[11px] text-status-warning">
+          {t('frozen.coverage.archivedLeftOut', { objects: archivedLeftOut })}
+        </li>
+      )}
+      {archivedTaken !== '' && (
+        <li className="text-[11px] text-text-secondary">
+          {t('frozen.coverage.archivedTaken', { objects: archivedTaken })}
         </li>
       )}
       {leftToThePlatform.length > 0 && (

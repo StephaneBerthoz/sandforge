@@ -215,11 +215,12 @@ describe('what a manifest says was left to the platform', () => {
     ).toThrow(ManifestError);
   });
 
-  it('keeps the required fields the rules leave empty, the fields kept without a rule and the encrypted fields not kept', () => {
+  it('keeps the required fields the rules leave empty, the fields kept without a rule, the encrypted fields not kept and the archived activities', () => {
     const said = {
       requiredLeftEmpty: ['BusinessHours.Name', 'OperatingHours.Name'],
       keptWithoutARule: ['BusinessHours.TimeZoneSidKey', 'OperatingHours.TimeZone'],
       encryptedNotKept: ['Contact.SSN__c'],
+      archivedActivities: [{ objectApiName: 'Task', count: 12, taken: false }],
     };
     const manifest = buildFrozenManifest({
       ...buildValid(),
@@ -233,7 +234,7 @@ describe('what a manifest says was left to the platform', () => {
       ...coverage,
       ...said,
     });
-    for (const list of ['requiredLeftEmpty', 'keptWithoutARule', 'encryptedNotKept']) {
+    for (const list of Object.keys(said)) {
       expect(() =>
         validateManifest({ ...manifest, coverage: { ...coverage, [list]: 'Account.Name' } }),
       ).toThrow(ManifestError);

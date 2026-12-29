@@ -233,7 +233,7 @@ import { organizationRead } from '../../core/precheck/orgKindLive.js';
 import { readOrgClassification, toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { currentUserName } from '../../core/connection/sfEnvironment.js';
 import { orgCurrencyOf } from '../../core/common/recordCurrencies.js';
-import { queryAll } from '../../core/common/soqlQueryHelper.js';
+import { queryAll, type PagedReads } from '../../core/common/soqlQueryHelper.js';
 import { TimeoutManager, TimeoutError } from '../../core/engine/TimeoutManager.js';
 import { loadWriters, type LoadWriters } from '../../modules/frozendataset/loadWriters.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
@@ -246,6 +246,7 @@ import type {
   DiscoveryOptions,
   ObjectDescribe,
 } from '../../modules/forge/GraphDiscoveryService.js';
+import { archiveOf, withArchivedActivities } from '../../modules/dataops/archivedActivities.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import { readAsNoted } from '../../core/metadata/readAs.js';
 import { readPicklistFieldValues } from '../../core/metadata/recordTypePicklists.js';
@@ -2223,10 +2224,11 @@ export class FrozenDatasetHandler implements DomainHandler {
   private buildDiscoveryService(): GraphDiscoveryService {
     return new GraphDiscoveryService({
       describeObject: (orgId, objectApiName) => this.describeObject(orgId, objectApiName),
-      queryCount: async (orgId, soql) => {
+      // With the activities the org archived, as discovery asks them counted:
+      // an object whose rows are all archived is no empty table.
+      queryCount: async (orgId, soql, _signal, options) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-        const result = await conn.query(soql);
-        return result.totalSize;
+        return (await (options?.all ? archiveOf(conn) : conn).query(soql)).totalSize;
       },
       // By API name and type, as Forge reads them: the detector's patterns
       // read the words of a label, and the API name handed to it as one hid
@@ -2556,11 +2558,11 @@ export class FrozenDatasetHandler implements DomainHandler {
     return {
       query: async (orgId, soql) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-        return queryAll(conn, soql);
+        return queryAll(withArchivedActivities(conn), soql);
       },
       count: async (orgId, soql) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
-        return (await conn.query(soql)).totalSize;
+        return (await withArchivedActivities(conn).query(soql)).totalSize;
       },
       describe: async (orgId, objectApiName) => {
         const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
@@ -3354,10 +3356,13 @@ export class FrozenDatasetHandler implements DomainHandler {
       // extraction pulls, the standard price book, a parent two candidates
       // share. Copied as handed out, so no extraction changes another's rows.
       const answered = new Map<string, Promise<Record<string, unknown>[]>>();
-      const query = async (soql: string): Promise<Record<string, unknown>[]> => {
+      const query = async (
+        soql: string,
+        reads: PagedReads = conn,
+      ): Promise<Record<string, unknown>[]> => {
         let rows = answered.get(soql);
         if (!rows) {
-          rows = queryAll(conn, soql);
+          rows = queryAll(reads, soql);
           answered.set(soql, rows);
           rows.catch(() => answered.delete(soql));
         }
@@ -3369,7 +3374,11 @@ export class FrozenDatasetHandler implements DomainHandler {
       // next step's reads.
       const described = new Set<string>();
       const extractor = new FrozenDatasetExtractor({
-        query,
+        query: (soql) => query(soql),
+        // Counted in the volume when the dataset takes them; not asked for otherwise.
+        ...(config.archivedActivities
+          ? { queryArchived: (soql: string) => query(soql, archiveOf(conn)) }
+          : {}),
         describeFields: (objectApiName) => {
           described.add(objectApiName);
           return this.describeScopableFields(parsed.sourceOrgId, objectApiName);
@@ -3418,6 +3427,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           // By name as well: an object discovery never reached has no node
           // to leave out, and the extraction would fetch it past the cap.
           excludedObjects: config.excludedObjects,
+          archivedActivities: config.archivedActivities,
           tokens,
           guard,
         });
@@ -3600,13 +3610,13 @@ export class FrozenDatasetHandler implements DomainHandler {
       // Its time out, the extraction stops at its next read: left to run,
       // it went on reading the source for a step already answered.
       let extractSignal: AbortSignal | undefined;
+      const query = (reads: PagedReads) => (soql: string) =>
+        extractSignal?.aborted
+          ? Promise.reject(new Error('The extraction ran out of time and stopped.'))
+          : queryAll(reads, soql);
       const extractor = new FrozenDatasetExtractor({
-        query: (soql) => {
-          if (extractSignal?.aborted) {
-            return Promise.reject(new Error('The extraction ran out of time and stopped.'));
-          }
-          return queryAll(conn, soql);
-        },
+        query: query(conn),
+        queryArchived: query(archiveOf(conn)),
         describeFields: (objectApiName) => {
           described.add(objectApiName);
           return this.describeScopableFields(parsed.sourceOrgId, objectApiName);
@@ -3630,6 +3640,7 @@ export class FrozenDatasetHandler implements DomainHandler {
               sasDir,
               excludedFields: config.excludedFields,
               excludedObjects: config.excludedObjects,
+              archivedActivities: config.archivedActivities,
               tokens,
               guard,
             });
@@ -3755,6 +3766,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           // encrypts unless told to write them.
           encryptedNotKept: extracted.encryptedNotKept ?? [],
           ...(extracted.encryptedUnread ? { encryptedUnread: extracted.encryptedUnread } : {}),
+          ...(extracted.archivedActivities
+            ? { archivedActivities: extracted.archivedActivities }
+            : {}),
         },
       });
 

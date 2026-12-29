@@ -5,6 +5,7 @@
  */
 
 import type {
+  FrozenArchivedActivities,
   FrozenExclusionCost,
   FrozenLeftToThePlatform,
   FrozenRootsNotRead,
@@ -121,6 +122,12 @@ export interface ManifestCoverage {
   encryptedNotKept?: string[];
   /** Why the source would not say whether its user views encrypted data, when it would not. */
   encryptedUnread?: string;
+  /**
+   * The tasks and events the source archived, per object read: how many the
+   * dataset holds, or left out, none included. Absent when it read neither
+   * object, and from manifests written before it was recorded.
+   */
+  archivedActivities?: FrozenArchivedActivities[];
 }
 
 /**
@@ -249,14 +256,15 @@ export function validateManifest(manifest: FrozenManifest): void {
       (coverage.keptWithoutARule !== undefined && !Array.isArray(coverage.keptWithoutARule)) ||
       (coverage.proposedKeepsCleared !== undefined &&
         !Array.isArray(coverage.proposedKeepsCleared)) ||
-      (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)))
+      (coverage.encryptedNotKept !== undefined && !Array.isArray(coverage.encryptedNotKept)) ||
+      (coverage.archivedActivities !== undefined && !Array.isArray(coverage.archivedActivities)))
   ) {
     throw new ManifestError(
       'coverage, when present, needs objects, truncated, maxNodes, unboundedObjects and ' +
         'filesLeftOut, a count of the roots it did not read, if any, and a list of what it left ' +
         'to the platform, of what its exclusions cost, of the required fields the rules leave ' +
-        'empty, of the fields kept without a rule, of the proposed keeps it cleared, or of the ' +
-        'encrypted fields not kept, if it names any',
+        'empty, of the fields kept without a rule, of the proposed keeps it cleared, of the ' +
+        'encrypted fields not kept, or of the archived activities, if it names any',
     );
   }
 }

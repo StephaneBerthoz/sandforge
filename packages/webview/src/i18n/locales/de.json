@@ -7716,7 +7716,10 @@
       "filesLeftOut": "Ausgelassen — diese Objekte enthalten Dateien, und eine Extraktion liest den Inhalt einer Datei nicht: {{objects}}",
       "leftToThePlatform": "Ausgelassen — diese Datensätze oder das, wovon sie abhängen, schreibt die Plattform selbst: {{objects}}",
       "exclusionCosts": "Lassen sich nicht unverändert laden — sie brauchen ein Objekt, das excludedObjects auslässt: {{objects}}",
-      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration."
+      "requiredLeftEmpty": "In der Quelle Pflicht und von den Regeln leer gelassen — ein Ladevorgang verlangt für jedes einen Wert: {{fields}}. Geben Sie jedem eine Regel, die es pseudonymisiert statt es zu leeren, und extrahieren Sie erneut, oder deklarieren Sie seinen Wert in requiredFieldDefaults der Konfiguration.",
+      "archivedLeftOut": "Ausgelassen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}. Um sie aufzunehmen, setzen Sie archivedActivities in der erweiterten Konfiguration auf true und extrahieren Sie erneut.",
+      "archivedTaken": "Mit den anderen aufgenommen — Aufgaben und Ereignisse, die die Quelle archiviert hat: {{objects}}",
+      "archivedUncounted": "von der Quelle nicht gezählt"
     },
     "keptWithoutARule": {
       "note": "Ohne Regel im Klartext behalten, als Werte des Schemas statt Worte einer Person: {{fields}}. Prüfen Sie sie: Ein Feld, das etwas über eine Person aussagt, wird besser geleert.",

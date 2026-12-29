@@ -7716,7 +7716,10 @@
       "filesLeftOut": "Deixados de fora — esses objetos contêm arquivos, e uma extração não lê o conteúdo de um arquivo: {{objects}}",
       "leftToThePlatform": "Deixados de fora — a própria plataforma grava estes registros, ou aquilo de que dependem: {{objects}}",
       "exclusionCosts": "Não podem ser carregados como estão — precisam de um objeto que excludedObjects deixa de fora: {{objects}}",
-      "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}. Dê a cada um uma regra que o pseudonimize em vez de esvaziá-lo e extraia de novo, ou declare o valor dele em requiredFieldDefaults da configuração."
+      "requiredLeftEmpty": "Obrigatórios na origem e deixados vazios pelas regras — um carregamento pedirá um valor para cada um: {{fields}}. Dê a cada um uma regra que o pseudonimize em vez de esvaziá-lo e extraia de novo, ou declare o valor dele em requiredFieldDefaults da configuração.",
+      "archivedLeftOut": "Deixados de fora — tarefas e eventos que a origem arquivou: {{objects}}. Para incluí-los, defina archivedActivities como true na configuração avançada e extraia de novo.",
+      "archivedTaken": "Incluídos com os demais — tarefas e eventos que a origem arquivou: {{objects}}",
+      "archivedUncounted": "não contados pela origem"
     },
     "keptWithoutARule": {
       "note": "Mantidos em texto claro sem regra, como valores do esquema e não palavras de alguém: {{fields}}. Revise-os: um que diz algo sobre uma pessoa é melhor limpar.",
