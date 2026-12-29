@@ -348,6 +348,21 @@ What a restore does, in order:
   -- `notReadBack` in the answer and in `--json`, exit code 0 when nothing else
   is wrong --, and the masking it takes back is not lifted, as nothing proves
   it. Restored by a user with that permission, the same backup proves it
+- Puts back the other fields of a record when the org refuses one of its
+  values: a contact of Salesforce's own sample data holds an address Salesforce
+  itself refuses to write (`INVALID_EMAIL_ADDRESS`), and a picklist value may
+  have been deactivated since. The record is sent again without each field the
+  org names, up to the one it takes, and keeps what that field holds now, a
+  masked address after a masking. The result names the field, the org's reason
+  and the records by their Id -- `valuesRefused` in the answer and in `--json`,
+  whose lists hold 200 Ids of each, the log every one --, and the restore is
+  partial, exit code 3. The same restore again writes nothing more, and names
+  them again: give the field a value the org takes by hand, the backup keeps the
+  one from before. A row refused for anything else is counted as refused, and
+  the command line gives the Id of the first ones with why (`errors` in
+  `--json`). The masking then counts for that field alone, `refused` under
+  `maskingCounts`: a rewind, an undo or a replay asks about it as about a field
+  no longer written, below
 - Lifts the masking it takes back, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means every row the masking
@@ -366,11 +381,11 @@ What a restore does, in order:
   the backup back**, then puts the set back whole --; what the restore wrote
   itself and could not all read back (`unproven`), which the same line proves
   once it can be read; an encrypted field its user reads masked
-  (`readMasked`), which takes View Encrypted Data first; or a field the org
-  lets no one write any more, a formula since for one, which the restore left
-  out (`leftOut`). No restore puts that field back: its box, or
-  `--accept-unmask`, lets the rewind, the undo or the replay go, as it does for
-  those records. A rewind then asks of the fields a record of the org holds
+  (`readMasked`), which takes View Encrypted Data first; a value the org
+  refused (`refused`); or a field the org lets no one write any more, a formula
+  since for one, which the restore left out (`leftOut`). No restore puts these
+  two back: their box, or `--accept-unmask`, lets the rewind, the undo or the
+  replay go, as it does for those records. A rewind then asks of the fields a record of the org holds
   otherwise than the checkpoint and may have been masked in, and of no
   other: see [Masked since this checkpoint](checkpoint.md#the-preview)
 - Has a lifted masking count again, before it writes, when what goes back was
