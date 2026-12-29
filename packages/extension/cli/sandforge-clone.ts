@@ -545,7 +545,7 @@ import {
   typedOnce,
 } from './clone/productionSource.js';
 import {
-  leftOutEncrypted,
+  encryptedLeftOutLines,
   REFUSED_IT,
   lookupLeftEmptySchema,
   writtenWithoutFieldsSchema,
@@ -2074,16 +2074,8 @@ export function summaryLines(
   }
   // Read masked by a user without View Encrypted Data, an encrypted field
   // gives its mask: the clone leaves it out rather than write the mask.
-  const masked = summary.encryptedFieldsLeftOut ?? [];
-  if (masked.length > 0) {
-    lines.push(
-      '',
-      `left out, ${leftOutEncrypted(masked[0]?.encryptedUnread)} (${masked.length} object(s)):`,
-    );
-    for (const { objectApiName, fields } of masked) {
-      lines.push(`  ${objectApiName}  ${fields.join(', ')}`);
-    }
-  }
+  const masked = encryptedLeftOutLines(summary.encryptedFieldsLeftOut);
+  if (masked.length > 0) lines.push('', ...masked);
   lines.push(...fieldsNotWrittenLines(summary.fieldsNotWritten, dryRun));
   // A picklist value the target would refuse — for the field, or for the
   // record type the row goes in with — is replaced or left out rather than

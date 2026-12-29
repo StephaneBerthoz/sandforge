@@ -12,7 +12,11 @@
  * clone it ran. In one place, so that a name changed is changed for both.
  */
 import { z } from 'zod';
-import { encryptedViewWords, type ForgeFieldRefusal } from '@sandforge/shared';
+import {
+  encryptedViewWords,
+  type ForgeFieldRefusal,
+  type ForgeFieldsLeftOut,
+} from '@sandforge/shared';
 import { API_NAME_RE, summaryIdSchema } from '../removal/sweepCli.js';
 
 const apiNameSchema = z.string().regex(API_NAME_RE);
@@ -36,6 +40,20 @@ export function leftOutEncrypted(unread: string | undefined): string {
     'encrypted, never copied as masks: ' +
     encryptedViewWords(unread, 'the user the source is read as')
   );
+}
+
+/**
+ * What a clone's results, and an Autopilot run's, say of the encrypted fields
+ * read masked: a line for why, one per object. None when it left none out.
+ */
+export function encryptedLeftOutLines(
+  leftOut: readonly ForgeFieldsLeftOut[] | undefined,
+): string[] {
+  if (!leftOut || leftOut.length === 0) return [];
+  return [
+    `left out, ${leftOutEncrypted(leftOut[0].encryptedUnread)} (${leftOut.length} object(s)):`,
+    ...leftOut.map(({ objectApiName, fields }) => `  ${objectApiName}  ${fields.join(', ')}`),
+  ];
 }
 
 /** Each refusal a clone tells, all of them: one added to its type is one to add here. */

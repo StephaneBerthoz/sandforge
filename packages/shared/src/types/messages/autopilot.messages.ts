@@ -28,6 +28,7 @@ import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
   ForgeFieldsAnonymized,
+  ForgeFieldsLeftOut,
   HeldInKeys,
   NamesInTexts,
 } from '../forge.types.js';
@@ -381,6 +382,11 @@ export interface AutopilotCompleted extends BaseMessage {
     shortTexts?: ForgeFieldsAnonymized[];
     /** And the keys it wrote as read that hold personal data. Absent when none did. */
     heldInKeys?: HeldInKeys;
+    /**
+     * The encrypted fields the source showed its user masked, left out of
+     * every record rather than copied as masks. Absent when it left none.
+     */
+    encryptedFieldsLeftOut?: ForgeFieldsLeftOut[];
     /**
      * And the names of its other records it read them for: how many, and the
      * objects whose names it could not read, which makes it partial. Absent

@@ -1497,8 +1497,11 @@ describe('AutopilotHandler', () => {
       await scanAndPlan(orchestrator);
 
       await handler.handle(executeMsg());
-      const connections = { source: ROOMY_CONN, target: ROOMY_CONN };
-      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual({ connections });
+      const ofItsScan = {
+        connections: { source: ROOMY_CONN, target: ROOMY_CONN },
+        sourceDescribes: new Map(),
+      };
+      expect(vi.mocked(orchestrator.executePlan).mock.calls[0].at(-1)).toEqual(ofItsScan);
 
       await scanAndPlan(orchestrator);
       await handler.handle(
@@ -1510,7 +1513,7 @@ describe('AutopilotHandler', () => {
         } as BaseMessage),
       );
       expect(vi.mocked(orchestrator.executePlan).mock.calls[1].at(-1)).toEqual({
-        connections,
+        ...ofItsScan,
         keepContactPoints: true,
       });
     });

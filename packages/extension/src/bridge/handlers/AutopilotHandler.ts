@@ -1926,15 +1926,13 @@ export class AutopilotHandler implements DomainHandler {
         {
           ...(operation.connections ? { connections: operation.connections } : {}),
           ...(payload.keepContactPoints === true ? { keepContactPoints: true } : {}),
-          // What tells the texts of one line, which no other framework reads.
-          ...(plan.complianceFramework === 'every_personal_field'
-            ? {
-                sourceDescribes: scanResult.objectDescribes,
-                // And of whom the records point at, of an object the plan leaves out.
-                ...(source
-                  ? { describeSource: async (name: string) => (await source.describe(name)).fields }
-                  : {}),
-              }
+          // What tells the encrypted fields read masked and, under the framework
+          // that reads them, the texts of one line.
+          sourceDescribes: scanResult.objectDescribes,
+          // And of whom the records point at, of an object the plan leaves out,
+          // which no other framework looks for in a text.
+          ...(plan.complianceFramework === 'every_personal_field' && source
+            ? { describeSource: async (name: string) => (await source.describe(name)).fields }
             : {}),
           ...(held
             ? {
@@ -2176,6 +2174,9 @@ export class AutopilotHandler implements DomainHandler {
         ...(result.cutSinceFit !== undefined ? { cutSinceFit: result.cutSinceFit } : {}),
         ...(result.shortTexts ? { shortTexts: result.shortTexts } : {}),
         ...(result.heldInKeys ? { heldInKeys: result.heldInKeys } : {}),
+        ...(result.encryptedFieldsLeftOut
+          ? { encryptedFieldsLeftOut: result.encryptedFieldsLeftOut }
+          : {}),
         ...(result.namesInTexts ? { namesInTexts: result.namesInTexts } : {}),
         ...(result.smallerCalls ? { smallerCalls: result.smallerCalls } : {}),
         ...(duplicateRules ? { duplicateRules } : {}),

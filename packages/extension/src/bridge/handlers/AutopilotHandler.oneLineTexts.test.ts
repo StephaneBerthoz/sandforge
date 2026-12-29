@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  ApiName,
   AutopilotOneLineTexts,
   AutopilotPlanWriteGate,
   BaseMessage,
@@ -182,17 +183,20 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
     expect(writeGate?.source?.estimate).toBe((standard.writeGate?.source?.estimate ?? 0) + 13);
   });
 
-  it('says nothing of them under another framework, whose run is handed nothing to read them by', async () => {
-    const handed = executor();
+  it('says nothing of them under another framework', async () => {
+    const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['Locker__c'] }];
+    const handed = executor({ encryptedFieldsLeftOut });
 
     const { oneLineTexts } = await planned('gdpr');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
 
     expect(oneLineTexts).toBeUndefined();
     expect(handed).toHaveLength(1);
-    expect(handed[0]).not.toHaveProperty('sourceDescribes');
     expect(handed[0]).not.toHaveProperty('describeSource');
     expect(posted('autopilot:completed')[0]).not.toHaveProperty('namesInTexts');
+    // What it left out of the records, read masked, is said under any framework.
+    expect(handed[0]?.sourceDescribes?.has('Contact' as ApiName)).toBe(true);
+    expect(posted('autopilot:completed')[0]).toMatchObject({ encryptedFieldsLeftOut });
   });
 
   it('hands the run the describes its scan read, and says in its results what it read them for', async () => {
@@ -204,7 +208,8 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       unread: [{ objectApiName: 'Contact', code: 'INVALID_FIELD' }],
     };
     const heldInKeys = { Case: { Ticket_Key__c: 2 } };
-    const handed = executor({ shortTexts, heldInKeys, namesInTexts });
+    const encryptedFieldsLeftOut = [{ objectApiName: 'Contact', fields: ['Locker__c'] }];
+    const handed = executor({ shortTexts, heldInKeys, namesInTexts, encryptedFieldsLeftOut });
 
     await planned('every_personal_field');
     await send('exec-1', 'autopilot:execute', { grappeThreshold: 0 });
@@ -218,6 +223,7 @@ describe('what a plan says of the texts and the checkboxes its run anonymizes, o
       shortTexts,
       heldInKeys,
       namesInTexts,
+      encryptedFieldsLeftOut,
     });
     // And the fields of whom they point at, of an object the plan leaves out.
     const lead = await handed[0]?.describeSource?.('Lead');
