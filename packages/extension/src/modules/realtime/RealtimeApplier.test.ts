@@ -4,6 +4,7 @@ import {
   OwnWriteLedger,
   RealtimeApplier,
   parseSalesforceDate,
+  type ApplierDeps,
   type ApplyPlan,
   type DescribedField,
   type OrgReader,
@@ -128,7 +129,12 @@ function applier(
   source: MemoryOrg,
   target: MemoryOrg,
   write: ReturnType<typeof recordingWrite>['write'],
-  options: { plan?: Partial<ApplyPlan>; strategy?: ConflictStrategy; ledger?: OwnWriteLedger } = {},
+  options: {
+    plan?: Partial<ApplyPlan>;
+    strategy?: ConflictStrategy;
+    ledger?: OwnWriteLedger;
+    copiesLost?: ApplierDeps['copiesLost'];
+  } = {},
 ) {
   return new RealtimeApplier(plan(options.plan), {
     source,
@@ -136,6 +142,7 @@ function applier(
     write,
     conflictStrategy: options.strategy ?? 'source_wins',
     ownWrites: options.ledger ?? new OwnWriteLedger(),
+    ...(options.copiesLost ? { copiesLost: options.copiesLost } : {}),
   });
 }
 
@@ -236,6 +243,57 @@ describe('RealtimeApplier — writing a change', () => {
     expect(calls[0].records).toEqual([
       { LastName: 'Doe', Company: 'Acme', IsConverted: false, Ext__c: 'K1' },
     ]);
+  });
+
+  it('fails the change of a record a Sync copied and whose key it anonymized, rather than writing a second one', async () => {
+    const [copied, made] = [sourceLead.Id, '00QSOURCE0000002AA'];
+    const source = new MemoryOrg([sourceLead, { ...sourceLead, Id: made, Ext__c: 'K2' }]);
+    const { write, calls } = recordingWrite();
+    const copiesLost = vi.fn(async () => new Set([copied]));
+
+    const { results } = await applier(source, new MemoryOrg([]), write, { copiesLost }).apply([
+      event(),
+      event({ recordIds: [made], replayId: 11 }),
+    ]);
+
+    expect(results).toEqual([
+      {
+        outcome: 'failed',
+        error:
+          'A Sync run copied this record and anonymized its Ext__c, which the session finds it ' +
+          'by: written, the change would make a second Lead record. Match Lead by an external id ' +
+          'no run anonymizes, or, in History on the Sync page, delete what that run created.',
+      },
+      { outcome: 'applied' },
+    ]);
+    // The other one, which no run copied, is created whole.
+    expect(calls.flatMap((call) => call.records)).toEqual([
+      { LastName: 'Doe', Company: 'Acme', Title: 'Buyer', Ext__c: 'K2' },
+    ]);
+    // Asked of what each change would write, under its record's id.
+    expect(copiesLost).toHaveBeenCalledWith(
+      expect.objectContaining({ objectApiName: 'Lead', externalIdField: 'Ext__c' }),
+      [
+        { Id: copied, LastName: 'Doe', Company: 'Acme', Title: 'Buyer', Ext__c: 'K1' },
+        { Id: made, LastName: 'Doe', Company: 'Acme', Title: 'Buyer', Ext__c: 'K2' },
+      ],
+    );
+  });
+
+  it('asks for no such copy of a record the key finds, nor of one matched by its Id', async () => {
+    const source = new MemoryOrg([sourceLead]);
+    const { write } = recordingWrite();
+    const copiesLost = vi.fn(async () => new Set([sourceLead.Id]));
+
+    const found = applier(source, new MemoryOrg([targetTwin]), write, { copiesLost });
+    expect((await found.apply([event()])).results).toEqual([{ outcome: 'applied' }]);
+    const byId = applier(source, new MemoryOrg([]), write, {
+      copiesLost,
+      plan: { keyField: 'Id', keySource: 'Id' },
+    });
+    expect((await byId.apply([event()])).results[0].outcome).toBe('failed');
+
+    expect(copiesLost).not.toHaveBeenCalled();
   });
 
   it('creates an email without the task the platform gives it, unless the email is on a case', async () => {

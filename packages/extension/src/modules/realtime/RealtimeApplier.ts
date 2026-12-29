@@ -181,6 +181,19 @@ export interface ApplierDeps {
    * the target as if it were the value. Absent, every field goes.
    */
   maskedSourceFields?: (objectApiName: string) => Promise<readonly string[]>;
+  /**
+   * Of the records a change would create, found by their key in no record of
+   * the target, the source ids of those a run of Sync copied and whose copy
+   * no longer holds the key, that run having anonymized it (`EarlierKeys`).
+   * Written, each was a second record, as the source holds it. Absent, none
+   * is looked for.
+   *
+   * @param records - What each would write, under its source id (`Id`).
+   */
+  copiesLost?: (
+    object: SyncObjectConfig,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ) => Promise<ReadonlySet<string>>;
   /** How the session deletes in the target, the same for each of its objects. */
   deletions?: SessionDeletions;
   /**
@@ -863,7 +876,22 @@ export class RealtimeApplier {
         });
       }
     };
-    const byKey = toWrite.filter((w) => w.direct !== true);
+    const created = toWrite.filter((w) => w.targetId === undefined);
+    const lost =
+      created.length > 0 && this.plan.keyField !== 'Id'
+        ? await this.deps.copiesLost?.(
+            this.objectConfig,
+            created.map((w) => ({ ...w.record, Id: w.change.recordId })),
+          )
+        : undefined;
+    const byKey = toWrite.filter((w) => {
+      if (w.targetId !== undefined || !lost?.has(w.change.recordId)) return w.direct !== true;
+      report(w.change, {
+        outcome: 'failed',
+        error: this.say(SESSION_TEXTS.keyAnonymized, { object, field: this.plan.keyField }),
+      });
+      return false;
+    });
     if (byKey.length > 0) {
       const { outcomes } = await this.deps.write(
         this.objectConfig,

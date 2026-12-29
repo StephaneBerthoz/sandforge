@@ -116,6 +116,10 @@ export const SESSION_TEXTS = {
   noAnswerForRecord: 'The target answered nothing for this record.',
   noKeyField: '{object} has no field {field} in the target org.',
   severalFound: '{count} records of {object} in the target have {field} = {key}.',
+  keyAnonymized:
+    'A Sync run copied this record and anonymized its {field}, which the session finds it by: ' +
+    'written, the change would make a second {object} record. Match {object} by an external id no ' +
+    'run anonymizes, or, in History on the Sync page, delete what that run created.',
   madeSinceCopied:
     'No record in the target has this Id: it was made after the two orgs were copied. Match on an ' +
     'external id to copy records made since.',

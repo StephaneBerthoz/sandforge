@@ -256,11 +256,9 @@ describe('SyncOrchestrator, a name an upsert may match on', () => {
     expect(first.NextStep).not.toMatch(OF_MARIE);
     // The island, and the lot's number: nobody of the run.
     expect(second.Name).toBe('Marie Galante, lot 12');
-    expect(result.anonymization?.shortTexts?.Opportunity).toEqual([
-      'Name',
-      'NextStep',
-      'StageName',
-    ]);
+    expect(result.anonymization).toMatchObject({
+      shortTexts: { Opportunity: ['Name', 'NextStep', 'StageName'] },
+    });
   });
 
   it('replaces it in an upsert that matches on another field, run after run on the same records', async () => {
@@ -469,7 +467,9 @@ describe('SyncOrchestrator, the key of a configuration changed between two runs'
   it('leaves as read still a name an earlier run matched on, so that the configuration may go back to it', async () => {
     await runKept(byName);
     const changed = await runKept(byKey);
-    expect(changed.anonymization?.shortTexts?.Opportunity).toEqual(['NextStep', 'StageName']);
+    expect(changed.anonymization).toMatchObject({
+      shortTexts: { Opportunity: ['NextStep', 'StageName'] },
+    });
     expect(names()).toEqual([`Contrat ${PERSONAL}`, 'Marie Galante, lot 12']);
 
     expect((await runKept(byName)).status).toBe('success');

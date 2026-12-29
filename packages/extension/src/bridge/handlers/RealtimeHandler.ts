@@ -59,6 +59,7 @@ import {
 import {
   OwnWriteLedger,
   RealtimeApplier,
+  type ApplierDeps,
   type OrgReader,
   type Resolution,
   type TargetWrite,
@@ -74,6 +75,8 @@ import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionR
 import { SessionDeletions } from '../../modules/realtime/sessionDeletions.js';
 import { sessionSplitting } from '../../modules/realtime/sessionSplitting.js';
 import { SESSION_TEXTS } from '../../modules/realtime/sessionTexts.js';
+import { panelWayOut } from '../../modules/sync/earlierRunOpen.js';
+import { EarlierKeys } from '../../modules/sync/earlierKeys.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import type { BackupRecordFiles } from '../../modules/sync/syncOverwrites.js';
 import type { HeldChange } from '../../modules/realtime/RealtimeApplier.js';
@@ -646,6 +649,46 @@ export class RealtimeHandler implements DomainHandler {
     }
   }
 
+  /**
+   * Which of the records a session would create in the target a run of Sync
+   * copied there, its key anonymized since (`ApplierDeps.copiesLost`): told
+   * from the runs this window keeps, read once a session has a record to
+   * create. Nothing in a window that keeps none.
+   */
+  private copiesLostTo(
+    { sourceOrgId, targetOrgId }: { sourceOrgId: string; targetOrgId: string },
+    target: OrgReader,
+  ): ApplierDeps['copiesLost'] {
+    const runs = this.runCreations;
+    if (!runs) return undefined;
+    const organizationId = this.deps.orgManager.getOrg(targetOrgId)?.orgId;
+    const keys = new EarlierKeys(
+      { id: '', sourceOrgId },
+      {
+        runs: {
+          list: () => runs.list(),
+          pathOf: (runId) => runs.pathOf(runId),
+          target: {
+            targetOrgId,
+            ...(organizationId ? { targetOrganizationId: organizationId } : {}),
+          },
+          wayOut: panelWayOut,
+        },
+        query: (soql) => target.query(soql),
+      },
+    );
+    return async (object, records) => {
+      const lost = await keys.lostAmong(object, records, records, async () =>
+        targetWriteFieldsOf(await target.describe(object.objectApiName)),
+      );
+      return new Set(
+        records.flatMap(({ Id: id }) =>
+          typeof id === 'string' && lost.has(id.slice(0, 15)) ? [id] : [],
+        ),
+      );
+    };
+  }
+
   private async handleStart(msg: InboundRequest): Promise<void> {
     const parsed = validatePayload(realtimeStartPayloadSchema, msg, 'realtime:error', this.deps);
     if (!parsed) return;
@@ -779,6 +822,7 @@ export class RealtimeHandler implements DomainHandler {
       // Each object settles a collision by the strategy picked for it: one
       // value for the session put two objects that disagreed in manual.
       const accounts = plans.find((plan) => plan.objectApiName === 'Account');
+      const copiesLost = this.copiesLostTo(parsed, target);
       const appliers = new Map(
         plans.map((plan, at) => [
           plan.objectApiName,
@@ -792,6 +836,7 @@ export class RealtimeHandler implements DomainHandler {
             ownWrites,
             contactPoints,
             maskedSourceFields,
+            ...(copiesLost ? { copiesLost } : {}),
             ...(accounts ? { accountKey: accounts } : {}),
             say: this.say,
           }),
