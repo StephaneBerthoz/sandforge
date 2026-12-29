@@ -335,6 +335,28 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(String(last('dataops:error')?.payload.message)).toContain('--rewrite-all');
   });
 
+  it('refuses a restore whose slices are gone by naming those still here, from the page and at a command line', async () => {
+    const { org } = await maskedInSlices();
+    for (const file of [...files.keys()]) if (file.includes('-s0002__')) files.delete(file);
+    org.journal.length = 0;
+    const refusedOf = async (operationId: string, slices?: number[]): Promise<unknown> => {
+      const payload = { orgId: 'org-1', operationId, ...(slices ? { slices } : {}) };
+      await send('dataops:rollback', payload, `restore-${Math.random()}`);
+      expect(last('dataops:error')?.payload).toMatchObject({ code: 'BACKUP_RECORDS_GONE' });
+      return last('dataops:error')?.payload.error ?? last('dataops:error')?.payload.message;
+    };
+
+    for (const said of [await refusedOf('run-1', [2]), await refusedOf('run-1-s0002')]) {
+      expect(JSON.stringify(said)).toContain('--restore run-1 --slice 1,3 puts them back');
+      expect(JSON.stringify(said)).not.toContain('--delete');
+    }
+    handler.setOnCommandLine(false);
+    const page = JSON.stringify(await refusedOf('run-1', [2]));
+    expect(page).toContain('The records of slice 2 of set run-1 are not on this host');
+    expect(page).toContain('Those of slices 1, 3 are here');
+    expect(org.journal.some((call) => call.kind === 'upsert')).toBe(false);
+  });
+
   it('refuses to restore a masking set still open, naming the abandon first', async () => {
     orgOf(contactsOf(2500));
     await send(

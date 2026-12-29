@@ -814,6 +814,98 @@ describe('sandforge-dataops in slices', () => {
     });
   });
 
+  describe('a restore of a set whose backups are partly gone', () => {
+    /** A set of three slices masked whole, whose files of the slices named are then removed. */
+    async function maskedWithout(...gone: number[]): Promise<{ org: SlicedOrg; setId: string }> {
+      const org = new SlicedOrg(contactsOf(250));
+      expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
+      const setId = sets()[0]!.setId;
+      for (const index of gone) removeSlice(setId, index);
+      return { org, setId };
+    }
+
+    const removeSlice = (setId: string, index: number): void =>
+      rmSync(join(store, 'backups', `${setId}-s000${index}__Contact.ndjson`));
+
+    const restore = (org: SlicedOrg, id: string, ...more: string[]) =>
+      run(org, 'anonymize', '--org', 'ORG', '--restore', id, ...more, '--yes');
+
+    it('names the slice that is gone and those still there, and never the line that deletes the set', async () => {
+      const { org, setId } = await maskedWithout(2);
+
+      expect(await restore(org, setId, '--slice', '2')).toBe(1);
+
+      expect(stderr).toContain('refused (BACKUP_RECORDS_GONE)');
+      expect(stderr).toContain(
+        `The records of slice 2 of set ${setId} are no longer on this machine: nothing here can ` +
+          'put it back. Nothing was written. Those of slices 1, 3 are still here: ' +
+          `--restore ${setId} --slice 1,3 puts them back.`,
+      );
+      expect(stderr).not.toContain('--delete');
+
+      // The line it names, played.
+      expect(await restore(org, setId, '--slice', '1,3')).toBeUndefined();
+      expect(org.row(idOf(50))?.Email).toBe('person50@example.com');
+      expect(org.row(idOf(249))?.Email).toBe('person249@example.com');
+    });
+
+    it('says of a second restore that the slices it can put back were put back already', async () => {
+      const { org, setId } = await maskedWithout(3);
+      expect(await restore(org, setId)).toBe(3);
+      expect(org.row(idOf(150))?.Email).toBe('person150@example.com');
+
+      expect(await restore(org, setId)).toBe(1);
+
+      expect(stderr).toContain(`The records of slice 3 of set ${setId} are no longer on this`);
+      expect(stderr).toContain(
+        'Those of slices 1, 2 are still here, put back already: ' +
+          `--restore ${setId} --slice 1,2 puts them back again.`,
+      );
+      expect(stderr).not.toContain('--delete');
+      expect(await restore(org, setId, '--slice', '1,2')).toBeUndefined();
+    });
+
+    it("judges a slice's own snapshot with its set, and names the set to delete once nothing of it is left", async () => {
+      const { org, setId } = await maskedWithout(2);
+
+      expect(await restore(org, `${setId}-s0002`)).toBe(1);
+      expect(stderr).toContain(`--restore ${setId} --slice 1,3 puts them back.`);
+      expect(stderr).not.toContain('--delete');
+
+      removeSlice(setId, 1);
+      removeSlice(setId, 3);
+      expect(await restore(org, `${setId}-s0002`)).toBe(1);
+      expect(stderr).toContain(
+        `The records of ${setId} are no longer on this machine: there is nothing to put back.`,
+      );
+      expect(stderr).toContain(`--delete ${setId} --store ${typedWord(store)} takes it off`);
+    });
+
+    it('names what gives the run up first, of a set whose masking stopped part way', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      expect(await run(org, ...line('--slices', '--max-requests', '11', '--yes'))).toBe(3);
+      const setId = sets()[0]!.setId;
+      const taken = sets()[0]!
+        .objects.flatMap((o) => o.slices)
+        .map((slice) => slice.index);
+      expect(taken).toEqual([1, 2]);
+      removeSlice(setId, 2);
+
+      expect(await restore(org, setId, '--slice', '2')).toBe(1);
+      expect(stderr).toContain(
+        'Those of slice 1 are still here: once its masking run, which stopped part way, is given ' +
+          `up (sandforge dataops anonymize --abandon ${setId}), --restore ${setId} --slice 1 ` +
+          'puts it back.',
+      );
+
+      expect(
+        await run(org, 'anonymize', '--org', 'ORG', '--abandon', setId, '--yes'),
+      ).toBeUndefined();
+      expect(await restore(org, setId, '--slice', '1')).toBeUndefined();
+      expect(org.row(idOf(50))?.Email).toBe('person50@example.com');
+    });
+  });
+
   describe('a restore of a copy kept before a subject erasure', () => {
     afterEach(() => {
       rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });

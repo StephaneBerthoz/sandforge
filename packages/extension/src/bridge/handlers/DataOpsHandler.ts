@@ -3934,9 +3934,8 @@ export class DataOpsHandler implements DomainHandler {
         id: payload.operationId,
         act: 'restore',
         parts,
-        deleteLine: this.onCommandLine
-          ? `sandforge backup --delete ${payload.operationId}`
-          : undefined,
+        set: asSet.set,
+        deleteLine: this.onCommandLine ? (id) => `sandforge backup --delete ${id}` : undefined,
       });
       if (gone) {
         sendHandlerError(this.deps, msg.type, 'dataops:error', msg, gone, { code: gone.code });

@@ -242,7 +242,10 @@ What a restore does, in order:
   the list, and the Backups tab with the window that can restore it. Up to
   1.95.0 it asked its question, wrote nothing and said "Rollback completed: 0
   records restored". One that lost only some of its records puts back the
-  others, and says which it did not
+  others, and says which it did not. When the slices a restore would put back
+  are gone and others of the set are here, the refusal names those, with the
+  `--slice` that puts them back, or back again, and gives no line that
+  deletes the set: it would take them with it
 - Refuses, before it reads the org any further and writes anything, a backup
   or a set kept before a subject erasure DataOps made on this machine of an
   object the restore writes (`RESTORE_PREDATES_ERASURE`): the backup still

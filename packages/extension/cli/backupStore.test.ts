@@ -195,7 +195,7 @@ describe('what a restore and a listing read of a set of slices, from the store a
 
   it('counts the slices a restore puts back as it chooses them: those not put back yet, every one, or those named', () => {
     const dir = scratch();
-    setIn(dir);
+    const set = setIn(dir);
     const store = fileConfigStore(join(dir, 'snapshots.json'));
 
     expect(restoreTargetOf(store, 'set-1')).toEqual({
@@ -207,6 +207,8 @@ describe('what a restore and a listing read of a set of slices, from the store a
         { snapshotId: 'set-1-s0001', objectApiName: 'Contact', recordCount: 100 },
         { snapshotId: 'set-1-s0003', objectApiName: 'Contact', recordCount: 40 },
       ],
+      // The whole of it: whether anything is left to put back is judged on that.
+      set,
       // When the set began: an erasure since is read against it.
       keptAt: '2026-11-01T08:00:00.000Z',
     });

@@ -232,6 +232,8 @@ export interface RestoreTarget {
   objects: Array<{ objectApiName: string; records: number }>;
   /** What it reads, each from its own snapshot: the snapshot's objects, or the set's slices. */
   parts: RestoredPart[];
+  /** The set those are slices of, whole, when they are. */
+  set?: BackupSet;
   totalRecords: number;
   /**
    * When the copy was kept — a snapshot's moment, the start of a set — and
@@ -267,6 +269,10 @@ export function restoreTargetOf(
 ): RestoreTarget | undefined {
   const meta = store.get<SnapshotMeta>(`backup:${id}`);
   if (meta) {
+    const ofSet =
+      meta.origin === 'slice' && meta.setId !== undefined
+        ? new BackupSetStore(store).get(meta.setId)
+        : undefined;
     const objects = (meta.objects ?? []).map((o) => ({
       objectApiName: o.objectApiName,
       records: o.recordCount ?? 0,
@@ -282,6 +288,7 @@ export function restoreTargetOf(
         objectApiName: o.objectApiName,
         recordCount: o.records,
       })),
+      ...(ofSet ? { set: ofSet } : {}),
       totalRecords: meta.totalRecords ?? objects.reduce((sum, o) => sum + o.records, 0),
       ...(meta.timestamp !== undefined ? { keptAt: meta.timestamp } : {}),
       ...(meta.organizationId !== undefined ? { organizationId: meta.organizationId } : {}),
@@ -319,6 +326,7 @@ export function restoreTargetOf(
       objectApiName,
       recordCount: slice.rows,
     })),
+    set,
     totalRecords: objects.reduce((sum, o) => sum + o.records, 0),
     keptAt: set.startedAt,
     ...(set.organizationId !== undefined ? { organizationId: set.organizationId } : {}),
@@ -462,6 +470,7 @@ export function restoreGoneRefusal(
     id,
     act: 'restore',
     parts: target.parts,
-    deleteLine: deleteSnapshotLine(id, storeDir),
+    set: target.set,
+    deleteLine: (whole) => deleteSnapshotLine(whole, storeDir),
   });
 }

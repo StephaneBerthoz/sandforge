@@ -153,7 +153,7 @@ describe('recordsGoneRefusal', () => {
       id: 'op-1',
       act: 'restore',
       parts,
-      deleteLine: 'sandforge backup --delete op-1',
+      deleteLine: (id) => `sandforge backup --delete ${id}`,
     });
     expect(refused?.code).toBe(BACKUP_RECORDS_GONE);
     expect(refused?.message).toBe(
@@ -175,6 +175,74 @@ describe('recordsGoneRefusal', () => {
       );
       expect(refused?.message).not.toMatch(/delete|no longer/i);
     }
+  });
+
+  describe('of slices of a set', () => {
+    /** A set of three slices of contacts, those put back before named. */
+    const setOf = (...restored: number[]): BackupSet =>
+      ({
+        setId: 'set-1',
+        kind: 'masking',
+        state: 'done',
+        objects: [
+          {
+            objectApiName: 'Contact',
+            slices: [1, 2, 3].map((index) => ({
+              index,
+              rows: 5,
+              state: restored.includes(index) ? 'restored' : 'masked',
+              snapshotId: `set-1-s000${index}`,
+              ...(restored.includes(index) ? { restoredAt: '2020-01-02T00:00:00.000Z' } : {}),
+            })),
+          },
+        ],
+      }) as unknown as BackupSet;
+    const ask = (set: BackupSet, slices: number[], deleteLine?: (id: string) => string) =>
+      recordsGoneRefusal(listOf(), filesOf(dir), {
+        id: 'set-1',
+        act: 'restore',
+        parts: slices.map((index) => ({
+          snapshotId: `set-1-s000${index}`,
+          objectApiName: 'Contact',
+          recordCount: 5,
+        })),
+        set,
+        deleteLine,
+      });
+    const line = (id: string): string => `sandforge backup --delete ${id}`;
+
+    it('says of a window which slices are here, and sends it to the other host for the rest', async () => {
+      keep('set-1-s0001__Contact.ndjson');
+      const refused = await ask(setOf(1), [2, 3]);
+      expect(refused?.message).toBe(
+        'The records of slices 2, 3 of set set-1 are not on this host: VS Code lists a backup on ' +
+          'every host, and keeps its records on the one where it was taken. Nothing was written. ' +
+          'Restore them from a window on that host: this computer, WSL, an SSH host or a ' +
+          "container. Those of slice 1 are here: each restores alone from the set's slices, one " +
+          'restored before too.',
+      );
+    });
+
+    it('offers the slices not put back yet, and those put back before once no other is left', async () => {
+      keep('set-1-s0001__Contact.ndjson', 'set-1-s0002__Contact.ndjson');
+      expect((await ask(setOf(1), [3], line))?.message).toContain(
+        'Those of slice 2 are still here: --restore set-1 --slice 2 puts it back.',
+      );
+      expect((await ask(setOf(1, 2), [3], line))?.message).toContain(
+        'Those of slices 1, 2 are still here, put back already: --restore set-1 --slice 1,2 puts ' +
+          'them back again.',
+      );
+      expect((await ask(setOf(), [3], line))?.message).not.toContain('--delete');
+      expect(await ask(setOf(), [2, 3], line)).toBeUndefined();
+    });
+
+    it('says there is nothing to put back, and how to take the set off the list, once no slice is left', async () => {
+      expect((await ask(setOf(), [2], line))?.message).toBe(
+        'The records of set-1 are no longer on this machine: there is nothing to put back. ' +
+          'Nothing was written. sandforge backup --delete set-1 takes it off the list.',
+      );
+      expect((await ask(setOf(), [2]))?.message).toContain('The records of backup set-1 are not');
+    });
   });
 
   it('lets one through that still holds records, that never held any, or of which it is not known', async () => {
