@@ -48,7 +48,7 @@ const CONTACT: Field[] = [
  * An org answering the reads of a verification: by id, those it archived
  * (`IsArchived`) to `queryAll` alone, the recycle bin, a
  * count of what a user created between two dates, the contact roles of
- * opportunities, and the links of cases to articles.
+ * opportunities, the direct relations of contacts, and the links of cases to articles.
  */
 function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): VerifiedOrg {
   const rowsOf = (object: string): Row[] => tables[object]?.rows ?? [];
@@ -90,6 +90,15 @@ function fakeOrg(tables: Record<string, { fields: Field[]; rows: Row[] }>): Veri
     if (links) {
       const asked = links[1].split(', ').map((quoted) => quoted.slice(1, -1));
       const records = rowsOf('CaseArticle').filter((row) => asked.includes(String(row.CaseId)));
+      return { totalSize: records.length, records };
+    }
+    const direct =
+      /FROM AccountContactRelation WHERE IsDirect = true AND ContactId IN \((.*)\)$/.exec(soql);
+    if (direct) {
+      const asked = direct[1].split(', ').map((quoted) => quoted.slice(1, -1));
+      const records = rowsOf('AccountContactRelation').filter(
+        (row) => row.IsDirect === true && asked.includes(String(row.ContactId)),
+      );
       return { totalSize: records.length, records };
     }
     const byId = /^SELECT (.+) FROM (\w+) WHERE Id IN \((.*)\)$/.exec(soql);
@@ -365,6 +374,35 @@ describe('SeedRunVerifier', () => {
     const roles = verification.objects.find((o) => o.objectApiName === 'OpportunityContactRole');
     expect(roles).toMatchObject({ expected: 1, present: 1, withTheirRecord: 1 });
     expect(roles?.moreInTheWindow).toBeUndefined();
+    expect(verification.verdict).toBe('verified');
+  });
+
+  it('counts the relation the platform made of a contact of the run with its account with the run’s', async () => {
+    const run = seed({
+      created: [
+        { objectApiName: 'Contact', ids: [id('003', 1)] },
+        { objectApiName: 'AccountContactRelation', ids: [id('07k', 1)] },
+      ],
+      links: [],
+    });
+    const target = fakeOrg({
+      Contact: { fields: [{ name: 'Id', type: 'id' }], rows: [ofTheRun(id('003', 1))] },
+      AccountContactRelation: {
+        fields: [{ name: 'Id', type: 'id' }],
+        rows: [
+          ofTheRun(id('07k', 2), { ContactId: id('003', 1), IsDirect: true }),
+          ofTheRun(id('07k', 1), { ContactId: id('003', 1), IsDirect: false }),
+        ],
+      },
+    });
+
+    const verification = await new SeedRunVerifier({ target }).verify({ run }, NO_WAIT);
+
+    const relations = verification.objects.find(
+      (o) => o.objectApiName === 'AccountContactRelation',
+    );
+    expect(relations).toMatchObject({ expected: 1, present: 1, withTheirRecord: 1 });
+    expect(relations?.moreInTheWindow).toBeUndefined();
     expect(verification.verdict).toBe('verified');
   });
 

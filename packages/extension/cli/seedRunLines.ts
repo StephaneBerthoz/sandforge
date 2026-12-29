@@ -55,7 +55,7 @@ export function seedResultLines(
             (entry.recordsFailed > 0 ? `, ${entry.recordsFailed} would fail` : '')
         : `  ${entry.objectApiName}: ${entry.recordsCreated} created, ${entry.recordsFailed} failed`,
     );
-    const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform);
+    const byThePlatform = writtenByThePlatformLine(entry.writtenByThePlatform, entry.objectApiName);
     if (byThePlatform !== undefined) lines.push(`      ${byThePlatform}`);
     for (const line of refusalLines(entry.errors)) lines.push(`      ${line}`);
     for (const note of entry.notes ?? []) lines.push(`      ${note}`);

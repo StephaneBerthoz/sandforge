@@ -1409,6 +1409,8 @@
     "results": {
       "aiFallback": "L'IA n'a renvoyé aucune valeur, ces champs ont donc reçu des phrases générées : {{fields}}. L'IA est désactivée, ou l'appel a été refusé (le journal SandForge en donne la raison).",
       "aiFallbackShort": "La réponse de l'IA omettait des valeurs, ces champs ont donc reçu des phrases générées : {{fields}}.",
+      "relationsLinked_one": "{{count}} relation liée à celle que l'org a déjà entre ce contact et ce compte, non écrite : la plateforme crée elle-même celle d'un contact avec son propre compte. Ayant reçu les champs générés pour elle : {{given}}.",
+      "relationsLinked_other": "{{count}} relations liées à celles que l'org a déjà entre leur contact et leur compte, non écrites : la plateforme crée elle-même celle d'un contact avec son propre compte. Ayant reçu les champs générés pour elles : {{given}}.",
       "writtenByThePlatform_one": "{{count}} rôle de contact rattaché à celui que la plateforme a écrit avec son opportunité, pour le contact avec lequel elle est entrée, non écrit ; ayant reçu les champs générés pour lui : {{given}}.",
       "writtenByThePlatform_other": "{{count}} rôles de contact rattachés à ceux que la plateforme a écrits avec leur opportunité, pour le contact avec lequel chacune est entrée, non écrits ; ayant reçu les champs générés pour eux : {{given}}.",
       "writtenByThePlatformRefused": "Les autres restent tels que la plateforme les a écrits. Les mots de la cible :",

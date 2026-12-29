@@ -7,7 +7,8 @@ import { Badge } from '../../components/ui/Badge';
  * How many of the object's records the run linked to one the platform wrote
  * itself, when it sent none and the org refused none: the contact roles of a
  * seed whose every role went to the one the platform wrote with its
- * opportunity. 0 for any other object.
+ * opportunity, or the relations of its contacts with their own accounts. 0
+ * for any other object.
  */
 function linkedOnly(result: SeedObjectResult): number {
   if (result.recordsCreated > 0 || result.recordsFailed > 0) return 0;
@@ -31,8 +32,9 @@ export function wasSkipped(result: SeedObjectResult): boolean {
 
 /**
  * The contact roles of an object the run linked to the one the platform wrote
- * with their opportunity, which its counts leave out, with what the target
- * refused of the fields generated for them: the line of its card. Quick Seed's
+ * with their opportunity, or the relations it linked to the one the org holds
+ * of the contact and the account, which its counts leave out, with what the
+ * target refused of the fields generated for them: the line of its card. Quick Seed's
  * and a scenario's cards said it in their badge alone. Nothing for an object
  * whose records the platform wrote none of.
  */
@@ -45,7 +47,12 @@ export const SeedWrittenByThePlatformLine: React.FC<{
   if (!written) return null;
   return (
     <p className="text-[10px] text-(--sf-text-secondary)" data-testid={testId}>
-      {t('seed.results.writtenByThePlatform', { count: written.records, given: written.given })}
+      {t(
+        result.objectApiName === 'AccountContactRelation'
+          ? 'seed.results.relationsLinked'
+          : 'seed.results.writtenByThePlatform',
+        { count: written.records, given: written.given },
+      )}
       {written.refusal !== undefined && (
         <>
           {` ${t('seed.results.writtenByThePlatformRefused')} `}

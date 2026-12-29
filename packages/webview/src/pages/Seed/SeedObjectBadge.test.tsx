@@ -7,7 +7,7 @@ import es from '../../i18n/locales/es.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
 import ja from '../../i18n/locales/ja.json';
 import type { SeedObjectResult } from '@sandforge/shared';
-import { SeedObjectBadge, wasSkipped } from './SeedObjectBadge';
+import { SeedObjectBadge, SeedWrittenByThePlatformLine, wasSkipped } from './SeedObjectBadge';
 
 function result(over: Partial<SeedObjectResult>): SeedObjectResult {
   return {
@@ -56,6 +56,25 @@ describe('SeedObjectBadge', () => {
     render(<SeedObjectBadge result={linkedOnly({ records: 3, given: 3 })} />);
     expect(screen.getByText('3 linked')).toBeTruthy();
     expect(screen.queryByText('0/0')).toBeNull();
+  });
+
+  it('says of the relations linked that the org holds the one of their contact and account', () => {
+    render(
+      <SeedWrittenByThePlatformLine
+        result={result({
+          objectApiName: 'AccountContactRelation',
+          recordsCreated: 1,
+          writtenByThePlatform: { records: 2, given: 1, refusal: 'INVALID_FIELD: no' },
+        })}
+        testId="relations"
+      />,
+    );
+    expect(screen.getByTestId('relations').textContent).toBe(
+      '2 relations linked to the ones the org holds of their contact and account, not written: ' +
+        'the platform makes the one of a contact with its own account. Given the fields ' +
+        "generated for them: 1. The others stay as the platform wrote them. The target's words: " +
+        'INVALID_FIELD: no',
+    );
   });
 
   it('says one role linked in the singular, in each language of the panel', async () => {

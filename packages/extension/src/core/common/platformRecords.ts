@@ -1390,7 +1390,7 @@ const inListOf = (ids: readonly string[]): string =>
   `(${ids.map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ')})`;
 
 /** The ids an `IN (…)` list names, in its order. */
-const idsOfInList = (list: string): string[] =>
+export const idsOfInList = (list: string): string[] =>
   [...list.matchAll(/'([^']*)'/g)].map(([, id]) => id);
 
 /** The query that reads the owner of each of the opportunities `ids`. */

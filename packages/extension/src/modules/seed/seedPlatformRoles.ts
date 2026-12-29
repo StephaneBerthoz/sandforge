@@ -19,6 +19,7 @@
 
 import { recordWriteHeaders, type SeedObjectResult } from '@sandforge/shared';
 import {
+  ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
   OPPORTUNITY_CONTACT_ROLE,
   asMadeWithItsOpportunity,
@@ -30,7 +31,12 @@ import {
 } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { queryAll } from '../../core/common/soqlQueryHelper.js';
-import { recordErrorText } from '../../core/common/existingRecordMatch.js';
+import {
+  recordErrorText,
+  saveErrorDetail,
+  type SaveErrorDetail,
+} from '../../core/common/existingRecordMatch.js';
+import { relationsOfADryRun } from './seedDirectRelations.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
 
@@ -42,6 +48,8 @@ export interface UpdatedRow {
   success: boolean;
   /** Why it refused it, in its words. */
   error?: string;
+  /** The code and the fields each of its errors named, when it answered some. */
+  errorDetails?: readonly SaveErrorDetail[];
 }
 
 /** Function signature for updating records of the org, each by its id, answered in order. */
@@ -285,9 +293,13 @@ function pairsAny(
  * planned with its contact — of that contact, primary, with no role — read as
  * the target's, and an update that takes everything and writes nothing. A
  * dry run then says the roles a run links, rather than counting them among
- * those it inserts. The dry run's insert tells it each record it planned.
+ * those it inserts, and the relations of the contacts it planned with their
+ * accounts the same way (`relationsOfADryRun`). The dry run's insert tells it
+ * each record it planned.
+ *
+ * @param target - Reads the target, for the relations of a contact it holds.
  */
-export function rolesOfADryRun(): {
+export function rolesOfADryRun(target?: SoqlQuery): {
   inserted(objectApiName: string, records: readonly Record<string, unknown>[], ids: string[]): void;
   readTarget: SoqlQuery;
   update: UpdateFn;
@@ -295,8 +307,10 @@ export function rolesOfADryRun(): {
   /** The contact each planned opportunity went in with, by its id. */
   const contactOf = new Map<string, string>();
   let roles = 0;
+  const relations = relationsOfADryRun(target);
   return {
     inserted(objectApiName, records, ids) {
+      if (objectApiName === 'Contact') relations.inserted(records, ids);
       if (objectApiName !== OPPORTUNITY) return;
       records.forEach((record, i) => {
         const contact = record[CONTACT_FIELD];
@@ -307,6 +321,8 @@ export function rolesOfADryRun(): {
       });
     },
     readTarget: async (soql) => {
+      const related = relations.read(soql);
+      if (related) return related;
       const asked = contactRolesOfSoql(soql);
       if (!asked) throw new Error('A dry run reads nothing else of the target here.');
       const at = new Date().toISOString();
@@ -332,16 +348,30 @@ export function rolesOfADryRun(): {
 }
 
 /**
- * What the result line of a role object says of the roles linked to the
+ * What the records of an object are linked to in place of being written, in
+ * words: a contact role to the one the platform writes with its opportunity,
+ * a relation to the one it makes of the contact with its account, or that the
+ * org holds of the two.
+ */
+export function linkedToWords(objectApiName: string, wrote: 'wrote' | 'writes'): string {
+  return objectApiName === ACCOUNT_CONTACT_RELATION
+    ? 'linked to the relation the org holds of their contact and account, the platform making ' +
+        'the one of a contact with its own account as it takes the contact'
+    : `linked to the contact role the platform ${wrote} with their opportunity, for its contact`;
+}
+
+/**
+ * What the result line of an object says of the records linked to the
  * platform's, in the command line's words: nothing for an object with none.
  */
 export function writtenByThePlatformLine(
   said: RolesWrittenByThePlatform | undefined,
+  objectApiName: string = OPPORTUNITY_CONTACT_ROLE,
 ): string | undefined {
   if (!said) return undefined;
   return (
-    `${said.records} record(s) linked to the contact role the platform wrote with their ` +
-    `opportunity, for its contact, not written; ${said.given} given the fields the seed ` +
+    `${said.records} record(s) ${linkedToWords(objectApiName, 'wrote')}, not written; ` +
+    `${said.given} given the fields the seed ` +
     `generated for ${said.given === 1 ? 'it' : 'them'}` +
     (said.refusal !== undefined
       ? `, the others left as the platform wrote them (${said.refusal}).`
@@ -376,6 +406,9 @@ export function seedTargetOf(conn: Connection): { readTarget: SoqlQuery; update:
             (answer?.errors ?? []).length > 0
               ? recordErrorText(answer?.errors)
               : 'The org gave no answer for it.',
+          ...((answer?.errors ?? []).length > 0
+            ? { errorDetails: (answer?.errors ?? []).map(saveErrorDetail) }
+            : {}),
         };
       });
     },

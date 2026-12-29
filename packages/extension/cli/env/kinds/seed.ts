@@ -50,6 +50,7 @@ import {
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
 import { SeedValidator, type ValidationError } from '../../../src/modules/seed/SeedValidator.js';
+import { linkedToWords } from '../../../src/modules/seed/seedPlatformRoles.js';
 import {
   OF_AN_ENVIRONMENT,
   templateContactPointsNote,
@@ -707,9 +708,9 @@ const emailsSchema = z.object({
 });
 
 /**
- * The contact roles of an object linked to the one the platform writes with
- * an opportunity the run creates, for its contact, rather than written: not
- * among `recordsCreated`. Read without it, a plan counted fewer roles to
+ * The records of an object linked to one the platform writes itself rather
+ * than written — a contact role made with its opportunity, the relation of a
+ * contact with its account —: not among `recordsCreated`. Read without it, a plan counted fewer roles to
  * write than the resource asks, and said nothing of the others.
  */
 const writtenByThePlatformSchema = z.object({
@@ -1087,14 +1088,14 @@ export function seedDryRunCount(
 }
 
 /**
- * What a plan says of the roles a seed's dry run links to those the platform
- * writes with their opportunity, beside the records it counts to write: they
- * are among none of them, and the run writes them through the platform's.
+ * What a plan says of the roles and the relations a seed's dry run links to
+ * those the platform writes, beside the records it counts to write: they are
+ * among none of them, and the run writes them through the platform's.
  */
 function linkedToThePlatformNote(objectApiName: string, records: number): string {
   return (
-    `${objectApiName}: ${records} record(s) linked to the contact role the platform writes ` +
-    'with their opportunity, for its contact, not written: given the fields the seed ' +
+    `${objectApiName}: ${records} record(s) ${linkedToWords(objectApiName, 'writes')}, ` +
+    'not written: given the fields the seed ' +
     `generates for ${records === 1 ? 'it' : 'them'}`
   );
 }

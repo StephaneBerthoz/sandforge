@@ -28,7 +28,7 @@ import { limitCauseOf, type ForgeRelationWrites, type SyncObjectResult } from '@
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { refusedForALock } from '../engine/lockedRows.js';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
-import { ACCOUNT_CONTACT_RELATION, CONTACT_FIELD } from './platformRecords.js';
+import { ACCOUNT_CONTACT_RELATION, CONTACT_FIELD, idsOfInList } from './platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
 
 /** The lookup of a contact, and of a relation, at its account. */
@@ -289,6 +289,21 @@ export async function directRelationsOfContacts(
     for (const relation of read) relations.push(relation);
   }
   return relations;
+}
+
+const RELATIONS_SOQL_RE =
+  /^SELECT ([\w, ]+) FROM AccountContactRelation WHERE (?:IsDirect = true AND )?ContactId IN (\(.*\))$/;
+
+/**
+ * The fields and the contacts a read of {@link directRelationsOfContacts}
+ * asks about; undefined for any other query. What answers it in place of the
+ * target — a dry run, which wrote no contact — reads it so.
+ */
+export function relationsOfSoql(
+  soql: string,
+): { fields: string[]; contacts: string[] } | undefined {
+  const asked = RELATIONS_SOQL_RE.exec(soql);
+  return asked ? { fields: asked[1].split(', '), contacts: idsOfInList(asked[2]) } : undefined;
 }
 
 /**

@@ -522,6 +522,14 @@ describe('seedWritesEstimate', () => {
     ).toBe(job + job + job + 1 + 2 + 2);
   });
 
+  it('counts as many for its relations of contacts with accounts, linked where the org holds them', () => {
+    const none = rules({ Contact: false, AccountContactRelation: false });
+    const job = 3 + 7 + 3;
+    expect(seedWritesEstimate(objects({ Contact: 300, AccountContactRelation: 300 }), none)).toBe(
+      job + job + 1 + 2 + 2,
+    );
+  });
+
   it('counts no such call for roles of opportunities the seed does not write', () => {
     expect(seedWritesEstimate(objects({ Contact: 10, OpportunityContactRole: 10 }))).toBe(1 + 1);
   });

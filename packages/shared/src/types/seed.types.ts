@@ -359,7 +359,9 @@ export interface SeedObjectResult {
   /**
    * The contact roles linked to the one the platform wrote itself as it took
    * an opportunity the run created, for the contact the opportunity went in
-   * with, rather than written beside it: not among `recordsCreated`; how many
+   * with, or the relations of contacts with accounts linked to the one the
+   * org holds of the two — the platform makes that of a contact with its own
+   * account —, rather than written beside it: not among `recordsCreated`; how many
    * an update gave the fields the run generated for them, and what the target
    * answered one it refused. Absent when none.
    */

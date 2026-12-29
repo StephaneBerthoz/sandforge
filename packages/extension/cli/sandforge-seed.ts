@@ -73,7 +73,7 @@ import { seedInsert, type SeedInsertConnection } from '../src/modules/seed/seedI
 import { seedInsertCalls } from '../src/modules/seed/seedRunCalls.js';
 import { runFileStopOf, seedWrites } from './runFileStop.js';
 import { splitAllowanceAnswerOf } from '../src/core/common/governorLimit.js';
-import { ACCOUNT } from '../src/core/common/platformRecords.js';
+import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../src/core/common/platformRecords.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { LOCALE_DATA } from '../src/modules/seed/LocaleData.js';
 import { removalOrg, setBackToDraftOf } from '../src/modules/forge/ForgeRunRemoval.js';
@@ -2750,10 +2750,11 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   });
   /**
    * What a dry run answers in place of the target: the contact role the
-   * platform writes with each opportunity it plans with a contact, which the
-   * run links the role it generates for that contact to, as a run does.
+   * platform writes with each opportunity it plans with a contact, and the
+   * relation it makes of each contact with its account, which the run links
+   * those it generates for them to, as a run does.
    */
-  const dryRoles = args.dryRun ? rolesOfADryRun() : undefined;
+  const dryRoles = args.dryRun ? rolesOfADryRun(seedTargetOf(conn).readTarget) : undefined;
   /** Ids a dry run gives what it plans, each once across the run. */
   let dryIds = 0;
   // The target's rules that may refuse the unreachable form of an address or
@@ -2830,7 +2831,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
           update: async (orgId, objectApiName, records) => {
             log(
               `  [dry-run] ${objectApiName}: ${records.length} record(s) the platform writes ` +
-                'with their opportunity, given the fields generated for them (REST update)',
+                `with their ${objectApiName === ACCOUNT_CONTACT_RELATION ? 'contact' : 'opportunity'}, ` +
+                'given the fields generated for them (REST update)',
             );
             return dryRoles.update(orgId, objectApiName, records);
           },

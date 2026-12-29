@@ -1409,6 +1409,8 @@
     "results": {
       "aiFallback": "A IA não retornou nenhum valor, então estes campos receberam frases geradas: {{fields}}. A IA está desativada, ou a chamada foi recusada (o log do SandForge informa o motivo).",
       "aiFallbackShort": "A resposta da IA deixou valores de fora, então estes campos receberam frases geradas: {{fields}}.",
+      "relationsLinked_one": "{{count}} relação vinculada à que a org já tem entre esse contato e essa conta, não gravada: a plataforma cria ela mesma a de um contato com sua própria conta. Com os campos gerados para ela: {{given}}.",
+      "relationsLinked_other": "{{count}} relações vinculadas às que a org já tem entre seu contato e sua conta, não gravadas: a plataforma cria ela mesma a de um contato com sua própria conta. Com os campos gerados para elas: {{given}}.",
       "writtenByThePlatform_one": "{{count}} papel de contato vinculado ao que a plataforma gravou com sua oportunidade, para o contato com que ela entrou, não gravado; com os campos gerados para ele: {{given}}.",
       "writtenByThePlatform_other": "{{count}} papéis de contato vinculados aos que a plataforma gravou com sua oportunidade, para o contato com que cada uma entrou, não gravados; com os campos gerados para eles: {{given}}.",
       "writtenByThePlatformRefused": "Os demais ficam como a plataforma os gravou. As palavras do destino:",

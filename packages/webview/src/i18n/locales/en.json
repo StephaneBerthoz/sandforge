@@ -1409,6 +1409,8 @@
     "results": {
       "aiFallback": "AI returned no values, so these fields received generated sentences: {{fields}}. AI is off, or the call was refused (the SandForge log gives the reason).",
       "aiFallbackShort": "The AI answer left values out, so these fields received generated sentences: {{fields}}.",
+      "relationsLinked_one": "{{count}} relation linked to the one the org holds of its contact and account, not written: the platform makes the one of a contact with its own account. Given the fields generated for it: {{given}}.",
+      "relationsLinked_other": "{{count}} relations linked to the ones the org holds of their contact and account, not written: the platform makes the one of a contact with its own account. Given the fields generated for them: {{given}}.",
       "writtenByThePlatform_one": "{{count}} contact role linked to the one the platform wrote with its opportunity, for the contact it went in with, not written; given the fields generated for it: {{given}}.",
       "writtenByThePlatform_other": "{{count}} contact roles linked to the ones the platform wrote with their opportunity, for the contact each went in with, not written; given the fields generated for them: {{given}}.",
       "writtenByThePlatformRefused": "The others stay as the platform wrote them. The target's words:",

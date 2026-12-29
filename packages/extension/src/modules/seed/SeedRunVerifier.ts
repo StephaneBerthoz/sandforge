@@ -18,8 +18,9 @@
  *   - **what the run wrote**: each record read back, recycle bin included;
  *     the lookups of a sample by what they point at; the records changed
  *     since the run; what the run's user created besides in its window, the
- *     contact roles the platform wrote with the run's opportunities counted
- *     with them; read until two readings agree;
+ *     contact roles the platform wrote with the run's opportunities, and the
+ *     relations it made of its contacts with their accounts, counted with
+ *     them; read until two readings agree;
  *   - **contact points**: in every record of the run, the email addresses and
  *     phone numbers someone can be reached at — none expected, a seed drawing
  *     each on a reserved domain or in a range kept for fiction, unless an
@@ -44,7 +45,9 @@ import type {
 } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { directRelationsOfContacts } from '../../core/common/directRelations.js';
 import {
+  ACCOUNT_CONTACT_RELATION,
   OPPORTUNITY_CONTACT_ROLE,
   contactRolesOf,
   madeWithItsOpportunity,
@@ -186,9 +189,13 @@ export class SeedRunVerifier {
     const linksByMembership = declared
       ? declaredMembership(run)
       : await this.describedMembership(records);
-    // The contact roles the platform wrote with the run's opportunities, as
-    // the user the run wrote as: the run's, counted with its records.
-    const platformRoles = await this.rolesWithTheirOpportunity(records);
+    // The contact roles the platform wrote with the run's opportunities, and
+    // the relations it made of its contacts with their accounts, as the user
+    // the run wrote as: the run's, counted with its records.
+    const platformRoles = [
+      ...(await this.rolesWithTheirOpportunity(records)),
+      ...(await this.relationsWithTheirContact(records)),
+    ];
 
     const toVerify: RunToVerify = {
       records,
@@ -300,6 +307,29 @@ export class SeedRunVerifier {
         .filter((role) => madeWithItsOpportunity(role))
         .flatMap((role) => (typeof role.Id === 'string' ? [role.Id] : []))
         .filter((id) => !own.has(recordKey(id)));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * The relations the platform made of the run's contacts with their own
+   * accounts, of a run that wrote relations of its own: the run's user
+   * created them in its window, and they were counted as more than the run
+   * wrote. None when they cannot be read.
+   */
+  private async relationsWithTheirContact(
+    records: readonly ForgeRunObjectRecords[],
+  ): Promise<string[]> {
+    const contacts = records.find((r) => r.objectApiName === 'Contact')?.ids ?? [];
+    if (!records.some((r) => r.objectApiName === ACCOUNT_CONTACT_RELATION)) return [];
+    try {
+      const relations = await directRelationsOfContacts(
+        async (soql) => (await this.deps.target.query(soql)).records as Record<string, unknown>[],
+        contacts,
+        [],
+      );
+      return relations.flatMap(({ Id }) => (typeof Id === 'string' ? [Id] : []));
     } catch {
       return [];
     }

@@ -222,6 +222,28 @@ describe('rolesOfADryRun', () => {
   });
 });
 
+describe('rolesOfADryRun, of the relations of contacts with accounts', () => {
+  it('answers the read of them with the one the platform makes of a contact planned with its account', async () => {
+    const dry = rolesOfADryRun();
+    dry.inserted('Contact', [{ LastName: 'Doe', AccountId: 'dry-0' }], ['dry-1']);
+
+    expect(
+      await dry.readTarget(
+        'SELECT Id, AccountId, ContactId, Roles, IsDirect FROM AccountContactRelation ' +
+          "WHERE ContactId IN ('dry-1')",
+      ),
+    ).toEqual([
+      {
+        Id: 'dry-relation-0',
+        AccountId: 'dry-0',
+        ContactId: 'dry-1',
+        IsDirect: true,
+        Roles: null,
+      },
+    ]);
+  });
+});
+
 describe('writtenByThePlatformLine', () => {
   it('says the roles linked, those given their fields, and the target’s words for the others', () => {
     expect(writtenByThePlatformLine(undefined)).toBeUndefined();
@@ -239,6 +261,11 @@ describe('writtenByThePlatformLine', () => {
       '3 record(s) linked to the contact role the platform wrote with their opportunity, for ' +
         'its contact, not written; 2 given the fields the seed generated for them, the others ' +
         'left as the platform wrote them (FIELD_CUSTOM_VALIDATION_EXCEPTION: no).',
+    );
+    expect(writtenByThePlatformLine({ records: 2, given: 2 }, 'AccountContactRelation')).toBe(
+      '2 record(s) linked to the relation the org holds of their contact and account, the ' +
+        'platform making the one of a contact with its own account as it takes the contact, ' +
+        'not written; 2 given the fields the seed generated for them.',
     );
   });
 });

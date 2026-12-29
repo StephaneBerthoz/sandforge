@@ -493,15 +493,18 @@ export function cloneRuledRequests(
  * inserts, for the role the platform writes with each opportunity it inserts
  * with a contact (`SeedPlatformRoles`): a read of the roles of two hundred
  * opportunities, and an update of two hundred of the roles linked to the
- * platform's. Counted as though every role were linked, and inserted all the
- * same: too high by what is linked, never too low.
+ * platform's. And as many for its relations of contacts with accounts
+ * (`SeedDirectRelations`). Counted as though every one were linked, and
+ * inserted all the same: too high by what is linked, never too low.
  */
 function platformRoleCalls(template: Pick<SeedTemplate, 'objects'>): Array<{ rows: number }> {
   const counts = seedObjectRecords(template.objects);
   const count = (name: string): number =>
     counts.find((object) => object.objectApiName === name)?.recordCount ?? 0;
   const linkable = Math.min(count('OpportunityContactRole'), count('Opportunity'));
-  return linkable > 0 ? [{ rows: linkable }, { rows: linkable }] : [];
+  return [linkable, count(ACCOUNT_CONTACT_RELATION)]
+    .filter((rows) => rows > 0)
+    .flatMap((rows) => [{ rows }, { rows }]);
 }
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';

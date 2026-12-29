@@ -47,8 +47,18 @@ import {
 } from './seedObjectOutcome.js';
 import { recordParentsRefusals } from './existingParents.js';
 import { addressFittingOf, type AddressFitting, type AddressPicklist } from './addressPicklists.js';
-import { OPPORTUNITY, SeedPlatformRoles, type UpdateFn } from './seedPlatformRoles.js';
-import { OPPORTUNITY_CONTACT_ROLE, type SoqlQuery } from '../../core/common/platformRecords.js';
+import {
+  OPPORTUNITY,
+  SeedPlatformRoles,
+  type SeedPlatformRolesDeps,
+  type UpdateFn,
+} from './seedPlatformRoles.js';
+import { SeedDirectRelations } from './seedDirectRelations.js';
+import {
+  ACCOUNT_CONTACT_RELATION,
+  OPPORTUNITY_CONTACT_ROLE,
+  type SoqlQuery,
+} from '../../core/common/platformRecords.js';
 import type { CoreServices } from '../../services.js';
 import {
   pointsReplaced,
@@ -336,13 +346,15 @@ export interface SeedOrchestratorDependencies {
    * (`SeedPlatformRoles`). A role the seed generated for that contact on that
    * opportunity is linked to it rather than inserted beside it: a real org
    * held two roles of one contact on an opportunity the seed had written.
-   * Without it the roles go as generated, and the result says why.
+   * And the relations it holds of the contacts with their accounts
+   * (`SeedDirectRelations`), linked the same way. Without it both go as
+   * generated, and the result says why.
    */
   readTarget?: SoqlQuery;
   /**
-   * Updates records of the target, each by its id: what gives a role linked
-   * to the platform's the fields the run generated for it. Without it a
-   * linked role keeps what the platform wrote, and the result says so.
+   * Updates records of the target, each by its id: what gives a role or a
+   * relation linked to the platform's the fields the run generated for it.
+   * Without it one keeps what the platform wrote, and the result says so.
    */
   update?: UpdateFn;
   /**
@@ -482,7 +494,7 @@ export class SeedOrchestrator {
     operationId: UUID,
     startTime: number,
   ): Promise<SeedExecutionResult> {
-    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds, this.deps);
+    const run = newRun(template, this.targetOf(orgId), this.deps.onRowIds, this.deps);
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -868,11 +880,14 @@ export class SeedOrchestrator {
     };
     // The role the platform wrote with one of the run's opportunities, for
     // the contact it went in with, is the one the seed generated for that
-    // contact: linked, given its fields, never sent a second time.
+    // contact, and the relation it made of a contact with its account the one
+    // generated for the two: linked, given its fields, never sent a second time.
     const linked =
       obj.objectApiName === OPPORTUNITY_CONTACT_ROLE
         ? await run.platformRoles.link(records)
-        : new Map<number, Readonly<Record<string, unknown>>>();
+        : obj.objectApiName === ACCOUNT_CONTACT_RELATION
+          ? await run.directRelations.link(records, run.existingIds.get('Contact') ?? [])
+          : new Map<number, Readonly<Record<string, unknown>>>();
     const toSend = linked.size > 0 ? records.filter((_, i) => !linked.has(i)) : records;
     const first =
       toSend.length === 0 && records.length > 0
@@ -894,14 +909,14 @@ export class SeedOrchestrator {
     return notes.length > 0 ? { ...answered, notes } : answered;
   }
 
-  /** The run's account of the roles the platform writes with its opportunities. */
-  private platformRolesOf(orgId: string): SeedPlatformRoles {
-    return new SeedPlatformRoles({
+  /** What a run links the records the platform wrote itself with: see `SeedPlatformRoles`. */
+  private targetOf(orgId: string): SeedPlatformRolesDeps {
+    return {
       orgId,
       readTarget: this.deps.readTarget,
       update: this.deps.update,
       stopped: () => this.deps.signal?.aborted === true,
-    });
+    };
   }
 
   /**
@@ -1100,7 +1115,7 @@ export class SeedOrchestrator {
       payload: { operationId, totalPartitions: partitions.length, totalRecords },
     });
 
-    const run = newRun(template, this.platformRolesOf(orgId), this.deps.onRowIds, this.deps);
+    const run = newRun(template, this.targetOf(orgId), this.deps.onRowIds, this.deps);
     const sortedObjects = this.deps.referenceLinker.resolveInsertOrder(
       template.objects,
       run.relations,
@@ -1343,6 +1358,8 @@ interface SeedRun {
   onRowIds?: SeedOrchestratorDependencies['onRowIds'];
   /** The contact roles the platform writes with the run's opportunities, and those linked to them. */
   platformRoles: SeedPlatformRoles;
+  /** The relations of contacts with accounts the org held as the run's were about to go. */
+  directRelations: SeedDirectRelations;
   /**
    * What the last insert of each object said of the calls a limit refused
    * (`InsertResult.limitNotes`): the object's whole account, said once in its
@@ -1387,7 +1404,7 @@ type SaidOfTheRun = Pick<SeedOrchestratorDependencies, 'drawsFigures' | 'contact
 /** A run of `template` before its first object. */
 function newRun(
   template: SeedTemplate,
-  platformRoles: SeedPlatformRoles,
+  target: SeedPlatformRolesDeps,
   onRowIds: SeedRun['onRowIds'] | undefined,
   { drawsFigures = false, contactPointsWords }: SaidOfTheRun,
 ): SeedRun {
@@ -1398,7 +1415,8 @@ function newRun(
     wroteNothing: new Set(),
     keys: new Map(),
     ...(onRowIds ? { onRowIds } : {}),
-    platformRoles,
+    platformRoles: new SeedPlatformRoles(target),
+    directRelations: new SeedDirectRelations(target),
     limits: new Map(),
     keepContactPoints: template.keepContactPoints === true,
     drawsFigures,
@@ -1512,12 +1530,23 @@ function recordWrite(
     refused: written.errors,
     ...said,
   });
-  // The roles linked to the platform's are the object's records as much as
-  // those it inserted, for what points at them; counted apart, not created.
-  const held = [...outcome.created, ...run.platformRoles.resultOf(objectApiName).linkedIds];
+  // The roles and the relations linked to the platform's are the object's
+  // records as much as those it inserted, for what points at them; counted
+  // apart, not created.
+  const held = [...outcome.created, ...linkedToThePlatforms(run, objectApiName).linkedIds];
   run.existingIds.set(objectApiName, held);
   if (held.length > 0) run.wroteNothing.delete(objectApiName);
   else if (obj.recordCount > 0) run.wroteNothing.add(objectApiName);
+}
+
+/** What the run linked of an object to the records the platform wrote itself, its entries together. */
+function linkedToThePlatforms(
+  run: SeedRun,
+  objectApiName: string,
+): ReturnType<SeedPlatformRoles['resultOf']> {
+  return objectApiName === ACCOUNT_CONTACT_RELATION
+    ? run.directRelations.result()
+    : run.platformRoles.resultOf(objectApiName);
 }
 
 /** Add an entry's outcome to its object's, and give the run the object's result as it now stands. */
@@ -1531,7 +1560,7 @@ function settleEntry(
   if (leftUnwritten(entry)) run.leftUnwritten = true;
   const limit = run.limits.get(objectApiName);
   const result = seedObjectResultOf(objectApiName, outcome, {
-    platform: run.platformRoles.resultOf(objectApiName),
+    platform: linkedToThePlatforms(run, objectApiName),
     ...(limit ? { limit } : {}),
     drawsFigures: run.drawsFigures,
     ...(run.contactPointsWords ? { contactPointsWords: run.contactPointsWords } : {}),
