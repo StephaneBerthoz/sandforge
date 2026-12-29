@@ -79,4 +79,57 @@ describe('AutomaticMaskingPlans', () => {
     expect(plans.frozen('org-2')).toBeUndefined();
     expect(reads).not.toHaveBeenCalled();
   });
+
+  /** The rules a run that stopped on `org-1` kept: the email alone. */
+  const emailKept = (orgId: string): AnonymizationTemplateRule[] | undefined =>
+    orgId === 'org-1'
+      ? [{ fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' }]
+      : undefined;
+
+  it('gives the rules kept to a resume alone, and every run the org’s', async () => {
+    const { plans } = plansOver(contactOrg(), emailKept);
+    const rulesOf = async (orgId: string, resume?: boolean): Promise<string[]> =>
+      (await plans.of(orgId, ['Contact'], 'kept', resume)).plan.rules.map((r) => r.fieldPattern);
+
+    expect(await rulesOf('org-1', true)).toEqual(['Contact.Email']);
+    expect(await rulesOf('org-1')).toEqual([
+      'Contact.Email',
+      'Contact.FirstName',
+      'Contact.LastName',
+    ]);
+    // With none kept, a resume is given what the org says: its run refuses it.
+    expect(await rulesOf('org-2', true)).toHaveLength(3);
+  });
+
+  it('names the fields the org gives that the rules kept do not mask, or says it could not read them', async () => {
+    const session = contactOrg();
+    const { plans } = plansOver(session, emailKept);
+    const kept = plans.frozen('org-1');
+    if (!kept) throw new Error('no rule kept');
+    expect(await plans.since('org-1', undefined, kept)).toEqual({
+      recognizedSince: ['Contact.FirstName', 'Contact.LastName'],
+    });
+
+    plans.forget('org-1');
+    session.describe.mockRejectedValueOnce(new Error('INSUFFICIENT_ACCESS: no access to Contact'));
+    expect(await plans.since('org-1', undefined, kept)).toEqual({
+      recognizedSinceUnread: expect.stringContaining('INSUFFICIENT_ACCESS'),
+    });
+  });
+
+  it('reads the org again for a plan shown more than an hour before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { plans, reads } = plansOver();
+      await plans.plan('org-1', undefined, 'again');
+      vi.setSystemTime(Date.now() + 59 * 60_000);
+      await plans.plan('org-1', undefined, 'kept');
+      expect(reads).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 2 * 60_000);
+      await plans.plan('org-1', undefined, 'kept');
+      expect(reads).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

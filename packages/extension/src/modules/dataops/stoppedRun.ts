@@ -1,0 +1,82 @@
+/**
+ * What is said of a masking run that stopped short: how it is given up, and
+ * the way out of a resume the org no longer lets go.
+ *
+ * What the store keeps of such a run serves its own resume and nothing else,
+ * and goes once a run ends, or the run is given up. Only a set of slices could
+ * be given up: a run of whole objects answered that there was nothing to give
+ * up, while its rules were still kept.
+ */
+
+import type { MaskingStopped } from './maskingWriteAhead.js';
+
+/** What giving a run up says of it, once it is. */
+export interface GivenUpSaid {
+  /** The name of the org, for whoever reads it. */
+  orgName: string;
+  /** How the values a snapshot holds are put back, for whoever reads it. */
+  restore: (snapshotId: string) => string;
+  /** Whether a snapshot is kept here. */
+  isKept: (snapshotId: string) => boolean;
+}
+
+/** What a run given up says: what stays masked, how its values come back, what was left. */
+export function givenUpMessage(
+  given: NonNullable<MaskingStopped['stopped']>,
+  said: GivenUpSaid,
+): string {
+  const { runId, at } = given;
+  const run =
+    runId === undefined
+      ? `What was kept of the last masking run of this template on ${said.orgName}, which no ` +
+        'longer reads, is'
+      : `Masking run ${runId} on ${said.orgName}${at !== undefined ? `, stopped ${at},` : ''} is`;
+  const snapshotId = `${runId}-snapshot`;
+  const back =
+    runId !== undefined && said.isKept(snapshotId)
+      ? ` ${said.restore(snapshotId)} until the retention removes it.`
+      : '';
+  return (
+    `${run} given up: no resume carries it on. What it masked stays masked.${back} The records ` +
+    'it left keep their values until a run masks them.'
+  );
+}
+
+/** Why a run is not given up while it still writes. */
+export function goesOnMessage(runId: string): string {
+  return (
+    `Masking run ${runId} is still going on: stop it first, or wait for its end. Nothing was ` +
+    'given up.'
+  );
+}
+
+/** What a run is asked as when the org hides a field its rules mask. */
+export interface UnseenAsked {
+  /** Its rules were drawn from the org, by SandForge: nobody can edit them. */
+  automatic: boolean;
+  /** Of a resume, what it carries on: a run of whole objects, or a set of slices. */
+  carriesOn?: 'run' | 'set';
+  /** How a run that masks every record again is named, a sentence's middle. */
+  apply: string;
+  /** How a set of slices is given up, for whoever reads it. */
+  abandon: string;
+}
+
+/**
+ * The way out, beside access to the field, of a run whose rules name a field
+ * the org does not show: a template's rules are edited; those SandForge drew
+ * cannot be, and are drawn again.
+ */
+export function unseenFieldWay(asked: UnseenAsked): string {
+  if (!asked.automatic) return 'or take the field out of the template';
+  if (asked.carriesOn === 'set') {
+    return (
+      `or give the set up (${asked.abandon}), and a new run masks every record with the rules ` +
+      'the org gives now'
+    );
+  }
+  if (asked.carriesOn === 'run') {
+    return `or mask every record again with the rules the org gives now (${asked.apply})`;
+  }
+  return 'or run again: the rules are drawn from what the org shows then';
+}

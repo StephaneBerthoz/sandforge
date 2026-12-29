@@ -489,7 +489,9 @@ mask:
   it names them and what may hide them, and it masks nothing. Give that user
   read and edit access to the field, or take the field out of the template; a
   template that ships is not edited, and **Create Template** starts from its
-  rules. An object of which no field can be masked is named too, and an object
+  rules. Those of Recognized personal fields are drawn from what the org
+  shows: run it again without a resume, and it masks with the rules of the
+  day. An object of which no field can be masked is named too, and an object
   whose rules mask nothing in this org refuses the run under
   `MASKING_MASKS_NOTHING`. A resume is held to the same check, and
   `sandforge dataops anonymize` ends on exit code 1. An object with no record
@@ -566,7 +568,13 @@ mask:
   were not written again (`alreadyMasked` in its `--json`, overall and per
   object), a resume that fails or stops too; they are counted among those
   processed, not among those it masked. Apply still masks every record. A
-  run that leaves nothing unmasked forgets where the last one stopped; a
+  run that leaves nothing unmasked forgets where the last one stopped, and so
+  does a resume refused because the run's own backup was deleted. A resume
+  the org would refuse is not offered: a field the run masks that you no
+  longer see, or may no longer edit, is named, and the command line's dry run
+  names it too. On the command line, `--abandon` gives such a run up, after a
+  question unless `--yes`: nothing is written to the org, and its backup
+  stays until the retention removes it. A
   template whose rules changed since cannot be resumed, nor can a run the org
   refused more than 2,000 records of -- Apply masks those. A run in slices
   resumes its set instead, with **Resume the run in slices**, whatever the
@@ -1004,9 +1012,12 @@ mask:
   personal fields no run may write, or that the org would not read. The
   Backups tab backs up those objects too. The command line's
   `--object` names another. The rules Preview showed are those Apply masks with; a run that
-  ends forgets them, and the next one reads the org again. A run that stops
-  keeps its rules with where it stopped: a resume, or a new run on the same
-  objects, masks with them until a run ends. It is listed by
+  ends forgets them, and the next one reads the org again; so does an Apply
+  more than an hour after they were read, and a pipeline's step always. A run
+  that stops keeps its rules with where it stopped, for its resume alone:
+  every other run masks with the rules of the day. A resume says, before you
+  confirm it, the fields personal in the org since that run began, which it
+  leaves as they are and a new run masks. It is listed by
   `sandforge dataops templates`, run with `--template tpl-auto-personal` or
   `--anonymize-everything`, and has no file to export. The command line takes
   it too when `SANDFORGE_ANONYMIZATION=everything` is set and the line names no
@@ -1391,7 +1402,8 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
 - **`--abandon`** gives the set up, after a question unless `--yes`, and
   writes nothing to the org. It takes the set the template or the rules file
   left open, whatever the rules are now, or the set it names, `--abandon <set>`,
-  alone
+  alone. With no set open, it gives up the run of whole objects of the
+  template that stopped short; when none did, exit `1`, `NOTHING_TO_ABANDON`
 - **A `--rules` file edited while its set is open** stops the next run, exit
   `1`, and its dry run too: nothing is masked, no second template is saved.
   Give the file its first rules back and end the set with `--resume`, or give

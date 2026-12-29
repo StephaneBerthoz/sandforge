@@ -916,6 +916,33 @@ describe('AnonymizePanel', () => {
       expect(onApply).not.toHaveBeenCalled();
     });
 
+    it('names the fields a resume leaves where Resume is offered and where it is confirmed', () => {
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...stopped,
+            checkpoint: {
+              id: 'run-1',
+              savedAt: '2026-10-01T10:00:00.000Z',
+              recognizedSince: ['Contact.Title'],
+            },
+          }}
+          onApply={vi.fn()}
+          onResume={vi.fn()}
+        />,
+      );
+      expect(screen.getByTestId('resume-leaves').textContent).toContain('Contact.Title');
+
+      fireEvent.click(screen.getByTestId('apply-btn'));
+      expect(screen.queryByTestId('confirm-resume-leaves')).toBeNull();
+      fireEvent.click(screen.getByTestId('danger-dismiss-btn'));
+      fireEvent.click(screen.getByTestId('resume-btn'));
+      expect(screen.getByTestId('confirm-resume-leaves').textContent).toContain('Contact.Title');
+    });
+
     it('still applies the template whole from Apply', () => {
       const onApply = vi.fn();
       const onResume = vi.fn();

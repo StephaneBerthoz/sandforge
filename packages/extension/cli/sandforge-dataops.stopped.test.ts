@@ -1,0 +1,262 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// What the org runs as a masking writes its records: nothing.
+vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
+  TargetAutomationReader: class {
+    read(_orgId: string, objects: readonly string[]) {
+      return Promise.resolve({
+        objectsRead: [...objects],
+        objects: [],
+        unread: [],
+        conditionsNotRead: 0,
+        conditionsBound: 0,
+        requests: 0,
+      });
+    }
+  },
+}));
+
+// The org is reached through these three, and through nothing else.
+vi.mock('./sfSession.js', () => ({ loadOrg: vi.fn() }));
+vi.mock('../src/core/connection/AuthProvider.js', () => ({
+  AuthProvider: class {
+    validateConnection = validateConnection;
+  },
+}));
+vi.mock('../src/core/connection/ConnectionHelper.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/core/connection/ConnectionHelper.js')>()),
+  getJsforceConnection: vi.fn(),
+}));
+
+const validateConnection = vi.hoisted(() => vi.fn());
+
+import { loadOrg } from './sfSession.js';
+import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { SlicedOrg, type SlicedRow } from '../src/test/slicedOrg.js';
+import { fileConfigStore } from './fileConfigStore.js';
+import { main } from './sandforge-dataops';
+
+/*
+ * The command line after a masking of whole objects that stopped short: the
+ * lines that carry it on, mask again without it or give it up, against an org
+ * that refuses a record, classifies a field and hides another in between.
+ */
+
+/** Thrown in place of `process.exit` so a test can read the code it was given. */
+class ExitCalled extends Error {
+  constructor(readonly code: number | undefined) {
+    super(`process.exit(${String(code)})`);
+  }
+}
+
+/** A contact of the org. */
+function contact(n: number): SlicedRow {
+  return {
+    Id: `003${String(n).padStart(12, '0')}AAA`,
+    FirstName: `First${n}`,
+    LastName: `Last${n}`,
+    Email: `person${n}@example.com`,
+    Phone: '+33 1 00 00 00 00',
+    Title: `Head nurse, ward ${n}`,
+    CreatedDate: '2020-01-01T00:00:00.000Z',
+  };
+}
+
+const REFUSED = contact(1).Id;
+
+/** What `--json` prints. */
+interface Printed {
+  type?: string;
+  refused?: { code: string; message: string };
+  wouldBeRefused?: Array<string | { code: string; message: string }>;
+  wouldBeRefusedCodes?: string[];
+}
+
+describe('sandforge-dataops after a masking that stopped', () => {
+  let stdout: string;
+  let stderr: string;
+  let store: string;
+  let org: SlicedOrg;
+  let fields: string[];
+  let classified: string[];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    store = mkdtempSync(join(tmpdir(), 'sandforge-dataops-stopped-'));
+    process.exitCode = undefined;
+    vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
+      throw new ExitCalled(typeof code === 'number' ? code : undefined);
+    });
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stdout += String(chunk);
+      return true;
+    });
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      stderr += String(chunk);
+      return true;
+    });
+    vi.mocked(loadOrg).mockResolvedValue({
+      alias: 'ORG',
+      username: 'user@example.com',
+      instanceUrl: 'https://org.example.com',
+      accessToken: 'token',
+    });
+    validateConnection.mockResolvedValue({
+      userId: '005000000000001AAA',
+      username: 'user@example.com',
+      displayName: 'User',
+      orgId: '00D000000000001AAA',
+      orgName: 'Example',
+      orgType: 'Developer Edition',
+      isSandbox: false,
+    });
+    const rows = [contact(1), contact(2), contact(3)];
+    fields = Object.keys(rows[0]);
+    classified = [];
+    org = new SlicedOrg(rows, { fields });
+    org.refuse.set(REFUSED, 'A contact of ward 1 is not changed.');
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.connection,
+      tooling: {
+        query: async () => ({
+          done: true,
+          records: classified.map((QualifiedApiName) => ({
+            EntityDefinition: { QualifiedApiName: 'Contact' },
+            QualifiedApiName,
+            ComplianceGroup: 'PII',
+          })),
+        }),
+      },
+    } as never);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.exitCode = undefined;
+    rmSync(store, { recursive: true, force: true });
+  });
+
+  /** Run the line over the contacts with `more`, and the exit code it ended on. */
+  async function run(...more: string[]): Promise<number | undefined> {
+    stdout = '';
+    stderr = '';
+    process.exitCode = undefined;
+    const line = ['anonymize', '--org', 'ORG', '--object', 'Contact', '--anonymize-everything'];
+    try {
+      await main(['node', 'sandforge-dataops.ts', ...line, ...more, '--store', store]);
+    } catch (err: unknown) {
+      if (err instanceof ExitCalled) return err.code;
+      throw err;
+    }
+    return typeof process.exitCode === 'number' ? process.exitCode : undefined;
+  }
+
+  /** What the store keeps of a run to resume. */
+  const kept = (): string[] => {
+    const config = fileConfigStore(join(store, 'snapshots.json'));
+    return [
+      ...config.getKeysByPrefix('anonymization:checkpoint:'),
+      ...config.getKeysByPrefix('anonymization:writing:'),
+    ];
+  };
+
+  /** The run that stops: two contacts masked, the third refused by the org. */
+  async function stopped(): Promise<void> {
+    expect(await run('--yes')).toBe(3);
+    expect(kept()).toHaveLength(1);
+    org.refuse.clear();
+  }
+
+  it('says before a resume the fields personal in the org since, which it leaves, and masks them without --resume', async () => {
+    await stopped();
+    classified.push('Title');
+
+    expect(await run('--resume', '--dry-run')).toBeUndefined();
+    const left =
+      'left as they are by a resume, personal in the org since that run began: Contact.Title. ' +
+      'The same line without --resume masks them, on every record';
+    expect(stdout + stderr).toContain(left);
+
+    expect(await run('--resume', '--yes')).toBeUndefined();
+    expect(stdout + stderr).toContain(left);
+    expect(org.row(REFUSED)?.LastName).not.toBe('Last1');
+    expect(org.row(REFUSED)?.Title).toBe('Head nurse, ward 1');
+
+    // The line it names, played.
+    expect(await run('--yes')).toBeUndefined();
+    expect(org.rows.map((row) => String(row.Title)).join()).not.toContain('Head nurse');
+    expect(kept()).toEqual([]);
+  });
+
+  it('refuses a resume, and its dry run, for a field the org hides since, naming the line that works', async () => {
+    await stopped();
+    fields.splice(fields.indexOf('Phone'), 1);
+
+    expect(await run('--resume', '--dry-run', '--json')).toBe(1);
+    const dry = JSON.parse(stdout) as Printed;
+    expect(dry.wouldBeRefusedCodes).toEqual(['MASKING_FIELDS_UNSEEN']);
+    expect(stderr).toContain('Contact.Phone');
+    expect(await run('--resume', '--yes', '--json')).toBe(1);
+    const real = JSON.parse(stdout) as Printed;
+    expect(real.refused?.code).toBe('MASKING_FIELDS_UNSEEN');
+    expect(real.refused?.message).toContain(
+      'or mask every record again with the rules the org gives now (the same line without --resume)',
+    );
+
+    expect(await run('--yes')).toBeUndefined();
+    expect(org.row(REFUSED)?.LastName).not.toBe('Last1');
+    expect(kept()).toEqual([]);
+  });
+
+  it('gives up a run of whole objects with --abandon, asked first, and resumes nothing after', async () => {
+    await stopped();
+
+    // No terminal to answer: the question is asked, and nothing is given up.
+    expect(await run('--abandon')).toBe(2);
+    expect(stdout + stderr).toMatch(/Give up run \S+ of .+ on ORG, stopped at \S+\?/);
+    expect(kept()).toHaveLength(1);
+
+    expect(await run('--abandon', '--yes')).toBeUndefined();
+    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, stopped \S+, is given up/);
+    expect(stdout + stderr).toMatch(/--restore \S+-snapshot puts its values back/);
+    expect(kept()).toEqual([]);
+
+    expect(await run('--resume', '--yes', '--json')).toBe(1);
+    expect((JSON.parse(stdout) as Printed).refused).toMatchObject({
+      code: 'NOTHING_TO_RESUME',
+      message: expect.stringMatching(/^There is nothing to resume: no run of this template/),
+    });
+    expect(await run('--abandon', '--yes')).toBe(1);
+    expect(stdout + stderr).toContain('there is nothing to give up');
+  });
+
+  it('names the run that stopped when the line resumed is another than its own', async () => {
+    await stopped();
+    expect(await run('--where', "Id > '003'", '--resume', '--yes')).toBe(1);
+    expect(stdout + stderr).toMatch(
+      /There is nothing to resume for this object, filter and rules: run \S+ of this template, which stopped at \S+, was given others\./,
+    );
+    // Its own line carries it on.
+    expect(await run('--resume', '--yes')).toBeUndefined();
+    expect(kept()).toEqual([]);
+  });
+
+  it('forgets a run whose snapshot was deleted once its resume is refused, never on a dry run', async () => {
+    await stopped();
+    const config = fileConfigStore(join(store, 'snapshots.json'));
+    const [snapshot] = config.getKeysByPrefix('backup:').filter((key) => key.endsWith('-snapshot'));
+    config.delete(snapshot);
+
+    expect(await run('--resume', '--dry-run', '--json')).toBe(1);
+    expect((JSON.parse(stdout) as Printed).wouldBeRefusedCodes).toEqual(['NOTHING_TO_RESUME']);
+    expect(kept()).toHaveLength(1);
+    expect(await run('--resume', '--yes', '--json')).toBe(1);
+    expect((JSON.parse(stdout) as Printed).refused?.code).toBe('NOTHING_TO_RESUME');
+    expect(kept()).toEqual([]);
+  });
+});

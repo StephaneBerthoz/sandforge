@@ -41,6 +41,7 @@ import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
 import { AutomaticTemplatePlan } from './AutomaticTemplatePlan';
+import { ResumeLeaves } from './ResumeLeaves';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
 
@@ -957,6 +958,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     })}
                   </span>
                 )}
+                {onResume && <ResumeLeaves checkpoint={checkpoint} testId="resume-leaves" />}
                 {/* Why no Resume stands beside Apply after a run that stopped. */}
                 {selectedCoverage?.resumeRefused !== undefined && !isApplying && (
                   <span className="text-xs text-text-primary" data-testid="resume-refused">
@@ -1305,6 +1307,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     </p>
                   </div>
                 </div>
+              )}
+              {confirming === 'resume' && (
+                <ResumeLeaves checkpoint={checkpoint} testId="confirm-resume-leaves" />
               )}
               {/* A resume of a run in slices holds the org as the run did. */}
               {confirming === 'resume' && openSet && (

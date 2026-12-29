@@ -234,6 +234,14 @@ export interface MaskingReading {
   refusal?: string;
 }
 
+/** The last run of a template on an org that did not end, when one is kept: see {@link MaskingJournals.stopped}. */
+export interface MaskingStopped {
+  /** The run that stopped, and when, as far as what was kept of it reads. */
+  stopped?: { runId?: string; at?: string };
+  /** The run that goes on, which has not stopped. */
+  goesOn?: string;
+}
+
 /** The file of the journal of `templateId` on `orgId`, in `folder`: named by a digest of both. */
 export function maskingJournalFile(folder: string, orgId: string, templateId: string): string {
   const name = createHash('sha256').update(`${orgId}\n${templateId}`).digest('hex').slice(0, 32);
@@ -497,6 +505,62 @@ export class MaskingJournals {
       refusal = resumeRefusals.markUnread(run, err instanceof Error ? err.message : String(err));
     }
     return { checkpoints, ...(refusal !== undefined ? { refusal } : {}) };
+  }
+
+  /**
+   * The last run of whole objects of a template on an org that did not end:
+   * the one that stopped short, or the one that goes on; neither when nothing
+   * is kept of any.
+   */
+  stopped(orgId: string, templateId: string): MaskingStopped {
+    // A journal that reads becomes the checkpoint its run would have kept.
+    const { checkpoints } = this.reading(orgId, templateId);
+    const folder = this.folder();
+    const file = folder === undefined ? undefined : maskingJournalFile(folder, orgId, templateId);
+    const { marks, unread } = checkpoints.writingMarks(orgId, templateId);
+    const going = marks.find((mark) => !this.died(mark));
+    const read = file !== undefined && existsSync(file) ? readJournal(file) : undefined;
+    // One that holds no line is of a run killed before it wrote.
+    const journal = read !== undefined && 'none' in read ? undefined : read;
+    const writer =
+      going?.runId ??
+      (journal !== undefined &&
+      'head' in journal &&
+      (this.writing.has(file as string) || this.writtenElsewhere(file as string, journal.head))
+        ? journal.head.runId
+        : undefined);
+    if (writer !== undefined) return { goesOn: writer };
+    const stopped = checkpoints.stopped(orgId, templateId);
+    if (stopped) return { stopped: { runId: stopped.id, at: stopped.savedAt } };
+    const mark = marks.at(-1);
+    if (mark) {
+      return {
+        stopped: { runId: mark.carriesOn ?? mark.runId, at: mark.lastWriteAt ?? mark.startedAt },
+      };
+    }
+    return unread || journal !== undefined ? { stopped: {} } : {};
+  }
+
+  /**
+   * Give up where the last run of whole objects of a template stopped on an
+   * org: its checkpoint, the journal and the notes of runs that write no more
+   * go, whatever in them does not read. No resume carries a run on then, and
+   * the next run is like the first.
+   *
+   * @returns The run given up, as {@link stopped} reads it; while one goes on,
+   *   that one, and nothing is removed.
+   */
+  giveUp(orgId: string, templateId: string): MaskingStopped {
+    const kept = this.stopped(orgId, templateId);
+    if (!kept.stopped) return kept;
+    const folder = this.folder();
+    if (folder !== undefined) {
+      rmSync(maskingJournalFile(folder, orgId, templateId), { force: true });
+    }
+    const checkpoints = this.deps.checkpoints();
+    checkpoints.clear(orgId, templateId);
+    checkpoints.forgetMarks(orgId, templateId, (mark) => !this.died(mark));
+    return kept;
   }
 
   /** Whether the run a mark is of writes no more: neither in this handler nor in a process alive. */

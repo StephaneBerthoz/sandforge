@@ -815,6 +815,38 @@ describe('what a resume reads before it carries a run on', () => {
     );
   });
 
+  it('gives up the last run that stopped: its checkpoint, its journal and the notes of the runs dead go', () => {
+    const progress = contactProgress();
+    begin(journalsOf(), progress)?.sent(progress, batchOf(1, 2));
+    noted('run-1', { writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    const journals = journalsOf({ checks: { isAlive: () => false } });
+    expect(journals.stopped('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+
+    expect(journals.giveUp('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+    expect(existsSync(journalFile())).toBe(false);
+    expect(config.getKeysByPrefix('anonymization:checkpoint:')).toEqual([]);
+    expect(config.getKeysByPrefix('anonymization:writing:')).toEqual([]);
+    expect(journals.reading('org-1', 'tpl-1').refusal).toBeUndefined();
+    expect(journals.giveUp('org-1', 'tpl-1')).toEqual({});
+  });
+
+  it('gives up what was kept of a run and does not read, and leaves a run another process writes', () => {
+    begin(journalsOf(), contactProgress());
+    writeFileSync(journalFile(), 'not a journal\n');
+    config.set('anonymization:writing:org-1:tpl-1:run-7', { runId: 7 }, 'anonymizationCheckpoints');
+    const journals = journalsOf({ checks: { isAlive: () => true } });
+    expect(journals.giveUp('org-1', 'tpl-1')).toEqual({ stopped: {} });
+    expect(existsSync(journalFile())).toBe(false);
+    expect(config.getKeysByPrefix('anonymization:writing:')).toEqual([]);
+
+    noted('run-8', {
+      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      startedAt: new Date().toISOString(),
+    });
+    expect(journals.giveUp('org-1', 'tpl-1')).toEqual({ goesOn: 'run-8' });
+    expect(config.getKeysByPrefix('anonymization:writing:')).toHaveLength(1);
+  });
+
   it('takes no journal a run gave up on an error and went on past, left on the disk: refused, named, left', () => {
     const progress = contactProgress();
     const journals = journalsOf();

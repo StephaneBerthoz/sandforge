@@ -507,6 +507,17 @@ export class MaskingCheckpointStore {
   }
 
   /**
+   * Where the last run of a template on an org stopped, whatever its rules,
+   * its objects and its filter: what giving it up names.
+   */
+  stopped(orgId: string, templateId: string): MaskingCheckpoint | undefined {
+    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
+    return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
+      ? parsed.data
+      : undefined;
+  }
+
+  /**
    * The rules the checkpoint of a run of this template on this org keeps,
    * whatever its fingerprint: the rules a resume of the automatic template
    * masks with, and its fingerprint is then computed from. None when no
@@ -516,13 +527,8 @@ export class MaskingCheckpointStore {
    * @param templateId - The template it applies.
    */
   keptRules(orgId: string, templateId: string): AnonymizationTemplateRule[] | undefined {
-    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-    if (!parsed.success) return undefined;
-    const { rules } = parsed.data;
-    if (parsed.data.orgId !== orgId || parsed.data.templateId !== templateId || !rules) {
-      return undefined;
-    }
-    return rules.map((rule) => ({
+    const rules = this.stopped(orgId, templateId)?.rules;
+    return rules?.map((rule) => ({
       fieldPattern: rule.fieldPattern,
       ruleType: rule.ruleType,
       description: rule.description,
@@ -734,6 +740,23 @@ export class MaskingCheckpointStore {
       }
     }
     return { marks, unread };
+  }
+
+  /**
+   * Forget every mark kept of the template on the org, one that does not read
+   * among them, but those of runs still writing.
+   *
+   * @param alive - Whether the run a mark is of still writes.
+   */
+  forgetMarks(
+    orgId: string,
+    templateId: string,
+    alive: (mark: MaskingWritingMark) => boolean,
+  ): void {
+    for (const key of this.markKeys(orgId, templateId)) {
+      const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
+      if (!parsed.success || !alive(parsed.data)) this.configStore.delete(key);
+    }
   }
 
   /**

@@ -95,7 +95,6 @@ import type {
   ListedAnonymizationTemplate,
   MaskingHistoryObject,
   MaskingHistoryRun,
-  MaskingResumeObject,
   MaskingTemplateGaps,
   SlicePlan,
   SlicePlanObject,
@@ -135,6 +134,12 @@ import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import { productionTargetRefusal, readOrgRecord, type TypedTarget } from './targetKind.js';
 import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
+import {
+  giveUpQuestion,
+  recognizedSinceLines,
+  resumeRefusal,
+  type CoveredLastRun,
+} from './stoppedMasking.js';
 import {
   HISTORY_NOT_DELETABLE,
   HISTORY_SETUP_WAY,
@@ -243,14 +248,18 @@ Options:
                          where it got ahead of each call. With --dry-run, what the
                          resume would do, by object: the records of the call it
                          stopped during read back by Id, the refused ones tried
-                         again, those past where it stopped masked
-  --abandon [<set>]      give up the set of slices of the template left open on the
-                         org, or the set named, with no --template nor --rules:
-                         nothing more is masked, and no resume carries it on.
-                         Its slices stay masked, each with its snapshot, which
-                         --restore puts back until the retention removes them; the
-                         records no slice reached keep their values. It writes
-                         nothing to the org
+                         again, those past where it stopped masked. With
+                         --anonymize-everything, it masks with the rules that run
+                         started with, and names the personal fields the org has
+                         gained since, which only a new run masks
+  --abandon [<set>]      give up the last run of the template that stopped short on
+                         the org — its set of slices left open, or its run of
+                         whole objects —, or the set named, with no --template
+                         nor --rules: nothing more is masked, and no resume
+                         carries it on. What it masked stays masked, with its
+                         snapshots, which --restore puts back until the retention
+                         removes them; the records it did not reach keep their
+                         values. It writes nothing to the org
   --restore <id>         put back the values a snapshot holds, by Id: the id a run
                          printed, a snapshot's or a set of slices'. Of a set, every
                          slice not put back yet, in their order: stopped part way,
@@ -742,7 +751,7 @@ export function parseArgs(
       args.includes(flag),
     );
     if (extra.length > 0) {
-      refuseLine(`--abandon gives a set of slices up and masks nothing: drop ${extra.join(', ')}.`);
+      refuseLine(`--abandon gives a run up and masks nothing: drop ${extra.join(', ')}.`);
     }
     if (abandonId !== undefined) {
       const ofRun = [
@@ -1557,11 +1566,7 @@ export function maskingInterruptedLine(setId?: string): string {
 }
 
 /** The checkpoint a coverage offers to resume, and what the resume does by object. */
-interface ResumeOffered {
-  id: string;
-  savedAt: string;
-  objects?: MaskingResumeObject[];
-}
+type ResumeOffered = NonNullable<CoveredLastRun['checkpoint']>;
 
 /**
  * What a resume's dry run says of the rows of the call the run stopped
@@ -2067,8 +2072,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     `No template "${args.templateId ?? ''}". Templates: ` +
     templates.map((t) => `${t.id}${t.saved ? ` (saved: ${t.name})` : ''}`).join(', ');
   if (args.mode === 'abandon') {
-    // Giving a set up needs no rules: the set named, or the one left open of
-    // the template the line names, whatever the rules of its file are now.
+    // Giving a run up needs no rules: the set named, the one left open of the
+    // template the line names, or else its last run of whole objects, stopped
+    // short, whatever the rules of its file are now.
     // Read from the store alone: its slices stay to be restored.
     const sets = new BackupSetStore(configStore);
     const ofFile = args.rules;
@@ -2123,7 +2129,18 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         return;
       }
     }
-    // Refused by the handler when no set of the template is open: nothing to give up.
+    if (!open && templateId !== undefined && !args.yes) {
+      const question = giveUpQuestion(
+        handler.stoppedRunOf(args.org, templateId),
+        ofLine?.name ?? templateId,
+        args.org,
+      );
+      if (question !== undefined && !(await confirm(question))) {
+        log('Nothing given up.');
+        return;
+      }
+    }
+    // Refused by the handler when no run of the template is open or stopped: nothing to give up.
     const answer = await send('dataops:anonymize', {
       orgId: args.org,
       templateId: open?.templateId ?? templateId,
@@ -2258,6 +2275,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const coverage = await send('dataops:anonymize:coverage', {
     ...scope,
     ...(args.slices ? { slices: true } : {}),
+    ...(args.resume ? { resume: true } : {}),
   });
   if (failed(coverage)) {
     fail(reason(coverage));
@@ -2303,28 +2321,17 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }));
 
   const checkpoint = coverage.payload?.checkpoint as ResumeOffered | undefined;
-  /**
-   * Why a resume finds nothing to carry on, in the words its line and its dry
-   * run say: of whole objects, what the handler read of the last run — its
-   * journal, its note that it began writing — when they say that where the
-   * store holds it stopped is not where the org stands.
-   */
-  const resumeRefused = coverage.payload?.resumeRefused as string | undefined;
-  const nothingToResume = (): string =>
-    openSet !== undefined
-      ? `There is nothing to resume for this object and filter: set ${openSet.setId} of this ` +
-        `template is open on ${args.org}, its run given another object or filter. Its own ` +
-        'line with --resume masks the rest, and --abandon gives it up.'
-      : (resumeRefused ??
-        'There is nothing to resume: no run of this template, object and filter stopped short ' +
-          `in ${args.storeDir}.`);
+  /** Why a resume finds nothing to carry on, as its line and its dry run say it. */
+  const notResumed = (): RunRefusal =>
+    resumeRefusal((coverage.payload ?? {}) as CoveredLastRun, args);
 
   if (args.mode === 'dry-run' && args.resume) {
     // What a resume would do, read from where the run stopped: no record is
     // read for a preview, whose first records a resume does not write again.
     if (!checkpoint) {
-      emit('dry-run', wouldBe());
-      fail(nothingToResume());
+      const refused = notResumed();
+      emit('dry-run', wouldBe([refused]));
+      fail(refused.message);
       return;
     }
     for (const line of resumeDryRunLines(checkpoint)) log(line);
@@ -2334,6 +2341,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     )) {
       log(line);
     }
+    for (const line of recognizedSinceLines(checkpoint)) log(line);
     const automation = await automationOf('masking', resumeWrites(checkpoint, masked));
     emit('dry-run', wouldBe([...(automation?.refusals ?? []), ...coverageRefused]));
     if (!automation) return;
@@ -2423,7 +2431,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
 
   if (args.mode === 'resume' && !checkpoint) {
-    fail(nothingToResume());
+    const refused = notResumed();
+    // Never to be resumed, what the store kept of the run is of no use.
+    if (coverage.payload?.resumeGone === true) {
+      await send('dataops:anonymize', { ...scope, abandon: true });
+    }
+    emit('resume', refusedJson([refused]));
+    fail(refused.message);
     return;
   }
   /** A resume of a set of slices: its slices left, each backed up just before it is masked. */
@@ -2459,6 +2473,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   )) {
     log(line);
   }
+  if (args.mode === 'resume') for (const line of recognizedSinceLines(checkpoint)) log(line);
   // What field history keeps of what it masks, said before the question; a
   // delete of it the user may not make is refused before it is asked.
   for (const line of historyLines(history, args.purgeHistory)) log(line);

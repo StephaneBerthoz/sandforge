@@ -1083,7 +1083,7 @@ export const dataOpsAnonymizePayloadSchema = z
     slices: z.boolean().optional(),
     // The most requests the run sends, counted call by call.
     maxRequests: z.number().int().positive().max(1_000_000_000).optional(),
-    // Give up the set of slices of the template left open on the org.
+    // Give up the set of slices of the template left open on the org, or the run that stopped.
     abandon: z.boolean().optional(),
     // Delete, as the run goes, the field history of what it masks.
     purgeHistory: z.boolean().optional(),
@@ -1121,7 +1121,7 @@ export const dataOpsAnonymizePayloadSchema = z
         payload.maxRequests === undefined &&
         payload.purgeHistory !== true),
     {
-      message: 'Giving up a set of slices masks nothing: it takes no resume, snapshot or bound',
+      message: 'Giving up a masking run masks nothing: it takes no resume, snapshot or bound',
       path: ['abandon'],
     },
   );
@@ -1132,6 +1132,8 @@ export const dataOpsAnonymizeCoveragePayloadSchema = z
     ...maskingScopeShape,
     // Plan the run in slices, its cost read and said.
     slices: z.boolean().optional(),
+    // Count what a resume of the last run would mask, with its rules.
+    resume: z.boolean().optional(),
   })
   .refine(filterOnOneObject, FILTER_ON_ONE_OBJECT);
 export const dataOpsAnonymizePreviewPayloadSchema = z

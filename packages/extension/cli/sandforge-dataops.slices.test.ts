@@ -259,7 +259,7 @@ describe('sandforge-dataops in slices', () => {
         stderr = '';
         const { code, message } = refuse(...line('--slices', '--abandon', ...flag));
         expect(code).toBe(2);
-        expect(message).toContain('--abandon gives a set of slices up and masks nothing: drop');
+        expect(message).toContain('--abandon gives a run up and masks nothing: drop');
       }
     });
 

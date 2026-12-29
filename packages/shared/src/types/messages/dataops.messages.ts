@@ -345,6 +345,11 @@ export interface DataOpsAnonymizeCoverageRequest extends BaseMessage {
      * snapshot does.
      */
     slices?: boolean;
+    /**
+     * Count what a resume of the last run would mask rather than what a run
+     * would: of the automatic template, with the rules that run started with.
+     */
+    resume?: boolean;
   };
 }
 
@@ -423,14 +428,37 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
       savedAt: string;
       /** What a resume of it does, object by object. */
       objects?: MaskingResumeObject[];
+      /** Of the automatic template, the rules a resume masks with: those the run started with. */
+      automatic?: AutomaticMaskingPlan;
+      /**
+       * Of the automatic template, the fields a run would mask today that the
+       * run which stopped did not, each `Object.Field`: a resume leaves them as
+       * they are. Absent when there are none.
+       */
+      recognizedSince?: string[];
+      /** Why those fields could not be told: the org would not read one of its objects. */
+      recognizedSinceUnread?: string;
     };
     /**
-     * Why no resume of whole objects carries the last run on, said as a
-     * resume's refusal is: its journal does not read, a process alive still
-     * writes it, or a run began writing and said nothing of where it got.
-     * Present, no `checkpoint` is offered.
+     * Why no resume carries the last run on, said as a resume's refusal is:
+     * its journal does not read, a process alive still writes it, a run began
+     * writing and said nothing of where it got, a snapshot it holds to is lost,
+     * or the org hides a field it masks. Present, no `checkpoint` is offered.
      */
     resumeRefused?: string;
+    /** The code a resume is refused with for {@link resumeRefused}. */
+    resumeRefusedCode?: string;
+    /**
+     * Set when no resume ever will: the snapshot the run held to left the
+     * list. A resume refused for it leaves nothing of the run in the store.
+     */
+    resumeGone?: true;
+    /**
+     * The last run of this template on this org that stopped short, when it was
+     * given other objects, another filter or other rules than this request: no
+     * resume of the request carries it on.
+     */
+    stoppedRun?: { id: string; savedAt: string };
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
     /**
@@ -741,9 +769,10 @@ export interface DataOpsAnonymizeRequest extends BaseMessage {
     /** The most requests the run sends: it stops between two slices before it would send more. */
     maxRequests?: number;
     /**
-     * Give up the set of slices of this template left open on the org: nothing
-     * more is masked, and its slices stay, as a restore reads them, until they
-     * expire.
+     * Give up the set of slices of this template left open on the org, or the
+     * run of whole objects that stopped short: nothing more is masked, no
+     * resume carries it on, and its snapshots stay, as a restore reads them,
+     * until they expire.
      */
     abandon?: boolean;
     /**

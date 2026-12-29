@@ -817,12 +817,17 @@ describe('DataOps masking with the templates that ship', () => {
         (m) => m.type === 'dataops:anonymize:coverage:response',
       )?.payload;
       expect(coverage).toMatchObject({
-        checkpoint: { id: 'run-stopped' },
-        automatic: {
-          frozen: true,
-          rules: rules.map(({ fieldPattern, ruleType }) => ({ fieldPattern, ruleType })),
+        checkpoint: {
+          id: 'run-stopped',
+          automatic: {
+            frozen: true,
+            rules: rules.map(({ fieldPattern, ruleType }) => ({ fieldPattern, ruleType })),
+          },
         },
       });
+      // A run takes none of them: its rules are those the org gives now.
+      expect(coverage?.automatic).not.toHaveProperty('frozen');
+      expect((coverage?.automatic as { rules: unknown[] }).rules.length).toBeGreaterThan(2);
     });
 
     it('says a run with the rules of a template is in standard', async () => {

@@ -22,6 +22,7 @@ import type {
   LocalCopiesFound,
   MaskingDuplicatesWritten,
   MaskingHistoryObject,
+  MaskingResumeObject,
   MutedAutomation,
   ReadAs,
   SlicePlan,
@@ -66,7 +67,6 @@ import {
   defaultAutomaticObjects,
   isAutomaticTemplate,
 } from '../../modules/dataops/automaticTemplate.js';
-import type { PlannedAutomaticTemplate } from '../../modules/dataops/automaticTemplate.js';
 import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { orgSession } from '../../modules/dataops/RecordRemoval.js';
@@ -187,7 +187,6 @@ import {
   MaskingCheckpointStore,
   maskingFingerprint,
   refusedCount,
-  resumeSaidOf,
   sentValuesDigest,
   unconfirmedRowOf,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
@@ -243,9 +242,18 @@ import {
 import {
   MaskingJournals,
   type MaskingStanding,
+  type MaskingStopped,
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
+import { givenUpMessage, goesOnMessage } from '../../modules/dataops/stoppedRun.js';
+import {
+  NOTHING_TO_RESUME,
+  offerResume,
+  type ResumeOffer,
+  type ResumeRefused,
+} from '../../modules/dataops/resumeOffer.js';
+import { maskingNotCovered, writtenByResume, type MaskingNotCovered } from './maskingGaps.js';
 import {
   dataChangeOrgOfRegistry,
   keepDataChange,
@@ -1016,22 +1024,9 @@ interface MaskingReplies {
   muted?: (outcome: MutedAutomation) => void;
 }
 
-/**
- * What a masking run could not cover, as a refusal hands it to the page, which
- * words it in the interface language.
- */
-interface MaskingGaps {
-  /** The fields its template names that their object's describe does not list. */
-  fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }>;
-  /** The objects with rows of which it could mask no field at all. */
-  objectsNotCovered: string[];
-}
-
-/** Why a masking run is refused before it writes: its code, its English and what it could not cover. */
-interface MaskingNotCovered {
-  code: string;
-  message: string;
-  gaps: MaskingGaps;
+/** An object of a masking run with its rules, as far as what covers it is asked. */
+interface CountedWork extends Pick<MaskingWork, 'objectName' | 'objectRules' | 'personRules'> {
+  tally: Pick<MaskingTally, 'objectApiName' | 'total'>;
 }
 
 /** What a masking run said when it was refused, stopped or failed (`MaskingReplies.refused`). */
@@ -1040,9 +1035,6 @@ interface MaskingStop {
   code?: string;
   extraPayload?: Record<string, unknown>;
 }
-
-/** The code of a resume refused because the checkpoint it names is not the one kept. */
-const NOTHING_TO_RESUME = 'NOTHING_TO_RESUME';
 
 /** The code of a request naming a template neither shipped nor saved. */
 const TEMPLATE_NOT_FOUND = 'TEMPLATE_NOT_FOUND';
@@ -1408,7 +1400,7 @@ export class DataOpsHandler implements DomainHandler {
 
   /**
    * A template that ships, the automatic one among them — with no rule until
-   * a run plans them (`automaticTemplateOf`) —, or else one the user saved, or
+   * a run plans them (`automaticPlans`) —, or else one the user saved, or
    * one held for a dry run; undefined for an id none holds.
    */
   private findTemplate(templateId: string): ListedAnonymizationTemplate | undefined {
@@ -1437,33 +1429,6 @@ export class DataOpsHandler implements DomainHandler {
           .keptRules(orgId, AUTO_PERSONAL_TEMPLATE.id),
     });
     return this.automaticPlansKept;
-  }
-
-  /**
-   * The rules a run of the automatic template masks an org with: those of
-   * its stopped run while one is kept and the run names no object it did not
-   * mask — a resume, or a new run, masks with the rules the stopped run
-   * started with, until a run ends — otherwise those the org gives now: read
-   * again for a Preview, the plan already shown for the confirmation and
-   * Apply.
-   *
-   * @param objects - The objects the run names; none, the default ones.
-   * @param read - Read the org again, or take the plan already made.
-   */
-  private async automaticTemplateOf(
-    orgId: string,
-    objects: readonly string[] | undefined,
-    read: 'again' | 'kept',
-  ): Promise<PlannedAutomaticTemplate> {
-    const frozen = this.automaticPlans.frozen(orgId);
-    if (
-      frozen &&
-      (objects === undefined ||
-        objects.every((o) => frozen.plan.objects.some((kept) => sameObject(kept, o))))
-    ) {
-      return frozen;
-    }
-    return this.automaticPlans.plan(orgId, objects, read);
   }
 
   /**
@@ -4912,7 +4877,7 @@ export class DataOpsHandler implements DomainHandler {
    * was deleted since, or no longer gives them back; or none is kept, and the
    * run did not say whether it took one.
    */
-  private async snapshotLost(run: MaskingCheckpoint): Promise<string | undefined> {
+  private async snapshotLost(run: MaskingCheckpoint): Promise<ResumeRefused | undefined> {
     // Of a run in slices, each slice has a backup of its own.
     if (run.setId !== undefined) return undefined;
     const { snapshotGone, snapshotDamaged, snapshotUnsaid } = resumes.resumeRefusals;
@@ -4920,10 +4885,12 @@ export class DataOpsHandler implements DomainHandler {
     const said = { ...run, apply: this.applyWord() };
     if (!this.deps.configStore.get(`backup:${snapshotId}`)) {
       if (run.snapshot === false) return undefined;
-      return (run.snapshot ? snapshotGone : snapshotUnsaid)(said, snapshotId);
+      const message = (run.snapshot ? snapshotGone : snapshotUnsaid)(said, snapshotId);
+      return { code: NOTHING_TO_RESUME, message, gone: true };
     }
     const why = await damageOfLeft(this.snapshotRows(snapshotId), run.objects);
-    return why !== undefined ? snapshotDamaged(said, snapshotId, why) : undefined;
+    if (why === undefined) return undefined;
+    return { code: NOTHING_TO_RESUME, message: snapshotDamaged(said, snapshotId, why) };
   }
 
   /** How a refused resume names the run that masks every record again, for whoever reads it. */
@@ -4932,82 +4899,37 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /**
-   * Why a masking run would leave values it was asked to mask, or undefined
-   * when it masks every field its template names on the rows it reads: no rule
-   * of the template names an object of the run; a field it names is not one
-   * the object's describe lists — the org has none, or field-level security
-   * hides it from the user SandForge connects as, which a describe does not
-   * tell apart; or an object with rows has rules that mask none of its fields.
-   * An object with no row holds nothing to mask, and is not described.
-   *
-   * The page's run went on and masked the rest, ending partial: a person who
-   * saw the masked fields took the org for anonymized, with every birthdate
-   * still in it, and a command line ended 0 on it. Whether a page is watching
-   * changes nothing: a run masks all it was asked to, or nothing.
+   * Why a masking run would leave values it was asked to mask (`uncoveredBy`).
    *
    * @param planned - The objects the run addresses.
    * @param work - The run's objects with a rule, counted.
+   * @param carriesOn - Of a resume, what it carries on: a refusal names its way out.
    */
-  private async maskingNotCovered(
+  private uncoveredBy(
     conn: MaskingDescribes,
     template: ListedAnonymizationTemplate,
     planned: readonly string[],
-    work: readonly MaskingWork[],
+    work: readonly CountedWork[],
+    carriesOn?: 'run' | 'set',
   ): Promise<MaskingNotCovered | undefined> {
-    if (work.length === 0) {
-      return {
-        code: PIPELINE_MASKING_REFUSAL.masksNothing,
-        message:
-          `The template "${template.name}" has no rule for ${planned.join(', ')}: the run ` +
-          'would mask nothing. Choose an object its rules name, or another template. Nothing ' +
-          'was masked.',
-        gaps: { fieldsNotFound: [], objectsNotCovered: [...planned] },
-      };
-    }
-    const fieldsNotFound: MaskingGaps['fieldsNotFound'] = [];
-    const objectsNotCovered: string[] = [];
-    for (const w of work) {
-      if (w.tally.total === 0) continue;
-      const { objectApiName } = w.tally;
-      const { rules, missing } = await this.maskedFields(
-        conn,
-        objectApiName,
-        this.maskingRules(w.objectName, w.objectRules),
-        this.maskingRules(w.objectName, w.personRules),
-      );
-      fieldsNotFound.push(...missing.map((fieldApiName) => ({ objectApiName, fieldApiName })));
-      if (rules.length === 0) objectsNotCovered.push(objectApiName);
-    }
-    const gaps = { fieldsNotFound, objectsNotCovered };
-    if (fieldsNotFound.length > 0) {
-      const named = fieldsNotFound.map((f) => `${f.objectApiName}.${f.fieldApiName}`).join(', ');
-      return {
-        code: PIPELINE_MASKING_REFUSAL.fieldsUnseen,
-        message:
-          `The template "${template.name}" masks ${named}, which the org does not show the ` +
-          'user SandForge connects as: it has no such field, or field-level security hides it. ' +
-          (objectsNotCovered.length > 0
-            ? `No field of ${objectsNotCovered.join(', ')} can be masked. `
-            : '') +
-          'A run masks every field its template names, or nothing: give that user read and ' +
-          'edit access to the field, or take the field out of the template. Nothing was masked.',
-        gaps,
-      };
-    }
-    // Every field the template names that the org hides was named above, a
-    // person account's among them: here it names none of the object's, and
-    // no access would change that.
-    if (objectsNotCovered.length > 0) {
-      return {
-        code: PIPELINE_MASKING_REFUSAL.masksNothing,
-        message:
-          `The template "${template.name}" masks no field of ${objectsNotCovered.join(', ')} ` +
-          'in this org: the run would write nothing over its records. Choose an object its ' +
-          'rules name, or another template. Nothing was masked.',
-        gaps,
-      };
-    }
-    return undefined;
+    return maskingNotCovered(
+      {
+        templateName: template.name,
+        automatic: isAutomaticTemplate(template),
+        planned,
+        work,
+        ...(carriesOn ? { carriesOn } : {}),
+        apply: this.applyWord(),
+        abandon: this.sliceWays(this.onCommandLine ? undefined : 'page').abandon,
+      },
+      (w) =>
+        this.maskedFields(
+          conn,
+          w.tally.objectApiName,
+          this.maskingRules(w.objectName, w.objectRules),
+          this.maskingRules(w.objectName, w.personRules),
+        ),
+    );
   }
 
   /**
@@ -5026,7 +4948,7 @@ export class DataOpsHandler implements DomainHandler {
    * object, or a template neither shipped nor saved (`pipelineMaskingAsked`).
    * Once its objects are counted, and before Production Guard is asked, it
    * is refused for a field its template names that the org does not show,
-   * and for rules that mask nothing there (`maskingNotCovered`); then for
+   * and for rules that mask nothing there (`uncoveredBy`); then for
    * what the org runs as it writes, its emails and a mute that cannot be,
    * as the page's run is (`readDataOpsAct`), on the step's own acceptances,
    * which no Approval stands for. Production Guard's question is answered by
@@ -5132,7 +5054,7 @@ export class DataOpsHandler implements DomainHandler {
    * slices of the template left open on the org, then each object counted
    * under the step's condition, the fields its rules mask there, and the
    * refusals the run meets once counted: rules that mask nothing or a field
-   * the org hides (`maskingNotCovered`), a field the user may not edit, an
+   * the org hides (`uncoveredBy`), a field the user may not edit, an
    * object past what one snapshot holds — a pipeline's step masks no slices
    * —, and what the org runs as the records are written, on the step's own
    * acceptances (`readDataOpsAct`). Its tier is the step's check's to judge,
@@ -5165,7 +5087,7 @@ export class DataOpsHandler implements DomainHandler {
     if (!found) throw templateNotFound(payload.templateId);
     // The automatic template simulated with the rules its run would draw from the org.
     const template = isAutomaticTemplate(found)
-      ? (await this.automaticTemplateOf(payload.orgId, payload.objects, 'again')).template
+      ? (await this.automaticPlans.of(payload.orgId, payload.objects, 'again')).template
       : found;
     const openSet = this.sliceSets.openFor(payload.orgId, payload.templateId);
     if (openSet) {
@@ -5210,7 +5132,7 @@ export class DataOpsHandler implements DomainHandler {
         progress: { objectApiName, done: total === 0, refused: [] },
       });
     }
-    const uncovered = await this.maskingNotCovered(described, template, planned, work);
+    const uncovered = await this.uncoveredBy(described, template, planned, work);
     if (uncovered) throw refused(uncovered.code, uncovered.message);
     const counted = work.filter((w) => w.tally.total > 0);
     const denials = await maskingWritesDenied(
@@ -5713,6 +5635,44 @@ export class DataOpsHandler implements DomainHandler {
     return held;
   }
 
+  /** The last run of whole objects of a template on an org that did not end, when one is kept. */
+  stoppedRunOf(orgId: string, templateId: string): MaskingStopped {
+    return this.journals.stopped(orgId, templateId);
+  }
+
+  /**
+   * Give up the run of whole objects of a template that stopped on an org:
+   * what the store keeps of it goes, and its snapshot stays until the
+   * retention takes it. Nothing is written to the org.
+   */
+  private giveUpWholeRun({ orgId, templateId }: MaskingAsked, replies: MaskingReplies): void {
+    const { stopped: given, goesOn } = this.journals.giveUp(orgId, templateId);
+    if (!given) {
+      const none =
+        `No masking run of this template is open or stopped on ${this.orgNameOf(orgId)}: ` +
+        'there is nothing to give up.';
+      const code = goesOn === undefined ? SLICE_REFUSAL.nothingToAbandon : BACKUP_BUSY;
+      replies.refused(new Error(goesOn === undefined ? none : goesOnMessage(goesOn)), { code });
+      return;
+    }
+    this.deps.log(`[INFO] dataops: masking run ${given.runId ?? '(unread)'} given up`);
+    replies.ended({
+      templateId,
+      status: 'success',
+      recordsProcessed: 0,
+      recordsFailed: 0,
+      recordsNotMasked: 0,
+      objects: [],
+      message: givenUpMessage(given, {
+        orgName: this.orgNameOf(orgId),
+        restore: this.sliceWays(replies.voice).restore,
+        isKept: (id) => this.deps.configStore.has(`backup:${id}`),
+      }),
+      errors: [],
+      abandoned: true,
+    });
+  }
+
   /**
    * Give up the set of slices of a template left open on an org: nothing more
    * is masked, its key and its checkpoint go, and its slices stay, as a
@@ -5725,13 +5685,7 @@ export class DataOpsHandler implements DomainHandler {
     replies: MaskingReplies,
   ): Promise<void> {
     if (!set) {
-      replies.refused(
-        new Error(
-          `No masking run of this template in slices is open on ${this.orgNameOf(payload.orgId)}: ` +
-            'there is nothing to give up.',
-        ),
-        { code: SLICE_REFUSAL.nothingToAbandon },
-      );
+      this.giveUpWholeRun(payload, replies);
       return;
     }
     if (this.sliceRunsOn.get(payload.orgId) === set.setId) {
@@ -5772,7 +5726,7 @@ export class DataOpsHandler implements DomainHandler {
   /**
    * Mask an org as the template says, the DataOps page's run and a
    * pipeline's alike: every object counted, every field its template names
-   * found (`maskingNotCovered`), the user's access to each field it writes
+   * found (`uncoveredBy`), the user's access to each field it writes
    * checked, Production Guard consulted, the snapshot taken when
    * asked, then the rows masked page by page, two hundred an update, with
    * where the run got kept for a resume when it stops short. Each refusal and
@@ -6189,10 +6143,15 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       // The automatic template's rules: those of the stopped run it resumes,
-      // or those Preview showed, read from the org if it showed none. The
-      // next run reads the org again.
+      // or those Preview showed, read from the org if it showed none, and for
+      // a pipeline, which nobody showed any. The next run reads the org again.
       if (template !== undefined && isAutomaticTemplate(template)) {
-        const planned = await this.automaticTemplateOf(payload.orgId, payload.objects, 'kept');
+        const planned = await this.automaticPlans.of(
+          payload.orgId,
+          payload.objects,
+          replies.voice === 'step' ? 'again' : 'kept',
+          payload.resumeFrom !== undefined,
+        );
         this.automaticPlans.forget(payload.orgId);
         template = planned.template;
         automatic = planned.plan;
@@ -6285,7 +6244,9 @@ export class DataOpsHandler implements DomainHandler {
         if (resumed.setId === undefined) carriesOn = resumed.id;
         const uncopied = await this.snapshotLost(resumed);
         if (uncopied !== undefined) {
-          refuseResume(uncopied);
+          refuseResume(uncopied.message);
+          // Never to be resumed, what the store kept of it is of no use.
+          if (uncopied.gone) this.journals.giveUp(payload.orgId, payload.templateId);
           return;
         }
       }
@@ -6477,7 +6438,13 @@ export class DataOpsHandler implements DomainHandler {
 
       // A run masks every field its template names on the rows it reads, or
       // nothing. Before the guard is asked and before anything is written.
-      const uncovered = await this.maskingNotCovered(described, template, plannedObjects, work);
+      const uncovered = await this.uncoveredBy(
+        described,
+        template,
+        plannedObjects,
+        work,
+        resumed && (resumed.setId === undefined ? 'run' : 'set'),
+      );
       if (uncovered) {
         recordWriteRun(this.deps, {
           ...run,
@@ -8066,10 +8033,19 @@ export class DataOpsHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      // The automatic template's rules, as Preview showed them or the org gives them now.
+      // The set of slices of this template left open on the org: a run is
+      // refused while it is, and resumed or given up.
+      const openSet = this.sliceSets.openFor(parsed.orgId, parsed.templateId);
+      const asResume = parsed.resume === true || openSet !== undefined;
+      // The automatic template's rules, as Preview showed them or the org gives them now; of
+      // the run that stopped, those a resume masks with.
+      const ofLast = isAutomaticTemplate(template)
+        ? this.automaticPlans.frozen(parsed.orgId)
+        : undefined;
       let automatic: AutomaticMaskingPlan | undefined;
       if (isAutomaticTemplate(template)) {
-        const planned = await this.automaticTemplateOf(parsed.orgId, parsed.objects, 'kept');
+        const plans = this.automaticPlans;
+        const planned = await plans.of(parsed.orgId, parsed.objects, 'kept', asResume);
         template = planned.template;
         automatic = planned.plan;
       }
@@ -8114,9 +8090,6 @@ export class DataOpsHandler implements DomainHandler {
           ...(filtered ? { filtered: true as const } : {}),
         });
       }
-      // The set of slices of this template left open on the org: a run is
-      // refused while it is, and resumed or given up.
-      const openSet = this.sliceSets.openFor(parsed.orgId, parsed.templateId);
       const size = openSet?.size ?? this.backupCap();
       // Planned in slices when asked, or when an object holds more rows than
       // a snapshot does: what the run would cost, the org's day among it.
@@ -8166,37 +8139,6 @@ export class DataOpsHandler implements DomainHandler {
           apiBudget: await this.apiBudgetFor(conn, cost.requests),
         };
       }
-      // The last run of this template on this org, when it stopped short and
-      // its rules are still the template's: the page offers to resume it. A
-      // run in slices is found by its set's size.
-      const reading = this.journals.reading(parsed.orgId, parsed.templateId);
-      const { checkpoints } = reading;
-      const checkpoint =
-        (openSet
-          ? checkpoints.load(
-              parsed.orgId,
-              parsed.templateId,
-              maskingFingerprint(template.rules, planned, filterOf(parsed), openSet.size),
-            )
-          : undefined) ??
-        checkpoints.load(
-          parsed.orgId,
-          parsed.templateId,
-          maskingFingerprint(template.rules, planned, filterOf(parsed)),
-        );
-      // Of whole objects, what the journal or a run's note says refuses the resume, named, or
-      // the snapshot it would hold to, deleted since or no longer whole.
-      const resumeRefused = !openSet
-        ? (reading.refusal ?? (checkpoint && (await this.snapshotLost(checkpoint))))
-        : checkpoint && !this.onCommandLine
-          ? await slicesLost(openSet, checkpoint.objects, (o) => this.sliceRowsOf(o, 'page'))
-          : undefined;
-      const ofTemplate = template;
-      /** Past where it stopped, the rows a resume reads, counted as the run counts them. */
-      const countPast = (name: string, after?: string): Promise<number | null> =>
-        this.countRows(conn, name, after, whereOfObject(parsed, ofTemplate, name)).catch(
-          () => null,
-        );
       // What field history keeps of the fields the run writes, said before it writes them.
       const described = describedOnce(conn);
       const written = this.historyWork(parsed, template, planned);
@@ -8215,18 +8157,7 @@ export class DataOpsHandler implements DomainHandler {
           ? { backup: { operationId: backup.operationId, timestamp: backup.timestamp } }
           : {}),
         objects,
-        // What the resume reads back, read now as it will read it, so both say the same number.
-        ...(checkpoint && resumeRefused === undefined
-          ? {
-              checkpoint: await resumeSaidOf(
-                checkpoint,
-                countPast,
-                (name, rows) => resumes.heldInOrg((soql) => rowsById(conn, name, soql), name, rows),
-                openSet,
-              ),
-            }
-          : {}),
-        ...(resumeRefused !== undefined ? { resumeRefused } : {}),
+        ...(await this.resumeOfferOf(conn, described, parsed, ofLast ?? { template }, openSet)),
         ...(plan ? { plan } : {}),
         ...(openSet ? { sliceSet: sliceSetOpenOf(openSet) } : {}),
         ...(history.length > 0 ? { history: history.map(saidOfHistory) } : {}),
@@ -8238,6 +8169,101 @@ export class DataOpsHandler implements DomainHandler {
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:anonymize:coverage', 'dataops:error', msg, err);
     }
+  }
+
+  /**
+   * What a coverage says of the last run of its template on its org: the
+   * resume it offers, or why it offers none (`offerResume`). Of the automatic
+   * template, what a resume leaves that a run would mask today, too.
+   *
+   * @param by - The rules a resume masks with, and their plan when drawn from the org.
+   */
+  private async resumeOfferOf(
+    conn: Connection,
+    described: ReturnType<typeof describedOnce>,
+    asked: { orgId: string; templateId: string; objects?: string[]; where?: string },
+    by: { template: ListedAnonymizationTemplate; plan?: AutomaticMaskingPlan },
+    openSet: BackupSet | undefined,
+  ): Promise<ResumeOffer> {
+    const { template, plan } = by;
+    const planned = await this.plannedObjectsIn(conn, asked, template);
+    const where = filterOf(asked);
+    const offer = await offerResume(
+      {
+        ...asked,
+        rules: template.rules,
+        objects: planned,
+        ...(where !== undefined ? { where } : {}),
+        ...(openSet ? { openSet } : {}),
+      },
+      {
+        reading: this.journals.reading(asked.orgId, asked.templateId),
+        lost: (checkpoint) => this.valuesLost(checkpoint, openSet),
+        // An org that would not say of a field says it to the resume itself.
+        stopped: (objects) =>
+          this.resumeStopped(described, template, planned, objects, openSet).catch(
+            (err: unknown) => {
+              this.deps.log(
+                `[WARN] dataops: a resume was not checked: ${extractErrorMessage(err)}`,
+              );
+              return undefined;
+            },
+          ),
+        // Past where it stopped, the rows a resume reads, counted as the run counts them.
+        countPast: (name, after) =>
+          this.countRows(conn, name, after, whereOfObject(asked, template, name)).catch(() => null),
+        heldOf: (name, rows) => resumes.heldInOrg((soql) => rowsById(conn, name, soql), name, rows),
+      },
+    );
+    if (!offer.checkpoint || !plan) return offer;
+    const since = await this.automaticPlans.since(asked.orgId, asked.objects, { template, plan });
+    return { ...offer, checkpoint: { ...offer.checkpoint, automatic: plan, ...since } };
+  }
+
+  /** Why no resume carries a run on, for the values it kept: a snapshot, or a slice's, lost. */
+  private async valuesLost(
+    checkpoint: MaskingCheckpoint,
+    openSet: BackupSet | undefined,
+  ): Promise<ResumeRefused | undefined> {
+    if (!openSet) return this.snapshotLost(checkpoint);
+    if (this.onCommandLine) return undefined;
+    const rowsOf = (name: string): SliceRows => this.sliceRowsOf(name, 'page');
+    const message = await slicesLost(openSet, checkpoint.objects, rowsOf);
+    return message === undefined ? undefined : { code: SNAPSHOT_DAMAGED, message };
+  }
+
+  /**
+   * Why the run a resume would be is refused before it writes: a field its
+   * rules mask that the org hides, or one the user may not edit, of an object
+   * it has records left to mask of.
+   */
+  private async resumeStopped(
+    described: ReturnType<typeof describedOnce>,
+    template: ListedAnonymizationTemplate,
+    planned: readonly string[],
+    objects: readonly MaskingResumeObject[],
+    openSet: BackupSet | undefined,
+  ): Promise<ResumeRefused | undefined> {
+    const work = writtenByResume(objects).map((objectApiName) => ({
+      objectName: objectApiName,
+      objectRules: rulesOfObject(template, objectApiName),
+      personRules: personRulesOfObject(template, objectApiName),
+      tally: { objectApiName, total: 1 },
+    }));
+    if (work.length === 0) return undefined;
+    const carriesOn = openSet ? 'set' : 'run';
+    const uncovered = await this.uncoveredBy(described, template, planned, work, carriesOn);
+    if (uncovered) return { code: uncovered.code, message: uncovered.message };
+    const denials = await maskingWritesDenied(
+      described,
+      work.map((w) => ({
+        objectApiName: w.objectName,
+        rules: [...w.objectRules, ...w.personRules],
+      })),
+    );
+    return denials.length > 0
+      ? { code: CRUD_FLS_DENIED, message: crudFlsDenials(denials) }
+      : undefined;
   }
 
   /**
@@ -8333,7 +8359,7 @@ export class DataOpsHandler implements DomainHandler {
    * answer. Asked with the objects and the filter a run would be given, it
    * shows the first rows that run would mask.
    *
-   * It says what Apply would be refused for (`maskingNotCovered`, and what the
+   * It says what Apply would be refused for (`uncoveredBy`, and what the
    * user may not edit, `maskingWritesDenied`), and nothing Apply would not: a
    * hidden field of an object with no row stops no run, so it is not named.
    */
@@ -8360,7 +8386,7 @@ export class DataOpsHandler implements DomainHandler {
       // The automatic template's rules, read from the org again: what Apply masks with.
       let automatic: AutomaticMaskingPlan | undefined;
       if (isAutomaticTemplate(template)) {
-        const planned = await this.automaticTemplateOf(parsed.orgId, parsed.objects, 'again');
+        const planned = await this.automaticPlans.of(parsed.orgId, parsed.objects, 'again');
         template = planned.template;
         automatic = planned.plan;
       }
