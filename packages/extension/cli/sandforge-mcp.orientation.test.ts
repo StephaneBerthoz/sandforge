@@ -280,33 +280,29 @@ describe('sandforge-mcp: the tools an agent orients itself by', () => {
   });
 
   it('stops reading the orgs as the server stops, its close waiting for no sf', async () => {
-    let stoppedAt: number | undefined;
+    let asked = false;
+    let stopped = false;
+    // An sf that never ends by itself: a server that waited for it would never close.
     const listOrgs: OrgListReader = (stopping) =>
       new Promise((resolve) => {
-        const end = () => resolve({ stdout: '', stderr: '', ended: { stopped: true } });
+        asked = true;
         stopping?.addEventListener('abort', () => {
-          stoppedAt = Date.now();
-          end();
+          stopped = true;
+          resolve({ stdout: '', stderr: '', ended: { stopped: true } });
         });
-        // A server that never stops it would wait for sf this long.
-        setTimeout(end, 5_000);
       });
     const c = client(scripts({ code: 0, stdout: '', stderr: '' }), { listOrgs });
     await c.initialized();
 
     const answer = c.request('tools/call', { name: 'orgs', arguments: {} });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const closing = Date.now();
-    const closed = await Promise.race([
-      c.close().then(() => 'closed'),
-      new Promise((resolve) => setTimeout(() => resolve('waiting for sf'), 2_000)),
-    ]);
+    await vi.waitFor(() => expect(asked).toBe(true));
+    expect(stopped).toBe(false);
+    await c.close();
 
-    expect(closed).toBe('closed');
-    expect(stoppedAt).toBeGreaterThanOrEqual(closing);
+    expect(stopped).toBe(true);
     const refused = (await answer).result as unknown as CallResult;
     expect(codeOf(refused)).toBe('ORGS_UNREAD');
-  }, 10_000);
+  });
 
   it('refuses orgs any argument, as every tool refuses one it does not read', async () => {
     const c = client(scripts({ code: 0, stdout: '', stderr: '' }), { listOrgs: listOf(LIST) });
