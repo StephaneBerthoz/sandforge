@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { envFileSchema, envForgeResourceSchema } from '../schemas/env.schema';
+import { forgeAnonymizationChoicesSchema } from '../schemas/forge.schema';
 import type { ForgeConfig } from '../types/forge.types';
 import { FORGE_RESOURCE_MAX_TOTAL } from './forge-run-gate';
 import {
+  FORGE_ANONYMIZATION_CHOICES_KEY,
   FORGE_CHOICES_FILE_KEYS,
+  FORGE_DEFAULT_ANONYMIZATION_RULES,
   FORGE_FILE_CHECKPOINT_KEY,
   FORGE_WHOLE_ORG_CHOICES_FILE,
   forgeAsCode,
@@ -402,6 +405,60 @@ describe('forgeAsCode', () => {
     expect(rules?.line).toContain('--apply-assignment-rules');
     expect(rules?.choices).toBeUndefined();
     expect(rules?.resource).toBeUndefined();
+  });
+
+  it('gives the methods chosen on the whole org and the fields copied as they are in that file, and no resource', () => {
+    const org = { inputMode: 'org', depth: 'all' } as const;
+    const rules = { ...FORGE_DEFAULT_ANONYMIZATION_RULES, email: 'hash', name: 'nullify' } as const;
+    const chosen = forgeAsCode({
+      ...run(org),
+      anonymization: { rules, fieldsAsRead: { Contact: ['Title'], Lead: [] } },
+    });
+    expect(chosen?.line).toBe(
+      'npx sandforge clone --dry-run --source uat --target dev-1 --depth all ' +
+        `--config ${FORGE_WHOLE_ORG_CHOICES_FILE} --anonymize`,
+    );
+    const content = JSON.parse(chosen?.choices?.content ?? '') as Record<string, unknown>;
+    expect(content).toEqual({ anonymization: { rules, fieldsAsRead: { Contact: ['Title'] } } });
+    expect(forgeAnonymizationChoicesSchema.parse(content[FORGE_ANONYMIZATION_CHOICES_KEY])).toEqual(
+      content[FORGE_ANONYMIZATION_CHOICES_KEY],
+    );
+    expect(chosen?.noResource).toBe('settings');
+    // The fields alone, each method the default: the methods are not said.
+    const fields = forgeAsCode({
+      ...run({ ...org, anonymizationMode: 'everything' }),
+      anonymization: {
+        rules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES },
+        fieldsAsRead: { Contact: ['Title'] },
+      },
+    });
+    expect(JSON.parse(fields?.choices?.content ?? '')).toEqual({
+      anonymization: { fieldsAsRead: { Contact: ['Title'] } },
+    });
+    expect(fields?.line).toContain('--anonymize-everything');
+  });
+
+  it('writes no anonymization for a whole org anonymized by default, or not at all', () => {
+    const org = { inputMode: 'org', depth: 'all' } as const;
+    const byDefault = forgeAsCode({
+      ...run(org),
+      anonymization: { rules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES }, fieldsAsRead: {} },
+    });
+    expect(byDefault?.choices).toBeUndefined();
+    expect(byDefault?.resource?.keys).toMatchObject({ anonymize: { rules: {} } });
+    const none = forgeAsCode({
+      ...run({ ...org, anonymizePII: false }),
+      anonymization: { rules: { email: 'hash' }, fieldsAsRead: { Contact: ['Email'] } },
+    });
+    expect(none?.choices).toBeUndefined();
+    expect(none?.line).toContain('--no-anonymize');
+  });
+
+  it('tells the line of a run that anonymized nothing not to, whatever its source: a production one is anonymized unasked', () => {
+    expect(forgeAsCode(run({ anonymizePII: false }))?.line).toMatch(
+      /--template forge-template-account\.json --no-anonymize$/,
+    );
+    expect(forgeAsCode(run())?.line).not.toContain('--no-anonymize');
   });
 
   it('names in the choices file the keys --config reads, and no other', () => {

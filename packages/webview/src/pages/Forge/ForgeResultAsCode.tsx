@@ -14,7 +14,7 @@ import { useFileSave } from '../../hooks/useFileSave';
 import { AsCodeCopy } from '../../components/ui/AsCodeCopy';
 import { Button } from '../../components/ui/Button';
 import { formatNumber } from '../../utils/formatters';
-import { clonesWholeOrg, excludedOn, templateFromRun } from './forgeRunConfig';
+import { clonesWholeOrg, excludedOn, fieldsAsReadOn, templateFromRun } from './forgeRunConfig';
 import { templateFileContent, templateFileName } from './forgeTemplateFile';
 
 /**
@@ -28,7 +28,8 @@ import { templateFileContent, templateFileName } from './forgeTemplateFile';
  * (`template: { file, id }`) read it from the file Export writes. A clone of
  * the whole org takes no template: its line says its anonymization, contact
  * points, owners and sample, and reads the choices Review made, the objects
- * left out on the graph among them, from the file Export choices… writes
+ * left out on the graph, the method of each category and the personal fields
+ * copied as they are among them, from the file Export choices… writes
  * (`--config`). Its resource is copied only where it says all the run did.
  * A run given no resource says why: what it did that no key holds, or more
  * records than a resource lets one write, whatever it cloned from.
@@ -89,6 +90,7 @@ export const ForgeResultAsCode: React.FC<{ recordCount: number }> = ({ recordCou
     target,
     name: root,
     recordCount,
+    anonymization: { rules: anonymizationRules, fieldsAsRead: fieldsAsReadOn(graph) },
     // What Execute sent beside the config, which holds none of the three.
     ...(fileCopy.enabled
       ? {

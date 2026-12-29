@@ -1,7 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
-import type { ForgeConfig, ForgeGraph, SalesforceOrg } from '@sandforge/shared';
+import {
+  FORGE_DEFAULT_ANONYMIZATION_RULES,
+  type ForgeConfig,
+  type ForgeGraph,
+  type SalesforceOrg,
+} from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { ForgeResultAsCode } from './ForgeResultAsCode';
@@ -57,6 +62,7 @@ beforeEach(() => {
   useForgeStore.setState({
     config: config(),
     graph: GRAPH,
+    anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES },
     fileCopy: { enabled: false, maxFileSizeMB: 10, acceptedAsIs: false },
     muteAutomation: false,
     checkpointFirst: false,
@@ -268,6 +274,34 @@ describe('ForgeResultAsCode', () => {
     const hint = screen.getByTestId('forge-result-code-hint').textContent;
     expect(hint).toContain("The line reads the run's choices from forge-choices-whole-org.json");
     expect(hint).toContain('so none is offered');
+  });
+
+  it('exports the methods chosen on the whole org and the fields taken out, and says the line reads them', () => {
+    const rules = { ...FORGE_DEFAULT_ANONYMIZATION_RULES, email: 'hash' } as const;
+    useForgeStore.setState({
+      config: config({ inputMode: 'org', depth: 'all', picklistValueMappings: undefined }),
+      anonymizationRules: rules,
+      graph: {
+        ...GRAPH,
+        nodes: [
+          { ...GRAPH.nodes[0], piiFields: ['Phone', 'Site'], anonymizeFields: ['Phone'] },
+          { ...GRAPH.nodes[0], objectApiName: 'Lead', included: false, anonymizeFields: [] },
+        ],
+      } as ForgeGraph,
+    });
+    render(<ForgeResultAsCode recordCount={1} />);
+    expect(screen.getByTestId('forge-result-code-text').textContent).toContain(
+      '--config forge-choices-whole-org.json --anonymize',
+    );
+    fireEvent.click(screen.getByTestId('forge-export-run-choices'));
+    const [, text] = save.mock.calls[0] as [string, string];
+    expect(JSON.parse(text)).toEqual({
+      anonymization: { rules, fieldsAsRead: { Account: ['Site'] } },
+    });
+    expect(screen.queryByTestId('forge-result-code-yaml')).toBeNull();
+    expect(screen.getByTestId('forge-result-code-hint').textContent).toContain(
+      'the anonymization methods and the personal fields copied as they are',
+    );
   });
 
   it('copies the resource of a whole org cloned in the mode everything, which it asks too', () => {

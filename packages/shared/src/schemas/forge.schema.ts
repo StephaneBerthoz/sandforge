@@ -773,6 +773,22 @@ export const forgeAnonymizationRulesSchema = z.partialRecord(
 );
 
 /**
+ * How a clone anonymizes, as the choices file of its line says it: the method
+ * of each category, one left out taking its default, and the personal fields
+ * it copies as they are. Those, and not the fields it anonymizes: a field
+ * found personal since the file was written is anonymized.
+ */
+export const forgeAnonymizationChoicesSchema = z.strictObject({
+  rules: forgeAnonymizationRulesSchema.optional(),
+  fieldsAsRead: z
+    .record(
+      z.string().regex(SF_OBJECT_NAME_REGEX, 'Invalid SObject API name'),
+      z.array(z.string().regex(SF_FIELD_NAME_REGEX, 'Invalid field name')).max(500),
+    )
+    .optional(),
+});
+
+/**
  * Zod schema for ForgeFileCopyOption: a whole number of megabytes, from one to
  * what a single call carries, and the acceptance the run needs while it
  * anonymizes.

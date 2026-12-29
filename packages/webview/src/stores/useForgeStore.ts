@@ -32,6 +32,7 @@ import type {
 } from '@sandforge/shared';
 import {
   FILE_COPY_DEFAULT_MAX_MB,
+  FORGE_DEFAULT_ANONYMIZATION_RULES,
   isForgeNodeStatus,
   withForgeClassification,
 } from '@sandforge/shared';
@@ -362,17 +363,6 @@ function idleNodes(nodes: ForgeGraphNode[]): ForgeGraphNode[] {
   }));
 }
 
-/** Default anonymization rules per category. */
-const DEFAULT_ANONYMIZATION_RULES: Record<ForgeAnonymizationCategory, AnonymizationMethod> = {
-  email: 'fake',
-  phone: 'mask',
-  name: 'fake',
-  address: 'fake',
-  ssn_id: 'redact',
-  financial: 'hash',
-  other: 'nullify',
-};
-
 /**
  * The run's choice to copy the files of the records it clones, as Review
  * holds it. Off until the user turns it on, for every new run.
@@ -481,7 +471,7 @@ const INITIAL_STATE = {
   metadataDiffs: [] as MetadataDiffEntry[],
   gaps: { ...NO_GAPS },
   gapReads: {} as ForgeGapReads,
-  anonymizationRules: { ...DEFAULT_ANONYMIZATION_RULES },
+  anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES },
   anonymizationPresetId: '',
   anonymizeFieldChoices: null as ForgeAnonymizeFieldChoice[] | null,
   anonymizeChoicesOf: null as RunAnonymizationMode | null,
@@ -1666,7 +1656,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) =>
       ofRunOnScreen(state, requestId)
         ? {
-            anonymizationRules: { ...DEFAULT_ANONYMIZATION_RULES, ...anonymizationRules },
+            anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES, ...anonymizationRules },
             fileCopy: files
               ? {
                   enabled: true,

@@ -262,6 +262,23 @@ export function excludedOn(config: ForgeConfig, graph: ForgeGraph | null | undef
 }
 
 /**
+ * The personal fields a run copies as they are, by object: those Review found
+ * on the objects it writes and the person took out of its anonymization. What
+ * the choices file of a clone of the whole org keeps of them.
+ */
+export function fieldsAsReadOn(graph: ForgeGraph | null | undefined): Record<string, string[]> {
+  return Object.fromEntries(
+    (graph?.nodes ?? [])
+      .filter((node) => node.included)
+      .map((node): [string, string[]] => [
+        node.objectApiName,
+        node.piiFields.filter((field) => !node.anonymizeFields.includes(field)),
+      ])
+      .filter(([, fields]) => fields.length > 0),
+  );
+}
+
+/**
  * The template a run is saved as, from its results or from Review: its input,
  * scope options, the objects it leaves out and the decisions taken on its
  * gaps, its anonymization down to the fields, the choice to copy its files,

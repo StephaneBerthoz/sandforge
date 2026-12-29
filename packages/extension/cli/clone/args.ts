@@ -67,7 +67,11 @@ import {
   checkpointFirstHelp,
 } from '../beforeRunCheckpoint.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
-import { FORGE_CHOICES_FILE_KEYS } from '@sandforge/shared';
+import {
+  FORGE_ANONYMIZATION_CHOICES_KEY,
+  FORGE_CHOICES_FILE_KEYS,
+  forgeAnonymizationChoicesSchema,
+} from '@sandforge/shared';
 import type { RunCheckpointRequest } from '@sandforge/shared';
 import { refusedLine } from '../runRefused.js';
 import { commandOf } from '../invocation.js';
@@ -229,10 +233,12 @@ export interface CliArgs {
    * back, gaps ignored. undefined = none.
    */
   decisions: ForgeRunDecisions | undefined;
-  /** The method of each personal-data category, from `--template`; none given takes the defaults. */
+  /** The method of each personal-data category, from `--config` or `--template`; none given takes the defaults. */
   anonymizationRules: ForgeAnonymizationMethods;
   /** The personal fields `--template` anonymizes on each object; undefined = discovery's choice. */
   anonymizeFields: Array<{ objectApiName: string; fieldNames: string[] }> | undefined;
+  /** The personal fields `--config` has the run copy as they are, by object; undefined = none. */
+  fieldsAsRead?: Record<string, string[]>;
   /**
    * The template whose list of fields the run sets aside, and the objects it
    * lists them on: a run in the mode everything, of a template saved in another.
@@ -892,7 +898,11 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          left out (fieldExclusions, excludedObjects), the
                          filters (objectSoqlFilters), the mappings
                          (ownerMappings, fieldMappings) and whose the records
-                         go in as (owners), as a Forge config names them.
+                         go in as (owners), as a Forge config names them; and
+                         how it anonymizes (anonymization: rules, the method
+                         of each category, and fieldsAsRead, the personal
+                         fields copied as they are, by object), which asks
+                         for --anonymize.
                          Checked as the panel checks a run's config; any
                          other key is refused. The flags above win over the
                          file: their exclusions are added, their filters and
@@ -1292,17 +1302,18 @@ const CONFIG_FILE_KEYS = FORGE_CHOICES_FILE_KEYS;
 
 /**
  * What `--config` reads: those keys of a Forge config, checked as the schema
- * checks them, and nothing else. A key it does not take is refused rather
+ * checks them, how the run anonymizes, and nothing else. A key it does not take is refused rather
  * than dropped: a depth or a cap written there and ignored would read, in the
  * file, as one the run used.
  */
-const configFileSchema = z.strictObject(
-  forgeConfigSchema.pick(
+const configFileSchema = z.strictObject({
+  ...forgeConfigSchema.pick(
     Object.fromEntries(CONFIG_FILE_KEYS.map((key) => [key, true])) as {
       [K in (typeof CONFIG_FILE_KEYS)[number]]: true;
     },
   ).shape,
-);
+  [FORGE_ANONYMIZATION_CHOICES_KEY]: forgeAnonymizationChoicesSchema.optional(),
+});
 
 /**
  * The object a query reads from: the name after its FROM, its subqueries set
@@ -1504,7 +1515,11 @@ const CHOICES_FILE_MAX_BYTES = 1_000_000;
 
 /** What a choices file holds, read and checked. */
 export type ChoicesFile =
-  | { kind: 'config'; config: Pick<ForgeConfigInput, (typeof CONFIG_FILE_KEYS)[number]> }
+  | {
+      kind: 'config';
+      config: Pick<ForgeConfigInput, (typeof CONFIG_FILE_KEYS)[number]>;
+      anonymization?: z.infer<typeof forgeAnonymizationChoicesSchema>;
+    }
   | { kind: 'template'; template: ForgeTemplateInput };
 
 /**
@@ -1538,11 +1553,15 @@ export function readChoicesFile(
       : { refusal: issues(checked.error) };
   }
   const checked = configFileSchema.safeParse(parsed);
-  if (checked.success) return { file: { kind: 'config', config: checked.data } };
+  if (checked.success) {
+    const { [FORGE_ANONYMIZATION_CHOICES_KEY]: anonymization, ...config } = checked.data;
+    return { file: { kind: 'config', config, ...(anonymization ? { anonymization } : {}) } };
+  }
   return {
     refusal: [
       ...issues(checked.error),
-      `${flag} takes ${CONFIG_FILE_KEYS.join(', ')}; the other choices have flags of their own.`,
+      `${flag} takes ${[...CONFIG_FILE_KEYS, FORGE_ANONYMIZATION_CHOICES_KEY].join(', ')}; ` +
+        'the other choices have flags of their own.',
     ],
   };
 }
@@ -2671,10 +2690,21 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   // The list of a template saved in `standard` would have the other personal
   // fields of its objects copied as read: set aside, as an environment does.
   const setAside = template ? forgeTemplateObjectsSetAside(template, anonymizationMode) : [];
+  const anonymization = choices?.kind === 'config' ? choices.anonymization : undefined;
+  // A file that says how to anonymize asks for it: read and not used, its
+  // methods would read as those of the run.
+  if (anonymization && has('--no-anonymize')) {
+    process.stderr.write(
+      `--no-anonymize and the ${FORGE_ANONYMIZATION_CHOICES_KEY} of --config do not go together: ` +
+        'take one of them out.\n',
+    );
+    process.exit(2);
+  }
   const anonymize =
     !has('--no-anonymize') &&
     (has('--anonymize') ||
       anonymizationMode === 'everything' ||
+      anonymization !== undefined ||
       template?.config.anonymizePII === true);
   const keepContactPoints =
     has('--keep-contact-points') || template?.config.keepContactPoints === true;
@@ -2743,7 +2773,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     anonymize,
     anonymizationMode,
     anonymizeGiven:
-      has('--anonymize') || has('--no-anonymize') || anonymizationMode === 'everything',
+      has('--anonymize') ||
+      has('--no-anonymize') ||
+      anonymization !== undefined ||
+      anonymizationMode === 'everything',
     yes: has('--yes'),
     keepContactPoints: checked.data.keepContactPoints === true,
     dryRun: has('--dry-run'),
@@ -2774,8 +2807,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     ...(pageSize !== undefined ? { pageSize } : {}),
     rehearse: has('--rehearse'),
     decisions,
-    anonymizationRules: { ...template?.anonymization?.rules },
+    anonymizationRules: { ...template?.anonymization?.rules, ...anonymization?.rules },
     anonymizeFields: setAside.length > 0 ? undefined : template?.anonymization?.fields,
+    ...(anonymization?.fieldsAsRead ? { fieldsAsRead: anonymization.fieldsAsRead } : {}),
     ...(template && setAside.length > 0
       ? { fieldsSetAside: { template: template.name, objects: setAside } }
       : {}),

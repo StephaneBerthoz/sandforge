@@ -8,10 +8,11 @@
  * template holds: the line and the resource name the run's template, as the
  * results' Export writes it, and say beside it what the run cloned from. A
  * clone of the whole org takes no template: its line says whether it
- * anonymizes, each category by its default method, in the mode everything or
+ * anonymizes, in the mode everything or
  * not, its contact points, its owners and its sample, and reads the choices
- * Review made from the file `--config` takes. Its resource says the same
- * where the file's keys can: a run with choices, the assignment rules
+ * Review made from the file `--config` takes, a method other than a
+ * category's default and a personal field copied as it is among them. Its
+ * resource says the same where the file's keys can: a run with choices, the assignment rules
  * applied, or a sample drawn otherwise than a resource's `fit` says, is given
  * as a line alone, never as a resource that would clone more than the run
  * did.
@@ -24,7 +25,12 @@
  */
 
 import type { EnvForgeFit } from '../types/env.types.js';
-import type { ForgeConfig, ForgeSampleOptions } from '../types/forge.types.js';
+import type {
+  ForgeAnonymizationCategory,
+  ForgeConfig,
+  ForgeSampleOptions,
+} from '../types/forge.types.js';
+import type { AnonymizationMethod } from '../types/common.types.js';
 import { FILE_COPY_DEFAULT_MAX_MB } from '../constants/file-copy.js';
 import { FORGE_SAMPLE_DEFAULTS } from '../schemas/forge.schema.js';
 import {
@@ -64,6 +70,30 @@ export const FORGE_CHOICES_FILE_KEYS = [
   'skippedRows',
   'ignoredGaps',
 ] as const satisfies ReadonlyArray<keyof ForgeConfig>;
+
+/** The key of that file that says how the run anonymizes (`forgeAnonymizationChoicesSchema`), no Forge config holding it. */
+export const FORGE_ANONYMIZATION_CHOICES_KEY = 'anonymization';
+
+/** The method of each category of personal data when a run is given none. */
+export const FORGE_DEFAULT_ANONYMIZATION_RULES: Readonly<
+  Record<ForgeAnonymizationCategory, AnonymizationMethod>
+> = {
+  email: 'fake',
+  phone: 'mask',
+  name: 'fake',
+  address: 'fake',
+  ssn_id: 'redact',
+  financial: 'hash',
+  other: 'nullify',
+};
+
+/** How a run anonymizes beside its configuration, as Review holds it. */
+export interface ForgeAnonymizationChoices {
+  /** The method of each category; one left out takes its default. */
+  rules?: Partial<Record<ForgeAnonymizationCategory, AnonymizationMethod>>;
+  /** The personal fields it copies as they are, by object: those the person took out. */
+  fieldsAsRead?: Record<string, string[]>;
+}
 
 /** The file the line of a clone of the whole org reads its choices from, as Export choices… writes it. */
 export const FORGE_WHOLE_ORG_CHOICES_FILE = 'forge-choices-whole-org.json';
@@ -112,6 +142,12 @@ export interface ForgeRunToCode {
   name: string;
   /** The records the run read to write them, or of a simulation would; unknown when absent. */
   recordCount?: number;
+  /**
+   * How the run anonymized: said by its template, or, of a clone of the whole
+   * org, by the choices its line reads, where it is not each category by its
+   * default method on every personal field.
+   */
+  anonymization?: ForgeAnonymizationChoices;
   /**
    * The files the run copied, the largest in MB, and whether they were
    * accepted as they are; absent when it copied none. A sample copies none,
@@ -220,12 +256,16 @@ function holdsAny(value: unknown, depth = 0): boolean {
 }
 
 /**
- * The choices of a clone of the whole org that `--config` reads, those it
- * holds alone, or undefined when it holds none. Its owners go on the line,
+ * The choices of a clone of the whole org that `--config` reads, its
+ * anonymization among them, those it holds alone, or undefined when it holds
+ * none. Its owners go on the line,
  * `--owners`, which a resource says too; an object left out is named once,
  * and an object whose list of fields left out is empty is not named.
  */
-function wholeOrgChoicesOf(config: ForgeConfig): Record<string, unknown> | undefined {
+function wholeOrgChoicesOf(
+  config: ForgeConfig,
+  anonymization: ForgeAnonymizationChoices | undefined,
+): Record<string, unknown> | undefined {
   const choices: Record<string, unknown> = {};
   for (const key of FORGE_CHOICES_FILE_KEYS) {
     if (key === 'owners') continue;
@@ -238,7 +278,32 @@ function wholeOrgChoicesOf(config: ForgeConfig): Record<string, unknown> | undef
       );
     } else choices[key] = value;
   }
+  const anonymized = anonymizationChoicesOf(config, anonymization);
+  if (anonymized) choices[FORGE_ANONYMIZATION_CHOICES_KEY] = anonymized;
   return Object.keys(choices).length > 0 ? choices : undefined;
+}
+
+/**
+ * How a clone of the whole org anonymized, for its choices file: every method
+ * where one is not its category's default, and the fields it copied as they
+ * were. Undefined for a run that anonymized nothing, or all of it by default.
+ */
+function anonymizationChoicesOf(
+  config: ForgeConfig,
+  { rules = {}, fieldsAsRead = {} }: ForgeAnonymizationChoices = {},
+): ForgeAnonymizationChoices | undefined {
+  if (!config.anonymizePII) return undefined;
+  const methods = { ...FORGE_DEFAULT_ANONYMIZATION_RULES, ...rules };
+  const categories = Object.keys(methods) as ForgeAnonymizationCategory[];
+  const chosen = categories.some(
+    (category) => methods[category] !== FORGE_DEFAULT_ANONYMIZATION_RULES[category],
+  );
+  const asRead = Object.entries(fieldsAsRead).filter(([, fields]) => fields.length > 0);
+  if (!chosen && asRead.length === 0) return undefined;
+  return {
+    ...(chosen ? { rules: methods } : {}),
+    ...(asRead.length > 0 ? { fieldsAsRead: Object.fromEntries(asRead) } : {}),
+  };
 }
 
 /** The flag that lets a clone write `maxTotal` records, nothing while its default holds it. */
@@ -370,10 +435,11 @@ function wholeOrgAsCode(
   orgWords: readonly string[],
   recordCount: number | undefined,
   settingsWords: readonly string[],
+  anonymization: ForgeAnonymizationChoices | undefined,
 ): ForgeAsCode {
   const maxTotal = maxTotalOf(recordCount);
   const everything = anonymizesEverything(config);
-  const choices = wholeOrgChoicesOf(config);
+  const choices = wholeOrgChoicesOf(config, anonymization);
   const sample = config.sample;
   const fit = sample !== undefined ? fitOf(sample) : undefined;
   const lineOnly = flagsOf(settingsWords);
@@ -423,8 +489,8 @@ function wholeOrgAsCode(
     kind: 'forge',
     source: FORGE_SOURCE_ROLE,
     depth: 'all',
-    // Each category by its default method, as `--depth all` anonymizes: the
-    // resource of the whole org takes no rules.
+    // Each category by its default method: the resource of the whole org takes
+    // no rules, and a run that chose others is given none.
     ...(everything
       ? { anonymize: { everything: true } }
       : config.anonymizePII
@@ -455,7 +521,14 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
   const maxTotal = maxTotalOf(run.recordCount);
   const settingsWords = runSettingsWords(run);
   if (wholeOrg(config)) {
-    return wholeOrgAsCode(config, name, orgWords, run.recordCount, settingsWords);
+    return wholeOrgAsCode(
+      config,
+      name,
+      orgWords,
+      run.recordCount,
+      settingsWords,
+      run.anonymization,
+    );
   }
   const input = inputOf(config);
   if (input === undefined) return undefined;
@@ -468,7 +541,8 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
   };
   return {
     // The template holds the mode, which the command line reads from it; the
-    // flag says it on the line too.
+    // flag says it on the line too. A clone of a production org anonymizes
+    // unless told: the line of a run that anonymized nothing tells it.
     line: sandforgeDryRunLine(
       ['clone'],
       [
@@ -477,6 +551,7 @@ export function forgeAsCode(run: ForgeRunToCode): ForgeAsCode | undefined {
         '--template',
         run.template.fileName,
         ...(anonymizesEverything(config) ? ['--anonymize-everything'] : []),
+        ...(config.anonymizePII ? [] : ['--no-anonymize']),
         ...maxTotalWords(maxTotal),
         ...settingsWords,
       ],

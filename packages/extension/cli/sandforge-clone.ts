@@ -97,6 +97,11 @@ import {
   requestsPastTheirPriceLines,
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
+import {
+  anonymizationChoicesJson,
+  anonymizationChoicesLines,
+  withFieldsAsRead,
+} from './clone/anonymizationChoices.js';
 
 import type {
   EmailSender,
@@ -1232,6 +1237,7 @@ export function cliRunSetup(
     decisions: args.decisions ?? null,
     anonymizationRules: args.anonymizationRules,
     anonymizeFields: args.anonymizeFields ?? null,
+    ...(args.fieldsAsRead ? { fieldsAsRead: args.fieldsAsRead } : {}),
     files: args.files ?? null,
     // Of a clone of the whole org, the bound of what it reads whole, which
     // changes nothing it writes — past it the run is refused, not cut — and
@@ -2368,6 +2374,8 @@ export function choicesLines(
     | 'ownerMappings'
     | 'fieldMappings'
     | 'fieldsSetAside'
+    | 'anonymizationRules'
+    | 'fieldsAsRead'
   >,
 ): string[] {
   if (!args.choicesFrom) return [];
@@ -2396,6 +2404,7 @@ export function choicesLines(
       lines.push(`  renamed: ${object}.${from} → ${to}`);
     }
   }
+  lines.push(...anonymizationChoicesLines(args));
   if (args.fieldsSetAside) lines.push(fieldsSetAsideLine(args.fieldsSetAside));
   const decided = args.decisions;
   const scope = (recordType: string | undefined): string =>
@@ -6080,7 +6089,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         shaped.nodes.filter((node) => node.included).map((node) => node.objectApiName),
       )
     : undefined;
-  const graph = classification ? withForgeClassification(shaped, classification, true) : shaped;
+  const graph = classification
+    ? withFieldsAsRead(withForgeClassification(shaped, classification, true), args.fieldsAsRead)
+    : shaped;
   if (classification) {
     for (const line of forgeClassificationLines(classification, args.fieldExclusions)) say(line);
   }
@@ -7870,6 +7881,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
             from: args.choicesFrom.flag,
             file: args.choicesFrom.path,
             ...(args.decisions ? { decisions: args.decisions } : {}),
+            ...anonymizationChoicesJson(args),
           },
         }
       : {}),

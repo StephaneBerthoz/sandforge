@@ -18,6 +18,7 @@ import type {
   AutopilotAnonymizationRule,
   RunAnonymizationMode,
 } from '@sandforge/shared';
+import { FORGE_DEFAULT_ANONYMIZATION_RULES } from '@sandforge/shared';
 import { SmartAnonymizer, PersonaRegistry, takesNoText } from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
 import { knowsItsFields } from './GraphDiscoveryService.js';
@@ -526,29 +527,12 @@ export class ForgeAnonymizer {
 
   /** Get the default anonymization method for a category. */
   getDefaultMethod(category: ForgeAnonymizationCategory): AnonymizationMethod {
-    const defaults: Record<ForgeAnonymizationCategory, AnonymizationMethod> = {
-      email: 'fake',
-      phone: 'mask',
-      name: 'fake',
-      address: 'fake',
-      ssn_id: 'redact',
-      financial: 'hash',
-      other: 'nullify',
-    };
-    return defaults[category];
+    return FORGE_DEFAULT_ANONYMIZATION_RULES[category];
   }
 
   /** Get default methods for all categories. */
   getDefaults(): Record<ForgeAnonymizationCategory, AnonymizationMethod> {
-    return {
-      email: 'fake',
-      phone: 'mask',
-      name: 'fake',
-      address: 'fake',
-      ssn_id: 'redact',
-      financial: 'hash',
-      other: 'nullify',
-    };
+    return { ...FORGE_DEFAULT_ANONYMIZATION_RULES };
   }
 
   /**

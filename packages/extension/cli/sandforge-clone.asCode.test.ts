@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
+  FORGE_DEFAULT_ANONYMIZATION_RULES,
   envForgeResourceSchema,
   forgeAsCode,
   type ForgeConfig,
@@ -11,7 +12,7 @@ import {
 
 vi.mock('../src/core/connection/sfRun.js', () => ({ askSf: vi.fn() }));
 
-import { parseArgs, wholeOrgRunConfig } from './sandforge-clone';
+import { choicesLines, parseArgs, readChoicesFile, wholeOrgRunConfig } from './sandforge-clone';
 import { forgeRunOfResource } from './env/kinds/forge';
 
 /*
@@ -257,6 +258,65 @@ describe('the line of a clone of the whole org', () => {
     const drawn = { ...config.sample };
     delete drawn.maxTotal;
     expect(drawn).toEqual(sample);
+  });
+
+  it('anonymizes by the methods the panel run chose, and copies the fields it left as they were', () => {
+    const rules = { ...FORGE_DEFAULT_ANONYMIZATION_RULES, email: 'hash', other: 'fake' } as const;
+    const fieldsAsRead = { Contact: ['Title'] };
+    const code = forgeAsCode({ ...runOf({}), anonymization: { rules, fieldsAsRead } });
+    if (code?.choices === undefined) throw new Error('no choices file');
+    const words = wordsOf(code.line);
+    const file = fileOf(code.choices.fileName, code.choices.content);
+    words[words.indexOf('--config') + 1] = file;
+
+    const args = parseArgs(['node', 'sandforge-clone.ts', ...words], {});
+
+    expect(stderr).toBe('');
+    expect(args).toMatchObject({ anonymize: true, anonymizationRules: rules, fieldsAsRead });
+    expect(choicesLines(args)).toEqual([
+      `choices from --config ${file}, the flags over it:`,
+      '  methods: email hash, phone mask, name fake, address fake, ssn_id redact, financial hash, other fake',
+      '  personal fields copied as they are: Contact.Title',
+    ]);
+  });
+
+  it('anonymizes when its file says how, and refuses a line that says not to', () => {
+    const file = fileOf('choices.json', { anonymization: { rules: { email: 'hash' } } });
+    const line = ['--source', 'S', '--target', 'T', '--depth', 'all', '--config', file];
+    const parsed = (...more: string[]) =>
+      parseArgs(['node', 'sandforge-clone.ts', ...line, ...more], {});
+
+    expect(parsed()).toMatchObject({
+      anonymize: true,
+      anonymizeGiven: true,
+      anonymizationRules: { email: 'hash' },
+    });
+    expect(() => parsed('--no-anonymize')).toThrow(ExitCalled);
+    expect(stderr).toContain('--no-anonymize and the anonymization of --config do not go together');
+  });
+
+  it('refuses a file that names a method or a category there is none of', () => {
+    for (const anonymization of [
+      { rules: { email: 'scramble' } },
+      { rules: { mood: 'fake' } },
+      { methods: {} },
+      { fieldsAsRead: { Contact: ['Title; DROP'] } },
+    ]) {
+      const read = readChoicesFile('--config', JSON.stringify({ anonymization }));
+      expect(read, JSON.stringify(anonymization)).toHaveProperty('refusal');
+    }
+  });
+
+  it('copies personal data where the panel run did, from a template and a production source', () => {
+    const code = forgeAsCode(
+      runOf({ inputMode: 'record', depth: 'direct', recordId: RECORD, anonymizePII: false }),
+    );
+    const words = wordsOf(code?.line ?? '');
+    words[words.indexOf('--template') + 1] = fileOf('t.json', template({ anonymizePII: false }));
+
+    const args = parseArgs(['node', 'sandforge-clone.ts', ...words], {});
+
+    expect(args).toMatchObject({ anonymize: false, anonymizeGiven: true });
   });
 
   it('asks for the files, the mute and the checkpoint of the run, the files never with a sample', () => {
