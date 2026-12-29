@@ -69,6 +69,8 @@ export interface DeletionsCarriedDeps {
   /** Told of the records deleted, sent or gone with the one they hang from. */
   onDeleted: (objectApiName: string, ids: readonly string[], held: readonly HeldStamp[]) => void;
   signal?: AbortSignal;
+  /** What went before, for deletions carried in several times: none unless given. */
+  gone?: DeletionsGone;
 }
 
 /** What became of the deletions of an object. */
@@ -93,7 +95,7 @@ export class DeletionsCarried {
   /** Those it refused, by key, each with how many deletes had gone by then. */
   private readonly stays = new Map<string, { record: RecordTies; at: number }>();
   /** The deletes that went, and what they leave the recycle bin to give back. */
-  private readonly gone = new DeletionsGone();
+  private readonly gone: DeletionsGone;
   /** What never comes back. */
   private readonly lost: RecordTies[] = [];
   /** What the org answered of each record sent, by key; the one a record went with answered for it. */
@@ -102,8 +104,11 @@ export class DeletionsCarried {
   private readonly notes = new Map<string, string[]>();
   private readonly failures = new Map<string, string>();
   private among: Promise<DeletionRelations> | undefined;
+  private relationsBefore = 0;
 
-  constructor(private readonly deps: DeletionsCarriedDeps) {}
+  constructor(private readonly deps: DeletionsCarriedDeps) {
+    this.gone = deps.gone ?? new DeletionsGone();
+  }
 
   /** Per object, the records still to go, by key: they hold nothing back. */
   along(): ReadonlyMap<string, ReadonlySet<string>> {
@@ -119,6 +124,16 @@ export class DeletionsCarried {
   /** Whether a record is deleted, or still to go. */
   goes(id: string): boolean {
     return this.left.has(idKey(id)) || this.answers.get(idKey(id))?.success === true;
+  }
+
+  /** What the org answered of a record; the one it went with answered for it. */
+  answerOf(id: string): OperationOutcome | undefined {
+    return this.answers.get(idKey(id));
+  }
+
+  /** How many relations of contacts to other accounts were deleted before the accounts. */
+  get relationsFirst(): number {
+    return this.relationsBefore;
   }
 
   /**
@@ -282,6 +297,7 @@ export class DeletionsCarried {
       },
     );
     if (gone.length > 0) {
+      this.relationsBefore += gone.length;
       this.say(ACCOUNT, RUN_NOTES.relationsDeletedFirst(gone.length));
       // One the source had deleted too was to go with its contact: it is done.
       const own = gone.filter((id) => this.left.has(idKey(id)));

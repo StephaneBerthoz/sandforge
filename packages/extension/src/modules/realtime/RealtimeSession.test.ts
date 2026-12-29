@@ -318,7 +318,11 @@ describe('RealtimeSession', () => {
       query: async (soql) =>
         [...rows]
           .filter(([id, row]) => soql.includes(`FROM ${row.objectApiName} `) && soql.includes(id))
-          .map(([Id]) => ({ Id, LastModifiedDate: '1970-01-01T00:00:00.000+0000' })),
+          .map(([Id, { under }]) => ({
+            Id,
+            Lot__c: under,
+            LastModifiedDate: '1970-01-01T00:00:00.000+0000',
+          })),
       describe,
     };
     const sent: Array<{ objectApiName: string; ids: unknown[] }> = [];
@@ -369,7 +373,8 @@ describe('RealtimeSession', () => {
         wire(replayId, name, { changeType: 'DELETE', recordIds }, {}),
       );
 
-    // Kept in the target, the lot takes nothing along: the parcel goes on its own.
+    // Kept in the target, the lot takes nothing along: the parcel goes on its
+    // own, and the lot once more, in case that kept it.
     refused = true;
     deleted(1, 'Parcel__c', [PARCELS[0]]);
     deleted(2, 'Lot__c', [LOT]);
@@ -377,6 +382,7 @@ describe('RealtimeSession', () => {
     expect(sent).toEqual([
       { objectApiName: 'Lot__c', ids: [LOT] },
       { objectApiName: 'Parcel__c', ids: [PARCELS[0]] },
+      { objectApiName: 'Lot__c', ids: [LOT] },
     ]);
 
     refused = false;

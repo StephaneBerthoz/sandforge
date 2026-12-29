@@ -384,6 +384,34 @@ describe('openSessionRun — what a Real-Time session writes, kept as a Sync run
     expect(order).toEqual(['start batch', 'end batch', 'start decided', 'end decided']);
   });
 
+  it('names what its deletions take but the records it created, and sends them in turn with its other writes', async () => {
+    const { store, run, write } = session();
+    await write(LEAD, [{ Ext__c: 'K2', Title: 'New' }]);
+    const order: string[] = [];
+    const { write: send, record } = run.deletions(async (_config, records) => {
+      order.push(`delete ${records.map(({ Id }) => String(Id)).join()}`);
+      return { outcomes: [], notes: [] };
+    });
+    const ids = [MADE, GONE];
+    const held = await record.stamps('Lead', ids);
+
+    record.creations.toDelete?.('Lead', ids, held);
+    await record.creations.deleting?.('Lead', ids);
+    await Promise.all([
+      write(LEAD, [{ Ext__c: 'K1', Title: 'After' }]).then(() => order.push('upsert K1')),
+      send({ ...LEAD, operation: 'delete' }, [{ Id: GONE }]),
+    ]);
+    record.onDeleted('Lead', ids, held);
+    record.creations.notComingBack?.('Lead', ids);
+    record.creations.notComingBack?.('Lead', [MADE]);
+    await run.end({ status: 'success' });
+
+    expect(order).toEqual(['upsert K1', `delete ${GONE}`]);
+    const kept = await store.get(SESSION);
+    expect(kept?.deleted).toEqual([{ objectApiName: 'Lead', ids: [GONE] }]);
+    expect(kept?.notComingBack).toEqual([{ objectApiName: 'Lead', ids: [GONE] }]);
+  });
+
   it('goes on writing after a write that threw', async () => {
     const disk = memoryDisk();
     const run = openSessionRun({

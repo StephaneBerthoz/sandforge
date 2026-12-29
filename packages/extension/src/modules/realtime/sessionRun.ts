@@ -30,6 +30,7 @@ import {
 } from '../sync/syncOverwrites.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
 import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
+import type { DeletionsRecord } from './sessionDeletions.js';
 
 /** How a session ended, as its file and the audit trail say it. */
 export type SessionStatus = 'success' | 'partial' | 'failure';
@@ -94,6 +95,12 @@ export interface SessionRun {
    * calls of one object at once would each read the other's as their own.
    */
   write(inner: TargetWrite): TargetWrite;
+  /**
+   * What the session deletes with ({@link SessionDeletions}): `inner`, in turn
+   * with its other writes, and what its file is told of each record, those that
+   * go with the one they hang from among them.
+   */
+  deletions(inner: TargetWrite): { write: TargetWrite; record: DeletionsRecord };
   /** Whether its end is written, or on its way: nothing it writes after is the session's own. */
   readonly ended: boolean;
   /**
@@ -179,31 +186,52 @@ export function openSessionRun(deps: SessionRunDeps): SessionRun {
     if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted, held);
   };
 
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+  const notCreated = (ids: readonly string[]): string[] =>
+    ids.filter((id) => !created.has(recordKey(id)));
+
   let ending: Promise<string | undefined> | undefined;
   return {
     runId: deps.sessionId,
     calls: syncWriterCalls(recorder, keeper),
-    write: (inner) => {
-      let queue: Promise<unknown> = Promise.resolve();
-      return (config, records, contactPoints) => {
-        const next = queue.then(async () => {
-          const { objectApiName, operation } = config;
-          const deletes = operation === 'delete' ? records.map((record) => record.Id) : [];
-          const ids = deletes.filter(
-            (id): id is string => typeof id === 'string' && !created.has(recordKey(id)),
-          );
-          const held =
-            ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
-          // Named in the session's file before each call of the delete goes.
-          if (operation === 'delete') recorder.toDelete?.(objectApiName, ids, held);
-          const answer = await inner(config, records, contactPoints);
-          noteAnswer(objectApiName, operation, records, answer.outcomes, held);
-          return answer;
-        });
-        queue = next.catch(() => undefined);
-        return next;
-      };
-    },
+    write: (inner) => (config, records, contactPoints) =>
+      inTurn(async () => {
+        const { objectApiName, operation } = config;
+        const deletes = operation === 'delete' ? records.map((record) => record.Id) : [];
+        const ids = notCreated(deletes.filter((id) => typeof id === 'string'));
+        const held = ids.length > 0 ? await stampsBeforeDelete(targetRows, objectApiName, ids) : [];
+        // Named in the session's file before each call of the delete goes.
+        if (operation === 'delete') recorder.toDelete?.(objectApiName, ids, held);
+        const answer = await inner(config, records, contactPoints);
+        noteAnswer(objectApiName, operation, records, answer.outcomes, held);
+        return answer;
+      }),
+    deletions: (inner) => ({
+      write: (config, records) => inTurn(() => inner(config, records)),
+      record: {
+        stamps: (objectApiName, ids) => stampsBeforeDelete(targetRows, objectApiName, ids),
+        creations: {
+          toDelete: (objectApiName, ids, held) =>
+            recorder.toDelete?.(objectApiName, notCreated(ids), held),
+          deleting: (objectApiName, ids) => recorder.deleting?.(objectApiName, notCreated(ids)),
+          deleteAnswered: (objectApiName, notDeleted) =>
+            recorder.deleteAnswered?.(objectApiName, notDeleted),
+          notComingBack: (objectApiName, ids) => {
+            const lost = notCreated(ids);
+            if (lost.length > 0) recorder.notComingBack?.(objectApiName, lost);
+          },
+        },
+        onDeleted: (objectApiName, ids, held) => {
+          const deleted = notCreated(ids);
+          if (deleted.length > 0) recorder.deleted?.(objectApiName, deleted, held);
+        },
+      },
+    }),
     get ended() {
       return ending !== undefined;
     },

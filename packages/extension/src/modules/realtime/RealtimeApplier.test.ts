@@ -991,6 +991,23 @@ describe('RealtimeApplier — deletions', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it('says so of a batch’s deletions too, an object the target would not describe included', async () => {
+    const { write } = recordingWrite();
+    const target = new MemoryOrg([targetTwin]);
+    vi.spyOn(target, 'describe').mockRejectedValue(new Error('INVALID_TYPE'));
+
+    const found = await applier(new MemoryOrg([]), target, write).deletions([
+      event({ changeType: 'DELETE', values: {} }),
+    ]);
+
+    expect(found.ids).toEqual([]);
+    const settled = await found.settle({
+      any: false,
+      answerOf: () => ({ success: false, errors: [] }),
+    });
+    expect(settled.results).toEqual([{ outcome: 'deletes-off' }]);
+  });
+
   it('says why when the deleted record is no longer in the recycle bin', async () => {
     const { write } = recordingWrite();
 

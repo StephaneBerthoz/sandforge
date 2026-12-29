@@ -393,6 +393,59 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     ]);
   });
 
+  it('deletes an account and its contact in one call, and keeps both for its removal to bring back', async () => {
+    const { handler, access, transport, runs, sent, ofType } = setup();
+    const [account, contact] = [fakeId('001', 1), fakeId('003', 1)];
+    const held: Readonly<Record<string, Record<string, unknown>>> = {
+      Account: { Id: account },
+      Contact: { Id: contact, AccountId: account },
+    };
+    access.reader = () => ({
+      query: async (soql) => {
+        const row = held[/FROM (\w+)/.exec(soql)?.[1] ?? ''];
+        return row && soql.includes(String(row.Id)) ? [row] : [];
+      },
+      describe: async (name) => ({
+        fields: LEAD_FIELDS,
+        childRelationships:
+          name === 'Account'
+            ? [{ childSObject: 'Contact', field: 'AccountId', cascadeDelete: true }]
+            : [],
+      }),
+    });
+    const objects = ['Contact', 'Account'];
+    await handler.handle(
+      start({
+        watchedObjects: objects,
+        apply: objects.map((objectApiName) => ({
+          objectApiName,
+          match: { kind: 'id' },
+          applyDeletes: true,
+        })),
+      }),
+    );
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+
+    [contact, account].forEach((id, at) => {
+      const change = leadChange(9 + at, 'DELETE', {});
+      Object.assign(change.payload.ChangeEventHeader, {
+        entityName: objects[at],
+        recordIds: [id],
+      });
+      transport.send(`/data/${objects[at]}ChangeEvent`, change);
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    await handler.handle(request('realtime:stop', { sessionId }));
+
+    expect(sent).toEqual([`delete ${account}`]);
+    expect((await runs.get(sessionId))?.deleted).toEqual(
+      expect.arrayContaining([
+        { objectApiName: 'Account', ids: [account] },
+        { objectApiName: 'Contact', ids: [contact] },
+      ]),
+    );
+  });
+
   it('says a session stopped from Live Operations was cancelled', async () => {
     const { handler, transport, runs, ofType } = setup();
     const { BackgroundOperationRegistry } =

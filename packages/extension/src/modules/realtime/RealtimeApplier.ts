@@ -11,6 +11,7 @@ import type {
 import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
+import { idLists } from '../dataops/RecordRemoval.js';
 import {
   lookupsThePlatformFills,
   ACCOUNT,
@@ -42,6 +43,7 @@ import {
 } from './personContactChanges.js';
 import { pickWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
+import { SessionDeletions, type DeletionsSent } from './sessionDeletions.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -104,6 +106,7 @@ export interface OrgReader {
       childSObject: string;
       field: string;
       cascadeDelete?: boolean;
+      restrictedDelete?: boolean;
     }>;
   }>;
 }
@@ -173,6 +176,8 @@ export interface ApplierDeps {
    * the target as if it were the value. Absent, every field goes.
    */
   maskedSourceFields?: (objectApiName: string) => Promise<readonly string[]>;
+  /** How the session deletes in the target, the same for each of its objects. */
+  deletions?: SessionDeletions;
   /**
    * How the session finds the copy of an account, when it writes accounts:
    * the contact of a person account is told by it.
@@ -254,6 +259,45 @@ interface Change {
 }
 
 type ItemResult = EventResult;
+
+/** What the changes of an object came to: one result per event, those held, what was written. */
+export interface Applied {
+  results: EventResult[];
+  held: HeldChange[];
+  written: WrittenChange[];
+}
+
+/** The deletions of an object found in the target, not sent yet. */
+export interface FoundDeletions {
+  /** The records to delete. */
+  ids: string[];
+  /** What they came to, once the target answered of each. */
+  settle(sent: DeletionsSent): Promise<Applied>;
+}
+
+/** Consecutive changes of one kind, each record's together. */
+interface Segment {
+  kind: 'upsert' | 'delete';
+  changes: Map<string, Change>;
+}
+
+/** What a flush is written into as its changes are. */
+interface Ledger {
+  perEvent: ItemResult[][];
+  held: HeldChange[];
+  written: WrittenChange[];
+}
+
+/** The records found of some deletions. */
+interface DeletionsFound {
+  toDelete: Array<{ change: Change; targetId: string }>;
+  /**
+   * Those not to send on their own, each with what it is told if the target
+   * still holds it once the others went: one deleted with the record it hangs
+   * from is gone, whatever kept it.
+   */
+  keptBy: Array<{ change: Change; targetId: string; otherwise: () => void }>;
+}
 
 export function isDeletion(changeType: string): boolean {
   return changeType === 'DELETE' || changeType === 'GAP_DELETE';
@@ -358,26 +402,77 @@ export class RealtimeApplier {
    * Write the changes of a flush, in the order they were made.
    *
    * @param events - Change events of this object, oldest first.
-   * @returns One result per event, the changes held for a decision, and what
-   *   was written of each record.
    */
-  async apply(
-    events: readonly ChangeEvent[],
-  ): Promise<{ results: EventResult[]; held: HeldChange[]; written: WrittenChange[] }> {
-    const perEvent: ItemResult[][] = events.map(() => []);
-    const held: HeldChange[] = [];
-    const written: WrittenChange[] = [];
-    const maskedOf = this.deps.maskedSourceFields;
-    if (maskedOf) {
-      this.masked = new Set(
-        await maskedOf(this.plan.objectApiName).catch((): readonly string[] => []),
-      );
+  async apply(events: readonly ChangeEvent[]): Promise<Applied> {
+    const ledger: Ledger = { perEvent: events.map(() => []), held: [], written: [] };
+    await this.readMasked();
+    for (const segment of this.segmentsOf(events, ledger.perEvent)) {
+      const changes = [...segment.changes.values()];
+      const report = reportIn(ledger);
+      try {
+        if (segment.kind === 'upsert') {
+          await this.applyUpserts(changes, report, ledger.held, ledger.written);
+        } else {
+          const found = await this.findDeletions(changes, report, ledger);
+          const sent = await this.carrier.send(this.wantedOf(found));
+          await this.settleDeletions(found, sent, report, ledger);
+        }
+      } catch (err: unknown) {
+        // A read or a describe the org refused: every change of the segment
+        // is reported with that answer rather than dropped.
+        const error = extractErrorMessage(err);
+        for (const change of changes) report(change, { outcome: 'failed', error });
+      }
     }
 
-    // Consecutive changes of one kind are written together, and a record
-    // changed twice in one flush is written once, with its latest values; a
-    // run of creations never overtakes a deletion made before it.
-    const segments: Array<{ kind: 'upsert' | 'delete'; changes: Map<string, Change> }> = [];
+    return appliedOf(ledger);
+  }
+
+  /**
+   * Find in the target the records some deletions name, sent with those of the
+   * other objects of their batch ({@link carrier}).
+   *
+   * @param events - Deletions of this object, oldest first.
+   */
+  async deletions(events: readonly ChangeEvent[]): Promise<FoundDeletions> {
+    const ledger: Ledger = { perEvent: events.map(() => []), held: [], written: [] };
+    const report = reportIn(ledger);
+    await this.readMasked();
+    const segments = this.segmentsOf(events, ledger.perEvent);
+    const changes = segments.flatMap((segment) => [...segment.changes.values()]);
+    const found = await this.findDeletions(changes, report, ledger);
+    return {
+      ids: this.wantedOf(found).get(this.plan.objectApiName) ?? [],
+      settle: async (sent) => {
+        await this.settleDeletions(found, sent, report, ledger);
+        return appliedOf(ledger);
+      },
+    };
+  }
+
+  /** What deletes in the target: the session's, or one of this object alone. */
+  get carrier(): SessionDeletions {
+    this.own ??= this.deps.deletions ?? new SessionDeletions(this.deps);
+    return this.own;
+  }
+
+  private own: SessionDeletions | undefined;
+
+  private async readMasked(): Promise<void> {
+    const { maskedSourceFields } = this.deps;
+    if (!maskedSourceFields) return;
+    this.masked = new Set(
+      await maskedSourceFields(this.plan.objectApiName).catch((): readonly string[] => []),
+    );
+  }
+
+  /**
+   * The changes of a flush: consecutive ones of one kind are written together,
+   * and a record changed twice is written once, with its latest values; a run
+   * of creations never overtakes a deletion made before it.
+   */
+  private segmentsOf(events: readonly ChangeEvent[], perEvent: ItemResult[][]): Segment[] {
+    const segments: Segment[] = [];
     events.forEach((event, index) => {
       if (event.changeType === 'GAP_OVERFLOW') {
         perEvent[index].push({ outcome: 'failed', error: this.say(SESSION_TEXTS.overflow) });
@@ -422,24 +517,7 @@ export class RealtimeApplier {
         }
       }
     });
-
-    for (const segment of segments) {
-      const changes = [...segment.changes.values()];
-      const report = (change: Change, result: ItemResult): void => {
-        for (const index of change.eventIndexes) perEvent[index].push(result);
-      };
-      try {
-        if (segment.kind === 'upsert') await this.applyUpserts(changes, report, held, written);
-        else await this.applyDeletes(changes, report, held, written);
-      } catch (err: unknown) {
-        // A read or a describe the org refused: every change of the segment
-        // is reported with that answer rather than dropped.
-        const error = extractErrorMessage(err);
-        for (const change of changes) report(change, { outcome: 'failed', error });
-      }
-    }
-
-    return { results: perEvent.map(summarize), held, written };
+    return segments;
   }
 
   /**
@@ -476,7 +554,9 @@ export class RealtimeApplier {
 
     try {
       if (change.kind === 'delete') {
-        const outcome = await this.writeOne('delete', { Id: change.targetId });
+        const { objectApiName } = this.plan;
+        const sent = await this.carrier.send(new Map([[objectApiName, [change.targetId]]]));
+        const outcome = sent.answerOf(change.targetId);
         return outcome.success
           ? { success: true, resolvedValues: { Id: change.targetId } }
           : {
@@ -881,13 +961,14 @@ export class RealtimeApplier {
     );
   }
 
-  /** Deletions, when the plan applies them. */
-  private async applyDeletes(
+  /** The records of the target some deletions name, and what is told of the others. */
+  private async findDeletions(
     changes: Change[],
     report: (change: Change, result: ItemResult) => void,
-    held: HeldChange[],
-    written: WrittenChange[],
-  ): Promise<void> {
+    { held, written }: Ledger,
+  ): Promise<DeletionsFound> {
+    const found: DeletionsFound = { toDelete: [], keptBy: [] };
+    if (changes.length === 0) return found;
     const object = this.plan.objectApiName;
     const fields = new Map(
       (await this.deps.target.describe(object)).fields.map((f) => [f.name, f] as const),
@@ -900,7 +981,6 @@ export class RealtimeApplier {
       mayBePersonContacts(object, fields) ? [PERSON_ACCOUNT_FLAG] : [],
     );
 
-    const toDelete: Array<{ change: Change; targetId: string }> = [];
     for (const change of pending) {
       const key = keys.get(change.recordId);
       const rows = targetRows.get(keyOf(key)) ?? [];
@@ -918,7 +998,12 @@ export class RealtimeApplier {
       }
       const row = rows[0];
       if (row && isPersonAccountRow(row)) {
-        report(change, { outcome: 'failed', error: this.say(SESSION_TEXTS.deletedWithItsAccount) });
+        const otherwise = (): void =>
+          report(change, {
+            outcome: 'failed',
+            error: this.say(SESSION_TEXTS.deletedWithItsAccount),
+          });
+        found.keptBy.push({ change, targetId: String(row['Id']), otherwise });
         continue;
       }
       if (!row) {
@@ -941,35 +1026,73 @@ export class RealtimeApplier {
         edited > change.commitTimestamp &&
         !this.deps.ownWrites.wrote(targetId, edited);
       if (!collides || this.deps.conflictStrategy === 'source_wins') {
-        toDelete.push({ change, targetId });
-      } else if (this.deps.conflictStrategy === 'manual') {
-        held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, row));
-        report(change, { outcome: 'held' });
-      } else {
-        report(change, { outcome: 'kept-target' });
+        found.toDelete.push({ change, targetId });
+        continue;
       }
+      const otherwise = (): void => {
+        if (this.deps.conflictStrategy === 'manual') {
+          held.push(this.held(change, 'delete', { [this.plan.keyField]: key }, row));
+          report(change, { outcome: 'held' });
+        } else report(change, { outcome: 'kept-target' });
+      };
+      found.keptBy.push({ change, targetId, otherwise });
     }
+    return found;
+  }
 
-    if (toDelete.length === 0) return;
-    const { outcomes } = await this.deps.write(
-      { ...this.objectConfig, operation: 'delete' },
-      toDelete.map((d) => ({ Id: d.targetId })),
-    );
-    toDelete.forEach((d, i) => {
-      const outcome = outcomes[i];
-      if (outcome?.success) {
-        written.push({ recordId: d.change.recordId, replayId: d.change.replayId });
-      }
+  /** The ids to delete, under their object: none when there is none. */
+  private wantedOf({ toDelete }: DeletionsFound): Map<string, string[]> {
+    const ids = toDelete.map(({ targetId }) => targetId);
+    return new Map(ids.length > 0 ? [[this.plan.objectApiName, ids]] : []);
+  }
+
+  /** Report what the target answered of the records found, once every deletion went. */
+  private async settleDeletions(
+    { toDelete, keptBy }: DeletionsFound,
+    { answerOf, any }: DeletionsSent,
+    report: (change: Change, result: ItemResult) => void,
+    { written }: Ledger,
+  ): Promise<void> {
+    const gone = ({ recordId, replayId }: Change): void =>
+      void written.push({ recordId, replayId });
+    for (const { change, targetId } of toDelete) {
+      const { success, errors } = answerOf(targetId);
+      if (success) gone(change);
       report(
-        d.change,
-        outcome?.success
+        change,
+        success
           ? { outcome: 'applied' }
           : {
               outcome: 'failed',
-              error: outcome?.errors[0] ?? this.say(SESSION_TEXTS.noAnswerForRecord),
+              error: errors[0] ?? this.say(SESSION_TEXTS.noAnswerForRecord),
             },
       );
-    });
+    }
+    const ids = keptBy.map(({ targetId }) => targetId);
+    const still = any && ids.length > 0 ? await this.stillHeld(ids) : new Set(ids);
+    for (const { change, targetId, otherwise } of keptBy) {
+      if (still.has(targetId)) {
+        otherwise();
+        continue;
+      }
+      gone(change);
+      report(change, { outcome: 'applied' });
+    }
+  }
+
+  /** Of `ids`, those the target still holds; all of them when it does not say. */
+  private async stillHeld(ids: readonly string[]): Promise<ReadonlySet<string>> {
+    const held = new Set<string>();
+    try {
+      const object = sanitizeSoqlObjectName(this.plan.objectApiName);
+      for (const list of idLists(ids, READ_CHUNK)) {
+        const rows = await this.deps.target.query(`SELECT Id FROM ${object} WHERE Id IN (${list})`);
+        for (const row of rows) held.add(String(row['Id']));
+      }
+    } catch {
+      return new Set(ids);
+    }
+    return held;
   }
 
   /**
@@ -1293,6 +1416,17 @@ export class RealtimeApplier {
 /** What a held change says of a record its key does not find. */
 function byIdIn(found: unknown): Pick<HeldChange, 'byItsId'> {
   return found === undefined ? {} : { byItsId: true };
+}
+
+/** Says what a change came to, for each event it stands for. */
+function reportIn({ perEvent }: Ledger): (change: Change, result: ItemResult) => void {
+  return (change, result) => {
+    for (const index of change.eventIndexes) perEvent[index].push(result);
+  };
+}
+
+function appliedOf({ perEvent, held, written }: Ledger): Applied {
+  return { results: perEvent.map(summarize), held, written };
 }
 
 /** One event's result, from the results of the records it named. */

@@ -20,6 +20,21 @@ export const SESSION_TEXTS = {
     '{object}: the org no longer holds the point the last session stopped at (replay id ' +
     '{replayId}), so every change it still holds — up to three days — is replayed instead. ' +
     'Changes older than that were not received; a Sync run brings the target up to date.',
+  notComingBackOne:
+    '{object}: 1 record was deleted before a record it hangs from or names, which the session ' +
+    'deleted too. Salesforce does not restore it from the recycle bin: the removal of the ' +
+    'session cannot bring it back.',
+  notComingBack:
+    '{object}: {count} records were deleted before a record they hang from or name, which the ' +
+    'session deleted too. Salesforce restores none of them from the recycle bin: the removal of ' +
+    'the session cannot bring them back.',
+  relationDeletedFirst:
+    '1 relation of a contact to another account was deleted first, as Salesforce asks before it ' +
+    'deletes the account that contact goes with: the removal of the session cannot bring it back.',
+  relationsDeletedFirst:
+    '{count} relations of contacts to other accounts were deleted first, as Salesforce asks ' +
+    'before it deletes the accounts those contacts go with: the removal of the session cannot ' +
+    'bring them back.',
 
   // Why it stopped, or did not start.
   reconnecting: 'The connection to the source org was closed ({reason}); reconnecting.',

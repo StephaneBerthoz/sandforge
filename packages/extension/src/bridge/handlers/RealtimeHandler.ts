@@ -67,6 +67,7 @@ import {
 } from '../../modules/realtime/RealtimeSession.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
+import { SessionDeletions } from '../../modules/realtime/sessionDeletions.js';
 import { sessionSplitting } from '../../modules/realtime/sessionSplitting.js';
 import { SESSION_TEXTS } from '../../modules/realtime/sessionTexts.js';
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
@@ -718,12 +719,11 @@ export class RealtimeHandler implements DomainHandler {
         (notes) => session.sayLimits(notes),
         this.say,
       );
-      const kept = run ? run.write(inner) : inner;
       // Noted as it first writes, and as it goes on, until its entry ends it:
       // its file is in the editor's storage, which no removal from a terminal
       // reads.
       let notedAt = -Infinity;
-      const write: TargetWrite = (config, records, contactPoints) => {
+      const noting: TargetWrite = (config, records, contactPoints) => {
         if (Date.now() - notedAt >= NOTED_AGAIN_MS) {
           notedAt = Date.now();
           noteRunBegun(
@@ -736,8 +736,16 @@ export class RealtimeHandler implements DomainHandler {
             0,
           );
         }
-        return kept(config, records, contactPoints);
+        return inner(config, records, contactPoints);
       };
+      const write = run ? run.write(noting) : noting;
+      const deletions = new SessionDeletions({
+        target,
+        objects: plans.filter((plan) => plan.applyDeletes).map((plan) => plan.objectApiName),
+        ...(run ? run.deletions(noting) : { write: noting }),
+        note: (notes) => session.sayDeletions(notes),
+        say: this.say,
+      });
       // The emails and phone numbers of every change written neutralized, as
       // a Sync run's are, unless the session keeps them for the objects found
       // by Id or an external id, or the saved configuration an object is
@@ -761,6 +769,7 @@ export class RealtimeHandler implements DomainHandler {
             source,
             target,
             write,
+            deletions,
             conflictStrategy: (parsed.apply[at]?.conflictStrategy ??
               parsed.conflictStrategy) as ConflictStrategy,
             ownWrites,

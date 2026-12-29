@@ -12,8 +12,15 @@ import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
 import { LaterWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
-import type { EventResult, HeldChange, RealtimeApplier, Resolution } from './RealtimeApplier.js';
-import { batchOrder } from './batchOrder.js';
+import { batchOrder, type BatchPart } from './batchOrder.js';
+import type {
+  Applied,
+  EventResult,
+  FoundDeletions,
+  HeldChange,
+  RealtimeApplier,
+  Resolution,
+} from './RealtimeApplier.js';
 import type { ReplayStore } from './ReplayStore.js';
 
 /** One change as the feed shows it. */
@@ -35,7 +42,7 @@ export interface FeedEvent {
 
 /** What a session asks of the writer of one object. */
 export type ChangeApplier = Pick<RealtimeApplier, 'apply' | 'resolve'> &
-  Partial<Pick<RealtimeApplier, 'takenAlong'>>;
+  Partial<Pick<RealtimeApplier, 'takenAlong' | 'deletions' | 'carrier'>>;
 
 /** Where a session is. */
 export type SessionState = 'connecting' | 'syncing' | 'error' | 'disconnected';
@@ -72,6 +79,20 @@ export interface RealtimeSessionConfig {
   /** Most changes processed together. */
   maxBatchSize: number;
 }
+
+/** The changes of one object to write at once, and what writes them. */
+interface PartToWrite {
+  part: BatchPart;
+  applier: ChangeApplier;
+  events: ChangeEvent[];
+}
+
+/** Take in what `applying` says became of a part's changes. */
+type SettlePart = (
+  part: BatchPart,
+  applier: ChangeApplier,
+  applying: () => Promise<Applied>,
+) => Promise<void>;
 
 /** Dependencies of a {@link RealtimeSession}. */
 export interface RealtimeSessionDeps {
@@ -115,6 +136,8 @@ export class RealtimeSession {
   private notes: string[] = [];
   /** What the limits of the target's automation cost its writes: see {@link sayLimits}. */
   private limitNotes: string[] = [];
+  /** What its deletions leave its removal unable to undo: see {@link sayDeletions}. */
+  private deletionNotes: string[] = [];
   private error: string | undefined;
   private stopped = false;
   /** Settles {@link halted}: called by {@link stop}. */
@@ -243,7 +266,7 @@ export class RealtimeSession {
       sessionId: this.config.sessionId,
       watchedObjects: this.watched,
       refused: this.refused,
-      notes: [...this.notes, ...this.limitNotes],
+      notes: [...this.notes, ...this.limitNotes, ...this.deletionNotes],
       ...(this.error ? { error: this.error } : {}),
     };
   }
@@ -258,6 +281,15 @@ export class RealtimeSession {
     if (notes.length === this.limitNotes.length && notes.every((n, i) => n === this.limitNotes[i]))
       return;
     this.limitNotes = [...notes];
+    if (this.running) this.deps.sink.status(this.snapshot());
+  }
+
+  /**
+   * What the session's deletions leave its removal unable to undo: among its
+   * notes, in place of what was said before.
+   */
+  sayDeletions(notes: readonly string[]): void {
+    this.deletionNotes = [...notes];
     if (this.running) this.deps.sink.status(this.snapshot());
   }
 
@@ -508,16 +540,10 @@ export class RealtimeSession {
       }
     });
 
-    const steps = await batchOrder(batch, toWrite, (name) => this.takenAlong(name));
-    for (const { objectApiName, indexes } of steps.flatMap(({ parts }) => parts)) {
-      const applier = this.config.appliers.get(objectApiName);
-      if (!applier) continue;
+    /** Take in what became of the changes of one object, or why it could not be told. */
+    const settle: SettlePart = async ({ objectApiName, indexes }, applier, applying) => {
       try {
-        const {
-          results: applied,
-          held,
-          written,
-        } = await applier.apply(indexes.map((i) => batch[i]));
+        const { results: applied, held, written } = await applying();
         for (const write of written) writes.push({ ...write, objectApiName });
         applied.forEach((result, j) => {
           results[indexes[j]] = result;
@@ -529,6 +555,18 @@ export class RealtimeSession {
       } catch (err: unknown) {
         const error = extractErrorMessage(err);
         for (const index of indexes) results[index] = { outcome: 'failed', error };
+      }
+    };
+    for (const step of await batchOrder(batch, toWrite, (name) => this.takenAlong(name))) {
+      const parts = step.parts.flatMap((part) => {
+        const applier = this.config.appliers.get(part.objectApiName);
+        return applier ? [{ part, applier, events: part.indexes.map((i) => batch[i]) }] : [];
+      });
+      if (step.deletes) await this.deleteTogether(parts, settle);
+      else {
+        for (const { part, applier, events } of parts) {
+          await settle(part, applier, () => applier.apply(events));
+        }
       }
     }
 
@@ -551,6 +589,35 @@ export class RealtimeSession {
 
     this.deps.sink.events(batch.map((event, index) => feedEvent(event, results[index])));
     this.deps.replayStore.save(positions);
+  }
+
+  /**
+   * Delete the records of several objects at once: each found first, then all
+   * sent, so that one goes with the other it hangs from (`SessionDeletions`).
+   */
+  private async deleteTogether(parts: readonly PartToWrite[], settle: SettlePart): Promise<void> {
+    const found: Array<PartToWrite & { deletions: FoundDeletions }> = [];
+    for (const each of parts) {
+      const { part, applier, events } = each;
+      const find = applier.deletions?.bind(applier);
+      if (!find) {
+        await settle(part, applier, () => applier.apply(events));
+        continue;
+      }
+      try {
+        found.push({ ...each, deletions: await find(events) });
+      } catch (err: unknown) {
+        await settle(part, applier, () => Promise.reject(err));
+      }
+    }
+    const carrier = found.find(({ applier }) => applier.carrier)?.applier.carrier;
+    if (!carrier) return;
+    const sent = await carrier.send(
+      new Map(found.map(({ part, deletions }) => [part.objectApiName, deletions.ids])),
+    );
+    for (const { part, applier, deletions } of found) {
+      await settle(part, applier, () => deletions.settle(sent));
+    }
   }
 
   /**
