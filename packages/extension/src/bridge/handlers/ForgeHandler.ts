@@ -134,7 +134,7 @@ import type { PendingStart } from '../../core/engine/BackgroundOperationRegistry
 import { ordersOfTheRun, type ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
 import type { ForgeComplianceService } from '../../modules/forge/ForgeComplianceService.js';
 import type { ForgeMetadataDiff } from '../../modules/forge/ForgeMetadataDiff.js';
-import { windowOfThePart } from '../../modules/forge/partWindow.js';
+import { windowOfEntry } from '../../modules/forge/partWindow.js';
 import { reviewComparison } from '../../modules/forge/reviewOrgReads.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import type { TargetGapReader } from '../../modules/forge/TargetGapReader.js';
@@ -303,6 +303,7 @@ import {
 } from './removalSweep.js';
 import { forgeRanWith } from './forgeRanWith.js';
 import { FORGE_SENT_TWICE_MESSAGE, forgeRunKey } from './forgeRunKey.js';
+import { callsWaitedFor, heldByItsCalls } from './forgeCallsUnderway.js';
 import { cloneReactionRun } from './keptReactionRun.js';
 import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
 import { answerUndoBeside, forgeRemovalPlanCreated } from './undoBeside.js';
@@ -429,13 +430,6 @@ import {
   jobsStillWriting,
   removalWaitsForJobs,
 } from '../../modules/forge/jobsUnderway.js';
-import {
-  callsOfTheAnswer,
-  lookUntilTheyEnd,
-  removalWaitsForCalls,
-  waitForCallsWords,
-  type CallsWait,
-} from '../../modules/forge/callsUnderway.js';
 import {
   entryWithRowsFound,
   heardInEntry,
@@ -3322,16 +3316,6 @@ export class ForgeHandler implements DomainHandler {
         buildResponse(this.deps, msg, 'forge:sampling:progress', { ...progress }),
       );
     }, 100);
-    let awaits = false;
-    /** What the run taken up waits for before it writes: once waited for, said with nothing as the wait ends. */
-    const sayCallsAwaited = (wait?: CallsWait): void => {
-      if (!wait && !awaits) return;
-      awaits = wait !== undefined;
-      const { objects, leftMs } = wait ?? { objects: [], leftMs: 0 };
-      this.deps.broker.postToWebview(
-        buildResponse(this.deps, msg, 'forge:calls-awaited', { objects, leftMs }),
-      );
-    };
     const reportToLiveOperations = this.liveProgressOf(operationId, graph);
     const withCountsSoFar = countsSoFar();
     const unsubProgress = this.orchestrator.on('forge:progress', (reported) => {
@@ -3677,16 +3661,12 @@ export class ForgeHandler implements DomainHandler {
               const said: { err?: unknown } = {};
               const resumed = this.loadHistory().find((e) => e.forgeId === resume.forgeId);
               const heard = heardInEntry(resumed);
-              // Those the target may still be running are waited for, a few
-              // minutes at most, and Abort ends the wait.
-              const reconciled = await lookUntilTheyEnd(
+              const reconciled = await callsWaitedFor(
                 () => journal.reconcile(id, sayingWhatFailed(inFlightTargetOf(conn), said), heard),
-                { signal: runController.signal, onWait: sayCallsAwaited },
-              )
-                .catch((err: unknown) => {
-                  throw said.err !== undefined ? unread(said.err) : err;
-                })
-                .finally(() => sayCallsAwaited());
+                { signal: runController.signal, deps: this.deps, msg },
+              ).catch((err: unknown) => {
+                throw said.err !== undefined ? unread(said.err) : err;
+              });
               for (const line of inFlightLines(reconciled, targetName)) {
                 logger.info(`Forge resume: ${line.trim()}`);
               }
@@ -3733,11 +3713,6 @@ export class ForgeHandler implements DomainHandler {
               `${dirname(journal.pathOf(id))}, could not be opened (${reason}). ${lift}, then ` +
               `${resume ? 'resume' : 'run'} it again. Nothing was written.`,
           );
-        }
-        // Aborted while it waited for the calls the part before it had under way.
-        if (runController.signal.aborted) {
-          stoppedBeforeStart = true;
-          throw new Error(ABORTED_BEFORE_START_MESSAGE);
         }
       }
       // A clone of the whole org keeps on disk the ids it maps, the lookups
@@ -6363,10 +6338,9 @@ export class ForgeHandler implements DomainHandler {
           refuse(removalWaitsForJobs(jobs), JOB_UNDERWAY);
           return;
         }
-        const calls = callsOfTheAnswer(reconciled);
-        if (calls.length > 0) {
-          const org = orgDisplayName(this.deps.orgManager.getOrg(target), target);
-          refuse(removalWaitsForCalls(calls, org), CALL_UNDERWAY);
+        const held = heldByItsCalls('removal', reconciled, target, this.deps.orgManager);
+        if (held !== undefined) {
+          refuse(held, CALL_UNDERWAY);
           return;
         }
       } finally {
@@ -6798,12 +6772,8 @@ export class ForgeHandler implements DomainHandler {
       if ('unread' in looked) return { refused: looked.unread };
       const { reconciled } = looked;
       if (!reconciled) return { entry };
-      if (reconciled.callsUnderway) {
-        const org = orgDisplayName(this.deps.orgManager.getOrg(targetOrgId), targetOrgId);
-        return {
-          refused: waitForCallsWords(reconciled.callsUnderway, org, 'Retry the run'),
-        };
-      }
+      const held = heldByItsCalls('retry', reconciled, targetOrgId, this.deps.orgManager);
+      if (held !== undefined) return { refused: held };
       const settled = withoutRowsSettled(entry, reconciled);
       return { entry: await this.withRowsFoundAfterStop(settled, reconciled), reconciled };
     } finally {
@@ -7440,25 +7410,11 @@ export class ForgeHandler implements DomainHandler {
         target: verifiedOrg(conn, 'forge:verify'),
         source: await this.verificationSource(entry.sourceOrgId),
       });
-      // The run's end as the target dated it, as its removal reads it — from
-      // its journal for a run a closed window stopped, its own part's span
-      // alone, since the records its user created in it are counted against
-      // what the part wrote; one the target did not date is dated by when it
-      // was recorded. One that took up another counts from its own first write.
-      const own =
-        entry.writtenBetween && !entry.journalPart
-          ? undefined
-          : await this.datedByItsJournal(
-              { journalId: entry.journalId, part: entry.journalPart, scope: 'part' },
-              conn,
-            );
-      const dated = entry.writtenBetween ?? own;
+      const window = await windowOfEntry(entry, (part) => this.datedByItsJournal(part, conn));
       const verification = await verifier.verify({
         records,
         remapTable: withIds.idRemapTable ?? {},
-        ...(dated
-          ? windowOfThePart(dated, entry.journalPart, own)
-          : { runRecordedAt: new Date(entry.timestamp) }),
+        ...window,
         ...(withIds.removalStamps ? { removalStamps: withIds.removalStamps } : {}),
         ...(entry.config?.fieldExclusions ? { fieldExclusions: entry.config.fieldExclusions } : {}),
         ...(entry.config?.fieldMappings ? { fieldMappings: entry.config.fieldMappings } : {}),

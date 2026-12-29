@@ -5,7 +5,14 @@ import { syncRunOfBackup } from './syncRunOfBackup.js';
 const C1 = '003000000000001AAA';
 const JOB = '750000000000001AAA';
 const ago = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
-const serverTime = async (): Promise<string> => new Date().toISOString();
+const getServerTimestamp = async () => ({ timestamp: new Date().toISOString() });
+
+/** The org the backup is restored to: its clock, and its Bulk API jobs. */
+const connection = (soap = { getServerTimestamp }, job: unknown = undefined) =>
+  ({ soap, bulk2: { job: () => job } }) as unknown as Parameters<typeof syncRunOfBackup>[2];
+
+/** A backup a Sync took of what it was about to write over. */
+const backupOf = (runId?: string) => ({ origin: 'sync', runId });
 
 /** The runs kept here: one, `run-1`, holding `more`. */
 const runsOf = (more: Partial<SyncRunKept> = {}) => ({
@@ -15,15 +22,17 @@ const runsOf = (more: Partial<SyncRunKept> = {}) => ({
 
 describe('syncRunOfBackup', () => {
   it('hands back the run kept here, and asks the org nothing of one whose calls were answered', async () => {
-    const asked = vi.fn(serverTime);
+    const asked = vi.fn(getServerTimestamp);
     const log = vi.fn();
-    const org = { serverTime: asked };
-    expect((await syncRunOfBackup(runsOf(), 'run-1', org, log)).run).toMatchObject({
+    const org = connection({ getServerTimestamp: asked });
+    expect((await syncRunOfBackup(runsOf(), backupOf('run-1'), org, log)).run).toMatchObject({
       runId: 'run-1',
     });
-    expect(await syncRunOfBackup(runsOf(), 'run-2', org, log)).toEqual({});
-    expect(await syncRunOfBackup(runsOf(), undefined, org, log)).toEqual({});
-    expect(await syncRunOfBackup(undefined, 'run-1', org, log)).toEqual({});
+    expect(await syncRunOfBackup(runsOf(), backupOf('run-2'), org, log)).toEqual({});
+    expect(await syncRunOfBackup(runsOf(), backupOf(), org, log)).toEqual({});
+    expect(await syncRunOfBackup(undefined, backupOf('run-1'), org, log)).toEqual({});
+    const masking = { origin: 'anonymize', runId: 'run-1' };
+    expect(await syncRunOfBackup(runsOf(), masking, org, log)).toEqual({});
     expect(asked).not.toHaveBeenCalled();
     expect(log).not.toHaveBeenCalled();
   });
@@ -35,7 +44,7 @@ describe('syncRunOfBackup', () => {
         throw new Error('EACCES: permission denied');
       },
     };
-    expect(await syncRunOfBackup(runs, 'run-1', { serverTime }, log)).toEqual({});
+    expect(await syncRunOfBackup(runs, backupOf('run-1'), connection(), log)).toEqual({});
     expect(log).toHaveBeenCalledWith(expect.stringContaining('EACCES: permission denied'));
   });
 
@@ -43,8 +52,8 @@ describe('syncRunOfBackup', () => {
     const overwritesOpen = [{ objectApiName: 'Contact', ids: [C1], at: ago(1) }];
     const { run, wait } = await syncRunOfBackup(
       runsOf({ overwritesOpen }),
-      'run-1',
-      { serverTime },
+      backupOf('run-1'),
+      connection(),
       () => undefined,
     );
     expect(run?.runId).toBe('run-1');
@@ -55,23 +64,16 @@ describe('syncRunOfBackup', () => {
 
   it('dates the run by the end of the job that ran on after it', async () => {
     const ended = ago(2);
-    const org = {
-      serverTime,
-      ingestJobs: {
-        bulk2: {
-          job: () => ({
-            check: async () => ({ state: 'JobComplete', systemModstamp: ended }),
-            getSuccessfulResults: async () => [],
-            abort: async () => undefined,
-          }),
-        },
-      },
-    };
+    const org = connection(undefined, {
+      check: async () => ({ state: 'JobComplete', systemModstamp: ended }),
+      getSuccessfulResults: async () => [],
+      abort: async () => undefined,
+    });
     const overwritesOpen = [{ objectApiName: 'Contact', ids: [C1], at: ago(5), job: JOB }];
     const clock = [{ at: ago(5), ahead: 0 }];
     const { run, wait } = await syncRunOfBackup(
       runsOf({ overwritesOpen, clock }),
-      'run-1',
+      backupOf('run-1'),
       org,
       () => undefined,
     );

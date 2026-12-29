@@ -10,7 +10,7 @@
  * whose every record was there once.
  */
 
-import type { ForgeWrittenBetween } from '@sandforge/shared';
+import type { ForgeExecutionResult, ForgeWrittenBetween } from '@sandforge/shared';
 
 import type { RunToVerify } from './RunVerifier.js';
 
@@ -39,4 +39,32 @@ export function windowOfThePart(
   const runStartedAt =
     itsOwn > first && itsOwn <= runEndedAt.getTime() ? new Date(itsOwn) : new Date(first);
   return { runStartedAt, runEndedAt, takenUp: true };
+}
+
+/**
+ * The window of the run of a history entry: its end as the target dated it, as
+ * its removal reads it. One a closed window stopped is dated from its journal,
+ * by its own part's span alone, since the records its user created in it are
+ * counted against what the part wrote; one nothing dates, by when it was
+ * recorded.
+ *
+ * @param datedBy - Reads from the run's journal when its part alone wrote.
+ */
+export async function windowOfEntry(
+  entry: Pick<ForgeExecutionResult, 'writtenBetween' | 'journalId' | 'journalPart' | 'timestamp'>,
+  datedBy: (part: {
+    journalId?: string;
+    part?: number;
+    scope: 'part';
+  }) => Promise<ForgeWrittenBetween | undefined>,
+): Promise<WindowToVerify | Pick<RunToVerify, 'runRecordedAt'>> {
+  const { writtenBetween, journalId, journalPart } = entry;
+  const itsOwn =
+    writtenBetween && !journalPart
+      ? undefined
+      : await datedBy({ journalId, part: journalPart, scope: 'part' });
+  const dated = writtenBetween ?? itsOwn;
+  return dated
+    ? windowOfThePart(dated, journalPart, itsOwn)
+    : { runRecordedAt: new Date(entry.timestamp) };
 }

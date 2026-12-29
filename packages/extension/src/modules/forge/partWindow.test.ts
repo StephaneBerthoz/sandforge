@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { windowOfThePart } from './partWindow.js';
+import { windowOfEntry, windowOfThePart } from './partWindow.js';
 
 /** A resume dated from what the part before it wrote four minutes earlier. */
 const DATED = { first: '2026-10-01T09:55:00.000Z', last: '2026-10-01T10:05:00.000Z' };
@@ -42,5 +42,29 @@ describe('windowOfThePart', () => {
     const before = { first: '2026-10-01T09:00:00.000Z', last: DATED.last };
 
     expect(windowOfThePart(DATED, 1, before).runStartedAt).toEqual(new Date(DATED.first));
+  });
+});
+
+describe('windowOfEntry', () => {
+  const timestamp = '2026-12-29T10:30:00.000Z';
+
+  it('asks the journal only of a run its entry does not date, or of one that took up another', async () => {
+    const own = vi.fn(async () => OWN);
+    const dated = { timestamp, writtenBetween: DATED };
+    expect(await windowOfEntry(dated, own)).toEqual(windowOfThePart(DATED, undefined, undefined));
+    expect(own).not.toHaveBeenCalled();
+
+    expect(await windowOfEntry({ ...dated, journalId: 'run-1', journalPart: 1 }, own)).toEqual(
+      windowOfThePart(DATED, 1, OWN),
+    );
+    expect(own).toHaveBeenCalledWith({ journalId: 'run-1', part: 1, scope: 'part' });
+    expect(await windowOfEntry({ timestamp }, own)).toEqual(windowOfThePart(OWN, undefined, OWN));
+    expect(own).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when a run nothing dates was recorded', async () => {
+    expect(await windowOfEntry({ timestamp, journalPart: 1 }, async () => undefined)).toEqual({
+      runRecordedAt: new Date(timestamp),
+    });
   });
 });

@@ -339,7 +339,6 @@ import {
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
-import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import {
   PIPELINE_MASKING_REFUSAL,
@@ -4087,21 +4086,8 @@ export class DataOpsHandler implements DomainHandler {
           authored: true,
         });
       };
-      // The Sync run whose backup this is, read before anything is asked: a call
-      // of it the org still runs would write over what the restore gives back.
-      const ofRun =
-        backupMeta.origin === 'sync'
-          ? await syncRunOfBackup(
-              this.syncRuns,
-              backupMeta.runId,
-              {
-                serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
-                ingestJobs: jsforceBulk(conn),
-              },
-              this.deps.log,
-            )
-          : undefined;
-      if (ofRun?.wait !== undefined) {
+      const ofRun = await syncRunOfBackup(this.syncRuns, backupMeta, conn, this.deps.log);
+      if (ofRun.wait !== undefined) {
         refuseBeforeWrite(RESTORE_CALL_UNDERWAY, ofRun.wait, run);
         return;
       }
@@ -4322,7 +4308,7 @@ export class DataOpsHandler implements DomainHandler {
       let runEnd = Number.NEGATIVE_INFINITY;
       let runNotKept = false;
       if (heldToRun) {
-        const kept = ofRun?.run;
+        const kept = ofRun.run;
         const lastWriteAt = kept ? writtenUntil(kept) : undefined;
         runNotKept = lastWriteAt === undefined;
         runEnd = await runEndOnOrgClock(
