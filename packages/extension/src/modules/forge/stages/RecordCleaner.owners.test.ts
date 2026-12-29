@@ -179,6 +179,91 @@ describe('whose the records go in as (owners)', () => {
     expect(kept).not.toHaveProperty('owner');
   });
 
+  describe('of a lookup that names a user or a record the run copies', () => {
+    const CONTACT = '003000000000001AAA';
+    const membersOf = (overrides: Partial<CleanNodeRecordsInput> = {}) =>
+      cleanNodeRecords(
+        casesOf({
+          objectApiName: 'CaseTeamMember',
+          records: [SOURCE_ADA, SOURCE_BEN, SOURCE_CY, CONTACT].map((MemberId, i) => ({
+            Id: `0B7${i}`,
+            MemberId,
+          })),
+          fieldInfos: [
+            { name: 'Id', queryable: true, createable: false, isReference: false },
+            {
+              name: 'MemberId',
+              queryable: true,
+              createable: true,
+              isReference: true,
+              referenceTo: ['Contact', 'User'],
+            },
+          ],
+          creatableFields: new Set(['MemberId']),
+          ...overrides,
+        }),
+      );
+    // Ada under the same id, Ben under his username, Cy nowhere.
+    const sameUser = (id: string) =>
+      id === SOURCE_ADA ? SOURCE_ADA : id === SOURCE_BEN ? TARGET_BEN : undefined;
+    const same = { choice: 'same' as const, sameOwner, sameUser };
+
+    it('sends under same the same user of the target, as a lookup at a user alone, and owes nothing of it', () => {
+      const [ada, ben, cy, contact] = membersOf({ owners: same });
+
+      expect(ada.cleaned).toEqual({ MemberId: SOURCE_ADA });
+      expect(ben.cleaned).toEqual({ MemberId: TARGET_BEN });
+      for (const row of [ada, ben]) {
+        expect(row.nullifiedFks).toEqual([]);
+        expect(row.userLookups).toEqual({ kept: 1, leftEmpty: 0 });
+      }
+      // Nobody the same, and a contact, wait for their record as they did.
+      for (const row of [cy, contact]) {
+        expect(row.cleaned).toEqual({});
+        expect(row.nullifiedFks.map(({ field }) => field)).toEqual(['MemberId']);
+        expect(row).not.toHaveProperty('userLookups');
+      }
+    });
+
+    it('carries as read, in a run of whole tables, the user the target holds under its id, and looks for the others', () => {
+      const [ada, ben, cy, contact] = membersOf({
+        referenceFallback: 'keep',
+        targetLacks: new Set([SOURCE_BEN, SOURCE_CY]),
+        owners: same,
+      });
+
+      expect(ada.cleaned).toEqual({ MemberId: SOURCE_ADA });
+      expect(ben.cleaned).toEqual({ MemberId: TARGET_BEN });
+      for (const row of [ada, ben]) {
+        expect(row).not.toHaveProperty('lookupsOutsideTheRun');
+        expect(row.userLookups).toEqual({ kept: 1, leftEmpty: 0 });
+      }
+      expect(cy.cleaned).toEqual({});
+      expect(cy.lookupsOutsideTheRun).toEqual(['MemberId']);
+      expect(contact.cleaned).toEqual({ MemberId: CONTACT });
+      expect(contact).not.toHaveProperty('userLookups');
+    });
+
+    it('looks for nobody under me', () => {
+      expect(membersOf({ owners: { choice: 'me' } }).map(({ cleaned }) => cleaned)).toEqual([
+        {},
+        {},
+        {},
+        {},
+      ]);
+    });
+
+    it('writes no user into a field the target has as no lookup', () => {
+      const [, ben] = membersOf({
+        owners: same,
+        fieldRename: { MemberId: 'Member_Name__c' },
+        targetLookups: new Set(),
+      });
+
+      expect(ben.cleaned).toEqual({});
+    });
+  });
+
   it('drops the owner of a run of whole tables under me, never saying the target lacked it', () => {
     const [out] = cleanNodeRecords(
       casesOf({

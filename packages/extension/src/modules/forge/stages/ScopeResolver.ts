@@ -35,6 +35,7 @@ import {
 } from '../ScopedSoqlBuilder.js';
 import { lookupsBroughtById } from './ParentsBrought.js';
 import { costOfOrder, withCyclesWeighed, type WeighedLookup } from './cycleOrder.js';
+import { isHeldOnceRead, type HeldOnceRead } from './usersInLookups.js';
 
 /** The product every price, option and line of the catalog names. */
 export const PRODUCT_OBJECT = 'Product2';
@@ -766,6 +767,11 @@ export interface NodeQueryInput {
    */
   catalog?: ReadonlySet<string>;
   /**
+   * The run finds the users its rows name again in the target (scoped mode).
+   * See `ScopedSoqlBuildOpts.usersToo`.
+   */
+  usersToo?: boolean;
+  /**
    * The root's object is read a second time (scoped mode). See
    * `ScopedSoqlBuildOpts.rootReadAgain`.
    */
@@ -814,6 +820,11 @@ export interface NodeQuery {
   readUnder?: string[];
   /** The rows under a parent in scope the read leaves out: see `ScopedSoqlResult.leftOut`. */
   leftOut?: LeftOutRows;
+  /**
+   * What the rows read from above are held to once they came: see
+   * `ScopedSoqlResult.heldOnceRead`. Absent when nothing.
+   */
+  heldOnceRead?: HeldOnceRead[];
 }
 
 /**
@@ -839,6 +850,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
   let byIdCount = 0;
   let readUnder: string[] = [];
   let leftOut: LeftOutRows | undefined;
+  let heldOnceRead: HeldOnceRead[] | undefined;
   // The roots' own read is held to the most roots the run takes, never to
   // the cap on each object: cut there, a query's records would be cloned in
   // part, at an order nobody chose.
@@ -897,6 +909,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
       catalog: input.catalog,
       rootReadAgain: input.rootReadAgain,
       under: input.under,
+      usersToo: input.usersToo,
     });
     if (!scopeResult.scoped) {
       return { kind: 'skip', reason: scopeResult.reason };
@@ -904,6 +917,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
     statements = scopeResult.statements;
     byIdCount = scopeResult.byIdCount;
     leftOut = scopeResult.leftOut;
+    heldOnceRead = scopeResult.heldOnceRead;
     rootsRead = scopeResult.scope === 'root' && input.rootRecordIds !== undefined;
     // Said of a clone from records alone: a clone of one record reads as it did.
     if (
@@ -933,6 +947,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
     ...(byIdCount > 0 ? { byIdCount } : {}),
     ...(readUnder.length > 0 ? { readUnder: [...readUnder] } : {}),
     ...(leftOut ? { leftOut } : {}),
+    ...(heldOnceRead ? { heldOnceRead } : {}),
   };
   // Math.floor on positive non-integers is safe; guard against
   // negatives or NaN that would produce MALFORMED_QUERY.
@@ -950,7 +965,7 @@ export function buildNodeQuery(input: NodeQueryInput): NodeQueryResult {
 export function cappedQuery(
   statements: readonly string[],
   cap: number,
-  byId: Pick<NodeQuery, 'byIdCount' | 'readUnder' | 'leftOut'> = {},
+  byId: Pick<NodeQuery, 'byIdCount' | 'readUnder' | 'leftOut' | 'heldOnceRead'> = {},
 ): NodeQuery {
   return {
     kind: 'query',
@@ -1033,6 +1048,17 @@ export async function queryNodeRecords(
 ): Promise<Record<string, unknown>[]> {
   const byIdCount = query.byIdCount ?? 0;
   const limit = query.limit;
+  /**
+   * The rows of a statement the run takes. One that came back full may hold
+   * more of them past what it was cut at, whatever is left of it here.
+   */
+  const rowsOf = async (soql: string, index: number): Promise<Record<string, unknown>[]> => {
+    const rows = await queryRecords(soql);
+    if (query.heldOnceRead === undefined || index < byIdCount) return rows;
+    const kept = rows.filter((row) => isHeldOnceRead(row, query.heldOnceRead));
+    if (limit !== undefined && rows.length > limit && kept.length <= limit) capped?.();
+    return kept;
+  };
   /** Drop the row past the cap, out of what was reached too, and say the object holds more. */
   const cutAtTheCap = (rows: Record<string, unknown>[]): Record<string, unknown>[] => {
     if (limit === undefined || rows.length <= limit) return rows;
@@ -1043,7 +1069,7 @@ export async function queryNodeRecords(
     return rows.slice(0, limit);
   };
   if (query.statements.length === 1) {
-    const rows = await queryRecords(query.statements[0]);
+    const rows = await rowsOf(query.statements[0], 0);
     if (reached && byIdCount === 0) {
       for (const row of rows) if (typeof row['Id'] === 'string') reached.add(row['Id']);
     }
@@ -1052,7 +1078,7 @@ export async function queryNodeRecords(
   const records: Record<string, unknown>[] = [];
   const seen = new Set<string>();
   for (const [index, soql] of query.statements.entries()) {
-    for (const record of await queryRecords(soql)) {
+    for (const record of await rowsOf(soql, index)) {
       const id = record['Id'];
       if (typeof id === 'string') {
         if (reached && index >= byIdCount) reached.add(id);

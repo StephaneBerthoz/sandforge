@@ -973,34 +973,68 @@ describe('ScopedSoqlBuilder', () => {
       expect(result.reason).not.toContain('required parents');
     });
 
-    it('holds a lookup that may name either kind to the kind the run reads', () => {
-      // An event's relation names a contact or a user. The user can never be
-      // written; the contact must be one the run has.
-      const cache = contactScope();
-      cache.addRead('Contact', ['003AAA']);
+    describe('of a lookup that may name a contact or a user', () => {
+      const relations = (options: { usersToo?: boolean; owned?: readonly string[] } = {}) => {
+        const cache = contactScope();
+        cache.addRead('Contact', ['003AAA']);
+        for (const id of options.owned ?? []) cache.add('EventRelation', id);
+        return new ScopedSoqlBuilder().build({
+          node: makeNode('EventRelation'),
+          fields: [
+            lookup('AccountId', 'Account'),
+            {
+              name: 'RelationId',
+              type: 'reference',
+              referenceTo: ['Contact', 'User'],
+              nillable: false,
+            },
+          ],
+          selectFields: ['Id'],
+          edges: [{ ...contactsOfAccount, targetObject: 'EventRelation' }],
+          cache,
+          rootObjectApiName: 'Account',
+          rootRecordId: '001AAA',
+          readObjects: new Set(['Account', 'Contact', 'EventRelation']),
+          everyEdge: true,
+          ...(options.usersToo === undefined ? {} : { usersToo: options.usersToo }),
+        });
+      };
 
-      const result = new ScopedSoqlBuilder().build({
-        node: makeNode('EventRelation'),
-        fields: [
-          lookup('AccountId', 'Account'),
-          {
-            name: 'RelationId',
-            type: 'reference',
-            referenceTo: ['Contact', 'User'],
-            nillable: false,
-          },
-        ],
-        selectFields: ['Id'],
-        edges: [{ ...contactsOfAccount, targetObject: 'EventRelation' }],
-        cache,
-        rootObjectApiName: 'Account',
-        rootRecordId: '001AAA',
-        readObjects: new Set(['Account', 'Contact', 'EventRelation']),
+      it('holds it to the contacts in scope, of a run that finds no user again', () => {
+        // The user cannot be written; the contact must be one the run has.
+        for (const usersToo of [undefined, false]) {
+          const result = relations({ usersToo });
+
+          expect(result.statements).toEqual([
+            "SELECT Id FROM EventRelation WHERE (AccountId IN ('001AAA')) AND (RelationId IN ('003AAA'))",
+          ]);
+          expect(result).not.toHaveProperty('heldOnceRead');
+          expect(result.leftOut?.held).toMatchObject([
+            { field: 'RelationId', objects: ['Contact'], namesUsersToo: true },
+          ]);
+        }
       });
 
-      expect(result.statements).toEqual([
-        "SELECT Id FROM EventRelation WHERE (AccountId IN ('001AAA')) AND (RelationId IN ('003AAA'))",
-      ]);
+      it('reads the users with the contacts of a run that finds them again, and says what to hold the rows to', () => {
+        const result = relations({ usersToo: true });
+
+        expect(result.statements).toEqual([
+          "SELECT Id FROM EventRelation WHERE AccountId IN ('001AAA')",
+        ]);
+        expect(result.reason).toContain('required parents in scope');
+        expect(result.heldOnceRead).toEqual([{ field: 'RelationId', ids: new Set(['003AAA']) }]);
+        // The contacts outside the clone are left out, and said, as before.
+        expect(result.leftOut?.held).toMatchObject([{ field: 'RelationId', objects: ['Contact'] }]);
+        expect(result.leftOut?.held[0]).not.toHaveProperty('namesUsersToo');
+      });
+
+      it('says it of a read by id and under a parent, too', () => {
+        const result = relations({ usersToo: true, owned: ['0REAAA'] });
+
+        expect(result.byIdCount).toBe(1);
+        expect(result.statements).toHaveLength(2);
+        expect(result.heldOnceRead).toEqual([{ field: 'RelationId', ids: new Set(['003AAA']) }]);
+      });
     });
 
     it('narrows on nothing when the caller does not say which objects it reads', () => {

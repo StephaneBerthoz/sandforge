@@ -1795,16 +1795,18 @@ describe('DataOpsHandler', () => {
         expect(rollbackPayload()?.message).not.toBe('Rollback completed: 1 records restored');
       });
 
-      it('carries a sample of what the org said', async () => {
+      it('carries a sample of what the org said, each with its record', async () => {
         await mixedRestore();
 
         expect(rollbackPayload()?.errors).toEqual([
           {
             objectApiName: 'Account',
+            id: '001000000000002',
             message: 'REQUIRED_FIELD_MISSING: [Industry]',
           },
           {
             objectApiName: 'Account',
+            id: '001000000000003',
             message: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Rating',
           },
         ]);

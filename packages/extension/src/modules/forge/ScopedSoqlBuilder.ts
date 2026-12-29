@@ -2,6 +2,7 @@ import type { ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { MAX_STATEMENT_URI_CHARS, firstColumns, uriLength } from '../../core/common/wideRead.js';
 import type { RecordScopeCache } from './RecordScopeCache.js';
+import { canNameAUserToo, type HeldOnceRead } from './stages/usersInLookups.js';
 
 export { MAX_STATEMENT_URI_CHARS, uriLength };
 
@@ -71,12 +72,20 @@ export interface ScopedSoqlResult {
    * holds any. See `leftOutStatements`.
    */
   leftOut?: LeftOutRows;
+  /**
+   * The required lookups no statement narrows on, as a user's id beside those
+   * in scope will do (`usersToo`): of the rows read under a parent, the ones
+   * to keep are told once they came (`isHeldOnceRead`). Absent when none.
+   */
+  heldOnceRead?: HeldOnceRead[];
 }
 
 /** A required lookup a read holds the rows under a parent to. */
 export interface HeldLookup extends InClause {
   /** The objects of the run the lookup names. */
   objects: string[];
+  /** Whether it can name a user too, and the rows that do are left out (`usersToo` left off). */
+  namesUsersToo?: true;
 }
 
 /** The rows under a parent in scope a read leaves out: those one of `held` names a record outside of. */
@@ -186,6 +195,15 @@ export interface ScopedSoqlBuildOpts {
    * again so under a parent whose rows came after it.
    */
   under?: ReadonlySet<string>;
+  /**
+   * The run finds the users its rows name again in the target (`owners:
+   * same`): a row under a parent in scope that names one, in a required lookup
+   * that can name a record of the run too, is read. SOQL tells no id by its
+   * first characters, so such a lookup narrows no statement and the rows are
+   * held to it once read (`heldOnceRead`). Left off, a row is held to the
+   * records of the run alone, as it cannot be written for a user.
+   */
+  usersToo?: boolean;
 }
 
 /**
@@ -378,6 +396,7 @@ export class ScopedSoqlBuilder {
      * not clone — and each was refused for want of its book.
      */
     const requiredTerms: InClause[] = [];
+    const heldOnceRead: HeldOnceRead[] = [];
     const held: HeldLookup[] = [];
     const heldAtTheCatalog: InClause[] = [];
     for (const field of opts.fields) {
@@ -392,17 +411,25 @@ export class ScopedSoqlBuilder {
       }
       if (ids.size === 0) continue;
       const term = { field: assertSoqlIdentifier(field.name), ids };
-      requiredTerms.push(term);
+      const canNameUsers = canNameAUserToo(field.referenceTo);
+      if (canNameUsers && opts.usersToo) heldOnceRead.push(term);
+      else requiredTerms.push(term);
       const objects = field.referenceTo.filter(
         (target) => opts.readObjects?.has(target) && !opts.catalog?.has(target),
       );
       if (objects.length === 0) heldAtTheCatalog.push(term);
       else {
         const inScope = objects.flatMap((object) => [...(opts.cache.scopeOf(object) ?? [])]);
-        held.push({ field: term.field, ids: new Set(inScope), objects });
+        held.push({
+          field: term.field,
+          ids: new Set(inScope),
+          objects,
+          ...(canNameUsers && !opts.usersToo ? { namesUsersToo: true as const } : {}),
+        });
       }
     }
-    const requiredReason = requiredTerms.length > 0 ? ' + required parents in scope' : '';
+    const requiredReason =
+      requiredTerms.length + heldOnceRead.length > 0 ? ' + required parents in scope' : '';
 
     if (fkClauses.length === 0) {
       if (ownCount > 0) return selfCached;
@@ -438,6 +465,7 @@ export class ScopedSoqlBuilder {
         scopeIdCount: totalScopeIds,
         byIdCount: 0,
         ...(leftOut ? { leftOut } : {}),
+        ...(heldOnceRead.length > 0 ? { heldOnceRead } : {}),
       };
     }
 
@@ -465,6 +493,7 @@ export class ScopedSoqlBuilder {
       scopeIdCount: ownCount + totalScopeIds,
       byIdCount: ownStatements.length,
       ...(leftOut ? { leftOut } : {}),
+      ...(heldOnceRead.length > 0 ? { heldOnceRead } : {}),
     };
   }
 

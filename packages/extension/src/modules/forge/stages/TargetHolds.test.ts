@@ -171,6 +171,25 @@ describe('idsTheTargetLacks', () => {
       expect(query).not.toHaveBeenCalled();
     });
 
+    it('asks of a lookup that can name a user beside a record about the users alone, whatever the run writes', async () => {
+      const USER_HELD = '005000000000001AAA';
+      const USER_GONE = '005000000000002AAA';
+      const query = targetHolding(USER_HELD);
+
+      const lacking = await idsTheTargetLacks({
+        lookups: [{ name: 'MemberId', referenceTo: ['Contact', 'User'] }],
+        rows: [USER_HELD, USER_GONE, GONE, '003000000000001AAA'].map((MemberId) => ({ MemberId })),
+        outsideTheRun,
+        known: new Map(),
+        query,
+      });
+
+      expect([...lacking]).toEqual([USER_GONE]);
+      expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+        `SELECT Id FROM User WHERE Id IN ('${USER_HELD}', '${USER_GONE}')`,
+      ]);
+    });
+
     it('asks the ids two hundred a read', async () => {
       const ids = Array.from({ length: 201 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`);
       const query = targetHolding();

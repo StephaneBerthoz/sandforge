@@ -58,6 +58,33 @@ describe('leftOutForAParent', () => {
     ]);
   });
 
+  it('says that a record which can name a user comes for one when the clone keeps the same owners', async () => {
+    const contacts = { field: 'MemberId', ids: new Set(['003A']), objects: ['Contact'] };
+    const members: LeftOutRows = {
+      under: [{ field: 'ParentId', ids: new Set(['500A']) }],
+      held: [{ ...contacts, namesUsersToo: true }],
+      catalog: [],
+    };
+    const way = 'One that names a user comes when the clone keeps the same owners (--owners same).';
+
+    const counted = await note({ objectApiName: 'CaseTeamMember', leftOut: members });
+    const refused = await note({
+      objectApiName: 'CaseTeamMember',
+      leftOut: members,
+      count: async () => Promise.reject(new Error('QUERY_TIMEOUT')),
+    });
+
+    for (const said of [counted, refused]) {
+      expect(said?.samples[0].messages[0]).toContain(way);
+    }
+    // Kept already, the ones left out name a contact: nothing of it is said.
+    const kept = await note({
+      objectApiName: 'CaseTeamMember',
+      leftOut: { ...members, held: [contacts] },
+    });
+    expect(kept?.samples[0].messages[0]).not.toContain('--owners');
+  });
+
   it('does not count a record the run holds all the same', async () => {
     const records = [{ Id: '07k1', ContactId: '003A', AccountId: '001B' }];
 

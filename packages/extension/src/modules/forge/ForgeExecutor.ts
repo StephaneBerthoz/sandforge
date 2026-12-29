@@ -298,6 +298,12 @@ import {
   writesInactiveOwnersOnce,
 } from './stages/TargetHolds.js';
 import {
+  isHeldOnceRead,
+  objectTheTargetLacks,
+  rowsOfNobodyThere,
+  type HeldOnceRead,
+} from './stages/usersInLookups.js';
+import {
   OwnersInTarget,
   OwnersRead,
   countOwners,
@@ -9888,8 +9894,8 @@ export class ForgeExecutor {
     const lookups =
       state.lookupsOutsideTheRun.get(objectApiName) ?? new Map<string, LookupOutsideTheRun>();
     for (const [field, count] of rows) {
-      const parent = fieldInfos.find((info) => info.name === field)?.referenceTo?.[0] ?? field;
-      const entry = lookups.get(field) ?? { parent, rows: 0 };
+      const named = fieldInfos.find((info) => info.name === field)?.referenceTo;
+      const entry = lookups.get(field) ?? { parent: objectTheTargetLacks(named) ?? field, rows: 0 };
       entry.rows += count;
       lookups.set(field, entry);
     }
@@ -12955,6 +12961,7 @@ export class ForgeExecutor {
       fields,
       query.statements,
       `under the ${parent} records read after it`,
+      async (rows) => rows.filter((row) => isHeldOnceRead(row, query.heldOnceRead)),
     );
     return fresh.length > 0;
   }
@@ -16482,6 +16489,7 @@ export class ForgeExecutor {
       const { fields } = again;
       const extraWhere = this.filterOf(state, objectApiName);
       const statements: string[] = [];
+      let heldOnceRead: readonly HeldOnceRead[] | undefined;
       if (named.size > 0) {
         const selectFields = fieldsToSelect(fields, config.fieldExclusions[objectApiName]);
         statements.push(
@@ -16502,7 +16510,10 @@ export class ForgeExecutor {
           ...scopeOfTheRun(state, CATALOG_OBJECTS),
           under,
         });
-        if (query.kind === 'query') statements.push(...query.statements);
+        if (query.kind === 'query') {
+          statements.push(...query.statements);
+          heldOnceRead = query.heldOnceRead;
+        }
       }
       if (statements.length === 0) continue;
       const fresh = await this.readMore(
@@ -16511,6 +16522,8 @@ export class ForgeExecutor {
         fields,
         statements,
         'for what the catalog read again brought',
+        async (rows) =>
+          rows.filter((row) => named.has(String(row['Id'])) || isHeldOnceRead(row, heldOnceRead)),
       );
       if (fresh.length === 0) continue;
       added.add(objectApiName);
@@ -19415,6 +19428,24 @@ export class ForgeExecutor {
           });
         }
       });
+      // And a row that names, where it can name a record the run copies too, a
+      // user the target has nobody for: see `rowsOfNobodyThere`.
+      const ofNobody = await rowsOfNobodyThere({
+        objectApiName: node.objectApiName,
+        fieldInfos,
+        records: toWrite,
+        carried: (field) =>
+          effectiveCreatableSet.has(field) &&
+          !leftOutOfTheWrite.has(field) &&
+          renames[field] === undefined,
+        sameUsers: state.sameOwners,
+        ...(config.referenceFallback === 'keep'
+          ? { lacking: (fields, rows) => this.idsTheTargetLacks(state, fields, rows, () => true) }
+          : {}),
+      });
+      for (const [index, why] of ofNobody) {
+        if (!withoutParent.has(index)) withoutParent.set(index, why);
+      }
       // And a relation of a contact without an account in the target: see `PrivateContacts`.
       const ofPrivate = await state.privateContacts.held(node.objectApiName, toWrite, state);
       for (const [index, why] of ofPrivate) {

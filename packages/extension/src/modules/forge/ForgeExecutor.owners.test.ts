@@ -335,6 +335,119 @@ describe('ForgeExecutor, a case owned by a queue', () => {
   });
 });
 
+/*
+ * A case's team member is a contact or a user, an event's invitee a contact, a
+ * lead or a user: a lookup that can name a user beside objects the run copies
+ * goes for the same user of the target, as one at a user alone does.
+ */
+describe('ForgeExecutor, a lookup that can name a user or a record the run copies', () => {
+  const CASE = '500SRC000000001AAA';
+  const CONTACT = '003SRC000000001AAA';
+  const TEAM_FIELDS: Record<string, FieldInfo[]> = {
+    Contact: [idField, text('LastName')],
+    Case: [idField, text('Subject'), lookup('ContactId', 'Contact')],
+    CaseTeamMember: [
+      idField,
+      lookup('ParentId', 'Case', { required: true, updateable: false }),
+      lookup('MemberId', ['Contact', 'User'], { required: true, updateable: false }),
+    ],
+  };
+  const SOURCE: Record<string, FakeRow[]> = {
+    Contact: [{ Id: CONTACT, LastName: 'Lovelace' }],
+    Case: [{ Id: CASE, Subject: 'Printer', ContactId: CONTACT }],
+    CaseTeamMember: teamOf(CONTACT, SOURCE_OWNER, SOURCE_REP),
+    User: sourceRows()['User'],
+  };
+
+  function teamOf(...members: string[]): FakeRow[] {
+    return members.map((MemberId, i) => ({
+      Id: `0B7SRC00000000${i}AAA`,
+      ParentId: CASE,
+      MemberId,
+    }));
+  }
+
+  async function cloneTheTeam(owners: 'same' | 'me', source: Record<string, FakeRow[]> = SOURCE) {
+    const sent: Record<string, Record<string, unknown>[]> = {};
+    const users: FakeRow[] = [
+      { Id: RUNNING_USER, Username: 'me@example.com', IsActive: true, UserType: 'Standard' },
+      { Id: SOURCE_OWNER, Username: 'owner@example.com', IsActive: true, UserType: 'Standard' },
+      { Id: TARGET_REP, Username: 'rep@example.com', IsActive: true, UserType: 'Standard' },
+    ];
+    let created = 0;
+    const deps = {
+      describeFields: vi.fn(async (_org: string, object: string) => [
+        ...(TEAM_FIELDS[object] ?? [idField]),
+      ]),
+      queryRecords: vi.fn(async (org: string, soql: string) =>
+        org === 'src' ? selectRows(source, soql) : selectRows({ User: users }, soql),
+      ),
+      insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+        rows.map((row) => {
+          (sent[object] ??= []).push({ ...row });
+          const id = `${object.slice(0, 3)}T${String(created++).padStart(11, '0')}AAA`;
+          return { id, success: true, errors: [] };
+        }),
+      ),
+      updateRecords: vi.fn(async (_org: string, _object: string, rows: Record<string, unknown>[]) =>
+        rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+      ),
+      runningUser: async () => RUNNING_USER,
+    } satisfies ForgeExecutorDeps;
+    const graph: ForgeGraph = {
+      ...dealGraph(),
+      nodes: [node('Case', 0), node('Contact', 1), node('CaseTeamMember', 1)],
+      edges: [edge('Contact', 'Case'), edge('Case', 'CaseTeamMember', true)],
+    };
+    const summary = await new ForgeExecutor(deps).execute(graph, 'src', 'tgt', () => undefined, {
+      rootRecordId: CASE,
+      rootObjectApiName: 'Case',
+      owners,
+    });
+    return { summary, members: (sent['CaseTeamMember'] ?? []).map((row) => row['MemberId']) };
+  }
+
+  it('goes under same for the same user, by Id or by username, and for the copy of a contact', async () => {
+    const { summary, members } = await cloneTheTeam('same');
+
+    expect(members).toEqual([expect.stringMatching(/^ConT/), SOURCE_OWNER, TARGET_REP]);
+    expect(summary.errors).toEqual([]);
+    expect(summary.owners?.userLookups).toEqual({ kept: 2, leftEmpty: 0 });
+  });
+
+  it('holds back under same a member who is a user the target has nobody for, and leaves out a contact outside the clone', async () => {
+    const gone = '005SRC000000009AAA';
+    const { summary, members } = await cloneTheTeam('same', {
+      ...SOURCE,
+      CaseTeamMember: teamOf(CONTACT, gone, '003SRC000000002AAA', SOURCE_REP),
+      User: [...SOURCE['User'], { Id: gone, Username: 'gone@example.com' }],
+    });
+
+    expect(members).toEqual([expect.stringMatching(/^ConT/), TARGET_REP]);
+    expect(summary.errors).toEqual([
+      expect.objectContaining({
+        objectApiName: 'CaseTeamMember',
+        failedCount: 1,
+        samples: [
+          {
+            recordSummary: 'MemberId → User (1 record)',
+            messages: [
+              'Not written: MemberId may not be left empty, and names a user the target has ' +
+                'nobody for. Give the target an active user of the same username, then retry the run.',
+            ],
+          },
+        ],
+      }),
+    ]);
+  });
+
+  it('brings no member who is a user under me', async () => {
+    const { members } = await cloneTheTeam('me');
+
+    expect(members).toEqual([expect.stringMatching(/^ConT/)]);
+  });
+});
+
 describe('ForgeExecutor, the owner of a parent brought from outside the graph', () => {
   const ASSET = '02iSRC000000001AAA';
   const ASSET_FIELDS = [idField, text('Name'), lookup('AccountId', 'Account', { required: true })];
@@ -534,6 +647,12 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
       idField,
       text('Subject'),
       { ...lookup('OwnerId', ['Group', 'User'], { required: true }), defaultedOnCreate: true },
+    ],
+    CaseTeamMember: [idField, lookup('MemberId', ['Contact', 'User'], { required: true })],
+    EventRelation: [
+      idField,
+      text('IsInvitee'),
+      lookup('RelationId', ['Calendar', 'Contact', 'Lead', 'User']),
     ],
   };
 
@@ -752,6 +871,47 @@ describe('ForgeExecutor, whose the records of a run of whole tables go in as', (
           reasons: { notInTarget: 1, inactive: 0, queueMissing: 0 },
           userLookups: { kept: 1, leftEmpty: 1 },
         });
+      });
+
+      it('sends the same user of the target into a lookup that can name a contact too, and holds back a member the target holds nobody the same of', async () => {
+        const SHARED_CONTACT = '003SHR000000001AAA';
+        const { summary, sent, asked } = await copyTables(
+          MADE_APART,
+          {
+            CaseTeamMember: [SOURCE_ADA, ME, SHARED_CONTACT, SOURCE_GONE].map((MemberId, i) => ({
+              Id: `0B7SRC00000000${i}AAA`,
+              MemberId,
+            })),
+            EventRelation: [SOURCE_ADA, SOURCE_GONE].map((RelationId, i) => ({
+              Id: `0REXRC00000000${i}AAA`,
+              IsInvitee: true,
+              RelationId,
+            })),
+          },
+          options,
+        );
+
+        // A contact goes as read, asked of nobody: nothing says it is a user.
+        expect(sent['CaseTeamMember']?.map((row) => row['MemberId'])).toEqual([
+          TARGET_ADA,
+          ME,
+          SHARED_CONTACT,
+        ]);
+        expect(asked.some((soql) => soql.includes(SHARED_CONTACT))).toBe(false);
+        // One that may be empty goes without, and is said to name a user.
+        expect(sent['EventRelation']).toEqual([
+          { IsInvitee: true, RelationId: TARGET_ADA },
+          { IsInvitee: true },
+        ]);
+        expect(summary.owners?.userLookups).toEqual({ kept: 3, leftEmpty: 0 });
+        const said = summary.errors.flatMap((error) =>
+          (error.samples ?? []).map((sample) => `${error.objectApiName} ${sample.recordSummary}`),
+        );
+        expect(said).toEqual([
+          expect.stringMatching(/^CaseTeamMember MemberId → User /),
+          'EventRelation RelationId → User (1 record)',
+        ]);
+        expect(summary.failedCount).toBe(1);
       });
 
       it('gives every record the user it writes as under me, looking for no owner', async () => {

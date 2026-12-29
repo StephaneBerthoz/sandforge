@@ -635,6 +635,37 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     fieldInfos.filter((f) => f.isReference),
     neverCopied,
   );
+  /**
+   * Under `same`, the lookups that can name a user or a record the run copies:
+   * a case's team member, an event's invitee, whom an email is tied to. One
+   * that names a user waited, as one at a record does, for a copy no run
+   * makes, and went empty where a lookup at a user alone goes for the same user.
+   */
+  const lookupsAtUsersToo = owners?.sameUser
+    ? fieldInfos.filter(
+        (field) =>
+          field.isReference &&
+          field.referenceTo?.includes('User') === true &&
+          !uncopyableLookups.has(field.name) &&
+          !excludedFields.has(field.name) &&
+          carriedAtInsert(field) &&
+          (fieldRename[field.name] === undefined ||
+            targetLookups?.has(fieldRename[field.name]) === true),
+      )
+    : [];
+  /** Of those of a row, the ones that name a user, with the target's user each goes for. */
+  const sameUsersAmong = (row: Record<string, unknown>): Record<string, string> => {
+    const users: Record<string, string> = {};
+    for (const { name } of lookupsAtUsersToo) {
+      const named = row[name];
+      if (typeof named !== 'string' || !named.startsWith(USER_KEY_PREFIX)) continue;
+      // Carried as read, but one the target holds nobody under the id of.
+      const asRead = referenceFallback === 'keep' && targetLacks?.has(named) !== true;
+      const user = asRead ? named : owners?.sameUser?.(named);
+      if (user !== undefined && !replaced(name, row)) users[name] = user;
+    }
+    return users;
+  };
   const targetPicklists = picklistFields ?? new Map<string, PicklistField>();
 
   return records.map((r) => {
@@ -647,14 +678,15 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     const lookupsOutsideTheSample: string[] = [];
     /** The lookups at a record the run holds back or leaves aside, by the name the target has. */
     const lookupsHeldBack: string[] = [];
-    const resolved = resolvedLookups?.get(r);
+    const sameUsers = sameUsersAmong(r);
+    const resolved: Readonly<Record<string, string>> = { ...sameUsers, ...resolvedLookups?.get(r) };
     for (const field of fieldInfos) {
       if (!field.isReference) continue;
       // Excluded by the user, a field is never written: neither at insert nor
       // by the second pass, which filled it in once its record came after.
       if (excludedFields.has(field.name) || replaced(field.name, r)) continue;
       // Found in the target already: no second pass owes it.
-      if (resolved?.[field.name] !== undefined) continue;
+      if (resolved[field.name] !== undefined) continue;
       // A lookup no write of the run can set is the platform's to fill — a
       // person account's contact, a quote's account read from its
       // opportunity — or one the user the run writes as may not set. It goes
@@ -738,7 +770,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     for (const field of nullifiedAsRead) {
       remapped[field] = null;
     }
-    for (const [field, id] of Object.entries(resolved ?? {})) {
+    for (const [field, id] of Object.entries(resolved)) {
       remapped[field] = id;
     }
     // Apply per-object owner remap (BA need: clone records authored by
@@ -823,8 +855,9 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       /** The name the target has the field under. */
       const name = renamedTo || key;
       // A target id the run found itself, which no rule below second-guesses.
-      if (resolved?.[key] !== undefined) {
+      if (resolved[key] !== undefined) {
         cleaned[name] = resolved[key];
+        if (sameUsers[key] !== undefined) userLookups.kept++;
         continue;
       }
       /*
@@ -1022,7 +1055,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       !excludedFields.has('OwnerId') &&
       fieldRename['OwnerId'] === undefined &&
       creatableFields.has('OwnerId') &&
-      resolved?.['OwnerId'] === undefined
+      resolved['OwnerId'] === undefined
     ) {
       if (cleaned['OwnerId'] !== undefined) owner = ownerByUsername ? 'byUsername' : 'kept';
       else if (ownerWhy !== undefined) owner = ownerWhy;

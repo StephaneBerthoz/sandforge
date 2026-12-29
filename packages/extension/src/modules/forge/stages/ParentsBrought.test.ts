@@ -132,12 +132,20 @@ describe('scopeOfTheRun', () => {
     ];
     const scopeCache = new RecordScopeCache();
     const ids = new Set(['006A']);
-    expect(
+    const { config, ...reads } = run();
+    const scopeOf = (owners: 'same' | 'me') =>
       scopeOfTheRun(
-        { ...run(), graph: { edges }, scopedBuilder: null, scopeCache, roots: { ids } },
+        {
+          ...reads,
+          config: { ...config, owners },
+          graph: { edges },
+          scopedBuilder: null,
+          scopeCache,
+          roots: { ids },
+        },
         CATALOG,
-      ),
-    ).toEqual({
+      );
+    expect(scopeOf('me')).toEqual({
       edges,
       scopedBuilder: null,
       scopeCache,
@@ -147,6 +155,9 @@ describe('scopeOfTheRun', () => {
       readObjects: run().readObjects,
       catalog: CATALOG,
       broughtById: new Set(['Contact']),
+      usersToo: false,
     });
+    // Found again in the target, the users of a run that keeps the owners.
+    expect(scopeOf('same').usersToo).toBe(true);
   });
 });

@@ -634,6 +634,55 @@ describe('fieldsToSelect', () => {
   });
 });
 
+describe('queryNodeRecords, of a lookup that can name a user or a record in scope', () => {
+  const heldOnceRead = [{ field: 'MemberId', ids: new Set(['003A']) }];
+  const rows = [
+    { Id: '1', MemberId: '003A' },
+    { Id: '2', MemberId: '003B' },
+    { Id: '3', MemberId: '005A' },
+    { Id: '4', MemberId: null },
+  ];
+
+  it('takes of the rows under a parent those that name one of the ids or a user', async () => {
+    const reached = new Set<string>();
+
+    const records = await queryNodeRecords(
+      { kind: 'query', statements: ['q1'], heldOnceRead },
+      async () => rows,
+      reached,
+    );
+
+    expect(records.map((row) => row.Id)).toEqual(['1', '3']);
+    expect([...reached]).toEqual(['1', '3']);
+  });
+
+  it('takes every row read by id, which a row read before names', async () => {
+    const records = await queryNodeRecords(
+      { kind: 'query', statements: ['byId', 'under'], byIdCount: 1, heldOnceRead },
+      async (soql) => (soql === 'byId' ? [rows[1]] : rows),
+    );
+
+    expect(records.map((row) => row.Id)).toEqual(['2', '1', '3']);
+  });
+
+  it('says a statement that came back full may hold more, however few of its rows are taken', async () => {
+    const capped = vi.fn();
+    const query = { kind: 'query' as const, statements: ['q1'], heldOnceRead };
+
+    await queryNodeRecords({ ...query, limit: 4 }, async () => rows, undefined, capped);
+    expect(capped).not.toHaveBeenCalled();
+
+    const records = await queryNodeRecords(
+      { ...query, limit: 3 },
+      async () => rows,
+      undefined,
+      capped,
+    );
+    expect(records.map((row) => row.Id)).toEqual(['1', '3']);
+    expect(capped).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('queryNodeRecords', () => {
   it('merges chunk results and keeps one row per Id', async () => {
     const byStatement: Record<string, Record<string, unknown>[]> = {

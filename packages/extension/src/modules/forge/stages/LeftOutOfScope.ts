@@ -72,6 +72,11 @@ export async function leftOutForAParent(
   if (!leftOut) return undefined;
   const fields = leftOut.held.map((term) => term.field).join(' or ');
   const objects = [...new Set(leftOut.held.flatMap((term) => term.objects))].join(' or ');
+  // A record of a clone names no user of the source: a team member that is one
+  // is brought by the owners kept, never by a clone of contacts.
+  const usersKept = leftOut.held.some((term) => term.namesUsersToo)
+    ? ' One that names a user comes when the clone keeps the same owners (--owners same).'
+    : '';
   let left = 0;
   let exact = true;
   try {
@@ -99,7 +104,8 @@ export async function leftOutForAParent(
       'left out, not counted',
       `The ${objectApiName} records under the records cloned that name, in ${fields}, a record ` +
         `outside the clone could not be counted: any such record was left out, as it cannot be ` +
-        `written without it. A clone that starts from those ${objects} records brings them.`,
+        `written without it. A clone that starts from those ${objects} records brings them.` +
+        usersKept,
     );
   }
   const under = leftOut.under.map(holds);
@@ -116,7 +122,8 @@ export async function leftOutForAParent(
       `records cloned ${one ? 'was' : 'were'} left out: ${one ? 'it' : 'each'} names, in ` +
       `${fields}, a record outside the clone, which it cannot be written without. A clone that ` +
       `starts from ${one ? 'that' : 'those'} ${objects} ` +
-      `${one ? 'record brings it' : 'records brings them'}.`,
+      `${one ? 'record brings it' : 'records brings them'}.` +
+      usersKept,
   );
 }
 

@@ -35,6 +35,7 @@ import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js
 import { assertSoqlIdentifier } from '../../../core/common/soqlValidator.js';
 import { RECORDS_PER_CALL, idLists } from '../../dataops/RecordRemoval.js';
 import { isNeverCopied } from '../excludedObjects.js';
+import { canNameAUserToo } from './usersInLookups.js';
 
 /** The object of the target's users: the one asked whether a record is active. */
 const USER = 'User';
@@ -54,9 +55,9 @@ export interface TargetHeldLookup {
 /** What {@link idsTheTargetLacks} asks about. */
 export interface TargetHoldsQuestion {
   /**
-   * The lookups the write sends. Only those {@link isAskedOfTheTarget} names
-   * are asked about; the record type, which a run maps or keeps as read,
-   * never is.
+   * The lookups the write sends. Only those {@link askedOfTheTarget} gives
+   * objects for are asked about; the record type, which a run maps or keeps
+   * as read, never is.
    */
   readonly lookups: readonly TargetHeldLookup[];
   /** The rows about to be written, as the write sends them. */
@@ -68,7 +69,10 @@ export interface TargetHoldsQuestion {
    * can create: a lookup whose one object is such an object is asked about
    * too. One that can name several is not: a task's `WhatId` names any of
    * hundreds, and no read could ask each id of every one. Absent, only the
-   * lookups at objects no clone creates are asked about.
+   * lookups at objects no clone creates are asked about. Of one that can
+   * name a user beside others — a case's team member, an event's invitee —
+   * the users are asked about all the same: their ids tell them, and no run
+   * writes one (`canNameAUserToo`).
    */
   readonly outsideTheRun?: (objectApiName: string) => boolean;
   /** Whether the run has a counterpart in the target for a source id: not asked about. */
@@ -107,19 +111,22 @@ export interface TargetHoldsQuestion {
 }
 
 /**
- * Whether {@link idsTheTargetLacks} asks about a lookup: one whose every object
- * no clone creates, or whose one object is outside the run. Never the record
- * type, which a run maps or keeps as read.
+ * The objects {@link idsTheTargetLacks} asks for the ids a lookup names: all
+ * of one whose every object no clone creates, the one object outside the run,
+ * or the users alone of one that can name a user beside others (`users`).
+ * None for any other, nor for the record type, which a run maps or keeps as
+ * read.
  */
-function isAskedOfTheTarget(
+function askedOfTheTarget(
   lookup: TargetHeldLookup,
   outsideTheRun?: (objectApiName: string) => boolean,
   neverCopied: (objectApiName: string) => boolean = isNeverCopied,
-): boolean {
+): { objects: readonly string[]; users?: true } {
   const targets = lookup.referenceTo ?? [];
-  if (lookup.name === 'RecordTypeId' || targets.length === 0) return false;
-  if (targets.every((target) => neverCopied(target))) return true;
-  return targets.length === 1 && outsideTheRun?.(targets[0]) === true;
+  if (lookup.name === 'RecordTypeId' || targets.length === 0) return { objects: [] };
+  if (targets.every((target) => neverCopied(target))) return { objects: targets };
+  if (targets.length === 1 && outsideTheRun?.(targets[0]) === true) return { objects: targets };
+  return canNameAUserToo(targets, neverCopied) ? { objects: [USER], users: true } : { objects: [] };
 }
 
 /**
@@ -133,17 +140,22 @@ export const KNOWN_IDS_BOUND = 100_000;
 
 /**
  * Of the ids `rows` carry in a lookup at an object no clone creates, or at
- * the one object outside the run it names, those the target holds no record
- * of. An id the target could not be asked about, a query refused, is not
+ * the one object outside the run it names, and of the users' in one that can
+ * name others too, those the target holds no record of. An id the target could not be asked about, a query refused, is not
  * among them: it is carried as before.
  */
 export async function idsTheTargetLacks(
   question: TargetHoldsQuestion,
 ): Promise<ReadonlySet<string>> {
   const { known, ownerMappings = {}, mapped, refused, inactive } = question;
-  const lookups = question.lookups.filter((lookup) =>
-    isAskedOfTheTarget(lookup, question.outsideTheRun, question.neverCopied),
-  );
+  const lookups = question.lookups.flatMap(({ name, referenceTo }) => {
+    const asked = askedOfTheTarget(
+      { name, referenceTo },
+      question.outsideTheRun,
+      question.neverCopied,
+    );
+    return asked.objects.length > 0 ? [{ name, ...asked }] : [];
+  });
   /** Per object asked, the ids not yet asked about. */
   const toAsk = new Map<string, Set<string>>();
   /** The ids of the rows the answer is about: asked now, or known from earlier. */
@@ -152,11 +164,12 @@ export async function idsTheTargetLacks(
     for (const row of question.rows) {
       const id = row[lookup.name];
       if (typeof id !== 'string' || !SALESFORCE_ID.test(id)) continue;
+      if (lookup.users && !id.startsWith(USER_PREFIX)) continue;
       if (lookup.name === 'OwnerId' && ownerMappings[id] !== undefined) continue;
       if (mapped?.(id) === true) continue;
       carried.add(id);
       if (known.has(id)) continue;
-      const objects = lookup.referenceTo ?? [];
+      const { objects } = lookup;
       // An object the target refused a read of cannot say it lacks the id.
       if (objects.some((object) => refused?.has(object) === true)) continue;
       for (const object of objects) {

@@ -30,7 +30,7 @@ export interface ReadsOfARun {
 
 /** Of a run's state, what every scoped read of it is built from. */
 export interface ScopeOfARun extends ReadsOfARun {
-  readonly config: ReadsOfARun['config'] & Pick<ForgeStageConfig, 'rootRecordId'>;
+  readonly config: ReadsOfARun['config'] & Pick<ForgeStageConfig, 'rootRecordId' | 'owners'>;
   readonly graph: Pick<ForgeGraph, 'edges'>;
   readonly scopedBuilder: ScopedSoqlBuilder | null;
   readonly scopeCache: RecordScopeCache | null;
@@ -79,6 +79,7 @@ export function scopeOfTheRun(run: ScopeOfARun, catalog: ReadonlySet<string>) {
     readObjects: run.readObjects,
     catalog,
     broughtById: objectsBroughtById(run, catalog),
+    usersToo: run.config.owners === 'same',
   };
 }
 
@@ -124,7 +125,7 @@ export function lookupsBroughtById(
  * another account came with its cases and its roles.
  */
 export function bringsItsParentAlone(
-  run: Pick<ScopeOfARun, keyof ReadsOfARun | 'scopeCache'>,
+  run: ReadsOfARun & Pick<ScopeOfARun, 'scopeCache'>,
   objectApiName: string,
   fieldInfos: readonly FieldInfo[],
   catalog: ReadonlySet<string>,
