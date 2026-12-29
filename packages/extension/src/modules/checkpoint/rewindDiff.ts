@@ -210,6 +210,11 @@ import {
   type RewindFilesDiff,
   type RewindSchemaDrift,
 } from '@sandforge/shared';
+import {
+  calendarFlags,
+  calendarRowNotSent,
+  isCopyForAnInvitee,
+} from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
@@ -957,7 +962,9 @@ function describedFirstOf(
  * with person accounts, the flag and the account, which tell a person
  * account's contact; of a custom setting, the owner of a hierarchy's row or
  * the name of a list's, which tell a row to bring back from one made since
- * that holds it now (`rewindPlan`); and who last changed each record, when.
+ * that holds it now (`rewindPlan`); of an event or a task, what tells the
+ * copies and the series, which are not made again; and who last changed each
+ * record, when.
  * Never a field gone since: a read that names one is refused whole.
  */
 function changeReadFields(object: CheckpointObject, gone: ReadonlySet<string>): string[] {
@@ -984,6 +991,10 @@ function changeReadFields(object: CheckpointObject, gone: ReadonlySet<string>): 
     for (const field of [flag, account]) {
       if (field !== undefined && !gone.has(field.toLowerCase())) fields.push(field);
     }
+  }
+  for (const calendar of calendarFlags(object.objectApiName)) {
+    const field = heldField(object.fields, calendar);
+    if (field !== undefined && !gone.has(field.toLowerCase())) fields.push(field);
   }
   return [...fields, ...WHO_COLUMNS];
 }
@@ -1703,7 +1714,12 @@ async function diffObject(
     );
     const holdsPersons =
       objectApiName === CONTACT && heldField(object.fields, PERSON_ACCOUNT_FLAG) !== undefined;
-    const isPerson = (row: OrgRow): boolean => holdsPersons && isPersonContact(objectApiName, row);
+    // The copy of an event in an invitee's calendar is told the same way: it
+    // goes, comes back and changes with its event, and made again it would be
+    // an event of its own.
+    const isPerson = (row: OrgRow): boolean =>
+      (holdsPersons && isPersonContact(objectApiName, row)) ||
+      isCopyForAnInvitee(objectApiName, row);
     // A record the snapshot holds that cannot come back with its id is made
     // again, with a new one — but a file, whose body the snapshot does not
     // hold, which a record made again would be without.
@@ -1713,6 +1729,13 @@ async function diffObject(
     // another user's deletion out of sight, and is never made again.
     const outOfSightAs: RewindClass =
       context.access.heldAs(objectApiName) === 'parent' ? 'outOfReach' : lostAs;
+    // Nor is the row of a series made again: the org would make its
+    // occurrences beside those the rewind makes.
+    const holdsCalendar = calendarFlags(objectApiName).length > 0;
+    const lostOf = (row: OrgRow, as: RewindClass): RewindClass =>
+      as === 'toRecreate' && calendarRowNotSent(objectApiName, row) !== undefined
+        ? 'goneForGood'
+        : as;
     const sameSecondFrom = t0s - ORG_DATE_GRAIN_MS;
     const tally: Tally = { fields: 0, cleared: 0, liveNotHeld: 0, deletedHeld: 0 };
     const recordOf = (row: OrgRow): { id: string; key: string } => {
@@ -1946,7 +1969,8 @@ async function diffObject(
           else if (maskedBefore.has(key)) await spool('deletedBeforeMasking').add({ Id: id });
           // Salesforce keeps it in the bin for good.
           else if (stuck.has(key)) {
-            await spool(context.answeredGone.has(key) ? outOfSightAs : lostAs).add({ Id: id });
+            const as = context.answeredGone.has(key) ? outOfSightAs : lostAs;
+            await spool(lostOf(row, as)).add({ Id: id });
           }
           // It comes back with a parent the rewind does not bring back only.
           else if (strandedAs !== undefined) await spool(strandedAs).add({ Id: id });
@@ -1954,7 +1978,7 @@ async function diffObject(
           else if (object.undeletable) await spool('inBin').add({ Id: id });
           // Salesforce brings it back with its parent only, and its parent
           // is not coming back.
-          else await spool(lostAs).add({ Id: id });
+          else await spool(lostOf(row, lostAs)).add({ Id: id });
           continue;
         }
         // Brought back for a moment, with what it took along of the
@@ -2010,20 +2034,26 @@ async function diffObject(
       let ids: string[] = [];
       const named = async (): Promise<void> => {
         const persons = new Set<string>();
-        if (holdsPersons) {
+        /** What becomes of a record its row says more of than its object does. */
+        const told = new Map<string, RewindClass>();
+        if (holdsPersons || holdsCalendar) {
           const batches = await index
             .chunk(ids)
             .batches(checkpoint.snapshotId, objectApiName, RECORDS_PER_CALL);
           for await (const batch of batches ?? []) {
             for (const row of batch) {
               const key = keyOf(row.Id);
-              if (key !== undefined && isPerson(row)) persons.add(key);
+              if (key === undefined) continue;
+              if (isPerson(row)) persons.add(key);
+              else if (holdsCalendar) told.set(key, lostOf(row, outOfSightAs));
             }
           }
         }
         for (const id of ids) {
-          if (persons.has(id.slice(0, 15))) continue;
-          await spool(actedThen(id) ? outOfSightAs : 'outsideDeleted').add({ Id: id });
+          const key = id.slice(0, 15);
+          if (persons.has(key)) continue;
+          const as = told.get(key) ?? outOfSightAs;
+          await spool(actedThen(id) ? as : 'outsideDeleted').add({ Id: id });
         }
         ids = [];
       };

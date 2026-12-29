@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  COPIES_FOR_INVITEES,
+  calendarRowNotSent,
   calendarRowsNotSent,
   calendarRowsSent,
+  isCopyForAnInvitee,
+  relationsOfNoSeries,
   repeatedAs,
   seriesInWords,
   tiesToASeries,
@@ -52,6 +56,35 @@ describe('calendarRowsNotSent', () => {
     count.mockClear();
     expect(await calendarRowsNotSent('Account', 5, count)).toEqual({});
     expect(count).not.toHaveBeenCalled();
+  });
+});
+
+describe('calendarRowNotSent', () => {
+  it('tells the copy of an event from its series, and both from an event', () => {
+    expect(calendarRowNotSent('Event', { IsChild: true })).toBe(COPIES_FOR_INVITEES);
+    expect(calendarRowNotSent('Event', { IsChild: false, IsRecurrence: true })?.noun).toBe(
+      'series',
+    );
+    expect(calendarRowNotSent('Task', { IsRecurrence: true })?.noun).toBe('series');
+    expect(calendarRowNotSent('Event', { IsChild: false, IsRecurrence: false })).toBeUndefined();
+  });
+
+  it('takes a row read without the flags for one that is sent, and no other object for a calendar', () => {
+    expect(calendarRowNotSent('Event', { Subject: 'Visit' })).toBeUndefined();
+    expect(calendarRowNotSent('Account', { IsChild: true })).toBeUndefined();
+    expect(isCopyForAnInvitee('Account', { IsChild: true })).toBe(false);
+  });
+});
+
+describe('relationsOfNoSeries', () => {
+  it('holds the relations of events and of tasks to those of no series, by their own path', () => {
+    expect(relationsOfNoSeries('EventRelation')).toBe('Event.IsRecurrence = false');
+    expect(relationsOfNoSeries('TaskRelation')).toBe('Task.IsRecurrence = false');
+  });
+
+  it('holds no other object, the events and the tasks themselves among them', () => {
+    expect(relationsOfNoSeries('Event')).toBeUndefined();
+    expect(relationsOfNoSeries('AccountContactRelation')).toBeUndefined();
   });
 });
 

@@ -54,8 +54,9 @@ const node = (objectApiName: string, level: number): ForgeGraphNode => ({
   failureCount: 0,
   errors: [],
   createableFieldCount: 0,
-  readableFieldCount: 0,
-  missingFieldPermissions: [],
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 0,
+  batchStrategy: 'auto',
 });
 const OBJECTS = ['Account', 'Contact', 'Event', 'Task'];
 
@@ -68,9 +69,10 @@ async function extracted(
   const extractor = new FrozenDatasetExtractor({
     query: async (soql) => (soql.includes('FROM RecordType') ? [] : readCalendar(tables, soql)),
     describeFields: async (objectApiName) =>
-      (CALENDAR_FIELDS[objectApiName] ?? []).map((field) => ({
-        ...field,
-        referenceTo: field.referenceTo ?? [],
+      (CALENDAR_FIELDS[objectApiName] ?? []).map(({ name, type, referenceTo = [] }) => ({
+        name,
+        type: String(type),
+        referenceTo,
       })),
   });
   return extractor.extract({
@@ -137,9 +139,13 @@ async function loaded(dataset: FrozenDataset) {
       describe: vi.fn(async (_org: string, name: string) => ({
         name,
         fields: CALENDAR_FIELDS[name].map((field) => ({
-          ...field,
+          name: field.name,
+          type: String(field.type),
+          createable: field.createable,
+          updateable: field.updateable,
           nillable: field.nillable ?? true,
           defaultedOnCreate: field.defaultedOnCreate ?? false,
+          referenceTo: field.referenceTo,
         })),
       })),
       picklistValues: vi.fn(async () => []),

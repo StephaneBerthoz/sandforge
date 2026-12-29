@@ -33,6 +33,7 @@ import {
   isCopiedByThePlatform,
   type CheckpointObject,
 } from '@sandforge/shared';
+import { COPY_FLAG, EVENT } from '../../core/common/calendarRows.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { CrudFlsGuard } from '../../core/metadata/CrudFlsGuard.js';
 import type { ObjectDescribe } from '../../core/metadata/describeTypes.js';
@@ -115,9 +116,6 @@ export const SNAPSHOT_STAMPS: readonly string[] = [
 /** The flag of an account, and of a contact, that tells a person account's. */
 export const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
 
-/** The object of an event: read with archived ones, as a task is. */
-const EVENT = 'Event';
-
 /**
  * What a file's snapshot keeps beside the fields a person sets, never
  * compared and never written: the version a new one replaces as the latest,
@@ -153,9 +151,20 @@ function isFile(objectApiName: string): boolean {
   return objectApiName.toLowerCase() === FILE_OBJECT.toLowerCase();
 }
 
-/** The witnesses its snapshot keeps of an object, in lower case: a file's alone has any. */
+/**
+ * What the snapshot of an object keeps beside the fields a person sets, never
+ * compared and never written: a file's witnesses, and what tells the copy of
+ * an event in an invitee's calendar, which goes, comes back and changes with
+ * its event.
+ */
+function witnessNamesOf(objectApiName: string): readonly string[] {
+  if (isFile(objectApiName)) return FILE_WITNESSES;
+  return objectApiName === EVENT ? [COPY_FLAG] : [];
+}
+
+/** {@link witnessNamesOf}, in lower case. */
 function witnessesOf(objectApiName: string): ReadonlySet<string> {
-  return new Set(isFile(objectApiName) ? FILE_WITNESSES.map((name) => name.toLowerCase()) : []);
+  return new Set(witnessNamesOf(objectApiName).map((name) => name.toLowerCase()));
 }
 
 /**
@@ -269,7 +278,8 @@ function fieldsByName(described: CheckpointDescribe): Map<string, CheckpointFiel
  * body, and less a classic encrypted field read masked — and, on an account
  * or a contact of an org with person accounts, the flag that tells a person
  * account's row: a rewind gives a person account its fields back by its kind,
- * and counts its contact with it.
+ * and counts its contact with it. An event's row keeps what tells it from its
+ * copies ({@link witnessNamesOf}).
  */
 export async function captureProjection(
   described: CheckpointDescribe,
@@ -282,11 +292,9 @@ export async function captureProjection(
     kept.push(personFlag.name);
   }
   const file = isFile(described.name);
-  if (file) {
-    for (const witness of FILE_WITNESSES) {
-      const field = byName.get(witness.toLowerCase());
-      if (field) kept.push(field.name);
-    }
+  for (const witness of witnessNamesOf(described.name)) {
+    const field = byName.get(witness.toLowerCase());
+    if (field) kept.push(field.name);
   }
   const notKept = new Set(file ? FILE_SETTINGS_NOT_KEPT.map((name) => name.toLowerCase()) : []);
   const already = new Set(kept.map((name) => name.toLowerCase()));
@@ -480,7 +488,7 @@ export function ignoredFieldsOf(
 
 /**
  * Whether a column of a snapshot of `objectApiName` is a value a rewind
- * compares, rather than a stamp, the person flag or a file's witness.
+ * compares, rather than a stamp, the person flag or a witness ({@link witnessNamesOf}).
  */
 function isValueColumn(objectApiName: string, field: string): boolean {
   const name = field.toLowerCase();

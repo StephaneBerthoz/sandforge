@@ -417,7 +417,7 @@ import { keepGivenBack } from './givenBack.js';
 import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
 import { undeleteStamps } from './undeleteStamps.js';
-import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
+import { platformRecordsOf, withPersonContacts, NotMadeAgain } from './rewindPlatformRecords.js';
 import { rewindPredatesRefusal, type SinceAccepted } from './sinceAccepted.js';
 import {
   NotInBin,
@@ -3673,6 +3673,7 @@ class Rewind {
       for await (const ids of spool.pages(objectApiName)) for (const id of ids) planned.add(id);
     }
     let made = await Recreated.read(folder);
+    const notMade = new NotMadeAgain(this.notes);
     /** The keys the checkpoint holds the records made by this pass by. */
     const madeNow = new Set<string>();
     /** The key the checkpoint holds a record by, whichever Id names it. */
@@ -3747,6 +3748,7 @@ class Rewind {
           addReason(result.reasons, why);
           tally.leftBy('recreate', objectApiName, missing, why);
         }
+        result.planned -= notMade.takeOut(objectApiName, rows);
         for (let at = 0; at < rows.length; at += RECORDS_PER_CALL) {
           if (this.stopped()) {
             const left = rows.length - at;

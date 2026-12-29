@@ -10,6 +10,7 @@ vi.mock('./sfSession.js', async (importOriginal) => {
   return { ...actual, loadOrg: vi.fn(), makeConn: vi.fn() };
 });
 
+import { tiesToASeries } from '../src/core/common/calendarRows.js';
 import { askSf } from '../src/core/connection/sfRun.js';
 import { realDescribe } from '../src/test/realDescribes.js';
 import { SampleSourceOrg } from '../src/test/sampleSourceOrg.js';
@@ -383,11 +384,15 @@ function sentText(object: ObjectName, field = 'Description'): string {
   return String(creates.find(({ name }) => name === object)?.rows[0]?.[field]);
 }
 
-/** The fields of an object a clone writes a value of its own in, the lookups aside. */
+/**
+ * The fields of an object a clone writes a value of its own in, the lookups
+ * aside, and the pattern of a series, which goes with no event of it.
+ */
 function settable(object: ObjectName): string[] {
   return DESCRIBES[object].fields
     .filter((field) => field.createable && field.type !== 'reference')
     .map((field) => field.name)
+    .filter((field) => !tiesToASeries(object, field))
     .sort();
 }
 
@@ -469,7 +474,7 @@ const WITH_EVERYTHING = {
     'OtherStreet',
   ].sort(),
   EmailMessage: ['FromName', 'Headers', 'HtmlBody', 'TextBody'],
-  Event: ['Description', 'Recurrence2PatternText'],
+  Event: ['Description'],
   Lead: ['Company', 'CompanyDunsNumber', 'Description', 'Website', ...REST_OF('')].sort(),
   Quote: [
     'AdditionalName',
@@ -530,8 +535,7 @@ const LEFT: Record<'standard' | 'everything', Record<string, RegExp>> = {
       /(?:Street|City|State|StateCode|PostalCode|Country|CountryCode|Latitude|Longitude)(?:__s)?$/,
     'a birthdate in a field such as DOB__c':
       /^Contact\.(?:DOB|Date_de_naissance|Fecha_Nacimiento|Geburtsdatum)__c$/,
-    'every text whatever it holds':
-      /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Recurrence2PatternText|Subject)$/,
+    'every text whatever it holds': /\.(?:Description|Comments|Headers|HtmlBody|TextBody|Subject)$/,
     'any field SandForge does not recognize': /^Contact\.\w+__c$/,
   },
   everything: {

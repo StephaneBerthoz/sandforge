@@ -21,6 +21,16 @@ describe('platformRowsUnder', () => {
     expect(read?.isPlatform({})).toBe(true);
   });
 
+  it('tells the copy of an event in the calendar of a user it invites, whichever field names the record', () => {
+    for (const field of ['WhatId', 'WhoId']) {
+      const read = platformRowsUnder('Event', field);
+
+      expect(read?.columns).toEqual(['IsChild']);
+      expect(read?.isPlatform({ IsChild: true })).toBe(true);
+      expect(read?.isPlatform({ IsChild: false })).toBe(false);
+    }
+  });
+
   it.each([
     ['Task', 'WhoId'],
     ['Case', 'AccountId'],

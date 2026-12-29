@@ -8,6 +8,8 @@
  * - The items in which a duplicate rule reported them (`DuplicateRecordItem`),
  *   as a removal of a run reads them (`PLATFORM_ADDED`). The sets those are in
  *   are read apart (`rewindDuplicateSets.ts`).
+ * - The copies of an event in the calendars of the users it invites, which go
+ *   with it: the event is counted, once.
  *
  * Counted as records made since outside the checkpoint, they kept what they
  * are about: the rewind line a run printed left 627 cases of that run, with
@@ -20,6 +22,7 @@ import {
   POST_OBJECT,
   unansweredPlatformPost,
 } from '../../core/common/platformPosts.js';
+import { COPY_FLAG, EVENT, isCopyForAnInvitee } from '../../core/common/calendarRows.js';
 import { RECORD_CREATED_POST } from '../../core/common/platformRecords.js';
 
 /** How a read of a child object tells what Salesforce wrote of its own. */
@@ -39,9 +42,15 @@ const TOLD: ReadonlyMap<string, PlatformRowsRead> = new Map([
   ['DuplicateRecordItem.RecordId', { columns: [], isPlatform: () => true }],
 ]);
 
+/** An event names an account, a contact or a deal by one lookup or another: its copies name what it names. */
+const COPIES: PlatformRowsRead = {
+  columns: [COPY_FLAG],
+  isPlatform: (row) => isCopyForAnInvitee(EVENT, row),
+};
+
 /** How to tell what Salesforce wrote among the `child` records that name a record in `field`; none for any other object. */
 export function platformRowsUnder(child: string, field: string): PlatformRowsRead | undefined {
-  return TOLD.get(`${child}.${field}`);
+  return child === EVENT ? COPIES : TOLD.get(`${child}.${field}`);
 }
 
 /** Records of an object outside the checkpoint, and those they hang from, by key. */

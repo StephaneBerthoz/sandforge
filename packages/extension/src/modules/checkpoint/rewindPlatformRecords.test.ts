@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { OrgClock } from '../../core/common/orgClock.js';
 import { id } from '../../test/rewindTestOrg.js';
-import { platformRecordsOf, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
+import {
+  NotMadeAgain,
+  platformRecordsOf,
+  type PlatformRecordsOrg,
+} from './rewindPlatformRecords.js';
 import { Recreated } from './snapshotIndex.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -257,6 +261,48 @@ describe('platformRecordsOf', () => {
 
     expect(theirs.others(batch)).toEqual(batch);
     expect(theirs.unread).toContain('No such column');
+  });
+});
+
+describe('NotMadeAgain', () => {
+  const event = (n: number, flags: Record<string, unknown> = {}): Record<string, unknown> => ({
+    Id: id('00U', n),
+    Subject: 'Visit',
+    ...flags,
+  });
+
+  it('takes the copies of an event and the row of a series out of a page, and says each once', () => {
+    const notes = ['said before'];
+    const notMade = new NotMadeAgain(notes);
+    const first = [event(1), event(2, { IsChild: true }), event(3, { IsRecurrence: true })];
+    const second = [event(4, { IsChild: true }), event(5)];
+
+    expect(notMade.takeOut('Event', first)).toBe(2);
+    expect(notMade.takeOut('Event', second)).toBe(1);
+
+    expect(first.map((row) => row.Id)).toEqual([id('00U', 1)]);
+    expect(second.map((row) => row.Id)).toEqual([id('00U', 5)]);
+    expect(notes[0]).toBe('said before');
+    expect(notes.slice(1)).toEqual([
+      expect.stringMatching(/^Event: 2 copies in invitees' calendars/),
+      expect.stringMatching(/^Event: 1 series/),
+    ]);
+  });
+
+  it('has an event made again go without the pattern of its series', () => {
+    const rows = [event(1, { Recurrence2PatternText: 'RRULE:FREQ=DAILY;COUNT=3' })];
+
+    expect(new NotMadeAgain([]).takeOut('Event', rows)).toBe(0);
+    expect(rows).toEqual([event(1)]);
+  });
+
+  it('leaves the records of another object as they were, and says nothing', () => {
+    const notes: string[] = [];
+    const rows = [{ Id: id('001', 1), IsChild: true }];
+
+    expect(new NotMadeAgain(notes).takeOut('Account', rows)).toBe(0);
+    expect(rows).toEqual([{ Id: id('001', 1), IsChild: true }]);
+    expect(notes).toEqual([]);
   });
 });
 

@@ -25,9 +25,12 @@ import type { PlatformWrittenRows } from './platformRecords.js';
 /** A meeting of a calendar. */
 export const EVENT = 'Event';
 
+/** What tells the copy of an event in the calendar of a user it invites: no insert and no update sets it. */
+export const COPY_FLAG = 'IsChild';
+
 /** The copies of an event in the calendars of the users it invites. */
 export const COPIES_FOR_INVITEES: PlatformWrittenRows = {
-  field: 'IsChild',
+  field: COPY_FLAG,
   value: true,
   noun: "copy in an invitee's calendar",
   plural: "copies in invitees' calendars",
@@ -67,6 +70,23 @@ export function calendarRowsSent(
   return calendarFlags(objectApiName)
     .filter(lists)
     .map((flag) => `${flag} = false`);
+}
+
+/** Whether a row of an object is the copy of an event in the calendar of a user it invites. */
+export function isCopyForAnInvitee(
+  objectApiName: string,
+  row: Readonly<Record<string, unknown>>,
+): boolean {
+  return objectApiName === EVENT && row[COPY_FLAG] === true;
+}
+
+/** Which row of a calendar no copy sends `row` is, or nothing when it may be sent. */
+export function calendarRowNotSent(
+  objectApiName: string,
+  row: Readonly<Record<string, unknown>>,
+): PlatformWrittenRows | undefined {
+  if (isCopyForAnInvitee(objectApiName, row)) return COPIES_FOR_INVITEES;
+  return SERIES[objectApiName]?.find(({ field }) => field !== undefined && row[field] === true);
 }
 
 /** The flags that tell the rows of an object's calendar no copy sends from those it does. */

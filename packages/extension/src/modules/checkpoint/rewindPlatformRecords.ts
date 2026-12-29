@@ -15,6 +15,7 @@
  */
 
 import type { CheckpointObject } from '@sandforge/shared';
+import { calendarRowNotSent } from '../../core/common/calendarRows.js';
 import {
   EMAIL_RELATION,
   listsItsAddress,
@@ -30,8 +31,10 @@ import {
   CONTACT,
   CONTACT_FIELD,
   OPPORTUNITY_CONTACT_ROLE,
+  RowsLeftToThePlatform,
   directAccountContactRelations,
   isPersonAccountRow,
+  leftToThePlatformNote,
   personContactsOfAccounts,
   rolesThePlatformWrote,
   type SoqlQuery,
@@ -210,6 +213,40 @@ export class PlatformRecords {
       if (values.length === 0) return [];
       return [{ ...Object.fromEntries(values.map((field) => [field, record[field]])), Id: id }];
     });
+  }
+}
+
+/**
+ * What a rewind leaves out of the records it makes again: the copies of an
+ * event in its invitees' calendars, which the org makes with their relations,
+ * the row of a series, from which it would make every occurrence beside those
+ * the rewind makes, and the relations of either. An event it makes again goes
+ * without the pattern the org would make its whole series from.
+ */
+export class NotMadeAgain {
+  private readonly left = new RowsLeftToThePlatform(calendarRowNotSent);
+
+  /** @param notes - What the rewind says at its end. */
+  constructor(private readonly notes: string[]) {}
+
+  /** Take them out of `rows`, a page of the records to make again, say them, and answer how many went. */
+  takeOut(objectApiName: string, rows: OrgRow[]): number {
+    const before = new Set(this.wordsOf(objectApiName));
+    const kept = this.left.keep(objectApiName, rows);
+    const taken = rows.length - kept.length;
+    for (const [i, row] of kept.entries()) rows[i] = row;
+    rows.length = kept.length;
+    if (taken > 0) {
+      const others = this.notes.filter((note) => !before.has(note));
+      this.notes.splice(0, this.notes.length, ...others, ...this.wordsOf(objectApiName));
+    }
+    return taken;
+  }
+
+  private wordsOf(objectApiName: string): string[] {
+    return this.left
+      .counts(objectApiName)
+      .map(({ why, count }) => `${objectApiName}: ${leftToThePlatformNote(count, why)}.`);
   }
 }
 

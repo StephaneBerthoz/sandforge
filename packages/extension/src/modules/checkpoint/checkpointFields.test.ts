@@ -209,6 +209,25 @@ describe('captureProjection', () => {
     expect(fields).toEqual([...SNAPSHOT_STAMPS, 'Name']);
   });
 
+  it('keeps what tells an event from its copies in the calendars of the users it invites, never compared nor written back', async () => {
+    const flag = { ...stamp('IsChild', 'boolean'), defaultedOnCreate: true };
+    const event = described('Event', [writable('Subject'), flag]);
+
+    const { fields } = await captureProjection(event, true);
+    const allowed = await restoreAllowList({
+      objectApiName: 'Event',
+      snapshotFields: fields,
+      described: event,
+      ignoredFields: [],
+      viewsEncryptedData: true,
+    });
+
+    expect(fields).toEqual([...SNAPSHOT_STAMPS, 'IsChild', 'Subject']);
+    expect(comparedFields('Event', fields, [])).toEqual(['Subject']);
+    expect(allowed.fields).toEqual(['Subject']);
+    expect(allowed.notWritten).toEqual([]);
+  });
+
   it('reads only the stamps an object describes', async () => {
     const note = {
       name: 'Note__c',
