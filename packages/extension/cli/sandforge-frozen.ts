@@ -2465,6 +2465,7 @@ export function messageLines(
           reusedByKeys: number;
           reusedFromCatalog: number;
           writtenByThePlatform?: number;
+          listPricesLeftOut?: number;
           relationsToGive?: FrozenLoadPlanObject['relationsToGive'];
           fieldsDropped: number;
           picklistsRewritten: number;

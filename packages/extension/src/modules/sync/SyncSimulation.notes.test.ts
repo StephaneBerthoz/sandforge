@@ -364,10 +364,10 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       [
         pricesLinkedNotes(1),
         pricesLinkedNotes(3),
-        pricesLinkedNotes(0),
         pricesLinkedNotes(0, 'INSUFFICIENT_ACCESS'),
       ].map((notes) => keysOf(...notes)),
-    ).toEqual([['pricesLinked'], ['pricesLinked'], [], ['pricesUnread']]);
+    ).toEqual([['pricesLinked'], ['pricesLinked'], ['pricesUnread']]);
+    expect(pricesLinkedNotes(0)).toEqual([]);
   });
 
   it('knows the contacts of person accounts, one or several', async () => {
