@@ -21,7 +21,7 @@ describe('CreatedByRunUser', () => {
   it('counts them by object, says another run would leave new ones, and names the box that mutes', () => {
     const line = said({ objects });
 
-    expect(line).toContain('1,102 of them were created by the user this run writes as');
+    expect(line).toContain('1,102 of the records left were created by the user this run writes as');
     expect(line).toContain('(Contact 1,100, Case 2)');
     expect(line).toContain('another run would leave new ones');
     expect(line).toContain(`tick “${i18n.t('automationMute.box.labelShort')}” when Apply asks`);

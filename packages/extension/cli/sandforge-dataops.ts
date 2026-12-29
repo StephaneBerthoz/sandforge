@@ -373,7 +373,8 @@ by its Id under --json (notInSnapshotIds), the run exits 3, and says the line
 that masks it. So does a --resume for those the runs before it left, but for one
 deleted since, or that holds only what a masking writes. As the run ends, it
 reads each object once more, by the date its records were created, for those
-that came too late for it to mask them; when the org refuses that read, or dates
+that came too late for it to mask them, but for one whose masked fields are all
+empty, or hold only what a masking writes; when the org refuses that read, or dates
 no record of the object, the run says it could not check, names the object under
 --json (lateNotCounted) and exits 3. Records loaded meanwhile with a creation
 date set in the past are not found that way, nor those of a transaction open for

@@ -134,20 +134,23 @@ export class HeldBySnapshot {
     this.held = await idsHeld(this.snapshotId, this.snapshot.rows, tally.objectApiName);
   }
 
-  /** Of rows read of that object, those it holds; the others are counted, named, and kept. */
+  /**
+   * Of rows read of that object, those it holds; the others are counted, named, and kept.
+   *
+   * @param toMask - Whether a row holds a value to mask: one that holds none is not left.
+   */
   only(
     { tally, progress }: MaskedWork,
     rows: Array<Record<string, unknown>>,
+    toMask: (row: Record<string, unknown>) => boolean = () => true,
   ): Array<Record<string, unknown>> {
-    const ids: string[] = [];
-    const kept = rows.filter((row) => {
-      const id = String(row.Id);
-      const holds = this.holds(id);
-      if (!holds) ids.push(id);
-      return holds;
-    });
+    const kept = rows.filter((row) => this.holds(String(row.Id)));
+    const others = rows.filter((row) => !this.holds(String(row.Id)));
+    const ids = others.filter(toMask).map((row) => String(row.Id));
     this.met += kept.length;
-    if (ids.length === 0) return rows;
+    // A resume counted its rows after the snapshot was taken: these are among them.
+    if (this.snapshot.resumed) tally.nothingToMask += others.length - ids.length;
+    if (ids.length === 0) return kept;
     tally.notInSnapshot = (tally.notInSnapshot ?? 0) + ids.length;
     tally.notInSnapshotIds = firstNamed([...(tally.notInSnapshotIds ?? []), ...ids]);
     if (this.snapshot.resumed) {

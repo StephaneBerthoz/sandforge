@@ -90,7 +90,7 @@ describe('createdByRunUserSentence', () => {
 
   it('counts them by object, and says why another run would leave new ones', () => {
     expect(createdByRunUserSentence(objects, 'offered')).toBe(
-      ' Of them, 3 were created by the user this run writes as (Contact 2, Case 1), most likely ' +
+      ' Of the records left, 3 were created by the user this run writes as (Contact 2, Case 1), most likely ' +
         'by a flow or a trigger its updates start: another run would leave new ones. With ' +
         '--mute-automation, the automation the org has a bypass for makes none; turn off the ' +
         'rest while the masking runs.',

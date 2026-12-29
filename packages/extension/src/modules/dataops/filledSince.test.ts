@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { CreatedByRunUser } from './createdByRunUser.js';
 import { filledSince, filledSinceSentence, type EndOfRun } from './filledSince.js';
 import { HeldBySnapshot, type LeftSaid, type MaskedWork } from './heldBySnapshot.js';
+import { LateRecords, type LateRecordsOrg } from './lateRecords.js';
 
 const idOf = (n: number): string => `00Q${String(n).padStart(12, '0')}AAA`;
 
@@ -26,6 +26,15 @@ function workOf(
   };
 }
 
+/** What a run masks of a lead: its Email, or a field its user does not read, which is always taken for filled. */
+const lateOf = (over: Partial<LateRecordsOrg> = {}): LateRecords =>
+  new LateRecords({
+    fields: async () => [{ name: 'Id' }],
+    runUser: async () => undefined,
+    masked: async () => ({ select: 'Id', missing: ['Email'], rulesOf: () => [] }),
+    ...over,
+  });
+
 /** The end of a run whose empty objects now hold `came` records, two to a page. */
 function endOf(came: number, more: Partial<Omit<EndOfRun<MaskedWork>, 'page'>> = {}) {
   const page = vi.fn<EndOfRun<MaskedWork>['page']>(async (_of, afterId) => {
@@ -37,7 +46,7 @@ function endOf(came: number, more: Partial<Omit<EndOfRun<MaskedWork>, 'page'>> =
     stopped: false,
     copies: undefined,
     keeps: false,
-    byRunUser: undefined,
+    late: lateOf(),
     ...more,
     page,
   };
@@ -104,8 +113,8 @@ describe('filledSince', () => {
       fields: vi.fn(async () => [{ name: 'Id' }, { name: 'CreatedById' }]),
       runUser: vi.fn(async () => user),
     };
-    const byRunUser = new CreatedByRunUser(org);
-    const still = endOf(0, { byRunUser });
+    const late = lateOf(org);
+    const still = endOf(0, { late });
     await filledSince([workOf('Lead', 0)], still);
     expect(still.page).toHaveBeenCalledTimes(1);
     expect(org.fields).not.toHaveBeenCalled();
@@ -113,7 +122,7 @@ describe('filledSince', () => {
 
     // Of the three that came, one is in the snapshot, and one a colleague created.
     const lead = workOf('Lead', 0);
-    const end = endOf(3, { byRunUser, copies: copiesOf([1]).copies, keeps: true });
+    const end = endOf(3, { late, copies: copiesOf([1]).copies, keeps: true });
     const { page } = end;
     end.page = vi.fn(async (of, afterId, fields) => {
       const read = await page(of, afterId, fields);
@@ -136,6 +145,46 @@ describe('filledSince', () => {
       [idOf(2), 'Id, CreatedById'],
     ]);
     expect(lead.tally).toMatchObject({ notInSnapshot: 2, createdByRunUser: 1 });
+  });
+
+  it('leaves out what came with nothing to mask, and calls the object read to its end', async () => {
+    const late = lateOf({
+      masked: async () => ({
+        select: 'Id, Email',
+        missing: [],
+        rulesOf: () => [
+          { objectApiName: 'Lead', fieldApiName: 'Email', method: 'fake', config: {} },
+        ],
+      }),
+    });
+    const emails: Array<string | null> = [null, 'person2@example.com', null];
+    const withEmails = (came: number, more: Partial<Omit<EndOfRun<MaskedWork>, 'page'>> = {}) => {
+      const end = endOf(came, { late, ...more });
+      const { page } = end;
+      end.page = vi.fn(async (of, afterId, fields) => {
+        const read = await page(of, afterId, fields);
+        if (!fields.includes('Email')) return read;
+        const rows = read.rows.map((row) => ({
+          ...row,
+          Email: emails[Number(String(row.Id).slice(3, 15)) - 1],
+        }));
+        return { ...read, rows };
+      });
+      return end;
+    };
+    const lead = workOf('Lead', 0);
+    await filledSince([lead], withEmails(3));
+    expect(lead.tally.late).toBe(1);
+    expect(lead.progress.done).toBe(false);
+
+    const only = workOf('Lead', 0);
+    await filledSince([only], withEmails(1));
+    expect(only.tally).not.toHaveProperty('late');
+    expect(only.progress.done).toBe(true);
+
+    const kept = workOf('Lead', 0);
+    await filledSince([kept], withEmails(3, { copies: copiesOf([]).copies, keeps: true }));
+    expect(kept.tally).toMatchObject({ notInSnapshot: 1, notInSnapshotIds: [idOf(2)] });
   });
 
   it('leaves to a resume a record of its snapshot that came back', async () => {

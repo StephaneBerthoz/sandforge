@@ -6,6 +6,7 @@ import {
   type MeanwhileOrg,
 } from './createdMeanwhile.js';
 import { HeldBySnapshot, type MaskedWork } from './heldBySnapshot.js';
+import { LateRecords } from './lateRecords.js';
 import { MAX_CHECKPOINT_REFUSED, progressSchema } from './MaskingCheckpointStore.js';
 import type { IdPage } from './maskingPages.js';
 import type { SliceBounds } from './slices/sliceStatement.js';
@@ -51,7 +52,6 @@ function orgOf(
     asked,
     serverTime: vi.fn(async () => NOW),
     fields: async () => [{ name: 'Id' }, { name: 'CreatedDate' }],
-    runUser: async () => undefined,
     halted: () => false,
     page: async (of, bounds): Promise<IdPage> => {
       asked.push({ of: of.tally.objectApiName, bounds });
@@ -66,6 +66,13 @@ function orgOf(
     ...over,
   };
 }
+
+/** Every record that came holds a value: a field of the rules is not one the user reads. */
+const late = new LateRecords({
+  fields: async () => [{ name: 'Id' }],
+  runUser: async () => undefined,
+  masked: async () => ({ select: 'Id', missing: ['Email'], rulesOf: () => [] }),
+});
 
 /** The snapshot of a run, holding these contacts, and what it was told is left. */
 function copiesOf(
@@ -100,7 +107,7 @@ describe('CreatedMeanwhile', () => {
       const org = orgOf();
       const work = [workOf(), workOf('Lead')];
 
-      await CreatedMeanwhile.of(work, org, undefined);
+      await CreatedMeanwhile.of(work, org, late, undefined);
 
       expect(work.map(({ progress }) => progress.meanwhile)).toEqual([
         { since: SINCE, records: 0, ids: [] },
@@ -117,7 +124,7 @@ describe('CreatedMeanwhile', () => {
     ])('takes this machine’s clock an hour back when the org %s', async (_what, serverTime) => {
       const work = workOf();
 
-      await CreatedMeanwhile.of([work], orgOf([], { serverTime }), undefined);
+      await CreatedMeanwhile.of([work], orgOf([], { serverTime }), late, undefined);
 
       expect(work.progress.meanwhile?.since).toBe(SINCE);
     });
@@ -129,7 +136,7 @@ describe('CreatedMeanwhile', () => {
       const work = [workOf(), workOf('Lead')];
       const { copies } = copiesOf([1], { takenAt: '2026-11-04T14:20:00.900Z' });
 
-      await CreatedMeanwhile.of(work, org, copies);
+      await CreatedMeanwhile.of(work, org, late, copies);
 
       expect(work.map(({ progress }) => progress.meanwhile?.since)).toEqual([
         '2026-11-04T10:20:00.900Z',
@@ -141,7 +148,7 @@ describe('CreatedMeanwhile', () => {
     it('looks from an hour before now, of a snapshot that did not keep when it began', async () => {
       const work = workOf();
 
-      await CreatedMeanwhile.of([work], orgOf(), copiesOf([1]).copies);
+      await CreatedMeanwhile.of([work], orgOf(), late, copiesOf([1]).copies);
 
       expect(work.progress.meanwhile?.since).toBe(SINCE);
     });
@@ -151,7 +158,7 @@ describe('CreatedMeanwhile', () => {
       const meanwhile = { since: '2026-11-03T08:00:00.000Z', records: 1, ids: idsOf(7) };
       const work = workOf('Contact', { afterId: idOf(2), meanwhile });
 
-      await CreatedMeanwhile.of([work], org, undefined);
+      await CreatedMeanwhile.of([work], org, late, undefined);
 
       expect(work.progress.meanwhile).toEqual(meanwhile);
       expect(org.serverTime).not.toHaveBeenCalled();
@@ -161,7 +168,7 @@ describe('CreatedMeanwhile', () => {
       const work = workOf('Contact', { afterId: idOf(2) });
       const { copies } = copiesOf([1], { resumed: true, takenAt: '2026-11-04T10:00:00.000Z' });
 
-      await CreatedMeanwhile.of([work], orgOf(), copies);
+      await CreatedMeanwhile.of([work], orgOf(), late, copies);
 
       expect(work.progress.meanwhile?.since).toBe('2026-11-04T09:00:00.000Z');
     });
@@ -171,7 +178,7 @@ describe('CreatedMeanwhile', () => {
     it('reads its pages with the creation date, takes it off the rows, and holds the records created since alone', async () => {
       const org = orgOf();
       const work = workOf();
-      const run = await CreatedMeanwhile.of([work], org, undefined);
+      const run = await CreatedMeanwhile.of([work], org, late, undefined);
       const rows = [
         { Id: idOf(1), Email: 'a', CreatedDate: BEFORE },
         { Id: idOf(2), Email: 'b', CreatedDate: AFTER },
@@ -194,7 +201,7 @@ describe('CreatedMeanwhile', () => {
       const org = orgOf([2, 4, 5, 6, 9]);
       const since = { since: SINCE, records: 0, ids: [] };
       const work = workOf('Contact', { refused: idsOf(4), meanwhile: since });
-      const run = await CreatedMeanwhile.of([work], org, undefined);
+      const run = await CreatedMeanwhile.of([work], org, late, undefined);
       await run.select('Contact', 'Id');
       run.pageRead(work.progress, [{ Id: idOf(2), CreatedDate: AFTER }]);
 
@@ -202,14 +209,17 @@ describe('CreatedMeanwhile', () => {
 
       expect(work.tally).toMatchObject({ createdDuring: 3, createdDuringIds: idsOf(5, 6, 9) });
       expect(work.progress.refused).toEqual(idsOf(4, 5, 6, 9));
+      // A page with none it left is read by Id alone; what the others hold is read too.
       expect(org.asked.map(({ bounds }) => bounds)).toEqual([
         { createdSince: SINCE },
         { createdSince: SINCE, afterId: idOf(4) },
+        { createdSince: SINCE, afterId: idOf(4) },
+        { createdSince: SINCE, afterId: idOf(6) },
         { createdSince: SINCE, afterId: idOf(6) },
       ]);
       // Its resume reads them by Id: it does not count them again.
       const again = workOf('Contact', { ...work.progress });
-      const resume = await CreatedMeanwhile.of([again], org, undefined);
+      const resume = await CreatedMeanwhile.of([again], org, late, undefined);
       expect(await resume.count([again], false)).toEqual([]);
       expect(again.tally).not.toHaveProperty('createdDuring');
     });
@@ -217,7 +227,7 @@ describe('CreatedMeanwhile', () => {
     it('counts every record of more than a resume tries again by Id, and keeps one more than that', async () => {
       const many = Array.from({ length: MAX_CHECKPOINT_REFUSED + 50 }, (_, i) => i + 1);
       const work = workOf();
-      const run = await CreatedMeanwhile.of([work], orgOf(many, {}, 500), undefined);
+      const run = await CreatedMeanwhile.of([work], orgOf(many, {}, 500), late, undefined);
 
       await run.count([work], false);
 
@@ -231,7 +241,7 @@ describe('CreatedMeanwhile', () => {
       const work = workOf('Contact', {
         meanwhile: { since: SINCE, records: MAX_CHECKPOINT_REFUSED + 1, ids: idsOf(1) },
       });
-      const run = await CreatedMeanwhile.of([work], orgOf([5]), undefined);
+      const run = await CreatedMeanwhile.of([work], orgOf([5]), late, undefined);
 
       expect(await run.count([work], false)).toEqual([
         {
@@ -242,19 +252,59 @@ describe('CreatedMeanwhile', () => {
       expect(work.tally).not.toHaveProperty('createdDuring');
     });
 
+    it('leaves out one that holds nothing to mask, and counts who created the others', async () => {
+      const colleague = '005000000000002AAA';
+      const user = '005000000000001AAA';
+      const asked: string[] = [];
+      const org = orgOf([4, 5, 6], {
+        page: async (_of, _bounds, fields) => {
+          asked.push(fields);
+          return {
+            rows: [
+              { Id: idOf(4), CreatedById: user, Email: null },
+              { Id: idOf(5), CreatedById: user, Email: 'person5@example.com' },
+              { Id: idOf(6), CreatedById: colleague, Email: 'person6@example.com' },
+            ],
+          };
+        },
+      });
+      const emailMasked = new LateRecords({
+        fields: async () => [{ name: 'Id' }, { name: 'CreatedById' }],
+        runUser: async () => user,
+        masked: async () => ({
+          select: 'Id, Email',
+          missing: [],
+          rulesOf: () => [
+            { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+          ],
+        }),
+      });
+      const work = workOf();
+      const run = await CreatedMeanwhile.of([work], org, emailMasked, undefined);
+
+      expect(await run.count([work], false)).toEqual([]);
+
+      expect(asked).toEqual(['Id', 'Id, CreatedById, Email']);
+      expect(work.tally).toMatchObject({
+        createdDuring: 2,
+        createdDuringIds: idsOf(5, 6),
+        createdByRunUser: 1,
+      });
+      expect(work.progress.refused).toEqual(idsOf(5, 6));
+    });
+
     it('looks, in an object it had counted empty, no further than it stands', async () => {
       const org = orgOf([1, 5]);
       const stood = workOf('Contact', { afterId: idOf(3) }, 0);
       const never = workOf('Lead', {}, 0);
-      const run = await CreatedMeanwhile.of([stood, never], org, undefined);
+      const run = await CreatedMeanwhile.of([stood, never], org, late, undefined);
       stood.progress.meanwhile = { since: SINCE, records: 0, ids: [] };
 
       await run.count([stood, never], false);
 
       // What comes after is read on from there apart (`filledSince.ts`).
-      expect(org.asked).toEqual([
-        { of: 'Contact', bounds: { createdSince: SINCE, untilId: idOf(3) } },
-      ]);
+      const read = { of: 'Contact', bounds: { createdSince: SINCE, untilId: idOf(3) } };
+      expect(org.asked).toEqual([read, read]);
       expect(stood.tally.createdDuringIds).toEqual(idsOf(1));
     });
   });
@@ -265,7 +315,7 @@ describe('CreatedMeanwhile', () => {
       work.tally.notInSnapshot = 1;
       work.tally.notInSnapshotIds = idsOf(4);
       const { copies, kept } = copiesOf([1, 2]);
-      const run = await CreatedMeanwhile.of([work], orgOf([2, 4, 5]), copies);
+      const run = await CreatedMeanwhile.of([work], orgOf([2, 4, 5]), late, copies);
 
       expect(await run.select('Contact', 'Id, Email')).toBe('Id, Email');
       expect(await run.count([work], false)).toEqual([]);
@@ -280,7 +330,7 @@ describe('CreatedMeanwhile', () => {
     it('reads its snapshot again only once a record came', async () => {
       const { copies, read } = copiesOf([1, 2]);
       const work = workOf();
-      const run = await CreatedMeanwhile.of([work], orgOf([]), copies);
+      const run = await CreatedMeanwhile.of([work], orgOf([]), late, copies);
 
       expect(await run.count([work], false)).toEqual([]);
 
@@ -290,7 +340,7 @@ describe('CreatedMeanwhile', () => {
     it('says it cannot tell when its snapshot is not read again whole', async () => {
       const work = workOf();
       const { copies } = copiesOf([1, 2], { damaged: true });
-      const run = await CreatedMeanwhile.of([work], orgOf([5]), copies);
+      const run = await CreatedMeanwhile.of([work], orgOf([5]), late, copies);
 
       expect(await run.count([work], false)).toEqual([
         { objectApiName: 'Contact', why: 'its snapshot could not be read again' },
@@ -303,7 +353,7 @@ describe('CreatedMeanwhile', () => {
     it('is not looked for by a run stopped with records left, whose resume does it', async () => {
       const org = orgOf([5]);
       const work = workOf();
-      const run = await CreatedMeanwhile.of([work], org, undefined);
+      const run = await CreatedMeanwhile.of([work], org, late, undefined);
 
       expect(await run.count([work], true)).toEqual([]);
       expect(org.asked).toEqual([]);
@@ -313,7 +363,7 @@ describe('CreatedMeanwhile', () => {
     it('is said of an object that dates no record, whose pages are read without', async () => {
       const work = workOf('Event__x');
       const org = orgOf([5], { fields: async () => [{ name: 'Id' }] });
-      const run = await CreatedMeanwhile.of([work], org, undefined);
+      const run = await CreatedMeanwhile.of([work], org, late, undefined);
 
       expect(await run.select('Event__x', 'Id')).toBe('Id');
       expect(await run.count([work], false)).toEqual([
@@ -331,7 +381,7 @@ describe('CreatedMeanwhile', () => {
         if (of === lead) throw new Error('QUERY_TIMEOUT: running for too long.');
         return page(of, bounds, fields);
       };
-      const run = await CreatedMeanwhile.of([lead, contact], org, undefined);
+      const run = await CreatedMeanwhile.of([lead, contact], org, late, undefined);
 
       expect(await run.count([lead, contact], false)).toEqual([
         { objectApiName: 'Lead', why: 'QUERY_TIMEOUT: running for too long' },
@@ -350,7 +400,7 @@ describe('CreatedMeanwhile', () => {
         return page(of, bounds, fields);
       };
       const work = workOf();
-      const run = await CreatedMeanwhile.of([work], org, undefined);
+      const run = await CreatedMeanwhile.of([work], org, late, undefined);
 
       expect(await run.count([work], false)).toEqual([
         { objectApiName: 'Contact', why: 'the run was stopped first' },
@@ -360,7 +410,7 @@ describe('CreatedMeanwhile', () => {
 
     it('is said of a resume whose first run kept neither date nor value', async () => {
       const work = workOf('Contact', { afterId: idOf(2) });
-      const run = await CreatedMeanwhile.of([work], orgOf([5]), undefined);
+      const run = await CreatedMeanwhile.of([work], orgOf([5]), late, undefined);
 
       expect(await run.count([work], false)).toEqual([
         { objectApiName: 'Contact', why: 'the run it resumes did not keep when it began' },

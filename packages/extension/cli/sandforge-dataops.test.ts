@@ -1688,7 +1688,7 @@ describe('sandforge-dataops', () => {
         'not in the snapshot 2, of which 1 created by the user this run writes as',
       );
       expect(stdout).toContain(
-        'Of them, 1 were created by the user this run writes as (Contact 1)',
+        'Of the records left, 1 were created by the user this run writes as (Contact 1)',
       );
       expect(stdout).toContain('With --mute-automation, the automation the org has a bypass for');
 

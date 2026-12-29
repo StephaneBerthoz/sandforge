@@ -908,7 +908,7 @@ describe('DataOpsHandler — what a masking reads', () => {
                 objects: [{ [field]: creators.length, createdByRunUser: own }],
               });
               expect(answer?.message).toContain(
-                `Of them, ${own} were created by the user this run writes as (Contact ${own})`,
+                `Of the records left, ${own} were created by the user this run writes as (Contact ${own})`,
               );
               expect(answer?.message).toContain('--mute-automation');
               // They keep their values, counted with the others.
@@ -964,6 +964,34 @@ describe('DataOpsHandler — what a masking reads', () => {
             expect(answer?.message).not.toContain('the user this run writes as');
           });
         });
+
+        it.each([
+          ['kept the values first', { snapshot: true }, 'notInSnapshot'],
+          ['kept none', {}, 'createdDuring'],
+        ])(
+          'is not counted when it holds nothing to mask, by a run that %s, behind it and on a page of its own',
+          async (_what, keep, field) => {
+            const empty = (n: number): SlicedRow => ({
+              ...late(idOf('003', n)),
+              Email: null,
+              CreatedById: RUN_USER,
+            });
+            const { contacts } = writtenWith((org) => {
+              org.insert(empty(1));
+              org.insert(empty(9_999));
+            });
+            for (let n = 2_001; n <= 4_600; n++) {
+              contacts.rows.push({ ...person(n), CreatedById: COLLEAGUE });
+            }
+
+            await run(keep);
+
+            const answer = last('dataops:anonymize:response');
+            expect(answer).toMatchObject({ status: 'success', recordsNotMasked: 0 });
+            expect((answer?.objects as object[])[0]).not.toHaveProperty(field);
+            expect(answer?.message).not.toContain('the user this run writes as');
+          },
+        );
 
         it('is counted with those the run met on a page of its own, once the flow had made them', async () => {
           // One behind what it was writing, one past it, on a page it had not read.

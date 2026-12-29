@@ -232,7 +232,8 @@ import {
   orgReasonCode,
   tooHeavyToRead,
 } from '../../modules/dataops/countRefusal.js';
-import type { LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
+import { holdsNothingToMask, type LeftBeforeReads } from '../../modules/dataops/leftBefore.js';
+import { LateRecords } from '../../modules/dataops/lateRecords.js';
 import {
   MaskedContactPoints,
   contactPointsSentence,
@@ -5705,12 +5706,14 @@ export class DataOpsHandler implements DomainHandler {
    * @param onRequest - Called after each request the org answered.
    * @param halted - Whether the run is to make no call more.
    * @param room - Throws, before each request, once the run sent as many as it may.
+   * @param late - What tells those left with values, and who created them.
    */
   private lateRowsReads(
     conn: Connection,
     onRequest: (context: string) => void,
     halted: () => boolean,
     room: () => void,
+    late: LateRecords,
   ): LateRowsReads {
     return {
       count: async (objectApiName, soql) => {
@@ -5719,9 +5722,10 @@ export class DataOpsHandler implements DomainHandler {
         onRequest(`dataops:anonymize count ${objectApiName}`);
         return typeof answer.totalSize === 'number' ? answer.totalSize : 0;
       },
-      page: async ({ objectApiName, where }, bounds) => {
+      late,
+      page: async ({ objectApiName, where }, bounds, read) => {
         room();
-        const page = await idPage(conn, objectApiName, where, bounds, LATE_IDS_A_PAGE);
+        const page = await idPage(conn, objectApiName, where, bounds, LATE_IDS_A_PAGE, read);
         onRequest(`dataops:anonymize query ${objectApiName}`);
         return page;
       },
@@ -6455,11 +6459,33 @@ export class DataOpsHandler implements DomainHandler {
       // stops says from them how many rows of each object it left. A resume
       // counts what the run it resumes left: the rows past where it stopped,
       // and the ones the org refused.
-      // What came during the runs before and was not counted is, and masked by this one.
-      const lateReads = this.lateRowsReads(conn, noteApiUsage, halted, () => {
-        if (payload.maxRequests === undefined || requestsSent < payload.maxRequests) return;
-        throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
+      /** Whether so many requests more stay within those the run was given. */
+      const hasRoomFor = (more: number): boolean =>
+        payload.maxRequests === undefined || requestsSent + more <= payload.maxRequests;
+      const fieldsOf = async (name: string) => (await described.describe(name)).fields;
+      const inForce = template;
+      const maskedOf = (name: string) =>
+        this.maskedFields(
+          described,
+          name,
+          this.maskingRules(name, rulesOfObject(inForce, name), runKey),
+          this.maskingRules(name, personRulesOfObject(inForce, name), runKey),
+        );
+      const late = new LateRecords({
+        fields: fieldsOf,
+        runUser: async () => {
+          if (!hasRoomFor(IDENTITY_REQUESTS)) return undefined;
+          requestsSent += IDENTITY_REQUESTS;
+          return readRunUser(() => conn.identity(), operationId);
+        },
+        masked: maskedOf,
       });
+      const inBound = (): void => {
+        if (hasRoomFor(1)) return;
+        throw new Error(`the run had sent the ${payload.maxRequests} requests it was given`);
+      };
+      const lateReads = this.lateRowsReads(conn, noteApiUsage, halted, inBound, late);
+      // What came during the runs before and was not counted is, and masked by this one.
       if (sliceSet) await countLateRows(lateToCount(sliceSet), lateReads);
       /** The objects of a run in slices counted by the org's approximate figure. */
       const approximate = new Set<string>();
@@ -6966,14 +6992,11 @@ export class DataOpsHandler implements DomainHandler {
             work,
             {
               serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
-              fields: async (name) => (await described.describe(name)).fields,
-              runUser: () => {
-                requestsSent += IDENTITY_REQUESTS;
-                return readRunUser(() => conn.identity(), operationId);
-              },
+              fields: fieldsOf,
               page: idsOf,
               halted,
             },
+            late,
             copies,
           );
       // Its head written before the first call, in place of the journal the run's start adopted.
@@ -7326,6 +7349,7 @@ export class DataOpsHandler implements DomainHandler {
                 : {};
             // What its slices hold already is not masked twice.
             const held = behind ? await this.heldInRange(entry, behind) : undefined;
+            const toMask = await late.toMask(safeObj);
             // Said as it goes, once it holds a row: the slice is backed up before it
             // is masked. Said before its read, the empty one that ends an object in
             // three slices was announced as "slice 4 of about 4".
@@ -7348,7 +7372,7 @@ export class DataOpsHandler implements DomainHandler {
               select: fields,
               bounds,
               skip: (row: BackupRecord) => {
-                if (held?.has(String(row.Id)) === true) return true;
+                if (held && (held.has(String(row.Id)) || !toMask(row))) return true;
                 sayBackingUp();
                 return false;
               },
@@ -7418,14 +7442,7 @@ export class DataOpsHandler implements DomainHandler {
         { conn, engine, about, asked: noteApiUsage, halted },
         runKey,
       );
-      for (const {
-        objectName,
-        where: objectWhere,
-        objectRules,
-        personRules,
-        tally,
-        progress,
-      } of inOrder) {
+      for (const { objectName, where: objectWhere, tally, progress } of inOrder) {
         const safeObj = tally.objectApiName;
         const inSet = sliceSet?.objects.find((o) => o.objectApiName === safeObj);
         // Of a set, one stopped before the read that finds its end is read once more, which ends it.
@@ -7437,17 +7454,7 @@ export class DataOpsHandler implements DomainHandler {
         if (usageAtStop()) break;
         failure.objectName = safeObj;
 
-        const {
-          select: fields,
-          rules: maskedRules,
-          rulesOf,
-          lengths,
-        } = await this.maskedFields(
-          described,
-          safeObj,
-          this.maskingRules(objectName, objectRules, runKey),
-          this.maskingRules(objectName, personRules, runKey),
-        );
+        const { select: fields, rules: maskedRules, rulesOf, lengths } = await maskedOf(safeObj);
         forCheckpoints.reads(safeObj, fields, objectWhere !== undefined);
         if (inSet) keepMaskedOfSet(inSet, fields, maskedRules);
         failure.batchSize = MASKING_BATCH_SIZE;
@@ -7481,7 +7488,8 @@ export class DataOpsHandler implements DomainHandler {
           ) => void,
         ): Promise<boolean> => {
           // Of a run that keeps the values first, only the rows its snapshot holds.
-          const records = copies?.only({ tally, progress }, rowsRead) ?? rowsRead;
+          const toMask = (row: BackupRecord): boolean => !holdsNothingToMask(row, rulesOf(row));
+          const records = copies?.only({ tally, progress }, rowsRead, toMask) ?? rowsRead;
           forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
@@ -7803,17 +7811,11 @@ export class DataOpsHandler implements DomainHandler {
         stopped,
         copies,
         keeps: payload.snapshot === true,
-        byRunUser: meanwhile?.byRunUser,
+        late,
         page: (w, afterId, read) => idsOf(w, afterId !== undefined ? { afterId } : {}, read),
       });
       const readsOf = (w: MaskingWork): LeftBeforeReads => ({
-        fields: () =>
-          this.maskedFields(
-            described,
-            w.tally.objectApiName,
-            this.maskingRules(w.objectName, w.objectRules, runKey),
-            this.maskingRules(w.objectName, w.personRules, runKey),
-          ),
+        fields: () => maskedOf(w.tally.objectApiName),
         rows: async (soql) => {
           const rows = await rowsById(conn, w.tally.objectApiName, soql);
           noteApiUsage(`dataops:anonymize query ${w.tally.objectApiName}`);
@@ -7837,7 +7839,7 @@ export class DataOpsHandler implements DomainHandler {
       // no snapshot holds those rows, so they are left, and said.
       if (sliceSet) {
         if (!cancelled && !usageAtStop() && !sliceStop) {
-          lateUnread = await countLateRows(sliceSet, lateReads);
+          lateUnread = await countLateRows(sliceSet, lateReads, tallies);
         }
         for (const t of tallies) {
           const entry = sliceSet.objects.find((o) => o.objectApiName === t.objectApiName);

@@ -960,6 +960,102 @@ describe('DataOpsHandler — masking in slices', () => {
     expect(set?.state).toBe('done');
   });
 
+  it('counts, of the rows created in a range already masked, those its own user made and none that holds nothing to mask', async () => {
+    const [RUN_USER, COLLEAGUE] = ['005000000000001AAA', '005000000000002AAA'];
+    const made = (n: number, CreatedById: string, Email: string | null): SlicedRow => ({
+      Id: idOf(n),
+      CreatedById,
+      Email,
+    });
+    let clock = Date.parse('2026-11-14T10:00:00.000Z');
+    let inserted = false;
+    const org = orgOf(
+      contactsOf(2500, 2).map((row) => ({ ...row, CreatedById: COLLEAGUE })),
+      {
+        fields: [...FIELDS, 'CreatedById'],
+        runUser: RUN_USER,
+        now: () => (clock += 1000),
+        beforeQuery: (soql) => {
+          if (inserted || !soql.includes(`Id > '${idOf(2000)}'`) || !soql.includes('LIMIT 1000')) {
+            return;
+          }
+          inserted = true;
+          org.insert(made(3, RUN_USER, 'flow@example.com'));
+          org.insert(made(5, COLLEAGUE, 'late@example.com'));
+          org.insert(made(7, RUN_USER, null));
+        },
+      },
+    );
+
+    await send('dataops:anonymize', MASK);
+
+    const answer = last('dataops:anonymize:response')?.payload;
+    expect(answer).toMatchObject({
+      status: 'partial',
+      recordsNotMasked: 2,
+      objects: [{ notMasked: 2, createdByRunUser: 1 }],
+      slices: { lateRecords: 2, state: 'open' },
+    });
+    expect(answer?.message).toContain(
+      'Of the records left, 1 were created by the user this run writes as (Contact 1)',
+    );
+
+    const resumeFrom = await checkpointId();
+    timeline.length = 0;
+    await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
+
+    // The one with nothing to mask is in no slice, and counted by neither run.
+    expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+      status: 'success',
+      recordsProcessed: 2,
+      slices: { lateRecords: 0, state: 'done' },
+    });
+    expect(updated()).toEqual([idOf(3), idOf(5)]);
+  });
+
+  it('asks who it writes as within its bound of requests, and past it leaves that unsaid of the rows it counts as left', async () => {
+    const RUN_USER = '005000000000001AAA';
+    /** What a run answers, of an org that makes a row in the last range once it is masked. */
+    const masked = async (id: string, maxRequests?: number) => {
+      let clock = Date.parse('2026-11-14T10:00:00.000Z');
+      let updates = 0;
+      const org = orgOf(contactsOf(1500, 2), {
+        fields: [...FIELDS, 'CreatedById'],
+        runUser: RUN_USER,
+        now: () => (clock += 1000),
+        afterUpdate: () => {
+          if (++updates !== 8) return;
+          org.insert({ Id: idOf(2101), CreatedById: RUN_USER, Email: 'flow@example.com' });
+        },
+      });
+      await send('dataops:anonymize', { ...MASK, ...(maxRequests ? { maxRequests } : {}) }, id);
+      return {
+        asked: org.journal.filter(({ kind }) => kind === 'identity').length,
+        answer: last('dataops:anonymize:response')?.payload as {
+          objects: Array<Record<string, unknown>>;
+          slices: { requestsSpent: number; lateRecords: number };
+        },
+      };
+    };
+
+    const whole = await masked('run-1');
+    expect(whole).toMatchObject({
+      asked: 1,
+      answer: { objects: [{ notMasked: 1, createdByRunUser: 1 }] },
+    });
+
+    // Its set is open by the row it left: given up, for another run to begin.
+    const { orgId, templateId, objects } = MASK;
+    await send('dataops:anonymize', { orgId, templateId, objects, abandon: true }, 'abandon');
+    const bound = whole.answer.slices.requestsSpent - 1;
+    const bounded = await masked('run-2', bound);
+    expect(bounded).toMatchObject({
+      asked: 0,
+      answer: { objects: [{ notMasked: 1 }], slices: { requestsSpent: bound, lateRecords: 1 } },
+    });
+    expect(bounded.answer.objects[0]).not.toHaveProperty('createdByRunUser');
+  });
+
   describe('beside rows a load inserted minutes before the run began', () => {
     const BEGAN = Date.parse('2026-11-14T10:00:00.000Z');
     /** Created five minutes before the run began, on the org's clock. */

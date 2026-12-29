@@ -90,7 +90,7 @@ export function createdByRunUserSentence(
     none: 'Turn off what makes them while the masking runs.',
   };
   return (
-    ` Of them, ${records} were created by the user this run writes as (${named}), most likely by ` +
+    ` Of the records left, ${records} were created by the user this run writes as (${named}), most likely by ` +
     'a flow or a trigger its updates start: another run would leave new ones. ' +
     dataOpsSaid(ways[mute], voice)
   );

@@ -115,6 +115,24 @@ describe('HeldBySnapshot', () => {
     ]);
   });
 
+  it('leaves out of those it holds no copy of the ones with nothing to mask, which a resume had counted', async () => {
+    const toMask = (row: Record<string, unknown>): boolean => row.Id !== `${idOf(3)}AAA`;
+    for (const resumed of [false, true]) {
+      const { held, said } = snapshotOf([1], resumed);
+      const work = workOf();
+      await held.of(work.tally);
+
+      expect(held.only(work, rowsOf(1, 2, 3), toMask)).toEqual(rowsOf(1));
+
+      expect(work.tally).toMatchObject({
+        notInSnapshot: 1,
+        notInSnapshotIds: [`${idOf(2)}AAA`],
+        nothingToMask: resumed ? 1 : 0,
+      });
+      expect(said).toHaveLength(1);
+    }
+  });
+
   it('says all it left with the snapshot as the run ends, and all is said only of a run that read every object to its end', async () => {
     const ends = async (done: boolean, stopped: boolean): Promise<unknown> => {
       const { held, said } = snapshotOf([1]);

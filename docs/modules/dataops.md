@@ -455,8 +455,10 @@ mask:
   before it began, by the org's clock: one request for up to 2,000 of them,
   those it read included. The hour is for a load or a trigger already at work
   as the run began: the org dates a record as it is inserted, and shows it only
-  once that work is done. Those the run did not read keep their values, and are
-  counted and named: among `notInSnapshot` when it kept the values first, and
+  once that work is done. Where one came too late, what the page holds is read
+  too, one request more: a record whose masked fields are all empty, or hold
+  only what a masking writes, has nothing left to mask and is not counted. The
+  others the run did not read keep their values, and are counted and named: among `notInSnapshot` when it kept the values first, and
   as `createdDuring`, with their first 2,000 Ids in `createdDuringIds`, when it
   did not -- **Resume** then masks them alone, up to 2,000. The run ends partial,
   exit code 3, and a verification of its backup says incomplete. A run stopped
@@ -480,11 +482,11 @@ mask:
   the run still ends partial. To mask without them, tick **Mute the target's
   automation for this run** in Apply's confirmation, or add `--mute-automation`:
   what the org has a bypass for then makes none. Turn off the rest while the
-  masking runs. A run in slices does not tell them apart
+  masking runs. A run in slices says it the same way
 - **What it finds as it ends.** An object that held no record when the
-  run counted it is read again as the run ends, by Id alone, one request when
-  it is still empty: records that came into it meanwhile are left and said the
-  same way, and a run that kept no value ends partial for them too, for its
+  run counted it is read again as the run ends, one request when it is still
+  empty: records that came into it meanwhile with a value to mask are left and
+  said the same way, and a run that kept no value ends partial for them too, for its
   resume to mask. When the org refuses that read, the run ends on
   `COUNT_FAILED`, exit code 1, with every record it had counted masked, and
   names the object. A session that ended is said as one, there and as the
@@ -1330,10 +1332,13 @@ sends no Bulk API batch.
   counts the records past the last slice, and, in each range a slice had
   masked, those created since an hour before that slice was read, by the org's
   clock, that no slice holds: one request a range, and where some are that
-  recent, one more per 2,000 of them, to tell by Id those the slices hold. No
-  backup holds the others, and they were not masked. The hour is for a load or
-  a trigger already at work, as in a run of whole objects. The result says how
-  many, the run ends partial, and Resume masks them, each such range a slice of
+  recent, one more per 2,000 of them, to tell by Id those the slices hold, and
+  another where one is held by none. No backup holds these, and they were not
+  masked. The hour is for a load or a trigger already at work, as in a run of
+  whole objects. Of these, a record whose masked fields are all empty, or hold
+  only what a masking writes, is not counted. The result says how many there
+  are, and how many the user the run writes as created (`createdByRunUser` in
+  its `--json`), the run ends partial, and Resume masks them, each such range a slice of
   its own, marked late, backed up first. A count the org refuses is said with
   the object, as records that may have been left: the run ends partial, exit
   code 3 on the command line, its set open (`slices.lateNotCounted`), and Resume

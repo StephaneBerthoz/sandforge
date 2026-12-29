@@ -6,14 +6,14 @@
  * and what the org runs as it is written are looked up for the objects that
  * hold records alone. One a data load filled meanwhile kept its real values,
  * and the run ended in success without its name. Read again as the run ends,
- * by Id alone, what came is counted and named, and not masked: none of those
- * checks was made for it. A resume counts the object again, and so does a new
- * run.
+ * what came with a value to mask (`lateRecords.ts`) is counted and named, and
+ * not masked: none of those checks was made for it. A resume counts the object
+ * again, and so does a new run.
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import type { CreatedByRunUser } from './createdByRunUser.js';
 import { firstNamed, type HeldBySnapshot, type MaskedWork } from './heldBySnapshot.js';
+import type { LateRecords } from './lateRecords.js';
 
 type Rows = Array<Record<string, unknown>>;
 
@@ -25,8 +25,8 @@ export interface EndOfRun<T extends MaskedWork> {
   copies: HeldBySnapshot | undefined;
   /** Whether it was asked to keep the values first, a snapshot taken or not. */
   keeps: boolean;
-  /** Which of the records that came the user it writes as created. */
-  byRunUser: CreatedByRunUser | undefined;
+  /** Which of the records that came are left with values, and who created them. */
+  late: LateRecords;
   /** A page of an object, by Id, past `afterId`, and where the next one starts. */
   page(of: T, afterId: string | undefined, fields: string): Promise<{ rows: Rows; next?: string }>;
 }
@@ -39,7 +39,7 @@ export interface EndOfRun<T extends MaskedWork> {
  */
 export async function filledSince<T extends MaskedWork>(
   work: readonly T[],
-  { stopped, copies, keeps, byRunUser, page }: EndOfRun<T>,
+  { stopped, copies, keeps, late, page }: EndOfRun<T>,
 ): Promise<string | undefined> {
   let unread: string | undefined;
   for (const of of work) {
@@ -52,19 +52,22 @@ export async function filledSince<T extends MaskedWork>(
       await copies?.of(tally);
       let next: string | undefined = progress.afterId;
       let fields: string | undefined;
+      let toMask: ((row: Record<string, unknown>) => boolean) | undefined;
       do {
         let read = await page(of, next, fields ?? 'Id');
-        // Who created them is read once some came: an object still empty costs the one request.
+        // What they hold is read once some came: an object still empty costs the one request.
         if (fields === undefined && read.rows.length > 0) {
-          fields = (await byRunUser?.select(tally.objectApiName)) ?? 'Id';
+          fields = await late.select(tally.objectApiName);
+          toMask = await late.toMask(tally.objectApiName);
           if (fields !== 'Id') read = await page(of, next, fields);
         }
-        await byRunUser?.count(
+        const rows = toMask ? read.rows.filter(toMask) : read.rows;
+        await late.countOwn(
           tally,
-          read.rows.filter((row) => copies?.holds(String(row.Id)) !== true),
+          rows.filter((row) => copies?.holds(String(row.Id)) !== true),
         );
-        const resumed = copies ? copies.only(of, read.rows) : keeps ? [] : read.rows;
-        if (!copies && keeps) leftWithNoSnapshot(of, read.rows);
+        const resumed = copies ? copies.only(of, rows) : keeps ? [] : rows;
+        if (!copies && keeps) leftWithNoSnapshot(of, rows);
         if (resumed.length > 0) tally.late = (tally.late ?? 0) + resumed.length;
         next = read.next;
       } while (next !== undefined);

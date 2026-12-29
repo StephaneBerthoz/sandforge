@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { LateRecords, type LateRecordsOrg } from '../lateRecords.js';
+import type { MaskingTally } from '../maskingTally.js';
 import type { BackupSetObject, BackupSlice } from './backupSet.js';
 import { countLateRows, lateBoundsOf, tookLateRows, type LateRowsReads } from './lateRows.js';
 
@@ -38,6 +40,15 @@ const setOf = (...objects: BackupSetObject[]) => ({
   objects,
 });
 
+/** What a run masks of a contact: its Email, or a field its user does not read, which is always taken for filled. */
+const lateOf = (over: Partial<LateRecordsOrg> = {}): LateRecords =>
+  new LateRecords({
+    fields: async () => [{ name: 'Id' }],
+    runUser: async () => undefined,
+    masked: async () => ({ select: 'Id', missing: ['Email'], rulesOf: () => [] }),
+    ...over,
+  });
+
 /** The org: `recent` rows created lately, by number, and what the slices hold of them. */
 function reads(
   recent: readonly number[],
@@ -61,6 +72,7 @@ function reads(
       const last = page.at(-1)?.Id;
       return { rows: page, ...(rows.length > pageSize && last ? { next: last } : {}) };
     }),
+    late: lateOf(),
     held: vi.fn<LateRowsReads['held']>(async () => new Set(heldRows.map(idOf))),
     halted: () => false,
     log: vi.fn(),
@@ -92,15 +104,89 @@ describe('countLateRows', () => {
     ]);
   });
 
-  it('reads no Id, and no file, of an object with no recent row in its ranges', async () => {
+  it('reads those past the last slice alone, and no file, of an object with no recent row in its ranges', async () => {
     const contact = contactIn();
-    const org = reads([2100, 2200], []);
+    const org = reads([2100, 2200, 2300], []);
 
     await countLateRows(setOf(contact), org);
 
-    expect(contact).toMatchObject({ tailLeft: 2, done: false });
-    expect(org.page).not.toHaveBeenCalled();
+    expect(contact).toMatchObject({ tailLeft: 3, done: false });
+    expect(vi.mocked(org.page).mock.calls.map(([, bounds]) => bounds)).toEqual([
+      { afterId: idOf(2000) },
+      { afterId: idOf(2200) },
+    ]);
     expect(org.held).not.toHaveBeenCalled();
+  });
+
+  it('leaves out those that hold nothing to mask, and counts who created the others', async () => {
+    const user = '005000000000001AAA';
+    const colleague = '005000000000002AAA';
+    const contact = contactIn();
+    const org = reads([3, 5, 7, 2100, 2200], [], 10);
+    const { page } = org;
+    // The odd ones by the user of the run, a colleague's else; 5 and 2200 with no address.
+    org.page = vi.fn<LateRowsReads['page']>(async (entry, bounds, fields) => {
+      const read = await page(entry, bounds, fields);
+      const rows = read.rows.map((row) => {
+        const n = Number(String(row.Id).slice(3, 15));
+        return {
+          ...row,
+          CreatedById: n % 2 === 1 ? user : colleague,
+          Email: n === 5 || n === 2200 ? null : `person${n}@example.com`,
+        };
+      });
+      return { ...read, rows };
+    });
+    org.late = lateOf({
+      fields: async () => [{ name: 'Id' }, { name: 'CreatedById' }],
+      runUser: async () => user,
+      masked: async () => ({
+        select: 'Id, Email',
+        missing: [],
+        rulesOf: () => [
+          { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake', config: {} },
+        ],
+      }),
+    });
+    const tally: MaskingTally = {
+      objectApiName: 'Contact',
+      total: 2000,
+      masked: 2000,
+      nothingToMask: 0,
+      refused: 0,
+      unanswered: 0,
+      done: true,
+    };
+
+    expect(await countLateRows(setOf(contact), org, [tally])).toEqual([]);
+
+    expect(contact).toMatchObject({ tailLeft: 1, done: false });
+    expect(contact.slices.map((s) => s.lateLeft)).toEqual([2, undefined]);
+    expect(tally.createdByRunUser).toBe(2);
+    expect(vi.mocked(org.page).mock.calls[0]?.[2]).toBe('Id, CreatedById, Email');
+  });
+
+  it('calls an object read to its end when what came past its last slice holds nothing to mask', async () => {
+    const contact = contactIn();
+    const org = reads([2100], []);
+    org.late = lateOf({ masked: async () => ({ select: 'Id', missing: [], rulesOf: () => [] }) });
+
+    await countLateRows(setOf(contact), org);
+
+    expect(contact).toMatchObject({ done: true, lateCounted: true });
+    expect(contact).not.toHaveProperty('tailLeft');
+  });
+
+  it('takes for left every one past the last slice when they cannot be read', async () => {
+    const contact = contactIn();
+    const org = {
+      ...reads([2100, 2200], []),
+      page: () => Promise.reject(new Error('QUERY_TIMEOUT')),
+    };
+
+    expect(await countLateRows(setOf(contact), org)).toEqual(['Contact (QUERY_TIMEOUT)']);
+
+    expect(contact).toMatchObject({ tailLeft: 2, done: false });
   });
 
   it('forgets what it had counted late in a range once its slices hold it', async () => {
@@ -115,7 +201,12 @@ describe('countLateRows', () => {
   it('says of an object that it was not counted, with why, when a stop comes, and goes on to the next', async () => {
     const contact = contactIn();
     const lead: BackupSetObject = { objectApiName: 'Lead', done: true, slices: [] };
-    const org = { ...reads([3], []), halted: () => true };
+    const recent = reads([3], []);
+    const org: LateRowsReads = {
+      ...recent,
+      count: async (object, soql) => (object === 'Lead' ? 0 : recent.count(object, soql)),
+      halted: () => true,
+    };
 
     expect(await countLateRows(setOf(contact, lead), org)).toEqual([
       'Contact (the run was stopped first)',

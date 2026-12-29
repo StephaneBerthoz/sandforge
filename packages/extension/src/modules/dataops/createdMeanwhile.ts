@@ -5,9 +5,10 @@
  * A run reads each object once, page after page by Id. A record created after
  * the page it would have been in kept its real values, and nothing said so:
  * the run ended in success, and its verification reads the records kept alone.
- * As the run ends, each object is read once more, by Id alone, for the records
- * created since an hour before the run began, on the org's clock; those it did
- * not read are counted and named, and left as they are.
+ * As the run ends, each object is read once more for the records created since
+ * an hour before the run began, on the org's clock; those it did not read and
+ * that hold a value to mask (`lateRecords.ts`) are counted and named, and left
+ * as they are.
  *
  * What the run read is told apart by Id, never by the date: the date only
  * keeps that read short. Of a run that keeps the values first, its snapshot
@@ -28,8 +29,8 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { idKey } from '../forge/sample/sampleRank.js';
 import { soqlDateTimeOf } from '../sync/SyncDelta.js';
-import { CreatedByRunUser, type RunUserOrg } from './createdByRunUser.js';
 import { firstNamed, type HeldBySnapshot, type MaskedWork } from './heldBySnapshot.js';
+import type { LateRecords } from './lateRecords.js';
 import { MAX_CHECKPOINT_REFUSED, type MaskingProgress } from './MaskingCheckpointStore.js';
 import type { IdPage } from './maskingPages.js';
 import type { SliceBounds } from './slices/sliceStatement.js';
@@ -51,9 +52,11 @@ export function lookedBackFrom(at: string): string {
 }
 
 /** What is asked of the org. */
-export interface MeanwhileOrg<T extends MaskedWork> extends RunUserOrg {
+export interface MeanwhileOrg<T extends MaskedWork> {
   /** Its time now. */
   serverTime(): Promise<unknown>;
+  /** The fields the user reads of an object. */
+  fields(objectApiName: string): Promise<ReadonlyArray<{ name: string }>>;
   /** A page of the records of an object the run holds to, by Id, within `bounds`. */
   page(of: T, bounds: SliceBounds, fields: string): Promise<IdPage>;
   /** Whether the run is to make no call more. */
@@ -78,15 +81,12 @@ export class CreatedMeanwhile<T extends MaskedWork> {
   private readonly notAllKept = new Set<string>();
   /** The objects whose pages are read with their creation date. */
   private readonly dated = new Set<string>();
-  /** Which of the records left the user the run writes as created. */
-  readonly byRunUser: CreatedByRunUser;
 
   private constructor(
     private readonly org: MeanwhileOrg<T>,
+    private readonly late: LateRecords,
     private readonly copies: HeldBySnapshot | undefined,
-  ) {
-    this.byRunUser = new CreatedByRunUser(org);
-  }
+  ) {}
 
   /**
    * Before the first read of a run: note, beside where each object stands,
@@ -95,14 +95,16 @@ export class CreatedMeanwhile<T extends MaskedWork> {
    * object a resume carries on keeps what the first run noted; of one stopped
    * by a version that noted nothing, its snapshot says it, if it took one.
    *
+   * @param late - Which of the records that came are left with values, and who created them.
    * @param copies - The records its snapshot holds, of a run that keeps the values first.
    */
   static async of<T extends MaskedWork>(
     work: readonly T[],
     org: MeanwhileOrg<T>,
+    late: LateRecords,
     copies: HeldBySnapshot | undefined,
   ): Promise<CreatedMeanwhile<T>> {
-    const meanwhile = new CreatedMeanwhile(org, copies);
+    const meanwhile = new CreatedMeanwhile(org, late, copies);
     const takenAt = Date.parse(copies?.takenAt ?? '');
     let since: string | undefined;
     for (const { progress } of work) {
@@ -207,20 +209,24 @@ export class CreatedMeanwhile<T extends MaskedWork> {
       return { why: `the user reads no ${CREATED_DATE} on it`, undated: true };
     }
     const came = { records: 0, ids: [] as string[] };
-    const fields = await this.byRunUser.select(objectApiName);
     let isNew: ((id: string) => boolean) | undefined;
     let afterId: string | undefined;
     try {
       do {
         if (this.org.halted()) return { why: STOPPED_FIRST };
         const since = { ...bounds, createdSince: meanwhile.since };
-        const read = await this.org.page(
-          of,
-          { ...since, ...(afterId !== undefined ? { afterId } : {}) },
-          fields,
+        const within = { ...since, ...(afterId !== undefined ? { afterId } : {}) };
+        const read = await this.late.among(
+          objectApiName,
+          (fields) => this.org.page(of, within, fields),
+          async () => {
+            const unread = (isNew ??= await this.newOnes(of));
+            const { copies } = this;
+            // Those the run left as it read them are told apart with those it did not read.
+            return ({ Id }) => (copies ? !copies.holds(String(Id)) : unread(String(Id)));
+          },
         );
-        if (read.rows.length > 0) isNew ??= await this.newOnes(of);
-        if (!this.notAllKept.has(objectApiName)) await this.toldApart(of, read.rows, isNew);
+        if (!this.notAllKept.has(objectApiName)) await this.toldApart(of, read.rows);
         const ids = read.rows.map((row) => String(row.Id)).filter((id) => isNew?.(id));
         came.records += ids.length;
         // One more than a resume tries again, so that it is not offered over a part of them.
@@ -236,21 +242,10 @@ export class CreatedMeanwhile<T extends MaskedWork> {
       : undefined;
   }
 
-  /**
-   * Count which of the records a page gives that the run leaves, those counted
-   * before among them, its own user created.
-   */
-  private async toldApart(
-    of: T,
-    rows: Rows,
-    isNew: ((id: string) => boolean) | undefined,
-  ): Promise<void> {
-    const { copies } = this;
-    const left = rows.filter(({ Id }) =>
-      copies ? !copies.holds(String(Id)) : isNew?.(String(Id)),
-    );
-    const own = await this.byRunUser.count(of.tally, left);
-    copies?.createdByRunUser(of, own);
+  /** Count which of the records the run leaves, those counted before among them, its own user created. */
+  private async toldApart(of: T, left: Rows): Promise<void> {
+    const own = await this.late.countOwn(of.tally, left);
+    this.copies?.createdByRunUser(of, own);
   }
 
   /** Whether a record of an object is one no run read, nor counted. */
