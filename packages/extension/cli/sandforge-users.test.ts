@@ -72,6 +72,7 @@ import {
   type UsersTestOrg,
   type UsersTestOrgSetup,
 } from '../src/modules/users/usersOrg.fixtures.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { UsersRunStore } from '../src/modules/users/usersRunStore.js';
 import { commandOf } from './invocation.js';
 import { confirm } from './prompt.js';
@@ -1603,5 +1604,87 @@ describe('a removal', () => {
     );
     expect(org.writes).toHaveLength(writes);
     expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--yes')).toBe(2);
+  });
+});
+
+describe('in a sandbox the editor marks Staging', () => {
+  /** The users of a run that gives one permission set, set up before the sandbox is marked. */
+  const given = async (): Promise<UsersTestOrg> => {
+    const { org } = reach(acmeSetup());
+    const config = configFile({
+      users: [{ username: 'erp.integration@acme.com', permissionSets: ['QA_Tools'] }],
+    });
+    expect(await run('apply', '--org', 'uat', '--config', config, '--yes')).toBe(0);
+    expect(org.assignments).toHaveLength(1);
+    await keepStagingMark(org.organizationId, true);
+    return org;
+  };
+  /** The config that names no permission set any more: a run that replaces the first takes it back. */
+  const without = (): string =>
+    configFile({ users: [{ username: 'erp.integration@acme.com', permissionSets: [] }] });
+  const codes = (): string[] =>
+    ((answer()['refusals'] ?? []) as Array<{ code: string }>).map(({ code }) => code);
+
+  it('takes no access back with --yes without --accept-staging, and says so in the preview: exit 1', async () => {
+    const org = await given();
+
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes', '--json')).toBe(1);
+    expect(usersRemoveAnswerSchema.parse(answer())).toMatchObject({ status: 'failure' });
+    expect(codes()).toEqual(['STAGING_UNCONFIRMED']);
+    expect(stderr).toContain(
+      'refused (STAGING_UNCONFIRMED): uat is a sandbox marked Staging, which may hold real data. ' +
+        'SandForge asks before accesses are taken back from users there, or more than 10,000 ' +
+        'records written. Run refused; give --accept-staging to go on all the same.',
+    );
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--json')).toBe(1);
+    expect(codes()).toEqual(['STAGING_UNCONFIRMED']);
+    expect(org.assignments).toHaveLength(1);
+
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--preview', '--accept-staging')).toBe(
+      0,
+    );
+    expect(await run('remove', '--org', 'uat', '--run', '1', '--yes', '--accept-staging')).toBe(0);
+    expect(org.assignments).toEqual([]);
+  });
+
+  it('refuses so a run that takes back what the run it replaces gave, plan and dry run alike', async () => {
+    const org = await given();
+    const config = without();
+    const line = ['--org', 'uat', '--config', config, '--replaces', '1'];
+
+    expect(await run('plan', ...line, '--json')).toBe(1);
+    expect(usersPlanAnswerSchema.parse(answer())).toMatchObject({ users: [expect.anything()] });
+    expect(codes()).toEqual(['STAGING_UNCONFIRMED']);
+    expect(await run('apply', ...line, '--dry-run')).toBe(1);
+    expect(stdout).toContain('would be refused (STAGING_UNCONFIRMED)');
+    expect(await run('apply', ...line, '--yes')).toBe(1);
+    expect(stderr).toContain('refused (STAGING_UNCONFIRMED)');
+    expect(org.assignments).toHaveLength(1);
+
+    expect(await run('apply', ...line, '--yes', '--accept-staging')).toBe(0);
+    expect(org.assignments).toEqual([]);
+  });
+
+  it('asks nothing more of a run that takes no access back, as the page asks nothing', async () => {
+    const { org } = reach(acmeSetup());
+    await keepStagingMark(org.organizationId, true);
+
+    expect(
+      await run('apply', '--org', 'uat', '--config', configFile(), '--yes', '--accept-user-emails'),
+    ).toBe(0);
+    expect(stderr).not.toContain('STAGING');
+  });
+
+  it('begins its question by why it is asked, where a terminal is there to answer', async () => {
+    await given();
+
+    expect(await run('remove', '--org', 'uat', '--run', '1')).toBe(2);
+    expect(stderr).toContain(
+      'uat is a sandbox marked Staging, which may hold real data. Take back run 1 of the users of uat as above?',
+    );
+    expect(await run('apply', '--org', 'uat', '--config', without(), '--replaces', '1')).toBe(2);
+    expect(stderr).toContain(
+      'uat is a sandbox marked Staging, which may hold real data. Set up 1 user of uat as above?',
+    );
   });
 });

@@ -150,6 +150,11 @@ const ASKED_ACTS = {
     refused: 'Cleanup',
     toGoOn: 'delete the records it finds',
   },
+  accesses: {
+    before: 'accesses are taken back from users there, or more than 10,000 records written',
+    refused: 'Run',
+    toGoOn: 'go on',
+  },
 } as const satisfies Record<string, AskedAct>;
 
 /** The acts {@link stagingRefusal} words. */

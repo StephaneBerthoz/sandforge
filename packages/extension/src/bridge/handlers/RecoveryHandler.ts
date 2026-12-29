@@ -42,6 +42,7 @@ import type { UsersGatedPlan } from '../../modules/users/usersGates.js';
 import type { UsersOrg } from '../../modules/users/usersOrg.js';
 import type { UsersOrgSummary, UsersRefusal } from '../../modules/users/usersPlan.js';
 import type { UsersRunStore } from '../../modules/users/usersRunStore.js';
+import { usersWritesOf } from '../../modules/users/usersWrites.js';
 import { validatePayload } from '../validatePayload.js';
 import {
   PRODUCTION_GUARD_MISSING,
@@ -248,22 +249,6 @@ function refusedPlanOf(
     apiRequests: sent,
     refusals: [refusal],
   };
-}
-
-/** The changes of a plan by what they write: users and logins updated, accesses added, accesses taken back. */
-function writesOf(plan: UsersPlanAnswer): { updated: number; added: number; removed: number } {
-  let updated = 0;
-  let added = 0;
-  let removed = 0;
-  for (const user of plan.users) {
-    if (user.changes.some((change) => !('name' in change))) updated += 1;
-    for (const change of user.changes) {
-      if (!('name' in change)) continue;
-      if (change.to === 'added') added += 1;
-      else removed += 1;
-    }
-  }
-  return { updated, added, removed };
 }
 
 /** Whether two Organization Ids name one org: the 15-character id and its 18-character form alike. */
@@ -684,7 +669,7 @@ export class RecoveryHandler implements DomainHandler {
     const guard = this.deps.infraServices?.productionGuard;
     if (!guard) throw new Refused('FAILED', PRODUCTION_GUARD_MISSING.message, false, 'users');
     const orgTier = guardTierOf(reached.registered);
-    const { updated, added, removed } = writesOf(plan);
+    const { updated, added, removed } = usersWritesOf(plan);
     const asked = [
       {
         operation: 'delete' as const,

@@ -80,6 +80,12 @@ import {
 import type { UsersOrg } from '../src/modules/users/usersOrg.js';
 import type { UsersOrgSummary, UsersRefusal } from '../src/modules/users/usersPlan.js';
 import { previewUsersRemoval, removeUsersRun } from '../src/modules/users/usersRemoval.js';
+import { stagingWords } from '../src/modules/checkpoint/stagingQuestion.js';
+import {
+  usersRemovalWritesOf,
+  usersWritesOf,
+  type UsersWrites,
+} from '../src/modules/users/usersWrites.js';
 import { ADDRESS_LINK_HOURS } from '../src/modules/users/usersResolve.js';
 import {
   USERS_RUN_AT_WORK,
@@ -100,6 +106,13 @@ import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { saidLine, saidThrown } from './saidLine.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  ACCEPT_STAGING,
+  stagingArgsOf,
+  stagingUnconfirmed,
+  type StagingArgs,
+  type StagingAsk,
+} from './stagingGate.js';
 import { untypedTargetRefusal, type TypedTarget } from './targetKind.js';
 import { holdOutputWhole } from './wholeOutput.js';
 
@@ -192,6 +205,13 @@ Options:
                          runs: AUTOMATION_NOT_ACCEPTED, exit 1, nothing
                          written, without it. sandforge env gives it for a
                          resource that says accept: { automation: true }
+  --accept-staging       (plan, apply, remove) take accesses back in a sandbox
+                         marked Staging in the extension on this machine, which
+                         may hold real data: a removal, or a run that takes back
+                         what the one it replaces gave. Without it the question
+                         says so, and --yes is refused, exit 1
+                         (STAGING_UNCONFIRMED), nothing written; plan, --dry-run
+                         and --preview say so
   --include-changed      (remove) put back a profile someone changed since the
                          run all the same
   --json                 print the answer as JSON on stdout, every other line on
@@ -240,9 +260,10 @@ USERS_GROUP_UNKNOWN, a name the org does not hold, its close names listed;
 USERS_TWO_GROUPS, a group name a public group and a queue share;
 USERS_PERMISSION_SET_LICENSE, a permission set whose user license the user's
 profile does not give, or whose permission set license the org does not list;
-USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN and
-AUTOMATION_NOT_ACCEPTED, above; USERS_RUN_NOT_FOUND, a run this machine does
-not keep for the org (a refreshed sandbox answers another Organization Id);
+USERS_EMAILS_NOT_ACCEPTED, USERS_EMAILS_OPEN,
+AUTOMATION_NOT_ACCEPTED and STAGING_UNCONFIRMED, above;
+USERS_RUN_NOT_FOUND, a run this machine does not keep for the org (a refreshed
+sandbox answers another Organization Id);
 USERS_RUN_REPLACED, a run to replace that another run replaced already;
 USERS_RUN_AT_WORK, a run to replace, or to take back, that is still writing on
 this machine: once it has ended.
@@ -295,6 +316,7 @@ export const USERS_FLAGS: CommandFlags = {
     '--accept-user-emails',
     '--accept-emails',
     '--accept-automation',
+    ACCEPT_STAGING,
     '--include-changed',
     '--preview',
   ],
@@ -308,6 +330,7 @@ const PLAN_FLAGS = [
   '--accept-user-emails',
   '--accept-emails',
   '--accept-automation',
+  ACCEPT_STAGING,
   '--json',
 ] as const;
 
@@ -320,6 +343,7 @@ const VERB_FLAGS: Readonly<Record<Verb, readonly string[]>> = {
     '--run',
     '--include-changed',
     '--accept-automation',
+    ACCEPT_STAGING,
     '--preview',
     '--yes',
     '--json',
@@ -327,7 +351,7 @@ const VERB_FLAGS: Readonly<Record<Verb, readonly string[]>> = {
 };
 
 /** What a line asks. */
-export interface UsersArgs {
+export interface UsersArgs extends StagingArgs {
   verb: Verb;
   org: string;
   config?: string;
@@ -422,6 +446,7 @@ export function parseArgs(words: readonly string[]): UsersArgs {
     acceptUserEmails: on.has('--accept-user-emails'),
     acceptEmails: on.has('--accept-emails'),
     acceptAutomation: on.has('--accept-automation'),
+    ...stagingArgsOf([...on]),
     includeChanged: on.has('--include-changed'),
     preview: on.has('--preview'),
   };
@@ -951,6 +976,22 @@ function stopAfterStep(): {
   return { signal: controller.signal, stopped: () => stopped, release };
 }
 
+/** What Production Guard is asked, on the page, of what a run or a removal writes. */
+function askOf(args: UsersArgs, organizationId: string, writes: UsersWrites): StagingAsk {
+  return {
+    act: 'accesses',
+    target: args.org,
+    organizationId,
+    deletes: writes.removed,
+    others: Math.max(writes.updated, writes.added),
+    ...(args.acceptStaging ? { acceptStaging: true } : {}),
+  };
+}
+
+/** A question, after why it is asked of a sandbox marked Staging when it is. */
+const stagedQuestion = (staged: UsersRefusal | undefined, alias: string, question: string) =>
+  staged === undefined ? question : `${stagingWords(alias)} ${question}`;
+
 /** plan, and apply: see the verbs of {@link HELP}. */
 async function planOrApply(
   args: UsersArgs,
@@ -991,7 +1032,16 @@ async function planOrApply(
   const sent = sentSoFar(gated.outsideRequests);
   // An apply sends all this plan sent, then reads the users again before its
   // first write, then writes: what the plan's answer says it sends.
-  const answer = gatedPlanAnswerOf(gated, organization, sent);
+  const planned = gatedPlanAnswerOf(gated, organization, sent);
+  const staged = await stagingUnconfirmed(
+    askOf(args, organization.organizationId, usersWritesOf(planned)),
+  );
+  // Put in the question where one is asked: a refusal of every other line.
+  const asks = args.verb === 'apply' && !args.dryRun && !args.yes;
+  const answer: UsersPlanAnswer =
+    staged === undefined || asks
+      ? planned
+      : { ...planned, refusals: [...(planned.refusals ?? []), staged] };
   const refusals = answer.refusals ?? [];
 
   for (const line of planLines(
@@ -1026,7 +1076,7 @@ async function planOrApply(
       (answer.emailsToPeople > 0
         ? `, Salesforce emailing ${answer.emailsToPeople} ${answer.emailsToPeople === 1 ? 'person' : 'people'}?`
         : '?');
-    if (!(await confirm(question))) {
+    if (!(await confirm(stagedQuestion(staged, args.org, question)))) {
       say('Nothing was written.');
       return;
     }
@@ -1096,6 +1146,7 @@ async function remove(args: UsersArgs): Promise<void> {
     record !== undefined &&
     (await store.list(organization.organizationId)).some((each) => each.replaces === run);
   let refused: UsersRefusal | undefined;
+  let staged: UsersRefusal | undefined;
   if (record !== undefined && !replaced) {
     automation = await readUsersAutomation(conn, args.org, writtenByRemoval(record));
     refused = usersAutomationRefusal(
@@ -1108,16 +1159,21 @@ async function remove(args: UsersArgs): Promise<void> {
     if (automation.kind !== 'none') {
       for (const line of automationLines(automation, args.org, 'users are put back')) say(line);
     }
-    if (refused !== undefined && !args.preview) {
+    staged = await stagingUnconfirmed(
+      askOf(args, organization.organizationId, usersRemovalWritesOf(record)),
+    );
+    // Staging: refused with --yes, said by a preview, and put in the question of a terminal.
+    const stops = [refused, args.yes ? staged : undefined].filter((each) => each !== undefined);
+    if (stops.length > 0 && !args.preview) {
       const answer: UsersRemoveAnswer = {
         org: organization,
         run,
         status: 'failure',
         users: [],
         apiRequests: reached.typingRequests + org.requests() + automationRequestsOf(automation),
-        refusals: [refused],
+        refusals: stops,
       };
-      process.stderr.write(`${refusedLine(refused)}\n`);
+      for (const refusal of stops) process.stderr.write(`${refusedLine(refusal)}\n`);
       if (args.json) printAnswer(answer);
       endWith(FAILED_EXIT);
       return;
@@ -1134,7 +1190,10 @@ async function remove(args: UsersArgs): Promise<void> {
       run,
       includeChanged: args.includeChanged,
     });
-    const refusals = [...(found.refusals ?? []), ...(refused !== undefined ? [refused] : [])];
+    const refusals = [
+      ...(found.refusals ?? []),
+      ...[refused, args.preview ? staged : undefined].filter((each) => each !== undefined),
+    ];
     if (args.preview || refusals.length > 0) {
       const answer: UsersRemoveAnswer = {
         ...found,
@@ -1158,7 +1217,8 @@ async function remove(args: UsersArgs): Promise<void> {
       return;
     }
     for (const line of removalPreviewLines(found, args.org)) say(line);
-    if (!(await confirm(`Take back run ${run} of the users of ${args.org} as above?`))) {
+    const question = `Take back run ${run} of the users of ${args.org} as above?`;
+    if (!(await confirm(stagedQuestion(staged, args.org, question)))) {
       say('Nothing was written.');
       return;
     }
