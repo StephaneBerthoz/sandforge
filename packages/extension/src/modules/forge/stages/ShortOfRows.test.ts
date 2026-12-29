@@ -33,9 +33,10 @@ describe('ShortOfRows', () => {
             recordSummary: 'Order order-1-in-target Status=Activated',
             messages: [
               'Given this status without 1 of the OrderItem records it has in the source, which did ' +
-                'not go in: it is not whole. Settle why, then retry: a retry sets it back to a draft, ' +
-                'writes it and gives it this status again. By hand, set it back to a draft first where ' +
-                'the target takes no OrderItem on one past Draft.',
+                'not go in: it is not whole. Settle why first. In VS Code, Retry failed then sets it ' +
+                'back to a draft, writes the OrderItem and gives it this status again. From the command ' +
+                'line, take the run back with --remove, then run it again. By hand, set it back to a ' +
+                'draft first where the target takes no OrderItem on one past Draft.',
             ],
           },
         ],
@@ -89,6 +90,11 @@ describe('ShortOfRows', () => {
       'Order order-0-in-target Status=Activated',
       'Order order-1-in-target Status=Activated',
       'Order (3 more)',
+    ]);
+    // What makes them whole is said of those named: a command line has no retry.
+    expect(short.reports()[0]?.samples[2]?.messages).toEqual([
+      'Given their status without all of their OrderItem records too: what makes those named whole ' +
+        'does the same for these.',
     ]);
   });
 });

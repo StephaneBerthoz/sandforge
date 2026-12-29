@@ -65,14 +65,16 @@ export class ShortOfRows {
     this.given.set(objectApiName, of);
     of.count++;
     if (of.samples.length === NAMED) return;
-    const them = count === 1 ? 'it' : 'them';
+    // The command line has no retry of a run whose records were refused.
     of.samples.push({
       recordSummary: `${objectApiName} ${id} Status=${status}`,
       messages: [
         `Given this status without ${count} of the ${child.object} records it has in the source, ` +
-          `which did not go in: it is not whole. Settle why, then retry: a retry sets it back to a ` +
-          `draft, writes ${them} and gives it this status again. By hand, set it back to a draft ` +
-          `first where the target takes no ${child.object} on one past Draft.`,
+          'which did not go in: it is not whole. Settle why first. In VS Code, Retry failed then ' +
+          `sets it back to a draft, writes ${count === 1 ? `the ${child.object}` : 'them'} and ` +
+          'gives it this status again. From the command line, take the run back with --remove, ' +
+          'then run it again. By hand, set it back to a draft first where the target takes no ' +
+          `${child.object} on one past Draft.`,
       ],
     });
   }
@@ -97,8 +99,8 @@ export class ShortOfRows {
                 recordSummary: `${objectApiName} (${count - NAMED + 1} more)`,
                 messages: [
                   `Given their status without all of their ` +
-                    `${STATUS_NEEDS_CHILDREN[objectApiName]?.object ?? ''} records too: a retry ` +
-                    'does the same for each.',
+                    `${STATUS_NEEDS_CHILDREN[objectApiName]?.object ?? ''} records too: what ` +
+                    'makes those named whole does the same for these.',
                 ],
               },
             ],

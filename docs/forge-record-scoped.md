@@ -276,9 +276,12 @@ named the same way, unmarked: the run does not end partial for what you chose.
 
 The platform activates an order on one product, however many the source holds.
 An order the run activated short of a product the target refused, or that the run
-held back, is named in a note of its object: how many products it lacks, and that
-a retry sets it back to Draft, writes them and activates it again. The run ends
-partial for the products, counted under their own object.
+held back, is named in a note of its object, with how many products it lacks.
+Settle why they were refused first. In VS Code, **Retry failed** then sets the
+order back to Draft, writes them and activates it again. The command line has no
+retry of a run whose records were refused: take the run back with `--remove`,
+then run it again. The run ends partial for the products, counted under their own
+object.
 
 A Knowledge article (`Knowledge__kav`) is created as a draft whatever its row
 says: the platform takes its publication from no insert and no update. Once

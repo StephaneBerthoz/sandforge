@@ -194,7 +194,7 @@ describe('the fields an org took no value of from a forge resource', () => {
             recordSummary: 'Order 801000000000001AAA Status=Activated',
             messages: [
               'Given this status without 1 of the OrderItem records it has in the source, which did ' +
-                'not go in: it is not whole. Settle why, then retry.',
+                'not go in: it is not whole. Settle why first.',
             ],
           },
         ],
