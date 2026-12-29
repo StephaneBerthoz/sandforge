@@ -211,6 +211,7 @@ function standingOf(lines: readonly DataChangeLine[]): Standing[] {
         mark: {
           kind: 'masked',
           at: line.at,
+          ...(line.kind === 'masking' ? { began: line.at } : began !== undefined ? { began } : {}),
           fields: line.fields,
           ...(line.kind === 'masking' ? { unfinished: true as const } : {}),
         },
@@ -231,7 +232,9 @@ function standingOf(lines: readonly DataChangeLine[]): Standing[] {
 /** `one`, ended at `at` when it was begun and not ended. */
 function endedAt(one: Standing, at: string): Standing {
   if (!one.begun || one.mark.kind !== 'masked') return one;
-  return { ...one, begun: false, mark: { kind: 'masked', at, fields: one.mark.fields } };
+  const { began, fields } = one.mark;
+  const mark = { kind: 'masked' as const, at, ...(began !== undefined ? { began } : {}), fields };
+  return { ...one, begun: false, mark };
 }
 
 /** Whether `one` is of the run or the set `id`, or of a resume of it. */
@@ -366,6 +369,7 @@ function broughtBack(
     mark: {
       kind: 'masked',
       at: line.at,
+      began: line.at,
       fields,
       ...(heldBefore.length > 0 ? { heldBefore } : {}),
       ...(line.rewind !== undefined ? { broughtBackBy: line.rewind } : {}),

@@ -601,7 +601,8 @@ describe('a rewind to a checkpoint taken while a masking held, given back since 
 
       await expect(undo()).resolves.toBe('partial');
 
-      expect((await asked())?.fields).toEqual(FIELDS_MASKED);
+      // The contacts are back: of the accounts alone, one is masked for all it knows.
+      expect((await asked())?.fields).toEqual(['Account.Name']);
     });
 
     it('still asks of the fields a backup kept while that masking held was restored to since, in a record the rewind had not written', async () => {

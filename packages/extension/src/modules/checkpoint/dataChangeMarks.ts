@@ -183,6 +183,8 @@ export type DataChangeMark =
   | {
       kind: 'masked';
       at: string;
+      /** When it began to write, as its lines say; absent when none does. */
+      began?: string;
       fields: string[];
       unfinished?: true;
       heldBefore?: Array<{ from: string; to: string }>;
@@ -666,6 +668,14 @@ export interface MaskedAside {
    */
   endedAtOf?: Readonly<Record<string, string>>;
 }
+
+/**
+ * How long after a masking ended, on this machine's clock, a record deleted
+ * is still taken for deleted before it, and how long before it began one that
+ * moved for moved during it: the org stamps a record on its own clock, which
+ * may run apart from this machine's.
+ */
+export const MASKING_CLOCK_MARGIN_MS = 5 * 60_000;
 
 /** When the last masking of `objectApiName` ended, of the fields set aside: undefined when none is its own. */
 export function maskingEndOf(

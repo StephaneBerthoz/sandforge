@@ -93,7 +93,7 @@ describe('fieldsLeftOf', () => {
 describe('changesStanding', () => {
   it('dates a masking begun and never ended, its process killed, from when it began, and says it has no end', () => {
     expect(changesStanding([masking(1, ['Contact.Email'], { run: 'run-1' })])).toEqual([
-      { kind: 'masked', at: at(1), fields: ['Contact.Email'], unfinished: true },
+      { kind: 'masked', at: at(1), began: at(1), fields: ['Contact.Email'], unfinished: true },
     ]);
   });
 
@@ -107,8 +107,8 @@ describe('changesStanding', () => {
         masked(4, ['Contact.Email'], { run: 'run-1' }),
       ]),
     ).toEqual([
-      { kind: 'masked', at: at(3), fields: ['Case.SuppliedEmail'], unfinished: true },
-      { kind: 'masked', at: at(4), fields: ['Contact.Email'] },
+      { kind: 'masked', at: at(3), began: at(3), fields: ['Case.SuppliedEmail'], unfinished: true },
+      { kind: 'masked', at: at(4), began: at(1), fields: ['Contact.Email'] },
     ]);
   });
 
@@ -186,6 +186,7 @@ describe('changesStanding', () => {
     expect(mark).toEqual({
       kind: 'masked',
       at: at(30),
+      began: at(30),
       fields: ['Contact.Email'],
       heldBefore: [{ from: at(1), to: at(10) }],
     });
@@ -267,10 +268,10 @@ describe('changesStanding', () => {
           finished(6, 'run-1'),
         ]),
       ).toEqual([
-        { kind: 'masked', at: at(6), fields: CONTACT },
-        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
-        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
-        { kind: 'masked', at: at(5), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(6), began: at(1), fields: CONTACT },
+        { kind: 'masked', at: at(6), began: at(2), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(6), began: at(3), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(5), began: at(4), fields: ['Lead.Email'] },
       ]);
       expect(changesStanding([...killed, finished(6, 'run-9')])).toEqual(changesStanding(killed));
     });
@@ -295,9 +296,9 @@ describe('changesStanding', () => {
           restored(6, ['Contact.Email', 'Lead.Email'], { run: 'run-1', rows: ROWS }),
         ]),
       ).toEqual([
-        { kind: 'masked', at: at(6), fields: CONTACT },
-        { kind: 'masked', at: at(6), fields: ['Lead.Email'] },
-        { kind: 'masked', at: at(6), fields: CONTACT },
+        { kind: 'masked', at: at(6), began: at(1), fields: CONTACT },
+        { kind: 'masked', at: at(6), began: at(2), fields: ['Lead.Email'] },
+        { kind: 'masked', at: at(6), began: at(3), fields: CONTACT },
       ]);
     });
   });
@@ -320,9 +321,11 @@ describe('changesStanding', () => {
           ...undone,
           restoring(30, 15, { fields: ['contact.phone', 'Lead.Email'] }),
         ]),
-      ).toEqual([{ kind: 'masked', at: at(30), fields: ['Contact.Phone'], heldBefore }]);
+      ).toEqual([
+        { kind: 'masked', at: at(30), began: at(30), fields: ['Contact.Phone'], heldBefore },
+      ]);
       expect(changesStanding([...undone, restoring(30, 15, { objects: ['contact'] })])).toEqual([
-        { kind: 'masked', at: at(30), fields: FIELDS, heldBefore },
+        { kind: 'masked', at: at(30), began: at(30), fields: FIELDS, heldBefore },
       ]);
       expect(changesStanding([...undone, restoring(30, 15, { objects: ['Lead'] })])).toEqual([]);
     });
@@ -364,7 +367,7 @@ describe('changesStanding', () => {
       const again = [...heldBefore, { from: at(30), to: at(38) }];
       for (const readAt of [15, 35]) {
         expect(changesStanding([...twice, restoring(50, readAt, { fields: FIELDS })])).toEqual([
-          { kind: 'masked', at: at(50), fields: FIELDS, heldBefore: again },
+          { kind: 'masked', at: at(50), began: at(50), fields: FIELDS, heldBefore: again },
         ]);
       }
       expect(changesStanding([...twice, restoring(50, 25, { fields: FIELDS })])).toEqual([]);
@@ -373,8 +376,8 @@ describe('changesStanding', () => {
     it('counts it once, from the first time it was brought back, for what is written back while it holds', () => {
       const brought = [...undone, restoring(30, 15, { fields: ['Contact.Email'] })];
       expect(changesStanding([...brought, restoring(40, 15, { fields: FIELDS })])).toEqual([
-        { kind: 'masked', at: at(30), fields: ['Contact.Email'], heldBefore },
-        { kind: 'masked', at: at(40), fields: ['Contact.Phone'], heldBefore },
+        { kind: 'masked', at: at(30), began: at(30), fields: ['Contact.Email'], heldBefore },
+        { kind: 'masked', at: at(40), began: at(40), fields: ['Contact.Phone'], heldBefore },
       ]);
     });
 
@@ -496,6 +499,7 @@ describe('changesStanding', () => {
               {
                 kind: 'masked',
                 at: at(32),
+                began: at(32),
                 fields: ['Contact.Email'],
                 heldBefore: [
                   { from: at(11), to: at(18) },

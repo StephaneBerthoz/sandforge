@@ -160,7 +160,11 @@ describe('dataChangesOf', () => {
     );
 
     await expect(dataChangesOf(folder, root)).resolves.toEqual([
-      { ...masked('2026-11-21T08:00:00.000Z', ['Contact.Email']), unfinished: true },
+      {
+        ...masked('2026-11-21T08:00:00.000Z', ['Contact.Email']),
+        began: '2026-11-21T08:00:00.000Z',
+        unfinished: true,
+      },
     ]);
 
     await markDataChange(ORG, { kind: 'unmasked', run: 'run-1' }, { root });
@@ -189,6 +193,7 @@ describe('dataChangesOf', () => {
     await expect(dataChangesOf(folder, root)).resolves.toEqual([
       {
         ...masked(day(4).toISOString(), ['Contact.Email']),
+        began: day(4).toISOString(),
         heldBefore: [{ from: day(1).toISOString(), to: day(3).toISOString() }],
       },
     ]);

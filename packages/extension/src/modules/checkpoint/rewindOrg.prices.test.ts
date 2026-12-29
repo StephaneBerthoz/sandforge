@@ -191,7 +191,7 @@ describe('a rewind of an opportunity product and its two prices', () => {
     ]);
   });
 
-  it('says of a masked price its owner set aside only what a rewind writes of it: a product still in the org keeps its own', async () => {
+  it('says nothing of a masked price its owner set aside while every product is in the org, which keeps its own', async () => {
     const t = await unitPriceAside();
     clock.now = SINCE;
     t.org.edit(PRODUCT, line(1), { UnitPrice: 99, TotalPrice: 198 });
@@ -211,12 +211,8 @@ describe('a rewind of an opportunity product and its two prices', () => {
     expect(t.org.all(PRODUCT)).toEqual([
       expect.objectContaining({ Id: line(1), UnitPrice: 99, TotalPrice: 198 }),
     ]);
-    // No field the rewind gives back to the org: it was not unmasked.
-    expect(diff.maskedSince).toMatchObject({
-      fields: [],
-      madeAgain: [`${PRODUCT}.TotalPrice`],
-      givenBack: true,
-    });
+    // Nothing the rewind writes of it, no product made again: nothing said.
+    expect(diff.maskedSince).toBeUndefined();
   });
 
   it.each([

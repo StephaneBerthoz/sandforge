@@ -344,7 +344,9 @@ What a restore does, in order:
   lets no one write any more, a formula since for one, which the restore left
   out (`leftOut`). No restore puts that field back: its box, or
   `--accept-unmask`, lets the rewind, the undo or the replay go, as it does for
-  those records
+  those records. A rewind then asks of the fields a record of the org holds
+  otherwise than the checkpoint and may have been masked in, and of no
+  other: see [Masked since this checkpoint](checkpoint.md#the-preview)
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the

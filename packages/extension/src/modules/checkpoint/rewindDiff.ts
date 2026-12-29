@@ -274,7 +274,7 @@ import {
   type ObjectRead,
   type PreCheck,
 } from './orgStreams.js';
-import { maskingEndOf, type MaskedAside } from './dataChangeMarks.js';
+import { maskingEndOf, type MaskedAside, MASKING_CLOCK_MARGIN_MS } from './dataChangeMarks.js';
 import type { OutsideParent } from './outsideWent.js';
 import { relationsOutside, type OutsideRelation } from './relationsOutside.js';
 import { ORG_ACCESS, type ActAccess } from './rewindAccess.js';
@@ -1158,13 +1158,6 @@ function othersOf(
   const deleters = [...back].filter(([, record]) => record.by !== userKey).map(([key]) => key);
   return wentWith(deleters, back);
 }
-
-/**
- * How long after a masking ended, on this machine's clock, a record deleted
- * is still taken for deleted before it: the org stamps a delete on its own
- * clock, which may run apart from this machine's.
- */
-const MASKING_CLOCK_MARGIN_MS = 5 * 60_000;
 
 /**
  * Of the records deleted since that a rewind would bring back, those a

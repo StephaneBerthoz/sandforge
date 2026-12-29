@@ -342,6 +342,7 @@ import {
   type ChangedBefore,
 } from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
+import { maskedInDoubt } from './maskedInDoubt.js';
 import { outsideAlongOf } from './outsideAlong.js';
 import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
@@ -1941,16 +1942,10 @@ export function counted(
  *   the next rewind of the checkpoint takes it up.
  */
 export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise<RewindOutcome> {
-  // What DataOps masked and erased since: the fields masked set aside, unless
-  // it was asked to give them back, for every read and write of the rewind.
   const marks = await dataChangesOf(asked.folder);
   const changed = changedSince(marks, asked.checkpoint);
-  const request: RewindRequest = {
-    ...asked,
-    checkpoint: withMaskedAside(asked.checkpoint, changed.maskedSince, asked.acceptUnmask === true),
-  };
-  const { checkpoint, orgName } = request;
-  if (request.reusesPreview && request.reusesPreview.previewId !== request.previewId) {
+  const { checkpoint, orgName } = asked;
+  if (asked.reusesPreview && asked.reusesPreview.previewId !== asked.previewId) {
     throw new Error('A rewind acts on the preview it names: the one given is another.');
   }
   const count = counted(deps.org, deps.undelete);
@@ -1962,8 +1957,8 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
     {
       act: 'rewind',
       orgName,
-      registered: request.registered,
-      username: request.username,
+      registered: asked.registered,
+      username: asked.username,
       organizationId: checkpoint.org.organizationId,
       customSettings: holdsCustomSettings(checkpoint),
     },
@@ -1980,24 +1975,30 @@ export async function rewindOrg(deps: RewindDeps, asked: RewindRequest): Promise
   if (remasked) return { rewound: false, refusal: remasked };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
-  const rewind = new Rewind(
-    deps,
-    request,
-    count,
-    locked.lock,
-    guard.queryAllFiles,
-    {
-      grants: guard.grants,
-      ...(userId !== undefined ? { userId } : {}),
-    },
-    maskedAsideOf(changed.maskedSince, asked.acceptUnmask === true),
-  );
+  let rewind: Rewind | undefined;
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
+    // The fields masked since set aside, for every read and write of it, where
+    // it would write a value from before back, unless asked to.
+    const unmask = asked.acceptUnmask === true;
+    const reader = compositeReader(count.org, deps.signal);
+    const told = { ...asked, marks, ...changed, reader, org: count.org, now: deps.now };
+    const masked = unmask ? undefined : await maskedInDoubt(told);
+    rewind = new Rewind(
+      deps,
+      { ...asked, checkpoint: withMaskedAside(checkpoint, masked, unmask) },
+      count,
+      locked.lock,
+      guard.queryAllFiles,
+      { grants: guard.grants, ...(userId !== undefined ? { userId } : {}) },
+      maskedAsideOf(masked, unmask),
+    );
     return await rewind.go();
+  } catch (err: unknown) {
+    throw err instanceof OrgReadStopped ? new RewindStopped() : err;
   } finally {
-    await rewind.cleanUp();
+    await rewind?.cleanUp();
     locked.lock.release();
   }
 }

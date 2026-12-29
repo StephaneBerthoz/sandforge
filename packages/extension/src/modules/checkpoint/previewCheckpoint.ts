@@ -101,6 +101,7 @@ import {
   type OrgLockHolder,
 } from './OrgCheckpointStore.js';
 import { actAccessOf } from './rewindAccess.js';
+import { maskedInDoubt } from './maskedInDoubt.js';
 import { deletedOutsideOf } from './relationsOutside.js';
 import { objectsWrittenBy, rewindStepsOf, selectionDiff, unpickedActsOf } from './rewindBounds.js';
 import { classFileOf, rewindDiff } from './rewindDiff.js';
@@ -417,7 +418,6 @@ export async function previewCheckpoint(
   const unmask =
     request.acceptUnmask === true &&
     maskedAfterList(marks, request.checkpoint, request) === undefined;
-  const checkpoint = withMaskedAside(request.checkpoint, changed.maskedSince, unmask);
   // The user the guard reads object by object, when it does.
   let userId: string | undefined;
   const guard = await guardCheckpoint(
@@ -427,8 +427,8 @@ export async function previewCheckpoint(
       orgName,
       registered: request.registered,
       username: request.username,
-      organizationId: checkpoint.org.organizationId,
-      customSettings: holdsCustomSettings(checkpoint),
+      organizationId: request.checkpoint.org.organizationId,
+      customSettings: holdsCustomSettings(request.checkpoint),
     },
     { userId: async () => (userId = await org.userId()) },
   );
@@ -440,13 +440,24 @@ export async function previewCheckpoint(
     grants: guard.grants,
     ...(userId !== undefined ? { userId } : {}),
     username: request.username,
-    checkpoint,
+    checkpoint: request.checkpoint,
     reader: kept.reader,
   });
+  // Of the fields masked, those a value from before would be written back in.
+  const masked = await maskedInDoubt({
+    checkpoint: request.checkpoint,
+    folder: request.folder,
+    marks,
+    ...changed,
+    reader: kept.reader,
+    org,
+    ...(deps.now ? { now: deps.now } : {}),
+  });
+  const checkpoint = withMaskedAside(request.checkpoint, masked, unmask);
   const readAt = await org.serverTime();
   const previewId = newFolderId('pv', (deps.now ?? (() => new Date()))());
   // What the bin holds that a masking since may not have reached stays there.
-  const maskedAside = maskedAsideOf(changed.maskedSince, unmask);
+  const maskedAside = maskedAsideOf(masked, unmask);
   const diff = await rewindDiff({
     checkpoint,
     folder: request.folder,
@@ -459,7 +470,7 @@ export async function previewCheckpoint(
     ...(maskedAside !== undefined ? { maskedAside } : {}),
     ...(signal ? { signal } : {}),
   });
-  const maskedSince = maskedSinceSaid(changed.maskedSince, unmask);
+  const maskedSince = maskedSinceSaid(masked, unmask);
   if (maskedSince) diff.maskedSince = maskedSince;
   if (changed.erasedSince) diff.erasedSince = changed.erasedSince;
   // Of the records it counts to make again, those the org makes only with a
