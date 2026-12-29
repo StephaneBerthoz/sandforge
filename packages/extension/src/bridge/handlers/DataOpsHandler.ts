@@ -171,7 +171,7 @@ import {
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
 import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
-import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
@@ -289,6 +289,7 @@ import {
   rulesOfRefusals,
   type UpdateAnswer,
 } from '../../modules/dataops/maskedContactPoints.js';
+import { clockUnless, MaskedTexts } from '../../modules/dataops/maskedTexts.js';
 import {
   CreatedMeanwhile,
   createdMeanwhileSentence,
@@ -361,6 +362,7 @@ import type {
   UnconfirmedRow,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { conditionHeaders, type WriteCondition } from '../../core/common/updateUnlessChanged.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { ABORTED_BEFORE_START } from '../../modules/audit/auditTrail.js';
@@ -6329,6 +6331,7 @@ export class DataOpsHandler implements DomainHandler {
       const spent = (): boolean => halted() || requests.cut || !room.has(1);
       /** Whether the lines of history left are left for a resume: it deletes, then counts. */
       const purgeStops = (): boolean => halted() || !room.has(2);
+      const orgClock = clockUnless(spent, conn);
       /** Of a run in slices, whether its bound, or the org's day, stops it before so many requests more. */
       const noRoomFor = (more: number): boolean => {
         const usage = checkApiLimits(conn.limitInfo, 'dataops:anonymize slices');
@@ -7017,6 +7020,7 @@ export class DataOpsHandler implements DomainHandler {
         fields: string;
         tally: MaskingTally;
         progress: MaskingProgress;
+        texts: MaskedTexts;
         writeBack: (
           records: Array<Record<string, unknown>>,
           onAnswered: (batch: ReadonlyArray<Record<string, unknown>>, refused: string[]) => void,
@@ -7028,7 +7032,7 @@ export class DataOpsHandler implements DomainHandler {
       }): Promise<'done' | 'stopped'> => {
         const set = sliceSet;
         const store = this.backupRecords;
-        const { safeObj, fields, tally, progress, writeBack } = object;
+        const { safeObj, fields, tally, progress, texts, writeBack } = object;
         const entry = set?.objects.find((o) => o.objectApiName === safeObj);
         if (!set || !store || !entry) {
           throw new Error(`The set of slices holds no ${safeObj}: nothing more was masked.`);
@@ -7080,6 +7084,7 @@ export class DataOpsHandler implements DomainHandler {
               return 'stopped';
             }
             const part = ids.slice(i, i + MASKING_BATCH_SIZE);
+            texts.reading();
             const rows = await rowsById(
               conn,
               safeObj,
@@ -7120,6 +7125,7 @@ export class DataOpsHandler implements DomainHandler {
         const maskFromSnapshot = async (slice: BackupSlice): Promise<boolean> => {
           const position = progress.slice?.index === slice.index ? progress.afterId : undefined;
           let passed = position === undefined;
+          texts.readAt(slice.readSince);
           for await (const batch of sliceRows.of(slice)) {
             let rows = batch;
             // Passed by equality, not compared: the file's order is the
@@ -7379,6 +7385,28 @@ export class DataOpsHandler implements DomainHandler {
             engine.madeUpFor(...of),
           ),
         );
+        // The texts it writes back are of the read they come from, not of what someone wrote since.
+        const texts = new MaskedTexts({
+          rules: maskedRules,
+          clock: orgClock,
+          again: async (ids) => {
+            const reads = 2 + (await people.readsPerBatch(safeObj));
+            if (halted() || !room.has(reads)) return undefined;
+            const named = ids.map((id) => `'${id}'`).join(', ');
+            const soql = `SELECT ${fields}, LastModifiedDate FROM ${safeObj} WHERE Id IN (${named})`;
+            const rows = await rowsById(conn, safeObj, soql);
+            noteApiUsage(`dataops:anonymize query ${safeObj}`);
+            const around = await people.of(safeObj, rows, rulesOf);
+            return (
+              around &&
+              rows.map((held) => {
+                const rules = rulesOf(held);
+                const [masked] = engine.anonymize([held], rules, lengths, around(held));
+                return { held, masked, rules };
+              })
+            );
+          },
+        });
         await copies?.of(tally);
         if (inSet) {
           await this.sliceRowsOf(safeObj, replies.voice).stillWhole(inSet.slices, progress);
@@ -7469,7 +7497,10 @@ export class DataOpsHandler implements DomainHandler {
             // The waiver the restore's upsert sends: a duplicate rule can block
             // an edit as it blocks a create, and a masked record that the rule
             // refuses keeps its real values.
-            const send = async (rows: Array<Record<string, unknown>>): Promise<UpdateAnswer[]> => {
+            const call = async (
+              rows: Array<Record<string, unknown>>,
+              condition?: WriteCondition,
+            ): Promise<UpdateAnswer[]> => {
               // When it went out: the org's clock, read once the org saved a
               // record of an object a duplicate rule covers, is dated back to
               // it, and what the rule writes from then on is read as the run ends.
@@ -7484,12 +7515,14 @@ export class DataOpsHandler implements DomainHandler {
                 objectApiName: safeObj,
                 rows,
               };
+              const headers = { ...recordWriteHeaders(), ...conditionHeaders(condition) };
               const answered = (await this.journals.calls.through(sent, () =>
-                conn.sobject(objectName).update(update, { headers: recordWriteHeaders() }),
+                conn.sobject(objectName).update(update, { headers }),
               )) as unknown as UpdateAnswer | UpdateAnswer[];
               noteApiUsage(`dataops:anonymize update ${safeObj}`);
               return Array.isArray(answered) ? answered : [answered];
             };
+            const send = (rows: Array<Record<string, unknown>>) => texts.send(rows, call);
             let answers: UpdateAnswer[] = [];
             /** Why a refused phone or email could not be sent again: said once the batch is counted. */
             let unsent: { err: unknown } | undefined;
@@ -7617,6 +7650,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           if (usageAtStop() || outOfRoom(2 + (await people.readsPerBatch(safeObj)), false)) break;
           const ids = retry.slice(i, i + MASKING_BATCH_SIZE);
+          texts.reading();
           const rows = await rowsById(
             conn,
             safeObj,
@@ -7648,6 +7682,7 @@ export class DataOpsHandler implements DomainHandler {
             fields,
             tally,
             progress,
+            texts,
             writeBack,
           });
           if (ended !== 'done') break;
@@ -7671,6 +7706,7 @@ export class DataOpsHandler implements DomainHandler {
             break;
           }
           if (usageAtStop()) break;
+          texts.reading();
           const page = await maskingPage(conn, safeObj, pageFields, pageSize, afterId, objectWhere);
           noteApiUsage(`dataops:anonymize query ${safeObj}`);
           meanwhile?.pageRead(progress, page.records);

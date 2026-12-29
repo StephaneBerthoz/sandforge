@@ -348,6 +348,90 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
     );
   });
 
+  describe('reworked by someone once the run has read them', () => {
+    /** Someone's words over the subject of the first case, dated now. */
+    const reworked = (org: CasesAndContacts): void => {
+      Object.assign(org.cases.rows[0]!, {
+        Subject: `${contactsOf(1)[0]!.FirstName} paid, see the letter of Tuesday`,
+        LastModifiedDate: new Date().toISOString(),
+      });
+    };
+    /** Contacts and their cases, dated long ago as the org dates a record. */
+    function datedOrg(count: number): CasesAndContacts {
+      const dated = (row: SlicedRow): SlicedRow => ({
+        ...row,
+        LastModifiedDate: '2020-01-01T00:00:00.000Z',
+      });
+      const contacts = contactsOf(count);
+      const org = new CasesAndContacts(contacts.map(dated), casesOf(contacts).map(dated));
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      return org;
+    }
+
+    it('masks what they wrote, and never writes over it a text read before', async () => {
+      const org = datedOrg(3);
+      let theirs = false;
+      // The names of the people of the texts are read between the page and its update.
+      org.before = (soql) => {
+        if (theirs || !/FROM Contact WHERE Id IN/.test(soql)) return;
+        theirs = true;
+        reworked(org);
+      };
+
+      const answer = await mask();
+
+      expect(theirs).toBe(true);
+      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 6, recordsFailed: 0 });
+      expect(org.subjects[0]).toMatch(/ paid, see the letter of Tuesday$/);
+      expect(org.subjects[0]).not.toContain('Ottoline');
+      expect(org.subjects.slice(1)).toEqual(subjectsOf(org).slice(1));
+    });
+
+    it('does so of a run in slices stopped once a slice was read, and resumed', async () => {
+      settings = { 'backup.maxRecordsPerObject': 100 };
+      const org = datedOrg(150);
+      let stopped = false;
+      org.before = (soql) => {
+        if (stopped || !/FROM Contact WHERE Id IN/.test(soql)) return;
+        stopped = true;
+        registry.abort('run-1');
+      };
+      const how = { snapshot: true, slices: true };
+      expect(await mask(how)).toMatchObject({ cancelled: true });
+      expect(org.subjects[0]).toContain('Ottoline');
+      reworked(org);
+
+      const resumed = await mask({ resumeFrom: await checkpoint(), ...how }, 'run-2');
+
+      expect(resumed).toMatchObject({ status: 'success' });
+      expect(org.subjects[0]).toMatch(/ paid, see the letter of Tuesday$/);
+      expect(org.subjects[0]).not.toContain('Ottoline');
+      expect(org.subjects.slice(1)).toEqual(subjectsOf(org).slice(1));
+    });
+
+    it('writes a made-up value over a name typed since, as over any it masks: no date holds that update', async () => {
+      const org = datedOrg(3);
+      let theirs = false;
+      org.before = (soql) => {
+        if (theirs || !/FROM Contact .*ORDER BY Id/.test(soql)) return;
+        theirs = true;
+        // Once the page of contacts is answered.
+        queueMicrotask(() => {
+          Object.assign(org.contacts.rows[0]!, {
+            LastName: 'Typed since',
+            LastModifiedDate: new Date(Date.now() + 1_000).toISOString(),
+          });
+        });
+      };
+
+      expect(await mask()).toMatchObject({ status: 'success', recordsProcessed: 6 });
+
+      expect(theirs).toBe(true);
+      expect(org.contacts.rows[0]!.LastName).not.toBe('Typed since');
+      expect(org.contacts.journal.filter(({ kind }) => kind === 'update')).toHaveLength(1);
+    });
+  });
+
   describe('counted among the requests of a run in slices', () => {
     /** Cases of two people each, whose slices of a hundred read two hundred of them. */
     function orgOfTwo(count: number): CasesAndContacts {

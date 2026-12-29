@@ -87,6 +87,12 @@ export interface RecordsRead<T, K> {
   began: number;
   /** What it read of each record; one the org no longer gives is not in it, its write answering why. */
   of: ReadonlyMap<T, RecordRead<K>>;
+  /**
+   * A date of the org's clock before the read began, less a second, when the
+   * caller knows one: the update is held to it, whatever the records' own
+   * dates, so that they need not be read.
+   */
+  since?: number;
 }
 
 /** What came of one record. */
@@ -183,8 +189,8 @@ export async function updateUnlessChanged<T, A, K>(
     });
     if (pending.length === 0) break;
     const lastRead = reads >= READS_AT_MOST;
-    let since: number | undefined;
-    if (conditioned && Number.isFinite(latest)) {
+    let since = conditioned ? read.since : undefined;
+    if (conditioned && since === undefined && Number.isFinite(latest)) {
       const orgAt = await clock.at(read.began);
       if (
         !lastRead &&
