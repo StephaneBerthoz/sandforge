@@ -71,18 +71,23 @@ export function contactsNamed(
   return [...named.values()];
 }
 
-/** Whether an org answered that it will never take the statement: no such object or field for its user. */
-function willNeverAnswer(err: unknown): boolean {
+/** Whether an org refused a statement for an object or a field its user does not see. */
+function notSeen(err: unknown): boolean {
   const code = (err as { errorCode?: unknown } | undefined)?.errorCode;
-  return /INVALID_FIELD|INVALID_TYPE|MALFORMED_QUERY|INVALID_QUERY_FILTER/.test(
-    `${typeof code === 'string' ? code : ''} ${words(err)}`,
-  );
+  return /INVALID_FIELD|INVALID_TYPE/.test(`${typeof code === 'string' ? code : ''} ${words(err)}`);
+}
+
+/** Whether an org refused a statement for this very field, which its user does not see. */
+function fieldNotSeen(err: unknown, field: string): boolean {
+  const column = /No such column '([^']+)'/i.exec(words(err))?.[1];
+  return notSeen(err) && column?.toLowerCase() === field.toLowerCase();
 }
 
 /**
  * The contacts `ids` as the source holds them: their account, and whether it
- * is a person account where the source's user reads it. None where that user
- * reads no contact.
+ * is a person account where the source's user reads it.
+ *
+ * @throws What the source answered a read it refused.
  */
 async function contactsOfTheSource(ids: readonly string[], source: Query): Promise<Row[]> {
   const contacts: Row[] = [];
@@ -97,15 +102,9 @@ async function contactsOfTheSource(ids: readonly string[], source: Query): Promi
     try {
       contacts.push(...(await ask()));
     } catch (err: unknown) {
-      if (!willNeverAnswer(err)) throw err;
-      if (columns.length === 2) return [];
+      if (!notSeen(err) || columns.length === 2) throw err;
       columns = ['Id', 'AccountId'];
-      try {
-        contacts.push(...(await ask()));
-      } catch (again: unknown) {
-        if (willNeverAnswer(again)) return [];
-        throw again;
-      }
+      contacts.push(...(await ask()));
     }
   }
   return contacts;
@@ -143,10 +142,12 @@ export async function tiePersonContactsNamed(input: {
   try {
     contacts = await contactsOfTheSource(ids, reads.source);
   } catch (err: unknown) {
+    // A user who reads no contact in the source: no later run could tell either.
+    if (notSeen(err)) return [];
     for (const id of ids) links.holdPersonContact(id, notLookedUp(words(err)));
     return [];
   }
-  const { ties, held } = await personContactsOf({
+  const { ties, held, untold } = await personContactsOf({
     config: { objectApiName: CONTACT, operation: 'insert' },
     rows: contacts.map((source) => ({ source, record: {} })),
     links,
@@ -157,6 +158,9 @@ export async function tiePersonContactsNamed(input: {
   for (const { at, why } of held) {
     // The target holds no such account: nothing to wait for.
     if (why.named) links.holdPersonContact(String(contacts[at]['Id']), why);
+  }
+  for (const { at, why } of untold) {
+    links.holdPersonContact(String(contacts[at]['Id']), notLookedUp(why));
   }
   return ties.map(({ at, contactId }) => {
     const id = String(contacts[at]['Id']);
@@ -182,15 +186,26 @@ function sourceOf(config: SyncObjectConfig, field: string): string | undefined {
   return notSentAsRead(config.fieldMappings, config.excludedFields).has(name) ? undefined : field;
 }
 
+/** Records of the source that name a contact, and whether each is a person account's. */
+interface RecordsNaming {
+  rows: ReadonlyArray<Record<string, unknown>>;
+  /** Unset where the source would not say: they name a contact, of either kind. */
+  ofPersons?: true;
+}
+
 /**
  * The records of the source whose lookup `field` names the contact of a
  * person account: a slice after the other, by id, however many there are.
+ * Where its user does not see what tells such a contact, those that name any.
+ *
+ * @throws What the source answered a read it refused, but for a lookup its
+ *   user does not see: no run wrote it either.
  */
 async function* recordsNaming(
   objectApiName: string,
   field: string,
   source: Query,
-): AsyncGenerator<ReadonlyArray<Record<string, unknown>>> {
+): AsyncGenerator<RecordsNaming> {
   const object = assertSoqlIdentifier(objectApiName);
   const lookup = assertSoqlIdentifier(field);
   // A statement over contacts takes no subquery over contacts: there, the
@@ -199,23 +214,56 @@ async function* recordsNaming(
     ? `${lookup.replace(/__c$/i, '__r').replace(/Id$/, '')}.${PERSON_ACCOUNT_FLAG} = true`
     : `${lookup} IN (SELECT Id FROM ${CONTACT} WHERE ${PERSON_ACCOUNT_FLAG} = true)`;
   let after = '';
+  let ofPersons = true;
   for (;;) {
     const past = after === '' ? '' : ` AND Id > '${sanitizeSoqlValue(after)}'`;
     let rows: ReadonlyArray<Record<string, unknown>>;
     try {
       rows = await source(
-        `SELECT Id, ${lookup} FROM ${object} WHERE ${ofAPerson}${past} ` +
+        `SELECT Id, ${lookup} FROM ${object} ` +
+          `WHERE ${ofPersons ? ofAPerson : `${lookup} != null`}${past} ` +
           `ORDER BY Id LIMIT ${NAMING_ROWS_PER_STATEMENT}`,
       );
     } catch (err: unknown) {
-      // The source's user reads no such lookup: no run wrote it either.
-      if (willNeverAnswer(err)) return;
-      throw err;
+      if (fieldNotSeen(err, field)) return;
+      if (!ofPersons || !notSeen(err)) throw err;
+      ofPersons = false;
+      continue;
     }
-    if (rows.length > 0) yield rows;
+    if (rows.length > 0) yield ofPersons ? { rows, ofPersons } : { rows };
     if (rows.length < NAMING_ROWS_PER_STATEMENT) return;
     after = String(rows[rows.length - 1]['Id']);
   }
+}
+
+/**
+ * Of these lookups at contacts the source does not say the kind of, those at
+ * the contact of a person account, told by the account the source holds.
+ *
+ * @throws Why it could not be told.
+ */
+async function namingAPerson(
+  lookups: readonly SyncOwedLookup[],
+  source: Query,
+): Promise<SyncOwedLookup[]> {
+  if (lookups.length === 0) return [];
+  const parents = new Map(lookups.map(({ parent }) => [idKey(parent), parent]));
+  const contacts = await contactsOfTheSource([...parents.values()], source);
+  const { ties, untold } = await personContactsOf({
+    config: { objectApiName: CONTACT, operation: 'insert' },
+    rows: contacts.map((contact) => ({ source: contact, record: {} })),
+    // The source's own accounts: each is its own copy.
+    links: {
+      targetOf: (id) => id,
+      refusedObjectOf: () => undefined,
+      accountWritten: () => undefined,
+    },
+    sourceHasPersonAccounts: () => Promise.resolve(true),
+    query: source,
+  });
+  if (untold.length > 0) throw new Error(untold[0].why);
+  const persons = new Set(ties.map(({ at }) => idKey(String(contacts[at]['Id']))));
+  return lookups.filter(({ parent }) => persons.has(idKey(parent)));
 }
 
 /** What {@link personLookupsLeftEmpty} found. */
@@ -268,8 +316,10 @@ export async function personLookupsLeftEmpty(input: {
             return copy === undefined ? [] : [{ target: copy, field, parent, source }];
           });
         const naming = recordsNaming(name, from, reads.source);
-        for (let rows = await naming.next(); !rows.done; rows = await naming.next()) {
-          owed.push(...(await stillEmpty(name, field, copiesOf(rows.value), reads.target)));
+        for (let next = await naming.next(); !next.done; next = await naming.next()) {
+          const { rows, ofPersons } = next.value;
+          const empty = await stillEmpty(name, field, copiesOf(rows), reads.target);
+          owed.push(...(ofPersons ? empty : await namingAPerson(empty, reads.source)));
         }
       }
       if (owed.length > 0) found.owed.set(name, owed);

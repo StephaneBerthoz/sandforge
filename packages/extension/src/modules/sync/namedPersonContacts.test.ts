@@ -105,6 +105,21 @@ describe('tiePersonContactsNamed', () => {
     expect(links.personContactHeld(ADA_CONTACT)).toBeUndefined();
   });
 
+  it('holds back what names a contact the source does not say of, when the target’s account could not be read', async () => {
+    const links = new SyncRunLinks();
+    const reads: PersonContactReads = {
+      ...readsOf(source().hide('Contact', 'IsPersonAccount'), new PersonAccountOrg()),
+      target: async () => {
+        throw new Error('QUERY_TIMEOUT: too long');
+      },
+    };
+
+    expect(await tiePersonContactsNamed({ ids: [ADA_CONTACT, BOB], links, reads })).toEqual([]);
+    expect(links.personContactHeld(ADA_CONTACT)?.reason).toContain('QUERY_TIMEOUT: too long');
+    // Of no account, he is no person account's.
+    expect(links.personContactHeld(BOB)).toBeUndefined();
+  });
+
   it('asks two hundred contacts a statement', async () => {
     const asked: string[] = [];
     const ids = Array.from({ length: 401 }, (_, n) => `003${String(n).padStart(12, '0')}AAA`);
@@ -193,6 +208,77 @@ describe('personLookupsLeftEmpty', () => {
     const { found } = await owedOf(caseConfig(), timedOut);
     expect(found.looked).toEqual([]);
     expect([...found.unread]).toEqual([['Case', 'QUERY_TIMEOUT: too long']]);
+  });
+
+  it('tells her contact by her account where the source’s user may not read IsPersonAccount', async () => {
+    const from = source().hide('Contact', 'IsPersonAccount');
+    // A case of Bob's, whose contact no run copied, is owed nothing.
+    from.held.set('500000000000002AAA', { object: 'Case', Subject: 'Bolts', ContactId: BOB });
+    const target = new PersonAccountOrg();
+    const [hers, his] = ['Notes', 'Bolts'].map((Subject) =>
+      target.hold('Case', { Subject, ContactId: null }),
+    );
+
+    const found = await personLookupsLeftEmpty({
+      objects: [caseConfig()],
+      earlier: new Map([
+        [CASE.slice(0, 15), hers],
+        ['500000000000002', his],
+      ]),
+      describe: async (object) => target.writeFields(object),
+      reads: readsOf(from, target),
+    });
+
+    expect(found.owed.get('Case')).toEqual([
+      { target: hers, field: 'ContactId', parent: ADA_CONTACT, source: CASE },
+    ]);
+    expect(found.looked).toEqual(['Case']);
+    expect(found.unread.size).toBe(0);
+  });
+
+  it('tells the contact another reports to the same way, over their relationship', async () => {
+    const from = source().hide('Contact', 'IsPersonAccount');
+    Object.assign(from.held.get(BOB) as OrgRow, { ReportsToId: ADA_CONTACT });
+    const target = new PersonAccountOrg();
+    const bob = target.hold('Contact', { LastName: 'Bolt', ReportsToId: null });
+
+    const found = await personLookupsLeftEmpty({
+      objects: [caseConfig({ objectApiName: 'Contact' })],
+      earlier: new Map([[BOB.slice(0, 15), bob]]),
+      describe: async (object) => target.writeFields(object),
+      reads: readsOf(from, target),
+    });
+
+    expect(found.owed.get('Contact')).toEqual([
+      { target: bob, field: 'ReportsToId', parent: ADA_CONTACT, source: BOB },
+    ]);
+  });
+
+  it('is not done with an object whose contacts neither the flag nor their accounts tell', async () => {
+    const from = source().hide('Contact', 'IsPersonAccount').hide('Account', 'PersonContactId');
+
+    const { found } = await owedOf(caseConfig(), from);
+
+    expect(found.looked).toEqual([]);
+    expect(found.unread.get('Case')).toContain("No such column 'PersonContactId'");
+  });
+
+  it.each([
+    'MALFORMED_QUERY: unexpected token',
+    "INVALID_QUERY_FILTER_OPERATOR: field 'ContactId' can not be filtered in a query call",
+    "INVALID_TYPE: sObject type 'Contact' is not supported.",
+  ])('is not done with an object whose statement the source refuses: %s', async (refusal) => {
+    const from = source();
+    const refusing = Object.assign(Object.create(from) as PersonAccountOrg, {
+      query: async () => {
+        throw new Error(refusal);
+      },
+    });
+
+    const { found } = await owedOf(caseConfig(), refusing);
+
+    expect(found.looked).toEqual([]);
+    expect([...found.unread]).toEqual([['Case', refusal]]);
   });
 
   it('reads every record of the source that names one, a slice after the other', async () => {

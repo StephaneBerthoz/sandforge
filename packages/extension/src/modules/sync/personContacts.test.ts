@@ -154,6 +154,7 @@ describe('personContactsOf', () => {
         },
       ],
       held: [],
+      untold: [],
     });
   });
 
@@ -229,7 +230,7 @@ describe('personContactsOf', () => {
     const org = new PersonAccountOrg();
     org.hold('Account', { Name: 'Lovelace' }, ADA);
 
-    expect(await met([ada()], { query: org.query })).toEqual({ ties: [], held: [] });
+    expect(await met([ada()], { query: org.query })).toEqual({ ties: [], held: [], untold: [] });
   });
 
   it('tells one the source does not say of by the target’s account, when it is its only contact', async () => {
@@ -240,7 +241,7 @@ describe('personContactsOf', () => {
 
     expect((await met([unsaid], { query: org.query })).ties).toHaveLength(1);
     const two = await met([unsaid, { ...unsaid, Id: 'c2' }], { query: org.query });
-    expect(two).toEqual({ ties: [], held: [] });
+    expect(two).toEqual({ ties: [], held: [], untold: [] });
     const none = { sourceHasPersonAccounts: async () => false, query: org.query };
     expect((await met([unsaid], none)).ties).toEqual([]);
   });

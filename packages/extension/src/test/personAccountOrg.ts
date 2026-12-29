@@ -17,8 +17,9 @@
  *   account and its contact together;
  * - a lookup at a record it does not hold is refused, the field named;
  * - a field the describe does not let the user set is refused, as is one the
- *   object does not have in a statement (`INVALID_FIELD`): this org's own
- *   describe first, then the real one's (`realDescribes.ts`).
+ *   object does not have in a statement (`INVALID_FIELD`), in its subquery or
+ *   through a relationship included: this org's own describe first, then the
+ *   real one's (`realDescribes.ts`).
  *
  * Made without person accounts, it has none of their fields, and takes an
  * account and a contact as any other.
@@ -323,10 +324,16 @@ export class PersonAccountOrg {
     const known = new Set(['Id', ...DATES, ...fields]);
     const names = columns.split(', ');
     const conditions = where === '' ? [] : where.split(' AND ');
+    const noSuchColumn = (name: string, entity: string): Error =>
+      new Error(`INVALID_FIELD: No such column '${name}' on entity '${entity}'.`);
     for (const name of [...names, ...conditions.map((one) => one.split(' ')[0])]) {
-      if (!known.has(name)) {
-        throw new Error(`INVALID_FIELD: No such column '${name}' on entity '${object}'.`);
-      }
+      if (!known.has(name)) throw noSuchColumn(name, object);
+    }
+    if (
+      /(?: FROM Contact WHERE |\.)IsPersonAccount = true/.test(asked) &&
+      !this.fields.Contact.some(({ name }) => name === 'IsPersonAccount')
+    ) {
+      throw noSuchColumn('IsPersonAccount', 'Contact');
     }
     const refused = readAsTheOrg(soql, this.asTheReal, ASKED_BY);
     if (refused) throw refused;

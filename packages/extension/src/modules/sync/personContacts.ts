@@ -154,6 +154,8 @@ export interface PersonContactsMet {
   ties: PersonContactTie[];
   /** Those it can tie to none, by their place: held back, and why. */
   held: Array<{ at: number; why: HeldPersonContact }>;
+  /** Those the source does not say of, whose account could not be read, and why. */
+  untold: Array<{ at: number; why: string }>;
 }
 
 const recordsOf = (count: number): string =>
@@ -308,7 +310,7 @@ export async function personContactsOf(input: {
   simulated?: boolean;
 }): Promise<PersonContactsMet> {
   const { config, rows, links, query, simulated = false } = input;
-  const met: PersonContactsMet = { ties: [], held: [] };
+  const met: PersonContactsMet = { ties: [], held: [], untold: [] };
   const flagged: number[] = [];
   const unsaid: number[] = [];
   rows.forEach(({ source }, at) => {
@@ -412,6 +414,7 @@ export async function personContactsOf(input: {
       }
     }
     if (says.has(at)) lacking.push(at);
+    else if (unread !== undefined) met.untold.push({ at, why: unread });
   }
   if (lacking.length === 0) return met;
   // The target holds no account of theirs under the id told: an update and an

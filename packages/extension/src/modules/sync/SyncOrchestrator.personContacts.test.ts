@@ -1401,6 +1401,42 @@ describe('SyncOrchestrator — a record that names the contact of a person accou
     expect(source.asked).toEqual([]);
   });
 
+  it('is linked on it all the same where the source’s user may not read IsPersonAccount', async () => {
+    const { target, idMap } = await writtenWithout();
+    const { source, sync } = filtered(target, { idMap });
+    source.hide('Contact', 'IsPersonAccount');
+
+    const run = await sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    expect(resultOf(run, 'Case').lookupsFromEarlierRuns).toMatchObject({ set: 1, held: 0 });
+    expect(run.status).toBe('success');
+  });
+
+  it('is said not to be looked for when the source refuses the statement, and linked by the next run', async () => {
+    const { target, idMap } = await writtenWithout();
+    const refusing = filtered(target, {
+      idMap,
+      querySourceRows: async (soql) => {
+        if (soql.includes('(SELECT Id FROM Contact')) {
+          throw new Error('MALFORMED_QUERY: unexpected token');
+        }
+        return [];
+      },
+    });
+
+    const run = await refusing.sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(resultOf(run, 'Case').errors).toEqual([
+      'Whether earlier runs left records without the contact of a person account could not be ' +
+        'told (MALFORMED_QUERY: unexpected token): the next run looks again.',
+    ]);
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBeNull();
+
+    await filtered(target, { idMap }).sync.execute(configOf(WITHOUT_PERSONS));
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+  });
+
   it('is linked on a record the source did not change since, by a delta configuration', async () => {
     const { target, idMap } = await writtenWithout();
     const { deltaStore, deltaReads } = delta();

@@ -105,6 +105,14 @@ describe('PersonAccountOrg', () => {
     await expect(org.query('SELECT Id, IsPersonAccount FROM Contact')).rejects.toThrow(
       /^INVALID_FIELD: No such column 'IsPersonAccount'/,
     );
+    for (const asked of [
+      'Case WHERE ContactId IN (SELECT Id FROM Contact WHERE IsPersonAccount = true)',
+      'Contact WHERE ReportsTo.IsPersonAccount = true',
+    ]) {
+      await expect(org.query(`SELECT Id FROM ${asked}`)).rejects.toThrow(
+        /^INVALID_FIELD: No such column 'IsPersonAccount' on entity 'Contact'/,
+      );
+    }
   });
 
   it('answers a statement by its conditions, an id by either of its lengths', async () => {
