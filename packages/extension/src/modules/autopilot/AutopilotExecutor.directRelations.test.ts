@@ -273,12 +273,16 @@ describe('AutopilotExecutor — the relation of a contact with its own account',
     const org = relationsOrg();
     const fields = [{ name: 'Backup__c', type: 'email', length: 80 }] as unknown as FieldInfo[];
 
-    await new AutopilotExecutor(
+    const result = await new AutopilotExecutor(
       org.deps({ describeFields: async (name) => (name === ACR ? fields : []) }),
     ).execute(PLAN, EDGES, [], COUNTS);
 
     const sent = org.sent.updates.flat().flatMap((row) => row['Backup__c'] ?? []);
     expect(sent).toEqual([expect.stringMatching(/\.invalid$/)]);
+    expect(result.contactPoints).toMatchObject({
+      values: 1,
+      fields: [{ objectApiName: ACR, field: 'Backup__c', values: 1 }],
+    });
   });
 
   it('sends the relations a page read, one call of them each, and sums what became of them', async () => {

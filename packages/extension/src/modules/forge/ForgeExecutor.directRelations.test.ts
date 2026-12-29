@@ -461,6 +461,28 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
     expect(JSON.stringify(orgs.inserted[RELATION])).not.toContain('acme.com');
   });
 
+  it('is given an email no one can be reached at, counted with those the run wrote once the target took it', async () => {
+    const tables = source();
+    for (const relation of tables[RELATION]) relation['Assistant_Email__c'] = 'pat@acme.com';
+    const orgs = twoOrgs({ source: tables });
+
+    const dry = await orgs.clone({ dryRun: true });
+    const { summary } = await orgs.clone();
+
+    const emails = orgs.target[RELATION].map((relation) => relation['Assistant_Email__c']);
+    expect(emails).toEqual(Array.from({ length: 5 }, () => 'pat@acme.com.invalid'));
+    for (const { contactPoints } of [dry.summary, summary]) {
+      expect(contactPoints).toMatchObject({ neutralized: true, values: 5 });
+    }
+
+    const refusing = twoOrgs({
+      source: tables,
+      refuse: () => ({ words: 'CUSTOM: no address here', fields: ['Assistant_Email__c'] }),
+    });
+    // The one it inserts, alone: the four others go without theirs.
+    expect((await refusing.clone()).summary.contactPoints).toMatchObject({ values: 1 });
+  });
+
   it('gives a retry nothing over what someone wrote on the relation meanwhile', async () => {
     const orgs = twoOrgs();
     const first = await orgs.clone();

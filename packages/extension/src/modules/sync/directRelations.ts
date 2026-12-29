@@ -116,8 +116,8 @@ export async function giveDirectRelations(input: {
           neutralize: (payloads: Record<string, unknown>[]) =>
             neutralizeSyncRows(contactPoints, ACCOUNT_CONTACT_RELATION, described, payloads),
           // Counted once the target took their relation, as those of a row written are.
-          wrote: (row: Record<string, unknown>, sent: Readonly<Record<string, unknown>>) =>
-            contactPoints.wrote(ACCOUNT_CONTACT_RELATION, row, { sent }),
+          wrote: ({ payload }: RelationRow, sent: Readonly<Record<string, unknown>>) =>
+            contactPoints.wrote(ACCOUNT_CONTACT_RELATION, payload, { sent }),
         }
       : {}),
     update,

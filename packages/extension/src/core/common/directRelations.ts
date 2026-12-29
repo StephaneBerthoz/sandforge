@@ -404,8 +404,8 @@ export async function giveRelationsTheirFields(input: {
   /** The fields of the rows no update sets: what a relation lacks of them is said lost. */
   fixedFields?: readonly string[];
   neutralize?: (payloads: Record<string, unknown>[]) => void;
-  /** Told each row whose relation took an update, as made unreachable, and what of it was sent last. */
-  wrote?: (row: Record<string, unknown>, sent: Readonly<Record<string, unknown>>) => void;
+  /** Told each row whose relation took an update, as `neutralize` left it, and what of it was sent last. */
+  wrote?: (row: RelationRow, sent: Readonly<Record<string, unknown>>) => void;
   /** Told, before an update goes, what it is to give each relation. */
   beforeUpdate?: (records: ReadonlyArray<Readonly<Record<string, unknown>>>) => void;
   update: (records: Record<string, unknown>[]) => Promise<readonly RelationAnswer[]>;
@@ -417,9 +417,9 @@ export async function giveRelationsTheirFields(input: {
   neutralize?.(rows.map(({ payload }) => payload));
   const { updates, kept, fixed } = relationsGiven(rows, found, fields, fixedFields);
   /** The row each relation is given the fields of. */
-  const rowOf = new Map<unknown, Record<string, unknown>>(
+  const rowOf = new Map<unknown, RelationRow>(
     // Of two rows that name one relation, the first gives it its fields.
-    [...rows].reverse().map(({ at, payload }) => [found.get(at)?.id, payload]),
+    [...rows].reverse().map((row) => [found.get(row.at)?.id, row]),
   );
   let given = 0;
   let refusal: string | undefined;

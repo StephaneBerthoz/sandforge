@@ -62,6 +62,8 @@ export class ContactsCreated {
  *   describe says; without them the target says what it refuses.
  * @param input.update - Updates relations, and answers for those sent before
  *   the run was stopped. A run that updates nothing only links.
+ * @param input.onGiven - Told each relation that took an update, by its place
+ *   in the page, and what of it was sent last.
  * @throws What the target answered a read it refused.
  */
 export async function linkDirectRelations(input: {
@@ -70,8 +72,9 @@ export async function linkDirectRelations(input: {
   query: SoqlQuery;
   fixed?: ReadonlySet<string>;
   update?: (records: Record<string, unknown>[]) => Promise<readonly SaveOutcome[]>;
+  onGiven?: (at: number, sent: Readonly<Record<string, unknown>>) => void;
 }): Promise<DirectRelationsLinked> {
-  const { page, created, query, fixed, update } = input;
+  const { page, created, query, fixed, update, onGiven } = input;
   if (!update) return { linked: await directAccountContactRelations(query, [...page]) };
   const rows = page.map((payload, at): RelationRow => ({ at, payload }));
   const target = fixed ? relationFieldsBut(rows, fixed) : null;
@@ -91,6 +94,7 @@ export async function linkDirectRelations(input: {
     found,
     fields,
     fixedFields,
+    ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
     update: async (records) => {
       const answers = await update(records);
       if (answers.length < records.length) {

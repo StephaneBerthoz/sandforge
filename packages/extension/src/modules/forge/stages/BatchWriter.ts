@@ -1235,6 +1235,16 @@ export class BatchWriter {
   /** The relations of contacts with their own accounts the run links, and what it gives them. */
   readonly directRelations: DirectRelations;
 
+  /** What an object's line says of what the run sent again and of the relations it linked. */
+  note(objectApiName: string): string {
+    return this.lockedSends.note(objectApiName) + this.directRelations.note(objectApiName);
+  }
+
+  /** The same, for the run's summary. */
+  summary(): ReturnType<LockedSends['summary']> & ReturnType<DirectRelations['summary']> {
+    return { ...this.lockedSends.summary(), ...this.directRelations.summary() };
+  }
+
   /**
    * @param wait - Waits out the delay before a call, or a row, is sent again.
    * @param splitting - The size each object's calls go at once a limit of the
@@ -3325,6 +3335,7 @@ export class BatchWriter {
         linkedTo: (relation) => remapper.get(relation),
         ...(input.stopped ? { stopped: input.stopped } : {}),
         ...(input.onRelationsFilled ? { onFilled: input.onRelationsFilled } : {}),
+        onGiven: (at, sent) => input.contactPoints?.wrote(input.cleanedRecords[at], sent, []),
       });
     }
     if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {

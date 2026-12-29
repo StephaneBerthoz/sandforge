@@ -289,7 +289,6 @@ import {
   type OpportunityTeamRows,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
-import { isDirectRelation } from '../../core/common/directRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -397,6 +396,7 @@ import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './chan
 import { targetClock } from './journalClock.js';
 import { readsOfTheWrite } from './readsOfTheWrite.js';
 import { ResumeStamps } from './resumeStamps.js';
+import { isDoneBefore, wasWrittenBefore } from './writtenBefore.js';
 import {
   updatedNote,
   wouldBeWritten,
@@ -5043,12 +5043,6 @@ function neverCopiedIn(state: ExecutionState, objectApiName: string): boolean {
   return !state.writtenObjects.has(objectApiName);
 }
 
-/** Whether a row read is one the run this one retries wrote: it is in the target already. */
-function wasWrittenBefore(config: ForgeStageConfig, row: Record<string, unknown>): boolean {
-  const id = row['Id'];
-  return typeof id === 'string' && config.writtenBefore.has(id);
-}
-
 /**
  * The DeveloperName of the target record type a row goes in with, from the
  * `RecordTypeId` it was read with: the one the run's mapping — the user's
@@ -5186,8 +5180,7 @@ function sentSmallerNote(state: ExecutionState, objectApiName: string): string {
       `, ${rows} sent ${report.to} at a time after the target's automation hit a ` +
       'Salesforce limit';
   }
-  const { lockedSends, directRelations } = state.batchWriter;
-  return note + lockedSends.note(objectApiName) + directRelations.note(objectApiName);
+  return note + state.batchWriter.note(objectApiName);
 }
 
 /** Statuses owed to records written as drafts, by object, in the order they were written. */
@@ -12272,8 +12265,7 @@ export class ForgeExecutor {
             ),
           }
         : {}),
-      ...state.batchWriter.lockedSends.summary(),
-      ...state.batchWriter.directRelations.summary(),
+      ...state.batchWriter.summary(),
       ...state.articles.summary(),
       contactPoints: state.contactPoints
         ? state.contactPoints.report()
@@ -19028,9 +19020,7 @@ export class ForgeExecutor {
     // The rows the run this one retries wrote are in the target: linked to,
     // never written a second time. The others are what this run writes, and the
     // direct relations, linked again for what the target refused of them.
-    const isDone = (row: Record<string, unknown>): boolean =>
-      wasWrittenBefore(config, row) && !isDirectRelation(row);
-    const writtenBefore = rows.filter(isDone);
+    const writtenBefore = rows.filter((row) => isDoneBefore(config, row));
     state.names?.written(node.objectApiName, writtenBefore);
     // But for the contacts of person accounts, which the platform writes with
     // their account: linked to the one it wrote, never sent — save those the
@@ -19044,7 +19034,7 @@ export class ForgeExecutor {
     const personContacts = new Set(ofPersons.filter((row) => !onTheirOwn.rows.has(row)));
     const records =
       writtenBefore.length > 0 || personContacts.size > 0
-        ? rows.filter((row) => !isDone(row) && !personContacts.has(row))
+        ? rows.filter((row) => !isDoneBefore(config, row) && !personContacts.has(row))
         : rows;
     // The rows to write, less those held back for want of their parent.
     let toWrite = records;

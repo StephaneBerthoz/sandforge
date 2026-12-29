@@ -3031,7 +3031,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // and the refusal names no record. Found by its account and contact, now
     // target ids, given what it lacks of the source's, and linked to.
     if (objectApiName === ACCOUNT_CONTACT_RELATION && queryTarget) {
-      const direct = await this.directRelations(objectApiName, payload, queryTarget);
+      const direct = await this.directRelations(objectApiName, payload, readOf, queryTarget);
       for (const [index, id] of direct.linked) {
         const sourceId = payload[index]['Id'];
         if (typeof sourceId === 'string') mappings.push([sourceId, id]);
@@ -3452,10 +3452,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * contacts and accounts, given the source's fields they lack
    * (`linkDirectRelations`). A record of them locked by another write is sent
    * again, as the run's other updates are; none is sent after a stop.
+   *
+   * @param readOf - The record read of each of the page: the emails and phones
+   *   of one are counted once its relation took them.
    */
   private async directRelations(
     objectApiName: string,
     page: Record<string, unknown>[],
+    readOf: ReadonlyMap<Record<string, unknown>, Record<string, unknown>>,
     query: SoqlQuery,
   ): Promise<DirectRelationsLinked> {
     const { update } = this.deps;
@@ -3466,6 +3470,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       page,
       created: this.contactsCreated,
       query,
+      onGiven: (at, sent) =>
+        this.contactPoints?.wrote(objectApiName, readOf.get(page[at]) ?? page[at], { sent }),
       ...(fixed ? { fixed } : {}),
       ...(update
         ? {

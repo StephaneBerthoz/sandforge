@@ -36,9 +36,11 @@ export interface ClonedDirectRelations {
    * Give those of the contacts the clone created the fields they lack.
    *
    * @param update - Updates relations, and answers for those sent before a stop.
+   * @param wrote - Told each row whose relation took the update, and what of it was sent last.
    */
   give: (
     update: (records: Record<string, unknown>[]) => Promise<readonly RelationAnswer[]>,
+    wrote?: (row: Record<string, unknown>, sent: Readonly<Record<string, unknown>>) => void,
   ) => Promise<DirectRelationsSaid>;
 }
 
@@ -72,12 +74,13 @@ export async function directRelationsOfTheClone(input: {
   return {
     linked: new Map([...found].map(([at, relation]) => [at, String(relation.id)])),
     isOfTheClone: (at) => found.get(at)?.ofItsContact === true,
-    give: (update) =>
+    give: (update, wrote) =>
       giveRelationsOfItsContacts({
         rows,
         found,
         fields,
         fixedFields,
+        ...(wrote ? { wrote: ({ at }, sent) => wrote(input.rows[at], sent) } : {}),
         update: async (records) => {
           const answers = await update(records);
           if (answers.length < records.length) {

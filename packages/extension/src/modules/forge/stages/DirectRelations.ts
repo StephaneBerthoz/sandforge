@@ -40,6 +40,7 @@ import {
 } from '../../../core/common/platformRecords.js';
 import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PrivateContacts } from '../privateContacts.js';
+import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 
 /** The relations one update sends: the most a call of the REST API takes. */
@@ -76,6 +77,8 @@ export interface RelationsToLink {
    * contacts the target held: what a removal of the run empties again.
    */
   onFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+  /** Told each relation that took an update, by its index, and what of it was sent last. */
+  onGiven?: (at: number, sent: Readonly<Record<string, unknown>>) => void;
 }
 
 /** What a simulation knows of the contact a relation names. */
@@ -129,7 +132,8 @@ export class DirectRelations {
    * they would go in is the one the cancel stops.
    */
   async link(input: RelationsToLink): Promise<Map<number, string>> {
-    const { targetOrgId, records, sources, contactOf, linkedTo, stopped, onFilled } = input;
+    const { targetOrgId, records, sources, contactOf, linkedTo, stopped, onFilled, onGiven } =
+      input;
     const { queryRecords, updateRecords } = this.deps;
     if (!queryRecords || records.length === 0) return new Map();
     const query = (soql: string): Promise<Record<string, unknown>[]> =>
@@ -162,6 +166,7 @@ export class DirectRelations {
       found,
       fields,
       fixedFields,
+      ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
       beforeUpdate: (sent) => {
         // Sent again without what was refused, the second time: told once.
         if (!first) return;
@@ -225,10 +230,11 @@ export class DirectRelations {
     node: { readonly objectApiName: string },
     round: {
       records: readonly Record<string, unknown>[];
-      cleaned: ReadonlyArray<Pick<CleanedRecord, 'source'>>;
+      cleaned: ReadonlyArray<Pick<CleanedRecord, 'source' | 'cleaned'>>;
     },
     run: Parameters<PrivateContacts['simulatedContacts']>[1] & {
       targetOrgId: string;
+      contactPoints: Pick<ContactPointNeutralizer, 'wrote'> | null;
       privateContacts: Pick<PrivateContacts, 'simulatedContacts'>;
     },
   ): Promise<ReadonlyMap<number, 'withTheRun' | 'held'> | undefined> {
@@ -238,6 +244,9 @@ export class DirectRelations {
       targetOrgId: run.targetOrgId,
       records: round.records,
       contacts: await run.privateContacts.simulatedContacts(sources, run),
+      // Its emails and phones are among those a run would make unreachable.
+      onGiven: (at, sent) =>
+        run.contactPoints?.wrote(ACCOUNT_CONTACT_RELATION, round.cleaned[at].cleaned, { sent }),
     });
     // Linked by the run this one retries, whatever the target holds of it now.
     sources.forEach((source, at) => {
@@ -256,13 +265,16 @@ export class DirectRelations {
    *
    * @param input.contacts - What the simulation knows of the contact each
    *   relation names, by the relation's index (`PrivateContacts.simulatedContacts`).
+   * @param input.onGiven - Told each relation an update would give a field, by
+   *   its index, and what it would give.
    */
   async simulate(input: {
     targetOrgId: string;
     records: readonly Record<string, unknown>[];
     contacts: ReadonlyMap<number, SimulatedContact>;
+    onGiven?: RelationsToLink['onGiven'];
   }): Promise<Map<number, 'withTheRun' | 'held'>> {
-    const { targetOrgId, records, contacts } = input;
+    const { targetOrgId, records, contacts, onGiven } = input;
     const linked = new Map<number, 'withTheRun' | 'held'>();
     const found = new Map<number, DirectRelation>();
     /** The rows of contacts the target holds, by the contact's id. */
@@ -293,6 +305,14 @@ export class DirectRelations {
       }
     }
     const { updates, kept } = relationsGiven(rows, found, fields);
+    const told = new Set<string>();
+    for (const [at, { id }] of onGiven ? found : []) {
+      // Of two rows that name one relation, the first gives it its fields.
+      if (id !== undefined && told.has(id)) continue;
+      if (id !== undefined) told.add(id);
+      const [update] = relationsGiven([rows[at]], found, fields).updates;
+      if (update) onGiven?.(at, update);
+    }
     this.sum = directRelationsSum(this.sum, {
       records: linked.size,
       given: 0,

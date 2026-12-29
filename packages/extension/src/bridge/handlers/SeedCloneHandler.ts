@@ -2574,10 +2574,12 @@ export class SeedCloneHandler implements DomainHandler {
         let relationsSaid: CloneObjectResult['directRelations'];
         if (directRelations && linkedRows.length > 0) {
           await asTheyGo(objectApiName, relationsOfTheClone, relationsRead, false);
-          relationsSaid = await directRelations.give((records) =>
-            cancelled || abortController.signal.aborted
-              ? Promise.resolve([])
-              : updateLinked(objectApiName, records),
+          relationsSaid = await directRelations.give(
+            (records) =>
+              cancelled || abortController.signal.aborted
+                ? Promise.resolve([])
+                : updateLinked(objectApiName, records),
+            (row, sent) => contactPoints?.wrote(objectApiName, row, { sent }),
           );
         }
         if (objectApiName === OPPORTUNITY_CONTACT_ROLE && linkedRows.length > 0) {
