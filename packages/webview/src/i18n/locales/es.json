@@ -5819,6 +5819,7 @@
     "clearCarried": "Quitar estas opciones",
     "templateChoice": {
       "still": "La plantilla «{{name}}» sigue eligiendo los campos personales que anonimiza la próxima ejecución: los que dejó fuera llegan al destino tal como los tiene el origen.",
+      "presetStill": "El preajuste «{{name}}», elegido en la revisión de una ejecución anterior, sigue eligiendo los campos personales que anonimiza la próxima ejecución en los objetos que enumera: los que deja fuera llegan al destino tal como los tiene el origen.",
       "drop": "Quitar esta elección"
     },
     "carried": {
@@ -6570,6 +6571,7 @@
       },
       "nothingWritten": "No se escribe nada hasta que pulse {{action}}.",
       "templateSetAside": "Esta ejecución anonimiza todo, y «{{name}}» se guardó a partir de una que no lo hacía: su preajuste y su lista de campos personales se dejan de lado, y la ejecución anonimiza lo que SandForge reconoce en cada objeto.",
+      "presetSetAside": "Esta ejecución anonimiza todo, y el preajuste «{{name}}» se eligió para una que no lo hacía: se deja de lado, y la ejecución anonimiza lo que SandForge reconoce en cada objeto.",
       "state": {
         "decide": "Requiere decisión",
         "ready": "Listo",

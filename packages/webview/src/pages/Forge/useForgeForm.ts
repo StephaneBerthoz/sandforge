@@ -1370,7 +1370,7 @@ export function useForgeForm(): ForgeFormState {
       );
       if (template.anonymization) {
         setAnonymizationRules(template.anonymization.rules);
-        setAnonymizationPresetId(template.anonymization.presetId ?? '');
+        setAnonymizationPresetId(template.anonymization.presetId ?? '', templateModeOf(template));
       }
       if (!template.targetOrgId) return 'none';
       if (!orgs.some((o) => o.id === template.targetOrgId)) return 'missing';

@@ -5819,6 +5819,7 @@
     "clearCarried": "Diese Entscheidungen entfernen",
     "templateChoice": {
       "still": "Die Vorlage „{{name}}“ bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
+      "presetStill": "Die Voreinstellung „{{name}}“, in der Überprüfung eines früheren Laufs gewählt, bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf auf den darin aufgeführten Objekten anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
       "drop": "Diese Auswahl entfernen"
     },
     "carried": {
@@ -6570,6 +6571,7 @@
       },
       "nothingWritten": "Nichts wird geschrieben, bis Sie {{action}} drücken.",
       "templateSetAside": "Dieser Lauf anonymisiert alles, und „{{name}}“ stammt aus einem Lauf, der das nicht tat: Die Voreinstellung und die Liste personenbezogener Felder dieser Vorlage bleiben unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
+      "presetSetAside": "Dieser Lauf anonymisiert alles, und die Voreinstellung „{{name}}“ wurde für einen Lauf gewählt, der das nicht tat: Sie bleibt unberücksichtigt, und der Lauf anonymisiert, was SandForge auf jedem Objekt erkennt.",
       "state": {
         "decide": "Braucht Sie",
         "ready": "Bereit",

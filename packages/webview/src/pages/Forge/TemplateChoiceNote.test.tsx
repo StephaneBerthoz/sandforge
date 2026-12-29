@@ -49,8 +49,33 @@ describe('TemplateChoiceNote', () => {
     expect(screen.getByTestId('forge-template-choice')).toBeDefined();
   });
 
-  it('says nothing when no template chose any', () => {
+  it('names a preset picked on Review of a run before, on every tab, and lets it go', () => {
     useForgeStore.getState().setAnonymizeFieldChoices(null);
+    render(<TemplateChoiceNote onTemplateTab everything={false} />);
+
+    expect(screen.getByTestId('forge-template-choice').textContent).toContain(
+      'The preset “GDPR — default”, picked on Review of an earlier run, still chooses the personal',
+    );
+
+    fireEvent.click(screen.getByTestId('forge-template-choice-drop'));
+
+    expect(screen.queryByTestId('forge-template-choice')).toBeNull();
+    expect(useForgeStore.getState().anonymizationPresetId).toBe('');
+  });
+
+  it('says nothing of a preset picked for a standard run where the runs anonymize everything', () => {
+    useForgeStore.getState().setAnonymizeFieldChoices(null);
+    const { rerender } = render(<TemplateChoiceNote onTemplateTab={false} everything />);
+    expect(screen.queryByTestId('forge-template-choice')).toBeNull();
+
+    useForgeStore.getState().setAnonymizationPresetId('preset:gdpr-default', 'everything');
+    rerender(<TemplateChoiceNote onTemplateTab={false} everything />);
+    expect(screen.getByTestId('forge-template-choice')).toBeDefined();
+  });
+
+  it('says nothing when neither a template nor a preset chose any', () => {
+    useForgeStore.getState().setAnonymizeFieldChoices(null);
+    useForgeStore.getState().setAnonymizationPresetId('');
     render(<TemplateChoiceNote onTemplateTab={false} everything={false} />);
     expect(screen.queryByTestId('forge-template-choice')).toBeNull();
   });

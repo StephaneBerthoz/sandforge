@@ -67,13 +67,16 @@ const STOPPED_DISCOVERY_KEYS: ReadonlyMap<string, string> = new Map([
  *
  * In the mode `everything`, the preset and the fields of a template saved in
  * another are set aside, as `sandforge clone --template` sets them: chosen
- * among fewer fields, they had the names of accounts copied as they are. The
- * template's name is kept for Review to say it (`templateSetAside`).
+ * among fewer fields, they had the names of accounts copied as they are. So
+ * is a preset picked on Review of a run in another mode, which stays with the
+ * form for the next run. The name of either is kept for Review to say it
+ * (`templateSetAside`, `presetSetAside`).
  */
 export function adoptDiscoveredGraph(graph: ForgeGraph): void {
   useForgeStore.getState().setGraph(graph);
   const {
     anonymizationPresetId,
+    anonymizationPresetOf,
     anonymizeFieldChoices,
     anonymizeChoicesOf,
     anonymizeChoicesFrom,
@@ -88,7 +91,12 @@ export function adoptDiscoveredGraph(graph: ForgeGraph): void {
     return;
   }
   const preset = findForgeAnonymizationPreset(anonymizationPresetId);
-  if (preset) applyAnonymizationPreset(preset.rules);
+  if (preset && config.anonymizationMode === 'everything' && anonymizationPresetOf === 'standard') {
+    setAnonymizationPresetId('');
+    useForgeStore.setState({ presetSetAside: preset.name });
+  } else if (preset) {
+    applyAnonymizationPreset(preset.rules);
+  }
   if (!anonymizeFieldChoices) return;
   const found = new Map(graph.nodes.map((node) => [node.objectApiName, node.piiFields]));
   applyAnonymizationPreset(

@@ -18,6 +18,16 @@ describe('TemplateSetAsideNote', () => {
     );
   });
 
+  it('names the preset picked on Review of a run that did not anonymize everything', () => {
+    useForgeStore.setState({ presetSetAside: 'GDPR — default' });
+    render(<TemplateSetAsideNote />);
+
+    expect(screen.getByTestId('forge-template-set-aside').textContent).toBe(
+      'This run anonymizes everything, and the preset “GDPR — default” was picked for one that ' +
+        'did not: it is set aside, and the run anonymizes what SandForge recognizes on each object.',
+    );
+  });
+
   it('says nothing of a run that sets none aside', () => {
     const { container } = render(<TemplateSetAsideNote />);
 

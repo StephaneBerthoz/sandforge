@@ -5819,6 +5819,7 @@
     "clearCarried": "Remover estas escolhas",
     "templateChoice": {
       "still": "O modelo “{{name}}” ainda escolhe os campos pessoais que a próxima execução anonimiza: os que ele deixou de fora vão para o destino como a origem os mantém.",
+      "presetStill": "A predefinição “{{name}}”, escolhida na revisão de uma execução anterior, ainda escolhe os campos pessoais que a próxima execução anonimiza nos objetos que ela lista: os que ela deixa de fora vão para o destino como a origem os mantém.",
       "drop": "Remover esta escolha"
     },
     "carried": {
@@ -6570,6 +6571,7 @@
       },
       "nothingWritten": "Nada é gravado até você pressionar {{action}}.",
       "templateSetAside": "Esta execução anonimiza tudo, e “{{name}}” foi salvo a partir de uma que não fazia isso: a predefinição e a lista de campos pessoais dele são deixadas de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
+      "presetSetAside": "Esta execução anonimiza tudo, e a predefinição “{{name}}” foi escolhida para uma que não fazia isso: ela é deixada de lado, e a execução anonimiza o que o SandForge reconhece em cada objeto.",
       "state": {
         "decide": "Requer decisão",
         "ready": "Pronto",

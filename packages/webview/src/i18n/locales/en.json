@@ -5819,6 +5819,7 @@
     "clearCarried": "Remove these choices",
     "templateChoice": {
       "still": "The template “{{name}}” still chooses the personal fields the next run anonymizes: those it left out go into the target as the source holds them.",
+      "presetStill": "The preset “{{name}}”, picked on Review of an earlier run, still chooses the personal fields the next run anonymizes on the objects it lists: those it leaves out go into the target as the source holds them.",
       "drop": "Drop this choice"
     },
     "carried": {
@@ -6570,6 +6571,7 @@
       },
       "nothingWritten": "Nothing is written until you press {{action}}.",
       "templateSetAside": "This run anonymizes everything, and “{{name}}” was saved from one that did not: its preset and its list of personal fields are set aside, and the run anonymizes what SandForge recognizes on each object.",
+      "presetSetAside": "This run anonymizes everything, and the preset “{{name}}” was picked for one that did not: it is set aside, and the run anonymizes what SandForge recognizes on each object.",
       "state": {
         "decide": "Needs you",
         "ready": "Ready",

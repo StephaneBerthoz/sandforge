@@ -515,10 +515,12 @@ const INITIAL_STATE = {
   gapReads: {} as ForgeGapReads,
   anonymizationRules: { ...FORGE_DEFAULT_ANONYMIZATION_RULES },
   anonymizationPresetId: '',
+  anonymizationPresetOf: 'standard' as RunAnonymizationMode,
   anonymizeFieldChoices: null as ForgeAnonymizeFieldChoice[] | null,
   anonymizeChoicesOf: null as RunAnonymizationMode | null,
   anonymizeChoicesFrom: null as string | null,
   templateSetAside: null as string | null,
+  presetSetAside: null as string | null,
   leftAsReadAgain: null as Record<string, string[]> | null,
   personalFieldsRead: null as PersonalFieldsRead | null,
   fileCopy: { ...NO_FILE_COPY },
@@ -611,6 +613,12 @@ export interface ForgeState {
    */
   anonymizationPresetId: string;
   /**
+   * The mode of the run it was picked for: Review's, or the one a template
+   * was saved from. A run in the mode `everything` sets one of `standard`
+   * aside (`adoptDiscoveredGraph`), which knew none of what the mode adds.
+   */
+  anonymizationPresetOf: RunAnonymizationMode;
+  /**
    * The personal fields a template anonymized on each object, or null: put
    * back on the graph its discovery answers with, after its preset
    * (`adoptDiscoveredGraph`). Set when a template is applied, cleared when a
@@ -632,6 +640,8 @@ export interface ForgeState {
    * the setting is `ask`, once the template was applied.
    */
   templateSetAside: string | null;
+  /** The preset picked on Review of another run that the run of this graph set aside, null when none. */
+  presetSetAside: string | null;
   /**
    * The personal fields left as they are of the graph of a past run taken
    * again (`takeGraphAgain`), by object; null of any other graph.
@@ -1097,8 +1107,13 @@ export interface ForgeState {
   setAnonymizationRules: (
     rules: Partial<Record<ForgeAnonymizationCategory, AnonymizationMethod>>,
   ) => void;
-  /** Record the preset picked in Review ('' for none). */
-  setAnonymizationPresetId: (presetId: string) => void;
+  /**
+   * Record the preset picked in Review ('' for none).
+   *
+   * @param savedIn - The mode of the run a template saved it from; left out,
+   *   that of the run under review.
+   */
+  setAnonymizationPresetId: (presetId: string, savedIn?: RunAnonymizationMode) => void;
   /** Execution log entries (persisted across phase transitions). */
   logs: ForgeLogEntry[];
   /** Append a log entry. */
@@ -1275,6 +1290,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) => ({
       graph: withExcludedLeftOut(graph, state.config?.excludedObjects),
       templateSetAside: null,
+      presetSetAside: null,
       leftAsReadAgain: null,
       personalFieldsRead: null,
     }));
@@ -1290,6 +1306,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       return {
         graph: withExcludedLeftOut(graphToReadAgain(run.graph), state.config?.excludedObjects),
         templateSetAside: null,
+        presetSetAside: null,
         leftAsReadAgain: left,
         personalFieldsRead: { reading: true, notRead: [] },
         // The run takes the choices of the last one, not a template's.
@@ -1921,8 +1938,11 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     set((state) => ({ anonymizationRules: { ...state.anonymizationRules, ...rules } }));
   },
 
-  setAnonymizationPresetId(anonymizationPresetId: string): void {
-    set({ anonymizationPresetId });
+  setAnonymizationPresetId(anonymizationPresetId: string, savedIn?: RunAnonymizationMode): void {
+    set((state) => ({
+      anonymizationPresetId,
+      anonymizationPresetOf: savedIn ?? state.config?.anonymizationMode ?? 'standard',
+    }));
   },
 
   setAnonymizeFieldChoices(

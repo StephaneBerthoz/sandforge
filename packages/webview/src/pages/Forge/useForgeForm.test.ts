@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 
 import { renderHook, act } from '@testing-library/react';
 import type {
   BaseMessage,
+  ForgeConfig,
   ForgeExecutionResult,
   ForgeGraph,
   ForgeTemplate,
@@ -1450,6 +1451,58 @@ describe('applying a saved template', () => {
 
       expect(setAside()).toBe('Open cases');
     });
+
+    it.each([
+      ['a standard run are set aside', undefined, ['Email', 'MobilePhone', 'LastName']],
+      ['a run of that mode are kept', 'everything' as const, ['Email']],
+    ])(
+      'in a run that anonymizes everything, its preset and fields chosen in %s',
+      (_label, anonymizationMode, expected) => {
+        useAnonymizationModeStore.setState({ setting: 'everything' });
+        onTestFinished(() => useAnonymizationModeStore.setState({ setting: undefined }));
+        const found = ['Email', 'MobilePhone', 'LastName'];
+        const saved: ForgeTemplate = {
+          ...DECIDED,
+          config: {
+            ...DECIDED.config,
+            anonymizePII: true,
+            ...(anonymizationMode ? { anonymizationMode } : {}),
+          },
+          anonymization: {
+            rules: { email: 'hash' },
+            fields: [
+              {
+                objectApiName: 'Contact',
+                fieldNames: ['Email'],
+                asRead: ['MobilePhone', 'LastName'],
+              },
+            ],
+            presetId: 'preset:gdpr-default',
+          },
+        };
+        const discovered: ForgeGraph = {
+          ...GRAPH,
+          nodes: [{ ...GRAPH.nodes[1]!, piiFields: found, anonymizeFields: found }],
+        };
+
+        // Never left for Review, whose list of fields is where they could be seen.
+        applyThen(saved, (form) => form.handleCloneDirectly());
+        act(() => replyTo('forge:discover', 'forge:discover:response', { graph: discovered }));
+        act(() =>
+          replyTo('forge:classification:request', 'forge:classification:response', {
+            objects: [],
+            requests: 1,
+            refused: [],
+          }),
+        );
+
+        const { graph, config } = lastPayload<{ graph: ForgeGraph; config: ForgeConfig }>(
+          'forge:execute',
+        );
+        expect(config.anonymizationMode).toBe('everything');
+        expect(graph.nodes[0]?.anonymizeFields).toEqual(expected);
+      },
+    );
 
     it('sends a past run’s decisions with its replay, and drops a template’s fields and files', () => {
       const { result } = renderHook(() => useForgeForm());

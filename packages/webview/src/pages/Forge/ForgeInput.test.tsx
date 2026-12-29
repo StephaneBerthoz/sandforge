@@ -1476,7 +1476,7 @@ describe('ForgeInput', () => {
       expect((screen.getByTestId('forge-record-limit') as HTMLSelectElement).value).toBe('500');
       expect((screen.getByTestId('forge-max-nodes') as HTMLSelectElement).value).toBe('200');
       expect(mockSetAnonymizationRules).toHaveBeenCalledWith({ email: 'hash' });
-      expect(mockSetAnonymizationPresetId).toHaveBeenCalledWith('preset:gdpr-default');
+      expect(mockSetAnonymizationPresetId).toHaveBeenCalledWith('preset:gdpr-default', 'standard');
       expect(screen.getByTestId('forge-template-applied').textContent).toBe(
         `${i18n.t('forge.savedTemplate.applied', { name: 'Weekly accounts' })} ${i18n.t(
           'forge.savedTemplate.targetSet',
