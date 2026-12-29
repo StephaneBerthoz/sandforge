@@ -280,6 +280,8 @@ test.describe('DataOps — with a connected org', () => {
 
     await page.getByTestId('danger-dismiss-btn').click();
     expect(await outgoing(page, 'dataops:rollback')).toHaveLength(0);
+    // Dismissed, the question gives the keyboard back once it has left.
+    await expect(page.getByTestId('restore-btn-op-backup-1')).toBeFocused();
 
     await pressByKeyboard(page, page.getByTestId('restore-btn-op-backup-1'));
     // It reads what the org runs as the values go back, and waits for it.
