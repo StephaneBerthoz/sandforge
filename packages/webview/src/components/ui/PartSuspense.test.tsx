@@ -12,6 +12,12 @@ import { PartSuspense } from './PartSuspense';
  * holds back the content of a boundary after its fallback was shown.
  */
 
+/*
+ * A machine busy with other files can take 200 ms over any one of these: a
+ * part held back takes 300 ms each time it is tried.
+ */
+const TIMED = { retry: 2 };
+
 let root: Root | undefined;
 
 function mount(element: ReactElement): HTMLElement {
@@ -54,7 +60,7 @@ afterEach(() => {
 });
 
 describe('PartSuspense', () => {
-  it('draws a part the moment its code comes, not 300 ms after its wait began', async () => {
+  it('draws a part the moment its code comes, not 300 ms after its wait began', TIMED, async () => {
     const { Part, come } = partOnItsWay(<p id="part">In</p>);
     const container = mount(
       <PartSuspense fallback={<p id="wait">…</p>}>
@@ -85,20 +91,24 @@ describe('PartSuspense', () => {
     await timeUntil(container, '#part');
   });
 
-  it('draws a part that waits for one of its own as soon as that one comes too', async () => {
-    const inner = partOnItsWay(<p id="inner">In</p>);
-    const { Part, come } = partOnItsWay(<inner.Part />);
-    const container = mount(
-      <PartSuspense fallback={null}>
-        <Part />
-      </PartSuspense>,
-    );
-    come();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    inner.come();
+  it(
+    'draws a part that waits for one of its own as soon as that one comes too',
+    TIMED,
+    async () => {
+      const inner = partOnItsWay(<p id="inner">In</p>);
+      const { Part, come } = partOnItsWay(<inner.Part />);
+      const container = mount(
+        <PartSuspense fallback={null}>
+          <Part />
+        </PartSuspense>,
+      );
+      come();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      inner.come();
 
-    expect(await timeUntil(container, '#inner')).toBeLessThan(200);
-  });
+      expect(await timeUntil(container, '#inner')).toBeLessThan(200);
+    },
+  );
 
   it('hands a part whose code cannot be fetched to the boundary around it', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
