@@ -91,8 +91,8 @@ const ACCEPT =
 const ACCEPT_AUTOMATION_REMOVAL =
   '`true` gives the removals of this resource the `--accept-automation` of the command ' +
   'line, reviewed in the file: the `apply` of a `replace` or a `delete`, and a `destroy`, ' +
-  'take its records back although the org runs flows, Apex triggers, processes or workflow ' +
-  'rules as they go. Without it, `false` by default, such a removal deletes nothing.';
+  'delete its records although the org runs flows, Apex triggers, processes or workflow ' +
+  'rules on them. Without it, `false` by default, such a removal deletes nothing.';
 
 const ACCEPT_AUTOMATION_UNASKED = (refusal: string): string =>
   `${refusal}: what the org runs as its records are written, it runs unasked. \`true\` here ` +
@@ -306,7 +306,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{seed}':
     'A seed resource: records Seed generates, from one of its built-in templates ' +
     '(`template`) or from the objects, counts and field rules the file gives (`objects`, with ' +
-    '`relations`), written by `sandforge seed` and taken back by its own removal. `seed` keeps ' +
+    '`relations`), written by `sandforge seed` and deleted by its own removal. `seed` keeps ' +
     'the draws, so the same file writes the same records again.',
   'resources.<name>{seed}.kind': KIND,
   'resources.<name>{seed}.dependsOn': DEPENDS_ON,
@@ -433,7 +433,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{seed}.relations[].parents.from':
     'Another resource of this file, a seed, a forge or a frozen one, whose records are the ' +
     'parents, by the ids its last run created: `accounts`, or `accounts.Account` with the ' +
-    'object. This resource then runs after it and is taken back before it, and is replaced ' +
+    'object. This resource then runs after it and is deleted before it, and is replaced ' +
     'when it runs again. A name that is no resource of the file, or the resource itself, is ' +
     'refused.',
   'resources.<name>{seed}.relations[].parents.limit':
@@ -495,8 +495,8 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'A forge resource: records `sandforge clone` clones from the org a role of `orgs` names ' +
     '(`source`) into the org to fill, one `record` and what discovery reaches from it, the ' +
     '`records` a query chooses, each with what the clone of that record would copy, whole ' +
-    '`tables`, or the whole org (`depth: all`), or a sample of it that fits (`fit`); taken ' +
-    'back by the clone’s own removal. A source that is a production org is refused unless ' +
+    '`tables`, or the whole org (`depth: all`), or a sample of it that fits (`fit`); deleted ' +
+    'by the clone’s own removal. A source that is a production org is refused unless ' +
     'the resource gives `anonymize` or `accept: { realData: true }`.',
   'resources.<name>{forge}.kind': KIND,
   'resources.<name>{forge}.dependsOn': DEPENDS_ON,
@@ -668,7 +668,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   // The frozen kind
   'resources.<name>{frozen}':
     'A frozen resource: a Frozen Dataset a person froze beforehand, extracted, pseudonymized ' +
-    'and checked, loaded by `sandforge frozen` and taken back by its own removal. Its ' +
+    'and checked, loaded by `sandforge frozen` and deleted by its own removal. Its ' +
     'configuration is committed (`config`); its dataset is not, and is pinned by its ' +
     'version and its digest (`dataset`).',
   'resources.<name>{frozen}.kind': KIND,
@@ -765,7 +765,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
     'A users resource: the org’s users handed back to its testers by `sandforge users` — an ' +
     'address the copy put under `.invalid` asked back, a user activated, frozen or unfrozen, a ' +
     'profile, permission sets, groups and queues —, applied before every other resource and ' +
-    'taken back after them all. Accesses are added, never taken. A `destroy` takes back what ' +
+    'undone after them all. Accesses are added, never taken. A `destroy` deletes what ' +
     'it added and puts each user back as it was, but for an address asked back; a user is ' +
     'never deleted. Its usernames are people’s: keep the file in the project’s private ' +
     'repository.',
@@ -809,7 +809,7 @@ export const ENV_SCHEMA_DESCRIPTIONS: Readonly<Record<string, string>> = {
   'resources.<name>{replay}':
     'A replay resource: a checkpoint’s records replayed into the org by `sandforge checkpoint ' +
     'replay` — what a sandbox held before its refresh, or a checkpoint of another org —, its ' +
-    'choices each under its flag’s name, and taken back by the replay’s own removal. The ' +
+    'choices each under its flag’s name, and deleted by the replay’s own removal. The ' +
     'replay’s own guards hold: a checkpoint of real data is refused or masked as the command ' +
     'line has it.',
   'resources.<name>{replay}.kind': KIND,
