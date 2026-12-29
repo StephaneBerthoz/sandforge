@@ -139,6 +139,36 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
     expect(selected()).toContain('Badge__c');
   });
 
+  it('selects a checkbox the source org classifies in the mode everything, which unticks it, and leaves an opt-out', () => {
+    const store = useForgeStore.getState();
+    const classification = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    const kept = { objectApiName: 'Contact', classification };
+    const read = {
+      objects: [],
+      requests: 1,
+      refused: [],
+      copied: [
+        { ...kept, fieldApiName: 'Flag_3__c', kind: 'checkbox' as const },
+        { ...kept, fieldApiName: 'Flag_4__c', kind: 'optOut' as const },
+      ],
+    };
+    const copied = (): string[] =>
+      (useForgeStore.getState().graph?.classification?.copied ?? []).map((c) => c.fieldApiName);
+
+    store.setConfig(EVERYTHING);
+    adoptDiscoveredGraph(DISCOVERED);
+    store.applyOrgClassification(read);
+    expect(selected()).toContain('Flag_3__c');
+    expect(copied()).toEqual(['Flag_4__c']);
+
+    // A standard run copies both, and Review names them.
+    store.setConfig(CONFIG);
+    adoptDiscoveredGraph(DISCOVERED);
+    store.applyOrgClassification(read);
+    expect(selected()).not.toContain('Flag_3__c');
+    expect(copied()).toEqual(['Flag_3__c', 'Flag_4__c']);
+  });
+
   it('keeps those of a template saved in the mode, and those of any in a standard run', () => {
     const store = useForgeStore.getState();
     const choices = [{ objectApiName: 'Contact', fieldNames: ['Email', 'Title'] }];
