@@ -8,6 +8,7 @@ import {
   TIE_DEPTH,
   TIE_LEAD_MS,
   madeKept,
+  sweepTiesLeaving,
   sweepTiesOf,
   type SweepAnchor,
   type SweepCandidate,
@@ -253,6 +254,52 @@ describe('sweepTiesOf: the run’s records and their creators', () => {
     );
     expect(ties.get(feedItem)?.turn).toBe('before');
     expect(ties.get(comment)?.turn).toBe('before');
+  });
+});
+
+describe('sweepTiesLeaving: what is left whatever a sweep is asked', () => {
+  const byHand = key('003', 9);
+  const task = key('00T', 1);
+  const reply = key('0D7', 1);
+
+  it('leaves what hangs from what is left alone, however far, and says the tie of each', () => {
+    const { ties, left } = sweepTiesLeaving(
+      input([
+        found(byHand, 1_000, [under(CASE)]),
+        found(task, 1_000, [under(byHand, true)]),
+        found(reply, 1_000, [under(task, true)]),
+      ]),
+      new Set([byHand]),
+    );
+
+    expect([...left].sort()).toEqual([byHand, reply, task].sort());
+    expect(ties.get(task)?.class).toBe('made');
+  });
+
+  it('gives what is tied another way the class and the turn of that way', () => {
+    const { ties, left } = sweepTiesLeaving(
+      input([
+        found(byHand, 1_000, [under(CASE, true)]),
+        found(task, 1_000, [under(byHand, true), under(CONTACT)]),
+      ]),
+      new Set([byHand]),
+    );
+
+    expect([...left]).toEqual([byHand]);
+    expect(ties.get(task)).toMatchObject({ class: 'made', turn: 'before' });
+  });
+
+  it('leaves what is tied to nothing out of what hangs from it, and is the plain ties when nothing is left', () => {
+    const alone = found(task, 1_000);
+    const { ties, left } = sweepTiesLeaving(
+      input([found(byHand, 1_000), alone]),
+      new Set([byHand]),
+    );
+    expect([...left]).toEqual([byHand]);
+    expect(ties.get(task)?.class).toBe('untied');
+
+    const candidates = input([alone]);
+    expect(sweepTiesLeaving(candidates, new Set()).ties).toEqual(sweepTiesOf(candidates));
   });
 });
 

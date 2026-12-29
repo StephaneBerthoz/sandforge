@@ -8066,6 +8066,7 @@
       "nothing": "なし",
       "refused": "一掃は拒否され、何も削除しません: {{reason}}",
       "handWork_other": "{{object}}: 実行ユーザーが期間内に作成し、実行と結び付かない {{formatted}} 件のレコードは残します。おそらく手作業です",
+      "leftInPlace": "一掃に何を指定しても残します — 設定により無効化され、削除されることのないオブジェクトのレコードと、それらだけに属するもの: {{objects}}",
       "unread": "確認していません。{{object}}: {{reason}}",
       "unreadReason": {
         "notQueryable": "組織がこのオブジェクトのクエリを許可していません。",

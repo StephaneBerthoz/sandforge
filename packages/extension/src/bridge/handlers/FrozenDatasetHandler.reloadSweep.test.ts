@@ -28,7 +28,11 @@ import {
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
-import { tiedTargetOrg, type TiedTargetOrg } from '../../test/tiedTargetOrg.js';
+import {
+  TIED_DEFAULT_FIELDS,
+  tiedTargetOrg,
+  type TiedTargetOrg,
+} from '../../test/tiedTargetOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -842,6 +846,195 @@ describe('a reload asked to sweep what the automation made for the loads it repl
     });
   });
 
+  describe('of a load whose contacts the configuration deactivates and never deletes', () => {
+    /**
+     * A contact someone made by hand as the load's user, nine seconds after
+     * the load's, its box unticked, under the load's account; and the task the
+     * target's flow opened on it.
+     */
+    const BY_HAND = id('003', 5);
+    const ITS_TASK = id('00T', 5);
+    const NINE_SECONDS_LATER = '2026-10-01T10:04:59.000+0000';
+
+    beforeEach(() => {
+      tied.shape('Contact', {
+        fields: [...TIED_DEFAULT_FIELDS, 'IsActive__c'],
+        references: { AccountId: ['Account'] },
+        children: [{ childSObject: 'Task', field: 'WhoId', cascadeDelete: true }],
+      });
+      tied.row('Contact', CONTACT)!.IsActive__c = true;
+      const byHand = (recordId: string, more: Record<string, unknown>) => ({
+        Id: recordId,
+        Name: 'Made by hand',
+        CreatedById: USER,
+        CreatedDate: NINE_SECONDS_LATER,
+        LastModifiedDate: NINE_SECONDS_LATER,
+        LastModifiedById: USER,
+        SystemModstamp: NINE_SECONDS_LATER,
+        ...more,
+      });
+      tied.add('Contact', byHand(BY_HAND, { AccountId: ACCOUNT, IsActive__c: false }));
+      tied.add('Task', byHand(ITS_TASK, { WhoId: BY_HAND }));
+      store.set(
+        'frozen:config',
+        {
+          rootObject: 'Account',
+          axes: [],
+          edgeCases: [],
+          sasDir,
+          undeletableObjects: { Contact: 'IsActive__c' },
+        } satisfies FrozenProjectConfig,
+        'frozen',
+      );
+      // The purge as the loader runs it of such an object: the load's contact
+      // deactivated, and its account kept for the contacts that hang from it.
+      loaderLoad.mockImplementation(async (options: FrozenLoadOptions) => {
+        await options.purgeSweep?.first();
+        tied.row('Contact', CONTACT)!.IsActive__c = false;
+        if (!options.signal?.aborted) await options.purgeSweep?.afterPurge();
+        return {
+          ...reloadReport(),
+          purge: {
+            deleted: {},
+            deactivated: { Contact: 1 },
+            failures: [],
+            keptUnderDeactivated: { Account: 1 },
+            othersUnderKept: { someones: { Contact: 1 }, untold: {} },
+          },
+        };
+      });
+    });
+
+    it('leaves the contact made by hand beside it, and what hangs from it, and says so', async () => {
+      // Run for real: one output called the contact someone's, then said
+      // "sweep: Contact: 1 deleted" of that very contact.
+      await reload({ sweep: true });
+
+      expect(errors()).toEqual([]);
+      expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
+      expect(tied.ids('Task')).toEqual([ITS_TASK]);
+      expect(report()?.status).toBe('completed');
+      expect(report()?.purge.othersUnderKept?.someones).toEqual({ Contact: 1 });
+      expect(report()?.sweeps?.[0]?.result).toMatchObject({
+        status: 'success',
+        objects: [expect.objectContaining({ objectApiName: 'Task', deleted: 1 })],
+        leftInPlace: [
+          { objectApiName: 'Contact', count: 1 },
+          { objectApiName: 'Task', count: 1 },
+        ],
+        handWork: [],
+      });
+    });
+
+    it('leaves it at the next reload too, which says so again', async () => {
+      await reload({ sweep: true });
+      vi.mocked(deps.broker.postToWebview).mockClear();
+
+      await reload({ sweep: true, sweepLate: true, sweepUntied: true, includeChanged: true });
+
+      expect(errors()).toEqual([]);
+      expect(tied.ids('Contact')).toEqual([CONTACT, BY_HAND]);
+      expect(report()?.sweeps?.[0]?.result.leftInPlace).toEqual([
+        { objectApiName: 'Contact', count: 1 },
+        { objectApiName: 'Task', count: 1 },
+      ]);
+    });
+
+    it('says it in its dry run, and counts neither among what the sweep would delete', async () => {
+      await handler.handle(
+        buildMsg('frozen:remove:sweep', {
+          targetOrgId: TARGET_ORG,
+          loadedAt: LAST_WRITE,
+          reload: true,
+        }),
+      );
+
+      const [load] =
+        posted<BaseMessage & { payload: { loads: FrozenReloadSweepListing[] } }>(
+          'frozen:remove:sweep:response',
+        )[0]?.payload.loads ?? [];
+      expect(load?.listing.found.map(({ objectApiName, count }) => [objectApiName, count])).toEqual(
+        [['Task', 1]],
+      );
+      expect(load?.listing.leftInPlace).toEqual([
+        { objectApiName: 'Contact', count: 1 },
+        { objectApiName: 'Task', count: 1 },
+      ]);
+      expect(tied.deletes).toEqual([]);
+    });
+
+    it('is said once, by the sweep of the load it was made under, when the load after it wrote in the same minute', async () => {
+      // Run for real: the first load's sweep deleted the contact, and the
+      // second's said "where neither the run nor its automation writes:
+      // Contact: 1 (left)" of it in the same output.
+      const WHILE_THE_NEXT_WROTE = '2026-10-01T10:05:05.000+0000';
+      Object.assign(tied.row('Contact', BY_HAND)!, {
+        CreatedDate: WHILE_THE_NEXT_WROTE,
+        LastModifiedDate: WHILE_THE_NEXT_WROTE,
+        SystemModstamp: WHILE_THE_NEXT_WROTE,
+      });
+      const next = {
+        account: id('001', 6),
+        first: '2026-10-01T10:05:02.000Z',
+        last: '2026-10-01T10:05:20.000Z',
+      };
+      tied.add('Account', {
+        ...tied.row('Account', ACCOUNT)!,
+        Id: next.account,
+        CreatedDate: '2026-10-01T10:05:20.000+0000',
+        LastModifiedDate: '2026-10-01T10:05:20.000+0000',
+        SystemModstamp: '2026-10-01T10:05:20.000+0000',
+      });
+      await new SasReferenceIdMappingStore(sasDir, {
+        orgId: TARGET_ORG,
+        organizationId: ORGANIZATION,
+        now: () => new Date(next.last),
+      }).persist(new Map([['Account-000001', next.account]]), {
+        created: [{ objectApiName: 'Account', referenceIds: ['Account-000001'] }],
+        startedAt: new Date(next.first),
+        writtenBetween: { first: next.first, last: next.last },
+        // The reload that wrote it deactivated the first load's contact.
+        earlier: { settled: [CONTACT], deactivated: [CONTACT] },
+        runUserId: USER,
+      });
+
+      await reload({ sweep: true });
+
+      expect(errors()).toEqual([]);
+      expect(tied.ids('Contact')).toContain(BY_HAND);
+      const swept = Object.fromEntries(
+        (report()?.sweeps ?? []).map(({ loadedAt, result }) => [loadedAt, result]),
+      );
+      expect(Object.keys(swept)).toEqual([next.last, LAST_WRITE]);
+      expect(swept[next.last].handWork).toEqual([]);
+      expect(swept[next.last].leftInPlace).toBeUndefined();
+      expect(swept[LAST_WRITE].leftInPlace).toEqual([
+        { objectApiName: 'Task', count: 1 },
+        { objectApiName: 'Contact', count: 1 },
+      ]);
+      // The contact that reload deactivated is the first load's own: counted
+      // nowhere, where it read as "kept, changed since the load". What the
+      // flow made for it goes still.
+      expect(swept[LAST_WRITE].objects.map(({ objectApiName }) => objectApiName)).toEqual(['Task']);
+      expect(tied.ids('Task')).toEqual([ITS_TASK]);
+    });
+
+    it('is taken by the sweep of a removal, which deletes contacts where a reload deactivates them', async () => {
+      await handler.handle(
+        buildMsg('frozen:remove:sweep', { targetOrgId: TARGET_ORG, loadedAt: LAST_WRITE }),
+      );
+
+      const listing = posted<BaseMessage & { payload: { listing: ForgeSweepListing } }>(
+        'frozen:remove:sweep:response',
+      )[0]?.payload.listing;
+      expect(listing?.leftInPlace).toBeUndefined();
+      expect(listing?.found.map(({ objectApiName, count }) => [objectApiName, count])).toEqual([
+        ['Contact', 1],
+        ['Task', 2],
+      ]);
+    });
+  });
+
   describe('a chain of reloads a few minutes apart, each load’s flow opening a task tied to nothing', () => {
     /**
      * Each reload of the chain, as the target dated it: two minutes after the
@@ -1145,6 +1338,39 @@ describe('a reload asked to sweep what the automation made for the loads it repl
         expect((await recordedLoads()).find((load) => load.endedAt === LAST_WRITE)).toMatchObject({
           created: [],
         });
+      });
+
+      it('says nothing left of what the sweep of the load beside it takes', async () => {
+        // A task made late for the first load, as the second one wrote: tied
+        // to nothing of the second, whose sweep said it had left it.
+        const made = '2026-10-01T10:07:20.000+0000';
+        tied.add('Task', {
+          Id: id('00T', 20),
+          Name: 'Late',
+          CreatedById: USER,
+          CreatedDate: made,
+          LastModifiedDate: made,
+          LastModifiedById: USER,
+          SystemModstamp: made,
+        });
+        await new SasReferenceIdMappingStore(sasDir, {
+          orgId: TARGET_ORG,
+          organizationId: ORGANIZATION,
+        }).recordMade(LAST_WRITE, new Set(), new Set([id('00T', 20)]), new Set(), undefined);
+
+        await remove({ sweep: true, sweepLate: true });
+
+        expect(tied.ids('Task')).not.toContain(id('00T', 20));
+        expect(answer()?.otherLoadSweeps?.[0]?.result.objects).toEqual([
+          expect.objectContaining({ objectApiName: 'Task', deleted: 1 }),
+        ]);
+        expect(answer()?.sweep?.goneAlong).toBeUndefined();
+        expect(answer()?.sweep?.left).toEqual([
+          expect.objectContaining({
+            class: 'untied',
+            objects: [{ objectApiName: 'Task', count: 1 }],
+          }),
+        ]);
       });
 
       it('lists what it takes for that load too, before anything is deleted', async () => {

@@ -8761,6 +8761,7 @@
       "refused": "Le balayage est refusé et ne supprime rien : {{reason}}",
       "handWork_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, est laissé : travail à la main, sans doute",
       "handWork_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, sont laissés : travail à la main, sans doute",
+      "leftInPlace": "Laissés, quoi qu'on demande au balayage — des enregistrements d'un objet que la configuration désactive et ne supprime jamais, et ce qui ne dépend que d'eux : {{objects}}",
       "handWorkOfCalls_one": "{{object}} : {{formatted}} enregistrement créé par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, est laissé : travail à la main, ou ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
       "handWorkOfCalls_other": "{{object}} : {{formatted}} enregistrements créés par l'utilisateur de l'exécution dans la fenêtre, sans lien avec l'exécution, sont laissés : travail à la main, ou, pour {{ofCalls}} d'entre eux au plus, ce que l'exécution a écrit elle-même dans un appel resté sans réponse",
       "unread": "Non examiné, {{object}} : {{reason}}",

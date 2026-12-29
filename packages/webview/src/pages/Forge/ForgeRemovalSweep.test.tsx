@@ -398,6 +398,25 @@ describe('ForgeSweepListingView', () => {
     expect(screen.queryByTestId('forge-sweep-none')).toBeNull();
   });
 
+  it('says what it leaves whatever is ticked: records of an object never deleted there', () => {
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...LISTING,
+          leftInPlace: [
+            { objectApiName: 'Contact', count: 2 },
+            { objectApiName: 'Task', count: 1 },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('forge-sweep-left-in-place').textContent).toBe(
+      'Left, whatever the sweep is asked — records of an object the configuration deactivates ' +
+        'and never deletes, and what hangs from them alone: Contact (2), Task (1)',
+    );
+  });
+
   it('says what of the automation it could not read, and the objects it could not look at', () => {
     render(
       <ForgeSweepListingView

@@ -8,8 +8,10 @@
 import { heldUnreadOf } from '@sandforge/shared';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { RemovalPreviewObject } from '../forge/ForgeRunRemoval.js';
+import type { SweepInput } from '../forge/ForgeRunSweep.js';
 import type { TargetObjectDescribe, TargetOrgAccess } from './loadTypes.js';
 import type { DeclaredRecord } from './othersUnderKept.js';
+import type { DeactivatedByReloads } from './types.js';
 
 /** What a removal preview says of one object, as {@link leftByRemovalOf} reads it. */
 type PreviewedObject = Pick<
@@ -419,4 +421,20 @@ export async function deactivatedInPlace(
     }
   }
   return { inPlace, stillActive };
+}
+
+/**
+ * What the sweeps asked with a reload leave ({@link SweepInput.leaves}): the
+ * records of the objects the configuration deactivates (`declared`), which
+ * the purge they go with deletes none of either; of them, the ones the sas
+ * names as deactivated by a reload are its loads' own. Undefined when the
+ * configuration deactivates none.
+ */
+export async function leftByReloadSweeps(
+  declared: Readonly<Record<string, string>> | undefined,
+  store: { deactivatedByReloads(): Promise<DeactivatedByReloads> },
+): Promise<SweepInput['leaves']> {
+  const objects = Object.keys(declared ?? {});
+  if (objects.length === 0) return undefined;
+  return { objects, ofTheRuns: (await store.deactivatedByReloads()).keys };
 }

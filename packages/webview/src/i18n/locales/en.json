@@ -8761,6 +8761,7 @@
       "refused": "The sweep is refused, and deletes nothing: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, likely",
       "handWork_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, likely",
+      "leftInPlace": "Left, whatever the sweep is asked — records of an object the configuration deactivates and never deletes, and what hangs from them alone: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} record the run's user created in the window, tied to nothing of the run, is left: hand work, or what the run itself wrote in a call no answer came for",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} records the run's user created in the window, tied to nothing of the run, are left: hand work, or, for {{ofCalls}} of them at most, what the run itself wrote in a call no answer came for",
       "unread": "Not looked at, {{object}}: {{reason}}",

@@ -480,13 +480,13 @@ function refusalWords(
 
 /**
  * What a sweep could not look at, what of the target's automation it could
- * not read, and the hand work that refuses it: said under its listing and
- * under its result alike.
+ * not read, the hand work that refuses it, and what it leaves whatever it is
+ * asked: said under its listing and under its result alike.
  */
 const SweepNotes: React.FC<{
   notes: Pick<
     ForgeSweepListing,
-    'unread' | 'automationGaps' | 'handWork' | 'refusal' | 'refusalReasons'
+    'unread' | 'automationGaps' | 'handWork' | 'leftInPlace' | 'refusal' | 'refusalReasons'
   >;
 }> = ({ notes }) => {
   const { t } = useTranslation();
@@ -536,6 +536,11 @@ const SweepNotes: React.FC<{
               })}
         </p>
       ))}
+      {(notes.leftInPlace ?? []).length > 0 && (
+        <p data-testid="forge-sweep-left-in-place" className="text-text-secondary wrap-break-word">
+          {t('runRemoval.sweep.leftInPlace', { objects: perObject(notes.leftInPlace ?? []) })}
+        </p>
+      )}
       {notes.refusal !== undefined && (
         <p data-testid="forge-sweep-refusal" className="text-status-warning wrap-break-word">
           {t('runRemoval.sweep.refused', {
@@ -943,7 +948,8 @@ export const ForgeRunSweepResult: React.FC<ForgeRunSweepResultProps> = ({
   const heading = useOutcomeFocus<HTMLHeadingElement>(result);
   const left = result.left ?? [];
   const title =
-    result.status === 'success' && (left.length > 0 || result.handWork.length > 0)
+    result.status === 'success' &&
+    (left.length > 0 || result.handWork.length > 0 || (result.leftInPlace ?? []).length > 0)
       ? result.objects.some((object) => object.deleted + object.alreadyGone > 0)
         ? 'runRemoval.sweep.resultSuccessLeft'
         : 'runRemoval.sweep.resultTookNothing'

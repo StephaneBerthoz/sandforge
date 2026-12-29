@@ -29,7 +29,7 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 // The real listing of a sweep, which a case answers as the trap org did.
 vi.mock('../src/modules/forge/ForgeRunSweep.js', async (original) => {
   const actual = await original<typeof import('../src/modules/forge/ForgeRunSweep.js')>();
-  return { ...actual, listSweep: vi.fn(actual.listSweep) };
+  return { ...actual, listSweeps: vi.fn(actual.listSweeps) };
 });
 
 import { makeConn } from './sfSession.js';
@@ -39,7 +39,7 @@ import { FrozenDatasetLoader } from '../src/modules/frozendataset/FrozenDatasetL
 import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
-import { listSweep } from '../src/modules/forge/ForgeRunSweep.js';
+import { listSweeps } from '../src/modules/forge/ForgeRunSweep.js';
 import { frozenAnswer, main } from './sandforge-frozen.js';
 
 /*
@@ -917,7 +917,7 @@ describe('sandforge-frozen remove, without --sweep, of a load whose flow made re
     // flow had opened on the load's contacts, naming no sweep.
     const writes = deletingTarget();
     await loaded();
-    vi.mocked(listSweep).mockResolvedValueOnce(LEFT);
+    vi.mocked(listSweeps).mockResolvedValueOnce([LEFT]);
     const said: string[] = [];
     vi.mocked(process.stderr.write).mockImplementation(((chunk: string) => {
       said.push(String(chunk));
@@ -950,12 +950,12 @@ describe('sandforge-frozen remove, without --sweep, of a load whose flow made re
   it('says nothing more when a sweep would find nothing', async () => {
     deletingTarget();
     await loaded();
-    vi.mocked(listSweep).mockClear();
-    vi.mocked(listSweep).mockResolvedValueOnce({ ...LEFT, found: [], untied: { objects: [] } });
+    vi.mocked(listSweeps).mockClear();
+    vi.mocked(listSweeps).mockResolvedValueOnce([{ ...LEFT, found: [], untied: { objects: [] } }]);
 
     await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
 
-    expect(vi.mocked(listSweep)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(listSweeps)).toHaveBeenCalledTimes(1);
     expect(printed.join('')).not.toContain('not swept');
     expect(process.exitCode ?? 0).toBe(0);
   });
@@ -963,7 +963,7 @@ describe('sandforge-frozen remove, without --sweep, of a load whose flow made re
   it('fails no removal whose listing after it could not be read', async () => {
     deletingTarget();
     await loaded();
-    vi.mocked(listSweep).mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
+    vi.mocked(listSweeps).mockRejectedValueOnce(new Error('INVALID_SESSION_ID'));
 
     await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
 

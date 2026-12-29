@@ -757,8 +757,10 @@ function sweepGapLines(listing: Pick<ForgeSweepListing, 'automationGaps'>): stri
   ];
 }
 
-/** What a sweep could not look at, and the hand work it leaves: whose each may be. */
-function sweepNoteLines(listing: Pick<ForgeSweepListing, 'unread' | 'handWork'>): string[] {
+/** What a sweep could not look at, the hand work that refuses it, and what it leaves whatever it is asked. */
+function sweepNoteLines(
+  listing: Pick<ForgeSweepListing, 'unread' | 'handWork' | 'leftInPlace'>,
+): string[] {
   return [
     ...listing.unread.map((unread) => `  not looked at: ${unread.objectApiName}: ${unread.reason}`),
     ...listing.handWork.map(
@@ -770,6 +772,13 @@ function sweepNoteLines(listing: Pick<ForgeSweepListing, 'unread' | 'handWork'>)
           : 'hand work, or what the run wrote in a call no answer came for: look at them in the ' +
             "org, and delete there the run's own"),
     ),
+    ...(listing.leftInPlace
+      ? [
+          '  left, whatever the sweep is asked — records of an object the configuration ' +
+            'deactivates and never deletes, and what hangs from them alone: ' +
+            countsOfObjects(listing.leftInPlace),
+        ]
+      : []),
   ];
 }
 

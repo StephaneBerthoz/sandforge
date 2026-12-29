@@ -1671,6 +1671,46 @@ describe('messageLines', () => {
     ]);
   });
 
+  it('says what a reload’s sweep left of an object the configuration deactivates, in its list and in what it did', () => {
+    // Run for real: the contact named as someone's was then said deleted.
+    const leftInPlace = [
+      { objectApiName: 'Contact', count: 1 },
+      { objectApiName: 'Task', count: 1 },
+    ];
+    const said =
+      '  left, whatever the sweep is asked — records of an object the configuration deactivates ' +
+      'and never deletes, and what hangs from them alone: Contact: 1, Task: 1';
+    const listed = messageLines({
+      type: 'frozen:remove:sweep:response',
+      payload: {
+        loadedAt: '2026-10-16T10:05:00.000Z',
+        reload: true,
+        loads: [
+          {
+            loadedAt: '2026-10-16T10:05:00.000Z',
+            listing: { looked: ['Task'], found: [], unread: [], handWork: [], leftInPlace },
+          },
+        ],
+      },
+    });
+    expect(listed).toContain(said);
+
+    const swept = messageLines({
+      type: 'frozen:load:error',
+      payload: {
+        code: 'LOAD_CANCELLED',
+        message: 'Stopped.',
+        sweeps: [
+          {
+            loadedAt: '2026-10-16T10:05:00.000Z',
+            result: { status: 'success', objects: [], unread: [], handWork: [], leftInPlace },
+          },
+        ],
+      },
+    });
+    expect(swept).toEqual(expect.arrayContaining(['sweep: SUCCESS', said]));
+  });
+
   it('lists what a sweep would delete, per object', () => {
     const lines = messageLines({
       type: 'frozen:remove:sweep:response',

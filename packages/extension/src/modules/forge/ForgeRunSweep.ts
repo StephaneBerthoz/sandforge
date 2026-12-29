@@ -29,7 +29,7 @@
  *   or matched; and never an object of {@link NEVER_SWEPT}.
  *
  * A sweep takes only what is tied to the run ({@link SweepInput.ties},
- * {@link sweepTiesOf}). The run's user is not proof enough: a quote line the
+ * {@link sweepTiesLeaving}). The run's user is not proof enough: a quote line the
  * platform copied from an opportunity line the run inserted carries the run's
  * user as its creator, as the run's own lines do.
  * Every child object of the run's objects is looked at too, counted first,
@@ -121,7 +121,7 @@ import {
   LATE_WITHIN_MS,
   MADE_WITHIN_MS,
   SAME_SAVE_MS,
-  sweepTiesOf,
+  sweepTiesLeaving,
   type SweepAnchor,
   type SweepCandidate,
   type SweepClass,
@@ -334,7 +334,7 @@ export function sweepAutomationOf(
 
 /**
  * What tells the records tied to a run from the rest of what its user
- * created in its window ({@link sweepTiesOf}), beside the records it created
+ * created in its window ({@link sweepTiesLeaving}), beside the records it created
  * ({@link SweepInput.created}), which tie the most.
  */
 export interface SweepTies {
@@ -468,6 +468,17 @@ export interface SweepInput {
   /** What tells the records tied to the run, the only ones it takes, from the rest, which it lists. */
   ties: SweepTies;
   /**
+   * The objects whose records are never deleted there: a reload deactivates
+   * them (`undeletableObjects`), so its sweep leaves what it finds of them,
+   * whatever it is asked, and what hangs from them alone, and counts them
+   * apart (`ForgeSweepListing.leftInPlace`). Run for real, one output of a
+   * reload named a contact under an account it kept as someone's, then said
+   * its sweep had deleted it. Of them, `ofTheRuns` tells those the runs
+   * themselves wrote and a reload deactivated since: in no class, a link of
+   * a tie only. Absent, a sweep takes any object it finds.
+   */
+  leaves?: { readonly objects: readonly string[]; readonly ofTheRuns?: RecordKeys };
+  /**
    * Which part of the run it sweeps after, by the name its removals give it
    * (`RunRemovalOptions.ofPart`): what they counted of that part tells whose
    * the changes of what is found are. Absent, every part.
@@ -570,6 +581,8 @@ interface SweepFindings {
   user?: string;
   /** Per object, the records to sweep: an object past the bound is not among them. */
   rows: Map<string, SweepRow[]>;
+  /** The records found of the objects it leaves ({@link SweepInput.leaves}), by key: what one hangs from stays with it. */
+  leaves?: ReadonlySet<string>;
   /** Whether a stop came before the reads were through. */
   stopped: boolean;
   /**
@@ -837,15 +850,64 @@ function createdByAny(creators: readonly string[], window: Window): string {
   );
 }
 
+/** What a sweep read of what it may take, before it classes it. */
+interface SweepReading {
+  /**
+   * The tie of each record found that has one, by key: absent from a sweep
+   * refused, or stopped before it had read them.
+   */
+  ties?: ReadonlyMap<string, SweepTie>;
+  /**
+   * Class what was read, but what `elsewhere` holds in a better class: the
+   * records the other sweeps of the same go found, by key ({@link SweepsInOneGo}).
+   */
+  finish(elsewhere?: ReadonlyMap<string, SweepClass>): Promise<SweepFindings>;
+}
+
 /**
- * Find what a sweep would take, reading only: the run's window and user, then
- * what is tied to the run among what that user created ({@link findTied}).
+ * The sweeps made in one go, each of a run of its own: of the loads a reload
+ * replaces, or of the loads a removal sweeps with the one it takes back. What
+ * one of them finds tied to its run is no hand work of the others', nor tied
+ * to nothing, nor late: it is that one's to take, or to say it keeps. Told of
+ * its own run alone, the sweep of one load said "where neither the run nor
+ * its automation writes: Contact: 1 (left)" of the contact the sweep of the
+ * load before it deleted in the same go.
  */
-async function findSweep(
+export class SweepsInOneGo {
+  private readonly readings: Array<() => Promise<SweepReading>> = [];
+
+  /** Take in a sweep of the go, by what it reads: read once, by whichever sweep asks first. */
+  join(read: () => Promise<SweepReading>): void {
+    this.readings.push(read);
+  }
+
+  /** The best class each record found by the sweeps other than `own` is in, by key. */
+  async besides(own: () => Promise<SweepReading>): Promise<ReadonlyMap<string, SweepClass>> {
+    const best = new Map<string, SweepClass>();
+    for (const read of this.readings) {
+      if (read === own) continue;
+      // One whose read failed says so itself, and holds nothing.
+      const { ties } = await read().catch((): Partial<SweepReading> => ({}));
+      for (const [key, tie] of ties ?? []) {
+        const known = best.get(key);
+        if (known === undefined || CLASS_RANK[tie.class] > CLASS_RANK[known]) {
+          best.set(key, tie.class);
+        }
+      }
+    }
+    return best;
+  }
+}
+
+/**
+ * Read what a sweep would take: the run's window and user, then what is tied
+ * to the run among what that user created ({@link findTied}).
+ */
+async function readSweep(
   org: SweepOrg,
   input: SweepInput,
   removalSpans: readonly ForgeRemovalSpan[] = [],
-): Promise<SweepFindings> {
+): Promise<SweepReading> {
   const stopped = (): boolean => input.signal?.aborted === true;
   const listing: ForgeSweepListing = {
     looked: [],
@@ -855,10 +917,11 @@ async function findSweep(
     ...(input.automation.gaps ? { automationGaps: input.automation.gaps } : {}),
   };
   const findings: SweepFindings = { listing, rows: new Map(), stopped: false };
+  const asItIs: SweepReading = { finish: async () => findings };
   const window = windowOf(input.writtenBetween);
   if (!window) {
     Object.assign(listing, sweepRefusalOf({ code: 'undatedRun' }));
-    return findings;
+    return asItIs;
   }
   findings.window = window;
   findings.lastWrite = Math.max(
@@ -885,7 +948,7 @@ async function findSweep(
   if ('refusal' in told) {
     Object.assign(listing, sweepRefusalOf(told.refusal));
     findings.stopped = stopped();
-    return findings;
+    return asItIs;
   }
   findings.user = told.user;
   return findTied(org, input, input.ties, told.user, findings, window, removalSpans, callEnds);
@@ -1293,11 +1356,34 @@ async function dateAnchors(
   return true;
 }
 
+/** Of the records found, the keys of those {@link SweepInput.leaves} names, apart from those the runs wrote. */
+function neverDeletedAmong(
+  found: ReadonlyMap<string, readonly TiedRow[]>,
+  leaves: SweepInput['leaves'],
+): { left: Set<string>; ofTheRuns: Set<string> } {
+  const left = new Set<string>();
+  const ofTheRuns = new Set<string>();
+  const objects = new Set((leaves?.objects ?? []).map((name) => name.toLowerCase()));
+  for (const [objectApiName, rows] of objects.size > 0 ? found : []) {
+    if (!objects.has(objectApiName.toLowerCase())) continue;
+    for (const { id } of rows) {
+      const key = recordKey(id);
+      (leaves?.ofTheRuns?.has(key) ? ofTheRuns : left).add(key);
+    }
+  }
+  return { left, ofTheRuns };
+}
+
 /**
  * Put each record found in its class, per object, into the listing and the
  * rows to sweep: what is tied to nothing on an object people make by hand is
  * hand work, never swept, and refuses what is tied to nothing, as another run
  * of this machine in the window does.
+ *
+ * @param left - The keys of what is left whatever is asked, counted apart
+ *   ({@link sweepTiesLeaving}).
+ * @param ofTheRuns - The keys of what the runs wrote and a reload deactivated
+ *   since: in no class ({@link SweepInput.leaves}).
  */
 function classify(
   found: ReadonlyMap<string, TiedRow[]>,
@@ -1307,6 +1393,8 @@ function classify(
   lastWrite: number,
   removalSpans: readonly ForgeRemovalSpan[],
   unanswered: SweepInput['unansweredRows'],
+  left: ReadonlySet<string>,
+  ofTheRuns: ReadonlySet<string>,
 ): void {
   const { listing } = findings;
   const handWorkKeys = new Set(HAND_WORK_OBJECTS.map((name) => name.toLowerCase()));
@@ -1316,6 +1404,7 @@ function classify(
   for (const [objectApiName, rows] of found) {
     const kept: SweepRow[] = [];
     let handWork = 0;
+    let inPlace = 0;
     for (const row of rows) {
       // A person account's own contact is that account's: the platform makes
       // it in the account's save and deletes it with it, and a removal never
@@ -1331,11 +1420,16 @@ function classify(
       // So are the posts it writes as the run's user in the save of a change
       // the run made to a record it created or wrote over (`CHANGE_POSTS`): the
       // record's history of the run's own write, which no automation made.
-      if (platformWritten(row)) continue;
-      const tie = tied.get(recordKey(row.id));
+      const key = recordKey(row.id);
+      if (platformWritten(row) || ofTheRuns.has(key)) continue;
+      const tie = tied.get(key);
       if (!tie) continue;
       if (tie.class === 'untied' && handWorkKeys.has(objectApiName.toLowerCase())) {
         handWork++;
+        continue;
+      }
+      if (left.has(key)) {
+        inPlace++;
         continue;
       }
       kept.push({
@@ -1351,6 +1445,7 @@ function classify(
       });
     }
     if (handWork > 0) listing.handWork.push(handWorkFound(objectApiName, handWork, unanswered));
+    if (inPlace > 0) (listing.leftInPlace ??= []).push({ objectApiName, count: inPlace });
     if (kept.length === 0) continue;
     const classes: ForgeSweepClasses = { made: 0, madeOver: 0, late: 0, untied: 0 };
     let sameSave = 0;
@@ -1449,12 +1544,16 @@ async function findTied(
   window: Window,
   removalSpans: readonly ForgeRemovalSpan[],
   callEnds: ReadonlyMap<string, number> = new Map(),
-): Promise<SweepFindings> {
+): Promise<SweepReading> {
   const { listing } = findings;
   const stopped = (): boolean => input.signal?.aborted === true;
-  const halt = (): SweepFindings => {
+  const haltedAt = (): SweepFindings => {
     findings.stopped = true;
     return findings;
+  };
+  const halt = (): SweepReading => {
+    haltedAt();
+    return { finish: async () => findings };
   };
 
   // The run's span, and how far past it what comes late is read: never past
@@ -1681,16 +1780,22 @@ async function findTied(
   for (const pointer of pointers) linked.add(pointer.from);
   if (!(await dateAnchors(org, anchors, linked, stopped))) return halt();
 
-  const tied = sweepTiesOf({
-    anchors,
-    candidates,
-    pointers,
-    runSpan,
-    window,
-    removalBegan,
-    madeEarlier: new Set((ties.madeEarlier ?? []).map(recordKey)),
-    lateEarlier: new Set((ties.lateEarlier ?? []).map(recordKey)),
-  });
+  const never = neverDeletedAmong(found, input.leaves);
+  const { ties: tied, left } = sweepTiesLeaving(
+    {
+      anchors,
+      candidates,
+      pointers,
+      runSpan,
+      window,
+      removalBegan,
+      madeEarlier: new Set((ties.madeEarlier ?? []).map(recordKey)),
+      lateEarlier: new Set((ties.lateEarlier ?? []).map(recordKey)),
+    },
+    never.left,
+  );
+  if (left.size + never.ofTheRuns.size > 0)
+    findings.leaves = new Set([...left, ...never.ofTheRuns]);
   if (input.readWhoChanged) {
     const wrote = { start: window.from, end: last };
     const { lastModified } = input.writtenBetween ?? {};
@@ -1719,34 +1824,51 @@ async function findTied(
       }
     }
   }
-  classify(found, tied, ties, findings, last, removalSpans, input.unansweredRows);
-  const named = listing.found.flatMap(({ classes }) =>
-    Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),
-  );
-  if (named.length > 0) listing.userNames = await userNamesOf(org, named);
-  if (stopped()) return halt();
-  await setsOfWhatItTakes(org, describes, findings, {
-    user,
-    span,
-    lastWrite: last,
-    removalSpans,
-    isRun: (key) => anchors.has(key) || input.remap.has(key),
-  });
-  listing.found.push(...overBound);
-  if (ties.muted) listing.muted = ties.muted;
-  // The order of the deletes is read from the describes read already: once
-  // the sweep was asked, it reads nothing more before its first delete.
-  findings.ordering = {
-    query: (soql) => org.query(soql),
-    queryDeleted: (soql) => org.queryDeleted(soql),
-    describe: async (name) => (await describes.now(name)) ?? org.describe(name),
-    describeGlobal: () => org.describeGlobal(),
-    destroy: (objectApiName, ids) => org.destroy(objectApiName, ids),
-    update: (objectApiName, records) => org.update(objectApiName, records),
-    serverTime: () => org.serverTime(),
-    userId: () => org.userId(),
+  const finish = async (elsewhere?: ReadonlyMap<string, SweepClass>): Promise<SweepFindings> => {
+    for (const [key, better] of elsewhere ?? []) {
+      const tie = tied.get(key);
+      if (tie && CLASS_RANK[better] > CLASS_RANK[tie.class]) tied.delete(key);
+    }
+    classify(
+      found,
+      tied,
+      ties,
+      findings,
+      last,
+      removalSpans,
+      input.unansweredRows,
+      left,
+      never.ofTheRuns,
+    );
+    const named = listing.found.flatMap(({ classes }) =>
+      Object.values(classes?.redatedByAutomation ?? {}).flatMap(({ users }) => users),
+    );
+    if (named.length > 0) listing.userNames = await userNamesOf(org, named);
+    if (stopped()) return haltedAt();
+    await setsOfWhatItTakes(org, describes, findings, {
+      user,
+      span,
+      lastWrite: last,
+      removalSpans,
+      isRun: (key) => anchors.has(key) || input.remap.has(key),
+    });
+    listing.found.push(...overBound);
+    if (ties.muted) listing.muted = ties.muted;
+    // The order of the deletes is read from the describes read already: once
+    // the sweep was asked, it reads nothing more before its first delete.
+    findings.ordering = {
+      query: (soql) => org.query(soql),
+      queryDeleted: (soql) => org.queryDeleted(soql),
+      describe: async (name) => (await describes.now(name)) ?? org.describe(name),
+      describeGlobal: () => org.describeGlobal(),
+      destroy: (objectApiName, ids) => org.destroy(objectApiName, ids),
+      update: (objectApiName, records) => org.update(objectApiName, records),
+      serverTime: () => org.serverTime(),
+      userId: () => org.userId(),
+    };
+    return findings;
   };
-  return findings;
+  return { ties: new Map(tied), finish };
 }
 
 /** The rank of each class, the weakest first: a set goes as the weakest record it reports. */
@@ -1920,8 +2042,35 @@ export async function listSweep(
   input: SweepInput,
   removalSpans: readonly ForgeRemovalSpan[] = [],
 ): Promise<ForgeSweepListing> {
-  const told = await withGivenBackSpans(org, { removalSpans });
-  return (await findSweep(org, input, told.removalSpans)).listing;
+  const [listing] = await listSweeps(org, [{ input, removalSpans }]);
+  return listing;
+}
+
+/** {@link listSweep} of the sweeps made in one go ({@link SweepsInOneGo}), each listing in its place. */
+export async function listSweeps(
+  org: SweepOrg,
+  sweeps: ReadonlyArray<{ input: SweepInput; removalSpans?: readonly ForgeRemovalSpan[] }>,
+): Promise<ForgeSweepListing[]> {
+  const among = new SweepsInOneGo();
+  const reads = sweeps.map(({ input, removalSpans = [] }) => {
+    const read = onceOnly(async () =>
+      readSweep(org, input, (await withGivenBackSpans(org, { removalSpans })).removalSpans),
+    );
+    among.join(read);
+    return read;
+  });
+  const listings: ForgeSweepListing[] = [];
+  for (const read of reads) {
+    const reading = await read();
+    listings.push((await reading.finish(await among.besides(read))).listing);
+  }
+  return listings;
+}
+
+/** `read`, made once however often it is asked. */
+function onceOnly<T>(read: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => (made ??= read());
 }
 
 /** How a sweep goes, beside what it is told of the run. */
@@ -1946,6 +2095,8 @@ export interface SweepOptions {
    * kept otherwise.
    */
   sweepUntied?: boolean;
+  /** The sweeps made in one go with this one, of other runs: see {@link SweepsInOneGo}. */
+  among?: SweepsInOneGo;
   /**
    * Asked once the records are found, before the first delete, with what was
    * found: why the sweep stops there, when it does — Production Guard's
@@ -2131,6 +2282,11 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
   const made = new Set<string>();
   const late = new Set<string>();
   const gone = new Set<string>();
+  const read = onceOnly(async () => {
+    options = await withGivenBackSpans(org, asked);
+    return readSweep(org, input, options.removalSpans);
+  });
+  asked.among?.join(read);
   const sweeps: ObjectSweep[] = [];
   let state: 'new' | 'asked' | 'cancelled' | 'refused' | 'first' | 'done' = 'new';
   let refused: Partial<SweepRefusal> = {};
@@ -2181,6 +2337,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
       runEnd: findings.lastWrite ?? Number.NaN,
       runRecords: { has: (key) => created.has(key) },
       taken,
+      ...(findings.leaves ? { leaves: findings.leaves } : {}),
       removalSpans: options.removalSpans,
       includeChanged: options.includeChanged,
       ...(findings.user ? { runUserId: findings.user } : {}),
@@ -2350,8 +2507,8 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
 
   const ask = (): Promise<void> => {
     asking ??= (async () => {
-      options = await withGivenBackSpans(org, asked);
-      const findings = await findSweep(org, input, options.removalSpans);
+      const reading = await read();
+      const findings = await reading.finish(await asked.among?.besides(read));
       found = findings;
       const { listing } = findings;
       base = {
@@ -2371,6 +2528,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
         ],
         ...(listing.automationGaps ? { automationGaps: listing.automationGaps } : {}),
         handWork: listing.handWork,
+        ...(listing.leftInPlace ? { leftInPlace: listing.leftInPlace } : {}),
       };
       // A stop before the run's user was read leaves it untold: the refusal
       // that says so is the stop's doing, and the sweep was cancelled.
@@ -2735,6 +2893,9 @@ export function sweepAuditDetails(
     keptChanged: sum((object) => object.keptChanged),
     refused: sum((object) => object.refused),
     handWork: result.handWork.reduce((total, count) => total + count.count, 0),
+    ...(result.leftInPlace
+      ? { leftInPlace: result.leftInPlace.reduce((total, count) => total + count.count, 0) }
+      : {}),
   };
 }
 

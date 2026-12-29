@@ -2296,6 +2296,13 @@ export interface ForgeSweepListing {
    */
   handWork: ForgeSweepHandWork[];
   /**
+   * Per object, the records found of an object that is never deleted there —
+   * a reload deactivates them (`undeletableObjects`) — and what hangs from
+   * them alone: said, never swept, whatever the sweep is asked to take, and
+   * counted in no other list. Absent when none was found.
+   */
+  leftInPlace?: ForgeRemovalLeftCount[];
+  /**
    * Per object, the records found tied to nothing of the run (class
    * `untied`): listed and kept unless the removal asks for them
    * (`sweepUntied`), and why that ask would be refused, when it would.
@@ -2522,6 +2529,8 @@ export interface ForgeSweepResult {
   unread: ForgeSweepUnread[];
   automationGaps?: ForgeSweepAutomationGaps;
   handWork: ForgeSweepHandWork[];
+  /** As {@link ForgeSweepListing.leftInPlace}: found, and left whatever was asked. Absent when none was. */
+  leftInPlace?: ForgeRemovalLeftCount[];
   /** What it found and left, by class, once it was through its question; absent when nothing was. */
   left?: ForgeSweepLeftClass[];
   /**

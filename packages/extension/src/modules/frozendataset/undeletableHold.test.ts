@@ -6,6 +6,7 @@ import {
   deactivatedInPlace,
   deleteTies,
   keptUnderDeactivated,
+  leftByReloadSweeps,
   leftByRemovalOf,
   type DeactivatedHoldReads,
 } from './undeletableHold.js';
@@ -545,6 +546,24 @@ describe('deactivatedInPlace', () => {
       inPlace: new Set([key(CONTACT)]),
       stillActive: new Set(),
     });
+  });
+});
+
+describe('leftByReloadSweeps', () => {
+  const store = { deactivatedByReloads: async () => ({ keys: new Set([CONTACT]), whole: true }) };
+
+  it('names the objects the configuration deactivates, and what the reloads deactivated already', async () => {
+    expect(await leftByReloadSweeps(DECLARED, store)).toEqual({
+      objects: ['Contact'],
+      ofTheRuns: new Set([CONTACT]),
+    });
+  });
+
+  it('is none of a configuration that deactivates no object, the sas not read for it', async () => {
+    const read = vi.fn(store.deactivatedByReloads);
+    expect(await leftByReloadSweeps(undefined, { deactivatedByReloads: read })).toBeUndefined();
+    expect(await leftByReloadSweeps({}, { deactivatedByReloads: read })).toBeUndefined();
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

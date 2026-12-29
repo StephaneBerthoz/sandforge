@@ -14,7 +14,6 @@ import type {
   ForgeConfig,
   ForgeGraph,
   ForgeRemovalSteps,
-  ForgeSweepListing,
   ForgeSweepResult,
   FrozenControlReport,
   FrozenDiscoveryOrigin,
@@ -91,14 +90,16 @@ import {
   deactivatedHoldReads,
   deactivatedInPlace,
   deactivateWhatHoldsThem,
+  leftByReloadSweeps,
   leftByRemovalOf,
 } from '../../modules/frozendataset/undeletableHold.js';
 import {
-  listSweep,
+  listSweeps,
   sweepAuditDetails,
   sweepAuditObjects,
   sweepAutomationOf,
   sweepParts,
+  SweepsInOneGo,
   type SweepInput,
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
@@ -897,11 +898,12 @@ function removalStepsOfLoad(
 /**
  * Whether a sweep took all it was asked to and left nothing it found: no
  * record refused, kept as changed since, or still waiting, and nothing made
- * late or tied to nothing kept. A reload keeps the load it swept recorded
- * otherwise, for the next sweep of it.
+ * late, tied to nothing, or of an object a reload deactivates kept. A reload
+ * keeps the load it swept recorded otherwise, for the next sweep of it.
  */
 function sweepTookAll(result: ForgeSweepResult): boolean {
-  return result.status === 'success' && (result.left ?? []).length === 0;
+  const { status, left = [], leftInPlace = [] } = result;
+  return status === 'success' && left.length + leftInPlace.length === 0;
 }
 
 /** What a reload asked of the sweep of each load it replaces. */
@@ -4469,6 +4471,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           signal: abortController.signal,
           guard: productionGuard,
           operationId,
+          leaves: await leftByReloadSweeps(config.undeletableObjects, mappingStore),
           audit: removalAuditOf(source),
         });
         for (const { sweep } of sweeps) await sweep.ask();
@@ -6756,6 +6759,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
       const sweptWith = new Set([load, ...args.alongside].map((swept) => swept.endedAt));
+      const among = new SweepsInOneGo();
       // Made by the removal in its parts: the first once it has read the
       // load's records — a child the sweep deletes under one of them restamps
       // that record when a roll-up counts it, which read afterwards was a
@@ -6776,6 +6780,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             // A sweep alone has no entry of the removal's to name its mute.
             muted: () => (total === 0 ? mutedAutomation : undefined),
             sweptWith,
+            among,
           })
         : undefined;
       // Each load kept for what a reload's sweep left of it is swept with this
@@ -6800,6 +6805,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             operationId: `${operationId}-${index + 2}`,
             muted: () => undefined,
             sweptWith,
+            among,
           }),
         });
       }
@@ -7080,6 +7086,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       signal: AbortSignal;
       guard: ProductionGuard;
       operationId: string;
+      /** What they leave whatever is asked: see `leftByReloadSweeps`. */
+      leaves: SweepInput['leaves'];
       /** What the sweeps' entries say of the loads: a Frozen load's unless told. */
       audit?: RemovalAudit;
     } & ReloadSweepAsked,
@@ -7095,6 +7103,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     };
     const judged = (result: ForgeSweepResult): ForgeSweepResult => reloadSweepJudged(result, asked);
     const sweeps: SweepOfALoad[] = [];
+    const among = new SweepsInOneGo();
     for (const [index, load] of loads.entries()) {
       sweeps.push({
         loadedAt: load.endedAt,
@@ -7117,6 +7126,8 @@ export class FrozenDatasetHandler implements DomainHandler {
           // The load's own entry names its mute.
           muted: () => undefined,
           sweptWith,
+          among,
+          leaves: context.leaves,
           judged,
           ...(context.audit ? { audit: context.audit } : {}),
         }),
@@ -7172,6 +7183,10 @@ export class FrozenDatasetHandler implements DomainHandler {
     muted: () => MutedAutomation | undefined;
     /** The loads swept in the same go, by when each wrote its last record: see `tiesOfLoad`. */
     sweptWith: ReadonlySet<string>;
+    /** Those sweeps, each told what the others found: see `SweepsInOneGo`. */
+    among: SweepsInOneGo;
+    /** What it leaves whatever is asked: a reload's (`leftByReloadSweeps`). */
+    leaves?: SweepInput['leaves'];
     /** How the run it is asked with judges what it did: a reload's (`reloadSweepJudged`). */
     judged?: (result: ForgeSweepResult) => ForgeSweepResult;
     /** What its entry says of the load: a Frozen load's unless told. */
@@ -7179,8 +7194,8 @@ export class FrozenDatasetHandler implements DomainHandler {
   }): Promise<RemovalSweep> {
     const { conn, load } = context;
     return removalSweepOf({
-      input: () =>
-        this.sweepInputOfLoad(
+      input: async () => ({
+        ...(await this.sweepInputOfLoad(
           removalOrg(conn, 'frozen:remove sweep'),
           load,
           context.signal,
@@ -7188,13 +7203,16 @@ export class FrozenDatasetHandler implements DomainHandler {
           context.sweptWith,
           context.audit?.sasMark,
           true,
-        ),
+        )),
+        leaves: context.leaves,
+      }),
       org: this.removalReads(sweepOrgOf(conn, 'frozen:remove sweep', context.signal)),
       options: {
         includeChanged: context.includeChanged,
         removalSpans: load.removalSpans,
         sweepLate: context.sweepLate,
         sweepUntied: context.sweepUntied,
+        among: context.among,
       },
       guard: context.guard,
       guardOf: {
@@ -7408,7 +7426,8 @@ export class FrozenDatasetHandler implements DomainHandler {
     try {
       const store = source.mappingStore(new SasPathGuard());
       if (parsed.reload === true) {
-        await this.listReloadSweeps(msg, store, parsed, removalAuditOf(source).sasMark);
+        const leaves = await leftByReloadSweeps(source.config.undeletableObjects, store);
+        await this.listReloadSweeps(msg, store, parsed, removalAuditOf(source).sasMark, leaves);
         return;
       }
       const recorded = await store.recordedLoads();
@@ -7430,7 +7449,6 @@ export class FrozenDatasetHandler implements DomainHandler {
       // What the removal's sweep takes for each other load it sweeps with
       // this one, listed as that load's own (`loadsSweptWith`).
       const alongside = loadsSweptWith(recorded, load);
-      const sweptWith = new Set([load, ...alongside].map((swept) => swept.endedAt));
       const { listing, otherLoads } = await new TimeoutManager(SWEEP_LIST_TIMEOUT_MS).withTimeout(
         'frozen:remove:sweep',
         async () => {
@@ -7439,25 +7457,9 @@ export class FrozenDatasetHandler implements DomainHandler {
             this.deps.orgRegistry,
             this.deps.orgManager,
           );
-          const org = this.removalReads(sweepOrgOf(conn, 'frozen:remove:sweep'));
-          const listOf = async (swept: RecordedLoad): Promise<ForgeSweepListing> =>
-            listSweep(
-              org,
-              await this.sweepInputOfLoad(
-                org,
-                swept,
-                undefined,
-                store,
-                sweptWith,
-                removalAuditOf(source).sasMark,
-              ),
-              swept.removalSpans,
-            );
-          const others: FrozenReloadSweepListing[] = [];
-          for (const other of alongside) {
-            others.push({ loadedAt: other.endedAt, listing: await listOf(other) });
-          }
-          return { listing: await listOf(load), otherLoads: others };
+          const { sasMark } = removalAuditOf(source);
+          const [own, ...others] = await this.listedOf(conn, [load, ...alongside], store, sasMark);
+          return { listing: own.listing, otherLoads: others };
         },
       );
       this.deps.broker.postToWebview(
@@ -7488,6 +7490,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     request: { targetOrgId: string; loadedAt: string },
     /** The mark of the sas the loads wrote to: the project's unless given. */
     sasMark?: string,
+    leaves?: SweepInput['leaves'],
   ): Promise<void> {
     // A target refreshed since took the loads' records with it, and leaves a
     // sweep nothing to take: said as such, not as another load recorded since,
@@ -7518,20 +7521,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           this.deps.orgRegistry,
           this.deps.orgManager,
         );
-        const org = this.removalReads(sweepOrgOf(conn, 'frozen:remove:sweep'));
-        const sweptWith = new Set(loads.map((load) => load.endedAt));
-        const all: FrozenReloadSweepListing[] = [];
-        for (const load of loads) {
-          all.push({
-            loadedAt: load.endedAt,
-            listing: await listSweep(
-              org,
-              await this.sweepInputOfLoad(org, load, undefined, store, sweptWith, sasMark),
-              load.removalSpans,
-            ),
-          });
-        }
-        return all;
+        return this.listedOf(conn, loads, store, sasMark, leaves);
       },
     );
     this.deps.broker.postToWebview(
@@ -7541,6 +7531,25 @@ export class FrozenDatasetHandler implements DomainHandler {
         loads: listed,
       }),
     );
+  }
+
+  /** What the sweeps of `loads`, made in one go, would take, each listed as its load's; read only. */
+  private async listedOf(
+    conn: Awaited<ReturnType<typeof getJsforceConnection>>,
+    loads: readonly RecordedLoad[],
+    store: SasReferenceIdMappingStore,
+    sasMark: string | undefined,
+    leaves?: SweepInput['leaves'],
+  ): Promise<FrozenReloadSweepListing[]> {
+    const org = this.removalReads(sweepOrgOf(conn, 'frozen:remove:sweep'));
+    const sweptWith = new Set(loads.map((load) => load.endedAt));
+    const sweeps: Array<{ input: SweepInput } & Pick<RecordedLoad, 'removalSpans'>> = [];
+    for (const load of loads) {
+      const input = await this.sweepInputOfLoad(org, load, undefined, store, sweptWith, sasMark);
+      sweeps.push({ input: { ...input, leaves }, removalSpans: load.removalSpans });
+    }
+    const listings = await listSweeps(org, sweeps);
+    return loads.map(({ endedAt }, at) => ({ loadedAt: endedAt, listing: listings[at] }));
   }
 
   /**

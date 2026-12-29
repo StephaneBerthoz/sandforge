@@ -8761,6 +8761,7 @@
       "refused": "A varredura é recusada e não exclui nada: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} registro criado pelo usuário da execução na janela, sem vínculo com a execução, é deixado: provavelmente trabalho manual",
       "handWork_other": "{{object}}: {{formatted}} registros criados pelo usuário da execução na janela, sem vínculo com a execução, são deixados: provavelmente trabalho manual",
+      "leftInPlace": "Deixados, seja o que for pedido à varredura — registros de um objeto que a configuração desativa e nunca exclui, e o que depende só deles: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} registro criado pelo usuário da execução na janela, sem vínculo com a execução, é deixado: trabalho manual, ou o que a própria execução gravou em uma chamada sem resposta",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} registros criados pelo usuário da execução na janela, sem vínculo com a execução, são deixados: trabalho manual ou, em no máximo {{ofCalls}} deles, o que a própria execução gravou em uma chamada sem resposta",
       "unread": "Não examinado, {{object}}: {{reason}}",

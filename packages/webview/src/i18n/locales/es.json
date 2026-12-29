@@ -8761,6 +8761,7 @@
       "refused": "El barrido se rechaza y no elimina nada: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: probablemente trabajo manual",
       "handWork_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: probablemente trabajo manual",
+      "leftInPlace": "Se dejan, se pida lo que se pida al barrido — registros de un objeto que la configuración desactiva y nunca elimina, y lo que solo depende de ellos: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} registro creado por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se deja: trabajo manual, o lo que la propia ejecución escribió en una llamada sin respuesta",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} registros creados por el usuario de la ejecución en la ventana, sin vínculo con la ejecución, se dejan: trabajo manual o, en {{ofCalls}} de ellos como máximo, lo que la propia ejecución escribió en una llamada sin respuesta",
       "unread": "No examinado, {{object}}: {{reason}}",

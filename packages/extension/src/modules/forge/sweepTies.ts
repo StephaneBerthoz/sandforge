@@ -373,3 +373,33 @@ export function sweepTiesOf(input: SweepTieInput): Map<string, SweepTie> {
   }
   return ties;
 }
+
+/**
+ * The ties of {@link sweepTiesOf} where some of the records found are left
+ * whatever is asked (`left`): what hangs from them alone is left with them —
+ * the task a flow opened on a contact that stays is that contact's —, and
+ * what is tied to the run by another way keeps the class of that way.
+ *
+ * @param left - The keys of the records found that are left.
+ * @returns The ties, and the keys of what is left: `left`, with what hangs
+ *   from nothing else of the run's.
+ */
+export function sweepTiesLeaving(
+  input: SweepTieInput,
+  left: ReadonlySet<string>,
+): { ties: Map<string, SweepTie>; left: Set<string> } {
+  const ties = sweepTiesOf(input);
+  const all = new Set(left);
+  if (left.size === 0) return { ties, left: all };
+  const without = sweepTiesOf({
+    ...input,
+    candidates: input.candidates.filter(({ key }) => !left.has(key)),
+  });
+  for (const [key, tie] of ties) {
+    if (left.has(key) || tie.class === 'untied') continue;
+    const own = without.get(key);
+    if (own === undefined || own.class === 'untied') all.add(key);
+    else ties.set(key, own);
+  }
+  return { ties, left: all };
+}

@@ -8761,6 +8761,7 @@
       "refused": "Das Aufräumen wird abgelehnt und löscht nichts: {{reason}}",
       "handWork_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleibt: wohl Handarbeit",
       "handWork_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleiben: wohl Handarbeit",
+      "leftInPlace": "Bleiben, was auch immer vom Aufräumen verlangt wird — Datensätze eines Objekts, das die Konfiguration deaktiviert und nie löscht, und was nur an ihnen hängt: {{objects}}",
       "handWorkOfCalls_one": "{{object}}: {{formatted}} Datensatz, den der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleibt: Handarbeit, oder was der Durchlauf selbst in einem unbeantworteten Aufruf geschrieben hat",
       "handWorkOfCalls_other": "{{object}}: {{formatted}} Datensätze, die der Benutzer des Durchlaufs im Zeitfenster erstellt hat, ohne Verbindung zum Durchlauf, bleiben: Handarbeit, oder, bei höchstens {{ofCalls}} davon, was der Durchlauf selbst in einem unbeantworteten Aufruf geschrieben hat",
       "unread": "Nicht angesehen, {{object}}: {{reason}}",

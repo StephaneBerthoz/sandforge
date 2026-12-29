@@ -4862,6 +4862,8 @@ export interface SweptReading {
    * read, children first.
    */
   taken: ReadonlySet<string>;
+  /** The records it leaves whatever is asked, by key: they stay, whenever they were made. */
+  leaves?: RecordKeys;
   /** As {@link RunRemovalOptions.removalSpans}. */
   removalSpans?: readonly ForgeRemovalSpan[];
   /** As {@link RunRemovalOptions.includeChanged}. */
@@ -4896,10 +4898,12 @@ export function sweptHeldCheck(
   objectApiName: string,
   ids: readonly string[],
 ) => Promise<{ held: Set<string>; unread: Set<string>; holders: string[]; reason?: string }> {
+  const { runRecords, leaves } = reading;
+  const left = (key: string): boolean => leaves?.has(key) === true;
   const check = new DependentsCheck(org, {
-    runRecords: reading.runRecords,
+    runRecords: leaves ? { has: (key) => runRecords.has(key) || left(key) } : runRecords,
     reached: { has: () => false },
-    stays: () => false,
+    stays: left,
     spans: [{ start: reading.runStart, end: reading.runEnd }],
     partOf: () => 0,
     // Before the removal: nothing yet is a removal's doing but an earlier one's.
