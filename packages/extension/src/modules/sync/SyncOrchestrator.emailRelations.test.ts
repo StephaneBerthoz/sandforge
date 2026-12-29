@@ -163,7 +163,7 @@ function orchestrator(
 const LEFT =
   "1 email relation left out: the platform writes them itself, from the email's addresses";
 const UNTIED =
-  '1 email relation tied to nobody: the target does not hold the contact, lead or user named, ' +
+  '1 email relation tied to nobody: no match was found in the target for the contact, lead or user named, ' +
   "and the platform writes it, from the email's addresses";
 
 describe('SyncOrchestrator — the relations of an email', () => {

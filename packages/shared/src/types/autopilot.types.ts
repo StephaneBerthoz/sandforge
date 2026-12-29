@@ -93,8 +93,8 @@ export interface AutopilotNode {
    */
   leftToThePlatform?: number;
   /**
-   * Of `leftToThePlatform`, the relations of emails tied to nobody: the target
-   * does not hold the contact, the lead or the user each names.
+   * Of `leftToThePlatform`, the relations of emails tied to nobody: no match
+   * was found in the target for the contact, the lead or the user each names.
    */
   emailRelationsUntied?: number;
   /**

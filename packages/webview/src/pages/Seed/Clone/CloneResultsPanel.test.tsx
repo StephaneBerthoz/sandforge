@@ -470,7 +470,7 @@ describe('CloneResultsPanel', () => {
     }
 
     expect(screen.getByTestId('clone-object-email-relations-untied').textContent).toBe(
-      'Of them, email relations tied to nobody, their contact, lead or user not being in the target: 2',
+      'Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: 2',
     );
   });
 

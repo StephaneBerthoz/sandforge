@@ -8954,7 +8954,7 @@
   },
   "runResults": {
     "emailRelationsUntied": {
-      "target": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans la cible : {{count}}",
+      "target": "Parmi eux, relations d'e-mail rattachées à personne, aucune correspondance n'ayant été trouvée dans la cible pour leur contact, leur lead ou leur utilisateur : {{count}}",
       "dataset": "Parmi eux, relations d'e-mail rattachées à personne, leur contact, leur lead ou leur utilisateur n'étant pas dans le jeu de données : {{count}}",
       "type": "Parmi eux, relations d'e-mail rattachées à personne, le jeu de données ne portant pas leur type : {{count}}. Extrayez-le de nouveau avec des règles qui conservent EmailMessageRelation.RelationType."
     },

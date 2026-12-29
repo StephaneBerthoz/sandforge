@@ -19732,6 +19732,7 @@ export class ForgeExecutor {
       await leaveUntied(node.objectApiName, cleanedRecords, state, {
         query: (soql) => this.deps.queryRecords(targetOrgId, soql),
         carries: sentAsNamed,
+        ...(state.sameOwners ? { sameUsers: state.sameOwners } : {}),
       });
       countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as

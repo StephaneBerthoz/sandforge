@@ -79,10 +79,10 @@ export interface CloneObjectResult {
    */
   leftToThePlatform?: number;
   /**
-   * Of `leftToThePlatform`, the relations of emails tied to nobody: the target
-   * does not hold the contact, the lead or the user each names, and the
-   * platform writes them from the email's addresses. Absent when there were
-   * none.
+   * Of `leftToThePlatform`, the relations of emails tied to nobody: no match
+   * was found in the target for the contact, the lead or the user each names,
+   * and the platform writes them from the email's addresses. Absent when there
+   * were none.
    */
   emailRelationsUntied?: number;
   /**

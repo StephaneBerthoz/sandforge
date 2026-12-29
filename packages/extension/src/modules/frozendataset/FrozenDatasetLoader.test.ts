@@ -8286,8 +8286,8 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
         objectApiName: 'EmailMessageRelation',
         count: 1,
         note:
-          '1 email relation tied to nobody: the target does not hold the contact, lead or user ' +
-          "named, and the platform writes it, from the email's addresses",
+          '1 email relation tied to nobody: no match was found in the target for the contact, lead or ' +
+          "user named, and the platform writes it, from the email's addresses",
         untied: 'target',
       });
       const contract = readCountingContract(new SasPathGuard(repoRoot), report.contractPath);

@@ -388,7 +388,9 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
     const missing =
       why.untied === 'type'
         ? `the dataset does not carry ${its} type`
-        : `the ${why.untied} does not hold the contact, lead or user named`;
+        : why.untied === 'dataset'
+          ? 'the dataset does not hold the contact, lead or user named'
+          : 'no match was found in the target for the contact, lead or user named';
     const again =
       why.untied === 'type'
         ? ' — extract the dataset again, with rules that keep EmailMessageRelation.RelationType'
@@ -408,7 +410,7 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
 export function leftToThePlatformSummary(count: number, why: LeftToThePlatform): string {
   const records = `${count} record${count === 1 ? '' : 's'}`;
   if (why.through) return `${why.through} → ${why.rows.noun} (${records})`;
-  if (why.untied) return `${why.rows.field} not in the target (${records})`;
+  if (why.untied) return `${why.rows.field} with no match in the target (${records})`;
   if (why.rows.empty) return `${why.rows.field} empty (${records})`;
   return why.rows.field === undefined
     ? `every ${why.rows.noun} (${records})`
@@ -425,9 +427,10 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
   }
   if (why.untied) {
     return (
-      `Not written: the target does not hold the contact, lead or user the ${why.rows.noun} is tied to. ` +
-      `The platform writes it from ${why.rows.from}, tied to nobody. To have it tied, take the ` +
-      'contact or the lead with the email, or give the user a match in the target.'
+      'Not written: no match was found in the target for the contact, lead or user the ' +
+      `${why.rows.noun} is tied to. The platform writes it from ${why.rows.from}, tied to nobody. ` +
+      'To have it tied, take the contact or the lead with the email. A user is matched by id, or, ' +
+      'when the run keeps the owners (--owners same), by username with an active one.'
     );
   }
   return why.rows.from

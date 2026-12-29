@@ -128,7 +128,7 @@ const saidOf = (result: ExecutionResult): string[] =>
   );
 
 const TIED_TO_NOBODY =
-  '1 email relation tied to nobody: the target does not hold the contact, lead or user named, ' +
+  '1 email relation tied to nobody: no match was found in the target for the contact, lead or user named, ' +
   "and the platform writes it, from the email's addresses";
 const BY_ADDRESS =
   "1 email relation left out: the platform writes them itself, from the email's addresses";

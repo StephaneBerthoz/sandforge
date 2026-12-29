@@ -862,7 +862,7 @@ describe('ControlPanel node detail — what the node came to', () => {
     expect(leftOut.textContent).toContain('3');
     // Of them, those that named somebody the target does not hold.
     expect(screen.getByTestId('node-email-relations-untied').textContent).toContain(
-      'tied to nobody, their contact, lead or user not being in the target: 2',
+      'tied to nobody, no match being found in the target for their contact, lead or user: 2',
     );
   });
 

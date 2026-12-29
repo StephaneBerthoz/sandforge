@@ -42,7 +42,7 @@ const lookup = (name: string, targets: string[], required = false): FieldInfo =>
 });
 
 const FIELDS: Record<string, FieldInfo[]> = {
-  Case: [idField, text('Subject')],
+  Case: [idField, text('Subject'), lookup('Approver__c', ['User'])],
   Contact: [idField, text('LastName'), text('Email', 'email')],
   EmailMessage: [
     idField,
@@ -67,6 +67,8 @@ const KIM = '003SRC000000001AAA';
 const LEE = '003SRC000000002AAA';
 const EMAIL = '02sSRC000000001AAA';
 const AGENT = '005SRC000000001AAA';
+/** The same person as {@link AGENT}, made apart in the target. */
+const SAME_AGENT = '005TGT000000099AAA';
 
 const relation = (n: number, type: string, to: string | null, address: string): FakeRow => ({
   Id: `0CZSRC00000000${n}AAA`,
@@ -207,13 +209,16 @@ describe('the relations of an email a clone writes', () => {
     expect(target.sent['EmailMessageRelation']).toBeUndefined();
     expect(summary.failedCount).toBe(0);
     expect(line).toContain(
-      '2 email relations tied to nobody: the target does not hold the contact, lead or user named',
+      '2 email relations tied to nobody: no match was found in the target for the contact, lead or user named',
     );
     expect(
       summary.errors
         .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
         .flatMap(({ samples }) => samples.map(({ recordSummary }) => recordSummary)),
-    ).toEqual(['RelationId empty (2 records)', 'RelationId not in the target (2 records)']);
+    ).toEqual([
+      'RelationId empty (2 records)',
+      'RelationId with no match in the target (2 records)',
+    ]);
   });
 
   it('ties the email to a contact outside the run a target that shares its ids holds', async () => {
@@ -266,6 +271,85 @@ describe('the relations of an email a clone writes', () => {
 
     expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
     expect(summary.errors).toEqual([]);
+  });
+
+  describe('tied to a user the target holds under another id', () => {
+    /** The source's agent approves the case and sent its email. */
+    const tables = (): Record<string, FakeRow[]> => ({
+      ...source(),
+      Case: [{ Id: CASE, Subject: 'Broken', Approver__c: AGENT }],
+      EmailMessageRelation: [relation(1, 'FromAddress', AGENT, 'help@example.com')],
+      User: [{ Id: AGENT, Username: 'agent@example.com' }],
+    });
+    const holding = (over: FakeRow = {}): EmailTarget => {
+      const target = new EmailTarget();
+      target.tables['User'] = [
+        {
+          Id: SAME_AGENT,
+          Username: 'agent@example.com',
+          IsActive: true,
+          UserType: 'Standard',
+          ...over,
+        },
+      ];
+      return target;
+    };
+    const saidOf = (summary: Awaited<ReturnType<typeof run>>['summary']): string =>
+      summary.errors
+        .flatMap(({ samples }) => samples.flatMap(({ messages }) => messages))
+        .join(' ');
+
+    it.each([
+      ['a record', {}],
+      ['whole tables', { referenceFallback: 'keep' as const }],
+    ])(
+      'ties the email of a clone of %s to them when it keeps the owners, as its other lookups',
+      async (_, options) => {
+        const target = holding();
+
+        const { summary, line } = await run({
+          tables: tables(),
+          target,
+          options: { ...options, owners: 'same' },
+        });
+
+        expect(target.sent['Case'][0]['Approver__c']).toBe(SAME_AGENT);
+        expect(target.sent['EmailMessageRelation']).toEqual([
+          expect.objectContaining({
+            RelationId: SAME_AGENT,
+            RelationAddress: 'help@example.com.invalid',
+          }),
+        ]);
+        expect(target.tied()).toEqual([`FromAddress ${SAME_AGENT}`]);
+        expect(line).toContain('1 succeeded, 0 failed');
+        expect(line).not.toContain('tied to nobody');
+        expect(summary.errors).toEqual([]);
+      },
+    );
+
+    it('names the choice that ties it when the run gives its records to its own user', async () => {
+      const target = holding();
+
+      const { summary, line } = await run({ tables: tables(), target });
+
+      expect(target.tied()).toEqual([]);
+      expect(line).toContain('1 email relation tied to nobody: no match was found in the target');
+      expect(saidOf(summary)).toContain(
+        'A user is matched by id, or, when the run keeps the owners (--owners same), by ' +
+          'username with an active one',
+      );
+    });
+
+    it('ties it to nobody when the target holds them inactive, as it leaves its other lookups empty', async () => {
+      const target = holding({ IsActive: false });
+
+      const { summary } = await run({ tables: tables(), target, options: { owners: 'same' } });
+
+      expect(target.sent['Case'][0]).not.toHaveProperty('Approver__c');
+      expect(target.tied()).toEqual([]);
+      expect(summary.failedCount).toBe(0);
+      expect(saidOf(summary)).toContain('by username with an active one');
+    });
   });
 
   it('counts at its gate what it asks the target of the relations', async () => {

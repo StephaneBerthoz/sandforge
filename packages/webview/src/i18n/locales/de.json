@@ -8954,7 +8954,7 @@
   },
   "runResults": {
     "emailRelationsUntied": {
-      "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Ziel ist: {{count}}",
+      "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil im Ziel keine Entsprechung für ihren Kontakt, Lead oder Benutzer gefunden wurde: {{count}}",
       "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",
       "type": "Davon E-Mail-Beziehungen ohne Zuordnung, weil das Dataset ihren Typ nicht enthält: {{count}}. Extrahieren Sie es erneut mit Regeln, die EmailMessageRelation.RelationType behalten."
     },

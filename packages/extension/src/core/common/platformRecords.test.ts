@@ -1283,11 +1283,11 @@ describe('RowsLeftToThePlatform', () => {
 
     expect(left.counts().map(({ count, why }) => leftToThePlatformNote(count, why))).toEqual([
       "1 email relation left out: the platform writes them itself, from the email's addresses",
-      '2 email relations tied to nobody: the target does not hold the contact, lead or user ' +
-        "named, and the platform writes them, from the email's addresses",
+      '2 email relations tied to nobody: no match was found in the target for the contact, lead or ' +
+        "user named, and the platform writes them, from the email's addresses",
     ]);
     expect(leftToThePlatformSummary(2, EMAIL_RELATION_UNTIED)).toBe(
-      'RelationId not in the target (2 records)',
+      'RelationId with no match in the target (2 records)',
     );
     expect(leftToThePlatformReason(EMAIL_RELATION_UNTIED)).toContain(
       'take the contact or the lead with the email',

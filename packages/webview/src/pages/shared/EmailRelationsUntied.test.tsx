@@ -14,7 +14,7 @@ describe('EmailRelationsUntied', () => {
   it('says how many are tied to nobody, and what they miss', () => {
     render(<EmailRelationsUntied count={1200} testId="untied" />);
     expect(screen.getByTestId('untied').textContent).toBe(
-      'Of them, email relations tied to nobody, their contact, lead or user not being in the target: 1,200',
+      'Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: 1,200',
     );
   });
 

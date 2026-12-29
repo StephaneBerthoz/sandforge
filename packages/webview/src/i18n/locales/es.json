@@ -8954,7 +8954,7 @@
   },
   "runResults": {
     "emailRelationsUntied": {
-      "target": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el destino: {{count}}",
+      "target": "De ellos, relaciones de correo sin vincular a nadie, porque no se encontró en el destino una correspondencia para su contacto, candidato o usuario: {{count}}",
       "dataset": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el dataset: {{count}}",
       "type": "De ellos, relaciones de correo sin vincular a nadie, porque el dataset no incluye su tipo: {{count}}. Extráigalo de nuevo con reglas que conserven EmailMessageRelation.RelationType."
     },

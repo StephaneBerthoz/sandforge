@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RowsLeftToThePlatform } from '../../../core/common/platformRecords.js';
 import { leaveUntied } from './EmailRelationsTied.js';
 import type { CleanedRecord } from './RecordCleaner.js';
@@ -71,12 +71,49 @@ describe('leaveUntied', () => {
     expect(asked).toHaveLength(2);
   });
 
+  it('ties a user the target holds under another id to them, and looks for no contact so', async () => {
+    const AGENT = '005000000000002AAA';
+    const SAME_AGENT = '005000000000902AAA';
+    const NOBODY = '005000000000003AAA';
+    const rows = [
+      relation('r1', AGENT),
+      relation('r2', NOBODY),
+      relation('r3', GONE),
+      relation('r4', HELD),
+      relation('r5', COPIED, COPY),
+    ];
+    const { state, write } = run(rows);
+    const learn = vi.fn(async () => undefined);
+
+    await leaveUntied(RELATION, rows, state, {
+      ...write,
+      sameUsers: { learn, userId: (id) => (id === AGENT ? SAME_AGENT : undefined) },
+    });
+
+    expect(learn.mock.calls).toEqual([[[AGENT, NOBODY], { absentById: true }]]);
+    expect(rows.map(({ source, cleaned }) => [source['Id'], cleaned['RelationId']])).toEqual([
+      ['r1', SAME_AGENT],
+      ['r4', HELD],
+      ['r5', COPY],
+    ]);
+    expect(rows[0]).toMatchObject({ nullifiedFks: [], lookupsNotCarried: [] });
+    expect(state.leftToThePlatform.counts(RELATION).map(({ count }) => count)).toEqual([2]);
+    expect(state.readByObject.get(RELATION)).toBe(3);
+  });
+
   it('leaves them all to the platform when the write does not send whom they are tied to', async () => {
     const rows = [relation('r1', COPIED, COPY)];
     const { state, write, asked } = run(rows);
 
-    await leaveUntied(RELATION, rows, state, { ...write, carries: () => false });
+    const learn = vi.fn(async () => undefined);
 
+    await leaveUntied(RELATION, rows, state, {
+      ...write,
+      carries: () => false,
+      sameUsers: { learn, userId: () => HELD },
+    });
+
+    expect(learn).not.toHaveBeenCalled();
     expect(rows).toEqual([]);
     expect(state.readByObject.get(RELATION)).toBe(0);
     expect(asked).toEqual([]);

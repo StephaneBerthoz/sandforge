@@ -8954,7 +8954,7 @@
   },
   "runResults": {
     "emailRelationsUntied": {
-      "target": "Of them, email relations tied to nobody, their contact, lead or user not being in the target: {{count}}",
+      "target": "Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: {{count}}",
       "dataset": "Of them, email relations tied to nobody, their contact, lead or user not being in the dataset: {{count}}",
       "type": "Of them, email relations tied to nobody, the dataset not carrying their type: {{count}}. Extract it again with rules that keep EmailMessageRelation.RelationType."
     },

@@ -85,7 +85,7 @@ describe('relationsToSend', () => {
 
     expect(relationsToSend(RELATION, rows, inTarget, left)).toEqual([rows[0]]);
     expect(saidOf(left)).toEqual([
-      expect.stringContaining('1 email relation tied to nobody: the target does not hold'),
+      expect.stringContaining('1 email relation tied to nobody: no match was found in the target'),
     ]);
   });
 

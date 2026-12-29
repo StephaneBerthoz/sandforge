@@ -918,13 +918,16 @@ that holds an address alone stays the platform's. The address of a relation is
 made unreachable, or anonymized, as the email's own is.
 
 What cannot be tied is counted on the object's line and in the results, as
-tied to nobody, with what is missing: the contact, the lead or the user the
-target does not hold. The platform writes those relations from the email's
-addresses, and no row fails for them. Take the contact or the lead into the
-run to have it tied; a user, whom no run copies, is tied where the target
-holds one under the same id, as two sandboxes of one production do.
-Autopilot, Seed's copy from another org, a Sync and a load of a frozen
-dataset tie the emails they write the same way.
+tied to nobody, with what is missing: the contact, the lead or the user no
+match was found for in the target. The platform writes those relations from the
+email's addresses, and no row fails for them. Take the contact or the lead into
+the run to have it tied. A user, whom no run copies, is tied to the one the
+target holds under the same id, as two sandboxes of one production do; a clone
+that keeps the owners (`--owners same`) ties one the target holds under another
+id to its active user of the same username, as its other lookups at a user.
+Autopilot, Seed's copy from another org and a Sync tie the emails they write the
+same way, a user by id alone; a load of a frozen dataset ties the contacts and
+leads the dataset holds.
 
 ## Error structure
 

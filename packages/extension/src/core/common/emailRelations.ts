@@ -42,7 +42,7 @@ export const emailRelationUntied = (untied: EmailRelationMissing): LeftToThePlat
   untied,
 });
 
-/** {@link emailRelationUntied} for a record the target does not hold. */
+/** {@link emailRelationUntied} for a record with no match in the target. */
 export const EMAIL_RELATION_UNTIED: LeftToThePlatform = emailRelationUntied('target');
 
 /** An id as it compares, whichever of its two lengths a row holds. */

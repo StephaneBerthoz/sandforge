@@ -8954,7 +8954,7 @@
   },
   "runResults": {
     "emailRelationsUntied": {
-      "target": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no destino: {{count}}",
+      "target": "Deles, relações de e-mail sem vínculo com ninguém, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário delas: {{count}}",
       "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",
       "type": "Deles, relações de e-mail sem vínculo com ninguém, porque o dataset não traz o tipo delas: {{count}}. Extraia-o novamente com regras que mantenham EmailMessageRelation.RelationType."
     },
