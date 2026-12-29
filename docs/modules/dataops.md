@@ -1564,7 +1564,8 @@ sends no Bulk API batch.
   for more than an hour as its range was read: stop such a load first
 - **What it says at the end.** One row per slice -- the records its backup
   holds, masked, refused, deleted since, and its state -- then the records
-  created during the run, and **Open the set in Backups**. A slice is **Gone
+  created during the run, and **Open the set in Backups**. A run that stopped
+  between two slices says why, under those rows. A slice is **Gone
   through** once each of its records was sent: those the org refused keep
   their values, and are counted beside it (`state` stays `masked` in the
   `--json`). A run that left
@@ -1818,7 +1819,15 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   about how many requests `--resume` makes it: exit `3`, with
   `slices.lastCheckLeft` under `--json`. That resume first sends again the
   records the org refused, and deletes the field history the run had not
-  reached: the number counts both
+  reached: the number counts both. A run that something else than
+  its requests stopped between two slices says what under `slices.stoppedFor`,
+  its code and its sentence: a disk with no room for the next slice
+  (`SLICE_DISK_SHORT`), a slice the org would not read in time
+  (`SLICE_READ_TOO_HEAVY`), one that could not be backed up
+  (`SNAPSHOT_NOT_TAKEN`), or an object that grew past the 2,000 slices a set
+  holds (`SLICES_EXCEEDED`). Full, that set would stop `--resume` at the same
+  place: give it up with `--abandon`, then mask again with a higher
+  `--max-records`
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
