@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { graphAsRead } from '../../utils/forgePersonalFields';
 import type { ComplianceReport } from '@sandforge/shared';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -46,7 +47,8 @@ const STATUS_KEYS: Record<ComplianceReport['overallStatus'], string> = {
  * the extension makes of the run as it stands: its anonymize toggle, the
  * fields selected on each object and the method Review holds per category,
  * sent as the run itself sends them. A change to any of them, or to the
- * framework, asks for the report again.
+ * framework, asks for the report again. An object whose personal fields are
+ * still to be read is sent as one nobody described, which no report passes.
  *
  * It listened for the report alone: a refusal or a failure, which the handler
  * answers on `forge:compliance:error`, left the tab on "Analyzing
@@ -62,6 +64,7 @@ export const ReviewComplianceTab: React.FC<{
   const graph = useForgeStore((s) => s.graph);
   const config = useForgeStore((s) => s.config);
   const anonymizationRules = useForgeStore((s) => s.anonymizationRules);
+  const personalFieldsRead = useForgeStore((s) => s.personalFieldsRead);
   const setComplianceReport = useForgeStore((s) => s.setComplianceReport);
   const compliance = useBridgeMutation<CompliancePayload>('forge:compliance:request', {
     responseType: 'forge:compliance:response',
@@ -74,8 +77,13 @@ export const ReviewComplianceTab: React.FC<{
       reset();
       return;
     }
-    mutate({ framework, graph, config, anonymizationRules });
-  }, [framework, graph, config, anonymizationRules, mutate, reset]);
+    mutate({
+      framework,
+      graph: graphAsRead(graph, personalFieldsRead),
+      config,
+      anonymizationRules,
+    });
+  }, [framework, graph, config, anonymizationRules, personalFieldsRead, mutate, reset]);
 
   useEffect(() => {
     requestReport();

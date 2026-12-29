@@ -2058,7 +2058,7 @@ describe('sandforge-clone anonymization', () => {
     const options = executeOptions(parseArgs(argv('--anonymize')), graph, []);
 
     expect(options.anonymization).toEqual({
-      fields: { Contact: ['Email', 'Phone'], Account: [] },
+      fields: { Contact: ['Email', 'Phone'] },
       methods: {},
     });
   });

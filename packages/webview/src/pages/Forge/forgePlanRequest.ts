@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import type { ForgeConfig, ForgeGraph, ForgePlanRequest } from '@sandforge/shared';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { graphAsRead } from '../../utils/forgePersonalFields';
 import { clonesFromRecords, clonesWholeOrg } from './forgeRunConfig';
 
 /** What of the run under review the order of its plan depends on beside its graph. */
@@ -29,10 +30,10 @@ export function readsBeforeItWrites({ graph, config, fileCopy }: PlannedRun): bo
 /** Ask the extension for the plan of the run under review, with whether it copies files. */
 export function requestForgePlan(): void {
   const state = useForgeStore.getState();
-  const { graph, config, fileCopy } = state;
+  const { graph, config, fileCopy, personalFieldsRead } = state;
   if (graph === null || config === null) return;
   const requestId = sendBridgeMessage<ForgePlanRequest['payload']>('forge:plan:request', {
-    graph,
+    graph: graphAsRead(graph, personalFieldsRead),
     config,
     // A sample copies no file, whatever the box was left at.
     ...(fileCopy.enabled && config.sample === undefined ? { files: true } : {}),

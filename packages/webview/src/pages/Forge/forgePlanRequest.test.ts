@@ -156,6 +156,21 @@ describe('the plan of the run under review', () => {
     expect(useForgeStore.getState().plan).toEqual({ totalRecords: 4 });
   });
 
+  it('has the personal fields read again of an object they were not read of, though a simulation counted them', () => {
+    const contact = { ...node('Contact'), fieldCount: 12, createableFieldCount: 9 };
+    discovered({ ...WHOLE_TABLES, anonymizePII: true });
+    useForgeStore.setState({
+      graph: { ...GRAPH, nodes: [contact] },
+      personalFieldsRead: { reading: false, notRead: ['Contact'] },
+    });
+    requestForgePlan();
+
+    const [, asked] = sent.mock.calls[0] as [string, { graph: ForgeGraph }];
+    expect(asked.graph.nodes[0]?.fieldCount).toBe(0);
+    // The count stays on the page.
+    expect(useForgeStore.getState().graph?.nodes[0]?.fieldCount).toBe(12);
+  });
+
   it('is asked for once more of the next run set up', () => {
     discovered(WHOLE_TABLES);
     const { unmount } = renderHook(() => useForgePlan());

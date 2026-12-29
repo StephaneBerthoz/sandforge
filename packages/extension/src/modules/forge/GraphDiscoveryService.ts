@@ -406,9 +406,17 @@ export function untilCancelled<T>(
  * fields were written as the source holds them.
  */
 export function knowsItsFields(node: ForgeGraphNode): boolean {
-  return (
-    node.fieldCount > 0 || node.piiFields.some((field) => node.orgClassified?.[field] === undefined)
-  );
+  return node.fieldCount > 0 || namesPersonalFields(node);
+}
+
+/**
+ * Whether a node names a personal field of its object that a describe gave:
+ * not one the source org's classification alone designates. A node that knows
+ * how many fields its object has may name none: the object holds none, or a
+ * run counted them for a graph whose personal fields were never read.
+ */
+export function namesPersonalFields(node: ForgeGraphNode): boolean {
+  return node.piiFields.some((field) => node.orgClassified?.[field] === undefined);
 }
 
 /** The nodes whose fields nobody described yet, but those whose describe failed as the graph was discovered. */

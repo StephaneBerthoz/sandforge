@@ -6,6 +6,7 @@ import type {
   ForgeGraphNode,
 } from '@sandforge/shared';
 import {
+  graphAsRead,
   graphToReadAgain,
   leftAsReadBy,
   personalFieldsLeft,
@@ -58,6 +59,9 @@ const CONFIG: ForgeConfig = {
   skipEmpty: false,
   batchSize: 'auto',
 };
+
+/** What the source org says of a field an admin classified. */
+const CLASSIFIED = { complianceGroups: ['GDPR'], classification: 'PII' as const };
 
 describe('graphToReadAgain', () => {
   it('keeps the objects and what was counted of them, and says nothing of their fields', () => {
@@ -118,6 +122,27 @@ describe('the read of the personal fields of a graph no discovery named them on'
     expect(
       personalFieldsReadAfter({ reading: true, notRead: ['Lead'] }, graph, undefined).notRead,
     ).toEqual(['Lead']);
+  });
+
+  it('says nothing of an object still to be read, though a simulation counted its fields', () => {
+    const counted = graphOf(
+      node('Contact', { ...unread, fieldCount: 12 }),
+      node('Lead', {
+        fieldCount: 9,
+        piiFields: ['Badge__c'],
+        anonymizeFields: ['Badge__c'],
+        orgClassified: { Badge__c: CLASSIFIED },
+      }),
+      node('Case'),
+    );
+    const counts = (read: Parameters<typeof graphAsRead>[1]): number[] =>
+      graphAsRead(counted, read).nodes.map((n) => n.fieldCount);
+
+    expect(counts(under)).toEqual([0, 0, 40]);
+    expect(counts({ reading: false, notRead: ['Lead'] })).toEqual([12, 0, 40]);
+    // Read, or discovered: an object with no personal field says it was described.
+    expect(graphAsRead(counted, { reading: false, notRead: [] })).toBe(counted);
+    expect(graphAsRead(counted, null)).toBe(counted);
   });
 
   it('has nothing to say of a graph discovered, nor once every object the run writes was read', () => {
@@ -228,10 +253,32 @@ describe('withPersonalFieldsRead', () => {
     expect(contact?.anonymizeFields).toEqual([]);
   });
 
-  it('keeps a node that knows its fields, and one nothing was read of', () => {
-    const graph = graphOf(node('Contact', { piiFields: [], anonymizeFields: [] }), node('Lead'));
+  it('adds them to those the org classifies, and to an object a run counted the fields of meanwhile', () => {
+    const [contact] = withPersonalFieldsRead(
+      graphOf(
+        node('Contact', {
+          fieldCount: 12,
+          piiFields: ['Badge__c'],
+          anonymizeFields: ['Badge__c'],
+          orgClassified: { Badge__c: CLASSIFIED },
+        }),
+      ),
+      read,
+      true,
+    ).nodes;
 
-    expect(withPersonalFieldsRead(graph, read, true)).toEqual(graph);
+    expect(contact).toMatchObject({
+      fieldCount: 12,
+      piiFields: ['Badge__c', 'Email', 'Phone'],
+      anonymizeFields: ['Badge__c', 'Email', 'Phone'],
+    });
+  });
+
+  it('keeps a node that names its personal fields, and one nothing was read of', () => {
+    const graph = graphOf(node('Contact', { piiFields: ['Fax'], anonymizeFields: [] }), unread);
+
+    expect(withPersonalFieldsRead(graph, read, true).nodes[0]).toBe(graph.nodes[0]);
+    expect(withPersonalFieldsRead(graph, graphOf(node('Lead')), true)).toEqual(graph);
   });
 });
 

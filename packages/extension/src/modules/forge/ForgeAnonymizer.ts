@@ -33,7 +33,7 @@ import {
   takesNoText,
 } from '../autopilot/SmartAnonymizer.js';
 import { contactPointOf, isPersonNameField } from '../../core/precheck/PIIDetector.js';
-import { knowsItsFields } from './GraphDiscoveryService.js';
+import { namesPersonalFields } from './GraphDiscoveryService.js';
 import { ContactPointNeutralizer, EMAIL_FIELD_LENGTH } from './stages/ContactPointNeutralizer.js';
 import {
   everythingKindOf,
@@ -91,8 +91,8 @@ export type ForgeAnonymizationMethods = Partial<
 /** What a run anonymizes before it writes. */
 export interface ForgeRunAnonymization {
   /**
-   * Per object whose node knows its fields, the source fields selected for
-   * anonymization on it — none when the user deselected them all.
+   * Per object whose node names personal fields, the source fields selected
+   * for anonymization on it — none when the user deselected them all.
    */
   fields: Record<string, string[]>;
   /**
@@ -245,11 +245,12 @@ export interface ForgeAnonymizeRequest {
  *
  * A node left out of the copy keeps its selection: a required parent of
  * that object can still be fetched and written, and what of it is personal
- * is what its node says. An object no node knows the fields of — an orphan
- * parent from outside the graph, a node of a starter template's graph whose
- * fields were never read — takes what `personalFieldsOf` names in its fields
- * at the write: such parents used to be written as the source held them,
- * names and emails included, whatever the toggle said.
+ * is what its node says. An object no node names a personal field of — an
+ * orphan parent from outside the graph, a node of a starter template's graph
+ * whose fields were never read, whether or not a run counted them since —
+ * takes what `personalFieldsOf` names in its fields at the write: such parents
+ * used to be written as the source held them, names and emails included,
+ * whatever the toggle said.
  *
  * @param anonymizePII - The run's anonymize toggle.
  * @param graph - The graph the run executes, with each node's selection.
@@ -273,10 +274,10 @@ export function runAnonymization(
   const classes: Record<string, Record<string, PiiClassification>> = {};
   for (const node of graph.nodes) {
     const classified = Object.entries(node.orgClassified ?? {});
-    const known = knowsItsFields(node);
-    if (known || classified.length > 0) {
+    const named = fieldsNamedOn(node);
+    if (named.length > 0) {
       fields[node.objectApiName] = [...node.anonymizeFields];
-      if (everything || !known) shown[node.objectApiName] = new Set(fieldsNamedOn(node));
+      if (everything || !namesPersonalFields(node)) shown[node.objectApiName] = new Set(named);
     }
     if (classified.length > 0) {
       classes[node.objectApiName] = Object.fromEntries(
@@ -318,8 +319,8 @@ function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
 
 /**
  * The fields of an object a run anonymizes, from the object's describe as the
- * run reads it: those selected on its node, or, no node knowing its fields,
- * those the run names in the describe.
+ * run reads it: those selected on its node, or, no node naming a personal
+ * field of it, those the run names in the describe.
  *
  * In the mode `everything`, the selection alone is not taken: the graph a run
  * is handed may have been read under another mode, or before an admin added a
@@ -333,7 +334,11 @@ function fieldsNamedOn(node: ForgeGraph['nodes'][number]): string[] {
  * @param described - The object's source fields, as its describe gives them.
  */
 export function fieldsAnonymizedOn(
-  { fields, shown, personalFieldsOf }: ForgeRunAnonymization,
+  {
+    fields,
+    shown,
+    personalFieldsOf,
+  }: Pick<ForgeRunAnonymization, 'fields' | 'shown' | 'personalFieldsOf'>,
   objectApiName: string,
   described: readonly ShortTextField[],
 ): string[] {

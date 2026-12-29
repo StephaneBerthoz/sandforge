@@ -611,8 +611,8 @@ describe('ForgeAnonymizer', () => {
     const graph: ForgeGraph = {
       nodes: [
         node('Contact', { piiFields: ['Email', 'Phone'], anonymizeFields: ['Email'] }),
-        node('Lead', { anonymizeFields: ['Email'], included: false }),
-        node('Account', {}),
+        node('Lead', { piiFields: ['Email'], anonymizeFields: ['Email'], included: false }),
+        node('Account', { piiFields: ['Phone'] }),
       ],
       edges: [],
       totalRecords: 3,
@@ -633,8 +633,9 @@ describe('ForgeAnonymizer', () => {
       expect(runAnonymization(false, graph, { email: 'hash' })).toBeUndefined();
     });
 
-    it('leaves a node never described to what the detector names at the write', () => {
-      // A starter template's graph: no field of any object is known yet.
+    it('leaves a node that names no personal field to what the detector names at the write', () => {
+      // A starter template's graph: no field of any object is known yet, though
+      // a run may have counted those of one.
       const personalFieldsOf = (fields: Array<{ name: string; type: string }>): string[] =>
         fields.filter((f) => f.type === 'email').map((f) => f.name);
       const starter: ForgeGraph = {
@@ -644,7 +645,7 @@ describe('ForgeAnonymizer', () => {
 
       const run = runAnonymization(true, starter, {}, personalFieldsOf);
 
-      expect(run?.fields).toEqual({ Account: [] });
+      expect(run?.fields).toEqual({});
       expect(run?.personalFieldsOf).toBe(personalFieldsOf);
     });
 

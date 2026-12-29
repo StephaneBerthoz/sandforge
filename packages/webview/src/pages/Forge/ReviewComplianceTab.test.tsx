@@ -116,6 +116,7 @@ beforeEach(() => {
     graph: makeGraph(),
     config: makeConfig(),
     complianceReport: null,
+    personalFieldsRead: null,
     anonymizationRules: { ...useForgeStore.getState().anonymizationRules, phone: 'nullify' },
   });
 });
@@ -152,6 +153,18 @@ describe('ReviewComplianceTab', () => {
     expect(payload.config).toEqual(makeConfig());
     expect(payload.anonymizationRules).toEqual(useForgeStore.getState().anonymizationRules);
     expect((payload.anonymizationRules as Record<string, string>).phone).toBe('nullify');
+  });
+
+  it('says of an object whose personal fields were not read that nobody described it, though a simulation counted them', () => {
+    const [account] = makeGraph().nodes;
+    useForgeStore.setState({
+      graph: { ...makeGraph(), nodes: [{ ...account!, piiFields: [], anonymizeFields: [] }] },
+      personalFieldsRead: { reading: false, notRead: ['Account'] },
+    });
+    render(<ReviewComplianceTab />);
+    pick('gdpr');
+
+    expect((lastRequest().payload.graph as ForgeGraph).nodes[0]?.fieldCount).toBe(0);
   });
 
   it('shows the report the extension answers', () => {

@@ -243,6 +243,28 @@ describe('wouldBeWrittenAtTheRead', () => {
       ]),
     ).toBe(wouldBeWritten('Ext__c'));
   });
+
+  it('keeps for the last a key the write anonymizes, named by no node of its graph', async () => {
+    const rows = [{ Ext__c: 'a', Alt__c: 'x' }];
+    const anonymizing = (shown?: Record<string, ReadonlySet<string>>) => {
+      const { config, ...rest } = run('auto');
+      const anonymization = {
+        fields: { Contact: ['LastName'] },
+        ...(shown ? { shown } : {}),
+        personalFieldsOf: () => ['LastName', 'Alt__c'],
+      };
+      return { ...rest, anonymize: {}, config: { ...config, anonymization } };
+    };
+    const said = (of: ReturnType<typeof anonymizing>) =>
+      wouldBeWrittenAtTheRead(of, writer(), 'Contact', FIELDS, CREATABLE, rows);
+
+    // The node named LastName alone: everything asked for, Alt__c is anonymized too.
+    expect(await said(anonymizing({ Contact: new Set(['LastName']) }))).toBe(
+      wouldBeWritten('Ext__c'),
+    );
+    // The mode standard takes the selection as it stands, and so does its dry run.
+    expect(await said(anonymizing())).toBe(wouldBeWritten('Alt__c'));
+  });
 });
 
 describe('wouldBeWrittenRows', () => {

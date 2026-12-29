@@ -15,6 +15,16 @@ import type {
 /** Fields, by the object they are on. */
 type FieldsByObject = Readonly<Record<string, readonly string[]>>;
 
+/** Whether a node names a field for nothing but the source org's classification of it. */
+function classifiedAlone(node: ForgeGraphNode, field: string): boolean {
+  return node.orgClassified?.[field] !== undefined;
+}
+
+/** Whether a node names a personal field of its object that a read of the object gave. */
+function namesPersonalFields(node: ForgeGraphNode): boolean {
+  return node.piiFields.some((field) => !classifiedAlone(node, field));
+}
+
 /**
  * The last run's graph as the next run takes it: its objects and relations,
  * and none of its personal fields, which the extension reads again as it plans
@@ -102,6 +112,31 @@ export function personalFieldsReadAfter(
   return { reading: false, notRead: before.notRead.length > 0 ? before.notRead : all };
 }
 
+/**
+ * `graph` as the extension is to take it: an object whose personal fields are
+ * still to be read says nothing of its fields.
+ *
+ * A simulation counts the fields of the objects it reads, and a node that
+ * says how many it has reads as one that was described: asked to read its
+ * personal fields again, the extension passed over it, and Review then said
+ * that its records hold none.
+ */
+export function graphAsRead(
+  graph: ForgeGraph,
+  read: PersonalFieldsRead | null | undefined,
+): ForgeGraph {
+  if (!read) return graph;
+  const unread = (node: ForgeGraphNode): boolean =>
+    node.fieldCount > 0 &&
+    !namesPersonalFields(node) &&
+    (read.notRead.length > 0 ? read.notRead.includes(node.objectApiName) : read.reading);
+  if (!graph.nodes.some(unread)) return graph;
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => (unread(node) ? { ...node, fieldCount: 0 } : node)),
+  };
+}
+
 /** What Review says of a read of the personal fields. */
 export interface PersonalFieldsReadSaid {
   reading: boolean;
@@ -185,7 +220,8 @@ export function personalFieldsLeft({ left }: PersonalFieldsPicked): number {
  * `graph` with the personal fields the extension read of its objects: those a
  * node did not name yet join it, selected when the run anonymizes, but for
  * those left as they are. What the page did of the node meanwhile stays, the
- * fields the source org classifies among it, whose read may answer first.
+ * fields the source org classifies among it, whose read may answer first, and
+ * how many fields a simulation counted.
  */
 export function withPersonalFieldsRead(
   graph: ForgeGraph,
@@ -198,13 +234,13 @@ export function withPersonalFieldsRead(
     ...graph,
     nodes: graph.nodes.map((node) => {
       const found = nodes.get(node.objectApiName);
-      if (!found || node.fieldCount > 0) return node;
+      if (!found || namesPersonalFields(node)) return node;
       const added = found.piiFields.filter((field) => !node.piiFields.includes(field));
       if (added.length === 0 && found.fieldCount === 0 && !found.optOuts) return node;
       const left = new Set(leftAsRead[node.objectApiName]);
       return {
         ...node,
-        fieldCount: found.fieldCount,
+        fieldCount: node.fieldCount || found.fieldCount,
         piiFields: [...node.piiFields, ...added],
         ...(found.piiFieldFacts ? { piiFieldFacts: found.piiFieldFacts } : {}),
         ...(found.optOuts ? { optOuts: [...found.optOuts] } : {}),

@@ -29,16 +29,11 @@
  * Only the rows of the pages that have a key are said upserted.
  */
 
-import type { ForgeRunAnonymization } from './ForgeAnonymizer.js';
+import { fieldsAnonymizedOn, type ForgeRunAnonymization } from './ForgeAnonymizer.js';
 import type { FieldInfo } from './ForgeExecutor.js';
 import type { TableUpsertKeys } from './stages/BatchWriter.js';
 import { mappedUnder, valueSent, writtenUnder } from './stages/mappedNames.js';
-import {
-  keyedFieldOf,
-  upsertKeyNames,
-  upsertKeyOfRows,
-  type UpsertCandidate,
-} from './uniquePersonalFields.js';
+import { upsertKeyNames, upsertKeyOfRows, type UpsertCandidate } from './uniquePersonalFields.js';
 
 /** A field as the source describes it, what a key is picked by at the read. */
 type DescribedField = UpsertCandidate &
@@ -179,7 +174,7 @@ export async function wouldBeWrittenAtTheRead(
       upsertMode: 'auto' | 'off';
       fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
       fieldExclusions: Readonly<Record<string, readonly string[]>>;
-      anonymization?: Pick<ForgeRunAnonymization, 'fields' | 'personalFieldsOf'>;
+      anonymization?: Pick<ForgeRunAnonymization, 'fields' | 'shown' | 'personalFieldsOf'>;
       decisions: { truncatedFieldsOf(objectApiName: string): ReadonlySet<string> };
     };
     preread: ReadonlyMap<string, { records: ReadonlyArray<Record<string, unknown>> }>;
@@ -208,10 +203,8 @@ export async function wouldBeWrittenAtTheRead(
       upserts,
       renamed: config.fieldMappings[objectApiName],
       excluded: config.fieldExclusions[objectApiName],
-      personal: new Set(
-        anonymization?.fields[objectApiName] ??
-          anonymization?.personalFieldsOf?.(fields.map(keyedFieldOf), objectApiName),
-      ),
+      // Those the write anonymizes, a personal one no node named among them.
+      personal: new Set(anonymization && fieldsAnonymizedOn(anonymization, objectApiName, fields)),
       cut: config.decisions.truncatedFieldsOf(objectApiName),
       lengths: new Map(target?.map(({ name, length }) => [name, length || Infinity])),
     },

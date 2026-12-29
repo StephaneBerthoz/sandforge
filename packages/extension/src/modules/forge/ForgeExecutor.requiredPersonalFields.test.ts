@@ -198,7 +198,9 @@ describe('ForgeExecutor, a personal field the target requires', () => {
 
   it('is written so on a parent copied from outside the graph', async () => {
     const { deps, inserted } = orgs();
+    // The lookup, which the detector names after what it points at, is unticked.
     const graph = graphOf('Visit__c');
+    graph.nodes[0]!.piiFields = ['Patient__c'];
 
     const summary = await new ForgeExecutor(deps).execute(
       graph,

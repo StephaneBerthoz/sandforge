@@ -5677,7 +5677,7 @@ export class ForgeExecutor {
   /**
    * Anonymize rows of `objectApiName` as the run asks: the fields selected on
    * the object's node, each with the method of its category — or, for an
-   * object no node knows the fields of, the fields the run's detector names
+   * object no node names a field of, the fields the run's detector names
    * in `fieldInfos`. Rows of an object with nothing selected, or of a run
    * that anonymizes nothing, are returned as they are.
    *
