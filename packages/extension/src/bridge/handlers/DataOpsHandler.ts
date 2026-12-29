@@ -148,7 +148,8 @@ import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFiel
 import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
-import { leftMaskedByOrder, slicesToRestore } from '../../modules/dataops/slices/restoreOrder.js';
+import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
+import { leftMaskedByOrder } from '../../modules/dataops/slices/restoreOrder.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
@@ -1213,15 +1214,6 @@ interface SliceWays {
   restore: (setId: string) => string;
 }
 
-/** One part of a restore: an object of a backup, or a slice of a set, each read from its own snapshot. */
-interface RestorePart {
-  snapshotId: string;
-  objectApiName: string;
-  recordCount: number;
-  /** Of a set, the slice: noted once it is written back whole. */
-  slice?: BackupSlice;
-}
-
 /** What a restore read of one part. */
 interface PartRead {
   /** The first row it holds, whose keys are the fields its backup read; none for an empty part. */
@@ -1230,23 +1222,6 @@ interface PartRead {
   batches: AsyncIterable<BackupRecord[]>;
   /** Of a Sync run's backup, its rows merged by record. */
   merged: MergedRows | undefined;
-}
-
-/** A backup's metadata as a restore reads it. */
-type RestoreMeta = BackupMeta & {
-  orgId: string;
-  objects: BackupObjectHeld[];
-  totalRecords: number;
-};
-
-/** A slice of a set a restore did not read again: restored before, and not asked for again. */
-interface SliceSkipped {
-  index: number;
-  objectApiName: string;
-  restored: number;
-  failed: number;
-  unchanged: number;
-  skipped: true;
 }
 
 /** A snapshot taken, as its metadata records it. */
@@ -2381,124 +2356,6 @@ export class DataOpsHandler implements DomainHandler {
       this.activeOrgOperations.delete(lockKey);
       settle(failed);
     }
-  }
-
-  /**
-   * Of a restore that names a set of slices — or a slice of one, as its
-   * set's —, the backup it reads as: the set's objects, and its slices as
-   * parts, each from its own snapshot, in their order. Every slice not
-   * restored yet, the ones asked for, or every one with `rewriteAll`. Refused
-   * for a masking set still open, whose run would mask over what the restore
-   * puts back, for a slice the set does not hold, and when every slice was
-   * restored already. Nothing for a backup that is no set.
-   */
-  private restoreOfSet(
-    payload: { orgId: string; operationId: string; slices?: number[]; rewriteAll?: boolean },
-    kept: RestoreMeta | undefined,
-  ):
-    | { set?: BackupSet; meta?: RestoreMeta; parts?: RestorePart[]; skipped?: SliceSkipped[] }
-    | { refused: { code: string; message: string } } {
-    const setId =
-      kept === undefined ? payload.operationId : kept.origin === 'slice' ? kept.setId : undefined;
-    if (setId === undefined) {
-      return payload.slices
-        ? {
-            refused: {
-              code: 'NOT_A_SLICE_SET',
-              message:
-                `Backup ${payload.operationId} holds no slices: restore it whole, without naming ` +
-                'a slice.',
-            },
-          }
-        : {};
-    }
-    const set = this.sliceSets.get(setId);
-    if (!set || set.orgId !== payload.orgId) return {};
-    if (set.kind === 'masking' && set.state === 'open') {
-      const ways = this.sliceWays(this.onCommandLine ? undefined : 'page');
-      return {
-        refused: {
-          code: SLICE_REFUSAL.runOpen,
-          message:
-            `Set ${set.setId} is still open: its masking run stopped part way, and resumed it ` +
-            `would mask again over what a restore puts back. Give it up first (${ways.abandon}), ` +
-            `then restore it; or resume it to its end (${ways.resume}). Nothing was written.`,
-        },
-      };
-    }
-    const asked = payload.slices ?? (kept?.slice ? [kept.slice.index] : undefined);
-    const taken = slicesToRestore(set);
-    const unknown = (asked ?? []).filter((n) => !taken.some((t) => t.slice.index === n));
-    if (unknown.length > 0) {
-      return {
-        refused: {
-          code: 'SLICE_NOT_FOUND',
-          message:
-            `Set ${set.setId} holds no slice ${unknown.join(', ')}: its slices are ` +
-            `${
-              taken
-                .map((t) => t.slice.index)
-                .sort((a, b) => a - b)
-                .join(', ') || 'none'
-            }. ` +
-            'Nothing was written.',
-        },
-      };
-    }
-    const chosen = asked ? taken.filter((t) => asked.includes(t.slice.index)) : taken;
-    const again = (t: (typeof taken)[number]): boolean =>
-      asked !== undefined || payload.rewriteAll === true || t.slice.restoredAt === undefined;
-    const parts = chosen.filter(again).map((t): RestorePart => ({
-      snapshotId: t.slice.snapshotId,
-      objectApiName: t.objectApiName,
-      recordCount: t.slice.rows,
-      slice: t.slice,
-    }));
-    const skipped = chosen
-      .filter((t) => !again(t))
-      .map((t): SliceSkipped => ({
-        index: t.slice.index,
-        objectApiName: t.objectApiName,
-        restored: 0,
-        failed: 0,
-        unchanged: 0,
-        skipped: true,
-      }));
-    if (parts.length === 0 && skipped.length > 0) {
-      const last = skipped
-        .map((sk) => taken.find((t) => t.slice.index === sk.index)?.slice.restoredAt ?? '')
-        .sort()
-        .at(-1);
-      const way = this.onCommandLine ? '--rewrite-all' : 'Write every row back';
-      return {
-        refused: {
-          code: 'NOTHING_TO_RESTORE',
-          message:
-            `Every slice of set ${set.setId} was restored already (the last on ${last}): ` +
-            `nothing was written. ${way} restores them again.`,
-        },
-      };
-    }
-    const objects = set.objects
-      .map((o) => ({
-        objectApiName: o.objectApiName,
-        recordCount: parts
-          .filter((pt) => pt.objectApiName === o.objectApiName)
-          .reduce((sum, pt) => sum + pt.recordCount, 0),
-      }))
-      .filter((o) => parts.some((pt) => pt.objectApiName === o.objectApiName));
-    return {
-      set,
-      meta: {
-        orgId: set.orgId,
-        ...(set.organizationId !== undefined ? { organizationId: set.organizationId } : {}),
-        timestamp: set.startedAt,
-        totalRecords: objects.reduce((sum, o) => sum + o.recordCount, 0),
-        objects,
-      },
-      parts,
-      skipped,
-    };
   }
 
   /**
@@ -4109,7 +3966,11 @@ export class DataOpsHandler implements DomainHandler {
       // A set of slices is restored as one backup whose parts are its slices,
       // each read from its own snapshot, in their order; a slice named alone,
       // as its set's slice.
-      const asSet = this.restoreOfSet(payload, keptMeta);
+      const asSet = restoreOfSet(payload, keptMeta, {
+        sets: this.sliceSets,
+        ways: () => this.sliceWays(this.onCommandLine ? undefined : 'page'),
+        rewriteAll: this.onCommandLine ? '--rewrite-all' : 'Write every row back',
+      });
       if ('refused' in asSet) {
         sendHandlerError(
           this.deps,
@@ -4126,7 +3987,7 @@ export class DataOpsHandler implements DomainHandler {
         return;
       }
       restoreSet = asSet.set;
-      const backupMeta = asSet.meta ?? keptMeta;
+      const backupMeta: typeof keptMeta = asSet.meta ?? keptMeta;
 
       if (!backupMeta) {
         throw new Error(`No backup found for operation ${payload.operationId}. Cannot rollback.`);
