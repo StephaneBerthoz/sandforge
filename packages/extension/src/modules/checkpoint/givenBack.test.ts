@@ -156,6 +156,31 @@ describe('the list of what a rewind gave back', () => {
     expect(list.asBefore(row(1, LATER))).toEqual(row(1, REWOUND, COLLEAGUE));
   });
 
+  it('joins a date listed late to the one after it only where nobody wrote between the two', async () => {
+    const file = join(dir, 'listed-late.ndjson');
+    const theirs = (n: number, was: string) => ({
+      ...givenBack(n, was, MOST_LATE),
+      wasBy: COLLEAGUE,
+    });
+    const lines = [
+      // Changed by someone after what the second line gave back, and before the first's write.
+      theirs(1, LATER),
+      givenBack(1),
+      // In the second of it.
+      theirs(2, REWOUND),
+      givenBack(2),
+      // By nobody.
+      givenBack(3, REWOUND, MOST_LATE),
+      givenBack(3),
+    ];
+    writeFileSync(file, lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+
+    const list = await GivenBack.gathered(file);
+    expect(list.asBefore(row(1, MOST_LATE))).toEqual(row(1, LATER, COLLEAGUE));
+    expect(list.asBefore(row(2, MOST_LATE))).toEqual(row(2, REWOUND, COLLEAGUE));
+    expect(list.asBefore(row(3, MOST_LATE))).toEqual(row(3, APPLIED));
+  });
+
   it('is written whole and its owner’s alone, and reads back the same, its spans once each', async () => {
     const span = { first: REWOUND, last: LATER, userId: MEMORY_ORG_USER };
     const list = await listOf({ span }, givenBack(1));

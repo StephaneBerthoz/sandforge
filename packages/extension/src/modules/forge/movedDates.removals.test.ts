@@ -593,6 +593,39 @@ describe('a run that wrote over, or deleted, what another made', () => {
     expect(await takenBack(before)).toEqual({ Account: 1 });
   });
 
+  it('keeps it for what a colleague changed between its values given back and the delete under it', async () => {
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] });
+    const before = wrote('earlier', 'clone', 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
+    const { created } = wrote('later', 'sync', LATER, [
+      ['Opportunity', OPPORTUNITY, { AccountId: ACCOUNT }],
+    ]);
+    org.edit('Account', ACCOUNT, { Description: 'After' });
+    org.touch('Account', ACCOUNT, sec(LATER + 5));
+    const query = org.query.bind(org);
+    let edited = false;
+    vi.spyOn(org, 'query').mockImplementation(async (soql, ...rest) => {
+      const [{ Description }] = org.all('Account');
+      if (!edited && Description === 'Before' && soql.includes('FROM Opportunity')) {
+        edited = true;
+        vi.setSystemTime(Date.now() + 60_000);
+        org.edit('Account', ACCOUNT, { Phone: '+33 1 00' }, COLLEAGUE);
+        vi.setSystemTime(Date.now() + 60_000);
+      }
+      return query(soql, ...rest);
+    });
+
+    const { result } = await removed({
+      created: created.map(([objectApiName, id]) => ({ objectApiName, ids: [id] })),
+      overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNT] }],
+      heldBefore: { [ACCOUNT.slice(0, 15)]: { at: sec(5), by: MEMORY_ORG_USER } },
+    });
+    expect(result.status).toBe('success');
+    expect(org.all('Opportunity')).toEqual([]);
+    expect(edited).toBe(true);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await takenBack(before)).toEqual({ Account: 1 });
+  });
+
   it('brings back a line it had deleted: the opportunity it dates is no change of the run that made it', async () => {
     const { earlier } = TIED[ROLE_OF];
     const before = wrote('earlier', 'clone', 0, earlier);

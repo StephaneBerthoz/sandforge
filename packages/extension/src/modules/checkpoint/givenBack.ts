@@ -192,6 +192,19 @@ export class GivenBack {
   private follow(dates: Dates): void {
     const key = keyOf(dates.id);
     const before = this.records.get(key);
+    // Listed late, of a date given before the one listed began: what lies
+    // between the two, or someone else's write in the second they share, is no
+    // write of either, and the record reads by the date it had then.
+    if (
+      before !== undefined &&
+      (dates.now < before.was ||
+        (dates.now === before.was &&
+          before.wasBy !== undefined &&
+          dates.nowBy !== undefined &&
+          keyOf(before.wasBy) !== keyOf(dates.nowBy)))
+    ) {
+      return;
+    }
     const theirs =
       dates.was === before?.now &&
       dates.wasBy !== undefined &&
