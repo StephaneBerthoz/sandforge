@@ -397,9 +397,18 @@ describe('BackFromTheBin', () => {
     const back = new BackFromTheBin();
     back.came('Contact', [ID(1)]);
     expect(back.words(0, 'records ')).toBe('1 record brought back from the recycle bin');
+    expect(back.atLeast).toBe(false);
     // Stopped before it could look for what came back with it.
-    back.atLeast = true;
+    back.unsure();
+    expect(back.atLeast).toBe(true);
     expect(back.words(0, 'records ')).toBe('at least 1 record brought back from the recycle bin');
+  });
+
+  it('is not the least there were when none came back', () => {
+    const back = new BackFromTheBin();
+    back.unsure();
+    expect(back.atLeast).toBe(false);
+    expect(back.words(0, 'records ')).toBe('0 records restored');
   });
 
   it('counts them for the audit trail apart from the created, of an object not reached yet too', () => {

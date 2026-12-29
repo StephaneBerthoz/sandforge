@@ -146,7 +146,8 @@ export interface AuditObjectCounts {
    * Records deleted since a backup that its restore brought back from the
    * recycle bin, with the values they were deleted with. Not among the
    * created; one the restore then wrote over is among the updated too.
-   * Absent when there are none.
+   * Absent when there are none; the least there were when the entry's
+   * `details.broughtBackAtLeast` is true.
    */
   broughtBack?: number;
   /**

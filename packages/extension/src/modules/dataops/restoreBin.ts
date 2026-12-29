@@ -286,8 +286,8 @@ export class BackFromTheBin {
   private writtenOver = 0;
   /** Of those brought back, the ones that came back as the backup holds them. */
   private asBackedUp = 0;
-  /** Whether others came back, or may have, that could not be counted: a stop, or a read that failed. */
-  atLeast = false;
+  /** Whether others may have come back with them that could not be looked for. */
+  private unlooked = false;
 
   /** Note the records of an object that came back. */
   came(objectApiName: string, ids: readonly string[]): void {
@@ -295,6 +295,16 @@ export class BackFromTheBin {
     const of = this.ids.get(objectApiName) ?? new Set<string>();
     for (const id of ids) of.add(id.slice(0, 15));
     this.ids.set(objectApiName, of);
+  }
+
+  /** Note that others may have come back that could not be looked for: a stop, or a read refused. */
+  unsure(): void {
+    this.unlooked = true;
+  }
+
+  /** Whether the records brought back are the least there were. */
+  get atLeast(): boolean {
+    return this.unlooked && this.ids.size > 0;
   }
 
   /** Records brought back so far. */
@@ -387,5 +397,16 @@ export class BackFromTheBin {
         return back > 0 ? { ...count, broughtBack: back } : count;
       },
     );
+  }
+
+  /** The counts the audit entry keeps, and whether they are the least there were. */
+  forTheTrail(counts: readonly AuditObjectCounts[]): {
+    objects: AuditObjectCounts[];
+    details?: { broughtBackAtLeast: true };
+  } {
+    return {
+      objects: this.counted(counts),
+      ...(this.atLeast ? { details: { broughtBackAtLeast: true } } : {}),
+    };
   }
 }

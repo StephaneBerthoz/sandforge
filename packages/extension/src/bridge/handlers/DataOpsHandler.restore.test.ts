@@ -78,6 +78,8 @@ class RestoreOrg {
   automation: (row: Row) => void = () => undefined;
   /** Set, a write is never answered: the connection is gone. */
   down = false;
+  /** Set, the org refuses to be asked what its recycle bin holds. */
+  binUnread = false;
 
   /** Each record in the bin that went there with its parent, and that parent. */
   private readonly wentWith = new Map<string, string>();
@@ -135,6 +137,7 @@ class RestoreOrg {
     if (!of) return { records: [], done: true, totalSize: 0 };
     const all = options?.scanAll === true;
     const inBin = /\bIsDeleted = true\b/.test(soql);
+    if (inBin && this.binUnread) throw new Error('REQUEST_LIMIT_EXCEEDED');
     let kept = inBin ? (all ? of.bin : []) : of.rows.filter((r) => all || r.IsArchived !== true);
     if (all && !inBin && !/\bIsDeleted = false\b/.test(soql)) kept = [...kept, ...of.bin];
     if (/\bIsArchived = true\b/.test(soql)) kept = kept.filter((r) => r.IsArchived === true);
@@ -426,6 +429,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
           'Rollback completed: 3 records brought back from the recycle bin; 5 already held the ' +
           "backup's values and were not written, 3 of them brought back",
       });
+      expect(last('dataops:rollback:response')).not.toHaveProperty('broughtBackAtLeast');
       expect(last('operation:completed')).toMatchObject({
         result: { status: 'success', totalRecords: 3, totalRestored: 0, totalBroughtBack: 3 },
       });
@@ -621,6 +625,7 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         cancelled: true,
         totalRestored: 0,
         totalBroughtBack: 1,
+        broughtBackAtLeast: true,
         message:
           'Rollback cancelled: at least 1 record brought back from the recycle bin before the ' +
           'cancel; the rest still hold the values they had, and the same restore puts them back',
@@ -631,8 +636,42 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         objects: expect.arrayContaining([
           expect.objectContaining({ objectApiName: 'Account', updated: 0, broughtBack: 1 }),
         ]),
+        details: { broughtBackAtLeast: true },
       });
     });
+
+    it.each([
+      ['ended', false],
+      ['failed', true],
+    ])(
+      'are said the least there were once the org would not say what came along, the restore %s',
+      async (_, down) => {
+        const org = await backedUp(['Contact', 'Account']);
+        org.delete('Account', ACCOUNT_ID);
+        (org.object('Contact').rows[0] as Row).Title = 'changed since';
+        org.afterUndelete = () => {
+          org.binUnread = true;
+          org.down = down;
+        };
+
+        await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+        // The account's three contacts are back too, which no read could tell.
+        expect(org.object('Contact').rows).toHaveLength(4);
+        if (down) expect(last('dataops:rollback:response')).toBeUndefined();
+        else {
+          expect(last('dataops:rollback:response')).toMatchObject({
+            totalBroughtBack: 1,
+            broughtBackAtLeast: true,
+            message: expect.stringContaining('at least 1 record brought back'),
+          });
+        }
+        expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
+          outcome: down ? 'failure' : 'success',
+          details: { broughtBackAtLeast: true },
+        });
+      },
+    );
   });
 
   it.each([[undefined], [true as const]])(

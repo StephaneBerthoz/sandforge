@@ -4400,9 +4400,7 @@ export class DataOpsHandler implements DomainHandler {
               [safeObj]: ids.length,
             });
           },
-          unsure: () => {
-            fromTheBin.atLeast = true;
-          },
+          unsure: () => fromTheBin.unsure(),
         },
         slicesLeftOut(restoreSet, parts, describes.describe),
       );
@@ -4592,7 +4590,7 @@ export class DataOpsHandler implements DomainHandler {
               ? { outcome: 'cancelled' as const }
               : { outcome: 'stopped' as const, code: RUN_CANCELLED }
             : { outcome: status }),
-          objects: fromTheBin.counted(restored),
+          ...fromTheBin.forTheTrail(restored),
         });
       }
       // Given back before the restore is said ended anywhere, its answer
@@ -4679,6 +4677,7 @@ export class DataOpsHandler implements DomainHandler {
         status,
         message,
         ...totals,
+        ...(fromTheBin.atLeast ? { broughtBackAtLeast: true } : {}),
         ...(payload.rewriteAll === true ? { rewriteAll: true } : {}),
         ...(payload.includeChanged === true ? { includeChanged: true } : {}),
         ...(totalKeptChanged > 0
@@ -4755,8 +4754,8 @@ export class DataOpsHandler implements DomainHandler {
       // A restore that stopped at an object it may not write, or threw, after
       // it started: recorded as failed, with the objects it had restored.
       if (unrecorded && run) {
-        const objects = fromTheBin.counted(restored);
-        recordWriteRun(this.deps, { ...run, outcome: 'failure', objects });
+        const counted = fromTheBin.forTheTrail(restored);
+        recordWriteRun(this.deps, { ...run, outcome: 'failure', ...counted });
       }
     }
   }

@@ -225,6 +225,11 @@ describe('runLine', () => {
     expect(countsLine(entry({ objects: [{ ...contacts, broughtBack: 800 }] }))).toBe(
       '800 brought back from the recycle bin, 1 object(s)',
     );
+    const stopped = entry({
+      objects: [{ ...contacts, broughtBack: 200 }],
+      details: { broughtBackAtLeast: true },
+    });
+    expect(countsLine(stopped)).toBe('at least 200 brought back from the recycle bin, 1 object(s)');
   });
 
   it('names the code a run was stopped under', () => {

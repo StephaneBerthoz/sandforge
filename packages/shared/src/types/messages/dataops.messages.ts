@@ -789,10 +789,14 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * and is in `totalUnchanged` too; one written over is in `totalRestored`
      * too. One that came back along with its parent counts when the backup
      * holds it, in a slice the restore left out too: `slices` does not name
-     * that one. The least there were when the restore was stopped before it
-     * could look for them all, as `message` says.
+     * that one.
      */
     totalBroughtBack?: number;
+    /**
+     * `totalBroughtBack` is the least there were: the restore was stopped, or
+     * a read refused, before it could look for them all. Absent otherwise.
+     */
+    broughtBackAtLeast?: true;
     /** Rows the org refused. */
     totalFailed?: number;
     /**

@@ -32,6 +32,8 @@ export interface RestoreCounts {
   written: number;
   /** Records deleted since the backup and brought back from the recycle bin, written over or not. */
   broughtBack?: number;
+  /** Others may have come back with those: it was stopped, or a read refused, before it could look. */
+  broughtBackAtLeast?: boolean;
   /** Rows the org already held as the backup does, which it left alone. */
   unchanged: number;
   /** Rows the org refused. */
@@ -552,7 +554,12 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       )}
       {lastRestore?.broughtBack ? (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-brought-back">
-          {t('dataops.restoreBroughtBack', { records: formatNumber(lastRestore.broughtBack) })}
+          {t(
+            lastRestore.broughtBackAtLeast
+              ? 'dataops.restoreBroughtBackAtLeast'
+              : 'dataops.restoreBroughtBack',
+            { records: formatNumber(lastRestore.broughtBack) },
+          )}
         </p>
       ) : null}
       {lastRestore?.slices && !isRestoring && (

@@ -2040,6 +2040,28 @@ describe('DataOpsPage', () => {
       );
     });
 
+    it('says at least so many brought back when the restore could not look for them all', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'partial',
+          cancelled: true,
+          totalRestored: 0,
+          totalBroughtBack: 200,
+          broughtBackAtLeast: true,
+          totalFailed: 0,
+          totalUnchanged: 0,
+        },
+      };
+      selectBackup();
+
+      expect(screen.getByTestId('restore-brought-back').textContent).toBe(
+        'Deleted since the backup and brought back from the recycle bin: at least 200. Others may ' +
+          'have come back with them: the restore was stopped, or the org refused a read, before ' +
+          'it could look for them all.',
+      );
+    });
+
     it('offers a backup whose read failed part-way, marked partial, and restores it', () => {
       // Listed on the Backup tab alone, it could be restored from the command line only.
       mockBackupsQueryState = {

@@ -27,6 +27,12 @@ describe('auditDetailLines', () => {
     expect(said({ sweep: true, found: 4 })).toEqual(['Sweep', 'Found: 4']);
   });
 
+  it('says that a restore may have brought back more than it counted', () => {
+    expect(said({ broughtBackAtLeast: true })).toEqual([
+      'More records may have come back from the recycle bin',
+    ]);
+  });
+
   it('words what the host records as a word, and leaves a name as it is', () => {
     expect(
       said({ decision: 'timedOut', via: 'page', pipeline: 'Nightly.Refresh', step: 'decision' }),

@@ -276,8 +276,9 @@ What a restore does, in order:
   not. That goes for a slice the restore leaves out too: the slice of the
   accounts put back alone brings back their contacts of another slice, looked
   for in the recycle bin once an account came back from it. **At least** before
-  the number says that the restore was stopped, or a read refused, before it
-  could look for them all
+  the number -- `broughtBackAtLeast` in `--json` and among the details of the
+  audit entry -- says that the restore was stopped, or a read refused, before
+  it could look for them all
 - Reads the org's values of each batch of 200, by `Id` and with the fields it
   would write, and upserts on `Id` only the rows where one of them differs from
   the backup; the others are counted as unchanged, and the result says how

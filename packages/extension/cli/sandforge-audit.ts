@@ -366,7 +366,11 @@ function recordCountsLine(entry: AuditLogEntry): string {
     ] as const
   )
     .filter(([, count]) => count > 0)
-    .map(([word, count]) => `${count} ${word}`);
+    .map(([word, count]) =>
+      word === 'brought back from the recycle bin' && entry.details.broughtBackAtLeast === true
+        ? `at least ${count} ${word}`
+        : `${count} ${word}`,
+    );
   if (objects.length === 0) return 'nothing written';
   return `${said.length > 0 ? said.join(' · ') : 'nothing written'}, ${objects.length} object(s)`;
 }
