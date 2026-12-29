@@ -384,8 +384,9 @@ describe('sandforge-sync --accept-emails', () => {
     expect(printed.wouldBeRefusedCodes).toEqual(['EMAILS_NOT_ACCEPTED']);
     expect(events).toEqual(['deliverability read']);
 
-    // Given the flag, a dry run says no refusal of it.
+    // Given the flag, a dry run says no refusal of it, and ends 0: another process.
     out.length = 0;
+    process.exitCode = undefined;
     expect(await exitOf(argv('--dry-run', '--json', '--accept-emails'))).toBe(0);
     expect(JSON.parse(out.join('')).wouldBeRefused).toBeUndefined();
   });

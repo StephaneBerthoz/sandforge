@@ -146,6 +146,8 @@ function wouldSweep(ids: string[]): void {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // A removal that would be refused ends its preview on 1: not the next one.
+  process.exitCode = undefined;
 });
 
 describe('sandforge-seed --remove --preview: the command line', () => {

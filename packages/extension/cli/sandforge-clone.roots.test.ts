@@ -1138,7 +1138,7 @@ describe('a clone from records weighed before it writes', () => {
     const named = [101, 102, 103, 104].flatMap((n) => ['--record', sourceId('001', n)]);
     expect(
       await run(argv(undefined, ...named, '--max-total', '50', '--dry-run', '--json')),
-    ).toBeUndefined();
+    ).toBe(1);
     expect(wouldBeRefusedFor(json<GateJson>(), 'MAX_TOTAL_EXCEEDED')).toContain(
       'the 4 Account records named take about 31 records each, and about 1 of them fit: ' +
         'name 1 of them at most',

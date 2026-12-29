@@ -760,8 +760,10 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         }),
       );
 
-      expect(await remove('--preview', '--json')).toBe(0);
+      // Refused as its removal is: nothing the load created is left to take.
+      expect(await remove('--preview', '--json')).toBe(1);
 
+      expect(JSON.parse(stdout)).toMatchObject({ refusalCodes: ['TARGET_REFRESHED'] });
       expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
       expect(stderr).not.toContain('stopped during a call');
       // A journal names no org: the call of a load killed since stays open,

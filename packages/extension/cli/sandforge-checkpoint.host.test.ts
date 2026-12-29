@@ -2158,11 +2158,14 @@ describe('sandforge-checkpoint rewind', () => {
       '--json',
       '--mute-automation',
     );
-    expect(muted.code).toBe(0);
+    // What the mute leaves running is still not accepted: refused all the same.
+    expect(muted.code).toBe(1);
     const answer = JSON.parse(muted.stdout) as {
       mutedAutomation?: { state: string; assigned: string[] };
       mutePlan?: { assign: unknown[]; silenced: unknown[]; stillRuns: unknown[] };
+      wouldBeRefusedCodes?: string[];
     };
+    expect(answer.wouldBeRefusedCodes).toEqual(['AUTOMATION']);
     expect(answer.mutedAutomation).toMatchObject({ assigned: [] });
     expect(answer.mutePlan).toMatchObject({
       assign: expect.any(Array),

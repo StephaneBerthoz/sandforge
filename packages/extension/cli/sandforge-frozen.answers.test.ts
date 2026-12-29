@@ -213,6 +213,7 @@ const previewAnswer = z
     ),
     includeChanged: z.boolean(),
     refusals: z.array(name).optional(),
+    refusalCodes: z.array(name).optional(),
     ended: z.literal(true).optional(),
     // The call a load was killed during, of a load that stopped so; and the
     // calls of loads killed before they named a record.
@@ -848,6 +849,7 @@ describe('sandforge-frozen remove --preview', () => {
     const read = previewAnswer.parse(JSON.parse(printed.join('')));
     expect(read.objects).toHaveLength(2);
     expect(read.refusals).toHaveLength(1);
+    expect(read.refusalCodes).toEqual(['GUARD_BLOCKED']);
     // It ended on 0, and the removal of the same line was refused.
     expect(process.exitCode).toBe(1);
   });

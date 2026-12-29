@@ -481,9 +481,9 @@ describe('the conventions the help opens its usage with', () => {
     return block.split('\n').slice(1);
   }
 
-  it('says six of them, each on one line, before the usage', () => {
+  it('says seven of them, each on one line, before the usage', () => {
     const lines = conventions();
-    expect(lines).toHaveLength(6);
+    expect(lines).toHaveLength(7);
     for (const line of lines) expect(line).toMatch(/^ {2}\S/);
     expect(helpText().indexOf('\nConventions')).toBeLessThan(helpText().indexOf('\nUsage:'));
   });
