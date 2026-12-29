@@ -57,6 +57,7 @@ import {
   matchKeyRefusedReadMessage,
   matchKeySimulatedRefusals,
 } from './syncMatchKeys.js';
+import { pricesLinkedNotes } from './pricesHeld.js';
 import { STANDARD_PRICEBOOK_MATCHED_NOTE, pricesHeldWithTheirsNote } from './syncPrices.js';
 import type { SyncRecordTypes } from './syncRecordTypes.js';
 import { SyncRunLinks, prepareSyncRows } from './syncRowPreparation.js';
@@ -356,6 +357,17 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['relationsHeld'],
       ['relationsUnread'],
     ]);
+  });
+
+  it('knows the prices the target holds already, one or several, and those it would not say', () => {
+    expect(
+      [
+        pricesLinkedNotes(1),
+        pricesLinkedNotes(3),
+        pricesLinkedNotes(0),
+        pricesLinkedNotes(0, 'INSUFFICIENT_ACCESS'),
+      ].map((notes) => keysOf(...notes)),
+    ).toEqual([['pricesLinked'], ['pricesLinked'], [], ['pricesUnread']]);
   });
 
   it('knows the contacts of person accounts, one or several', async () => {

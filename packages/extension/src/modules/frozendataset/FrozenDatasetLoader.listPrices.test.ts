@@ -42,10 +42,21 @@ const PREFIX: Readonly<Record<string, string>> = {
   OrderItem: '802',
 };
 
-/** A target that holds a price of the product in the standard book, at `heldAt` when given. */
-function pricedOrg(heldAt?: number) {
-  const price = { Id: HELD_PRICE, Pricebook2Id: STANDARD, Product2Id: PRODUCT, UnitPrice: heldAt };
-  const held: Record<string, Row[]> = { PricebookEntry: heldAt === undefined ? [] : [price] };
+/**
+ * A target that holds a price of the product in the standard book, at
+ * `heldAt` when given; and `product`, for a reload to find by its name.
+ */
+function pricedOrg(heldAt?: number, product?: string) {
+  const price = {
+    Id: HELD_PRICE,
+    Pricebook2Id: STANDARD,
+    Product2Id: product ?? PRODUCT,
+    UnitPrice: heldAt,
+  };
+  const held: Record<string, Row[]> = {
+    PricebookEntry: heldAt === undefined ? [] : [price],
+    Product2: product === undefined ? [] : [{ Id: product, Name: 'Rack' }],
+  };
   let next = 0;
   const refusalOf = (object: string, row: Row): string | undefined => {
     if (object === 'PricebookEntry') {
@@ -84,6 +95,7 @@ function pricedOrg(heldAt?: number) {
     orgAccess: {
       query: vi.fn(async (_org: string, soql: string) => {
         if (soql.includes('IsStandard = true')) return [{ Id: STANDARD }];
+        if (/FROM Product2 WHERE/.test(soql)) return held.Product2;
         return /FROM PricebookEntry WHERE Pricebook2Id/.test(soql) ? held.PricebookEntry : [];
       }),
       describe: vi.fn(async (_org: string, name: string) => ({
@@ -104,7 +116,7 @@ function pricedOrg(heldAt?: number) {
     recordTypeResolver: { resolveByDeveloperName: vi.fn(async () => null) },
     mappingStore: new SasReferenceIdMappingStore(sasDir, { guard: new SasPathGuard(repoRoot) }),
     sasGuard: new SasPathGuard(repoRoot),
-    config: {},
+    config: { identityKeys: { Product2: ['Name'] } },
     sasDir,
   };
   return { deps, held };
@@ -189,5 +201,56 @@ describe('the list price of an order line a load writes', () => {
     expect(lines).toMatchObject({ inserted: 1, failed: [] });
     expect(lines).not.toHaveProperty('listPricesLeftOut');
     expect(said).not.toContain('list price');
+  });
+});
+
+describe('what a reload is said to write of the prices the target holds', () => {
+  /** The id a product of the target has, which the reload finds by its name. */
+  const RACK = '01txx0000000500AAA';
+
+  const planOf = (org: ReturnType<typeof pricedOrg>, of = dataset()) =>
+    new FrozenDatasetLoader(org.deps).planLoad({
+      orgId: '00D-target',
+      orgTier: 'development',
+      dataset: of,
+      sasDir: org.deps.sasDir,
+      reload: true,
+    });
+  const reload = (org: ReturnType<typeof pricedOrg>, maxRecords?: number) =>
+    new FrozenDatasetLoader(org.deps).load({
+      orgId: '00D-target',
+      orgTier: 'development',
+      dataset: dataset(),
+      sasDir: org.deps.sasDir,
+      reload: true,
+      ...(maxRecords === undefined ? {} : { maxRecords }),
+    });
+
+  it('counts such a price found, not to insert, as the load links it, and its line without its list price', async () => {
+    // Run for real, the preview said "PricebookEntry: 1 to insert" of a load that inserted none.
+    const plan = await planOf(pricedOrg(77, RACK));
+
+    const counted = Object.fromEntries(plan.perObject.map((o) => [o.objectApiName, o]));
+    expect(counted.PricebookEntry).toMatchObject({ toInsert: 0, reusedFromCatalog: 1 });
+    expect(counted.OrderItem).toMatchObject({ toInsert: 1, listPricesLeftOut: 1 });
+    const report = await reload(pricedOrg(77, RACK));
+    const loaded = Object.fromEntries(report.perObject.map((o) => [o.objectApiName, o]));
+    expect(loaded.PricebookEntry).toMatchObject({ inserted: 0, reused: 1 });
+    expect(loaded.OrderItem).toMatchObject({ inserted: 1, listPricesLeftOut: 1 });
+  });
+
+  it('holds the load to a bound that counts what it writes', async () => {
+    // An order and its line: the product, its price and its book are the target's.
+    await expect(reload(pricedOrg(77, RACK), 2)).resolves.toMatchObject({ status: 'completed' });
+    await expect(reload(pricedOrg(77, RACK), 1)).rejects.toThrow(/2 record/);
+  });
+
+  it('counts to insert the price of a product the target prices nothing of', async () => {
+    const plan = await planOf(pricedOrg(undefined, RACK));
+
+    const counted = Object.fromEntries(plan.perObject.map((o) => [o.objectApiName, o]));
+    expect(counted.PricebookEntry).toMatchObject({ toInsert: 1, reusedFromCatalog: 0 });
+    expect(counted.OrderItem).toMatchObject({ toInsert: 1 });
+    expect(counted.OrderItem).not.toHaveProperty('listPricesLeftOut');
   });
 });

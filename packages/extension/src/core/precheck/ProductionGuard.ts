@@ -303,6 +303,11 @@ export interface WriteConfirmation {
    */
   relationsLinked?: number;
   /**
+   * Of a Sync run: the prices it links to the one the target holds of the
+   * same product and price book, which it does not count. Absent when none.
+   */
+  pricesLinked?: number;
+  /**
    * Of a Sync run: the contacts of person accounts it links to the one the
    * platform writes with their account, which it does not send and does not
    * count. Absent when none.

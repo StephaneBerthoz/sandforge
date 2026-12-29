@@ -177,6 +177,16 @@ describe('measureSyncWrite', () => {
       measures({ readStorage, readApiBudget, readAutomation }),
     );
     expect(relations.check).toMatchObject({ relationsLinked: 4, relationsByThePlatform: 2 });
+    expect(relations.check).not.toHaveProperty('pricesLinked');
+    // And the prices it links to the target's own.
+    const prices = await measureSyncWrite(
+      {
+        ...counted([{ objectApiName: 'PricebookEntry', operation: 'insert', rows: 0 }]),
+        pricesLinked: 3,
+      },
+      measures({ readStorage, readApiBudget, readAutomation }),
+    );
+    expect(prices.check).toMatchObject({ total: 0, pricesLinked: 3 });
     // And the contacts it writes with person accounts, none of them sent.
     const persons = await measureSyncWrite(
       {
@@ -903,6 +913,8 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncRequestsPastTheGate({ objects, relationsLinked: 50 }, {})).toBe(
       2 + 2 + (2 + 1 + 1) + 1 + SENT_AGAIN,
     );
+    // 250 prices the target holds: two calls refused, two reads of them.
+    expect(syncRequestsPastTheGate({ objects: [], pricesLinked: 250 }, {})).toBe(2 + 2);
   });
 
   it('counts the person accounts a run of contacts updates as an update of Account, their emails, requests and values kept with it', async () => {
@@ -1428,10 +1440,11 @@ describe('gateSyncWrite', () => {
     });
     expect(confirm.mock.calls[2][0]).toMatchObject({ total: 20, relationsLinked: 4 });
     expect(confirm.mock.calls[2][0]).not.toHaveProperty('personContactsLinked');
+    expect(confirm.mock.calls[2][0]).not.toHaveProperty('pricesLinked');
 
     // And the contacts it links to those the platform writes with person accounts.
     const withPersons = await measureSyncWrite(
-      { ...pastEmails, personContactsLinked: 70 },
+      { ...pastEmails, personContactsLinked: 70, pricesLinked: 3 },
       measures({ readAutomation: async () => WELCOME_FLOW }),
     );
     await gateSyncWrite(withPersons, {
@@ -1440,7 +1453,11 @@ describe('gateSyncWrite', () => {
       orgTier: 'development',
       confirm,
     });
-    expect(confirm.mock.calls[3][0]).toMatchObject({ total: 20, personContactsLinked: 70 });
+    expect(confirm.mock.calls[3][0]).toMatchObject({
+      total: 20,
+      personContactsLinked: 70,
+      pricesLinked: 3,
+    });
   });
 
   it('stops before the first write when the user declines, or when nobody can be asked', async () => {

@@ -612,6 +612,17 @@ const SENTENCES: readonly Wording[] = [
       'that record.',
   ),
   wording(
+    'syncNotes.pricesLinked',
+    'LINKED_TO_EXISTING: {{count}} price(s) of a product the target already prices in that price ' +
+      'book: it refuses a second one (DUPLICATE_VALUE), and the run links each to the price the ' +
+      'target holds, which keeps its amount.',
+  ),
+  wording(
+    'syncNotes.pricesUnread',
+    'The prices the target holds already could not be read, so one of them is counted here among ' +
+      'the records to create, where the run links it. {{why}}',
+  ),
+  wording(
     'syncNotes.linkedToEarlierCopy',
     'Of the {{number}} record(s) the run links, {{count}} would be linked to a copy the run of ' +
       '{{time}} made: removing that run deletes it.',

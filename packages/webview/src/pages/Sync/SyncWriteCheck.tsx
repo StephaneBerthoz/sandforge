@@ -197,6 +197,12 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.relationsLinked', { count: check.relationsLinked ?? 0 })}
                 </p>
               )}
+              {/* The prices the org holds already. */}
+              {(check.pricesLinked ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-prices-linked">
+                  {t('sync.writeCheck.pricesLinked', { count: check.pricesLinked ?? 0 })}
+                </p>
+              )}
               {(check.relationsByThePlatform ?? 0) > 0 && (
                 <p
                   className="text-text-secondary"

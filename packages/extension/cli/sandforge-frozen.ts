@@ -2543,6 +2543,7 @@ export function messageLines(
         if (o.objectApiName === TASK && (o.writtenByThePlatform ?? 0) > 0) {
           lines.push("      an update would give each of them the source's fields");
         }
+        for (const line of listPricesLeftOutLines(o.listPricesLeftOut)) lines.push(`      ${line}`);
       }
       for (const excluded of plan.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);

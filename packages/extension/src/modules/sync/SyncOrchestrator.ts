@@ -221,6 +221,7 @@ import {
 } from '../../core/metadata/recordTypeGiven.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import type { ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
+import { PricesHeld, pricesLinkedAtTheGate, pricesLinkedNotes } from './pricesHeld.js';
 import {
   namesAPricebook,
   pricesHeldWithTheirs,
@@ -737,6 +738,8 @@ interface RunContext {
    * stand for: what the lookups at them are compared as (`createOnlyKept`).
    */
   stoodFor?: RecordsStoodFor;
+  /** Of a simulation, what the target holds of the prices the run would create. */
+  pricesHeld?: PricesHeld;
   /**
    * What a call of a write that can create adds to the run's file and to the
    * configuration's pairs as it answers, each record by its source id
@@ -1536,6 +1539,7 @@ function countedWriteOf(
     asksPast?: number;
     dates?: boolean;
     relationsLinked?: number;
+    pricesLinked?: number;
     persons?: PersonContactsCounted;
     files?: number;
     earlier?: ReadonlyMap<string, string>;
@@ -1608,6 +1612,10 @@ function countedWriteOf(
   const relationRows = measured.find(mayMeetDirectRelations);
   const relationsOut = Math.min(relationsLinked ?? 0, relationRows?.rows ?? 0);
   if (relationRows && relationsOut > 0) relationRows.rows -= relationsOut;
+  // And the prices it links to the target's own.
+  const priceRows = measured.find((object) => object.objectApiName === PRICEBOOK_ENTRY_OBJECT);
+  const pricesOut = Math.min(past.pricesLinked ?? 0, priceRows?.rows ?? 0);
+  if (priceRows && pricesOut > 0) priceRows.rows -= pricesOut;
   const written = measured.filter((object) => !refused.has(object.objectApiName));
   const writes = written.filter((object) => object.rows > 0);
   const reads =
@@ -1642,6 +1650,7 @@ function countedWriteOf(
     ...(tasks > 0 ? { tasksByThePlatform: tasks } : {}),
     ...(emailsCopied > 0 ? { emailsCopied } : {}),
     ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
+    ...(pricesOut > 0 ? { pricesLinked: pricesOut } : {}),
     ...(personContactsLinked > 0 ? { personContactsLinked } : {}),
     ...(personsUpdated > 0
       ? {
@@ -2105,6 +2114,16 @@ export class SyncOrchestrator {
               copied,
               earlier.links,
               gateReads,
+            ),
+            pricesLinked: await this.pricesLinkedAtTheGate(
+              config,
+              sortedObjects,
+              (name) => unwritable.has(name) || apart.heldBack.has(name),
+              copied,
+              earlier.links,
+              gateReads,
+              standardPricebooks,
+              currencies,
             ),
             persons: await this.personContactsCounted(
               sortedObjects,
@@ -4703,6 +4722,46 @@ export class SyncOrchestrator {
     });
   }
 
+  /** What asks the target for the prices it holds; absent without a statement over it. */
+  private pricesHeldOfRun(): PricesHeld | undefined {
+    const { queryTargetRows: query } = this.deps;
+    return query ? new PricesHeld(query) : undefined;
+  }
+
+  /**
+   * Of the prices a run's gate counts, those the run links to one the target
+   * holds ({@link pricesLinkedAtTheGate}), told as
+   * {@link rolesLinkedAtTheGate} tells the roles.
+   */
+  private async pricesLinkedAtTheGate(
+    config: SyncConfig,
+    ordered: readonly SyncObjectConfig[],
+    leftOut: (objectApiName: string) => boolean,
+    copied: AlreadyCopied,
+    earlier: ReadonlyMap<string, string> | undefined,
+    gateReads: GateReads | undefined,
+    standardPricebooks: () => Promise<StandardPricebooks | undefined>,
+    currencies: CurrenciesOnce,
+    held = this.pricesHeldOfRun(),
+  ): Promise<number | undefined> {
+    const describe = this.deps.describeTargetFields;
+    // Not looked up in the target, a price it holds is refused, and not linked.
+    if (!held || !describe) return undefined;
+    const matchKeys = this.matchKeysOfRun();
+    return pricesLinkedAtTheGate({
+      ordered,
+      leftOut,
+      copied: (name) => copied.get(name),
+      ...(earlier ? { earlier } : {}),
+      standardPricebooks,
+      currencies,
+      describe,
+      ...(gateReads ? { read: (object) => this.readAtTheGate(config, object, gateReads) } : {}),
+      ...(matchKeys ? { matchKeys } : {}),
+      held,
+    });
+  }
+
   /**
    * The contacts of person accounts a run's gate counted that the run ties to
    * those of their accounts ({@link personContactsAtTheGate}), and the
@@ -4933,6 +4992,7 @@ export class SyncOrchestrator {
     const currencies = this.currenciesOnce();
     // What the gate reads of an object, which the simulation then takes, as the run does.
     const gateReads: GateReads | undefined = deltaLoad === undefined ? new Map() : undefined;
+    const pricesHeld = this.pricesHeldOfRun();
     const counts = gate ? await this.countRun(config, ordered, deltaLoad, true) : undefined;
     if (gate && counts && 'unread' in counts) {
       writeCheckUnread = `${counts.unread}${heavyReadAdvice(counts.unread)}`;
@@ -4991,6 +5051,17 @@ export class SyncOrchestrator {
                   earlier.links,
                   gateReads,
                 ),
+                pricesLinked: await this.pricesLinkedAtTheGate(
+                  config,
+                  ordered,
+                  (name) => refused.has(name) || apart.heldBack.has(name),
+                  copied,
+                  earlier.links,
+                  gateReads,
+                  standardPricebooks,
+                  currencies,
+                  pricesHeld,
+                ),
                 persons: await this.personContactsCounted(
                   ordered,
                   counts.counted,
@@ -5036,6 +5107,7 @@ export class SyncOrchestrator {
       ...(this.deps.queryTargetRows
         ? { stoodFor: new RecordsStoodFor(this.deps.queryTargetRows) }
         : {}),
+      ...(pricesHeld ? { pricesHeld } : {}),
       ...(config.propagateDeletes === true ? { deletions: new DeletionsSimulated() } : {}),
       account: accountWrittenBy(ordered),
       ...(emailTasks
@@ -5131,6 +5203,7 @@ export class SyncOrchestrator {
         ...writeCheck.objects.map((object) => object.objectApiName),
         ...((writeCheck.rolesLinked ?? 0) > 0 ? [OPPORTUNITY_CONTACT_ROLE] : []),
         ...((writeCheck.relationsLinked ?? 0) > 0 ? [ACCOUNT_CONTACT_RELATION] : []),
+        ...((writeCheck.pricesLinked ?? 0) > 0 ? [PRICEBOOK_ENTRY_OBJECT] : []),
         ...((writeCheck.personContactsLinked ?? 0) > 0
           ? objects.filter(isContact).map((object) => object.objectApiName)
           : []),
@@ -5161,13 +5234,14 @@ export class SyncOrchestrator {
       delete check.relationsLinked;
       delete check.tasksByThePlatform;
       delete check.emailsTiedLate;
+      delete check.pricesLinked;
       delete check.personContactsLinked;
       delete check.personAccountsUpdated;
       const persons = objects.find((object) => isContact(object) && object.personContacts);
       const linkedPersons = persons?.personContacts?.records ?? 0;
       const accountsUpdated = persons?.personContacts?.given ?? 0;
       const linkedOf = (
-        of: 'writtenByThePlatform' | 'directRelations',
+        of: 'writtenByThePlatform' | 'directRelations' | 'pricesLinked',
         among: (name: string) => boolean = () => true,
       ): number =>
         objects
@@ -5178,12 +5252,14 @@ export class SyncOrchestrator {
       const linkedRoles = linkedOf('writtenByThePlatform', (name) => name !== tasksObject);
       const linkedRelations = linkedOf('directRelations');
       const tiedLate = objects.find((object) => object.emailsTiedLate)?.emailsTiedLate ?? 0;
+      const linkedPrices = linkedOf('pricesLinked');
       // Counted from the source as the gate counted them, less what the
       // reading found linked rather than what the gate told.
       const toldApart = new Map([
         [OPPORTUNITY_CONTACT_ROLE, (writeCheck.rolesLinked ?? 0) - linkedRoles],
         [ACCOUNT_CONTACT_RELATION, (writeCheck.relationsLinked ?? 0) - linkedRelations],
         ...(tasksObject !== undefined ? ([[tasksObject, -linkedTasks]] as const) : []),
+        [PRICEBOOK_ENTRY_OBJECT, (writeCheck.pricesLinked ?? 0) - linkedPrices],
         ...(persons || writeCheck.personContactsLinked !== undefined
           ? ([
               [
@@ -5226,6 +5302,7 @@ export class SyncOrchestrator {
         ...(linkedRelations > 0 ? { relationsLinked: linkedRelations } : {}),
         ...(linkedTasks > 0 ? { tasksLinked: linkedTasks } : {}),
         ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
+        ...(linkedPrices > 0 ? { pricesLinked: linkedPrices } : {}),
         ...(linkedPersons > 0 ? { personContactsLinked: linkedPersons } : {}),
         ...(accountsUpdated > 0 ? { personAccountsUpdated: accountsUpdated } : {}),
         ...(notWritten > 0 ? { notWritten } : {}),
@@ -5616,6 +5693,33 @@ export class SyncOrchestrator {
           })
         : [];
 
+    // And the prices the target holds already, linked the same way: under the
+    // target's own id, at the amount it holds them at.
+    const priceAt = new Map<number, string>();
+    let pricesUnread: string | undefined;
+    if (objectConfig.objectApiName === PRICEBOOK_ENTRY_OBJECT && run.pricesHeld) {
+      const asked = creating.filter((k) => !refusedAt.has(k) && !linkedAt.has(k));
+      const payloads = asked.map((k) => rows.payloads[k]);
+      const answer = await run.pricesHeld.of(payloads, target, run.stoodFor);
+      if ('unread' in answer) pricesUnread = answer.unread;
+      else for (const [at, id] of answer.held) priceAt.set(asked[at], id);
+      for (const k of priceAt.keys()) linkedAt.add(k);
+    }
+
+    // The record of the target each of the others is linked to, by the value it
+    // holds: what the lookups at it stand for.
+    for (const k of linkedAt) {
+      if (priceAt.has(k)) continue;
+      const id = prepared.sources[rows.sentAt[k]]?.['Id'];
+      const by = uniques.find(({ name }) => {
+        const value = simulationKey(rows.payloads[k][name], tellsCase.has(name));
+        return value !== null && heldByField.get(name)?.get(value) === 1;
+      });
+      const kind = target && by ? stoodUnder(target, by.name) : undefined;
+      if (typeof id !== 'string' || !kind) continue;
+      run.stoodFor?.note(id, objectConfig.objectApiName, kind, rows.payloads[k][kind.name]);
+    }
+
     // The records left to the target's say, as the run would send them.
     const kept = sentRecords.flatMap((_, k) => (refusedAt.has(k) || linkedAt.has(k) ? [] : [k]));
     const keptAt = new Set(kept.map((k) => rows.sentAt[k]));
@@ -5691,8 +5795,9 @@ export class SyncOrchestrator {
           // Nothing is written: the record stands for its copy — or for the
           // record of the target its key finds, which what names it names.
           const found = keyRows?.[k];
-          const copy = found && 'found' in found ? found.found : id;
+          const copy = found && 'found' in found ? found.found : (priceAt.get(k) ?? id);
           run.links.noteWritten(id, copy);
+          if (simulated[k] === 'insert' && !linkedAt.has(k)) run.pricesHeld?.noteMade(id);
           // A price it links stays at the amount the target holds it at.
           if (!linkedAt.has(k)) {
             run.links.prices.noteWritten(objectConfig.objectApiName, copy, rows.payloads[k]);
@@ -5793,6 +5898,7 @@ export class SyncOrchestrator {
         : {}),
       ...simulatedDirectRelations(relations.linked),
       ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
+      ...(priceAt.size > 0 ? { pricesLinked: priceAt.size } : {}),
       ...(personsSaid
         ? {
             personContacts: {
@@ -5840,6 +5946,7 @@ export class SyncOrchestrator {
         ...lookups.notes,
         ...unique.notes,
         ...toCopies,
+        ...pricesLinkedNotes(priceAt.size, pricesUnread),
       ],
     };
     if (!plan) return withHeld;

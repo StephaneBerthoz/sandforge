@@ -28,7 +28,7 @@ import { NATURAL_KEYS, recordsByNaturalKey, type SoqlQuery } from './platformRec
 import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
 
 /** Products named in one query: their ids stay under what a query's text may take. */
-const PRODUCTS_PER_QUERY = 200;
+export const PRODUCTS_PER_QUERY = 200;
 
 /** Whether a duplicate of the object the target names no record of may be found by its key. */
 export function isHeldByAKey(objectApiName: string): boolean {

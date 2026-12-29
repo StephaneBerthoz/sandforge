@@ -1843,6 +1843,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  if (question.pricesLinked !== undefined && question.pricesLinked > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0} prices of products the target org already prices in the same price book, which the sync links to the ones it holds and does not write.',
+        question.pricesLinked,
+      ),
+    );
+  }
   if (question.personContactsLinked !== undefined && question.personContactsLinked > 0) {
     lines.push(
       vscode.l10n.t(

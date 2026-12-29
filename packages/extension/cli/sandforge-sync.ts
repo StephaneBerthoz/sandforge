@@ -343,6 +343,7 @@ import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import { refusedObjectLines } from './syncRefusedObjects.js';
 import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import { listPricesLeftOutLines } from '../src/core/common/orderLineListPrices.js';
+import { pricesLinkedCheckLines } from '../src/modules/sync/pricesHeld.js';
 import {
   SFDMU_FLAG,
   SFDMU_HELP,
@@ -1771,7 +1772,11 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
         'run links each and does not send it',
     );
   }
-  lines.push(...directRelationsCheckLines(check), ...emailsCheckLines(check));
+  lines.push(
+    ...directRelationsCheckLines(check),
+    ...pricesLinkedCheckLines(check),
+    ...emailsCheckLines(check),
+  );
   const { storage } = check;
   if (storage.verdict === 'unread') {
     lines.push(

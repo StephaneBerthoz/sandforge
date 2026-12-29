@@ -107,6 +107,7 @@ import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import { createOnlyReadsFor } from './createOnlyKept.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION, TASK } from '../../core/common/platformRecords.js';
+import { PRODUCTS_PER_QUERY } from '../../core/common/recordsHeldByKey.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
 import { EMAIL_RELATION, emailRelationReads } from '../../core/common/emailRelations.js';
@@ -281,6 +282,12 @@ export interface SyncCountedWrite {
    * what putting their tasks right sends (`syncLateTies`). Absent when none.
    */
   emailsTiedLate?: number;
+  /**
+   * The prices the run links to one the target holds, told from the rows the
+   * run then writes: not in `objects`, and said apart
+   * ({@link SyncWriteCheck.pricesLinked}). Absent when none.
+   */
+  pricesLinked?: number;
   /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account: not in `objects`, and said apart
@@ -588,6 +595,7 @@ export function syncRequestsPastTheGate(
     | 'describedAgain'
     | 'rolesLinked'
     | 'relationsLinked'
+    | 'pricesLinked'
     | 'personContactsLinked'
     | 'personContactsNamed'
     | 'owedLookups'
@@ -683,6 +691,11 @@ export function syncRequestsPastTheGate(
         wide: object.overwriteKey?.wide ?? true,
       });
   }
+  // The prices linked are sent, refused, and each found by its product.
+  const linkedPrices = counted.pricesLinked ?? 0;
+  requests +=
+    callsOf(linkedPrices, SF_LIMITS.REST_API_BATCH_SIZE).length +
+    Math.ceil(linkedPrices / PRODUCTS_PER_QUERY);
   // Which contact the target holds with each person account.
   requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
@@ -1205,6 +1218,7 @@ export async function measureSyncWrite(
       ? { tasksByThePlatform: counted.tasksByThePlatform }
       : {}),
     ...((counted.emailsTiedLate ?? 0) > 0 ? { emailsTiedLate: counted.emailsTiedLate } : {}),
+    ...((counted.pricesLinked ?? 0) > 0 ? { pricesLinked: counted.pricesLinked } : {}),
     ...((counted.personContactsLinked ?? 0) > 0
       ? { personContactsLinked: counted.personContactsLinked }
       : {}),
@@ -1493,6 +1507,7 @@ export async function gateSyncWrite(
           : {}),
         ...((check.rolesLinked ?? 0) > 0 ? { rolesLinked: check.rolesLinked } : {}),
         ...((check.relationsLinked ?? 0) > 0 ? { relationsLinked: check.relationsLinked } : {}),
+        ...((check.pricesLinked ?? 0) > 0 ? { pricesLinked: check.pricesLinked } : {}),
         ...((check.personContactsLinked ?? 0) > 0
           ? { personContactsLinked: check.personContactsLinked }
           : {}),

@@ -65,6 +65,27 @@ describe('madeWithoutRefused', () => {
     ]);
   });
 
+  it('makes an order product again without its list price where its price has another amount since', async () => {
+    const price = '01u00000000000AAAA';
+    const org = orgThat((record) =>
+      record.ListPrice !== undefined && record.ListPrice !== 12
+        ? [
+            {
+              statusCode: 'FIELD_INTEGRITY_EXCEPTION',
+              message:
+                'An Order Product must have the same List Price as the related Price Book Entry.',
+              fields: ['ListPrice'],
+            },
+          ]
+        : undefined,
+    );
+    const line = { PricebookEntryId: price, Quantity: 2, UnitPrice: 9, ListPrice: 10 };
+    const [answer] = await madeWithoutRefused(org.create, [line]);
+
+    expect(answer).toMatchObject({ success: true, leftOut: [{ fields: ['ListPrice'] }] });
+    expect(org.calls[1]).toEqual([{ PricebookEntryId: price, Quantity: 2, UnitPrice: 9 }]);
+  });
+
   it('never makes a second record of one another holds the value of', async () => {
     const duplicate = {
       statusCode: 'DUPLICATE_VALUE',

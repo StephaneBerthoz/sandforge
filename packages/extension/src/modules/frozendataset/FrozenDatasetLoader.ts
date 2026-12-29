@@ -189,6 +189,7 @@ import {
 } from './loadDirectRelations.js';
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { LoadLateTies } from './loadLateTies.js';
+import { listPricesPlanned, pricesHeldOfTheLoad } from './loadPricesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
 import {
@@ -1686,7 +1687,7 @@ export class FrozenDatasetLoader {
       );
       if (along.length > 0) throw new ReloadTakesAlongError(along);
     }
-    const plan = loadPlanOf(await this.withRelationsHeld(options, prepared), purge, {
+    const plan = loadPlanOf(await this.withRecordsHeld(options, prepared), purge, {
       orgId: options.orgId,
       mode: { pilot: options.pilot !== undefined, reload: options.reload === true },
       plannedAt: now().toISOString(),
@@ -1699,36 +1700,36 @@ export class FrozenDatasetLoader {
 
   /**
    * `prepared`, the relations the target holds already of the contacts the
-   * load reuses counted among the records it found: see
-   * `relationsHeldOfTheLoad`. Those an earlier load wrote are not, of a
-   * reload, whose purge takes them first.
+   * load reuses, and the prices it holds of its products, counted among the
+   * records it found: see `relationsHeldOfTheLoad`, `pricesHeldOfTheLoad`.
+   * Those an earlier load wrote are not, of a reload, whose purge takes them
+   * first.
    */
-  private async withRelationsHeld(
+  private async withRecordsHeld(
     options: Pick<FrozenLoadOptions, 'orgId' | 'reload' | 'pilot'>,
     prepared: PreparedLoad,
   ): Promise<PreparedLoad> {
     const { alignedByObject, mapping, reused, reusedByKeys, previousLoads } = prepared;
     const relations = alignedByObject.get(ACCOUNT_CONTACT_RELATION) ?? [];
-    if (relations.length === 0) return prepared;
+    const prices = alignedByObject.get(PRICEBOOK_ENTRY_OBJECT) ?? [];
+    if (relations.length + prices.length === 0) return prepared;
     const purged = new Set<string>();
     for (const previous of options.reload && !options.pilot ? previousLoads : []) {
       const created = previous.created && new Set(previous.created.flatMap((o) => o.referenceIds));
       for (const [key, id] of previous.mapping) {
-        if (objectFromMappingKey(key) !== ACCOUNT_CONTACT_RELATION) continue;
+        const of = objectFromMappingKey(key);
+        if (of !== ACCOUNT_CONTACT_RELATION && of !== PRICEBOOK_ENTRY_OBJECT) continue;
         if (created?.has(key) !== false) purged.add(id.slice(0, 15));
       }
     }
-    const held = await relationsHeldOfTheLoad({
-      relations,
-      mapping,
-      reused,
-      purged,
-      query: (soql) => this.deps.orgAccess.query(options.orgId, soql),
-    });
-    if (held.size === 0) return prepared;
+    const { refIndex } = prepared;
+    const query = (soql: string) => this.deps.orgAccess.query(options.orgId, soql);
+    const held = await relationsHeldOfTheLoad({ relations, mapping, reused, purged, query });
+    const priced = await pricesHeldOfTheLoad({ prices, refIndex, mapping, reused, purged, query });
+    if (held.size + priced.size === 0) return prepared;
     return {
       ...prepared,
-      reused: new Set([...reused, ...held]),
+      reused: new Set([...reused, ...held, ...priced]),
       reusedByKeys: new Set([...reusedByKeys, ...held]),
     };
   }
@@ -2387,7 +2388,7 @@ export class FrozenDatasetLoader {
     // The load's own count gate, before its first write and a reload's purge:
     // counted as its preview counts, from what it has just read.
     const counted =
-      options.maxRecords === undefined ? prepared : await this.withRelationsHeld(options, prepared);
+      options.maxRecords === undefined ? prepared : await this.withRecordsHeld(options, prepared);
     const tooMany = loadRecordsRefusal(
       loadPlanRecords(
         loadPlanOf(counted, undefined, {
@@ -6742,6 +6743,12 @@ function loadPlanOf(
       reusedFromCatalog: linked.length - byKeys,
       ...(ofThePlatform > 0 ? { writtenByThePlatform: ofThePlatform } : {}),
       ...(relationsToGive ? { relationsToGive } : {}),
+      ...listPricesPlanned(
+        objectApiName,
+        toWrite,
+        alignedByObject.get(PRICEBOOK_ENTRY_OBJECT) ?? [],
+        reused,
+      ),
       fieldsDropped: alignment.removals.filter((r) => r.objectApiName === objectApiName).length,
       picklistsRewritten: alignment.adjustments.filter((a) => a.objectApiName === objectApiName)
         .length,

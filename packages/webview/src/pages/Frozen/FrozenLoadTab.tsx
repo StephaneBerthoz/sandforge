@@ -1485,6 +1485,14 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   }
                 />
               ))}
+              {plan.perObject.map((o) => (
+                <ListPricesLeftOutLine
+                  key={o.objectApiName}
+                  lines={o.listPricesLeftOut}
+                  testId="frozen-preview-list-prices"
+                  className="text-[11px] text-text-secondary"
+                />
+              ))}
               {plan.placeholders.length > 0 && (
                 <p
                   className="text-[11px] text-text-secondary"

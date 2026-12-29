@@ -1197,7 +1197,8 @@ export interface FrozenLoadPlanObject {
   reusedByKeys: number;
   /**
    * Records found in what the target holds of the catalog — the standard
-   * price book, a selling model or option by its natural key — and linked.
+   * price book, a selling model or option by its natural key, the price of a
+   * product found by its identity keys — and linked.
    */
   reusedFromCatalog: number;
   /**
@@ -1213,6 +1214,12 @@ export interface FrozenLoadPlanObject {
    * fields. Absent when none lacks one.
    */
   relationsToGive?: { records: number; fields: string[] };
+  /**
+   * Of an order's products to insert, those that go in without the list price
+   * the dataset holds, as a load counts them
+   * (`FrozenPerObjectLoadResult.listPricesLeftOut`). Absent when none.
+   */
+  listPricesLeftOut?: number;
   /** Fields of its records the target lacks or takes no value of: dropped from them. */
   fieldsDropped: number;
   /** Picklist values of its records the target refuses: cleared, or replaced as the rules declare. */

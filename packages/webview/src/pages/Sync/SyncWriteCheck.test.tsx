@@ -178,6 +178,15 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says the prices the org holds already, which the run links and does not write', () => {
+    render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, pricesLinked: 2 }} />);
+
+    expect(screen.getByTestId('sync-write-check-prices-linked').textContent).toBe(
+      'Not counted: 2 prices of products the target org already prices in the same price book: ' +
+        'the run links each to the price the org holds, which keeps its amount.',
+    );
+  });
+
   it('says the relations the platform makes with the contacts, told apart or counted among the records to write', () => {
     const { unmount } = render(
       <SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsLinked: 4 }} />,

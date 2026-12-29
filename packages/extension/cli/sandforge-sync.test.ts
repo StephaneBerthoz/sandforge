@@ -1707,6 +1707,11 @@ describe('what a run says before its first write', () => {
       '  of them, up to 4 AccountContactRelation record(s) the platform makes itself with the ' +
         'contacts the run writes, for their account: the run links each and does not send it',
     );
+    // Its prices, refused for the ones the target held, were counted to write.
+    expect(writeCheckLines({ ...check, pricesLinked: 2 }, 'TGT')).toContain(
+      '  not counted: 2 PricebookEntry record(s) of a product the target already prices in that ' +
+        'price book: the run links each to the price the target holds, which keeps its amount',
+    );
   });
 
   it('says the contacts of person accounts apart, and the accounts a run of contacts updates for them', () => {

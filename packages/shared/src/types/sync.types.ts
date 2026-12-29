@@ -1762,6 +1762,13 @@ export interface SyncWriteCheck {
    */
   emailsTiedLate?: number;
   /**
+   * The prices the run links to the one the target holds of the same product
+   * and price book, which takes no second one: told from the rows the run
+   * writes — of a simulation, as its reading found them. Not in `objects` nor
+   * `total`. Absent when none, or where the gate could not tell them.
+   */
+  pricesLinked?: number;
+  /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account, and does not send: of a simulation, as its
    * reading found them. Not in `objects` nor `total`. Absent when none.
@@ -2069,6 +2076,13 @@ export interface SyncObjectSimulation {
    * the run puts right. Absent when none.
    */
   emailsTiedLate?: number;
+  /**
+   * The prices a run would link to the one the target holds of the same
+   * product and price book, which takes no second one: counted among
+   * `skipped`, as a run counts them ({@link SyncObjectResult.linkedToExisting}).
+   * Absent when none.
+   */
+  pricesLinked?: number;
   /**
    * The contacts of person accounts a run would tie to the one the platform
    * writes with their account, rather than send: counted among `skipped`, as

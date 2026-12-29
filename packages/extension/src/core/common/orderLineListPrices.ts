@@ -33,6 +33,18 @@ function amountOf(value: unknown): number | undefined {
   return Number.isFinite(amount) ? amount : undefined;
 }
 
+/**
+ * Whether an order's line keeps the list price it was read with: it has none
+ * to lose, or the run writes its price, `price`, at that very amount.
+ */
+export function keepsItsListPrice(
+  line: Readonly<Record<string, unknown>>,
+  price: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const listed = amountOf(line[LIST_PRICE]);
+  return listed === undefined || (price !== undefined && amountOf(price[PRICE_AMOUNT]) === listed);
+}
+
 /** An id by its first fifteen characters, which name the record in either form. */
 const idKey = (id: string): string => id.slice(0, 15);
 
