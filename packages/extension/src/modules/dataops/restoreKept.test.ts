@@ -153,6 +153,20 @@ describe('RestoreKept', () => {
     expect(last.changes()).toEqual([{ kind: 'restored', fields: ['Contact.Email'], set: 'set-1' }]);
   });
 
+  it('names, of what the previews still count, the fields the rows went back without', async () => {
+    const { kept } = restoring({ operationId: 'set-1', set: setOf('masking') }, [
+      'contact.Title',
+      'Contact.Phone',
+    ]);
+    kept.rows('Contact', CONTACTS, new Set(['title', 'systemmodstamp']));
+    expect(await kept.ended(true, [{ slice: SLICES[0] }, { slice: SLICES[1] }])).toEqual({
+      of: 'set-1',
+      inSlices: true,
+      fields: ['contact.Title', 'Contact.Phone'],
+      leftOut: ['contact.Title'],
+    });
+  });
+
   it('gives back no masking from a backup that was no masking’s, or that held no row', async () => {
     const backup = restoring({ operationId: 'backup-1' });
     backup.kept.rows('Contact', CONTACTS, new Set());

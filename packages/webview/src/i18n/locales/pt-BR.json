@@ -3605,7 +3605,8 @@
         "cost": "Cerca de {{requests}} requisições, nenhum lote da API Bulk.",
         "result": "Partes restauradas: {{restored}}. Restauradas antes, não gravadas de novo: {{skipped}}.",
         "lifted": "Este mascaramento foi desfeito: cada registro que ele sobrescreveu contém de novo os primeiros valores, todos lidos de novo. Um retrocesso, o desfazer dele e uma reprodução não perguntam mais sobre ele.",
-        "notLifted": "Todas as partes foram restauradas, mas este mascaramento ainda conta: há registros restaurados antes que agora contêm outros valores, ou que não puderam ser todos lidos de novo. Restaure o conjunto com “Gravar de volta cada linha do backup” marcado para devolver tudo."
+        "notLifted": "Todas as partes foram restauradas, mas este mascaramento ainda conta: há registros restaurados antes que agora contêm outros valores, ou que não puderam ser todos lidos de novo. Restaure o conjunto com “Gravar de volta cada linha do backup” marcado para devolver tudo.",
+        "leftOut": "A restauração não conseguiu gravar {{fields}}: a org não deixa mais ninguém gravar ali. Este mascaramento ainda conta ali, e restaurar de novo não mudará isso. Um retrocesso, o desfazer dele e uma reprodução ainda perguntam sobre ele; marcar a caixa dessa pergunta permite que continuem."
       },
       "open": {
         "notice": "Uma execução deste modelo em partes está aberta nesta org: {{done}} de {{total}} partes de no máximo {{size}} registros percorridas, último movimento em {{date}}.",

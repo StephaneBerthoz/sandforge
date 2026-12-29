@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import en from '../../i18n/locales/en.json';
-import { BackupPanel, isRestorable } from './BackupPanel';
+import { BackupPanel, isRestorable, type RestoreCounts } from './BackupPanel';
 import type { BackupSetSummary, BackupSummary } from '@sandforge/shared';
 
 const backups: BackupSummary[] = [
@@ -1060,30 +1060,43 @@ describe('BackupPanel', () => {
       expect(screen.queryByTestId('restore-masking')).toBeNull();
     });
 
-    it('says whether the masking the last restore put back is lifted, and what lifts it when it is not', () => {
-      const said = (maskingLifted: boolean, inSlices: boolean): string | undefined => {
+    it('says whether the masking the last restore put back is lifted, and when it is not, why and what is to be done', () => {
+      const said = (more: Partial<RestoreCounts>): string | undefined => {
         const { unmount } = render(
           <BackupPanel
             orgName="dev1"
             sets={[set]}
-            lastRestore={{
-              written: 10,
-              unchanged: 0,
-              failed: 0,
-              maskingLifted,
-              ...(inSlices ? { slices: { restored: [1, 2, 3], skipped: [] } } : {}),
-            }}
+            lastRestore={{ written: 10, unchanged: 0, failed: 0, ...more }}
           />,
         );
         const text = screen.queryByTestId('restore-masking')?.textContent ?? undefined;
         unmount();
         return text;
       };
+      const slices = { restored: [1, 2, 3], skipped: [] };
+      const words = en.dataops.slices.set;
+      const leftOut = words.leftOut.replace('{{fields}}', 'Contact.Phone, Contact.Fax');
 
-      expect(said(true, true)).toBe(en.dataops.slices.set.lifted);
-      expect(said(true, false)).toBe(en.dataops.slices.set.lifted);
-      expect(said(false, true)).toBe(en.dataops.slices.set.notLifted);
-      expect(said(false, false)).toBeUndefined();
+      expect(said({ maskingLifted: true, slices })).toBe(words.lifted);
+      expect(said({ maskingLifted: true })).toBe(words.lifted);
+      expect(said({ maskingLifted: false, slices, maskingCounts: { slicesBefore: true } })).toBe(
+        words.notLifted,
+      );
+      // Writing the set back whole changes nothing of a field no one may write: it is not offered.
+      const fields = ['Contact.Phone', 'Contact.Fax'];
+      expect(said({ maskingLifted: false, slices, maskingCounts: { leftOut: fields } })).toBe(
+        leftOut,
+      );
+      expect(said({ maskingLifted: false, maskingCounts: { leftOut: fields } })).toBe(leftOut);
+      expect(
+        said({
+          maskingLifted: false,
+          slices,
+          maskingCounts: { slicesBefore: true, leftOut: fields },
+        }),
+      ).toBe(`${words.notLifted} ${leftOut}`);
+      // Any other reason is told by the restore's notification, which names it.
+      expect(said({ maskingLifted: false, slices })).toBeUndefined();
     });
   });
 });

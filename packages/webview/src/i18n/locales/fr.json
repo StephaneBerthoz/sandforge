@@ -3605,7 +3605,8 @@
         "cost": "Environ {{requests}} requêtes, aucun lot de l'API Bulk.",
         "result": "Tranches restaurées : {{restored}}. Restaurées avant, non réécrites : {{skipped}}.",
         "lifted": "Ce masquage est levé : chaque enregistrement qu'il avait réécrit contient de nouveau ses premières valeurs, toutes relues. Un retour arrière, son annulation et un rejeu ne posent plus la question.",
-        "notLifted": "Toutes les tranches sont restaurées, mais ce masquage compte encore : des enregistrements restaurés avant contiennent d'autres valeurs aujourd'hui, ou n'ont pas tous pu être relus. Restaurez l'ensemble avec « Réécrire chaque ligne de la sauvegarde » coché pour tout remettre."
+        "notLifted": "Toutes les tranches sont restaurées, mais ce masquage compte encore : des enregistrements restaurés avant contiennent d'autres valeurs aujourd'hui, ou n'ont pas tous pu être relus. Restaurez l'ensemble avec « Réécrire chaque ligne de la sauvegarde » coché pour tout remettre.",
+        "leftOut": "La restauration n'a pas pu écrire {{fields}} : l'org n'y laisse plus personne écrire. Ce masquage y compte encore, et restaurer de nouveau n'y changera rien. Un retour arrière, son annulation et un rejeu posent encore la question ; cocher la case qui l'accompagne les laisse continuer."
       },
       "open": {
         "notice": "Une exécution de ce modèle par tranches est ouverte sur cette org : {{done}} tranches parcourues sur {{total}}, de {{size}} enregistrements au plus, dernier mouvement le {{date}}.",

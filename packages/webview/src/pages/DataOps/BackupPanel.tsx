@@ -66,6 +66,11 @@ export interface RestoreCounts {
    * with its first values: false, the masking still counts.
    */
   maskingLifted?: boolean;
+  /**
+   * Why it still counts, when that is known: the fields the restore could not
+   * write, and whether slices put back before hold other values now.
+   */
+  maskingCounts?: { leftOut?: readonly string[]; slicesBefore?: boolean };
 }
 
 /** How a restore writes, as its confirmation's boxes say. */
@@ -513,6 +518,17 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
     return held !== undefined ? { held } : {};
   };
 
+  /** What the last restore says of the masking it put back: lifted, or why it still counts. */
+  const { maskingLifted, maskingCounts } = lastRestore ?? {};
+  const maskingSaid = maskingLifted
+    ? [t('dataops.slices.set.lifted')]
+    : [
+        ...(maskingCounts?.slicesBefore ? [t('dataops.slices.set.notLifted')] : []),
+        ...(maskingCounts?.leftOut
+          ? [t('dataops.slices.set.leftOut', { fields: maskingCounts.leftOut.join(', ') })]
+          : []),
+      ];
+
   return (
     <div className="flex flex-col gap-3" data-testid="backup-panel">
       <h2
@@ -597,19 +613,14 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           })}
         </p>
       )}
-      {/* The masking a restore took back, once each value was read again; of
-          whole objects, one it did not is told by the restore's notification. */}
-      {(lastRestore?.maskingLifted ||
-        (lastRestore?.slices && lastRestore.maskingLifted === false)) &&
-        !isRestoring && (
-          <p className="text-xs text-text-secondary" role="status" data-testid="restore-masking">
-            {t(
-              lastRestore.maskingLifted
-                ? 'dataops.slices.set.lifted'
-                : 'dataops.slices.set.notLifted',
-            )}
-          </p>
-        )}
+      {/* The masking a restore took back, once each value was read again, or
+          why it still counts; for any other reason, the restore's
+          notification says it. */}
+      {maskingSaid.length > 0 && !isRestoring && (
+        <p className="text-xs text-text-secondary" role="status" data-testid="restore-masking">
+          {maskingSaid.join(' ')}
+        </p>
+      )}
 
       {/* What a restore of a Sync run's backup left as it is, changed since
           the run: listed, as the run's removal lists it, with how to put it

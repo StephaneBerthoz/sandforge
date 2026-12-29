@@ -3605,7 +3605,8 @@
         "cost": "Etwa {{requests}} Anfragen, kein Bulk-API-Batch.",
         "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut geschrieben: {{skipped}}.",
         "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder seine ursprünglichen Werte, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
-        "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie die Gruppe mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben."
+        "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie die Gruppe mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben.",
+        "leftOut": "Die Wiederherstellung konnte {{fields}} nicht schreiben: Die Org lässt dort niemanden mehr schreiben. Diese Maskierung zählt dort noch, und eine erneute Wiederherstellung ändert daran nichts. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen weiterhin danach; mit dem Häkchen im Kästchen bei der Frage laufen sie weiter."
       },
       "open": {
         "notice": "Ein Lauf dieser Vorlage in Abschnitten ist in dieser Org offen: {{done}} von {{total}} Abschnitten mit höchstens {{size}} Datensätzen durchlaufen, zuletzt bewegt am {{date}}.",

@@ -40,12 +40,16 @@ export interface MaskingLeft {
   inSlices: boolean;
   /** The fields that still count as masked: none once it is lifted. */
   fields: string[];
+  /** Of them, those the backup went back without, when there are any: the org lets no one write them. */
+  leftOut?: string[];
 }
 
 /** What a restore keeps as it goes: see the head of the file. */
 export class RestoreKept {
   /** Per object, the fields that go back, and the rows. */
   private readonly put = new Map<string, { fields: Set<string>; rows: RowsDigest }>();
+  /** The fields the rows went back without, `object.field` in lower case. */
+  private readonly without = new Set<string>();
   private readonly begun = new Set<string>();
   /** When it began to write. */
   private began: string | undefined;
@@ -74,6 +78,7 @@ export class RestoreKept {
   ): void {
     const put = this.put.get(objectApiName) ?? { fields: new Set(), rows: new RowsDigest() };
     this.put.set(objectApiName, put);
+    for (const name of leftOut) this.without.add(`${objectApiName}.${name}`.toLowerCase());
     for (const row of rows) {
       put.rows.add(String(row.Id));
       for (const name of Object.keys(row)) {
@@ -144,7 +149,14 @@ export class RestoreKept {
       });
     }
     const left = await maskingLeftOf(this.org(), of, this.read);
-    return left && { of, inSlices: run === undefined, fields: left };
+    if (left === undefined) return undefined;
+    const leftOut = left.filter((field) => this.without.has(field.toLowerCase()));
+    return {
+      of,
+      inSlices: run === undefined,
+      fields: left,
+      ...(leftOut.length > 0 ? { leftOut } : {}),
+    };
   }
 
   private line(change: DataChange): Promise<void> {

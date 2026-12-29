@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BackupSet, BackupSlice } from './backupSet.js';
-import { restoredInParts, saidOfMasking, type PartsReads } from './restoredInParts.js';
+import {
+  maskingAnswerOf,
+  restoredInParts,
+  saidOfMasking,
+  type PartsReads,
+} from './restoredInParts.js';
 
 /*
  * Whether a masking set put back a few slices at a time is back whole: the
@@ -249,5 +254,39 @@ describe('saidOfMasking', () => {
     expect(saidOfMasking(counting, undefined, true)).toContain(
       'still ask about it, for Contact.Email',
     );
+  });
+
+  it('names the fields the org lets no one write now, apart, and what lets go of them, never a restore again', () => {
+    const left = { ...counting, fields: ['Contact.Phone'], leftOut: ['Contact.Phone'] };
+    const cli = saidOfMasking(left, undefined, true);
+    expect(cli).toContain('The org lets no one write Contact.Phone now');
+    expect(cli).toContain('--accept-unmask');
+    expect(cli).not.toContain('--rewrite-all');
+    const page = saidOfMasking(left, undefined, false);
+    expect(page).toContain('Ticking the box of its question');
+    expect(page).not.toContain('Write every row of the backup back');
+    // Records changed since beside them: writing the set back whole mends those, and those alone.
+    const both = saidOfMasking(left, { proven: false, otherwise }, true);
+    expect(both).toContain('--restore set-1 --rewrite-all');
+    expect(both).toContain('The org lets no one write Contact.Phone now');
+  });
+});
+
+describe('maskingAnswerOf', () => {
+  const counting = { of: 'set-1', inSlices: true, fields: ['Contact.Email', 'Contact.Phone'] };
+
+  it('says a masking lifted, or what still counts and why, and nothing of one nothing is kept of', () => {
+    expect(maskingAnswerOf(undefined, undefined)).toEqual({});
+    expect(maskingAnswerOf({ ...counting, fields: [] }, { proven: true })).toEqual({
+      maskingLifted: true,
+    });
+    expect(maskingAnswerOf(counting, { proven: false, otherwise: undefined })).toEqual({
+      maskingLifted: false,
+      maskingCounts: { fields: counting.fields, slicesBefore: true },
+    });
+    expect(maskingAnswerOf({ ...counting, leftOut: ['Contact.Phone'] }, undefined)).toEqual({
+      maskingLifted: false,
+      maskingCounts: { fields: counting.fields, leftOut: ['Contact.Phone'] },
+    });
   });
 });

@@ -429,6 +429,8 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
 
       expect(answer()).toMatchObject({ status: 'success', maskingLifted: false });
       expect(String(answer()?.message)).toContain('Contact 1 (Email)');
+      expect(answer()?.maskingCounts).toMatchObject({ slicesBefore: true });
+      expect(answer()?.maskingCounts).not.toHaveProperty('leftOut');
       expect(String(answer()?.message)).not.toContain('typed@example.com');
       expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
       expect(await masked()).toContain('Contact.Email');
@@ -436,6 +438,37 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       await restore('rb-3', { rewriteAll: true });
       expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
       expect(await masked()).toEqual([]);
+    });
+
+    it('counts on the field the org lets no one write any more, says so of it alone, and offers no restore that would change nothing', async () => {
+      const org = orgOf(contactsOf(250));
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      const { connection } = org;
+      const describeNow = connection.describe as () => Promise<{ fields: Array<{ name: string }> }>;
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        ...connection,
+        describe: async () => {
+          const answer = await describeNow();
+          const formula = { calculated: true, createable: false, updateable: false };
+          return {
+            ...answer,
+            fields: answer.fields.map((f) => (f.name === 'Phone' ? { ...f, ...formula } : f)),
+          };
+        },
+      } as never);
+
+      const still = { fields: ['Contact.Phone'], leftOut: ['Contact.Phone'] };
+      await restore('rb-1');
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: false });
+      expect(answer()?.maskingCounts).toEqual(still);
+      expect(String(answer()?.message)).toContain(
+        'for Contact.Phone. The org lets no one write Contact.Phone now',
+      );
+      expect(String(answer()?.message)).not.toContain('Write every row of the backup back');
+      expect(await masked()).toEqual(['Contact.Phone']);
+
+      await restore('rb-2', { rewriteAll: true });
+      expect(answer()?.maskingCounts).toEqual(still);
     });
 
     it('lifts what a run stopped part way and the resume of it masked, once their one snapshot is back', async () => {

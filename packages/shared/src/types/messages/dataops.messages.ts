@@ -937,11 +937,26 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * Of a masking, once all of its backup is back, slice by slice included:
      * whether every record holds its first values again, each read back, and
      * no rewind, undo or replay asks about it any more. False when one holds
-     * another value since, or could not be read: `message` says which.
-     * Absent while a part is still to be put back, or when nothing is kept of
-     * such a masking on this machine.
+     * another value since, or could not be read or written: `maskingCounts`
+     * and `message` say which. Absent while a part is still to be put back, or
+     * when nothing is kept of such a masking on this machine.
      */
     maskingLifted?: boolean;
+    /** Of a masking not lifted, what still counts as masked, and why when it is known. */
+    maskingCounts?: {
+      /** The fields, `Object.Field`. */
+      fields: string[];
+      /**
+       * Of them, those the restore left out, as the org lets no one write
+       * them now: restoring again changes nothing of them.
+       */
+      leftOut?: string[];
+      /**
+       * Set when records of the slices put back before hold other values now,
+       * or could not all be read again: the set written back whole mends it.
+       */
+      slicesBefore?: true;
+    };
   };
 }
 

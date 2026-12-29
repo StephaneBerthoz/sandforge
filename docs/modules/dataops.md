@@ -332,12 +332,15 @@ What a restore does, in order:
   run stopped or killed takes back what its resumes masked too, all of them
   held to the records it holds; a resume made before 1.96.0 did not say so,
   and counts on. The result says **lifted** in its message,
-  `maskingLifted: true` in `--json`. It says `false`, and why, when all of
-  the backup is back and the masking counts on: a record of a slice put back
-  before that someone or an automation changed since, or that could not be
-  read again, a field the restore left out. `--restore <set> --rewrite-all`
-  then puts the set back whole; or its box, or `--accept-unmask`, lets the
-  rewind, the undo or the replay go
+  `maskingLifted: true` in `--json`. It says `false` when all of the backup is
+  back and the masking counts on, and why, beside the fields that still count
+  (`maskingCounts` in `--json`): a record of a slice put back before that
+  someone or an automation changed since, or that could not be read again
+  (`slicesBefore`) -- `--restore <set> --rewrite-all`, or **Write every row of
+  the backup back**, then puts the set back whole --; or a field the org lets no
+  one write any more, a formula since for one, which the restore left out
+  (`leftOut`). No restore puts that field back: its box, or `--accept-unmask`,
+  lets the rewind, the undo or the replay go, as it does for those records
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the

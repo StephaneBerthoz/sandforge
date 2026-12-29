@@ -162,7 +162,11 @@ import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refused
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
-import { restoredInParts, saidOfMasking } from '../../modules/dataops/slices/restoredInParts.js';
+import {
+  maskingAnswerOf,
+  restoredInParts,
+  saidOfMasking,
+} from '../../modules/dataops/slices/restoredInParts.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
@@ -4745,7 +4749,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(released ? { mutedAutomation: released } : {}),
         ...(duplicates ? { duplicates } : {}),
         ...(restoreSet ? { slices: sliceResults.sort((a, b) => a.index - b.index) } : {}),
-        ...(left ? { maskingLifted: left.fields.length === 0 } : {}),
+        ...maskingAnswerOf(left, inParts),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${status}`);

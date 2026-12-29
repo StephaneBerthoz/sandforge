@@ -2030,6 +2030,25 @@ describe('DataOpsPage', () => {
       );
     });
 
+    it('names the fields of a masking the restore could not write, from its answer', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'success',
+          totalRestored: 3,
+          totalFailed: 0,
+          totalUnchanged: 0,
+          maskingLifted: false,
+          maskingCounts: { fields: ['Contact.Phone'], leftOut: ['Contact.Phone', 7] },
+        },
+      };
+      selectBackup();
+
+      expect(screen.getByTestId('restore-masking').textContent).toContain(
+        'could not write Contact.Phone:',
+      );
+    });
+
     it('says what the restore wrote and what it found unchanged, from its answer', () => {
       mockRollbackMutationState = {
         ...mockRollbackMutationState,

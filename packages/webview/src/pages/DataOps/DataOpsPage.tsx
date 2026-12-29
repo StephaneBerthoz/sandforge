@@ -197,6 +197,22 @@ function notHeldOf(value: unknown): RestoreCounts['notHeld'] {
 }
 
 /**
+ * Why the masking a restore put back still counts, as its answer says it
+ * (`DataOpsRollbackResponse.maskingCounts`); undefined when it does not.
+ */
+function maskingCountsOf(value: unknown): RestoreCounts['maskingCounts'] {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { leftOut, slicesBefore } = value as { leftOut?: unknown; slicesBefore?: unknown };
+  const fields = Array.isArray(leftOut)
+    ? leftOut.filter((field): field is string => typeof field === 'string')
+    : [];
+  return {
+    ...(fields.length > 0 ? { leftOut: fields } : {}),
+    ...(slicesBefore === true ? { slicesBefore: true } : {}),
+  };
+}
+
+/**
  * Of a restore of a set of slices, the slices it wrote back and those it
  * did not write again, restored before, as its answer lists them; undefined
  * for a restore of no set.
@@ -855,6 +871,7 @@ export const DataOpsPage: React.FC = () => {
   const notHeld = notHeldOf(restored?.notHeld);
   const notReadBack = notHeldOf(restored?.notReadBack);
   const restoredSlices = restoredSlicesOf(restored?.slices);
+  const maskingCounts = maskingCountsOf(restored?.maskingCounts);
   const lastRestore =
     restored && typeof restored.totalRestored === 'number'
       ? {
@@ -874,6 +891,7 @@ export const DataOpsPage: React.FC = () => {
           ...(typeof restored.maskingLifted === 'boolean'
             ? { maskingLifted: restored.maskingLifted }
             : {}),
+          ...(maskingCounts ? { maskingCounts } : {}),
         }
       : undefined;
 

@@ -14,6 +14,8 @@
  * what they were, and is compared too.
  */
 
+import type { DataOpsRollbackResponse } from '@sandforge/shared';
+
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { ACCOUNT } from '../../../core/common/platformRecords.js';
 import { idKey } from '../../forge/sample/sampleRank.js';
@@ -177,8 +179,17 @@ export function saidOfMasking(
           'again, each read back. A rewind, an undo and a replay no longer ask about it.';
   }
   const asks = `the ${masking} still counts, and a rewind, an undo and a replay still ask about it`;
+  // A restore writes no field the org lets no one write: no other would put it back either.
+  const unwritable = left.leftOut
+    ? ` The org lets no one write ${left.leftOut.join(', ')} now: this restore left that as it ` +
+      `is, and so would another. ${onCommandLine ? '--accept-unmask' : 'Ticking the box of its question'} ` +
+      'lets a rewind, an undo or a replay go on.'
+    : '';
   if (parts?.proven !== false) {
-    return `Every record of this backup is back, but ${asks}, for ${left.fields.join(', ')}.`;
+    return (
+      `Every record of this backup is back, but ${asks}, for ${left.fields.join(', ')}.` +
+      unwritable
+    );
   }
   const { otherwise } = parts;
   const why = otherwise
@@ -190,7 +201,25 @@ export function saidOfMasking(
   const rewrite = onCommandLine
     ? `--restore ${left.of} --rewrite-all puts the whole set back.`
     : 'Restore the set with Write every row of the backup back ticked to put it all back.';
-  return `Every slice is back, but ${asks}: ${why}. ${rewrite}`;
+  return `Every slice is back, but ${asks}: ${why}. ${rewrite}${unwritable}`;
+}
+
+/** What the restore's answer says of it: lifted, or what still counts and why. */
+export function maskingAnswerOf(
+  left: MaskingLeft | undefined,
+  parts: RestoredInParts | undefined,
+): Pick<DataOpsRollbackResponse['payload'], 'maskingLifted' | 'maskingCounts'> {
+  if (left === undefined) return {};
+  const { fields, leftOut } = left;
+  if (fields.length === 0) return { maskingLifted: true };
+  return {
+    maskingLifted: false,
+    maskingCounts: {
+      fields,
+      ...(leftOut ? { leftOut } : {}),
+      ...(parts?.proven === false ? { slicesBefore: true as const } : {}),
+    },
+  };
 }
 
 /** The person accounts of a set that masked them twice, and what the two objects share. */
