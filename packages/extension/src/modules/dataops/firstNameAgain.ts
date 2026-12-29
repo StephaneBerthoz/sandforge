@@ -9,6 +9,10 @@
  * Where the sentence may say either, it stays and is given to read again; where
  * it plainly says the word, "we hope so", it stays and nothing is said.
  *
+ * On a record about someone else, which named them in full, a word or a town
+ * waits for a word that says someone too: "max amount 3000" and "livré en
+ * france" are no news of Max Dupont nor of France Martin.
+ *
  * Pure: a text and where the name stands in it, a yes or a no out.
  */
 
@@ -78,9 +82,13 @@ export function namesThemAgain(text: string, start: number, end: number): boolea
 export function namesNoOther(text: string, start: number, end: number): boolean {
   const name = text.slice(start, end);
   const after = text.slice(end, end + BESIDE_REACH);
+  const isCapital = CAPITAL.test(name);
   // In a text in capitals, one more says nothing.
-  const says = CAPITAL.test(name) && name !== name.toUpperCase();
+  const says = isCapital && name !== name.toUpperCase();
   if (says && CAPITAL_AFTER.test(after) && !A_DAY.test(after)) return false;
+  if (isCapital) return namesThemAlone(text, start, end);
+  const first = folded(name);
+  if ((isAWordToo(first) || isAPlaceToo(first)) && !isSomeoneThere(text, start, end)) return false;
   return saysOfThem(text, start, end) === 'person';
 }
 

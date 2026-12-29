@@ -317,6 +317,8 @@ describe('RunNames, the people of a run in a text', () => {
       const names = naming(first, 'Lefèvre');
       const task = { Id: '00T000000000001AAA', WhoId: CONTACT };
       expect(read(names, text, task)).toBe(text.replace(new RegExp(first, 'gi'), 'Alex'));
+      // On a record about someone else, the full name alone says who it is.
+      expect(read(names, text)).toBe(text);
     },
   );
 
@@ -334,12 +336,16 @@ describe('RunNames, the people of a run in a text', () => {
     ['Luz', 'Gomez', 'la factura de luz'],
     ['Ernst', 'Müller', 'Das ist ernst gemeint'],
     ['Franco', 'Rossi', 'livraison franco de port'],
-  ])('leaves the town and the word %s also is on their own record', (first, last, text) => {
-    const names = naming(first, last);
-    const whole = `Vu avec ${first} ${last}. ${text}`;
-    const left = `Vu avec Alex Ashbury. ${text}`;
-    expect(read(names, whole, { WhoId: CONTACT })).toBe(left);
-  });
+  ])(
+    'leaves the town and the word %s also is, whoever the record is about',
+    (first, last, text) => {
+      const names = naming(first, last);
+      const whole = `Vu avec ${first} ${last}. ${text}`;
+      const left = `Vu avec Alex Ashbury. ${text}`;
+      expect(read(names, whole)).toBe(left);
+      expect(read(names, whole, { WhoId: CONTACT })).toBe(left);
+    },
+  );
 
   it('follows a town and a word beside what says someone, whoever the record is about', () => {
     expect(read(naming('Nancy', 'Durand'), 'Nancy Durand: nancy called, rappeler nancy')).toBe(

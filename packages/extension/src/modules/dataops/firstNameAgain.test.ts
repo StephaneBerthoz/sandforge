@@ -60,6 +60,8 @@ describe('namesNoOther', () => {
   it.each([
     ['Livraison à paris lundi', 'paris'],
     ['livré en france demain', 'france'],
+    ['close the rose file', 'rose'],
+    ['colis de claire', 'claire'],
     ['call mark as done', 'mark'],
     ['Marie Laforet lamp', 'Marie'],
   ])('leaves there a word, a town and someone else: %s', (text, first) => {
