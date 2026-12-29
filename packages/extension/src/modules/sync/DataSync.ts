@@ -64,8 +64,8 @@ import {
   readByItsWordsNote,
   saidAfter,
   type RefusedRow,
-  type RulesQuery,
 } from '../forge/stages/refusingRules.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
@@ -332,12 +332,13 @@ export interface DataSyncDeps {
    */
   contactPoints?: ContactPointNeutralizer;
   /**
-   * Reads the target's Tooling API: the validation rules that refused a row
-   * at the top of the page, whose formula says which of its addresses and
-   * numbers to try in another form (`refusingRules.ts`). Absent, each of them
-   * is tried so, and the row never goes without one.
+   * What the target is asked about a row it refused (`refusingRules.ts`): the
+   * validation rule that did, whose formula says which of the row's addresses
+   * and numbers to try in another form, and whether it holds a record with
+   * one of them. Absent, a row refused at the top of the page is not sent
+   * again for them.
    */
-  queryTooling?: RulesQuery;
+  refusalReads?: RefusalReads;
   /**
    * What the calls of `operations` of an object a limit of the target's
    * automation refused cost, as the run's writer counted them
@@ -370,7 +371,7 @@ export class DataSync {
 
   constructor(deps: DataSyncDeps) {
     this.deps = deps;
-    this.rules = new RefusingRules(deps.queryTooling);
+    this.rules = new RefusingRules(deps.refusalReads);
   }
 
   /**
@@ -1244,6 +1245,7 @@ export class DataSync {
         payload: current[index],
         fieldOf: unreachable.fieldOf,
         keep: (field) => field === key || keptOf(index).has(field),
+        ...(key === undefined ? {} : { matchedBy: key }),
       };
     const notes: string[] = [];
     let cancelledAt: WriteCancelledError | undefined;

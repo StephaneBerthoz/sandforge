@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FieldInfo } from '../forge/ForgeExecutor.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
-import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { WriterCalls } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
@@ -51,7 +52,7 @@ const refusedOn = (...fields: string[]): OperationOutcome => ({
 /** Insert `READ` as a copy does, `answer` saying what the target does of each row of each call. */
 async function insert(
   answer: (row: Row, call: number) => OperationOutcome,
-  over: { keep?: boolean; stopped?: () => boolean; tooling?: RulesQuery } = {},
+  over: { keep?: boolean; stopped?: () => boolean; reads?: RefusalReads } = {},
 ) {
   const neutralizer = over.keep ? undefined : new ContactPointNeutralizer();
   const rows = READ.map(({ Id: _id, ...row }): Row => ({ ...row }));
@@ -63,7 +64,7 @@ async function insert(
     read: READ,
     fields: FIELDS,
     neutralizer,
-    rules: new RefusingRules(over.tooling),
+    rules: new RefusingRules(over.reads),
     insert: async (sent) => {
       calls.push(sent.map((row) => ({ ...row })));
       return sent.map((row) => answer(row, calls.length));
@@ -115,7 +116,7 @@ describe('insertCopies', () => {
     for (const shownOn of [[], ['LastName']]) {
       const run = await insert(
         (row) => (String(row['Email']).endsWith('.invalid') ? refusedOn(...shownOn) : TAKEN),
-        { tooling: org.tooling },
+        { reads: org.reads() },
       );
 
       expect(run.outcomes.map((outcome) => outcome.success)).toEqual([true, true]);

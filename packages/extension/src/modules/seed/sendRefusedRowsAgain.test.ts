@@ -413,7 +413,7 @@ describe('sendRefusedRowsAgain — a row a validation rule refuses without namin
       () => false,
       {
         objectApiName: 'Contact',
-        rules: new RefusingRules(org.tooling),
+        rules: new RefusingRules(org.reads()),
         required: requiredRead,
       },
     );

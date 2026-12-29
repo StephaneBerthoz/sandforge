@@ -102,7 +102,8 @@ import {
   addWrittenWithoutFields,
   writtenWithoutFieldsNote,
 } from '../../core/common/refusedFields.js';
-import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { PHONE_FORMS } from '../forge/stages/contactPointForms.js';
 import {
   errorsOfTheRefused,
@@ -303,10 +304,10 @@ export interface FrozenDatasetLoaderDeps {
   /** Engine extension point — target RecordType resolution by DeveloperName. */
   recordTypeResolver: RecordTypeIdResolver;
   /**
-   * The target's Tooling API: the validation rules that refuse a record
-   * without naming one of its fields (`RefusingRules`). Absent, none is read.
+   * What the target is asked about a record it refused without naming one of
+   * its fields (`RefusingRules`). Absent, nothing is, and the record stays refused.
    */
-  queryTooling?: RulesQuery;
+  refusalReads?: RefusalReads;
   /** Engine extension point — referenceId→real-ID persistence (sas). */
   mappingStore: LoadMappingStore;
   config?: FrozenLoadConfig;
@@ -1489,7 +1490,7 @@ export class FrozenDatasetLoader {
 
   constructor(private readonly deps: FrozenDatasetLoaderDeps) {
     this.config = deps.config ?? {};
-    this.refusingRules = new RefusingRules(deps.queryTooling);
+    this.refusingRules = new RefusingRules(deps.refusalReads);
     this.sasGuard = deps.sasGuard ?? new SasPathGuard();
   }
 

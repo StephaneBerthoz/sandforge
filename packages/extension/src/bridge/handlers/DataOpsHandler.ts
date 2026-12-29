@@ -6952,10 +6952,12 @@ export class DataOpsHandler implements DomainHandler {
 
       const maskErrors: Array<{ objectApiName: string; message: string }> = [];
       let fictionalNumbers: FictionalNumbers | undefined;
-      const refusingRules = new RefusingRules(async (soql) => {
-        const { records } = await conn.tooling.query<Record<string, unknown>>(soql);
-        noteApiUsage('dataops:anonymize validation rules');
-        return records;
+      const refusingRules = new RefusingRules({
+        tooling: async (soql) => {
+          const { records } = await conn.tooling.query<Record<string, unknown>>(soql);
+          noteApiUsage('dataops:anonymize validation rules');
+          return records;
+        },
       });
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;

@@ -147,6 +147,7 @@ import {
   type LimitsTransport,
 } from '../../modules/forge/ForgeRunGate.js';
 import { automationRoomOf, roomBytesOf } from '../../modules/forge/fitBudget.js';
+import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { duplicateRulesOf } from '../../modules/seed/seedDuplicateRules.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -4429,8 +4430,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         guard: productionGuard,
         mockDetector,
         recordTypeResolver: new TargetRecordTypeIdResolver(orgAccess),
-        queryTooling: async (soql) =>
-          (await conn.tooling.query<Record<string, unknown>>(soql)).records,
+        refusalReads: refusalReadsOf(conn),
         mappingStore,
         config: this.toLoadConfig(config),
         sasGuard: guard,

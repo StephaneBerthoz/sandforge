@@ -476,12 +476,22 @@ A message that is that of no rule read — a trigger's `addError`, a rule
 translated into the language of the user the run writes as, a formula the
 target keeps to itself — has every address and number of the row tried in
 their other forms, and the row never goes without one of them on a guess. The
-row's sample says which rule it was, what it reads and what was tried. A
-formula field that reads the address for the rule is not followed: the rule is
-taken for one that reads none.
+row's sample says which rule it was, what it reads and what was tried.
 
-These reads are one request per object and one per rule met, made only when
-such a refusal comes; the rows sent again are bounded as those of a rule that
+Such a message may also be a duplicate check's, which another form would get
+the row past. A refusal that quotes one (`DUPLICATE_VALUE`,
+`DUPLICATES_DETECTED`) has the row sent no more. For any other, on no field or
+on an address or a number itself, the target is first asked whether it holds a
+record with the value the row was sent (`stages/valuesHeld.ts`), the record an
+update or an upsert writes over left aside: when it does, the row stays
+refused, and its sample names that record. A refusal on no field is not tried
+again either when that read fails. A field no query filters on is not asked.
+
+A formula field that reads the address for the rule is not followed: the rule
+is taken for one that reads none.
+
+These reads are one request per object and one per rule met, and one for the
+values of the rows a call left refused, made only when such a refusal comes; the rows sent again are bounded as those of a rule that
 names its field.
 
 ## From a query, or several records

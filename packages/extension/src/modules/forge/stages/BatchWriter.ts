@@ -138,6 +138,7 @@ import {
   readByItsWordsNote,
   type RefusedRow as RefusedContactPoints,
 } from './refusingRules.js';
+import { refusalReadsIn } from './refusalReads.js';
 import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
@@ -2433,10 +2434,7 @@ export class BatchWriter {
   private rulesOf(write: NodeWrite): RefusingRules {
     const known = this.refusingRules.get(write.targetOrgId);
     if (known) return known;
-    const { queryTooling } = this.deps;
-    const rules = new RefusingRules(
-      queryTooling && ((soql) => queryTooling(write.targetOrgId, soql)),
-    );
+    const rules = new RefusingRules(refusalReadsIn(this.deps, write.targetOrgId));
     this.refusingRules.set(write.targetOrgId, rules);
     return rules;
   }
@@ -2463,6 +2461,7 @@ export class BatchWriter {
       details,
       payload,
       keep: (field) => field.toLowerCase() === write.upsertField?.toLowerCase(),
+      ...(write.upsertField === undefined ? {} : { matchedBy: write.upsertField }),
       fieldOf: (field) => {
         const point = fieldOf(field);
         return point && requires(field) ? { ...point, required: true } : point;

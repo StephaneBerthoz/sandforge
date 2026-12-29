@@ -83,6 +83,18 @@ describe('refusedFields', () => {
     expect(refusedFields([rule('Code__c')], { Code__c: 'K-1' }, 'code__c')).toBeUndefined();
   });
 
+  it('leaves out nothing of a refusal that quotes a duplicate: the target would hold the record twice', () => {
+    const quoted = {
+      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      message:
+        'DUPLICATE_VALUE, duplicate value found: Email_Key__c duplicates value on record with ' +
+        'id: 003000000000009',
+      fields: ['Email'],
+    };
+
+    expect(refusedFields([quoted], { Email: 'jane@acme.com' }, undefined)).toBeUndefined();
+  });
+
   it('leaves out nothing of a refusal that says nothing', () => {
     expect(refusedFields(undefined, { Phone: '0100' }, undefined)).toBeUndefined();
     expect(refusedFields([], { Phone: '0100' }, undefined)).toBeUndefined();

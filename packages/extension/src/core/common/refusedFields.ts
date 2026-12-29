@@ -38,7 +38,7 @@
  */
 
 import type { ForgeFieldRefusal, ForgeRefusedField } from '@sandforge/shared';
-import { codeAndMessage, type SaveErrorDetail } from './existingRecordMatch.js';
+import { codeAndMessage, quotesADuplicate, type SaveErrorDetail } from './existingRecordMatch.js';
 
 /**
  * The code a validation rule of the target refuses a row with. A trigger that
@@ -183,7 +183,10 @@ export function heldKeyOf(payload: Record<string, unknown>, named: string): stri
  * target lets be empty; a refusal that holds several leaves out every field
  * they name. Nothing otherwise — an error that names no field, or only fields
  * the row leaves empty, would refuse the row again whatever went, as any other
- * error would, and so would a lookup the target requires, left out.
+ * error would, and so would a lookup the target requires, left out. Nor for an
+ * error whose words quote a duplicate: a trigger that refuses one on the field
+ * it told it by takes the row without that field, and the target would hold
+ * the record twice.
  *
  * A row holding two values a restricted picklist refuses is refused for the
  * first alone: run against a real target, the refusal named one field of the
@@ -212,6 +215,7 @@ export function refusedFields(
   if (!details || details.length === 0) return undefined;
   const leftOut = new Map<string, FieldToLeaveOut>();
   for (const detail of details) {
+    if (quotesADuplicate(detail.message)) return undefined;
     const refusedBy = REFUSED_BY.get(detail.statusCode);
     if (!refusedBy) {
       const owner =

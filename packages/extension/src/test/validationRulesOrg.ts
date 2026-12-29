@@ -8,6 +8,8 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
+import type { FieldOfARefusal, RefusalReads } from '../modules/forge/stages/refusalReads.js';
+import { parseSoql, selectFrom, type SoqlRow } from './memorySoql.js';
 import { readAsTheOrg } from './realReads.js';
 
 /** A rule of the org. */
@@ -32,6 +34,9 @@ export interface RuleRefusal {
 export class ValidationRulesOrg {
   /** Every query asked, in order. */
   readonly asked: string[] = [];
+
+  /** Every query of its records, in order. */
+  readonly askedRecords: string[] = [];
 
   constructor(private readonly rules: readonly OrgRule[]) {}
 
@@ -78,6 +83,30 @@ export class ValidationRulesOrg {
         : [],
     );
   };
+
+  /**
+   * What the org answers of a refusal: its rules, the fields of an object as
+   * its describe gives them, and its records, by object.
+   */
+  reads({
+    fields = [],
+    rows = {},
+  }: {
+    fields?: readonly FieldOfARefusal[];
+    rows?: Readonly<Record<string, readonly SoqlRow[]>>;
+  } = {}): RefusalReads {
+    return {
+      tooling: this.tooling,
+      describe: async () => fields,
+      records: async (soql) => {
+        this.askedRecords.push(soql);
+        const refused = readAsTheOrg(soql, {}, { fake: 'validationRules' });
+        if (refused) throw refused;
+        const statement = parseSoql(soql);
+        return selectFrom(rows[statement.object] ?? [], statement);
+      },
+    };
+  }
 
   private idOf(index: number): string {
     return `03dTGT${String(index + 1).padStart(9, '0')}AAA`;

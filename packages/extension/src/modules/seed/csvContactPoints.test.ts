@@ -38,7 +38,7 @@ function contactPoints(
   options: {
     keep?: boolean;
     matchField?: string;
-    tooling?: Parameters<typeof readCsvContactPoints>[0]['queryTooling'];
+    reads?: Parameters<typeof readCsvContactPoints>[0]['refusalReads'];
     fields?: ReadonlyArray<Record<string, unknown>>;
   } = {},
 ) {
@@ -52,7 +52,7 @@ function contactPoints(
       objectApiName: 'Contact',
       describe,
       ...(options.matchField ? { matchField: options.matchField } : {}),
-      ...(options.tooling ? { queryTooling: options.tooling } : {}),
+      ...(options.reads ? { refusalReads: options.reads } : {}),
     }),
   };
 }
@@ -220,7 +220,7 @@ describe('sendAgain', () => {
 
     it('goes again under .test when the rule reads the address, the number left as it was', async () => {
       const points = await contactPoints({
-        tooling: rules('CONTAINS(Email, ".invalid")').tooling,
+        reads: rules('CONTAINS(Email, ".invalid")').reads(),
       }).read;
 
       const { sent, again } = await importing(points, (row) =>
@@ -237,7 +237,7 @@ describe('sendAgain', () => {
     });
 
     it('stays refused, sent once, when the rule reads neither, and says which rule it was', async () => {
-      const points = await contactPoints({ tooling: rules('ISBLANK(LastName)').tooling }).read;
+      const points = await contactPoints({ reads: rules('ISBLANK(LastName)').reads() }).read;
 
       const { sent, again } = await importing(points, () => false);
 
@@ -252,10 +252,10 @@ describe('sendAgain', () => {
         field.name === 'Email' ? { ...field, nillable: false, defaultedOnCreate: false } : field,
       );
       const ruled = await contactPoints({
-        tooling: rules('CONTAINS(Email, ".invalid")').tooling,
+        reads: rules('CONTAINS(Email, ".invalid")').reads(),
         fields: required,
       }).read;
-      const unread = await contactPoints().read;
+      const unread = await contactPoints({ reads: new ValidationRulesOrg([]).reads() }).read;
 
       for (const points of [ruled, unread]) {
         const { sent, again } = await importing(points, () => false);

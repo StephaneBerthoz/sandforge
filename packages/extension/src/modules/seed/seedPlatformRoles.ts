@@ -36,7 +36,7 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
-import type { RulesQuery } from '../forge/stages/refusingRules.js';
+import { refusalReadsOf, type RefusalReads } from '../forge/stages/refusalReads.js';
 import { relationsOfADryRun } from './seedDirectRelations.js';
 import type { Connection } from 'jsforce';
 import type { InsertResult } from './SeedOrchestrator';
@@ -382,17 +382,17 @@ export function writtenByThePlatformLine(
 
 /**
  * The target's reads and update, as a seed's run asks them of `conn`, the
- * panel's connection or the command line's: a read of every page, a query of
- * its Tooling API, an update that answers record by record.
+ * panel's connection or the command line's: a read of every page, what a
+ * refused row has it asked, an update that answers record by record.
  */
 export function seedTargetOf(conn: Connection): {
   readTarget: SoqlQuery;
-  queryTooling: RulesQuery;
+  refusalReads: RefusalReads;
   update: UpdateFn;
 } {
   return {
     readTarget: (soql) => queryAll(conn, soql),
-    queryTooling: async (soql) => (await conn.tooling.query<Record<string, unknown>>(soql)).records,
+    refusalReads: refusalReadsOf(conn),
     update: async (_orgId, objectApiName, records) => {
       // With the headers of every write of a seed: duplicate rules waived,
       // the target's assignment rules off.

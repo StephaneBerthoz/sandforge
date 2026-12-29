@@ -70,6 +70,7 @@ import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callL
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { articleSource } from '../../modules/sync/articleSource.js';
 import { guardedOperationOf } from '../../modules/sync/guardedOperation.js';
+import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLookups.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
@@ -3014,8 +3015,7 @@ export class SyncOpsHandler implements DomainHandler {
           return writer.delete(objectName, recordIds, batchSize);
         },
         describeTargetFields: readers.describeTargetFields,
-        queryTooling: async (soql) =>
-          (await targetConn.tooling.query<Record<string, unknown>>(soql)).records,
+        refusalReads: refusalReadsOf(targetConn),
         limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
       });
       const conflictResolver = new ConflictResolver();

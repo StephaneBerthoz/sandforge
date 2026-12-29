@@ -193,7 +193,7 @@ describe('a masked record the org refuses for its phone or its email', () => {
       ]);
       const points = new MaskedContactPoints(FIELDS, MASKED, KEY, undefined, {
         objectApiName: 'Contact',
-        rules: new RefusingRules(org.tooling),
+        rules: new RefusingRules(org.reads()),
       });
       return { points, org };
     };

@@ -5,6 +5,7 @@ import { SyncRunLinks } from './syncRowPreparation.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { isReservedEmailDomain, isReservedPhone } from '../seed/LocaleData.js';
+import type { SoqlRow } from '../../test/memorySoql.js';
 import { ValidationRulesOrg, type OrgRule } from '../../test/validationRulesOrg.js';
 
 /** Fake ids: a source contact and its copy. */
@@ -210,11 +211,15 @@ describe('DataSync — a record a validation rule refuses without naming a field
     formula: 'CONTAINS(Email, ".invalid")',
   };
 
-  /** A target that runs `rules` and refuses, on `fields`, a contact `refuses` finds against them. */
+  /**
+   * A target that runs `rules`, holds `contacts`, and refuses, on `fields`, a
+   * contact `refuses` finds against them.
+   */
   function ruledTarget(
     rules: readonly OrgRule[],
     refuses: (record: Record<string, unknown>) => string | undefined,
     fields: readonly string[] = [],
+    contacts: readonly SoqlRow[] = [],
   ) {
     const org = new ValidationRulesOrg(rules);
     const calls: Record<string, unknown>[][] = [];
@@ -241,7 +246,7 @@ describe('DataSync — a record a validation rule refuses without naming a field
       upsert: async () => [],
       delete: async () => [],
       describeTargetFields: CONTACT_TARGET,
-      queryTooling: org.tooling,
+      refusalReads: org.reads({ rows: { Contact: contacts } }),
     };
     return { deps, calls, org };
   }
@@ -339,6 +344,51 @@ describe('DataSync — a record a validation rule refuses without naming a field
     }
     expect(result).toMatchObject({ success: 0, failed: 1 });
     expect(JSON.stringify(result.errors)).toContain('a row never goes without a field on a guess');
+  });
+
+  it.each([
+    ['at the top of the page', []],
+    ['on the address', ['Email']],
+  ])(
+    'is not written twice when a trigger refuses it %s for a contact the target holds',
+    async (_where, fields) => {
+      const held = { Id: TARGET_CONTACT, Email: 'jane@acme.com.invalid', LastName: 'Roe' };
+      const { deps, calls } = ruledTarget(
+        [],
+        (record) => (record.Email === held.Email ? 'This contact already exists' : undefined),
+        fields,
+        [held],
+      );
+
+      const { result, refusedForms } = await sync(deps);
+
+      expect(calls).toHaveLength(1);
+      expect(result).toMatchObject({ success: 0, failed: 1 });
+      expect(refusedForms).toBeUndefined();
+      expect(JSON.stringify(result.errors)).toContain(
+        `The target already holds a record of Contact with the Email the row was sent, ${TARGET_CONTACT}`,
+      );
+    },
+  );
+
+  it('goes in under .test over the record it is matched to, which holds its address already', async () => {
+    const held = { Id: TARGET_CONTACT, Email: 'jane@acme.com.invalid', Title: 'Ms' };
+    const { deps, calls } = ruledTarget(
+      [],
+      (record) => (String(record.Email).endsWith('.invalid') ? 'Said by a trigger' : undefined),
+      [],
+      [held],
+    );
+    const upserting: DataSyncDeps = {
+      ...deps,
+      upsert: async (object, _key, records, size) => deps.insert(object, records, size),
+    };
+
+    const { result } = await sync(upserting, { operation: 'upsert', externalIdField: 'Title' });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[1][0].Email).toBe('jane@acme.com.test');
+    expect(result).toMatchObject({ success: 1, failed: 0 });
   });
 
   it('says which address could not go again in another form when sending it again fails outright', async () => {

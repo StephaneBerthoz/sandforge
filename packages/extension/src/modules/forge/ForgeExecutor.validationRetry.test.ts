@@ -10,6 +10,7 @@ import type {
 import { toSaveOutcome } from '../../core/common/existingRecordMatch.js';
 import type { ForgeBatchStrategy, ResolvedBatchStrategy } from './ForgeBatchStrategy.js';
 import { forgeRunResult } from './runResult.js';
+import type { SoqlRow } from '../../test/memorySoql.js';
 import { ValidationRulesOrg, type OrgRule } from '../../test/validationRulesOrg.js';
 
 vi.mock('../../logger.js', () => ({
@@ -405,12 +406,17 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
 
   /**
    * {@link deps} for a contact with an address, whose target runs `rules` and
-   * refuses, at the top of the page, a contact `refuses` finds against them.
+   * refuses, at the top of the page or on `shownOn`, a contact `refuses` finds
+   * against them. It holds the contacts of `held`.
    */
   function depsWithRules(
     rules: readonly OrgRule[],
     refuses: (row: Record<string, unknown>) => string | undefined,
-    { required = false } = {},
+    {
+      required = false,
+      shownOn = [],
+      held = [],
+    }: { required?: boolean; shownOn?: readonly string[]; held?: readonly SoqlRow[] } = {},
   ): ReturnType<typeof deps> & { rules: ValidationRulesOrg } {
     const org = new ValidationRulesOrg(rules);
     const d = deps([]);
@@ -428,7 +434,11 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
         ? [...fields, { ...contact, nillable: !required || at === 'src' }]
         : fields;
     };
+    const reads = org.reads({ rows: { Contact: held } });
     d.queryRecords = async (at, soql) => {
+      if (at === 'tgt' && soql.includes('FROM Contact WHERE') && reads.records) {
+        return [...(await reads.records(soql))];
+      }
       const rows = await queryRecords(at, soql);
       return soql.includes('FROM Contact')
         ? rows.map((row) => ({ ...row, Email: 'jane@acme.com' }))
@@ -442,7 +452,7 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
         return said === undefined
           ? { id: `003NEW${i + 1}`, success: true, errors: [] }
           : toSaveOutcome(
-              { success: false, errors: [ValidationRulesOrg.refusal(said)] },
+              { success: false, errors: [ValidationRulesOrg.refusal(said, shownOn)] },
               'Contact',
             );
       });
@@ -548,6 +558,55 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
       'in the words of no validation rule the run could read. The run wrote Phone, Email ' +
         'unreachable in it: none of the other forms that reach no one was taken',
     );
+  });
+
+  describe('for a contact the target already holds', () => {
+    const HELD = { Id: '003000000000009AAA', LastName: 'Doe', Email: 'jane@acme.com.invalid' };
+    const holdsIt = { held: [HELD] };
+    /** What a trigger that knows a contact by its address answers a second one with. */
+    const taken =
+      (message: string) =>
+      (row: Record<string, unknown>): string | undefined =>
+        row.Email === HELD.Email ? message : undefined;
+
+    it.each([
+      [
+        'DUPLICATE_VALUE, duplicate value found: Email_Key__c duplicates value on record with ' +
+          `id: ${HELD.Id}`,
+        [],
+        'The refusal quotes a duplicate: it was not sent again under another form',
+      ],
+      [
+        'A contact with this email already exists',
+        [],
+        `The target already holds a record of Contact with the Email the row was sent, ${HELD.Id}`,
+      ],
+      [
+        'A contact with this email already exists',
+        ['Email'],
+        `The target already holds a record of Contact with the Email the row was sent, ${HELD.Id}`,
+      ],
+    ])('sends it once and creates none, refused "%s" on [%s]', async (message, shownOn, said) => {
+      const d = depsWithRules([], taken(message), { ...holdsIt, shownOn });
+
+      const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+      expect(contactsOf(d)).toHaveLength(1);
+      expect(summary.remapTable['003OLD1']).toBeUndefined();
+      expect(summary.contactPoints?.refusedForms).toBeUndefined();
+      const errors = JSON.stringify(summary.errors);
+      expect(errors).toContain(message);
+      expect(errors).toContain(said);
+    });
+
+    it('sends it again all the same for a rule that reads its address, and looks no other up', async () => {
+      const d = depsWithRules([NO_INVALID], refusesInvalid, holdsIt);
+
+      const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+      expect(contactsOf(d)).toHaveLength(2);
+      expect(summary).toMatchObject({ successCount: 2, failedCount: 0 });
+    });
   });
 });
 

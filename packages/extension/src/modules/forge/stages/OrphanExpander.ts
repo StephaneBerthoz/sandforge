@@ -106,6 +106,7 @@ import {
   readByItsWordsNote,
   type RefusedRow,
 } from './refusingRules.js';
+import { refusalReadsIn } from './refusalReads.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import {
   contactPointsDrawn,
@@ -1128,10 +1129,7 @@ export class OrphanExpander {
         return point && required.has(field.toLowerCase()) ? { ...point, required: true } : point;
       },
     };
-    const { queryTooling } = this.deps;
-    this.refusingRules ??= new RefusingRules(
-      queryTooling && ((soql) => queryTooling(targetOrgId, soql)),
-    );
+    this.refusingRules ??= new RefusingRules(refusalReadsIn(this.deps, targetOrgId));
     await this.refusingRules.load([refused]);
     return refused;
   }

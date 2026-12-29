@@ -84,6 +84,7 @@ import {
   personContactsOfTheClone,
 } from '../../modules/seed/clonePersonAccounts.js';
 import { RefusingRules } from '../../modules/forge/stages/refusingRules.js';
+import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { BulkDataWriter } from '../../modules/sync/BulkDataWriter.js';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
 import { writeStops } from '../../core/engine/callLines.js';
@@ -1245,9 +1246,7 @@ export class SeedCloneHandler implements DomainHandler {
         this.deps.orgRegistry,
         this.deps.orgManager,
       );
-      const refusingRules = new RefusingRules(
-        async (soql) => (await targetConn.tooling.query<Record<string, unknown>>(soql)).records,
-      );
+      const refusingRules = new RefusingRules(refusalReadsOf(targetConn));
 
       // The emails the records make the target send, against what it has left
       // today, read with what it runs as they are created, before anything is

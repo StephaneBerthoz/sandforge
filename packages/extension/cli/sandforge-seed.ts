@@ -1762,7 +1762,7 @@ export function seedOrchestrator(deps: {
   objectAccess?: SeedOrchestratorDependencies['objectAccess'];
   /** The target's read and update: the contact roles the platform wrote with the opportunities. */
   readTarget?: SeedOrchestratorDependencies['readTarget'];
-  queryTooling?: SeedOrchestratorDependencies['queryTooling'];
+  refusalReads?: SeedOrchestratorDependencies['refusalReads'];
   update?: SeedOrchestratorDependencies['update'];
   seed: number;
   locale?: string;
@@ -1794,7 +1794,7 @@ export function seedOrchestrator(deps: {
     ...(deps.describeRequiredFields ? { describeRequiredFields: deps.describeRequiredFields } : {}),
     ...(deps.objectAccess ? { objectAccess: deps.objectAccess } : {}),
     ...(deps.readTarget ? { readTarget: deps.readTarget } : {}),
-    ...(deps.queryTooling ? { queryTooling: deps.queryTooling } : {}),
+    ...(deps.refusalReads ? { refusalReads: deps.refusalReads } : {}),
     ...(deps.update ? { update: deps.update } : {}),
     planBuilder: new DataPlanBuilder(),
     // An AI generator that refuses. The faker answers every rule the templates

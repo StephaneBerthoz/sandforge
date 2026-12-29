@@ -114,6 +114,7 @@ import {
   contactPointRuleWords,
   refusedFormsLines,
 } from '../src/modules/forge/stages/contactPointForms.js';
+import { refusalReadsOf } from '../src/modules/forge/stages/refusalReads.js';
 import { nodeSyncIdMap, savedConfigIdMap } from '../src/modules/sync/SyncIdMap.js';
 import { earlierCopiesLines } from '../src/modules/sync/earlierRunCopies.js';
 import { owedLookupsLines, owesLookups } from '../src/modules/sync/owedLookups.js';
@@ -3099,8 +3100,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       delete: (objectName, recordIds, batchSize) =>
         write('delete', objectName, recordIds, batchSize),
       describeTargetFields,
-      queryTooling: async (soql) =>
-        (await targetConn.tooling.query<Record<string, unknown>>(soql)).records,
+      refusalReads: refusalReadsOf(targetConn),
       limitNotes: (objectName, operations) => writer.limitNotes(objectName, operations),
     }),
     conflictResolver: new ConflictResolver(),

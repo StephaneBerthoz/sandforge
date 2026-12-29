@@ -42,6 +42,7 @@ import { BulkDataWriter, type WriterCalls } from '../../modules/sync/BulkDataWri
 import type { ClockedConnection } from '../../modules/sync/clockReadings.js';
 import { DataSync } from '../../modules/sync/DataSync.js';
 import { ContactPointNeutralizer } from '../../modules/forge/stages/ContactPointNeutralizer.js';
+import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { targetWriteFieldsOf } from '../../modules/sync/targetWriteFields.js';
 import { applyPlanFor } from '../../modules/realtime/applyPlan.js';
@@ -234,8 +235,7 @@ export function liveOrgAccess(deps: HandlerDeps): RealtimeOrgAccess {
             targetWriteFieldsOf(
               await describeCached(orgId, objectApiName, () => pooled.describe(objectApiName)),
             ),
-          queryTooling: async (soql) =>
-            (await pooled.tooling.query<Record<string, unknown>>(soql)).records,
+          refusalReads: refusalReadsOf(pooled),
           ...(contactPoints ? { contactPoints } : {}),
         });
         try {

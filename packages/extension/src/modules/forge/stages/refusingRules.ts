@@ -17,10 +17,15 @@
  * itself — say no field at all: the row's addresses and numbers are tried in
  * their other forms all the same, which costs a few calls and changes nothing
  * a reader misses, but it never goes without one of them on a guess.
+ *
+ * Nor does a row go again past a duplicate check, which another form of the
+ * value it matched on would get it through: a refusal that quotes a duplicate
+ * leaves the row refused, and so does one in words of no rule read when the
+ * target holds a record with a value the row was sent (`valuesHeld.ts`).
  */
 
 import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
-import { codeAndMessage } from '../../../core/common/existingRecordMatch.js';
+import { codeAndMessage, quotesADuplicate } from '../../../core/common/existingRecordMatch.js';
 import {
   VALIDATION_RULE_REFUSAL,
   heldKeyOf,
@@ -34,9 +39,8 @@ import {
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
-
-/** A query over the target's Tooling API. */
-export type RulesQuery = (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
+import type { FieldOfARefusal, RefusalReads } from './refusalReads.js';
+import { ValuesHeld, type ValueAsked, type ValueHeld } from './valuesHeld.js';
 
 /** The rules of an object whose message is a refusal's. */
 export interface RuleMet {
@@ -44,6 +48,11 @@ export interface RuleMet {
   readonly names: readonly string[];
   /** The fields their formulas read, of all of them; absent when one was not read. */
   readonly reads?: readonly string[];
+  /**
+   * Set when one of them may be a duplicate check, as a trigger may: its
+   * formula was not read, or looks another record up.
+   */
+  readonly mayLookUp?: true;
 }
 
 /** A row the target refused, as the decision reads it. */
@@ -57,6 +66,11 @@ export interface RefusedRow {
   readonly fieldOf: (field: string) => UnreachableField | undefined;
   /** Whether the row cannot go without a field: what an upsert matches it by. */
   readonly keep?: (field: string) => boolean;
+  /**
+   * The field the write finds the target's record of the row by, when it may
+   * write over one: that record holding the row's values is no duplicate.
+   */
+  readonly matchedBy?: string;
   /**
    * Set where the write sends a row again for its contact points alone: a rule
    * shown on another field is then read by its words, as one shown on none is.
@@ -94,42 +108,122 @@ interface ListedRule {
   readonly words: string;
   reads?: Promise<void>;
   fields?: readonly string[];
+  /** Whether its formula looks another record up. */
+  looksUp?: boolean;
 }
+
+/** The function of a formula that reads another record: a rule may tell a duplicate by it. */
+const LOOKS_UP = /\bVLOOKUP\s*\(/i;
 
 /**
  * The validation rules of the target that refused rows, read when a refusal
  * needs them: an object's active rules once, and the formula of those alone
  * whose message a refusal carries. A read the target will not answer leaves
  * its rules unknown and never stops a write.
+ *
+ * And, for a refusal in words of none of them, whether the target already
+ * holds a record with a value the row was sent: see {@link heldFor}.
  */
 export class RefusingRules {
   private readonly listed = new Map<string, Promise<void>>();
   private readonly rules = new Map<string, readonly ListedRule[]>();
+  private readonly described = new Map<
+    string,
+    Promise<ReadonlyMap<string, FieldOfARefusal> | undefined>
+  >();
+  private readonly values: ValuesHeld;
 
-  /** @param query - Reads the target's Tooling API; absent, no rule is known. */
-  constructor(private readonly query?: RulesQuery) {}
+  /** @param reads - Asks the target; what a read left out would say is not known. */
+  constructor(private readonly reads: RefusalReads = {}) {
+    this.values = new ValuesHeld(reads.records, (objectApiName) => this.fieldsOf(objectApiName));
+  }
 
   /**
-   * Read the rules the refusals of `rows` may be of. Nothing is asked for a row
-   * that holds nothing unreachable, nor for a refusal on one of its contact
-   * points: the field it names says what to try.
+   * Read the rules the refusals of `rows` may be of, and, for one in words of
+   * none, whether the target holds what the row was sent. Nothing is asked
+   * for a row that holds nothing unreachable, nor for one refused in words
+   * that quote a duplicate: neither goes again.
    *
    * @returns Whether a refusal is to be read by its words.
    */
   async load(rows: readonly RefusedRow[]): Promise<boolean> {
     const wanted = new Map<string, { objectApiName: string; words: Set<string> }>();
-    for (const row of rows) {
-      const byWords = (row.details ?? []).filter((detail) => readByItsWords(detail, row));
-      if (byWords.length === 0 || unreachableHeld(row).length === 0) continue;
-      const key = row.objectApiName.toLowerCase();
-      const known = wanted.get(key) ?? { objectApiName: row.objectApiName, words: new Set() };
-      for (const { message } of byWords) known.words.add(wordsOf(message));
-      wanted.set(key, known);
+    const refused = rows.filter(
+      (row) =>
+        unreachableHeld(row).length > 0 &&
+        !(row.details ?? []).some(({ message }) => quotesADuplicate(message)),
+    );
+    for (const row of refused) {
+      for (const { statusCode, message } of row.details ?? []) {
+        if (statusCode !== VALIDATION_RULE_REFUSAL) continue;
+        const key = row.objectApiName.toLowerCase();
+        const known = wanted.get(key) ?? { objectApiName: row.objectApiName, words: new Set() };
+        known.words.add(wordsOf(message));
+        wanted.set(key, known);
+      }
     }
     await Promise.all(
       [...wanted.values()].map(({ objectApiName, words }) => this.met(objectApiName, words)),
     );
-    return wanted.size > 0;
+    const asked = new Map<string, ValueAsked[]>();
+    for (const row of refused) {
+      const values = (row.details ?? []).flatMap((detail) => this.askedOf(row, detail));
+      asked.set(row.objectApiName, [...(asked.get(row.objectApiName) ?? []), ...values]);
+    }
+    await Promise.all([...asked].map(([object, values]) => this.values.ask(object, values)));
+    return refused.some((row) => (row.details ?? []).some((detail) => readByItsWords(detail, row)));
+  }
+
+  /**
+   * The record of the target that holds a value a row was sent, which the
+   * refusal of `detail` may be a duplicate check on; `unread` when the target
+   * could not say of one that names no field, which nothing else tells. Nothing
+   * when it holds none, and for a refusal of a rule read, which checks a value
+   * and no record.
+   */
+  heldFor(row: RefusedRow, detail: SaveErrorDetail): ValueHeld | undefined {
+    const answers = this.askedOf(row, detail).map((asked) =>
+      this.values.of(row.objectApiName, asked),
+    );
+    const holder = answers.find((answer) => typeof answer === 'object');
+    return holder ?? (detail.fields.length === 0 ? answers.find(Boolean) : undefined);
+  }
+
+  /**
+   * The values of a row a refusal may be a duplicate check on: of one that
+   * names no field, all its addresses and numbers; of one on some of them,
+   * those.
+   */
+  private askedOf(row: RefusedRow, detail: SaveErrorDetail): ValueAsked[] {
+    if (detail.statusCode !== VALIDATION_RULE_REFUSAL) return [];
+    const met = this.of(row.objectApiName, detail.message);
+    if (met && !met.mayLookUp) return [];
+    const held = unreachableHeld(row);
+    const shown = shownOn(detail, row);
+    const values = detail.fields.length === 0 ? held : held.filter((f) => shown.includes(f));
+    const own = ['Id', row.matchedBy].find(
+      (field) => field !== undefined && heldKeyOf(row.payload, field) === field,
+    );
+    return values.map((field) => ({
+      field,
+      value: String(row.payload[field]),
+      ...(own === undefined ? {} : { own: { field: own, value: String(row.payload[own]) } }),
+    }));
+  }
+
+  /** An object's fields as the target describes them, by their names in lower case; read once. */
+  private fieldsOf(
+    objectApiName: string,
+  ): Promise<ReadonlyMap<string, FieldOfARefusal> | undefined> {
+    const key = objectApiName.toLowerCase();
+    const known = this.described.get(key);
+    if (known) return known;
+    const read = (async () => {
+      const fields = await this.reads.describe?.(objectApiName);
+      return fields && new Map(fields.map((field) => [field.name.toLowerCase(), field]));
+    })().catch(() => undefined);
+    this.described.set(key, read);
+    return read;
   }
 
   /** Read the rules of an object one of `messages` is of: what {@link of} then tells. */
@@ -153,8 +247,12 @@ export class RefusingRules {
     );
     if (met.length === 0) return undefined;
     const names = met.map((rule) => rule.name);
-    if (met.some((rule) => rule.fields === undefined)) return { names };
-    return { names, reads: [...new Set(met.flatMap((rule) => rule.fields ?? []))] };
+    if (met.some((rule) => rule.fields === undefined)) return { names, mayLookUp: true };
+    return {
+      names,
+      reads: [...new Set(met.flatMap((rule) => rule.fields ?? []))],
+      ...(met.some((rule) => rule.looksUp) ? { mayLookUp: true as const } : {}),
+    };
   }
 
   private list(objectApiName: string): Promise<void> {
@@ -167,9 +265,9 @@ export class RefusingRules {
   }
 
   private async readList(objectApiName: string, key: string): Promise<void> {
-    if (!this.query || !API_NAME_RE.test(objectApiName)) return;
+    if (!this.reads.tooling || !API_NAME_RE.test(objectApiName)) return;
     const { validationRulesSoql } = await import('../TargetGapReader.js');
-    const rows = await this.query(validationRulesSoql([objectApiName]));
+    const rows = await this.reads.tooling(validationRulesSoql([objectApiName]));
     this.rules.set(
       key,
       rows.flatMap((row): ListedRule[] => {
@@ -183,19 +281,22 @@ export class RefusingRules {
   }
 
   private async readFormula(rule: ListedRule): Promise<void> {
-    if (!this.query) return;
+    const { tooling } = this.reads;
+    if (!tooling) return;
     try {
       const [{ validationFormulaSoql }, { fieldsReadBy }] = await Promise.all([
         import('../TargetGapReader.js'),
         import('../validationRuleFormula.js'),
       ]);
-      const [row] = await this.query(validationFormulaSoql(rule.id));
+      const [row] = await tooling(validationFormulaSoql(rule.id));
       const metadata = row?.['Metadata'];
       const formula =
         typeof metadata === 'object' && metadata !== null
           ? (metadata as { errorConditionFormula?: unknown }).errorConditionFormula
           : undefined;
-      if (typeof formula === 'string') rule.fields = fieldsReadBy(formula);
+      if (typeof formula !== 'string') return;
+      rule.fields = fieldsReadBy(formula);
+      rule.looksUp = LOOKS_UP.test(formula);
     } catch {
       // Unread, the rule stays known by its name alone.
     }
@@ -264,6 +365,9 @@ function askedBy(
 
 const NOTHING: Asked = { by: 'nothing' };
 
+/** The rules of a target nothing reads. */
+const NO_RULES = new RefusingRules();
+
 /** How a write sends a refused row again, beside its contact points. */
 export interface SendAgain {
   /**
@@ -289,6 +393,10 @@ export interface SendAgain {
  * target requires. A rule that reads none of them refuses the row whatever
  * form they are in, and the row is not sent again. Words of no rule known try
  * every contact point of the row so, and stop there.
+ *
+ * A refusal that quotes a duplicate has the row sent no more, and so has one
+ * in words of no rule known of a row whose values the target holds, or could
+ * not be asked for: in another form, the row would go past that check.
  */
 export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | undefined {
   const held = unreachableHeld(row);
@@ -296,6 +404,8 @@ export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | unde
   const read = new Map<string, FieldToLeaveOut>();
   let guessed = false;
   for (const detail of row.details ?? []) {
+    if (quotesADuplicate(detail.message)) return undefined;
+    if ((how.rules ?? NO_RULES).heldFor(row, detail)) return undefined;
     const asked = askedBy(detail, row, held, how);
     if (asked.by === 'nothing') return undefined;
     if (asked.by === 'its-fields') {
@@ -332,24 +442,53 @@ export function saidAfter(errors: readonly string[], note: string | undefined): 
   return note === undefined || first === undefined ? [...errors] : [`${first} — ${note}`, ...rest];
 }
 
+/** What a row left refused as a duplicate says; nothing when its refusal is taken for none. */
+function duplicateNote(
+  row: RefusedRow,
+  detail: SaveErrorDetail,
+  rules: RefusingRules,
+): string | undefined {
+  if (detail.statusCode !== VALIDATION_RULE_REFUSAL) return undefined;
+  const notAgain =
+    'it was not sent again under another form, which would have got it past that check';
+  if (quotesADuplicate(detail.message)) return `The refusal quotes a duplicate: ${notAgain}.`;
+  const held = rules.heldFor(row, detail);
+  if (held === undefined) return undefined;
+  if (held === 'unread') {
+    return (
+      `The target may have refused the row as a duplicate, and whether it holds a record of ` +
+      `${row.objectApiName} with the same address or number could not be read: ${notAgain}.`
+    );
+  }
+  return (
+    `The target already holds a record of ${row.objectApiName} with the ${held.field} the row ` +
+    `was sent, ${held.id}, and may have refused it as a duplicate of that one: ${notAgain}.`
+  );
+}
+
 /**
  * What a row left failed says of an error on none of its contact points:
  * which rule it was when its words tell, what of the row was tried, and why
- * it went no further. Nothing when every error was on a field the row went
+ * it went no further; and of any error, that the row may be a duplicate the
+ * target refused. Nothing when every error was on a field the row went
  * without, or when the row went with nothing unreachable.
  */
 export function readByItsWordsNote(
   row: RefusedRow,
-  { tried, rules }: { readonly tried?: FormsTried; readonly rules?: RefusingRules },
+  { tried, rules = NO_RULES }: { readonly tried?: FormsTried; readonly rules?: RefusingRules },
 ): string | undefined {
   const forms: FormsTried = tried ?? new Map();
   const held = unreachableHeld(row);
   const ours = [...new Set([...held, ...forms.keys()])];
   if (ours.length === 0) return undefined;
+  const duplicates = (row.details ?? []).flatMap(
+    (detail) => duplicateNote(row, detail, rules) ?? [],
+  );
+  if (duplicates.length > 0) return [...new Set(duplicates)].join(' ');
   const notes = (row.details ?? [])
     .filter((detail) => readByItsWords(detail, row))
     .flatMap((detail): string[] => {
-      const rule = rules?.of(row.objectApiName, detail.message);
+      const rule = rules.of(row.objectApiName, detail.message);
       const read = rule?.reads ? readAmong(ours, rule.reads) : held;
       const named = detail.fields.length > 0;
       if (named ? !rule?.reads || read.length === 0 : !rule?.reads && read.length === 0) return [];

@@ -480,7 +480,7 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
           return refused && [refused];
         }),
       });
-      const report = await new FrozenDatasetLoader({ ...deps, queryTooling: org.tooling }).load(
+      const report = await new FrozenDatasetLoader({ ...deps, refusalReads: org.reads() }).load(
         makeOptions(deps, dataset, { onProgress: (e) => progress.push(e) }),
       );
       return {

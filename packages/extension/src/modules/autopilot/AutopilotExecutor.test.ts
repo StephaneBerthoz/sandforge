@@ -5477,7 +5477,12 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
     async function ruledRun(
       rule: ConstructorParameters<typeof ValidationRulesOrg>[0][number],
       refuses: (record: Record<string, unknown>) => boolean,
-      { shownOn = [] as string[], emailRequired = false, read = true } = {},
+      {
+        shownOn = [] as string[],
+        emailRequired = false,
+        read = true,
+        held = [] as Record<string, unknown>[],
+      } = {},
     ) {
       const org = new ValidationRulesOrg([rule]);
       const calls: Record<string, unknown>[] = [];
@@ -5501,6 +5506,9 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
               : { id: `003T${i}`, success: true, errors: [] };
           }),
         ...(read ? { toolingTarget: org.tooling } : {}),
+        queryTarget: async (soql) => [
+          ...((await org.reads({ rows: { Contact: held } }).records?.(soql)) ?? []),
+        ],
       });
       vi.mocked(deps.query).mockResolvedValueOnce([
         { Id: 'src1', LastName: 'Doe', Email: 'jane@acme.com', Phone: '+1 415 555 0100' },
@@ -5565,6 +5573,21 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
         expect(call).toHaveProperty('Phone');
       }
       expect(unread.outcome).toMatchObject({ written: 0, failed: 1 });
+    });
+
+    it('sends it once when a trigger refuses it for a contact the target holds', async () => {
+      const held = { Id: '003000000000009AAA', Email: 'jane@acme.com.invalid' };
+      const { result, outcome, calls } = await ruledRun(
+        { ...NO_INVALID, object: 'Lead' },
+        (record) => record.Email === held.Email,
+        { held: [held] },
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(outcome).toMatchObject({ written: 0, failed: 1 });
+      expect(JSON.stringify(result)).toContain(
+        `The target already holds a record of Contact with the Email the row was sent, ${held.Id}`,
+      );
     });
   });
 });

@@ -36,8 +36,14 @@ import type { DataPlanBuilder } from './DataPlanBuilder';
 import type { FieldMapper } from './FieldMapper';
 import type { ReferenceLinker } from './ReferenceLinker';
 import type { SeedGrappeAdapter } from './SeedGrappeAdapter';
-import { addDrawnForms, keepWhatASliceWrote, sendRefusedRowsAgain, type SentAgain } from './sendRefusedRowsAgain.js';
-import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
+import {
+  addDrawnForms,
+  keepWhatASliceWrote,
+  sendRefusedRowsAgain,
+  type SentAgain,
+} from './sendRefusedRowsAgain.js';
+import { RefusingRules } from '../forge/stages/refusingRules.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import {
   leftUnwritten,
   seedObjectResultOf,
@@ -353,12 +359,13 @@ export interface SeedOrchestratorDependencies {
    */
   readTarget?: SoqlQuery;
   /**
-   * Reads the target's Tooling API: the validation rules that refused a row
-   * at the top of the page, whose formula says which of the addresses and
-   * numbers the seed drew to try in another form (`refusingRules.ts`).
-   * Without it each of them is tried so, and the row never goes without one.
+   * What the target is asked about a row it refused (`refusingRules.ts`): the
+   * validation rule that did, whose formula says which of the addresses and
+   * numbers the seed drew to try in another form, and whether it holds a
+   * record with one of them. Without it a row refused at the top of the page
+   * is not sent again for them.
    */
-  queryTooling?: RulesQuery;
+  refusalReads?: RefusalReads;
   /**
    * Updates records of the target, each by its id: what gives a role or a
    * relation linked to the platform's the fields the run generated for it.
@@ -412,7 +419,7 @@ export class SeedOrchestrator {
 
   constructor(deps: SeedOrchestratorDependencies) {
     this.deps = deps;
-    this.refusingRules = new RefusingRules(deps.queryTooling);
+    this.refusingRules = new RefusingRules(deps.refusalReads);
   }
 
   /**

@@ -731,7 +731,8 @@ export interface AutopilotExecutorDeps {
    * currencies (`readRunCurrencies`). Without them only the user's access to
    * dated rates is asked, and a line says when that left the rates
    * unconfirmed. The target's also reads the validation rules that refuse a
-   * record without naming one of its fields (`RefusingRules`).
+   * record without naming one of its fields (`RefusingRules`), and
+   * `queryTarget` whether the target holds one like it.
    */
   toolingSource?: SoqlQuery;
   toolingTarget?: SoqlQuery;
@@ -1346,7 +1347,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     super();
     this.deps = deps;
     this.batchSize = deps.batchSize ?? 200;
-    this.refusingRules = new RefusingRules(deps.toolingTarget);
+    this.refusingRules = new RefusingRules({
+      ...(deps.toolingTarget ? { tooling: deps.toolingTarget } : {}),
+      ...(deps.queryTarget ? { records: deps.queryTarget } : {}),
+      ...(deps.describeFields ? { describe: deps.describeFields } : {}),
+    });
   }
 
   /**

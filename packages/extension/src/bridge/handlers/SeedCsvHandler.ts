@@ -47,6 +47,7 @@ import {
 } from '../../modules/forge/ForgeRunGate.js';
 import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { importRequestsEstimate, importRunReads } from '../../modules/seed/seedStorage.js';
+import { refusalReadsOf } from '../../modules/forge/stages/refusalReads.js';
 import { duplicateRulesOf } from '../../modules/seed/seedDuplicateRules.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -544,8 +545,7 @@ export class SeedCsvHandler implements DomainHandler {
           objectApiName: parsed.objectApiName,
           describe: () => conn.describe(parsed.objectApiName),
           ...(parsed.externalIdField ? { matchField: parsed.externalIdField } : {}),
-          queryTooling: async (soql) =>
-            (await conn.tooling.query<Record<string, unknown>>(soql)).records,
+          refusalReads: refusalReadsOf(conn),
         });
       } catch (err: unknown) {
         if (!(err instanceof CsvContactPointsUnread)) throw err;

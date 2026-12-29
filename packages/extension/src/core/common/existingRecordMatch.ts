@@ -487,6 +487,11 @@ function ownCodeOf(
 const isDuplicateCode = (code: string): boolean =>
   code === ALREADY_EXISTS_ERROR || code === DUPLICATE_RULE_ERROR;
 
+/** Whether a refusal's words quote a duplicate's, whatever the code it came under. */
+export function quotesADuplicate(message: string): boolean {
+  return isAlreadyExistsError(message) || isDuplicateRuleError(message);
+}
+
 /**
  * Whether a row was refused under another code than a duplicate's, by a
  * message that quotes a duplicate all the same. A trigger or a flow of the
@@ -498,7 +503,7 @@ export function relaysADuplicate(
 ): boolean {
   if (outcome.success) return false;
   return outcome.errors.some((message, i) => {
-    if (!isAlreadyExistsError(message) && !isDuplicateRuleError(message)) return false;
+    if (!quotesADuplicate(message)) return false;
     const code = ownCodeOf(outcome, i);
     return code !== undefined && !isDuplicateCode(code);
   });
@@ -529,9 +534,9 @@ export function existingRecordOf(
   keyPrefix?: string | null,
 ): ExistingRecordVerdict {
   if (outcome.success || outcome.errors.length === 0) return { kind: 'none' };
-  const isDuplicate = (message: string): boolean =>
-    isAlreadyExistsError(message) || isDuplicateRuleError(message);
-  if (!outcome.errors.every(isDuplicate) || relaysADuplicate(outcome)) return { kind: 'none' };
+  if (!outcome.errors.every(quotesADuplicate) || relaysADuplicate(outcome)) {
+    return { kind: 'none' };
+  }
 
   const candidates = new Set<string>();
   let untrusted = false;

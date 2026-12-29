@@ -38,7 +38,7 @@ async function decide(refused: RecordRefused[], rule: PicklistRule = { action: '
   const fields = vi.fn(async () => []);
   const decided = await recordsSentAgain(refused, {
     objectApiName: 'Account',
-    rules: new RefusingRules(org.tooling),
+    rules: new RefusingRules(org.reads()),
     fields,
     picklistRuleFor: () => rule,
   });

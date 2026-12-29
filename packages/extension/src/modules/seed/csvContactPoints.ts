@@ -43,8 +43,8 @@ import {
   readByItsWordsNote,
   saidAfter,
   type RefusedRow,
-  type RulesQuery,
 } from '../forge/stages/refusingRules.js';
+import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { WriteCancelledError } from '../sync/WriteCancelledError.js';
 import {
@@ -149,8 +149,8 @@ export async function readCsvContactPoints(input: {
   describe: () => Promise<{ fields: Parameters<typeof targetWriteFieldsOf>[0]['fields'] }>;
   /** The external id an upsert matches on: left as the file holds it. */
   matchField?: string;
-  /** Reads the target's Tooling API: the validation rules that refuse a row (`RefusingRules`). */
-  queryTooling?: RulesQuery;
+  /** What the target is asked about a row it refused (`RefusingRules`). */
+  refusalReads?: RefusalReads;
 }): Promise<CsvContactPoints> {
   const neutralizer = contactPointsOfRun({ keepContactPoints: input.keep });
   if (!neutralizer) {
@@ -172,7 +172,7 @@ export async function readCsvContactPoints(input: {
   const match = input.matchField?.toLowerCase();
   const neutralized = match ? fields.filter((field) => field.name.toLowerCase() !== match) : fields;
   const fieldOf = unreachableFieldsOf(neutralized, {}, input.matchField === undefined);
-  const rules = new RefusingRules(input.queryTooling);
+  const rules = new RefusingRules(input.refusalReads);
   return {
     describes: 1,
     neutralize: (rows) =>
@@ -245,6 +245,7 @@ export async function sendInOtherForms(
     payload: current[index],
     fieldOf: points.fieldOf,
     keep: (field) => field.toLowerCase() === points.matchField?.toLowerCase(),
+    ...(points.matchField === undefined ? {} : { matchedBy: points.matchField }),
     contactPointsOnly: true,
   });
 
