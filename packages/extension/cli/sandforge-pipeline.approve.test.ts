@@ -31,6 +31,7 @@ import {
   WORLD_TARGET_ID,
   step,
 } from './testing/pipelineWorld.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import type { PlanRefusal } from './sandforge-pipeline.js';
 
 /*
@@ -167,6 +168,20 @@ describe('an Approval step run from the command line', () => {
     const alone = await world.run(['run', '--file', file, '--json']);
     expect(alone.code).toBe(2);
     expect(answerOf(alone.stdout).refusals).toEqual([
+      expect.objectContaining({ code: 'STAGING_NEEDS_PERSON', step: 'Gate' }),
+    ]);
+    expect(world.env.records('Account')).toHaveLength(0);
+  });
+
+  it('is never answered ahead either once the editor of this machine marks the sandbox, the file exported before', async () => {
+    const world = new PipelineWorld(dir, [UAT]);
+    const file = gated(world);
+    await keepStagingMark(WORLD_TARGET_ID, true);
+
+    const ahead = await world.run(['run', '--file', file, '--approve', 'Gate', '--json']);
+
+    expect(ahead.code).toBe(2);
+    expect(answerOf(ahead.stdout).refusals).toEqual([
       expect.objectContaining({ code: 'STAGING_NEEDS_PERSON', step: 'Gate' }),
     ]);
     expect(world.env.records('Account')).toHaveLength(0);

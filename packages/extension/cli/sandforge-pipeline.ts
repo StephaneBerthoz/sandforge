@@ -69,6 +69,7 @@ import {
 } from './pipelineAnonymization.js';
 import { confirm, typed } from './prompt.js';
 import { saidLine, saidThrown } from './saidLine.js';
+import { withKeptMark } from './stagingGate.js';
 import { onStopSignal, secondStopWords, stopExitCode, type StopSignal } from './stopSignals.js';
 import { STOP_SETTLE_MS } from '../src/modules/automation/StepExecutor.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -1084,7 +1085,16 @@ async function planIn(
     }
     const marked = markStaging(orgRegistry, org, each.file, each.alias);
     if (marked.note !== undefined) notes.push(marked.note);
-    orgs.push({ ...each, org: marked.org, kind });
+    // A sandbox marked since the file was exported: the mark the editor keeps
+    // on this machine holds as the file's does.
+    const kept = await withKeptMark(orgRegistry, marked.org);
+    if (kept !== marked.org) {
+      notes.push(
+        `${each.alias} is marked Staging in the extension on this machine, which the file does ` +
+          'not say: its steps are checked as those of a sandbox marked Staging.',
+      );
+    }
+    orgs.push({ ...each, org: kept, kind });
   }
   // The steps are checked against the orgs they name: with one not reached,
   // the check would refuse each of its steps for an org it does not know.

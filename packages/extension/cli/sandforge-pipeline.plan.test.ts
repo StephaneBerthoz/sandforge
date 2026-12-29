@@ -30,6 +30,7 @@ import {
   WORLD_TARGET_ID,
   step,
 } from './testing/pipelineWorld.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import type { PlanRefusal } from './sandforge-pipeline.js';
 import { AuthProvider } from '../src/core/connection/AuthProvider.js';
 import { typedWord } from './invocation.js';
@@ -258,6 +259,40 @@ describe('sandforge pipeline plan', () => {
     expect(JSON.parse(planned.stdout).orgs).toEqual([
       expect.objectContaining({ alias: 'UAT', staging: true }),
     ]);
+  });
+
+  it('refuses it too in a sandbox the editor of this machine marks Staging, which the file says nothing of, and says where the mark is from', async () => {
+    const world = new PipelineWorld(dir, [{ alias: 'UAT', organizationId: WORLD_TARGET_ID }]);
+    const file = world.file({
+      orgs: {
+        'reg-uat': {
+          alias: 'UAT',
+          organizationId: WORLD_TARGET_ID,
+          kind: 'sandbox',
+          staging: false,
+        },
+      },
+      steps: [SEED],
+      seedTemplates: TEMPLATES,
+    });
+    expect((await world.run(['plan', '--file', file, '--json'])).code).toBe(0);
+    await keepStagingMark(WORLD_TARGET_ID, true);
+
+    const planned = await world.run(['plan', '--file', file, '--json']);
+
+    expect(planned.code).toBe(2);
+    expect(refusalsOf(planned.stdout)).toEqual([
+      expect.objectContaining({
+        code: 'STEP_REFUSED',
+        step: 'Fill',
+        message: expect.stringContaining('a sandbox marked Staging'),
+      }),
+    ]);
+    const answer = JSON.parse(planned.stdout) as { orgs: unknown[]; notes: string[] };
+    expect(answer.orgs).toEqual([expect.objectContaining({ alias: 'UAT', staging: true })]);
+    expect(answer.notes.join(' ')).toContain(
+      'UAT is marked Staging in the extension on this machine, which the file does not say',
+    );
   });
 
   it('refuses a Sync into a production org typed live though an Approval stands before it, and says every refusal at once', async () => {
