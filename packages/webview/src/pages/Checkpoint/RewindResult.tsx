@@ -18,6 +18,7 @@ import {
   type UndeletedResultWords,
 } from '../../components/ui/RestoredResults';
 import { listWords } from '../../utils/listWords';
+import { removalReasonText } from '../../utils/removalReason';
 import { formatDate, formatNumber, formatStoredDate } from '../../utils/formatters';
 import { ForgeRunRemovalResult } from '../Forge/ForgeRunRemovalView';
 import { StopComparingFields } from './StopComparingFields';
@@ -172,7 +173,7 @@ const RecreatedResult: React.FC<{
               })}
               {object.refused > 0 &&
                 ` · ${t('checkpoint.result.refused', { org: orgName, n: formatNumber(object.refused) })}` +
-                  (object.reasons[0] ? ` (${object.reasons[0]})` : '')}
+                  (object.reasons[0] ? ` (${removalReasonText(object.reasons[0], t)})` : '')}
               {(object.notReached ?? 0) > 0 &&
                 ` · ${t('checkpoint.result.notReached', { n: formatNumber(object.notReached ?? 0) })}`}
               {notCompared.length > 0 && (
@@ -834,7 +835,7 @@ const ResidualSection: React.FC<ResidualSectionProps> = ({
               })}
               {residual.message && (
                 <span className="block wrap-break-word text-text-secondary">
-                  {residual.message}
+                  {removalReasonText(residual.message, t)}
                 </span>
               )}
               {residual.reason === 'refused' && residual.ids.length > 0 && (

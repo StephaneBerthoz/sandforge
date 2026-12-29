@@ -571,13 +571,14 @@ export {
   dataOpsRefusalWordings,
   dataOpsRefusalWords,
 } from './utils/dataops-refusals.js';
-export {
-  emptyingReasonKeys,
-  emptyingReasonWords,
-  type EmptyingReasonWords,
-} from './utils/emptying-reasons.js';
+export { emptyingReasonKeys, emptyingReasonWords } from './utils/emptying-reasons.js';
 export { emptyingRefusalWordings, emptyingRefusalWords } from './utils/emptying-refusals.js';
 export { maskingUntoldWords } from './utils/masking-untold.js';
+export {
+  removalReasonKeys,
+  removalReasonWords,
+  type RemovalReasonWords,
+} from './utils/removal-reasons.js';
 export {
   resumeRefusalKeys,
   resumeRefusalWords,

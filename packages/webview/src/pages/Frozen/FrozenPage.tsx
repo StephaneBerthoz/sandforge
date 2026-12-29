@@ -44,6 +44,7 @@ const LoadedFrozenLoadTab = lazyPart(() =>
       // The steps of a load, in the words Live Operations has for them.
       'monitor',
       'productionEndpoints',
+      'removalReasons',
       'runRemoval',
     ],
   )().then((module) => ({

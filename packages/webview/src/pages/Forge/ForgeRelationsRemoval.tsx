@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { forgeRunRelationsLeft } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { removalReasonText } from '../../utils/removalReason';
 
 /** The standard object of a contact's relation to an account. */
 const RELATION_OBJECT = 'AccountContactRelation';
@@ -89,7 +90,7 @@ export const ForgeRelationsEmptied: React.FC<ForgeRelationsEmptiedProps> = ({ sa
       {said.reasons.length > 0 && (
         <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
           {said.reasons.map((reason) => (
-            <li key={reason}>{reason}</li>
+            <li key={reason}>{removalReasonText(reason, t)}</li>
           ))}
         </ul>
       )}

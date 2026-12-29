@@ -9,6 +9,7 @@ import {
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { removalReasonText } from '../../utils/removalReason';
 import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
 
 /**
@@ -69,6 +70,11 @@ interface ObjectLine {
 
 /** A count, and the key that says it when it is not zero. */
 type CountSaid = readonly [count: number, key: string];
+
+/** The reasons of an object's result, each said once in the interface language. */
+function reasonsSaid(reasons: readonly string[], t: TFunction): string[] {
+  return [...new Set(reasons.map((reason) => removalReasonText(reason, t)))];
+}
 
 /** What an object left, said: each count that is not zero, in its words, in the order given. */
 function leftSaid(t: TFunction, org: string, counts: readonly CountSaid[]): string[] {
@@ -198,7 +204,10 @@ export const RestoredResult: React.FC<RestoredResultProps> = ({
       [object.restoredWithout ?? 0, words.restoredWithout],
     ]).concat(underwaySaid(t, org, object, words)),
     // Beneath the reasons, the records each value the org no longer takes is missing on.
-    reasons: [...object.reasons, ...(object.valuesRefused ?? []).map(valueRefusedOn)],
+    reasons: [
+      ...reasonsSaid(object.reasons, t),
+      ...(object.valuesRefused ?? []).map(valueRefusedOn),
+    ],
     ...(object.redatedByAutomation ? { redated: object.redatedByAutomation } : {}),
   }));
   return (
@@ -250,7 +259,7 @@ export const UndeletedResult: React.FC<UndeletedResultProps> = ({
       [object.refused, words.refused],
       [object.notReached ?? 0, words.notReached],
     ]).concat(underwaySaid(t, org, object, words)),
-    reasons: object.reasons,
+    reasons: reasonsSaid(object.reasons, t),
   }));
   return (
     <ObjectResults of={undeleted} title={t(words.title, { org })} lines={lines} testId={testId} />

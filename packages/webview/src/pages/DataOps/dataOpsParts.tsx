@@ -24,9 +24,9 @@ import { lazyPart } from '../../utils/loadOnce';
  * it may now, while it held Backups.
  */
 
-// Why records of an object stayed is said in the words the Emptying tab has for it.
+// Why records of an object stayed is said in the words every removal has for it.
 const LoadedCompliancePanel = lazyPart(() =>
-  withEnglish(() => import('./CompliancePanel'), ['dataopsEmpty'])().then((module) => ({
+  withEnglish(() => import('./CompliancePanel'), ['removalReasons'])().then((module) => ({
     default: module.CompliancePanel,
   })),
 );
@@ -39,7 +39,7 @@ const LoadedBackupPanel = lazyPart(() =>
 );
 
 const LoadedCleanupPanel = lazyPart(() =>
-  withEnglish(() => import('./CleanupPanel'), ['dataopsEmpty'])().then((module) => ({
+  withEnglish(() => import('./CleanupPanel'), ['removalReasons'])().then((module) => ({
     default: module.CleanupPanel,
   })),
 );
@@ -49,7 +49,7 @@ const LoadedCleanupPanel = lazyPart(() =>
 const LoadedEmptyPanel = lazyPart(() =>
   withEnglish(
     () => import('./empty/EmptyPanel'),
-    ['checkpointNotes', 'dataopsEmpty', 'maskingsAhead', 'monitor'],
+    ['checkpointNotes', 'dataopsEmpty', 'maskingsAhead', 'monitor', 'removalReasons'],
   )().then((module) => ({
     default: module.EmptyPanel,
   })),

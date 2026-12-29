@@ -73,6 +73,7 @@ const loadResults = loadOnce(() =>
       // The lines of its log, in the words Live Operations has for them.
       'monitor',
       'orgAutomation',
+      'removalReasons',
       'runRemoval',
     ],
   )().then((module) => ({

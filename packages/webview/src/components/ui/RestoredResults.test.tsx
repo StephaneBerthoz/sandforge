@@ -1,7 +1,8 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from '@sandforge/shared';
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import {
   RestoredResult,
   UndeletedResult,
@@ -107,6 +108,49 @@ beforeAll(() => {
     true,
     true,
   );
+});
+
+describe('the reasons a result gives', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('are said in French, those of records given back and of records brought back', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <>
+        <RestoredResult
+          restored={[
+            restoredOf({
+              refused: 1,
+              reasons: ['The values from before the run could not be read: ENOENT'],
+            }),
+          ]}
+          org="DEV"
+          words={SYNC_RESTORED}
+          testId="given-back"
+        />
+        <UndeletedResult
+          undeleted={[
+            undeletedOf({
+              refused: 1,
+              reasons: ['The recycle bin could not be read: QUERY_TIMEOUT'],
+            }),
+          ]}
+          org="DEV"
+          words={SYNC_UNDELETED}
+          testId="brought-back"
+        />
+      </>,
+    );
+    expect(screen.getByTestId('given-back-Account').textContent).toContain(
+      "Les valeurs d'avant l'exécution n'ont pas pu être lues : ENOENT",
+    );
+    expect(screen.getByTestId('brought-back-Contact').textContent).toContain(
+      "La corbeille n'a pas pu être lue : QUERY_TIMEOUT",
+    );
+  });
 });
 
 describe('RestoredResult', () => {

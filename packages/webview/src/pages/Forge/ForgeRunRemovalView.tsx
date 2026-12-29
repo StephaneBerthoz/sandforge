@@ -24,6 +24,7 @@ import {
 } from '@sandforge/shared';
 import { cn } from '../../theme';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { removalReasonText } from '../../utils/removalReason';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
 import { useOperationCancel } from '../../hooks/useOperationCancel';
@@ -939,7 +940,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
             {object.reasons.length > 0 && (
               <ul className="ml-3 mt-0.5 list-disc list-inside wrap-break-word">
                 {object.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
+                  <li key={reason}>{removalReasonText(reason, t)}</li>
                 ))}
               </ul>
             )}

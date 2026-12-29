@@ -1,7 +1,7 @@
 import { emptyingReasonWords, type RunNotice } from '@sandforge/shared';
 import { noticesWords, writtenParams } from '../../../utils/hostNotices';
 import type { Translate } from '../../../utils/refusalSentences';
-import { rowNoteText } from '../../../utils/rowNote';
+import { reasonInWords, removalReasonText } from '../../../utils/removalReason';
 import { emptyRefusedWords } from './emptyRefusal';
 
 /** What an emptying or its undo notes beside its counts, by its code. */
@@ -23,32 +23,14 @@ export const EMPTY_NOTICE_KEYS: Readonly<Record<string, string>> = {
   UNDO_STATUSES_TO_GIVE_BACK: 'dataopsEmpty.note.statusesToGiveBack',
 };
 
-/** What a limit's note names where the org named no trigger, and no limit. */
-const UNNAMED: Readonly<Record<string, string>> = {
-  "The target's automation": 'dataopsEmpty.said.someAutomation',
-  'a Salesforce limit': 'dataopsEmpty.said.someLimit',
-};
-
 /**
  * Why records of an object stay, or what was done before they went, in the
  * interface language where SandForge wrote it; as it came where the org did.
  */
 export function emptyReasonText(said: string, t: Translate): string {
   const known = emptyingReasonWords(said);
-  if (!known) return emptyRefusedWords({ message: said }, t) ?? rowNoteText(t, said);
-  const { who, limit, why, ...held } = known.params;
-  // The number a sentence turns on: of records, or of the calls a limit cost.
-  const count = known.params.count ?? known.params.calls;
-  const named = Object.entries({ who, limit }).flatMap(([name, value]) => {
-    if (typeof value !== 'string') return [];
-    return [[name, value in UNNAMED ? t(UNNAMED[value]) : value]];
-  });
-  return t(known.key, {
-    ...writtenParams(held),
-    ...(Object.fromEntries(named) as Record<string, string>),
-    ...(typeof why === 'string' ? { why: emptyReasonText(why, t) } : {}),
-    ...(count === undefined ? {} : writtenParams({ count, formatted: count })),
-  });
+  if (known) return reasonInWords(known, t, emptyReasonText);
+  return emptyRefusedWords({ message: said }, t) ?? removalReasonText(said, t);
 }
 
 /** Why the hard delete box is greyed out: whether the user may was not read. */

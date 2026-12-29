@@ -1,0 +1,154 @@
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { removalReasonKeys } from '@sandforge/shared';
+import i18n from '../i18n';
+import de from '../i18n/locales/de.json';
+import en from '../i18n/locales/en.json';
+import es from '../i18n/locales/es.json';
+import fr from '../i18n/locales/fr.json';
+import ja from '../i18n/locales/ja.json';
+import ptBR from '../i18n/locales/pt-BR.json';
+import { removalReasonText } from './removalReason';
+
+const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
+const t = i18n.t.bind(i18n);
+
+/** What stands under a key of `words`, its plural form of many where it has some. */
+function heldUnder(words: unknown, key: string): unknown {
+  const names = key.split('.');
+  const last = names.pop() ?? '';
+  let group = words as Record<string, unknown>;
+  for (const name of names) group = group[name] as Record<string, unknown>;
+  return group[last] ?? group[`${last}_other`];
+}
+
+beforeAll(() => {
+  for (const [language, words] of Object.entries(LOCALES)) {
+    i18n.addResourceBundle(language, 'translation', words, true, true);
+  }
+});
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
+
+describe('removalReasonText', () => {
+  it.each(Object.entries(LOCALES))('has every reason in %s', (_language, words) => {
+    for (const key of removalReasonKeys()) expect(heldUnder(words, key), key).toBeTruthy();
+  });
+
+  it('says one of ours in the interface language, its numbers and plural too', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'The user SandForge connects as may not delete Contact records in this org: the 1200 ' +
+          'record(s) of the run stay, and were not sent.',
+        t,
+      ),
+    ).toMatch(
+      /^L'utilisateur avec lequel SandForge se connecte ne peut pas supprimer d'enregistrements Contact dans cette org : 1\s200 enregistrements de l'exécution restent, et n'ont pas été envoyés\.$/u,
+    );
+    expect(
+      removalReasonText(
+        'The user SandForge connects as may not delete Contact records in this org: the 1 ' +
+          'record(s) of the run stay, and were not sent.',
+        t,
+      ),
+    ).toContain("1 enregistrement de l'exécution reste, et n'a pas été envoyé.");
+  });
+
+  it('says why an order stayed activated, the org’s words as they came', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'Not set back to Draft for the delete, and still Activated: the org refused it — ' +
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+        t,
+      ),
+    ).toBe(
+      "Pas repassé à Draft pour la suppression, et toujours Activated : l'org l'a refusé — " +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+    );
+  });
+
+  it('names the relations to make again in the interface language, those left out counted', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        '12 of them are of accounts that stay. Make them again in the org: contact ' +
+          '003000000000001AAA to account 001000000000001AAA, contact 003000000000002AAA to ' +
+          'account 001000000000001AAA, and 10 more.',
+        t,
+      ),
+    ).toBe(
+      "12 d'entre elles concernent des comptes qui restent. Recréez-les dans l'org : contact " +
+        '003000000000001AAA vers compte 001000000000001AAA, contact 003000000000002AAA vers ' +
+        'compte 001000000000001AAA, et 10 de plus.',
+    );
+  });
+
+  it('lists the fields a value was left on as the language lists them', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'Contact.Email, Contact.Phone: the value from before is no longer taken ' +
+          '(INVALID_EMAIL_ADDRESS: no) — left as the run wrote it',
+        t,
+      ),
+    ).toBe(
+      "Contact.Email et Contact.Phone : la valeur d'avant n'est plus acceptée " +
+        "(INVALID_EMAIL_ADDRESS: no) — laissé tel que l'exécution l'a écrit",
+    );
+  });
+
+  it('writes the time records may be asked again as the language does', async () => {
+    await i18n.changeLanguage('fr');
+    const said = removalReasonText(
+      'Bulk API job 750000000000001AAA, which writes them, is open and never closed: it writes ' +
+        'nothing unless it is closed, and is ended when read again from 2026-12-08T08:10:00.000Z',
+      t,
+    );
+    expect(said).toMatch(/^Le job Bulk API 750000000000001AAA, qui les porte, est ouvert/);
+    expect(said).not.toMatch(/T08:10|\{\{/);
+  });
+
+  it('says what became of records sent again, and nothing of what became of none', async () => {
+    const said =
+      'The org could not lock 1200 record(s) (UNABLE_TO_LOCK_ROW), each sent again up to 3 ' +
+      'times, a wait before each: 1199 deleted, 1 still refused.';
+    await i18n.changeLanguage('fr');
+    expect(removalReasonText(said, t)).toMatch(
+      /^L'org n'a pas pu verrouiller 1\s200 enregistrements .* : 1\s199 supprimés et 1 encore refusé\.$/u,
+    );
+    await i18n.changeLanguage('ja');
+    expect(removalReasonText(said, t)).toMatch(/削除 1,199 件.*まだ拒否されているもの 1 件。$/u);
+  });
+
+  it('says a reason held in another in that language too', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'Relations of its contacts to other accounts could not be deleted: The org gave no answer for it.',
+        t,
+      ),
+    ).toBe(
+      "Les relations de ses contacts avec d'autres comptes n'ont pas pu être supprimées : L'org n'a donné aucune réponse pour lui.",
+    );
+  });
+
+  it('says why a masking left stopped kept records from being put back', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      removalReasonText(
+        'No more Contact records were put back: the masking in slices set-1 is still open, and ' +
+          'those it has to mask again could not be noted — ENOSPC: no space left on device. Free ' +
+          'room on the disk and restore again, or give that masking up first.',
+        t,
+      ),
+    ).toMatch(/^Plus aucun enregistrement Contact n'a été remis/);
+  });
+
+  it("leaves the org's own words as they came", async () => {
+    await i18n.changeLanguage('fr');
+    const said = 'DELETE_FAILED: a Case still names it in AccountId';
+    expect(removalReasonText(said, t)).toBe(said);
+  });
+});

@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ForgeUndoObjectResult, ForgeUndoResult } from '@sandforge/shared';
 import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import {
   ForgeRunRemovalMark,
   ForgeRunRemovalPlan,
@@ -833,6 +834,49 @@ describe('ForgeRunRemovalResult', () => {
     expect(screen.getByTestId('forge-removal-result-left-by').textContent).toBe(
       'Picked up where the removal of unknown left off.',
     );
+  });
+});
+
+describe('ForgeRunRemovalResult in another language', () => {
+  afterEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('says in French why records stay, the org’s own words as they came', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    render(
+      <ForgeRunRemovalResult
+        org="Maple UAT"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'Order',
+              planned: 3,
+              deleted: 1,
+              refused: 2,
+              reasons: [
+                'Refused at first, sent again once the rest had gone: 1 deleted, 2 refused again.',
+                'Not set back to Draft for the delete, and still Activated: the org refused it — ' +
+                  'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+                'DELETE_FAILED: a Case still names it in AccountId',
+              ],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    const reasons = within(screen.getByTestId('forge-removal-result-Order')).getAllByRole(
+      'listitem',
+    );
+    expect(reasons.map((reason) => reason.textContent)).toEqual([
+      "Refusés d'abord, renvoyés une fois le reste parti : 1 supprimé et 2 encore refusés.",
+      "Pas repassé à Draft pour la suppression, et toujours Activated : l'org l'a refusé — " +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+      'DELETE_FAILED: a Case still names it in AccountId',
+    ]);
   });
 });
 

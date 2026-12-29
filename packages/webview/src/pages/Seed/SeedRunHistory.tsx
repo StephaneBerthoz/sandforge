@@ -28,7 +28,7 @@ import { lazyPart } from '../../utils/loadOnce';
 const SeedRunRemoval = lazyPart(() =>
   withEnglish(
     () => import('./SeedRunRemoval'),
-    ['automationMute', 'maskingsAhead', 'orgAutomation', 'runRemoval'],
+    ['automationMute', 'maskingsAhead', 'orgAutomation', 'removalReasons', 'runRemoval'],
   )().then((module) => ({ default: module.SeedRunRemoval })),
 );
 

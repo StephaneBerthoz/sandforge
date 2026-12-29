@@ -542,7 +542,12 @@ describe('the English a panel loads', () => {
   it('loads the English of the panels Forge’s input draws once it has painted with those panels', () => {
     const forge = parts.find((part) => label(part.file) === 'pages/Forge/ForgePage.tsx');
     const panels: Record<string, string[]> = {
-      'pages/Forge/ForgeHistoryPanel.tsx': ['automationMute', 'orgAutomation', 'runRemoval'],
+      'pages/Forge/ForgeHistoryPanel.tsx': [
+        'automationMute',
+        'orgAutomation',
+        'removalReasons',
+        'runRemoval',
+      ],
       'pages/Forge/ForgeAIPanel.tsx': ['ai'],
       'pages/Forge/ForgeRecordAsApex.tsx': ['adminCopy', 'asCode', 'forgeAsApex'],
     };
@@ -634,7 +639,7 @@ describe('the English a panel loads', () => {
   it('loads before a page paints no namespace for words another page or a later part says', () => {
     const notBeforePaint: Record<string, string[]> = {
       'pages/Sync/SyncPage.tsx': ['home', 'migration', 'recovery'],
-      'pages/DataOps/DataOpsPage.tsx': ['forgeRun', 'runRemoval'],
+      'pages/DataOps/DataOpsPage.tsx': ['forgeRun', 'removalReasons', 'runRemoval'],
       'pages/Seed/SeedPage.tsx': [
         'anonymizationMode',
         'automationMute',
@@ -645,6 +650,7 @@ describe('the English a panel loads', () => {
         'orgAutomation',
         'pagination',
         'recovery',
+        'removalReasons',
         'runRemoval',
         'runResults',
       ],

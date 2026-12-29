@@ -4,9 +4,8 @@ import type { RemovalOutcome, RemovalPlanObject, SubjectEraseMode } from '@sandf
 import { orgClassificationLabel } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
-import { rowNoteText } from '../../utils/rowNote';
+import { removalReasonText } from '../../utils/removalReason';
 import { dataOpsReasonWords } from './dataOpsRefusal';
-import { emptyReasonText } from './empty/emptyNotes';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
@@ -214,7 +213,8 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
         >
           {outcome.errors.map((error, index) => (
             <li key={`${error.objectApiName}-${index}`}>
-              {error.objectApiName}: {emptyReasonText(rowNoteText(t, error.message), t)}
+              {error.objectApiName}:{' '}
+              {dataOpsReasonWords(error.message, t) ?? removalReasonText(error.message, t)}
             </li>
           ))}
         </ul>

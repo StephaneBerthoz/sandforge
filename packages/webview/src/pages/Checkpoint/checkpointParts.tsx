@@ -38,6 +38,7 @@ const LoadedReplayCheckpoint = lazyPart(() =>
       'frozen',
       'orgAutomation',
       'productionEndpoints',
+      'removalReasons',
       'runRemoval',
       'runResults',
     ],
@@ -65,11 +66,12 @@ const LoadedRewindPreview = lazyPart(() =>
 
 const LoadedRewindRun = lazyPart(() =>
   // With the step it is at, as the take has it.
-  withEnglish(() => import('./RewindRun'), ['monitor', 'orgAutomation', 'runRemoval'])().then(
-    (module) => ({
-      default: module.RewindRun,
-    }),
-  ),
+  withEnglish(
+    () => import('./RewindRun'),
+    ['monitor', 'orgAutomation', 'removalReasons', 'runRemoval'],
+  )().then((module) => ({
+    default: module.RewindRun,
+  })),
 );
 
 const LoadedStopComparingFields = lazyPart(() =>

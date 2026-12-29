@@ -72,7 +72,7 @@ describe('emptyNotesWords', () => {
     expect(new Set(said).size).toBe(NOTICES.length);
     for (const [at, words] of said.entries()) {
       const { code, params } = NOTICES[at];
-      expect(words).not.toMatch(/\{\{|dataopsEmpty\.|^What the log says/);
+      expect(words).not.toMatch(/\{\{|dataopsEmpty\.|removalReasons\.|^What the log says/);
       // An object's words alone are the org's in every language, but for how its name is set apart.
       if (language !== 'en' && !/^EMPTY_(?:OBJECT|RECORD)_SAID$/.test(code)) {
         expect(words).not.toBe(english[at]);
@@ -156,16 +156,14 @@ describe('emptyReasonText', () => {
     );
   });
 
-  it('says a reason held in another in that language too', async () => {
+  it('says a reason held in another in that language too, one an emptying alone gives', async () => {
     await i18n.changeLanguage('fr');
     expect(
       emptyReasonText(
-        'Relations of its contacts to other accounts could not be deleted: The org gave no answer for it.',
+        'Not deleted for good: the job was not handed over — The org gave no answer for it.',
         t,
       ),
-    ).toBe(
-      "Les relations de ses contacts avec d'autres comptes n'ont pas pu être supprimées : L'org n'a donné aucune réponse pour lui.",
-    );
+    ).toMatch(/L'org n'a donné aucune réponse pour lui\.$/);
   });
 
   it("leaves the org's own words as they came", async () => {
