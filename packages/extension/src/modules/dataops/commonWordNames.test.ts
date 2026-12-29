@@ -372,6 +372,42 @@ describe('a first name that is a verb as well', () => {
     const text = 'she will power on the server, who may';
     expect(read('Will', 'Power', text, true)).toBe(text);
   });
+
+  it.each([
+    ['Will', 'Best', 'We will best serve you. I will best do it'],
+    ['Will', 'Long', 'This will long remain, how long will it take'],
+    ['Will', 'Power', 'it will power on, the heater will power on, you will power it'],
+    ['Will', 'Müller', 'that will müller'],
+    ['Will', 'Price', 'the price will go up'],
+    ['May', 'Best', 'it may best suit you'],
+  ])(
+    'leaves "will" and "may" after their subject, whatever follows: %s %s',
+    (first, last, text) => {
+      expect(read(first, last, text)).toBe(text);
+      expect(read(first, last, text, true)).toBe(text);
+    },
+  );
+
+  it.each([
+    ['Will', 'Best', 'will best serve you, the tool will best withstand it'],
+    ['Will', 'Further', 'a delay will further harm us'],
+    ['May', 'Vary', 'prices may vary'],
+    ['Mark', 'Green', 'please mark green the paid lines, please mark green'],
+    ['Mark', 'Brown', 'Mark brown the last box'],
+  ])('leaves what goes on after the verb: %s %s', (first, last, text) => {
+    expect(read(first, last, text)).toBe(text);
+  });
+
+  it.each([
+    ['Will', 'Best', 'vu avec will best; mail from will best tomorrow'],
+    ['Will', 'Long', 'call will long; call will long tomorrow; is this will long?'],
+    ['Will', 'Price', 'rappeler will price; ask will price about it'],
+    ['Mark', 'Green', 'vu mark green hier; colis de mark green; mark green called'],
+    ['Mark', 'Brown', 'vu Mark brown hier; MARK BROWN'],
+  ])('is found there where no verb goes on: %s %s', (first, last, text) => {
+    const name = new RegExp(`${first} ${last}`, 'gi');
+    expect(read(first, last, text)).toBe(text.replace(name, 'Alex Ashbury'));
+  });
 });
 
 describe('a list of first names', () => {

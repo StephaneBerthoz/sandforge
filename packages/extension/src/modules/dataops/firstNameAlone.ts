@@ -107,6 +107,13 @@ const CALLED_BEFORE = words(
   ',?\\s+$',
 );
 
+/** Of these, those no "will" follows but someone's: "thanks will do" and "the call will close" are no one's. */
+const ASKED_BEFORE = words(
+  'ask tell remind dear mrs? ms miss r?appel(?:er|ez) relancer pr[ée]venir remercier ' +
+    'mme mlle madame mademoiselle monsieur llamar se[ñn]ora? ligar liebe[r]? frau herrn?',
+  '\\s+$',
+);
+
 /** What someone does, right after their name: "Nancy called", "Florence nous a écrit". */
 const SOMEONE_AFTER = new RegExp(
   "^\\s+(?:(?:(?:nous|vous|m['\u2019]|t['\u2019]|l['\u2019]|n['\u2019])\\s*)?a\\s+|has\\s+|had\\s+)?" +
@@ -190,19 +197,45 @@ export function isSomeoneBeside(text: string, start: number, end: number, first:
   const after = text.slice(end, end + BESIDE_REACH);
   if (SOMEONE_AFTER.test(after) && !SAID_OF_A_THING.test(after)) return true;
   if (isAVerbToo(first) && NO_VERB_AFTER.test(before)) return true;
-  if (isBeforeAVerb(first)) return false;
+  if (isBeforeAVerb(first)) return ASKED_BEFORE.test(before);
   if (isAVerbToo(first) && NO_VERB_AFTER_WITH.test(before)) return true;
   return CALLED_BEFORE.test(before) && !/,\s+$/.test(before);
 }
 
-/** Whether a subject stands before a word, whose verb it is then: "she will", "who may". */
+/** Whether a subject stands before a word, whose verb it is then: "she drew", "we hope". */
 export function hasItsSubject(text: string, start: number): boolean {
   return SUBJECT_BEFORE.test(text.slice(Math.max(0, start - BESIDE_REACH), start));
 }
 
-/** "Hi there will here" greets someone. */
+/**
+ * Whether "will", "may" or "can" is the verb of what stands before it: "it
+ * will", "this may", whatever follows; "the heater will power on", where what
+ * follows is a verb.
+ *
+ * @param first - The first name it also is, without its case nor its accents.
+ * @param after - The word after it, so written; empty for none.
+ */
+export function saysWillThere(text: string, start: number, first: string, after: string): boolean {
+  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
+  if (SUBJECT_BEFORE.test(before) || A_THING_AS_SUBJECT.test(before)) return true;
+  return THE_THING_BEFORE.test(before) && maySayTheVerb(first, after);
+}
+
+/** "Hi there will here" greets someone, and so do "thank you will" and "see you will". */
 const SUBJECT_BEFORE =
-  /(?<![\p{L}\p{M}])(?:i|we|he|she|they|(?<!(?:hi|hello|hey)\s+)there|who|which)\s+$/iu;
+  /(?<![\p{L}\p{M}])(?:i|we|he|she|they|(?<!(?:thank|see|call|tell|ask|to|for|with|from)\s+)you|(?<!(?:hi|hello|hey)\s+)there|who|which)\s+$/iu;
+
+/** Before an auxiliary alone: "is this mark?" and "is it will?" ask who it is. */
+const A_THING_AS_SUBJECT =
+  /(?<![\p{L}\p{M}])(?<!(?:is|was|isn['\u2019]t|wasn['\u2019]t)\s+)(?:it|this|that|these|those)\s+$/iu;
+
+/** "The heater will", "our prices may"; "our contact will price" says who he is. */
+const THE_THING_BEFORE = new RegExp(
+  '(?<![\\p{L}\\p{M}])(?:the|a|an|our|your|his|her|its|their|my|each|every|this|that|these|those)\\s+' +
+    '(?!(?:contact|client|customer|colleague|manager|boss|buyer|seller|agent|friend|partner|late|' +
+    'new|real)\\s)\\p{L}+\\s+$',
+  'iu',
+);
 /** Before "not" and "never" alone, "will never called back" is Will's. */
 const VERB_AFTER = /^\s+(?:not\s+)?(?:be|have)(?![\p{L}\p{M}])/u;
 
@@ -269,7 +302,10 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
     if (A_TITLE.test(first) && SOMEONE_AFTER.test(after)) return true;
   }
   if (isSomeone(before, after)) return false;
-  if (isBeforeAVerb(first)) return SUBJECT_BEFORE.test(before) || VERB_AFTER.test(after);
+  if (isBeforeAVerb(first)) {
+    const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
+    return saysWillThere(text, start, first, next) || VERB_AFTER.test(after);
+  }
   if (THING_AFTER.get(first)?.test(after)) return true;
   if (A_STONE.test(`${previous} ${first}`)) return true;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');

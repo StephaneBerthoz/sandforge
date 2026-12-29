@@ -131,8 +131,9 @@ const BEFORE_A_VERB: ReadonlySet<string> = setOf('will may can');
 
 /**
  * What a sentence says after these: a verb, or what stands before one or in
- * its place; after the "will" of German, which wants something, a word of
- * German. A name that is no such word, "Brown" or "Stone", is a person's.
+ * its place, "will best serve"; after the "will" of German, which wants
+ * something, a word of German. A name that is no such word, "Brown" or
+ * "Stone", is a person's.
  */
 const AFTER_WILL: ReadonlySet<string> = setOf(`
   act add agree aid aim answer apply arrange arrive ask attend back bake bank be bear beat become
@@ -162,12 +163,13 @@ const AFTER_WILL: ReadonlySet<string> = setOf(`
   a all also always an any as at both by either even ever first for from he her his i if in it its
   just likely more my never no not now of on once only or our out probably she so soon still than that
   the their then there these they this those to too us we well with you your
+  best better early easily exceed further fully late later long occur suffer vary
   auch bald bekommen bestellen es haben heute ihn jetzt kaufen mehr morgen nicht noch nur sein sie
   sofort sprechen wissen zahlen`);
 
 /**
  * What a sentence says after "mark", "grant", "bill" and the like: the thing,
- * or a small word. A colour or any other name, "Mark Brown", is a person's.
+ * or a small word. Any other name, "Mark Nowak", is a person's.
  */
 const AFTER_A_VERB_OF_A_THING: ReadonlySet<string> = setOf(`
   will may can a against all an and any as at both by down each every for from her him his in it its me most my no
@@ -185,6 +187,11 @@ const AFTER_A_VERB_OF_A_THING: ReadonlySet<string> = setOf(`
   stone stones store stores street streets summer task tasks test tests text title town trade trades
   train trust unit view wall walls water waters way ways well wells winter word words work works yard
   year years`);
+
+/** What "mark" alone is said with besides: "mark green the paid lines". */
+const AFTER_MARK: ReadonlySet<string> = setOf(`
+  black blue brown gold gray green grey orange pink purple red silver white yellow
+`);
 
 /** First names that are a word a business text writes with a capital as often: a month, a title, a tool. */
 const WITH_A_CAPITAL: ReadonlySet<string> = setOf(`
@@ -313,7 +320,35 @@ export function isBeforeAVerb(first: string): boolean {
  */
 export function maySayTheVerb(first: string, after: string): boolean {
   if (!ALSO_A_VERB.has(first)) return false;
+  if (first === 'mark' && AFTER_MARK.has(after)) return true;
   return (BEFORE_A_VERB.has(first) ? AFTER_WILL : AFTER_A_VERB_OF_A_THING).has(after);
+}
+
+/** After "will", what stands before the verb: alone, "call will long", it is a last name. */
+const BEFORE_ITS_VERB: ReadonlySet<string> = setOf(
+  'best better early easily further fully late later long',
+);
+
+/**
+ * Whether a word a sentence says after a first name that is a verb says
+ * nothing by itself: "will best serve", "mark green the paid lines" go on.
+ */
+export function goesOnAfterTheVerb(first: string, last: string): boolean {
+  return first === 'mark' ? AFTER_MARK.has(last) : BEFORE_ITS_VERB.has(last);
+}
+
+/** What no verb is, after "will best" or "voir will": a day, or what goes on about someone. */
+const NO_VERB: ReadonlySet<string> = setOf(`
+  today tomorrow yesterday tonight monday tuesday wednesday thursday friday saturday sunday now at on in
+  for from by about and or
+  hier demain aujourd lundi mardi mercredi jeudi vendredi samedi dimanche ce le au a pour sur chez et ou
+  puis
+  heute morgen gestern am und ayer hoy manana el y para ontem hoje amanha
+`);
+
+/** Whether a word, without its case nor its accents, is no verb wherever it stands: a day, "for". */
+export function isNoVerb(word: string): boolean {
+  return NO_VERB.has(word);
 }
 
 /** Whether a last name, so written, is a word a sentence may say after its first one: "May brown spots appear?". */

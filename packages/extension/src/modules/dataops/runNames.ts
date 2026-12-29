@@ -44,21 +44,23 @@
 
 import {
   bothAreWords,
+  goesOnAfterTheVerb,
   isAVerbToo,
   isAWordOfASentence,
   isBeforeAVerb,
   isFirstNameToo,
+  isNoVerb,
   joinsAList,
   maySayTheVerb,
 } from './commonWordNames.js';
 import { shortNameOf } from './companyShortNames.js';
 import {
-  hasItsSubject,
   isSomeoneBeside,
   mayNameThem,
   namesNoOther,
   namesThemAgain,
   namesThemAlone,
+  saysWillThere,
 } from './firstNameAlone.js';
 import { isNamedByTheirAddress } from './senderNames.js';
 import {
@@ -144,6 +146,9 @@ const NO_FIRST_NAME: ReadonlySet<string> = new Set(
     'empresa firma non no unknown inconnu'
   ).split(' '),
 );
+
+/** What asks for a verb, before "mark green" with nothing after it. */
+const ASKED_FOR: ReadonlySet<string> = new Set('please kindly to and then we i you'.split(' '));
 
 /** Titles written before a first name in its field, "Dr Marie": no part of it. */
 const TITLE = /^(?:mr|mrs|ms|miss|mx|dr|mme|mlle|monsieur|madame|herr|frau|prof)$/;
@@ -1024,6 +1029,15 @@ class WordsOfText {
     return this.isCapital(at) || this.plain.charAt(this.ends[at]) === '.';
   }
 
+  /**
+   * Whether a verb goes on past the word `end`, "will best serve you", "mark
+   * green the paid lines", and not "call will long tomorrow".
+   */
+  private goesOnAsAVerb(first: number, end: number): boolean {
+    if (this.joinAfter(end - 1) === 'space' && !isNoVerb(this.words[end])) return true;
+    return this.joinAfter(first - 1) === 'space' && ASKED_FOR.has(this.words[first - 1]);
+  }
+
   /** Whether a word starts a sentence, or a line. */
   private startsASentence(at: number): boolean {
     return at === 0 || /[.!?:;\r\n\u2022-]\s*$/.test(this.plain.slice(0, this.starts[at]));
@@ -1054,10 +1068,22 @@ class WordsOfText {
     const [capital, lastCapital] = [this.isCapital(first), this.isCapital(last)];
     const two = end - from === 2;
     const verb = two && isAVerbToo(name);
-    const saysTheVerb = first === from && verb && maySayTheVerb(name, words[last]);
-    // "She will price it": nothing in doubt, whoever the text is about.
-    if (saysTheVerb && !lastCapital && isBeforeAVerb(name) && hasItsSubject(plain, starts[first])) {
-      return 'words';
+    const saysTheVerb =
+      first === from &&
+      verb &&
+      maySayTheVerb(name, words[last]) &&
+      (!goesOnAfterTheVerb(name, words[last]) || this.goesOnAsAVerb(first, end));
+    // "She will price it", "this will long remain", "the price will go up":
+    // nothing in doubt, whoever the text is about.
+    if (length === 1 && !capital && !lastCapital && isBeforeAVerb(name)) {
+      const isSaid =
+        first === from
+          ? saysWillThere(plain, starts[first], name, words[last])
+          : this.joinAfter(first - 1) === 'space' &&
+            this.joinAfter(first) === 'space' &&
+            isAWordOfASentence(words[from]) &&
+            maySayTheVerb(name, words[end]);
+      if (isSaid) return 'words';
     }
     if (its) return 'name';
     if (capital && lastCapital) return 'name';

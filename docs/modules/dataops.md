@@ -1043,8 +1043,9 @@ mask:
   of a contact so named. Where the last name is no such word, the first name
   being one asks for nothing, since 1.96.0: "will müller", "Hope de la Tour" and
   "mark van dyke" are found as they are typed. So are two such words in the texts
-  about the person themselves, "mark stone" on Mark Stone's own task, but for
-  "she will power on", whose verb has its subject. What stays of these is said by
+  about the person themselves, "mark stone" on Mark Stone's own task. A "will"
+  or a "may" after its subject is the verb wherever it stands, "she will power
+  on", "this may best suit you", and stays. What stays of the others is said by
   the verification, for someone to read ([Verifying a
   masking](#verifying-a-masking)). A text that is a person's first and last name and
   nothing else is theirs whatever its case and whatever stands between the two,

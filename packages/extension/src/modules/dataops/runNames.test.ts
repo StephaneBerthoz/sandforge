@@ -645,6 +645,7 @@ describe('RunNames.doubtsIn', () => {
 
   it.each([
     ['Will', 'Price', 'she will price it on Monday'],
+    ['Will', 'Best', 'We will best serve you'],
     ['Will', 'Smith', 'Smith will call back'],
     ['Mark', 'Stone', 'The stone is marked'],
     ['Marie', 'Dupont', 'Anne-Marie Dupont called'],
