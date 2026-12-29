@@ -19,7 +19,7 @@ import type { RunLaterPart, RunPartAlongside } from './ForgeRunRemoval.js';
 import { jobEndedTimesOf, publicationOf } from './ForgeRunStore.js';
 import { clockOf } from './journalClock.js';
 import { StatusesSentRead } from './statusSent.js';
-import { laterDateOf, relationFilledOf } from './journalRecords.js';
+import { laterDateOf, RelationsFilledRead } from './journalRecords.js';
 import type { RelationsFilled } from './relationsGivenBack.js';
 import { aheadAt, type ClockReading } from '../sync/clockReadings.js';
 
@@ -102,8 +102,7 @@ interface PartLines {
   found?: ForgeFoundAtResume[];
   stamps: StampsRead;
   statuses: StatusesSentRead;
-  relationsFilled: ForgeRelationFilled[];
-  relationsFilledAt?: string;
+  filled: RelationsFilledRead;
   lastModified?: ForgeLastModified[];
   /** By object, the records a line names as found since. */
   foundSince: Map<string, string[]>;
@@ -116,7 +115,7 @@ const partBegun = (startedAt?: string): PartLines => ({
   wrote: new WroteToRead(),
   stamps: new StampsRead(),
   statuses: new StatusesSentRead(),
-  relationsFilled: [],
+  filled: new RelationsFilledRead(),
   foundSince: new Map(),
 });
 
@@ -196,12 +195,7 @@ export async function runPartsSaid(
       (current.found ??= []).push(found);
       continue;
     }
-    const fills = relationFilledOf(line);
-    if (fills) {
-      current.relationsFilled.push(fills.relation);
-      current.relationsFilledAt = laterDateOf(current.relationsFilledAt, fills.sentAt);
-      continue;
-    }
+    if (current.filled.take(line)) continue;
     const lastModified = lastModifiedOf(line);
     if (lastModified) {
       current.lastModified = lastModified;
@@ -247,8 +241,8 @@ export async function runPartsSaid(
     ...(said.stamps.lastSentAt ? { lastSentAt: said.stamps.lastSentAt } : {}),
     ...(said.jobEndedAt ? { jobEndedAt: said.jobEndedAt } : {}),
     ...(said.jobEndedAt && said.stoppedAt ? { stoppedAt: said.stoppedAt } : {}),
-    ...(said.relationsFilled.length > 0 ? { relationsFilled: said.relationsFilled } : {}),
-    ...(said.relationsFilledAt ? { relationsFilledAt: said.relationsFilledAt } : {}),
+    ...(said.filled.relations.length > 0 ? { relationsFilled: said.filled.relations } : {}),
+    ...(said.filled.filledAt ? { relationsFilledAt: said.filled.filledAt } : {}),
     ...(said.lastModified ? { lastModified: said.lastModified } : {}),
     ...(said.statuses.unanswered ? { statusesSent: said.statuses.unanswered } : {}),
     ...(clock.length > 0 ? { clock } : {}),

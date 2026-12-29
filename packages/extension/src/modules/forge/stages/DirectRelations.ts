@@ -49,6 +49,7 @@ import type { PrivateContacts } from '../privateContacts.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import { RelationUpdates, type RelationUpdatesThrough } from './RelationUpdates.js';
+import { refusedForALock } from './UpdateResends.js';
 
 /**
  * The relations of contacts the target held whose fields given are kept in
@@ -84,6 +85,8 @@ export interface RelationsToLink {
    * contacts the target held: what a removal of the run empties again.
    */
   onFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+  /** Told, once the target answered, which of those fields it refused. */
+  onNotFilled?: (refused: ReadonlyArray<Pick<ForgeRelationFilled, 'id' | 'fields'>>) => void;
   /** Told when the target dated the updates it took without a field it refused, all those so far. */
   onGivenShort?: (writes: ForgeRelationWrites) => void;
   /** Told each relation that took an update, by its index, and what of it was sent last. */
@@ -168,7 +171,7 @@ export class DirectRelations {
    */
   async link(input: RelationsToLink): Promise<Map<number, string>> {
     const { targetOrgId, records, sources, contactOf, linkedTo, stopped } = input;
-    const { onFilled, onGivenShort, onGiven } = input;
+    const { onFilled, onNotFilled, onGivenShort, onGiven } = input;
     const { queryRecords, updateRecords } = this.deps;
     if (!queryRecords || records.length === 0) return new Map();
     const query = (soql: string): Promise<Record<string, unknown>[]> =>
@@ -200,6 +203,10 @@ export class DirectRelations {
     const waiting = new Set<string>();
     /** The times the updates went: past the first, without what the target refused. */
     let rounds = 0;
+    /** What the updates fill of the relations of contacts the target held, as told before they went. */
+    let told: ForgeRelationFilled[] = [];
+    /** The fields each relation may hold of the last update of it that went: none the target refused. */
+    const mayHold = new Map<unknown, readonly string[]>();
     /** The relations that took an update without it, in the order they did. */
     const short: string[] = [];
     const said = await giveRelationsTheirFields({
@@ -209,7 +216,10 @@ export class DirectRelations {
       fixedFields,
       ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
       beforeUpdate: (sent) => {
-        for (const record of sent) waiting.add(String(record['Id']));
+        for (const { Id, ...fields } of sent) {
+          waiting.add(String(Id));
+          mayHold.set(Id, Object.keys(fields));
+        }
         // Told once, as they first go.
         if (++rounds > 1) return;
         const filled = sent.flatMap((record): ForgeRelationFilled[] => {
@@ -227,10 +237,7 @@ export class DirectRelations {
         });
         if (filled.length === 0) return;
         onFilled?.(filled);
-        this.filledCount += filled.length;
-        this.filled.push(
-          ...filled.slice(0, Math.max(0, RELATIONS_FILLED_KEPT - this.filled.length)),
-        );
+        told = filled;
       },
       update: async (sent) => {
         const { answers, stoppedBy } = await this.updates.send(updateRecords, targetOrgId, sent, {
@@ -242,6 +249,10 @@ export class DirectRelations {
           if (rounds > 1 && answer?.success) short.push(String(Id));
           // Of an update a stop cut short, one refused may still be taken: it was to go again.
           if (answer?.success || (answer && stoppedBy === undefined)) waiting.delete(String(Id));
+          // Only for a lock, though: refused for anything else, it holds nothing of the update.
+          if (answer && !answer.success && (stoppedBy === undefined || !refusedForALock(answer))) {
+            mayHold.set(Id, []);
+          }
         });
         const came = answers.filter((answer) => answer !== undefined);
         if (stoppedBy !== undefined || came.length < sent.length) {
@@ -250,6 +261,12 @@ export class DirectRelations {
         return came;
       },
     });
+    const refused = told.flatMap(({ id, fields }) => {
+      const out = fields.filter((name) => !mayHold.get(id)?.includes(name));
+      return out.length > 0 ? [{ id, fields: out }] : [];
+    });
+    if (refused.length > 0) onNotFilled?.(refused);
+    this.countFilled(told, mayHold);
     const writes = await relationWritesOf(query, short);
     if (writes) {
       this.givenShort = relationWritesSum(this.givenShort, writes);
@@ -273,6 +290,19 @@ export class DirectRelations {
       ...(refusal !== undefined && leftToTheNextPart.size === 0 ? { refusal } : {}),
     });
     return linked;
+  }
+
+  /** Count, of the relations an update was to fill, those that may hold what it gave them. */
+  private countFilled(
+    told: readonly ForgeRelationFilled[],
+    mayHold: ReadonlyMap<unknown, readonly string[]>,
+  ): void {
+    for (const relation of told) {
+      const fields = relation.fields.filter((name) => mayHold.get(relation.id)?.includes(name));
+      if (fields.length === 0) continue;
+      this.filledCount++;
+      if (this.filled.length < RELATIONS_FILLED_KEPT) this.filled.push({ ...relation, fields });
+    }
   }
 
   /**

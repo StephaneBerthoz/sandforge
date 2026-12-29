@@ -192,6 +192,84 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
     });
   });
 
+  describe('of what it said an update fills, once the target answered', () => {
+    /** Relations of contacts the target held, given a role and a start date, the target answering as `answer` says. */
+    const held = async (
+      count: number,
+      answer: (row: Record<string, unknown>, at: number) => string[] | undefined,
+      stopped?: (calls: number) => boolean,
+    ) => {
+      const { deps, input, calls } = target(count, { StartDate: null });
+      const [filled, refused]: unknown[][] = [[], []];
+      const relations = new DirectRelations({
+        ...deps,
+        describeFields: async () => [field('Roles'), field('StartDate')],
+        updateRecords: async (org, object, rows) =>
+          (await deps.updateRecords(org, object, rows)).map((taken, at) => {
+            const fields = answer(rows[at], at);
+            if (!fields) return taken;
+            const [statusCode, message] = ['INVALID_FIELD', 'bad value'];
+            return {
+              ...taken,
+              success: false,
+              errors: [message],
+              errorDetails: [{ statusCode, message, fields }],
+            };
+          }),
+      });
+      await relations.link({
+        ...input,
+        records: input.records.map((record) => ({ ...record, StartDate: '2026-01-01' })),
+        contactOf: () => undefined,
+        onFilled: (some) => filled.push(...some),
+        onNotFilled: (some) => refused.push(...some),
+        ...(stopped ? { stopped: () => stopped(calls.length) } : {}),
+      });
+      return { filled, refused, kept: relations.summary().directRelations?.filled };
+    };
+    const both = ['Roles', 'StartDate'];
+
+    it('counts none of a relation it refused whole, and the fields it took alone of one it refused another of', async () => {
+      const { filled, refused, kept } = await held(3, (row) => {
+        if (row['Id'] === relationOf(0)) return Object.keys(row).filter((name) => name !== 'Id');
+        return row['Id'] === relationOf(1) && 'Roles' in row ? ['Roles'] : undefined;
+      });
+
+      expect(filled).toEqual([0, 1, 2].map((n) => ({ id: relationOf(n), fields: both })));
+      expect(refused).toEqual([
+        { id: relationOf(0), fields: both },
+        { id: relationOf(1), fields: ['Roles'] },
+      ]);
+      expect(kept).toEqual({
+        records: 2,
+        relations: [
+          { id: relationOf(1), fields: ['StartDate'] },
+          { id: relationOf(2), fields: both },
+        ],
+      });
+    });
+
+    it('counts still one whose answer was lost, as the target may hold it', async () => {
+      const { refused, kept } = await held(1, () => {
+        throw new Error('socket hang up');
+      });
+
+      expect(refused).toEqual([]);
+      expect(kept).toEqual({ records: 1, relations: [{ id: relationOf(0), fields: both }] });
+    });
+
+    it('counts none of those it refused before the run was cancelled', async () => {
+      const { refused, kept } = await held(
+        1,
+        () => ['Name'],
+        (calls) => calls > 0,
+      );
+
+      expect(refused).toEqual([{ id: relationOf(0), fields: both }]);
+      expect(kept).toBeUndefined();
+    });
+  });
+
   it('sums the pages it is handed, each line saying what came since the last', async () => {
     const { deps, input } = target(3, { Roles: null });
     const relations = new DirectRelations(deps);

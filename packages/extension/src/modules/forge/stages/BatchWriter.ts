@@ -377,6 +377,8 @@ export interface WriteNodeInput {
    * the target held before the run: a removal of the run empties it again.
    */
   onRelationsFilled?: (filled: readonly ForgeRelationFilled[]) => void;
+  /** See `RelationsToLink.onNotFilled`. */
+  onRelationsNotFilled?: RelationsToLink['onNotFilled'];
   /** See `RelationsToLink.onGivenShort`. */
   onRelationsGivenShort?: RelationsToLink['onGivenShort'];
   /** ID of the target Salesforce org. */
@@ -3366,6 +3368,7 @@ export class BatchWriter {
         linkedTo: (relation) => remapper.get(relation),
         ...(input.stopped ? { stopped: input.stopped } : {}),
         ...(input.onRelationsFilled ? { onFilled: input.onRelationsFilled } : {}),
+        ...(input.onRelationsNotFilled ? { onNotFilled: input.onRelationsNotFilled } : {}),
         ...(input.onRelationsGivenShort ? { onGivenShort: input.onRelationsGivenShort } : {}),
         onGiven: (at, sent) => input.contactPoints?.wrote(input.cleanedRecords[at], sent, []),
       });

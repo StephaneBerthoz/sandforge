@@ -10,7 +10,7 @@ import type {
   ForgeProgressEvent,
 } from './ForgeExecutor.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
-import { relationFilledOf, relationsGivenShortOf } from './journalRecords.js';
+import { relationFilledOf, RelationsFilledRead, relationsGivenShortOf } from './journalRecords.js';
 import { finishedRunStatus } from './runResult.js';
 import { whatTheLineLeft } from './runRetried.js';
 import { forgeDirectRelationsWords } from './stages/DirectRelations.js';
@@ -818,6 +818,28 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
 
     expect(dry.line).toContain('1 would be inserted, 3 linked to records already in the target');
     expect(line).toContain('1 succeeded, 3 linked to records already in the target');
+  });
+
+  it('is not among those the run filled, in its summary nor its journal, when the target refuses the update', async () => {
+    const orgs = await heldBefore();
+    orgs.rules.refuse = () => ({ words: 'FIELD_INTEGRITY_EXCEPTION: no', fields: ['Roles'] });
+    const file = memoryRunFile();
+
+    const { summary } = await orgs.clone({
+      upsertMode: 'auto',
+      stream: { store: ForgeRunStore.open(file) },
+    });
+
+    expect(orgs.relationOf('Decider')).toMatchObject({ Roles: null });
+    expect(summary.directRelations).toMatchObject({ given: 0, refusal: expect.any(String) });
+    expect(summary.directRelations).not.toHaveProperty('filled');
+    const read = new RelationsFilledRead();
+    const told = file
+      .text()
+      .split('\n')
+      .filter((line) => read.take(line));
+    expect(told).toHaveLength(2);
+    expect(read.relations).toEqual([]);
   });
 
   it('is given nothing once the disk refuses the line that names what it fills, and the run stops', async () => {

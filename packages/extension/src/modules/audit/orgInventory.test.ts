@@ -737,6 +737,21 @@ describe('readOrgInventory: the relations a clone filled', () => {
     });
   });
 
+  it('counts none the org refused, and lists no clone whose every update it refused', async () => {
+    await cloneThatFilled([]);
+    const store = nodeRunJournal(journal).open('clone-filled');
+    store.notFilled([FILLED[1]]);
+    store.close();
+    expect((await read()).rows).toMatchObject([{ runId: 'clone-filled', relationsLeft: 1 }]);
+
+    await cloneRan(journal, 'clone-refused', ORG, []);
+    const refused = nodeRunJournal(journal).open('clone-refused');
+    refused.filled(FILLED);
+    refused.notFilled(FILLED);
+    refused.close();
+    expect((await read()).rows.map((row) => row.runId)).toEqual(['clone-filled']);
+  });
+
   it('counts those a removal left, and lists the clone no more once it left none', async () => {
     const path = await cloneThatFilled([['Account', fakeId('001', 1)]]);
     const removals = `${path}.removals.json`;

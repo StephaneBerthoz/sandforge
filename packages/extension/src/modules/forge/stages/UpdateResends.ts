@@ -9,8 +9,8 @@
  * on the first: a busy minute of the target left them empty, or drafts.
  */
 
-import type { UpdateResult } from '../ForgeExecutor.js';
 import type { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
+import type { RelationAnswer } from '../../../core/common/directRelations.js';
 import { refusedForALock as refusedForTheLock } from '../../../core/engine/lockedRows.js';
 import { RetryStrategy } from '../../../core/engine/RetryStrategy.js';
 import { logger } from '../../../logger.js';
@@ -32,7 +32,7 @@ function sleep(ms: number): Promise<void> {
  * (`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY … first error: UNABLE_TO_LOCK_ROW`),
  * as the writes of the run's rows read it.
  */
-export function refusedForALock(result: UpdateResult): boolean {
+export function refusedForALock(result: Pick<RelationAnswer, 'errors' | 'errorDetails'>): boolean {
   const details = result.errorDetails ?? [];
   return refusedForTheLock(
     result.errors,

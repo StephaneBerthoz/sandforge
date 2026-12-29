@@ -6,6 +6,7 @@ import {
   hashA,
   hashB,
   journalLines,
+  REFUSED_TAG,
   SourceIdIndex,
   UNATTRIBUTED_TAG,
   type RunFile,
@@ -122,6 +123,68 @@ export function relationFilledOf(
     },
     ...(typeof sentAt === 'string' && Number.isFinite(Date.parse(sentAt)) ? { sentAt } : {}),
   };
+}
+
+/**
+ * The fields a line says the target refused of the update that was to fill a
+ * relation (`ForgeRunStore.notFilled`); nothing for any other line.
+ */
+function relationNotFilledOf(
+  text: string,
+): { id: string; fields: ReadonlySet<unknown> } | undefined {
+  if (!text.startsWith(`["${REFUSED_TAG}"`)) return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value)) return undefined;
+  const [, id, fields] = value as unknown[];
+  if (typeof id !== 'string' || !RECORD_ID.test(id) || !Array.isArray(fields)) return undefined;
+  return { id, fields: new Set<unknown>(fields) };
+}
+
+/**
+ * The relations of contacts the target held a journal's lines say the run
+ * filled fields of, read a line at a time: what an update was to give each,
+ * named before it went, less what the target answered it refused.
+ */
+export class RelationsFilledRead {
+  /** In the order named; empty where nothing is left of one. */
+  private readonly named: Array<ForgeRelationFilled | undefined> = [];
+  /** Where the last line that named each relation is among them, by its key. */
+  private readonly lastOf = new Map<string, number>();
+  private sentAt: string | undefined;
+
+  /** Take `line`; false when it says nothing of a relation filled. */
+  take(line: string): boolean {
+    const fills = relationFilledOf(line);
+    if (fills) {
+      this.lastOf.set(keyOf(fills.relation.id), this.named.push(fills.relation) - 1);
+      this.sentAt = laterDateOf(this.sentAt, fills.sentAt);
+      return true;
+    }
+    const refused = relationNotFilledOf(line);
+    if (!refused) return false;
+    const place = this.lastOf.get(keyOf(refused.id));
+    const relation = place === undefined ? undefined : this.named[place];
+    if (place !== undefined && relation) {
+      const fields = relation.fields.filter((field) => !refused.fields.has(field));
+      this.named[place] = fields.length > 0 ? { ...relation, fields } : undefined;
+    }
+    return true;
+  }
+
+  /** Those that may hold something of the run. */
+  get relations(): ForgeRelationFilled[] {
+    return this.named.filter((relation) => relation !== undefined);
+  }
+
+  /** When the last update that was to fill one went; nothing when none holds anything of the run. */
+  get filledAt(): string | undefined {
+    return this.relations.length > 0 ? this.sentAt : undefined;
+  }
 }
 
 /**

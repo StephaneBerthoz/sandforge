@@ -20048,6 +20048,7 @@ export class ForgeExecutor {
               goesWithTheRun: (sourceId) => isWithTheirRecord(state, sourceId),
               createdEarlier: (sourceId) => takesFiles(state, sourceId),
               onRelationsFilled: (filled) => state.store?.filled(filled),
+              onRelationsNotFilled: (refused) => state.store?.notFilled(refused),
               onRelationsGivenShort: (writes) => state.store?.givenShort(writes),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,

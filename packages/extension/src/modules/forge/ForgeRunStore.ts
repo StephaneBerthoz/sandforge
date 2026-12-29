@@ -299,6 +299,12 @@ export const WITH_THEIR_RECORD_TAG = 't';
  */
 export const FILLED_TAG = 'filled';
 /**
+ * The tag of a line that names, of such a relation, the fields the target
+ * refused of the update: see `ForgeRunStore.notFilled`. A version that does
+ * not know it skips the line.
+ */
+export const REFUSED_TAG = 'refused';
+/**
  * The tag of a line that says when the target dated the updates of relations
  * it took without a field it refused: see `ForgeRunStore.givenShort`.
  */
@@ -1412,6 +1418,19 @@ export class ForgeRunStore {
           ...(found ? [found.at, found.by] : []),
         ]),
       );
+    }
+    this.flush();
+  }
+
+  /**
+   * Keep, once the target answered, the fields it refused of those
+   * {@link filled} named: the relation holds nothing of the run there. A run
+   * killed before it is taken to have filled them, as its answer is lost.
+   */
+  notFilled(relations: ReadonlyArray<Pick<ForgeRelationFilled, 'id' | 'fields'>>): void {
+    if (relations.length === 0) return;
+    for (const { id, fields } of relations) {
+      this.write(JSON.stringify([REFUSED_TAG, id, fields]));
     }
     this.flush();
   }

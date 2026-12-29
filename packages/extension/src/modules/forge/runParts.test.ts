@@ -112,6 +112,34 @@ describe('runPartsSaid', () => {
     expect(second?.clock).toEqual([kept]);
   });
 
+  it('leaves out of the relations a part filled what the target refused, and says none of a part it refused all', async () => {
+    const sent = (n: number, ...fields: string[]) => [
+      'filled',
+      id('07k', n),
+      fields,
+      at('10:00:04'),
+    ];
+    const [some, none] = await runPartsSaid(
+      linesOf([
+        { part: { n: 0, startedAt: at('10:00:00') } },
+        sent(1, 'Roles', 'StartDate'),
+        sent(2, 'Roles'),
+        ['refused', id('07k', 1), ['Roles']],
+        ['refused', id('07k', 2), ['Roles']],
+        { part: { n: 1, startedAt: at('11:00:00') } },
+        sent(2, 'Roles'),
+        ['refused', id('07k', 2), ['Roles']],
+      ]),
+    );
+
+    expect(some).toMatchObject({
+      relationsFilled: [{ id: id('07k', 1), fields: ['StartDate'] }],
+      relationsFilledAt: at('10:00:04'),
+    });
+    expect(none).not.toHaveProperty('relationsFilled');
+    expect(none).not.toHaveProperty('relationsFilledAt');
+  });
+
   it('reads no part of a journal that begins none', async () => {
     expect(await runPartsSaid(linesOf(JOURNAL.slice(0, 1)))).toEqual([]);
   });

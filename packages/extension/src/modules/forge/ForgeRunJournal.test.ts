@@ -484,6 +484,50 @@ describe("a run's journal", () => {
     expect(await journal.readAt(journal.pathOf('plain'))).not.toHaveProperty('relationsFilled');
   });
 
+  it('leaves out of them what the target refused, in the part it refused it', async () => {
+    const { deps } = memoryDisk();
+    const journal = new ForgeRunJournal(deps);
+    await journal.begin('refused', 'tgt-org', STARTED, RESUME);
+    const relation = (n: number, ...fields: string[]) => ({
+      id: `07k${String(n).padStart(12, '0')}AAA`,
+      fields,
+    });
+    const file = journal.pathOf('refused');
+    const first = journal.open('refused');
+    first.beginPart(STARTED);
+    first.filled([relation(1, 'Roles', 'StartDate'), relation(2, 'Roles'), relation(3, 'Roles')]);
+    first.notFilled([relation(1, 'Roles'), relation(2, 'Roles')]);
+    first.close();
+    const filled = [relation(1, 'StartDate'), relation(3, 'Roles')];
+    expect((await journal.readAt(file))?.relationsFilled).toEqual(filled);
+    expect(await journal.relationsFilledOf('refused', 0)).toEqual(filled);
+
+    // Taken up, the target takes the second, and refuses the third nothing it had taken.
+    await journal.stop('refused', 'cancelled', 'forge-first');
+    await journal.resumingAt(file);
+    const store = journal.openAt(file);
+    store.beginPart(STARTED);
+    store.filled([relation(2, 'Roles'), relation(3, 'StartDate')]);
+    store.notFilled([relation(3, 'StartDate')]);
+    store.close();
+    expect((await journal.readAt(file, 'all'))?.relationsFilled).toEqual([
+      ...filled,
+      relation(2, 'Roles'),
+    ]);
+    expect(await journal.relationsFilledOf('refused', 1)).toEqual([relation(2, 'Roles')]);
+
+    // One whose every update the target refused filled none.
+    await journal.begin('none', 'tgt-org', STARTED, RESUME);
+    const none = journal.open('none');
+    none.beginPart(STARTED);
+    none.filled([relation(1, 'Roles')]);
+    none.notFilled([relation(1, 'Roles')]);
+    none.close();
+    const read = await journal.readAt(journal.pathOf('none'));
+    expect(read).not.toHaveProperty('relationsFilled');
+    expect(read).not.toHaveProperty('relationsFilledAt');
+  });
+
   it('reads when the target dated the relations a part gave without a field it refused, the last line of each page', async () => {
     const { deps } = memoryDisk();
     const journal = new ForgeRunJournal(deps);
