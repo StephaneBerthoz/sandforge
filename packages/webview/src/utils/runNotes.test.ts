@@ -90,6 +90,30 @@ describe('runNoteText', () => {
     expect(said).toMatch(/celui-ci\. \[Phone\]$/);
   });
 
+  it('names with "or" what a clone found under none of its names', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(i18n.t, 'No BusinessHours of the target org is named "Day" or "Night" either.'),
+    ).toBe("Aucun BusinessHours de l'org cible ne se nomme non plus « Day », ou « Night ».");
+  });
+
+  it.each(Object.entries(LOCALES))(
+    'sends to the buttons and the tabs of the clone as %s calls them',
+    (_, held) => {
+      const owners = textAt(held, 'runNotes.forge.inactiveOwners');
+      for (const label of [
+        'runResults.owners.title',
+        'forge.phaseName.review',
+        'forgeRun.review.controlsTab',
+      ]) {
+        expect(owners, label).toContain(textAt(held, label));
+      }
+      expect(textAt(held, 'runNotes.forge.draft.shortWaysOut')).toContain(
+        textAt(held, 'forgeRun.retryFailed'),
+      );
+    },
+  );
+
   it('gives back any other line as it came', async () => {
     await i18n.changeLanguage('fr');
     expect(runNoteText(i18n.t, REFUSAL)).toBe(REFUSAL);

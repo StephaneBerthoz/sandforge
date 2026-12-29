@@ -9,11 +9,13 @@ import {
 
 /** What holds the names of fields or of records, five at most and a count of the others. */
 const NAMES: ReadonlySet<string> = new Set(['field', 'fields', 'names', 'parents']);
+/** What holds a list of which any one will do, or none is: said with "or". */
+const CHOICES: ReadonlySet<string> = new Set(['ways', 'quotes']);
 
 /** What a sentence holds under a name: a list said item by item, ways out as so many choices. */
 function heldText(t: TFunction, name: string, value: SyncNoteValue): string | number {
   if (typeof value === 'object') {
-    const joined = name === 'ways' ? 'runNotes.or' : 'runNotes.and';
+    const joined = CHOICES.has(name) ? 'runNotes.or' : 'runNotes.and';
     return value
       .map((item) => sentence(t, item))
       .reduceRight((rest, first) => t(joined, { first, rest }));

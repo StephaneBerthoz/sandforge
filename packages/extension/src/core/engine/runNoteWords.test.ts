@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { runNoteWordings, runNoteWords, type SyncNoteWords } from '@sandforge/shared';
 
 import { fieldsLeftOutNote } from '../common/refusedFields.js';
-import { rolesMadeAlikeWords } from '../common/platformRecords.js';
+import { leftToThePlatformReason, rolesMadeAlikeWords } from '../common/platformRecords.js';
 import {
   recordTypeBlockedMessage,
   recordTypeBlockedMessageWithoutMapping,
@@ -15,7 +15,34 @@ import {
   uncheckedRuleMatchNote,
 } from '../../modules/forge/duplicateRuleMatch.js';
 import { fictionalNumberNote } from '../../modules/forge/fictionalNumberLink.js';
+import { ForgeJournalRefusedError, journalRefusedNote } from '../../modules/forge/forgeAborted.js';
+import { BulkJobLostError } from '../../modules/forge/forgeBulkWrite.js';
+import { pastMuteNotes } from '../../modules/forge/lostBulkJobs.js';
 import { waysOut, waysToWriteApart } from '../../modules/forge/refusalWaysOut.js';
+import {
+  DIRECT_RELATION_LEFT,
+  afterTheRelationsReason,
+  heldWithoutAccountReason,
+  neverGivenReason,
+  notWrittenReason,
+  outsideTheCloneReason,
+  type NeverGiven,
+} from '../../modules/forge/privateContacts.js';
+import { sayArchivedActivities } from '../../modules/forge/stages/ArchivedActivities.js';
+import {
+  draftsLeftByAStop,
+  statusesToGiveBackNote,
+} from '../../modules/forge/stages/DraftStatuses.js';
+import { storageShortfall } from '../../modules/forge/stages/FileCopier.js';
+import { shareAsTheSource } from '../../modules/forge/stages/fileSharing.js';
+import {
+  leftOutForAParent,
+  leftOutUnderItself,
+} from '../../modules/forge/stages/LeftOutOfScope.js';
+import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
+import { referenceDataUnmatchedSamples } from '../../modules/forge/stages/ReferenceDataReport.js';
+import { lookupsToFillInNote } from '../../modules/forge/stages/RetriedRows.js';
+import { explainRefusedUnread } from '../../modules/forge/stages/UpsertedOver.js';
 import { notLinkedNote, unnamedRefusalNote } from '../../modules/forge/uniquePersonalFields.js';
 import { relationsNotLookedUpNote } from '../../modules/seed/seedDirectRelations.js';
 import { rolesNotLookedUpNote } from '../../modules/seed/seedPlatformRoles.js';
@@ -39,6 +66,7 @@ const JOINED = [
   "; or turn the target's duplicate rule off while the run writes, and it is written as a new record.",
   '", so there is nothing for ',
   'leave each of them out of ',
+  ' To change it in the target, open the file there, then Share.',
 ];
 
 const USE: UnavailableRecordTypeUse = {
@@ -141,6 +169,241 @@ const SAID: ReadonlyArray<readonly [said: string, keys: readonly string[]]> = [
   ],
 ];
 
+interface Reported {
+  samples: readonly { messages: readonly string[] }[];
+}
+/** The lines a clone's report shows, one after the other. */
+const linesOf = (...reports: readonly (Reported | undefined)[]): string[] =>
+  reports.flatMap((report) => report?.samples.flatMap(({ messages }) => [...messages]) ?? []);
+
+const ACCOUNT_ID = '001000000000001AAA';
+/** The rows an object's read left out, of which the source counts `left`. */
+const underAParent = (left: number | Error): Promise<Reported | undefined> =>
+  leftOutForAParent({
+    objectApiName: 'AccountContactRelation',
+    leftOut: {
+      under: [{ field: 'ContactId', ids: new Set(['003000000000001AAA']) }],
+      held: [{ field: 'AccountId', ids: new Set([ACCOUNT_ID]), objects: ['Account'] }],
+      catalog: [],
+    },
+    records: [],
+    count: async () => {
+      if (left instanceof Error) throw left;
+      return left;
+    },
+  });
+const underItself = (left: number | Error, isRoot: boolean): Promise<Reported | undefined> =>
+  leftOutUnderItself({
+    objectApiName: 'Account',
+    field: 'ParentId',
+    isRoot,
+    records: [{ Id: ACCOUNT_ID }],
+    reached: new Set([ACCOUNT_ID]),
+    count: async () => {
+      if (left instanceof Error) throw left;
+      return left;
+    },
+  });
+/** What is said of a file the target shares as `made`, and takes no other sharing of. */
+const shared = (made: 'read' | 'unread', refusal = 'NO: it may not.'): Promise<string[]> =>
+  shareAsTheSource({
+    documentId: '069000000000001AAA',
+    publishedOn: '500000000000001AAA',
+    source: { shareType: 'I', visibility: 'InternalUsers' },
+    query: async () => {
+      if (made === 'unread') throw new Error('gone away');
+      return [{ Id: '06A000000000001AAA', ShareType: 'V', Visibility: 'AllUsers' }];
+    },
+    update: async (rows) =>
+      rows.map((row) => ({ id: String(row['Id']), success: false, errors: [refusal] })),
+    refusedAccess: new Map(),
+  });
+const archived = (dryRun: boolean): string[] => {
+  const notes: Parameters<typeof sayArchivedActivities>[0] = [];
+  sayArchivedActivities(notes, 'Task', [{ IsArchived: true }, { IsArchived: false }], { dryRun });
+  return linesOf(...notes);
+};
+const refusedUnread = (): string[] => {
+  const sample = { recordSummary: 'Contract', messages: ['FAILED_ACTIVATION: no.'] };
+  explainRefusedUnread([sample], 'Contract', 'gone away');
+  return sample.messages.slice(1);
+};
+const rows = { field: 'IsWhat', value: true, noun: 'what relation', from: "the task's WhatId" };
+
+/** What a clone writes through its own functions, and the keys the panel says each line by. */
+const CLONED: ReadonlyArray<
+  readonly [what: string, lines: () => string[] | Promise<string[]>, keys: readonly string[][]]
+> = [
+  [
+    'rows the platform writes itself',
+    () => [
+      leftToThePlatformReason({ rows }),
+      leftToThePlatformReason({ rows: { field: 'Type', value: 'T', noun: 'tracked change' } }),
+      leftToThePlatformReason({ rows, through: 'FeedItemId' }),
+      leftToThePlatformReason({ rows, untied: 'target' }),
+    ],
+    [
+      ['forge.platformWritesFrom'],
+      ['forge.platformRefuses'],
+      ['forge.notWritten'],
+      ['forge.tiedToNobody', 'forge.toTieIt'],
+    ],
+  ],
+  [
+    'relations of a contact without an account',
+    () => [
+      leftToThePlatformReason(DIRECT_RELATION_LEFT),
+      ...[
+        outsideTheCloneReason(new Set([ACCOUNT_ID])),
+        notWrittenReason(new Set(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'])),
+        afterTheRelationsReason(new Set([ACCOUNT_ID])),
+        heldWithoutAccountReason(new Set([ACCOUNT_ID])),
+        ...(
+          [
+            'notWritten',
+            'insertOnly',
+            'notSettable',
+            'refused',
+            'refusedByTheOrg',
+          ] satisfies NeverGiven[]
+        ).map((cause) => neverGivenReason(new Set([ACCOUNT_ID]), cause)),
+      ].map((reason) => `Not written: ${reason}`),
+    ],
+    [
+      ['forge.platformWritesFrom'],
+      ['forge.relation.outsideTheClone'],
+      ['forge.relation.accountNotWritten'],
+      ['forge.relation.beforeItsAccount'],
+      ['forge.relation.heldWithoutOne'],
+      ...Array.from({ length: 5 }, () => ['forge.relation.neverGiven']),
+    ],
+  ],
+  [
+    'rows left out for a parent',
+    async () => linesOf(await underAParent(1), await underAParent(4), await underAParent(Error())),
+    [['forge.leftOut.underAParent'], ['forge.leftOut.underAParent'], ['forge.leftOut.uncounted']],
+  ],
+  [
+    'rows left out under their own object',
+    async () =>
+      linesOf(
+        await underItself(1, true),
+        await underItself(3, true),
+        await underItself(1, false),
+        await underItself(3, false),
+        await underItself(Error('gone'), true),
+        await underItself(Error('gone'), false),
+      ),
+    [
+      ['forge.leftOut.underItself', 'forge.leftOut.chooseThem'],
+      ['forge.leftOut.underItself', 'forge.leftOut.chooseThem'],
+      ['forge.leftOut.underItself', 'forge.leftOut.startFromThem'],
+      ['forge.leftOut.underItself', 'forge.leftOut.startFromThem'],
+      ['forge.leftOut.uncountedUnderItself', 'forge.leftOut.chooseThem'],
+      ['forge.leftOut.uncountedUnderItself', 'forge.leftOut.startFromThem'],
+    ],
+  ],
+  [
+    'a file shared otherwise than in the source',
+    async () => [
+      ...(await shared('unread')),
+      ...(await shared('read')),
+      ...(await shared('read', 'NO: the sharing type cannot be updated for this kind of record.')),
+    ],
+    [
+      ['forge.file.sharingUnread', 'forge.file.shareByHand'],
+      ['forge.file.seenByOthers', 'forge.file.shareByHand'],
+      ['forge.file.otherRights', 'forge.file.shareByHand'],
+      ['forge.file.seenByOthers', 'forge.file.shareByHand'],
+      ['forge.file.otherRights'],
+    ],
+  ],
+  [
+    'files past the storage left',
+    () => [storageShortfall(3_000_000, 1_000_000) ?? ''],
+    [['forge.file.noRoom']],
+  ],
+  [
+    'archived activities',
+    () => [...archived(false), ...archived(true)],
+    [
+      ['forge.archived.copied', 'forge.archived.leaveOut'],
+      ['forge.archived.wouldBeCopied', 'forge.archived.leaveOut'],
+    ],
+  ],
+  [
+    'records of the Setup the target does not name so',
+    () =>
+      linesOf({
+        samples: referenceDataUnmatchedSamples('BusinessHours', [
+          { sourceId: '1', matchValue: null },
+          { sourceId: '2', matchValue: 'Day', sameName: 2 },
+          { sourceId: '3', matchValue: 'Night' },
+          { sourceId: '4', matchValue: 'EMEA' },
+          { sourceId: '5', matchValue: null },
+          { sourceId: '6', matchValue: 'APAC', sameName: 3 },
+        ]),
+      }),
+    [
+      ['forge.reference.nameless'],
+      ['forge.reference.several'],
+      ['forge.reference.none'],
+      ['forge.reference.noneEither'],
+      ['forge.reference.severalToo'],
+    ],
+  ],
+  [
+    'records left drafts by a stop',
+    () =>
+      linesOf(
+        draftsLeftByAStop(
+          'Order',
+          2,
+          [
+            { id: '801000000000001AAA', status: 'Activated' },
+            { id: '801000000000002AAA', status: 'Activated' },
+          ],
+          new Set(['801000000000002AAA']),
+        ),
+        draftsLeftByAStop('Contract', 1, [{ id: '800000000000001AAA', status: 'Activated' }]),
+        statusesToGiveBackNote('Order', 2),
+      ),
+    [
+      ['forge.draft.notGiven', 'forge.draft.givesBackOnceIn'],
+      ['forge.draft.unanswered', 'forge.draft.givesBackOnceIn'],
+      ['forge.draft.notGiven', 'forge.draft.givesBack'],
+      ['forge.draft.retryGivesBack'],
+    ],
+  ],
+  [
+    'what a call, a job or a journal did not say',
+    () => [
+      new BulkJobLostError('750000000000001AAA', 'still running').message,
+      ...linesOf(
+        ...pastMuteNotes([
+          { objectApiName: 'Case', jobId: '750000000000001AAA' } as never,
+          { objectApiName: 'Case', jobId: '' } as never,
+        ]),
+        journalRefusedNote(new ForgeJournalRefusedError('ENOSPC')),
+        lookupsToFillInNote('Contact', 2),
+        {
+          samples: [recordTypeReadSample({ recordType: 'Partner', leftOut: ['Tier__c'] } as never)],
+        },
+      ),
+      ...refusedUnread(),
+    ],
+    [
+      ['forge.call.jobLost'],
+      ['forge.call.jobPastTheMute'],
+      ['forge.call.jobWithNoId'],
+      ['forge.call.journalRefused'],
+      ['forge.lookup.retryFillsIn'],
+      ['forge.picklistLeftOut'],
+      ['forge.heldRecordsUnread'],
+    ],
+  ],
+];
+
 const keysOf = (words: readonly SyncNoteWords[] | undefined): string[] | undefined =>
   words?.map(({ key }) => key.replace(/^runNotes\./, ''));
 
@@ -185,6 +448,10 @@ describe('what a run writes on a results page, as the panel is told it', () => {
 
   it.each(SAID)('says: %s', (said, keys) => {
     expect(keysOf(runNoteWords(said)?.words)).toEqual(keys);
+  });
+
+  it.each(CLONED)('says every line of a clone on %s', async (_, lines, keys) => {
+    expect((await lines()).map((line) => keysOf(runNoteWords(line)?.words))).toEqual(keys);
   });
 
   it('holds apart what the target said before, and the fields the refusal names after', () => {

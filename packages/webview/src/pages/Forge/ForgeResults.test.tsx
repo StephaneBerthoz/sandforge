@@ -4081,6 +4081,50 @@ describe('ForgeResults', () => {
       expect(hints[0].textContent).toContain(i18n.t('errors.lookupOutsideClone.action'));
     });
 
+    it('says what the run did of its own, in a note and under a failure, in the language of the panel', async () => {
+      mockResult = Object.assign(makeMockResult(), {
+        errors: [
+          lookupsLeftEmpty,
+          {
+            objectApiName: 'Quote',
+            stage: 'scope' as const,
+            failedCount: 3,
+            attemptedCount: 3,
+            samples: [
+              {
+                recordSummary: 'OpportunityId → Opportunity (3 records)',
+                messages: [
+                  'Not written: OpportunityId may not be left empty, and the Opportunity it points ' +
+                    'at failed in this run.',
+                ],
+              },
+            ],
+          },
+        ],
+      });
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        render(<ForgeResults />);
+
+        const notes = await screen.findByTestId('forge-notes-panel');
+        await vi.waitFor(() =>
+          expect(notes.textContent).toContain(
+            "Écrit avec la recherche vide : l'enregistrement qu'elle désigne n'est pas dans le clone.",
+          ),
+        );
+        expect(notes.textContent).not.toContain('Written with the lookup empty');
+        const errors = screen.getByTestId('forge-errors-panel');
+        expect(errors.textContent).toContain(
+          "Pas écrit : OpportunityId ne peut pas rester vide, et l'enregistrement Opportunity " +
+            "qu'il nomme a échoué dans cette exécution.",
+        );
+        expect(errors.textContent).not.toContain('Not written');
+      } finally {
+        await i18n.changeLanguage('en');
+      }
+    });
+
     it("counts an object with two reports once in the red panel's header", () => {
       // Its rows refused at insert, and the statuses it was not given back.
       const statusesNotGivenBack = { ...refused, failedCount: 1, leftDraft: true };

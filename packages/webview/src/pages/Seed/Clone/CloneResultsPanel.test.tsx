@@ -685,7 +685,7 @@ describe('CloneResultsPanel', () => {
     );
   });
 
-  it('says why the second pass could not fill in a lookup', () => {
+  it('says why the second pass could not fill in a lookup', async () => {
     const result: CloneExecutionResult = {
       ...mockSuccessResult,
       secondPass: {
@@ -707,9 +707,12 @@ describe('CloneResultsPanel', () => {
     expect(pass.querySelector('p')?.textContent).toBe(
       'Second pass — lookups filled in once the record they point at was in: 1/2',
     );
-    expect(pass.querySelector('li')?.textContent).toBe(
-      'Account source=001xx002 target=001yy002 Key_Contact__c=<source 003xx009> — ' +
-        "Cycle FK 'Key_Contact__c' could not be resolved — referenced parent (source 003xx009) was not cloned",
+    // The words of a run's sentences come after the first results drawn.
+    await vi.waitFor(() =>
+      expect(pass.querySelector('li')?.textContent).toBe(
+        'Account source=001xx002 target=001yy002 Key_Contact__c=<source 003xx009> — ' +
+          'The lookup Key_Contact__c stays empty: the record it names (source 003xx009) was not cloned.',
+      ),
     );
   });
 
@@ -731,6 +734,7 @@ describe('CloneResultsPanel', () => {
         ],
       },
     };
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
     try {
       render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
@@ -794,6 +798,7 @@ describe('CloneResultsPanel', () => {
     it('says them apart from what the target refused, under their object and record by record', async () => {
       // Under the code and the English sentence of the run, a French page read
       // half in English.
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
       await i18n.changeLanguage('fr');
       const parent = {
         objectApiName: 'Account',

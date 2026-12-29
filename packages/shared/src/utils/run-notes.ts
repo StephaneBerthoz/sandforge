@@ -13,6 +13,7 @@
  * where it is written is changed here with it.
  */
 
+import { FORGE_LISTS, FORGE_SENTENCES, FORGE_WORDS_BEFORE_THE_ORGS } from './forge-notes.js';
 import {
   wording,
   wordsIn,
@@ -81,6 +82,7 @@ const ROW_WHYS: readonly Wording[] = [
 
 /** The lists a sentence holds, each item said by a key of its own. */
 const LISTS: WordingLists = {
+  ...FORGE_LISTS,
   /** What has a row linked, or written all the same. */
   ways: [
     wording(
@@ -639,6 +641,7 @@ const SEED_SENTENCES: readonly Wording[] = [
  * asked last, as each takes in whatever follows it.
  */
 const IN_THE_ORGS_WORDS: readonly Wording[] = [
+  ...FORGE_WORDS_BEFORE_THE_ORGS,
   wording('runNotes.seed.articleLeftDraft', 'Left a draft: {{why}}'),
   wording('runNotes.seed.caseNotLinkedWhy', 'Not linked: {{why}}'),
 ];
@@ -684,6 +687,7 @@ const SENTENCES: readonly Wording[] = [
   ...RECORD_TYPE_SENTENCES,
   ...KEY_SENTENCES,
   ...SEED_SENTENCES,
+  ...FORGE_SENTENCES,
 ];
 
 /** What a line of a results page says: its sentences, and what stands around them. */
@@ -720,7 +724,7 @@ const FIELDS_NAMED = / \[[\w., ]+\]$/;
 function wordsOf(text: string): SyncNoteWords[] | undefined {
   return (
     fieldsLeftOut(text) ??
-    (wordsIn(text, SENTENCES, LISTS) ?? wordsIn(text, IN_THE_ORGS_WORDS))?.map(withItsCause)
+    (wordsIn(text, SENTENCES, LISTS) ?? wordsIn(text, IN_THE_ORGS_WORDS, LISTS))?.map(withItsCause)
   );
 }
 
@@ -801,6 +805,6 @@ export function runNoteWordings(): readonly string[] {
 
 /** The fields a note names, and how many more it counts: five at most are named. */
 export function namedAndMore(value: SyncNoteValue): { fields: string; more: string } | undefined {
-  const cut = typeof value === 'string' ? /^(.+) and (\d+) more$/.exec(value) : null;
+  const cut = typeof value === 'string' ? /^(.+?),? and (\d+) more$/.exec(value) : null;
   return cut ? { fields: cut[1], more: cut[2] } : undefined;
 }
