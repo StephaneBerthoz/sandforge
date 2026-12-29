@@ -7,6 +7,7 @@ import type {
   ListedAnonymizationTemplate,
   MaskingNotResumed,
   MaskingResumeObject,
+  MaskingUnanswered,
   MaskingWaiting,
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
@@ -18,6 +19,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { ruleTypeLabel } from './ruleTypeLabel';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
+import { mayMaskWords, unansweredWords } from './maskingUnanswered';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { resumeReasonShown } from './resumeRefusal';
@@ -241,7 +243,10 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
   const headingId = useId();
   const [asked, setAsked] = useState<{ id: string; act: 'resume' | 'abandon' } | null>(null);
   /** The one given up here last, said once the list no longer holds it. */
-  const [givenUp, setGivenUp] = useState<string | null>(null);
+  const [givenUp, setGivenUp] = useState<{
+    id: string;
+    unanswered: MaskingUnanswered | undefined;
+  } | null>(null);
   const list = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
     'dataops:maskings-waiting',
     { orgId },
@@ -298,7 +303,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
     unread === null &&
     !busy &&
     !list.loading &&
-    !maskings.some(({ id }) => id === givenUp);
+    !maskings.some(({ id }) => id === givenUp.id);
   if (maskings.length === 0 && !isGivenUp && unread === null) return null;
   // One that another window or terminal still writes has not stopped: under a title of its own.
   const groups = [
@@ -342,6 +347,7 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
       {isGivenUp && (
         <p role="status" className="text-xs text-text-primary" data-testid="waiting-given-up">
           {t('dataops.waiting.givenUp')}
+          {givenUp.unanswered && ` ${unansweredWords(t, givenUp.unanswered)}`}
         </p>
       )}
       {groups.map(({ key, ones }, index) => (
@@ -386,6 +392,11 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
                             formatted: formatNumber(one.left),
                           })}
                     </span>
+                    {one.unanswered && (
+                      <span data-testid="waiting-unanswered">
+                        {mayMaskWords(t, one.unanswered)}
+                      </span>
+                    )}
                     <span className="text-text-secondary">
                       {one.templateName !== undefined
                         ? t('dataops.waiting.template', { name: one.templateName })
@@ -442,17 +453,17 @@ const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
           onClose={close}
           onConfirm={() => {
             close();
-            setGivenUp(chosen.id);
+            setGivenUp({ id: chosen.id, unanswered: chosen.unanswered });
             onAbandon(chosen.templateId, chosen.id);
           }}
           title={t('dataops.waiting.abandonTitle', { objects: objectsOf(chosen), org: orgName })}
           description={
-            chosen.left === undefined
+            (chosen.left === undefined
               ? t('dataops.waiting.abandonUncounted')
               : t('dataops.waiting.abandonDescription', {
                   count: chosen.left,
                   formatted: formatNumber(chosen.left),
-                })
+                })) + (chosen.unanswered ? ` ${unansweredWords(t, chosen.unanswered)}` : '')
           }
           confirmLabel={t('dataops.waiting.abandon')}
         />

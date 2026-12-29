@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { MaskingUnanswered } from '@sandforge/shared';
+
 import type {
   KeptMasking,
   MaskingsWaiting,
@@ -19,8 +21,16 @@ const KEPT: KeptMasking = {
 };
 
 /** Give up what `found` finds, the journals answering `stopped`. */
-async function givesUp(found: ToGiveUp, stopped: MaskingStopped = {}) {
-  const giveUp = vi.fn(() => stopped);
+async function givesUp(
+  found: ToGiveUp,
+  stopped: MaskingStopped = {},
+  unanswered?: MaskingUnanswered,
+) {
+  let kept = true;
+  const giveUp = vi.fn(() => {
+    kept = false;
+    return stopped;
+  });
   const replies = { refused: vi.fn(), ended: vi.fn() };
   const host = {
     orgName: 'UAT',
@@ -33,6 +43,8 @@ async function givesUp(found: ToGiveUp, stopped: MaskingStopped = {}) {
   const waiting = {
     toGiveUp: () => found,
     giveUp,
+    // Nothing kept of it says which call it stopped during once it is gone.
+    unansweredOf: () => (kept ? unanswered : undefined),
     said: ({ id, templateId, objects }: KeptMasking) => ({ id, templateId, objects }),
   } as unknown as MaskingsWaiting;
   await giveUpMasking(waiting, { orgId: 'org-1', templateId: 'tpl-1' }, replies, host);
@@ -60,9 +72,27 @@ describe('giving up a masking that stopped', () => {
   it('hands one in slices to its set', async () => {
     const set = { setId: 'set-1' } as BackupSet;
     const { giveUp, replies, host } = await givesUp({ given: { ...KEPT, set } });
-    expect(host.giveUpSet).toHaveBeenCalledExactlyOnceWith(set);
+    expect(host.giveUpSet).toHaveBeenCalledExactlyOnceWith(set, undefined);
     expect(giveUp).not.toHaveBeenCalled();
     expect(replies.ended).not.toHaveBeenCalled();
+  });
+
+  it('says which records the org may mask all the same, read before what is kept of it goes, and hands them with a set', async () => {
+    const until = '2026-12-01T10:10:00Z';
+    const unanswered = { records: 200, until, inBackup: true as const };
+    const { replies } = await givesUp({ given: KEPT }, { stopped: { runId: 'run-1' } }, unanswered);
+    expect(replies.ended).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        unanswered,
+        message: expect.stringMatching(
+          /until a run masks them\. But the call it stopped during got no answer: until 2026-12-01T10:10:00Z, the org may still mask the 200 record\(s\)/,
+        ) as string,
+      }),
+    );
+
+    const set = { setId: 'set-1' } as BackupSet;
+    const { host } = await givesUp({ given: { ...KEPT, set } }, {}, unanswered);
+    expect(host.giveUpSet).toHaveBeenCalledExactlyOnceWith(set, unanswered);
   });
 
   it('refuses one in slices another process writes, and leaves its set as it is', async () => {

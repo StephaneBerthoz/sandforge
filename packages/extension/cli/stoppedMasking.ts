@@ -9,6 +9,7 @@ import {
   ANONYMIZE_EVERYTHING_FLAG,
   AUTO_PERSONAL_TEMPLATE_ID,
   type DataOpsAnonymizeCoverageResponse,
+  type MaskingUnanswered,
   type MaskingWaiting,
 } from '@sandforge/shared';
 
@@ -17,6 +18,7 @@ import { NOTHING_TO_RESUME } from '../src/modules/dataops/resumeOffer.js';
 import { stoppedWhen } from '../src/modules/dataops/stoppedRun.js';
 import { setReached } from '../src/modules/dataops/slices/backupSet.js';
 import { slicesReachedWords } from '../src/modules/dataops/slices/slicesReached.js';
+import { unansweredAside, unansweredSentence } from '../src/modules/dataops/unansweredMasking.js';
 import { commandOf, typedWord } from './invocation.js';
 import type { RunRefusal } from './runRefused.js';
 
@@ -125,7 +127,7 @@ function waitingWords(one: MaskingWaiting): string {
         : '';
   const template = one.templateName ?? 'a template deleted since';
   const left = one.left === undefined ? '' : `, ${one.left} record(s) left`;
-  return `${objects}${filter}, with ${template}${left}`;
+  return `${objects}${filter}, with ${template}${left}${unansweredAside(one.unanswered)}`;
 }
 
 /** Why no line carries one on, where none does. */
@@ -258,11 +260,17 @@ export function leftBesideLines(waiting: readonly MaskingWaiting[], of: WaitingO
   ];
 }
 
-/** What is asked before a masking that stopped is given up: undefined while it goes on. */
+/**
+ * What is asked before a masking that stopped is given up: undefined while it
+ * goes on.
+ *
+ * @param unanswered - Of the call it stopped during, when the org never answered it.
+ */
 export function giveUpQuestion(
   kept: KeptMasking,
   templateName: string,
   org: string,
+  unanswered?: MaskingUnanswered,
 ): string | undefined {
   if (kept.goesOn !== undefined) return undefined;
   if (kept.set) {
@@ -271,7 +279,8 @@ export function giveUpQuestion(
       `Give up set ${setId} of ${templateName} on ${org}, ` +
       `${slicesReachedWords(setReached(kept.set))}, last moved ${lastActivityAt}? Nothing ` +
       'more is masked and no resume carries it on; the records masked stay so, each slice ' +
-      `with its snapshot, which --restore ${setId} puts back until the retention deletes them.`
+      `with its snapshot, which --restore ${setId} puts back until the retention deletes them.` +
+      unansweredSentence(unanswered)
     );
   }
   const when = stoppedWhen(kept);
@@ -281,6 +290,7 @@ export function giveUpQuestion(
     : `what was kept of a masking run of ${templateName} on ${org}, which does not read`;
   return (
     `Give up ${run}? No resume carries it on; what it masked stays masked, and the records it ` +
-    'left keep their values until a run masks them. Nothing is written to the org.'
+    `left keep their values until a run masks them.${unansweredSentence(unanswered)} Nothing is ` +
+    'written to the org.'
   );
 }

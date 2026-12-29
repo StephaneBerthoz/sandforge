@@ -20,7 +20,15 @@ import { isMaskingVerification, verificationLines, withoutRecordIds } from './ve
 /** A masking that stopped before its end, as the tool says it: names and counts. */
 export type MaskingLeftSaid = Pick<
   MaskingWaiting,
-  'id' | 'setId' | 'templateName' | 'objects' | 'stoppedAt' | 'left' | 'goesOn' | 'notResumed'
+  | 'id'
+  | 'setId'
+  | 'templateName'
+  | 'objects'
+  | 'stoppedAt'
+  | 'left'
+  | 'unanswered'
+  | 'goesOn'
+  | 'notResumed'
 > & { filtered?: true };
 
 /** {@link MaskingLeftSaid} of one the script lists. */
@@ -33,6 +41,7 @@ function leftSaidOf(one: MaskingWaiting): MaskingLeftSaid {
     ...(one.where !== undefined ? { filtered: true as const } : {}),
     ...(one.stoppedAt !== undefined ? { stoppedAt: one.stoppedAt } : {}),
     ...(one.left !== undefined ? { left: one.left } : {}),
+    ...(one.unanswered ? { unanswered: one.unanswered } : {}),
     ...(one.goesOn ? { goesOn: true as const } : {}),
     ...(one.notResumed !== undefined ? { notResumed: one.notResumed } : {}),
   };

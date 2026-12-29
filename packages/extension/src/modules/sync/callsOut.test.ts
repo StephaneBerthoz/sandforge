@@ -151,6 +151,19 @@ describe('the calls that are out', () => {
     expect(left()).toHaveLength(2);
   });
 
+  it('are read of some runs alone, or of all but one', () => {
+    for (const runId of ['run-1', 'run-2', 'run-3']) {
+      calls({ runId }).goes({ ...CONTACTS, objectApiName: `${runId}__c` });
+    }
+    const of = (options: { ofRuns?: string[]; notOf?: string }): string[] =>
+      callsOutIn(ORG, { dir, ...options })
+        .map(({ objectApiName }) => objectApiName)
+        .sort();
+    expect(of({ ofRuns: ['run-1', 'run-3', 'run-9'] })).toEqual(['run-1__c', 'run-3__c']);
+    expect(of({ ofRuns: [] })).toEqual([]);
+    expect(of({ notOf: 'run-1' })).toEqual(['run-2__c', 'run-3__c']);
+  });
+
   it('name no org, no run and no value in their files, which their owner alone reads', () => {
     calls().goes({
       ...CONTACTS,

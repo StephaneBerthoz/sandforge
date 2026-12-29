@@ -12,6 +12,21 @@ import type { ISODateString } from './common.types.js';
 export type MaskingNotResumed = 'rulesChanged' | 'templateGone' | 'noPlace' | 'snapshotGone';
 
 /**
+ * The records of the call a masking stopped during, which got no answer: the
+ * org may be running it still, or may have run it.
+ */
+export interface MaskingUnanswered {
+  records: number;
+  /**
+   * When its longest call is over: until then, the org may still mask them.
+   * Absent once it is, when the org may have masked them.
+   */
+  until?: ISODateString;
+  /** Set when a backup kept on this machine holds their values from before. */
+  inBackup?: true;
+}
+
+/**
  * A masking of an org that stopped before its end. It waits for its resume,
  * or to be given up, whatever other masking ended since: one of other
  * objects, or of another filter, changes nothing of it. Names and counts, and
@@ -37,6 +52,8 @@ export interface MaskingWaiting {
   stoppedAfter?: ISODateString;
   /** How many records it left with their values; absent when it is not known. */
   left?: number;
+  /** Of those, the records of the call it stopped during; absent when the org answered each of its calls. */
+  unanswered?: MaskingUnanswered;
   /** Set while a run of it still writes: it has not stopped, and is not given up. */
   goesOn?: true;
   /** What a run is asked for to carry it on: the objects named, none for its template's, and the filter. */

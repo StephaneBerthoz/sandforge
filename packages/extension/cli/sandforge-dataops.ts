@@ -315,7 +315,10 @@ Options:
                          resume carries it on. What it masked stays masked, with its
                          snapshots, which --restore puts back until the retention
                          deletes them; the records it did not reach keep their
-                         values. It writes nothing to the org
+                         values. Those of a call it was killed or cut off during,
+                         which the org may still mask, are counted, with the time
+                         a --restore gives them back from. It writes nothing to
+                         the org
   --restore <id>         put back the values a snapshot holds, by Id: the id a run
                          printed, a snapshot's or a set of slices'. Of a set, every
                          slice not put back yet, in their order: stopped part way,
@@ -2400,7 +2403,8 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     if ('given' in found && !args.yes) {
       const name =
         templates.find((t) => t.id === found.given.templateId)?.name ?? 'a template deleted since';
-      const question = giveUpQuestion(found.given, name, args.org);
+      const unanswered = handler.waiting.unansweredOf(found.given);
+      const question = giveUpQuestion(found.given, name, args.org, unanswered);
       if (question !== undefined && !(await confirm(question))) {
         log('Nothing given up.');
         return;

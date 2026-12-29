@@ -352,6 +352,30 @@ describe('the maskings that stopped, on the Masking tab', () => {
     }
   });
 
+  it('says which records of one that stopped during a call the org may still mask, in the list, before it is given up and after', () => {
+    const until = new Date(Date.now() + 5 * 60_000).toISOString();
+    const left = { ...CONTACTS, unanswered: { records: 2, until, inBackup: true as const } };
+    list = state({ maskings: [left, LEADS] });
+    const { rerender } = render(panel());
+    const may =
+      /The call it stopped during got no answer: until .+, the org may still mask the 2 records it was sent\./;
+    const back = /Restore its backup from then on to get their values back\./;
+    expect(screen.getAllByTestId('waiting-unanswered')).toHaveLength(1);
+    expect(screen.getByTestId('waiting-unanswered')).toHaveTextContent(may);
+
+    fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
+    const asked = screen.getByText(/The 5 records it left keep their values/);
+    expect(asked).toHaveTextContent(may);
+    expect(asked).toHaveTextContent(back);
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    list = state({ maskings: [] });
+    rerender(panel());
+    const givenUp = screen.getByTestId('waiting-given-up');
+    expect(givenUp).toHaveTextContent('The masking is given up');
+    expect(givenUp).toHaveTextContent(may);
+    expect(givenUp).toHaveTextContent(back);
+  });
+
   it('gives up the one picked by its id, and says it once the list no longer holds it', () => {
     const { rerender } = render(panel());
     fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));

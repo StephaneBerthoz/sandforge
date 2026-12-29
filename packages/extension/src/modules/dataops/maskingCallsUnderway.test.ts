@@ -247,6 +247,39 @@ describe('the calls of a masking', () => {
     ).toHaveLength(2);
   });
 
+  it('are read of one masking alone, each record once, with those its checkpoint names', () => {
+    killedDuring(journalsOf());
+    killedDuring(journalsOf(), 'run-2');
+    const { calls } = journalsOf();
+    const of = (runs: string[], checkpoint?: Parameters<typeof calls.ofMasking>[2]) =>
+      calls.ofMasking(ORG, runs, checkpoint).map(({ objectApiName, ids }) => [objectApiName, ids]);
+    const all = MASKED.map(({ Id }) => Id);
+
+    expect(of(['run-1'])).toEqual([['Contact', all]]);
+    expect(of(['run-3'])).toEqual([]);
+    expect(calls.ofMasking('org-2', ['run-1'], undefined)).toEqual([]);
+
+    stopped(3);
+    const [kept] = checkpoints.points(ORG, TEMPLATE);
+    // The note dates the call better than its checkpoint, which the run wrote as it stopped.
+    expect(of(['run-1'], kept.checkpoint)).toEqual([['Contact', all]]);
+    expect(calls.ofMasking(ORG, ['run-3'], kept.checkpoint)).toEqual([
+      { objectApiName: 'Contact', at: kept.checkpoint.savedAt, ids: all },
+    ]);
+
+    // Kept since the call went without a record of it: a resume read them back.
+    const later = {
+      ...kept.checkpoint,
+      savedAt: new Date(Date.now() + 1_000).toISOString(),
+      objects: [{ objectApiName: 'Contact', done: false, refused: [] }],
+    };
+    expect(of(['run-1'], later)).toEqual([]);
+
+    // One that does not read names no record: the restore waits for it, and nothing is counted of it.
+    for (const name of notes()) writeFileSync(path.join(NOTES, name), 'not a note');
+    expect(of(['run-1'])).toEqual([]);
+  });
+
   it('are waited for when the note does not read, and forgotten a day after', async () => {
     killedDuring(journalsOf());
     const file = path.join(NOTES, notes()[0]);

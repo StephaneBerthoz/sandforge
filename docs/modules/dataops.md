@@ -1711,7 +1711,10 @@ until it is resumed.
 
 - **Where they are listed.** The Masking tab lists each masking of the org that
   stopped, with its objects, its filter, the template, how many records it left
-  when that is known, and two ways out, **Resume** and **Abandon**. What one
+  when that is known, and two ways out, **Resume** and **Abandon**. Of one killed
+  or cut off during a write, it says how many records the org may still mask, and
+  until when; so do the question **Abandon** asks and what it ends on, with the
+  way their values come back. What one
   killed before 1.96.0 left is counted in the org after the list is drawn, over
   the person accounts alone where it masks them alone, and not at all where its
   filter or its rules no longer say which records those are. A list that could
@@ -1878,7 +1881,15 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   id. When none stopped, exit `1`, `NOTHING_TO_ABANDON`, the other maskings of
   the org that wait listed under it. While another process still writes that run, or when
   the system keeps the journal, nothing is given up: exit `1`, naming the run
-  or the file
+  or the file. The records it left keep their values until a run masks them,
+  but for those of a write it was killed or cut off during: giving a masking up
+  does not stop the org, which may still run that write for ten minutes at
+  most. The question, and the message, say how many records it was sent and
+  until when the org may mask them; a restore of the run's backup, asked from
+  then on, puts their values back, and one asked before is refused
+  (`RESTORE_CALL_UNDERWAY`). Past that time, they say that the org may have
+  masked them. `--json` gives them as `unanswered`: `records`, `until` while the
+  write may still run, and `inBackup` when a backup kept here holds their values
 - **A `--rules` file edited while its set is open** stops the next run, exit
   `1`, and its dry run too: nothing is masked, no second template is saved.
   Give the file its first rules back and end the set with `--resume`, or give

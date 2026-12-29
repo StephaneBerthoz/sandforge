@@ -4,6 +4,8 @@
  * snapshot stays until the retention takes it. Nothing is written to the org.
  */
 
+import type { MaskingUnanswered } from '@sandforge/shared';
+
 import type { DataOpsVoice } from '../../modules/dataops/dataOpsAutomation.js';
 import {
   notGivenUp,
@@ -30,8 +32,8 @@ export interface GiveUpReplies {
 export interface GiveUpHost extends GivenUpSaid {
   onCommandLine: boolean;
   log: (line: string) => void;
-  /** Give up a run in slices, by its set. */
-  giveUpSet: (set: BackupSet) => Promise<void>;
+  /** Give up a run in slices, by its set, and the call it stopped during, when one got no answer. */
+  giveUpSet: (set: BackupSet, unanswered?: MaskingUnanswered) => Promise<void>;
 }
 
 /**
@@ -57,7 +59,9 @@ export async function giveUpMasking(
   const { set, elsewhere } = found.given;
   // One of this window is refused by the set, which holds its backups.
   if (elsewhere) return refuseAs(elsewhere.runId);
-  if (set) return host.giveUpSet(set);
+  // Read before what is kept of it goes: the org runs the call all the same.
+  const unanswered = waiting.unansweredOf(found.given);
+  if (set) return host.giveUpSet(set, unanswered);
   const { stopped: given, goesOn } = waiting.giveUp(found.given);
   if (!given) return refuseAs(goesOn ?? found.given.id);
   host.log(`[INFO] dataops: masking run ${given.runId ?? '(unread)'} given up`);
@@ -68,8 +72,9 @@ export async function giveUpMasking(
     recordsFailed: 0,
     recordsNotMasked: 0,
     objects: [],
-    message: givenUpMessage(given, host),
+    message: givenUpMessage(given, host, unanswered),
     errors: [],
     abandoned: true,
+    ...(unanswered ? { unanswered } : {}),
   });
 }

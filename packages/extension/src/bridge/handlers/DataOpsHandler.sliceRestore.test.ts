@@ -406,37 +406,93 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
+  /**
+   * Mask contacts, the process killed as its update numbered `nth` is out: the
+   * org took it, and is still to run it. What makes it run.
+   */
+  async function killedAt(
+    org: SlicedOrg,
+    nth: number,
+    more: Record<string, unknown>,
+    id: string,
+  ): Promise<() => Promise<unknown>> {
+    const conn = org.connection;
+    const sobject = conn.sobject as (name: string) => {
+      update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
+    };
+    let sent = 0;
+    let runs: () => Promise<unknown> = async () => undefined;
+    await new Promise<void>((killed) => {
+      conn.sobject = (name: string) => ({
+        ...sobject(name),
+        update: async (batch: Array<Record<string, unknown>>) => {
+          if (++sent !== nth) return sobject(name).update(batch);
+          runs = () => sobject(name).update(batch);
+          killed();
+          return new Promise<never>(() => undefined);
+        },
+      });
+      vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
+      const asked = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], snapshot: true };
+      void send('dataops:anonymize', { orgId: 'org-1', ...asked, ...more }, id);
+    });
+    return runs;
+  }
+
+  it('says of a set whose resume was killed during a call which records the org may still mask, as it is given up', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-slices-'));
+    try {
+      const store = new BackupRecordStore(nodeBackupFiles(dir));
+      handler.setBackupRecordStore(store);
+      const org = orgOf(contactsOf(2500));
+      const asked = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], snapshot: true };
+      await send(
+        'dataops:anonymize',
+        { orgId: 'org-1', ...asked, slices: true, maxRequests: 12 },
+        'run-1',
+      );
+      expect(new BackupSetStore(config).get('run-1')?.state).toBe('open');
+      expect(handler.waiting.saidOn('org-1')[0]).not.toHaveProperty('unanswered');
+
+      await killedAt(org, 1, { slices: true, resumeFrom: 'run-1' }, 'run-2');
+      handler = handlerOver(store);
+
+      expect(handler.waiting.saidOn('org-1')).toMatchObject([
+        { setId: 'run-1', unanswered: { records: 200, inBackup: true } },
+      ]);
+      const giveUp = { templateId: 'tpl-gdpr-standard', abandon: true, abandonRun: 'run-1' };
+      await send('dataops:anonymize', { orgId: 'org-1', ...giveUp }, 'give-up');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({
+        abandoned: true,
+        unanswered: { records: 200, until: expect.any(String) },
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it('waits, once a masking killed during a call is given up, for the call the org may still be running', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'sandforge-slices-'));
     try {
       const store = new BackupRecordStore(nodeBackupFiles(dir));
       handler.setBackupRecordStore(store);
       const org = orgOf(contactsOf(500));
-      const conn = org.connection;
-      const sobject = conn.sobject as (name: string) => {
-        update: (batch: Array<Record<string, unknown>>) => Promise<unknown>;
-      };
-      // The org takes the second update and is still to run it: the process that sent it is killed.
-      let sent = 0;
-      let runs: () => Promise<unknown> = async () => undefined;
-      await new Promise<void>((killed) => {
-        conn.sobject = (name: string) => ({
-          ...sobject(name),
-          update: async (batch: Array<Record<string, unknown>>) => {
-            if (++sent !== 2) return sobject(name).update(batch);
-            runs = () => sobject(name).update(batch);
-            killed();
-            return new Promise<never>(() => undefined);
-          },
-        });
-        vi.mocked(getJsforceConnection).mockResolvedValue(conn as never);
-        const asked = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], snapshot: true };
-        void send('dataops:anonymize', { orgId: 'org-1', ...asked, slices: true }, 'run-1');
-      });
+      const runs = await killedAt(org, 2, { slices: true }, 'run-1');
       handler = handlerOver(store);
       const giveUp = { templateId: 'tpl-gdpr-standard', objects: ['Contact'], abandon: true };
       await send('dataops:anonymize', { orgId: 'org-1', ...giveUp }, 'give-up');
       expect(new BackupSetStore(config).get('run-1')?.state).toBe('abandoned');
+      const given = last('dataops:anonymize:response')?.payload;
+      expect(given).toMatchObject({
+        abandoned: true,
+        unanswered: { records: 200, inBackup: true },
+      });
+      const { until } = given?.unanswered as { until: string };
+      expect(given?.message).toContain(
+        'The records no slice reached keep their values. But the call it stopped during got no ' +
+          `answer: until ${until}, the org may still mask the 200 record(s) it was sent. A ` +
+          'restore of its backup, asked from then on, puts their values back.',
+      );
 
       await send('dataops:rollback', { orgId: 'org-1', operationId: 'run-1' }, 'rb-1');
       expect(last('dataops:error')?.payload).toMatchObject({

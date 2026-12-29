@@ -24,6 +24,7 @@ import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
 import { MaskingJournals, maskingJournalFile } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RUN_FORGOTTEN } from '../src/modules/dataops/restoredRuns.js';
 import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { maskingsOfStore, maskingsWaitingIn } from './maskingsOfStore.js';
@@ -398,6 +399,30 @@ describe('the maskings of an org that wait in a store', () => {
     } finally {
       rmSync(note);
     }
+  });
+
+  it('say which records of the call a set was killed during the org may mask, by the org it was noted under', () => {
+    openMasking(fileConfigStore(join(storeDir, 'snapshots.json')), storeDir, {
+      orgId: 'DEV',
+      organizationId: ORG_ID,
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: contact(9),
+      lastActivityAt: AT,
+    });
+    const sent = [1, 2].map((n) => ({ id: contact(n), fields: ['Email'], digest: '' }));
+    const calls = new CallsOut({ orgId: ORG_ID, runId: 'set-1', by: 'masking' });
+    calls.goes({ doing: 'update', objectApiName: 'Contact', rows: 2, sent });
+    try {
+      expect(maskingsWaitingIn(storeDir, DEV)[0].unanswered).toEqual({
+        records: 2,
+        until: expect.any(String),
+        inBackup: true,
+      });
+    } finally {
+      calls.answered('Contact');
+    }
+    expect(maskingsWaitingIn(storeDir, DEV)[0]).not.toHaveProperty('unanswered');
   });
 
   it('are none, and nothing is made on the disk, where nothing was kept', () => {

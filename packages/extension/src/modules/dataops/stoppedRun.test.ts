@@ -35,6 +35,13 @@ describe('what a run given up says', () => {
     );
   });
 
+  it('says which of the records it left the org may mask all the same', () => {
+    const unanswered = { records: 200, inBackup: true as const };
+    expect(givenUpMessage({ runId: 'run-1' }, SAID, unanswered)).toMatch(
+      /The records it left keep their values until a run masks them\. But the call it stopped during got no answer: the org may have masked the 200 record\(s\) it was sent\. A restore of its backup puts their values back\.$/,
+    );
+  });
+
   it('says what was kept of a run that does not read is gone', () => {
     const said = givenUpMessage({}, SAID);
     expect(said).toContain('What was kept of the last masking run of this template on DEV');

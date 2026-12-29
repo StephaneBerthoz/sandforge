@@ -15,6 +15,7 @@ import type {
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
   MaskingHistoryRun,
+  MaskingUnanswered,
   RefusedRows,
   RestoreShortObject,
   SliceSetResult,
@@ -54,6 +55,7 @@ import {
   CompliancePanel,
   EmptyPanel,
 } from './dataOpsParts';
+import type { SliceRun } from './AnonymizePanel';
 import {
   isDataOpsTab,
   landingOf,
@@ -137,9 +139,7 @@ function readHistoryRun(answer: Record<string, unknown> | null): MaskingHistoryR
  * The set of a masking run in slices, as its answer says it once it ended —
  * or as an answer that gave the set up says it —, or none: a run of no slice.
  */
-function readSliceRun(
-  answer: Record<string, unknown> | null,
-): { result: SliceSetResult; abandoned?: boolean } | null {
+function readSliceRun(answer: Record<string, unknown> | null): SliceRun | null {
   const slices = answer?.slices;
   if (typeof slices !== 'object' || slices === null) return null;
   const result = slices as Partial<SliceSetResult>;
@@ -147,6 +147,7 @@ function readSliceRun(
   return {
     result: slices as SliceSetResult,
     ...(answer?.abandoned === true ? { abandoned: true } : {}),
+    ...(answer?.unanswered ? { unanswered: answer.unanswered as MaskingUnanswered } : {}),
   };
 }
 

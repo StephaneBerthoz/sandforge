@@ -345,6 +345,57 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     expect(stderr).toContain('--accept-unread-job goes with --restore.');
   });
 
+  it('says as it is given up how many records the call it was killed during may still mask, until when, and that a restore asked from then gives them back', async () => {
+    const rows = contactsOf(600);
+    const before = rows.map((r) => ({ ...r }));
+    const { hung, run: orgRuns } = orgOf(rows, 2, true);
+    const sentAt = Date.now();
+    void main(['node', 'sandforge-dataops.ts', ...LINE, '--yes', '--store', store]).catch(
+      () => undefined,
+    );
+    await hung;
+    stdout = '';
+    stderr = '';
+    const said =
+      /But the call it stopped during got no answer: until (\S+Z), the org may still mask the 200 record\(s\) it was sent\. A restore of its backup, asked from then on, puts their values back\./;
+
+    // Asked before, and nothing given up where nobody answers.
+    expect(await run(...LINE, '--abandon')).toBe(2);
+    expect(stdout + stderr).toMatch(said);
+    process.exitCode = undefined;
+    stdout = '';
+    expect(await run(...LINE, '--abandon', '--yes', '--json')).toBeUndefined();
+    const { posted } = JSON.parse(stdout) as {
+      posted: Array<{ type: string; payload: Record<string, unknown> }>;
+    };
+    const result = posted.find(({ type }) => type === 'dataops:anonymize:response')?.payload as {
+      message: string;
+      unanswered: { records: number; until: string };
+    };
+    expect(result.message).toMatch(said);
+    const { records, until } = result.unanswered;
+    expect(records).toBe(200);
+    expect(said.exec(result.message)?.[1]).toBe(until);
+    const left = Date.parse(until) - sentAt;
+    expect(left).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(left).toBeLessThan(11 * 60_000);
+
+    // The org runs the call after all, and the restore it names gives them back.
+    orgRuns();
+    expect(rows[200].Email).not.toBe(before[200].Email);
+    const kept = JSON.parse(readFileSync(join(store, 'snapshots.json'), 'utf8')) as object;
+    const [snapshot] = Object.keys(kept).filter((key) => /^backup:[^:]+$/.test(key));
+    expect(result.message).toContain(`--restore ${snapshot.slice(7)}`);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(until) });
+    try {
+      const restore = ['--org', 'ORG', '--restore', snapshot.slice(7), '--yes'];
+      expect(await run('anonymize', ...restore)).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(rows).toEqual(before);
+  });
+
   it('resumes a run whose journal does not read from what the machine still holds of it, says so, and masks every record again', async () => {
     const rows = contactsOf(600);
     const { update, hung } = orgOf(rows, 2);

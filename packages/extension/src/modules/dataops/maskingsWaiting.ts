@@ -14,6 +14,7 @@ import {
   SLICE_REFUSAL,
   type AnonymizationTemplateRule,
   type ListedAnonymizationTemplate,
+  type MaskingUnanswered,
   type MaskingWaiting,
 } from '@sandforge/shared';
 
@@ -35,6 +36,7 @@ import type {
   MaskingStopped,
 } from './maskingWriteAhead.js';
 import type { BackupSet, BackupSetStore } from './slices/backupSet.js';
+import { unansweredOf } from './unansweredMasking.js';
 
 /** The code of a giving up that names none of the maskings that stopped, when there are several. */
 export const SEVERAL_MASKINGS_STOPPED = 'SEVERAL_MASKINGS_STOPPED';
@@ -73,7 +75,9 @@ interface GivenTo {
 /** What the maskings that wait are read from. */
 export interface MaskingsWaitingDeps {
   checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf'>;
-  journals: Pick<MaskingJournals, 'everyLeft' | 'giveUp' | 'templatesOf'>;
+  journals: Pick<MaskingJournals, 'everyLeft' | 'giveUp' | 'templatesOf'> & {
+    calls: Pick<MaskingJournals['calls'], 'ofMasking'>;
+  };
   sets: () => Pick<BackupSetStore, 'list' | 'openFor'>;
   /** A template kept, by its id. */
   templateOf: (templateId: string) => ListedAnonymizationTemplate | undefined;
@@ -275,6 +279,7 @@ export class MaskingsWaiting {
     const way = this.wayOf(one, template, given);
     const where = one.asked?.where ?? given?.asked.where;
     const left = leftOf(one);
+    const unanswered = this.unansweredOf(one);
     return {
       id: one.id,
       ...(one.set ? { setId: one.set.setId } : {}),
@@ -286,9 +291,24 @@ export class MaskingsWaiting {
       ...(one.at !== undefined ? { stoppedAt: one.at } : {}),
       ...(one.after !== undefined ? { stoppedAfter: one.after } : {}),
       ...(left !== undefined ? { left } : {}),
+      ...(unanswered ? { unanswered } : {}),
       ...(one.goesOn !== undefined ? { goesOn: true as const } : {}),
       ...way,
     };
+  }
+
+  /**
+   * The records of the call one stopped during, which got no answer: the org
+   * may mask them whatever becomes of it. Undefined when each of its calls was
+   * answered, and while it goes on.
+   */
+  unansweredOf({ orgId, id, goesOn, checkpoint, set }: KeptMasking): MaskingUnanswered | undefined {
+    if (goesOn !== undefined) return undefined;
+    const runs = [id, set?.setId, checkpoint?.id].filter((run) => run !== undefined);
+    const left = unansweredOf(this.deps.journals.calls.ofMasking(orgId, runs, checkpoint));
+    // In slices, each is backed up before a record of it is masked.
+    const inBackup = set !== undefined || this.deps.isKept(`${id}-snapshot`);
+    return left && { ...left, ...(inBackup ? { inBackup: true as const } : {}) };
   }
 
   /** Those of an org, as a surface says them, the last to stop first. */

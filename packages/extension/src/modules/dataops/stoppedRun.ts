@@ -8,7 +8,10 @@
  * up, while its rules were still kept.
  */
 
+import type { MaskingUnanswered } from '@sandforge/shared';
+
 import type { MaskingStopped } from './maskingWriteAhead.js';
+import { unansweredSentence } from './unansweredMasking.js';
 
 /** What giving a run up says of it, once it is. */
 export interface GivenUpSaid {
@@ -36,10 +39,14 @@ export function stoppedWhen({
 /** `words` as the start of a sentence. */
 const asASentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
-/** What a run given up says: what stays masked, how its values come back, what was left. */
+/**
+ * What a run given up says: what stays masked, how its values come back, what
+ * was left, and of that the records the org may mask all the same.
+ */
 export function givenUpMessage(
   given: NonNullable<MaskingStopped['stopped']>,
   said: GivenUpSaid,
+  unanswered?: MaskingUnanswered,
 ): string {
   const { runId } = given;
   const when = stoppedWhen(given);
@@ -55,7 +62,7 @@ export function givenUpMessage(
       : '';
   return (
     `${run} given up: no resume carries it on. What it masked stays masked.${back} The records ` +
-    'it left keep their values until a run masks them.'
+    `it left keep their values until a run masks them.${unansweredSentence(unanswered)}`
   );
 }
 

@@ -173,6 +173,7 @@ export function maskingsWaitingIn(storeDir: string, org: Required<OrgPutBack>): 
     readOnly: () => true,
     snapshots: (alias, templateId) => snapshotsOfRuns(config, alias, templateId),
     setOpen: (alias, templateId) => sets.openFor(alias, templateId) !== undefined,
+    filedUnder: () => org.organizationId,
     writtenByOthers,
   });
   return new MaskingsWaiting({

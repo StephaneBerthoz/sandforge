@@ -41,9 +41,14 @@ import {
   type UnansweredCall,
 } from '../sync/unansweredCalls.js';
 import { rowsById } from './archivedActivities.js';
-import { unconfirmedRowOf, type MaskingCheckpointStore } from './MaskingCheckpointStore.js';
+import {
+  unconfirmedRowOf,
+  type MaskingCheckpoint,
+  type MaskingCheckpointStore,
+} from './MaskingCheckpointStore.js';
 import { heldInOrg } from './maskingResume.js';
 import type { MaskingJournals } from './maskingWriteAhead.js';
+import type { UnansweredMaskingCall } from './unansweredMasking.js';
 
 /** What wrote records a restore puts back, as it says why it waits; `run` when the note does not read. */
 const STOPPED = {
@@ -281,5 +286,43 @@ export class MaskingCalls {
       }),
     );
     return [...noted, ...stopped];
+  }
+
+  /**
+   * The calls of one masking no answer came of: those noted since its place
+   * was last kept, and the records its checkpoint names, the note of their
+   * call dating them when there is one. A call noted before, whose records the
+   * checkpoint no longer names, is one a resume read back. Read on this
+   * machine alone.
+   *
+   * @param runs - Its run, and those that carried it on, as far as they are known.
+   */
+  ofMasking(
+    orgId: string,
+    runs: readonly string[],
+    checkpoint: MaskingCheckpoint | undefined,
+  ): UnansweredMaskingCall[] {
+    const kept = Date.parse(checkpoint?.savedAt ?? '');
+    const named = new Set(
+      (checkpoint?.objects ?? []).flatMap(({ unconfirmed = [] }) =>
+        unconfirmed.map(({ id }) => idKey(id)),
+      ),
+    );
+    const noted = callsOutIn(this.filedUnder(orgId), { ofRuns: runs }).map(
+      ({ objectApiName, at, sent = [] }) => ({
+        objectApiName,
+        at,
+        ids: sent
+          .map(({ id }) => id)
+          .filter((id) => !(Date.parse(at) < kept) || named.has(idKey(id))),
+      }),
+    );
+    const known = new Set(noted.flatMap(({ ids }) => ids.map(idKey)));
+    const left = (checkpoint?.objects ?? []).map(({ objectApiName, unconfirmed = [] }) => ({
+      objectApiName,
+      at: checkpoint?.savedAt ?? '',
+      ids: unconfirmed.map(({ id }) => id).filter((id) => !known.has(idKey(id))),
+    }));
+    return [...noted, ...left].filter(({ ids }) => ids.length > 0);
   }
 }

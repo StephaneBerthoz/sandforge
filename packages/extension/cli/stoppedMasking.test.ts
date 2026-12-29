@@ -102,6 +102,26 @@ describe('the question before a run is given up', () => {
     );
   });
 
+  it('says, before it is given up, which records the org may still mask, a set as a run', () => {
+    const unanswered = { records: 200, until: '2026-12-01T10:10:00Z', inBackup: true as const };
+    const said =
+      'But the call it stopped during got no answer: until 2026-12-01T10:10:00Z, the org may ' +
+      'still mask the 200 record(s) it was sent. A restore of its backup, asked from then on, ' +
+      'puts their values back.';
+    expect(giveUpQuestion({ ...KEPT, at: SAVED }, 'GDPR', 'ORG', unanswered)).toContain(
+      `until a run masks them. ${said} Nothing is written to the org.`,
+    );
+    const set = {
+      setId: 'set-1',
+      lastActivityAt: SAVED,
+      size: 500,
+      objects: [],
+    } as unknown as NonNullable<Parameters<typeof giveUpQuestion>[0]['set']>;
+    expect(giveUpQuestion({ ...KEPT, set }, 'GDPR', 'ORG', unanswered)).toContain(
+      `puts back until the retention deletes them. ${said}`,
+    );
+  });
+
   it('asks nothing while it goes on', () => {
     expect(giveUpQuestion({ ...KEPT, goesOn: 'run-1' }, 'GDPR', 'ORG')).toBeUndefined();
   });
@@ -119,6 +139,18 @@ describe('the maskings that wait, each with its lines', () => {
     left: 5,
     resume: { objects: ['Contact'], where: FILTER },
   };
+
+  it('says of those one left which the org may mask, still or already', () => {
+    const until = '2026-12-01T10:10:00Z';
+    const firstOf = (unanswered: MaskingWaiting['unanswered']) =>
+      waitingLines([{ ...WAITS, unanswered }], { org: 'ORG' })[0];
+    expect(firstOf({ records: 2, until })).toMatch(
+      /, 5 record\(s\) left, 2 of a call without an answer, which the org may still mask until 2026-12-01T10:10:00Z$/,
+    );
+    expect(firstOf({ records: 2 })).toMatch(
+      /, 5 record\(s\) left, 2 of a call without an answer, which the org may have masked$/,
+    );
+  });
 
   it('gives the whole line that carries one on, and the one that gives it up', () => {
     const [named, rest, giveUp] = waitingLines([WAITS], { org: 'ORG', store: '/my store' });

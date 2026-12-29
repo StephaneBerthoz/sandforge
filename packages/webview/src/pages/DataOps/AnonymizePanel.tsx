@@ -11,6 +11,7 @@ import type {
   ListedAnonymizationTemplate,
   MaskingHistoryRun,
   MaskingStopped,
+  MaskingUnanswered,
   SliceSetResult,
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
@@ -45,6 +46,7 @@ import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
 import { MaskingEnded } from './MaskingEnded';
 import { MaskingsWaiting, type ResumedScope } from './MaskingsWaiting';
 import { leftTheOrgAsItWas, type MaskingEndedSaid } from './readMaskingEnded';
+import { unansweredWords } from './maskingUnanswered';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
@@ -56,6 +58,14 @@ import { resumeNotOfferedWords } from './resumeRefusal';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
 import { ValuesAhead } from './ValuesAhead';
+
+/** The set of a run in slices, as its end says it, or as giving it up does. */
+export interface SliceRun {
+  result: SliceSetResult;
+  abandoned?: boolean;
+  /** Of one given up, the records of the call it stopped during, which got no answer. */
+  unanswered?: MaskingUnanswered;
+}
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -140,7 +150,7 @@ export interface AnonymizePanelProps {
    * Of the last run in slices, its set as its end says it — each slice, the
    * rows created late, whether slices are left —, or the set it gave up.
    */
-  sliceRun?: { result: SliceSetResult; abandoned?: boolean } | null;
+  sliceRun?: SliceRun | null;
   /** Open Backups on a set of slices. */
   onOpenSet?: (setId: string) => void;
   /**
@@ -618,7 +628,7 @@ const AnonymizeProgress: React.FC<{ progress: { percentage: number; step: string
  * back. Of a set given up, what giving it up left.
  */
 const SliceRunResult: React.FC<{
-  run: { result: SliceSetResult; abandoned?: boolean };
+  run: SliceRun;
   onOpenSet?: (setId: string) => void;
 }> = ({ run, onOpenSet }) => {
   const { t } = useTranslation();
@@ -652,6 +662,7 @@ const SliceRunResult: React.FC<{
             count: refused,
             formatted: formatNumber(refused),
           })}`}
+        {run.unanswered && ` ${unansweredWords(t, run.unanswered)}`}
       </p>
       {slices.length > 0 && (
         <div className="overflow-x-auto">
@@ -874,6 +885,9 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const openSet = selectedCoverage?.sliceSet?.state === 'open' ? selectedCoverage.sliceSet : null;
   /** Whether Resume carries on a run in slices. */
   const resumesSlices = openSet !== null || stoppedHere?.resume?.slices === true;
+  const openUnanswered = selectedCoverage?.waiting?.find(
+    ({ setId }) => setId !== undefined && setId === openSet?.setId,
+  )?.unanswered;
   /** The objects past what one backup holds, which a run keeping the values masks in slices. */
   const sliced = slicedObjects(selectedCoverage?.objects);
   const slicesPlan = selectedCoverage?.plan;
@@ -1559,10 +1573,12 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 org: orgName,
                 name: selectedTemplate.name,
               })}
-              description={t('dataops.slices.open.abandonDescription', {
-                count: openSet.done,
-                formatted: formatNumber(openSet.done),
-              })}
+              description={
+                t('dataops.slices.open.abandonDescription', {
+                  count: openSet.done,
+                  formatted: formatNumber(openSet.done),
+                }) + (openUnanswered ? ` ${unansweredWords(t, openUnanswered)}` : '')
+              }
               confirmLabel={t('dataops.slices.open.abandonConfirm')}
             />
           )}

@@ -140,6 +140,8 @@ export interface CallsOutOptions {
 export interface CallsRead extends CallsOutOptions {
   /** Not those of this run, whose own file tells of them. */
   notOf?: string | undefined;
+  /** Those of these runs alone. */
+  ofRuns?: readonly string[];
 }
 
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -210,9 +212,14 @@ function callIn({ file, stats }: { file: string; stats: Stats }): CallOut | unde
  * (`readUnansweredCalls`).
  */
 export function callsOutIn(orgId: string, options: CallsRead = {}): CallOut[] {
-  const own = options.notOf !== undefined ? notesPrefixOf(orgId, options.notOf) : undefined;
+  const own = options.notOf === undefined ? undefined : notesPrefixOf(orgId, options.notOf);
+  const asked = options.ofRuns?.map((runId) => notesPrefixOf(orgId, runId));
   return notesOf(orgId, options)
-    .filter(({ file }) => own === undefined || !basename(file).startsWith(own))
+    .filter(({ file }) => {
+      const name = basename(file);
+      if (own !== undefined && name.startsWith(own)) return false;
+      return asked === undefined || asked.some((prefix) => name.startsWith(prefix));
+    })
     .flatMap((note) => callIn(note) ?? []);
 }
 

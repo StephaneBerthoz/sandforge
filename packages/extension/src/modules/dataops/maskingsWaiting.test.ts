@@ -178,6 +178,37 @@ describe('the maskings of an org that stopped before their end', () => {
     expect(waiting.saidOn('org-2')).toEqual([]);
   });
 
+  it('say which records of the call one stopped during the org may mask, and whether a backup holds them', () => {
+    const digest = 'a'.repeat(64);
+    const sent = [11, 12].map((n) => ({ id: idOf(n), fields: ['Email'], digest }));
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        done: false,
+        afterId: idOf(12),
+        refused: [],
+        unconfirmed: sent,
+      },
+    ];
+    const savedAt = new Date().toISOString();
+    stopped('run-1', 10, {}, { objects, savedAt });
+    const [now] = waiting.saidOn('org-1');
+    expect(now.unanswered?.records).toBe(2);
+    expect(Date.parse(now.unanswered?.until ?? '') - Date.parse(savedAt)).toBeLessThanOrEqual(
+      10 * 60_000 + 1_000,
+    );
+    expect(now.unanswered).not.toHaveProperty('inBackup');
+
+    // Ten minutes later, the call is over; and the backup of the run is kept.
+    stopped('run-1', 10, {}, { objects, snapshot: true });
+    config.set('backup:run-1-snapshot', {}, 'backups');
+    expect(waiting.saidOn('org-1')[0].unanswered).toEqual({ records: 2, inBackup: true });
+
+    // A run that goes on has a call out like any other.
+    const [kept] = waiting.keptOn('org-1');
+    expect(waiting.unansweredOf({ ...kept, goesOn: 'run-2' })).toBeUndefined();
+  });
+
   it('say why no resume carries one on: rules changed, template gone, no place', () => {
     stopped('run-1', 10, { rules: [{ ...RULES[0], ruleType: 'hash' }] });
     expect(waiting.saidOn('org-1')[0]).toMatchObject({ notResumed: 'rulesChanged' });

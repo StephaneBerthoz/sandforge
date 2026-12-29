@@ -92,6 +92,7 @@ describe('the verification dataops_verify answers', () => {
         where: "LastName = 'Example'",
         stoppedAt: '2026-01-05T09:00:00.000Z',
         left: 5,
+        unanswered: { records: 2, until: '2026-01-05T09:10:00Z', inBackup: true },
         resume: { objects: ['Contact'], where: "LastName = 'Example'" },
       },
       { id: 'run-2', templateId: 'tpl-1', objects: ['Lead'], goesOn: true },
@@ -109,6 +110,7 @@ describe('the verification dataops_verify answers', () => {
         filtered: true,
         stoppedAt: '2026-01-05T09:00:00.000Z',
         left: 5,
+        unanswered: { records: 2, until: '2026-01-05T09:10:00Z', inBackup: true },
       },
       { id: 'run-2', objects: ['Lead'], goesOn: true },
     ]);

@@ -2,7 +2,7 @@ import type { BaseMessage } from './base.messages.js';
 import type { SaveRefused } from './file.messages.js';
 import type { ReadAs } from '../common.types.js';
 import type { MaskingStopped } from '../maskingStopped.types.js';
-import type { MaskingWaiting } from '../maskingWaiting.types.js';
+import type { MaskingWaiting, MaskingUnanswered } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RestoreShortObject, RunNotice } from '../restoreEnded.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
@@ -1269,6 +1269,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     slices?: SliceSetResult;
     /** Present when the request gave up the set of slices it names, and masked nothing. */
     abandoned?: true;
+    /** Of a masking given up, the records of the call it stopped during, which got no answer. */
+    unanswered?: MaskingUnanswered;
     /**
      * The other maskings of the org that stopped before their end and still
      * wait, the last to stop first. Absent when none does.

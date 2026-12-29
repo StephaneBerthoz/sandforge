@@ -1568,6 +1568,31 @@ describe('AnonymizePanel', () => {
       expect(onAbandon).toHaveBeenCalledWith('tpl-1', 'set-1');
     });
 
+    it('says before the open run is given up which records the org may still mask', () => {
+      const until = new Date(Date.now() + 5 * 60_000).toISOString();
+      const unanswered = { records: 200, until, inBackup: true as const };
+      const of = { templateId: 'tpl-1', objects: ['Contact'] };
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{
+            ...open,
+            waiting: [
+              { ...of, id: 'run-9', unanswered: { records: 7 } },
+              { ...of, id: 'run-2', setId: 'set-1', unanswered },
+            ],
+          }}
+          onAbandon={vi.fn()}
+        />,
+      );
+      fireEvent.click(screen.getByTestId('abandon-btn'));
+      expect(screen.getByText(/those no slice reached, keep their values/).textContent).toMatch(
+        /the org may still mask the 200 records it was sent\. Restore its backup from then on/,
+      );
+    });
+
     it('says the slice a run backs up, then the one it masks, in the reader’s words', () => {
       const { rerender } = render(
         <AnonymizePanel
@@ -1827,6 +1852,7 @@ describe('AnonymizePanel', () => {
           selectedTemplateId="tpl-1"
           sliceRun={{
             abandoned: true,
+            unanswered: { records: 200, inBackup: true },
             result: {
               setId: 'set-1',
               size: 1_000,
@@ -1860,7 +1886,9 @@ describe('AnonymizePanel', () => {
       expect(screen.getByTestId('anonymize-slices-summary').textContent).toBe(
         'Run given up: nothing more is masked. The records masked by the 1 slice it went through ' +
           'stay masked with its backup, which Restore puts back until it expires; those the org ' +
-          'refused, and those no slice reached, keep their values.',
+          'refused, and those no slice reached, keep their values. The call it stopped during got ' +
+          'no answer: the org may have masked the 200 records it was sent. Restore its backup to ' +
+          'get their values back.',
       );
       expect(screen.queryByTestId('anonymize-slices-left')).toBeNull();
     });

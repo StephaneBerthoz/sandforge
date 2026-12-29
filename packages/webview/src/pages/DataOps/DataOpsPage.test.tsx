@@ -2481,6 +2481,30 @@ describe('DataOpsPage', () => {
       mockCoverageData = null;
     });
 
+    it('says once a set is given up which records the org may have masked all the same', async () => {
+      const sliceSet = { setId: 'set-1', done: 1, total: 2, state: 'open', size: 1_000 };
+      const savedAt = '2026-11-14T10:00:00.000Z';
+      const { rerender } = await openTemplate({ ...past, sliceSet: { ...sliceSet, savedAt } });
+      fireEvent.click(screen.getByTestId('abandon-btn'));
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      const slices = { setId: 'set-1', size: 1_000, state: 'abandoned', objects: [] };
+      mockAbandonMutationState = {
+        ...mockAbandonMutationState,
+        data: {
+          status: 'success',
+          abandoned: true,
+          slices: { ...slices, lateRecords: 0, requestsSpent: 0 },
+          unanswered: { records: 200, inBackup: true },
+        },
+      };
+      rerender(<DataOpsPage />);
+
+      expect(screen.getByTestId('anonymize-slices-summary').textContent).toContain(
+        'the org may have masked the 200 records it was sent. Restore its backup to get their',
+      );
+      mockCoverageData = null;
+    });
+
     it('says a run in slices ended, slices left or not, where any tab shows it', () => {
       const { rerender } = render(<DataOpsPage />);
       const result = (state: string) => ({
