@@ -32,6 +32,7 @@ import {
   type RelationFields,
   type RelationRow,
 } from '../../../core/common/directRelations.js';
+import type { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT_CONTACT_RELATION,
@@ -105,6 +106,8 @@ export class DirectRelations {
     private readonly deps: Partial<
       Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields'>
     >,
+    /** Where the run counts the calls it sends again, which its price does not foresee. */
+    private readonly again?: Pick<CallsSentAgain, 'count'>,
   ) {}
 
   /** The fields the target takes of a relation, as its describe says; nothing when it would not say. */
@@ -160,7 +163,8 @@ export class DirectRelations {
       ),
     );
     const waiting = new Set<string>();
-    let first = true;
+    /** The times the updates went: past the first, without what the target refused. */
+    let rounds = 0;
     const said = await giveRelationsTheirFields({
       rows,
       found,
@@ -168,9 +172,8 @@ export class DirectRelations {
       fixedFields,
       ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
       beforeUpdate: (sent) => {
-        // Sent again without what was refused, the second time: told once.
-        if (!first) return;
-        first = false;
+        // Told once, as they first go.
+        if (++rounds > 1) return;
         for (const record of sent) waiting.add(String(record['Id']));
         const filled = sent.flatMap((record): ForgeRelationFilled[] => {
           const id = String(record['Id']);
@@ -194,6 +197,7 @@ export class DirectRelations {
               answers,
             );
           }
+          if (rounds > 1) this.again?.count('fields');
           try {
             answers.push(...(await updateRecords(targetOrgId, ACCOUNT_CONTACT_RELATION, call)));
           } catch (err: unknown) {

@@ -5,6 +5,7 @@ import {
   RELATIONS_PER_UPDATE,
   type RelationsToLink,
 } from './DirectRelations.js';
+import { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 
 const RELATION = 'AccountContactRelation';
@@ -72,6 +73,38 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
       records: RELATIONS_PER_UPDATE + 1,
       given: RELATIONS_PER_UPDATE + 1,
     });
+  });
+
+  it('counts among the calls sent again those without the field the target refused', async () => {
+    const { deps, input, calls } = target(2);
+    const again = new CallsSentAgain();
+    const relations = new DirectRelations(
+      {
+        ...deps,
+        updateRecords: async (org, object, rows) =>
+          (await deps.updateRecords(org, object, rows)).map((answer, at) =>
+            'Roles' in rows[at]
+              ? {
+                  ...answer,
+                  success: false,
+                  errors: ['bad value'],
+                  errorDetails: [
+                    { statusCode: 'INVALID_FIELD', message: 'bad value', fields: ['Roles'] },
+                  ],
+                }
+              : answer,
+          ),
+      },
+      again,
+    );
+
+    await relations.link({
+      ...input,
+      records: input.records.map((record) => ({ ...record, IsActive: false })),
+    });
+
+    expect(calls).toHaveLength(2);
+    expect(again.list()).toEqual([{ why: 'fields', calls: 1 }]);
   });
 
   it('leaves out, once cancelled, those it has not given yet, for the part that takes the run up', async () => {

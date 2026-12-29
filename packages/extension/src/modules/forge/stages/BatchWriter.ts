@@ -1268,7 +1268,7 @@ export class BatchWriter {
     this.batchStrategy = batchStrategy ?? new ForgeBatchStrategyService();
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
     this.ruledRows = new RuledRowsSent(splitting.allowance);
-    this.directRelations = new DirectRelations(deps);
+    this.directRelations = new DirectRelations(deps, splitting.again);
   }
 
   /**
