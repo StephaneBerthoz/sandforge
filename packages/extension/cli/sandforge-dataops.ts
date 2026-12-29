@@ -2632,12 +2632,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   // Its verification, asked and not begun, is cut.
   const cut =
     failed(answer) || answer.payload?.cancelled === true || answer.payload?.status !== 'success';
-  /** What the run kept the values it masked under; a resume's, under the id of the run it resumes. */
-  const backupId =
-    (answer.payload?.snapshot as { operationId: string } | undefined)?.operationId ??
-    set?.setId ??
-    (args.mode === 'resume' ? `${checkpoint!.id}-snapshot` : undefined);
-  if (interrupted && (cut || args.verify)) {
+  // The run says where its values are, a resume those of the run it carries on, if it kept any.
+  const keptIn = answer.payload?.valuesKeptIn;
+  const backupId = typeof keptIn === 'string' ? keptIn : undefined;
+  if (interrupted && (cut || (args.verify && backupId !== undefined))) {
     if (args.verify) emit(args.mode);
     const line = cut
       ? maskingInterruptedLine(set?.setId)

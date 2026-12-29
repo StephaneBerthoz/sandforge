@@ -1538,11 +1538,52 @@ describe('DataOpsPage', () => {
           templateId: 'tpl-1',
           status: 'success',
           snapshot: { operationId: 'req-mask-1-snapshot', totalRecords: 3 },
+          valuesKeptIn: 'req-mask-1-snapshot',
         },
       };
       await openTemplate();
 
       expect(screen.getByTestId('masking-verify-req-mask-1-snapshot')).toBeDefined();
+    });
+
+    it.each([
+      ['a resume of a run that kept them', 'run-1-snapshot'],
+      ['a run in slices', 'set-1'],
+    ])('offers to verify the masking against what the run names, of %s', async (_what, keptIn) => {
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: { templateId: 'tpl-1', status: 'success', valuesKeptIn: keptIn },
+      };
+      await openTemplate();
+
+      expect(screen.getByTestId(`masking-verify-${keptIn}`)).toBeDefined();
+    });
+
+    it('still says it cannot be verified after the resume of a run that kept no values', async () => {
+      mockCoverageData = {
+        templateId: 'tpl-1',
+        objects: [{ objectApiName: 'Contact', count: 2500, backedUp: 2500, truncated: false }],
+        checkpoint: { id: 'run-1', savedAt: '2026-10-09T10:00:00.000Z' },
+      };
+      await openTemplate();
+      fireEvent.click(screen.getByTestId('resume-btn'));
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'dev1' } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+      expect(mockAnonymizeMutate).toHaveBeenCalledWith(
+        expect.objectContaining({ resumeFrom: 'run-1' }),
+      );
+      mockCoverageData = null;
+
+      // Its answer: the run it carried on kept no value, and neither did it.
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: { templateId: 'tpl-1', status: 'success', valuesKeptIn: null },
+      };
+      fireEvent.click(screen.getByTestId('page-tab-backup'));
+      fireEvent.click(screen.getByTestId('page-tab-anonymize'));
+
+      expect(screen.getByTestId('masking-verify-not-kept')).toBeDefined();
+      expect(screen.queryByTestId('masking-verify-btn')).toBeNull();
     });
 
     it('says a run that kept no values cannot be verified', async () => {

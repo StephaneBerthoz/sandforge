@@ -1129,6 +1129,13 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      * backup a restore names, and the rows it holds.
      */
     snapshot?: { operationId: string; totalRecords: number };
+    /**
+     * What a verification of the run reads: its snapshot, its set of slices,
+     * or, of a resume, the snapshot of the run it carries on; null when no
+     * value was kept, and nothing can verify it. Absent of an answer that gave
+     * a run up.
+     */
+    valuesKeptIn?: string | null;
     /** What the run's mute assigned, kept quiet and left running, when it was asked to mute. */
     mutedAutomation?: MutedAutomation;
     /** What the duplicate rules wrote during it; absent when no object it masked has one. */

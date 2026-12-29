@@ -327,6 +327,8 @@ export const recoveryStatusSchema = z
       .strictObject({
         at: instantSchema,
         by: z.enum(['editor', 'dataops', 'env']),
+        /** Set when it kept no value before it wrote: nothing can verify it. */
+        keptNoValues: z.literal(true).optional(),
         verification: z
           .strictObject({
             verifiedAt: instantSchema,

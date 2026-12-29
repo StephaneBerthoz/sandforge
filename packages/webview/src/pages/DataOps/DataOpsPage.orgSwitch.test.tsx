@@ -174,6 +174,7 @@ describe('DataOpsPage once another org is picked', () => {
     await maskUat();
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
       snapshot: { operationId: 'snap-1', totalRecords: 3 },
+      valuesKeptIn: 'snap-1',
     });
     await answerAll();
     fireEvent.click(screen.getByTestId('masking-verify-btn'));
@@ -209,6 +210,7 @@ describe('DataOpsPage once another org is picked', () => {
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
       status: 'partial',
       snapshot: { operationId: 'snap-1', totalRecords: 3 },
+      valuesKeptIn: 'snap-1',
       objects: [{ objectApiName: 'Contact', notMasked: 2, notInSnapshot: 2, notInSnapshotIds: [] }],
     });
     await answerAll();
@@ -261,6 +263,7 @@ describe('DataOpsPage once another org is picked', () => {
     // Ended while the other org is shown, its result waits for its own org.
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
       snapshot: { operationId: 'snap-1', totalRecords: 3 },
+      valuesKeptIn: 'snap-1',
     });
     await answerAll();
     expect(screen.queryByTestId('anonymize-elsewhere')).not.toBeInTheDocument();

@@ -363,6 +363,7 @@ for (const theme of THEMES) {
           message: 'Anonymization completed: 42 records processed.',
           errors: [],
           snapshot: { operationId: `${String(ran.id)}-snapshot`, totalRecords: 42 },
+          valuesKeptIn: `${String(ran.id)}-snapshot`,
         },
       });
       await expect(page.getByTestId('anonymize-snapshot-taken')).toContainText(

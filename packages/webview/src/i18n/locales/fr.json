@@ -3607,6 +3607,10 @@
         "unseen": "{{object}} : non comparé, la source ou la cible ne montre pas {{fields}} à l'utilisateur avec lequel SandForge se connecte, ou les lui montre masqués, sans « Afficher les données chiffrées » (View Encrypted Data).",
         "notWritten": "{{object}} : la cible ne montre pas {{fields}}, l'exécution n'en a donc écrit aucun : aucune copie n'en contient à comparer.",
         "notRecorded": "{{object}} : non comparé. L'exécution a choisi les champs à anonymiser en l'écrivant, et elle a été enregistrée avant que SandForge garde ce choix."
+      },
+      "refused": {
+        "valuesGone": "Les valeurs que ce masquage a écrasées ne sont plus sur cette machine : l'exécution n'en a peut-être conservé aucune, ou la rétention, ou une personne, les a supprimées depuis. Il n'y a rien à quoi comparer l'org.",
+        "notAMasking": "Cette sauvegarde n'est pas celle d'un masquage : rien n'y dit ce qu'un masquage a écrit. Vérifiez la sauvegarde prise par une exécution de masquage, ou son ensemble de tranches."
       }
     },
     "history": {
@@ -11218,6 +11222,7 @@
       "masking": {
         "toDo": "Ouvre le masquage de DataOps sur {{alias}} : masquez ce que le rafraîchissement a copié de la production avant l'arrivée des testeurs.",
         "ranAfterRefresh": "Masqué sur {{alias}} après le rafraîchissement, sans vérification : Vérifier le masquage, dans DataOps, relit ses enregistrements par Id.",
+        "ranKeptNoValues": "Masqué sur {{alias}} après le rafraîchissement. L'exécution n'a conservé aucune valeur, elle ne peut donc pas être vérifiée : laissez « Conserver d'abord les valeurs » coché à la prochaine, dans DataOps.",
         "maskedVerified": "Masqué et vérifié sur {{alias}} après le rafraîchissement : chaque enregistrement masqué a été relu, et aucune valeur ne reste.",
         "maskedValuesLeft": "Masqué sur {{alias}} après le rafraîchissement, mais sa vérification a trouvé des valeurs restantes : ouvrez le masquage de DataOps pour les masquer à nouveau.",
         "replayedUnmasked": "Masqué sur {{alias}} après le rafraîchissement, mais un point de contrôle y a été rejoué depuis sans masquage : ses enregistrements peuvent contenir des données réelles. Ouvrez le masquage de DataOps pour les masquer, ou ignorez cette étape s'ils n'en contiennent pas.",

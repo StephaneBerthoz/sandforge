@@ -3607,6 +3607,10 @@
         "unseen": "{{object}}: não comparado, a origem ou o destino não mostra {{fields}} ao usuário com o qual o SandForge se conecta, ou os mostra mascarados, sem “Exibir dados criptografados” (View Encrypted Data).",
         "notWritten": "{{object}}: o destino não mostra {{fields}}, então a execução não gravou nenhum deles: nenhuma cópia contém um para comparar.",
         "notRecorded": "{{object}}: não comparado. A execução escolheu quais campos anonimizar ao gravá-lo, e foi registrada antes de o SandForge guardar essa escolha."
+      },
+      "refused": {
+        "valuesGone": "Os valores que este mascaramento sobrescreveu não estão mais nesta máquina: a execução talvez não tenha guardado nenhum, ou a retenção, ou uma pessoa, os removeu desde então. Não há com o que comparar a org.",
+        "notAMasking": "Este backup não é o de um mascaramento: nada nele diz o que um mascaramento gravou. Verifique o backup que uma execução de mascaramento fez, ou o conjunto de partes dela."
       }
     },
     "history": {
@@ -11218,6 +11222,7 @@
       "masking": {
         "toDo": "Abre o mascaramento do DataOps em {{alias}}: mascare o que a atualização copiou da produção antes da chegada dos testadores.",
         "ranAfterRefresh": "Mascarado em {{alias}} após a atualização, sem verificação: Verificar o mascaramento, no DataOps, relê seus registros por Id.",
+        "ranKeptNoValues": "Mascarado em {{alias}} após a atualização. A execução não guardou nenhum valor, então não pode ser verificada: deixe “Guardar os valores antes” marcado na próxima, no DataOps.",
         "maskedVerified": "Mascarado e verificado em {{alias}} após a atualização: cada registro mascarado foi relido, e nenhum valor restou.",
         "maskedValuesLeft": "Mascarado em {{alias}} após a atualização, mas a verificação encontrou valores restantes: abra o mascaramento do DataOps para mascará-los novamente.",
         "replayedUnmasked": "Mascarado em {{alias}} após a atualização, mas desde então um ponto de verificação foi reproduzido lá sem mascaramento: os seus registros podem conter dados reais. Abra o mascaramento do DataOps para mascará-los, ou ignore esta etapa se eles não os contiverem.",

@@ -228,6 +228,15 @@ describe('the handoff note of Back into service', () => {
         '- Not verified: Verify the masking in DataOps, or `sandforge dataops verify`, reads ' +
         'its records again by Id.',
     );
+    const keptNone = recoveryHandoffNoteOf({
+      status: status({ maskedAt: at, masking: { at, by: 'editor', keptNoValues: true } }),
+      org: ORG,
+      at: '2026-11-18T16:00:00.000Z',
+    });
+    expect(keptNone).toContain(
+      '- Not verified, and nothing can verify it: the run kept no value to compare the org with.',
+    );
+    expect(keptNone).not.toContain('sandforge dataops verify');
     const left = recoveryHandoffNoteOf({
       status: status({
         maskedAt: at,

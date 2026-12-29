@@ -1073,8 +1073,9 @@ export function maskingToVerifyOf(
     refused: {
       code: BACKUP_NOT_FOUND,
       message:
-        `No backup or set of slices "${backupId}" of this org is kept on this machine: the ` +
-        'retention may have removed it, or it was taken from another org.',
+        `No backup or set of slices "${backupId}" of this org is kept on this machine: ` +
+        (runOfSnapshot(backupId) !== undefined ? 'the run may have kept no value, ' : '') +
+        'the retention may have removed it, or it was taken from another org.',
     },
   };
   const raw = stores.meta(backupId);

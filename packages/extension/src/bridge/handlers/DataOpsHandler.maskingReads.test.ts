@@ -1102,6 +1102,50 @@ describe('DataOpsHandler — what a masking reads', () => {
         if ('snapshot' in keep) expect((await verified()).totals.notKept).toBe(1);
       });
 
+      it('has no value kept anywhere, after a run that kept none, its resume and the resume of that', async () => {
+        const org = writtenThen(450, () => registry.abort('m1'));
+        const templateId = await template(EMAIL);
+        await run({ templateId });
+        const kept = (): unknown => last('dataops:anonymize:response')?.valuesKeptIn;
+        expect(last('dataops:anonymize:response')).toMatchObject({ cancelled: true });
+        expect(kept()).toBeNull();
+
+        // The resume is stopped in its turn, and carried on from where it was.
+        const left = org.rows.find((row) => row.Email !== MASKED)?.Id;
+        org.refuse.set(String(left), 'Blocked by a validation rule');
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+        expect(last('dataops:anonymize:response')).toMatchObject({ recordsNotMasked: 1 });
+        expect(kept()).toBeNull();
+
+        org.refuse.clear();
+        await run({ templateId, resumeFrom: 'm1' }, 'm3');
+        expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+        expect(kept()).toBeNull();
+        // And the audit trail says so of each, for whoever reads the run again.
+        const runs = new AuditTrailStore(deps.configStore)
+          .list()
+          .entries.filter((one) => one.action === 'anonymize_execute');
+        expect(runs.map((one) => one.details?.keptNoValues)).toEqual([true, true, true]);
+      });
+
+      it('has its values in the snapshot of the run its resumes carry on, which verifies them', async () => {
+        const org = writtenThen(450, () => registry.abort('m1'));
+        const templateId = await template(EMAIL);
+        await run({ templateId, snapshot: true });
+        const kept = (): unknown => last('dataops:anonymize:response')?.valuesKeptIn;
+        expect(kept()).toBe('m1-snapshot');
+
+        const left = org.rows.find((row) => row.Email !== MASKED)?.Id;
+        org.refuse.set(String(left), 'Blocked by a validation rule');
+        await run({ templateId, resumeFrom: 'm1' }, 'm2');
+        expect(kept()).toBe('m1-snapshot');
+
+        org.refuse.clear();
+        await run({ templateId, resumeFrom: 'm1' }, 'm3');
+        expect(kept()).toBe('m1-snapshot');
+        expect((await verified()).verdict).toBe('clean');
+      });
+
       it('is looked for from when the snapshot was read, by the resume of a run that kept no date', async () => {
         const org = writtenThen(250, (o) => {
           o.insert(late());

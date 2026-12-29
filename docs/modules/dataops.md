@@ -1691,7 +1691,10 @@ those values. It writes nothing.
   in slices holds every field of its records, and nothing says which a
   masking wrote: it offers no verification, and asked from the command line
   it is refused, `MASKING_NOT_VERIFIABLE`. A run that kept no values cannot
-  be verified: its result says so, and how to keep them on the next run
+  be verified: its result says so, and how to keep them on the next run. The
+  result of its resume says the same, as the resume of a run that kept them
+  is verified against the backup of that run. The run says which it is, in
+  `valuesKeptIn` of its answer -- the backup or the set to verify, or null
 - **Values left.** For each masked field, a record that still holds the
   value kept, not empty, is a value left, counted per object and per field.
   A value its rule writes as it was is counted apart, never as left: a

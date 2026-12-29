@@ -169,6 +169,7 @@ export function maskingsOfTrail(
         runId: run.operationId ?? run.id,
         at: new Date(run.timestamp).toISOString(),
         by,
+        ...(run.details?.['keptNoValues'] === true ? { keptNoValues: true as const } : {}),
         ...(verification !== undefined ? { verification } : {}),
       };
     });
@@ -189,6 +190,7 @@ export function newestMaskingOf(
   return {
     at: newest.at,
     by: newest.by,
+    ...(newest.keptNoValues === true ? { keptNoValues: true as const } : {}),
     ...(newest.verification !== undefined ? { verification: newest.verification } : {}),
   };
 }

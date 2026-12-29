@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { MaskingVerification } from '@sandforge/shared';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 
@@ -9,6 +10,7 @@ interface MutationState {
   data: unknown;
   loading: boolean;
   error: string | null;
+  errorCode: string | null;
   reset: ReturnType<typeof vi.fn>;
   requestId: string | null;
 }
@@ -18,6 +20,7 @@ const idle = (): MutationState => ({
   data: null,
   loading: false,
   error: null,
+  errorCode: null,
   reset: vi.fn(),
   requestId: null,
 });
@@ -393,6 +396,23 @@ describe('MaskingVerify', () => {
     render(<MaskingVerify orgId="org-1" backupId="by-hand" />);
 
     expect(screen.getByRole('alert').textContent).toBe('Backup by-hand keeps no masking.');
+  });
+
+  it.each([
+    ['BACKUP_NOT_FOUND', /^Les valeurs que ce masquage a écrasées ne sont plus sur cette machine/],
+    ['MASKING_NOT_VERIFIABLE', /^Cette sauvegarde n'est pas celle d'un masquage/],
+  ])('says %s in the language of the page', async (code, words) => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      Object.assign(verify, { error: 'No backup of this org is kept here.', errorCode: code });
+
+      render(<MaskingVerify orgId="org-1" backupId="run-1-snapshot" />);
+
+      expect(screen.getByRole('alert').textContent).toMatch(words);
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });
 

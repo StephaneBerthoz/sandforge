@@ -37,6 +37,15 @@ const NOT_READ_KEYS: Readonly<Record<string, string>> = {
   SNAPSHOT_DAMAGED: 'dataops.verify.damaged',
 };
 
+/**
+ * Why a verification was refused, in the page's language: the values are no
+ * longer on this machine, or the backup is no masking's.
+ */
+const REFUSED_KEYS: Readonly<Record<string, string>> = {
+  BACKUP_NOT_FOUND: 'dataops.verify.refused.valuesGone',
+  MASKING_NOT_VERIFIABLE: 'dataops.verify.refused.notAMasking',
+};
+
 /** The color each verdict is said in. */
 const VERDICT_CLASS: Record<MaskingVerdict, string> = {
   clean: 'text-text-primary',
@@ -482,6 +491,7 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
     responseType: 'dataops:anonymize:verify:open:response',
     errorType: 'dataops:error',
   });
+  const refusedKey = verify.errorCode !== null ? REFUSED_KEYS[verify.errorCode] : undefined;
   // An answer of another backup is not this one's.
   const found = verify.data && verify.data.backupId === backupId ? verify.data : null;
   /*
@@ -515,7 +525,7 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
       </div>
       {verify.error && !verify.loading && (
         <p role="alert" className="text-xs text-status-error" data-testid="masking-verify-error">
-          {verify.error}
+          {refusedKey !== undefined ? t(refusedKey) : verify.error}
         </p>
       )}
       {found && !verify.loading && (

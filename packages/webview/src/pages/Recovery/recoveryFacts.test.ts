@@ -125,6 +125,15 @@ describe('the line of a step', () => {
       'recovery.line.masking.maskedValuesLeft',
     );
     expect(english('recovery.line.masking.ranAfterRefresh')).toContain('not verified');
+    // One that kept no value: no verification is asked for, as none can be made.
+    const kept = refreshedStatus({
+      masking: { at: '2026-11-18T09:00:00.000Z', by: 'editor', keptNoValues: true },
+    });
+    expect(lineOf('masking', 'ranAfterRefresh', kept, WORDS)).toEqual({
+      key: 'recovery.line.masking.ranKeptNoValues',
+      params: { alias: 'UAT' },
+    });
+    expect(english('recovery.line.masking.ranKeptNoValues')).toContain('cannot be verified');
     // Masked, then a checkpoint replayed over it as it was: how to mask it, and the way out.
     expect(lineOf('masking', 'replayedUnmasked', status, WORDS).key).toBe(
       'recovery.line.masking.replayedUnmasked',

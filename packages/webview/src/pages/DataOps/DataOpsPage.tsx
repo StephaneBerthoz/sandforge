@@ -99,6 +99,11 @@ function readFieldsReadMasked(payload: unknown): { fields: string[]; unread?: st
   return { fields, ...(typeof permissionUnread === 'string' ? { unread: permissionUnread } : {}) };
 }
 
+/** What a verification of an ended run reads, as its answer says it; null when it kept no value. */
+function readValuesKept(answer: Record<string, unknown>): string | null {
+  return typeof answer.valuesKeptIn === 'string' ? answer.valuesKeptIn : null;
+}
+
 /** What a masking run did with field history, as its answer says it once it ended. */
 function readHistoryRun(answer: Record<string, unknown> | null): MaskingHistoryRun | null {
   const history = answer?.history;
@@ -600,8 +605,6 @@ export const DataOpsPage: React.FC = () => {
   const abandonedSlices = useMemo(() => readSliceRun(abandonAnswer), [abandonAnswer]);
   /** The run in slices the tab says the end of: the last one masked, or the set given up since. */
   const [sliceRunShown, setSliceRunShown] = useState<'run' | 'abandon'>('run');
-  /** The run the last masking resumed, whose snapshot kept the values a resume takes none of. */
-  const [resumedFrom, setResumedFrom] = useState<string | null>(null);
   /**
    * The org each was asked on, null before the first. Its run goes on, and
    * its answer comes, whatever org is picked meanwhile: what it left is said
@@ -614,17 +617,8 @@ export const DataOpsPage: React.FC = () => {
   const askedHere = (askedOn: string | null): boolean =>
     askedOn === null || askedOn === currentOrg?.id;
   const maskedHere = askedHere(maskedOrgId);
-  /**
-   * What Verify the masking reads once the last run ended: its snapshot, its
-   * set of slices, or the snapshot of the run it resumed; null when it kept
-   * no value. Absent before a run ends.
-   */
-  const verifyFrom =
-    anonymizeAnswer && maskedHere
-      ? (anonymizeSnapshot?.operationId ??
-        anonymizeSlices?.result.setId ??
-        (resumedFrom !== null ? `${resumedFrom}-snapshot` : null))
-      : undefined;
+  /** What Verify the masking reads once the last run ended. Absent before a run ends. */
+  const verifyFrom = anonymizeAnswer && maskedHere ? readValuesKept(anonymizeAnswer) : undefined;
   const abandonedHere = sliceRunShown === 'abandon' && askedHere(abandonedOrgId);
   const sliceRun = abandonedHere ? abandonedSlices : maskedHere ? anonymizeSlices : null;
   /** The org a masking is under way on, when it is not the one shown. */
@@ -1048,7 +1042,6 @@ export const DataOpsPage: React.FC = () => {
     if (!currentOrg) return;
     previewMutation.reset();
     setSliceRunShown('run');
-    setResumedFrom(null);
     setMaskedOrgId(currentOrg.id);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
@@ -1080,7 +1073,6 @@ export const DataOpsPage: React.FC = () => {
     setError(null);
     previewMutation.reset();
     setSliceRunShown('run');
-    setResumedFrom(resumeFrom);
     setMaskedOrgId(currentOrg.id);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,

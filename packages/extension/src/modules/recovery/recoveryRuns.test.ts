@@ -208,6 +208,24 @@ describe('the maskings of a trail', () => {
     ]);
   });
 
+  it('says of a masking that it kept no value, which no verification can read', () => {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    const trail = new AuditTrailStore(store);
+    trail.append(masked('run-2', '2026-11-18T08:00:00.000Z'));
+    trail.append({
+      ...masked('run-1', '2026-11-18T09:00:00.000Z'),
+      details: { keptNoValues: true },
+    });
+
+    const runs = maskingsOfTrail(store, 'editor', () => true);
+    expect(runs.map(({ runId, keptNoValues }) => [runId, keptNoValues])).toEqual([
+      ['run-1', true],
+      ['run-2', undefined],
+    ]);
+    expect(newestMaskingOf(runs)).toMatchObject({ keptNoValues: true });
+  });
+
   it('takes the newest masking, counting a run once whichever store holds it', () => {
     const a = { runId: 'run-1', at: '2026-11-18T09:00:00.000Z', by: 'editor' as const };
     const b = { runId: 'run-2', at: '2026-11-18T10:00:00.000Z', by: 'env' as const };

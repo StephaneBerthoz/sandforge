@@ -201,6 +201,10 @@ export function lineOf(
   status: RecoveryStatus,
   words: LineWords,
 ): StepLine {
+  // A masking that kept no value cannot be verified: its line asks for no verification.
+  if (step === 'masking' && reason === 'ranAfterRefresh' && status.masking?.keptNoValues) {
+    return { key: 'recovery.line.masking.ranKeptNoValues', params: { alias: words.alias } };
+  }
   const facts = factsOf(step, reason, status, words);
   return facts === undefined
     ? { key: REASON_LINE[reason], params: { alias: words.alias } }

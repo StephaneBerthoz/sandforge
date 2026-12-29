@@ -3607,6 +3607,10 @@
         "unseen": "{{object}}: not compared, the source or the target does not show {{fields}} to the user SandForge connects as, or shows them masked without View Encrypted Data.",
         "notWritten": "{{object}}: the target does not show {{fields}}, so the run wrote none of them: no copy holds one to compare.",
         "notRecorded": "{{object}}: not compared. The run chose which of its fields to anonymize as it wrote them, and was recorded before SandForge kept that choice."
+      },
+      "refused": {
+        "valuesGone": "The values this masking wrote over are no longer on this machine: the run may have kept none, or the retention, or a person, removed them since. There is nothing to compare the org with.",
+        "notAMasking": "This backup is no masking's: nothing in it says what a masking wrote. Verify the backup a masking run took, or its set of slices."
       }
     },
     "history": {
@@ -11218,6 +11222,7 @@
       "masking": {
         "toDo": "Opens Masking in DataOps on {{alias}}: mask what the refresh copied from production before the testers come in.",
         "ranAfterRefresh": "Masked on {{alias}} after the refresh, not verified: Verify the masking, in DataOps, reads its records again by Id.",
+        "ranKeptNoValues": "Masked on {{alias}} after the refresh. The run kept no values, so it cannot be verified: leave “Keep the values first” ticked on the next one, in DataOps.",
         "maskedVerified": "Masked and verified on {{alias}} after the refresh: every record it masked was read again, and no value is left.",
         "maskedValuesLeft": "Masked on {{alias}} after the refresh, but its verification found values left: open Masking in DataOps to mask them again.",
         "replayedUnmasked": "Masked on {{alias}} after the refresh, but a checkpoint was replayed there since without masking: its records may hold real data. Open Masking in DataOps to mask them, or skip this step if they hold none.",

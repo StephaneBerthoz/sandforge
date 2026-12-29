@@ -234,8 +234,11 @@ function maskingLines(
   const found = masking.verification;
   if (found === undefined) {
     lines.push(
-      '- Not verified: Verify the masking in DataOps, or `sandforge dataops verify`, reads its ' +
-        'records again by Id.',
+      masking.keptNoValues === true
+        ? '- Not verified, and nothing can verify it: the run kept no value to compare the org ' +
+            'with. Leave Keep the values first ticked on the next masking.'
+        : '- Not verified: Verify the masking in DataOps, or `sandforge dataops verify`, reads ' +
+            'its records again by Id.',
     );
     return lines;
   }

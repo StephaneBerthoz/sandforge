@@ -3607,6 +3607,10 @@
         "unseen": "{{object}}: no comparado, el origen o el destino no muestra {{fields}} al usuario con el que se conecta SandForge, o los muestra enmascarados, sin «Ver datos cifrados» (View Encrypted Data).",
         "notWritten": "{{object}}: el destino no muestra {{fields}}, así que la ejecución no escribió ninguno: ninguna copia contiene uno que comparar.",
         "notRecorded": "{{object}}: no comparado. La ejecución eligió qué campos anonimizar al escribirlo, y se registró antes de que SandForge guardara esa elección."
+      },
+      "refused": {
+        "valuesGone": "Los valores que este enmascaramiento sobrescribió ya no están en este equipo: la ejecución quizá no conservó ninguno, o la retención, o una persona, los eliminó desde entonces. No hay con qué comparar la org.",
+        "notAMasking": "Este respaldo no es el de un enmascaramiento: nada en él dice lo que escribió un enmascaramiento. Verifique el respaldo que tomó una ejecución de enmascaramiento, o su conjunto de tramos."
       }
     },
     "history": {
@@ -11218,6 +11222,7 @@
       "masking": {
         "toDo": "Abre el enmascaramiento de DataOps en {{alias}}: enmascare lo que la actualización copió de producción antes de que lleguen los testers.",
         "ranAfterRefresh": "Enmascarado en {{alias}} después de la actualización, sin verificar: Verificar el enmascaramiento, en DataOps, vuelve a leer sus registros por Id.",
+        "ranKeptNoValues": "Enmascarado en {{alias}} después de la actualización. La ejecución no conservó ningún valor, así que no se puede verificar: deje marcada «Conservar primero los valores» en la próxima, en DataOps.",
         "maskedVerified": "Enmascarado y verificado en {{alias}} después de la actualización: cada registro enmascarado se volvió a leer y no queda ningún valor.",
         "maskedValuesLeft": "Enmascarado en {{alias}} después de la actualización, pero su verificación encontró valores restantes: abra el enmascaramiento de DataOps para enmascararlos de nuevo.",
         "replayedUnmasked": "Enmascarado en {{alias}} después de la actualización, pero desde entonces se reprodujo allí un punto de control sin enmascarar: sus registros pueden contener datos reales. Abra el enmascaramiento de DataOps para enmascararlos, u omita este paso si no los contienen.",

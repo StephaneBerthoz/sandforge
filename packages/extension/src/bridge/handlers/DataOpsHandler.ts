@@ -269,6 +269,7 @@ import {
 } from '../../modules/dataops/maskingWriteAhead.js';
 import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
+import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { givenUpMessage, goesOnMessage } from '../../modules/dataops/stoppedRun.js';
 import {
   NOTHING_TO_RESUME,
@@ -7880,6 +7881,8 @@ export class DataOpsHandler implements DomainHandler {
             historyLeft: historyEnd.reduce((sum, o) => sum + (o.left ?? 0), 0),
           }
         : {};
+      const heldTo = copies?.snapshotId;
+      const keptIn = valuesKeptIn({ own: snapshot?.operationId, setId: sliceSet?.setId, heldTo });
       recordWriteRun(this.deps, {
         ...run,
         ...maskingAuditOutcome(tallies, status, cancelled),
@@ -7888,6 +7891,7 @@ export class DataOpsHandler implements DomainHandler {
           // Which org it ran on, and the run it carries on: Back into service
           // reads them once the snapshot is deleted, and of a resume.
           ...maskingRunDetails(dataChangeOrgOfRegistry(this.deps, payload.orgId), carriesOn),
+          ...keptNoValuesDetail(keptIn),
           ...(sliceSet
             ? {
                 setId: sliceSet.setId,
@@ -8007,6 +8011,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(cancelled ? { cancelled: true } : {}),
         ...(limitHit ? { stoppedAtApiLimit: true } : {}),
         ...(snapshot ? { snapshot } : {}),
+        valuesKeptIn: keptIn,
         ...(held ? { mutedAutomation: held.outcome } : {}),
         ...(duplicates ? { duplicates } : {}),
         ...(sliceSet
