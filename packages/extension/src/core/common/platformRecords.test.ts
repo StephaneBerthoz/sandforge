@@ -56,7 +56,7 @@ import {
   type RelationUpdate,
   type SoqlQuery,
 } from './platformRecords.js';
-import { EMAIL_RELATION_UNTIED } from './emailRelations.js';
+import { EMAIL_RELATION_UNTIED, emailRelationUntied } from './emailRelations.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { TeamSellingOrg } from '../../test/teamSellingOrg.js';
 
@@ -630,12 +630,13 @@ describe('existingActivityRelations', () => {
       RelationAddress: 'elsewhere@example.com',
     };
 
-    const found = await existingActivityRelations(query, 'EmailMessageRelation', [
+    const { held, untied } = await existingActivityRelations(query, 'EmailMessageRelation', [
       { EmailMessageId: '02sT', RelationId: '003T', RelationType: 'ToAddress' },
       cc,
     ]);
 
-    expect(found).toEqual(new Map([[0, '0CZT']]));
+    expect(held).toEqual(new Map([[0, '0CZT']]));
+    expect(untied.size).toBe(0);
     expect(cc).toEqual({
       EmailMessageId: '02sT',
       RelationId: '003T',
@@ -648,7 +649,7 @@ describe('existingActivityRelations', () => {
       { Id: '0RTWHO', TaskId: '00TT', RelationId: '003WHO' },
     ]);
 
-    const found = await existingActivityRelations(query, 'TaskRelation', [
+    const { held } = await existingActivityRelations(query, 'TaskRelation', [
       { TaskId: '00TT', RelationId: '003OTHER', IsWhat: false },
       { TaskId: '00TT', RelationId: '003WHO', IsWhat: false },
     ]);
@@ -658,7 +659,7 @@ describe('existingActivityRelations', () => {
     );
     // The first names another contact of the task: a relation the platform
     // never wrote, sent like any other record.
-    expect([...found]).toEqual([[1, '0RTWHO']]);
+    expect([...held]).toEqual([[1, '0RTWHO']]);
   });
 
   it('finds the relation the target holds for each event and record, and leaves an invitee to the insert', async () => {
@@ -668,7 +669,7 @@ describe('existingActivityRelations', () => {
       { Id: '0REWHO', EventId: '00UE', RelationId: '003WHO' },
     ]);
 
-    const found = await existingActivityRelations(query, 'EventRelation', [
+    const { held } = await existingActivityRelations(query, 'EventRelation', [
       { EventId: '00UE', RelationId: '003WHO', IsParent: true, IsWhat: false },
       { EventId: '00UE', RelationId: '005INVITED', IsInvitee: true, IsWhat: false },
     ]);
@@ -676,7 +677,7 @@ describe('existingActivityRelations', () => {
     expect(query).toHaveBeenCalledWith(
       "SELECT Id, EventId, RelationId FROM EventRelation WHERE EventId IN ('00UE')",
     );
-    expect([...found]).toEqual([[0, '0REWHO']]);
+    expect([...held]).toEqual([[0, '0REWHO']]);
   });
 
   it('asks nothing of an object that is no activity relation, nor when no payload names its activity', async () => {
@@ -688,8 +689,8 @@ describe('existingActivityRelations', () => {
     const none = await existingActivityRelations(query, 'TaskRelation', [{ RelationId: '003WHO' }]);
 
     expect(query).not.toHaveBeenCalled();
-    expect(other.size).toBe(0);
-    expect(none.size).toBe(0);
+    expect(other.held.size).toBe(0);
+    expect(none.held.size).toBe(0);
   });
 
   it('asks two hundred activities at a time', async () => {
@@ -1292,6 +1293,21 @@ describe('RowsLeftToThePlatform', () => {
     expect(leftToThePlatformReason(EMAIL_RELATION_UNTIED)).toContain(
       'take the contact or the lead with the email',
     );
+  });
+
+  it('says of an email relation left out for want of an address where to give one', () => {
+    const why = emailRelationUntied('address');
+
+    expect([1, 2].map((count) => leftToThePlatformNote(count, why))).toEqual([
+      '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
+        'the contact, lead or user named has none, and the platform writes it, from the ' +
+        "email's addresses",
+      '2 email relations tied to nobody: the email holds no address for them in the target, where ' +
+        'the contact, lead or user named has none, and the platform writes them, from the ' +
+        "email's addresses",
+    ]);
+    expect(leftToThePlatformSummary(1, why)).toBe('RelationId with no address (1 record)');
+    expect(leftToThePlatformReason(why)).toContain('give the record an address');
   });
 
   it('leaves out the email relations by address alone and the relation to a task’s what, and keeps those to a who', () => {

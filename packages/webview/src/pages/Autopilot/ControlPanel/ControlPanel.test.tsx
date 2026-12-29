@@ -929,7 +929,11 @@ describe('ControlPanel node detail — what the node came to', () => {
     // A tracked change is never sent — the platform refuses one from a copy —
     // and neither written nor refused, it would count nowhere else.
     mockStoreState.selectedNode = () =>
-      settledOrder({ leftToThePlatform: 3, emailRelationsUntied: 2 });
+      settledOrder({
+        leftToThePlatform: 3,
+        emailRelationsUntied: 2,
+        emailRelationsWithoutAddress: 1,
+      });
     render(<ControlPanel />);
     fireEvent.click(screen.getByTestId('control-tab-node'));
 
@@ -939,6 +943,10 @@ describe('ControlPanel node detail — what the node came to', () => {
     // Of them, those that named somebody the target does not hold.
     expect(screen.getByTestId('node-email-relations-untied').textContent).toContain(
       'tied to nobody, no match being found in the target for their contact, lead or user: 2',
+    );
+    // And those of somebody there without an address.
+    expect(screen.getByTestId('node-email-relations-without-address').textContent).toContain(
+      'the email in the target holding no address for them and their contact, lead or user having none there: 1',
     );
   });
 

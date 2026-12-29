@@ -70,6 +70,26 @@ describe('autopilotWrites', () => {
 });
 
 describe('AutopilotCalls', () => {
+  it('keeps the refusal of the relations a stop kept from going again apart from the one at fault', async () => {
+    const refusal = 'INVALID_EMAIL_ADDRESS: Lee does not have an accessible email address.';
+    const send = vi.fn(async (_object: string, records: Record<string, unknown>[]) =>
+      records.map((): SaveOutcome => ({ id: '', success: false, errors: [refusal] })),
+    );
+    const relations: RecordsToSend = {
+      op: 'insert',
+      objectApiName: 'EmailMessageRelation',
+      records: [{ Id: '0CZ1' }, { Id: '0CZ2' }, { Id: '0CZ3' }],
+      maxSize: 200,
+      send,
+      stopped: async () => send.mock.calls.length === 2,
+    };
+
+    const outcomes = await new AutopilotCalls().send(relations);
+
+    expect(send.mock.calls.map(([, records]) => records.length)).toEqual([3, 2]);
+    expect(outcomes.map(({ errors }) => errors)).toEqual([[refusal], [refusal], [refusal]]);
+  });
+
   it('writes every record of a call whose trigger passes a limit, each once, in smaller calls, and says what it cost', async () => {
     const org = limitTriggerOrg({ above: 50 });
     const calls = new AutopilotCalls();

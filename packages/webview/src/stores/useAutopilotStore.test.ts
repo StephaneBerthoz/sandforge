@@ -321,6 +321,7 @@ describe('useAutopilotStore', () => {
       statusRefusals: [],
       leftToThePlatform: 4,
       emailRelationsUntied: 2,
+      emailRelationsWithoutAddress: 1,
       currenciesReplaced: [currency],
       pricesSettled: [prices],
     });
@@ -333,6 +334,7 @@ describe('useAutopilotStore', () => {
       statusRefusals: [],
       leftToThePlatform: 4,
       emailRelationsUntied: 2,
+      emailRelationsWithoutAddress: 1,
       currenciesReplaced: [currency],
       pricesSettled: [prices],
     });

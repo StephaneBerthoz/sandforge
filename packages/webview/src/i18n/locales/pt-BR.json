@@ -2729,6 +2729,10 @@
     "emailRelationsLinked_one": "{{count}} relação de e-mail que o destino já tem: vinculada à dele, não enviada.",
     "emailRelationsLinked_other": "{{count}} relações de e-mail que o destino já tem: vinculadas às dele, não enviadas.",
     "emailRelationsUnread": "As relações que o destino tem destes e-mails não foram procuradas: cada uma vai como foi lida, e o destino pode recusar uma cujo endereço não esteja no e-mail: {{why}}",
+    "emailRelationsNoMatch_one": "{{count}} relação de e-mail sem vínculo com ninguém: não foi encontrada no destino uma correspondência para o contato, lead ou usuário que ela nomeia. A plataforma a grava a partir dos endereços do e-mail.",
+    "emailRelationsNoMatch_other": "{{count}} relações de e-mail sem vínculo com ninguém: não foi encontrada no destino uma correspondência para o contato, lead ou usuário que cada uma nomeia. A plataforma as grava a partir dos endereços do e-mail.",
+    "emailRelationsNoAddress_one": "{{count}} relação de e-mail sem vínculo com ninguém: no destino, nem o e-mail tem um endereço para ela, nem o contato, lead ou usuário que ela nomeia tem um. A plataforma a grava a partir dos endereços do e-mail.",
+    "emailRelationsNoAddress_other": "{{count}} relações de e-mail sem vínculo com ninguém: no destino, nem o e-mail tem um endereço para elas, nem o contato, lead ou usuário que cada uma nomeia tem um. A plataforma as grava a partir dos endereços do e-mail.",
     "underTrackedChanges_one": "{{count}} registro deixado de fora: {{field}} indica uma alteração rastreada, que a própria plataforma grava.",
     "underTrackedChanges_other": "{{count}} registros deixados de fora: {{field}} indica uma alteração rastreada, que a própria plataforma grava.",
     "emptyUpsertKey_one": "{{count}} registro não tem valor em {{field}}: um upsert corresponde por ele, e o destino recusa um registro sem valor.",
@@ -9228,7 +9232,8 @@
     "emailRelationsUntied": {
       "target": "Deles, relações de e-mail sem vínculo com ninguém, porque não foi encontrada no destino uma correspondência para o contato, lead ou usuário delas: {{count}}",
       "dataset": "Deles, relações de e-mail sem vínculo com ninguém, porque o contato, lead ou usuário delas não está no dataset: {{count}}",
-      "type": "Deles, relações de e-mail sem vínculo com ninguém, porque o dataset não traz o tipo delas: {{count}}. Extraia-o novamente com regras que mantenham EmailMessageRelation.RelationType."
+      "type": "Deles, relações de e-mail sem vínculo com ninguém, porque o dataset não traz o tipo delas: {{count}}. Extraia-o novamente com regras que mantenham EmailMessageRelation.RelationType.",
+      "address": "Deles, relações de e-mail sem vínculo com ninguém, porque o e-mail no destino não tem um endereço para elas e o contato, lead ou usuário delas não tem nenhum lá: {{count}}"
     },
     "currencies": {
       "title": "Gravadas em outra moeda",

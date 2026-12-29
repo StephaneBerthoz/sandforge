@@ -6,7 +6,9 @@
  * email carries, by address alone, and looks nobody up. A relation sent for an email
  * already in is refused without a record or an address, and with an address
  * the email does not carry; one that names a record ties the relation of its
- * address when it gives one, and adds a relation when it gives none.
+ * address when it gives one, and adds a relation when it gives none. One that
+ * gives none and names a record without an address has every relation of its
+ * call refused, for the name of that one record.
  *
  * Lives under `src/test/`: a helper, not a suite.
  */
@@ -76,11 +78,34 @@ export class EmailTarget {
   insert(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
     if (rows.length > 0 && !this.order.includes(objectApiName)) this.order.push(objectApiName);
     (this.sent[objectApiName] ??= []).push(...rows.map((row) => ({ ...row })));
+    const refused = objectApiName === 'EmailMessageRelation' && this.refusedTogether(rows);
+    if (refused) return rows.map(() => refused);
     return rows.map((row) =>
       objectApiName === 'EmailMessageRelation'
         ? this.insertRelation(row)
         : this.add(objectApiName, row),
     );
+  }
+
+  /** What every relation of a call is answered, when one names a record without an address and gives none. */
+  private refusedTogether(rows: readonly Record<string, unknown>[]): Inserted | undefined {
+    for (const row of rows) {
+      if (said(row['RelationAddress']) !== '') continue;
+      const named = Object.values(this.tables)
+        .flat()
+        .find((each) => each['Id'] === row['RelationId']);
+      if (!named || said(named['Email']) !== '') continue;
+      const message = `${named['LastName']} does not have an accessible email address.`;
+      const statusCode = 'INVALID_EMAIL_ADDRESS';
+      const field = String(row['RelationType']);
+      return {
+        id: '',
+        success: false,
+        errors: [`${statusCode}: ${message} [${field}]`],
+        errorDetails: [{ statusCode, message, fields: [field] }],
+      };
+    }
+    return undefined;
   }
 
   /** The relations the target ties to a record, as `ToAddress 003…`. */
@@ -141,12 +166,13 @@ export class EmailTarget {
     }
     if (address === '')
       return { id: this.relate(String(email['Id']), type, null, named), success: true, errors: [] };
-    const held = this.tables['EmailMessageRelation'].find(
+    const ofIt = this.tables['EmailMessageRelation'].filter(
       (each) =>
         each['EmailMessageId'] === email['Id'] &&
         each['RelationType'] === type &&
         said(each['RelationAddress']) === address,
     );
+    const held = ofIt.find((each) => !each['RelationId']) ?? ofIt[0];
     if (!held) return refused('INVALID_OPERATION: operation not allowed');
     held['RelationId'] = named;
     return { id: String(held['Id']), success: true, errors: [] };
@@ -172,6 +198,14 @@ export class EmailTarget {
   private idFor(objectApiName: string): string {
     this.issued++;
     return `${PREFIXES[objectApiName] ?? 'a00'}TGT${String(this.issued).padStart(9, '0')}AAA`;
+  }
+}
+
+/** {@link EmailTarget} that will not say the addresses of its records. */
+export class AddressesUnread extends EmailTarget {
+  override query(soql: string): FakeRow[] {
+    if (soql.startsWith('SELECT Id, Email FROM')) throw new Error('INVALID_FIELD: No such column');
+    return super.query(soql);
   }
 }
 

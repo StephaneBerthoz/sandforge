@@ -39,6 +39,7 @@ import {
   smallerCallsNote,
   type LimitSplitting,
 } from '../../core/common/governorLimit.js';
+import { refusedForWantOfAnAddress } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { logger } from '../../logger.js';
 
@@ -187,7 +188,8 @@ export class AutopilotCalls {
   /**
    * Send records in calls of the size kept for the object, one outcome per
    * record, in order. A record the stop came before is {@link NEVER_SENT}; one
-   * refused for a limit that waited to go in a smaller call keeps the refusal.
+   * refused for a limit, or for another of its call, that waited to go in a
+   * smaller one keeps the refusal.
    *
    * The first call that throws is thrown on, nothing being sent yet. One after
    * it has its records refused with what it threw: thrown on, it took with it
@@ -196,7 +198,7 @@ export class AutopilotCalls {
   async send(rows: RecordsToSend): Promise<SaveOutcome[]> {
     const { records, objectApiName } = rows;
     const outcomes = Array.from<SaveOutcome | undefined>({ length: records.length });
-    const refusedForALimit = new Map<number, SaveOutcome>();
+    const refusedAtFirst = new Map<number, SaveOutcome>();
     let first = true;
     const { stopped } = await sendSplittingOnLimits<number, SaveOutcome>(
       records.map((_, index) => index),
@@ -217,8 +219,13 @@ export class AutopilotCalls {
         limited: (answer, index) => {
           if (!answer || answer.success || !answer.errorDetails) return undefined;
           const cause = limitCauseOf(answer.errorDetails.map((detail) => detail.message));
-          if (cause) refusedForALimit.set(index, answer);
+          if (cause) refusedAtFirst.set(index, answer);
           return cause;
+        },
+        refusedWithOthers: (answer, index) => {
+          if (!answer || !refusedForWantOfAnAddress(objectApiName, answer.errors)) return false;
+          refusedAtFirst.set(index, answer);
+          return true;
         },
         settle: (part, answers, again) => {
           part.forEach((index, at) => {
@@ -240,7 +247,7 @@ export class AutopilotCalls {
       },
     );
     for (const index of stopped ? [...stopped.part, ...stopped.rest] : []) {
-      outcomes[index] ??= refusedForALimit.get(index);
+      outcomes[index] ??= refusedAtFirst.get(index);
     }
     return outcomes.map((outcome) => outcome ?? NEVER_SENT);
   }

@@ -17,7 +17,7 @@ import { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { FakeRow } from '../../test/fakeSoql.js';
-import { EmailTarget } from '../../test/emailTarget.js';
+import { AddressesUnread, EmailTarget } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -167,7 +167,11 @@ describe('AutopilotExecutor — the relations of an email', () => {
       ['Contact', 'EmailMessage', 'EmailMessageRelation'],
     ]) {
       const target = new EmailTarget();
-      target.tables['Contact'].push({ Id: GONE, LastName: 'Gone' } satisfies FakeRow);
+      target.tables['Contact'].push({
+        Id: GONE,
+        LastName: 'Gone',
+        Email: 'elsewhere@example.com',
+      } satisfies FakeRow);
 
       const { result } = await copy(objects, target);
 
@@ -175,6 +179,41 @@ describe('AutopilotExecutor — the relations of an email', () => {
       expect(result.objectOutcomes?.['EmailMessageRelation']?.failed).toBe(0);
       expect(result.lookups?.['EmailMessageRelation']).toBeUndefined();
     }
+  });
+
+  describe('one of whose contacts has no address, and the email holds none for it', () => {
+    const ALL = ['Contact', 'EmailMessage', 'EmailMessageRelation'];
+    const holdingGone = <T extends EmailTarget>(target: T): T => {
+      target.tables['Contact'].push({ Id: GONE, LastName: 'Gone' } satisfies FakeRow);
+      return target;
+    };
+
+    it('leaves that one to the platform for want of an address, and ties the others', async () => {
+      const { target, result, said } = await copy(ALL, holdingGone(new EmailTarget()));
+
+      expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+      expect(said).toEqual([
+        BY_ADDRESS,
+        '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
+          'the contact, lead or user named has none, and the platform writes it, from the ' +
+          "email's addresses",
+      ]);
+      expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
+        written: 1,
+        failed: 0,
+      });
+      expect(autopilotRunStatus(result)).toBe('success');
+    });
+
+    it('has that one alone refused when the target does not say who has one', async () => {
+      const { target, result } = await copy(ALL, holdingGone(new AddressesUnread()));
+
+      expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+      expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
+        written: 1,
+        failed: 1,
+      });
+    });
   });
 
   it('writes the email of a copy that anonymizes, an address for each recipient, and ties it', async () => {

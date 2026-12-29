@@ -339,9 +339,11 @@ export interface FrozenLeftToThePlatform {
 /**
  * What is missing to tie the relation of an email to the contact, the lead or
  * the user it names: the record in the target, the record in a frozen dataset,
- * or, in a frozen dataset, which address of the email the relation is of.
+ * in a frozen dataset, which address of the email the relation is of, or an
+ * address to tie it by: the email in the target holds none for it, and the
+ * record has none there.
  */
-export type EmailRelationMissing = 'target' | 'dataset' | 'type';
+export type EmailRelationMissing = 'target' | 'dataset' | 'type' | 'address';
 
 /**
  * The prices a load leaves out for the ones it keeps, in a target of one

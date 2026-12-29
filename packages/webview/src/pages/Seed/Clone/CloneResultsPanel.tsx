@@ -203,6 +203,11 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           count={objResult.emailRelationsUntied}
           testId="clone-object-email-relations-untied"
         />
+        <EmailRelationsUntied
+          count={objResult.emailRelationsWithoutAddress}
+          missing="address"
+          testId="clone-object-email-relations-without-address"
+        />
         {/* ID Mappings */}
         {paginatedMappings.length > 0 && (
           <>

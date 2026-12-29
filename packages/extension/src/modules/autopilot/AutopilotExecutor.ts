@@ -3092,12 +3092,16 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
     // So is the relation it wrote for a task's or an event's who as it wrote
     // the activity: found by the activity and the record it names, now target
-    // ids. See `existingActivityRelations`.
+    // ids. An email's the target could not take, for want of an address, is
+    // left to it with those tied to nobody. See `existingActivityRelations`.
     if (ACTIVITY_OF_RELATION[objectApiName] !== undefined && queryTarget) {
-      const held = await existingActivityRelations(queryTarget, objectApiName, payload);
+      const { held, untied } = await existingActivityRelations(queryTarget, objectApiName, payload);
       for (const [index, id] of held) {
         const sourceId = payload[index]['Id'];
         if (typeof sourceId === 'string') mappings.push([sourceId, id]);
+      }
+      for (const [index, why] of untied) {
+        this.leftToThePlatform.leaveOutAs(objectApiName, String(payload[index]['Id']), why);
       }
       state.linked += held.size;
       await this.giveFlagsBack(
@@ -3105,7 +3109,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         [...held].map(([index, id]) => [payload[index], id] as const),
         state,
       );
-      payload = payload.filter((_, index) => !held.has(index));
+      payload = payload.filter((_, index) => !held.has(index) && !untied.has(index));
     }
     // The task the platform wrote with one of the run's emails is the one
     // read from the source: linked to, never sent a second time.

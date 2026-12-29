@@ -7,6 +7,7 @@ import {
   type SyncObjectConfig,
   type SyncLookupsFromEarlierRunsKept,
 } from '@sandforge/shared';
+import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { smallerCallsNote, type SmallerCalls } from '../../core/common/governorLimit.js';
 import {
   leftToThePlatformNote,
@@ -239,6 +240,15 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['emailRelations', 3],
       ['underTrackedChanges', 2],
       ['rolesLinked', 3],
+    ]);
+    expect(
+      wordsOf(
+        leftToThePlatformNote(1, emailRelationUntied('target')),
+        leftToThePlatformNote(3, emailRelationUntied('address')),
+      ),
+    ).toEqual([
+      { key: 'syncNotes.emailRelationsNoMatch', params: { count: 1 } },
+      { key: 'syncNotes.emailRelationsNoAddress', params: { count: 3 } },
     ]);
 
     const fields = ['IsActive', 'Roles'];

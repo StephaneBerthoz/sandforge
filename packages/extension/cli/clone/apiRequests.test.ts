@@ -48,13 +48,14 @@ describe('the API requests a clone sent past its price', () => {
       { why: 'duplicateRule', calls: 5 },
       { why: 'lock', calls: 3 },
       { why: 'limit', calls: 2 },
+      { why: 'address', calls: 2 },
       { why: 'unreached', calls: 1 },
     ] as const;
-    expect(requestsPastTheirPriceLines(20, priced(16, 4), again, 'TGT')).toEqual([
-      'API requests: 20 sent to TGT, 4 more than the 16 said before the first write. Calls sent ' +
+    expect(requestsPastTheirPriceLines(22, priced(16, 4), again, 'TGT')).toEqual([
+      'API requests: 22 sent to TGT, 6 more than the 16 said before the first write. Calls sent ' +
         'again: 1 for the records a duplicate rule refused, each on its own; 3 for the records TGT ' +
-        "could not lock; 2 in smaller calls, for a limit of TGT's automation; 1 as they never " +
-        'reached TGT.',
+        "could not lock; 2 in smaller calls, for a limit of TGT's automation; 2 for the email " +
+        'relations TGT refused for one without an address; 1 as they never reached TGT.',
     ]);
     // Every one of them counted: nothing of a rule is left to say.
     expect(requestsPastTheirPrice(6, priced(5, 5), [{ why: 'duplicateRule', calls: 5 }])).toEqual({

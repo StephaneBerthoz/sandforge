@@ -46,6 +46,13 @@
  * limit cut their object are priced against the job (`SplitRun.pricedAs`):
  * every one of their calls is one more than it.
  *
+ * Nor is a limit all a call is refused for whole. An org answers every
+ * relation of emails of a call the refusal of the one that names a record
+ * without an address. Rows refused for another's sake
+ * (`SplitRun.refusedWithOthers`) go again in two calls, and so on down to that
+ * one, out of the same allowance: found among 200 in some sixteen calls. No
+ * size is kept for it, the next calls having nothing to do with that row.
+ *
  * Forge's batch writer, its second pass on lookups, the removal of a run's
  * records and the sweep of what a run left send through
  * {@link sendSplittingOnLimits}.
@@ -758,6 +765,14 @@ export interface SplitRun<T, A> {
   /** The limit a row's answer was refused for, or `undefined` when it went in or was refused otherwise. */
   limited(answer: A | undefined, item: T): GovernorLimitCause | undefined;
   /**
+   * Whether a row was refused for a fault that may be another's of its call,
+   * which the org then refuses whole: it goes again among fewer, and is
+   * settled refused once it went on its own, or past the allowance.
+   */
+  refusedWithOthers?(answer: A | undefined, item: T): boolean;
+  /** Told the calls the rows of {@link refusedWithOthers} go again in, as they are queued. */
+  onSentApart?(calls: number): void;
+  /**
    * Settles rows with what their call answered, those of `again` excepted:
    * they go again in smaller calls and are settled with them. `notes` says,
    * by index, why a row refused for a limit is settled rather than sent
@@ -823,8 +838,10 @@ const NONE_AGAIN: ReadonlySet<number> = new Set();
  * refused sent on its own is settled {@link ALONE}. Every record sent on its own to probe the key, every call
  * that sends refused rows again and every call more than calls of 200 would
  * have taken is paid as it is queued; past the allowance the rows are
- * settled {@link NOT_SPLIT}. Each row is settled once, and a call that may
- * have written stops it: never sent again.
+ * settled {@link NOT_SPLIT}. The rows of a call refused for one of them
+ * (`SplitRun.refusedWithOthers`) go again in two, whatever the size kept. Each
+ * row is settled once, and a call that may have written stops it: never sent
+ * again.
  */
 export async function sendSplittingOnLimits<T, A>(
   items: readonly T[],
@@ -952,6 +969,25 @@ export async function sendSplittingOnLimits<T, A>(
     held = { ...holding, items: holding.items.slice(1), answers: holding.answers.slice(1) };
   };
 
+  /**
+   * The rows of a call refused for one of them, queued at the head in two
+   * calls, and their places in it; none past the allowance.
+   */
+  const sendApart = (
+    { items: sent, reduced }: QueuedPart<T>,
+    answers: readonly (A | undefined)[],
+  ): number[] => {
+    if (sent.length < 2 || !run.refusedWithOthers) return [];
+    const at = sent.flatMap((item, i) => (run.refusedWithOthers?.(answers[i], item) ? [i] : []));
+    const half = Math.ceil(at.length / 2);
+    const halves = [at.slice(0, half), at.slice(half)].filter(({ length }) => length > 0);
+    if (halves.length === 0 || allowance.left(key) < halves.length) return [];
+    allowance.take(key, halves.length);
+    run.onSentApart?.(halves.length);
+    front.unshift(...halves.map((places) => ({ items: places.map((i) => sent[i]), reduced })));
+    return at;
+  };
+
   let first = true;
   const refused = run.refusedIn;
   if (refused && items.length > 0) {
@@ -1076,6 +1112,7 @@ export async function sendSplittingOnLimits<T, A>(
         front.unshift(...pieces);
       }
     }
+    for (const index of sendApart(part, answers)) again.add(index);
     for (const note of notes.values()) sizes.countNoted(key, note);
     if (part.reduced && notes.get(0) === ALONE) sizes.tookItAlone(key);
     if (part.reduced) sizes.countSmallCallRows(key, sent.length - again.size);

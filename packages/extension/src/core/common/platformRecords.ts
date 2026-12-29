@@ -36,7 +36,12 @@ import {
   sanitizeSoqlValue,
   soqlNumber,
 } from './soqlValidator.js';
-import { EMAIL_RELATION, TIED_TO, settleEmailRelations } from './emailRelations.js';
+import {
+  EMAIL_RELATION,
+  TIED_TO,
+  settleEmailRelations,
+  type SettledRelations,
+} from './emailRelations.js';
 
 /** A SOQL query against the target org, answering the rows it read. */
 export type SoqlQuery = (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
@@ -399,12 +404,14 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
   if (why.untied) {
     const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
-    const missing =
-      why.untied === 'type'
-        ? `the dataset does not carry ${its} type`
-        : why.untied === 'dataset'
-          ? 'the dataset does not hold the contact, lead or user named'
-          : 'no match was found in the target for the contact, lead or user named';
+    const missing = {
+      type: `the dataset does not carry ${its} type`,
+      dataset: 'the dataset does not hold the contact, lead or user named',
+      target: 'no match was found in the target for the contact, lead or user named',
+      address:
+        `the email holds no address for ${them} in the target, where the contact, lead or ` +
+        'user named has none',
+    }[why.untied];
     const again =
       why.untied === 'type'
         ? ' — extract the dataset again, with rules that keep EmailMessageRelation.RelationType'
@@ -424,6 +431,7 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
 export function leftToThePlatformSummary(count: number, why: LeftToThePlatform): string {
   const records = `${count} record${count === 1 ? '' : 's'}`;
   if (why.through) return `${why.through} → ${why.rows.noun} (${records})`;
+  if (why.untied === 'address') return `${why.rows.field} with no address (${records})`;
   if (why.untied) return `${why.rows.field} with no match in the target (${records})`;
   if (why.rows.empty) return `${why.rows.field} empty (${records})`;
   return why.rows.field === undefined
@@ -437,6 +445,14 @@ export function leftToThePlatformReason(why: LeftToThePlatform): string {
     return (
       `Not written: ${why.through} may not be left empty, and the ${why.rows.noun} it names ` +
       'is one the platform writes itself, which no copy sends.'
+    );
+  }
+  if (why.untied === 'address') {
+    return (
+      'Not written: the target holds the contact, lead or user the ' +
+      `${why.rows.noun} is tied to without an email address, and the email holds none for them. ` +
+      `The platform writes it from ${why.rows.from}, tied to nobody. To have it tied, give the ` +
+      'record an address, in the source or in the target.'
     );
   }
   if (why.untied) {
@@ -1853,17 +1869,19 @@ export const ACTIVITY_OF_RELATION: Readonly<Record<string, string>> = {
  * several contacts has a relation to each, and an event one to each it
  * invites. The payloads carry target ids already.
  *
- * An email's relations are found the same way, and the address of each to be
- * sent settled with the target's: see `settleEmailRelations`.
+ * An email's relations are found the same way, the address of each to be sent
+ * settled with the target's, and those the target could not take told
+ * (`untied`): see `settleEmailRelations`.
  */
 export async function existingActivityRelations(
   query: SoqlQuery,
   objectApiName: string,
   records: readonly Record<string, unknown>[],
-): Promise<Map<number, string>> {
+): Promise<SettledRelations> {
   const found = new Map<number, string>();
+  const settled: SettledRelations = { held: found, untied: new Map() };
   const activity = ACTIVITY_OF_RELATION[objectApiName];
-  if (activity === undefined) return found;
+  if (activity === undefined) return settled;
   if (objectApiName === EMAIL_RELATION) return settleEmailRelations(query, records);
   const activities = [
     ...new Set(
@@ -1872,7 +1890,7 @@ export async function existingActivityRelations(
         .filter((id): id is string => typeof id === 'string' && id !== ''),
     ),
   ];
-  if (activities.length === 0) return found;
+  if (activities.length === 0) return settled;
   const byPair = new Map<string, string>();
   for (let i = 0; i < activities.length; i += WRITTEN_CHUNK) {
     const inList = activities
@@ -1892,7 +1910,7 @@ export async function existingActivityRelations(
     const id = byPair.get(`${String(r[activity])}|${String(r['RelationId'])}`);
     if (id) found.set(i, id);
   });
-  return found;
+  return settled;
 }
 
 /**

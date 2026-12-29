@@ -379,6 +379,17 @@ const SENTENCES: readonly Wording[] = [
       'and the target may refuse one of an address its email does not hold: {{why}}',
   ),
   wording(
+    'syncNotes.emailRelationsNoMatch',
+    '{{count}} email relation[|s] tied to nobody: no match was found in the target for the ' +
+      "contact, lead or user named, and the platform writes [it|them], from the email's addresses",
+  ),
+  wording(
+    'syncNotes.emailRelationsNoAddress',
+    '{{count}} email relation[|s] tied to nobody: the email holds no address for [it|them] in ' +
+      'the target, where the contact, lead or user named has none, and the platform writes ' +
+      "[it|them], from the email's addresses",
+  ),
+  wording(
     'syncNotes.underTrackedChanges',
     '{{count}} left out: {{field}} names a tracked change, which the platform writes itself',
   ),

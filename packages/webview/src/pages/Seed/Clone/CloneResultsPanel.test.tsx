@@ -545,6 +545,7 @@ describe('CloneResultsPanel', () => {
       objectApiName: 'EmailMessageRelation',
       leftToThePlatform: 5,
       emailRelationsUntied: 2,
+      emailRelationsWithoutAddress: 1,
     };
     render(
       <CloneResultsPanel
@@ -558,6 +559,9 @@ describe('CloneResultsPanel', () => {
 
     expect(screen.getByTestId('clone-object-email-relations-untied').textContent).toBe(
       'Of them, email relations tied to nobody, no match being found in the target for their contact, lead or user: 2',
+    );
+    expect(screen.getByTestId('clone-object-email-relations-without-address').textContent).toBe(
+      'Of them, email relations tied to nobody, the email in the target holding no address for them and their contact, lead or user having none there: 1',
     );
   });
 

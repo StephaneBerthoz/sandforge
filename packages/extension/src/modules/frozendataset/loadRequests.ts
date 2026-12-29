@@ -11,6 +11,7 @@
  */
 
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
+import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
@@ -47,10 +48,11 @@ export interface LoadRequestsInput {
  * job past it —; each object's describe, its gate's read of the limits, who
  * it writes as, and the read of the target's automation it sent just before
  * (`importRunReads`); the counts of its verification, chained after it, one
- * per 200 records it wrote of each object; and, of the relations between
- * contacts and accounts, the read of those the target makes with a contact and
- * the update of them, any of the dataset's being one of those at most
- * (`loadDirectRelations.ts`).
+ * per 200 records it wrote of each object; of the relations between contacts
+ * and accounts, the read of those the target makes with a contact and the
+ * update of them, any of the dataset's being one of those at most
+ * (`loadDirectRelations.ts`); and, of those of emails, the reads that settle
+ * them with the target (`settleEmailRelations`).
  *
  * What the load cannot know before it writes is left out: the second pass of
  * the lookups a cycle leaves empty, the rows a validation rule refused sent
@@ -80,6 +82,9 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     importRequestsEstimate(inserted, path) +
     importRequestsEstimate(relations, path) +
     relationReads +
+    settlingReads(
+      inserted.find(({ objectApiName }) => objectApiName === EMAIL_RELATION)?.rows ?? 0,
+    ) +
     importRequestsEstimate(
       (input.purged ?? []).filter(({ rows }) => rows > 0),
       path,

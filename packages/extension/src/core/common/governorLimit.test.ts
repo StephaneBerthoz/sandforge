@@ -889,6 +889,82 @@ describe('sendSplittingOnLimits', () => {
   });
 });
 
+describe('sendSplittingOnLimits — a call refused whole for one of its rows', () => {
+  const missing: Answer = { success: false, errors: ['INVALID_EMAIL_ADDRESS: no address'] };
+
+  /** An org that refuses every row of a call for one of `faulty` in it. */
+  const refusesWith =
+    (...faulty: string[]) =>
+    (_id: string, call: readonly string[]): Answer =>
+      call.some((id) => faulty.includes(id)) ? missing : ok;
+  const apart = (): Partial<SplitRun<string, Answer>> & { asked: number[] } => {
+    const asked: number[] = [];
+    return {
+      asked,
+      refusedWithOthers: (answer) => answer === missing,
+      onSentApart: (calls) => asked.push(calls),
+    };
+  };
+  const refused = ({ settled }: Harness) =>
+    settled.filter(({ answer }) => answer === missing).map(({ id }) => id);
+
+  it('sends its rows again in two, down to that one, each settled once', async () => {
+    const how = apart();
+    const h = harness(refusesWith('r7'), how);
+
+    await sendSplittingOnLimits(ids(200), h.run);
+
+    expect(refused(h)).toEqual(['r7']);
+    expect(h.settled.map(({ id }) => id).sort()).toEqual(ids(200).sort());
+    expect(h.calls).toHaveLength(1 + 2 * 8);
+    // Told and paid: the calls more than the first.
+    expect(how.asked.reduce((sum, calls) => sum + calls, 0)).toBe(16);
+    expect(h.run.allowance.spent).toBe(16);
+    // No limit was met: the next call goes at 200.
+    expect(h.run.sizes.report(LEDGER)).toBeUndefined();
+  });
+
+  it('settles as refused what the allowance does not pay to send again', async () => {
+    const h = harness(refusesWith('r0'), { ...apart(), allowance: new SplitAllowance(3) });
+
+    await sendSplittingOnLimits(ids(8), h.run);
+
+    // Two halves, and none after them: the one with the row at fault stays refused.
+    expect(h.calls).toHaveLength(3);
+    expect(refused(h)).toEqual(ids(4));
+  });
+
+  it('sends again only those refused so, and a row refused on its own no more', async () => {
+    const h = harness((id, call) => (id === 'r1' ? otherRefusal : refusesWith('r0')(id, call)), {
+      ...apart(),
+    });
+
+    await sendSplittingOnLimits(ids(3), h.run);
+
+    expect(h.calls).toEqual([['r0', 'r1', 'r2'], ['r0'], ['r2']]);
+    expect(refused(h)).toEqual(['r0']);
+    expect(h.settled.filter(({ id }) => id === 'r1')).toEqual([{ id: 'r1', answer: otherRefusal }]);
+  });
+
+  it('leaves the refusal of every other run as the org gave it', async () => {
+    const h = harness(refusesWith('r0'));
+
+    await sendSplittingOnLimits(ids(4), h.run);
+
+    expect(h.calls).toHaveLength(1);
+    expect(refused(h)).toEqual(ids(4));
+  });
+
+  it('hands on the rows that waited to go again when a stop comes', async () => {
+    const h = harness(refusesWith('r0'), { ...apart(), beforeEachSend: () => 'stop' });
+
+    const { stopped } = await sendSplittingOnLimits(ids(4), h.run);
+
+    expect(stopped).toEqual({ part: ['r0', 'r1'], rest: ['r2', 'r3'], sent: false });
+    expect(h.settled).toEqual([]);
+  });
+});
+
 describe('sendSplittingOnLimits — rows a Bulk API job’s chunk refused for a limit', () => {
   /** What the job answered each of `rows`: the limit's refusal, its chunk rolled back. */
   const refusedByAJob = (rows: readonly string[]): SplitRun<string, Answer>['refusedIn'] => ({

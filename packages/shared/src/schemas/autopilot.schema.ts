@@ -136,6 +136,7 @@ export const autopilotNodeSchema = z.object({
   lookupRefusals: z.array(autopilotRefusalSchema).optional(),
   leftToThePlatform: z.number().int().nonnegative().optional(),
   emailRelationsUntied: z.number().int().nonnegative().optional(),
+  emailRelationsWithoutAddress: z.number().int().nonnegative().optional(),
 });
 
 /** Zod schema for AutopilotEdge */

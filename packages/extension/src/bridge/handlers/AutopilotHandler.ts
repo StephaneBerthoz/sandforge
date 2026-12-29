@@ -1962,10 +1962,14 @@ export class AutopilotHandler implements DomainHandler {
           // hang from one it does. Neither written nor failed, so said apart.
           const leftOut = outcome?.leftToThePlatform ?? [];
           const leftToThePlatform = leftOut.reduce((sum, left) => sum + left.count, 0);
-          const emailRelationsUntied = leftOut.reduce(
-            (sum, left) => sum + (left.why.untied ? left.count : 0),
-            0,
-          );
+          const untiedFor = (address: boolean): number =>
+            leftOut.reduce(
+              (sum, { count, why: { untied } }) =>
+                sum + (untied && (untied === 'address') === address ? count : 0),
+              0,
+            );
+          const emailRelationsUntied = untiedFor(false);
+          const emailRelationsWithoutAddress = untiedFor(true);
           const settled = {
             ...(outcome
               ? {
@@ -1976,6 +1980,7 @@ export class AutopilotHandler implements DomainHandler {
                   ...(outcome.mayHaveWritten ? { mayHaveWritten: true as const } : {}),
                   ...(leftToThePlatform > 0 ? { leftToThePlatform } : {}),
                   ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
+                  ...(emailRelationsWithoutAddress > 0 ? { emailRelationsWithoutAddress } : {}),
                   // Said in the node's detail, as Forge's results say them.
                   ...(outcome.currenciesReplaced
                     ? { currenciesReplaced: outcome.currenciesReplaced }

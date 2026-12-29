@@ -180,7 +180,11 @@ import {
 import { linkDuplicatesHeld } from './duplicatesHeld.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
-import { leaveOutUntypedRelation, relationsToSend } from './datasetEmailRelations.js';
+import {
+  leaveOutUntypedRelation,
+  relationsToSend,
+  takeAsSettled,
+} from './datasetEmailRelations.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
@@ -3240,6 +3244,7 @@ export class FrozenDatasetLoader {
           mapping,
           reused,
           fixedAtInsert.get(objectApiName) ?? new Set(),
+          leftToThePlatform,
         );
       }
       if (objectApiName === OPPORTUNITY_CONTACT_ROLE) {
@@ -5761,8 +5766,8 @@ export class FrozenDatasetLoader {
    * platform wrote for its activity's who as it took the activity — to the
    * one it holds. See `existingActivityRelations`; a relation to the
    * activity's what never comes this far (`PLATFORM_WRITTEN_ROWS`). So does
-   * an email's relation it ties already, and the others lose an address the
-   * email there does not hold.
+   * an email's relation it ties already, and the others go as it takes them
+   * (`takeAsSettled`).
    *
    * The relation the platform wrote for an event's who is no invitee, and
    * holds no answer: one the event also invited gets the flag back, and its
@@ -5779,6 +5784,7 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     fixedAtInsert: ReadonlySet<string>,
+    leftToThePlatform: RowsLeftToThePlatform,
   ): Promise<string | undefined> {
     const { orgId } = options;
     const activity = ACTIVITY_OF_RELATION[objectApiName];
@@ -5789,22 +5795,20 @@ export class FrozenDatasetLoader {
       [activity]: idOf(fields[activity]),
       RelationId: idOf(fields.RelationId),
     }));
-    const held = await existingActivityRelations(
+    const { held, untied } = await existingActivityRelations(
       (soql) => this.deps.orgAccess.query(orgId, soql),
       objectApiName,
       sent,
     );
-    // The address of an email's relation goes only where the target takes it.
-    sent.forEach((row, i) => {
-      if (!('RelationAddress' in row)) delete aligned[i].fields.RelationAddress;
-    });
+    const linked = [...held].map(([index, id]) => [aligned[index].fields, id] as const);
     for (const [index, id] of held) {
       mapping.set(aligned[index].referenceId, id);
       reused.add(aligned[index].referenceId);
     }
+    takeAsSettled(objectApiName, aligned, sent, untied, leftToThePlatform);
     return giveLinkedRelationsTheirFlags(
       objectApiName,
-      [...held].map(([index, id]) => [aligned[index].fields, id] as const),
+      linked,
       (field) => !fixedAtInsert.has(field),
       async (records) => {
         await this.checkGuard(options, 'update', objectApiName, records.length);

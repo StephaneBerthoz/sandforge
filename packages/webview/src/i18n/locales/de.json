@@ -2729,6 +2729,10 @@
     "emailRelationsLinked_one": "{{count}} E-Mail-Beziehung, die das Ziel schon hat: mit ihr verknüpft, nicht gesendet.",
     "emailRelationsLinked_other": "{{count}} E-Mail-Beziehungen, die das Ziel schon hat: mit ihnen verknüpft, nicht gesendet.",
     "emailRelationsUnread": "Die Beziehungen, die das Ziel zu diesen E-Mails hat, wurden nicht gesucht: Jede geht so hinaus, wie sie gelesen wurde, und das Ziel kann eine ablehnen, deren Adresse die E-Mail nicht enthält: {{why}}",
+    "emailRelationsNoMatch_one": "{{count}} E-Mail-Beziehung ohne Zuordnung: Für den Kontakt, Lead oder Benutzer, den sie nennt, wurde im Ziel keine Entsprechung gefunden. Die Plattform schreibt sie aus den Adressen der E-Mail.",
+    "emailRelationsNoMatch_other": "{{count}} E-Mail-Beziehungen ohne Zuordnung: Für den Kontakt, Lead oder Benutzer, den sie jeweils nennen, wurde im Ziel keine Entsprechung gefunden. Die Plattform schreibt sie aus den Adressen der E-Mail.",
+    "emailRelationsNoAddress_one": "{{count}} E-Mail-Beziehung ohne Zuordnung: Im Ziel enthält weder die E-Mail eine Adresse für sie, noch hat der Kontakt, Lead oder Benutzer, den sie nennt, eine. Die Plattform schreibt sie aus den Adressen der E-Mail.",
+    "emailRelationsNoAddress_other": "{{count}} E-Mail-Beziehungen ohne Zuordnung: Im Ziel enthält weder die E-Mail eine Adresse für sie, noch hat der Kontakt, Lead oder Benutzer, den sie jeweils nennen, eine. Die Plattform schreibt sie aus den Adressen der E-Mail.",
     "underTrackedChanges_one": "{{count}} Datensatz ausgelassen: {{field}} verweist auf eine verfolgte Änderung, die die Plattform selbst schreibt.",
     "underTrackedChanges_other": "{{count}} Datensätze ausgelassen: {{field}} verweist auf eine verfolgte Änderung, die die Plattform selbst schreibt.",
     "emptyUpsertKey_one": "{{count}} Datensatz hat keinen Wert in {{field}}: Ein Upsert gleicht darüber ab, und das Ziel lehnt einen Datensatz ohne Wert ab.",
@@ -9228,7 +9232,8 @@
     "emailRelationsUntied": {
       "target": "Davon E-Mail-Beziehungen ohne Zuordnung, weil im Ziel keine Entsprechung für ihren Kontakt, Lead oder Benutzer gefunden wurde: {{count}}",
       "dataset": "Davon E-Mail-Beziehungen ohne Zuordnung, weil ihr Kontakt, Lead oder Benutzer nicht im Dataset ist: {{count}}",
-      "type": "Davon E-Mail-Beziehungen ohne Zuordnung, weil das Dataset ihren Typ nicht enthält: {{count}}. Extrahieren Sie es erneut mit Regeln, die EmailMessageRelation.RelationType behalten."
+      "type": "Davon E-Mail-Beziehungen ohne Zuordnung, weil das Dataset ihren Typ nicht enthält: {{count}}. Extrahieren Sie es erneut mit Regeln, die EmailMessageRelation.RelationType behalten.",
+      "address": "Davon E-Mail-Beziehungen ohne Zuordnung, weil die E-Mail im Ziel keine Adresse für sie enthält und ihr Kontakt, Lead oder Benutzer dort keine hat: {{count}}"
     },
     "currencies": {
       "title": "In einer anderen Währung geschrieben",

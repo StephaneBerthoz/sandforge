@@ -95,19 +95,40 @@ export async function leaveUntied(
   const relations = rows.map(({ cleaned, source }) => ({ sent: cleaned, read: source[TIED_TO] }));
   const untied = await untiedRelations(relations, query, carries(TIED_TO));
   if (sameUsers) await tieToTheSameUsers(relations, untied, sameUsers);
-  let kept = 0;
   rows.forEach((row, index) => {
-    const why = untied.get(index);
-    if (why) {
-      run.leftToThePlatform.leaveOutAs(EMAIL_RELATION, String(row.source['Id']), why);
-      return;
-    }
-    if (empty[index]) asTied(row);
-    rows[kept++] = row;
+    if (empty[index] && !untied.has(index)) asTied(row);
   });
-  rows.length = kept;
-  const read = run.readByObject.get(EMAIL_RELATION);
-  if (untied.size > 0 && read !== undefined) {
-    run.readByObject.set(EMAIL_RELATION, read - untied.size);
+  leaveOut(rows, [rows], untied, run);
+}
+
+/**
+ * Take out of a round of the write the relations the target could not take,
+ * found once their emails are in: see `settleEmailRelations`.
+ */
+export function leaveUntiedOfTheRound(
+  round: { readonly records: unknown[]; readonly cleaned: CleanedRecord[] },
+  untied: ReadonlyMap<number, LeftToThePlatform>,
+  run: RelationsLeft,
+): void {
+  leaveOut(round.cleaned, [round.cleaned, round.records], untied, run);
+}
+
+/** Leave to the platform the relations of `untied`, say why, and take them out of `lists`, aligned with `rows`. */
+function leaveOut(
+  rows: readonly CleanedRecord[],
+  lists: ReadonlyArray<unknown[]>,
+  untied: ReadonlyMap<number, LeftToThePlatform>,
+  run: RelationsLeft,
+): void {
+  if (untied.size === 0) return;
+  for (const [index, why] of untied) {
+    run.leftToThePlatform.leaveOutAs(EMAIL_RELATION, String(rows[index].source['Id']), why);
   }
+  for (const list of lists) {
+    const kept = list.filter((_, index) => !untied.has(index));
+    list.length = 0;
+    for (const row of kept) list.push(row);
+  }
+  const read = run.readByObject.get(EMAIL_RELATION);
+  if (read !== undefined) run.readByObject.set(EMAIL_RELATION, read - untied.size);
 }

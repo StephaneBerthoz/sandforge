@@ -2,19 +2,27 @@
  * The records the platform writes itself as a rewind makes a record again:
  * the direct relation of a contact made under its account, in an org with
  * Contacts to Multiple Accounts; the contact role of an opportunity made with
- * its contact; the contact of a person account.
+ * its contact; the contact of a person account; the relation of an email to
+ * each address it carries.
  *
  * The checkpoint holds one of its own for each, under the Id it had. Sent
  * beside the platform's, the relation is refused — "the contact already has a
  * relationship with this account" — and no rewind of that contact ends clean;
- * the role goes in a second time; and what named the person's contact names a
- * contact that is gone. So the platform's is taken for the checkpoint's, as a
- * record made again is, and gets the values the checkpoint holds.
+ * the role goes in a second time; what named the person's contact names a
+ * contact that is gone; and a relation by address alone is refused, as the
+ * email has it. So the platform's is taken for the checkpoint's, as a record
+ * made again is, and gets the values the checkpoint holds.
  */
 
 import type { CheckpointObject } from '@sandforge/shared';
+import {
+  EMAIL_RELATION,
+  refusedForWantOfAnAddress,
+  settleEmailRelations,
+} from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import { limitSplitting, sendSplittingOnLimits } from '../../core/common/governorLimit.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT,
@@ -55,11 +63,13 @@ export class PlatformRecords {
     private readonly found: ReadonlyMap<number, string> = new Map(),
     /** Why the org could not be asked, when it could not: the batch goes as the checkpoint holds it. */
     readonly unread?: string,
+    /** Why the org would refuse a record of the batch, and others with it, by its place: not sent. */
+    private readonly refused: ReadonlyMap<number, string> = new Map(),
   ) {}
 
   /** Of `list`, one entry a record of the batch, those of the records an insert makes. */
   others<T>(list: readonly T[]): T[] {
-    return list.filter((_, place) => !this.found.has(place));
+    return list.filter((_, place) => !this.found.has(place) && !this.refused.has(place));
   }
 
   /** Whether `id` is a record the platform wrote. */
@@ -70,12 +80,14 @@ export class PlatformRecords {
   /**
    * Of the records the batch made, those its undo deletes, as the journal
    * names them: all but the platform's direct relations, which Salesforce
-   * deletes only with their contact, and the undo sends to the bin with it.
+   * deletes only with their contact, and the undo sends to the bin with it,
+   * and its relations of emails, which go with their email.
    * The platform's contact role goes before its opportunity, as a role the
    * rewind inserted does: left out, it held the opportunity in the org.
    */
   journaled(pairs: readonly RecreatedPair[]): Array<{ from: string; id: string }> {
-    const along = this.objectApiName === ACCOUNT_CONTACT_RELATION;
+    const along =
+      this.objectApiName === ACCOUNT_CONTACT_RELATION || this.objectApiName === EMAIL_RELATION;
     return pairs.flatMap(({ from, to }) => (along && this.holds(to) ? [] : [{ from, id: to }]));
   }
 
@@ -84,7 +96,9 @@ export class PlatformRecords {
     let next = 0;
     return this.records.map((_, place) => {
       const id = this.found.get(place);
-      return id === undefined ? inserted[next++] : { success: true, id };
+      if (id !== undefined) return { success: true, id };
+      const error = this.refused.get(place);
+      return error === undefined ? inserted[next++] : { success: false, error };
     });
   }
 
@@ -94,7 +108,10 @@ export class PlatformRecords {
    * record of the batch, in its order: the platform's as made. One refused for
    * some of its values is made without them. An insert that made none, or never
    * reached the org, is said over: the journal ending on its name, the rewind
-   * would read as stopped while the org was at it (`remakingUnderway`).
+   * would read as stopped while the org was at it (`remakingUnderway`). The
+   * relations of emails refused for one of them go again apart from it
+   * (`SplitRun.refusedWithOthers`): should a call of those throw, the next
+   * rewind finds the ones made before it by their email.
    */
   async create(
     org: PlatformRecordsWriter,
@@ -104,12 +121,31 @@ export class PlatformRecords {
     const sent = this.others(this.records);
     if (sent.length === 0) return this.among([]);
     await journal.recreating(this.objectApiName, this.others(from));
-    let answers: MadeAnswer[] = [];
+    const answers: MadeAnswer[] = [];
+    const places = sent.map((_, place) => place);
     try {
-      answers = await madeWithoutRefused(
-        (records) => org.create(this.objectApiName, records),
-        sent,
-      );
+      await sendSplittingOnLimits<number, MadeAnswer>(places, {
+        ...limitSplitting(),
+        key: { objectApiName: this.objectApiName, op: 'insert' },
+        // The rewind stops on a call that got no answer: none goes after it.
+        beforeEachSend: () => (answers.some((answer) => answer.lost) ? 'stop' : undefined),
+        send: async (part) => ({
+          answers: await madeWithoutRefused(
+            (records) => org.create(this.objectApiName, records),
+            part.map((place) => sent[place]),
+          ),
+        }),
+        limited: () => undefined,
+        refusedWithOthers: (answer) =>
+          answer?.lost === undefined &&
+          refusedForWantOfAnAddress(this.objectApiName, answer?.error ? [answer.error] : []),
+        settle: (part, given, again) => {
+          part.forEach((place, at) => {
+            const answer = given[at];
+            if (answer && !again.has(at)) answers[place] = answer;
+          });
+        },
+      });
     } catch (err: unknown) {
       if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
       throw err;
@@ -158,6 +194,11 @@ export class PlatformRecords {
     });
   }
 }
+
+/** Why a relation of an email is not made again, as the org would refuse it. */
+const NO_ADDRESS =
+  'The org ties an email to a record by an address: the one this relation names has none, ' +
+  'and the email holds none for it.';
 
 /** The key the org knows a record by, whichever length its Id is written in. */
 const keyOf = (id: string): string => id.slice(0, 15);
@@ -212,7 +253,9 @@ async function rolesWritten(
 
 /**
  * Of `records`, a batch of `objectApiName` a rewind is about to make again,
- * those the platform wrote already with a record made before them.
+ * those the platform wrote already with a record made before them. Of the
+ * relations of emails, those the org could not take, for want of an address,
+ * are not sent, and each of the others goes with the address its email holds.
  *
  * One that already stands for another record of the checkpoint is left out:
  * a second role of the same contact goes in as the checkpoint holds it.
@@ -225,17 +268,23 @@ export async function platformRecordsOf(
   records: ReadonlyArray<Record<string, unknown>>,
   made: Recreated,
 ): Promise<PlatformRecords> {
-  if (objectApiName !== ACCOUNT_CONTACT_RELATION && objectApiName !== OPPORTUNITY_CONTACT_ROLE) {
-    return new PlatformRecords(objectApiName, records);
-  }
+  const reads: Partial<Record<string, () => Promise<Map<number, string>>>> = {
+    [ACCOUNT_CONTACT_RELATION]: () => directAccountContactRelations(query, records),
+    [OPPORTUNITY_CONTACT_ROLE]: () => rolesWritten(query, records, made),
+    [EMAIL_RELATION]: async () => {
+      const { held, untied } = await settleEmailRelations(query, records);
+      for (const place of untied.keys()) refused.set(place, NO_ADDRESS);
+      return held;
+    },
+  };
+  const read = reads[objectApiName];
+  if (read === undefined) return new PlatformRecords(objectApiName, records);
   const query = allRowsOf(org);
+  const refused = new Map<number, string>();
   try {
-    const found =
-      objectApiName === ACCOUNT_CONTACT_RELATION
-        ? await directAccountContactRelations(query, records)
-        : await rolesWritten(query, records, made);
+    const found = await read();
     const free = [...found].filter(([, id]) => made.originalOf(keyOf(id)) === undefined);
-    return new PlatformRecords(objectApiName, records, new Map(free));
+    return new PlatformRecords(objectApiName, records, new Map(free), undefined, refused);
   } catch (err: unknown) {
     return new PlatformRecords(
       objectApiName,

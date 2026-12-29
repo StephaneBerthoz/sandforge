@@ -15,7 +15,11 @@ import {
   settleEmailRelations,
   untiedRelations,
 } from '../../core/common/emailRelations.js';
-import type { RowsLeftToThePlatform, SoqlQuery } from '../../core/common/platformRecords.js';
+import type {
+  LeftToThePlatform,
+  RowsLeftToThePlatform,
+  SoqlQuery,
+} from '../../core/common/platformRecords.js';
 import type { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
 import { withoutTaken } from './directRelations.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
@@ -59,8 +63,11 @@ export function writesEmailRelations(
  * holds are left to the platform, noted in `leftOut`, and those the target
  * ties already are linked to its own, by `links` and in `linked`. The address
  * of the others stays where the target's email holds a relation of it, which
- * the platform then ties, and goes with none otherwise.
+ * the platform then ties, and goes with none otherwise: one whose record has
+ * none there either is left to the platform with the first.
  *
+ * @param input.simulated - Set when nothing is written: what the target's
+ *   emails hold is not known before they are.
  * @param input.contactPoints - What makes the addresses of the run
  *   unreachable: the target's email holds those of its list so made.
  */
@@ -72,6 +79,7 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
   target?: Pick<TargetWriteFields, 'creatable' | 'fields'> | null;
   query?: (soql: string) => Promise<readonly unknown[]>;
   contactPoints?: ContactPointNeutralizer;
+  simulated?: boolean;
 }): Promise<{ prepared: P; linked: Map<string, string>; said?: EmailRelationsSaid }> {
   const { config, prepared, links, leftOut, target, contactPoints } = input;
   const linked = new Map<string, string>();
@@ -99,11 +107,11 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
     carried,
   );
   const taken = new Set<number>();
-  for (const [k, why] of untied) {
-    const at = toAsk[k];
+  const leave = (at: number, why: LeftToThePlatform): void => {
     taken.add(at);
     leftOut.leaveOutAs(EMAIL_RELATION, prepared.sourceIds[at] ?? `row ${at}`, why);
-  }
+  };
+  for (const [k, why] of untied) leave(toAsk[k], why);
   const places = sent.flatMap((_, at) => (taken.has(at) ? [] : [at]));
   const records = [...prepared.records];
   let said: EmailRelationsSaid | undefined;
@@ -113,11 +121,13 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
     }
     const asSent = sent.map((row) => row[ADDRESS]);
     try {
-      const held = await settleEmailRelations(
+      const settled = await settleEmailRelations(
         query,
         places.map((at) => sent[at]),
+        input.simulated,
       );
-      for (const [k, id] of held) {
+      for (const [k, why] of settled.untied) leave(places[k], why);
+      for (const [k, id] of settled.held) {
         const at = places[k];
         const sourceId = prepared.sourceIds[at];
         // An upsert finds the relation of its own id itself.

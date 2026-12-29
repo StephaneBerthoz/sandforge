@@ -62,6 +62,10 @@ import {
   existingRecordOf,
   relaysADuplicate,
 } from '../../../core/common/existingRecordMatch.js';
+import {
+  refusedForWantOfAnAddress,
+  type SettledRelations,
+} from '../../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   BULK_CHUNK,
@@ -104,6 +108,7 @@ import {
   relationsLeftWithoutTheirFlags,
   withFlagsNotKept,
   type FlagsNotKept,
+  type LeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../../core/common/recordsHeldByKey.js';
 import { logger } from '../../../logger.js';
@@ -381,6 +386,13 @@ export interface WriteNodeInput {
   onRelationsNotFilled?: RelationsToLink['onNotFilled'];
   /** See `RelationsToLink.onGivenShort`. */
   onRelationsGivenShort?: RelationsToLink['onGivenShort'];
+  /**
+   * Told the rows the target could not take, by their place in the records,
+   * and why: the relations of emails that name a record without an address.
+   * They are left to the platform, neither sent nor counted, and the caller
+   * says them. Absent, they go as the others do.
+   */
+  onUntied?: (untied: ReadonlyMap<number, LeftToThePlatform>) => void;
   /** ID of the target Salesforce org. */
   targetOrgId: string;
   /**
@@ -1322,7 +1334,7 @@ export class BatchWriter {
     // lacks (`DirectRelations`), and linked. So is the relation it
     // wrote for a task's or an event's who as it took the activity, and a
     // selling model option of a product the target already held.
-    const direct = await this.heldBeforeInsert(node.objectApiName, input);
+    const { held: direct, untied } = await this.heldBeforeInsert(node.objectApiName, input);
     /** A task's or an event's relation: the lookup that names its activity. */
     const activityOf = ACTIVITY_OF_RELATION[node.objectApiName];
     for (const [index, id] of direct) {
@@ -1368,8 +1380,11 @@ export class BatchWriter {
     tally.linkedExistingCount += direct.size;
     const flagsNotKept = await this.giveFlagsBack(node.objectApiName, targetOrgId, input, direct);
     if (flagsNotKept) tally.flagsNotKept = withFlagsNotKept(tally.flagsNotKept, flagsNotKept);
-    let records = input.records.filter((_, i) => !direct.has(i));
-    let cleanedRecords = input.cleanedRecords.filter((_, i) => !direct.has(i));
+    const goes = (_: unknown, i: number): boolean =>
+      !direct.has(i) && !(input.onUntied && untied.has(i));
+    let records = input.records.filter(goes);
+    let cleanedRecords = input.cleanedRecords.filter(goes);
+    if (untied.size > 0) input.onUntied?.(untied);
     const planned = this.batchStrategy.resolve(node.batchStrategy, records.length);
     // The resolved `api` used to be discarded, so a node resolved to
     // 'bulk' was sliced into 10 000-record batches and handed to the REST
@@ -1753,8 +1768,9 @@ export class BatchWriter {
    * a lock, on its fields, as one the target holds, goes on as it would. A
    * row it could not answer for itself — kept out as another's twin, left
    * unprocessed, refused by a duplicate rule (a job carries no header that
-   * waives one), or with an error that does not read as one — goes once more
-   * by REST in the same round. A job that wrote nothing (`untouched`) has its
+   * waives one), for an address another relation of its chunk lacked, or with
+   * an error that does not read as one — goes once more by REST in the same
+   * round. A job that wrote nothing (`untouched`) has its
    * rows sent by REST; when the org said the Bulk API does not write the
    * object, no job of it is sent again in the run. A row the job may have
    * written without saying so is counted failed and never sent again, and the
@@ -1918,7 +1934,11 @@ export class BatchWriter {
           cause ??= limited;
           limitedRows.push(row);
           limitedAnswers.push(result);
-        } else if (!result || goesAgainByRest(state, result)) {
+        } else if (
+          !result ||
+          goesAgainByRest(state, result) ||
+          refusedForWantOfAnAddress(write.objectApiName, result.errors)
+        ) {
           byRest.push(row);
         } else {
           answered.push(row);
@@ -2170,7 +2190,7 @@ export class BatchWriter {
   ): Promise<RestStop | undefined> {
     let threw: CallThrew | undefined;
     let answered: CallAnswered = { answers: [] };
-    /** The rows the target refused for a limit, with what it refused them with. */
+    /** The rows the target refused for a limit, or for another of their call, with what it refused them with. */
     const refusedForALimit = limitedOf(rows, how);
     const { stopped } = await sendSplittingOnLimits<RowToWrite, InsertResult>(rows, {
       key: callKeyOf(write),
@@ -2194,6 +2214,12 @@ export class BatchWriter {
         if (cause && answer) refusedForALimit.set(row, answer.errors);
         return cause;
       },
+      refusedWithOthers: (answer, row) => {
+        if (!answer || !refusedForWantOfAnAddress(write.objectApiName, answer.errors)) return false;
+        refusedForALimit.set(row, answer.errors);
+        return true;
+      },
+      onSentApart: (calls) => this.splitting.again.count('address', calls),
       // Rows held while the key was probed are settled with the answers of
       // the call that refused them, closed already.
       settle: (part, answers, again, notes, held) =>
@@ -3342,18 +3368,20 @@ export class BatchWriter {
    * the insert, by the index of the payload that describes each: the direct
    * relations the platform created for the contacts this run inserted, the
    * relations it wrote for the tasks and the events this run inserted, and
-   * the selling model options of products the target already held.
+   * the selling model options of products the target already held — and the
+   * relations of emails it could not take (`untied`).
    */
   private async heldBeforeInsert(
     objectApiName: string,
     input: WriteNodeInput,
-  ): Promise<Map<number, string>> {
+  ): Promise<SettledRelations> {
     const { targetOrgId, records, remapper } = input;
+    const untied = new Map<number, LeftToThePlatform>();
     const query = this.deps.queryRecords;
-    if (!query) return new Map();
+    if (!query) return { held: new Map(), untied };
     const target = (soql: string): Promise<Record<string, unknown>[]> => query(targetOrgId, soql);
     if (objectApiName === ACCOUNT_CONTACT_RELATION) {
-      return this.directRelations.link({
+      const held = await this.directRelations.link({
         targetOrgId,
         records,
         sources: input.cleanedRecords.map(({ source }) => source),
@@ -3372,14 +3400,15 @@ export class BatchWriter {
         ...(input.onRelationsGivenShort ? { onGivenShort: input.onRelationsGivenShort } : {}),
         onGiven: (at, sent) => input.contactPoints?.wrote(input.cleanedRecords[at], sent, []),
       });
+      return { held, untied };
     }
     if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
       return existingActivityRelations(target, objectApiName, records);
     }
     if (objectApiName === SELLING_MODEL_OPTION_OBJECT) {
-      return existingSellingModelOptions(target, records);
+      return { held: await existingSellingModelOptions(target, records), untied };
     }
-    return new Map();
+    return { held: new Map(), untied };
   }
 
   /**

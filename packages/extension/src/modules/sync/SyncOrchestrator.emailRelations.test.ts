@@ -219,6 +219,31 @@ describe('SyncOrchestrator — the relations of an email', () => {
     expect(result.totalFailed).toBe(0);
   });
 
+  it('leaves to the platform the one of a contact without an address, the email holding none, and ties the others', async () => {
+    const target = new EmailTarget();
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+    const rows = sourceRows();
+    rows['EmailMessageRelation'][2] = relation(3, 'CcAddress', LEE, 'elsewhere@example.com');
+
+    const simulation = await orchestrator(target, rows).simulate(CONFIG);
+    const result = await orchestrator(target, rows).execute(CONFIG);
+
+    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
+    expect(relations?.errors).toEqual([
+      UNTIED,
+      '1 email relation tied to nobody: the email holds no address for it in the target, where ' +
+        'the contact, lead or user named has none, and the platform writes it, from the ' +
+        "email's addresses",
+    ]);
+    expect(result.status).toBe('success');
+    // The simulation has no email of the target to look at, and says nothing of it.
+    expect(
+      simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation'),
+    ).toMatchObject({ insert: 2, refused: 0 });
+  });
+
   it('ties it to the contact of a person account the run does not read, which came with the account', async () => {
     const ACCOUNT = '001000000000001AAA';
     /** The platform writes a person account's contact as it takes the account. */

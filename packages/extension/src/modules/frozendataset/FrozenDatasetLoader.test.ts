@@ -8248,6 +8248,7 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
       dataset: FrozenDataset,
       held: Array<Record<string, unknown>> = [],
       writer: (calls: DmlCall[]) => FrozenDmlWriter = (calls) => platformWriter(calls, []),
+      contacts: Array<Record<string, unknown>> = [],
     ) {
       const calls: DmlCall[] = [];
       const deps = makeDeps({
@@ -8260,7 +8261,9 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
                 EmailMessageId: soql.match(/'(REAL-EmailMessage-\d+)'/)?.[1],
                 ...row,
               }))
-            : [],
+            : soql.startsWith('SELECT Id, Email FROM Contact')
+              ? contacts
+              : [],
       });
       const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
       return { calls, report, sent: insertedOf(calls, 'EmailMessageRelation') };
@@ -8301,6 +8304,66 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
 
       expect(sent).toHaveLength(1);
       expect(sent[0]).not.toHaveProperty('RelationAddress');
+    });
+
+    /** A writer whose contacts get an id of the platform's, which the target can be asked about. */
+    const withRealContacts = (calls: DmlCall[]): FrozenDmlWriter => {
+      const writer = platformWriter(calls, []);
+      const insert = writer.insert;
+      writer.insert = vi.fn(async (org, objectApiName, records) => {
+        const outcomes = await insert(org, objectApiName, records);
+        return objectApiName === 'Contact'
+          ? outcomes.map((outcome) => ({ ...outcome, id: '003TGT000000001AAA' }))
+          : outcomes;
+      });
+      return writer;
+    };
+
+    it.each([
+      ['ties it to a contact with an address of its own', 'kim@example.com', 1],
+      ['leaves it to the platform, its contact having none', null, 0],
+    ])(
+      "of an address the target's email does not hold, %s",
+      async (_, email: string | null, inserted) => {
+        const { report, sent } = await loadOf(
+          tiedDataset(),
+          [{ RelationType: 'ToAddress', RelationAddress: 'other@example.com', RelationId: null }],
+          withRealContacts,
+          [{ Id: '003TGT000000001AAA', Email: email }],
+        );
+
+        expect(sent).toHaveLength(inserted);
+        const relations = report.perObject.find((o) => o.objectApiName === 'EmailMessageRelation');
+        expect(relations).toMatchObject({ inserted, failed: [] });
+        expect(report.leftToThePlatform?.filter(({ untied }) => untied === 'address')).toEqual(
+          inserted === 1
+            ? []
+            : [
+                {
+                  objectApiName: 'EmailMessageRelation',
+                  count: 1,
+                  note: expect.stringContaining(
+                    '1 email relation tied to nobody: the email holds no address for it',
+                  ),
+                  untied: 'address',
+                },
+              ],
+        );
+        expect(report.status).toBe('completed');
+        const contract = readCountingContract(new SasPathGuard(repoRoot), report.contractPath);
+        expect(contract.objects['EmailMessageRelation']).toMatchObject({
+          fromFiles: 3,
+          excluded: 3 - inserted,
+        });
+      },
+    );
+
+    it('sends it with the ending its address went in under, a rule of the target having refused the first', async () => {
+      const { sent } = await loadOf(tiedDataset({ RelationAddress: 'kim@example.com.invalid' }), [
+        { RelationType: 'ToAddress', RelationAddress: 'kim@example.com.test', RelationId: null },
+      ]);
+
+      expect(sent.map((row) => row.RelationAddress)).toEqual(['kim@example.com.test']);
     });
 
     it('leaves to the platform, and says so, a relation whose contact did not go in', async () => {

@@ -878,8 +878,11 @@ describe('what a run sends its target from its gate on, beside its writes', () =
       rows: 250,
     };
     // Two statements of 200 ids for whom they name, one more for each other
-    // object of the three, and two for their emails.
-    expect(syncRequestsPastTheGate({ objects: [relations] }, {})).toBe(SENT_AGAIN + 2 + 2 + 2);
+    // object of the three, as many for the addresses of those records, and two
+    // for their emails.
+    expect(syncRequestsPastTheGate({ objects: [relations] }, {})).toBe(
+      SENT_AGAIN + 2 * (2 + 2) + 2,
+    );
     // An update creates no relation: nothing is looked up.
     const updated = { ...relations, operation: 'update' as const, overwriteKey: ID };
     const others = { ...updated, objectApiName: 'Case' };

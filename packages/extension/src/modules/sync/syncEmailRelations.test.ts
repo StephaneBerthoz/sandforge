@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SyncObjectResult } from '@sandforge/shared';
+import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import {
   emailRelationNotes,
@@ -54,7 +55,7 @@ describe('writesEmailRelations', () => {
 });
 
 describe('tieEmailRelations', () => {
-  it('asks the target nothing of a contact the run wrote but the relations of its email', async () => {
+  it('asks the target nothing of a contact the run wrote but its address, and the relations of its email', async () => {
     const query = vi.fn(async (_soql: string) => []);
     const leftOut = new RowsLeftToThePlatform();
 
@@ -66,8 +67,10 @@ describe('tieEmailRelations', () => {
       query,
     });
 
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(query.mock.calls[0][0]).toContain(`EmailMessageId IN ('${EMAIL_COPY}')`);
+    expect(query.mock.calls.map(([soql]) => soql)).toEqual([
+      expect.stringContaining(`EmailMessageId IN ('${EMAIL_COPY}')`),
+      `SELECT Id, Email FROM Contact WHERE Id IN ('${KIM_COPY}')`,
+    ]);
     // Its lookups are left as read: the write names the copies itself.
     expect(prepared.records).toEqual([
       {
@@ -98,6 +101,27 @@ describe('tieEmailRelations', () => {
     expect([...linked]).toEqual([['0CZ000000000001AAA', '0CZTGT000000001AAA']]);
     expect(links.targetOf('0CZ000000000001AAA')).toBe('0CZTGT000000001AAA');
     expect(said).toEqual({ linked: 1 });
+  });
+
+  it('leaves to the platform the one whose contact has no address in the target, but not in a simulation', async () => {
+    const tied = async (simulated: boolean) => {
+      const leftOut = new RowsLeftToThePlatform();
+      const { prepared } = await tieEmailRelations({
+        config: INSERT,
+        prepared: preparedOf(row(1)),
+        links: linksOf(...BOTH),
+        leftOut,
+        query: async (soql) => (soql.includes('FROM Contact') ? [{ Id: KIM_COPY }] : []),
+        simulated,
+      });
+      return { sent: prepared.records.length, left: leftOut.counts() };
+    };
+
+    expect(await tied(false)).toEqual({
+      sent: 0,
+      left: [expect.objectContaining({ why: emailRelationUntied('address'), count: 1 })],
+    });
+    expect(await tied(true)).toEqual({ sent: 1, left: [] });
   });
 
   it('leaves to an upsert the relation it finds by its own id', async () => {

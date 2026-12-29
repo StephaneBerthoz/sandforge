@@ -324,6 +324,42 @@ describe('BatchWriter — writes sent as Bulk API jobs', () => {
     expect(result.failureCount).toBe(1);
   });
 
+  it('sends again by REST the relations of emails a chunk of the job was refused for one without an address', async () => {
+    const refusal = {
+      id: '',
+      success: false,
+      errors: ['INVALID_EMAIL_ADDRESS: Lee does not have an accessible email address.'],
+      errorDetails: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'Lee does not have an accessible email address.',
+          fields: [],
+        },
+      ],
+    };
+    const bulkWriteRecords = vi.fn<BulkFn>().mockImplementation(async (...a) => {
+      const answer = allWritten(a[3]);
+      for (let i = 0; i < 200; i++) answer.answers[i] = refusal;
+      return answer;
+    });
+    const deps = makeDeps(bulkWriteRecords);
+    deps.insertRecords.mockImplementation(async (_org, _object, batch) =>
+      batch.some((row) => row['Name'] === 'R7')
+        ? batch.map(() => refusal)
+        : batch.map((row) => ({ id: idOf(row, '0CZ'), success: true, errors: [] })),
+    );
+
+    const result = await new BatchWriter(deps).writeNode(
+      makeInput(rows(2_000, '0CZ'), {}, 'EmailMessageRelation'),
+    );
+
+    expect(result.successCount).toBe(1_999);
+    expect(result.failureCount).toBe(1);
+    // The chunk by REST, then its halves down to the row at fault.
+    expect(deps.insertRecords.mock.calls[0][2]).toHaveLength(200);
+    expect(deps.insertRecords.mock.calls.length).toBeLessThanOrEqual(1 + 2 * 8);
+  });
+
   it('sends again by REST, in calls of 200, the rows a job refused for a lock', async () => {
     const bulkWriteRecords = vi.fn<BulkFn>().mockImplementation(async (...a) => {
       const answer = allWritten(a[3]);

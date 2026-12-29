@@ -96,7 +96,12 @@ import {
   isRequiredLookup,
   isUncopyableObject,
 } from '@sandforge/shared';
-import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
+import {
+  EMAIL_RELATION,
+  TIED_TO,
+  untiedRelations,
+  type SettledRelations,
+} from '../../core/common/emailRelations.js';
 import {
   ACTIVITY_OF_RELATION,
   ACCOUNT,
@@ -2043,20 +2048,24 @@ export class SeedCloneHandler implements DomainHandler {
        * activity — by the relation's source id. See
        * `existingActivityRelations`. None for another object, or when the
        * target could not be asked.
+       *
+       * @param withoutAddress - Given the source ids of the relations of emails
+       *   the target could not take, for want of an address.
        */
       const relationsTheTargetHolds = async (
         objectApiName: string,
         sourceRecords: readonly Record<string, unknown>[],
         writeRecords: Record<string, unknown>[],
+        withoutAddress: Set<string>,
       ): Promise<Map<string, string>> => {
         if (ACTIVITY_OF_RELATION[objectApiName] === undefined) return new Map();
         // The target's email holds its addresses made unreachable: as read,
         // the address of its relation was found there no more, and the
         // relation went without it, beside the one the platform wrote.
         makeUnreachable(objectApiName, writeRecords);
-        let held: Map<number, string>;
+        let settled: SettledRelations;
         try {
-          held = await existingActivityRelations(readTarget, objectApiName, writeRecords);
+          settled = await existingActivityRelations(readTarget, objectApiName, writeRecords);
         } catch (err: unknown) {
           // More relations than a read takes: the clone stops, naming the
           // object. Taken for a lookup that failed, every relation of the
@@ -2069,8 +2078,11 @@ export class SeedCloneHandler implements DomainHandler {
           );
           return new Map();
         }
+        for (const index of settled.untied.keys()) {
+          withoutAddress.add(String(sourceRecords[index]?.['Id']));
+        }
         const linked = new Map<string, string>();
-        for (const [index, id] of held) {
+        for (const [index, id] of settled.held) {
           const sourceId = sourceRecords[index]?.['Id'];
           if (typeof sourceId === 'string') linked.set(sourceId, id);
         }
@@ -2487,6 +2499,7 @@ export class SeedCloneHandler implements DomainHandler {
         const relationsOfTheClone: Record<string, unknown>[] = [];
         /** The same relations as read, side by side. */
         const relationsRead: Record<string, unknown>[] = [];
+        const withoutAddress = new Set<string>();
         const linked = directRelations
           ? new Map(
               [...directRelations.linked].map(([i, id]) => [String(sourceRecords[i]?.['Id']), id]),
@@ -2499,7 +2512,19 @@ export class SeedCloneHandler implements DomainHandler {
                 ? personContacts.linked
                 : objectApiName === PRICEBOOK_OBJECT
                   ? await prices.standardBookAmong(sourceRecords)
-                  : await relationsTheTargetHolds(objectApiName, sourceRecords, writeRecords);
+                  : await relationsTheTargetHolds(
+                      objectApiName,
+                      sourceRecords,
+                      writeRecords,
+                      withoutAddress,
+                    );
+        if (withoutAddress.size > 0) {
+          leftOut += withoutAddress.size;
+          const sent = sourceRecords.map((record) => !withoutAddress.has(String(record['Id'])));
+          sourceRecords = sourceRecords.filter((_, i) => sent[i]);
+          writeRecords = writeRecords.filter((_, i) => sent[i]);
+          owed = owed.filter((_, i) => sent[i]);
+        }
         /** Each row linked to, with the id of the record linked in its place. */
         const linkedRows: Array<readonly [Record<string, unknown>, string]> = [];
         /** The rows linked to, as they would have gone: what a role linked is given. */
@@ -2635,6 +2660,7 @@ export class SeedCloneHandler implements DomainHandler {
           ...(relationsSaid ? { directRelations: relationsSaid } : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
           ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
+          ...(withoutAddress.size > 0 ? { emailRelationsWithoutAddress: withoutAddress.size } : {}),
           ...(fieldsNotInTarget.length > 0 ? { fieldsNotInTarget } : {}),
           idMappings: [],
           errors: [],

@@ -54,6 +54,7 @@ import {
 } from '../../core/common/existingRecordMatch.js';
 import { recordsBehindRefusals } from '../../core/common/recordsBehindRefusals.js';
 import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
+import { refusedForWantOfAnAddress } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
@@ -861,7 +862,7 @@ export class BulkDataWriter {
           objectName,
           records,
           jobbed,
-          await this.duplicatesAgain('insert', objectName, records, jobbed, create, failure, told),
+          await this.jobRefusalsAgain('insert', objectName, records, jobbed, create, failure, told),
           create,
           failure,
           told,
@@ -934,7 +935,7 @@ export class BulkDataWriter {
           objectName,
           records,
           jobbed,
-          await this.duplicatesAgain(
+          await this.jobRefusalsAgain(
             'upsert',
             objectName,
             records,
@@ -1035,7 +1036,7 @@ export class BulkDataWriter {
           objectName,
           records,
           jobbed,
-          await this.duplicatesAgain('update', objectName, records, jobbed, update, failure),
+          await this.jobRefusalsAgain('update', objectName, records, jobbed, update, failure),
           update,
           failure,
         )
@@ -1318,10 +1319,14 @@ export class BulkDataWriter {
    * another org and a CSV import had such rows refused that a smaller write
    * of the same rows saved.
    *
+   * So go the relations of emails a job refused for one of its chunk that names
+   * a record without an address: the org answers the whole chunk that one's
+   * refusal, and through REST they are told apart.
+   *
    * A cancel that came meanwhile sends nothing more: the rows not sent again
    * keep the job's answer.
    */
-  private async duplicatesAgain(
+  private async jobRefusalsAgain(
     operation: Exclude<BulkOperation, 'delete'>,
     objectName: string,
     records: Record<string, unknown>[],
@@ -1331,8 +1336,10 @@ export class BulkDataWriter {
     calls: WriterCalls | undefined = this.deps.calls,
     externalIdField?: string,
   ): Promise<OperationOutcome[]> {
+    const forAnAddress = (outcome: OperationOutcome): boolean =>
+      refusedForWantOfAnAddress(objectName, outcome.errors);
     const at = outcomes.flatMap((outcome, i) =>
-      i < records.length && refusedByDuplicateRule(outcome) ? [i] : [],
+      i < records.length && (refusedByDuplicateRule(outcome) || forAnAddress(outcome)) ? [i] : [],
     );
     if (at.length === 0 || this.deps.signal?.aborted) return outcomes;
     let again: OperationOutcome[];
@@ -1358,9 +1365,12 @@ export class BulkDataWriter {
     });
     const saved = again.filter((outcome) => outcome.success).length;
     this.deps.log(
-      `[INFO] ${operation} ${objectName}: ${at.length} row(s) a duplicate rule refused in the ` +
-        `Bulk API job, which cannot carry the header that lets a rule's matches be saved, went ` +
-        `again through REST with it: ${saved} saved` +
+      `[INFO] ${operation} ${objectName}: ${at.length} row(s) ` +
+        (forAnAddress(outcomes[at[0]])
+          ? 'the Bulk API job refused for one of them without an address went again through REST'
+          : 'a duplicate rule refused in the Bulk API job, which cannot carry the header that ' +
+            "lets a rule's matches be saved, went again through REST with it") +
+        `: ${saved} saved` +
         (again.length < at.length ? `, ${at.length - again.length} not sent (cancelled)` : ''),
     );
     return merged;
@@ -1883,7 +1893,7 @@ export class BulkDataWriter {
     // call's own. Rows sent again (`at`) were priced when a job refused them.
     const inPlaceOfAJob = at === undefined && this.goAsAJob(operation, items.length);
     const rows = Array.from<OperationOutcome | undefined>({ length: items.length });
-    /** What the org answered an item it refused for a limit, while it waits to go again smaller. */
+    /** What the org answered an item it refused for a limit, or for another of its call, while it waits to go again smaller. */
     const refusedForALimit = new Map<number, OperationOutcome>();
     const { stopped } = await sendSplittingOnLimits<number, OperationOutcome>(
       items.map((_, index) => index),
@@ -1913,6 +1923,11 @@ export class BulkDataWriter {
           const cause = answer === undefined ? undefined : causes.get(answer);
           if (cause && answer) refusedForALimit.set(index, answer);
           return cause;
+        },
+        refusedWithOthers: (answer, index) => {
+          if (!answer || !refusedForWantOfAnAddress(objectName, answer.errors)) return false;
+          refusedForALimit.set(index, answer);
+          return true;
         },
         settle: (part, answers, again) => {
           part.forEach((index, k) => {

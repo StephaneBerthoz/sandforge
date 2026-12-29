@@ -2729,6 +2729,10 @@
     "emailRelationsLinked_one": "{{count}} relación de correo que el destino ya tiene: vinculada a la suya, no enviada.",
     "emailRelationsLinked_other": "{{count}} relaciones de correo que el destino ya tiene: vinculadas a las suyas, no enviadas.",
     "emailRelationsUnread": "No se buscaron las relaciones que el destino tiene de estos correos: cada una va tal como se leyó, y el destino puede rechazar una cuya dirección no esté en el correo: {{why}}",
+    "emailRelationsNoMatch_one": "{{count}} relación de correo sin vincular a nadie: no se encontró en el destino una correspondencia para el contacto, candidato o usuario que nombra. La plataforma la escribe a partir de las direcciones del correo.",
+    "emailRelationsNoMatch_other": "{{count}} relaciones de correo sin vincular a nadie: no se encontró en el destino una correspondencia para el contacto, candidato o usuario que nombra cada una. La plataforma las escribe a partir de las direcciones del correo.",
+    "emailRelationsNoAddress_one": "{{count}} relación de correo sin vincular a nadie: en el destino, ni el correo tiene una dirección para ella, ni la tiene el contacto, candidato o usuario que nombra. La plataforma la escribe a partir de las direcciones del correo.",
+    "emailRelationsNoAddress_other": "{{count}} relaciones de correo sin vincular a nadie: en el destino, ni el correo tiene una dirección para ellas, ni la tiene el contacto, candidato o usuario que nombra cada una. La plataforma las escribe a partir de las direcciones del correo.",
     "underTrackedChanges_one": "{{count}} registro omitido: {{field}} indica un cambio con seguimiento, que la plataforma escribe ella misma.",
     "underTrackedChanges_other": "{{count}} registros omitidos: {{field}} indica un cambio con seguimiento, que la plataforma escribe ella misma.",
     "emptyUpsertKey_one": "{{count}} registro no tiene ningún valor en {{field}}: un upsert empareja por él, y el destino rechaza un registro sin valor.",
@@ -9228,7 +9232,8 @@
     "emailRelationsUntied": {
       "target": "De ellos, relaciones de correo sin vincular a nadie, porque no se encontró en el destino una correspondencia para su contacto, candidato o usuario: {{count}}",
       "dataset": "De ellos, relaciones de correo sin vincular a nadie, porque su contacto, candidato o usuario no está en el dataset: {{count}}",
-      "type": "De ellos, relaciones de correo sin vincular a nadie, porque el dataset no incluye su tipo: {{count}}. Extráigalo de nuevo con reglas que conserven EmailMessageRelation.RelationType."
+      "type": "De ellos, relaciones de correo sin vincular a nadie, porque el dataset no incluye su tipo: {{count}}. Extráigalo de nuevo con reglas que conserven EmailMessageRelation.RelationType.",
+      "address": "De ellos, relaciones de correo sin vincular a nadie, porque el correo del destino no tiene una dirección para ellas y su contacto, candidato o usuario no tiene ninguna allí: {{count}}"
     },
     "currencies": {
       "title": "Escritas en otra divisa",

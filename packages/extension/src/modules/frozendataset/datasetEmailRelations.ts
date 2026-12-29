@@ -4,8 +4,16 @@
  * See `core/common/emailRelations.ts` for what the platform makes of them.
  */
 
-import { EMAIL_RELATION, TIED_TO, emailRelationUntied } from '../../core/common/emailRelations.js';
-import type { RowsLeftToThePlatform } from '../../core/common/platformRecords.js';
+import {
+  RELATION_ADDRESS,
+  EMAIL_RELATION,
+  TIED_TO,
+  emailRelationUntied,
+} from '../../core/common/emailRelations.js';
+import type {
+  LeftToThePlatform,
+  RowsLeftToThePlatform,
+} from '../../core/common/platformRecords.js';
 
 /** Where a relation taken out is noted, and counted for what is said of it. */
 type LeftOut = Pick<RowsLeftToThePlatform, 'leaveOutAs'>;
@@ -81,4 +89,32 @@ export function relationsToSend<T extends DatasetRecord>(
     leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, emailRelationUntied('target'));
     return false;
   });
+}
+
+/**
+ * Have the relations of emails go as they were settled with the target
+ * (`settleEmailRelations`): each with the address the email there holds, in
+ * the form it holds it, or none; those it could not take for want of one
+ * noted as left to the platform, and out of `rows`.
+ *
+ * @param settled - The rows as settled, in the order of `rows`.
+ */
+export function takeAsSettled(
+  objectApiName: string,
+  rows: DatasetRecord[],
+  settled: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  untied: ReadonlyMap<number, LeftToThePlatform>,
+  leftToThePlatform: LeftOut,
+): void {
+  if (objectApiName !== EMAIL_RELATION) return;
+  const kept = rows.filter(({ referenceId, fields }, index) => {
+    const address = settled[index]?.[RELATION_ADDRESS];
+    if (address === undefined) delete fields[RELATION_ADDRESS];
+    else fields[RELATION_ADDRESS] = address;
+    const why = untied.get(index);
+    if (why) leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, why);
+    return why === undefined;
+  });
+  rows.length = 0;
+  for (const row of kept) rows.push(row);
 }

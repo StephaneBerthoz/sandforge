@@ -19,6 +19,8 @@ export type SentAgainFor =
   | 'lock'
   /** A limit of the target's automation refused it: its rows go in smaller calls. */
   | 'limit'
+  /** It refused a call whole for one row of it, a relation with no address to give: they go in two calls. */
+  | 'address'
   /** It never reached the target. */
   | 'unreached';
 

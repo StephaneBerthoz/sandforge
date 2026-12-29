@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { emailRelationUntied } from '../../core/common/emailRelations.js';
 import { RowsLeftToThePlatform, leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import {
   leaveOutUntiedRelations,
   leaveOutUntypedRelation,
   relationsToSend,
+  takeAsSettled,
   tiesAnEmail,
 } from './datasetEmailRelations.js';
 
@@ -94,5 +96,51 @@ describe('relationsToSend', () => {
 
     expect(relationsToSend('TaskRelation', rows, new Map(), left)).toEqual(rows);
     expect(left.counts()).toEqual([]);
+  });
+});
+
+describe('takeAsSettled', () => {
+  const rowsOf = (...addresses: string[]) =>
+    addresses.map((RelationAddress, i) => ({
+      referenceId: `r${i + 1}`,
+      fields: { RelationId: 'Contact-000001', RelationAddress } as Record<string, unknown>,
+    }));
+
+  it('gives each relation the address it was settled with, and takes out those the target could not take', () => {
+    const left = new RowsLeftToThePlatform();
+    const rows = rowsOf('a@example.com', 'b@example.com.invalid', 'c@example.com', 'd@example.com');
+
+    takeAsSettled(
+      RELATION,
+      rows,
+      [
+        { RelationAddress: 'a@example.com' },
+        { RelationAddress: 'b@example.com.test' },
+        {},
+        { RelationId: '003000000000001AAA' },
+      ],
+      new Map([[2, emailRelationUntied('address')]]),
+      left,
+    );
+
+    expect(rows).toEqual([
+      {
+        referenceId: 'r1',
+        fields: { RelationId: 'Contact-000001', RelationAddress: 'a@example.com' },
+      },
+      {
+        referenceId: 'r2',
+        fields: { RelationId: 'Contact-000001', RelationAddress: 'b@example.com.test' },
+      },
+      { referenceId: 'r4', fields: { RelationId: 'Contact-000001' } },
+    ]);
+    expect(left.has('r3')).toBe(true);
+    expect(saidOf(left)).toEqual([expect.stringContaining('the email holds no address for it')]);
+  });
+
+  it('leaves the rows of another object as they are', () => {
+    const rows = rowsOf('a@example.com');
+    takeAsSettled('TaskRelation', rows, [{}], new Map(), new RowsLeftToThePlatform());
+    expect(rows).toEqual(rowsOf('a@example.com'));
   });
 });

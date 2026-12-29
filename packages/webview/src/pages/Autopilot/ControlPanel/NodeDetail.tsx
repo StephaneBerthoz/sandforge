@@ -169,6 +169,11 @@ export const NodeDetail: React.FC = () => {
             count={selectedNode.emailRelationsUntied}
             testId="node-email-relations-untied"
           />
+          <EmailRelationsUntied
+            count={selectedNode.emailRelationsWithoutAddress}
+            missing="address"
+            testId="node-email-relations-without-address"
+          />
         </div>
       )}
 

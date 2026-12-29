@@ -140,11 +140,13 @@ describe('what a clone reads of its target as it writes', () => {
     });
     const contacts = rows('Contact', 1, { Id: copied });
     // The dates of both objects, a relation's in three reads as it keeps none
-    // of its last change, and the relations of the emails.
-    expect(await readsOf([contacts, relations(copied)])).toBe(1 + 3 + 1);
-    // A contact and a user of the source's: the target is asked of each object.
+    // of its last change, the relations of the emails, and the address of the
+    // contact copied.
+    expect(await readsOf([contacts, relations(copied)])).toBe(1 + 3 + 1 + 1);
+    // A contact and a user of the source's: the target is asked of each
+    // object, then for the addresses of each.
     expect(await readsOf([contacts, relations(copied, outside, outside, user(1))])).toBe(
-      1 + 3 + 1 + 2,
+      1 + 3 + 1 + 2 + 2,
     );
     // Of rows counted, whom they name is not known: at most.
     const counted: AtTheGate = {
@@ -152,7 +154,7 @@ describe('what a clone reads of its target as it writes', () => {
       rows: [],
       counted: { rows: 201 },
     };
-    expect(await readsOf([counted])).toBe(2 * 3 + 6);
+    expect(await readsOf([counted])).toBe(2 * 3 + 10);
     // Those of an address alone go with the email: none is looked for.
     expect(await readsOf([{ ...relations(), leftOut: { byThePlatform: 4 } }])).toBe(0);
   });

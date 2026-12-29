@@ -10,7 +10,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
+import { AddressesUnread, EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -239,6 +239,51 @@ describe('the relations of an email a clone writes', () => {
     ]);
   });
 
+  describe('one of whose contacts has no address, and the email holds none for it', () => {
+    /** Lee is in copy with no address of her own; the email's own list has Kim's alone. */
+    const withoutAddress = (): Record<string, FakeRow[]> => {
+      const tables = source();
+      tables['Contact'][1]['Email'] = null;
+      return tables;
+    };
+
+    it('leaves hers to the platform for want of an address, and ties the others', async () => {
+      const { summary, target, line } = await run({ tables: withoutAddress() });
+
+      const [kim] = target.tables['Contact'].map((row) => row['Id']);
+      expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+      expect(target.sent['EmailMessageRelation']).toHaveLength(1);
+      expect(summary.failedCount).toBe(0);
+      expect(line).toContain('1 succeeded, 0 failed');
+      expect(line).toContain(
+        '1 email relation tied to nobody: the email holds no address for it in the target',
+      );
+      expect(
+        summary.errors
+          .filter(({ objectApiName }) => objectApiName === 'EmailMessageRelation')
+          .flatMap(({ samples }) => samples.map(({ recordSummary }) => recordSummary)),
+      ).toEqual(['RelationId empty (2 records)', 'RelationId with no address (1 record)']);
+      // Out of what the run says it clones of them, as the others left out are.
+      expect(
+        summary.readByObject.find(({ objectApiName }) => objectApiName === 'EmailMessageRelation'),
+      ).toEqual({ objectApiName: 'EmailMessageRelation', read: 1 });
+    });
+
+    it('has hers alone refused when the target does not say who has one', async () => {
+      const target = new AddressesUnread();
+
+      const { summary, line } = await run({ tables: withoutAddress(), target });
+
+      const [kim] = target.tables['Contact'].map((row) => row['Id']);
+      expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+      // Together, then each on its own.
+      expect(target.sent['EmailMessageRelation']).toHaveLength(2 + 1 + 1);
+      expect(line).toContain('1 succeeded, 1 failed');
+      expect(summary.failedCount).toBe(1);
+      expect(summary.callsSentAgain).toEqual([{ why: 'address', calls: 2 }]);
+    });
+  });
+
   it('ties the email to a contact outside the run a target that shares its ids holds', async () => {
     const target = new EmailTarget();
     target.tables['Contact'].push({ Id: KIM, LastName: 'Kim' });
@@ -374,7 +419,7 @@ describe('the relations of an email a clone writes', () => {
     const tables = source();
     tables['EmailMessageRelation'].push(relation(5, 'FromAddress', AGENT, 'agent@example.com'));
     const target = new EmailTarget();
-    target.tables['User'] = [{ Id: AGENT }];
+    target.tables['User'] = [{ Id: AGENT, Email: 'agent@example.com' }];
     let told: ForgeWriteBoundary | undefined;
     let asked = 0;
     const query = target.query.bind(target);
@@ -396,10 +441,11 @@ describe('the relations of an email a clone writes', () => {
     });
 
     expect(target.tied()).toEqual([`FromAddress ${AGENT}`]);
-    // The two contacts, the user, and the relations of the email; then the
-    // dates of the three objects, a relation's in three reads.
-    expect(asked).toBe(3 + 2 + 3);
-    expect(told?.writeReads).toBe(asked);
+    // The two contacts, the user, the relations of the email, and the user's
+    // address; then the dates of the three objects, a relation's in three reads.
+    expect(asked).toBe(4 + 2 + 3);
+    // And at most the contacts' addresses, had the target held one of them.
+    expect(told?.writeReads).toBe(asked + 1);
   });
 
   it('writes the relations after an email on a case that waits for its task', async () => {
@@ -440,7 +486,7 @@ describe('the relations of an email a clone writes', () => {
       ];
       return tables;
     };
-    const anonymizing = (mode: 'standard' | 'everything', email?: 'hash') => {
+    const anonymizing = (mode: 'standard' | 'everything', email?: 'hash' | 'redact') => {
       const drawn = graph();
       const personal: Record<string, string[]> = {
         Contact: ['LastName', 'Email'],
@@ -479,22 +525,26 @@ describe('the relations of an email a clone writes', () => {
           expect.stringMatching(/^[^@\s]+@example\.invalid$/),
         ]);
         expect(new Set(recipients).size).toBe(3);
-        expect(JSON.stringify(target.sent)).not.toMatch(/kim|ada|lee@|acme|example\.com/i);
+        expect(JSON.stringify(target.sent)).not.toMatch(/kim|\bada\b|lee@|acme|example\.com/i);
         expect(target.tied()).toEqual([`ToAddress ${kim['Id']}`, `ToAddress ${lee['Id']}`].sort());
         // Those its addresses make, and none beside them.
         expect(target.tables['EmailMessageRelation']).toHaveLength(4);
       },
     );
 
-    it('writes the email whatever the method of its addresses', async () => {
-      const { summary, target } = await run({
-        tables: written(),
-        ...anonymizing('standard', 'hash'),
-      });
+    // Redacted, its recipients all have one address, and each is still tied.
+    it.each(['hash', 'redact'] as const)(
+      'writes the email whatever the method of its addresses (%s)',
+      async (method) => {
+        const { summary, target } = await run({
+          tables: written(),
+          ...anonymizing('standard', method),
+        });
 
-      expect(summary.failedCount).toBe(0);
-      expect(target.tables['EmailMessage']).toHaveLength(1);
-      expect(target.tied()).toHaveLength(2);
-    });
+        expect(summary.failedCount).toBe(0);
+        expect(target.tables['EmailMessage']).toHaveLength(1);
+        expect(target.tied()).toHaveLength(2);
+      },
+    );
   });
 });

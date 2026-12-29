@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { emailRelationUntied } from '../../../core/common/emailRelations.js';
 import { RowsLeftToThePlatform } from '../../../core/common/platformRecords.js';
-import { leaveUntied } from './EmailRelationsTied.js';
+import { leaveUntied, leaveUntiedOfTheRound } from './EmailRelationsTied.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 
 const RELATION = 'EmailMessageRelation';
@@ -127,5 +128,42 @@ describe('leaveUntied', () => {
 
     expect(rows).toHaveLength(1);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('leaveUntiedOfTheRound', () => {
+  it('takes the relations without an address out of the round and says why, its lists still aligned', () => {
+    const rows = [
+      relation('r1', COPIED, COPY),
+      relation('r2', HELD, HELD),
+      relation('r3', COPIED, COPY),
+    ];
+    const { state } = run(rows);
+    const round = { cleaned: [...rows], records: rows.map(({ cleaned }) => cleaned) };
+    const { records, cleaned } = round;
+
+    leaveUntiedOfTheRound(round, new Map([[1, emailRelationUntied('address')]]), state);
+
+    // The round's own lists: the write goes on with them.
+    expect(round.records).toBe(records);
+    expect(records).toEqual([rows[0].cleaned, rows[2].cleaned]);
+    expect(cleaned.map(({ source }) => source['Id'])).toEqual(['r1', 'r3']);
+    expect(state.leftToThePlatform.has('r2')).toBe(true);
+    expect(state.leftToThePlatform.counts(RELATION)).toEqual([
+      { objectApiName: RELATION, why: emailRelationUntied('address'), count: 1 },
+    ]);
+    expect(state.readByObject.get(RELATION)).toBe(2);
+  });
+
+  it('leaves the round as it is when each of its relations has an address', () => {
+    const rows = [relation('r1', COPIED, COPY)];
+    const { state } = run(rows);
+    const round = { cleaned: [...rows], records: rows.map(({ cleaned }) => cleaned) };
+
+    leaveUntiedOfTheRound(round, new Map(), state);
+
+    expect(round.cleaned).toEqual(rows);
+    expect(state.readByObject.get(RELATION)).toBe(1);
+    expect(state.leftToThePlatform.counts(RELATION)).toEqual([]);
   });
 });

@@ -132,7 +132,7 @@ import { ownerOfAParent } from './stages/parentOwner.js';
 import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js';
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
-import { leaveUntied } from './stages/EmailRelationsTied.js';
+import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
@@ -20081,6 +20081,7 @@ export class ForgeExecutor {
               onRelationsFilled: (filled) => state.store?.filled(filled),
               onRelationsNotFilled: (refused) => state.store?.notFilled(refused),
               onRelationsGivenShort: (writes) => state.store?.givenShort(writes),
+              onUntied: (untied) => leaveUntiedOfTheRound(round, untied, state),
               targetOrgId,
               targetKeyPrefix: targetObject?.keyPrefix,
               // What tells the writer which picklists' refused values it may

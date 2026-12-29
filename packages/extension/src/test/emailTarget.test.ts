@@ -30,8 +30,33 @@ describe('EmailTarget', () => {
     expect(target.tied()).toEqual([]);
   });
 
+  it('refuses every relation of a call for one that names a record without an address, and gives none', () => {
+    const { target, contact, email } = sent();
+    const [lee] = target.insert('Contact', [{ LastName: 'Lee', Email: 'lee@example.com' }]);
+    const relation = { EmailMessageId: email, RelationType: 'ToAddress' };
+    const withAddress = { ...relation, RelationId: contact, RelationAddress: 'kim@example.com' };
+
+    const together = target.insert('EmailMessageRelation', [
+      { ...relation, RelationId: lee.id },
+      { ...relation, RelationId: contact },
+    ]);
+
+    expect(together.map(({ errors }) => errors)).toEqual([
+      ['INVALID_EMAIL_ADDRESS: Kim does not have an accessible email address. [ToAddress]'],
+      ['INVALID_EMAIL_ADDRESS: Kim does not have an accessible email address. [ToAddress]'],
+    ]);
+    expect(target.tied()).toEqual([]);
+    // One that gives the address the email holds takes nobody with it.
+    const apart = target.insert('EmailMessageRelation', [
+      { ...relation, RelationId: lee.id },
+      withAddress,
+    ]);
+    expect(apart.map(({ success }) => success)).toEqual([true, true]);
+  });
+
   it('ties the relation of the address given, and adds one when none is given', () => {
     const { target, contact, email } = sent();
+    Object.assign(target.tables['Contact'][0], { Email: 'kim@example.com' });
     const relation = { EmailMessageId: email, RelationId: contact };
 
     const results = target.insert('EmailMessageRelation', [
@@ -46,6 +71,7 @@ describe('EmailTarget', () => {
 
   it('refuses a relation that names nobody, somebody it does not hold, or an address the email does not carry', () => {
     const { target, contact, email } = sent();
+    Object.assign(target.tables['Contact'][0], { Email: 'kim@example.com' });
 
     const results = target.insert('EmailMessageRelation', [
       { EmailMessageId: email, RelationType: 'ToAddress', RelationAddress: 'kim@example.com' },

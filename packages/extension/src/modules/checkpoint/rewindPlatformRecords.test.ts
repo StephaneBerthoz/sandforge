@@ -208,3 +208,176 @@ describe('platformRecordsOf', () => {
     expect(theirs.unread).toContain('No such column');
   });
 });
+
+describe('the relations of an email made again', () => {
+  const EMAIL_RELATION = 'EmailMessageRelation';
+  const email = id('02s', 1);
+  const relationId = (n: number): string => id('0Rl', n);
+  const by = (values: Record<string, unknown>): Record<string, unknown> => ({
+    EmailMessageId: email,
+    RelationType: 'ToAddress',
+    ...values,
+  });
+
+  /** An org whose email the platform tied to `held` as it was made, and whose contacts are `contacts`. */
+  const emailOrg = (
+    held: Array<{ n: number; address: string; tiedTo?: string }>,
+    contacts: ReadonlyMap<string, string | null>,
+  ) => {
+    const query = vi.fn(async (soql: string) => ({
+      done: true,
+      records: soql.includes(` FROM ${EMAIL_RELATION} `)
+        ? held.map(({ n, address, tiedTo }) => ({
+            Id: relationId(n),
+            EmailMessageId: email,
+            RelationType: 'ToAddress',
+            RelationAddress: address,
+            RelationId: tiedTo ?? null,
+          }))
+        : [...contacts]
+            .filter(([contactId]) => soql.includes(contactId))
+            .map(([contactId, address]) => ({ Id: contactId, Email: address })),
+    }));
+    return { query, queryMore: vi.fn() } as unknown as PlatformRecordsOrg;
+  };
+
+  it('takes the one the platform wrote for an address, which goes with its email and is never deleted alone', async () => {
+    const org = emailOrg([{ n: 1, address: 'desk@example.com' }], new Map());
+    const relations = [by({ RelationAddress: 'desk@example.com' })];
+
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+
+    expect(theirs.others(relations)).toEqual([]);
+    expect(theirs.holds(relationId(1))).toBe(true);
+    const pair = { objectApiName: EMAIL_RELATION, from: relationId(9), to: relationId(1) };
+    expect(theirs.journaled([pair])).toEqual([]);
+    // Nothing of a relation changes once made: no value is given back.
+    expect(theirs.values(['RelationType'], () => true)).toEqual([]);
+  });
+
+  it('sends the one of a contact with the address its email holds, or with none where the contact has its own', async () => {
+    const org = emailOrg(
+      [{ n: 1, address: 'ada@example.com' }],
+      new Map([
+        [contact(1), null],
+        [contact(2), 'grace@example.com'],
+      ]),
+    );
+    const relations = [
+      by({ RelationId: contact(1), RelationAddress: 'ada@example.com' }),
+      by({ RelationId: contact(2), RelationAddress: 'old@example.com' }),
+    ];
+
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+
+    expect(theirs.others(relations)).toEqual([
+      by({ RelationId: contact(1), RelationAddress: 'ada@example.com' }),
+      by({ RelationId: contact(2) }),
+    ]);
+  });
+
+  it('does not send the one of a contact without an address the email holds none for, and says why', async () => {
+    const org = emailOrg(
+      [],
+      new Map([
+        [contact(1), null],
+        [contact(2), 'grace@example.com'],
+      ]),
+    );
+    const relations = [
+      by({ RelationId: contact(1), RelationAddress: 'old@example.com' }),
+      by({ RelationId: contact(2) }),
+    ];
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const writer = {
+      create: vi.fn(async (_object: string, records: unknown[]) =>
+        records.map((_, at) => ({ success: true, id: relationId(50 + at) })),
+      ),
+      update: vi.fn(),
+    };
+    const told: string[][] = [];
+
+    const answers = await theirs.create(writer, [relationId(8), relationId(9)], {
+      recreating: async (_object, ids) => void told.push([...ids]),
+      wrote: async () => undefined,
+    });
+
+    expect(writer.create.mock.calls).toEqual([[EMAIL_RELATION, [by({ RelationId: contact(2) })]]]);
+    expect(told).toEqual([[relationId(9)]]);
+    expect(answers).toEqual([
+      { success: false, error: expect.stringContaining('the email holds none for it') },
+      { success: true, id: relationId(50) },
+    ]);
+  });
+
+  it('sends the relations refused for one of them again without it, which alone is refused', async () => {
+    // The addresses of the contacts are not read: the org alone knows whose is missing.
+    const org = emailOrg([], new Map());
+    const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const refusal = {
+      success: false,
+      errors: [
+        {
+          statusCode: 'INVALID_EMAIL_ADDRESS',
+          message: 'Example does not have an accessible email address: [ToAddress]',
+        },
+      ],
+    };
+    const writer = {
+      create: vi.fn(async (_object: string, records: Array<Record<string, unknown>>) =>
+        records.some(({ RelationId }) => RelationId === contact(3))
+          ? records.map(() => refusal)
+          : records.map(({ RelationId }) => ({ success: true, id: `made ${String(RelationId)}` })),
+      ),
+      update: vi.fn(),
+    };
+    const wrote = vi.fn(async () => undefined);
+
+    const answers = await theirs.create(
+      writer,
+      relations.map((_, at) => relationId(at + 1)),
+      { recreating: async () => undefined, wrote },
+    );
+
+    // Told over by none of its calls: what they made is named after them.
+    expect(wrote).not.toHaveBeenCalled();
+
+    expect(answers.map((answer) => answer?.id)).toEqual([
+      `made ${contact(1)}`,
+      `made ${contact(2)}`,
+      undefined,
+      `made ${contact(4)}`,
+    ]);
+    expect(answers[2]).toMatchObject({
+      success: false,
+      error: expect.stringContaining('INVALID_EMAIL_ADDRESS'),
+    });
+  });
+
+  it('sends the records of another object once, whatever they are refused for', async () => {
+    const theirs = await platformRecordsOf(
+      answering([]),
+      'Contact',
+      [{ LastName: 'One' }, { LastName: 'Two' }],
+      Recreated.none,
+    );
+    const writer = {
+      create: vi.fn(async (_object: string, records: unknown[]) =>
+        records.map(() => ({
+          success: false,
+          errors: [{ statusCode: 'INVALID_EMAIL_ADDRESS', message: 'Email: not an address' }],
+        })),
+      ),
+      update: vi.fn(),
+    };
+
+    const answers = await theirs.create(writer, [contact(1), contact(2)], {
+      recreating: async () => undefined,
+      wrote: async () => undefined,
+    });
+
+    expect(writer.create).toHaveBeenCalledTimes(1);
+    expect(answers.map((answer) => answer?.success)).toEqual([false, false]);
+  });
+});

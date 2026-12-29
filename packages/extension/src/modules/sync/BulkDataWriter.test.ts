@@ -1159,6 +1159,78 @@ describe('BulkDataWriter', () => {
     });
   });
 
+  describe('the relations of emails a call refused for one of them without an address', () => {
+    const REFUSAL = {
+      statusCode: 'INVALID_EMAIL_ADDRESS',
+      message: 'Lee does not have an accessible email address.',
+      fields: ['ToAddress'],
+    };
+    /** A target that refuses every row of a call with `faulty` in it, as the platform does. */
+    const refusing = (h: Harness, faulty: string) =>
+      h.sobject.create.mockImplementation(async (batch: Array<Record<string, unknown>>) =>
+        batch.some((row) => row['Name'] === faulty)
+          ? batch.map(() => ({ success: false, errors: [REFUSAL] }))
+          : batch.map((row) => ({ success: true, id: `0CZ ${String(row['Name'])}` })),
+      );
+    const relationsWriter = (h: Harness) => new BulkDataWriter({ ...h.deps, splitOnLimits: true });
+    const refused = (outcomes: readonly OperationOutcome[]) =>
+      outcomes.flatMap(({ success }, i) => (success ? [] : [i]));
+
+    it('go again apart from it, which alone stays refused', async () => {
+      const h = createHarness();
+      refusing(h, 'Acme 5');
+
+      const outcomes = await relationsWriter(h).insert(
+        'EmailMessageRelation',
+        makeRecords(200),
+        200,
+      );
+
+      expect(refused(outcomes)).toEqual([5]);
+      expect(outcomes[5].errors[0]).toContain('INVALID_EMAIL_ADDRESS');
+      expect(outcomes[6].id).toBe('0CZ Acme 6');
+      expect(h.sobject.create.mock.calls.length).toBeLessThanOrEqual(1 + 2 * 8);
+    });
+
+    it('go again through REST when a Bulk API job refused them', async () => {
+      const h = createHarness({ useBulkApi: true });
+      h.executeBulk.mockResolvedValue({
+        outcomes: [
+          { recordIndex: 0, id: '0CZ Acme 0', success: true },
+          ...[1, 2, 3].map((recordIndex) => ({
+            recordIndex,
+            success: false,
+            error: `INVALID_EMAIL_ADDRESS:${REFUSAL.message}:ToAddress --`,
+          })),
+        ],
+      });
+      refusing(h, 'Acme 2');
+
+      const outcomes = await relationsWriter(h).insert('EmailMessageRelation', makeRecords(4), 200);
+
+      expect(refused(outcomes)).toEqual([2]);
+      expect(h.sobject.create.mock.calls.map(([batch]) => (batch as unknown[]).length)).toEqual([
+        3, 2, 1, 1, 1,
+      ]);
+      expect(h.deps.log).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '3 row(s) the Bulk API job refused for one of them without an address went again ' +
+            'through REST: 2 saved',
+        ),
+      );
+    });
+
+    it('is nothing another object is sent again for', async () => {
+      const h = createHarness();
+      refusing(h, 'Acme 1');
+
+      const outcomes = await relationsWriter(h).insert('Contact', makeRecords(3), 200);
+
+      expect(h.sobject.create).toHaveBeenCalledTimes(1);
+      expect(refused(outcomes)).toEqual([0, 1, 2]);
+    });
+  });
+
   describe('rows a duplicate rule refused in a Bulk API job', () => {
     /** As a Developer Edition's Alert rule refused a twin of an account in a job of one row. */
     const ALERT_REFUSAL = 'DUPLICATES_DETECTED:Another account already has this name.:--';

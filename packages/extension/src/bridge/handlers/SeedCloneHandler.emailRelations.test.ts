@@ -206,11 +206,28 @@ describe('SeedCloneHandler — the relations of an email', () => {
   });
 
   it('ties the email to a contact outside the clone the target holds under the same id', async () => {
-    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email: 'lee@example.com' });
 
     const result = await clone(['EmailMessage', 'EmailMessageRelation']);
 
     expect(target.tied()).toEqual([`CcAddress ${LEE}`]);
     expect(relationsOf(result)).toMatchObject({ insertedCount: 1, emailRelationsUntied: 1 });
+  });
+
+  it('leaves to the platform the one of a contact without an address, the email holding none, and ties the others', async () => {
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+
+    const result = await clone(['EmailMessage', 'EmailMessageRelation', 'Contact']);
+
+    expect(target.tied()).toEqual([`ToAddress ${String(target.tables['Contact'][1]['Id'])}`]);
+    expect(relationsOf(result)).toMatchObject({
+      sourceCount: 3,
+      insertedCount: 1,
+      failedCount: 0,
+      leftToThePlatform: 2,
+      emailRelationsWithoutAddress: 1,
+    });
+    expect(relationsOf(result)).not.toHaveProperty('emailRelationsUntied');
+    expect(result.status).toBe('success');
   });
 });

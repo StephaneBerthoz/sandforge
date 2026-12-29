@@ -5109,7 +5109,13 @@ export class SyncOrchestrator {
     );
     const persons = await this.personContactsTied(objectConfig, relations.prepared, run, true);
     const personsSaid = await persons.simulated();
-    const emails = await this.emailRelationsTied(objectConfig, persons.prepared, run, leftOut);
+    const emails = await this.emailRelationsTied(
+      objectConfig,
+      persons.prepared,
+      run,
+      leftOut,
+      true,
+    );
     const prepared = emails.prepared;
 
     // What the target lets a write carry, the describe the write reads too.
@@ -6550,6 +6556,7 @@ export class SyncOrchestrator {
     prepared: PreparedObject,
     run: RunContext,
     leftOut: RowsLeftToThePlatform,
+    simulated = false,
   ): ReturnType<typeof tieEmailRelations<PreparedObject>> {
     const { describeTargetFields, queryTargetRows: query } = this.deps;
     const target =
@@ -6561,6 +6568,7 @@ export class SyncOrchestrator {
       prepared,
       links: run.links,
       leftOut,
+      simulated,
       target: target && target.creatable.size > 0 ? target : null,
       ...(query ? { query } : {}),
       ...(run.contactPoints ? { contactPoints: run.contactPoints } : {}),

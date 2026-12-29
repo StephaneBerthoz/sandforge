@@ -100,6 +100,12 @@ export interface AutopilotNode {
    */
   emailRelationsUntied?: number;
   /**
+   * Of `leftToThePlatform`, the relations of emails tied to nobody for want
+   * of an address: the email holds none for them in the target, and the
+   * contact, the lead or the user each names has none there.
+   */
+  emailRelationsWithoutAddress?: number;
+  /**
    * The records written in another currency than they were read in — the
    * target does not hold theirs active, or their parent went in another —
    * and what became of their amounts.

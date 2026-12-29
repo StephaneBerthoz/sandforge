@@ -285,10 +285,16 @@ describe('autopilotNodeSchema', () => {
   });
 
   it('keeps the records a node left to the platform, and refuses a count below zero', () => {
-    const node = { ...createValidAutopilotNode(), leftToThePlatform: 3, emailRelationsUntied: 2 };
-    expect(autopilotNodeSchema.parse(node)).toMatchObject({
-      leftToThePlatform: 3,
+    const node = {
+      ...createValidAutopilotNode(),
+      leftToThePlatform: 4,
       emailRelationsUntied: 2,
+      emailRelationsWithoutAddress: 1,
+    };
+    expect(autopilotNodeSchema.parse(node)).toMatchObject({
+      leftToThePlatform: 4,
+      emailRelationsUntied: 2,
+      emailRelationsWithoutAddress: 1,
     });
     expect(() =>
       autopilotNodeSchema.parse({ ...createValidAutopilotNode(), leftToThePlatform: -1 }),
