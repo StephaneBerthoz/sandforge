@@ -26,12 +26,14 @@ import {
   type MaskingWritingMark,
 } from './MaskingCheckpointStore.js';
 import { maskingLineOf } from './maskingLine.js';
+import { MaskingsWaiting } from './maskingsWaiting.js';
 import {
   MaskingJournals,
   maskingJournalFile,
   type MaskingJournalsDeps,
   type MaskingStanding,
 } from './maskingWriteAhead.js';
+import { BackupSetStore } from './slices/backupSet.js';
 
 /** An id shaped as the org gives one, numbered. */
 function idOf(n: number): string {
@@ -284,6 +286,34 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
       '[INFO] dataops:anonymize: masking run run-1 of tpl-1 on org-1 stopped without ending: ' +
         'where it got is kept from its journal, and a resume carries it on.',
     );
+  });
+
+  it('says how many records its run had still to mask, less those answered since, where the maskings that wait are listed', () => {
+    const progress = contactProgress();
+    /** As the run counts them: every contact not answered masked. */
+    const standing = { left: 1000 };
+    const journal = begin(journalsOf(), progress, standing);
+    journal?.sent(progress, batchOf(1, 200));
+    progress.afterId = idOf(200);
+    journal?.answered(progress, batchOf(1, 200), []);
+    standing.left = 800;
+    // Its head written again before the page the process is killed in.
+    journal?.page();
+    journal?.sent(progress, batchOf(201, 400));
+    progress.afterId = idOf(400);
+    journal?.answered(progress, batchOf(201, 400), []);
+    journal?.sent(progress, batchOf(401, 600));
+
+    const journals = journalsOf();
+    const [listed] = new MaskingsWaiting({
+      checkpoints: () => checkpoints,
+      journals,
+      sets: () => new BackupSetStore(config),
+      templateOf: () => undefined,
+    }).saidOn('org-1');
+
+    expect(listed).toMatchObject({ id: 'run-1', left: 600 });
+    expect(journals.adopted('org-1', 'tpl-1').load('org-1', 'tpl-1', FINGERPRINT)?.left).toBe(600);
   });
 
   it('says whether its run kept the values first, so its resume holds to its snapshot, and nothing of one that did not say', () => {

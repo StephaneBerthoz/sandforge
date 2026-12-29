@@ -1678,6 +1678,7 @@ export class MaskingWriteAhead {
       ...this.head,
       ...(this.sentAny ? { sent: true as const } : {}),
       objects: now.objects.map(copyOf),
+      ...(now.left !== undefined ? { left: now.left } : {}),
       ...(now.namesGiven !== undefined ? { namesGiven: now.namesGiven } : {}),
       ...(now.history ? { history: now.history } : {}),
     });

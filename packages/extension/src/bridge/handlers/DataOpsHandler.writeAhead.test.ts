@@ -430,6 +430,8 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         toRead: 200,
       },
     ]);
+    // Listed with what it had left, by its journal: the call no answer came for, and the rest.
+    expect(next.handler.waiting.saidOn('org-1')).toMatchObject([{ id: 'run-1', left: 400 }]);
     expect(journals()).toEqual([]);
 
     const updatesBefore = org.updates.length;
