@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namesThemAlone } from './firstNameAlone.js';
+import { namesThemAlone, saysTheWord } from './firstNameAlone.js';
 
 /** Whether the first name, where it stands in the text, names its person. */
 function named(text: string, first: string): boolean {
@@ -150,5 +150,56 @@ describe('namesThemAlone', () => {
     ['Donación Cruz Roja', 'Cruz'],
   ])('leaves what says something else: %s, %s', (text, first) => {
     expect(named(text, first)).toBe(false);
+  });
+});
+
+/** Whether a first name, where it stands in the text, is the word it also is. */
+function isTheWord(text: string, first: string): boolean {
+  const start = text.indexOf(first);
+  expect(start, `${first} in ${text}`).toBeGreaterThanOrEqual(0);
+  return saysTheWord(text, start, start + first.length);
+}
+
+describe('saysTheWord', () => {
+  it.each([
+    ['The key of the rose garden', 'rose'],
+    ['rose garden closed', 'rose'],
+    ['Set at max power', 'max'],
+    ['Within the usual grace period', 'grace'],
+    ['Closed this summer', 'summer'],
+    ['The customer said she will pay', 'will'],
+    ['The part will be late', 'will'],
+    ['It says they may refuse', 'may'],
+    ['Please mark as done', 'mark'],
+    ['une pierre du mur', 'pierre'],
+    ['Keine rose geliefert', 'rose'],
+    ['Devolver esta luz', 'luz'],
+    ['the dean called', 'dean'],
+  ])('reads the word itself: %s', (text, first) => {
+    expect(isTheWord(text, first)).toBe(true);
+  });
+
+  it.each([
+    // Typed in haste, the name of someone: each would be read in the copy.
+    ['Saw rose yesterday', 'rose'],
+    ['Lunch with rose in Paris', 'rose'],
+    ['Vu pierre hier à Lyon', 'pierre'],
+    ['Falei com a rosa ontem', 'rosa'],
+    ['la rose est passée', 'rose'],
+    ['gave mark the keys', 'mark'],
+    ['see you will', 'will'],
+    ['hi will be there at 5', 'will'],
+    ['call mark as done', 'mark'],
+    // The last name of someone else, or what someone does.
+    ['saw rose white there', 'rose'],
+    ['rose works late', 'rose'],
+    ['vu pierre petit', 'pierre'],
+    // With its capital, or no word at all.
+    ['Dean of Students', 'Dean'],
+    ['The Rose garden', 'Rose'],
+    ['the marie file', 'marie'],
+    ['the rose-marie file', 'rose'],
+  ])('leaves in doubt what may name someone: %s', (text, first) => {
+    expect(isTheWord(text, first)).toBe(false);
   });
 });

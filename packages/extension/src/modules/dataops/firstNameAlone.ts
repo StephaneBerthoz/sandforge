@@ -26,6 +26,10 @@
  * Dupont, takes it: a capital after a first name says a last name no better
  * than a day, "Call Marie Monday", or any noun of German.
  *
+ * A long text goes the other way: the record's own first name is replaced
+ * there wherever it stands, unless what stands beside it says the word it also
+ * is, in lower case, which no name is ("the rose garden", {@link saysTheWord}).
+ *
  * Pure: a text and where the name stands in it, a yes or a no out.
  */
 
@@ -151,6 +155,61 @@ function namesThemInLowerCase(
     return CALLED_BEFORE.test(before) || SOMEONE_AFTER.test(after);
   }
   return isSomeone(before, after);
+}
+
+/**
+ * What stands before a thing and never before a first name, in the languages
+ * the texts are read in: "the rose", "une pierre", "keine Rose". Left out,
+ * what some speakers put before a name as well: "a rosa ligou", "la rose",
+ * "die rose", "notre pierre".
+ */
+const NEVER_BEFORE_A_NAME: ReadonlySet<string> = new Set(
+  (
+    'the this these those an each every any some un une des cet cette ces ein eine einen einem ' +
+    'einer kein keine keinen una uno um uma este esta ese esa questo questa'
+  ).split(' '),
+);
+
+/** First names that are a verb before another one, and what says so beside it: "she will call", "it may be late". */
+const BEFORE_A_VERB = /^(?:will|may|can)$/;
+const SUBJECT_BEFORE = /(?<![\p{L}\p{M}])(?:i|we|he|she|they|there|who|which)\s+$/iu;
+const VERB_AFTER = /^\s+(?:be|have|not|never)(?![\p{L}\p{M}])/u;
+
+/**
+ * What makes a thing with the word before it, "rose garden", "max power",
+ * "grace period": each no one's last name, nor what someone does, as "rose
+ * white" and "rose works" may be.
+ */
+const THING_AFTER =
+  /^\s+(?:gardens?|petals?|bush(?:es)?|seasons?|sales?|holidays?|collection|schedule|period|power|length|height|width|weight|value|speed|capacity|size|temperature|pressure)(?![\p{L}\p{M}\p{N}])/u;
+
+/** "Mark as done": what a status is set to. */
+const MARK_AS =
+  /^\s+as\s+(?:done|read|unread|paid|closed|resolved|completed?|sent|spam)(?![\p{L}\p{M}])/u;
+
+/**
+ * Whether a first name in lower case is the word it also is, by what stands
+ * beside it and says so whoever wrote the text: a word no name takes before
+ * it, "the rose", "this summer", the other word of a thing, "rose garden",
+ * the subject or the verb of an auxiliary, "she will call". Nothing else is
+ * enough: "saw rose yesterday" was typed in haste, and the place of a word in
+ * its sentence, or the capitals of the others, tell nothing of it.
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ */
+export function saysTheWord(text: string, start: number, end: number): boolean {
+  const name = text.slice(start, end);
+  if (CAPITAL.test(name) || /[^\p{L}\p{M}]/u.test(name)) return false;
+  const first = folded(name);
+  if (!isAWordInLowerCase(first) && !isAThingAsWell(first)) return false;
+  const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
+  const after = text.slice(end, end + BESIDE_REACH);
+  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
+  if (NEVER_BEFORE_A_NAME.has(folded(WORD_BEFORE.exec(before)?.[1] ?? ''))) return true;
+  if (isSomeone(before, after)) return false;
+  if (BEFORE_A_VERB.test(first)) return SUBJECT_BEFORE.test(before) || VERB_AFTER.test(after);
+  if (first === 'mark') return MARK_AS.test(after);
+  return THING_AFTER.test(after);
 }
 
 /**

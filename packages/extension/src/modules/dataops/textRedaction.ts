@@ -54,6 +54,7 @@ import {
 import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
+import { saysTheWord } from './firstNameAlone.js';
 import { addressesIn } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
@@ -114,7 +115,8 @@ export interface KnownValue {
   /**
    * The API name of the field it came from, where the caller knows it: a
    * short text looks for a first name beside the record's other names, or
-   * where it names the person alone (`redactShortText`). A long text looks for every value alone.
+   * where it names the person alone (`redactShortText`). A long text looks for every value alone,
+   * and leaves a first name only where it is the word it also is (`saysTheWord`).
    */
   field?: string;
   /**
@@ -1074,7 +1076,11 @@ function holdsValue(text: string, value: KnownValue): boolean {
   }
   const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
-  return isLookedForAsWritten(original) && !wordsOf(original).in(text).next().done;
+  if (!isLookedForAsWritten(original)) return false;
+  for (const { index, found } of wordsOf(original).in(text)) {
+    if (!saysTheWord(text, index, index + found.length)) return true;
+  }
+  return false;
 }
 
 /**
@@ -1111,6 +1117,37 @@ export function startPast(
   return found.starts?.find((start) => start >= at);
 }
 
+/**
+ * Where the record's own values stand in a text as words, but where a first
+ * name in lower case is the word it also is, "the rose garden", "she will
+ * call" ({@link saysTheWord}). Beside another of the record's values it is the
+ * name whatever it says: "rose garden", of Rose Garden.
+ */
+function ownWordsIn(
+  text: string,
+  plain: string,
+  values: Known['words'],
+): Array<{ start: number; end: number; replacement: string }> {
+  const found = values.flatMap(({ words, replacement }) =>
+    words.mayStandIn(plain)
+      ? [...words.in(text)].map(({ index, found: value }) => ({
+          start: index,
+          end: index + value.length,
+          replacement,
+        }))
+      : [],
+  );
+  const starts = new Set(found.map(({ start }) => start));
+  const ends = new Set(found.map(({ end }) => end));
+  return found.filter(({ start, end }) => {
+    if (!saysTheWord(text, start, end)) return true;
+    const gap = (part: string | undefined): number => part?.length ?? 0;
+    const next = end + gap(/^\s+/.exec(text.slice(end, end + 4))?.[0]);
+    const last = start - gap(/\s+$/.exec(text.slice(Math.max(0, start - 4), start))?.[0]);
+    return starts.has(next) || ends.has(last);
+  });
+}
+
 /** Redact a text with no markup in it, or the value of an attribute. */
 function redactPlain(written: string, known: Known, digest: (input: string) => string): string {
   if (written.trim() === '') return written;
@@ -1136,11 +1173,8 @@ function redactPlain(written: string, known: Known, digest: (input: string) => s
     );
   }
   const plain = known.words.length > 0 ? withoutAccents(text) : '';
-  for (const { words, replacement } of known.words) {
-    if (!words.mayStandIn(plain)) continue;
-    for (const { index, found: value } of words.in(text)) {
-      add(index, value.length, 1, replacement);
-    }
+  for (const { start, end, replacement } of ownWordsIn(text, plain, known.words)) {
+    add(start, end - start, 1, replacement);
   }
   for (const { short, replacement } of known.shorts) {
     for (const [start, end] of shortNamesIn(text, short)) {

@@ -778,6 +778,45 @@ describe('redactText', () => {
     expect(knownValuesLeftIn(text, known)).toEqual([known[4]]);
   });
 
+  it('leaves a first name in lower case that what stands beside it says is the word it also is', () => {
+    const rose: KnownValue[] = [
+      { original: 'Rose', masked: 'Jordan', field: 'FirstName' },
+      { original: 'Dupont', masked: 'Birch', field: 'LastName' },
+    ];
+    const text =
+      'Rose Dupont has the key of the rose garden. Rose garden closed; the rose bed too.';
+    const redacted = redactText(text, { known: rose, digest });
+    expect(redacted).toBe(
+      'Jordan Birch has the key of the rose garden. Jordan garden closed; the rose bed too.',
+    );
+    expect(knownValuesLeftIn(redacted, rose)).toEqual([]);
+
+    const will: KnownValue[] = [{ original: 'Will', masked: 'Jordan', field: 'FirstName' }];
+    expect(redactText('He will pay. It will be late. Told Will.', { known: will, digest })).toBe(
+      'He will pay. It will be late. Told Jordan.',
+    );
+    // Beside another of the record's own names, the name whatever it says.
+    const garden = [rose[0], { original: 'Garden', masked: 'Birch', field: 'LastName' }];
+    expect(redactText('rose garden came by', { known: garden, digest })).toBe(
+      'Jordan Birch came by',
+    );
+  });
+
+  it.each([
+    // Left as read, each would keep someone's first name in the copy: nothing
+    // beside it says the word and not the person.
+    ['Saw rose yesterday about the lease', 'Rose', 'Saw Jordan yesterday about the lease'],
+    ['Lunch in Paris with Dupont and rose', 'Rose', 'Lunch in Paris with Dupont and Jordan'],
+    ['Asked for by Dean. Dean of Students', 'Dean', 'Asked for by Jordan. Jordan of Students'],
+    ['Vu pierre hier', 'Pierre', 'Vu Jordan hier'],
+    ['Falei com a rosa ontem', 'Rosa', 'Falei com a Jordan ontem'],
+    ['Mary Ann called', 'Mary Ann', 'Jordan called'],
+  ])('takes for the person of the record what may name them: %s', (text, original, expected) => {
+    const known: KnownValue[] = [{ original, masked: 'Jordan', field: 'FirstName' }];
+    expect(redactText(text, { known, digest })).toBe(expected);
+    expect(knownValuesLeftIn(text, known)).toEqual(known);
+  });
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [
