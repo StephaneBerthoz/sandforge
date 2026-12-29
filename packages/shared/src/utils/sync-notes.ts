@@ -8,33 +8,13 @@
  * recognizes is shown as it was written.
  */
 
-/** One sentence of a note: the key the panel words it by, and what it says there. */
-export interface SyncNoteWords {
-  /** The key of its words in the panel's catalogues. */
-  key: string;
-  /** What it holds: a count, a name, or a list of words said in their turn. */
-  params: Readonly<Record<string, SyncNoteValue>>;
-}
-
-/** What a sentence holds under one name. */
-export type SyncNoteValue = string | number | readonly SyncNoteWords[];
-
-/** One wording the run writes, and the keys the panel words it by, one a sentence. */
-interface Wording {
-  keys: readonly string[];
-  /**
-   * The words as the run writes them: `{{name}}` for what they hold,
-   * `{{name?}}` for a reason in brackets they may end on, `{{name:list}}` for
-   * a list of {@link LISTS}, `{{_}}` for a name said again, `[one|many]` for
-   * the two forms of a count.
-   */
-  said: string;
-}
-
-const wording = (keys: string | readonly string[], said: string): Wording => ({
-  keys: typeof keys === 'string' ? [keys] : keys,
-  said,
-});
+import {
+  wording,
+  wordsIn,
+  type SyncNoteWords,
+  type Wording,
+  type WordingLists,
+} from './wordings.js';
 
 const HELD_BACK = '{{count}} {{object}} record[|s] held back, not sent: ';
 const CONTACTS_HELD_BACK = '{{count}} Contact record[|s] held back, not sent: ';
@@ -74,7 +54,7 @@ function amountsConverted(key: string, rates: string): Wording[] {
 }
 
 /** The lists a note holds, each item said by a key of its own. */
-const LISTS: Readonly<Record<string, readonly Wording[]>> = {
+const LISTS: WordingLists = {
   /** Which currency the rows went in, and by what. */
   currency: [
     wording(`${CURRENCIES}.decision`, 'written in {{to}}, as decided'),
@@ -747,112 +727,6 @@ const SENTENCES: readonly Wording[] = [
   ),
 ];
 
-/** What separates two items of a list, and what separates two sentences. */
-const ITEMS = '(?:; | or )';
-const NEXT = ' ';
-
-/**
- * What may hold anything: an org's words, a record type's label. The other
- * names are of objects and fields, and stop at what separates two items.
- */
-const FREE_TEXT: ReadonlySet<string> = new Set(['why', 'refusal', 'type']);
-/** What holds a number and nothing else. */
-const NUMBERS: ReadonlySet<string> = new Set(['count', 'number', 'limit', 'longest', 'max']);
-
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** The words of a wording as a pattern, its groups named or not. */
-function patternOf(said: string, named: boolean): string {
-  let pattern = '';
-  let from = 0;
-  for (const hole of said.matchAll(/\{\{(\w+)(\?)?(?::(\w+))?\}\}|\[([^\]]*)\]/g)) {
-    pattern += escaped(said.slice(from, hole.index));
-    from = hole.index + hole[0].length;
-    const [, name, bracketed, list, forms] = hole;
-    if (forms !== undefined) {
-      pattern += `(?:${forms.split('|').map(escaped).join('|')})`;
-      continue;
-    }
-    let what = FREE_TEXT.has(name) ? '.+?' : '[^;]+?';
-    if (list !== undefined) what = listPattern(list);
-    else if (bracketed) what = '(?: \\(.+?\\))?';
-    else if (NUMBERS.has(name)) what = '\\d+';
-    pattern += named && name !== '_' ? `(?<${name}>${what})` : what;
-  }
-  return pattern + escaped(said.slice(from));
-}
-
-/** One item of a list, or several. */
-function listPattern(list: string): string {
-  const item = `(?:${LISTS[list].map(({ said }) => patternOf(said, false)).join('|')})`;
-  return `${item}(?:${ITEMS}${item})*`;
-}
-
-/** The names a wording holds a list under, with that list. */
-function listsOf(said: string): Map<string, string> {
-  return new Map(
-    [...said.matchAll(/\{\{(\w+):(\w+)\}\}/g)].map(([, name, list]) => [name, list] as const),
-  );
-}
-
-interface Reader {
-  wording: Wording;
-  lists: Map<string, string>;
-  whole: RegExp;
-  /** The same, with what follows it. */
-  first: RegExp;
-}
-
-/** Each list of wordings read once: the results of a simulation read every note of every object. */
-const readers = new Map<readonly Wording[], Reader[]>();
-function readersOf(wordings: readonly Wording[], between: string): Reader[] {
-  let read = readers.get(wordings);
-  if (!read) {
-    read = wordings.map((each) => {
-      const pattern = patternOf(each.said, true);
-      return {
-        wording: each,
-        lists: listsOf(each.said),
-        // A list opens its sentence with a capital: no case is told apart.
-        whole: new RegExp(`^${pattern}$`, 'is'),
-        first: new RegExp(`^${pattern}${between}(?<rest>.+)$`, 'is'),
-      };
-    });
-    readers.set(wordings, read);
-  }
-  return read;
-}
-
-/** What `text` says, wording after wording, or nothing when one of them is not known. */
-function wordsOf(
-  text: string,
-  wordings: readonly Wording[],
-  between: string,
-): SyncNoteWords[] | undefined {
-  const read = readersOf(wordings, between);
-  for (const part of ['whole', 'first'] as const) {
-    for (const reader of read) {
-      const match = reader[part].exec(text);
-      if (!match) continue;
-      const { rest, ...held } = match.groups ?? {};
-      const params: Record<string, SyncNoteValue> = {};
-      let known = true;
-      for (const [name, value] of Object.entries(held)) {
-        const list = reader.lists.get(name);
-        const said = list === undefined ? undefined : wordsOf(value, LISTS[list], ITEMS);
-        if (list !== undefined && said === undefined) known = false;
-        params[name] = said ?? (name === 'count' ? Number(value) : (value ?? ''));
-      }
-      if (!known) continue;
-      const words = reader.wording.keys.map((key) => ({ key, params }));
-      if (part === 'whole') return words;
-      const following = wordsOf(rest, wordings, between);
-      if (following) return [...words, ...following];
-    }
-  }
-  return undefined;
-}
-
 /**
  * What a note of a Sync's simulation says, sentence by sentence, for a panel
  * to say it in its own language.
@@ -861,7 +735,7 @@ function wordsOf(
  * @returns Its sentences in order, or nothing for a note no wording recognizes.
  */
 export function syncNoteWords(note: string): SyncNoteWords[] | undefined {
-  return wordsOf(note, SENTENCES, NEXT);
+  return wordsIn(note, SENTENCES, LISTS);
 }
 
 /** The keys the panel must hold words under: what every note may be said by. */

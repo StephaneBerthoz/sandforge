@@ -114,6 +114,11 @@ import type { OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { syncAuditObjects, syncAuditOutcome } from '../../modules/sync/syncAudit.js';
+import {
+  simulatingWords,
+  syncRunWords,
+  syncSimulationWords,
+} from '../../modules/sync/syncRunWords.js';
 import { syncRunWrote } from '../../modules/sync/syncRunWrote.js';
 import {
   NO_APEX_IN_PRODUCTION,
@@ -1672,7 +1677,7 @@ export class SyncOpsHandler implements DomainHandler {
     }
     const operationId = msg.id;
     const config = parsed.config as unknown as SyncConfig;
-    const description = `Simulation of a sync of ${config.objects.length} object(s), writing nothing`;
+    const description = syncSimulationWords(config.objects.length);
     const abortController = new AbortController();
     sendOperationStarted(this.deps, operationId, 'sync', description);
     this.liveTracker?.register(operationId, 'sync', description);
@@ -1845,7 +1850,7 @@ export class SyncOpsHandler implements DomainHandler {
         ),
         onSimulationProgress: (done, total, objectApiName) => {
           const pct = Math.round((done / total) * 100);
-          const label = `Simulating ${objectApiName}`;
+          const label = simulatingWords(objectApiName);
           sendOperationProgress(this.deps, operationId, pct, done, total, label);
           this.liveTracker?.updateProgress(operationId, pct, done, total, label);
         },
@@ -1954,7 +1959,7 @@ export class SyncOpsHandler implements DomainHandler {
         batchSize: o.batchSize ?? defaultBatchSize,
       })),
     } as unknown as SyncConfig;
-    const description = `Pipeline simulation of a sync of ${filledConfig.objects.length} object(s), writing nothing`;
+    const description = syncSimulationWords(filledConfig.objects.length, 'Pipeline');
     const abortController = new AbortController();
     const onAbort = (): void => abortController.abort();
     if (signal?.aborted) abortController.abort();
@@ -2542,9 +2547,10 @@ export class SyncOpsHandler implements DomainHandler {
     this.dmlTracker.register(operationId, 'sync', 'upsert', filledConfig.objects?.length ?? 0);
     this.activeOperationIds.add(operationId);
     this.deps.infraServices?.performanceTracker?.start(operationId, 'sync');
-    const scheduledDescription = `${origin === 'pipeline' ? 'Pipeline' : 'Scheduled'} sync of ${
-      filledConfig.objects?.length ?? 0
-    } object(s)`;
+    const scheduledDescription = syncRunWords(
+      filledConfig.objects?.length ?? 0,
+      origin === 'pipeline' ? 'Pipeline' : 'Scheduled',
+    );
     sendOperationStarted(this.deps, operationId, 'sync', scheduledDescription);
     // Feed the Monitor "live operations" panel (total unknown until queries
     // run), where its Pause reaches the run's gate as the Sync page's does.
@@ -2682,7 +2688,7 @@ export class SyncOpsHandler implements DomainHandler {
       this.activeOperationIds.add(operationId);
       this.deps.infraServices?.performanceTracker?.start(operationId, 'sync');
 
-      const description = `Sync ${config.objects?.length ?? 0} object(s)`;
+      const description = syncRunWords(config.objects?.length ?? 0);
       sendOperationStarted(this.deps, operationId, 'sync', description);
       // Feed the Monitor "live operations" panel (total unknown until queries
       // run), where its Pause reaches the run's gate as the Sync page's does.

@@ -519,12 +519,9 @@ export {
   syncMatchKeyRefusal,
 } from './utils/sync-match-key.js';
 export { mayKeepEarlierAnonymization } from './utils/sync-conflicts.js';
-export {
-  syncNoteKeys,
-  syncNoteWords,
-  type SyncNoteValue,
-  type SyncNoteWords,
-} from './utils/sync-notes.js';
+export { type SyncNoteValue, type SyncNoteWords } from './utils/wordings.js';
+export { syncNoteKeys, syncNoteWords } from './utils/sync-notes.js';
+export { syncOperationKeys, syncOperationWords } from './utils/sync-operations.js';
 export { checksNotMade } from './utils/frozen-verdict.js';
 export { lastMaskedAt } from './utils/masked-since.js';
 export { isCurrencyCode } from './utils/currency-code.js';

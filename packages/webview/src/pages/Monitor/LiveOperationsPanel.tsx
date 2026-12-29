@@ -18,6 +18,7 @@ import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../theme';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
 import { uiLocale } from '../../utils/formatters';
+import { operationText } from '../../utils/operationWords';
 
 /**
  * Props for the LiveOperationsPanel component.
@@ -164,6 +165,7 @@ const OperationRow: React.FC<{
 }> = ({ operation, onCancel, onPause, onResume, onResumeRun, t }) => {
   const isActive = operation.status === 'running' || operation.status === 'paused';
   const moduleKey = MODULE_LABEL_KEYS[operation.module];
+  const description = operationText(t, operation.description);
   // A run that counts no record — a Frozen load goes by phases — has none to
   // show: its bar and its step say how far it is.
   const counted = operation.processedRecords > 0 || operation.totalRecords > 0;
@@ -185,9 +187,7 @@ const OperationRow: React.FC<{
       {/* Header row */}
       <div className="flex items-center gap-2">
         <StatusIcon status={operation.status} t={t} />
-        <span className="text-xs font-medium text-text-primary flex-1 truncate">
-          {operation.description}
-        </span>
+        <span className="text-xs font-medium text-text-primary flex-1 truncate">{description}</span>
         {operation.status === 'partial' && (
           <Badge variant="warning">{t(STATUS_NAME_KEYS.partial)}</Badge>
         )}
@@ -201,7 +201,7 @@ const OperationRow: React.FC<{
         value={operation.percentage}
         variant={statusVariant(operation.status)}
         size="sm"
-        ariaLabel={operation.description}
+        ariaLabel={description}
       />
 
       {/* Stats row */}
@@ -230,7 +230,9 @@ const OperationRow: React.FC<{
       </div>
 
       {/* Current step */}
-      <div className="text-[10px] text-text-secondary truncate">{operation.currentStep}</div>
+      <div className="text-[10px] text-text-secondary truncate">
+        {operationText(t, operation.currentStep)}
+      </div>
 
       {/* What a partial run leaves to be read */}
       {operation.status === 'partial' && (

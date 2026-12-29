@@ -82,6 +82,7 @@ import {
   type SyncRunOverwritten,
 } from '../../modules/sync/SyncRunCreations.js';
 import { heldBeforeTheRun, removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import { syncRemovalWords } from '../../modules/sync/syncRunWords.js';
 import { dataChangeOrgOfRegistry, keepDataChange } from '../../modules/dataops/dataChangesKept.js';
 import {
   backupMaxAgeDays,
@@ -1389,11 +1390,7 @@ export class SyncRemovalHandler implements DomainHandler {
     }
 
     const operationId = msg.id;
-    const description =
-      totalBack > 0
-        ? `Removing ${total} record(s) and file(s) a Sync run created, and giving ${totalBack} ` +
-          'record(s) it wrote over or deleted their values back'
-        : `Removing ${total} record(s) and file(s) a Sync run created`;
+    const description = syncRemovalWords(total, totalBack);
     const abortController = new AbortController();
     let settle: (err?: unknown) => void = () => {};
     const tracked = new Promise<void>((resolve, reject) => {

@@ -379,6 +379,24 @@
         "realtime": "リアルタイム同期",
         "clone": "レコードクローン",
         "csv": "CSV インポート"
+      },
+      "sync": {
+        "run_other": "{{count}} オブジェクトの同期",
+        "scheduled_other": "{{count}} オブジェクトのスケジュール済み同期",
+        "pipeline_other": "パイプラインによる {{count}} オブジェクトの同期",
+        "simulation_other": "{{count}} オブジェクトの同期のシミュレーション (書き込みなし)",
+        "pipelineSimulation_other": "パイプラインによる {{count}} オブジェクトの同期のシミュレーション (書き込みなし)",
+        "removal_other": "Sync の実行が作成したレコードとファイル {{count}} 件を削除中",
+        "removalBack_other": "Sync の実行が作成したレコードとファイル {{count}} 件を削除し、上書きまたは削除したもの ({{back}} 件) の値を戻しています",
+        "checkpoint": "先にチェックポイントを作成中 ({{done}}%)",
+        "simulating": "{{apiName}} をシミュレーション中",
+        "inserting": "{{apiName}} のレコードを挿入中",
+        "updating": "{{apiName}} のレコードを更新中",
+        "upserting": "{{apiName}} のレコードを更新/挿入中",
+        "deleting": "{{apiName}} のレコードを削除中",
+        "ruledAgain": "重複ルールが拒否した {{apiName}} のレコードを再送信中",
+        "copyingFile": "{{apiName}}: ファイル {{at}}/{{of}} をコピー中 ({{size}})",
+        "copyingAttachment": "{{apiName}}: 添付ファイル {{at}}/{{of}} をコピー中 ({{size}})"
       }
     },
     "alerts": "アラート",

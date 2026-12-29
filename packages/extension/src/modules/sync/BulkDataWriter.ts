@@ -66,6 +66,7 @@ import type { OperationOutcome } from './DataSync.js';
 import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { SyncOverwriteKeeper } from './syncOverwrites.js';
+import { jobWords, sentAgainWords } from './syncRunWords.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
@@ -1061,7 +1062,7 @@ export class BulkDataWriter {
       connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
       onProgress: (processed, total) => {
-        this.deps.onProgress(processed, total, `Streaming ${operation} ${objectName}`);
+        this.deps.onProgress(processed, total, jobWords('Streaming', operation, objectName));
       },
       onOpened: (jobId) => {
         named = heldLine(calls?.opened?.(objectName, operation, records.length, jobId));
@@ -1127,7 +1128,7 @@ export class BulkDataWriter {
       connection: closedOnceNamed(jsforceBulk(this.deps.connection), () => named),
       bulkManager: this.deps.bulkManager,
       onProgress: (processed, total) => {
-        this.deps.onProgress(processed, total, `Bulk ${operation} ${objectName}`);
+        this.deps.onProgress(processed, total, jobWords('Bulk', operation, objectName));
       },
       signal: this.deps.signal,
       onOpened: (jobId) => {
@@ -1472,11 +1473,7 @@ export class BulkDataWriter {
       at < records.length && !outcome.existingId && refusedWithoutARecord(outcome);
     const total = outcomes.filter((outcome, at) => goesAgain(at, outcome)).length;
     const tellHowFar = (): void =>
-      this.deps.onProgress(
-        count.sent + count.notSent,
-        total,
-        `Sending again rows a duplicate rule refused, ${objectName}`,
-      );
+      this.deps.onProgress(count.sent + count.notSent, total, sentAgainWords(objectName));
     if (total > 0) tellHowFar();
     /** What the call that ends them failed with. */
     let failed: string | undefined;
