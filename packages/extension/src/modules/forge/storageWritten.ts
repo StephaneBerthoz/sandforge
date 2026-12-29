@@ -40,6 +40,7 @@ import { join, resolve } from 'node:path';
 import * as z from 'zod';
 import { BYTES_PER_MB, type UncountedWrites } from '@sandforge/shared';
 import { makeOwnerOnlyDirSync } from '../../core/storage/ownerOnlyFiles.js';
+import { isOrganizationId } from '../audit/auditOrgKeys.js';
 
 /**
  * Minutes after its end a run's writes are taken off what `/limits` says, at
@@ -118,12 +119,37 @@ export function storageWrittenDirIn(journalDir: string): string {
   return join(journalDir, 'storage-written');
 }
 
-/** An org's own id, as Salesforce gives it: 15 or 18 letters and digits. */
-const ORG_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+/** Where a name that is no org's id is said: on stderr, or where {@link noteRunsAs} was told. */
+type SayLine = (line: string) => void;
 
-/** The file of an org, or nothing for what is not an org id. */
+const onStderr: SayLine = (line) => void process.stderr.write(`${line}\n`);
+
+let say: SayLine = onStderr;
+
+/** The names already said to be no org's id, each once for as long as the process runs. */
+const saidNoId = new Set<string>();
+
+/**
+ * The file of an org, or nothing for what is not an Organization Id, which is
+ * said. Passed over in silence, a restore that named its org by an alias was
+ * noted nowhere: a removal deleted what was made while it wrote, and a storage
+ * check read room it had taken.
+ */
 function fileOf(orgId: string, options: StorageWrittenOptions): string | undefined {
-  if (!ORG_ID.test(orgId)) return undefined;
+  if (!isOrganizationId(orgId)) {
+    if (!saidNoId.has(orgId)) {
+      saidNoId.add(orgId);
+      // A username is a person's login: never in a log, nor on a terminal.
+      const named = orgId.includes('@') ? 'A username' : JSON.stringify(orgId);
+      say(
+        `${named} is not an Organization Id: what runs write to that org is not noted ` +
+          'on this machine. A storage check of the org, and the removal of a run that wrote to ' +
+          'it at the same time, do not count them: check by hand what was made meanwhile before ' +
+          'you delete what came late.',
+      );
+    }
+    return undefined;
+  }
   return join(options.dir ?? storageWrittenDirOf(), `${orgId.slice(0, 15)}.ndjson`);
 }
 
@@ -294,9 +320,15 @@ export type RunSide = 'extension' | 'terminal';
 
 let thisSide: RunSide = 'terminal';
 
-/** Have the runs this process notes said to be of `side`: the extension's, told as it starts. */
-export function noteRunsAs(side: RunSide): void {
+/**
+ * Have the runs this process notes said to be of `side`: the extension's, told as it starts.
+ *
+ * @param sayLine - Where a run that cannot be noted is said: the extension's
+ *   log, as nobody reads its stderr. On stderr when not told.
+ */
+export function noteRunsAs(side: RunSide, sayLine: SayLine = onStderr): void {
   thisSide = side;
+  say = sayLine;
 }
 
 /** Whether a run was run by the other side than this process's. */

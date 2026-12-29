@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -570,6 +571,55 @@ describe('what runs from this machine wrote to an org that its /limits has not c
     expect(uncountedWritesOf('../TGT', 5, bytesOf, { dir, now: at(2) })).toBeUndefined();
     expect(() => readFileSync(join(dir, '..', 'TGT.ndjson'), 'utf8')).toThrow();
     expect(() => readFileSync(join(dir, `${ORG.slice(0, 15)}.ndjson`), 'utf8')).toThrow();
+  });
+
+  describe('told a name that is no Organization Id', () => {
+    // An alias of fifteen letters has the length of an id, and was noted in a
+    // file of its own, which no reader of the org opens.
+    it.each(['UAT', 'IntegrationTest', 'acme-integration'])(
+      'keeps nothing under %s, and says once that its runs are not noted, and what to check',
+      (alias) => {
+        const said: string[] = [];
+        noteRunsAs('extension', (line) => said.push(line));
+        try {
+          noteStorageBegun(alias, 'run-1', 0, { dir, now: at(0), action: 'backup_restore' });
+          noteStorageWritten(alias, { Contact: 1 }, { dir, now: at(1) });
+          expect(runsNotedIn(alias, { dir, now: at(2) })).toEqual([]);
+        } finally {
+          noteRunsAs('terminal');
+        }
+
+        expect(readdirSync(dir)).toEqual([]);
+        expect(said).toHaveLength(1);
+        expect(said[0]).toContain(`"${alias}" is not an Organization Id`);
+        expect(said[0]).toContain('check by hand what was made meanwhile');
+      },
+    );
+
+    it('says it on stderr for a command line, and names no username', () => {
+      const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        noteStorageSaid('someone@example.com', 5, { dir, now: at(0) });
+
+        expect(write).toHaveBeenCalledTimes(1);
+        expect(String(write.mock.calls[0][0])).toMatch(/^A username is not an Organization Id: /);
+        expect(String(write.mock.calls[0][0])).not.toContain('someone@example.com');
+      } finally {
+        write.mockRestore();
+      }
+    });
+
+    it('says nothing for an Organization Id, in either form', () => {
+      const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      try {
+        noteStorageSaid(ORG, 5, { dir, now: at(0) });
+        noteStorageSaid(OTHER.slice(0, 15), 5, { dir, now: at(0) });
+
+        expect(write).not.toHaveBeenCalled();
+      } finally {
+        write.mockRestore();
+      }
+    });
   });
 
   it('passes over a line it cannot read, and never throws for a folder it cannot write', () => {

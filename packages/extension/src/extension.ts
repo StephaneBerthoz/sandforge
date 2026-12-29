@@ -224,7 +224,7 @@ export function activate(context: vscode.ExtensionContext): void {
   // The runs this window notes as they begin are said to be the extension's:
   // a removal from a terminal reads neither their files nor their audit trail,
   // both in the editor's storage. Here and nowhere the command lines share.
-  noteRunsAs('extension');
+  noteRunsAs('extension', (line) => logger.warn(line));
 
   // 1b. Composition root — wires core adapters (telemetry, storage, fs)
   // and exposes orchestrator factories. Also kicks off SecretStorage migration.
