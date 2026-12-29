@@ -56,9 +56,10 @@ export default defineConfig({
         test: { name: 'tooling', include: OUT_OF_A_VM_CONTEXT },
       },
     ],
-    /* See packages/extension/vitest.config.ts — absorb event-loop starvation
-       when the three suites run in parallel under `pnpm validate`. */
-    testTimeout: 15000,
+    /* See packages/extension/vitest.config.ts: a limit names a test that
+       hangs, it does not time the machine. */
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',

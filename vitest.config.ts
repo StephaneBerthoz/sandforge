@@ -16,6 +16,10 @@ export default defineConfig({
   test: {
     include: ['docs/**/*.test.ts', 'ci-examples/**/*.test.ts'],
     environment: 'node',
+    /* See packages/extension/vitest.config.ts: a limit names a test that
+       hangs, it does not time the machine. */
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     /* Vitest 5 clears every mock's calls before each test by default, where
        Vitest 4 kept them: a test asserting what a module did as it was
        imported (the i18n boot restore) then read no call at all. */

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { useEffect, type FC } from 'react';
 import { render, screen } from '@testing-library/react';
 import { PartSuspense } from '../components/ui/PartSuspense';
@@ -43,4 +43,13 @@ it('answers findBy* once a part drawn slowly has run its effects', async () => {
   } finally {
     drawn.disconnect();
   }
+});
+
+it('waits for what a busy machine takes more than a second over, and no longer than a wait says', async () => {
+  let come = false;
+  setTimeout(() => (come = true), 1_200);
+
+  await expect(vi.waitFor(() => expect(come).toBe(true), { timeout: 50 })).rejects.toThrow();
+  await vi.waitFor(() => expect(come).toBe(true));
+  await expect(vi.waitUntil(() => come)).resolves.toBe(true);
 });

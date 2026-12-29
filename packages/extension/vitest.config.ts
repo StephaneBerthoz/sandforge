@@ -30,16 +30,16 @@ export default defineConfig({
     // applying `root` (knip resolves it from the repository) find the file too.
     setupFiles: [fileURLToPath(new URL('./src/test/setup.ts', import.meta.url))],
     /*
-     * The full suite runs in parallel with the webview/shared suites during
-     * `pnpm validate`; on loaded machines the event loop can starve a worker
-     * for more than vitest's 5 s default and fail an otherwise-fast test
-     * (observed on autopilotComposition, SeedOpsHandler, SyncHistoryStore —
-     * all <150 ms in isolation). 15 s keeps real hangs detectable while
-     * absorbing scheduling jitter.
+     * A test's limit names one that hangs; it does not time the machine. At
+     * 15 s it did: a masking of 2,500 records that takes 2 s alone was timed at
+     * 14 s beside the rest of its part on a shared runner, then failed there.
+     * A minute is far past what the slowest test without a limit of its own
+     * takes on a busy machine, and its set-up is given as long. Three times
+     * that on Windows, whose runner reads and writes files slower
+     * (src/test/runnerPace.ts).
      */
-    // Three times as long on Windows, whose runner reads and writes files
-    // slower (src/test/runnerPace.ts).
-    testTimeout: process.platform === 'win32' ? 45000 : 15000,
+    testTimeout: process.platform === 'win32' ? 180_000 : 60_000,
+    hookTimeout: process.platform === 'win32' ? 180_000 : 60_000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov'],
