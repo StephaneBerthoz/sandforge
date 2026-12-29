@@ -51,6 +51,7 @@ import {
   isForgeRunGateError,
   objectsAboveReadCeiling,
   objectsUpdatedAfterInsert,
+  WHOLE_ORG_TARGET_READS_PER_OBJECT,
   pricesForLinesOf,
   readApiBudget,
   readDataStorage,
@@ -2626,24 +2627,29 @@ describe('the named parts of a run’s API requests', () => {
     });
   });
 
-  it('counts, of the relations of contacts with accounts, the reads of those the platform made and the updates that give them their fields', () => {
-    const of = (more: Parameters<typeof writePlanOf>[0][number]): number =>
+  it('counts, of the relations of contacts with accounts, the updates that give those the platform made their fields, and of a whole org the reads that find them', () => {
+    const of = (
+      relations: Parameters<typeof writePlanOf>[0][number],
+      input: Partial<Parameters<typeof forgeRequestPartsOf>[0]> = {},
+    ): number =>
       forgeRequestPartsOf({
-        plan: writePlanOf([{ objectApiName: 'Contact', rows: rows(400) }, more]),
+        plan: writePlanOf([relations]),
         updatedAfterInsert: ['AccountContactRelation'],
+        ...input,
       }).run;
 
-    // Two calls of contacts and two of relations; any of the relations may be
-    // a direct one: two reads of two hundred contacts, two updates.
-    expect(of({ objectApiName: 'AccountContactRelation', rows: rows(400) })).toBe(2 + 2 + 2 + 2);
-    // The direct ones counted apart are read, and they alone are updated.
-    expect(
-      of({
-        objectApiName: 'AccountContactRelation',
-        rows: rows(400),
-        leftOut: { byThePlatform: 200 },
-      }),
-    ).toBe(2 + 2 + 3 + 1);
+    // Two calls of relations; any of them may be a direct one: two updates.
+    // The two reads that find them are among those of the write (`writeReads`).
+    expect(of({ objectApiName: 'AccountContactRelation', rows: rows(400) })).toBe(2 + 2);
+    // The direct ones counted apart, they alone are updated.
+    const apart = {
+      objectApiName: 'AccountContactRelation',
+      rows: rows(400),
+      leftOut: { byThePlatform: 200 },
+    };
+    expect(of(apart)).toBe(2 + 1);
+    // A clone of the whole org counts its reads by the object, and those besides.
+    expect(of(apart, { bulk: {} })).toBe(2 + 1 + WHOLE_ORG_TARGET_READS_PER_OBJECT + 3);
   });
 
   it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {
