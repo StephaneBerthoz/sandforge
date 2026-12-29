@@ -10797,6 +10797,10 @@
     "cliLoginEnded": {
       "explanation": "Die Anmeldung der Salesforce CLI bei dieser Org ist abgelaufen.",
       "action": "Melden Sie sich erneut im Browser an."
+    },
+    "privateContactRelated": {
+      "explanation": "Der Kontakt, den diese Beziehung nennt, hat in der Org kein Konto. Salesforce nennt ihn einen privaten Kontakt und ordnet einen solchen Kontakt keinem Konto zu.",
+      "action": "Geben Sie dem Kontakt in der Org zuerst ein Konto: Nehmen Sie dieses Konto in den Lauf auf, falls es fehlte, oder füllen Sie das Konto des Kontakts aus, und starten Sie dann erneut. Andernfalls lassen Sie die Beziehung weg."
     }
   },
   "moduleSummary": {

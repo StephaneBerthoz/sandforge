@@ -28,6 +28,7 @@ import {
   ACTIVATED_ORDER,
   CURRENCY_NOT_ACTIVE,
   PERSON_CONTACT_SENT,
+  PRIVATE_CONTACT_RELATED,
 } from './refusal-advice.js';
 
 /** How much an error costs the run, which tints its hint. */
@@ -806,6 +807,17 @@ const VARIANTS: ReadonlyArray<{
     entry: {
       severity: 'warning',
       keys: ['errors.personContactSent.explanation', 'errors.personContactSent.action'],
+    },
+  },
+  // Nothing is missing here either: the contact is there, without an account,
+  // and the platform relates such a contact to none.
+  {
+    code: 'INVALID_CROSS_REFERENCE_KEY',
+    match: PRIVATE_CONTACT_RELATED,
+    says: 'INVALID_CROSS_REFERENCE_KEY',
+    entry: {
+      severity: 'warning',
+      keys: ['errors.privateContactRelated.explanation', 'errors.privateContactRelated.action'],
     },
   },
   // The org says a currency it does not hold active under the code of a

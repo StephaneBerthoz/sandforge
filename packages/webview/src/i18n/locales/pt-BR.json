@@ -10797,6 +10797,10 @@
     "cliLoginEnded": {
       "explanation": "O login desta org na Salesforce CLI terminou.",
       "action": "Entre de novo pelo navegador."
+    },
+    "privateContactRelated": {
+      "explanation": "O contato indicado por esta relação não tem conta na org. O Salesforce o chama de contato privado, e não associa um contato assim a nenhuma conta.",
+      "action": "Dê primeiro uma conta ao contato na org: inclua essa conta na execução se ela ficou de fora, ou preencha a conta do contato, e execute de novo. Caso contrário, deixe a relação de fora."
     }
   },
   "moduleSummary": {

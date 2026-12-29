@@ -17,6 +17,9 @@
 /** How the org refuses a contact sent with a person account: Salesforce writes that one's itself. */
 export const PERSON_CONTACT_SENT = /\bselect a person account\b/i;
 
+/** How the org refuses the relation of a contact that has no account there, which it calls private. */
+export const PRIVATE_CONTACT_RELATED = /\bassociate a private contact with an account\b/i;
+
 /** How the org refuses a record in a currency it does not hold active. */
 export const CURRENCY_NOT_ACTIVE = /\binvalid currency code\b/i;
 
@@ -38,6 +41,14 @@ const ADVICE: ReadonlyArray<{ match: RegExp; says: string }> = [
       "If this is that person's own contact, leave it out and change the account; a run does so by " +
       'itself when the user it reads the source as can read the IsPersonAccount field of contacts. ' +
       'If it is another person, point it to a business account or leave its account empty',
+  },
+  {
+    // The org's own words alone: a run that held the relation back says why, and what to do, itself.
+    match: new RegExp(`^(?!Not written\\b).*${PRIVATE_CONTACT_RELATED.source}`, 'is'),
+    says:
+      'the contact it relates has no account there, a private contact, and Salesforce relates ' +
+      'such a contact to no account. Give the contact an account there first, adding that account ' +
+      'to the run if it was left out, then run again, or leave the relation out',
   },
   {
     match: CURRENCY_NOT_ACTIVE,
