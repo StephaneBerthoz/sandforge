@@ -10,6 +10,7 @@ import { phoneDigits, SUBJECT_PHONE_MATCH_DIGITS } from '@sandforge/shared';
 import { articleReads } from '../../core/common/articleReads.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { askedWithArchived } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedField } from './DataQualityScanner.js';
 import type { OrgSession } from './RecordRemoval.js';
@@ -121,10 +122,11 @@ async function searchObject(
     const where = conditions.map((c) => c.soql).join(' OR ');
 
     // Counted first: an object that holds none of it costs one query that
-    // returns no record.
+    // returns no record. Among tasks and events, those the org archived are
+    // the person's too, which a plain query leaves out.
     const reads = articleReads(conn);
-    const counted = (await reads.query(`SELECT COUNT() FROM ${objectApiName} WHERE ${where}`))
-      .totalSize;
+    const ask = askedWithArchived((soql, options) => reads.query(soql, options));
+    const counted = (await ask(`SELECT COUNT() FROM ${objectApiName} WHERE ${where}`)).totalSize;
     if (counted === 0) {
       return {
         status: 'searched',
@@ -145,7 +147,7 @@ async function searchObject(
         ...conditions.map((c) => c.field.name),
       ]),
     ].map(assertSoqlIdentifier);
-    const answer = await reads.query(
+    const answer = await ask(
       `SELECT ${columns.join(', ')} FROM ${objectApiName} WHERE ${where} ` +
         `ORDER BY Id LIMIT ${request.limit}`,
     );

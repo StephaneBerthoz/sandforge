@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
+import { archivingOrg } from '../../test/archivingOrg.js';
 import { AnonymizationEngine } from './AnonymizationEngine.js';
 import { erasureWrittenOf, prepareErasure, runErasure } from './SubjectErasure.js';
 
@@ -97,6 +98,47 @@ describe('prepareErasure', () => {
     );
     // A title is no one's personal data by name, type or value.
     expect(contact.plan.fields?.map((f) => f.fieldApiName)).not.toContain('Title');
+  });
+
+  it('overwrites the address a task the org archived holds, and counts the archived ones a delete takes along', async () => {
+    const archived = '00T000000000001AAA';
+    const query = archivingOrg({
+      Task: [
+        { Id: archived, Reach_Email__c: 'jane@example.com', IsArchived: true },
+        { Id: '00T000000000002AAA', Reach_Email__c: null },
+      ],
+    });
+    const taskDescribe = {
+      name: 'Task',
+      label: 'Task',
+      queryable: true,
+      updateable: true,
+      deletable: true,
+      fields: [
+        { name: 'Id', label: 'Activity ID', type: 'id', updateable: false },
+        {
+          name: 'Reach_Email__c',
+          label: 'Reach Email',
+          type: 'email',
+          updateable: true,
+          nillable: true,
+        },
+      ],
+    };
+    const conn = { ...org(taskDescribe), query };
+
+    const prepared = await prepareErasure(conn, new PIIDetector(), 'anonymize', [
+      { objectApiName: 'Task', ids: [archived] },
+    ]);
+    await runErasure(conn, new AnonymizationEngine(), prepared);
+
+    expect(conn.update.mock.calls[0][1]).toEqual([
+      { Id: archived, Reach_Email__c: expect.not.stringContaining('jane') },
+    ]);
+    const [contact] = await prepareErasure({ ...org(), query }, new PIIDetector(), 'delete', [
+      { objectApiName: 'Contact', ids: ['003000000000001AAA'] },
+    ]);
+    expect(contact.plan.related).toEqual([{ objectApiName: 'Task', label: 'Task', records: 2 }]);
   });
 
   it('plans a delete with what the org deletes along with it, from the objects people work with', async () => {

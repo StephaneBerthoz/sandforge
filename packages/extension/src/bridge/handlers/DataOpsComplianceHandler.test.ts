@@ -22,6 +22,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { archivingOrg } from '../../test/archivingOrg.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
@@ -360,6 +361,23 @@ describe('DataOpsComplianceHandler', () => {
       'searched',
       'exported',
     ]);
+  });
+
+  it('exports a task the org archived with the rest of what the search found', async () => {
+    const archived = { Id: '00T000000000001AAA', Subject: 'Call', Email: JANE, IsArchived: true };
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.conn,
+      describe: vi.fn(async () => ({ ...contactDescribe, name: 'Task', label: 'Task' })),
+      query: archivingOrg({ Task: [archived] }),
+    } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
+    await handler.handle(
+      request('dataops:dsr:search', { orgId: 'org-1', objects: ['Task'], email: JANE }),
+    );
+    const { requestId } = answer<SubjectSearchResult>('dataops:dsr:search:response');
+
+    await handler.handle(request('dataops:dsr:export', { orgId: 'org-1', requestId }));
+
+    expect(JSON.parse(save.mock.calls[0][1]).objects.Task).toEqual([archived]);
   });
 
   it('logs no export the user cancelled', async () => {

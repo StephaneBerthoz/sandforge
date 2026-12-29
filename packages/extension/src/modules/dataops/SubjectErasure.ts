@@ -10,6 +10,7 @@ import type { ObjectFieldDefinitions, ToolingRead } from '../../core/precheck/fi
 import type { ObjectClassification } from '../../core/precheck/readOrgClassification.js';
 import { readOrgClassification } from '../../core/precheck/readOrgClassification.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { byIdReads } from './archivedActivities.js';
 import { describedObjectSchema } from './DataQualityScanner.js';
 import type { DescribedObject } from './DataQualityScanner.js';
 import type { AnonymizationEngine } from './AnonymizationEngine.js';
@@ -68,7 +69,8 @@ async function prepareAnonymization(
   classification?: ObjectClassification,
 ): Promise<PreparedErasure> {
   const valueFields = object.fields.filter(holdsValue).map((f) => f.name);
-  const records = await readRecordsById(conn, object.name, valueFields, ids);
+  const reads = byIdReads((soql, options) => conn.query(soql, options), object.name);
+  const records = await readRecordsById(reads, object.name, valueFields, ids);
   const detected = withOrgClassification(
     detectPersonalData(detector, object.name, object.fields, records),
     object.fields,

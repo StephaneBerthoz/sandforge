@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SubjectSearchObjectResult } from '@sandforge/shared';
 
+import { archivingOrg } from '../../test/archivingOrg.js';
 import { VERSION_FILTER_REFUSAL } from '../../test/memoryKnowledgeOrg.js';
 import { orgError } from '../../test/memoryRemovalOrg.js';
 import { phoneLikePattern, phoneTail, searchSubject } from './SubjectSearch.js';
@@ -83,6 +84,39 @@ describe('searchSubject', () => {
       status: 'searched',
       counted: 2,
       records: [{ id: 'ka0000000000001AAA' }, { id: 'ka0000000000002AAA' }],
+    });
+  });
+
+  it('finds the person in a task the org archived, and not in one of the recycle bin', async () => {
+    const holding = { Subject: 'Call Jane', Reach_Email__c: 'jane@example.com' };
+    const query = archivingOrg({
+      Task: [
+        { Id: '00T000000000001AAA', ...holding, IsArchived: true },
+        { Id: '00T000000000002AAA', ...holding },
+        { Id: '00T000000000003AAA', ...holding, IsArchived: true, IsDeleted: true },
+      ],
+    });
+    const describe = async () => ({
+      name: 'Task',
+      label: 'Task',
+      queryable: true,
+      fields: [
+        { name: 'Id', label: 'Activity ID', type: 'id', filterable: true },
+        { name: 'Subject', label: 'Subject', type: 'combobox', nameField: true, filterable: true },
+        { name: 'Reach_Email__c', label: 'Reach Email', type: 'email', filterable: true },
+      ],
+    });
+
+    const [task] = await searchSubject(
+      { describe, query },
+      { objects: ['Task'], identifiers: { email: 'jane@example.com' }, limit: 200 },
+    );
+
+    expect(task).toMatchObject({
+      status: 'searched',
+      counted: 2,
+      truncated: false,
+      records: [{ id: '00T000000000001AAA' }, { id: '00T000000000002AAA' }],
     });
   });
 

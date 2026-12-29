@@ -1979,6 +1979,9 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   erased
 - Knowledge articles are looked in whatever their status, drafts and archived
   versions with the published ones
+- Tasks and events are looked in with those Salesforce has archived, which a
+  list and a report leave out: they are exported and erased with the others, and
+  counted with what a delete takes along
 - Records are found by what they hold, not by what points at them: a case
   whose contact is the person is found by its own email and phone fields, not
   through the contact

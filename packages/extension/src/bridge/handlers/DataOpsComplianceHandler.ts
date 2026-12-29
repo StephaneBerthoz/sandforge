@@ -53,6 +53,7 @@ import type { ToolingRead } from '../../core/precheck/fieldDefinitions.js';
 import { toolingReadOf } from '../../core/precheck/readOrgClassification.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
+import { byIdReads } from '../../modules/dataops/archivedActivities.js';
 import { describedObjectSchema } from '../../modules/dataops/DataQualityScanner.js';
 import { inventoryPersonalData } from '../../modules/dataops/PersonalDataInventory.js';
 import type { OrgSession } from '../../modules/dataops/RecordRemoval.js';
@@ -464,7 +465,7 @@ export class DataOpsComplianceHandler implements DomainHandler {
         if (ids.size === 0) continue;
         const described = describedObjectSchema.parse(await session.describe(objectApiName));
         const read = await readRecordsById(
-          session,
+          byIdReads((soql, options) => session.query(soql, options), described.name),
           described.name,
           described.fields.map((f) => f.name),
           [...ids],
