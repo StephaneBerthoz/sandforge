@@ -929,7 +929,7 @@
         "multiCurrency": "A record's currency is not written in the target org: its amounts go in its one currency. Setup › Company Information turns on multiple currencies, for good.",
         "stateCountryTarget": "The target org takes only the states and countries of its lists: a name they do not hold is refused. Setup › State and Country/Territory Picklists lists them.",
         "stateCountrySource": "The target org keeps states and countries as text: their codes are not written. Setup › State and Country/Territory Picklists turns them on.",
-        "recordTypeAbsent": "Differences, with Record Type ticked, finds it; Deploy from Diff deploys it, validated first.",
+        "recordTypeAbsent": "Differences, with RecordType ticked, finds it; Deploy from Diff deploys it, validated first.",
         "recordTypeInactive": "Setup › Object Manager › {{object}} › Record Types activates it.",
         "customSetting": "Setup › Custom Settings › Manage fills it in the target org."
       },
