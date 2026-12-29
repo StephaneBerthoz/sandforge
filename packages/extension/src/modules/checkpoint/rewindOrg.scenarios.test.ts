@@ -1697,6 +1697,35 @@ describe('an activated order a rewind makes again or keeps', () => {
     expect(t.org.all('OrderItem')).toHaveLength(1);
   });
 
+  it('keeps the status someone gives it before the rewind gives it its own, and says so', async () => {
+    const t = await purgedSince();
+    t.org.add('OrderStatus', { Id: 'status-3', ApiName: 'Superseded', StatusCode: 'Draft' });
+    const diff = await previewed(t);
+    // Theirs between the rewind's read of the order's status and its update.
+    const update = t.org.update.bind(t.org);
+    t.org.update = async (objectApiName, records, condition) => {
+      if (objectApiName === 'Order' && t.org.all('Order')[0]?.Status === 'Draft') {
+        clock.now += 1_000;
+        t.org.edit('Order', String(records[0].Id), { Status: 'Superseded' }, COLLEAGUE);
+      }
+      return update(objectApiName, records, condition);
+    };
+
+    const result = resultOf(
+      await rewound(t, diff.previewId, { request: { acceptRecreate: true } }),
+    );
+
+    expect(t.org.all('Order')).toEqual([expect.objectContaining({ Status: 'Superseded' })]);
+    expect(result.status).not.toBe('success');
+    expect(result.recreated).toContainEqual(
+      expect.objectContaining({
+        objectApiName: 'Order',
+        created: 1,
+        reasons: [expect.stringMatching(/^Made again as a draft, then given another status/)],
+      }),
+    );
+  });
+
   it('is left a draft, named with the org’s words, when the org refuses its status back: its product made under it all the same', async () => {
     const t = await purgedSince();
     const diff = await previewed(t);

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { OrgClock } from '../../core/common/orgClock.js';
 import { id } from '../../test/rewindTestOrg.js';
 import { platformRecordsOf, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
 import { Recreated } from './snapshotIndex.js';
@@ -169,8 +170,10 @@ describe('platformRecordsOf', () => {
       Recreated.none,
       BEGUN,
     );
+    const query = vi.fn(async () => ({ totalSize: 0, records: [] }));
+    const clock = new OrgClock({});
     const writer = {
-      create: vi.fn(),
+      query,
       update: vi.fn(async () => [
         {
           success: false,
@@ -179,15 +182,19 @@ describe('platformRecordsOf', () => {
       ]),
     };
 
-    expect(await theirs.giveValues(writer, ['Roles'], () => true)).toEqual([
+    expect(await theirs.giveValues(writer, ['Roles'], () => true, clock)).toEqual([
       'INVALID_FIELD: Roles is not valid',
     ]);
-    expect(writer.update).toHaveBeenCalledWith(RELATION, [
-      { Id: written(1), Roles: 'Decision Maker' },
-    ]);
+    expect(writer.update).toHaveBeenCalledWith(
+      RELATION,
+      [{ Id: written(1), Roles: 'Decision Maker' }],
+      undefined,
+    );
     writer.update.mockClear();
-    expect(await theirs.giveValues(writer, ['Roles'], () => false)).toEqual([]);
+    query.mockClear();
+    expect(await theirs.giveValues(writer, ['Roles'], () => false, clock)).toEqual([]);
     expect(writer.update).not.toHaveBeenCalled();
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('leaves the platform’s direct relation out of what the undo deletes, which goes with its contact', async () => {

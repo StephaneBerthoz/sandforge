@@ -226,6 +226,7 @@ import {
   splitAllowanceOf,
   type LimitSplitting,
 } from '../../core/common/governorLimit.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import {
   STATUS_LIFECYCLES,
   draftStartOf,
@@ -388,6 +389,7 @@ import { readingByStamp } from '../../core/common/readByStamp.js';
 import { readerByStamp } from './readerByStamp.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
+import { giveOwedValues, type OwedValues } from './remadeValues.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
 import {
   heldInPlaceReason,
@@ -415,7 +417,6 @@ import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
 import { undeleteStamps } from './undeleteStamps.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
-import { saveAnswersOf } from './saveAnswers.js';
 import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
 import {
   NotInBin,
@@ -3667,7 +3668,8 @@ class Rewind {
     /** Lookups left empty for a record not made yet, by the keys the checkpoint holds both by. */
     const owed: Array<{ objectApiName: string; from: string; field: string; target: string }> = [];
     /** Records made as drafts, by object: their new Id, and the status the checkpoint holds. */
-    const owedStatus = new Map<string, Array<{ id: string; field: string; status: string }>>();
+    const owedStatus = new Map<string, OwedValues[]>();
+    const clock = new OrgClock(this.org);
     const isNew = (id: string): boolean => madeNow.has(heldKeyOf(id));
     const { org, begun } = this;
     const remaking = { org, begun, folder, checkpoint, spool, planned, made };
@@ -3747,7 +3749,7 @@ class Rewind {
           const batch = rows.slice(at, at + RECORDS_PER_CALL);
           const from = batch.map((row) => index.snapshotIdOf(String(row.Id)));
           /** The status each record made as a draft is owed, by its place in the batch. */
-          const drafts = new Map<number, string>();
+          const drafts = new Map<number, readonly [draft: string, status: string]>();
           const records = batch.map((row, place) => {
             const written = rowToWriteBack(objectApiName, row, insert.fields);
             delete written.Id;
@@ -3761,7 +3763,7 @@ class Rewind {
                 ? draftStartOf(written[status], lifecycle)
                 : undefined;
             if (status !== undefined && draft !== undefined) {
-              drafts.set(place, String(written[status]));
+              drafts.set(place, [draft, String(written[status])]);
               written[status] = draft;
             }
             // Named by a record the rewind leaves deleted, which the org refuses: made without it.
@@ -3808,7 +3810,11 @@ class Rewind {
               const owes = drafts.get(place);
               if (status !== undefined && owes !== undefined) {
                 const of = owedStatus.get(objectApiName) ?? [];
-                of.push({ id: answer.id, field: status, status: owes });
+                of.push({
+                  id: answer.id,
+                  values: { [status]: owes[1] },
+                  left: { [status]: owes[0] },
+                });
                 owedStatus.set(objectApiName, of);
               }
               return;
@@ -3830,7 +3836,12 @@ class Rewind {
           }
           const lost = answers.find((answer) => answer?.lost !== undefined)?.lost;
           if (lost) throw lost;
-          for (const refused of await theirs.giveValues(this.org, insert.updateable, isNew)) {
+          for (const refused of await theirs.giveValues(
+            this.org,
+            insert.updateable,
+            isNew,
+            clock,
+          )) {
             addReason(result.reasons, refused);
           }
         }
@@ -3839,8 +3850,8 @@ class Rewind {
       made = await withPersonContacts(this.org, folder, checkpoint, people, made, this.notes);
     }
     this.notes.push(...emails.notes(made));
-    await this.fillOwed(owed, made, madeNow, tally);
-    await this.giveStatusesBack(owedStatus, tally);
+    await this.fillOwed(owed, made, madeNow, clock, tally);
+    await this.giveStatusesBack(owedStatus, clock, tally);
   }
 
   /**
@@ -3869,7 +3880,8 @@ class Rewind {
    * an activated order again, and not that it stayed a draft.
    */
   private async giveStatusesBack(
-    owed: ReadonlyMap<string, ReadonlyArray<{ id: string; field: string; status: string }>>,
+    owed: ReadonlyMap<string, readonly OwedValues[]>,
+    clock: OrgClock,
     tally: PassTally,
   ): Promise<void> {
     const objects = [...owed];
@@ -3887,23 +3899,12 @@ class Rewind {
           return;
         }
         const batch = records.slice(at, at + RECORDS_PER_CALL);
-        const answers = saveAnswersOf(
-          await this.org.update(
-            objectApiName,
-            batch.map(({ id, field, status }) => ({ Id: id, [field]: status })),
-          ),
-        );
         const result = tally.recreated.get(objectApiName);
-        batch.forEach(({ id }, place) => {
-          const answer = answers[place];
-          if (answer?.success === true) return;
-          if (result) {
-            addReason(
-              result.reasons,
-              `Made again as a draft, but its status was refused: ${answer?.error ?? 'the org gave no answer for it.'}`,
-            );
-          }
-          tally.leftBy('recreate', objectApiName, [id]);
+        const said = await giveOwedValues(this.org, objectApiName, 'status', batch, clock);
+        said.forEach((why, place) => {
+          if (why === undefined) return;
+          if (result) addReason(result.reasons, why);
+          tally.leftBy('recreate', objectApiName, [batch[place].id]);
         });
       }
     }
@@ -3918,16 +3919,18 @@ class Rewind {
     owed: ReadonlyArray<{ objectApiName: string; from: string; field: string; target: string }>,
     made: Recreated,
     madeNow: ReadonlySet<string>,
+    clock: OrgClock,
     tally: PassTally,
   ): Promise<void> {
-    const byObject = new Map<string, Map<string, Record<string, unknown>>>();
+    const byObject = new Map<string, Map<string, OwedValues>>();
     for (const { objectApiName, from, field, target } of owed) {
       if (!madeNow.has(from) || !madeNow.has(target)) continue;
       const id = made.currentOf(from);
       const to = made.currentOf(target);
       if (id === undefined || to === undefined) continue;
-      const updates = byObject.get(objectApiName) ?? new Map<string, Record<string, unknown>>();
-      updates.set(id, { ...updates.get(id), Id: id, [field]: to });
+      const updates = byObject.get(objectApiName) ?? new Map<string, OwedValues>();
+      const { values, left } = updates.get(id) ?? {};
+      updates.set(id, { id, values: { ...values, [field]: to }, left: { ...left, [field]: null } });
       byObject.set(objectApiName, updates);
     }
     for (const [objectApiName, updates] of byObject) {
@@ -3935,17 +3938,12 @@ class Rewind {
       for (let at = 0; at < records.length; at += RECORDS_PER_CALL) {
         if (this.stopped()) return;
         const batch = records.slice(at, at + RECORDS_PER_CALL);
-        const answers = saveAnswersOf(await this.org.update(objectApiName, batch));
         const result = tally.recreated.get(objectApiName);
-        answers.forEach((answer, place) => {
-          if (answer.success) return;
-          if (result) {
-            addReason(
-              result.reasons,
-              `Made again, but a lookup to a record made after it was refused: ${answer.error}`,
-            );
-          }
-          tally.leftBy('recreate', objectApiName, [String(batch[place].Id)]);
+        const said = await giveOwedValues(this.org, objectApiName, 'lookup', batch, clock);
+        said.forEach((why, place) => {
+          if (why === undefined) return;
+          if (result) addReason(result.reasons, why);
+          tally.leftBy('recreate', objectApiName, [batch[place].id]);
         });
       }
     }

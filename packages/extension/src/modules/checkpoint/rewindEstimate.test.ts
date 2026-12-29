@@ -1021,10 +1021,11 @@ describe('rewindEstimate', () => {
         automationRequests: 0,
       }).apiRequests;
 
-    // OrderStatus or ContractStatus read once, and the status of the 201
-    // made again given back: two updates.
-    expect(making('Order') - making('Account')).toBe(1 + 2);
-    expect(making('Contract') - making('Account')).toBe(1 + 2);
+    // OrderStatus or ContractStatus and the org's clock read once, and the
+    // status of the 201 made again given back: two updates, each after two
+    // reads of its records.
+    expect(making('Order') - making('Account')).toBe(1 + 1 + 2 * 3);
+    expect(making('Contract') - making('Account')).toBe(1 + 1 + 2 * 3);
   });
 
   it('reads the org’s order statuses and each order’s own, what holds them, and sets those past Draft back to Draft, 200 an update, before it deletes them; a contract it deletes as it stands', () => {

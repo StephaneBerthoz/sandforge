@@ -172,6 +172,33 @@ describe('a contact made again in an org with Contacts to Multiple Accounts', ()
     expect(second.recreated ?? []).toEqual([]);
   });
 
+  it('leaves the relation as someone changes it once the contact is made, and says so', async () => {
+    const t = await taken(withRelations, new RelationsOrg(), ['Account', 'Contact', RELATION]);
+    clock.now = SINCE;
+    goneForGood(t, 'Contact', contact(1));
+    const diff = await previewed(t);
+    // Theirs between the rewind's read of the relation and its update.
+    const update = t.org.update.bind(t.org);
+    t.org.update = async (objectApiName, records, condition) => {
+      if (objectApiName === RELATION && t.org.updates.length === 0) {
+        clock.now += 1_000;
+        t.org.edit(RELATION, String(records[0].Id), { Roles: 'Theirs' }, COLLEAGUE);
+      }
+      return update(objectApiName, records, condition);
+    };
+
+    const result = resultOf(await rewound(t, diff.previewId, RECREATE_NO_UNDO));
+
+    const made = t.org.all('Contact').find((row) => row.LastName === 'Person 1');
+    expect(t.org.all(RELATION).find((row) => row.ContactId === made?.Id)?.Roles).toBe('Theirs');
+    expect(result.recreated).toContainEqual(
+      expect.objectContaining({
+        objectApiName: RELATION,
+        reasons: [expect.stringMatching(/^Written by the platform with the record it hangs from/)],
+      }),
+    );
+  });
+
   it('is undone with the relation, which goes to the bin with its contact and is never sent alone', async () => {
     const { t, rewindId } = await remade();
     t.org.deletes.length = 0;

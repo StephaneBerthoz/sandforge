@@ -1723,7 +1723,7 @@ export interface RewindEstimateInput extends DiffEstimateInput {
  * describe, which tells the fields a new record takes, and an insert of 200
  * records a call. A lookup to a record made after the one that names it — a
  * record pointing at one of its own object — is filled in by an update of its
- * own, not counted.
+ * own and the read before it, not counted.
  */
 export function recreateCost(perObject: readonly number[]): Cost {
   return sum(
@@ -1782,21 +1782,26 @@ const ACTIVATION_STAMPS: ReadonlySet<string> = new Set(['activateddate', 'activa
  * back costs: the platform refuses one made past Draft, so each is made at
  * the org's Draft status, read once per object from its statuses
  * (`OrderStatus`, `ContractStatus`), then given its own, 200 an update —
- * every record counted as past Draft, which only those are. Nothing for an
- * object with no status lifecycle.
+ * every record counted as past Draft, which only those are. The org's clock
+ * is asked once, and each update is held to the read right before it
+ * (`giveOwedValues`): two reads, the products made under an order having dated
+ * it again within the second. Nothing for an object with no status lifecycle.
  */
 export function statusBackCost(
   objects: ReadonlyArray<{ objectApiName: string; records: number }>,
 ): Cost {
+  const drafted = objects.filter(
+    ({ objectApiName, records }) => records > 0 && STATUS_LIFECYCLES[objectApiName] !== undefined,
+  );
   return sum(
-    ...objects
-      .filter(
-        ({ objectApiName, records }) =>
-          records > 0 && STATUS_LIFECYCLES[objectApiName] !== undefined,
-      )
-      .map(({ records }) =>
-        sum(calls(1, SECONDS_PER_SMALL_CALL), calls(batches(records), SECONDS_PER_WRITE)),
+    calls(drafted.length > 0 ? 1 : 0, SECONDS_PER_SMALL_CALL),
+    ...drafted.map(({ records }) =>
+      sum(
+        calls(1, SECONDS_PER_SMALL_CALL),
+        calls(2 * batches(records), SECONDS_PER_READ),
+        calls(batches(records), SECONDS_PER_WRITE),
       ),
+    ),
   );
 }
 

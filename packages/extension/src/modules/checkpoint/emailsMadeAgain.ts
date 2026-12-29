@@ -41,8 +41,8 @@ import {
   byIds,
   writtenBefore,
   type PlatformRecordsOrg,
-  type PlatformRecordsWriter,
 } from './rewindPlatformRecords.js';
+import type { RemadeValuesOrg } from './remadeValues.js';
 import { SNAPSHOT_CHUNK_IDS, SnapshotIndex, type Recreated } from './snapshotIndex.js';
 import type { IdSpool, RecordKeySet } from './spooledRunRecords.js';
 
@@ -367,7 +367,7 @@ class EmailTaskRecords extends PlatformRecords {
   }
 
   override async giveValues(
-    org: PlatformRecordsWriter,
+    org: RemadeValuesOrg,
     updateable: readonly string[],
   ): Promise<string[]> {
     const { without } = await giveEmailTasks(this.tasks, this.toGive, {

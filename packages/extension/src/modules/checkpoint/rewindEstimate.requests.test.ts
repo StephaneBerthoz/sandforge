@@ -466,7 +466,8 @@ describe('what a rewind that makes an activated order again sends against its es
       ]);
       // Counted as the org counts them, the automation read through the host's own reader.
       expect(result.apiRequests.used).toBe(spent(t.org) - asked + ORDER_AUTOMATION_REQUESTS);
-      expect(result.apiRequests.used).toBe(preview.estimate.apiRequests);
+      // But for the second read of the order, its last change a second old here.
+      expect(result.apiRequests.used).toBe(preview.estimate.apiRequests - 1);
     },
     paced(60_000),
   );
@@ -482,7 +483,8 @@ describe('what a rewind that makes an activated order again sends against its es
       expect(result.status).toBe('success');
       expect(result.passes).toBe(1);
       expect(result.apiRequests.used).toBe(spent(t.org) - asked + ORDER_AUTOMATION_REQUESTS);
-      expect(result.apiRequests.used).toBe(preview.estimate.apiRequests);
+      // But for the second read of the order, its last change a second old here.
+      expect(result.apiRequests.used).toBe(preview.estimate.apiRequests - 1);
     },
     paced(60_000),
   );

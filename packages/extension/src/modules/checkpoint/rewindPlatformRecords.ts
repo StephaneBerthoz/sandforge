@@ -21,6 +21,7 @@ import {
   settleEmailRelations,
 } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { OrgClock } from '../../core/common/orgClock.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { limitSplitting, sendSplittingOnLimits } from '../../core/common/governorLimit.js';
 import {
@@ -38,8 +39,8 @@ import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { CountedPage, OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
 import { madeWithoutRefused, type MadeAnswer } from './madeWithoutRefused.js';
+import { giveOwedValues, type RemadeValuesOrg } from './remadeValues.js';
 import type { RewindJournal } from './rewindJournal.js';
-import { saveAnswersOf } from './saveAnswers.js';
 import { Recreated, SnapshotIndex, type RecreatedPair } from './snapshotIndex.js';
 
 /** What the reads need of the org: a query and its next pages. */
@@ -48,10 +49,9 @@ export interface PlatformRecordsOrg {
   queryMore(nextRecordsUrl: string): Promise<CountedPage>;
 }
 
-/** What the writes need of the org: a collection insert and update. */
+/** What the inserts need of the org: a collection insert. */
 export interface PlatformRecordsWriter {
   create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
-  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
 }
 
 /** A batch of records a rewind is about to make again, and those of it the platform wrote already. */
@@ -167,18 +167,21 @@ export class PlatformRecords {
 
   /**
    * Give the platform's records the values the checkpoint holds
-   * ({@link values}), and the org's words for each update it refused.
+   * ({@link values}), and why for each it did not: the org's words, or that
+   * someone changed it before.
    */
   async giveValues(
-    org: PlatformRecordsWriter,
+    org: RemadeValuesOrg,
     updateable: readonly string[],
     isNew: (id: string) => boolean,
+    clock: OrgClock,
   ): Promise<string[]> {
-    const values = this.values(updateable, isNew);
-    if (values.length === 0) return [];
-    return saveAnswersOf(await org.update(this.objectApiName, values)).flatMap(
-      ({ success, error }) => (success ? [] : [error ?? 'The org gave no answer for it.']),
-    );
+    const owed = this.values(updateable, isNew).map(({ Id, ...values }) => ({
+      id: String(Id),
+      values,
+    }));
+    const said = await giveOwedValues(org, this.objectApiName, 'platform', owed, clock);
+    return said.flatMap((why) => (why === undefined ? [] : [why]));
   }
 
   /**
