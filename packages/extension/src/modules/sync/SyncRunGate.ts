@@ -59,6 +59,7 @@ import type {
 } from '../../core/precheck/ProductionGuard.js';
 import { largeVolumeThreshold } from '../../core/precheck/ProductionGuard.js';
 import { requestsForRuledRows } from '../../core/common/rowsSentAlone.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import {
   API_BUDGET_EXCEEDED,
   CHECKPOINT_REFUSED,
@@ -269,6 +270,11 @@ export interface SyncCountedWrite {
   owedLookups?: Array<{ objectApiName: string; rows: number; batchSize?: number }>;
   /** What copying the run's files sends the target, at most (`plannedFileRequests`). Absent when it copies none. */
   fileRequests?: number;
+  /**
+   * Whether the run reads the target's currencies past its gate: its records
+   * carry one, and the gate did not read them for its prices. Absent when not.
+   */
+  currenciesRead?: true;
 }
 
 /**
@@ -483,6 +489,8 @@ function writeCallsOf(
  *   it, the call itself, and what the keeper reads before it;
  * - once the mute's lease assigned a permission set, a describe of each
  *   object whose record types the run reads again (`describedAgain`);
+ * - of a run whose records carry a currency, the target's, with its rates
+ *   (`currenciesRead`, {@link CURRENCY_REQUESTS_MOST}), at most;
  * - of each object matched on fields, the reads of its key before its write
  *   (`resolveMatchKeys`), a statement for two hundred rows at most, which
  *   keys long enough to be cut at four thousand characters exceed;
@@ -509,6 +517,7 @@ export function syncRequestsPastTheGate(
     | 'personContactsLinked'
     | 'personContactsNamed'
     | 'owedLookups'
+    | 'currenciesRead'
   >,
   path: {
     bulkThreshold?: number;
@@ -598,6 +607,7 @@ export function syncRequestsPastTheGate(
   // Whom the relations of emails name, and those the target holds of them.
   requests += emailRelationReads(creating(EMAIL_RELATION)?.rows ?? 0);
   if (overwritten) requests += 1;
+  if (counted.currenciesRead) requests += CURRENCY_REQUESTS_MOST;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
   return requests;
 }

@@ -7,6 +7,7 @@ import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { orgCurrenciesOf, type RunCurrencies } from '../../core/common/recordCurrencies.js';
+import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 
 /*
  * Two fake orgs with several currencies: a source holding USD, its corporate
@@ -158,6 +159,7 @@ const CONFIG: SyncConfig = {
 function orchestrator(
   target: ReturnType<typeof targetOrg>,
   currencies?: () => Promise<RunCurrencies | undefined>,
+  more: Partial<ConstructorParameters<typeof SyncOrchestrator>[0]> = {},
 ) {
   const unused = async (): Promise<OperationOutcome[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
@@ -177,6 +179,7 @@ function orchestrator(
     findInTarget: target.find,
     describeTargetFields,
     ...(currencies ? { currencies } : {}),
+    ...more,
   });
 }
 
@@ -270,5 +273,59 @@ describe('SyncOrchestrator — a currency the target does not hold active', () =
     }).execute({ ...CONFIG, objects: [objectConfig('Contact', 0)] });
 
     expect(asked).toBe(0);
+  });
+});
+
+describe('SyncOrchestrator — the currencies a run reads past its gate', () => {
+  /** What the gate was told the run reads of currencies, of a run and of its simulation. */
+  async function told(
+    config: SyncConfig,
+    fieldsOfTheSource: readonly string[] | undefined,
+  ): Promise<Array<true | undefined>> {
+    const gated: SyncCountedWrite[] = [];
+    const check = {
+      objects: [],
+      total: 0,
+      alreadyCopied: 0,
+      storage: { verdict: 'fits' as const, estimateMB: 0 },
+      emails: [],
+      verdict: 'writes' as const,
+    };
+    const writeGate: SyncWriteGate = {
+      measure: async (counted) => {
+        gated.push(counted);
+        return check;
+      },
+      hold: async (counted) => {
+        gated.push(counted);
+        return { check, answer: { go: true, asked: false } };
+      },
+    };
+    const more = {
+      writeGate,
+      countSource: async (_org: string, { objectApiName }: SyncObjectConfig) =>
+        SOURCE_ROWS[objectApiName].length,
+      sourceFields: async () => {
+        if (!fieldsOfTheSource) throw new Error('not described');
+        return { fields: fieldsOfTheSource.map((name) => ({ name, type: 'string' })) };
+      },
+    };
+    const currencies = async () => CURRENCIES;
+    await orchestrator(targetOrg(), currencies, more).simulate(config);
+    await orchestrator(targetOrg(), currencies, more).execute(config);
+    return gated.map(({ currenciesRead }) => currenciesRead);
+  }
+
+  it('tells its gate of them, and its dry run’s, when an object it writes is read with one', async () => {
+    expect(await told(CONFIG, ['Name', 'CurrencyIsoCode'])).toEqual([true, true]);
+    // A source that does not say is taken to hold several.
+    expect(await told(CONFIG, undefined)).toEqual([true, true]);
+  });
+
+  it('tells it of none when the source holds one currency, or no object written has one', async () => {
+    expect(await told(CONFIG, ['Name'])).toEqual([undefined, undefined]);
+    expect(
+      await told({ ...CONFIG, objects: [objectConfig('Contact', 0)] }, ['Name', 'CurrencyIsoCode']),
+    ).toEqual([undefined, undefined]);
   });
 });

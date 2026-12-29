@@ -24,6 +24,7 @@ import {
   type SyncCountedWrite,
   type SyncWriteMeasures,
 } from './SyncRunGate.js';
+import { CURRENCY_REQUESTS_MOST } from '../../core/common/recordCurrencies.js';
 import { columnGroups } from '../../core/common/wideRead.js';
 import { ID_KEY_CHARACTERS, textKeyCharacters } from './syncOverwrites.js';
 
@@ -912,6 +913,15 @@ describe('what a run sends its target from its gate on, beside its writes', () =
         {},
       ),
     ).toBe(SENT_AGAIN + 4 + (4 + 3 * 2 + 1) + 1);
+  });
+
+  it('prices the read of the target’s currencies, with its rates, of a run whose records carry one', () => {
+    const { objects } = counted([{ objectApiName: 'Contact', operation: 'insert', rows: 150 }]);
+
+    expect(
+      syncRequestsPastTheGate({ objects, currenciesRead: true }, {}) -
+        syncRequestsPastTheGate({ objects }, {}),
+    ).toBe(CURRENCY_REQUESTS_MOST);
   });
 
   it('prices a describe of each object whose record types it reads again, once the mute assigns a permission set', async () => {

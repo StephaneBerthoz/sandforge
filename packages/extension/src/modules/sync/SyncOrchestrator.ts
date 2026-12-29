@@ -790,6 +790,9 @@ function carriesARecordType(record: Record<string, unknown>): boolean {
   return typeof value === 'string' && value.length >= 15 && !MASTER_RECORD_TYPE.test(value);
 }
 
+/** Both orgs' currencies, read the first time they are asked for; and whether they were yet. */
+type CurrenciesOnce = (() => Promise<RunCurrencies | undefined>) & { asked: () => boolean };
+
 /** Whether a row was read with a currency of its own, in an org with several. */
 function carriesACurrency(record: Record<string, unknown> | undefined): boolean {
   const value = record?.[CURRENCY_FIELD];
@@ -2028,6 +2031,7 @@ export class SyncOrchestrator {
         earlier,
         lookups,
         this.readsEveryContact(sortedObjects, deltaLoad),
+        currencies,
       );
       const { answer } = await this.deps.writeGate.hold(measured);
       if (!answer.go) throw refuse(answer.message, answer.code);
@@ -3295,7 +3299,8 @@ export class SyncOrchestrator {
    * `counted`, with the records the run updates to set the lookups earlier
    * runs left owed on them (`owedAtTheGate`), of the objects it writes, and
    * which of the rows left as an earlier run linked them (`left`) are linked
-   * to a copy.
+   * to a copy; and with the contacts its records name and the currencies it
+   * reads ({@link withCurrenciesRead}).
    */
   private async withOwedLookups(
     counted: GateInput,
@@ -3303,8 +3308,12 @@ export class SyncOrchestrator {
     earlier: EarlierLinks,
     lookups: ReadonlyMap<string, readonly WriteLookup[]>,
     readsEveryContact: boolean,
+    currencies: CurrenciesOnce,
   ): Promise<GateInput> {
-    let measured = await earlier.copies.said(counted, left);
+    let measured = await this.withCurrenciesRead(
+      await earlier.copies.said(counted, left),
+      currencies,
+    );
     // The contacts its rows name that the run does not read, a lookup each.
     const named = readsEveryContact
       ? 0
@@ -3695,14 +3704,41 @@ export class SyncOrchestrator {
    * rest of it (`currencies`); nothing when the run was given no way to read
    * them, or a read fails: the rows then go as read, as they always did.
    */
-  private currenciesOnce(): () => Promise<RunCurrencies | undefined> {
+  private currenciesOnce(): CurrenciesOnce {
     let read: Promise<RunCurrencies | undefined> | undefined;
-    return () => {
+    const once = (): Promise<RunCurrencies | undefined> => {
       const asked = this.deps.currencies;
       if (!asked) return Promise.resolve(undefined);
       read ??= asked().catch(() => undefined);
       return read;
     };
+    return Object.assign(once, { asked: () => read !== undefined });
+  }
+
+  /**
+   * `measured`, saying whether the run reads the target's currencies past its
+   * gate: it writes an object whose records carry one, and `currencies` were
+   * not read for the prices the gate settles. In an org with several, every
+   * object of records with one holds it: the source's describe of the first
+   * the target takes with one says whether its rows do. One it does not
+   * answer for is taken to.
+   */
+  private async withCurrenciesRead(
+    measured: GateInput,
+    currencies: CurrenciesOnce,
+  ): Promise<GateInput> {
+    const { describeTargetFields: describe } = this.deps;
+    if (!describe || !this.deps.currencies || currencies.asked()) return measured;
+    for (const { objectApiName, operation, rows } of measured.objects) {
+      if (operation === 'delete' || rows <= 0) continue;
+      const target = await describe(objectApiName).catch(() => undefined);
+      if (!target?.fields?.some(({ name }) => name === CURRENCY_FIELD)) continue;
+      const names = await this.sourceFieldNames(objectApiName);
+      return names === undefined || names.includes(CURRENCY_FIELD)
+        ? { ...measured, currenciesRead: true }
+        : measured;
+    }
+    return measured;
   }
 
   /**
@@ -4721,6 +4757,7 @@ export class SyncOrchestrator {
             earlier,
             lookups,
             this.readsEveryContact(ordered, deltaLoad),
+            currencies,
           ),
         );
       } catch (err: unknown) {
