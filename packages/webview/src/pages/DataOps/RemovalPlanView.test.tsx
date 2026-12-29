@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import '../../i18n';
+import '@testing-library/jest-dom/vitest';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 import type { RemovalPlanObject } from '@sandforge/shared';
 import { plannedRecords, RemovalOutcomeView, RemovalPlanView } from './RemovalPlanView';
 
@@ -227,6 +229,34 @@ describe('RemovalOutcomeView', () => {
     expect(screen.getByTestId('removal-outcome-errors').textContent).toBe(
       'Contact: DELETE_FAILED: associated with cases',
     );
+  });
+
+  it('says in the interface language which field an erasure left a value in', async () => {
+    const said =
+      '003xx still holds its LastName: the org took no other value there. The rest of the record ' +
+      'is erased. Let the org take an empty value, or another one, in that field, then erase it ' +
+      'again, or delete the record.';
+    i18n.addResourceBundle('fr', 'translation', fr);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <RemovalOutcomeView
+          mode="anonymize"
+          outcome={{
+            status: 'partial',
+            done: 1,
+            failed: 1,
+            objects: [{ objectApiName: 'Contact', done: 1, failed: 1 }],
+            errors: [{ objectApiName: 'Contact', message: said }],
+          }}
+        />,
+      );
+      expect(screen.getByTestId('removal-outcome-errors')).toHaveTextContent(
+        /^Contact: 003xx garde ce qu'il contenait dans LastName : l'org n'y a accepté aucune autre valeur\./,
+      );
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 
   it('says a clean erasure in place overwrote every record', () => {

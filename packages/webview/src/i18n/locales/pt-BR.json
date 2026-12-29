@@ -356,6 +356,7 @@
       "notSentWithAnother": "Não enviado: outra linha da mesma chamada não foi enviada.",
       "notSaidEmpty": "O destino não informou se este campo ainda está vazio ({{why}}): ele não foi preenchido, o que poderia ter sobrescrito o que alguém colocou ali desde então.",
       "setByOthers": "Preenchido com outro registro desde que a execução o deixou vazio: deixado como está.",
+      "stillHoldsAfterErasure": "{{id}} mantém o que continha em {{fields}}: a org não aceitou ali outro valor. O restante do registro está sobrescrito. Faça a org aceitar um valor vazio, ou outro, nesse campo e repita o apagamento, ou exclua o registro.",
       "jobUnmatched": "O job da Bulk API {{job}} não deu a eles um resultado próprio e gravou registros aos quais nenhuma linha foi associada: o destino pode ter alguns destes registros, e não se sabe quais.",
       "unansweredJob": "Contados como falhos e nunca reenviados, eles não estão entre os registros que a execução criou; os que o job gravou e aos quais nenhuma linha foi associada estão, e a remoção da execução os exclui.",
       "notLinked": "Não vinculado ao registro que o destino nomeia: {{field}} é um campo que a execução anonimiza ou corta, e uma linha só é vinculada por um campo gravado como foi lido, seja qual for o valor que a execução gravou nele.",

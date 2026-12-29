@@ -252,6 +252,14 @@ const NOTES: readonly Note[] = [
     said: ending('Set to another record since the run left it empty: left as it is\\.'),
   },
   {
+    key: 'common.rowNote.stillHoldsAfterErasure',
+    said: ending(
+      '(?<id>\\w+) still holds its (?<fields>[\\w., ]+): the org took no other value there\\. The ' +
+        'rest of the record is erased\\. Let the org take an empty value, or another one, in ' +
+        'that field, then erase it again, or delete the record\\.',
+    ),
+  },
+  {
     key: 'common.rowNote.jobUnmatched',
     said: ending(
       'Bulk API job (?<job>\\S*) gave them no result of their own, and wrote records no row was ' +

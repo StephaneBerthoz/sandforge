@@ -356,6 +356,7 @@
       "notSentWithAnother": "No se envió: otra fila de la misma llamada no se envió.",
       "notSaidEmpty": "El destino no indicó si este campo sigue vacío ({{why}}): no se rellenó, lo que habría podido sobrescribir lo que alguien puso ahí desde entonces.",
       "setByOthers": "Rellenado con otro registro desde que la ejecución lo dejó vacío: se dejó como está.",
+      "stillHoldsAfterErasure": "{{id}} conserva lo que contenía en {{fields}}: la org no aceptó ahí otro valor. El resto del registro está sobrescrito. Haga que la org acepte un valor vacío, u otro, en ese campo y repita el borrado, o elimine el registro.",
       "jobUnmatched": "El trabajo de Bulk API {{job}} no les dio un resultado propio y escribió registros con los que no coincidió ninguna fila: el destino puede tener algunos de estos registros, y no se sabe cuáles.",
       "unansweredJob": "Contados como fallidos y nunca reenviados, no están entre los registros que creó la ejecución; los que escribió el trabajo y con los que no coincidió ninguna fila sí lo están, y se eliminan al retirar la ejecución.",
       "notLinked": "No vinculado al registro que nombra el destino: {{field}} es un campo que la ejecución anonimiza o recorta, y una fila solo se vincula por un campo escrito tal como se leyó, sea cual sea el valor que la ejecución escribió en él.",

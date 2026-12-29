@@ -128,6 +128,14 @@ const LINES: readonly Line[] = [
     'Set to another record since the run left it empty: left as it is.',
     'setByOthers',
   ],
+  [
+    'modules/dataops/erasureRefused.ts',
+    "'value there. The rest of the record is erased. Let the org take an empty value, or ' +",
+    '003xx still holds its LastName, Passport__c: the org took no other value there. The rest of ' +
+      'the record is erased. Let the org take an empty value, or another one, in that field, ' +
+      'then erase it again, or delete the record.',
+    'stillHoldsAfterErasure',
+  ],
 ];
 
 /** The notes a function or a constant writes whole: what the panel calls each, and what it holds. */
