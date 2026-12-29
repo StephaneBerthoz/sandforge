@@ -71,7 +71,7 @@ import {
 } from './relayWords.js';
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
-import { FAILED_EXIT, runExitCode } from './exitCodes.js';
+import { dryRunExit, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
@@ -8517,7 +8517,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       const samplePlan = err.dryRun.sample?.plan;
       const verdictOf = { plan: dryRunWritePlan, refusals: dryRunRefusals, samplePlan };
       sayDryRunVerdict(cloneDryRunVerdict({ ...verdictOf, ...verdictAt }), say);
-      if (dryRunRefusals.length > 0) process.exit(1);
+      const ended = dryRunExit(dryRunRefusals);
+      if (ended !== 0) process.exit(ended);
       return;
     }
     // Ctrl-C while the checkpoint was taken first, or while the question of
@@ -8755,7 +8756,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // it did part of its work, unless --fail-on-partial, which makes it 3. A
   // clone of the whole org the target refused part of ends 3 unasked: a copy
   // of an org that left records out is no copy of it.
-  const code = runExitCode(status, args.failOnPartial || wholeOrg);
+  const ran = runExitCode(status, args.failOnPartial || wholeOrg);
+  const code = args.dryRun ? dryRunExit(dryRunRefusals, ran) : ran;
   if (code !== 0) process.exit(code);
 }
 

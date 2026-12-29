@@ -54,8 +54,14 @@ import { isProductionTarget, refuseProductionTarget, typeTarget } from './target
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { endWith, runExitCode } from './exitCodes.js';
-import { refusedLine, refusedSummary, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
+import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
+import {
+  refusedLine,
+  refusedSummary,
+  wouldBeRefusedJson,
+  wouldBeRefusedLine,
+  type RunRefusal,
+} from './runRefused.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
@@ -280,8 +286,10 @@ Options:
                                                                   (default: off)
                          Says what a real run would be refused for, each under
                          its code: a real run would be refused (CODE): ...;
-                         with --json, under writeGate.refusals, the codes
-                         under writeGate.refusalCodes
+                         with --json, under wouldBeRefused, the codes under
+                         wouldBeRefusedCodes (and under writeGate.refusals
+                         and writeGate.refusalCodes). It ends 1 as soon as
+                         there is one, and 0 when the run would go
   --plan-only            the same as --dry-run, its older name, still read
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
@@ -378,7 +386,7 @@ Exit codes: 0 the run finished, some of its records refused, left without a
 lookup or left a draft, or names it could not read, included (read the summary
 for per-object failures, and --json's result.status); 1 the run could not be started or was
 refused, among them emails not accepted (EMAILS_NOT_ACCEPTED) and a checkpoint
-asked first refused or not taken, or it died or produced only failures -- a run
+asked first refused or not taken, or a dry run says it would be, or it died or produced only failures -- a run
 that died prints no summary, and what it wrote before it died stays; 2 a bad
 command line; 3 the run was partial and --fail-on-partial was given; 130 Ctrl-C
 stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP.
@@ -1449,6 +1457,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
             ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
             // What the fit kept and cut, and the ids a real run would copy.
             ...(fit ? { fit: autopilotFitJson(fit) } : {}),
+            // The refusals of `writeGate`, under the keys every dry run gives them.
+            ...wouldBeRefusedJson(refusedFor),
             elapsedMs,
           },
           null,
@@ -1478,6 +1488,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       },
       log,
     );
+    endWith(dryRunExit(refusedFor));
     return;
   }
   /**

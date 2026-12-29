@@ -36,7 +36,7 @@ const GATED: RefusalRow = {
   code: 'MAX_TOTAL_EXCEEDED',
   line: ['--target', 'TGT'],
   exit: 1,
-  dryRun: { as: 'listed', exit: 0 },
+  dryRun: { as: 'listed', exit: 1 },
   coded: true,
 };
 
@@ -64,7 +64,7 @@ function playOf(mode: PlayMode, over: Partial<Play['run']> = {}, writes: string[
   return {
     mode,
     run: {
-      code: dry ? 0 : 1,
+      code: 1,
       stdout: json ? `${JSON.stringify(answer)}\n` : line,
       stderr: json ? line : '',
       ...over,
@@ -89,9 +89,20 @@ describe('what a play is held to', () => {
   });
 
   it('names an exit code other than the table’s', () => {
-    expect(breachesOf('sandforge-seed', GATED, playOf('dry run', { code: 1 }))).toEqual([
-      'dry run: exit 1, where the table says 0',
+    expect(breachesOf('sandforge-seed', GATED, playOf('dry run', { code: 3 }))).toEqual([
+      'dry run: exit 3, where the table says 1',
     ]);
+  });
+
+  it('names a dry run that ends on 0 where its real run would be refused, whatever its row says, but for a plan', () => {
+    // Four commands ended such a dry run on 0 and six on 1, each table saying its own.
+    const row: RefusalRow = { ...GATED, dryRun: { as: 'listed', exit: 0 } };
+    const ended = playOf('dry run', { code: 0 });
+
+    expect(breachesOf('sandforge-seed', row, ended)).toEqual([
+      'dry run: exit 0, where a real run would be refused',
+    ]);
+    expect(breachesOf('sandforge-env', row, ended)).toEqual([]);
   });
 
   it('names a stdout that is not one JSON document under --json', () => {
@@ -169,9 +180,9 @@ describe('what a play is held to', () => {
     const asked: RefusalRow = { ...GATED, code: 'NO_TERMINAL', dryRun: { as: 'goes', exit: 0 } };
     const stdout = JSON.stringify({ refused: { code: 'NO_TERMINAL', message: 'no terminal' } });
 
-    expect(breachesOf('sandforge-seed', asked, playOf('dry run --json', { stdout }))).toEqual([
-      'dry run --json: refused.code "NO_TERMINAL"',
-    ]);
+    expect(
+      breachesOf('sandforge-seed', asked, playOf('dry run --json', { stdout, code: 0 })),
+    ).toEqual(['dry run --json: refused.code "NO_TERMINAL"']);
   });
 
   it('counts the record Ids of what it said of the refusal, never those a summary documents', () => {
@@ -339,6 +350,7 @@ describe('the four plays of a row', () => {
             } else {
               process.stdout.write(said);
             }
+            process.exitCode = 1;
             return;
           }
           process.stderr.write(`refused (MAX_TOTAL_EXCEEDED): ${MESSAGE}\n`);

@@ -364,7 +364,7 @@ describe('sandforge-sync --accept-emails', () => {
     const events: string[] = [];
     orgs(events, 'all');
 
-    expect(await exitOf(argv('--dry-run', '--json'))).toBe(0);
+    expect(await exitOf(argv('--dry-run', '--json'))).toBe(1);
 
     const printed = JSON.parse(out.join('')) as {
       simulation: SyncSimulationResult;
@@ -394,7 +394,7 @@ describe('sandforge-sync --accept-emails', () => {
     // The emails accepted, nothing asks: the two accounts' emails are past the one left.
     const events: string[] = [];
     orgs(events, 'all', false, DESCRIBED, 1);
-    expect(await exitOf(argv('--dry-run', '--json', '--accept-emails'))).toBe(0);
+    expect(await exitOf(argv('--dry-run', '--json', '--accept-emails'))).toBe(1);
     const dry = JSON.parse(out.join('')) as {
       wouldBeRefused?: string[];
       wouldBeRefusedCodes?: string[];
@@ -417,7 +417,7 @@ describe('sandforge-sync --accept-emails', () => {
     // was refused again for the second.
     const events: string[] = [];
     orgs(events, 'all', false, DESCRIBED, 1);
-    expect(await exitOf(argv('--dry-run', '--json'))).toBe(0);
+    expect(await exitOf(argv('--dry-run', '--json'))).toBe(1);
     const dry = JSON.parse(out.join('')) as { wouldBeRefusedCodes?: string[] };
 
     out.length = 0;
@@ -481,7 +481,7 @@ describe('sandforge-sync --accept-emails', () => {
       ],
     });
 
-    expect(await exitOf([...onName, '--dry-run', '--json'])).toBe(0);
+    expect(await exitOf([...onName, '--dry-run', '--json'])).toBe(1);
 
     const printed = JSON.parse(out.join('')) as {
       simulation: SyncSimulationResult;
@@ -505,7 +505,7 @@ describe('sandforge-sync --accept-emails', () => {
     const events: string[] = [];
     orgs(events, 'all', true);
 
-    expect(await exitOf(argv('--dry-run', '--json'))).toBe(0);
+    expect(await exitOf(argv('--dry-run', '--json'))).toBe(1);
 
     expect(events).toEqual([]);
     const printed = JSON.parse(out.join('')) as { simulation: SyncSimulationResult };

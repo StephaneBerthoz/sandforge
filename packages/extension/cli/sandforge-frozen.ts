@@ -240,6 +240,7 @@ import {
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   DONE_EXIT,
+  dryRunExit,
   endWith,
   FAILED_EXIT,
   PARTIAL_EXIT,
@@ -3535,13 +3536,8 @@ export async function runFrozen(
   // A verification FAILED, PARTIAL or UNSTABLE, and a load that completed
   // with errors, exited 0: only an error message failed the step. A dry run
   // a load would be refused after fails it too, as a preview's refusal does.
-  endWith(
-    failed || refusals.length > 0
-      ? FAILED_EXIT
-      : sweepListRefused
-        ? PARTIAL_EXIT
-        : frozenStepExit(args.step, posted),
-  );
+  const ended = sweepListRefused ? PARTIAL_EXIT : frozenStepExit(args.step, posted);
+  endWith(dryRunExit(refusals, failed ? FAILED_EXIT : ended));
   if (args.json) await emit();
   else log(`done in ${elapsedSince(t0)}ms`);
   if (loadVerdict !== undefined) sayDryRunVerdict(loadVerdict, log);

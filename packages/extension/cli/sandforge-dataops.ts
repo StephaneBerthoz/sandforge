@@ -51,7 +51,7 @@ import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './command
 import { anonymizationSettingRefusal, lineRunMode } from './anonymizationSetting.js';
 import { confirm } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
+import { dryRunExit, endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
 import {
   BACKUP_CAP_MAX,
   BACKUP_CAP_MIN,
@@ -375,7 +375,7 @@ rules on update, and on undelete for what a restore brings back from the recycle
 bin —, the emails that sends against what the org has left today, and whether
 the org delivers them; a dry run says it too, and what a real run would be
 refused for (with --json, under wouldBeRefused and wouldBeRefusedCodes, beside
-the dataops:automation:response it carries); a run refused for it, or for a
+the dataops:automation:response it carries), which ends it on 1; a run refused for it, or for a
 production org, says its code under refused.
 
 Ctrl-C stops a run as the panel's Cancel does: before its next page, what it
@@ -2292,9 +2292,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
     for (const each of coverageRefused) log(`  a run would be refused: ${each.message}`);
-    if (production || coverageRefused.length > 0 || automation.refusals.length > 0) {
-      process.exitCode = FAILED_EXIT;
-    }
+    endWith(dryRunExit([production, ...automation.refusals, ...coverageRefused]));
     return;
   }
 
@@ -2360,14 +2358,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (!automation) return;
     for (const line of wouldBeRefusedLines(automation)) log(line);
     for (const each of alsoRefused) log(`  a run would be refused: ${each.message}`);
-    if (
-      production ||
-      alsoRefused.length > 0 ||
-      automation.refusals.length > 0 ||
-      previewRefused.length > 0
-    ) {
-      process.exitCode = FAILED_EXIT;
-    }
+    const refusals = [production, ...automation.refusals, ...alsoRefused, ...previewRefused];
+    endWith(dryRunExit(refusals));
     // What it ends on, last on stderr under --json: what a real run would
     // mask, and its line or what would refuse it.
     sayDryRunVerdict(

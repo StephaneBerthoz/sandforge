@@ -3,7 +3,8 @@
  * clone's, which `ci-examples/README.md` lists.
  *
  *   0  the run did what it was asked; a partial run too, unless --fail-on-partial
- *   1  it could not start, was refused before it wrote, or produced only failures
+ *   1  it could not start, was refused before it wrote, or produced only failures;
+ *      of a dry run or a removal's preview, a real run would be refused
  *   2  a bad command line, or a question with no terminal to answer it (--yes)
  *   3  partial: records were left behind, refused or not checked
  *   4  unstable: no two readings of a verification agreed
@@ -39,6 +40,20 @@ export function runExitCode(status: RunStatus, failOnPartial: boolean): number {
   if (status === 'failure') return FAILED_EXIT;
   if (status === 'partial' && failOnPartial) return PARTIAL_EXIT;
   return DONE_EXIT;
+}
+
+/**
+ * The exit code of a dry run, of a plan or of a removal's preview, once it has
+ * said what the run would do: 1 as soon as the run, typed with the same line,
+ * would be refused, and `ended` otherwise. Every command asks it here: four
+ * ended such a dry run on 0 and six on 1, and a job that went on once the dry
+ * run passed started a run that was refused.
+ *
+ * @param refusals - What the run would be refused for; an undefined one is none.
+ * @param ended - The code of a dry run whose run would go: 3 where it read part.
+ */
+export function dryRunExit(refusals: readonly unknown[], ended: number = DONE_EXIT): number {
+  return refusals.some((refusal) => refusal !== undefined) ? FAILED_EXIT : ended;
 }
 
 /**

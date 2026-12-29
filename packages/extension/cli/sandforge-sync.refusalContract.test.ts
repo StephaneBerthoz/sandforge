@@ -359,7 +359,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     orgs: { target: { IsSandbox: false, OrganizationType: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
     // Read all the same, as a seed's dry run reads one, and named.
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: false,
   },
   {
@@ -388,7 +388,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     line: lineOf(),
     orgs: { createable: false },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -398,7 +398,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     line: lineOf(),
     orgs: { limits: { ...ROOMY, DataStorageMB: { Max: 5, Remaining: 0 } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -448,7 +448,7 @@ const ROWS: Array<RefusalRow & { orgs?: SyncOrgs; lineIs?: () => string[] }> = [
     line: lineOf(),
     orgs: { limits: { ...ROOMY, DailyApiRequests: { Max: 15_000, Remaining: 1 } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
 ];

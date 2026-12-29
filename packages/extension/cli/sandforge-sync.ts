@@ -227,7 +227,7 @@ import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
+import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -526,8 +526,8 @@ Options:
                          What refuses a real run before its gate — its
                          files refused or past the file storage left, what
                          earlier runs copied unread — a dry run names there
-                         too; one that stopped on it, or on an error a read
-                         met, exits 1.
+                         too. It exits 1 as soon as a real run would be
+                         refused, and when an error a read met stopped it.
   --fail-on-partial      exit 3, not 0, when the run wrote some records and
                          the target refused others, or read an object up to
                          --max-records-per-object, a dry run's read
@@ -820,8 +820,8 @@ run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
 (EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
-FILE_STORAGE_EXCEEDED, ...) — a dry run stopped by one, or by an error a
-read met, too; a run's file the disk would not take before any call went
+FILE_STORAGE_EXCEEDED, ...) — a dry run that says the run would be refused,
+or that an error a read met stopped, too; a run's file the disk would not take before any call went
 (RUN_FILE_UNWRITTEN), which a dry run, writing no file, never meets; for
 the removal, what the target runs as it writes,
 without --accept-automation — or the run produced only failures, or its
@@ -3276,13 +3276,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // Read as the run reads, to the same bound, the dry run copies part of
     // what the run would: under --fail-on-partial it ends on 3 as the run
     // does. It ended on 0, and a pipeline that gated its run on the dry run
-    // went on to copy part of the object. Stopped where the run would stop —
-    // refused before its first write, or on an error a read met — it ends on
-    // 1 as the run does: it ended on 0, and the run it cleared was refused.
+    // went on to copy part of the object. Refused before its first write, or
+    // stopped on an error a read met, the run ends on 1, and so does this.
+    const partial = statusWithReadCuts('success', [...readCuts.values()]);
+    const stopped = simulation.error !== undefined && simulation.cancelled !== true;
     endWith(
-      simulation.error !== undefined && simulation.cancelled !== true
-        ? FAILED_EXIT
-        : runExitCode(statusWithReadCuts('success', [...readCuts.values()]), args.failOnPartial),
+      dryRunExit(wouldBeRefused, stopped ? FAILED_EXIT : runExitCode(partial, args.failOnPartial)),
     );
     if (args.json) {
       // Each on its line on stderr too, as a seed's dry run says them.

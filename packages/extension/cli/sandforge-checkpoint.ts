@@ -96,7 +96,14 @@ import type {
   PostedMessage,
 } from './panelHost.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT, endWith } from './exitCodes.js';
+import {
+  DONE_EXIT,
+  FAILED_EXIT,
+  PARTIAL_EXIT,
+  UNSTABLE_EXIT,
+  dryRunExit,
+  endWith,
+} from './exitCodes.js';
 import { confirm, hidden, typed } from './prompt.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { checkpointTakePayloadSchema } from '../src/bridge/validatePayload.js';
@@ -259,7 +266,8 @@ preview, rewind:
 preview:
   --fail-on-change               exit 3 when the org differs from the checkpoint
 rewind:
-  --dry-run                      the preview, then stop
+  --dry-run                      the preview, then stop: exit 1 when a rewind with these flags
+                                 would be refused, which a preview, given none, does not judge
   --accept-automation            rewind even when the org runs flows, Apex triggers, processes or
                                  workflow rules as records are updated, deleted or brought back;
                                  without it such a rewind writes nothing, exit 1
@@ -715,9 +723,11 @@ someone changed since: REPLACE_LEAVES_RECORDS) or failed; 2 a bad line or a ques
 terminal; 3 done with records refused or left, or its verification PARTIAL.
 Exit codes: 0 done (take: every record of its objects is kept; rewind and undo: read again, the
 org matches among the objects and fields compared — with --object, among the objects named,
-whatever still differs in the others; preview, rewind --dry-run and list answered;
+whatever still differs in the others; preview and list answered, rewind --dry-run whose rewind
+would go;
 delete: every checkpoint named is deleted; export: the file is written; import: the checkpoint is
-kept, or was already); 1 refused before it read or wrote (a production org,
+kept, or was already); 1 refused before it read or wrote, or a rewind --dry-run or a take
+--estimate whose rewind or take would be (a production org,
 missing permissions, automation without --accept-automation, emails the org delivers or would not
 say it withholds without --accept-emails (refusal code EMAILS_DELIVERED), deletions undo could not
 bring back without --accept-no-undo, records to make again with new Ids without --accept-recreate,
@@ -4543,7 +4553,7 @@ async function take(
     };
     for (const line of scopeLines(args.org, scope)) say(line);
     answerJson(scopeJson(scope));
-    endWith(scope.refusal ? FAILED_EXIT : DONE_EXIT);
+    endWith(dryRunExit([scope.refusal]));
     return;
   }
 
@@ -4953,6 +4963,7 @@ async function rewind(
       ),
       say,
     );
+    endWith(dryRunExit(refused));
     return;
   }
   // Refused, it names every one, as its dry run does, the first its refusal:

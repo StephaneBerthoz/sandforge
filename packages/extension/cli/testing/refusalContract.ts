@@ -45,6 +45,7 @@
  * Lives under `cli/testing/`: a helper, not a suite.
  */
 
+import { DONE_EXIT } from '../exitCodes.js';
 import { answerFailuresInJson, noteRefusal, USAGE, type ExitingProcess } from '../jsonFailure.js';
 import { withoutRecordIds } from '../relayedLines.js';
 import type { CommandRun } from '../scriptRunner.js';
@@ -460,6 +461,14 @@ export function recordIdsIn(text: string): number {
 }
 
 /**
+ * The commands whose dry run ends 0 though a real run would be refused, each
+ * with why: any other ends as its run would (`dryRunExit`).
+ */
+const PLAN_EXIT_APART: Readonly<Record<string, string>> = {
+  'sandforge-env': 'its plan compares, and a job gates on it with --fail-on-change and its like',
+};
+
+/**
  * Every way one play broke the contract `row` holds it to, each in words
  * that do not change from one run to the next.
  */
@@ -474,6 +483,8 @@ export function breachesOf(tool: string, row: RefusalRow, play: Play): string[] 
   let refusalWords: string[] = [];
   if (run.code !== expectedExit) {
     breaches.push(`${mode}: exit ${run.code}, where the table says ${expectedExit}`);
+  } else if (listed && run.code === DONE_EXIT && !Object.hasOwn(PLAN_EXIT_APART, tool)) {
+    breaches.push(`${mode}: exit 0, where a real run would be refused`);
   }
   if (json) {
     const read = documentOf(run.stdout);

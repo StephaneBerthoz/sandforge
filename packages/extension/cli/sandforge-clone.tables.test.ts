@@ -717,7 +717,7 @@ describe('sandforge-clone of whole tables', () => {
     it('says with a dry run what a real run would be refused for: more records than --max-total', async () => {
       withFakeOrgs();
 
-      expect(await run(argv('--dry-run', '--json', '--max-total', '4'))).toBeUndefined();
+      expect(await run(argv('--dry-run', '--json', '--max-total', '4'))).toBe(1);
 
       const summary = JSON.parse(stdout.join('')) as {
         wouldBeRefused?: string[];
@@ -796,10 +796,8 @@ describe('sandforge-clone of whole tables', () => {
     it('says with a dry run that a real run would be refused for that --exclude, and takes another case as the field', async () => {
       withFakeOrgs();
 
-      // As it says --max-total: a dry run of tables ends 0, its refusals said.
-      expect(
-        await run(argv('--dry-run', '--json', '--exclude', 'Contact.Departmnt')),
-      ).toBeUndefined();
+      // As it says --max-total: a dry run of tables says its refusals, and ends as its run.
+      expect(await run(argv('--dry-run', '--json', '--exclude', 'Contact.Departmnt'))).toBe(1);
 
       const summary = JSON.parse(stdout.join('')) as {
         wouldBeRefusedCodes?: string[];

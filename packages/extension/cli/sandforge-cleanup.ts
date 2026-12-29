@@ -40,7 +40,7 @@ import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { cleanupVerdict } from './moduleVerdicts.js';
 import { refuseProductionTarget, targetRefusal } from './targetKind.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { endWith } from './exitCodes.js';
+import { dryRunExit, endWith } from './exitCodes.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import type {
   DataOpsAutomationAnswer,
@@ -534,7 +534,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   let muted: MutedAutomation | undefined;
   if (args.dryRun) {
     for (const line of wouldBeRefusedLines({ refusals })) say(line);
-    if (refusals.length > 0) process.exitCode = FAILED_EXIT;
+    endWith(dryRunExit(refusals));
   } else if (refusals.length > 0) {
     for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
     if (found.size > 0 && refusals[0]) refused = { code: refusals[0].code };

@@ -702,6 +702,8 @@ Options:
                          each under the code that run is refused with: a real
                          run would be refused (CODE): ... With --json, under
                          wouldBeRefused, and the codes under wouldBeRefusedCodes.
+                         It exits 1 as soon as there is one, and 0 when the
+                         run would go.
   --rehearse             have the target judge the rows, keep none (default: off)
                          Reads and prepares every row as a real run would,
                          then creates a sample of them in the target — every
@@ -1205,7 +1207,8 @@ Exit codes:
      --fail-on-partial; the rehearsal ran, whatever it found refused; the removal
      took every record it set out to take; the preview said what a removal
      would do, refusals included
-  1  the clone or the removal could not run; the clone produced only failures,
+  1  the clone or the removal could not run, or a dry run says the clone
+     would be refused; the clone produced only failures,
      or its files were refused; --resume could not take the run up
      (RESUME_UNAVAILABLE, RESUME_TARGET_CHANGED, RESUME_CHANGED,
      RESUME_UNCERTAIN); the target is a production org; the target

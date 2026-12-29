@@ -599,7 +599,7 @@ describe('a seed from the command line', () => {
       'The target is a production org: its automation is never muted there, whatever the ' +
         'setting says. Nothing was assigned; run without the option.',
     ]);
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode).toBe(1);
     expect(org.restCalls).toEqual([]);
   });
 

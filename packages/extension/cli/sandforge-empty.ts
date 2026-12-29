@@ -59,7 +59,7 @@ import type {
   PostedMessage,
 } from './panelHost.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
-import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
+import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, dryRunExit, endWith } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import { commandLineGuard } from './commandLineGuard.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -1276,7 +1276,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
           : {}),
       });
       sayDryRunVerdict(emptyVerdict(argv.slice(2), args.target, preview.preview, refusals), say);
-      endWith(refusals.length > 0 ? FAILED_EXIT : DONE_EXIT);
+      endWith(dryRunExit(refusals));
       return;
     }
     const [first, ...also] = refusals;

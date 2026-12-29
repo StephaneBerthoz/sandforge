@@ -3240,7 +3240,7 @@ describe('sandforge-clone describes', () => {
     it('runs a dry run against a production org, as it only reads', async () => {
       const orgs = withFakeOrgs({ targetSandbox: false });
 
-      expect(await run(argv('--dry-run', '--skip-preflight'))).toBeUndefined();
+      expect(await run(argv('--dry-run', '--skip-preflight'))).toBe(1);
 
       expect(printed).toContain('  [dry-run] Contact: 1 record(s) would be inserted');
       expect(orgs.TGT.written).toEqual([]);

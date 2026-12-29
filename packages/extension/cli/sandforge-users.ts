@@ -89,7 +89,7 @@ import {
 } from '../src/modules/users/usersRunStore.js';
 import { auditCliRun } from './auditTrail.js';
 import { SF_ALIAS_RE, unreadArgument, type CommandFlags } from './commandLine.js';
-import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, endWith } from './exitCodes.js';
+import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, dryRunExit, endWith } from './exitCodes.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, nameOf } from './invocation.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
@@ -913,7 +913,7 @@ async function planOrApply(
     if (args.dryRun && relayedBy() !== undefined) say('a dry run: nothing was written');
     if (args.json) printAnswer(answer);
     sayDryRunVerdict(usersVerdict(typed, args.org, answer), say);
-    endWith(refusals.length > 0 ? FAILED_EXIT : DONE_EXIT);
+    endWith(dryRunExit(refusals));
     return;
   }
 
@@ -1026,7 +1026,7 @@ async function remove(args: UsersArgs): Promise<void> {
       if (refused !== undefined) process.stderr.write(`${refusedLine(refused)}\n`);
       else say(`Run ${run} of the users of ${args.org} can be taken back. Nothing was written.`);
       if (args.json) printAnswer(answer);
-      endWith(refused !== undefined ? FAILED_EXIT : DONE_EXIT);
+      endWith(dryRunExit([refused]));
       return;
     }
     if (!args.yes && !(await confirm(`Take back run ${run} of the users of ${args.org}?`))) {

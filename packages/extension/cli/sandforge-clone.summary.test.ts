@@ -702,7 +702,7 @@ describe('sandforge-clone --summary', () => {
     };
     withOrgs(target);
 
-    expect(await run(argv('--dry-run', '--json'))).toBeUndefined();
+    expect(await run(argv('--dry-run', '--json'))).toBe(1);
 
     const said = printed.findIndex((line) => line.startsWith('reversibility:'));
     expect(printed.slice(said, said + 2)).toEqual([

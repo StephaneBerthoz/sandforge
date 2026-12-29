@@ -24,7 +24,7 @@ vi.mock('./sfSession.js', async (original) => ({
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
-import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { FAILED_EXIT } from './exitCodes.js';
 import { endOfAThrow, main } from './sandforge-clone.js';
 import {
   LIMITS,
@@ -241,7 +241,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     orgs: { kind: { IsSandbox: false, OrganizationType: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
     // Read all the same, which only reads, and named, as a seed's dry run names it.
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: false,
   },
   {
@@ -278,7 +278,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     code: 'OBJECT_NAME_UNMATCHED',
     line: lineOf(ENERGY, '--exclude-object', 'Contacts'),
     exit: BAD_LINE_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -306,7 +306,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     line: lineOf('SELECT Id FROM Account', '--max-total', '100'),
     orgs: { volume: { accounts: 41, contacts: 1_200 } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -316,7 +316,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     line: lineOf(ENERGY),
     orgs: { target: { taskOnContact: true } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -326,7 +326,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     line: lineOf(ENERGY),
     orgs: { target: { limits: { ...LIMITS, DataStorageMB: { Max: 5, Remaining: 0 } } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -339,7 +339,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
       target: { limits: { ...LIMITS, FileStorageMB: { Max: 20, Remaining: 0 } } },
     },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -349,7 +349,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     line: lineOf(ENERGY, '--files'),
     orgs: { file: 'links unread' },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -360,7 +360,7 @@ const TABLE: Array<RefusalRow & { orgs?: CloneOrgs }> = [
     // Its limits say the storage of its records, and nothing of its files.
     orgs: { file: true, target: { limits: { ...LIMITS, FileStorageMB: { Max: 20 } } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {

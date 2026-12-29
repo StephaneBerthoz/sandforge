@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { endWith, restoreExitCode, runExitCode, worstExit } from './exitCodes.js';
+import { dryRunExit, endWith, restoreExitCode, runExitCode, worstExit } from './exitCodes.js';
 
 describe('the exit codes of the command lines', () => {
   afterEach(() => {
@@ -13,6 +13,16 @@ describe('the exit codes of the command lines', () => {
     expect(runExitCode('partial', true)).toBe(3);
     expect(runExitCode('failure', false)).toBe(1);
     expect(runExitCode('failure', true)).toBe(1);
+  });
+
+  it('ends a dry run on 1 as soon as its real run would be refused, and otherwise as it ended', () => {
+    const refusal = { code: 'PRODUCTION_TARGET', message: 'PROD is a production org.' };
+
+    expect(dryRunExit([refusal])).toBe(1);
+    expect(dryRunExit([])).toBe(0);
+    // An object read in part, under --fail-on-partial: its real run ends on 3 too.
+    expect(dryRunExit([], 3)).toBe(3);
+    expect(dryRunExit([refusal], 3)).toBe(1);
   });
 
   it('ends a restore that left values as they are on 3, and one that put nothing back on 1', () => {

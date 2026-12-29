@@ -182,6 +182,7 @@ with --yes, as the plan says.
 Conventions, in every command:
   An org is named by its sf alias: --org, --target, --source; ${ORG_WORDS.join(' or ')} after sandforge <command>, where there is one.
   --dry-run, or plan for env and pipeline, writes nothing and says what a run would do and meet; backup --restore has none. The dry runs of seed, clone, sync, autopilot, dataops anonymize, cleanup, empty, users, frozen load and checkpoint rewind, and env plan, end on the line that runs them.
+  A dry run ends 1 when its run, typed with the same line, would be refused, its report whole; env plan ends 0, its --fail-on-* options apart.
   --yes and --accept-<what> answer a question or lift a refusal ahead: the person running it decides.
   --json prints one JSON answer alone on stdout, a failure's too; every other line goes to stderr.
   Exit codes: 0 done, 1 refused or failed, 2 a bad command line, 3 partial (a copy: --fail-on-partial), 4 unstable.

@@ -1066,7 +1066,7 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(
       await run(argv('SELECT Id FROM Account', '--accept-automation', '--dry-run', '--json')),
-    ).toBeUndefined();
+    ).toBe(1);
 
     const gate = json<GateJson>();
     expect(gate.writePlan?.totalRows).toBe(1_241);
@@ -1095,7 +1095,7 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(
       await run(argv('SELECT Id FROM Account', '--max-total', '100', '--dry-run', '--json')),
-    ).toBeUndefined();
+    ).toBe(1);
 
     const refusal = wouldBeRefusedFor(json<GateJson>(), 'MAX_TOTAL_EXCEEDED');
     expect(refusal).toContain(
@@ -1128,7 +1128,7 @@ describe('a clone from records weighed before it writes', () => {
           '--json',
         ),
       ),
-    ).toBeUndefined();
+    ).toBe(1);
     expect(wouldBeRefusedFor(json<GateJson>(), 'MAX_TOTAL_EXCEEDED')).toContain(
       `--query "SELECT Id FROM Account WHERE Industry = 'Energy' ORDER BY Name ASC LIMIT 3" ` +
         'clones the first 3 in its order',
@@ -1153,7 +1153,7 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(
       await run(argv('SELECT Id FROM Account', '--accept-automation', '--dry-run', '--json')),
-    ).toBeUndefined();
+    ).toBe(1);
 
     // As many as the gate lets through again: 3.5 MB of the 4 said, the half
     // MB of the rounding of what the org says set aside.
@@ -1189,7 +1189,7 @@ describe('a clone from records weighed before it writes', () => {
     // 21 accounts more and their 609 contacts, about 1.24 MB: within the
     // 2 MB said, past what is left once the first run is counted.
     const rest = Array.from({ length: 21 }, (_, n) => ['--record', sourceId('001', 121 + n)]);
-    expect(await run(argv(undefined, ...rest.flat(), '--dry-run', '--json'))).toBeUndefined();
+    expect(await run(argv(undefined, ...rest.flat(), '--dry-run', '--json'))).toBe(1);
 
     const refusal = wouldBeRefusedFor(json<GateJson>(), 'STORAGE_EXCEEDED');
     expect(refusal).toContain(
@@ -1241,7 +1241,7 @@ describe('a clone from records weighed before it writes', () => {
 
     expect(
       await run(argv('SELECT Id FROM Account', '--max-total', '20', '--dry-run', '--json')),
-    ).toBeUndefined();
+    ).toBe(1);
 
     const refusal = wouldBeRefusedFor(json<GateJson>(), 'MAX_TOTAL_EXCEEDED');
     expect(refusal).toContain(

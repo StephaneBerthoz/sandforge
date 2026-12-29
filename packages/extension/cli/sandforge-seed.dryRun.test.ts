@@ -127,7 +127,7 @@ describe('a seed’s dry run against the org a real run would write to', () => {
     vi.restoreAllMocks();
   });
 
-  it('gives PRODUCTION_TARGET under wouldBeRefused for a production org, which it reads all the same, exit 0', async () => {
+  it('gives PRODUCTION_TARGET under wouldBeRefused for a production org, which it reads all the same, exit 1 as the run it refuses', async () => {
     const org = fakeOrg({ IsSandbox: false, OrganizationType: 'Enterprise Edition' });
 
     await main(argv('--json'));
@@ -141,7 +141,7 @@ describe('a seed’s dry run against the org a real run would write to', () => {
     expect(summary.wouldBeRefusedCodes?.[0]).toBe('PRODUCTION_TARGET');
     expect(summary.wouldBeRefused?.[0]).toBe(PRODUCTION);
     expect(stderr).toContain(`a real run would be refused (PRODUCTION_TARGET): ${PRODUCTION}`);
-    expect(process.exitCode).toBeUndefined();
+    expect(process.exitCode).toBe(1);
     expect(org.writes).toEqual([]);
   });
 

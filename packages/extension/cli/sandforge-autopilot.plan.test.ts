@@ -110,6 +110,7 @@ describe('sandforge-autopilot — what a plan copies', () => {
   });
 
   afterEach(() => {
+    process.exitCode = undefined;
     vi.restoreAllMocks();
   });
 
@@ -425,6 +426,30 @@ describe('sandforge-autopilot — what a plan copies', () => {
       expect.stringMatching(/^The run would write 30 records, more than --max-total 5/),
     ]);
     expect(planned.writeGate.refusalCodes).toEqual(['MAX_TOTAL_EXCEEDED']);
+    // And under the keys every other dry run gives them.
+    expect(planned).toMatchObject({
+      wouldBeRefused: planned.writeGate.refusals,
+      wouldBeRefusedCodes: ['MAX_TOTAL_EXCEEDED'],
+    });
+  });
+
+  it('ends a plan on 1 when its real run would be refused, and on 0 when it would go', async () => {
+    // It ended on 0 whatever it said: a job that went on once the plan passed
+    // started a run that was refused.
+    orgs(150);
+    const refused = argv('--object', 'Lead', '--max-total', '5');
+
+    for (const flag of ['--dry-run', '--plan-only']) {
+      process.exitCode = undefined;
+      await main([...refused, flag]);
+      expect(process.exitCode).toBe(1);
+    }
+
+    process.exitCode = undefined;
+    out.length = 0;
+    await main(argv('--object', 'Lead', '--dry-run', '--json'));
+    expect(process.exitCode).toBeUndefined();
+    expect(JSON.parse(out.join(''))).not.toHaveProperty('wouldBeRefused');
   });
 
   it('names every reason a run is refused for under its own code, the others under alsoRefused', async () => {

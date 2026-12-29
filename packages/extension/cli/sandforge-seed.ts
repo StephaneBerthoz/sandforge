@@ -131,7 +131,7 @@ import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from './relayWords.js';
 import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
-import { endWith, runExitCode } from './exitCodes.js';
+import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -394,7 +394,9 @@ Options:
                          It types the org as a run does: a production org is
                          read all the same, PRODUCTION_TARGET first under
                          wouldBeRefused; one that will not say what it is
-                         refuses it as it refuses a run, ORG_UNTYPED, exit 1
+                         refuses it as it refuses a run, ORG_UNTYPED, exit 1.
+                         It ends 1 as soon as a real run would be refused, its
+                         summary whole, and 0 when it would go
   --mute-automation      mute the target's automation for the run through
                          its own bypass: assign the user the run writes as,
                          for the run alone, the permission sets holding the
@@ -2998,7 +3000,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     interrupted
       ? stopExitCode(stoppedBy ?? 'SIGINT')
       : // A seed whose every record the org refused exited 0, as one that wrote them all.
-        runExitCode(result.status, args.failOnPartial),
+        dryRunExit(gateRefusals, runExitCode(result.status, args.failOnPartial)),
   );
   const created = result.objectResults.reduce((sum, o) => sum + o.createdIds.length, 0);
   // The org's own id, so --remove takes the run back from it and no other,

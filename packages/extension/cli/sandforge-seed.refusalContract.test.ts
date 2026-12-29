@@ -28,7 +28,7 @@ vi.mock('./sandforge-clone.js', async (original) => ({
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { SfSessionError } from './sfFailure.js';
-import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
+import { FAILED_EXIT } from './exitCodes.js';
 import { main } from './sandforge-seed.js';
 import {
   BAD_LINE_EXIT,
@@ -222,7 +222,7 @@ const ROWS: Array<RefusalRow & { org?: SeedOrg; lineIs?: () => string[] }> = [
     org: { kind: { IsSandbox: false, OrganizationType: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
     // Read all the same, which only reads, and named first.
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: false,
   },
   {
@@ -240,7 +240,7 @@ const ROWS: Array<RefusalRow & { org?: SeedOrg; lineIs?: () => string[] }> = [
     line: lineOf(),
     org: { limits: { ...ROOMY, DataStorageMB: { Max: 5, Remaining: 0 } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
   {
@@ -262,7 +262,7 @@ const ROWS: Array<RefusalRow & { org?: SeedOrg; lineIs?: () => string[] }> = [
     line: lineOf(),
     org: { limits: { ...ROOMY, DailyApiRequests: { Max: 15_000, Remaining: 1 } } },
     exit: FAILED_EXIT,
-    dryRun: { as: 'listed', exit: DONE_EXIT },
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },
 ];

@@ -1159,7 +1159,10 @@ describe('sandforge-checkpoint preview', () => {
     const preview = await h.run('preview', ...line);
     const dry = await h.run('rewind', ...line, '--dry-run');
 
+    // The rewind with the same line ends on 1, and its dry run ended on 0. A
+    // preview takes none of a rewind's flags: it compares, whatever it finds.
     expect(preview.code, preview.stderr).toBe(0);
+    expect(dry.code, dry.stderr).toBe(1);
     const { wouldBeRefused, wouldBeRefusedCodes } = JSON.parse(dry.stdout) as {
       wouldBeRefused: string[];
       wouldBeRefusedCodes: string[];
@@ -1615,7 +1618,7 @@ describe('sandforge-checkpoint rewind', () => {
       expect(stateOf(h.org).live).toEqual(atCheckpoint.live);
     });
 
-    it('says the deliverability in a preview, and in --dry-run the refusal a rewind would meet, exit 0', async () => {
+    it('says the deliverability in a preview, and in --dry-run the refusal a rewind would meet, exit 1', async () => {
       const h = harness();
       await taken(h, '--name', 'Before UAT');
       demo(h);
@@ -1632,7 +1635,7 @@ describe('sandforge-checkpoint rewind', () => {
         '--json',
       );
 
-      expect(code, stderr).toBe(0);
+      expect(code, stderr).toBe(1);
       expect(JSON.parse(stdout)).toMatchObject({
         deliverability: { reading: { level: 'all' }, senders: [] },
       });
@@ -1691,7 +1694,7 @@ describe('sandforge-checkpoint rewind', () => {
 
       const dry = await h.run(...line, '--dry-run', '--json');
 
-      expect(dry.code, dry.stderr).toBe(0);
+      expect(dry.code, dry.stderr).toBe(1);
       expect(dry.stderr).toContain('a rewind now would be refused (AUTOMATION): DEV-SB: 1 flow(s)');
       expect(dry.stderr).toContain(
         'a rewind now would be refused (EMAILS_DELIVERED): DEV-SB delivers every email',
@@ -1754,7 +1757,7 @@ describe('sandforge-checkpoint rewind', () => {
       const dry = await h.run(...line, '--dry-run');
       const refused = await h.run(...line, '--yes');
 
-      expect(dry.code, dry.stderr).toBe(0);
+      expect(dry.code, dry.stderr).toBe(1);
       const { wouldBeRefused, wouldBeRefusedCodes } = JSON.parse(dry.stdout) as {
         wouldBeRefused: string[];
         wouldBeRefusedCodes: string[];
@@ -1923,7 +1926,7 @@ describe('sandforge-checkpoint rewind', () => {
       '3',
       '--dry-run',
     );
-    expect(dryRun.code).toBe(0);
+    expect(dryRun.code).toBe(1);
     expect(dryRun.stdout).toContain(
       '  a rewind now would be refused (TOO_MANY_TO_REWIND): The rewind of DEV-SB would rewind 4 records',
     );
@@ -2118,7 +2121,7 @@ describe('sandforge-checkpoint rewind', () => {
     });
   });
 
-  it('previews with --dry-run and stops: exit 0, nothing written, the preview’s JSON', async () => {
+  it('previews with --dry-run and stops: exit 1 as the rewind it says refused, nothing written, the preview’s JSON', async () => {
     const h = harness();
     await taken(h, '--name', 'Before UAT');
     demo(h);
@@ -2132,7 +2135,7 @@ describe('sandforge-checkpoint rewind', () => {
       '--json',
     );
 
-    expect(code).toBe(0);
+    expect(code).toBe(1);
     expect(JSON.parse(stdout)).toMatchObject({
       toDelete: 1,
       toGiveBack: 2,
@@ -2245,7 +2248,7 @@ describe('sandforge-checkpoint rewind', () => {
 
       const muted = await h.run(...LINE, '--json', '--mute-automation');
 
-      expect(muted.code, muted.stderr).toBe(0);
+      expect(muted.code, muted.stderr).toBe(1);
       expect(muted.stderr).toContain('mute: planned, the permission set(s) holding Skip_Flows');
       expect(muted.stderr).toContain('silenced: Account: flow "Welcome" (bypass Skip_Flows)');
       expect(muted.stderr).toContain('still runs: Account: flow "Follow up" (no bypass');
@@ -2271,7 +2274,7 @@ describe('sandforge-checkpoint rewind', () => {
       // Permission Sets nor Manage Users.
       const dry = await h.run(...LINE, '--json', '--mute-automation');
 
-      expect(dry.code, dry.stderr).toBe(0);
+      expect(dry.code, dry.stderr).toBe(1);
       const answer = JSON.parse(dry.stdout) as { wouldBeRefused?: string[] };
       expect(answer.wouldBeRefused).toEqual([
         expect.stringMatching(

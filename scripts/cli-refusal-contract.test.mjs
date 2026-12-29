@@ -26,7 +26,11 @@
  *   run in this process;
  * - the codes the "Exit codes" of each script's `--help` lists are codes of
  *   the table of `cli/exitCodes.ts`, and it lists each code its source ends
- *   with: 2, 3, 4, and those of the stop signals.
+ *   with: 2, 3, 4, and those of the stop signals;
+ * - each script that says what a run would do without doing it — under
+ *   `--dry-run`, `--plan-only`, `--estimate` or `--preview` — ends that on
+ *   the code `dryRunExit` gives it, 1 as soon as the run would be refused, or
+ *   is named in `DRY_RUN_EXIT_APART` with why it does not.
  *
  * Run: node --test scripts/cli-refusal-contract.test.mjs
  */
@@ -251,6 +255,47 @@ export function exitCodeGapsOf(name, help, source, table) {
   return gaps;
 }
 
+/** The flags under which a script says what a run would do, and writes nothing. */
+const SAYS_WITHOUT_DOING = ['--dry-run', '--plan-only', '--estimate', '--preview'];
+
+/**
+ * The scripts that take such a flag and do not call `dryRunExit`, each with
+ * why. Any other fails the gate: four commands ended on 0 a dry run whose
+ * real run would be refused, six on 1, each deciding on its own.
+ */
+export const DRY_RUN_EXIT_APART = {
+  'sandforge-audit': 'it runs nothing: it names the flag in the line that takes a run back',
+  'sandforge-compare':
+    'its dry run sends nothing and says its line; a target it may not deploy to is refused before',
+  'sandforge-mcp': 'it gives the flag to the scripts its tools run, whose codes its answers read',
+  'sandforge-pipeline':
+    'its dry run is refused as its run is, exit 2, and a step that would fail ends it on 1',
+};
+
+/** The flags of {@link SAYS_WITHOUT_DOING} a source names as a word of a line. */
+export function saysWithoutDoingOf(text) {
+  return SAYS_WITHOUT_DOING.filter((flag) => text.includes(`'${flag}'`));
+}
+
+/**
+ * How a script's dry run stands against the one helper that gives its exit
+ * code, each gap as a line: a script that takes such a flag and does not call
+ * it, one named apart that calls it or takes no such flag.
+ */
+export function dryRunExitGapsOf(name, source, apart = DRY_RUN_EXIT_APART) {
+  const flags = saysWithoutDoingOf(source);
+  const calls = /\bdryRunExit\(/.test(source);
+  if (Object.hasOwn(apart, name)) {
+    if (flags.length === 0) return [`${name}: named apart, and it takes no such flag`];
+    return calls ? [`${name}: named apart, and it calls dryRunExit`] : [];
+  }
+  if (flags.length === 0 || calls) return [];
+  return [
+    `${name}: it takes ${flags.join(' and ')}, and does not end it on the code of dryRunExit ` +
+      '(cli/exitCodes.ts), 1 as soon as the run would be refused',
+  ];
+}
+
 /**
  * A finding named by the plan of the work it came from — the number of a
  * batch of it, then of the finding —, which a reader of the public
@@ -325,6 +370,35 @@ test('every error class the modules export is played by a row, exempted, or name
   assert.ok(errors.size >= 40, `only ${errors.size} error classes found: the scan reads nothing`);
   assert.ok(refusing.size >= 10, `only ${refusing.size} of them say they refuse`);
   assert.deepEqual(unaccountedOf(errors, refusing, { played, exempt, notRefusal }), []);
+});
+
+test('each script that says what a run would do ends on the code of dryRunExit, or is named apart with why', () => {
+  const flag = "args.includes('--dry-run')";
+  const [gap] = dryRunExitGapsOf('sandforge-new', flag, {});
+  assert.match(gap, /^sandforge-new: it takes --dry-run, and does not end it on the code/);
+  assert.deepEqual(dryRunExitGapsOf('sandforge-new', `${flag}; dryRunExit(refusals)`, {}), []);
+  assert.deepEqual(dryRunExitGapsOf('sandforge-new', flag, { 'sandforge-new': 'why' }), []);
+  assert.deepEqual(dryRunExitGapsOf('sandforge-new', '', { 'sandforge-new': 'why' }), [
+    'sandforge-new: named apart, and it takes no such flag',
+  ]);
+  assert.deepEqual(
+    dryRunExitGapsOf('sandforge-new', `${flag}; dryRunExit(refusals)`, { 'sandforge-new': 'why' }),
+    ['sandforge-new: named apart, and it calls dryRunExit'],
+  );
+
+  const names = scripts();
+  for (const name of Object.keys(DRY_RUN_EXIT_APART)) {
+    assert.ok(names.includes(name), `${name}: named apart, and no script has that name`);
+  }
+  const takes = names.filter((name) => saysWithoutDoingOf(scriptSourceOf(name)).length > 0);
+  assert.ok(
+    takes.length >= 12,
+    `only ${takes.join(', ')} take such a flag: the scan reads nothing`,
+  );
+  assert.deepEqual(
+    names.flatMap((name) => dryRunExitGapsOf(name, scriptSourceOf(name))),
+    [],
+  );
 });
 
 test('each script ends an error thrown out of its main as the helper ends a run in this process', () => {

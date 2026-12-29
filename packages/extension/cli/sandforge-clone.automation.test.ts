@@ -477,7 +477,7 @@ describe('sandforge-clone target automation', () => {
     try {
       withOrgs();
 
-      expect(await run(argv('--dry-run', '--skip-preflight'))).toBeUndefined();
+      expect(await run(argv('--dry-run', '--skip-preflight'))).toBe(1);
 
       expect(printed).toContain(
         '  bypass: assign Load_Data to the user the run writes as, and the flows whose start ' +
@@ -492,7 +492,7 @@ describe('sandforge-clone target automation', () => {
   it('reads it from the target alone: its flows and rules over the regular API, its triggers, workflow rules and start conditions over the Tooling API', async () => {
     withOrgs();
 
-    expect(await run(argv('--dry-run', '--skip-preflight'))).toBeUndefined();
+    expect(await run(argv('--dry-run', '--skip-preflight'))).toBe(1);
 
     expect(
       orgs.TGT.regular.filter((soql) => soql.includes(' FROM FlowDefinitionView ')),
@@ -545,7 +545,7 @@ describe('sandforge-clone target automation', () => {
       }),
     );
 
-    expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+    expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBe(1);
 
     expect(errored).toContain(
       '  change data capture: TGT publishes a change event as a record of Contact is created, ' +
@@ -578,7 +578,7 @@ describe('sandforge-clone target automation', () => {
   it('prints the summary on stderr in --json mode, and gives it under targetAutomation', async () => {
     withOrgs();
 
-    expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+    expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBe(1);
 
     expect(printed).toEqual([]);
     expect(errored).toContain(
@@ -775,7 +775,7 @@ describe('sandforge-clone target automation', () => {
         );
 
         // A dry run says it, and the option the refusal names lets it through.
-        expect(await run(visiting('--dry-run', '--json'))).toBeUndefined();
+        expect(await run(visiting('--dry-run', '--json'))).toBe(1);
         expect(JSON.parse(stdout)).toMatchObject({
           wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED'],
         });
@@ -914,7 +914,7 @@ describe('sandforge-clone target automation', () => {
       });
 
       it('says it on a dry run, which gives what it read of that parent under targetAutomation', async () => {
-        expect(await run(visiting(CONTACT_ONLY, '--dry-run', '--json'))).toBeUndefined();
+        expect(await run(visiting(CONTACT_ONLY, '--dry-run', '--json'))).toBe(1);
         const answer = JSON.parse(stdout) as {
           wouldBeRefusedCodes: string[];
           targetAutomation: { objects: Array<{ objectApiName: string }> };
@@ -946,7 +946,7 @@ describe('sandforge-clone target automation', () => {
 
     it('says on a dry run what the rows decide, and no refusal when they hold none', async () => {
       withOrgs(sending());
-      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBeUndefined();
+      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBe(1);
       expect(JSON.parse(stdout)).toMatchObject({
         wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED'],
       });
@@ -1113,7 +1113,7 @@ describe('sandforge-clone target automation', () => {
   it('runs a dry run all the same, saying what a real run would need', async () => {
     withOrgs();
 
-    expect(await run(argv('--skip-preflight', '--dry-run'))).toBeUndefined();
+    expect(await run(argv('--skip-preflight', '--dry-run'))).toBe(1);
 
     expect(printed).toContainEqual(
       expect.stringContaining(
@@ -1423,9 +1423,9 @@ describe('sandforge-clone target automation', () => {
         );
 
         stdout = '';
-        expect(
-          await run(argv('--skip-preflight', '--max-total', '1', '--dry-run', '--json')),
-        ).toBeUndefined();
+        expect(await run(argv('--skip-preflight', '--max-total', '1', '--dry-run', '--json'))).toBe(
+          1,
+        );
         expect(JSON.parse(stdout)).toMatchObject({
           wouldBeRefused: [
             "The run would write 2 records, more than the 1 the resource's maxTotal holds it " +
@@ -1537,7 +1537,7 @@ describe('sandforge-clone target automation', () => {
     it('says on a dry run what would stop a real one there, and writes nothing', async () => {
       withOrgs(fakeOrg({ noFlows: true, limits: STORAGE }));
 
-      expect(await run(argv('--skip-preflight', '--dry-run', '--max-total', '1'))).toBe(undefined);
+      expect(await run(argv('--skip-preflight', '--dry-run', '--max-total', '1'))).toBe(1);
 
       expect(printed).toContain(
         '  a real run would be refused (MAX_TOTAL_EXCEEDED): The run would write 2 records, ' +
@@ -1564,7 +1564,7 @@ describe('sandforge-clone target automation', () => {
         });
       withOrgs(developerEdition());
 
-      expect(await run(argv('--skip-preflight', '--dry-run'))).toBeUndefined();
+      expect(await run(argv('--skip-preflight', '--dry-run'))).toBe(1);
 
       expect(printed).toContain(
         '  emails: these records make TGT send about 1 single email (1 per Contact, by Contact ' +
@@ -1620,7 +1620,7 @@ describe('sandforge-clone target automation', () => {
       it('says on a dry run that the emails of a flow a package installed were not counted, and gives it under writePlan', async () => {
         withOrgs(packaged());
 
-        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBe(1);
 
         expect(errored).toContain(LINE);
         const summary = JSON.parse(stdout) as {
@@ -1654,7 +1654,7 @@ describe('sandforge-clone target automation', () => {
             deliverability: 'all',
           });
         withOrgs(hiding());
-        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBe(1);
 
         const summary = JSON.parse(stdout) as {
           targetAutomation: { objects: Array<{ flows: unknown[] }> };
@@ -1707,7 +1707,7 @@ describe('sandforge-clone target automation', () => {
       it('says nothing of it when every flow that fires was read', async () => {
         withOrgs(fakeOrg({ limits: STORAGE }));
 
-        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBeUndefined();
+        expect(await run(argv('--dry-run', '--skip-preflight', '--json'))).toBe(1);
 
         expect(errored.some((line) => line.startsWith('  emails: not counted'))).toBe(false);
         expect(JSON.parse(stdout)).toHaveProperty('writePlan');
@@ -1973,7 +1973,7 @@ describe('sandforge-clone target automation', () => {
 
       // Without the mute, the rule's rows go again without the field, and the
       // target's admin is asked to turn it off.
-      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBeUndefined();
+      expect(await run(argv('--skip-preflight', '--dry-run', '--json'))).toBe(1);
       expect(errored).toContain(
         '    warning: validation rule "Name_Required" on LastName: "A last name is required." ' +
           '(not when $Permission.Bypass_VR; a row it refuses goes again without LastName)',
@@ -2189,9 +2189,9 @@ describe('sandforge-clone target automation', () => {
       // A dry run names that code on its line and beside its words.
       withOrgs(mutableTarget({ canAssign: false }).target);
       stdout = '';
-      expect(
-        await run(argv('--skip-preflight', '--mute-automation', '--dry-run', '--json')),
-      ).toBeUndefined();
+      expect(await run(argv('--skip-preflight', '--mute-automation', '--dry-run', '--json'))).toBe(
+        1,
+      );
       expect(errored).toContainEqual(
         expect.stringMatching(
           /^ {2}a real run would be refused \(MUTE_NO_RIGHT\): .*cannot assign permission sets/,
@@ -2462,9 +2462,9 @@ describe('sandforge-clone target automation', () => {
       withOrgs(mutableTarget().target);
       checkpointsOf([], { estimate: { refusal } });
       stdout = '';
-      expect(
-        await run(argv('--skip-preflight', '--dry-run', '--checkpoint-first', '--json')),
-      ).toBeUndefined();
+      expect(await run(argv('--skip-preflight', '--dry-run', '--checkpoint-first', '--json'))).toBe(
+        1,
+      );
       expect(JSON.parse(stdout).wouldBeRefused).toContain(
         'The checkpoint before the run was refused: A SandForge run is writing to TGT: start ' +
           'this run once it has ended. Fix what refuses it, or run without --checkpoint-first to ' +
@@ -2917,7 +2917,7 @@ describe('sandforge-clone target automation', () => {
 
       expect(
         await run(argv('--skip-preflight', '--dry-run', '--accept-automation', '--json')),
-      ).toBeUndefined();
+      ).toBe(1);
 
       const summary = JSON.parse(stdout) as {
         wouldBeRefused: string[];
@@ -2957,7 +2957,7 @@ describe('sandforge-clone target automation', () => {
 
       expect(
         await run(argv('--skip-preflight', '--dry-run', '--accept-automation', '--json')),
-      ).toBeUndefined();
+      ).toBe(1);
 
       expect(orgs.TGT.anonymous).toEqual([]);
       expect(JSON.parse(stdout).targetAutomation.deliverability).toEqual({
