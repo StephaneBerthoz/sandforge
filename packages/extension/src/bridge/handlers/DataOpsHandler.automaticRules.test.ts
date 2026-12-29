@@ -45,7 +45,7 @@ function contact(n: number, lastName: string): SlicedRow {
 }
 
 /** The first contact of the run that stops, which a validation rule refuses. */
-const REFUSED = contact(1, 'Ash 1').Id;
+const REFUSED = contact(1, 'Quist 1').Id;
 
 interface Posted {
   type: string;
@@ -130,7 +130,9 @@ describe('the rules of the automatic template after a run that stopped', () => {
     dir = await mkdtemp(path.join(tmpdir(), 'sandforge-automatic-rules-'));
     config = new ConfigStore(new InMemoryConfigStoreBackend());
     config.initialize();
-    const rows = [contact(1, 'Ash 1'), contact(2, 'Ash 2'), contact(3, 'Birch 3')];
+    // Last names no masking makes up: its own begin with Ash or Birch among others,
+    // and a masked contact would come under the filter of the next run.
+    const rows = [contact(1, 'Quist 1'), contact(2, 'Quist 2'), contact(3, 'Zeller 3')];
     fields = Object.keys(rows[0]);
     classified = new Set();
     org = new SlicedOrg(rows, { fields });
@@ -167,11 +169,11 @@ describe('the rules of the automatic template after a run that stopped', () => {
     return answer;
   }
 
-  const ofAsh = { objects: ['Contact'], where: "LastName LIKE 'Ash%'" };
-  const ofBirch = { objects: ['Contact'], where: "LastName LIKE 'Birch%'" };
+  const ofQuist = { objects: ['Contact'], where: "LastName LIKE 'Quist%'" };
+  const ofZeller = { objects: ['Contact'], where: "LastName LIKE 'Zeller%'" };
 
   /** A run that masks each contact it is asked but the refused one: its rules are kept. */
-  async function runThatStops(asked: Record<string, unknown> = ofAsh, masked = 1): Promise<void> {
+  async function runThatStops(asked: Record<string, unknown> = ofQuist, masked = 1): Promise<void> {
     const { payload } = await send('dataops:anonymize', { ...asked, snapshot: true }, 'run-1');
     expect(payload).toMatchObject({
       status: 'partial',
@@ -200,7 +202,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     await runThatStops();
     classified.add('Title');
 
-    const { payload } = await send('dataops:anonymize', { ...ofBirch, snapshot: true }, 'run-2');
+    const { payload } = await send('dataops:anonymize', { ...ofZeller, snapshot: true }, 'run-2');
 
     expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
     expect(masks(payload.automatic)).toContain('Title');
@@ -234,7 +236,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     org.refuse.clear();
 
     // What the page asks: what a run would mask, and beside it what a resume would.
-    const page = (await send('dataops:anonymize:coverage', ofAsh, 'cover')).payload;
+    const page = (await send('dataops:anonymize:coverage', ofQuist, 'cover')).payload;
     expect(masks(page.automatic)).toContain('Title');
     const checkpoint = page.checkpoint as Record<string, unknown>;
     expect(checkpoint).toMatchObject({
@@ -244,14 +246,18 @@ describe('the rules of the automatic template after a run that stopped', () => {
     });
     expect(masks(checkpoint.automatic)).not.toContain('Title');
     // What a line with --resume asks: the rules of the resume itself.
-    const line = (await send('dataops:anonymize:coverage', { ...ofAsh, resume: true }, 'cover-2'))
+    const line = (await send('dataops:anonymize:coverage', { ...ofQuist, resume: true }, 'cover-2'))
       .payload;
     expect(line.automatic).toEqual(checkpoint.automatic);
 
-    const { payload } = await send('dataops:anonymize', { ...ofAsh, resumeFrom: 'run-1' }, 'run-2');
+    const { payload } = await send(
+      'dataops:anonymize',
+      { ...ofQuist, resumeFrom: 'run-1' },
+      'run-2',
+    );
     expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
     expect(masks(payload.automatic)).toEqual(masks(checkpoint.automatic));
-    expect(org.row(REFUSED)?.LastName).not.toBe('Ash 1');
+    expect(org.row(REFUSED)?.LastName).not.toBe('Quist 1');
     expect(org.row(REFUSED)?.Title).toBe('Head nurse, ward 1');
     expect(kept()).toEqual([]);
   });
@@ -262,7 +268,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     handler = newHandler();
     unreadable = true;
 
-    const { payload } = await send('dataops:anonymize:coverage', { ...ofAsh, resume: true }, 'c');
+    const { payload } = await send('dataops:anonymize:coverage', { ...ofQuist, resume: true }, 'c');
     expect(payload.checkpoint).toMatchObject({ id: 'run-1' });
     expect(payload.checkpoint).not.toHaveProperty('recognizedSince');
     expect((payload.checkpoint as Record<string, unknown>).recognizedSinceUnread).toContain(
@@ -319,7 +325,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     expect(kept()).toEqual([]);
     // Its values can still be put back.
     expect(config.has('backup:run-1-snapshot')).toBe(true);
-    expect((await send('dataops:anonymize:coverage', ofAsh, 'cover')).payload).not.toHaveProperty(
+    expect((await send('dataops:anonymize:coverage', ofQuist, 'cover')).payload).not.toHaveProperty(
       'checkpoint',
     );
 
@@ -336,7 +342,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
 
   it('gives up nothing of a run that still writes', async () => {
     let answer: Posted | undefined;
-    org = new SlicedOrg([contact(1, 'Ash 1')], {
+    org = new SlicedOrg([contact(1, 'Quist 1')], {
       fields,
       afterUpdate: () => {
         pending ??= send('dataops:anonymize', { abandon: true }, 'give-up').then((said) => {
@@ -347,7 +353,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     let pending: Promise<void> | undefined;
     connectTo(org);
 
-    await send('dataops:anonymize', { ...ofAsh, snapshot: true }, 'run-1');
+    await send('dataops:anonymize', { ...ofQuist, snapshot: true }, 'run-1');
     await pending;
     expect(answer).toMatchObject({ type: 'dataops:error', payload: { code: 'BACKUP_BUSY' } });
     expect(answer?.payload.message).toContain('Masking run run-1 is still going on');
@@ -357,12 +363,12 @@ describe('the rules of the automatic template after a run that stopped', () => {
     await runThatStops();
     config.delete('backup:run-1-snapshot');
 
-    const { payload: said } = await send('dataops:anonymize:coverage', ofAsh, 'cover');
+    const { payload: said } = await send('dataops:anonymize:coverage', ofQuist, 'cover');
     expect(said).toMatchObject({ resumeRefusedCode: 'NOTHING_TO_RESUME', resumeGone: true });
     // Read alone, it is left where it is: the page says it for as long as it is asked.
     expect(config.has(CHECKPOINT_KEY)).toBe(true);
 
-    const refused = await send('dataops:anonymize', { ...ofAsh, resumeFrom: 'run-1' }, 'run-2');
+    const refused = await send('dataops:anonymize', { ...ofQuist, resumeFrom: 'run-1' }, 'run-2');
     expect(refused).toMatchObject({
       type: 'dataops:error',
       payload: { code: 'NOTHING_TO_RESUME', message: said.resumeRefused },
@@ -372,7 +378,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
 
   it('names the run that stopped when the request is another than its own', async () => {
     await runThatStops();
-    const { payload } = await send('dataops:anonymize:coverage', ofBirch, 'cover');
+    const { payload } = await send('dataops:anonymize:coverage', ofZeller, 'cover');
     expect(payload).not.toHaveProperty('checkpoint');
     expect(payload).not.toHaveProperty('resumeRefused');
     expect(payload.stoppedRun).toMatchObject({ id: 'run-1' });
@@ -380,12 +386,12 @@ describe('the rules of the automatic template after a run that stopped', () => {
 
   it('masks nothing with rules other than those shown an hour before, and masks once they are', async () => {
     handler = newHandler(false);
-    const shown = await send('dataops:anonymize:coverage', ofBirch, 'cover-1');
+    const shown = await send('dataops:anonymize:coverage', ofZeller, 'cover-1');
     expect(masks(shown.payload.automatic)).not.toContain('Title');
     classified.add('Title');
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61 * 60_000 });
     try {
-      const refused = await send('dataops:anonymize', { ...ofBirch, snapshot: true }, 'run-1');
+      const refused = await send('dataops:anonymize', { ...ofZeller, snapshot: true }, 'run-1');
       expect(refused).toMatchObject({
         type: 'dataops:error',
         payload: {
@@ -393,11 +399,11 @@ describe('the rules of the automatic template after a run that stopped', () => {
           message: expect.stringContaining('Contact.Title') as string,
         },
       });
-      expect(org.row(contact(3, '').Id)?.LastName).toBe('Birch 3');
+      expect(org.row(contact(3, '').Id)?.LastName).toBe('Zeller 3');
 
-      const again = await send('dataops:anonymize:coverage', ofBirch, 'cover-2');
+      const again = await send('dataops:anonymize:coverage', ofZeller, 'cover-2');
       expect(masks(again.payload.automatic)).toContain('Title');
-      const { payload } = await send('dataops:anonymize', { ...ofBirch, snapshot: true }, 'run-2');
+      const { payload } = await send('dataops:anonymize', { ...ofZeller, snapshot: true }, 'run-2');
       expect(payload).toMatchObject({ status: 'success', recordsProcessed: 1 });
       expect(org.row(contact(3, '').Id)?.Title).not.toBe('Head nurse, ward 3');
     } finally {
@@ -408,14 +414,14 @@ describe('the rules of the automatic template after a run that stopped', () => {
   it('masks a pipeline’s step with what the org says as it runs, whatever a page was shown', async () => {
     await runThatStops();
     // A page left open on the template keeps the plan it showed.
-    await send('dataops:anonymize:coverage', ofBirch, 'cover');
+    await send('dataops:anonymize:coverage', ofZeller, 'cover');
     classified.add('Title');
 
     const { result } = await handler.anonymizeForPipeline({
       orgId: 'org-1',
       templateId: TEMPLATE,
-      object: ofBirch.objects[0],
-      where: ofBirch.where,
+      object: ofZeller.objects[0],
+      where: ofZeller.where,
       pipeline: { name: 'Nightly' },
       answer: { approved: false },
     });
