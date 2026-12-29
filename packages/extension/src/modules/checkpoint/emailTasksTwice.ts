@@ -17,10 +17,9 @@ import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { TASK } from '../../core/common/platformRecords.js';
 import type { RunRecords } from '../forge/ForgeRunRemoval.js';
 import type { OrgRow } from './compositeQueries.js';
-import { byIds } from './emailsMadeAgain.js';
 import { soqlInstant } from './orgStreams.js';
 import type { RewindJournalDid } from './rewindJournal.js';
-import { allRowsOf, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
+import { allRowsOf, byIds, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
 import type { RewindPlan } from './rewindPlan.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 

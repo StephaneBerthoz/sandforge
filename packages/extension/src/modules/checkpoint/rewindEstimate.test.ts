@@ -980,11 +980,12 @@ describe('rewindEstimate', () => {
   });
 
   it('counts the reads and the updates that give the emails it makes again their relations and their tasks', () => {
-    // Whom the relations tie them to and Salesforce's own; then when the
-    // emails went in, the tasks they name, Salesforce's and whose, each read
-    // for the 201 tasks in two, and two updates.
+    // Whom the 300 relations tie them to, Salesforce's own and when it wrote
+    // them, two reads each, and the addresses of whom they name, four; then
+    // when the emails went in, the tasks they name, Salesforce's and whose,
+    // each read for the 201 tasks in two, and two updates.
     const added = emailsRemadeCost({ emails: 100, relations: 300, tasks: 201 }).apiRequests;
-    expect(added).toBe(2 * 2 + 4 * 2 + 2);
+    expect(added).toBe(3 * 2 + 4 + 4 * 2 + 2);
     expect(emailsRemadeCost({ emails: 100, relations: 0, tasks: 0 }).apiRequests).toBe(0);
     expect(emailsRemadeCost({ emails: 0, relations: 0, tasks: 201 }).apiRequests).toBe(0);
 
@@ -1004,9 +1005,10 @@ describe('rewindEstimate', () => {
     ).toBe(added + emailTasksTwiceCost(300).apiRequests);
     // Which tasks Salesforce wrote again, where the checkpoint holds tasks.
     expect(emailTasksTwiceCost(300).apiRequests).toBe(2 * 2);
-    expect(remaking('One__c', 'EmailMessageRelation', 'Six__c')).toBe(
-      remaking('One__c', 'Two__c', 'Six__c'),
-    );
+    // Relations of emails that stand are settled with what the org holds.
+    expect(
+      remaking('One__c', 'EmailMessageRelation', 'Six__c') - remaking('One__c', 'Two__c', 'Six__c'),
+    ).toBe(2 * 2 + 4);
   });
 
   it('reads the org’s statuses of an order or a contract it makes again, once, and gives each its status back, 200 an update: it makes them as drafts', () => {

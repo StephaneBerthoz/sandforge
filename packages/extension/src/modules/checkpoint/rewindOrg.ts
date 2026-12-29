@@ -3797,7 +3797,7 @@ class Rewind {
           // What the platform wrote with a record made before is there already.
           const theirs =
             (await emails.recordsOf(objectApiName, { from, rows: batch, records }, made, isNew)) ??
-            (await platformRecordsOf(this.org, objectApiName, records, made));
+            (await platformRecordsOf(this.org, objectApiName, records, made, begun));
           if (theirs.unread !== undefined) addReason(result.reasons, theirs.unread);
           const answers = await theirs.create(this.org, from, journal);
           const pairs: RecreatedPair[] = [];

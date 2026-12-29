@@ -57,7 +57,7 @@ import type {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
+import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import {
   ACCOUNT,
   DELETED_PAST_DRAFT,
@@ -1737,8 +1737,8 @@ export function recreateCost(perObject: readonly number[]): Cost {
 
 /**
  * What the emails made again add ({@link recreateCost}): whom their relations
- * tie them to and the relations Salesforce wrote with them, 200 relations a
- * read; and, 200 tasks at a time, when the emails went in, which task each
+ * tie them to, the relations Salesforce wrote with them and when, 200 a read,
+ * and the addresses of whom they name (`settlingReads`); and, 200 tasks at a time, when the emails went in, which task each
  * names, the tasks Salesforce wrote and whose they are, then an update that
  * gives those what the checkpoint holds.
  */
@@ -1747,9 +1747,13 @@ export function emailsRemadeCost(remade: {
   relations: number;
   tasks: number;
 }): Cost {
-  if (remade.emails === 0) return NOTHING;
+  const settled = remade.relations === 0 ? 0 : settlingReads(remade.relations);
+  // Those of an email that stands are settled too, and nothing else is read of it.
+  const relations = calls(settled + batches(remade.relations), SECONDS_PER_READ);
+  if (remade.emails === 0) return relations;
   return sum(
-    calls(2 * batches(remade.relations), SECONDS_PER_READ),
+    relations,
+    calls(batches(remade.relations), SECONDS_PER_READ),
     calls(4 * batches(remade.tasks), SECONDS_PER_READ),
     calls(batches(remade.tasks), SECONDS_PER_WRITE),
   );

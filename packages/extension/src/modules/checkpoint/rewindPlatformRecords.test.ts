@@ -14,6 +14,8 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
  */
 
 const RELATION = 'AccountContactRelation';
+/** When the rewind began. */
+const BEGUN = Date.UTC(2026, 11, 1, 12);
 const account = id('001', 1);
 const contact = (n: number): string => id('003', n);
 const written = (n: number): string => id('07k', n);
@@ -36,14 +38,26 @@ describe('platformRecordsOf', () => {
 
   it('asks the org nothing of an object the platform writes no record of', async () => {
     const org = answering([]);
-    const theirs = await platformRecordsOf(org, 'Case', [{ Subject: 'Help' }], Recreated.none);
+    const theirs = await platformRecordsOf(
+      org,
+      'Case',
+      [{ Subject: 'Help' }],
+      Recreated.none,
+      BEGUN,
+    );
 
     expect(org.query).not.toHaveBeenCalled();
     expect(theirs.others(['a'])).toEqual(['a']);
   });
 
   it('sets the platform’s relation apart from those an insert makes, each answer at its record’s place', async () => {
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(
+      answering(direct),
+      RELATION,
+      batch,
+      Recreated.none,
+      BEGUN,
+    );
 
     expect(theirs.others(batch)).toEqual([batch[1]]);
     expect(theirs.among([{ success: true, id: written(2) }])).toEqual([
@@ -55,7 +69,13 @@ describe('platformRecordsOf', () => {
   });
 
   it('gives values back to a relation whose contact the pass made, and leaves another to the pass that keeps its values first', async () => {
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(
+      answering(direct),
+      RELATION,
+      batch,
+      Recreated.none,
+      BEGUN,
+    );
 
     expect(theirs.values(['Roles'], () => true)).toEqual([
       { Id: written(1), Roles: 'Decision Maker' },
@@ -65,7 +85,13 @@ describe('platformRecordsOf', () => {
   });
 
   it('inserts only the records the platform did not write, the journal told of them first', async () => {
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(
+      answering(direct),
+      RELATION,
+      batch,
+      Recreated.none,
+      BEGUN,
+    );
     const told: string[][] = [];
     const wrote = vi.fn(async () => undefined);
     const writer = {
@@ -97,7 +123,13 @@ describe('platformRecordsOf', () => {
   ])(
     'says the insert over once the org %s, unless it may have written',
     async (_what, answer, said) => {
-      const theirs = await platformRecordsOf(answering([]), RELATION, [batch[1]], Recreated.none);
+      const theirs = await platformRecordsOf(
+        answering([]),
+        RELATION,
+        [batch[1]],
+        Recreated.none,
+        BEGUN,
+      );
       const wrote = vi.fn(async () => undefined);
       const writer = {
         create: async () => {
@@ -117,7 +149,7 @@ describe('platformRecordsOf', () => {
 
   it('sends no insert when the platform wrote every record of the batch', async () => {
     const both = [...direct, { Id: written(2), AccountId: account, ContactId: contact(2) }];
-    const theirs = await platformRecordsOf(answering(both), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(answering(both), RELATION, batch, Recreated.none, BEGUN);
     const writer = { create: vi.fn(), update: vi.fn() };
 
     const answers = await theirs.create(writer, ['a', 'b'], {
@@ -130,7 +162,13 @@ describe('platformRecordsOf', () => {
   });
 
   it('gives the platform’s records their values, and says what the org refused of it', async () => {
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(
+      answering(direct),
+      RELATION,
+      batch,
+      Recreated.none,
+      BEGUN,
+    );
     const writer = {
       create: vi.fn(),
       update: vi.fn(async () => [
@@ -153,7 +191,13 @@ describe('platformRecordsOf', () => {
   });
 
   it('leaves the platform’s direct relation out of what the undo deletes, which goes with its contact', async () => {
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(
+      answering(direct),
+      RELATION,
+      batch,
+      Recreated.none,
+      BEGUN,
+    );
     const pairs = [
       { objectApiName: RELATION, from: id('07k', 8), to: written(1) },
       { objectApiName: RELATION, from: id('07k', 9), to: written(2) },
@@ -185,7 +229,7 @@ describe('platformRecordsOf', () => {
       })),
       queryMore: vi.fn(),
     } as unknown as PlatformRecordsOrg;
-    const theirs = await platformRecordsOf(org, 'OpportunityContactRole', roles, made);
+    const theirs = await platformRecordsOf(org, 'OpportunityContactRole', roles, made, BEGUN);
     const pair = { objectApiName: 'OpportunityContactRole', from: id('00K', 9), to: id('00K', 1) };
 
     expect(theirs.holds(id('00K', 1))).toBe(true);
@@ -194,7 +238,7 @@ describe('platformRecordsOf', () => {
 
   it('leaves out a relation that already stands for a record of the checkpoint', async () => {
     const made = Recreated.of([{ from: id('07k', 9), to: written(1) }]);
-    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, made);
+    const theirs = await platformRecordsOf(answering(direct), RELATION, batch, made, BEGUN);
 
     expect(theirs.others(batch)).toEqual(batch);
   });
@@ -202,7 +246,7 @@ describe('platformRecordsOf', () => {
   it('has the whole batch inserted when the org would not say, with why', async () => {
     const org = answering([]);
     org.query.mockRejectedValue(new Error('No such column'));
-    const theirs = await platformRecordsOf(org, RELATION, batch, Recreated.none);
+    const theirs = await platformRecordsOf(org, RELATION, batch, Recreated.none, BEGUN);
 
     expect(theirs.others(batch)).toEqual(batch);
     expect(theirs.unread).toContain('No such column');
@@ -223,6 +267,7 @@ describe('the relations of an email made again', () => {
   const emailOrg = (
     held: Array<{ n: number; address: string; tiedTo?: string }>,
     contacts: ReadonlyMap<string, string | null>,
+    madeAt = '2026-12-01T12:00:05.000+0000',
   ) => {
     const query = vi.fn(async (soql: string) => ({
       done: true,
@@ -233,6 +278,7 @@ describe('the relations of an email made again', () => {
             RelationType: 'ToAddress',
             RelationAddress: address,
             RelationId: tiedTo ?? null,
+            CreatedDate: madeAt,
           }))
         : [...contacts]
             .filter(([contactId]) => soql.includes(contactId))
@@ -241,16 +287,22 @@ describe('the relations of an email made again', () => {
     return { query, queryMore: vi.fn() } as unknown as PlatformRecordsOrg;
   };
 
-  it('takes the one the platform wrote for an address, which goes with its email and is never deleted alone', async () => {
-    const org = emailOrg([{ n: 1, address: 'desk@example.com' }], new Map());
+  it.each([
+    ['goes before its email as the rewind that made it is undone', '12:00:05', [relationId(1)]],
+    ['stays as a rewind that found it there is undone', '11:59:00', []],
+  ])('takes the one the platform wrote for an address, which %s', async (_what, time, gone) => {
+    const madeAt = `2026-12-01T${time}.000+0000`;
+    const org = emailOrg([{ n: 1, address: 'desk@example.com' }], new Map(), madeAt);
     const relations = [by({ RelationAddress: 'desk@example.com' })];
 
-    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
 
     expect(theirs.others(relations)).toEqual([]);
     expect(theirs.holds(relationId(1))).toBe(true);
     const pair = { objectApiName: EMAIL_RELATION, from: relationId(9), to: relationId(1) };
-    expect(theirs.journaled([pair])).toEqual([]);
+    expect(theirs.journaled([pair])).toEqual(
+      gone.map((made) => ({ from: relationId(9), id: made })),
+    );
     // Nothing of a relation changes once made: no value is given back.
     expect(theirs.values(['RelationType'], () => true)).toEqual([]);
   });
@@ -268,7 +320,7 @@ describe('the relations of an email made again', () => {
       by({ RelationId: contact(2), RelationAddress: 'old@example.com' }),
     ];
 
-    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
 
     expect(theirs.others(relations)).toEqual([
       by({ RelationId: contact(1), RelationAddress: 'ada@example.com' }),
@@ -288,7 +340,7 @@ describe('the relations of an email made again', () => {
       by({ RelationId: contact(1), RelationAddress: 'old@example.com' }),
       by({ RelationId: contact(2) }),
     ];
-    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
     const writer = {
       create: vi.fn(async (_object: string, records: unknown[]) =>
         records.map((_, at) => ({ success: true, id: relationId(50 + at) })),
@@ -320,7 +372,7 @@ describe('the relations of an email made again', () => {
     // The addresses of the contacts are not read: the org alone knows whose is missing.
     const org = emailOrg([], new Map());
     const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
-    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+    const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
     const refusal = {
       success: false,
       errors: [
@@ -369,7 +421,7 @@ describe('the relations of an email made again', () => {
     async (_what, code) => {
       const org = emailOrg([], new Map());
       const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
-      const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+      const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none, BEGUN);
       const lost = Object.assign(new Error('the second half'), { code });
       const writer = {
         create: vi.fn(async (_object: string, records: Array<Record<string, unknown>>) => {
@@ -409,6 +461,7 @@ describe('the relations of an email made again', () => {
       'Contact',
       [{ LastName: 'One' }, { LastName: 'Two' }],
       Recreated.none,
+      BEGUN,
     );
     const writer = {
       create: vi.fn(async (_object: string, records: unknown[]) =>

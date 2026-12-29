@@ -32,23 +32,18 @@ import {
   TASK,
   emailOnACase,
   lookupsThePlatformFills,
-  type SoqlQuery,
 } from '../../core/common/platformRecords.js';
-import { sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import type { OrgRow } from './compositeQueries.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
 import {
   PlatformRecords,
   allRowsOf,
+  byIds,
+  writtenBefore,
   type PlatformRecordsOrg,
   type PlatformRecordsWriter,
 } from './rewindPlatformRecords.js';
-import {
-  SNAPSHOT_CHUNK_IDS,
-  SnapshotIndex,
-  type Recreated,
-  type RecreatedPair,
-} from './snapshotIndex.js';
+import { SNAPSHOT_CHUNK_IDS, SnapshotIndex, type Recreated } from './snapshotIndex.js';
 import type { IdSpool, RecordKeySet } from './spooledRunRecords.js';
 
 /** Records of one object a pass makes again in one go. */
@@ -66,11 +61,8 @@ const HANG_FROM_A_TASK: ReadonlySet<string> = new Set([
   'TopicAssignment',
 ]);
 
-/** How far apart the org's dates are kept, in milliseconds: it dates to the second. */
-const ORG_DATE_GRAIN_MS = 1_000;
-
-/** Records an `IN` list names. */
-const IDS_PER_READ = 200;
+/** Records of the checkpoint read at a time. */
+const ROWS_PER_READ = 200;
 
 /** What the platform's own words of an unread target begin with, as `platformRecordsOf` says them. */
 const unreadWords = (err: unknown): string =>
@@ -79,8 +71,6 @@ const unreadWords = (err: unknown): string =>
 
 /** The key the org knows a record by, whichever length its Id is written in. */
 const keyOf = (id: unknown): string => (typeof id === 'string' ? id.slice(0, 15) : '');
-const text = (value: unknown): string =>
-  typeof value === 'string' ? value.trim().toLowerCase() : '';
 
 /** What the emails are read from, and what the pass makes. */
 export interface EmailsMadeAgainInput {
@@ -202,7 +192,7 @@ export class EmailsMadeAgain {
     let index: SnapshotIndex | undefined;
     for await (const ids of pages) {
       index ??= await SnapshotIndex.read(folder, snapshotId, objectApiName, made);
-      const batches = await index.chunk(ids).batches(snapshotId, objectApiName, IDS_PER_READ);
+      const batches = await index.chunk(ids).batches(snapshotId, objectApiName, ROWS_PER_READ);
       for await (const batch of batches ?? []) {
         for (const row of batch) yield { key: this.heldKeyOf(row.Id), row };
       }
@@ -255,8 +245,9 @@ export class EmailsMadeAgain {
   }
 
   /**
-   * Of a batch about to be made, those Salesforce wrote with an email made
-   * again, or as it tied one. Nothing for an object it writes none of so.
+   * Of a batch of tasks about to be made, those Salesforce wrote with an email
+   * made again, or as it tied one. Nothing for another object: the relations of
+   * emails are told with the other records it writes (`platformRecordsOf`).
    *
    * @param made - The records made again so far, those of this pass included.
    * @param isNew - Whether the pass made the record of an Id.
@@ -267,48 +258,12 @@ export class EmailsMadeAgain {
     made: Recreated,
     isNew: (id: string) => boolean,
   ): Promise<PlatformRecords | undefined> {
+    if (objectApiName !== TASK) return undefined;
     try {
-      if (objectApiName === EMAIL_RELATION) return await this.relationsOf(batch, made);
-      if (objectApiName === TASK) return await this.tasksOf(batch, made, isNew);
-      return undefined;
+      return await this.tasksOf(batch, made, isNew);
     } catch (err: unknown) {
       return new PlatformRecords(objectApiName, batch.records, new Map(), unreadWords(err));
     }
-  }
-
-  /** The relations of the batch the org holds already: those by address of an email made again. */
-  private async relationsOf({ records }: BatchToMake, made: Recreated): Promise<PlatformRecords> {
-    const ofAnEmail = (record: Record<string, unknown>): string | undefined => {
-      const email = record['EmailMessageId'];
-      return typeof email === 'string' && made.originalOf(keyOf(email)) !== undefined
-        ? email
-        : undefined;
-    };
-    const same = (relation: Record<string, unknown>): string =>
-      [
-        keyOf(relation['EmailMessageId']),
-        text(relation['RelationType']),
-        text(relation['RelationAddress']),
-        keyOf(relation[TIED_TO]),
-      ].join('|');
-    const there = new Map<string, OrgRow[]>();
-    const rows = await byIds(
-      allRowsOf(this.input.org),
-      records.flatMap((record) => ofAnEmail(record) ?? []),
-      (list) =>
-        `SELECT Id, EmailMessageId, RelationType, RelationAddress, ${TIED_TO}, CreatedDate ` +
-        `FROM ${EMAIL_RELATION} WHERE EmailMessageId IN (${list})`,
-    );
-    for (const row of rows) {
-      if (made.originalOf(keyOf(row.Id)) !== undefined) continue;
-      there.set(same(row), [...(there.get(same(row)) ?? []), row]);
-    }
-    const found = new Map<number, OrgRow>();
-    records.forEach((record, place) => {
-      const row = there.get(same(record))?.shift();
-      if (row !== undefined) found.set(place, row);
-    });
-    return new WrittenWithAnEmail(EMAIL_RELATION, records, found, this.input.begun);
   }
 
   /** The tasks of the batch Salesforce wrote with an email made again, or as it tied one. */
@@ -390,34 +345,9 @@ export class EmailsMadeAgain {
   }
 }
 
-/** The records of a batch, those Salesforce wrote with an email among them. */
-class WrittenWithAnEmail extends PlatformRecords {
-  /** Those it wrote before the rewind began, whose undo leaves them there. */
-  private readonly before: ReadonlySet<string>;
-
-  /** @param begun - When the rewind began, epoch milliseconds. */
-  constructor(
-    objectApiName: string,
-    records: ReadonlyArray<Record<string, unknown>>,
-    written: ReadonlyMap<number, Record<string, unknown>>,
-    begun: number,
-  ) {
-    const rows = [...written];
-    super(objectApiName, records, new Map(rows.map(([place, row]) => [place, String(row['Id'])])));
-    this.before = new Set(
-      rows
-        .filter(([, row]) => Date.parse(String(row['CreatedDate'])) + ORG_DATE_GRAIN_MS <= begun)
-        .map(([, row]) => String(row['Id'])),
-    );
-  }
-
-  override journaled(pairs: readonly RecreatedPair[]): Array<{ from: string; id: string }> {
-    return super.journaled(pairs).filter(({ id }) => !this.before.has(id));
-  }
-}
-
 /** The tasks of a batch, those Salesforce wrote given what the checkpoint holds. */
-class EmailTaskRecords extends WrittenWithAnEmail {
+class EmailTaskRecords extends PlatformRecords {
+  /** @param begun - When the rewind began, epoch milliseconds. */
   constructor(
     private readonly tasks: readonly TaskToWrite[],
     written: ReadonlyMap<number, Record<string, unknown>>,
@@ -427,8 +357,10 @@ class EmailTaskRecords extends WrittenWithAnEmail {
     super(
       TASK,
       tasks.map(({ payload }) => ({ ...payload })),
-      written,
-      begun,
+      new Map([...written].map(([place, row]) => [place, String(row['Id'])])),
+      undefined,
+      undefined,
+      writtenBefore(written.values(), begun),
     );
   }
 
@@ -477,19 +409,4 @@ function* pagesOf(ids: Iterable<string>): Generator<string[]> {
     page = [];
   }
   if (page.length > 0) yield page;
-}
-
-/** The rows `ask` selects for each list of `ids`. */
-export async function byIds(
-  query: SoqlQuery,
-  ids: Iterable<string>,
-  ask: (list: string) => string,
-): Promise<OrgRow[]> {
-  const all = [...new Set(ids)];
-  const rows: OrgRow[] = [];
-  for (let at = 0; at < all.length; at += IDS_PER_READ) {
-    const list = all.slice(at, at + IDS_PER_READ).map((id) => `'${sanitizeSoqlValue(id)}'`);
-    for (const row of await query(ask(list.join(', ')))) rows.push(row);
-  }
-  return rows;
 }

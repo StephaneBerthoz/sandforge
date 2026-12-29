@@ -147,60 +147,48 @@ describe('withoutTask', () => {
   });
 });
 
-describe('the records Salesforce wrote with an email made again', () => {
+describe('the tasks Salesforce wrote with an email made again', () => {
   const emailNow = email(7);
   const pairOf = { objectApiName: EMAIL, from: email(1), to: emailNow };
-  /** The email made again before, with Salesforce's relation by address. */
+  /** The email made again before, with the task Salesforce wrote as it was tied. */
   async function madeBefore(begun: number) {
     const t = await emailOf();
     await Recreated.add(t.folder, [pairOf]);
     const before = await Recreated.read(t.folder);
-    t.org.add(EMAIL, { Id: emailNow, ParentId: kase(1), ActivityId: null });
-    t.org.add(RELATION, {
-      Id: relation(7),
-      EmailMessageId: emailNow,
-      RelationType: 'ToAddress',
-      RelationAddress: 'Desk@example.com',
-      RelationId: null,
-    });
-    const emails = await made(t, { [RELATION]: [relation(3)] }, { made: before, begun });
-    const record = {
-      EmailMessageId: emailNow,
-      RelationType: 'ToAddress',
-      RelationAddress: 'desk@example.com',
-      RelationId: null,
-    };
-    const batch = { from: [relation(3)], rows: [record], records: [record] };
+    const record = { WhoId: contact(1), WhatId: kase(1), Subject: 'Email: Your request' };
+    t.org.add(EMAIL, { Id: emailNow, ParentId: kase(1), ActivityId: task(7) });
+    t.org.add('Task', { Id: task(7), TaskSubtype: 'Email', ...record });
+    const emails = await made(t, { Task: [task(1)] }, { made: before, begun });
+    const batch = { from: [task(1)], rows: [record], records: [record] };
     return { t, emails, batch, before };
   }
+  const pair = { objectApiName: 'Task', from: task(1), to: task(7) };
 
-  it('are taken for the checkpoint’s, one an address, and go with the undo of the rewind that made the email', async () => {
+  it('are taken for the checkpoint’s, and go with the undo of the rewind that made the email', async () => {
     const { emails, batch, before } = await madeBefore(T0);
 
-    const theirs = await emails.recordsOf(RELATION, batch, before, () => false);
+    const theirs = await emails.recordsOf('Task', batch, before, () => false);
 
     expect(theirs?.others(batch.records)).toEqual([]);
-    expect(theirs?.among([])).toEqual([{ success: true, id: relation(7) }]);
-    const pair = { objectApiName: RELATION, from: relation(3), to: relation(7) };
-    expect(theirs?.journaled([pair])).toEqual([{ from: relation(3), id: relation(7) }]);
+    expect(theirs?.among([])).toEqual([{ success: true, id: task(7) }]);
+    expect(theirs?.journaled([pair])).toEqual([{ from: task(1), id: task(7) }]);
   });
 
   it('stay with the undo of a rewind that found them there', async () => {
     const { emails, batch, before } = await madeBefore(T0 + 60_000);
 
-    const theirs = await emails.recordsOf(RELATION, batch, before, () => false);
+    const theirs = await emails.recordsOf('Task', batch, before, () => false);
 
-    const pair = { objectApiName: RELATION, from: relation(3), to: relation(7) };
     expect(theirs?.journaled([pair])).toEqual([]);
   });
 
   it('are none for another object, and unread, with why, when the org gives no answer', async () => {
     const { t, emails, batch, before } = await madeBefore(T0);
 
-    expect(await emails.recordsOf('Contact', batch, before, () => false)).toBeUndefined();
+    expect(await emails.recordsOf(RELATION, batch, before, () => false)).toBeUndefined();
 
     vi.spyOn(t.org, 'query').mockRejectedValue(new Error('No answer'));
-    const theirs = await emails.recordsOf(RELATION, batch, before, () => false);
+    const theirs = await emails.recordsOf('Task', batch, before, () => false);
     expect(theirs?.others(batch.records)).toEqual(batch.records);
     expect(theirs?.unread).toContain('No answer');
   });

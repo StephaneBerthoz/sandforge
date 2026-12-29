@@ -12,9 +12,8 @@
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { EMAIL_MESSAGE, TASK } from '../../core/common/platformRecords.js';
 import type { RunRecords } from '../forge/ForgeRunRemoval.js';
-import { byIds } from './emailsMadeAgain.js';
 import type { CheckpointFolder } from './OrgCheckpointStore.js';
-import { allRowsOf, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
+import { allRowsOf, byIds, type PlatformRecordsOrg } from './rewindPlatformRecords.js';
 import { Recreated, SnapshotIndex } from './snapshotIndex.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 

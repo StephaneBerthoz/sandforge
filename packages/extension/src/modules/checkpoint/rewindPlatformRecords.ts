@@ -65,6 +65,8 @@ export class PlatformRecords {
     readonly unread?: string,
     /** Why the org would refuse a record of the batch, and others with it, by its place: not sent. */
     private readonly refused: ReadonlyMap<number, string> = new Map(),
+    /** The platform's records that were there before the rewind began: its undo leaves them. */
+    private readonly there: ReadonlySet<string> = new Set(),
   ) {}
 
   /** Of `list`, one entry a record of the batch, those of the records an insert makes. */
@@ -81,14 +83,16 @@ export class PlatformRecords {
    * Of the records the batch made, those its undo deletes, as the journal
    * names them: all but the platform's direct relations, which Salesforce
    * deletes only with their contact, and the undo sends to the bin with it,
-   * and its relations of emails, which go with their email.
+   * and what was there before the rewind began.
    * The platform's contact role goes before its opportunity, as a role the
-   * rewind inserted does: left out, it held the opportunity in the org.
+   * rewind inserted does: left out, it held the opportunity in the org. So
+   * does its relation of an email, before the email.
    */
   journaled(pairs: readonly RecreatedPair[]): Array<{ from: string; id: string }> {
-    const along =
-      this.objectApiName === ACCOUNT_CONTACT_RELATION || this.objectApiName === EMAIL_RELATION;
-    return pairs.flatMap(({ from, to }) => (along && this.holds(to) ? [] : [{ from, id: to }]));
+    const along = this.objectApiName === ACCOUNT_CONTACT_RELATION;
+    return pairs.flatMap(({ from, to }) =>
+      (along && this.holds(to)) || this.there.has(to) ? [] : [{ from, id: to }],
+    );
   }
 
   /** An answer a record of the batch, in its order, from the `inserted` ones of {@link others}. */
@@ -224,6 +228,39 @@ export function allRowsOf(org: PlatformRecordsOrg): SoqlQuery {
   };
 }
 
+/** Records an `IN` list names. */
+const IDS_PER_READ = 200;
+
+/** The rows `ask` selects for a list of ids, as many lists as `ids` fill. */
+export async function byIds(
+  query: SoqlQuery,
+  ids: Iterable<string>,
+  ask: (list: string) => string,
+): Promise<OrgRow[]> {
+  const all = [...new Set(ids)];
+  const rows: OrgRow[] = [];
+  for (let at = 0; at < all.length; at += IDS_PER_READ) {
+    const list = all.slice(at, at + IDS_PER_READ).map((id) => `'${sanitizeSoqlValue(id)}'`);
+    for (const row of await query(ask(list.join(', ')))) rows.push(row);
+  }
+  return rows;
+}
+
+/** How far apart the org's dates are kept, in milliseconds: it dates to the second. */
+const ORG_DATE_GRAIN_MS = 1_000;
+
+/** Of `rows`, the Ids of those made before `begun`, epoch milliseconds on the org's clock. */
+export function writtenBefore(
+  rows: Iterable<Readonly<Record<string, unknown>>>,
+  begun: number,
+): Set<string> {
+  const before = new Set<string>();
+  for (const { Id: id, CreatedDate: made } of rows) {
+    if (Date.parse(String(made)) + ORG_DATE_GRAIN_MS <= begun) before.add(String(id));
+  }
+  return before;
+}
+
 /** The contact each opportunity of `ids` holds now, by the opportunity's key. */
 async function contactsOfOpportunities(
   query: SoqlQuery,
@@ -269,12 +306,14 @@ async function rolesWritten(
  * a second role of the same contact goes in as the checkpoint holds it.
  *
  * @param made - The records made again so far, those of this pass included.
+ * @param begun - When the rewind began, epoch milliseconds.
  */
 export async function platformRecordsOf(
   org: PlatformRecordsOrg,
   objectApiName: string,
   records: ReadonlyArray<Record<string, unknown>>,
   made: Recreated,
+  begun: number,
 ): Promise<PlatformRecords> {
   const reads: Partial<Record<string, () => Promise<Map<number, string>>>> = {
     [ACCOUNT_CONTACT_RELATION]: () => directAccountContactRelations(query, records),
@@ -282,6 +321,12 @@ export async function platformRecordsOf(
     [EMAIL_RELATION]: async () => {
       const { held, untied } = await settleEmailRelations(query, records);
       for (const place of untied.keys()) refused.set(place, NO_ADDRESS);
+      const dated = await byIds(
+        query,
+        held.values(),
+        (list) => `SELECT Id, CreatedDate FROM ${EMAIL_RELATION} WHERE Id IN (${list})`,
+      );
+      there = writtenBefore(dated, begun);
       return held;
     },
   };
@@ -289,10 +334,11 @@ export async function platformRecordsOf(
   if (read === undefined) return new PlatformRecords(objectApiName, records);
   const query = allRowsOf(org);
   const refused = new Map<number, string>();
+  let there: ReadonlySet<string> = new Set();
   try {
     const found = await read();
     const free = [...found].filter(([, id]) => made.originalOf(keyOf(id)) === undefined);
-    return new PlatformRecords(objectApiName, records, new Map(free), undefined, refused);
+    return new PlatformRecords(objectApiName, records, new Map(free), undefined, refused, there);
   } catch (err: unknown) {
     return new PlatformRecords(
       objectApiName,
