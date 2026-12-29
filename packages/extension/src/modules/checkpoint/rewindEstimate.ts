@@ -2050,10 +2050,13 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
         records: toRecreate(object),
       })),
     ),
-    // The sets read again before the deletes, then their items, 200 sets a
-    // read, their object described — whether its user may delete them —, and
-    // deleted in the same removal, their items hanging from them.
-    calls(sets > 0 ? 2 + callsFor(sets, RECORDS_PER_CALL) : 0, SECONDS_PER_READ),
+    // The sets read again before the deletes, to the last, then their items,
+    // 200 sets a read, their object described — whether its user may delete
+    // them —, and deleted in the same removal, their items hanging from them.
+    calls(
+      sets > 0 ? 2 + pagesPastTheFirst(sets, 1) + callsFor(sets, RECORDS_PER_CALL) : 0,
+      SECONDS_PER_READ,
+    ),
     removalCost(
       [
         ...objects.map((object) => ({

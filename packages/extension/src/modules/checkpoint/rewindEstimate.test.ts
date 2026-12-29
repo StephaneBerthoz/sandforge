@@ -1284,6 +1284,28 @@ describe('rewindEstimate', () => {
     ).toBe(cost([{ objectApiName: 'OpportunityLineItem', count: 450 }]));
   });
 
+  it('counts the pages past the first of the duplicate record sets it reads again before the deletes', () => {
+    const cost = (duplicateSets: number): number =>
+      rewindWritesCost({
+        objects: [{ ...held('Contact', 0), readOrder: 0, cascadeParents: [] }],
+        diff: {
+          objects: [
+            found('Contact', {
+              toDelete: { createdSince: 450, broughtBackSince: 0, comesBackWithParent: 0 },
+            }),
+          ],
+          unread: [],
+          undoCannot: [],
+        },
+        automationRequests: 0,
+        relationships: new Map([['Contact', { dependents: 0, cascades: 0, cascadeChildren: [] }]]),
+        duplicateSets,
+      }).apiRequests;
+
+    // Full, the read is taken again from the first id: 2,000 rows, then the page that ends them.
+    expect(cost(2_000) - cost(1_999)).toBe(2);
+  });
+
   it('counts no delete of the records, of any object, that go with a parent the rewind deletes too: never sent, they come back with it', () => {
     const objects: EstimatedObject[] = [
       { ...held('Contact', 0), readOrder: 0, cascadeParents: ['AccountId'] },
