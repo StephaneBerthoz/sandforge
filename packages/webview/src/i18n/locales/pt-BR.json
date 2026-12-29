@@ -92,7 +92,9 @@
       "autopilotFitReadRefused": "O plano não foi ajustado: a org de origem recusou uma leitura dos seus registros ({{reason}}). Nada foi escolhido do que não foi lido, e o plano em revisão não mudou. Ajuste-o de novo; se a origem recusar outra vez, reduza a seleção ou execute o plano sem ajuste onde ele couber no destino.",
       "autopilotFitStale": "O plano mudou enquanto era ajustado: ajuste-o de novo.",
       "autopilotNoPlan": "Não há mais plano a ajustar nesta janela: volte aos objetos e planeje de novo.",
-      "afterList": "Isso aconteceu depois da lista que você aceitou, que não diz nada a respeito."
+      "afterList": "Isso aconteceu depois da lista que você aceitou, que não diz nada a respeito.",
+      "restoreErased": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este backup foi feito (a última vez em {{at}}). O backup ainda os guarda: a restauração os traria de volta da lixeira ou devolveria seus valores.",
+      "restoreAgain": "Nada foi gravado. Peça a restauração de novo: a pergunta dela abre com a nova lista, para você aceitar ou não."
     },
     "list": {
       "separator": ", ",
@@ -4114,7 +4116,8 @@
         "title": "Excluídos desde este backup",
         "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este backup foi feito (a última vez em {{at}}). O backup ainda os guarda: a restauração os traz de volta da lixeira ou devolve seus valores.",
         "accept": "Trazer de volta as pessoas excluídas desde então",
-        "held": "A restauração aguarda “Trazer de volta as pessoas excluídas desde então”: sem esta caixa, ela é recusada e não grava nada."
+        "held": "A restauração aguarda “Trazer de volta as pessoas excluídas desde então”: sem esta caixa, ela é recusada e não grava nada.",
+        "unticked": "Esta caixa foi desmarcada: o que o DataOps excluiu mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita."
       }
     },
     "anonymizeConfirm": {

@@ -92,7 +92,9 @@
       "autopilotFitReadRefused": "The plan was not fitted: the source org refused a read of its records ({{reason}}). Nothing was chosen from what was not read, and the plan under review is unchanged. Fit it again; if the source refuses again, narrow the selection, or run the plan unfitted where it fits the target.",
       "autopilotFitStale": "The plan changed while it was being fitted: fit it again.",
       "autopilotNoPlan": "There is no plan to fit in this window any more: go back to the objects and plan again.",
-      "afterList": "That came after the list you accepted, which says nothing of it."
+      "afterList": "That came after the list you accepted, which says nothing of it.",
+      "restoreErased": "DataOps on this machine erased a person's records from {{objects}} after this backup was taken (last on {{at}}). The backup still holds them: the restore would bring them back from the recycle bin or give them their values back.",
+      "restoreAgain": "Nothing was written. Ask for the restore again: its question opens with the new list, for you to accept or not."
     },
     "list": {
       "separator": ", ",
@@ -4114,7 +4116,8 @@
         "title": "Erased since this backup",
         "line": "DataOps on this machine erased a person's records from {{objects}} after this backup was taken (last on {{at}}). The backup still holds them: the restore brings them back from the recycle bin or gives them their values back.",
         "accept": "Bring back the people erased since",
-        "held": "The restore waits for “Bring back the people erased since”: without it, it is refused and writes nothing."
+        "held": "The restore waits for “Bring back the people erased since”: without it, it is refused and writes nothing.",
+        "unticked": "This box was unticked: what DataOps erased has changed since you ticked it. Read the list again, then tick it if you still accept it."
       }
     },
     "anonymizeConfirm": {

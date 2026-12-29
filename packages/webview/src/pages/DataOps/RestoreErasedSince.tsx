@@ -10,6 +10,8 @@ export interface RestoreErasedSinceProps {
   erasedSince: RewindErasedSince;
   /** Whether the restore is to bring the people back all the same. */
   accepted: boolean;
+  /** Its box was ticked for a list an erasure ended after: unticked, it says why. */
+  outdated?: boolean;
   onAccept: (accepted: boolean) => void;
 }
 
@@ -24,6 +26,7 @@ export interface RestoreErasedSinceProps {
 export const RestoreErasedSince: React.FC<RestoreErasedSinceProps> = ({
   erasedSince,
   accepted,
+  outdated = false,
   onAccept,
 }) => {
   const { t } = useTranslation();
@@ -58,6 +61,11 @@ export const RestoreErasedSince: React.FC<RestoreErasedSinceProps> = ({
         />
         <span>{t('dataops.restoreConfirm.erasedSince.accept')}</span>
       </label>
+      {outdated && (
+        <p role="status" className="text-status-warning" data-testid="restore-erased-unticked">
+          {t('dataops.restoreConfirm.erasedSince.unticked')}
+        </p>
+      )}
     </section>
   );
 };

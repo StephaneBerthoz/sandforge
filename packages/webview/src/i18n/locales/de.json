@@ -92,7 +92,9 @@
       "autopilotFitReadRefused": "Der Plan wurde nicht angepasst: Die Quell-Org hat ein Lesen ihrer Datensätze abgelehnt ({{reason}}). Aus nicht Gelesenem wurde nichts gewählt, und der Plan in der Überprüfung ist unverändert. Passen Sie ihn erneut an; lehnt die Quelle wieder ab, verkleinern Sie die Auswahl oder führen Sie den Plan unangepasst aus, wo er in das Ziel passt.",
       "autopilotFitStale": "Der Plan hat sich während der Anpassung geändert: Passen Sie ihn erneut an.",
       "autopilotNoPlan": "In diesem Fenster gibt es keinen Plan mehr zum Anpassen: Gehen Sie zurück zu den Objekten und planen Sie neu.",
-      "afterList": "Das geschah nach der Liste, die Sie akzeptiert haben und die nichts davon sagt."
+      "afterList": "Das geschah nach der Liste, die Sie akzeptiert haben und die nichts davon sagt.",
+      "restoreErased": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieser Sicherung gelöscht (zuletzt am {{at}}). Die Sicherung enthält sie noch: Die Wiederherstellung würde sie aus dem Papierkorb zurückholen oder ihnen ihre Werte zurückgeben.",
+      "restoreAgain": "Nichts wurde geschrieben. Fordern Sie die Wiederherstellung erneut an: Ihre Rückfrage öffnet sich mit der neuen Liste, die Sie akzeptieren können oder nicht."
     },
     "list": {
       "separator": ", ",
@@ -4114,7 +4116,8 @@
         "title": "Seit dieser Sicherung gelöscht",
         "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieser Sicherung gelöscht (zuletzt am {{at}}). Die Sicherung enthält sie noch: Die Wiederherstellung holt sie aus dem Papierkorb zurück oder gibt ihnen ihre Werte zurück.",
         "accept": "Die seitdem gelöschten Personen zurückholen",
-        "held": "Die Wiederherstellung wartet auf „Die seitdem gelöschten Personen zurückholen“: Ohne dieses Kästchen wird sie abgelehnt und schreibt nichts."
+        "held": "Die Wiederherstellung wartet auf „Die seitdem gelöschten Personen zurückholen“: Ohne dieses Kästchen wird sie abgelehnt und schreibt nichts.",
+        "unticked": "Dieses Häkchen wurde entfernt: Was DataOps gelöscht hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren."
       }
     },
     "anonymizeConfirm": {

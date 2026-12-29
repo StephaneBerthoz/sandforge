@@ -980,6 +980,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       const refused = last('dataops:error')?.payload;
       expect(refused?.code).toBe('RESTORE_PREDATES_ERASURE');
       expect(String(refused?.message)).toContain('after the list you accepted was read');
+      expect(refused?.afterList).toBe(true);
       expect(refused?.erasedSince).toMatchObject({
         at: new Date(kept + 2 * 60_000).toISOString(),
       });

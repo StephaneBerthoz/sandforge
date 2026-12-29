@@ -2229,7 +2229,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       : await restoreErasedSince(target, identity.orgId);
     if (erasedSince !== undefined) {
       const refusal = restoreErasureRefusal(args.org, erasedSince, 'command line');
-      emit('restore', { refusal: { ...refusal, erasedSince } });
+      emit('restore', { refusal });
       fail(refusedLine(refusal));
       return;
     }

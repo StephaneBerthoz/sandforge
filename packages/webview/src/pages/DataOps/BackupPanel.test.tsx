@@ -543,15 +543,21 @@ describe('BackupPanel', () => {
       );
       const { rerender } = render(panel(erasedOn('2026-12-03T14:42:47.871Z')));
       fireEvent.click(screen.getByTestId('restore-btn-op-9'));
+      expect(screen.queryByTestId('restore-erased-unticked')).toBeNull();
       fireEvent.click(screen.getByTestId('restore-accept-erased'));
+      expect(screen.queryByTestId('restore-erased-unticked')).toBeNull();
 
       // The list is read again as another erasure ends, the question open.
       rerender(panel(erasedOn('2026-12-03T14:50:00.000Z')));
 
       expect((screen.getByTestId('restore-accept-erased') as HTMLInputElement).checked).toBe(false);
       expect((screen.getByTestId('danger-confirm-btn') as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByTestId('restore-erased-unticked').textContent).toContain(
+        'This box was unticked: what DataOps erased has changed since you ticked it.',
+      );
 
       fireEvent.click(screen.getByTestId('restore-accept-erased'));
+      expect(screen.queryByTestId('restore-erased-unticked')).toBeNull();
       fireEvent.click(screen.getByTestId('danger-confirm-btn'));
       expect(onRestore).toHaveBeenCalledWith('op-9', {
         rewriteAll: false,

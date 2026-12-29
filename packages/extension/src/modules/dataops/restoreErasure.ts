@@ -116,9 +116,17 @@ export function restoreErasureRefusal(
   erasedSince: RewindErasedSince,
   voice: RestoreVoice,
   afterList = false,
-): { code: typeof RESTORE_PREDATES_ERASURE; message: string } {
+): {
+  code: typeof RESTORE_PREDATES_ERASURE;
+  message: string;
+  erasedSince: RewindErasedSince;
+  afterList?: true;
+} {
   return {
     code: RESTORE_PREDATES_ERASURE,
+    // What `message` says, for the page to say in its own language.
+    erasedSince,
+    ...(afterList ? { afterList: true as const } : {}),
     message:
       `DataOps erased a person's records from ${orgName} (${erasedSince.objects.join(', ')}) on ` +
       `${minuteOf(erasedSince.at)}, after ` +

@@ -92,7 +92,9 @@
       "autopilotFitReadRefused": "El plan no se ajustó: la org de origen rechazó una lectura de sus registros ({{reason}}). No se eligió nada de lo que no se leyó, y el plan en revisión no ha cambiado. Vuelva a ajustarlo; si el origen vuelve a rechazarlo, reduzca la selección o ejecute el plan sin ajustar donde quepa en el destino.",
       "autopilotFitStale": "El plan cambió mientras se ajustaba: ajústelo de nuevo.",
       "autopilotNoPlan": "Ya no hay ningún plan que ajustar en esta ventana: vuelva a los objetos y planifique de nuevo.",
-      "afterList": "Ocurrió después de la lista que aceptó, que no dice nada de ello."
+      "afterList": "Ocurrió después de la lista que aceptó, que no dice nada de ello.",
+      "restoreErased": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este respaldo (la última vez el {{at}}). El respaldo aún los guarda: la restauración los traería de vuelta de la papelera o les devolvería sus valores.",
+      "restoreAgain": "No se escribió nada. Pida de nuevo la restauración: su pregunta se abre con la lista nueva, para que la acepte o no."
     },
     "list": {
       "separator": ", ",
@@ -4114,7 +4116,8 @@
         "title": "Borrados desde este respaldo",
         "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este respaldo (la última vez el {{at}}). El respaldo aún los guarda: la restauración los trae de vuelta de la papelera o les devuelve sus valores.",
         "accept": "Traer de vuelta a las personas borradas desde entonces",
-        "held": "La restauración espera «Traer de vuelta a las personas borradas desde entonces»: sin esta casilla, se rechaza y no escribe nada."
+        "held": "La restauración espera «Traer de vuelta a las personas borradas desde entonces»: sin esta casilla, se rechaza y no escribe nada.",
+        "unticked": "Esta casilla se desmarcó: lo que DataOps borró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta."
       }
     },
     "anonymizeConfirm": {

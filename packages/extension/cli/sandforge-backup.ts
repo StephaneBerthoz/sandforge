@@ -683,7 +683,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       process.exitCode = 1;
       if (args.json) {
         process.stdout.write(
-          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal: { ...refusal, erasedSince } }, null, 2)}\n`,
+          `${JSON.stringify({ tool: 'sandforge-backup', posted, refusal }, null, 2)}\n`,
         );
       }
       return;

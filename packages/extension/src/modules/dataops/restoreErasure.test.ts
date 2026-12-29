@@ -124,6 +124,15 @@ describe('restoreErasureRefusal', () => {
     );
   });
 
+  it('gives the page what its sentence names, for it to say in its own language', () => {
+    expect(restoreErasureRefusal('SANDBOX', since, 'page')).toMatchObject({ erasedSince: since });
+    expect(restoreErasureRefusal('SANDBOX', since, 'page')).not.toHaveProperty('afterList');
+    expect(restoreErasureRefusal('SANDBOX', since, 'page', true)).toMatchObject({
+      erasedSince: since,
+      afterList: true,
+    });
+  });
+
   it('names --accept-erased at the command line, and both ways elsewhere', () => {
     expect(restoreErasureRefusal('SANDBOX', since, 'command line').message).toContain(
       'Restore refused; give --accept-erased to restore all the same. Nothing was written.',

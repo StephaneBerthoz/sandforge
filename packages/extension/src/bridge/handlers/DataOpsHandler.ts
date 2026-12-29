@@ -4101,7 +4101,7 @@ export class DataOpsHandler implements DomainHandler {
           parts.map((part) => part.objectApiName),
         );
         if (erasedSince !== undefined && !erasedAccepted(payload, erasedSince)) {
-          const refusal = restoreErasureRefusal(
+          const { code, message, ...said } = restoreErasureRefusal(
             this.orgNameOf(payload.orgId),
             erasedSince,
             payload.fromPage === true ? 'page' : this.onCommandLine ? 'command line' : undefined,
@@ -4111,17 +4111,17 @@ export class DataOpsHandler implements DomainHandler {
             ...run,
             outcome: 'stopped',
             source: undefined,
-            code: refusal.code,
+            code,
           });
           sendHandlerError(
             this.deps,
             'dataops:rollback',
             'dataops:error',
             msg,
-            new Error(refusal.message),
-            { code: refusal.code, extraPayload: { erasedSince } },
+            new Error(message),
+            { code, extraPayload: said },
           );
-          sendOperationFailed(this.deps, rollbackOpId, refusal.message, false, {
+          sendOperationFailed(this.deps, rollbackOpId, message, false, {
             context: failure,
             authored: true,
           });

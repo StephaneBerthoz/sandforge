@@ -510,6 +510,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       <RestoreErasedSince
         erasedSince={erasedSince}
         accepted={options.erasedShownAt === erasedSince.at}
+        outdated={options.erasedShownAt !== undefined && options.erasedShownAt !== erasedSince.at}
         onAccept={(accepted) =>
           setOptions((was) => ({ ...was, erasedShownAt: accepted ? erasedSince.at : undefined }))
         }

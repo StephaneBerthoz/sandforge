@@ -92,7 +92,9 @@
       "autopilotFitReadRefused": "Le plan n'a pas été ajusté : l'org source a refusé une lecture de ses enregistrements ({{reason}}). Rien n'a été choisi parmi ce qui n'a pas été lu, et le plan en revue est inchangé. Ajustez-le à nouveau ; si la source refuse encore, réduisez la sélection, ou lancez le plan sans ajustement là où il tient dans la cible.",
       "autopilotFitStale": "Le plan a changé pendant son ajustement : ajustez-le de nouveau.",
       "autopilotNoPlan": "Il n'y a plus de plan à ajuster dans cette fenêtre : revenez aux objets et refaites le plan.",
-      "afterList": "C'est arrivé après la liste que vous avez acceptée, qui n'en dit rien."
+      "afterList": "C'est arrivé après la liste que vous avez acceptée, qui n'en dit rien.",
+      "restoreErased": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de cette sauvegarde (dernière fois le {{at}}). La sauvegarde les contient encore : la restauration les ferait revenir de la corbeille ou leur rendrait leurs valeurs.",
+      "restoreAgain": "Rien n'a été écrit. Demandez de nouveau la restauration : sa question s'ouvre avec la nouvelle liste, à accepter ou non."
     },
     "list": {
       "separator": ", ",
@@ -4114,7 +4116,8 @@
         "title": "Effacés depuis cette sauvegarde",
         "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de cette sauvegarde (dernière fois le {{at}}). La sauvegarde les contient encore : la restauration les fait revenir de la corbeille ou leur rend leurs valeurs.",
         "accept": "Faire revenir les personnes effacées depuis",
-        "held": "La restauration attend « Faire revenir les personnes effacées depuis » : sans cette case, elle est refusée et n'écrit rien."
+        "held": "La restauration attend « Faire revenir les personnes effacées depuis » : sans cette case, elle est refusée et n'écrit rien.",
+        "unticked": "Cette case a été décochée : ce que DataOps a effacé a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours."
       }
     },
     "anonymizeConfirm": {

@@ -736,6 +736,30 @@ describe('useMessageResponse', () => {
       );
     });
 
+    it('says a restore refused for a person erased since its backup by the catalogue', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message: 'host words',
+            code: 'RESTORE_PREDATES_ERASURE',
+            erasedSince: { objects: ['Contact'], at: '2026-12-03T14:42:47.871Z' },
+          },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toContain(
+        "DataOps on this machine erased a person's records from Contact after this backup was taken",
+      );
+      expect(result.current.error).not.toContain('host words');
+    });
+
     it('says an import that found no org in the CLI by the catalogue, with no terminal command', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

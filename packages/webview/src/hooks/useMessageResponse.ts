@@ -14,6 +14,7 @@ import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
 import { maskingStoppedWords } from '../utils/maskingStopped';
+import { restoreErasedWords } from '../utils/restoreErased';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { storageCountedWords } from '../utils/storageCounted';
@@ -257,6 +258,9 @@ function guardRefusal(
   // One an error stopped part way: what it did, what is left and Resume.
   const stopped = maskingStoppedWords(payload, (key, options) => i18n.t(key, options));
   if (stopped !== undefined) return stopped;
+  // A restore that would bring back a person erased since its backup was kept.
+  const erased = restoreErasedWords(code, payload, (key, options) => i18n.t(key, options));
+  if (erased !== undefined) return erased;
   // Autopilot asked before its module reached the host: the host's line is English.
   if (code === 'AUTOPILOT_NOT_READY') return i18n.t('common.refusal.autopilotNotReady');
   // An Autopilot run its write gate stopped before the first write: with the

@@ -1606,5 +1606,9 @@ export interface DataOpsErrorResponse extends BaseMessage {
     mutedAutomation?: MutedAutomation;
     /** A masking that failed part way, for the page to say in its own language. */
     maskingStopped?: MaskingStopped;
+    /** Of `RESTORE_PREDATES_ERASURE`: what DataOps erased since the backup was kept, for the same. */
+    erasedSince?: RewindErasedSince;
+    /** The restore's list was accepted, and that erasure ended after it was read. */
+    afterList?: true;
   };
 }
