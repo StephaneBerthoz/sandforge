@@ -12,7 +12,9 @@
  * record as the update leaves it (`ruleOnUpdate`). An update one of them
  * refuses comes back refused in Salesforce's words, and the pass counts it as
  * it counts a real one. A rule whose answer is not known refuses nothing, and
- * is named among the gaps with the updates it may refuse.
+ * is named among the gaps with the updates it may refuse. A lookup whose
+ * record the simulation did not write either is counted once every object is
+ * through, as the run counts it then.
  */
 
 import type {
@@ -33,7 +35,7 @@ import {
   type RuledRecord,
 } from '../validationRuleOnUpdate.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
-import { CycleFkPass } from './CycleFkPatcher.js';
+import { CycleFkPass, type CycleFkPatchInput } from './CycleFkPatcher.js';
 import type { FoundGap } from './SimulationGaps.js';
 
 /** The code Salesforce refuses a record with for a validation rule. */
@@ -115,6 +117,8 @@ export class SimulatedSecondPass {
   /** How many of the run's lookups owed were handed to the pass already. */
   private taken = 0;
   private pass: CycleFkPass | undefined;
+  /** What the pass was given: it defers the lookups it cannot resolve until the end. */
+  private input: Omit<CycleFkPatchInput, 'pendingFkUpdates'> | undefined;
   /** The objects whose rules could not be read, and what the target said. */
   private readonly unread = new Map<string, string>();
 
@@ -204,7 +208,7 @@ export class SimulatedSecondPass {
     for (let at = this.taken; at < owed.length; at++) due.push(owed[at]);
     this.taken = owed.length;
     if (due.length === 0) return;
-    this.pass ??= new CycleFkPass({
+    this.input ??= {
       remapper,
       targetOrgId: this.targetOrgId,
       enabled: true,
@@ -213,7 +217,8 @@ export class SimulatedSecondPass {
       onProgress: () => undefined,
       updateRecords: (_orgId, objectApiName, updates) =>
         Promise.resolve(updates.map((update) => this.answerTo(objectApiName, update))),
-    });
+    };
+    this.pass ??= new CycleFkPass(this.input);
     for (const { newId, fieldName, sourceRefId, insertOnly } of due) {
       if (insertOnly && remapper.get(sourceRefId)) this.empty.add(`${newId}|${fieldName}`);
     }
@@ -229,9 +234,19 @@ export class SimulatedSecondPass {
    * Judge what is left to, once every object is through, and tell the run
    * what the pass came to: the error entry a real run ends with, the gaps of
    * the rules that refuse an update or may, and a line that says it.
+   *
+   * @param inTheClone - Of the lookups whose record is not written, those the
+   *   run counts as left empty: one at a record outside the clone is said
+   *   apart, and counted by neither.
    */
-  async end(run: SimulatedRun, onProgress: (event: ForgeProgressEvent) => void): Promise<void> {
+  async end(
+    run: SimulatedRun,
+    onProgress: (event: ForgeProgressEvent) => void,
+    inTheClone: (owed: readonly PendingFkUpdate[]) => PendingFkUpdate[] = () => [],
+  ): Promise<void> {
     await this.settle(run);
+    if (this.input) this.input.deferUnresolved = false;
+    await this.pass?.patch(inTheClone(this.stillPending));
     const error = this.pass?.finish();
     if (error) run.errors.push(error);
     for (const [objectApiName, { rules }] of this.objects) {

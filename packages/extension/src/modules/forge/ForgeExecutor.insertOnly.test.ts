@@ -3,8 +3,10 @@ import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shar
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type {
   ExecuteOptions,
+  ExecutionSummary,
   FieldInfo,
   ForgeExecutorDeps,
+  InsertResult,
   UpdateResult,
 } from './ForgeExecutor.js';
 
@@ -109,14 +111,20 @@ function orgs(
       if (/FROM Note__c\b/.test(soql)) return [{ Id: NOTE, Name: 'N-1', Ticket__c: TICKET }];
       return [];
     }),
-    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) => {
-      inserted.push({ object, rows: rows.map((row) => ({ ...row })) });
-      return rows.map(() => ({
-        id: id(object === 'Ticket__c' ? 'a01' : 'a02', 900 + ++next),
-        success: true,
-        errors: [],
-      }));
-    }),
+    insertRecords: vi.fn(
+      async (
+        _org: string,
+        object: string,
+        rows: Record<string, unknown>[],
+      ): Promise<InsertResult[]> => {
+        inserted.push({ object, rows: rows.map((row) => ({ ...row })) });
+        return rows.map(() => ({
+          id: id(object === 'Ticket__c' ? 'a01' : 'a02', 900 + ++next),
+          success: true,
+          errors: [],
+        }));
+      },
+    ),
     updateRecords: vi.fn(
       async (
         _org: string,
@@ -290,6 +298,82 @@ describe('ForgeExecutor, the second pass of a dry run', () => {
     const passed = await ruled('AND(NOT(ISBLANK(First_Note__c)), Name = "T-2")');
     expect(passed.errors).toEqual([]);
     expect(passed.gaps).toEqual([]);
+  });
+
+  /**
+   * The ticket whose first note is `firstNote`, and its note, cloned or
+   * simulated — to a target whose notes ask for a reason the source has not,
+   * unless it takes them as they are.
+   */
+  const secondPassOf = async (
+    dryRun: boolean,
+    firstNote: string,
+    notes: 'refused' | 'taken',
+  ): Promise<ExecutionSummary> => {
+    const refuses = notes === 'refused';
+    const reason = field('Reason__c', { nillable: false, defaultedOnCreate: false });
+    const { deps } = orgs(FIELDS, {
+      ...FIELDS,
+      Note__c: [...FIELDS['Note__c'], ...(refuses ? [reason] : [])],
+    });
+    deps.queryRecords.mockImplementation(async (org: string, soql: string) => {
+      if (org !== 'src') return [];
+      if (/FROM Ticket__c\b/.test(soql)) {
+        return [{ Id: TICKET, Name: 'T-1', First_Note__c: firstNote, Reviewer__c: NOTE }];
+      }
+      if (/FROM Note__c\b/.test(soql)) return [{ Id: NOTE, Name: 'N-1', Ticket__c: TICKET }];
+      return [];
+    });
+    deps.insertRecords.mockImplementation(
+      async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+        rows.map(() =>
+          object === 'Note__c' && refuses
+            ? {
+                id: '',
+                success: false,
+                errors: ['REQUIRED_FIELD_MISSING: Required fields are missing: [Reason__c]'],
+              }
+            : { id: id(object === 'Ticket__c' ? 'a01' : 'a02', 901), success: true, errors: [] },
+        ),
+    );
+    return new ForgeExecutor(deps).execute(graphOf(), 'src', 'tgt', () => undefined, {
+      ...ROOTED_AT_THE_TICKET,
+      dryRun,
+    });
+  };
+  const countsOf = ({ errors }: ExecutionSummary, name: string, stage: string) =>
+    errors
+      .filter((error) => error.objectApiName === name && error.stage === stage)
+      .map(({ failedCount, attemptedCount }) => ({ failedCount, attemptedCount }));
+  const ELSEWHERE = id('a02', 7);
+
+  it.each([
+    ['a record the target refuses', NOTE],
+    ['a record not read, of an object the target refuses whole', ELSEWHERE],
+  ])('counts the lookup at %s, as its run does', async (_at, firstNote) => {
+    const run = await secondPassOf(false, firstNote, 'refused');
+    const dryRun = await secondPassOf(true, firstNote, 'refused');
+
+    expect(countsOf(run, '__pass2__', 'insert')).toEqual([{ failedCount: 1, attemptedCount: 1 }]);
+    expect(countsOf(dryRun, '__pass2__', 'insert')).toEqual(countsOf(run, '__pass2__', 'insert'));
+    expect(
+      dryRun.errors.find(({ objectApiName }) => objectApiName === '__pass2__')?.samples,
+    ).toEqual([
+      {
+        recordSummary: expect.stringContaining(`First_Note__c=<source ${firstNote}>`),
+        messages: [expect.stringContaining('was not cloned')],
+      },
+    ]);
+  });
+
+  it('counts none at a record outside the clone, which both say is left empty', async () => {
+    for (const dryRun of [false, true]) {
+      const summary = await secondPassOf(dryRun, ELSEWHERE, 'taken');
+      expect(countsOf(summary, '__pass2__', 'insert')).toEqual([]);
+      expect(countsOf(summary, 'Ticket__c', 'scope')).toEqual([
+        { failedCount: 0, attemptedCount: 0 },
+      ]);
+    }
   });
 });
 

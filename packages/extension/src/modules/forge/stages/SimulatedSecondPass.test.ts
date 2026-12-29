@@ -200,6 +200,30 @@ describe('the second pass of a dry run', () => {
     expect(gaps).toEqual([expect.objectContaining({ rows: 2 })]);
   });
 
+  it('counts at its end the lookups whose record is not written, of those the run owes', async () => {
+    const { pass, run, rows, errors, said, tell } = aPass(
+      async () => ({ rules: [] }),
+      [
+        owes('c1', 'ReportsToId', 'boss'),
+        owes('c1', 'Backup__c', 'refused'),
+        owes('c2', 'ReportsToId', 'refused'),
+        owes('c2', 'Backup__c', 'elsewhere'),
+      ],
+    );
+    await rows(['c1', {}], ['c2', {}]);
+    await pass.settle(run);
+
+    await pass.end(run, tell, (owed) => owed.filter((lookup) => lookup.sourceRefId === 'refused'));
+
+    expect(errors).toEqual([
+      expect.objectContaining({ objectApiName: '__pass2__', failedCount: 2, attemptedCount: 3 }),
+    ]);
+    expect(errors[0].samples[0].messages[0]).toMatch(/referenced parent .* was not cloned/);
+    expect(said.map((e) => e.message)).toEqual([
+      '[dry-run] second pass: 2 lookups would stay empty once every record is written: see errors',
+    ]);
+  });
+
   it('says the rules could not be read, and refuses nothing', async () => {
     const { pass, run, rows, errors, gaps, said, tell } = aPass(
       async () => Promise.reject(new Error('INSUFFICIENT_ACCESS: no Tooling API')),

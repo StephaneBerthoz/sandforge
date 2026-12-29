@@ -7037,7 +7037,9 @@ export class ForgeExecutor {
     // at a record outside the clone are said, never owed: see
     // `sayLookupsOutsideTheClone`.
     state.pendingFkUpdates.push(...this.owedNowWritten(state));
-    await state.secondPass?.end(state, onProgress);
+    await state.secondPass?.end(state, onProgress, (owed) =>
+      this.keepLookupsInTheClone(state, owed, new Map()),
+    );
     const pass2Error = state.secondPassInStore
       ? await this.secondPassFromTheJournal(state)
       : await patchCycleFkUpdates({
