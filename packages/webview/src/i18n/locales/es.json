@@ -9377,6 +9377,10 @@
       "explanation": "No se pudo leer la org de destino para las llamadas de inserción que la ejecución tenía en curso al detenerse: retomada sin ellas, la ejecución escribiría por segunda vez los registros de esas llamadas. No se escribió nada.",
       "action": "Vuelva a conectar la org en la página Organizaciones (Intentar reconectar, en su tarjeta) si su sesión expiró, y retome la ejecución de nuevo: primero busca esas llamadas."
     },
+    "runFileUnwritten": {
+      "explanation": "La ejecución guarda, en un archivo del disco de esta máquina, lo que escribe en la org, y el disco no admitió más líneas: la ejecución se detuvo ahí y no envió nada después. El mensaje dice por qué. Lo que escribió antes está en la org de destino.",
+      "action": "Libere espacio en ese disco, o permita a su usuario escribir en esa carpeta. Después abra la ejecución en su historial: desde ahí se puede retirar lo que creó, y un clon se puede reanudar."
+    },
     "journalUnavailable": {
       "explanation": "La ejecución guarda en el disco de esta máquina los Id que asocia y el punto desde el que se retomaría, y su diario no se pudo abrir allí: el mensaje nombra la carpeta y el motivo. No se escribió nada.",
       "action": "Libere espacio en ese disco, o permita a su usuario escribir en esa carpeta, y vuelva a ejecutar."

@@ -1739,7 +1739,7 @@ describe('forge:execute, the gate before the first write', () => {
       expect(posted('forge:execute:response')).toHaveLength(1);
     });
 
-    it('runs on when its journal cannot be written: the history records what it created', async () => {
+    it('is refused when its journal cannot be begun, before anything is written: a window closed part way would leave records no line names', async () => {
       const { journal } = journalOnMemory({ unwritable: true });
       const orchestrator = orchestratorHanding();
       handler.setForgeOrchestrator(orchestrator, {
@@ -1749,9 +1749,12 @@ describe('forge:execute, the gate before the first write', () => {
 
       await runOfWholeTables();
 
-      expect(vi.mocked(orchestrator.execute).mock.calls[0][2]?.stream?.store).toBeUndefined();
-      expect(posted('forge:execute:response')).toHaveLength(1);
-      expect(posted('forge:execute:error')).toEqual([]);
+      expect(orchestrator.execute).not.toHaveBeenCalled();
+      expect(posted('forge:execute:response')).toEqual([]);
+      const refused = posted('forge:execute:error')[0]?.payload;
+      expect(refused).toMatchObject({ code: 'JOURNAL_UNAVAILABLE' });
+      expect(refused?.message).toContain('ENOSPC');
+      expect(refused?.message).toContain('then run it again. Nothing was written.');
     });
 
     it('never starts a run the user stopped while its journal was opened, and drops the journal', async () => {

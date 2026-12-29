@@ -5688,7 +5688,7 @@ test('the Forge reference says how a clone its target left part way ends, and a 
   const clone = read(...EXT, 'cli', 'sandforge-clone.ts');
   assert.match(
     clone,
-    /partial && \(byTheUser \|\| err instanceof ForgeTargetLostError\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
+    /partial && \(byTheUser \|\| unkept \|\| err instanceof ForgeTargetLostError\)[^]*?process\.exit\(byTheUser \? [^:]*: FAILED_EXIT\);/,
     'the exit code of a clone its target left part way moved: re-point this gate',
   );
   assert.match(clone, /runExitCode\(status, args\.failOnPartial \|\| wholeOrg\)/);

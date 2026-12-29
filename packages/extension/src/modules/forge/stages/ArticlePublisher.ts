@@ -296,14 +296,14 @@ async function publishOf(
   );
   let done = 0;
   for (const { id } of drafts) {
+    // Kept before it goes, for the removal of a run killed here to know the
+    // article for the run's. A line the journal refuses stops the run.
+    if (!stopped() && !targetGone()) store?.publishing(objectApiName, id);
     if (stopped() || targetGone()) {
       const why = stopped() ? 'The run stopped' : 'The target could no longer be written to';
       left.leave([id], [`${why} before it was published: it stays a draft.`, THEN]);
       continue;
     }
-    // Kept as it goes, for the removal of a run killed here to know the
-    // article for the run's.
-    store?.publishing(objectApiName, id);
     try {
       await publishArticle(targetOrgId, objectApiName, { Id: id });
     } catch (err: unknown) {

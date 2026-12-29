@@ -160,6 +160,11 @@ import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAd
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { partialSummaryOf } from '../../modules/forge/interruptedRun.js';
 import {
+  ForgeJournalRefusedError,
+  JournalUnwrittenError,
+  journalRefusedNote,
+} from '../../modules/forge/forgeAborted.js';
+import {
   RECORD_TYPES_SOQL,
   RecordTypeMapper,
   namespaceMismatchWarning,
@@ -245,6 +250,7 @@ import {
   RUN_CANCELLED,
   auditTalliesOf,
   cancelledRunOutcome,
+  unkeptRunOutcome,
   contactPointsAudit,
   forgeAuditObjects,
   forgeCarried,
@@ -3721,20 +3727,22 @@ export class ForgeHandler implements DomainHandler {
         store = await begun
           .then(() => journal.open(id))
           .catch((err: unknown) => {
-            // A journal that cannot be written costs the run nothing: the
-            // history records what it created once it ends.
+            // Said below: no run writes to an org without its journal.
             logger.warn(`Forge run journal not started: ${extractErrorMessage(err)}`);
             journalFailed = { err };
             return undefined;
           });
-        if (resume && !store) {
+        // A run without its journal would create records no line names, were
+        // its window to close: it stops before it writes, as Sync and Seed do.
+        if (!store && !wholeOrg) {
           const failed = journalFailed?.err;
           if (failed instanceof ForgeRunRefusal) throw failed;
           const { reason, lift } = journalFailureWords(failed);
           throw new ForgeRunRefusal(
             JOURNAL_UNAVAILABLE,
-            `The journal of the run to resume, in ${dirname(journal.pathOf(id))}, could not ` +
-              `be opened (${reason}). ${lift}, then resume it again. Nothing was written.`,
+            `The journal of the run${resume ? ' to resume' : ''}, in ` +
+              `${dirname(journal.pathOf(id))}, could not be opened (${reason}). ${lift}, then ` +
+              `${resume ? 'resume' : 'run'} it again. Nothing was written.`,
           );
         }
       }
@@ -4220,6 +4228,8 @@ export class ForgeHandler implements DomainHandler {
         gate !== undefined ||
         muteRefused !== undefined;
       if (!cancelled) runError = error;
+      // Its journal took no more lines: the run stopped as a cancel stops it, by itself.
+      const unkept = error instanceof ForgeJournalRefusedError ? error : undefined;
       // What the run wrote before it threw travels with the error: an abort
       // after the first objects, or a failure further on, is recorded with
       // the rows it created and lost, not as a run that wrote nothing.
@@ -4239,18 +4249,22 @@ export class ForgeHandler implements DomainHandler {
           ? 'stopped'
           : cancelled
             ? cancelledRunOutcome(partial, objects)
-            : 'failure';
+            : unkept
+              ? unkeptRunOutcome(partial, objects)
+              : 'failure';
       const code = gate
         ? gate.code
         : muteRefused
           ? muteRefused.code
           : stoppedBeforeStart
             ? ABORTED_BEFORE_START
-            : outcome === 'stopped'
-              ? RUN_CANCELLED
-              : error instanceof ForgeRunRefusal
-                ? error.code
-                : undefined;
+            : unkept
+              ? unkept.code
+              : outcome === 'stopped'
+                ? RUN_CANCELLED
+                : error instanceof ForgeRunRefusal
+                  ? error.code
+                  : undefined;
       // The checkpoint the run took first: kept when it wrote a record before
       // it stopped, deleted when it wrote none — its lease refused, a stop
       // before its first write. One whose run threw saying nothing of what it
@@ -4281,6 +4295,7 @@ export class ForgeHandler implements DomainHandler {
           ? this.keepStoppedRun(withSampleWhy(partial, sample), graph, config, {
               startedAt,
               cancelled,
+              ...(unkept ? { unkept } : {}),
               retryOf,
               resumed: resume !== undefined,
               callsBefore: lookup.requests,
@@ -4485,6 +4500,8 @@ export class ForgeHandler implements DomainHandler {
     run: {
       startedAt: number;
       cancelled: boolean;
+      /** Its journal took no more lines, which stopped it. */
+      unkept?: ForgeJournalRefusedError;
       retryOf?: string;
       /** Whether it took up, where it stopped, the run it names in `retryOf`. */
       resumed?: boolean;
@@ -4513,10 +4530,11 @@ export class ForgeHandler implements DomainHandler {
     const result = withCallsBefore(
       forgeRunResult(summary, graph, {
         startedAt: run.startedAt,
-        status: run.cancelled ? 'partial' : 'failure',
+        status: run.cancelled || run.unkept ? 'partial' : 'failure',
       }),
       run.callsBefore,
     );
+    if (run.unkept) result.errors = [journalRefusedNote(run.unkept), ...(result.errors ?? [])];
     const stopped: ForgeExecutionResult = {
       ...result,
       ...(run.cancelled ? { cancelled: true } : {}),
@@ -6338,7 +6356,7 @@ export class ForgeHandler implements DomainHandler {
           removedBefore: (entry ?? kept)?.undo !== undefined,
         });
         if ('unread' in looked) {
-          refuse(looked.unread, 'IN_FLIGHT_UNREAD');
+          refuse(looked.unread, looked.code ?? 'IN_FLIGHT_UNREAD');
           return;
         }
         reconciled = looked.reconciled;
@@ -6704,7 +6722,7 @@ export class ForgeHandler implements DomainHandler {
     retry?: true;
   }): Promise<
     | { reconciled?: InFlightReconciliation; callsNotLookedFor?: number; journalRead?: true }
-    | { unread: string }
+    | { unread: string; code?: string }
   > {
     const journal = this.runJournal;
     const { forgeId, journalId } = run;
@@ -6736,6 +6754,16 @@ export class ForgeHandler implements DomainHandler {
       }
       return { reconciled, journalRead: true };
     } catch (err: unknown) {
+      if (err instanceof JournalUnwrittenError) {
+        const { reason, lift } = journalFailureWords(err);
+        return {
+          code: JOURNAL_UNAVAILABLE,
+          unread:
+            `The run's journal, ${journal.pathOf(journalId)}, could not take what ${org} holds ` +
+            `of the calls the run had under way when it stopped (${reason}). Nothing was ` +
+            `deleted. ${lift}, then try again.`,
+        };
+      }
       if (run.retry) return { unread: targetUnreadForRetry(org, extractErrorMessage(err)) };
       return {
         unread:

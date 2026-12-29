@@ -2,6 +2,8 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ForgeJournalRefusedError } from './forgeAborted.js';
+import { callsInFlight } from './ForgeInFlight.js';
 import { checkpointKey, ForgeRunStore, memoryRunFile, nodeRunFile } from './ForgeRunStore.js';
 
 /** The `n`-th source id of an object whose ids begin with `prefix`. */
@@ -665,6 +667,46 @@ describe('ForgeRunStore', () => {
       expect(file.text().split('\n')[1]).toBe(
         '{"part":{"n":0,"startedAt":"2026-10-14T08:00:00.000Z"}}',
       );
+    });
+
+    it('throws before a call whose line the disk refuses, which no line on the disk says was sent, and tells the run once', () => {
+      const kept = memoryRunFile();
+      let full = false;
+      const store = ForgeRunStore.open({
+        ...kept,
+        append: (added) => {
+          if (full) throw new Error('ENOSPC: no space left on device');
+          kept.append(added);
+        },
+      });
+      store.beginPart(at);
+      const told = vi.fn();
+      store.onRefused(told);
+      full = true;
+      const before = kept.text();
+
+      expect(() => store.sent('Account', ['Name'], [], at)).toThrow(ForgeJournalRefusedError);
+      expect(() => store.sent('Account', ['Name'], [], at)).toThrow(/ENOSPC/);
+      expect(told).toHaveBeenCalledOnce();
+      expect(kept.text()).toBe(before);
+
+      // The room back as the file is let go, the calls that never went are closed.
+      full = false;
+      store.close();
+      expect(store.unwritten).toBeUndefined();
+      expect(callsInFlight(kept)).toBe(0);
+    });
+
+    it('starts a part on a line of its own in a journal whose last line was cut', () => {
+      const cut = memoryRunFile('{"run":{}}\n["c","001S0');
+      const store = ForgeRunStore.open(cut);
+      store.beginPart(at);
+
+      expect(cut.text().split('\n').slice(1, 3)).toEqual([
+        '["c","001S0',
+        `{"part":{"n":0,"startedAt":"${at.toISOString()}"}}`,
+      ]);
+      expect(ForgeRunStore.open(memoryRunFile(cut.text())).partCount).toBe(1);
     });
 
     describe('on disk', () => {

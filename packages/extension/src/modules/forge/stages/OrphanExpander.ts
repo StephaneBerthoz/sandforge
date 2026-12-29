@@ -54,6 +54,7 @@ import {
   type RowsLeftToThePlatform,
 } from '../../../core/common/platformRecords.js';
 import type { IdRemapper } from '../IdRemapper.js';
+import { ForgeAbortedError } from '../forgeAborted.js';
 import type { RecordScopeCache } from '../RecordScopeCache.js';
 import {
   namesMasterRecordType,
@@ -508,6 +509,9 @@ export class OrphanExpander {
                 }
               }
             } catch (err) {
+              // Not sent, its line refused by the run's journal: the run stops
+              // before its next call, once the calls beside this one answered.
+              if (err instanceof ForgeAbortedError) return;
               this.failedOrphans.add(entry.cacheKey);
               if (this.expansionErrors.length < 3) {
                 this.expansionErrors.push({

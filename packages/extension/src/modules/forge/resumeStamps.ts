@@ -76,8 +76,11 @@ export interface ResumedJournal {
   readonly createdBefore: ReadonlySet<string>;
   /** The object of a record an earlier part created; undefined for any other. */
   createdEarlier(targetId: string): string | undefined;
-  /** Keep a line, written at once: the write it is about may be the last. */
-  keepStamps(line: string): void;
+  /**
+   * Keep a line, written at once: the write it is about may be the last. One
+   * said `first`, before what it is of goes, throws when it cannot be written.
+   */
+  keepStamps(line: string, first?: true): void;
 }
 
 /** A field, as {@link ResumeStamps} reads its describe. */
@@ -187,7 +190,7 @@ export class ResumeStamps {
     if (!journal || journal.createdBefore.size === 0) return;
     const user = await target.runningUser?.(orgId).catch(() => undefined);
     if (user === undefined || !ID_RE.test(user)) return;
-    journal.keepStamps(stampsKeptLine(user));
+    journal.keepStamps(stampsKeptLine(user), true);
     this.part = { journal, target, orgId, user };
   }
 
@@ -246,7 +249,7 @@ export class ResumeStamps {
     const before = await this.aboveOf(part, written, rows);
     if (before.size === 0) return send();
     const write = ++this.writes;
-    part.journal.keepStamps(foundBeforeLine(write, [...before.values()], new Date()));
+    part.journal.keepStamps(foundBeforeLine(write, [...before.values()], new Date()), true);
     const keepAfter = (left: readonly Stamp[], lostAt?: Date): void =>
       part.journal.keepStamps(leftAfterLine(write, left, lostAt));
     const others: ChangedByOthers = { records: new Set(), unknownOf: new Set() };

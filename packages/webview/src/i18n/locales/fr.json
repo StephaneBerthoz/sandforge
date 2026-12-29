@@ -9377,6 +9377,10 @@
       "explanation": "L'org cible n'a pas pu être lue pour les appels d'insertion que l'exécution avait en cours à son arrêt : reprise sans eux, l'exécution écrirait une seconde fois les enregistrements de ces appels. Rien n'a été écrit.",
       "action": "Reconnectez l'org depuis la page Organisations (Reconnecter, sur sa carte) si sa session a expiré, puis reprenez l'exécution : elle cherche d'abord ces appels."
     },
+    "runFileUnwritten": {
+      "explanation": "L'exécution garde, dans un fichier sur le disque de cette machine, ce qu'elle écrit dans l'org, et le disque n'en a plus pris aucune ligne : l'exécution s'est arrêtée là et n'a rien envoyé ensuite. Le message dit pourquoi. Ce qu'elle avait écrit avant est dans l'org cible.",
+      "action": "Libérez de la place sur ce disque, ou donnez à votre utilisateur le droit d'écrire dans ce dossier. Ouvrez ensuite l'exécution dans son historique : ce qu'elle a créé peut y être retiré, et un clone peut être repris."
+    },
     "journalUnavailable": {
       "explanation": "L'exécution garde sur le disque de cette machine les Id qu'elle associe et l'endroit d'où la reprendre, et son journal n'a pas pu y être ouvert : le message nomme le dossier et la raison. Rien n'a été écrit.",
       "action": "Libérez de la place sur ce disque, ou donnez à votre utilisateur le droit d'écrire dans ce dossier, puis relancez."

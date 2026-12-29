@@ -1,8 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 import { ForgeTargetLostError } from '../src/modules/forge/targetWatch.js';
-import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
+import { ForgeAbortedError, ForgeJournalRefusedError } from '../src/modules/forge/forgeAborted.js';
+import type { ExecutionSummary } from '../src/modules/forge/ForgeExecutor.js';
+import {
+  journalCutLine,
+  journalNotBegun,
+  journalStopOf,
+  journalStoppedLine,
+  leftToTakeUp,
+  removalNotKept,
+  stoppedByJournal,
+  targetLostLine,
+} from './cloneTakeUp.js';
 import { typedWord } from './invocation.js';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 
 describe('how a clone whose rows were not all sent goes on', () => {
   const journal = '/runs/my clones/run-1.ndjson';
@@ -89,5 +101,79 @@ describe('how a clone whose rows were not all sent goes on', () => {
   it('leaves nothing to a run whose drafts stay so as it was asked, or that was refused records', () => {
     const errors = [{ ...orders, leftDraftAsAsked: true }, orders];
     expect(leftToTakeUp({ errors }, 'TGT', journal)).toEqual([]);
+  });
+});
+
+describe('a clone its journal stopped', () => {
+  const journal = '/runs/my clones/run-1.ndjson';
+  const stop = new ForgeJournalRefusedError('ENOSPC: no space left on device');
+  const did = (counts: Partial<ExecutionSummary>) =>
+    ({
+      successCount: 0,
+      updatedCount: 0,
+      failedCount: 0,
+      errors: [],
+      ...counts,
+    }) as ExecutionSummary;
+
+  afterEach(() => void vi.unstubAllEnvs());
+
+  it('is partial once it wrote, a failure when the target refused all it was sent, and refused when it sent nothing', () => {
+    expect(journalStopOf(stop, did({ successCount: 2 }))).toMatchObject({
+      code: 'RUN_FILE_UNWRITTEN',
+      message: stop.message,
+      status: 'partial',
+      sentNothing: false,
+    });
+    expect(journalStopOf(stop, did({ failedCount: 2 }))).toMatchObject({
+      status: 'failure',
+      sentNothing: false,
+    });
+    expect(journalStopOf(stop, did({}))).toMatchObject({ sentNothing: true });
+    expect(journalStopOf(stop, undefined)).toMatchObject({ sentNothing: true });
+    expect(journalStopOf(new ForgeAbortedError('cancelled'), did({}))).toBeUndefined();
+  });
+
+  it('says so in its summary as Sync and Seed do, and leaves the summary of any other run as it is', () => {
+    const document = { result: { status: 'partial' } };
+    expect(stoppedByJournal(document, journalStopOf(stop, did({ successCount: 2 })))).toEqual({
+      result: {
+        status: 'partial',
+        stopped: { code: 'RUN_FILE_UNWRITTEN', message: stop.message },
+      },
+    });
+    expect(stoppedByJournal(document, undefined)).toBe(document);
+  });
+
+  it('names the line that takes it back and the one that takes it up, and no --resume to an environment', () => {
+    const back = `--remove ${typedWord(journal)} --target TGT takes it back`;
+    const said = journalStoppedLine(stop, 'TGT', journal);
+    expect(said).toContain('What it wrote is in TGT. Free some space on that disk');
+    expect(said).toContain(back);
+    expect(said).toContain(
+      `--resume ${typedWord(journal)} writes what is left, and nothing twice.`,
+    );
+    expect(journalStoppedLine(stop, 'TGT', undefined)).not.toContain('--remove');
+
+    vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env apply');
+    const relayed = journalStoppedLine(stop, 'TGT', journal);
+    expect(relayed).toContain(back);
+    expect(relayed).not.toContain('--resume');
+  });
+
+  it('says a run refused, a removal refused and last lines lost with the file, why and what to do', () => {
+    const full = new Error('ENOSPC: no space left on device');
+    for (const said of [
+      journalNotBegun(journal, full).message,
+      journalNotBegun(journal, stop).message,
+      removalNotKept(journal, full).message,
+      journalCutLine('TGT', journal, full.message),
+    ]) {
+      expect(said).toContain(journal);
+      expect(said).toContain('ENOSPC');
+      expect(said).toContain('Free some space on that disk');
+    }
+    expect(journalNotBegun(journal, full).message).toContain('Nothing was written');
+    expect(removalNotKept(journal, full).message).toContain('Nothing was deleted');
   });
 });

@@ -393,6 +393,7 @@ import {
   type NamesRead,
 } from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
+import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { targetClock } from './journalClock.js';
 import { ResumeStamps } from './resumeStamps.js';
@@ -481,21 +482,6 @@ import {
   type NamespacedRecordType,
   type RecordTypeNameParts,
 } from '../../core/metadata/recordTypeNames.js';
-
-/**
- * Raised when the user aborts a forge run.
- *
- * A distinct type is required, not a plain Error: the per-node catch treats
- * every thrown value as a node-level failure, records it and moves on to the
- * next object. An abort raised as a generic Error was therefore absorbed by
- * that handler and the run kept writing to the target org.
- */
-export class ForgeAbortedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'ForgeAbortedError';
-  }
-}
 
 /** Result of one record insert, with a duplicate rule's match as `toSaveOutcome` reads it. */
 export interface InsertResult extends Pick<SaveOutcome, 'duplicateMatch'> {
@@ -5478,11 +5464,15 @@ function sampleOptionsOf(sample: ForgeSampleStream): SampleDrawOptions {
   };
 }
 
+export { ForgeAbortedError };
+
 export class ForgeExecutor {
   private readonly deps: ForgeExecutorDeps;
   private isPaused = false;
   private pauseResolve: (() => void) | null = null;
   private isAborted = false;
+  /** What the disk said as it refused a line of the run's journal, when that aborted the run. */
+  private journalRefused: string | undefined;
   /**
    * What aborts the Bulk API job a run has open when it is cancelled: made
    * for each run that sends jobs (`bulkTransportOf`), and aborted with it.
@@ -5619,6 +5609,8 @@ export class ForgeExecutor {
    */
   private async waitIfPaused(): Promise<void> {
     if (this.isAborted) {
+      if (this.journalRefused !== undefined)
+        throw new ForgeJournalRefusedError(this.journalRefused);
       throw new ForgeAbortedError(
         'Forge execution was aborted by user request. No further batches will be processed.',
       );
@@ -5843,6 +5835,7 @@ export class ForgeExecutor {
     options?: ExecuteOptions,
   ): Promise<ExecutionSummary> {
     this.isAborted = false;
+    this.journalRefused = undefined;
     this.isPaused = false;
     this.pauseResolve = null;
     this.target.begin();
@@ -5933,6 +5926,12 @@ export class ForgeExecutor {
     // A simulation writes nothing to keep, and its ids are its own.
     const store = config.dryRun ? undefined : config.stream?.store;
     const startedAt = new Date();
+    // What a line refused would name goes nowhere: the run stops as a cancel stops it.
+    store?.onRefused((why) => {
+      if (this.isAborted) return;
+      this.journalRefused = why;
+      this.abort();
+    });
     store?.beginPart(startedAt);
     store?.orgClock(targetClock(this.deps.orgTime, targetOrgId, () => this.target.gone));
     // From here on, each write says how it finds and leaves the earlier parts' records.
@@ -6166,7 +6165,12 @@ export class ForgeExecutor {
     this.running = state;
     try {
       return await this.runPasses(state);
-    } catch (err: unknown) {
+    } catch (thrown: unknown) {
+      // Aborted by its journal, the run says so: no person stopped it.
+      const err =
+        this.journalRefused !== undefined && thrown instanceof ForgeAbortedError
+          ? new ForgeJournalRefusedError(this.journalRefused)
+          : thrown;
       // Stopped before the task node's turn, the email node ends on its first
       // write's line, as a run stopped at that turn ends it: see
       // `writeEmailsAfterTheirTask`. Kept for the write of the emails that

@@ -57,6 +57,7 @@ import {
 import { HashedKeys, JournalPart, unattributedOf } from './journalRecords.js';
 import { runPlanDirOf } from './sample/samplePlanStore.js';
 import { addedInMemory } from './addedInMemory.js';
+import { JournalUnwrittenError } from './forgeAborted.js';
 
 /** Publications whose answer never came a run is dated by, the last of them: a read each. */
 const PUBLICATIONS_READ = 5;
@@ -577,11 +578,26 @@ export class ForgeRunJournal {
     return this.reconcileAt(this.filePath(journalId), target);
   }
 
-  /** {@link reconcile}, of the journal at `filePath`. */
+  /**
+   * {@link reconcile}, of the journal at `filePath`. Throws a
+   * `JournalUnwrittenError` when the disk refuses what was found.
+   */
   async reconcileAt(filePath: string, target: InFlightTarget): Promise<InFlightReconciliation> {
     const file = this.deps.openRunFile(filePath);
+    const adding: RunFile = {
+      size: () => file.size(),
+      append: (text) => {
+        try {
+          file.append(text);
+        } catch (err: unknown) {
+          throw new JournalUnwrittenError(err);
+        }
+      },
+      read: (offset, length) => file.read(offset, length),
+      close: () => file.close(),
+    };
     try {
-      return await reconcileInFlight(file, target);
+      return await reconcileInFlight(adding, target);
     } finally {
       file.close();
     }

@@ -113,6 +113,8 @@ import {
   type RunMute,
 } from '../../src/modules/forge/AutomationMuteLease.js';
 import { ForgeRunJournal, nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import { JournalUnwrittenError } from '../../src/modules/forge/forgeAborted.js';
+import { removalNotKept } from '../cloneTakeUp.js';
 import {
   forgeRunStopWords,
   forgeRunWriting,
@@ -1489,7 +1491,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       recordsByRemovalsFile(journalsHere, toHold, args.summaryPath, summary);
     const had = await recordsOf(read.summary);
     for (const journal of withCallsOpen) {
-      const found = await journalsHere.reconcileAt(journal, inFlightTargetOf(conn));
+      const found = await journalsHere
+        .reconcileAt(journal, inFlightTargetOf(conn))
+        .catch((err: unknown) => {
+          if (!(err instanceof JournalUnwrittenError)) throw err;
+          return refuseBeforeAnyRead(removalNotKept(journal, err));
+        });
       if (journal === itsJournal) reconciled = found;
     }
     for (const line of reconciled ? inFlightLines(reconciled, args.target, 'removal') : []) {

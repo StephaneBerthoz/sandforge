@@ -812,6 +812,9 @@ ${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
                          is refused; a run that ended is refused too. Every run
                          that writes keeps its journal there (see
                          SANDFORGE_JOURNAL_DIR), and says where as it starts.
+                         A run whose journal the disk refuses stops before its
+                         next call, partial (RUN_FILE_UNWRITTEN), and is taken
+                         up, or back, once the disk has room.
                          The calls the run had under way when it stopped are
                          looked for in the target first: a row found there is
                          kept as written by the run, never sent again; one the
@@ -1209,7 +1212,9 @@ Exit codes:
      took every record it set out to take; the removal previewed would go
   1  the clone or the removal could not run, or a dry run or a preview
      says it would be refused; the clone produced only failures,
-     or its files were refused; --resume could not take the run up
+     or its files were refused; the disk would not take the journal of a run
+     that had sent nothing, or of one to resume or remove
+     (RUN_FILE_UNWRITTEN); --resume could not take the run up
      (RESUME_UNAVAILABLE, RESUME_TARGET_CHANGED, RESUME_CHANGED,
      RESUME_UNCERTAIN); the target is a production org; the target
      runs automation on insert or on the updates the clone makes after its

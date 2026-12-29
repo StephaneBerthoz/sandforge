@@ -9377,6 +9377,10 @@
       "explanation": "Die Ziel-Org konnte nicht nach den Einfügeaufrufen gelesen werden, die der Lauf beim Stopp offen hatte: Ohne sie fortgesetzt, würde der Lauf die Datensätze dieser Aufrufe ein zweites Mal schreiben. Es wurde nichts geschrieben.",
       "action": "Verbinden Sie die Org auf der Seite Organisationen erneut (Erneut verbinden auf ihrer Karte), falls ihre Sitzung abgelaufen ist, und setzen Sie den Lauf dann erneut fort: Er sucht zuerst nach diesen Aufrufen."
     },
+    "runFileUnwritten": {
+      "explanation": "Der Lauf hält in einer Datei auf der Festplatte dieses Rechners fest, was er in die Org schreibt, und die Festplatte hat keine Zeile mehr angenommen: Der Lauf hat dort angehalten und danach nichts mehr gesendet. Die Meldung nennt den Grund. Was er davor geschrieben hat, ist in der Ziel-Org.",
+      "action": "Schaffen Sie Platz auf dieser Festplatte oder erlauben Sie Ihrem Benutzer, in diesen Ordner zu schreiben. Öffnen Sie den Lauf dann in seinem Verlauf: Was er angelegt hat, lässt sich dort zurücknehmen, und ein Klon lässt sich fortsetzen."
+    },
     "journalUnavailable": {
       "explanation": "Der Lauf hält auf der Festplatte dieses Rechners die IDs, die er zuordnet, und die Stelle, an der er fortgesetzt würde, und sein Journal konnte dort nicht geöffnet werden: Die Meldung nennt den Ordner und den Grund. Es wurde nichts geschrieben.",
       "action": "Schaffen Sie Platz auf dieser Festplatte oder erlauben Sie Ihrem Benutzer, in diesen Ordner zu schreiben, und starten Sie dann erneut."

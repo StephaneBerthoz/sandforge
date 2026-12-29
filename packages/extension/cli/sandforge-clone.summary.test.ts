@@ -20,7 +20,6 @@ import { selectRows, type FakeRow } from '../src/test/fakeSoql.js';
 import { homedir } from 'node:os';
 import {
   datedFromItsJournal,
-  interruptedLine,
   journalDirOf,
   main,
   parseArgs,
@@ -31,10 +30,10 @@ import {
   resumedJournalPath,
   runSummaryOfFile,
   uncertainRefusal,
-  uncertainRetryAt,
   withTheJournal,
 } from './sandforge-clone';
 import { keepBesideItsJournal } from './clone/remove.js';
+import { interruptedLine, uncertainRetryAt } from './cloneTakeUp.js';
 import { ForgeRunStore, memoryRunFile } from '../src/modules/forge/ForgeRunStore.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { nodeRunJournal } from '../src/modules/forge/ForgeRunJournal.js';

@@ -165,6 +165,7 @@ import {
 } from '../../../core/common/rowsSentAlone.js';
 import type { PicklistField } from './RecordTypePicklists.js';
 import type { IdRemapper } from '../IdRemapper.js';
+import { ForgeAbortedError } from '../forgeAborted.js';
 
 // Shared with Frozen's loader, which writes a refused row again on the same
 // rules; the stages of the clone read them from here.
@@ -1751,25 +1752,26 @@ export class BatchWriter {
         if (stopped) return stopped;
         continue;
       }
+      const records = payloads.slice(from, to);
+      let callId: string | undefined;
       try {
         // A cancel stops the node before its next job, as before any call.
         await input.waitIfPaused();
+        // Kept before it goes, as a REST call is: see `WriteNodeInput.calls`.
+        callId = write.calls?.sending(
+          write.objectApiName,
+          piece.map((row, i) => ({
+            sourceId: sourceIdOf(row),
+            payload: records[i],
+            owes: owedBy(row),
+          })),
+          write.upsertField,
+          true,
+        );
       } catch (err) {
         onStop?.(rows.slice(from), extractErrorMessage(err));
         throw err;
       }
-      const records = payloads.slice(from, to);
-      // Kept before it goes, as a REST call is: see `WriteNodeInput.calls`.
-      const callId = write.calls?.sending(
-        write.objectApiName,
-        piece.map((row, i) => ({
-          sourceId: sourceIdOf(row),
-          payload: records[i],
-          owes: owedBy(row),
-        })),
-        write.upsertField,
-        true,
-      );
       let answer: BulkWriteAnswer;
       try {
         answer = await sendJob(write.targetOrgId, write.objectApiName, operation, records, {
@@ -2053,6 +2055,11 @@ export class BatchWriter {
         const answers = await this.send(write, payloads, alone);
         return callId === undefined ? { answers } : { answers, callId };
       } catch (thrown) {
+        // Stopped before it went, by a line the run's journal refused.
+        if (thrown instanceof ForgeAbortedError) {
+          if (callId !== undefined) write.calls?.answered(callId);
+          throw thrown;
+        }
         const left = whatTheWriteLeft(thrown);
         // A call that proved it wrote nothing is closed; one that may have
         // written rows stays open, for a run taken up to look for them.

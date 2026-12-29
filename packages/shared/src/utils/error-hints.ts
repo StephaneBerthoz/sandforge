@@ -1002,6 +1002,12 @@ const FORGE_REFUSALS: Readonly<Record<string, { keys: HintKeys; severity: ErrorH
     keys: ['errors.journalUnavailable.explanation', 'errors.journalUnavailable.action'],
     severity: 'error',
   },
+  // A run that keeps a file of what it writes, a clone, a seed or a sync,
+  // stopped before a call because the disk refused its line.
+  RUN_FILE_UNWRITTEN: {
+    keys: ['errors.runFileUnwritten.explanation', 'errors.runFileUnwritten.action'],
+    severity: 'error',
+  },
   // A past run named by the page that its history no longer holds. Refused
   // under NOT_FOUND, it was explained as a record the source org could not
   // find, with its id to check.

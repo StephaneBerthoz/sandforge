@@ -9377,6 +9377,10 @@
       "explanation": "Não foi possível ler a org de destino para as chamadas de inserção que a execução tinha em andamento quando parou: retomada sem elas, a execução gravaria pela segunda vez os registros dessas chamadas. Nada foi gravado.",
       "action": "Reconecte a org na página Organizações (Tentar reconectar, no cartão dela) se a sessão expirou, e retome a execução de novo: ela procura essas chamadas primeiro."
     },
+    "runFileUnwritten": {
+      "explanation": "A execução guarda, em um arquivo no disco desta máquina, o que grava na org, e o disco não aceitou mais nenhuma linha: a execução parou ali e não enviou nada depois. A mensagem diz o motivo. O que ela gravou antes está na org de destino.",
+      "action": "Libere espaço nesse disco, ou permita ao seu usuário gravar nessa pasta. Depois abra a execução no histórico dela: de lá, o que ela criou pode ser removido, e um clone pode ser retomado."
+    },
     "journalUnavailable": {
       "explanation": "A execução guarda no disco desta máquina os Ids que associa e o ponto de onde seria retomada, e o diário dela não pôde ser aberto ali: a mensagem nomeia a pasta e o motivo. Nada foi gravado.",
       "action": "Libere espaço nesse disco, ou permita ao seu usuário gravar nessa pasta, e execute de novo."

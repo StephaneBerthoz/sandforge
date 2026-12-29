@@ -13,6 +13,7 @@ import type {
 } from '@sandforge/shared';
 import type { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
 import { ForgeAbortedError } from '../../modules/forge/ForgeExecutor.js';
+import { ForgeJournalRefusedError } from '../../modules/forge/forgeAborted.js';
 import type { ExecuteOptions, ExecutionSummary } from '../../modules/forge/ForgeExecutor.js';
 import {
   foundBeforeLine,
@@ -353,6 +354,32 @@ describe('a run taken up where it stopped', () => {
     expect(tracker.getAll()).toEqual([
       expect.objectContaining({ status: 'cancelled', resumeRun: stopped.forgeId }),
     ]);
+  });
+
+  it('keeps a run its journal stopped as partial, not cancelled, with why, and offers it to be taken up', async () => {
+    const { handler } = windowRunning(async (_graph, _config, options) => {
+      const store = options?.stream?.store;
+      store?.beginPart(new Date());
+      store?.setMapping('created', CONTACT, NEW_CONTACT, 'Contact');
+      const error = new ForgeJournalRefusedError('ENOSPC: no space left on device, write');
+      keepPartialSummary(error, stoppedSummary());
+      throw error;
+    });
+
+    await send(handler, 'wv-execute', 'forge:execute', { graph: GRAPH, config: CONFIG });
+
+    const said = refusal('wv-execute');
+    expect(said).toMatchObject({ code: 'RUN_FILE_UNWRITTEN' });
+    expect(said?.message).toContain('ENOSPC');
+    const stopped = said?.result as ForgeExecutionResult;
+    expect(stopped).toMatchObject({ status: 'partial', resumable: true });
+    expect(stopped.cancelled).toBeUndefined();
+    expect(stopped.errors?.[0]?.samples?.[0]?.messages[0]).toContain('sent no call after it');
+    expect((await history(handler))[0]).toMatchObject({
+      forgeId: stopped.forgeId,
+      status: 'partial',
+      resumable: true,
+    });
   });
 
   it('takes the run up from its journal: as it was set up, what it wrote found and linked to', async () => {

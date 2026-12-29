@@ -83,6 +83,7 @@ import { readJobResults, type JobResultsRead } from '../../core/engine/ingestJob
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   ANSWERED_TAG,
+  cutPartWay,
   FEED_CALL_TAG,
   FOUND_AFTER_STOP,
   FOUND_OWING_KEPT,
@@ -1449,7 +1450,7 @@ export async function reconcileInFlight(
       if (!doubtful.has(call.callId)) lines.push(JSON.stringify([ANSWERED_TAG, call.callId]));
     }
   }
-  if (lines.length > 0) file.append(`${lines.join('\n')}\n`);
+  if (lines.length > 0) file.append(`${cutPartWay(file) ? '\n' : ''}${lines.join('\n')}\n`);
   return outcome;
 }
 

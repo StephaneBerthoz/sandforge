@@ -71,6 +71,10 @@ export const EXEMPT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
     'a mute refused (--mute-automation) needs a target that answers the reads of permission ' +
     'sets a mute makes, which no table’s fake org does: sandforge-clone.automation.test.ts plays ' +
     'MUTE_NO_RIGHT on its line, under refused and under wouldBeRefusedCodes, exit 1',
+  ForgeJournalRefusedError:
+    'a clone whose journal the disk refuses, which no table’s disk does: ' +
+    'sandforge-clone.runFileRefused.test.ts plays RUN_FILE_UNWRITTEN on its line and under ' +
+    'refused, exit 1',
   SampleRefusedError:
     'a sample of the whole org (--depth all --fit share) needs a source that answers the ' +
     'discovery of a whole org: sandforge-clone.sample.test.ts plays SAMPLE_CANNOT_FIT under ' +
@@ -149,6 +153,9 @@ export const NOT_REFUSAL_CLASSES: Readonly<Record<string, string>> = {
   WholeOrgDryRunStop:
     'the end of a dry run of the whole org at its write gate, which answers what it counted',
   ForgeAbortedError: 'a clone the user stopped',
+  JournalUnwrittenError:
+    'a past journal that takes no more: the resume and the removal that meet it are refused ' +
+    'under RUN_FILE_UNWRITTEN, which sandforge-clone.runFileRefused.test.ts plays',
   ForgeTargetLostError: 'a clone stopped part way, its target gone, with what it wrote',
   RehearsalNotRolledBackError: 'a rehearsal call the target committed: its records stay',
   RehearsalCancelledError: 'a rehearsal stopped by its signal',

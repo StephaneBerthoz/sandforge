@@ -73,7 +73,18 @@ import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { dryRunExit, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
-import { leftToTakeUp, targetLostLine } from './cloneTakeUp.js';
+import {
+  dropJournal,
+  interruptedLine,
+  journalCutLine,
+  journalNotBegun,
+  journalStopOf,
+  journalStoppedLine,
+  stoppedByJournal,
+  leftToTakeUp,
+  targetLostLine,
+  uncertainRetryAt,
+} from './cloneTakeUp.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
@@ -165,9 +176,10 @@ import type {
 import { BulkJobLostError, forgeBulkWrite } from '../src/modules/forge/forgeBulkWrite.js';
 import { LostBulkJobs, type LostBulkJob } from '../src/modules/forge/lostBulkJobs.js';
 import { jsforceBulk } from '../src/core/engine/jsforceBulk.js';
-import { bulkJobSeconds } from '../src/core/engine/bulkJobCost.js';
 import { objectsUnderDuplicateRules } from '../src/modules/seed/seedDuplicateRules.js';
 import { ForgeAbortedError, ForgeExecutor } from '../src/modules/forge/ForgeExecutor.js';
+import { JournalUnwrittenError } from '../src/modules/forge/forgeAborted.js';
+import { RUN_FILE_UNWRITTEN } from '../src/core/engine/callLines.js';
 import { ownerMapRefusalOf } from '../src/modules/forge/ownerMapRefusal.js';
 import { ForgeStops } from '../src/modules/forge/ForgeStops.js';
 import { cursorPages, queryAllPages } from '../src/modules/forge/queryAllPages.js';
@@ -265,9 +277,8 @@ import {
 } from './orgReactionCli.js';
 import { auditOrgReactionOf } from '../src/modules/audit/orgReaction.js';
 import {
-  RUN_CANCELLED,
   auditTalliesOf,
-  cancelledRunOutcome,
+  stoppedRunRecord,
   contactPointsAudit,
   forgeAuditObjects,
   forgeCarried,
@@ -1133,46 +1144,6 @@ export function uncertainRefusal(reconciled: InFlightReconciliation, target: str
     );
   }
   return said.join(' ');
-}
-
-/**
- * When the same resume may go, refused for the rows of calls under way
- * ({@link uncertainRefusal}), as an ISO date a program reads beside its
- * words: once the hour of grace of each job still open has ended — from
- * when a resume aborts it — and each job the org is still writing has had
- * the time its rows left take (`bulkJobSeconds`), counted from when the
- * refusal was read. Nothing when waiting is not all it takes — rows the
- * journal cannot tell apart, records the resume cannot tell from the rows —
- * nor when a job still open says no end. Told it in words alone, an agent
- * relaying the refusal had to read a date out of a sentence. Exported so it
- * can be tested.
- *
- * @param now - This machine's clock, in epoch milliseconds, when the jobs were read.
- */
-export function uncertainRetryAt(
-  reconciled: InFlightReconciliation,
-  now: number = Date.now(),
-): string | undefined {
-  const underway = reconciled.underway ?? [];
-  if (underway.length === 0) return undefined;
-  const sum = (list: ReadonlyArray<{ rows: number }> | undefined): number =>
-    (list ?? []).reduce((total, entry) => total + entry.rows, 0);
-  if (uncertainRows(reconciled) > sum(underway)) return undefined;
-  let latest = now;
-  for (const job of underway) {
-    let at: number;
-    if (job.state === 'Open') {
-      const until = job.openUntil !== undefined ? Date.parse(job.openUntil) : Number.NaN;
-      if (Number.isFinite(until)) at = until;
-      else if (job.graceLeftMs !== undefined) at = now + job.graceLeftMs;
-      else return undefined;
-    } else {
-      const left = Math.max(0, job.rows - (job.processed ?? 0));
-      at = now + Math.ceil(bulkJobSeconds(left, 'save') * 1000);
-    }
-    latest = Math.max(latest, at);
-  }
-  return new Date(latest).toISOString();
 }
 
 // Where the command keeps the journals of the runs that write, given on to
@@ -5172,20 +5143,6 @@ const OBJECT_ENDS: ReadonlySet<ForgeProgressEvent['status']> = new Set([
   'stopped',
 ]);
 
-/**
- * What a clone Ctrl-C stopped says last: that it was stopped, and what
- * --remove takes it back from. Exported so it can be tested.
- *
- * @param summaryPath - The file --summary wrote, when it was given.
- */
-export function interruptedLine(summaryPath: string | undefined): string {
-  return summaryPath
-    ? `interrupted: the clone stopped before it was through; ${summaryPath} says what it created, ` +
-        `and --remove ${typedWord(summaryPath)} takes it back`
-    : 'interrupted: the clone stopped before it was through; the summary above says what it ' +
-        'created, and --remove takes it back from that summary saved to a file (--json)';
-}
-
 /** An object a clone starts from, and how its command line named it. */
 export interface CloneRoot {
   objectApiName: string;
@@ -6481,10 +6438,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // never kept: looked for in the target before anything is read or
     // written, and what it holds of them kept as the run's. Taken up from the
     // journal alone, a run killed during a call wrote that call's rows twice.
-    const reconciled = await journals.reconcileAt(
-      journalPath,
-      inFlightTargetOf(conns.get(args.target)!),
-    );
+    const reconciled = await journals
+      .reconcileAt(journalPath, inFlightTargetOf(conns.get(args.target)!))
+      .catch((err: unknown) => {
+        if (!(err instanceof JournalUnwrittenError)) throw err;
+        return refuseBeforeRead(journalNotBegun(args.resume!, err));
+      });
     for (const line of inFlightLines(reconciled, args.target)) say(line);
     if (uncertainRows(reconciled) > 0 && !args.writeUncertain) {
       // With --json, `refused.retryAt` says when the same resume may go, when
@@ -8142,9 +8101,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   let journalLetGo = false;
   const keptJournal = (): string | undefined =>
     journalPath && journalStore && !journalLetGo ? journalPath : undefined;
+  // Its first line refused by the disk, the run is refused, and leaves none of it.
+  const notBegun = (err: unknown): never => {
+    if (journalPath && !args.resume) dropJournal(journalPath);
+    interrupts.journalLock?.release();
+    recordClone({ outcome: 'stopped', code: RUN_FILE_UNWRITTEN, context: runAudit().context() });
+    return endRefused(journalNotBegun(journalPath ?? storagePath, err));
+  };
   if (journals && targetOrgId !== undefined) {
     if (journalPath && args.resume) {
-      await journals.resumingAt(journalPath);
+      await journals.resumingAt(journalPath).catch(notBegun);
       journalId = (await journals.headAt(journalPath))?.journalId;
     } else {
       journalId = `sandforge-clone-${new Date(t0).toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`;
@@ -8152,13 +8118,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       // Held from before its first line to its part's end: a removal of the
       // run, from this terminal or another, or from VS Code, is refused while
       // it writes. Its name is its own, which no other run holds.
-      const held = lockForgeRun(journalPath, {
-        journalId,
-        ranFrom: 'commandLine',
-        target: args.target,
-      });
+      const its = { journalId, ranFrom: 'commandLine' as const, target: args.target };
+      const lock = async (path: string) => lockForgeRun(path, its);
+      const held = await lock(journalPath).catch(notBegun);
       if ('lock' in held) interrupts.journalLock = held.lock;
-      await journals.begin(
+      const begun = journals.begin(
         journalId,
         targetOrgId,
         new Date(),
@@ -8178,6 +8142,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         },
         runUserId,
       );
+      await begun.catch(notBegun);
     }
     journalStore = journals.openAt(journalPath);
     // An environment never takes a run up: stopped, its next apply takes the
@@ -8554,19 +8519,11 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     const stoppedPartial = refusedBefore ? undefined : partialSummaryOf(err);
     const tallies = stoppedPartial ? auditTalliesOf(stoppedPartial) : undefined;
     const objects = tallies ? forgeAuditObjects(tallies) : [];
-    const cancelled = interrupted !== undefined || err instanceof ForgeAbortedError;
-    const stoppedOutcome = refusedBefore
-      ? 'stopped'
-      : cancelled
-        ? cancelledRunOutcome(stoppedPartial, objects)
-        : 'failure';
+    // Its journal took no more lines: it stopped by itself, unless Ctrl-C came too.
+    const unkept = interrupted === undefined ? journalStopOf(err, stoppedPartial) : undefined;
+    const cancelled = !unkept && (interrupted !== undefined || err instanceof ForgeAbortedError);
     recordClone({
-      outcome: stoppedOutcome,
-      ...(refusedBefore
-        ? { code: refusedBefore.code }
-        : stoppedOutcome === 'stopped'
-          ? { code: RUN_CANCELLED }
-          : {}),
+      ...stoppedRunRecord({ refused: refusedBefore, unkept, cancelled }, stoppedPartial, objects),
       ...(tallies
         ? {
             objects,
@@ -8600,27 +8557,36 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       };
       endRefused(refused, gate ? alsoRefusedAtGate : [], sampleRefusalExit(refusedBefore.code));
     }
+    if (unkept?.sentNothing) endRefused(journalNotBegun(journalPath ?? storagePath, err));
     const partial = stoppedPartial;
-    const byTheUser = interrupted !== undefined || err instanceof ForgeAbortedError;
-    // Its target gone part way, the run says what it wrote as a cancelled one
-    // does, and how it is taken up: a stack trace said neither.
-    if (partial && (byTheUser || err instanceof ForgeTargetLostError)) {
-      const document = runDocument(
-        withRecordTypeCalls(partial),
-        new Date(),
-        byTheUser ? { interrupted: true } : { error: extractErrorMessage(err) },
+    const byTheUser = cancelled;
+    // Its target gone part way, or its journal full, the run says what it wrote
+    // as a cancelled one does, and how it is taken up: a stack trace said neither.
+    if (partial && (byTheUser || unkept || err instanceof ForgeTargetLostError)) {
+      const said = byTheUser
+        ? { interrupted: true as const }
+        : unkept
+          ? {}
+          : { error: extractErrorMessage(err) };
+      const document = stoppedByJournal(
+        runDocument(withRecordTypeCalls(partial), new Date(), said, unkept?.status),
+        unkept,
       );
       keepSummary(document);
       if (args.json) {
         process.stdout.write(JSON.stringify(document, null, 2) + '\n');
       } else {
-        console.log('');
+        console.log(unkept ? `\nstatus:  ${unkept.status}` : '');
         for (const line of summaryLines(partial, args.dryRun, args.readCeiling))
           console.log(saidLine(line));
       }
+      if (unkept) process.stderr.write(`${refusedLine(unkept)}\n`);
       say(
-        byTheUser ? interruptedLine(args.summary) : targetLostLine(err, args.target, keptJournal()),
+        byTheUser
+          ? interruptedLine(args.summary)
+          : (unkept ? journalStoppedLine : targetLostLine)(err, args.target, keptJournal()),
       );
+      if (unkept) process.exit(runExitCode(unkept.status, args.failOnPartial || wholeOrg));
       process.exit(byTheUser ? stopExitCode(interrupted ?? 'SIGINT') : FAILED_EXIT);
     }
     // A failure past the first objects: what the run had created by then is
@@ -8639,6 +8605,8 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // ended as done, its journal would have refused it.
   const left = leftToTakeUp(summary, args.target, journalPath);
   await endJournal(left.length > 0 ? 'failure' : 'success', true);
+  if (journalPath && journalStore?.unwritten !== undefined)
+    console.error(saidLine(journalCutLine(args.target, journalPath, journalStore.unwritten)));
   if (journalPath) for (const line of left) say(line);
 
   // The run's entry, as the panel records a run that ended: per object what it

@@ -1,5 +1,7 @@
 import { closeSync, fstatSync, openSync, readSync, writeSync } from 'node:fs';
 import type { ReadClock } from '../sync/clockReadings.js';
+import { ForgeJournalRefusedError } from './forgeAborted.js';
+import { HeldRunFile, bytesOf } from './heldRunFile.js';
 import { JournalClock } from './journalClock.js';
 import type { PendingFkUpdate } from './stages/BatchWriter.js';
 
@@ -29,10 +31,10 @@ import type { PendingFkUpdate } from './stages/BatchWriter.js';
 
 /** The journal file of a run, as its store writes and reads it. */
 export interface RunFile {
-  /** Bytes the file holds. */
+  /** Bytes the file holds, what an `append` that threw part way wrote included. */
   size(): number;
-  /** Add `text` at the end of the file. */
-  append(text: string): void;
+  /** Add `text`, or its bytes, at the end of the file. */
+  append(text: string | Buffer): void;
   /** Up to `length` bytes from `offset`. */
   read(offset: number, length: number): Buffer;
   close(): void;
@@ -56,11 +58,15 @@ export function nodeRunFile(filePath: string, options: { readOnly?: true } = {})
   return {
     size: () => size,
     append: (text) => {
-      const bytes = Buffer.from(text, 'utf8');
+      const bytes = bytesOf(text);
       let written = 0;
-      // Opened to add, every write goes to the end of the file.
-      while (written < bytes.length) written += writeSync(fd, bytes, written);
-      size += bytes.length;
+      // Opened to add, every write goes to the end of the file. Counted as
+      // they go: a disk that fills up takes the start of a line.
+      while (written < bytes.length) {
+        const took = writeSync(fd, bytes, written);
+        written += took;
+        size += took;
+      }
     },
     read: (offset, length) => {
       const buffer = Buffer.alloc(length);
@@ -83,7 +89,7 @@ export function memoryRunFile(initial = ''): RunFile & { text(): string } {
   return {
     size: () => size,
     append: (text) => {
-      const added = Buffer.from(text, 'utf8');
+      const added = bytesOf(text);
       if (size + added.length > bytes.length) {
         const grown = Buffer.alloc(Math.max(size + added.length, bytes.length * 2, 1024));
         bytes.copy(grown, 0, 0, size);
@@ -592,6 +598,15 @@ function heldAsKey(recordId: string): string {
 /** What {@link HeldAs} is kept as beside its mark: its place here. */
 const HELD_AS: readonly HeldAs[] = ['draft', 'past', 'unknown'];
 
+/**
+ * Whether the journal ends part way through a line, as a disk that filled up
+ * or a process killed leaves it: what is added next goes on a line of its own.
+ */
+export function cutPartWay(file: RunFile): boolean {
+  const size = file.size();
+  return size > 0 && file.read(size - 1, 1)[0] !== 10;
+}
+
 /** A line of the journal, with where it starts. */
 export interface JournalLine {
   offset: number;
@@ -703,7 +718,11 @@ export class ForgeRunStore {
   private plan?: StoredSamplePlan;
   private rootsNamed?: StoredRoots;
 
-  private constructor(private readonly file: RunFile) {
+  private readonly file: HeldRunFile;
+  private toldRefused?: (why: string) => void;
+
+  private constructor(file: RunFile) {
+    this.file = new HeldRunFile(file, (why) => this.toldRefused?.(why));
     this.index = new SourceIdIndex((offset, length) => this.idOfLine(offset, length));
     this.marks = new SourceIdIndex((offset, length) =>
       markKeyOf(parseLine(this.lineAt(offset, length))),
@@ -719,6 +738,28 @@ export class ForgeRunStore {
     const store = new ForgeRunStore(file);
     store.readWhatIsThere();
     return store;
+  }
+
+  /**
+   * Tell `told` as the disk first refuses a line of the journal, whichever it
+   * is: the run stops there, its next call named by no line. Thrown from the
+   * write of the lines held, which no call waits for, it ended the process of
+   * a command line, and what the run had created went unsaid.
+   */
+  onRefused(told: (why: string) => void): void {
+    this.toldRefused = told;
+    if (this.file.refused !== undefined) told(this.file.refused);
+  }
+
+  /** Why lines of the journal are not on the disk; undefined when they all are. */
+  get unwritten(): string | undefined {
+    return this.file.unwritten ? this.file.refused : undefined;
+  }
+
+  /** Write every line held, before what they name goes: refused, it must not. */
+  private keep(): void {
+    this.flush();
+    if (this.file.refused !== undefined) throw new ForgeJournalRefusedError(this.file.refused);
   }
 
   /** Parts the journal held when it was opened, and the one under way once begun. */
@@ -745,10 +786,11 @@ export class ForgeRunStore {
     this.flush();
     this.mappedBeforePart = this.mappedCount;
     this.withTheirRecordMarked = 0;
-    this.partStart = this.file.size();
+    if (cutPartWay(this.file)) this.write('');
+    this.partStart = this.file.size() + this.pendingBytes;
     this.write({ part: { n: this.parts, startedAt: startedAt.toISOString() } });
     this.parts++;
-    this.flush();
+    this.keep();
   }
 
   /**
@@ -775,7 +817,7 @@ export class ForgeRunStore {
     if (!PLAN_SHA.test(plan.sha256)) throw new Error('Not the SHA-256 of a plan.');
     this.write({ sample: { dir: plan.dir, sha256: plan.sha256 } });
     this.plan = { dir: plan.dir, sha256: plan.sha256 };
-    this.flush();
+    this.keep();
   }
 
   /** The plan of a sample the journal names, in any part; none for a run that copies every record. */
@@ -795,7 +837,7 @@ export class ForgeRunStore {
     if (!read) throw new Error('Not the roots of a clone from records.');
     this.write({ roots: read });
     this.rootsNamed = read;
-    this.flush();
+    this.keep();
   }
 
   /** The roots the journal names, the last named, in any part; none for any other run. */
@@ -1282,10 +1324,16 @@ export class ForgeRunStore {
     this.write(JSON.stringify([PUBLISHING_TAG, objectApiName, id]));
   }
 
-  /** Keep, at once, how a write finds or leaves the records of earlier parts (`changedAtResume`). */
-  keepStamps(line: string): void {
+  /**
+   * Keep, at once, how a write finds or leaves the records of earlier parts
+   * (`changedAtResume`).
+   *
+   * @param first - Said before what it is of goes, which a refused line stops.
+   */
+  keepStamps(line: string, first?: true): void {
     this.write(line);
-    this.flush();
+    if (first) this.keep();
+    else this.flush();
   }
 
   /** Whether a part of the run gave back the status owed to `id`, or left it the one it has. */
@@ -1446,6 +1494,9 @@ export class ForgeRunStore {
    * created are the run's. They were never kept, and a removal of a run whose
    * upsert was under way counted its rows as written nowhere it could reach.
    *
+   * A line the disk refuses throws ({@link ForgeJournalRefusedError}): the
+   * call does not go, and the run stops there.
+   *
    * An insert call sent as a Bulk API job keeps, per row, the key the job's
    * results find it by (`jobKey`, `ForgeInFlight.jobRowKeys`): every value it
    * carries, hashed as the fingerprint is, after an empty external id. Its
@@ -1507,7 +1558,13 @@ export class ForgeRunStore {
         ...(upsertField !== undefined ? [upsertField] : []),
       ]),
     );
-    this.flush();
+    try {
+      this.keep();
+    } catch (refused: unknown) {
+      // Never sent: closed, should the disk take its line as the file is let go.
+      this.answered(callId);
+      throw refused;
+    }
     return callId;
   }
 

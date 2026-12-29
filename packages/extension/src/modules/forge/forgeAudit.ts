@@ -152,6 +152,34 @@ export function cancelledRunOutcome(
 }
 
 /**
+ * How a run its journal stopped is recorded: partial once it wrote, or may
+ * have, stopped when it wrote nothing. Never cancelled: nobody asked it to stop.
+ */
+export function unkeptRunOutcome(
+  summary: ExecutionSummary | undefined,
+  objects: readonly AuditObjectCounts[],
+): AuditOutcome {
+  return cancelledRunOutcome(summary, objects) === 'cancelled' ? 'partial' : 'stopped';
+}
+
+/**
+ * How the audit trail records a run that threw: stopped at its gate under the
+ * gate's code, stopped by its user or by its journal, partial once it wrote,
+ * or failed.
+ */
+export function stoppedRunRecord(
+  by: { refused?: { code: string }; unkept?: { code: string }; cancelled: boolean },
+  summary: ExecutionSummary | undefined,
+  objects: readonly AuditObjectCounts[],
+): { outcome: AuditOutcome; code?: string } {
+  if (by.refused) return { outcome: 'stopped', code: by.refused.code };
+  if (by.unkept) return { outcome: unkeptRunOutcome(summary, objects), code: by.unkept.code };
+  if (!by.cancelled) return { outcome: 'failure' };
+  const outcome = cancelledRunOutcome(summary, objects);
+  return outcome === 'stopped' ? { outcome, code: RUN_CANCELLED } : { outcome };
+}
+
+/**
  * What the audit trail keeps of a run's email addresses and phone numbers:
  * whether it neutralized them or kept them as read, and how many fields and
  * values it neutralized — counts, never an address or a number. Of the rows a

@@ -6,6 +6,7 @@ import {
   contactPointsAudit,
   forgeAuditObjects,
   forgeCarried,
+  stoppedRunRecord,
 } from './forgeAudit.js';
 import type { ExecutionSummary } from './ForgeExecutor.js';
 
@@ -177,6 +178,40 @@ describe('cancelledRunOutcome', () => {
 
   it('records a run the user stopped after its rows were all refused as cancelled, not failed', () => {
     expect(cancelledRunOutcome(summary({ failedCount: 2 }), [])).toBe('cancelled');
+  });
+});
+
+describe('stoppedRunRecord', () => {
+  const wrote = [{ objectApiName: 'Account', created: 1, updated: 0, deleted: 0, failed: 0 }];
+  const unkept = { code: 'RUN_FILE_UNWRITTEN' };
+
+  it('records a run its journal stopped under its code, partial once it wrote, never as cancelled', () => {
+    expect(stoppedRunRecord({ unkept, cancelled: false }, summary(), wrote)).toEqual({
+      outcome: 'partial',
+      code: 'RUN_FILE_UNWRITTEN',
+    });
+    expect(stoppedRunRecord({ unkept, cancelled: false }, undefined, [])).toEqual({
+      outcome: 'stopped',
+      code: 'RUN_FILE_UNWRITTEN',
+    });
+  });
+
+  it('records a run refused under its code, one cancelled as cancelled is, and any other as failed', () => {
+    const refused = { code: 'STORAGE_EXCEEDED' };
+    expect(stoppedRunRecord({ refused, cancelled: false }, undefined, [])).toEqual({
+      outcome: 'stopped',
+      code: 'STORAGE_EXCEEDED',
+    });
+    expect(stoppedRunRecord({ cancelled: true }, summary(), wrote)).toEqual({
+      outcome: 'cancelled',
+    });
+    expect(stoppedRunRecord({ cancelled: true }, summary(), [])).toEqual({
+      outcome: 'stopped',
+      code: 'RUN_CANCELLED',
+    });
+    expect(stoppedRunRecord({ cancelled: false }, summary(), wrote)).toEqual({
+      outcome: 'failure',
+    });
   });
 });
 

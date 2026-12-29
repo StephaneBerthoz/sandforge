@@ -9377,6 +9377,10 @@
       "explanation": "The target could not be read for the insert calls the run had under way when it stopped: taken up without them, the run would write those calls' records a second time. Nothing was written.",
       "action": "Reconnect the org on the Organizations page (Try Reconnect on its card) if its session expired, then resume the run again: it looks for those calls first."
     },
+    "runFileUnwritten": {
+      "explanation": "The run keeps, in a file on this machine's disk, what it writes in the org, and the disk took no more lines of it: the run stopped there and sent nothing after it. The message says why. What it wrote before that is in the target org.",
+      "action": "Free some space on that disk, or let your user write in that folder. Then open the run in its history: what it created can be taken back from there, and a clone can be resumed."
+    },
     "journalUnavailable": {
       "explanation": "The run keeps on this machine's disk the ids it maps and where it would be taken up, and its journal there could not be opened: the message names the folder and why. Nothing was written.",
       "action": "Free some space on that disk, or let your user write in that folder, then run it again."
