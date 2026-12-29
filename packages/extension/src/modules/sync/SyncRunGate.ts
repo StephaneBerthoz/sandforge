@@ -538,6 +538,10 @@ function writeCallsOf(
  *   writes over (`overwriteReadsOf`), each key at its length escaped
  *   (`textKeyCharacters`), and once a run whether its user reads encrypted
  *   fields in clear;
+ * - of a run that holds an update to what it read of its records
+ *   (`WriterCalls.read`) — one compared with the target's, the lookups owed,
+ *   the relations of contacts —, the target's clock, once: a record changed
+ *   between the two is read and sent again besides, counted nowhere;
  * - of each object it inserts, updates or upserts, the rows the target
  *   refused for a lookup or for fields a rule named, sent again, each call
  *   of an update or an upsert read first: counted at their floor, a call a
@@ -612,6 +616,7 @@ export function syncRequestsPastTheGate(
 ): number {
   let requests = 0;
   let overwritten = false;
+  let held = false;
   for (const { objectApiName, rows, key, fields } of path.compares ?? []) {
     requests += targetByKeyRequests(objectApiName, rows, key, fields);
   }
@@ -644,6 +649,7 @@ export function syncRequestsPastTheGate(
     }
     if (object.operation !== 'update' && object.operation !== 'upsert') continue;
     overwritten = true;
+    held ||= (path.compares ?? []).length > 0;
     requests += overwriteReadsOf(
       [...writeCallsOf(object, path), ...SENT_AGAIN_FLOOR],
       object.overwriteKey ?? UNKNOWN_KEY[object.operation],
@@ -655,6 +661,7 @@ export function syncRequestsPastTheGate(
     const calls = callsOf(rows, Math.min(batchSize || most, most));
     if (calls.length === 0) continue;
     overwritten = true;
+    held = true;
     requests += 2 * calls.length + overwriteReadsOf(calls, LOOKUPS_KEY);
   }
   const creating = (name: string): SyncCountedObject | undefined =>
@@ -682,6 +689,7 @@ export function syncRequestsPastTheGate(
     if (!object || rows <= 0) continue;
     const updates = callsOf(rows, object.batchSize ?? SF_LIMITS.REST_API_BATCH_SIZE);
     overwritten = true;
+    held ||= object === relations;
     requests +=
       Math.ceil(rows / perStatement) +
       updates.length +
@@ -717,6 +725,7 @@ export function syncRequestsPastTheGate(
       });
   }
   if (overwritten) requests += 1;
+  if (held || (counted.personContactsLinked ?? 0) > 0) requests += 1;
   if (counted.currenciesRead) requests += CURRENCY_REQUESTS_MOST;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
   return requests;

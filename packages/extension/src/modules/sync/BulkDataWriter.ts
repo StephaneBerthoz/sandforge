@@ -57,6 +57,8 @@ import { withZeroKeysTaken } from '../../core/common/zeroKeys.js';
 import { refusedForWantOfAnAddress } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { createAlone, type CreatesOne } from '../../core/common/insertAlone.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
+import { OrgClock } from '../../core/common/orgClock.js';
 import { isAuthError } from '../../core/common/isAuthError.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import {
@@ -70,11 +72,18 @@ import type { OperationOutcome } from './DataSync.js';
 import type { LeavesToTarget } from './lateEdits.js';
 import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
-import type { SyncOverwriteKeeper } from './syncOverwrites.js';
+import type { ReadBeforeACall, SyncOverwriteKeeper } from './syncOverwrites.js';
 import { jobWords, sentAgainWords } from './syncRunWords.js';
 import { unmatchedWritesOf, type UnmatchedWrites } from './unmatchedWrites.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import {
+  CHANGED_EACH_TIME,
+  conditionHeaders,
+  updateUnlessChanged,
+  type RecordsRead,
+  type WriteCondition,
+} from '../../core/common/updateUnlessChanged.js';
 import { mayHaveBeenWrittenWords } from '../../core/engine/brokenCall.js';
 
 /** Record count threshold above which the streaming pipeline is used. */
@@ -129,6 +138,29 @@ type JsforceResult = {
   /** On an upsert: whether the org created the record rather than updated it. */
   created?: boolean;
 };
+
+/** What came of one REST call: an outcome per row, as the org answered it, or what the call threw. */
+interface CallAnswered {
+  answers: OperationOutcome[];
+  raw: readonly JsforceResult[];
+  thrown?: unknown;
+}
+
+/** The outcome of a row the org gave no answer for. */
+const noAnswer = (answered: number, sent: number): OperationOutcome => ({
+  success: false,
+  errors: [
+    `No result returned for the record: the org answered ${answered} of ` +
+      `the ${sent} records of its call`,
+  ],
+});
+
+/** The outcome of an update's row the target keeps every field of: as one written, nothing sent. */
+const nothingToSend = (row: Readonly<Record<string, unknown>>): OperationOutcome => ({
+  id: String(row.Id),
+  success: true,
+  errors: [],
+});
 
 /** The `created` flag of a write's answer, kept when the answer carries one. */
 function createdOf(answer: { created?: boolean }): Pick<OperationOutcome, 'created'> {
@@ -278,7 +310,8 @@ export interface UpdateOptions {
    * just before is still the target's — the lookups a run owes
    * (`owedLookups`) — reads it again before it writes it again: sent again
    * after a wait, a pause or a lock, a lookup went over a value set by hand
-   * meanwhile.
+   * meanwhile. So goes again, read again first, a row the target refused as
+   * changed since that read ({@link leaves}).
    */
   sendOnce?: boolean;
   /** As {@link WriterCalls.leaves}: an update's rows are told of by the writer's own hooks alone. */
@@ -309,6 +342,13 @@ export interface WriterCalls {
    * someone changed them since the run compared the two (`lateEdits`).
    */
   leaves?: LeavesToTarget;
+  /**
+   * What {@link before} last read of the records of `objectName`: when, and
+   * when the target dates each last. An update that {@link leaves} some of its
+   * fields is held to it, so that what someone types between that read and the
+   * call is left as well.
+   */
+  read?(objectName: string): ReadBeforeACall | undefined;
   /**
    * A call of `rows` rows of `objectName` is about to go.
    *
@@ -531,7 +571,7 @@ export function syncWriterCalls(
     | 'deleteBroke'
   >,
   overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'> &
-    Partial<Pick<SyncOverwriteKeeper, 'opened' | 'broke'>>,
+    Partial<Pick<SyncOverwriteKeeper, 'opened' | 'broke' | 'read'>>,
 ): WriterCalls {
   const creates = (operation: BulkOperation): boolean =>
     operation === 'insert' || operation === 'upsert';
@@ -544,6 +584,7 @@ export function syncWriterCalls(
       ? {
           before: (objectName, operation, rows, externalIdField, leaves) =>
             overwrites.before(objectName, operation, rows, externalIdField, leaves),
+          read: (objectName) => overwrites.read?.(objectName),
         }
       : {}),
     // Each line handed back to the writer, which sends the call once it is written.
@@ -678,11 +719,17 @@ export class BulkDataWriter {
   /** The rows sent again on their own for a duplicate rule, and what pays for them. */
   private readonly ruledRows: RuledRowsSent;
 
+  /** The target's clock, asked once, for the updates held to what they read ({@link WriterCalls.read}). */
+  private readonly clock: OrgClock;
+
   /** @param deps - Injected writer dependencies. */
   constructor(private readonly deps: BulkDataWriterDeps) {
     this.splitting = deps.splitting ?? limitSplitting(deps.splitAllowance);
     this.ruledRows = new RuledRowsSent(this.splitting.allowance);
     this.wait = deps.wait ?? ((ms) => waitUnlessStopped(ms, deps.signal));
+    this.clock = new OrgClock({
+      serverTime: async () => (await deps.connection.soap.getServerTimestamp()).timestamp,
+    });
     this.retryOp = new RetryableOperation({
       retryConfig: deps.retryConfig,
       signal: deps.signal,
@@ -1025,11 +1072,11 @@ export class BulkDataWriter {
     { sendOnce: once = false, leaves }: UpdateOptions,
   ): Promise<OperationOutcome[]> {
     const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
-    const update = (batch: Record<string, unknown>[]) =>
+    const update = (batch: Record<string, unknown>[], condition?: WriteCondition) =>
       this.deps.connection
         .sobject(objectName)
         .update(batch as Array<Record<string, unknown> & { Id: string }>, {
-          headers: recordWriteHeaders(),
+          headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
         }) as unknown as Promise<JsforceResult[]>;
     const failure = 'Update failed after retries';
     if (once) {
@@ -1791,7 +1838,7 @@ export class BulkDataWriter {
     objectName: string,
     items: T[],
     batchSize: number,
-    call: (batch: T[]) => Promise<JsforceResult[]>,
+    call: (batch: T[], condition?: WriteCondition) => Promise<JsforceResult[]>,
     failureMessage: string,
     calls: WriterCalls | undefined = this.deps.calls,
     externalIdField?: string,
@@ -1832,29 +1879,25 @@ export class BulkDataWriter {
       nextInOrder += part.length;
       return undefined;
     };
+    const rowsAt = (part: readonly number[]): Array<Record<string, unknown>> =>
+      part.map((index) => items[index] as unknown as Record<string, unknown>);
+    /** What the call of the items at `part` writes over, kept before it goes (`refusedBefore`). */
+    const keep = (part: readonly number[]): Promise<OperationOutcome[] | undefined> =>
+      this.refusedBefore(calls, objectName, operation, rowsAt(part), externalIdField);
     /**
-     * One call of the items at `part`: an outcome per row the org answered,
-     * or `'stop'` when the cancel came before it went, or before it was tried
-     * again.
+     * One call of the items at `part`, what it writes over kept: an outcome
+     * per row the org answered, or `'stop'` when the cancel came before it was
+     * tried again.
+     *
+     * @param kept - The items that was kept for, when more than those the call
+     *   sends: the others are answered written, holding nothing to send.
      */
-    const send = async (
+    const go = async (
       part: readonly number[],
-    ): Promise<{ answers: OperationOutcome[] } | 'stop'> => {
+      condition?: WriteCondition,
+      kept: readonly number[] = part,
+    ): Promise<CallAnswered | 'stop'> => {
       const batch = part.map((index) => items[index]);
-      // What the call writes over, kept before it goes: a call that could
-      // not keep it is not sent, its rows refused with why, and the next
-      // call is tried as it comes.
-      if (operation !== 'delete') {
-        const refused = await this.refusedBefore(
-          calls,
-          objectName,
-          operation,
-          batch as unknown as Array<Record<string, unknown>>,
-          externalIdField,
-        );
-        if (refused) return { answers: refused };
-        if (this.deps.signal?.aborted) return 'stop';
-      }
       // Said before each try, again before each after the first: a call
       // tried again after a wait — up to a minute for a request limit —
       // writes long after the date its first line gave it, and the sweep of
@@ -1865,7 +1908,7 @@ export class BulkDataWriter {
       // configuration is refused rather than copying its rows again.
       const retryResult = await (once ? this.onceOp : this.retryOp).execute(async () => {
         await calls?.sending(objectName, operation, batch.length, deletedIds(operation, batch));
-        return call(batch);
+        return call(batch, condition);
       });
       // Its line refused, the try was not sent: no call goes after it, and
       // the hooks told of it before are told it wrote nothing — left counted,
@@ -1878,15 +1921,16 @@ export class BulkDataWriter {
       // The call failed and the cancel came before it was tried again:
       // none of it was written, and nothing after it is sent.
       if (retryResult.cancelled) {
-        const places = placesOf(part);
+        const places = placesOf(kept);
         calls?.answered(objectName, operation, [], places && []);
         return 'stop';
       }
       const answered: OperationOutcome[] = [];
+      let raw: JsforceResult[] = [];
+      let thrown: unknown;
       if (retryResult.success && retryResult.result) {
-        for (const r of Array.isArray(retryResult.result)
-          ? retryResult.result
-          : [retryResult.result]) {
+        raw = Array.isArray(retryResult.result) ? retryResult.result : [retryResult.result];
+        for (const r of raw) {
           const outcome = this.restOutcome(objectName, r);
           // Read from the row's own answer, every error of it: a call that
           // threw answers no row of its own, and no limit is read from it.
@@ -1901,7 +1945,8 @@ export class BulkDataWriter {
         // settles it: answered alone, it read as a call that created nothing.
         // Each row says so, as a seed's does: its error alone read as a row
         // the org refused, which nothing wrote.
-        const thrown = retryResult.error?.message ?? failureMessage;
+        thrown = retryResult.error ?? new Error(failureMessage);
+        const words = retryResult.error?.message ?? failureMessage;
         const broke = whatTheWriteLeft(retryResult.error) === 'may-have-written';
         if (broke) calls?.broken?.(objectName, operation, batch.length);
         answered.push(
@@ -1909,8 +1954,8 @@ export class BulkDataWriter {
             success: false as const,
             errors: [
               broke
-                ? mayHaveBeenWrittenWords(thrown, operation === 'update' || operation === 'delete')
-                : thrown,
+                ? mayHaveBeenWrittenWords(words, operation === 'update' || operation === 'delete')
+                : words,
             ],
           })),
         );
@@ -1922,8 +1967,98 @@ export class BulkDataWriter {
         answered,
         part.map((index) => at?.[index] ?? index),
       );
-      calls?.answered(objectName, operation, taken, placesOf(part));
-      return { answers: taken };
+      let told = taken;
+      if (kept.length > part.length) {
+        const placed = new Map(part.map((index, k) => [index, taken[k]]));
+        told = kept.map((index) => placed.get(index) ?? nothingToSend(rowsAt([index])[0]));
+      }
+      calls?.answered(objectName, operation, told, placesOf(kept));
+      return { answers: taken, raw, ...(thrown === undefined ? {} : { thrown }) };
+    };
+    /**
+     * An update some fields of which the target keeps (`WriterCalls.leaves`),
+     * held to the read made right before it: a record someone changed since is
+     * refused by the org alone, read again, what is theirs taken out of its
+     * row, and sent what is left of it (`updateUnlessChanged`).
+     */
+    const sendHeld = async (part: readonly number[]): Promise<CallAnswered | 'stop'> => {
+      const had = new Map(rowsAt(part).map((row) => [row, Object.keys(row).length]));
+      /** Whether all a row was to give is the target's by now. */
+      const emptied = (row: Record<string, unknown>): boolean =>
+        Object.keys(row).length === 1 && (had.get(row) ?? 1) > 1;
+      const answers = new Map<number, OperationOutcome>();
+      /** The items of the last read, until a call of them goes. */
+      let kept: readonly number[] | undefined;
+      const read = async (these: readonly number[]): Promise<RecordsRead<number, 'filled'>> => {
+        if (kept) calls?.unsent?.(objectName, operation);
+        kept = undefined;
+        const refused = await keep(these);
+        if (refused) {
+          these.forEach((index, k) => answers.set(index, refused[k]));
+          throw new Error(refused[0]?.errors[0]);
+        }
+        kept = these;
+        const { began = monotonicNow(), modified } = calls?.read?.(objectName) ?? {};
+        return {
+          began,
+          of: new Map(
+            these.map((index) => {
+              const [row] = rowsAt([index]);
+              return [
+                index,
+                {
+                  at: modified?.get(String(row.Id).slice(0, 15)) ?? Number.NaN,
+                  ...(emptied(row) ? { theirs: 'filled' as const } : {}),
+                },
+              ];
+            }),
+          ),
+        };
+      };
+      const outcomes = await updateUnlessChanged<number, { errors?: unknown }, 'filled'>({
+        rows: part,
+        clock: this.clock,
+        ...(this.deps.signal ? { signal: this.deps.signal } : {}),
+        readAgain: read,
+        send: async (these, condition) => {
+          const came = await go(these, condition, kept);
+          kept = undefined;
+          if (came === 'stop') return undefined;
+          these.forEach((index, k) => {
+            answers.set(index, came.answers[k] ?? noAnswer(came.answers.length, these.length));
+          });
+          if (came.thrown !== undefined) throw came.thrown;
+          return came.raw;
+        },
+      });
+      if (kept) calls?.unsent?.(objectName, operation);
+      for (const [index, outcome] of outcomes) {
+        if ('theirs' in outcome) answers.set(index, nothingToSend(rowsAt([index])[0]));
+        else if ('changing' in outcome) {
+          answers.set(index, { success: false, errors: [CHANGED_EACH_TIME] });
+        }
+      }
+      const settled = part.flatMap((index) => answers.get(index) ?? []);
+      return settled.length < part.length ? 'stop' : { answers: settled, raw: [] };
+    };
+    /**
+     * One call of the items at `part`: an outcome per row the org answered,
+     * or `'stop'` when the cancel came before it went, or before it was tried
+     * again.
+     */
+    const send = async (
+      part: readonly number[],
+    ): Promise<{ answers: OperationOutcome[] } | 'stop'> => {
+      if (operation === 'update' && calls?.leaves && calls.read) return sendHeld(part);
+      // What the call writes over, kept before it goes: a call that could
+      // not keep it is not sent, its rows refused with why, and the next
+      // call is tried as it comes.
+      if (operation !== 'delete') {
+        const refused = await keep(part);
+        if (refused) return { answers: refused };
+        if (this.deps.signal?.aborted) return 'stop';
+      }
+      return go(part);
     };
     if (once) return this.sendOnce(objectName, items.length, send);
     if (this.deps.splitOnLimits !== true) {
@@ -1975,13 +2110,7 @@ export class BulkDataWriter {
             if (again.has(k)) return;
             // One answer per item sent is what the API gives; an item it gave
             // none for failed.
-            rows[index] = answers[k] ?? {
-              success: false,
-              errors: [
-                `No result returned for the record: the org answered ${answers.length} of ` +
-                  `the ${part.length} records of its call`,
-              ],
-            };
+            rows[index] = answers[k] ?? noAnswer(answers.length, part.length);
           });
         },
         // The refusal as it comes. What follows it — a record on its own,

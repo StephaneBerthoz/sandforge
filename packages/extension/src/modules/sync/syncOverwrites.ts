@@ -31,6 +31,7 @@ import {
 } from '../../core/common/soqlValidator.js';
 import type { CallLine } from '../../core/engine/callLines.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { monotonicNow } from '../../core/common/monotonic.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { UnmatchedWrites } from './unmatchedWrites.js';
 import type { LeavesToTarget } from './lateEdits.js';
@@ -76,6 +77,14 @@ export interface SyncOverwriteKeeperDeps {
   viewsEncrypted?: ViewsEncrypted;
 }
 
+/** What the keeper read of the records a call reaches, right before it goes. */
+export interface ReadBeforeACall {
+  /** When the read began, by `monotonicNow`. */
+  began: number;
+  /** When the target dates each record's last change, in epoch milliseconds, by its first fifteen characters. */
+  modified: ReadonlyMap<string, number>;
+}
+
 /** See the module's comment. */
 export interface SyncOverwriteKeeper {
   /**
@@ -94,6 +103,11 @@ export interface SyncOverwriteKeeper {
     externalIdField?: string,
     leaves?: LeavesToTarget,
   ): Promise<string | undefined>;
+  /**
+   * What the last {@link before} of `objectName` read; nothing when it read
+   * none, or the target dates no change of the object.
+   */
+  read(objectName: string): ReadBeforeACall | undefined;
   /**
    * The call {@link before} was asked of is the Bulk API job `jobId`, which
    * the org has just opened: the line that names it, when the call writes over
@@ -498,6 +512,8 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
   const stampedOf = new Map<string, Set<string>>();
   /** Per object, false once a read of its stamps was refused: it is read without them. */
   const stampsRead = new Map<string, boolean>();
+  /** Per object, what the last call's read found of its records. */
+  const lastRead = new Map<string, ReadBeforeACall>();
 
   const maskedFieldsOf = (objectName: string): Promise<ReadonlySet<string>> => {
     const describe = deps.describe;
@@ -553,6 +569,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
     before: async (objectName, operation, rows, externalIdField, leaves) => {
       // One left there answered nothing: a job that could not be read back.
       broke(objectName);
+      lastRead.delete(objectName);
       if ((operation !== 'update' && operation !== 'upsert') || rows.length === 0) return undefined;
       const keyField = operation === 'update' ? 'Id' : (externalIdField ?? 'Id');
       const byId = keyField === 'Id';
@@ -590,6 +607,8 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
         const stamped = [...base, ...STAMP_FIELDS.filter((field) => !base.includes(field))];
         const perQuery = stamped.length > WIDE_COLUMNS ? KEYS_PER_QUERY / 4 : KEYS_PER_QUERY;
         const held = new Map<string, Array<Record<string, unknown>>>();
+        const modified = new Map<string, number>();
+        const began = monotonicNow();
         let columns = stampsRead.get(objectName) === false ? base : stamped;
         for (const list of inLists([...values.values()], perQuery)) {
           const statement = (named: readonly string[]): string =>
@@ -607,8 +626,11 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
             const key = keyOf(byId ? record.Id : record[keyField], byId);
             if (key === undefined || typeof record.Id !== 'string') continue;
             held.set(key, [...(held.get(key) ?? []), record]);
+            const at = Date.parse(String(record.LastModifiedDate));
+            if (Number.isFinite(at)) modified.set(recordKey(record.Id), at);
           }
         }
+        if (modified.size > 0) lastRead.set(objectName, { began, modified });
 
         // Of each row, the record it reaches — one the target holds alone
         // under its key — and what of it is not kept yet.
@@ -730,6 +752,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
         return refusalOf(objectName, rows.length, err);
       }
     },
+    read: (objectName) => lastRead.get(objectName),
     opened: (objectName, jobId) =>
       inItsFile(objectName) ? deps.recorder.overwriteOpened?.(objectName, jobId) : undefined,
     broke,

@@ -738,6 +738,24 @@ describe("the command line's read after a Sync run, priced at its gate", () => {
 describe('what a run sends its target from its gate on, beside its writes', () => {
   const ID = { characters: 20, wide: false };
 
+  it('prices the clock of the target, asked once a run, where it holds an update to what it read of its records', () => {
+    const accounts = { objectApiName: 'Account', operation: 'update' as const, overwriteKey: ID };
+    const compared = { objectApiName: 'Account', rows: 10, key: ID, fields: ['Name'] };
+    const objects = [{ ...accounts, rows: 10 }];
+    const owed = [10, 20].map((rows) => ({ objectApiName: 'Contact', rows, batchSize: 200 }));
+    const pricedOf = (
+      counted: Parameters<typeof syncRequestsPastTheGate>[0],
+      compares: Array<typeof compared> = [],
+    ): number => syncRequestsPastTheGate(counted, { compares });
+
+    // The read of the target's accounts, and the clock.
+    expect(pricedOf({ objects }, [compared]) - pricedOf({ objects })).toBe(1 + 1);
+    // Of each object owed a lookup, a read, the update, what is read before
+    // it and that again without its dates; the clock once for the two, and
+    // what tells whether the run's user reads encrypted fields.
+    expect(pricedOf({ objects: [], owedLookups: owed })).toBe(2 * (1 + 1 + 2) + 1 + 1);
+  });
+
   it('prices the reads of the key of an object matched on fields, a statement for 200 rows', () => {
     const keyed = (rows: number) => [
       {
@@ -869,11 +887,12 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncWritesOf(owing)('Account', 'update')).toBe(true);
     // Two calls of two hundred at most, each read first by the run; the
     // keeper's reads of what they write over, 181 ids a statement, once more
-    // without the stamps; and whether its user reads encrypted fields.
+    // without the stamps; whether its user reads encrypted fields; and the
+    // target's clock, for the updates held to what they read.
     const { owedLookups, ...without } = owing;
     expect(owedLookups).toHaveLength(1);
     expect(syncRequestsPastTheGate(owing, {}) - syncRequestsPastTheGate(without, {})).toBe(
-      2 * 2 + (2 + 1 + 1) + 1,
+      2 * 2 + (2 + 1 + 1) + 1 + 1,
     );
   });
 
@@ -909,9 +928,9 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     // 300 relations, 50 the gate told linked: any of their contacts may be
     // one the target holds. Read 200 contacts a statement, updated in two
     // calls, each read first as any update, once more without the stamps,
-    // and whether encrypted fields read in clear.
+    // whether encrypted fields read in clear, and the target's clock.
     expect(syncRequestsPastTheGate({ objects, relationsLinked: 50 }, {})).toBe(
-      2 + 2 + (2 + 1 + 1) + 1 + SENT_AGAIN,
+      2 + 2 + (2 + 1 + 1) + 1 + 1 + SENT_AGAIN,
     );
     // 250 prices the target holds: two calls refused, two reads of them.
     expect(syncRequestsPastTheGate({ objects: [], pricesLinked: 250 }, {})).toBe(2 + 2);
@@ -949,8 +968,9 @@ describe('what a run sends its target from its gate on, beside its writes', () =
 
   it('prices the reads that say which contact the target holds with each person account', () => {
     const objects = [{ objectApiName: 'Contact', operation: 'insert' as const, rows: 1 }];
+    // And the target's clock, for the update that gives their accounts what they lack.
     expect(syncRequestsPastTheGate({ objects, personContactsLinked: 201 }, {})).toBe(
-      2 + SENT_AGAIN,
+      2 + 1 + SENT_AGAIN,
     );
     // And of the contacts its records name that it does not read.
     expect(syncRequestsPastTheGate({ objects, personContactsNamed: 401 }, {})).toBe(3 + SENT_AGAIN);
@@ -1059,8 +1079,9 @@ describe('of a run both ways, the read of the target’s records it compares wit
     const one = await measureSyncWrite(write, measures());
     const both = await measureSyncWrite(write, measures({ comparesTarget: true }));
 
-    // 400 accounts, 181 ids a statement, and the contacts' one.
-    expect(both.api.estimate).toBe(one.api.estimate + 3 + 1);
+    // 400 accounts, 181 ids a statement, the contacts' one, and the target's
+    // clock, for the updates held to what they read.
+    expect(both.api.estimate).toBe(one.api.estimate + 3 + 1 + 1);
 
     // On the command line, past what it had sent before its gate.
     const oneSent = await measureSyncWrite(write, measures({ sentBefore: () => 20 }));
@@ -1068,7 +1089,7 @@ describe('of a run both ways, the read of the target’s records it compares wit
       write,
       measures({ sentBefore: () => 20, comparesTarget: true }),
     );
-    expect(bothSent.api.estimate).toBe(oneSent.api.estimate + 3 + 1);
+    expect(bothSent.api.estimate).toBe(oneSent.api.estimate + 3 + 1 + 1);
   });
 
   it('says that a read of the target is sent again after a passing failure, its requests on top, where the run reads it so, and counts it nowhere', async () => {

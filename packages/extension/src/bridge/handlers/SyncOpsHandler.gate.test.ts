@@ -474,9 +474,10 @@ describe('a Sync run held to what the target has left, before its first write', 
       const ofContacts = targetStatements.filter((soql) => / FROM Contact\b/.test(soql));
       expect(ofContacts.length).toBeGreaterThan(0);
       for (const soql of ofContacts) expect(soql).toMatch(/ WHERE Id IN \(/);
-      // One statement of thirty ids.
+      // One statement of thirty ids, and the target's clock, for the updates
+      // held to what the run reads right before them.
       expect(oneWay).toEqual(expect.any(Number));
-      expect(bothWays).toBe((oneWay ?? 0) + 1);
+      expect(bothWays).toBe((oneWay ?? 0) + 1 + 1);
     });
 
     it('says its read of the target is sent again past a passing failure, as many times as its retry, beside its requests', async () => {
@@ -516,8 +517,8 @@ describe('a Sync run held to what the target has left, before its first write', 
       const bothWays = await estimateOf('bidirectional', 'sim-wide-both-ways');
 
       // A statement of the first group, and one of each other group for the
-      // 30 contacts it returns.
-      expect(bothWays).toBe((oneWay ?? 0) + 1 + 2);
+      // 30 contacts it returns; and the target's clock.
+      expect(bothWays).toBe((oneWay ?? 0) + 1 + 2 + 1);
     });
   });
 

@@ -54,13 +54,18 @@ function selected(rows: readonly Row[], soql: string): Row[] {
 
 /**
  * Two sandboxes holding `source` and `target`: the rows the target is sent by
- * an upsert. `user` is who the target says the session is; `onceCompared`
- * runs once the target's records have been read a first time.
+ * an upsert, or by an update, `held` told the date each update is held to.
+ * `user` is who the target says the session is; `onceCompared` runs once the
+ * target's records have been read a first time.
  */
 function mockOrgs(
   source: readonly Row[],
   target: readonly Row[],
-  { user, onceCompared }: { user?: string; onceCompared?: () => void } = {},
+  {
+    user,
+    onceCompared,
+    held,
+  }: { user?: string; onceCompared?: () => void; held?: (since: string | undefined) => void } = {},
 ): Row[] {
   const sent: Row[] = [];
   let compared = false;
@@ -86,7 +91,11 @@ function mockOrgs(
       })),
       sobject: vi.fn(() => ({
         create: vi.fn(),
-        update: vi.fn(),
+        update: vi.fn(async (batch: Row[], options?: { headers?: Record<string, string> }) => {
+          held?.(options?.headers?.['If-Unmodified-Since']);
+          sent.push(...batch.map((row) => ({ ...row })));
+          return batch.map((row) => ({ id: row.Id, success: true, errors: [] }));
+        }),
         destroy: vi.fn(),
         upsert: vi.fn(async (batch: Row[]) => {
           sent.push(...batch.map((row) => ({ ...row })));
@@ -247,4 +256,18 @@ describe('a Sync run from the panel under “target wins”', () => {
       expect(sent[0].LastName).toBe(name);
     },
   );
+
+  it('holds an update by the records’ ids to what it read right before it, and an update of a run one way to nothing', async () => {
+    const dated = { ...edited, LastModifiedDate: '2026-10-01T10:01:00.000+0000' };
+    const held = vi.fn();
+    const config = contacts({ operation: 'update', externalIdField: undefined });
+
+    const sent = mockOrgs([{ ...source, Id: edited.Id }], [dated], { held });
+    await run({ ...config, conflictStrategy: 'merge' });
+    mockOrgs([{ ...source, Id: edited.Id }], [dated], { held });
+    await run({ ...config, direction: 'source_to_target', conflictStrategy: 'source_wins' });
+
+    expect(sent.map((row) => row.LastName)).toEqual(['SourceValue']);
+    expect(held.mock.calls).toEqual([['Thu, 01 Oct 2026 10:01:00 GMT'], [undefined]]);
+  });
 });
