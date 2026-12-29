@@ -4,8 +4,9 @@
  *
  * A delete took its records: found deleted by the next send, they were said
  * gone before it, and what gives back the records a run deleted had none of
- * them. An undelete is read so too: of what the next send no longer finds in
- * the recycle bin, the first one took out what the org dates back since. A file linked to a record is
+ * them. Those the org dates deleted since the first send are its own. An
+ * undelete is read so too: of what the next send no longer finds in the
+ * recycle bin, the first one took out what the org dates back since. A file linked to a record is
  * refused a second link to it, and an article published twice may be refused
  * too: both are looked at in the org first, and only what is not done goes
  * again.
@@ -36,6 +37,8 @@ const CREATED_TOGETHER = /^(.*\/services\/data\/v[\d.]+\/)composite\/sobjects(?:
 
 /** The link of a file to a record: one at most for both, which the platform holds to. */
 const FILE_LINK = 'ContentDocumentLink';
+/** What the id of one begins with. */
+const FILE_LINK_IDS = '06A';
 
 /** What the org answers of a row it took. */
 export const taken = (id: string): unknown => ({ id, success: true, errors: [] });
@@ -87,23 +90,47 @@ export async function theOthersAgain(
 /** The code a record found deleted is refused with. */
 const FOUND_DELETED = 'ENTITY_IS_DELETED';
 
-/** `answer`, of a delete whose first answer was lost: the records it finds deleted are those the first one took. */
-export function deletedBefore(request: Request, answer: Answer): Answer {
+/**
+ * `answer`, of a delete whose first answer was lost: of the records it finds
+ * deleted, those the org dates deleted since that first send are those it
+ * took. The others were gone before the call, and stay said so: counted
+ * deleted, an undo would bring back what someone else deleted.
+ *
+ * The org shows no link of a file once removed, and dates it in no read. The
+ * first send took those of the call when this one finds none left to remove.
+ */
+export async function deletedBefore(
+  carry: Carry,
+  request: Request,
+  answer: Answer,
+  firstSentAt: number,
+): Promise<Answer> {
+  const [, api, tooling, , one] = BY_THEIR_IDS.exec(request.url) ?? [];
   const body = jsonOf(answer.body);
   if (!Array.isArray(body)) return answer;
-  const [, , , , one] = BY_THEIR_IDS.exec(request.url) ?? [];
-  if (one !== undefined) {
-    return body.some((error) => named(error)['errorCode'] === FOUND_DELETED)
-      ? answerOf(204)
-      : answer;
-  }
-  const ids = (/[?&]ids=([^&]*)/.exec(request.url)?.[1] ?? '').split(/,|%2C/i);
-  const rows = body.map((row, at) => {
-    const { errors } = named(row);
-    const gone =
-      Array.isArray(errors) && errors.some((error) => named(error)['statusCode'] === FOUND_DELETED);
-    return gone ? taken(ids[at] ?? String(named(row)['id'])) : (row as unknown);
+  const ids =
+    one === undefined ? (/[?&]ids=([^&]*)/.exec(request.url)?.[1] ?? '').split(/,|%2C/i) : [one];
+  const gone = ids.filter((_, at) => {
+    const errors = one === undefined ? named(body[at])['errors'] : body;
+    return (
+      Array.isArray(errors) &&
+      errors.some((error) => {
+        const { statusCode, errorCode } = named(error);
+        return (statusCode ?? errorCode) === FOUND_DELETED;
+      })
+    );
   });
+  const undated = (id: string): boolean => tooling !== undefined || id.startsWith(FILE_LINK_IDS);
+  const noneNow = gone.length === ids.length;
+  const dated = gone.filter((id) => !undated(id));
+  const itsOwn =
+    dated.length === 0
+      ? new Set<string>()
+      : await since('deleted', { carry, request, api }, dated, firstSentAt);
+  const took = new Set(gone.filter((id) => (undated(id) ? noneNow : itsOwn.has(keyOf(id)))));
+  if (took.size === 0) return answer;
+  if (one !== undefined) return answerOf(204);
+  const rows = ids.map((id, at) => (took.has(id) ? taken(id) : (body[at] as unknown)));
   return { ...answer, body: JSON.stringify(rows) };
 }
 

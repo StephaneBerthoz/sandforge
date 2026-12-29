@@ -40,7 +40,7 @@ describe('a call sent again after one whose answer was lost', () => {
     const conn = await connectedTo(org);
     const answers = [await accounts(conn).destroy(ids as string[])].flat();
     expect(answers.map(({ success }) => success)).toEqual(Array(count).fill(true));
-    expect(org.calls).toHaveLength(2);
+    expect(org.calls.filter((call) => call.startsWith('DELETE'))).toHaveLength(2);
   });
 
   it('says gone, as before, what no delete of the run took', async () => {
@@ -50,6 +50,41 @@ describe('a call sent again after one whose answer was lost', () => {
     expect(gone).toMatchObject({ success: false, errors: [{ statusCode: 'ENTITY_IS_DELETED' }] });
     expect(deleted.success).toBe(true);
   });
+
+  it.each<Drop>(['before', 'after'])(
+    'says gone what was deleted before the run, its delete dropped %s the org had it',
+    async (drop) => {
+      const org = new DroppingOrg({ Id: B });
+      org.bin.set(A, { Id: A, ...changedOn(-LATER) });
+      org.drops = [drop];
+      const conn = await connectedTo(org);
+      const [gone, deleted] = await accounts(conn).destroy([A, B]);
+      expect(gone).toMatchObject({ success: false, errors: [{ statusCode: 'ENTITY_IS_DELETED' }] });
+      expect(deleted.success).toBe(true);
+
+      org.drops = [drop];
+      await expect(accounts(conn).destroy(A)).rejects.toMatchObject({
+        errorCode: 'ENTITY_IS_DELETED',
+      });
+    },
+  );
+
+  it.each<[Drop, boolean]>([
+    ['before', false],
+    ['after', true],
+  ])(
+    'says of a link it no longer finds, its removal dropped %s the org had it',
+    async (drop, taken) => {
+      // The org dates no removal of a link: what became of the others of its call tells.
+      const [GONE, HELD] = ['06A000000000001AAA', '06A000000000002AAA'];
+      const org = new DroppingOrg({ Id: HELD, ContentDocumentId: FILE, LinkedEntityId: B });
+      if (taken) org.records.set(GONE, { Id: GONE, ContentDocumentId: FILE, LinkedEntityId: A });
+      org.drops = [drop];
+      const conn = await connectedTo(org);
+      const answers = await conn.sobject('ContentDocumentLink').destroy([GONE, HELD]);
+      expect(answers.map(({ success }) => success)).toEqual([taken, true]);
+    },
+  );
 
   it('says back what the undelete whose answer was lost took out of the bin, and no more', async () => {
     const org = new DroppingOrg();

@@ -307,7 +307,7 @@ async function again(
   if (isLinking(request)) return linkedAgain(carry, request, options);
   const answer = await carry(request, options);
   return request.method === 'DELETE'
-    ? deletedBefore(request, answer)
+    ? deletedBefore(carry, request, answer, before.firstSentAt)
     : undeletedBefore(carry, request, answer, before.firstSentAt);
 }
 
