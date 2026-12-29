@@ -80,7 +80,8 @@ export interface SyncVerificationPartsProps {
 
 /**
  * What a verification of a Sync run adds to what the records come to: what
- * the run wrote of each object, the fields the target holds otherwise than
+ * the run wrote of each object, the fields it left as the source holds them
+ * though they hold personal data, those the target holds otherwise than
  * the run wrote them on the sample compared, and the email addresses and
  * phone numbers someone can be reached at. Field names and counts: no value.
  */
@@ -88,6 +89,9 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
   const { t } = useTranslation();
   const points = verification.contactPoints;
   const rewritten = verification.rewritten.some((object) => object.fields.length > 0);
+  const leftAsRead = Object.entries(verification.leftAsRead ?? {}).flatMap(([object, fields]) =>
+    fields.map((field) => `${object}.${field}`),
+  );
   // A value someone can be reached at that the run should have written unreachable.
   const unexpected = points.reachable > 0 && points.kept !== true;
   return (
@@ -105,6 +109,14 @@ export const SyncVerificationParts: React.FC<SyncVerificationPartsProps> = ({ ve
           )
           .join('; ')}
       </p>
+      {/* Compared with the source they are the same: the verdict says nothing of them. */}
+      {leftAsRead.length > 0 && (
+        <p data-testid="sync-verification-left-as-read" className="text-status-warning">
+          {counted(t, 'syncVerify.leftAsRead', leftAsRead.length, {
+            fields: leftAsRead.join(', '),
+          })}
+        </p>
+      )}
       {verification.rewrittenUnchecked !== undefined ? (
         <p data-testid="sync-verification-fields-unchecked" className="text-status-warning">
           {t('syncVerify.fieldsUnchecked', { reason: verification.rewrittenUnchecked })}

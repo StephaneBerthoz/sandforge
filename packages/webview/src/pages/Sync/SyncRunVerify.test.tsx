@@ -260,6 +260,25 @@ describe('SyncVerificationParts', () => {
     expect(said).toContain('1 short text the run read for personal data, not compared: Title');
   });
 
+  it('names the fields the run left as the source holds them, which its verdict says nothing of, and none when it left none', () => {
+    const { unmount } = render(
+      <SyncVerificationParts
+        verification={{
+          ...FOUND,
+          leftAsRead: { Opportunity: ['Name'], Contact: ['Badge__c'] },
+        }}
+      />,
+    );
+    expect(screen.getByTestId('sync-verification-left-as-read').textContent).toBe(
+      '2 fields that are personal or hold personal data are there as the source holds them, ' +
+        'since a write finds records by them: Opportunity.Name, Contact.Badge__c',
+    );
+    unmount();
+
+    render(<SyncVerificationParts verification={FOUND} />);
+    expect(screen.queryByTestId('sync-verification-left-as-read')).toBeNull();
+  });
+
   it('says no record was compared, and why, of a sample none of whose records the target holds: never every field as the run wrote it', () => {
     render(
       <SyncVerificationParts

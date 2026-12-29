@@ -270,8 +270,18 @@ describe('syncAnonymizationJson', () => {
         anonymized: true,
         anonymizedFields: { Contact: ['LastName'] },
         shortTexts: { Contact: ['Reference__c', 'Title'] },
+        // The email it matches on, written as read.
+        keysAsRead: { Contact: ['Ext_Email__c'] },
       });
     }
+    // The fields it left as read that are personal or hold personal data, as a clone names them.
+    expect(
+      syncAnonymizationJson('everything', true, {
+        ...anonymizer.report(true),
+        matchedAsRead: { Opportunity: 'Name' },
+        keysAsRead: { Contact: ['Badge__c'] },
+      }),
+    ).toMatchObject({ keysAsRead: { Opportunity: ['Name'], Contact: ['Badge__c'] } });
     // And how many names of its other records it read them for, counted.
     const namesInTexts = { people: 3, companies: 1, requests: 4 };
     expect(
@@ -285,7 +295,12 @@ describe('syncAnonymizationJson', () => {
         saltSource: 'run',
       }),
     ).not.toHaveProperty('shortTexts');
-    expect(syncAnonymizationJson('standard', false, anonymizer.report(true))).toEqual({
+    expect(
+      syncAnonymizationJson('standard', false, {
+        ...anonymizer.report(true),
+        matchedAsRead: { Opportunity: 'Name' },
+      }),
+    ).toEqual({
       anonymizationMode: 'standard',
       anonymized: false,
     });

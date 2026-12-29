@@ -187,7 +187,8 @@ export interface SyncAnonymizationReport {
   fields: Record<ApiName, string[]>;
   /**
    * Per object, the field the write matches on when it is one of its
-   * personal fields: written as the source holds it, since an upsert finds
+   * personal fields, or a text that holds personal data (`heldInKeys`):
+   * written as the source holds it, since an upsert finds
    * the target's record by it. A list for an object matched on several
    * fields (`SyncObjectConfig.matchKey`); one name, as every entry kept
    * before, for one field.
@@ -197,9 +198,24 @@ export interface SyncAnonymizationReport {
    * Per object, the other personal fields the target holds unique: written
    * as the source holds them, as keys a write may match on, which the
    * detector does not name by the words of their API name, a name in another
-   * language than English or a French social security number.
+   * language than English or a French social security number. And the texts
+   * that hold personal data (`heldInKeys`) among those the target holds
+   * unique, its External IDs, and those earlier runs of the configuration
+   * matched on (`matchedBefore`).
    */
   keysAsRead?: Record<ApiName, string[]>;
+  /**
+   * Per object, of the texts among `matchedAsRead` and `keysAsRead` no rule
+   * names personal, how many of the records hold in them something the run
+   * replaces in every other text: a name, an email, a phone number.
+   */
+  heldInKeys?: Record<ApiName, Record<ApiName, number>>;
+  /**
+   * Per object, the texts among `keysAsRead` left as read since earlier runs
+   * of the configuration matched on them: it may go back to it and find
+   * their copies.
+   */
+  matchedBefore?: Record<ApiName, string[]>;
   /**
    * Per object, the External IDs among `fields`: anonymized as any other
    * when the write does not match on them and the target does not hold them

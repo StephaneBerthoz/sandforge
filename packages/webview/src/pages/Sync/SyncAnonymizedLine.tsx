@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SyncAnonymizationReport } from '@sandforge/shared';
 import { NamesInTextsLines } from '../../components/ui/NamesInTextsResult';
+import { formatNumber } from '../../utils/formatters';
 
 /** Props for {@link SyncAnonymizedLine}. */
 export interface SyncAnonymizedLineProps {
@@ -18,7 +19,8 @@ export interface SyncAnonymizedLineProps {
  * history detail and a simulation say it: how many personal fields of which
  * objects, the values replaced, the objects that had no row to write, the
  * salt the pseudonyms are keyed by — said when it was drawn for the run
- * alone —, the field the write matched on written as read, the External IDs
+ * alone —, the fields written as read since a write finds records by them, one
+ * that is personal or a text that holds personal data, the External IDs
  * anonymized, which a later write may match on, the opt-outs written as read,
  * how many people and companies
  * of the source its texts were read for, what a delta run's next one does of
@@ -48,6 +50,25 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
     );
   const externalIds = namedIn(report.externalIds);
   const optOuts = namedIn(report.optOuts);
+  /** Why each field left as read is: personal by its name, or by what its records hold. */
+  const whyAsRead = (matched: boolean, object: string, field: string): string => {
+    const count = report.heldInKeys?.[object]?.[field];
+    if (count === undefined) {
+      return matched
+        ? t('sync.anonymize.matchedAsRead', { object, field })
+        : t('sync.anonymize.keysAsRead', { object, field });
+    }
+    const held = { count, formatted: formatNumber(count), object, field };
+    if (matched) return t('sync.anonymize.heldMatched', held);
+    return report.matchedBefore?.[object]?.includes(field)
+      ? t('sync.anonymize.heldMatchedBefore', held)
+      : t('sync.anonymize.heldKey', held);
+  };
+  const asRead = [report.matchedAsRead, report.keysAsRead].flatMap((kept, at) =>
+    Object.entries(kept ?? {}).flatMap(([object, names]) =>
+      [names].flat().map((field) => whyAsRead(at === 0, object, field)),
+    ),
+  );
   /** The objects whose names a delta run could not read, by what its next run does of their texts. */
   const unreadUntil = (next: 'again' | 'changed'): string =>
     (report.namesInTexts?.unread ?? [])
@@ -82,14 +103,12 @@ export const SyncAnonymizedLine: React.FC<SyncAnonymizedLineProps> = ({
           ? t('sync.anonymize.runSalt', { fingerprint })
           : t('sync.anonymize.salt', { fingerprint })}
       </p>
-      {/* One field, or the fields of a key of fields, each named. */}
-      {Object.entries(report.matchedAsRead ?? {}).flatMap(([object, field]) =>
-        (typeof field === 'string' ? [field] : field).map((name) => (
-          <p key={`${object}.${name}`} className="text-text-secondary">
-            {t('sync.anonymize.matchedAsRead', { object, field: name })}
-          </p>
-        )),
-      )}
+      {/* One field, or the fields of a key of fields, each named; then the other keys. */}
+      {asRead.map((line) => (
+        <p key={line} className="text-text-secondary">
+          {line}
+        </p>
+      ))}
       {externalIds.length > 0 && (
         <p className="text-text-secondary">
           {t('sync.anonymize.externalIds', { fields: externalIds.join(', ') })}

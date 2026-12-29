@@ -245,6 +245,16 @@ function orgs(shape: TargetShape = {}): { targetRequests: string[]; targetStatem
           errors: [],
         }));
       },
+      upsert: async (records: unknown[]) => {
+        await send('/composite/sobjects/upsert');
+        shape.onCreate?.();
+        return records.map(() => ({
+          id: `001${String(900 + created++).padStart(12, '0')}AAA`,
+          success: true,
+          created: true,
+          errors: [],
+        }));
+      },
       update: async (records: Array<{ Id: string }>) => {
         await send('/composite/sobjects/update');
         return records.map((record) => ({ id: record.Id, success: true, errors: [] }));
@@ -454,6 +464,27 @@ describe('sandforge-sync --json, its API requests', () => {
       if (held === undefined) delete process.env.SANDFORGE_FROZEN_SALT;
       else process.env.SANDFORGE_FROZEN_SALT = held;
     }
+  });
+
+  it('says before its first write the field it matches on and leaves as read, and names it at the end and in the head of --json', async () => {
+    const line = [...argv().slice(0, -1), 'Account:Name', '--anonymize-everything'];
+    let before = '';
+    orgs({ onCreate: () => (before ||= out.join('')) });
+    await main(line);
+    expect(before).toContain(
+      'anonymize: written as read, whatever it holds of a person: Account.Name: the write finds ' +
+        "the target's records by it",
+    );
+    const after = out.join('').slice(before.length);
+    expect(after).toContain(
+      "  Account.Name: personal, written as read: the write matches the target's records on it",
+    );
+
+    orgs();
+    expect(await summaryOf([...line, '--json'])).toMatchObject({
+      anonymizedFields: {},
+      keysAsRead: { Account: ['Name'] },
+    });
   });
 
   it('refuses a salt file it cannot read before any org is reached', async () => {

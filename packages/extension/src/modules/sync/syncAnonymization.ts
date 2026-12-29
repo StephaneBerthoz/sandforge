@@ -55,9 +55,10 @@
  *   beside another of its names, alone in the field, or with a capital where
  *   it is no common word (`redactShortText`); any other code or number stays.
  *   Never one this configuration matches on, the target holds unique or as
- *   an External ID, or a constant mapping writes. A name an upsert may match
- *   on (`idLookup`), an opportunity's, is read as the others when this one
- *   does not;
+ *   an External ID, or a constant mapping writes: the first three are read all
+ *   the same, and named when they hold what the others have replaced
+ *   (`keysAsRead`). A name an upsert may match on (`idLookup`), an
+ *   opportunity's, is read as the others when this one does not;
  * - in every text, the first and last name together of the people of the
  *   configuration's other records, the last name after a title, "Mme
  *   Dupont", the first or the last name alone of those the row points at, and
@@ -119,6 +120,7 @@ import {
   type FrozenSaltKeeper,
 } from '../frozendataset/FrozenSalt.js';
 import { MOVES_ITS_SOURCE, notSentAsRead } from './FieldMapping.js';
+import { keysAsReadLines, type KeysToLeave } from './keysAsRead.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncNames, type SyncNamesSource } from './syncNames.js';
 import { targetKeyOf } from './SyncSimulation.js';
@@ -337,6 +339,18 @@ export function classifiedTargetsOf(
   return targets;
 }
 
+/** A short text left as read, and why: see `SyncObjectAnonymization.keyTexts`. */
+export interface SyncKeyText extends SyncAnonymizedField {
+  /**
+   * What finds records by it: this configuration, which matches on it, an
+   * earlier run of it, or whatever load goes by the target's keys, an External
+   * ID or a field it holds unique.
+   */
+  by: 'configuration' | 'earlierRun' | 'target';
+  /** Whether it is an External ID, a code most often: no record is read for the names it may hold. */
+  externalId?: true;
+}
+
 /** The personal fields of one object the rows have anonymized, and its match fields when personal. */
 export interface SyncObjectAnonymization {
   fields: SyncAnonymizedField[];
@@ -359,6 +373,12 @@ export interface SyncObjectAnonymization {
    * constant mapping writes.
    */
   texts?: SyncAnonymizedField[];
+  /**
+   * The other short texts no rule names, left as read since a write finds
+   * records by them: read all the same, and named when they hold something
+   * the run replaces in the others (`SyncRunAnonymizer.report`).
+   */
+  keyTexts?: SyncKeyText[];
   /** The External IDs among `fields`: their values change as any other's, and are said. */
   externalIds?: string[];
   /** The checkboxes that say what a person chose, an opt-out or a consent, written as read. */
@@ -541,10 +561,12 @@ export function syncAnonymizedFieldsOf(
   if (optOuts.length > 0) result.optOuts = optOuts;
   // The short texts no rule names, by the type the target gives them: one
   // it gives none is no text the run can tell.
+  const ofOneLine = candidates.map((field) => ({ ...field, type: field.type ?? '' }));
+  const byRule = [...named, ...keys, ...kept];
   const texts = shortTextsOf(
     objectApiName,
-    candidates.map((field) => ({ ...field, type: field.type ?? '' })),
-    [...named, ...keys, ...kept],
+    ofOneLine,
+    byRule,
     // What this configuration matches on, or did in an earlier run, and the
     // External IDs, which the describe's fields do not mark: keys a load finds
     // its records by. Not every field an upsert may match on (`idLookup`): an
@@ -552,12 +574,28 @@ export function syncAnonymizedFieldsOf(
     // that never matched on it.
     [...matched, ...matchedBefore, ...(target.externalIds ?? [])],
   );
-  if (texts.length > 0) {
-    result.texts = texts.map((field) => ({
-      name: field.name,
-      treatment: 'redact' as const,
-      ...(field.length !== undefined ? { length: field.length } : {}),
-    }));
+  const asText = (field: { name: string; length?: number }): SyncAnonymizedField => ({
+    name: field.name,
+    treatment: 'redact' as const,
+    ...(field.length !== undefined ? { length: field.length } : {}),
+  });
+  if (texts.length > 0) result.texts = texts.map(asText);
+  // Those it leaves out for what finds records by them.
+  const read = new Set(texts.map(({ name }) => name));
+  const keyTexts = shortTextsOf(
+    objectApiName,
+    ofOneLine.map((field) => ({ ...field, unique: false })),
+    byRule,
+  ).filter(({ name }) => !read.has(name));
+  if (keyTexts.length > 0) {
+    result.keyTexts = keyTexts.map((field) => {
+      const key = field.name.toLowerCase();
+      return {
+        ...asText(field),
+        by: matched.has(key) ? 'configuration' : matchedBefore.has(key) ? 'earlierRun' : 'target',
+        ...(target.externalIds?.has(key) ? { externalId: true } : {}),
+      };
+    });
   }
   for (const field of candidates) {
     const key = field.name.toLowerCase();
@@ -659,6 +697,8 @@ function pseudonymIn(
  * @param names - The people and the companies of the run's other records every
  *   text is read for (`SyncNames.of`).
  * @param own - What keeps apart the values of the fields the target holds unique.
+ * @param keys - The short texts left as read (`SyncObjectAnonymization.keyTexts`),
+ *   and what is told of each that holds something the others have replaced.
  * @returns The values it changed.
  */
 export function anonymizeSyncRow(
@@ -669,6 +709,7 @@ export function anonymizeSyncRow(
   texts: readonly SyncAnonymizedField[] = [],
   names?: NamesAround,
   own?: SyncValuesApart,
+  keys?: { texts: readonly SyncAnonymizedField[]; holds: (field: string) => void },
 ): number {
   const byKey = new Map(fields.map((field) => [field.name.toLowerCase(), field]));
   const known: KnownValue[] = [];
@@ -727,8 +768,9 @@ export function anonymizeSyncRow(
     if (now !== held) changed++;
   }
   const short = new Map(texts.map((field) => [field.name.toLowerCase(), field]));
+  const left = new Map(keys?.texts.map((field) => [field.name.toLowerCase(), field]));
   for (const key of Object.keys(row)) {
-    const field = short.get(key.toLowerCase());
+    const field = short.get(key.toLowerCase()) ?? left.get(key.toLowerCase());
     const held = row[key];
     if (!field || typeof held !== 'string' || held === '') continue;
     const now = redactShortText(held, {
@@ -740,8 +782,13 @@ export function anonymizeSyncRow(
       field: field.name,
       names,
     });
+    if (now === held) continue;
+    if (left.has(key.toLowerCase())) {
+      keys?.holds(field.name);
+      continue;
+    }
     row[key] = now;
-    if (now !== held) changed++;
+    changed++;
   }
   return changed;
 }
@@ -770,6 +817,8 @@ export class SyncRunAnonymizer {
   private matchedBefore: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   /** The texts left out of the write, by object: see {@link noteTextsLeft}. */
   private readonly textsLeft = new Map<string, number>();
+  /** By object and field, the records whose text left as read holds personal data. */
+  private readonly heldInKeys = new Map<string, Map<string, number>>();
 
   private constructor(
     salt: string,
@@ -896,7 +945,13 @@ export class SyncRunAnonymizer {
   ): Promise<void> {
     if (objectConfig.operation === 'delete' || !this.readNames) return;
     await (this.namesRead ??= this.readNames());
-    const texts = textFieldsOf(this.selectionOf(objectConfig, target, syncMatchedOn(objectConfig)));
+    const selected = this.selectionOf(objectConfig, target, syncMatchedOn(objectConfig));
+    const texts = new Set(textFieldsOf(selected));
+    // A name matched on is read for the people of the records it hangs from
+    // too, to be named for what it holds.
+    for (const text of selected.keyTexts ?? []) {
+      if (text.by !== 'target' && !text.externalId) texts.add(text.name.toLowerCase());
+    }
     await this.names.parentsOf(
       objectConfig,
       sources.filter((_, at) =>
@@ -977,6 +1032,10 @@ export class SyncRunAnonymizer {
           return lacking && textsThatMaySayAName(row, texts, lacking);
         })
       : undefined;
+    const { objectApiName } = objectConfig;
+    const held = this.heldInKeys.get(objectApiName) ?? new Map<string, number>();
+    this.heldInKeys.set(objectApiName, held);
+    const holds = (field: string): void => void held.set(field, (held.get(field) ?? 0) + 1);
     for (const [at, row] of rows.entries()) {
       this.values += anonymizeSyncRow(
         row,
@@ -985,30 +1044,82 @@ export class SyncRunAnonymizer {
         this.digest,
         selected.texts,
         names(at),
-        { objectApiName: objectConfig.objectApiName, apart: this.apart },
+        { objectApiName, apart: this.apart },
+        { texts: selected.keyTexts ?? [], holds },
       );
     }
     return unsure;
   }
 
-  /**
-   * Of an object whose rows the run has anonymized, the fields it matches on
-   * that are personal, left as read; none before its first rows.
-   */
-  keptAsReadOf(objectApiName: string): readonly string[] {
-    return this.objects.get(objectApiName)?.matchedAsRead ?? [];
+  /** The short texts of an object left as read that held personal data, as they are named. */
+  private keysHolding(objectApiName: string): SyncKeyText[] {
+    const held = this.heldInKeys.get(objectApiName);
+    return (this.objects.get(objectApiName)?.keyTexts ?? []).filter(({ name }) => held?.has(name));
   }
 
   /**
-   * Of an object whose rows the run has anonymized, the fields it replaces
-   * and the short texts it reads, by name, for its file (`FieldsNotAsRead`);
-   * none before its first rows.
+   * What the run leaves as read whatever it holds, told before its first
+   * write: the personal fields and the texts each object is matched on, and
+   * the texts earlier runs of the configuration matched on. An object the
+   * target does not describe is told by its own refusal.
+   *
+   * @param describe - The target's describe of an object, as {@link anonymize} takes it.
+   */
+  async keysToLeave(
+    objects: readonly SyncObjectConfig[],
+    describe: (objectApiName: string) => Promise<AnonymizedTarget | null | undefined>,
+  ): Promise<KeysToLeave> {
+    const matched: Record<string, string[]> = {};
+    const matchedBefore: Record<string, string[]> = {};
+    for (const object of objects) {
+      if (object.operation === 'delete') continue;
+      const target = await describe(object.objectApiName).catch(() => undefined);
+      if (!target?.fields || target.fields.length === 0) continue;
+      const { matchedAsRead = [], keyTexts = [] } = this.choose(
+        object,
+        target,
+        syncMatchedOn(object),
+      );
+      const by = (which: SyncKeyText['by']): string[] =>
+        keyTexts.filter((text) => text.by === which).map(({ name }) => name);
+      const now = [...matchedAsRead, ...by('configuration')];
+      if (now.length > 0) matched[object.objectApiName] = now;
+      if (by('earlierRun').length > 0) matchedBefore[object.objectApiName] = by('earlierRun');
+    }
+    return { matched, matchedBefore };
+  }
+
+  /**
+   * Of an object whose rows the run has anonymized, the fields it matches on
+   * that are personal, or hold personal data, left as read; none before its
+   * first rows.
+   */
+  keptAsReadOf(objectApiName: string): readonly string[] {
+    return [
+      ...(this.objects.get(objectApiName)?.matchedAsRead ?? []),
+      ...this.keysHolding(objectApiName).flatMap(({ name, by }) =>
+        by === 'configuration' ? [name] : [],
+      ),
+    ];
+  }
+
+  /**
+   * Of an object whose rows the run has anonymized, the fields it replaces,
+   * the short texts it reads, and what it leaves as read that is personal or
+   * holds personal data, by name, for its file (`FieldsNotAsRead`); none
+   * before its first rows.
    */
   chosenOf(objectApiName: string): FieldsNotAsRead {
     const selected = this.objects.get(objectApiName);
+    const asRead = [
+      ...(selected?.matchedAsRead ?? []),
+      ...(selected?.keysAsRead ?? []),
+      ...this.keysHolding(objectApiName).map(({ name }) => name),
+    ];
     return {
       anonymized: (selected?.fields ?? []).map((field) => field.name).sort(),
       shortTexts: (selected?.texts ?? []).map((field) => field.name).sort(),
+      ...(asRead.length > 0 ? { asRead: asRead.sort() } : {}),
     };
   }
 
@@ -1055,7 +1166,7 @@ export class SyncRunAnonymizer {
 
   /**
    * What the run anonymized, by object: the fields, the match fields and the
-   * unique fields written as read, the salt's fingerprint and where it came from, the objects
+   * keys written as read that are personal or hold personal data, the salt's fingerprint and where it came from, the objects
    * whose classification was not read, and those no row of which reached it.
    * Names and counts alone.
    *
@@ -1078,17 +1189,29 @@ export class SyncRunAnonymizer {
     const externalIds: Record<string, string[]> = {};
     const optOuts: Record<string, string[]> = {};
     const shortTexts: Record<string, string[]> = {};
+    const heldInKeys: Record<string, Record<string, number>> = {};
+    const matchedBefore: Record<string, string[]> = {};
     const unread: string[] = [];
     for (const [objectApiName, selected] of this.objects) {
       if (selected.fields.length > 0) {
         fields[objectApiName] = selected.fields.map((field) => field.name).sort();
       }
+      const holding = this.keysHolding(objectApiName);
+      const named = (...by: Array<SyncKeyText['by']>): string[] =>
+        holding.filter((text) => by.includes(text.by)).map(({ name }) => name);
       // One field as one name, as every report kept before keys of fields.
-      const asRead = selected.matchedAsRead ?? [];
+      const asRead = [...(selected.matchedAsRead ?? []), ...named('configuration')];
       if (asRead.length > 0)
         matchedAsRead[objectApiName] = asRead.length === 1 ? asRead[0] : asRead;
-      if (selected.keysAsRead && selected.keysAsRead.length > 0)
-        keysAsRead[objectApiName] = selected.keysAsRead;
+      const keys = [...(selected.keysAsRead ?? []), ...named('earlierRun', 'target')];
+      if (keys.length > 0) keysAsRead[objectApiName] = keys;
+      if (holding.length > 0) {
+        const counted = this.heldInKeys.get(objectApiName);
+        heldInKeys[objectApiName] = Object.fromEntries(
+          holding.map(({ name }) => [name, counted?.get(name) ?? 0]),
+        );
+      }
+      if (named('earlierRun').length > 0) matchedBefore[objectApiName] = named('earlierRun');
       if (selected.externalIds) externalIds[objectApiName] = [...selected.externalIds].sort();
       if (selected.optOuts) optOuts[objectApiName] = [...selected.optOuts].sort();
       if (selected.texts && selected.texts.length > 0)
@@ -1103,6 +1226,8 @@ export class SyncRunAnonymizer {
       fields,
       ...(Object.keys(matchedAsRead).length > 0 ? { matchedAsRead } : {}),
       ...(Object.keys(keysAsRead).length > 0 ? { keysAsRead } : {}),
+      ...(Object.keys(heldInKeys).length > 0 ? { heldInKeys } : {}),
+      ...(Object.keys(matchedBefore).length > 0 ? { matchedBefore } : {}),
       ...(Object.keys(externalIds).length > 0 ? { externalIds } : {}),
       ...(Object.keys(optOuts).length > 0 ? { optOuts } : {}),
       ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
@@ -1134,7 +1259,7 @@ const SALT_SOURCE_WORDS: Readonly<Record<SyncSaltSource, string>> = {
 /**
  * What a run says of its anonymization, as the command line prints it: the
  * fields per object, the objects that had no row to write, the match fields
- * and the unique fields written as read, the opt-outs, the salt, and the objects whose
+ * and the keys written as read (`keysAsReadLines`), the opt-outs, the salt, and the objects whose
  * classification was not read; the short texts read for the personal data they hold, and what that
  * reading does not recognize. Names and counts alone.
  */
@@ -1183,21 +1308,7 @@ export function syncAnonymizationLines(report: SyncAnonymizationReportWithTexts)
   lines.push(
     `  pseudonyms keyed by the salt ${report.saltFingerprint} (${SALT_SOURCE_WORDS[report.saltSource]})`,
   );
-  for (const [object, field] of Object.entries(report.matchedAsRead ?? {})) {
-    const fields = typeof field === 'string' ? [field] : field;
-    lines.push(
-      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: personal, written as read: ` +
-        `the write matches the target's records on ${fields.length === 1 ? 'it' : 'them'}`,
-    );
-  }
-  for (const [object, fields] of Object.entries(report.keysAsRead ?? {})) {
-    const one = fields.length === 1;
-    lines.push(
-      `  ${fields.map((name) => `${object}.${name}`).join(', ')}: personal, written as read: ` +
-        `the target holds ${one ? 'it' : 'them'} unique, ${one ? 'a key' : 'keys'} a write may ` +
-        'match on',
-    );
-  }
+  lines.push(...keysAsReadLines(report).map((line) => `  ${line}`));
   for (const [object, fields] of Object.entries(report.externalIds ?? {})) {
     lines.push(
       `  ${fields.map((name) => `${object}.${name}`).join(', ')}: External ID(s) anonymized with ` +

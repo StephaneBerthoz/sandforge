@@ -40,8 +40,32 @@ describe('SyncReviewObjects', () => {
     expect(said).toContain('Update, matched on SerialNumber, Name:');
     expect(said).toContain('one not found is refused');
     expect(screen.getByTestId('sync-review-matched-as-read').textContent).toContain(
-      'a personal field among them is copied as read',
+      'a personal field among them, or the name of a person one holds, is copied as read',
     );
+  });
+
+  it('says it of the External ID of an upsert too, which an update or an insert does not match on', () => {
+    const review = (...entries: ObjectSetEntry[]) =>
+      render(
+        <SyncReviewObjects
+          entries={entries}
+          order={null}
+          orderLoading={false}
+          orderUnread={false}
+          saved
+        />,
+      );
+    const { unmount } = review(entry('Opportunity', 'upsert', 'Name'));
+    expect(screen.getByTestId('sync-review-matched-as-read')).toBeTruthy();
+    unmount();
+
+    review(
+      entry('Account', 'upsert', 'Id'),
+      entry('Case', 'update', 'Subject'),
+      entry('Contact', 'insert', 'LastName'),
+      entry('Lead', 'upsert'),
+    );
+    expect(screen.queryByTestId('sync-review-matched-as-read')).toBeNull();
   });
 
   it('says, apart from the list, each object the run matches in the target and never writes', () => {
@@ -79,10 +103,10 @@ describe('SyncReviewObjects', () => {
     expect(screen.getByTestId('sync-review-object-Account').textContent).not.toContain(words);
   });
 
-  it('says nothing of keys of fields where no object is matched on fields', () => {
+  it('says nothing of the fields matched on where no object is matched on any', () => {
     render(
       <SyncReviewObjects
-        entries={ENTRIES}
+        entries={ENTRIES.slice(1)}
         order={null}
         orderLoading={false}
         orderUnread={false}

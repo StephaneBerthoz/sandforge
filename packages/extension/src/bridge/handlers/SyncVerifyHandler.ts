@@ -15,6 +15,7 @@ import {
   notComingBackCount,
   type SyncRunCreations,
 } from '../../modules/sync/SyncRunCreations.js';
+import { leftAsReadOf, withLeftAsRead } from '../../modules/sync/keysAsRead.js';
 import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
 import { withRelationsStillKept } from '../../modules/sync/relationsMadeAgain.js';
 import {
@@ -204,9 +205,13 @@ export class SyncVerifyHandler implements DomainHandler {
         keepContactPoints,
       });
       // The short texts it read said apart from the fields it anonymized.
-      const verification = withShortTextsApart(
-        verified,
-        told ? told.shortTexts : shortTextsReadOf(entry?.result.anonymization),
+      // And what it left as read that holds personal data, which compares the same.
+      const verification = withLeftAsRead(
+        withShortTextsApart(
+          verified,
+          told ? told.shortTexts : shortTextsReadOf(entry?.result.anonymization),
+        ),
+        told ? told.leftAsRead : leftAsReadOf(entry?.result.anonymization),
       );
       recordWriteRun(this.deps, {
         action: 'sync_verify',

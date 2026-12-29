@@ -14,7 +14,7 @@
 import type { SyncRunKept } from './SyncRunCreations.js';
 import type { SyncRunToVerify } from './SyncRunVerifier.js';
 
-/** Of one object, the fields a run wrote otherwise than it read them. */
+/** Of one object, the fields a run wrote otherwise than it read them, and those it left as read for a reason of its own. */
 export interface FieldsNotAsRead {
   /** The fields it anonymized. */
   anonymized?: readonly string[];
@@ -22,6 +22,12 @@ export interface FieldsNotAsRead {
   shortTexts?: readonly string[];
   /** The fields it wrote rows again without, the target having refused them. */
   without?: readonly string[];
+  /**
+   * The fields it left as the source holds them though they are personal, or
+   * hold personal data, since a write finds records by them (`keysAsRead`):
+   * what its verification says, a comparison finding them the same.
+   */
+  asRead?: readonly string[];
 }
 
 /** What a verification of a run is told of those fields, from the run's file. */
@@ -31,6 +37,8 @@ export interface ToldByTheRunFile extends Pick<
 > {
   /** Per object, the short texts among `anonymized`, said apart from the fields. */
   shortTexts?: Record<string, string[]>;
+  /** Per object, the fields it left as read that are personal or hold personal data. */
+  leftAsRead?: Record<string, string[]>;
 }
 
 /**
@@ -49,16 +57,19 @@ export function toldByTheRunFile(
   const writtenWithout: Record<string, string[]> = {};
   const anonymized: Record<string, string[]> = {};
   const shortTexts: Record<string, string[]> = {};
+  const leftAsRead: Record<string, string[]> = {};
   for (const [object, fields] of Object.entries(run.notAsRead)) {
     const texts = (fields.shortTexts ?? []).filter((name) => !fields.anonymized?.includes(name));
     const own = [...(fields.anonymized ?? []), ...texts];
     if (own.length > 0) anonymized[object] = own;
     if (texts.length > 0) shortTexts[object] = texts;
+    if (fields.asRead && fields.asRead.length > 0) leftAsRead[object] = [...fields.asRead];
     if (fields.without && fields.without.length > 0) writtenWithout[object] = [...fields.without];
   }
   return {
     ...(Object.keys(writtenWithout).length > 0 ? { writtenWithout } : {}),
     ...(Object.keys(anonymized).length > 0 ? { anonymized } : {}),
     ...(Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+    ...(Object.keys(leftAsRead).length > 0 ? { leftAsRead } : {}),
   };
 }

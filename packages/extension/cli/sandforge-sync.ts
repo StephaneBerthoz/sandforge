@@ -476,6 +476,7 @@ import {
 import { FROZEN_SALT_ENV_VAR } from '../src/modules/frozendataset/DeterministicPseudonymizer.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { toolingReadOf } from '../src/core/precheck/readOrgClassification.js';
+import { keysToLeaveLines } from '../src/modules/sync/keysAsRead.js';
 import { syncNamesOf } from '../src/modules/sync/syncNames.js';
 import { textsOwedSaid } from '../src/modules/sync/textsOwed.js';
 import {
@@ -3045,6 +3046,8 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       args.target,
       saved && args.store !== undefined ? resolvePath(args.store) : undefined,
     ),
+    // What an anonymizing run leaves as read, matched on, before its first write.
+    onKeysToLeave: (keys) => keysToLeaveLines(keys).forEach((line) => say(`anonymize: ${line}`)),
     ...(fileDeps ? { files: fileDeps } : {}),
     // A saved configuration's watermarks, kept in its store, and what a delta
     // run asks both orgs beside its reads: the panel's. And which record of

@@ -54,6 +54,7 @@ import {
 } from './owedLookups.js';
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import { EarlierKeys, SYNC_KEY_ANONYMIZED } from './earlierKeys.js';
+import type { KeysToLeave } from './keysAsRead.js';
 import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
 import type {
@@ -544,6 +545,12 @@ export interface SyncOrchestratorDeps {
    * one the run does not read is written as any record the target may lack.
    */
   querySourceRows?: (soql: string) => Promise<readonly unknown[]>;
+  /**
+   * Told once, before the first write of a run that anonymizes, the fields it
+   * leaves as the source holds them since it finds records by them
+   * (`keysToLeaveLines`): their values are not read yet.
+   */
+  onKeysToLeave?: (keys: KeysToLeave) => void;
   /** Told of each object the run writes as it begins, before it is read. */
   onObjectBegun?: (begun: SyncObjectBegun) => void;
   /** For {@link SyncOrchestrator.simulate}: called before each object is read. */
@@ -2021,6 +2028,11 @@ export class SyncOrchestrator {
     // Nor an upsert on a field an earlier run anonymized: see `earlierKeys`.
     const lost = await this.keysLost(config, sortedObjects, deltaLoad, earlierKeys);
     if (lost !== undefined) throw refuse(lost, SYNC_KEY_ANONYMIZED);
+    // What it leaves as read whatever it holds, said before the first write.
+    const { describeTargetFields, onKeysToLeave } = this.deps;
+    if (anonymizer && describeTargetFields && onKeysToLeave) {
+      onKeysToLeave(await anonymizer.keysToLeave(sortedObjects, describeTargetFields));
+    }
     // The records of the objects it matches and never writes, which the
     // lookups of those it writes name: found before anything is counted.
     let matched: MatchedParents;

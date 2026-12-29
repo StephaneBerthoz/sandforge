@@ -59,6 +59,33 @@ describe('SyncAnonymizedLine', () => {
     expect(said).toContain("The source's classification was not read for Lead");
   });
 
+  it('names the keys written as read, one that is personal and one whose text holds someone, with why each is', () => {
+    // A name an opportunity is matched on went as read, and nothing said it.
+    render(
+      <SyncAnonymizedLine
+        report={{
+          ...REPORT,
+          matchedAsRead: { Contact: 'Email', Opportunity: 'Name' },
+          keysAsRead: { Contact: ['Badge__c'], Lead: ['Ext_Id__c'], Asset: ['Name'] },
+          heldInKeys: { Opportunity: { Name: 1200 }, Lead: { Ext_Id__c: 1 }, Asset: { Name: 2 } },
+          matchedBefore: { Asset: ['Name'] },
+        }}
+        testId="line"
+      />,
+    );
+
+    const said = screen.getByTestId('line').textContent ?? '';
+    for (const line of [
+      "Contact.Email is personal and written as read: the write matches the target's records on it.",
+      "Opportunity.Name holds personal data on 1,200 records, written as read: the write matches the target's records on it.",
+      'Contact.Badge__c is personal and written as read: the target holds it unique, a key a write may match on.',
+      'Lead.Ext_Id__c holds personal data on 1 record, written as read: it is an External ID of the target or a field it holds unique, which a write may match on.',
+      'Asset.Name holds personal data on 2 records, written as read: an earlier run of this configuration matched on it.',
+    ]) {
+      expect(said).toContain(line);
+    }
+  });
+
   it('names the External IDs a run writes over, which a later write may match on', () => {
     render(
       <SyncAnonymizedLine

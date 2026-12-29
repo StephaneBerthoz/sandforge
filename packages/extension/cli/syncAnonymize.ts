@@ -29,6 +29,7 @@ import {
   type CopiedAsHeldReads,
   type SyncCopiedAsHeld,
 } from '../src/modules/sync/copiedAsHeld.js';
+import { leftAsReadOf } from '../src/modules/sync/keysAsRead.js';
 import {
   syncAnonymizes,
   type SyncAnonymizationReportWithTexts,
@@ -252,7 +253,9 @@ export function syncCopiedAsHeldLines(
  * named the short texts too: a pipeline that read the head took a run that
  * rewrote a reference field for one that left it as read. With them, how many
  * people and companies of the source every text was read for, and those it
- * was not (`namesInTexts`).
+ * was not (`namesInTexts`); and, as a clone names its own, the fields that
+ * are personal or hold personal data and went as read, a write finding
+ * records by them (`keysAsRead`).
  *
  * Of a run that does not anonymize, the personal fields it copies as the
  * source holds them, per object, as `sandforge clone` names those it leaves
@@ -271,6 +274,7 @@ export function syncAnonymizationJson(
   anonymized: boolean;
   anonymizedFields?: Record<string, string[]>;
   shortTexts?: Record<string, string[]>;
+  keysAsRead?: Record<string, string[]>;
   namesInTexts?: NamesInTexts;
   personalFieldsCopied?: Record<string, string[]>;
   classificationUnread?: string[];
@@ -278,11 +282,13 @@ export function syncAnonymizationJson(
 } {
   const shortTexts = report?.shortTexts;
   const namesInTexts = report?.namesInTexts;
+  const keysAsRead = leftAsReadOf(report);
   return {
     anonymizationMode: mode,
     anonymized,
     ...(anonymized && report ? { anonymizedFields: report.fields } : {}),
     ...(anonymized && shortTexts && Object.keys(shortTexts).length > 0 ? { shortTexts } : {}),
+    ...(anonymized && keysAsRead ? { keysAsRead } : {}),
     ...(anonymized && namesInTexts ? { namesInTexts } : {}),
     ...(copied
       ? {

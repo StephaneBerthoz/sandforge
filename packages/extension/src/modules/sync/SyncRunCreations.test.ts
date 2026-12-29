@@ -1744,7 +1744,7 @@ describe('SyncRunCreations — the encrypted fields a run could not keep', () =>
 });
 
 describe('SyncRunCreations — the fields a run wrote otherwise than it read them', () => {
-  it('reads back, per object, those it anonymized, the short texts it read and those it left out, by name', async () => {
+  it('reads back, per object, those it anonymized, the short texts it read, those it left out and those it left as read, by name', async () => {
     const { deps } = memoryDisk();
     const store = new SyncRunCreations(deps);
     const recorder = store.recorder(start('run-1'));
@@ -1754,11 +1754,13 @@ describe('SyncRunCreations — the fields a run wrote otherwise than it read the
     recorder.notAsRead?.('Contact', { without: ['Fax', 'not a field!'] });
     recorder.notAsRead?.('Contact', { anonymized: ['Email'], without: ['Fax'] });
     recorder.notAsRead?.('Account', { anonymized: [], shortTexts: [] });
+    recorder.notAsRead?.('Opportunity', { asRead: ['Name', 'not a field!'] });
     await recorder.end({ status: 'success' });
 
     const run = await store.get('run-1');
     expect(run?.notAsRead).toEqual({
       Contact: { anonymized: ['Email', 'LastName'], shortTexts: ['Title'], without: ['Fax'] },
+      Opportunity: { asRead: ['Name'] },
     });
     expect(run).not.toHaveProperty('namesNotAsRead');
   });

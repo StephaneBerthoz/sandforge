@@ -811,7 +811,8 @@ const fieldNamesSchema = z.array(objectSchema).min(1).max(800).optional();
  * A line that names the fields of an object the run wrote otherwise than it
  * read them (`FieldsNotAsRead`): those it anonymizes and the short texts it
  * reads, before its first call of the object; those its rows went again
- * without, once written. Field names alone.
+ * without, once written. With them, those it leaves as read though they hold
+ * personal data. Field names alone.
  */
 const notAsReadSchema = z.object({
   notAsRead: z.object({
@@ -819,6 +820,7 @@ const notAsReadSchema = z.object({
     anonymized: fieldNamesSchema,
     shortTexts: fieldNamesSchema,
     without: fieldNamesSchema,
+    asRead: fieldNamesSchema,
   }),
 });
 
@@ -1210,7 +1212,8 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
   encryptedUnread?: string;
   /**
    * Per object, the fields it wrote otherwise than it read them, by its own
-   * doing (`notAsRead`): none of an object it does not name. Absent from a
+   * doing, and those it left as read though they hold personal data
+   * (`notAsRead`): none of an object it does not name. Absent from a
    * file kept before files named them, of which it is not known.
    */
   notAsRead?: Record<string, FieldsNotAsRead>;
@@ -1455,7 +1458,7 @@ export function readRunFile(
     if (own.success) {
       const { object, ...named } = own.data.notAsRead;
       const ofObject = notAsRead.get(object) ?? new Map<keyof FieldsNotAsRead, Set<string>>();
-      for (const how of ['anonymized', 'shortTexts', 'without'] as const) {
+      for (const how of ['anonymized', 'shortTexts', 'without', 'asRead'] as const) {
         const fields = named[how];
         if (fields) ofObject.set(how, new Set([...(ofObject.get(how) ?? []), ...fields]));
       }
@@ -2326,7 +2329,8 @@ export interface SyncCreationRecorder {
    */
   unkept?(objectApiName: string, fields: readonly string[], unread?: string): void;
   /**
-   * The run writes `fields` of `objectApiName` otherwise than it read them
+   * The run writes `fields` of `objectApiName` otherwise than it read them,
+   * or leaves them as read though they hold personal data
    * (`notAsRead`). Never begins the file: named before its first line, they
    * are written with it, and a run that writes nothing leaves none.
    */
@@ -2898,11 +2902,12 @@ export class SyncRunCreations {
             anonymized: named(fields.anonymized),
             shortTexts: named(fields.shortTexts),
             without: named(fields.without),
+            asRead: named(fields.asRead),
           },
         });
         if (!line.success) return;
-        const { anonymized, shortTexts, without } = line.data.notAsRead;
-        if (!anonymized && !shortTexts && !without) return;
+        const { anonymized, shortTexts, without, asRead } = line.data.notAsRead;
+        if (!anonymized && !shortTexts && !without && !asRead) return;
         if (queued) append(line.data);
         else saidBefore.push(line.data);
       },
