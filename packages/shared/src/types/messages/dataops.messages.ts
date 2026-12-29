@@ -787,7 +787,9 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * Records deleted since the backup that the restore brought back from the
      * recycle bin. One that came back as the backup holds it was not written,
      * and is in `totalUnchanged` too; one written over is in `totalRestored`
-     * too. What came back along with a parent is not counted.
+     * too. One that came back along with its parent counts when the backup
+     * holds it. The least there were when the restore was stopped before it
+     * could look for them all, as `message` says.
      */
     totalBroughtBack?: number;
     /** Rows the org refused. */

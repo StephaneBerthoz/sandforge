@@ -266,7 +266,14 @@ What a restore does, in order:
   was taken, so they return with their `Id` and what pointed at them, parents
   first whatever the order of the backup: a contact deleted with its account
   comes back with the account alone. A record no longer in the recycle bin
-  cannot, and is reported as refused
+  cannot, and is reported as refused. The result counts those that came
+  back apart from the rows it wrote -- `totalBroughtBack` in `--json`,
+  `broughtBack` in the audit trail --: one that came back as the backup holds
+  it needs no write, and is among the unchanged too. One that came back with
+  its parent counts when the backup holds it, and a masking left stopped masks
+  it again; the rest, such as the tasks of a contact backed up alone, does
+  not. **At least** before the number says that the restore was stopped, or a
+  read refused, before it could look for them all
 - Reads the org's values of each batch of 200, by `Id` and with the fields it
   would write, and upserts on `Id` only the rows where one of them differs from
   the backup; the others are counted as unchanged, and the result says how
