@@ -270,7 +270,7 @@ export class MemoryRestoreOrg extends MemoryRemovalOrg {
       if (real) return { id, success: false, errors: [real] };
       // The record keeps its id, whichever length the update named it by.
       Object.assign(row, record, { Id: row.Id });
-      this.restamp(row, MEMORY_ORG_USER);
+      this.restampChanged(objectApiName, row, MEMORY_ORG_USER);
       return { id, success: true, errors: [] };
     });
   }

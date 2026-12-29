@@ -14,7 +14,8 @@
  * terms under AND, then `ORDER BY Id` and `LIMIT`; an id compares by its
  * first fifteen characters, a polymorphic lookup's too. A column the object
  * does not have is refused as the org refuses it (`INVALID_FIELD`, "No such
- * column"): a read that asks for one the real object lacks fails here as it
+ * column"), one of the record a lookup names (`Account.LastModifiedDate`)
+ * asked for that lookup: a read that asks for one the real object lacks fails here as it
  * failed on a real org (a feed item keeps no `LastModifiedById`). Its counts
  * also go five to a `/composite` (`compositeOver`).
  *
@@ -44,6 +45,11 @@ import {
   writeAsTheOrg,
   type RealDescribesOptions,
 } from './realDescribes.js';
+
+/** The column a read names, or the lookup whose record it names it through. */
+function lookupOf(column: string): string {
+  return column.includes('.') ? `${column.split('.')[0]}Id` : column;
+}
 
 /** A record of the fake org. */
 export type TiedRow = Record<string, unknown> & { Id: string };
@@ -165,7 +171,7 @@ function connOf(
     const known = new Set([...fieldsOf(object), 'IsDeleted']);
     const names = columns === 'COUNT()' ? [] : columns.split(', ');
     for (const name of names) {
-      if (!known.has(name)) {
+      if (!known.has(lookupOf(name))) {
         throw Object.assign(
           new Error(`INVALID_FIELD: No such column '${name}' on entity '${object}'.`),
           { errorCode: 'INVALID_FIELD' },
@@ -224,7 +230,16 @@ function connOf(
       totalSize: kept.length,
       done: true,
       records: kept.map((row) =>
-        Object.fromEntries(names.map((name) => [name, row[name] ?? null])),
+        Object.fromEntries(
+          names.map((name) => {
+            const [relation, field] = name.split('.');
+            if (field === undefined) return [name, row[name] ?? null];
+            const named = [...org.rows.values()]
+              .flat()
+              .find((above) => sameValue(above.Id, row[lookupOf(name)]));
+            return [relation, named ? { [field]: named[field] ?? null } : null];
+          }),
+        ),
       ),
     };
   };

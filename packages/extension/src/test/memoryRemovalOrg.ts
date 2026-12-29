@@ -78,7 +78,7 @@
  * - A plain query leaves out deleted records and archived activities; one
  *   that reads the recycle bin (`queryAll`, `scanAll`) returns both.
  * - A person account's contact is deleted and brought back with its account,
- *   never on its own.
+ *   never on its own, and a change of the account dates both.
  * - A `/composite` call holds 25 subrequests at most (26 are refused whole,
  *   `LIMIT_EXCEEDED`), of which 5 at most may be a query, a `queryAll` or a
  *   cursor's next page: the sixth is halted (`PROCESSING_HALTED`) while the
@@ -634,6 +634,50 @@ export class MemoryRemovalOrg implements RemovalOrg {
     row.LastModifiedById = by;
   }
 
+  /** Stamp a row someone changed, and its own contact with a person account. */
+  protected restampChanged(objectApiName: string, row: MemoryRow, by: string): void {
+    this.restamp(row, by);
+    if (objectApiName !== 'Account' || typeof row.PersonContactId !== 'string') return;
+    const own = this.liveRow('Contact', row.PersonContactId);
+    if (own) this.restamp(own, by);
+  }
+
+  /**
+   * The rows of a read, as it names their columns: one of the record a lookup
+   * names (`Account.LastModifiedDate`) comes under that lookup, and is
+   * refused where no row of the object holds the lookup.
+   */
+  private columnsOf(
+    objectApiName: string,
+    rows: readonly MemoryRow[],
+    columns: readonly string[],
+  ): MemoryRow[] {
+    const own = columns.filter((column) => !column.includes('.'));
+    const above = columns
+      .filter((column) => column.includes('.'))
+      .map((column) => {
+        const [relation, field] = column.split('.');
+        if (![...this.table(objectApiName).values()].some((row) => `${relation}Id` in row)) {
+          throw new Error(`Not a column the fake org reads: ${column} of ${objectApiName}`);
+        }
+        return { relation, field };
+      });
+    return rows.map((row) => {
+      const answer: Record<string, unknown> = Object.fromEntries(
+        own.map((column) => [column, row[column]]),
+      );
+      for (const { relation, field } of above) {
+        const id = row[`${relation}Id`];
+        const object = typeof id === 'string' ? this.objectOf(id) : undefined;
+        const named = object === undefined ? undefined : this.liveRow(object, String(id));
+        answer[relation] = named
+          ? { ...(answer[relation] as object | undefined), [field]: named[field] }
+          : null;
+      }
+      return answer as MemoryRow;
+    });
+  }
+
   /** Put a row in, dated `at` unless it carries its own dates; now, to the second, by default. */
   add(objectApiName: string, row: MemoryRow, at = orgStamp(this.now())): void {
     const added: MemoryRow = { CreatedDate: at, LastModifiedDate: at, ...row, IsDeleted: false };
@@ -690,7 +734,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     const row = this.liveRow(objectApiName, id);
     if (!row) throw new Error(`The fake org holds no live ${objectApiName} ${id}`);
     Object.assign(row, values);
-    this.restamp(row, by);
+    this.restampChanged(objectApiName, row, by);
   }
 
   /** Archive an activity, as the org does a year on: plain queries no longer see it. */
@@ -885,9 +929,7 @@ export class MemoryRemovalOrg implements RemovalOrg {
     const selected = selectFrom(this.sessionRows(statement.object, scanAll, soql), statement);
     const columns = statement.columns;
     if (columns === null) return { totalSize: selected.length, done: true, records: [] };
-    const rows = selected.map(
-      (row) => Object.fromEntries(columns.map((column) => [column, row[column]])) as MemoryRow,
-    );
+    const rows = this.columnsOf(statement.object, selected, columns);
     const first = this.pageSize(0, soql);
     if (rows.length <= first) return { totalSize: rows.length, done: true, records: rows };
     for (const oldest of this.cursors.keys()) {

@@ -36,6 +36,10 @@ describe('parseSoql and selectFrom', () => {
     expect(ids('SELECT Id FROM Account LIMIT 2')).toEqual([A1, A2]);
   });
 
+  it('reads a column of the record a lookup names', () => {
+    expect(parseSoql('SELECT Id, Owner.Name FROM Account').columns).toEqual(['Id', 'Owner.Name']);
+  });
+
   it('reads COUNT() as a statement of no columns', () => {
     expect(parseSoql('SELECT COUNT() FROM Account WHERE IsDeleted = true').columns).toBeNull();
     expect(ids('SELECT COUNT() FROM Account WHERE IsDeleted = true')).toEqual([A2]);
@@ -90,7 +94,9 @@ describe('parseSoql and selectFrom', () => {
   it('refuses a statement it cannot read rather than select nothing', () => {
     for (const soql of [
       "SELECT Id FROM Account WHERE Name LIKE 'A%'",
-      'SELECT Owner.Name FROM Account',
+      'SELECT Owner.Manager.Name FROM Account',
+      "SELECT Id FROM Account WHERE Owner.Name = 'Acme'",
+      'SELECT Id FROM Account ORDER BY Owner.Name',
       'SELECT Id FROM Account GROUP BY Name',
       "SELECT Id FROM Account WHERE (Name = 'Acme'",
       'SELECT Id FROM Account WHERE IsDeleted > true',

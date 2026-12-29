@@ -1802,6 +1802,10 @@ class ObjectRemoval {
    * them (`lockResendNote`).
    */
   readonly lockResent = new Map<string, DeleteOutcome['kind']>();
+  /** Of `held`, by key, the person accounts kept as changed since: see {@link HeldVerdict.contactChanged}. */
+  readonly contactChanged = new Set<string>();
+  /** How many of those `keptChanged` counts already. */
+  private contactChangedCounted = 0;
 
   /**
    * @param copies - Of `planned`, the records the platform copied as the run
@@ -1964,13 +1968,16 @@ class ObjectRemoval {
 
   /** The object's result, its counts and reasons as they stand. */
   settle(): ForgeUndoObjectResult {
-    this.result.keptDependents = this.held.length;
+    const changed = this.held.filter((id) => this.contactChanged.has(recordKey(id))).length;
+    this.result.keptDependents = this.held.length - changed;
+    this.result.keptChanged += changed - this.contactChangedCounted;
+    this.contactChangedCounted = changed;
     const heldUnread = this.held.filter((id) => this.heldUnread.has(recordKey(id))).length;
     if (heldUnread > 0) this.result.heldUnread = heldUnread;
     else delete this.result.heldUnread;
     this.result.refused = this.refused.size + (this.unread?.count ?? 0);
     if (this.notVisible > 0) this.result.notVisible = this.notVisible;
-    if (this.held.length === 0) this.result.heldBy = [];
+    if (this.result.keptDependents === 0) this.result.heldBy = [];
     delete this.result.heldByAutomation;
     delete this.result.heldByAutomationAfterRun;
     delete this.result.heldByAutomationAlong;
@@ -3345,9 +3352,12 @@ async function previewOf(
       const verdict = await reading.held.check.heldAmong(objectApiName, sent);
       const kept = sent.filter((id) => verdict.held.has(recordKey(id)));
       if (kept.length > 0) {
+        const changed = kept.filter((id) => verdict.contactChanged.has(recordKey(id))).length;
         object.toDelete -= kept.length;
-        object.keptDependents = kept.length;
-        object.heldBy = [...verdict.holders];
+        object.changedSince += changed;
+        object.keptChanged += changed;
+        if (kept.length > changed) object.keptDependents = kept.length - changed;
+        if (object.keptDependents) object.heldBy = [...verdict.holders];
         const unread = kept.filter((id) => verdict.unread.has(recordKey(id))).length;
         if (unread > 0) object.heldUnread = unread;
         for (const key of kept.map(recordKey)) {
@@ -3998,6 +4008,8 @@ async function removeCandidates(
     else removal.automationHeldAfter.delete(key);
     if (holders && verdict.automationAlong.has(key)) removal.automationHeldAlong.add(key);
     else removal.automationHeldAlong.delete(key);
+    if (verdict.contactChanged.has(key)) removal.contactChanged.add(key);
+    else removal.contactChanged.delete(key);
   }
   hooks.onHeld?.(heldNow.length);
 
@@ -5007,7 +5019,7 @@ export function sweptHeldCheck(
     return {
       held: verdict.held,
       unread: verdict.unread,
-      holders: [...verdict.holders],
+      holders: [...verdict.holders, ...(verdict.contactChanged.size > 0 ? [CONTACT] : [])],
       ...(verdict.reason !== undefined ? { reason: verdict.reason } : {}),
     };
   };
@@ -5021,6 +5033,12 @@ interface HeldVerdict {
   holders: Set<string>;
   /** Of `held`, the keys of those held by something other than what the automation likely made. */
   otherwise: Set<string>;
+  /**
+   * Of `held`, the keys of the person accounts whose own contact was changed
+   * since, and not with its account: that contact is the account itself, no
+   * record under it, and the account is counted changed since.
+   */
+  contactChanged: Set<string>;
   /**
    * The records that stay under those read and may be what the target's
    * automation made for the run, as their own rows tell: read below what the
@@ -5100,6 +5118,9 @@ interface DependentRelationship {
 /** The person account's flag, on an account and on its contact, in an org that has them. */
 const PERSON_ACCOUNT_FLAG = 'IsPersonAccount';
 
+/** When a contact's account was last changed, as the contact's own read says it. */
+const ACCOUNT_DATED = 'Account.LastModifiedDate';
+
 /**
  * A record that stays under one of the run's that may be what the target's
  * automation made for the run, until the record it hangs from is read: see
@@ -5151,6 +5172,8 @@ interface GoingAlong {
   came: boolean;
   /** Another part of the run wrote it: named so once it went ({@link HeldVerdict.ofOtherParts}). */
   ofOtherPart?: true;
+  /** The person account's own contact: what stays under it holds the account, never it. */
+  own?: true;
 }
 
 /** What one read of a relationship found under some records: see `DependentsCheck.holdingIn`. */
@@ -5161,6 +5184,8 @@ interface DependentsHolding {
   goes: GoingAlong[];
   /** The keys of the records that stay with one kept in place. */
   inPlace: string[];
+  /** See {@link HeldVerdict.contactChanged}. */
+  contactChanged: string[];
   unchecked: boolean;
   /** Records whose dependents the org did not give to the end, by key, and why: kept, held by none known. */
   unread?: { keys: string[]; reason: string };
@@ -5272,6 +5297,7 @@ class DependentsCheck {
       held: new Set(),
       holders: new Set(),
       otherwise: new Set(),
+      contactChanged: new Set(),
       mayBeAutomation: [],
       byAutomation: new Map(),
       automationAfter: new Set(),
@@ -5353,6 +5379,10 @@ class DependentsCheck {
     for (const read of await inPool(reads, DEPENDENT_READS_AT_ONCE)) {
       const { relationship, holding, unchecked, automation, along, goes: going } = read;
       read.inPlace.forEach((key) => verdict.inPlace.add(key));
+      for (const key of read.contactChanged) {
+        this.hold(verdict, key);
+        verdict.contactChanged.add(key);
+      }
       if (unchecked) verdict.unchecked.add(relationship.childSObject);
       if (holding.size > 0 || automation.length > 0) {
         verdict.holders.add(relationship.childSObject);
@@ -5524,7 +5554,7 @@ class DependentsCheck {
         below + 1 < CASCADE_LEVELS_READ
           ? await this.heldAmong(objectApiName, ids, below + 1)
           : undefined;
-      for (const { parent, id, came, ofOtherPart } of going) {
+      for (const { parent, id, came, ofOtherPart, own } of going) {
         const key = recordKey(id);
         if (under?.unread.has(key)) {
           this.holdUnread(verdict, parent);
@@ -5533,7 +5563,7 @@ class DependentsCheck {
         }
         if (!under || under.held.has(key)) {
           this.hold(verdict, parent);
-          verdict.holders.add(objectApiName);
+          if (!own || !under || under.holders.size === 0) verdict.holders.add(objectApiName);
           under?.holders.forEach((holder) => verdict.holders.add(holder));
           continue;
         }
@@ -5740,7 +5770,7 @@ class DependentsCheck {
       field,
       ...(PLATFORM_ADDED[child]?.ends ?? []),
       ...(this.uncounted.has(child) ? [] : (PLATFORM_ADDED[child]?.counts ?? [])),
-      ...(relationship.personContacts ? [PERSON_ACCOUNT_FLAG] : []),
+      ...(relationship.personContacts ? [PERSON_ACCOUNT_FLAG, ACCOUNT_DATED] : []),
     ]);
     let tried = this.datesKept.get(child) ?? DATES_KEPT_FROM.get(child) ?? 0;
     while (tried < DEPENDENT_DATE_COLUMNS.length) {
@@ -5754,6 +5784,8 @@ class DependentsCheck {
             `WHERE ${field} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
         );
       } catch (err: unknown) {
+        // Told without its account's date: judged by the contact's own.
+        if (columns.delete(ACCOUNT_DATED)) continue;
         // What people answered a post with, refused: told without it.
         const uncounted = PLATFORM_ADDED[child]?.counts?.filter(
           (column) => columns.has(column) && extractErrorMessage(err).includes(column),
@@ -5778,6 +5810,7 @@ class DependentsCheck {
         along: [],
         goes: [],
         inPlace: [],
+        contactChanged: [],
         unchecked: false,
       };
       if (!mayHoldMore(answer)) {
@@ -5808,6 +5841,7 @@ class DependentsCheck {
       along: [],
       goes: [],
       inPlace: [],
+      contactChanged: [],
       unchecked: !relationship.restricted,
     };
   }
@@ -5820,7 +5854,7 @@ class DependentsCheck {
     rows: readonly unknown[],
     relationship: DependentRelationship,
     under: string,
-    { holding, automation, along, goes, inPlace }: DependentsHolding,
+    { holding, automation, along, goes, inPlace, contactChanged }: DependentsHolding,
   ): Promise<void> {
     const { childSObject: child, field } = relationship;
     await this.readWhoAdded(rows, child, relationship.field);
@@ -5855,6 +5889,7 @@ class DependentsCheck {
       const asked: StaysAsked = { onlyIncluded: false };
       const span = this.spanUnder(parent);
       const { restricted, personContacts } = relationship;
+      const own = personContacts === true && row[PERSON_ACCOUNT_FLAG] === true;
       if (!this.stays(row, child, span, restricted, personContacts, asked)) {
         if (this.relatesContacts && child === CONTACT && field === 'AccountId') {
           const under = this.contactsUnder.get(recordKey(parent)) ?? new Set<string>();
@@ -5867,16 +5902,18 @@ class DependentsCheck {
           // account's own contact, are that record's own: read below as the
           // rest, never named as what came along with it. Named, a removal
           // said a contact came along with every person account it took.
-          const half =
-            this.addedByPlatform(row, child) ||
-            (relationship.personContacts === true && row[PERSON_ACCOUNT_FLAG] === true);
+          const half = this.addedByPlatform(row, child) || own;
           const came =
             !half &&
             !asked.onlyIncluded &&
             asked.byRemoval !== true &&
             !this.toldToGo(row, child, span);
-          goes.push({ parent: recordKey(parent), id: row.Id, came });
+          goes.push({ parent: recordKey(parent), id: row.Id, came, ...(own ? { own } : {}) });
         }
+        continue;
+      }
+      if (own) {
+        contactChanged.push(recordKey(parent));
         continue;
       }
       const made = this.mayBeAutomation(row, child, span);
@@ -6552,10 +6589,14 @@ class DependentsCheck {
    * A person account's own contact is the account's other half: the org
    * creates, deletes and brings it back with its account, never on its own.
    * It goes with its account whatever its creation date, unless changed
-   * since the run by anyone but a removal of it. Read by its dates as any
-   * contact, one older than the run kept its account: a rewind brought back
-   * from the recycle bin a person account deleted since, its contact with it,
-   * and could then neither delete it again nor have its undo send it back.
+   * since the run by anyone but a removal of it, and later than its account.
+   * Read by its dates as any contact, one older than the run kept its
+   * account: a rewind brought back from the recycle bin a person account
+   * deleted since, its contact with it, and could then neither delete it
+   * again nor have its undo send it back. Dated in the save that dated its
+   * account, it changed with it, and the account's own date was judged
+   * already: read by its own, the contact of an account a later run wrote
+   * over kept that account from the removal of the run that made it.
    *
    * @param object - The record's object.
    * @param span - When the part of the run that wrote the record it hangs
@@ -6630,6 +6671,11 @@ class DependentsCheck {
           ? this.context.stampedBefore?.get(recordKey(account))
           : undefined;
       if (left !== undefined && modified <= left) return false;
+      const itsAccount = row.Account;
+      if (typeof itsAccount === 'object' && itsAccount !== null) {
+        const { LastModifiedDate } = itsAccount as Record<string, unknown>;
+        if (modified <= epochOf(LastModifiedDate) + SAME_SAVE_MS) return false;
+      }
       // The contact of a person account a granted sweep takes, which puts the
       // contact in no class of its own (`classify`), is read as the sweep read
       // the account (`changedSince`): left alone since the run's last write or

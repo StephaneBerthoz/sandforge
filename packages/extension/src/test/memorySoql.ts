@@ -1,7 +1,8 @@
 /**
  * The SOQL the memory org of the tests reads (`MemoryRemovalOrg`): one
- * object, its columns or `COUNT()`, a WHERE clause of comparisons under AND,
- * OR and parentheses, `ORDER BY` and `LIMIT`. Anything else throws, so a
+ * object, its columns, those of the record a lookup names among them
+ * (`Account.LastModifiedDate`), or `COUNT()`, a WHERE clause of comparisons
+ * under AND, OR and parentheses, `ORDER BY` and `LIMIT`. Anything else throws, so a
  * statement it cannot read never passes for one that selects nothing.
  *
  * It compares as the org does where a checkpoint depends on it:
@@ -68,6 +69,7 @@ const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
+const COLUMN = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
 
 /** The fields every object's describe types `datetime`, lower-cased: a date alone is no value of theirs. */
 const DATE_TIME_FIELDS: ReadonlySet<string> = new Set([
@@ -226,13 +228,14 @@ export function parseSoql(soql: string): SoqlStatement {
       throw new Error(`Expected ${wanted}, found ${token}: ${soql}`);
     }
   };
-  const identifier = (): string => {
+  const named = (shape: RegExp): string => {
     const token = take();
-    if (!IDENTIFIER.test(token)) {
+    if (!shape.test(token)) {
       throw new Error(`Not a field the fake org reads: ${token}: ${soql}`);
     }
     return token;
   };
+  const identifier = (): string => named(IDENTIFIER);
   const literal = (): Literal => {
     const token = take();
     const word = token.toLowerCase();
@@ -321,10 +324,10 @@ export function parseSoql(soql: string): SoqlStatement {
     expect(')');
     columns = null;
   } else {
-    columns = [identifier()];
+    columns = [named(COLUMN)];
     while (peek() === ',') {
       take();
-      columns.push(identifier());
+      columns.push(named(COLUMN));
     }
   }
   expect('FROM');

@@ -208,7 +208,15 @@ class FakeOrg implements RemovalOrg {
     const wanted = new Set(list.split(', ').map((quoted) => quoted.slice(1, -1)));
     const records = (this.rows.get(object) ?? [])
       .filter((row) => wanted.has(String(row[field])))
-      .map((row) => Object.fromEntries(columns.split(', ').map((c) => [c, row[c]])));
+      // A column of the account a contact names comes under it, as its row holds it.
+      .map((row) =>
+        Object.fromEntries(
+          columns
+            .split(', ')
+            .map((c) => c.split('.')[0])
+            .map((c) => [c, row[c]]),
+        ),
+      );
     return { totalSize: records.length, records };
   }
 
@@ -918,14 +926,16 @@ describe('removeRunRecords', () => {
       options(),
     );
 
+    // The person's contact is their account itself: changed since the run, so
+    // was the account. The business contact is a record that holds its own.
     expect(outcome.objects[0]).toMatchObject({
       deleted: 1,
-      keptDependents: 2,
+      keptChanged: 1,
+      keptDependents: 1,
       heldBy: ['Contact'],
     });
     expect(org.has('Account', id('001', 1))).toBe(false);
     expect(org.has('Contact', id('003', 1))).toBe(false);
-    // Changed since the run, the person's contact keeps its account, as any record would.
     expect(org.has('Account', id('001', 2))).toBe(true);
     expect(org.has('Account', id('001', 3))).toBe(true);
   });
@@ -968,7 +978,12 @@ describe('removeRunRecords', () => {
         options(saidBy === 'told' ? { removalSpans: spans } : {}),
       );
 
-      expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptDependents: 2 });
+      expect(outcome.objects[0]).toMatchObject({
+        deleted: 1,
+        keptChanged: 2,
+        keptDependents: 0,
+        heldBy: [],
+      });
       expect(org.has('Account', id('001', 1))).toBe(false);
       expect(org.has('Contact', id('003', 1))).toBe(false);
       expect(org.has('Account', id('001', 2))).toBe(true);
@@ -1002,6 +1017,61 @@ describe('removeRunRecords', () => {
     expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0, keptDependents: 1 });
     expect(org.has('Account', id('001', 1))).toBe(false);
     expect(org.has('Contact', id('003', 2))).toBe(true);
+  });
+
+  it.each([
+    ['as its account was, by a later run', AFTER_RUN, 1, 0],
+    ['after its account', '2026-09-20T12:00:00.000+0000', 0, 1],
+  ])(
+    'judges the contact of a person account changed since %s, by what that account says, and says the same before it goes',
+    async (_, contactAt, deleted, keptChanged) => {
+      const org = new FakeOrg();
+      org.relationships.set('Account', ACCOUNT_CHILDREN);
+      org.fields.set('Account', ['Id', 'Name', 'IsPersonAccount']);
+      // Read by the date it had before the later run, as what keeps those dates has it read.
+      org.add('Account', runRow(id('001', 1), { IsPersonAccount: true }));
+      org.add('Contact', {
+        Id: id('003', 1),
+        AccountId: id('001', 1),
+        Account: { LastModifiedDate: AFTER_RUN },
+        IsPersonAccount: true,
+        CreatedDate: DURING_RUN,
+        LastModifiedDate: contactAt,
+      });
+      const plan = [{ objectApiName: 'Account', ids: [id('001', 1)] }];
+
+      const { preview } = await removeRunRecords(org, plan, {
+        ...options(),
+        previewOnly: true,
+        previewHeld: true,
+      });
+      expect(preview?.objects[0]).toMatchObject({
+        toDelete: deleted,
+        changedSince: keptChanged,
+        keptChanged,
+      });
+      expect(preview?.objects[0]).not.toHaveProperty('keptDependents');
+      const outcome = await removeRunRecords(org, plan, options());
+      expect(outcome.objects[0]).toMatchObject({ deleted, keptChanged, keptDependents: 0 });
+      expect(org.has('Contact', id('003', 1))).toBe(deleted === 0);
+    },
+  );
+
+  it('judges that contact by its own date where its read is refused the date of its account', async () => {
+    const org = new FakeOrg();
+    org.relationships.set('Account', ACCOUNT_CHILDREN);
+    org.fields.set('Account', ['Id', 'Name', 'IsPersonAccount']);
+    org.failingQueries = [/Account\.LastModifiedDate/];
+    org.add('Account', runRow(id('001', 1), { IsPersonAccount: true }));
+    const [mine, plan] = [
+      { Id: id('003', 1), AccountId: id('001', 1), IsPersonAccount: true },
+      [{ objectApiName: 'Account', ids: [id('001', 1)] }],
+    ];
+    org.add('Contact', { ...mine, CreatedDate: BEFORE_RUN, LastModifiedDate: AFTER_RUN });
+
+    const outcome = await removeRunRecords(org, plan, options());
+
+    expect(outcome.objects[0]).toMatchObject({ deleted: 0, keptChanged: 1, unchecked: [] });
   });
 
   it('asks no person flag of the contacts of an org without person accounts', async () => {

@@ -457,6 +457,58 @@ describe('a run that wrote over, or deleted, what another made', () => {
     },
   );
 
+  describe('a person account, which is dated with its own contact', () => {
+    /** Date the account as a change of it does: its contact with it. */
+    const dateBoth = (at: string): void => {
+      org.touch('Account', ACCOUNT, at);
+      org.touch('Contact', CONTACT, at);
+    };
+
+    /** The earlier run, once the later one, which wrote over the account, was taken back. */
+    const beforeTheLater = async (kind: Kind, written = 'After') => {
+      org.changeSchema('Account', [
+        { name: 'IsPersonAccount', label: 'Is Person Account', type: 'boolean' },
+      ]);
+      const person = { IsPersonAccount: true, PersonContactId: CONTACT, Description: 'Before' };
+      const before = wrote('earlier', kind, 0, [['Account', ACCOUNT, person]]);
+      org.add('Contact', { Id: CONTACT, AccountId: ACCOUNT, IsPersonAccount: true }, sec(5));
+      wrote('later', 'sync', LATER, []);
+      org.edit('Account', ACCOUNT, { Description: written });
+      dateBoth(sec(LATER + 5));
+      const { result } = await removed({
+        overwritten: [{ objectApiName: 'Account', backup: BACKUP, ids: [ACCOUNT] }],
+        heldBefore: { [ACCOUNT.slice(0, 15)]: { at: sec(5), by: MEMORY_ORG_USER } },
+      });
+      expect(result.status).toBe('success');
+      // The earlier run's removal begins past the second the other's last write is dated.
+      vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+      return before;
+    };
+
+    it.each([
+      ['another value', 'After'],
+      ['the value it held, that its removal has not to give back', 'Before'],
+    ])(
+      'goes with it, a later run having written it %s: that contact is no record under the account',
+      async (_, written) => {
+        const before = await beforeTheLater('clone', written);
+
+        expect(await takenBack(before)).toEqual({});
+        expect(org.all('Contact')).toEqual([]);
+      },
+    );
+
+    it('is kept with it once a person changed it since', async () => {
+      const before = await beforeTheLater('clone');
+      org.edit('Account', ACCOUNT, { Description: 'Theirs' }, COLLEAGUE);
+      dateBoth(new Date(Date.now()).toISOString());
+      vi.setSystemTime(Date.now() + 60_000);
+
+      expect(await takenBack(before)).toEqual({ Account: 1 });
+      expect(org.all('Contact')).toHaveLength(1);
+    });
+  });
+
   it('keeps it when a person had changed it before the run that wrote over it', async () => {
     const before = wrote('earlier', 'clone', 0, [['Account', ACCOUNT, { Description: 'Before' }]]);
     wrote('later', 'sync', LATER, []);

@@ -124,6 +124,21 @@ describe('MemoryRemovalOrg', () => {
       );
     });
 
+    it('answers a column of the record a lookup names under that lookup, and refuses one of a lookup no row holds', async () => {
+      const org = new MemoryRemovalOrg();
+      org.add('Account', { Id: ACCOUNT, Name: 'Acme' });
+      org.add('Contact', { Id: CONTACT, AccountId: ACCOUNT });
+      org.add('Contact', { Id: SECOND_CONTACT, AccountId: null });
+
+      const { records } = await org.query('SELECT Id, Account.Name FROM Contact');
+
+      expect(records).toEqual([
+        { Id: CONTACT, Account: { Name: 'Acme' } },
+        { Id: SECOND_CONTACT, Account: null },
+      ]);
+      await expect(org.query('SELECT Id, Owner.Name FROM Contact')).rejects.toThrow('Owner.Name');
+    });
+
     it('dates a row it takes in now, to the second, its system stamp with its modified date', async () => {
       const { org } = orgAt();
       org.add('Account', { Id: ACCOUNT });
@@ -1161,6 +1176,17 @@ describe('MemoryRemovalOrg', () => {
       add();
       expect((await destroyed(RELATION, [other]))[0].success).toBe(true);
       expect((await destroyed('Account', [first]))[0].success).toBe(true);
+    });
+
+    it('dates a person account’s contact with its account as someone changes that account', async () => {
+      const { org } = orgAt({}, {});
+      org.addPersonAccount({ Id: PERSON, LastName: 'Doe' }, PERSON_CONTACT, WHEN);
+
+      org.edit('Account', PERSON, { Description: 'Theirs' }, OTHER_USER);
+
+      const dated = { LastModifiedDate: '2026-10-22T20:17:20.000Z', LastModifiedById: OTHER_USER };
+      expect(org.all('Account')).toEqual([expect.objectContaining(dated)]);
+      expect(org.all('Contact')).toEqual([expect.objectContaining(dated)]);
     });
 
     it('deletes and brings back a person account’s contact with its account, never on its own', async () => {
