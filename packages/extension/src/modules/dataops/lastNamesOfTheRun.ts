@@ -1,13 +1,14 @@
 /**
  * The last names a run looks for alone: those of the people a text's record
- * is about, wherever they stand and say their person (`lastNameAlone`).
+ * is about, wherever they stand and say their person, and that of anyone it
+ * copies after a civility, "vu avec Mme Lindqvist" (`lastNameAlone`).
  *
  * A last name of several words is looked for whole, "de la Tour", and by each
  * of its words a person is called by: "Mme Garcia" is Ana Garcia Lopez. With
  * the "s" of a possession, "Lindqvists Paket", it is theirs too.
  *
- * A text is looked up for them word by word: its cost does not grow with the
- * people held.
+ * A text is looked up for them word by word, and for anyone's after a civility
+ * alone: its cost does not grow with the people held.
  *
  * Held for the time of a run, and never written, said nor logged.
  */
@@ -109,6 +110,10 @@ export class LastNamesOfTheRun {
   /** By the id of their person's record. */
   private readonly byId = new Map<string, LastName>();
 
+  /** One person of each, and of each word a person is called by of a longer one. */
+  private readonly byName = new Map<string, LastName>();
+  private readonly byPart = new Map<string, LastName>();
+
   /** Whether it holds the last name of a record. */
   has(id: string): boolean {
     return this.byId.has(id);
@@ -124,6 +129,8 @@ export class LastNamesOfTheRun {
     const last = words.join(' ');
     const one: LastName = { last, written, ...(isNoOnesName(words) ? { titled: true } : {}) };
     if (id !== undefined && !this.byId.has(id)) this.byId.set(id, one);
+    if (!this.byName.has(last)) this.byName.set(last, one);
+    for (const part of partsOf(words)) if (!this.byPart.has(part)) this.byPart.set(part, one);
   }
 
   /** The last name of a record's person. */
@@ -131,7 +138,15 @@ export class LastNamesOfTheRun {
     return this.byId.get(id);
   }
 
-  /** The last name of someone the text's record is about that stands after a civility at a word. */
+  /** The last name of anyone, by its words, folded, a space between two. */
+  named(last: string): LastName | undefined {
+    return this.byName.get(last);
+  }
+
+  /**
+   * The last name that stands after a civility at a word, of whoever it is:
+   * of those the text's record is about first, else of anyone.
+   */
   afterACivility(
     read: TextRead,
     at: number,
@@ -139,7 +154,31 @@ export class LastNamesOfTheRun {
     accepts: Accepts,
   ): LastNameFound | undefined {
     if (!mayBeCalledByTheirName(read, at)) return undefined;
-    return longestAt(read, at, about, (there) => accepts(saysAfterACivility(there, true)));
+    const theirs = longestAt(read, at, about, (there) => accepts(saysAfterACivility(there, true)));
+    if (theirs) return theirs;
+    for (let length = Math.min(MOST_WORDS, read.count - at); length > 0; length--) {
+      const name = read.name(at, length);
+      if (name === undefined) continue;
+      const found = this.heldAt(read, at, length, name);
+      if (found && accepts(saysAfterACivility(thereOf(read, at, found), false))) return found;
+    }
+    return undefined;
+  }
+
+  /** The last name of anyone a text holds at a word, with the "s" of a possession or without. */
+  private heldAt(
+    read: TextRead,
+    at: number,
+    length: number,
+    name: string,
+  ): LastNameFound | undefined {
+    const end = at + length;
+    const until = read.ends[end - 1];
+    const whole = this.byName.get(name) ?? (length === 1 ? this.byPart.get(name) : undefined);
+    if (whole) return { of: whole, end, until };
+    const stem = stemOf(name);
+    const owner = stem === undefined ? undefined : this.byName.get(stem);
+    return owner ? { of: owner, end, until: until - 1 } : undefined;
   }
 }
 
@@ -235,4 +274,27 @@ export function lastNameAloneAt(
     about,
     (there, { titled }) => titled !== true && accepts(saysInTheirText(there)),
   );
+}
+
+/**
+ * The last name of someone a text has named already, by their two names or
+ * after a civility, where it names them again: "Mme Lindqvist a appelé.
+ * Lindqvist rappellera." One a sentence may say as well, or a first name as
+ * often, is left there.
+ */
+export function lastNameAgainAt(
+  read: TextRead,
+  at: number,
+  named: LastNamesLooked,
+): LastNameFound | undefined {
+  if (named.size === 0 || read.isCutBefore(at)) return undefined;
+  return longestAt(read, at, named, (there, { titled }) => {
+    if (titled || there.words.some((word) => readsAs(word) !== 'name' && !isAParticle(word))) {
+      return false;
+    }
+    // Joined by a hyphen, another name; and "Martin" is a first name of anyone else.
+    const { text, start, end, words } = there;
+    if (text.charAt(start - 1) === '-' || text.charAt(end) === '-') return false;
+    return !(words.length === 1 && isFirstNameToo(words[0])) && saysInTheirText(there) === 'person';
+  });
 }

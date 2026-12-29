@@ -144,6 +144,8 @@ export interface NameFound {
 export interface NamedInText {
   words: readonly string[];
   written: string | null;
+  /** Whether these are the words of their last name. */
+  last?: true;
 }
 
 /**
@@ -154,8 +156,9 @@ export interface NamesAround {
   /** The companies the record is tied to, looked for as its own values are. */
   readonly companies: readonly KnownValue[];
   /**
-   * The names of the run's people in a text, none over another: full ones, and
-   * the first or the last name alone of those the record is about.
+   * The names of the run's people in a text, none over another: full ones, the
+   * first or the last name alone of those the record is about, and the last
+   * name of anyone after a civility.
    *
    * @param apart - What no name is looked for in, start and end: an address, a link.
    * @param named - Whom the other parts of the text name, whose names alone it

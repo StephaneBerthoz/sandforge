@@ -147,6 +147,12 @@ describe('a last name alone, in every sentence', () => {
     expect(failing([...NAMES, ...WORDS], sure, [lower], [HER])).toEqual([]);
   });
 
+  it('is replaced after a civility in a text about someone else, or about no one', () => {
+    const sentences = WITH_A_CIVILITY.filter((sentence) => !sentence.startsWith('Me '));
+    expect(failing([...NAMES, ...WORDS], sentences, HANDS, [OTHER, undefined])).toEqual([]);
+    expect(failing(NAMES, ['Me *, avocate'], HANDS, [OTHER])).toEqual([]);
+  });
+
   it('is replaced with its capital without a civility in a text about its person', () => {
     expect(failing([...NAMES, ...WORDS], WITHOUT_ONE, HANDS, [HER])).toEqual([]);
   });

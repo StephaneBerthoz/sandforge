@@ -20,7 +20,8 @@
  *   wrote in about it with an address that says the name is theirs, where it
  *   names them and no other thing (`namesThemAlone`): "Rappeler Marie demain"
  *   on a task about Marie Dupont.
- * - The last name alone of the same people, "lindqvist a rappelé"
+ * - The last name alone of the same people, "lindqvist a rappelé", and after
+ *   a civility that of anyone the run copies, "vu avec Mme Lindqvist"
  *   (`LastNamesOfTheRun`).
  * - A name whoever wrote in gave, on a web form or as an email's sender, is
  *   someone's where the address they gave bears it out, and is looked for as
@@ -63,6 +64,7 @@ import { isNoOnesName } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
 import { isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
 import {
+  lastNameAgainAt,
   lastNameAloneAt,
   LastNamesOfTheRun,
   lookedUp,
@@ -714,7 +716,8 @@ export class RunNames {
   /**
    * The names of the people it holds in a text, first to last, none over
    * another, each with what takes its place: full ones, the first or the last
-   * name alone of those the text's record is about.
+   * name alone of those the text's record is about, and the last name of
+   * anyone after a civility.
    *
    * @param text - The text, or a part of one: any markup is its caller's.
    * @param apart - What no name is looked for in, start and end: an address, a link.
@@ -753,6 +756,9 @@ export class RunNames {
       if (apart.some(([from, to]) => from < end && start < to)) return at;
       if (match.replacement === text.slice(start, end)) return at;
       const { alone, last, until } = match;
+      if (last && !last.titled) {
+        name({ words: last.last.split(' '), written: last.written, last: true });
+      }
       if (match.called) name(match.called);
       if (until === undefined) {
         found.push({ start, end, replacement: match.replacement, ...(alone ? { alone } : {}) });
@@ -842,7 +848,7 @@ export class RunNames {
     const names = lastNamesInJapanese(text, {
       about: lasts.map((of) => ({ last: of.last.normalize('NFC'), of })),
       isGiven: (given, { last }) => this.everywhere.people.has(`${folded(given)}|${last}`),
-      held: () => undefined,
+      held: (last) => this.lasts.named(folded(last)),
     });
     for (const { start, end: past, of, given } of names) {
       const end = given?.[1] ?? past;
@@ -869,8 +875,10 @@ export class RunNames {
   }
 
   /**
-   * The first names of those a text has named, where it names them again: in
-   * lower case too, "Spoke with Rémi. Close the rémi file."
+   * The names of those a text has named, each alone, where it names them
+   * again: a first name in lower case too, "Spoke with Rémi. Close the rémi
+   * file.", and a last name that is no word, "Mme Lindqvist called. Lindqvist
+   * will call back."
    *
    * @param called - Those the text's record is about; of another, a first
    *   name before another last name is not theirs.
@@ -885,15 +893,25 @@ export class RunNames {
   ): void {
     const held = [...found];
     const firsts = new Set(called.map(({ words }) => words.join(' ')));
-    const theirs = named.filter(({ words }) => firsts.has(words.join(' ')));
-    const others = named.filter((one) => !theirs.includes(one));
+    const theirs: NamedInText[] = [];
+    const others: NamedInText[] = [];
+    const lasts: LastName[] = [];
+    for (const one of named) {
+      const words = one.words.join(' ');
+      if (one.last) lasts.push({ last: words, written: one.written });
+      else if (firsts.has(words)) theirs.push(one);
+      else others.push(one);
+    }
+    const looked = lookedUp(lasts);
     let next = 0;
     for (let at = 0; at < read.count; at++) {
       while (next < held.length && held[next].end <= read.starts[at]) next++;
       if (next < held.length && held[next].start < read.ends[at]) continue;
       at = take(
         at,
-        read.calledAt(at, theirs, namesThemAgain) ?? read.calledAt(at, others, namesNoOther),
+        read.calledAt(at, theirs, namesThemAgain) ??
+          read.calledAt(at, others, namesNoOther) ??
+          matchOf(lastNameAgainAt(read, at, looked)),
       );
     }
     if (found.length > held.length) found.sort((a, b) => a.start - b.start);
@@ -955,13 +973,19 @@ export class RunNames {
       const reading = read.reads(first, length, from, end, isAbout(kept));
       return reading === 'name' || (doubtful && reading === 'doubt');
     };
-    const take = (end: number, kept: Kept, first: string, replacement: () => string): void => {
+    const take = (
+      end: number,
+      kept: Kept,
+      [first, last]: readonly [first: string, last: string],
+      replacement: () => string,
+    ): void => {
       if (read.joinAfter(end - 1) === 'hyphen') return;
       if (best !== undefined && end <= best.end) return;
       best = { end, replacement: replacement() };
       // The first word of what an address does not say is someone's may be a tool's.
       if (looked !== this.everywhere) return;
       const { whole } = kept;
+      best.last = { last, written: whole === undefined ? kept.last : lastOfWhole(whole) };
       if (first.length < ALONE_FEWEST) return;
       const written = whole === undefined ? kept.first : firstOfWhole(whole);
       best.called = { words: first.split(' '), written };
@@ -985,7 +1009,7 @@ export class RunNames {
         eachLast(looked, read, last, (name, end) => {
           const kept = person(looked, `${first}|${name}`, about, between);
           if (!kept || !isName(at, length, at, end, kept)) return;
-          take(end, kept, first, () =>
+          take(end, kept, [first, name], () =>
             composed(kept.first, read.between(last - 1), kept.last, kept),
           );
         });
@@ -1012,7 +1036,7 @@ export class RunNames {
         ) {
           end += middle.length;
         }
-        take(end, kept, first ?? '', () =>
+        take(end, kept, [first ?? '', last], () =>
           composed(kept.last, read.between(from - 1), kept.first, kept),
         );
       }
@@ -1074,8 +1098,8 @@ function lastOfWhole(whole: string | null | undefined): string | null {
   return last.split(/\s+/).slice(1).join(' ') || last || null;
 }
 
-/** Whom a text named, told from the others. */
-const whomOf = ({ words }: NamedInText): string => words.join(' ');
+/** Whom a text named, told from the others: a first name is no last name, though of the same words. */
+const whomOf = ({ words, last }: NamedInText): string => `${last ? '|' : ''}${words.join(' ')}`;
 
 /** A last name found alone, as any match is. */
 function matchOf(found: LastNameFound | undefined): Match | undefined {

@@ -637,7 +637,7 @@ describe('RunNames, the companies a record is tied to', () => {
         AccountId: ACCOUNT,
         ParentId: OTHER,
       }),
-    ).toBe('fake_cd34; fake_ab12; Alex Ashbury; M. Quenneville');
+    ).toBe('fake_cd34; fake_ab12; Alex Ashbury; M. Ashbury');
   });
 
   it('leaves a link and an address that hold it without its legal form', () => {

@@ -221,3 +221,92 @@ describe('a last name in a text of Japanese', () => {
     expect(read(naming('花子', '山口'), '山口県の山口様')).toBe('山口県のAshfield様');
   });
 });
+
+describe('the last name of anyone the run copies, after a civility', () => {
+  const names = naming('Astrid', 'Lindqvist');
+  const other = { Id: '00T000000000001AAA', WhoId: OTHER };
+
+  it('goes from a text about someone else, and stays without a civility', () => {
+    expect(read(names, 'vu avec Mme Lindqvist au comptoir', other)).toBe(
+      'vu avec Mme Ashfield au comptoir',
+    );
+    expect(read(names, 'vu avec M. Tor Lindqvist-Berg et Lindqvist', other)).toBe(
+      'vu avec M. Tor Lindqvist-Berg et Lindqvist',
+    );
+    expect(read(names, '佐藤様, Lindqvist様', other)).toBe('佐藤様, Ashfield様');
+  });
+
+  it('is that of whoever the record is tied to, of two people of one last name', () => {
+    const two = naming('Astrid', 'Lindqvist');
+    two.addPerson({ id: OTHER, first: 'Erik', last: 'Lindqvist' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    expect(read(two, 'Mme Lindqvist a appelé', { ContactId: OTHER })).toBe('Mme Birch a appelé');
+    expect(read(two, 'Mme Lindqvist a appelé', ABOUT)).toBe('Mme Ashfield a appelé');
+    // Of neither: one of the two, and never the real one.
+    expect(read(two, 'Mme Lindqvist a appelé', { ContactId: '003000000000009' })).toBe(
+      'Mme Ashfield a appelé',
+    );
+  });
+
+  it('is found by the word a person is called by of a longer one, and for a name one field holds', () => {
+    expect(read(naming('Ana', 'García López'), 'con la Sra. García', other)).toBe(
+      'con la Sra. Ashfield',
+    );
+    const whole = new RunNames();
+    whole.addWhole(CASE, 'Tor Lindqvist', () => 'Sam Birch');
+    whole.addWhole(CASE, 'Weber, Eva', () => null);
+    expect(read(whole, 'Mr Lindqvist and Frau Weber', other)).toBe('Mr Birch and Frau [REDACTED]');
+  });
+
+  it('stays where the civility is a word or a unit, or the name goes on as another', () => {
+    const cases: Array<[last: string, text: string]> = [
+      ['Long', 'Call Me Long, 24 hr long, 5 m. long, we miss long calls'],
+      ['Petit', 'taille M. Petit modèle, un don petit'],
+      ['Price', 'D. Price list'],
+      ['Martin', 'vu M. Martin Dubois'],
+      ['Le', 'Mme Le Goff, Mme le Maire'],
+      ['Lindqvist', 'Mme Lindqvist-Berg'],
+    ];
+    for (const [last, text] of cases) {
+      expect(read(naming('Astrid', last), text, other), text).toBe(text);
+    }
+    expect(doubts(naming('Astrid', 'Long'), 'Call Me Long', other)).toEqual(['Long']);
+  });
+
+  it('is found again where the text named its person, by both names or after a civility', () => {
+    expect(read(names, 'Mme Lindqvist a appelé. Lindqvist rappellera.', other)).toBe(
+      'Mme Ashfield a appelé. Ashfield rappellera.',
+    );
+    expect(read(names, 'Lindqvist first. Astrid Lindqvist called.', other)).toBe(
+      'Ashfield first. Grace Ashfield called.',
+    );
+    expect(read(names, '<p>Lindqvist</p><p>Mme Lindqvist</p>', other)).toBe(
+      '<p>Ashfield</p><p>Mme Ashfield</p>',
+    );
+    // A word, a first name of anyone else, and another name stay.
+    expect(read(naming('Ana', 'Petit'), 'Mme Petit, Petit colis, un Petit', other)).toBe(
+      'Mme Ashfield, Petit colis, un Petit',
+    );
+    expect(read(naming('Ana', 'Martin'), 'Mme Martin, puis Martin', other)).toBe(
+      'Mme Ashfield, puis Martin',
+    );
+    expect(read(names, 'Mme Lindqvist et Lindqvist-Berg', other)).toBe(
+      'Mme Ashfield et Lindqvist-Berg',
+    );
+  });
+
+  it('is read across the tags of a rich text, and not across its paragraphs', () => {
+    const petit = naming('Ana', 'Petit');
+    expect(read(petit, '<p>Mme <b>Petit</b> rappelle</p>', other)).toBe(
+      '<p>Mme <b>Ashfield</b> rappelle</p>',
+    );
+    expect(read(petit, '<p>Bonjour Madame</p><p>Petit colis perdu</p>', other)).toBe(
+      '<p>Bonjour Madame</p><p>Petit colis perdu</p>',
+    );
+    expect(read(petit, '<p>Mme&nbsp;Petit</p><img alt="Mme Petit">', other)).toBe(
+      '<p>Mme&nbsp;Ashfield</p><img alt="Mme Ashfield">',
+    );
+  });
+});
