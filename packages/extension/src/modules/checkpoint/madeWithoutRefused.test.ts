@@ -122,6 +122,7 @@ describe('madeWithoutRefused', () => {
     expect(answers[1]).toEqual({
       success: false,
       error: 'INVALID_CROSS_REFERENCE_KEY: invalid cross reference id',
+      named: ['AccountId'],
     });
   });
 
@@ -132,7 +133,9 @@ describe('madeWithoutRefused', () => {
         : [{ statusCode: 'REQUIRED_FIELD_MISSING', message: 'missing', fields: ['LastName'] }],
     );
     const answers = await madeWithoutRefused(org.create, [{ LastName: 'One', Phone: '1' }]);
-    expect(answers).toEqual([{ success: false, error: 'STRING_TOO_LONG: too long' }]);
+    expect(answers).toEqual([
+      { success: false, error: 'STRING_TOO_LONG: too long', named: ['LastName'] },
+    ]);
     expect(madeWithoutWords('Contact', answers[0])).toEqual([]);
   });
 
