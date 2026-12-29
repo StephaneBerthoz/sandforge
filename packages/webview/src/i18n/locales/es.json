@@ -309,6 +309,19 @@
       "resume": "Reanudar enmascara solo lo que queda.",
       "reconnectThenResume": "Vuelva a conectar la org en la página Organizaciones: Reanudar enmascara entonces solo lo que queda."
     },
+    "restoreEnded": {
+      "ended": "Restauración de {{org}} terminada.",
+      "cancelled": "Usted detuvo la restauración de {{org}} antes del final: la misma restauración devuelve el resto.",
+      "written_one": "{{formatted}} registro reescrito.",
+      "written_other": "{{formatted}} registros reescritos.",
+      "broughtBack_one": "{{formatted}} recuperado de la papelera de reciclaje.",
+      "broughtBack_other": "{{formatted}} recuperados de la papelera de reciclaje.",
+      "unchanged_one": "{{formatted}} ya tenía los valores del respaldo.",
+      "unchanged_other": "{{formatted}} ya tenían los valores del respaldo.",
+      "refused_one": "La org rechazó {{formatted}}, que queda como está.",
+      "refused_other": "La org rechazó {{formatted}}, que quedan como están.",
+      "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba y por qué."
+    },
     "rowNote": {
       "stillLocked_one": "Reenviado una vez, tras una espera: el destino siguió sin poder bloquear un registro que la escritura necesitaba.",
       "stillLocked_other": "Reenviado {{count}} veces, con una espera cada vez más larga: el destino siguió sin poder bloquear un registro que la escritura necesitaba.",

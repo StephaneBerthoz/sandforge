@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { OrgFailureFacts } from './org.messages.js';
 import type { MaskingEndedShort } from '../maskingStopped.types.js';
+import type { RestoreEndedShort } from '../restoreEnded.types.js';
 import type { ActiveOperation } from '../execution.types.js';
 import type { ForgeGraphView } from '../forge.types.js';
 import type {
@@ -106,6 +107,8 @@ export interface NotificationMessage extends BaseMessage {
     params?: Record<string, string | number>;
     /** What a masking that left something did, for the panel to say it in place of the message. */
     maskingEnded?: MaskingEndedShort;
+    /** The same, of a restore. */
+    restoreEnded?: RestoreEndedShort;
   };
 }
 

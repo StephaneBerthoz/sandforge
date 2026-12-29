@@ -329,6 +329,7 @@ import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { giveUpMasking } from './giveUpMasking.js';
+import { restoreEndedOf } from '../../modules/dataops/restoreEnded.js';
 import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
@@ -4733,6 +4734,15 @@ export class DataOpsHandler implements DomainHandler {
           status === 'failure' ? 'error' : 'warning',
           'Restore',
           `${message}${refusals.example()}`,
+          {
+            restoreEnded: restoreEndedOf(
+              this.orgNameOf(payload.orgId),
+              totals,
+              cancelled,
+              refusals.said().errors,
+              [...putBack.lines(dataOpsVoiceOf(payload), this.onCommandLine), duplicatesSaid],
+            ),
+          },
         );
       } else if (totalBroughtBack > 0) {
         // Records deleted since are back in the org, whichever page is open:

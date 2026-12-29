@@ -309,6 +309,19 @@
       "resume": "Resume masks only what is left.",
       "reconnectThenResume": "Reconnect the org on the Organizations page: Resume then masks only what is left."
     },
+    "restoreEnded": {
+      "ended": "The restore of {{org}} ended.",
+      "cancelled": "You stopped the restore of {{org}} before its end: the same restore puts the rest back.",
+      "written_one": "{{formatted}} record written back.",
+      "written_other": "{{formatted}} records written back.",
+      "broughtBack_one": "{{formatted}} brought back from the recycle bin.",
+      "broughtBack_other": "{{formatted}} brought back from the recycle bin.",
+      "unchanged_one": "{{formatted}} already held the backup's values.",
+      "unchanged_other": "{{formatted}} already held the backup's values.",
+      "refused_one": "The org refused {{formatted}}, which stays as it is.",
+      "refused_other": "The org refused {{formatted}}, which stay as they are.",
+      "more": "The Backups tab of DataOps says what is left as it was, and why."
+    },
     "rowNote": {
       "stillLocked_one": "Sent again once, after a wait: the target still could not lock a record the write needed.",
       "stillLocked_other": "Sent again {{count}} times, waiting longer each time: the target still could not lock a record the write needed.",

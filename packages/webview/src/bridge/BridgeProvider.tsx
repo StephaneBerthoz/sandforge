@@ -7,6 +7,7 @@ import type {
   AIStatusResponse,
   NavigationIntentMessage,
   MaskingEndedShort,
+  RestoreEndedShort,
   OrgFailureFacts,
   WhatsNewShowMessage,
 } from '@sandforge/shared';
@@ -30,6 +31,7 @@ import { formatNumber } from '../utils/formatters';
 import { firstConnected, orgToOpenOn } from './orgToOpenOn';
 import { LIMIT_ALERT_KEYS } from '../utils/limitAlerts';
 import { maskingEndedShortWords } from '../utils/maskingStopped';
+import { restoreEndedWords } from '../utils/restoreEnded';
 import { orgFailureWords } from '../utils/orgFailure';
 import { isRequestFromHere } from './sendBridgeMessage';
 
@@ -276,6 +278,7 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
         code?: string;
         params?: Record<string, string | number>;
         maskingEnded?: MaskingEndedShort;
+        restoreEnded?: RestoreEndedShort;
       };
     }
   >('notification', (msg) => {
@@ -285,17 +288,18 @@ export const BridgeProvider: React.FC<BridgeProviderProps> = ({ children }) => {
       offerReconnect({ orgId: msg.payload.params?.orgId, sessionEnded: true });
       return;
     }
-    const { maskingEnded } = msg.payload;
+    const { maskingEnded, restoreEnded } = msg.payload;
+    const ended = maskingEnded
+      ? maskingEndedShortWords(maskingEnded, t)
+      : restoreEnded && restoreEndedWords(restoreEnded, t);
     const key =
       msg.payload.code !== undefined ? NOTIFICATION_CODE_KEYS[msg.payload.code] : undefined;
     useNotificationStore.getState().addNotification({
       level: msg.payload.level,
-      title: key?.title ? t(key.title) : maskingEnded ? t('nav.dataops') : msg.payload.title,
+      title: key?.title ? t(key.title) : ended ? t('nav.dataops') : msg.payload.title,
       message: key?.message
         ? t(key.message, writtenParams(msg.payload.params))
-        : maskingEnded
-          ? maskingEndedShortWords(maskingEnded, t)
-          : (orgFailureWords(msg.payload, t) ?? msg.payload.message),
+        : (ended ?? orgFailureWords(msg.payload, t) ?? msg.payload.message),
       autoDismissMs: msg.payload.autoDismissMs,
       // Dropped until now: a host notification could carry buttons and the
       // toast rendered none of them.

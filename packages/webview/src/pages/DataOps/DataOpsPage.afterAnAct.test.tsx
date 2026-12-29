@@ -260,6 +260,41 @@ describe('DataOpsPage once a restore is refused for a person erased since', () =
   });
 });
 
+describe('DataOpsPage once a restore had records refused', () => {
+  it('groups under the result why the org refused them', async () => {
+    await openPage('backup');
+    fireEvent.click(screen.getByTestId('restore-btn-op-1'));
+    await answerAll();
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    const example = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A contact keeps its email [Email]';
+    host.answerLast('dataops:rollback', 'dataops:rollback:response', {
+      operationId: 'op-1',
+      status: 'partial',
+      message: 'Rollback partial: 3 restored, 2 rejected by the org',
+      totalRestored: 3,
+      totalFailed: 2,
+      totalUnchanged: 0,
+      errors: [],
+      refusals: [
+        {
+          objectApiName: 'Contact',
+          records: 2,
+          groups: [
+            { code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', fields: ['Email'], count: 2, example },
+          ],
+        },
+      ],
+    });
+    await answerAll();
+    expect(screen.getByTestId('restore-errors-Contact')).toHaveTextContent(
+      '2 × FIELD_CUSTOM_VALIDATION_EXCEPTION (Email)',
+    );
+    expect(screen.getByTestId('restore-errors-Contact')).toHaveTextContent(
+      'A contact keeps its email',
+    );
+  });
+});
+
 describe('DataOpsPage once a masking had records refused', () => {
   const RULE = 'Un contact garde son e-mail';
   const reason = (count: number) => ({

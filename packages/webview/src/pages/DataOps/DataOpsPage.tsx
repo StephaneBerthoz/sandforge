@@ -15,6 +15,7 @@ import type {
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
   MaskingHistoryRun,
+  RefusedRows,
   SliceSetResult,
 } from '@sandforge/shared';
 import { useOrgStore, selectSelectedOrg } from '../../stores/useOrgStore';
@@ -972,6 +973,9 @@ export const DataOpsPage: React.FC = () => {
             : {}),
           unchanged: typeof restored.totalUnchanged === 'number' ? restored.totalUnchanged : 0,
           failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
+          ...(Array.isArray(restored.refusals)
+            ? { refusals: restored.refusals as RefusedRows[] }
+            : {}),
           ...(keptChanged ? { keptChanged } : {}),
           ...(notHeld ? { notHeld } : {}),
           ...(notReadBack ? { notReadBack } : {}),

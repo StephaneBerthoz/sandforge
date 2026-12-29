@@ -5,6 +5,7 @@ import type {
   PayloadOf,
   NotificationMessage,
   MaskingEndedShort,
+  RestoreEndedShort,
   OrgFailureFacts,
   GrappeConfig,
   OperationProgress,
@@ -433,6 +434,8 @@ export interface NotificationOptions {
   facts?: OrgFailureFacts;
   /** What a masking that left something did, for the panel to say it in place of the message. */
   maskingEnded?: MaskingEndedShort;
+  /** The same, of a restore. */
+  restoreEnded?: RestoreEndedShort;
 }
 
 /**
@@ -469,6 +472,7 @@ export function sendNotification(
       ...(options.code ? { code: options.code } : {}),
       ...(options.params ? { params: options.params } : {}),
       ...(options.maskingEnded ? { maskingEnded: options.maskingEnded } : {}),
+      ...(options.restoreEnded ? { restoreEnded: options.restoreEnded } : {}),
       ...options.facts,
     },
   };

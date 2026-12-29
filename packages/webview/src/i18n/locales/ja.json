@@ -288,6 +288,15 @@
       "resume": "再開は残りだけをマスクします。",
       "reconnectThenResume": "組織ページで組織を再接続してください。その後、再開は残りだけをマスクします。"
     },
+    "restoreEnded": {
+      "ended": "{{org}} のリストアが終了しました。",
+      "cancelled": "{{org}} のリストアを途中で停止しました。同じリストアをもう一度実行すると、残りが元に戻ります。",
+      "written_other": "{{formatted}} 件のレコードを書き戻しました。",
+      "broughtBack_other": "{{formatted}} 件をごみ箱から戻しました。",
+      "unchanged_other": "{{formatted}} 件はすでにバックアップの値でした。",
+      "refused_other": "組織が {{formatted}} 件を拒否し、これらはそのままです。",
+      "more": "そのまま残ったものとその理由は、DataOps の [バックアップ] タブに表示されます。"
+    },
     "rowNote": {
       "stillLocked_other": "待ち時間を延ばしながら {{count}} 回再送しましたが、ターゲットは書き込みに必要なレコードをロックできませんでした。",
       "without": "{{fields}} を除いて再送しました。その前の拒否: {{why}}",

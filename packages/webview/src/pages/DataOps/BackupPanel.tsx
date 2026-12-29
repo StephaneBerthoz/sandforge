@@ -7,6 +7,7 @@ import type {
   BackupSetSummary,
   BackupSummary,
   BackupStatus,
+  RefusedRows,
   RewindErasedSince,
   ValueRefused,
 } from '@sandforge/shared';
@@ -22,6 +23,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { BackupNotes } from './BackupNotes';
 import { NotHere } from './NotHere';
+import { RefusedReasons } from './RefusedReasons';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
@@ -43,6 +45,8 @@ export interface RestoreCounts {
   unchanged: number;
   /** Rows the org refused. */
   failed: number;
+  /** Why it refused them, by object. */
+  refusals?: readonly RefusedRows[];
   /**
    * Of a Sync run's backup, the records changed or deleted since the run,
    * which the restore left as they are, per object; `runNotKept` when the run
@@ -648,6 +652,9 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
             failed: lastRestore.failed,
           })}
         </p>
+      )}
+      {lastRestore?.refusals && !isRestoring && (
+        <RefusedReasons refusals={lastRestore.refusals} testIdPrefix="restore" />
       )}
       {lastRestore?.broughtBack ? (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-brought-back">

@@ -340,6 +340,41 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('words what a restore did in the language of the page, from what the extension counted', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    fireMessage({
+      id: 'n-restore',
+      type: 'notification',
+      timestamp: Date.now(),
+      payload: {
+        level: 'error',
+        title: 'Restore',
+        message: 'Rollback failure: 0 restored, 2 rejected by the org — e.g. Name is required',
+        restoreEnded: {
+          org: 'uat',
+          written: 0,
+          broughtBack: 0,
+          unchanged: 0,
+          failed: 2,
+          refusal: { objectApiName: 'Contact', said: 'Name is required' },
+          rest: [],
+        },
+      },
+    });
+    expect(useNotificationStore.getState().notifications[0]).toMatchObject({
+      level: 'error',
+      title: 'DataOps',
+      message:
+        'The restore of uat ended. 0 records written back. The org refused 2, which stay as ' +
+        'they are. The org said, of Contact: Name is required. The Backups tab of DataOps says ' +
+        'what is left as it was, and why.',
+    });
+  });
+
   it('words the note that the first extraction made the Frozen dataset salt in the language of the page', () => {
     render(
       <BridgeProvider>

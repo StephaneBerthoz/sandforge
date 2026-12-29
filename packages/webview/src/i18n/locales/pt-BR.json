@@ -309,6 +309,19 @@
       "resume": "Retomar mascara apenas o que resta.",
       "reconnectThenResume": "Reconecte a org na página Organizações: Retomar então mascara apenas o que resta."
     },
+    "restoreEnded": {
+      "ended": "Restauração de {{org}} encerrada.",
+      "cancelled": "Você parou a restauração de {{org}} antes do fim: a mesma restauração devolve o restante.",
+      "written_one": "{{formatted}} registro regravado.",
+      "written_other": "{{formatted}} registros regravados.",
+      "broughtBack_one": "{{formatted}} recuperado da lixeira.",
+      "broughtBack_other": "{{formatted}} recuperados da lixeira.",
+      "unchanged_one": "{{formatted}} já tinha os valores do backup.",
+      "unchanged_other": "{{formatted}} já tinham os valores do backup.",
+      "refused_one": "A org recusou {{formatted}}, que fica como está.",
+      "refused_other": "A org recusou {{formatted}}, que ficam como estão.",
+      "more": "A aba Backups do DataOps diz o que ficou como estava e por quê."
+    },
     "rowNote": {
       "stillLocked_one": "Reenviado uma vez, após uma espera: o destino ainda não conseguiu bloquear um registro de que a gravação precisava.",
       "stillLocked_other": "Reenviado {{count}} vezes, com uma espera cada vez maior: o destino ainda não conseguiu bloquear um registro de que a gravação precisava.",

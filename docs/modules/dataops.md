@@ -405,6 +405,9 @@ What a restore does, in order:
   replay go, as it does for those records. A rewind then asks of the fields a record of the org holds
   otherwise than the checkpoint and may have been masked in, and of no
   other: see [Masked since this checkpoint](checkpoint.md#the-preview)
+- Says, under its result, why the org refused the records it refused: per
+  object, each reason once, with how many records it refused, an example in the
+  org's words and what to do about it (`refusals` in `--json`)
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the

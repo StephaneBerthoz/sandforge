@@ -806,6 +806,17 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         message: expect.stringContaining(
           'Rollback partial: 1 brought back from the recycle bin, 1 rejected by the org',
         ),
+        refusals: [{ objectApiName: 'Contact', records: 1, groups: [{ count: 1 }] }],
+      });
+      // The panel says it in the language of the interface, from these.
+      expect(last('notification')?.restoreEnded).toEqual({
+        org: expect.any(String),
+        written: 0,
+        broughtBack: 1,
+        unchanged: expect.any(Number),
+        failed: 1,
+        refusal: { objectApiName: 'Contact', said: expect.stringContaining('Title is locked') },
+        rest: [],
       });
     });
 

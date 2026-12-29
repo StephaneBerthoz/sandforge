@@ -309,6 +309,19 @@
       "resume": "Fortsetzen maskiert nur, was übrig ist.",
       "reconnectThenResume": "Verbinden Sie die Org auf der Seite Organisationen erneut: Fortsetzen maskiert dann nur, was übrig ist."
     },
+    "restoreEnded": {
+      "ended": "Wiederherstellung von {{org}} beendet.",
+      "cancelled": "Sie haben die Wiederherstellung von {{org}} vor dem Ende gestoppt: Dieselbe Wiederherstellung schreibt den Rest zurück.",
+      "written_one": "{{formatted}} Datensatz zurückgeschrieben.",
+      "written_other": "{{formatted}} Datensätze zurückgeschrieben.",
+      "broughtBack_one": "{{formatted}} aus dem Papierkorb zurückgeholt.",
+      "broughtBack_other": "{{formatted}} aus dem Papierkorb zurückgeholt.",
+      "unchanged_one": "{{formatted}} hatte bereits die Werte der Sicherung.",
+      "unchanged_other": "{{formatted}} hatten bereits die Werte der Sicherung.",
+      "refused_one": "Die Org hat {{formatted}} abgelehnt; er bleibt unverändert.",
+      "refused_other": "Die Org hat {{formatted}} abgelehnt; sie bleiben unverändert.",
+      "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb und warum."
+    },
     "rowNote": {
       "stillLocked_one": "Einmal nach einer Wartezeit erneut gesendet: Das Ziel konnte einen Datensatz, den das Schreiben brauchte, weiterhin nicht sperren.",
       "stillLocked_other": "{{count}}-mal erneut gesendet, jedes Mal nach längerer Wartezeit: Das Ziel konnte einen Datensatz, den das Schreiben brauchte, weiterhin nicht sperren.",

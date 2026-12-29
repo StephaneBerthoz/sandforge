@@ -309,6 +309,19 @@
       "resume": "Reprendre ne masque que ce qui reste.",
       "reconnectThenResume": "Reconnectez l'org depuis la page Organisations : Reprendre ne masque ensuite que ce qui reste."
     },
+    "restoreEnded": {
+      "ended": "Restauration de {{org}} terminée.",
+      "cancelled": "Vous avez arrêté la restauration de {{org}} avant la fin : la même restauration remet le reste.",
+      "written_one": "{{formatted}} enregistrement réécrit.",
+      "written_other": "{{formatted}} enregistrements réécrits.",
+      "broughtBack_one": "{{formatted}} rétabli depuis la corbeille.",
+      "broughtBack_other": "{{formatted}} rétablis depuis la corbeille.",
+      "unchanged_one": "{{formatted}} avait déjà les valeurs de la sauvegarde.",
+      "unchanged_other": "{{formatted}} avaient déjà les valeurs de la sauvegarde.",
+      "refused_one": "L'org en a refusé {{formatted}}, qui reste tel quel.",
+      "refused_other": "L'org en a refusé {{formatted}}, qui restent tels quels.",
+      "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, et pourquoi."
+    },
     "rowNote": {
       "stillLocked_one": "Renvoyé une fois, après une attente : la cible n'a toujours pas pu verrouiller un enregistrement dont l'écriture avait besoin.",
       "stillLocked_other": "Renvoyé {{count}} fois, après une attente chaque fois plus longue : la cible n'a toujours pas pu verrouiller un enregistrement dont l'écriture avait besoin.",
