@@ -389,13 +389,24 @@ function wordRuns(words: readonly string[]): string[] {
  * field named for an email address or a phone number is added by the words of
  * that name (`contactPointOf`).
  *
+ * A checkbox that is an opt-out is none of them, whatever it is of
+ * (`Religion_Opt_Out__c`): a run that anonymizes unticks a checkbox, and the
+ * copy would say the person agreed ({@link saysAnOptOut}).
+ *
  * @param detector - The detector the session runs.
  * @param fields - The object's fields, in the describe's order, kept in it;
- *   with whether each is an External ID or unique, when the describe kept it.
+ *   with whether each is an External ID or unique, and a checkbox's label,
+ *   when the describe kept them.
  */
 export function personalFieldsByApiName(
   detector: Pick<PIIDetector, 'detectPII'>,
-  fields: ReadonlyArray<{ name: string; type: string; externalId?: boolean; unique?: boolean }>,
+  fields: ReadonlyArray<{
+    name: string;
+    type: string;
+    label?: string;
+    externalId?: boolean;
+    unique?: boolean;
+  }>,
 ): string[] {
   const detected = new Set(
     detector
@@ -413,6 +424,7 @@ export function personalFieldsByApiName(
   );
   return fields
     .filter((f) => detected.has(f.name) || contactPointOf(f.name, f.type) !== undefined)
+    .filter((f) => f.type.toLowerCase() !== 'boolean' || !saysAnOptOut(f.name, f.label ?? f.name))
     .map((f) => f.name);
 }
 

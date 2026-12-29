@@ -669,6 +669,25 @@ describe('PIIDetector', () => {
       ]);
     });
 
+    it('leaves an opt-out out, whatever it is of, and names what is no refusal beside it', () => {
+      // Unticked by a run that anonymizes, it would say the person agreed.
+      const checkbox = (name: string, label?: string) => ({
+        name,
+        type: 'boolean',
+        ...(label === undefined ? {} : { label }),
+      });
+      expect(
+        personalFieldsByApiName(new PIIDetector(), [
+          checkbox('Religion_Opt_Out__c'),
+          checkbox('Opt_Out_Of_Ethnicity_Survey__c'),
+          checkbox('Religion_Survey__c', 'Survey on religion: do not contact'),
+          checkbox('Religious__c', 'Practises a religion'),
+          checkbox('Disability__c'),
+          { name: 'Religion_Opt_Out__c', type: 'picklist' },
+        ]),
+      ).toEqual(['Religious__c', 'Disability__c', 'Religion_Opt_Out__c']);
+    });
+
     it('names them where the detector, given the API name for the label, misses them', () => {
       // What Forge's discovery was handed: the label is the API name. The
       // detector reads the words of `Notification_Email__c`; no pattern of
