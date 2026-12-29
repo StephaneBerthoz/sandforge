@@ -34,6 +34,7 @@ import {
   statusCategories,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { POST_COUNTS, unansweredPlatformPost } from '../../core/common/platformPosts.js';
 import { describedObjectSchema } from '../dataops/DataQualityScanner.js';
 import type { OrgSession } from '../dataops/RecordRemoval.js';
 import {
@@ -355,6 +356,8 @@ const SNAPSHOT_DATE_COLUMNS: readonly { created?: string; modified: string; who?
 interface PlatformAdded {
   /** The fields read with the record to tell. */
   ends: readonly string[];
+  /** Those read with them that an org may refuse: it is then told without. */
+  counts?: readonly string[];
   /** Whether the record came with the run, by those fields. */
   cameWithRun: (
     row: Record<string, unknown>,
@@ -394,7 +397,12 @@ interface PlatformAdded {
  *   since, they held the cases and their account, and the removal of the
  *   whole run took them only with `--include-changed`. So are its posts of a
  *   change the run made to a record of its own, told from a change made since
- *   by their author and their date: see `postedWithRunsWrite`.
+ *   by their author and their date: see `postedWithRunsWrite`. A tracked
+ *   change that came later goes too, when nobody commented or liked it
+ *   (`unansweredPlatformPost`): the platform's own word of a change, it says
+ *   nothing the record's own dates do not, and those keep a record someone
+ *   changed since. Another run had written over two accounts and been taken
+ *   back: the four tracked changes it left kept both, live.
  * - `AccountContactRelation` that is direct (`IsDirect`): the relation the
  *   platform writes for a contact saved with an account, and deletes with
  *   it. Of a Frozen load stopped and swept on a scratch org, the relations
@@ -434,9 +442,11 @@ const PLATFORM_ADDED: Readonly<Record<string, PlatformAdded>> = {
   },
   [RECORD_CREATED_POST.objectApiName]: {
     ends: [RECORD_CREATED_POST.parent, RECORD_CREATED_POST.field, 'CreatedById', 'CreatedDate'],
+    counts: POST_COUNTS,
     cameWithRun: (row, runRecords, wrote) =>
       isRunRecord(row[RECORD_CREATED_POST.parent], runRecords) &&
       (row[RECORD_CREATED_POST.field] === RECORD_CREATED_POST.value ||
+        unansweredPlatformPost(row) ||
         postedWithRunsWrite(row, wrote)),
   },
 };
@@ -4714,6 +4724,8 @@ class DependentsCheck {
    * keep: the ones before it named a column it does not have.
    */
   private readonly datesKept = new Map<string, number>();
+  /** The dependent objects the org refused the counts of ({@link PlatformAdded.counts}). */
+  private readonly uncounted = new Set<string>();
   /**
    * Per dependent object, its lookups to the objects of the run's other
    * parts that the org deletes along: read once, from those objects'
@@ -5214,6 +5226,7 @@ class DependentsCheck {
       'Id',
       field,
       ...(PLATFORM_ADDED[child]?.ends ?? []),
+      ...(this.uncounted.has(child) ? [] : (PLATFORM_ADDED[child]?.counts ?? [])),
       ...(relationship.personContacts ? [PERSON_ACCOUNT_FLAG] : []),
     ]);
     let tried = this.datesKept.get(child) ?? DATES_KEPT_FROM.get(child) ?? 0;
@@ -5228,6 +5241,15 @@ class DependentsCheck {
             `WHERE ${field} IN (${list}) LIMIT ${DEPENDENTS_READ_LIMIT}`,
         );
       } catch (err: unknown) {
+        // What people answered a post with, refused: told without it.
+        const uncounted = PLATFORM_ADDED[child]?.counts?.filter(
+          (column) => columns.has(column) && extractErrorMessage(err).includes(column),
+        );
+        if (uncounted !== undefined && uncounted.length > 0) {
+          this.uncounted.add(child);
+          for (const column of PLATFORM_ADDED[child]?.counts ?? []) columns.delete(column);
+          continue;
+        }
         // A column the object does not have, never one that failed by chance.
         if (isMissingColumn(err)) {
           tried = datesWithout(err, tried);

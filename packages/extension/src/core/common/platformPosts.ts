@@ -27,8 +27,11 @@ const WRITTEN_BY_THE_ORG: ReadonlySet<unknown> = new Set([
   'TrackedChange',
 ]);
 
+/** The columns that count what people answered a post with: its comments, its likes. */
+export const POST_COUNTS = ['CommentCount', 'LikeCount'] as const;
+
 /** The columns that tell a post nobody answered: its type, its comments, its likes. */
-export const POST_COLUMNS = [RECORD_CREATED_POST.field, 'CommentCount', 'LikeCount'] as const;
+export const POST_COLUMNS = [RECORD_CREATED_POST.field, ...POST_COUNTS] as const;
 
 /**
  * Whether `row`, a feed item read with {@link POST_COLUMNS}, is one Salesforce

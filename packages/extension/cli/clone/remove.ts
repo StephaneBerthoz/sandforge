@@ -1564,7 +1564,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     | undefined;
   /** What kept records of the run for what the automation likely made under them, and what takes it. */
   const heldLines = (objects: ForgeUndoObjectResult[]): string[] => {
-    const asked = { sweep: args.sweep, windowUntold, inParts: ranInParts };
+    const asked = {
+      sweep: args.sweep,
+      windowUntold,
+      inParts: ranInParts,
+      includeChanged: args.includeChanged,
+    };
     if (!byPart) return automationHeldLines(objects, asked);
     return [
       ...automationHeldLines(byPart.own, asked),

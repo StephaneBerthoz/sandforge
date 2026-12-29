@@ -19,6 +19,33 @@ export function keptForThoseThatStay({
   return `${keptDependents} kept for records that stay${by}`;
 }
 
+/**
+ * What takes the records a removal keeps for records that stay, of one not
+ * asked to: said by its counts alone, "2 kept, records that stay depend on
+ * them" left its reader with neither what these were nor a way on. Those only
+ * the target's automation likely holds are said apart, with the sweep that
+ * takes what holds them (`automationHeldLines`).
+ *
+ * @param of - What wrote them, as its command calls it.
+ * @param kept - `kept` once the removal ran, `would be kept` of its preview.
+ */
+export function heldLines(
+  objects: ReadonlyArray<
+    Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy' | 'heldByAutomation'>>
+  >,
+  { of = 'run', kept = 'kept' }: { of?: string; kept?: 'kept' | 'would be kept' } = {},
+): string[] {
+  const held = objects.filter((o) => (o.keptDependents ?? 0) > (o.heldByAutomation ?? 0));
+  const count = held.reduce((n, o) => n + (o.keptDependents ?? 0) - (o.heldByAutomation ?? 0), 0);
+  if (count === 0) return [];
+  const by = [...new Set(held.flatMap((o) => o.heldBy ?? []))].join(', ');
+  return [
+    `${count} record(s) of the ${of} ${kept} for records that stay${by && ` (${by})`}: ` +
+      `${ownOptionWords('--include-changed', 'removal')} takes them, with what was added or ` +
+      `changed under them since the ${of}; one that a record older than the ${of} hangs from stays`,
+  ];
+}
+
 /** Of one object's records a removal keeps for a change since the run, those the org may alone have dated anew. */
 export type KeptAsChanged = Pick<
   ForgeUndoObjectResult,

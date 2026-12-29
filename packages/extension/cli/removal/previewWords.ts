@@ -1,6 +1,7 @@
 import type { ForgeUndoObjectResult, FrozenRemovalPreviewObject } from '@sandforge/shared';
 import type { RemovalPreviewObject } from '../../src/modules/forge/ForgeRunRemoval.js';
 import {
+  heldLines,
   keepAutomationsLines,
   keptAsChangedWords,
   keptForThoseThatStay,
@@ -109,5 +110,9 @@ export function previewObjectLines(
       ...o.reasons.map((reason) => `      ${reason}`),
     ];
   });
-  return [...lines, ...keepAutomationsLines([...objects, ...also], of)];
+  return [
+    ...lines,
+    ...keepAutomationsLines([...objects, ...also], of),
+    ...(includeChanged ? [] : heldLines(objects, { of, kept: 'would be kept' })),
+  ];
 }

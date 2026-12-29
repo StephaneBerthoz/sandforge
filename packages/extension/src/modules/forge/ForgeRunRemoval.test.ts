@@ -3898,6 +3898,8 @@ describe('removeRunRecords', () => {
         Id: id('0D5', 1),
         ParentId: id('001', 1),
         Type: type,
+        CommentCount: 0,
+        LikeCount: 0,
         CreatedById: creator,
         CreatedDate: posted,
         LastModifiedDate: posted,
@@ -3923,8 +3925,24 @@ describe('removeRunRecords', () => {
     );
 
     it.each([
-      ['of a colleague', 'TrackedChange', 1_000, COLLEAGUE],
-      ['five seconds after', 'TrackedChange', 5_000, USER],
+      ['a colleague', 1_000, COLLEAGUE],
+      ['another run, an hour later', 3_600_000, USER],
+    ])(
+      'takes the account with the tracked change of a write by %s, which nobody answered',
+      async (_, after, creator) => {
+        const { org, plan } = tracked('TrackedChange', after, creator);
+
+        const outcome = await removeRunRecords(org, plan, options({ runUserId: USER }));
+
+        expect(outcome.objects[1]).toMatchObject({ deleted: 1, keptDependents: 0, heldBy: [] });
+        expect(outcome.objects[1].cameAlong).toBeUndefined();
+        expect(org.has('Account', id('001', 1))).toBe(false);
+      },
+    );
+
+    it.each([
+      ['of a status changed by a colleague', 'ChangeStatusPost', 1_000, COLLEAGUE],
+      ['of a status changed five seconds after', 'ChangeStatusPost', 5_000, USER],
       ['of text', 'TextPost', 1_000, USER],
     ])('keeps the account under a post %s', async (_, type, after, creator) => {
       const { org, plan } = tracked(type, after, creator);

@@ -17,6 +17,7 @@ import type { Connection } from 'jsforce';
 import { z } from 'zod';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes, relayedBy } from '../relayWords.js';
+import { heldLines } from './keptWords.js';
 import { idsOf, runPartName, type RunPart } from '../cloneRunParts.js';
 import type {
   ForgeLastModified,
@@ -1011,6 +1012,9 @@ export function sweepUnsaid(
  * "--sweep takes them first" of a contact role made by hand under the run's
  * contact, which went with the contact.
  *
+ * Before them, those it kept for anything else, and what takes them, of a
+ * removal not asked to (`heldLines`).
+ *
  * @param asked - Whether the removal had a sweep: what it left of them, it
  *   left for a reason its listing says; whether a sweep could not tell the
  *   window the run wrote in now (`windowUntold`); whether the run was cut and
@@ -1019,16 +1023,32 @@ export function sweepUnsaid(
  */
 export function automationHeldLines(
   objects: ReadonlyArray<
-    Pick<
-      ForgeUndoObjectResult,
-      | 'heldByAutomation'
-      | 'heldByAutomationAfterRun'
-      | 'heldByAutomationAlong'
-      | 'automationHolders'
-    >
+    HeldByAutomation & Partial<Pick<ForgeUndoObjectResult, 'keptDependents' | 'heldBy'>>
   >,
-  asked: { sweep?: boolean; windowUntold?: boolean; inParts?: boolean; part?: number },
+  asked: AskedOfHeld & { includeChanged?: boolean },
 ): string[] {
+  return [
+    ...(asked.includeChanged === false ? heldLines(objects) : []),
+    ...byAutomationLines(objects, asked),
+  ];
+}
+
+/** The counts of an object's records only the target's automation likely holds. */
+type HeldByAutomation = Pick<
+  ForgeUndoObjectResult,
+  'heldByAutomation' | 'heldByAutomationAfterRun' | 'heldByAutomationAlong' | 'automationHolders'
+>;
+
+/** What the lines of the records the automation holds read of the removal. */
+interface AskedOfHeld {
+  sweep?: boolean;
+  windowUntold?: boolean;
+  inParts?: boolean;
+  part?: number;
+}
+
+/** The lines of {@link automationHeldLines} for the records the automation likely holds. */
+function byAutomationLines(objects: readonly HeldByAutomation[], asked: AskedOfHeld): string[] {
   const held = objects.reduce((sum, object) => sum + (object.heldByAutomation ?? 0), 0);
   if (held === 0) return [];
   const after = Math.min(

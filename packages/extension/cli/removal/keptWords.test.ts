@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changedRuleLines,
+  heldLines,
   keepAutomationsLines,
   keptAsChangedWords,
   keptForThoseThatStay,
@@ -43,6 +44,24 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
     expect(keptForThoseThatStay({ keptDependents: 2 })).toBe('2 kept for records that stay');
     expect(keptForThoseThatStay({ keptDependents: 2, heldBy: ['Case', 'Contact'] })).toBe(
       '2 kept for records that stay (Case, Contact)',
+    );
+  });
+
+  it('says what holds those kept for records that stay, and the option that takes them, but of those the automation holds', () => {
+    expect(heldLines([{ keptDependents: 0 }, {}])).toEqual([]);
+    expect(heldLines([{ keptDependents: 2, heldByAutomation: 2, heldBy: ['Task'] }])).toEqual([]);
+    expect(
+      heldLines([
+        { keptDependents: 2, heldBy: ['FeedItem'] },
+        { keptDependents: 3, heldByAutomation: 1, heldBy: ['FeedItem', 'Case'] },
+      ]),
+    ).toEqual([
+      '4 record(s) of the run kept for records that stay (FeedItem, Case): --include-changed takes ' +
+        'them, with what was added or changed under them since the run; one that a record older ' +
+        'than the run hangs from stays',
+    ]);
+    expect(heldLines([{ keptDependents: 1 }], { of: 'load', kept: 'would be kept' })[0]).toMatch(
+      /^1 record\(s\) of the load would be kept for records that stay: --include-changed takes /,
     );
   });
 

@@ -76,7 +76,12 @@ describe('what a preview says of each object, whatever wrote the records', () =>
           userNames: {},
         },
       ),
-    ).toEqual(['  Account: 3 to delete, 2 kept for records that stay (Task, Case) of 5']);
+    ).toEqual([
+      '  Account: 3 to delete, 2 kept for records that stay (Task, Case) of 5',
+      '2 record(s) of the run would be kept for records that stay (Task, Case): --include-changed ' +
+        'takes them, with what was added or changed under them since the run; one that a record ' +
+        'older than the run hangs from stays',
+    ]);
   });
 
   it('counts none kept for those that stay as none, and an object it could not read as not read', () => {
