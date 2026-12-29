@@ -160,7 +160,8 @@ ForgeOrchestrator.execute(graph, config)
        │       and a required parent copied from outside the graph once, its
        │       picklist values checked first; a call that never reached the
        │       target, and a row it could not lock a record for, go again
-       │       after a wait; a call whose answer was lost is never sent again
+       │       after a wait; an insert whose answer was lost is never sent
+       │       again, an update is
        │
        ├─ once every node is read, before anything is written: a record the
        │    rows cannot be written without, of an object no node holds, is
@@ -1114,9 +1115,16 @@ trigger threw, so none of the rows it ran for was written, and the row goes
 again the same way; so does a record a removal of the run's records deletes.
 A call whose answer never came back — a timeout, a connection reset once
 the request was out, the edge saying the org failed it (502, 504) — may have
-written any of its rows: the object stops there, as at any call that throws,
-and the call is never sent again, since the rows the target wrote would be
-written twice. Its sample comes first among the object's and says the target
+written any of its rows. An update leaves a record as one sent once does: it
+goes again on the waits above, after a look at the records it writes over. One
+the target holds as it was sent is taken for written; one someone changed
+meanwhile is left as it is, refused under `CHANGED_SINCE_SENT`; the others go.
+What the updates of the second pass could not set, the network gone for longer
+or a record locked through every send, is owed: the journal keeps it, the
+errors name its records and its field, and a resume or **Retry** sets it,
+unless it holds a value by then. At an insert the object stops there, as at any
+call that throws, and the call is never sent again, since the rows the target
+wrote would be written twice. Its sample comes first among the object's and says the target
 may hold any of those rows and which is unknown; they are counted failed, and
 are not among the records the run created. The run's journal is kept for them,
 and Retry, like the removal of the run, looks for them in the target first, as

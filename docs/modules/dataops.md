@@ -1723,8 +1723,9 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   run stop at the bound too, and `--resume` makes them. A bound that does not
   reach the end of the first slice is refused before anything is written,
   `MAX_REQUESTS_TOO_LOW`, exit `1`, with the number that does. Only a mute
-  given back, and a read or a delete of field history sent again after the
-  connection dropped or the org answered it was busy, may pass it. On
+  given back, and a read, an update or a delete sent again after the
+  connection dropped or the org answered it was busy, with the read that
+  looks at the records of an update first, may pass it. On
   a resume, it is given with `--slices` again. `--verify` is held to what the
   run left of it: the run says before it masks when the bound may not hold
   both; a verification not made, or stopped part way, ends on exit `1`, with

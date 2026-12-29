@@ -687,6 +687,10 @@ Before execution, the Review step shows:
   the write ends; a record refused even on its own stays refused, with what
   to fix. A call that threw once its retries were spent is never sent again
   smaller
+- **An update or a delete whose connection drops** goes again, after 2 seconds,
+  then 4, then 8. A record someone changed meanwhile is left as it is, and
+  counts as refused (`CHANGED_SINCE_SENT`). An insert whose answer was lost
+  goes once: the target may hold its records, and each says so
 - Per object, the records refused grouped by reason -- the status code and the fields it named, and under one code what the error catalogue explains apart, such as a lock a trigger's update met apart from the trigger failing, how many records, one example in the org's words, and what it means and what to do; a run keeps the refusals of the first 1,000 records refused per object, its history entry the first 50, and both say when they kept fewer than were refused
 - **A run the network cuts** -- one that could not reach an org before it
   wrote anything is queued, and run again once the org answers. One that had
