@@ -173,8 +173,9 @@ Options:
                          HARD_DELETE_NOT_PERMITTED, exit 1, without it
   --accept-no-undo       empty although some records go before a record they
                          name, as Salesforce requires, so that once both have
-                         gone Undo cannot bring them back: NO_UNDO, exit 1,
-                         without it
+                         gone Undo cannot bring them back, or are relations of
+                         contacts to other accounts, which Salesforce does not
+                         bring back either: NO_UNDO, exit 1, without it
   --accept-people-active empty although people other than the user changed
                          records of these objects in the hour before the
                          read, their work going with it: the dry run says how
@@ -644,6 +645,11 @@ function undoLostLine(lost: DataOpsEmptyUndoLost): string {
   switch (lost.reason) {
     case 'notRestorable':
       return `${lost.objectApiName} sent by its own pass: Salesforce does not bring them back`;
+    case 'relatedToOtherAccounts':
+      return (
+        `${lost.objectApiName} of contacts to other accounts: Salesforce does not bring them back ` +
+        'once deleted on their own, or once the contact and that account have both gone'
+      );
     default:
       return (
         `${lost.objectApiName} before ${lost.parent ?? 'its parent'}` +

@@ -428,6 +428,11 @@ export function undoLostWords(entry: EmptyPreview['undoLost'][number]): string {
   switch (entry.reason) {
     case 'notRestorable':
       return `${entry.objectApiName}, which Salesforce does not bring back`;
+    case 'relatedToOtherAccounts':
+      return (
+        `${entry.objectApiName} of contacts to other accounts, which Salesforce does not bring ` +
+        'back once the contact and that account have both gone'
+      );
     default:
       return `${entry.objectApiName} before ${entry.parent ?? 'their parent'}`;
   }
@@ -440,16 +445,22 @@ export function undoLostWords(entry: EmptyPreview['undoLost'][number]): string {
 export function undoLostTotal(preview: Pick<EmptyPreview, 'undoLost' | 'undoLostRecords'>): {
   records: number;
   atLeast: boolean;
+  atMost: boolean;
 } {
   const together = preview.undoLostRecords;
   if (together?.records !== undefined) {
-    return { records: together.records, atLeast: together.atLeast === true };
+    return {
+      records: together.records,
+      atLeast: together.atLeast === true,
+      atMost: together.atMost === true,
+    };
   }
   return {
     records: preview.undoLost.reduce((sum, entry) => sum + (entry.records.records ?? 0), 0),
     atLeast: preview.undoLost.some(
       (entry) => entry.records.records === undefined || entry.records.atLeast === true,
     ),
+    atMost: preview.undoLost.some((entry) => entry.records.atMost === true),
   };
 }
 
@@ -461,11 +472,21 @@ function noUndoRefusal(preview: EmptyPreview): DataOpsEmptyRefusal | undefined {
   );
   if (lost.length === 0) return undefined;
   const total = undoLostTotal(preview);
-  const records = `${total.atLeast ? 'at least ' : ''}${total.records.toLocaleString('en-US')}`;
+  const bound = total.atLeast
+    ? total.atMost
+      ? 'about '
+      : 'at least '
+    : total.atMost
+      ? 'up to '
+      : '';
+  const records = `${bound}${total.records.toLocaleString('en-US')}`;
   const named = [...new Set(lost.map(undoLostWords))];
   const before = lost.some(
     (entry) => entry.reason === 'restricted' || entry.reason === 'unordered',
   );
+  // A relation goes with its contact or with the account it leads to: left
+  // out alone, it would go along with them all the same.
+  const related = lost.some((entry) => entry.reason === 'relatedToOtherAccounts');
   return {
     code: 'NO_UNDO',
     message:
@@ -475,7 +496,7 @@ function noUndoRefusal(preview: EmptyPreview): DataOpsEmptyRefusal | undefined {
         ? ': some go before a record they name, as Salesforce requires, and once both have ' +
           'gone, Undo cannot bring them back'
         : '') +
-      '. Accept it to empty all the same, or leave those objects out. ' +
+      `. Accept it to empty all the same, or leave those objects${related ? ', and Account,' : ''} out. ` +
       NOTHING_DELETED,
   };
 }
@@ -867,6 +888,7 @@ function journalUndoLostOf(preview: EmptyPreview): NonNullable<EmptyJournalHead[
       reason: entry.reason,
       ...(entry.records.records !== undefined ? { records: entry.records.records } : {}),
       ...(entry.records.atLeast === true ? { atLeast: true as const } : {}),
+      ...(entry.records.atMost === true ? { atMost: true as const } : {}),
     }));
 }
 

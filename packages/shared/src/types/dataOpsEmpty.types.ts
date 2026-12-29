@@ -162,8 +162,10 @@ export interface DataOpsEmptyBlocker {
  * Records no undo would bring back: those that leave before a record they
  * name, once it has gone too (`restricted`, or `unordered` where a constraint
  * gave way) — a custom price gone with its book before its product among
- * them; and what the pass of an object whose records no undelete brings back
- * on their own sends (`notRestorable`).
+ * them; what the pass of an object whose records no undelete brings back on
+ * their own sends (`notRestorable`); and the relations of contacts to other
+ * accounts than their own that go on their own, or with both their contact
+ * and that account (`relatedToOtherAccounts`).
  */
 export interface DataOpsEmptyUndoLost {
   objectApiName: string;
@@ -171,7 +173,7 @@ export interface DataOpsEmptyUndoLost {
   field?: string;
   /** The object of that record; absent for `notRestorable`. */
   parent?: string;
-  reason: 'restricted' | 'unordered' | 'notRestorable';
+  reason: 'restricted' | 'unordered' | 'notRestorable' | 'relatedToOtherAccounts';
   records: DataOpsEmptyCounted;
 }
 

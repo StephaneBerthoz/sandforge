@@ -892,6 +892,26 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     expect(plain).not.toContain('--accept-staging');
   });
 
+  it('says the relations of contacts to other accounts Undo would not bring back, and how many at most', async () => {
+    const lines = await linesOf(() => ({
+      undoLost: [
+        {
+          objectApiName: 'AccountContactRelation',
+          field: 'AccountId',
+          parent: 'Account',
+          reason: 'relatedToOtherAccounts',
+          records: { records: 3, atMost: true },
+        },
+      ],
+    }));
+
+    expect(lines).toContain(
+      '  AccountContactRelation of contacts to other accounts: Salesforce does not bring them ' +
+        'back once deleted on their own, or once the contact and that account have both gone: ' +
+        '3 at most',
+    );
+  });
+
   it('says what blocks stays, what it keeps of an emptied object, and those going along that block', async () => {
     const lines = await linesOf((preview) => ({
       passes: preview.passes.map((pass) =>

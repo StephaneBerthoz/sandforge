@@ -194,10 +194,12 @@ const headSchema = z.object({
         objectApiName: objectSchema,
         field: z.string().optional(),
         parent: objectSchema.optional(),
-        reason: z.enum(['restricted', 'unordered', 'notRestorable']),
+        reason: z.enum(['restricted', 'unordered', 'notRestorable', 'relatedToOtherAccounts']),
         /** Absent when the preview could not count them. */
         records: z.number().int().nonnegative().optional(),
         atLeast: z.literal(true).optional(),
+        /** Absent from a journal begun before it was kept. */
+        atMost: z.literal(true).optional(),
       }),
     )
     .optional(),

@@ -11834,6 +11834,7 @@
       "undoLostTitle": "O que o Desfazer não traria de volta",
       "undoLost": "{{records}} {{object}}: saíram antes de {{parent}}, o Desfazer não pode trazê-los de volta depois que os dois saíram",
       "undoLostNotRestorable": "{{records}} {{object}}: enviados sozinhos, que o Salesforce não traz de volta da lixeira",
+      "undoLostRelated": "{{records}} {{object}} indiretos: o Salesforce não os traz de volta depois de excluídos sozinhos ou depois que o contato e a conta a que levam foram ambos excluídos",
       "acceptNoUndo": "Esvaziar mesmo assim: estes registros continuam perdidos depois do Desfazer",
       "cost": {
         "title": "O que isso custa a {{org}}",

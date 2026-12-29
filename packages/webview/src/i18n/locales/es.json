@@ -11834,6 +11834,7 @@
       "undoLostTitle": "Lo que Deshacer no recuperaría",
       "undoLost": "{{records}} {{object}}: idos antes de {{parent}}, Deshacer no puede recuperarlos una vez idos ambos",
       "undoLostNotRestorable": "{{records}} {{object}}: enviados solos, que Salesforce no recupera de la papelera",
+      "undoLostRelated": "{{records}} {{object}} indirectos: Salesforce no los recupera si se eliminaron solos o si se eliminaron tanto su contacto como la cuenta a la que llevan",
       "acceptNoUndo": "Vaciar de todos modos: estos registros siguen perdidos después de Deshacer",
       "cost": {
         "title": "Lo que le cuesta a {{org}}",

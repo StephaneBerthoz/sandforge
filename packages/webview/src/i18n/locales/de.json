@@ -11834,6 +11834,7 @@
       "undoLostTitle": "Was Rückgängig nicht zurückholen würde",
       "undoLost": "{{records}} {{object}}: vor {{parent}} gegangen, Rückgängig kann sie nicht zurückholen, sobald beide weg sind",
       "undoLostNotRestorable": "{{records}} {{object}}: einzeln gesendet, Salesforce holt sie nicht aus dem Papierkorb zurück",
+      "undoLostRelated": "{{records}} indirekte {{object}}: Salesforce holt sie nicht zurück, wenn sie einzeln gelöscht wurden oder wenn ihr Kontakt und der Account, zu dem sie führen, beide gelöscht sind",
       "acceptNoUndo": "Trotzdem leeren: Diese Datensätze bleiben nach Rückgängig weg",
       "cost": {
         "title": "Was es {{org}} kostet",

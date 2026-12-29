@@ -166,7 +166,7 @@ describe('countEmpty, the whole org', () => {
       // products and came back with them.
       ['PricebookEntry.Product2Id → Product2 (restricted)', 1],
       // The relation of a contact to another account goes before its account.
-      ['AccountContactRelation.AccountId → Account (restricted)', 1],
+      ['AccountContactRelation.AccountId → Account (relatedToOtherAccounts)', 1],
     ]);
   });
 
@@ -392,7 +392,7 @@ describe('countEmpty, objects picked', () => {
         objectApiName: 'AccountContactRelation',
         field: 'AccountId',
         parent: 'Account',
-        reason: 'restricted',
+        reason: 'relatedToOtherAccounts',
         records: { records: 1 },
       });
     }
@@ -402,6 +402,15 @@ describe('countEmpty, objects picked', () => {
     // The contact of an account a case keeps stays with it, and holds no other.
     const kept = await counted(salesOrg(), ['Account']);
     expect(kept.refusals.map(({ code }) => code)).not.toContain('relatedToOtherAccounts');
+  });
+
+  it('says beyond Undo no relation of a contact to another account that comes back, or that no undo is asked of', async () => {
+    const related = (counts: EmptyCounts) =>
+      counts.undoLost.filter(({ reason }) => reason === 'relatedToOtherAccounts');
+    // One end alone goes: the relation comes back with it.
+    expect(related(await counted(noCases(), ['Contact']))).toEqual([]);
+    // Deleted for good, nothing comes back, and nothing is said of an undo.
+    expect(related(await counted(noCases(), ['Account'], { undo: false }))).toEqual([]);
   });
 
   it('says a person account’s contact goes only with its account, and names what keeps contacts', async () => {

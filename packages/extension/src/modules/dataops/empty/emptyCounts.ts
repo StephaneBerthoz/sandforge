@@ -236,7 +236,10 @@ export interface EmptyBlocker {
  *   gave way;
  * - `notRestorable`: those the pass of an object whose records no undelete
  *   brings back on their own sends (`undeletable: false`), the 34 prices no
- *   book held among them.
+ *   book held among them;
+ * - `relatedToOtherAccounts`: the relations of contacts to other accounts
+ *   than their own, deleted before the account they hold, or gone with both
+ *   their contact and the account they lead to.
  */
 export interface EmptyUndoLost {
   objectApiName: string;
@@ -244,7 +247,7 @@ export interface EmptyUndoLost {
   field?: string;
   /** The object of that record; absent for `notRestorable`. */
   parent?: string;
-  reason: 'restricted' | 'unordered' | 'notRestorable';
+  reason: 'restricted' | 'unordered' | 'notRestorable' | 'relatedToOtherAccounts';
   records: Counted;
 }
 
@@ -943,7 +946,7 @@ export async function countEmpty(
           objectApiName: ACCOUNT_CONTACT_RELATION,
           field: 'AccountId',
           parent: ACCOUNT,
-          reason: 'restricted',
+          reason: 'relatedToOtherAccounts',
           key: round.ask(ACCOUNT_CONTACT_RELATION, conditions),
           conditions,
         });

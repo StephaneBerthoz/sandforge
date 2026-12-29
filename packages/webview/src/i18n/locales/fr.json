@@ -11834,6 +11834,7 @@
       "undoLostTitle": "Ce qu'Annuler ne rendrait pas",
       "undoLost": "{{records}} {{object}} : partis avant {{parent}}, Annuler ne peut plus les rendre une fois les deux partis",
       "undoLostNotRestorable": "{{records}} {{object}} : envoyés seuls, que Salesforce ne restaure pas depuis la corbeille",
+      "undoLostRelated": "{{records}} {{object}} indirects : Salesforce ne les restaure pas une fois supprimés seuls, ou une fois partis leur contact et le compte auquel ils mènent",
       "acceptNoUndo": "Vider quand même : ces enregistrements restent perdus après Annuler",
       "cost": {
         "title": "Ce que cela coûte à {{org}}",

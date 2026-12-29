@@ -11834,6 +11834,7 @@
       "undoLostTitle": "What Undo would not bring back",
       "undoLost": "{{records}} {{object}}: gone before {{parent}}, Undo cannot bring them back once both have gone",
       "undoLostNotRestorable": "{{records}} {{object}}: sent on their own, which Salesforce doesn't bring back from the recycle bin",
+      "undoLostRelated": "{{records}} indirect {{object}}: Salesforce doesn't bring them back once they were deleted on their own, or once their contact and the account they lead to have both gone",
       "acceptNoUndo": "Empty all the same: these records stay gone after Undo",
       "cost": {
         "title": "What it costs {{org}}",

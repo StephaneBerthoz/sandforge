@@ -72,6 +72,7 @@ export const UNDO_LOST_KEYS: Readonly<Record<DataOpsEmptyUndoLost['reason'], str
   restricted: 'dataopsEmpty.preview.undoLost',
   unordered: 'dataopsEmpty.preview.undoLost',
   notRestorable: 'dataopsEmpty.preview.undoLostNotRestorable',
+  relatedToOtherAccounts: 'dataopsEmpty.preview.undoLostRelated',
 };
 
 /** What the org will likely refuse, or what the run does first so that it does not. */

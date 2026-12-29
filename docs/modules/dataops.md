@@ -2223,10 +2223,10 @@ Partial Copy or Full sandbox, marked or not ([below](#from-the-command-line)).
 - what no undo would bring back: records Salesforce requires to go before a
   record they name, such as an opportunity before the price book its lookup
   restricts, an entitlement before its account, or a custom price, which
-  goes with its book before its product when both are emptied; the relation of
-  a contact to another account, when its contact and that account both go; and
-  what an object whose records Salesforce does not bring back sends by its own
-  pass.
+  goes with its book before its product when both are emptied; the relations
+  of contacts to other accounts (`AccountContactRelation`), which do not come
+  back once their contact and that account have both gone; and what an object
+  whose records Salesforce does not bring back sends by its own pass.
   A record lost under two lookups is counted once. The run is refused until
   that is accepted;
 - the API requests and Bulk API batches it takes against what the org has

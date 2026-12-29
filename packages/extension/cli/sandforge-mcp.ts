@@ -772,8 +772,8 @@ const emptyScope = {
   ),
   muteAutomation: muteActFor('the emptying'),
   acceptNoUndo: acceptance(
-    'Empty although some records go before a record they name, as Salesforce requires, so ' +
-      'that Undo cannot bring them back once both have gone.',
+    'Empty although some records go before a record they name, as Salesforce requires, or relate ' +
+      'contacts to other accounts, so that Undo cannot bring them back once both have gone.',
   ),
   acceptPeopleActive: acceptance(
     'Empty although people other than the user changed records of these objects in the hour ' +

@@ -142,6 +142,68 @@ const ACCOUNTS_AND_CONTACTS: EmptyScopeRequest = {
   objects: ['Account', 'Contact'],
 };
 
+/**
+ * An org of four accounts, one contact under each: the first two related each
+ * to the other's account, the third's to the fourth, whose own is to none.
+ */
+function relatedAccounts(): {
+  account: (n: number) => string;
+  contact: (n: number) => string;
+  relation: (n: number) => string;
+  specs: () => FixtureObject[];
+} {
+  const account = (n: number): string => fakeId('001', n);
+  const contact = (n: number): string => fakeId('003', n);
+  const relation = (n: number): string => fakeId('07k', n);
+  const related = (n: number, of: number, to: number) => ({
+    Id: relation(n),
+    ContactId: contact(of),
+    AccountId: account(to),
+    IsDirect: of === to,
+  });
+  const specs = (): FixtureObject[] => [
+    {
+      name: 'Account',
+      fields: [{ name: 'Name' }],
+      children: [
+        { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+        { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+      ],
+      rows: [1, 2, 3, 4].map((n) => ({ Id: account(n), Name: `Account ${n}` })),
+    },
+    {
+      name: 'Contact',
+      fields: [
+        { name: 'LastName' },
+        { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+      ],
+      children: [
+        { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+      ],
+      rows: [1, 2, 3, 4].map((n) => ({
+        Id: contact(n),
+        LastName: `Contact ${n}`,
+        AccountId: account(n),
+      })),
+    },
+    {
+      name: 'AccountContactRelation',
+      fields: [
+        { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+        { name: 'ContactId', referenceTo: ['Contact'], relationshipName: 'Contact' },
+        { name: 'IsDirect' },
+      ],
+      rows: [
+        ...[1, 2, 3, 4].map((n) => related(n, n, n)),
+        related(5, 1, 2),
+        related(6, 2, 1),
+        related(7, 3, 4),
+      ],
+    },
+  ];
+  return { account, contact, relation, specs };
+}
+
 describe('the shared contract', () => {
   it('sends a preview whose every field the shared type of the page declares', () => {
     expectTypeOf<EmptyPreview>().toExtend<DataOpsEmptyPreview>();
@@ -286,56 +348,7 @@ describe('a run, and its undo', () => {
   });
 
   it('empties accounts whose contacts are related each to the other’s, their relations deleted first, once what no undo brings back is accepted', async () => {
-    // Four accounts, one contact under each: the first two related each to
-    // the other's account, the third's to the fourth, whose own is to none.
-    const account = (n: number): string => fakeId('001', n);
-    const contact = (n: number): string => fakeId('003', n);
-    const relation = (n: number, of: number, to: number) => ({
-      Id: fakeId('07k', n),
-      ContactId: contact(of),
-      AccountId: account(to),
-      IsDirect: of === to,
-    });
-    const specs = (): FixtureObject[] => [
-      {
-        name: 'Account',
-        fields: [{ name: 'Name' }],
-        children: [
-          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
-          { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
-        ],
-        rows: [1, 2, 3, 4].map((n) => ({ Id: account(n), Name: `Account ${n}` })),
-      },
-      {
-        name: 'Contact',
-        fields: [
-          { name: 'LastName' },
-          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
-        ],
-        children: [
-          { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
-        ],
-        rows: [1, 2, 3, 4].map((n) => ({
-          Id: contact(n),
-          LastName: `Contact ${n}`,
-          AccountId: account(n),
-        })),
-      },
-      {
-        name: 'AccountContactRelation',
-        fields: [
-          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
-          { name: 'ContactId', referenceTo: ['Contact'], relationshipName: 'Contact' },
-          { name: 'IsDirect' },
-        ],
-        rows: [
-          ...[1, 2, 3, 4].map((n) => relation(n, n, n)),
-          relation(5, 1, 2),
-          relation(6, 2, 1),
-          relation(7, 3, 4),
-        ],
-      },
-    ];
+    const { specs } = relatedAccounts();
     const org = new MemoryEmptyOrg(specs());
     const kept = await previewed(contextOf(org), { mode: 'objects', objects: ['Account'] });
 
@@ -351,7 +364,7 @@ describe('a run, and its undo', () => {
         objectApiName: 'AccountContactRelation',
         field: 'AccountId',
         parent: 'Account',
-        reason: 'restricted',
+        reason: 'relatedToOtherAccounts',
         records: { records: 3 },
       },
     ]);
@@ -457,6 +470,52 @@ describe('a run, and its undo', () => {
       .filter(({ objectApiName }) => objectApiName === 'AccountContactRelation')
       .flatMap(({ ids }) => ids);
     expect(relationsSent).toEqual([fakeId('07k', 2)]);
+  });
+
+  it('refuses without the word an emptying that loses the relations of contacts to other accounts, says how many, and its undo names them', async () => {
+    const { account, contact, relation, specs } = relatedAccounts();
+    const words =
+      'AccountContactRelation of contacts to other accounts, which Salesforce does not bring back ' +
+      'once the contact and that account have both gone';
+    for (const more of [[], ['AccountContactRelation'], ['Contact']]) {
+      const org = new MemoryEmptyOrg(specs());
+      org.memory.comesBackOnlyWithParent.add('AccountContactRelation');
+      const context = contextOf(org, {
+        store: new EmptyJournalStore(join(root, more.join() || 'accounts')),
+      });
+      const kept = await previewed(context, { mode: 'objects', objects: ['Account', ...more] });
+
+      const refused = await runEmptyAct(context, { confirmed: kept, accord: {} });
+      expect(!refused.ran && refused.refusal.code).toBe('NO_UNDO');
+      const said = refused.ran ? '' : refused.refusal.message;
+      expect(said).toContain('3 record(s) would stay gone after Undo');
+      expect(said).toContain(words);
+      expect(said).toContain('or leave those objects, and Account, out.');
+      expect(org.sent).toEqual([]);
+
+      const run = await runEmptyAct(context, { confirmed: kept, accord: {}, acceptNoUndo: true });
+      if (!run.ran) throw new Error(run.refusal.message);
+      const undone = await undoEmptyAct(context, { runId: run.result.runId, accord: {} });
+      if (!undone.ran) throw new Error(undone.refusal.message);
+
+      expect(undone.result.previewedLost).toEqual(kept.preview.undoLost);
+      expect(org.live('Account').sort()).toEqual([1, 2, 3, 4].map(account));
+      expect(org.live('Contact').sort()).toEqual([1, 2, 3, 4].map(contact));
+      const gone = [5, 6, 7].map(relation);
+      expect(org.live('AccountContactRelation').filter((id) => gone.includes(id))).toEqual([]);
+    }
+
+    // The way out it names: without the accounts, the relations come back with their contacts.
+    const org = new MemoryEmptyOrg(specs());
+    org.memory.comesBackOnlyWithParent.add('AccountContactRelation');
+    const context = contextOf(org, { store: new EmptyJournalStore(join(root, 'out')) });
+    const kept = await previewed(context, { mode: 'objects', objects: ['Contact'] });
+    const run = await runEmptyAct(context, { confirmed: kept, accord: {} });
+    if (!run.ran) throw new Error(run.refusal.message);
+    expect(org.live('AccountContactRelation')).toEqual([]);
+    const undone = await undoEmptyAct(context, { runId: run.result.runId, accord: {} });
+    expect(undone.ran && undone.result.status).toBe('success');
+    expect(org.live('AccountContactRelation')).toHaveLength(7);
   });
 
   it('sets an activated order back to Draft first, and deletes it', async () => {

@@ -10827,6 +10827,7 @@
       "undoLostTitle": "元に戻す操作で戻らないもの",
       "undoLost": "{{object}} {{records}} 件: {{parent}} より先に削除され、両方が削除されると元に戻せません",
       "undoLostNotRestorable": "{{object}} {{records}} 件: 単独で送信され、Salesforce はごみ箱から復元しません",
+      "undoLostRelated": "間接の {{object}} {{records}} 件: 単独で削除された場合、または取引先責任者と関連先の取引先の両方が削除された場合、Salesforce は復元しません",
       "acceptNoUndo": "それでも空にする: これらのレコードは元に戻した後も消えたままです",
       "cost": {
         "title": "{{org}} にかかるコスト",

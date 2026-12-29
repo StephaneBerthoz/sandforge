@@ -53,6 +53,31 @@ describe('EmptyPreview', () => {
     );
   });
 
+  it('says the relations of contacts to other accounts Undo would not bring back', () => {
+    const answer = previewAnswer();
+    renderPreview({
+      answer: {
+        ...answer,
+        preview: {
+          ...answer.preview,
+          undoLost: [
+            {
+              objectApiName: 'AccountContactRelation',
+              field: 'AccountId',
+              parent: 'Account',
+              reason: 'relatedToOtherAccounts',
+              records: { records: 3, atLeast: true },
+            },
+          ],
+        },
+      },
+    });
+    expect(screen.getByTestId('empty-preview-undo-lost')).toHaveTextContent(
+      "at least 3 indirect AccountContactRelation: Salesforce doesn't bring them back once they " +
+        'were deleted on their own, or once their contact and the account they lead to have both gone',
+    );
+  });
+
   it('says the relations of contacts to other accounts go before the accounts they would keep', () => {
     const answer = previewAnswer();
     renderPreview({

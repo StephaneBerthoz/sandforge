@@ -258,6 +258,7 @@ function previewedLostOf(journal: EmptyJournal): DataOpsEmptyUndoLost[] {
       reason: entry.reason,
       records: {
         ...(entry.records !== undefined ? { records: entry.records } : { unread: 'not counted' }),
+        ...(entry.atMost === true ? { atMost: true as const } : {}),
         ...(entry.atLeast === true ? { atLeast: true as const } : {}),
       },
     }));
