@@ -105,6 +105,7 @@ import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
+import { createOnlyReadsFor } from './createOnlyKept.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
@@ -161,6 +162,12 @@ export interface SyncCountedObject {
    * before it sends the first row (`lookupsNotHeld`).
    */
   lookupsAsked?: true;
+  /**
+   * Set on an object with fields the target takes only as a record is
+   * created: the run reads what the target holds in them of `each` record it
+   * updates, or of those `refused` for one (`createOnlyReadOf`).
+   */
+  createOnlyRead?: 'each' | 'refused';
 }
 
 /** Most values of a key's first field one read of the target names (`keyBatches`). */
@@ -496,7 +503,11 @@ function writeCallsOf(
  *   keys long enough to be cut at four thousand characters exceed;
  * - of each object that goes as a Bulk API job with lookups (`lookupsAsked`),
  *   the reads that ask which records they name the target does not hold
- *   (`lookupsNotHeld`), a statement for two hundred rows at most.
+ *   (`lookupsNotHeld`), a statement for two hundred rows at most;
+ * - of each object with fields the target takes only as a record is created
+ *   (`createOnlyRead`), what it holds in them of the records updated, two
+ *   hundred a statement, or of those an upsert was refused for one, counted
+ *   at a statement, which more refusals exceed.
  *
  * Counted nowhere, they were sent past the price the run was held to: a
  * run updating 600 accounts priced at its three calls sent four reads more;
@@ -539,6 +550,10 @@ export function syncRequestsPastTheGate(
     if (object.matchKeyed) requests += Math.ceil(object.rows / MATCH_KEY_VALUES_PER_READ);
     // Which records its lookups name the target does not hold, before a job.
     if (object.lookupsAsked) requests += lookupStatementsAllowed(object.rows);
+    // What the target holds in the fields an update leaves out.
+    if (object.createOnlyRead) {
+      requests += object.createOnlyRead === 'each' ? createOnlyReadsFor(object.rows) : 1;
+    }
     // The lookups set once the rows are in, by updates of the rows that
     // hold them through the same writer: those within the write, then those
     // of the cycle, whose lookups at records as read go apart.

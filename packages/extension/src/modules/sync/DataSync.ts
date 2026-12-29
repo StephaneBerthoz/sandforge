@@ -1,5 +1,6 @@
 import type {
   CurrencyReplaced,
+  SyncCreateOnlyKept,
   SyncLinkedToExisting,
   SyncLookupsLeftOut,
   SyncLookupsSetAfter,
@@ -62,6 +63,7 @@ import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
+import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
 import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
@@ -269,6 +271,12 @@ export interface WriteAnswer {
    * and the statements that read sent. Absent for any other object.
    */
   matchKey?: { outcome: SyncMatchKeyOutcome; requests: number };
+  /**
+   * The records updated that keep the target's own value in a field it takes
+   * only as a record is created, read once they are written. Absent when
+   * none, or for a write given nothing to read the target with.
+   */
+  createOnlyKept?: SyncCreateOnlyKept;
 }
 
 /** Dependencies required by DataSync */
@@ -358,21 +366,24 @@ export class DataSync {
     sourceRecords: Record<string, unknown>[],
     run?: SyncWriteRun,
   ): Promise<SyncObjectResult> {
-    const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields, matchKey } =
-      await this.write(config, sourceRecords, run);
-    return withMatchKey(
-      withCurrencies(
-        buildObjectResult(
-          config.objectApiName,
-          config.operation,
-          outcomes,
-          notes,
-          lookupsLeftOut,
-          writtenWithoutFields,
+    const answer = await this.write(config, sourceRecords, run);
+    const { outcomes, notes, currencies, lookupsLeftOut, writtenWithoutFields, matchKey } = answer;
+    return withCreateOnlyKept(
+      withMatchKey(
+        withCurrencies(
+          buildObjectResult(
+            config.objectApiName,
+            config.operation,
+            outcomes,
+            notes,
+            lookupsLeftOut,
+            writtenWithoutFields,
+          ),
+          currencies,
         ),
-        currencies,
+        matchKey?.outcome,
       ),
-      matchKey?.outcome,
+      answer.createOnlyKept,
     );
   }
 
@@ -551,6 +562,8 @@ export class DataSync {
     // an update; one whose key is empty, held by two records of the target or
     // by another row, is refused. Refused, a row is never sent.
     const keyRefused = new Map<Record<string, unknown>, OperationOutcome>();
+    /** The rows that go, or went again, without the fields taken only as a record is created. */
+    const withoutCreateOnly = new Map<number, Record<string, unknown>>();
     let matchKey: WriteAnswer['matchKey'];
     if (key && target && run?.matchKeys) {
       let resolution;
@@ -579,6 +592,7 @@ export class DataSync {
         const payload = prepared.payloads[k];
         if ('found' in found) {
           payload['Id'] = found.found;
+          withoutCreateOnly.set(k, { ...payload });
           for (const field of createOnly) delete payload[field];
         } else if ('refused' in found) {
           keyRefused.set(payload, { success: false, errors: [found.message] });
@@ -769,6 +783,9 @@ export class DataSync {
       leftBefore,
     );
     if (run) for (const owner of retried.ownersRefused) run.links.noteOwnerRefused(owner);
+    for (const place of retried.withoutCreateOnly) {
+      withoutCreateOnly.set(place, prepared.payloads[place]);
+    }
 
     const all = aligned(retried.outcomes);
     // What it created without a record type, kept for the run to read back
@@ -824,8 +841,31 @@ export class DataSync {
         );
       }
     }
+    // Which of the records updated keep a value of the target's own in a field
+    // it takes only as a record is created: an update by id goes without them
+    // whole, as a row a key found does, and one refused for them went again.
+    const copyOf = (id: string): string | undefined => run?.links.targetOf(id);
+    const kept =
+      run?.targetReads && target
+        ? await createOnlyKeptOf({
+            config,
+            target,
+            rows: retried.outcomes.flatMap((outcome, place) => {
+              const payload =
+                config.operation === 'update' && !key
+                  ? prepared.payloads[place]
+                  : withoutCreateOnly.get(place);
+              if (!outcome.success || outcome.id === undefined || !payload) return [];
+              const record = sourceRecords[prepared.sentAt[place]];
+              return [{ key: outcome.id, record, payload, settled: settled[place] }];
+            }),
+            copyOf,
+            reads: run.targetReads,
+          })
+        : undefined;
     return {
       outcomes: all,
+      ...(kept ? { createOnlyKept: kept } : {}),
       notes: [...notes, ...limitCost()],
       currencies: prepared.currencies,
       lookupsLeftOut,
@@ -1120,6 +1160,10 @@ export class DataSync {
    * and which, apart from the notes: they were written. So are the rows that
    * went without theirs from the start (`leftBefore`), as though they had
    * been sent again for them: refused for another, they go again for nothing.
+   *
+   * `withoutCreateOnly` gives the places of the rows written once sent again
+   * without the fields the target takes only as a record is created, for the
+   * write to say which of them the target holds another value of.
    */
   private async retryRefused(
     config: SyncObjectConfig,
@@ -1144,6 +1188,7 @@ export class DataSync {
     cancelled: boolean;
     ownersRefused: string[];
     lookupsLeftOut: SyncLookupsLeftOut[];
+    withoutCreateOnly: number[];
   }> {
     const key = addressedBy(config) ?? undefined;
     const merged = [...outcomes];
@@ -1324,6 +1369,9 @@ export class DataSync {
       ...(withoutFields ? { writtenWithoutFields: withoutFields } : {}),
       cancelled: cancelledAt !== undefined,
       ownersRefused: [...ownersRefused],
+      withoutCreateOnly: merged.flatMap((outcome, index) =>
+        outcome.success && tried[index].has('createOnly') ? [index] : [],
+      ),
       lookupsLeftOut: [
         ...(recoveredLookups > 0
           ? [

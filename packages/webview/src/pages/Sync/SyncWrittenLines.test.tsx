@@ -369,6 +369,16 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the records updated that keep a value the target takes only at creation', () => {
+    const result = { createOnlyKept: { records: 948, fields: ['Master__c'] } };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(screen.getByTestId('lines-createOnlyKept').textContent).toContain(
+      "948 updated records keep the target org's own value of Master__c",
+    );
+  });
+
   it('says the lookups set once the object they name was written, and those a cycle left without, with why', () => {
     render(
       <SyncWrittenLines

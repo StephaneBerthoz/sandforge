@@ -1209,6 +1209,13 @@ export interface SyncObjectResult {
    */
   writtenWithoutFields?: SyncWrittenWithoutFields;
   /**
+   * The records updated that keep the target's own value in a field it takes
+   * only as a record is created, where the source holds another: a detail
+   * left under another parent. Written, so said apart from `errors`. Absent
+   * when none.
+   */
+  createOnlyKept?: SyncCreateOnlyKept;
+  /**
    * The records written first without the lookups at an object written after
    * them — a cycle of lookups no order breaks — and given them by an update
    * once that object's records had their copies. Absent when none.
@@ -1269,6 +1276,20 @@ export interface SyncWrittenWithoutFields {
   rows: number;
   /** Each field left out of them, what refused it, in its words, and of how many. */
   fields: ForgeRefusedField[];
+}
+
+/** See {@link SyncObjectResult.createOnlyKept}. */
+export interface SyncCreateOnlyKept {
+  /** The records that keep a value of the target's. */
+  records: number;
+  /** The fields they keep it in, by API name, sorted. */
+  fields: ApiName[];
+  /**
+   * Why the target could not be read for what it holds: `records` and
+   * `fields` then say those updated without a value of the source's, whatever
+   * the target holds there. Absent when it was read.
+   */
+  unread?: string;
 }
 
 /** See {@link SyncObjectResult.lookupsSetAfter}. */
@@ -1830,6 +1851,12 @@ export interface SyncObjectSimulation {
    * none.
    */
   personContacts?: Pick<SyncPersonContacts, 'records' | 'given' | 'kept'>;
+  /**
+   * The records a run would update that would keep the target's own value in a
+   * field it takes only as a record is created ({@link SyncObjectResult.createOnlyKept}):
+   * counted in `update`. Absent when none.
+   */
+  createOnlyKept?: SyncCreateOnlyKept;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
   /** See {@link SyncObjectResult.encryptedUnread}. */

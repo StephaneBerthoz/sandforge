@@ -700,6 +700,17 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     ).toBe(4);
   });
 
+  it('prices the read of what the records it updates keep of the fields set only at creation', () => {
+    const lots = { objectApiName: 'Lot__c', operation: 'update' as const, rows: 949 };
+    const added = (createOnlyRead: 'each' | 'refused'): number =>
+      syncRequestsPastTheGate({ objects: [{ ...lots, createOnlyRead }] }, {}) -
+      syncRequestsPastTheGate({ objects: [lots] }, {});
+
+    expect(added('each')).toBe(5);
+    // Of those an upsert is refused for one, at its floor: more exceed it.
+    expect(added('refused')).toBe(1);
+  });
+
   it('prices, before each call that writes over records, the reads of what it writes over, by its key', () => {
     // 600 accounts updated by id: one Bulk API job, read in four statements
     // of 181 before it; the rows a duplicate rule may have refused in it sent

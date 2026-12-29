@@ -327,6 +327,7 @@ import { sourceFieldsOf } from './sourceFields.js';
 import { matchedLines } from './syncMatchedLines.js';
 import { relatedLines } from './syncRelatedLines.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
+import { createOnlyKeptLines } from '../src/modules/sync/createOnlyKept.js';
 import {
   SFDMU_FLAG,
   SFDMU_HELP,
@@ -2001,6 +2002,7 @@ export function simulationLines(
     for (const line of earlierCopiesLines(o.alreadyCopied, anonymizes)) lines.push(`      ${line}`);
     lines.push(...alreadyLinkedLines(o).map((line) => `      ${line}`));
     if (o.matchKey) lines.push(`      ${matchKeyLine(o.matchKey)}`);
+    for (const line of createOnlyKeptLines(o.createOnlyKept, true)) lines.push(`      ${line}`);
     if ((o.encryptedLeftOut ?? []).length > 0) {
       lines.push(`      ${encryptedLeftOutLine(o.encryptedLeftOut ?? [], o.encryptedUnread)}`);
     }
@@ -2126,7 +2128,8 @@ export function objectCountsLine(
  * What the command prints of an object's write that no refusal says: records
  * linked to one the target holds rather than written, those without lookups
  * they held, with why, or given them after an object written later, those
- * written again without the fields refused, or sent again for a lock.
+ * written again without the fields refused, those that keep the target's own
+ * value of a field set only at creation, or sent again for a lock.
  */
 export function objectWrittenLines(
   result: Pick<
@@ -2139,6 +2142,7 @@ export function objectWrittenLines(
     | 'lookupsSetAfter'
     | 'lookupsFromEarlierRuns'
     | 'writtenWithoutFields'
+    | 'createOnlyKept'
     | 'sentAgainForALock'
     | 'encryptedLeftOut'
     | 'encryptedUnread'
@@ -2187,6 +2191,7 @@ export function objectWrittenLines(
       ),
     );
   }
+  lines.push(...createOnlyKeptLines(result.createOnlyKept));
   lines.push(...lockAgainLines('record(s)', result.sentAgainForALock));
   return lines;
 }

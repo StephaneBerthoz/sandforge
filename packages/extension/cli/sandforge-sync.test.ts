@@ -147,6 +147,45 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('prints the records updated that keep a value the target takes only at creation, of a run and of a dry run', () => {
+    const createOnlyKept = { records: 948, fields: ['Master__c'] };
+
+    expect(objectWrittenLines({ createOnlyKept })).toEqual([
+      expect.stringMatching(
+        /^948 record\(s\) updated, which keep the target's own value of Master__c, /,
+      ),
+    ]);
+    const lines = simulationLines({
+      configId: 'cli-1',
+      operationId: 'sync-simulation-1',
+      direction: 'source_to_target',
+      conflictStrategy: 'source_wins',
+      objects: [
+        {
+          objectApiName: 'Lot__c',
+          operation: 'upsert',
+          read: 949,
+          insert: 0,
+          update: 949,
+          delete: 0,
+          skipped: 0,
+          refused: 0,
+          conflicts: 0,
+          conflictFields: [],
+          notes: [],
+          createOnlyKept,
+        },
+      ],
+      duration: 1,
+      timestamp: '2026-10-06T10:00:00.000Z',
+    });
+    expect(lines.filter((line) => line.includes('Master__c'))).toEqual([
+      expect.stringMatching(
+        /^ {6}948 record\(s\) would be updated and keep the target's own value of Master__c, /,
+      ),
+    ]);
+  });
+
   it('prints the contact roles linked to the ones the platform wrote with their opportunity, and what an update gave them', () => {
     expect(objectWrittenLines({ writtenByThePlatform: { records: 2, given: 2 } })).toEqual([
       '2 record(s) linked to the contact role the platform wrote with their opportunity, for ' +

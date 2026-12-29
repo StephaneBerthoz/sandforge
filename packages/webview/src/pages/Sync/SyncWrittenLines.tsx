@@ -8,6 +8,7 @@ import type {
 } from '@sandforge/shared';
 import { linkedPastCopies, mayKeepEarlierAnonymization } from '@sandforge/shared';
 import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
+import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { runTimeText } from '../../utils/runTime';
@@ -26,6 +27,7 @@ type WrittenResult = Pick<
   | 'lookupsSetAfter'
   | 'lookupsFromEarlierRuns'
   | 'writtenWithoutFields'
+  | 'createOnlyKept'
   | 'encryptedLeftOut'
   | 'encryptedUnread'
   | 'recordTypeGiven'
@@ -80,6 +82,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.lookupsSetAfter !== undefined ||
     result.lookupsFromEarlierRuns !== undefined ||
     result.writtenWithoutFields !== undefined ||
+    result.createOnlyKept !== undefined ||
     (result.encryptedLeftOut?.length ?? 0) > 0 ||
     (result.recordTypeGiven?.rows ?? 0) > 0 ||
     (result.sentAgainForALock?.rows ?? 0) > 0
@@ -122,7 +125,8 @@ export function linkedOf(
  * value kept may be what an earlier run wrote in clear —, the records linked to one the target already holds rather than written, those
  * written without lookups they held, with why, those given lookups at an
  * object written after them, those written again without the fields the
- * target refused them on, the encrypted fields every record went without,
+ * target refused them on, those that keep the target's own value of a field
+ * it takes only as a record is created, the encrypted fields every record went without,
  * read masked from the source, the record type the target gave those it
  * created without one, the records sent again for a lock, and what became
  * of the lookups an earlier run left owed on records it created, in the
@@ -328,6 +332,14 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
         testId={`${testId}-recordType`}
       />
       {/* Written once sent again, or refused still: the log alone said it. */}
+      {result.createOnlyKept && (
+        <li>
+          <SyncCreateOnlyKeptLine
+            kept={result.createOnlyKept}
+            testId={`${testId}-createOnlyKept`}
+          />
+        </li>
+      )}
       <SentAgainForALockLine
         as="li"
         entry={result.sentAgainForALock}

@@ -15,6 +15,7 @@ import { RecordTypeGivenLine } from '../shared/RecordTypeGivenLine';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { ProductionEndpointsLine } from '../shared/ProductionEndpointsLine';
 import { formatNumber, formatStoredDate } from '../../utils/formatters';
+import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
 import { SyncRelatedLines } from './SyncRelatedLines';
@@ -270,6 +271,14 @@ export const SyncSimulationResults: React.FC<SyncSimulationResultsProps> = ({
                   matchKey={o.matchKey}
                   simulated
                   testId={`sync-simulation-match-key-${o.objectApiName}`}
+                />
+              </div>
+            )}
+            {o.createOnlyKept && (
+              <div className="mt-2">
+                <SyncCreateOnlyKeptLine
+                  kept={o.createOnlyKept}
+                  testId={`sync-simulation-create-only-${o.objectApiName}`}
                 />
               </div>
             )}

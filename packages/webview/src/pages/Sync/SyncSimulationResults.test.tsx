@@ -615,6 +615,24 @@ describe('SyncSimulationResults', () => {
     );
   });
 
+  it('says the records a run would update that would keep a value of the target', () => {
+    const [account, contact] = simulation().objects;
+    render(
+      <SyncSimulationResults
+        targetOrg="TGT-DEV"
+        simulation={simulation({
+          objects: [{ ...account, createOnlyKept: { records: 5, fields: ['Master__c'] } }, contact],
+        })}
+        onRun={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-simulation-create-only-Account').textContent).toContain(
+      "5 updated records keep the target org's own value of Master__c",
+    );
+    expect(screen.queryByTestId('sync-simulation-create-only-Contact')).toBeNull();
+  });
+
   it('runs the sync for real from the findings', () => {
     const onRun = vi.fn();
     render(<SyncSimulationResults targetOrg="TGT-DEV" simulation={simulation()} onRun={onRun} />);

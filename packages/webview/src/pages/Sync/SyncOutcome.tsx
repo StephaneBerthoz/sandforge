@@ -112,7 +112,8 @@ export function syncOutcomeSentence(
 
 /**
  * The objects that went in short of something the run's status does not
- * count: a lookup or a field left out of their records, files not copied, or
+ * count: a lookup or a field left out of their records, a value the target
+ * keeps in a field it takes only as a record is created, files not copied, or
  * a read the bound cut. Each says which on its own lines.
  */
 export function syncObjectsShort(result: SyncExecutionResult): number {
@@ -122,6 +123,7 @@ export function syncObjectsShort(result: SyncExecutionResult): number {
       (object.lookupsLeftOut?.length ?? 0) > 0 ||
       (object.lookupsFromEarlierRuns?.kept.length ?? 0) > 0 ||
       object.writtenWithoutFields !== undefined ||
+      object.createOnlyKept !== undefined ||
       (object.encryptedLeftOut?.length ?? 0) > 0 ||
       (object.files !== undefined &&
         object.files.tooLarge +

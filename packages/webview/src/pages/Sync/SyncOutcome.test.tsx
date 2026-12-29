@@ -211,6 +211,11 @@ describe('syncObjectsShort', () => {
     ['without an encrypted field', { encryptedLeftOut: ['SSN__c'] }, 1],
     ['without a field the target refused', { writtenWithoutFields: { rows: 3, fields: [] } }, 1],
     [
+      'with a value of the target set only at creation',
+      { createOnlyKept: { records: 3, fields: ['OpportunityId'] } },
+      1,
+    ],
+    [
       'without a lookup',
       { lookupsLeftOut: [{ records: 3, fields: ['OwnerId'], reason: 'notInTarget' }] },
       1,

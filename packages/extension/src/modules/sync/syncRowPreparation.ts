@@ -34,6 +34,7 @@ import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
+import type { CreateOnlyReads } from './createOnlyKept.js';
 import {
   CONTACT,
   accountKindOf,
@@ -400,6 +401,12 @@ export interface SyncWriteRun {
   lookupsNotHeld?: (
     input: Pick<LookupsNotHeldInput, 'writes' | 'payloads' | 'settled' | 'target'>,
   ) => Promise<LookupsNotHeld>;
+  /**
+   * What reads the target for the values the records an update went to hold
+   * in the fields it takes only as a record is created (`createOnlyKept`),
+   * once they are written. Absent, nothing is read or said of them.
+   */
+  targetReads?: CreateOnlyReads;
   /**
    * Of an object matched on fields, by source id, the texts left out of a
    * record that it must hold to be created (`textsLeftOut`): given to a row

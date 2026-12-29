@@ -91,6 +91,14 @@ import {
   type StillHanging,
 } from './hangingUnder.js';
 import { lookupStatementsAllowed, lookupsNotHeld } from './lookupsNotHeld.js';
+import {
+  createOnlyKeptOf,
+  createOnlyReadOf,
+  RecordsStoodFor,
+  stoodUnder,
+  withCreateOnlyKept,
+  type CreateOnlyReads,
+} from './createOnlyKept.js';
 import { withReplacedOrgs, type OrganizationIds } from './replacedOrgs.js';
 import { conflictsSettledBy, withConflictsSettled } from './syncConflicts.js';
 import {
@@ -671,6 +679,11 @@ interface RunContext {
    * without a statement over the target: such an object is then refused.
    */
   matchKeys?: SyncWriteRun['matchKeys'];
+  /**
+   * Of a simulation, the target's records those it would update by a key
+   * stand for: what the lookups at them are compared as (`createOnlyKept`).
+   */
+  stoodFor?: RecordsStoodFor;
   /**
    * What a call of a write that can create adds to the run's file and to the
    * configuration's pairs as it answers, each record by its source id
@@ -1437,7 +1450,9 @@ function lookupPassesOf(
  *   it (`later`), which tell the rows it updates to set them once they are
  *   in ({@link lookupPassesOf}), the rows of an object past which it asks
  *   the target of those lookups before it writes them (`asksPast`), whether
- *   it reads back the dates of what it wrote (`dates`, `ownWrites`), and the
+ *   it reads back the dates of what it wrote (`dates`, `ownWrites`), how it
+ *   reads what its records keep of the fields the target takes only as they
+ *   are created (`createOnly`), and the
  *   relations it takes the platform's for, where the rows told them
  *   (`relationsLinked`); the contacts of person accounts it ties to those of
  *   their accounts, and the accounts it gives their fields (`persons`); and
@@ -1455,6 +1470,7 @@ function countedWriteOf(
   rolesLinked?: number,
   past: {
     keys?: ReadonlyMap<string, OverwriteKeyShape>;
+    createOnly?: ReadonlyMap<string, 'each' | 'refused'>;
     typed?: ReadonlySet<string>;
     lookups?: ReadonlyMap<string, readonly WriteLookup[]>;
     later?: ReadonlyMap<string, ReadonlySet<string>>;
@@ -1510,6 +1526,7 @@ function countedWriteOf(
       ...(rows > (past.asksPast ?? Number.POSITIVE_INFINITY) && past.lookups?.get(name)?.length
         ? { lookupsAsked: true as const }
         : {}),
+      ...(past.createOnly?.has(name) ? { createOnlyRead: past.createOnly.get(name) } : {}),
     };
   });
   // An object the target will take no record of is counted apart: its rows
@@ -1817,6 +1834,7 @@ export class SyncOrchestrator {
       typed,
       lookups,
       keys,
+      createOnly,
     } = await this.writeOrderOf(config.objects);
     // Of each object a cycle of lookups ties to others, those written after it.
     const later = laterInCycles(order);
@@ -2005,6 +2023,7 @@ export class SyncOrchestrator {
           ),
           {
             keys,
+            createOnly,
             ...(this.deps.describeTargetFieldsAgain ? { typed } : {}),
             lookups,
             later,
@@ -3624,6 +3643,16 @@ export class SyncOrchestrator {
   }
 
   /**
+   * What reads the target for the values its records hold in the fields it
+   * takes only as they are created (`createOnlyKept`), under the run's
+   * cancel. Absent without a statement over the target.
+   */
+  private createOnlyReads(): CreateOnlyReads | undefined {
+    const { queryTargetRows: query, signal } = this.deps;
+    return query ? { query, cancelled: () => signal?.aborted === true } : undefined;
+  }
+
+  /**
    * Of an object matched on fields, the fields of its key that hold
    * personal data the run anonymizes, or an email or a phone number it
    * neutralizes, which it writes as read: anonymized or neutralized, they
@@ -4178,11 +4207,14 @@ export class SyncOrchestrator {
     lookups: ReadonlyMap<string, readonly WriteLookup[]>;
     /** Per object it writes, what the keeper of what it writes over names its records by. */
     keys: ReadonlyMap<string, OverwriteKeyShape>;
+    /** Per object, how the run reads what its records keep of the fields set only at creation. */
+    createOnly: ReadonlyMap<string, 'each' | 'refused'>;
   }> {
     const describe = this.deps.describeTargetFields;
     const refused = new Map<string, TargetRefusal>();
     const typed = new Set<string>();
     const keys = new Map<string, OverwriteKeyShape>();
+    const createOnly = new Map<string, 'each' | 'refused'>();
     if (!describe) {
       return {
         ordered: [...objects].sort((a, b) => a.insertOrder - b.insertOrder),
@@ -4190,6 +4222,7 @@ export class SyncOrchestrator {
         typed,
         lookups: new Map(),
         keys,
+        createOnly,
       };
     }
     const lookups = new Map<string, WriteLookup[]>();
@@ -4240,6 +4273,8 @@ export class SyncOrchestrator {
         );
       }
       if ('target' in access && access.target) {
+        const read = this.deps.queryTargetRows && createOnlyReadOf(asWritten, access.target);
+        if (read) createOnly.set(objectConfig.objectApiName, read);
         if (access.target.personAccounts) personAccounts = true;
         lookups.set(objectConfig.objectApiName, lookupsOf(asWritten, access.target));
         if (
@@ -4256,6 +4291,7 @@ export class SyncOrchestrator {
       typed,
       lookups,
       keys,
+      createOnly,
     };
   }
 
@@ -4580,6 +4616,7 @@ export class SyncOrchestrator {
       typed,
       lookups,
       keys,
+      createOnly,
     } = await this.writeOrderOf(config.objects);
     let filePlan: SyncFilePlan | undefined;
     let writeCheck: SyncWriteCheck | undefined;
@@ -4729,6 +4766,7 @@ export class SyncOrchestrator {
               // updates that set the lookups its rows wait for.
               {
                 keys,
+                createOnly,
                 typed,
                 lookups,
                 relationsLinked: await this.relationsLinkedAtTheGate(
@@ -4777,6 +4815,9 @@ export class SyncOrchestrator {
       ...(gateReads ? { gateReads } : {}),
       ...(anonymizer ? { anonymizer } : {}),
       ...(matchKeys ? { matchKeys } : {}),
+      ...(this.deps.queryTargetRows
+        ? { stoodFor: new RecordsStoodFor(this.deps.queryTargetRows) }
+        : {}),
       ...(config.propagateDeletes === true ? { deletions: new DeletionsSimulated() } : {}),
       account: accountWrittenBy(ordered),
     };
@@ -5329,6 +5370,38 @@ export class SyncOrchestrator {
       writable: target?.creatable ?? null,
     });
 
+    // Of those it would update, the ones that would keep the target's own value
+    // of a field it takes only as a record is created, as the run counts them.
+    const byKey = keyField !== null && keyField.toLowerCase() !== 'id';
+    const keyedOn = target && byKey ? stoodUnder(target, keyField) : undefined;
+    const reads = byKey && !keyedOn ? undefined : this.createOnlyReads();
+    const createOnlyKept =
+      reads && target
+        ? await createOnlyKeptOf({
+            config: { ...objectConfig, fieldMappings: [], addOnFields: [] },
+            target,
+            rows: kept.flatMap((k) => {
+              if (simulated[k] !== 'update') return [];
+              const found = keyRows?.[k];
+              const lacks = new Set(lacking.get(k));
+              const sent = Object.entries(rows.payloads[k]).filter(([field]) => !lacks.has(field));
+              return [
+                {
+                  key:
+                    found && 'found' in found ? found.found : sentRecords[k][keyedOn?.name ?? 'Id'],
+                  record: sentRecords[k],
+                  payload: Object.fromEntries(sent),
+                  settled: rows.settled[k],
+                },
+              ];
+            }),
+            copyOf: (id) => run.links.targetOf(id),
+            reads,
+            ...(keyedOn ? { by: keyedOn } : {}),
+            ...(run.stoodFor ? { stoodFor: run.stoodFor } : {}),
+          })
+        : undefined;
+
     // What the run would write and refuse, by source id, for the objects after.
     // A row matched on fields and refused names no record the run knows.
     const creates =
@@ -5356,6 +5429,10 @@ export class SyncOrchestrator {
           // record of the target its key finds, which what names it names.
           const found = keyRows?.[k];
           run.links.noteWritten(id, found && 'found' in found ? found.found : id);
+          if (keyedOn && simulated[k] === 'update') {
+            const key = sentRecords[k][keyedOn.name];
+            run.stoodFor?.note(id, objectConfig.objectApiName, keyedOn, key);
+          }
         }
       });
       // The contact each opportunity it would create goes in with, as the
@@ -5456,6 +5533,7 @@ export class SyncOrchestrator {
       ...withEncryptedLeftOut<EncryptedLeftOut>({}, prepared),
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
       ...(matchKey ? { matchKey } : {}),
+      ...(createOnlyKept ? { createOnlyKept } : {}),
       refused: outcome.refused + rows.held.length + refusedAt.size + heldWith.length,
       ...(refusedFor.length > 0 ? { refusedFor } : {}),
       notes: [
@@ -5757,12 +5835,14 @@ export class SyncOrchestrator {
     // again (`PairsNotedByCall`).
     const byCall = new PairsNotedByCall();
     const noteLinksOfCall = run.noteLinksOfCall;
+    const targetReads = this.createOnlyReads();
     const writeRun: SyncWriteRun = {
       ...(await writeRunOf(run, records, sources, objectConfig.objectApiName)),
       // The write is handed the rows once mapped, without their mappings.
       mappings: objectConfig.fieldMappings,
       ownFields: fieldsTheRunMakes(objectConfig, run.anonymizer),
       ...this.lookupsAskedBeforeAJob(),
+      ...(targetReads ? { targetReads } : {}),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),
       ...(noteLinksOfCall
@@ -5831,6 +5911,7 @@ export class SyncOrchestrator {
           lookupsUnset,
           lookupsOwed,
           matchKey,
+          createOnlyKept,
         } = await this.deps.dataSync.write(
           { ...objectConfig, fieldMappings: [], addOnFields: [] },
           records,
@@ -5860,13 +5941,16 @@ export class SyncOrchestrator {
             withPricesHeldWithTheirs(
               withMatchKey(
                 withCurrencies(
-                  buildObjectResult(
-                    objectConfig.objectApiName,
-                    objectConfig.operation,
-                    outcomes,
-                    notes,
-                    lookupsLeftOut,
-                    writtenWithoutFields,
+                  withCreateOnlyKept(
+                    buildObjectResult(
+                      objectConfig.objectApiName,
+                      objectConfig.operation,
+                      outcomes,
+                      notes,
+                      lookupsLeftOut,
+                      writtenWithoutFields,
+                    ),
+                    createOnlyKept,
                   ),
                   currencies,
                 ),
