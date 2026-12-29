@@ -213,9 +213,10 @@ Restore data from a previously saved backup:
   back as well. Restored from here, a record the run's calls kept in more than
   one line is written once, each field as the run first found it; and, as the
   run's removal does, a record changed since the run — modified after its last
-  write — or deleted since is left as it is, and counted per object with the
-  result, unless **Also restore the records changed or deleted since the run**
-  is ticked in the restore's question. `sandforge backup --restore` and `sandforge dataops anonymize
+  write, by the org's clock as it stood when the run wrote — or deleted since
+  is left as it is, and counted per object with the result, unless **Also
+  restore the records changed or deleted since the run** is ticked in the
+  restore's question. `sandforge backup --restore` and `sandforge dataops anonymize
   --restore` leave them as they are too, and end on exit code 3, unless
   `--include-changed` is given, as the run's own `sandforge sync --remove
   --include-changed` gives them back. Its delete question says that removing

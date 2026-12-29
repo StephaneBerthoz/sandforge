@@ -159,6 +159,7 @@ import {
 import type { SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
 import { writtenUntil } from '../../modules/sync/SyncRunRemoval.js';
 import { runEndOnOrgClock } from '../../modules/sync/SyncRunRestore.js';
+import { aheadAt } from '../../modules/sync/clockReadings.js';
 import { viewsEncryptedDataOnce } from '../../modules/sync/encryptedFields.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
 import { encryptedNotKept } from '../../modules/dataops/encryptedMasked.js';
@@ -4297,6 +4298,7 @@ export class DataOpsHandler implements DomainHandler {
         runEnd = await runEndOnOrgClock(
           { serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp },
           lastWriteAt,
+          aheadAt(kept?.clock, lastWriteAt ?? ''),
         );
       }
       /** The maskings of the org that stopped part way, told of each record before it is put back. */

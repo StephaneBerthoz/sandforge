@@ -1598,11 +1598,15 @@ describe('DataOpsHandler backup record storage', () => {
         }
 
         /** The run the backup is of, as the Sync runs kept on this machine hold it; none when `kept` is false. */
-        function runsKeep(harness: Harness, kept = true): void {
+        function runsKeep(
+          harness: Harness,
+          kept = true,
+          clock?: Array<{ at: string; ahead: number }>,
+        ): void {
           harness.handler.setSyncRuns({
             get: async (runId: string) =>
               kept && runId === 'run-1'
-                ? ({ runId, lastWriteAt: RUN_LAST_WRITE, created: [] } as never)
+                ? ({ runId, lastWriteAt: RUN_LAST_WRITE, created: [], clock } as never)
                 : undefined,
           });
         }
@@ -1633,6 +1637,26 @@ describe('DataOpsHandler backup record storage', () => {
           );
           // Partial, as its status says: "Rollback completed" read as everything put back.
           expect(String(answer?.message)).toMatch(/^Rollback partial: 1 records restored;/);
+        });
+
+        it('dates the run by the org’s clock as it stood then, not as it stands now', async () => {
+          // This machine's clock ran three minutes late as the run wrote and
+          // was set right since: what the run itself wrote read as changed
+          // three minutes after it, and none of it was given back.
+          const harness = createHarness();
+          await keptByTheRun(harness);
+          runsKeep(harness, true, [{ at: RUN_LAST_WRITE, ahead: 3 * 60_000 }]);
+          const { upsert } = orgSinceTheRun({
+            [C1]: '2026-10-20T10:03:00.000+0000',
+            [C2]: AFTER,
+          });
+
+          await harness.handler.handle(rollbackMsg(BACKUP));
+
+          expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual([
+            { Id: C1, Name: 'Before 1' },
+          ]);
+          expect(answerOf(harness)).toMatchObject({ keptChanged: { total: 1 } });
         });
 
         it('restores it too when the restore includes the records changed since the run', async () => {
