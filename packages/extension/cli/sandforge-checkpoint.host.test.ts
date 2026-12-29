@@ -3320,6 +3320,44 @@ describe('sandforge-checkpoint undo', () => {
     expect(JSON.parse(again.stdout)).toMatchObject({ refusal: { code: 'NOT_FOUND' } });
   });
 
+  it('is refused while the org may still run a delete of the rewind that got no answer, with when to ask again, and brings back afterwards what that delete took', async () => {
+    const h = harness();
+    await taken(h, '--name', 'Before UAT');
+    demo(h);
+    const beforeRewind = stateOf(h.org);
+    const real = h.org.destroy.bind(h.org);
+    let landed: (() => Promise<unknown>) | undefined;
+    vi.spyOn(h.org, 'destroy').mockImplementationOnce((objectApiName, ids) => {
+      landed = () => real(objectApiName, ids);
+      return Promise.reject(new Error('socket hang up'));
+    });
+    const line = ['--org', 'DEV-SB', '--checkpoint', 'Before UAT', '--yes', '--accept-automation'];
+    const rewound = await h.run('rewind', ...line, '--json');
+    // It asked the org again, and sent the delete a second time.
+    expect(rewound.code, rewound.stdout).toBe(0);
+
+    const early = await h.run('undo', ...line, '--json');
+    // The org goes on with the call, which nothing answers any more.
+    await landed?.();
+
+    expect(early.code).toBe(1);
+    expect(JSON.parse(early.stdout)).toEqual({
+      refusal: {
+        code: 'RUN_WRITING',
+        message: expect.stringMatching(
+          /^The org may not be through with the rewind of DEV-SB: 1 Case .* No record was written\.$/,
+        ) as string,
+        retryAt: expect.stringMatching(/Z$/) as string,
+      },
+    });
+
+    clock += 11 * 60_000;
+    vi.setSystemTime(Date.now() + 11 * 60_000);
+    const { code, stderr } = await h.run('undo', ...line);
+    expect(code, stderr).toBe(0);
+    expect(stateOf(h.org).live).toEqual(beforeRewind.live);
+  });
+
   it('is refused once DataOps masked what it would bring back: before the question, exit 1, and with --yes beside every other refusal, nothing written; --accept-unmask lets it through', async () => {
     const h = harness();
     await taken(h, '--name', 'Before UAT');

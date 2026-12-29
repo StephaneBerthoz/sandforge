@@ -56,6 +56,10 @@
  * their own, object by object (`spoolUndoPlans`): a rewind of a million
  * records journals a million ids.
  *
+ * Beside its steps, it names each call as it goes (`rewindCalls`): the undo,
+ * or the next rewind, waits for one no line answers, which the org may still
+ * be running.
+ *
  * The org's lock is held whenever a journal is written (`OrgCheckpointStore.lock`):
  * one rewind or undo of an org at a time is the journal's only writer. A line
  * a crash cut short, which no write followed, is dropped as the journal is
@@ -108,6 +112,13 @@ import { FILE_LINK_OBJECT } from './checkpointScope.js';
 import type { LinkSharing } from './fileLinksWrite.js';
 import { spooledRows } from './orgStreams.js';
 import type { OutsideAlong } from './outsideAlong.js';
+import {
+  callOnLine,
+  CallNaming,
+  RewindCalls,
+  type RewindWrites,
+  type UnansweredRewindCall,
+} from './rewindCalls.js';
 import type { RewoundObject } from './rewindEstimate.js';
 import { IdSpool, IdSpoolWriter, RecordKeySet, SpooledRunRecords } from './spooledRunRecords.js';
 
@@ -148,6 +159,8 @@ const headLineSchema = z.object({
   automatedProcessUserId: userIdSchema.optional(),
   /** The backup the values it writes over are kept in. */
   backup: z.string().min(1).max(200),
+  /** Each of its calls is named before it goes; absent from a journal of an earlier version. */
+  calls: z.literal(true).optional(),
   at: instantSchema,
 });
 
@@ -156,6 +169,8 @@ const resumedLineSchema = z.object({
   kind: z.literal('resumed'),
   startedAt: instantSchema,
   userId: userIdSchema,
+  /** As the head's. */
+  calls: z.literal(true).optional(),
   at: instantSchema,
 });
 
@@ -368,9 +383,10 @@ const linksUndoneLineSchema = z.object({
  */
 const orgAheadMsSchema = z.number().optional();
 
-/** A write answered, said once it has. */
+/** A write answered, said once it has; or a call about to go, its job, or that it broke (`rewindCalls`). */
 const wroteLineSchema = z.object({
   kind: z.literal('wrote'),
+  ...callOnLine,
   at: instantSchema,
   orgAheadMs: orgAheadMsSchema,
 });
@@ -444,9 +460,6 @@ const WRITE_LINES: ReadonlySet<Line['kind']> = new Set([
   'linksUpdateLeft',
   'wrote',
 ]);
-
-/** Lines written with no call of the rewind answered before them: a pass taken up, an undo. */
-const NO_ANSWER_LINES: ReadonlySet<Line['kind']> = new Set(['resumed', 'linksUndone', 'undo']);
 
 // ─── What a journal says ─────────────────────────────────────────────────────
 
@@ -545,10 +558,11 @@ export interface RewindJournalRead {
    */
   orgAheadMs?: number;
   /**
-   * The insert of records to make again it stopped during, no line after it
-   * saying that the org answered; absent when it stopped anywhere else.
+   * The calls no line after them says the org answered, in the order they
+   * went: the one it stopped during, and any whose connection broke; absent
+   * when there is none.
    */
-  remaking?: { objectApiName: string; rows: number; at: string };
+  unanswered?: UnansweredRewindCall[];
   /** When it went through, by this machine's clock; absent from one stopped part way. */
   endedAt?: string;
   /** What its removals left on records, and when they ran: for its next pass. */
@@ -677,6 +691,16 @@ export interface RewindJournal {
    * clock `orgAheadMs` ahead of this machine's when it is known.
    */
   wrote(orgAheadMs?: number): Promise<void>;
+  /**
+   * `org`, each of its writes named before it goes, a Bulk API job by its Id
+   * too: what the rewind's undo, or the next rewind, waits for when no line
+   * says it was answered.
+   *
+   * @param orgAheadMs - As {@link wrote}'s, read as each call goes.
+   */
+  namingCalls<T extends RewindWrites>(org: T, orgAheadMs: () => number | undefined): T;
+  /** Whether a call got no answer: the org may have written what it was sent. */
+  readonly unanswered: boolean;
   /** The rewind went through: the next rewind of the checkpoint starts a journal of its own. */
   end(orgAheadMs?: number): Promise<void>;
   /** An undo ended: what it did, for the next one, how it ended, and whether what it gave back was read as before. */
@@ -813,6 +837,15 @@ class JournalFile implements RewindJournal {
   private closed = false;
   /** The step of the removal named last and not answered yet. */
   private openStep: number | undefined;
+  /** When the last call was answered, while no line says so. */
+  private answeredAt: Date | undefined;
+  private orgAheadMs: () => number | undefined = () => undefined;
+  private readonly calls = new CallNaming(
+    (line) => this.append({ kind: 'wrote', ...line, ...this.aheadNow() }),
+    () => {
+      this.answeredAt = this.now();
+    },
+  );
   private readonly kept: OverwriteBackup & { close(): void };
 
   readonly rewindId: string;
@@ -890,9 +923,10 @@ class JournalFile implements RewindJournal {
   }
 
   /** Add a line, flushed to the disk before it answers; lines go one after the other. */
-  append(line: Record<string, unknown>): Promise<void> {
+  append(line: Record<string, unknown>, at = this.now()): Promise<void> {
     if (this.closed) return Promise.reject(new Error('The rewind’s journal is closed.'));
-    const text = `${JSON.stringify({ ...line, at: this.now().toISOString() })}\n`;
+    this.answeredAt = undefined;
+    const text = `${JSON.stringify({ ...line, at: at.toISOString() })}\n`;
     const written = this.queue.then(async () => {
       await this.handle.appendFile(text, 'utf8');
       await this.handle.sync();
@@ -931,7 +965,8 @@ class JournalFile implements RewindJournal {
         throw new Error('These records are not of the plan the journal names: none was sent.');
       }
       await this.appendIds('bringingBack', objectApiName, ids, options.carriers === true);
-      return undelete(ids);
+      const call = { doing: 'undelete' as const, objectApiName, rows: ids.length };
+      return this.calls.goes(call, () => undelete(ids));
     };
   }
 
@@ -1050,7 +1085,9 @@ class JournalFile implements RewindJournal {
     const step = this.openStep;
     if (step === undefined) throw new Error('No removal was named to the journal before it.');
     for await (const { objectApiName, ids } of outcome.left()) {
-      for (const chunk of chunksOf(ids)) {
+      // One a delete without an answer held may be gone: its undo looks for it in the bin.
+      const left = ids.filter((id) => !this.calls.mayHaveDeleted(id));
+      for (const chunk of chunksOf(left)) {
         await this.append({ kind: 'deleteLeft', step, objectApiName, ids: chunk });
       }
     }
@@ -1117,6 +1154,20 @@ class JournalFile implements RewindJournal {
     for (const chunk of chunksOf(ids)) await this.append({ kind: 'linksUndone', part, ids: chunk });
   }
 
+  private aheadNow(): { orgAheadMs?: number } {
+    const orgAheadMs = this.orgAheadMs();
+    return orgAheadMs !== undefined ? { orgAheadMs } : {};
+  }
+
+  namingCalls<T extends RewindWrites>(org: T, orgAheadMs: () => number | undefined): T {
+    this.orgAheadMs = orgAheadMs;
+    return this.calls.over(org);
+  }
+
+  get unanswered(): boolean {
+    return this.calls.unanswered;
+  }
+
   async wrote(orgAheadMs?: number): Promise<void> {
     await this.append({ kind: 'wrote', ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) });
   }
@@ -1150,6 +1201,8 @@ class JournalFile implements RewindJournal {
 
   async close(): Promise<void> {
     if (this.closed) return;
+    // Said now, or the last call would read as one still without an answer.
+    if (this.answeredAt) await this.append({ kind: 'wrote' }, this.answeredAt).catch(() => {});
     this.closed = true;
     try {
       this.kept.close();
@@ -1340,9 +1393,10 @@ class FactsFold {
   private orgAheadMs: number | undefined;
   /** Taken up again, and nothing written since. */
   private takenUp = false;
-  private remaking: RewindJournalRead['remaking'];
+  private readonly calls = new RewindCalls();
 
   line(line: Line): void {
+    this.calls.read(line);
     if (this.head === undefined) {
       if (line.kind !== 'head') {
         throw new CheckpointStoreError(
@@ -1365,11 +1419,6 @@ class FactsFold {
       this.lastWrite = Math.max(this.lastWrite, Date.parse(line.at));
     }
     if ('step' in line) this.step = Math.max(this.step, line.step);
-    // One call at a time: any line of the rewind after an insert's came once
-    // the org had answered it. Neither a later pass nor an undo says that.
-    if (line.kind === 'recreating') {
-      this.remaking = { objectApiName: line.objectApiName, rows: line.ids.length, at: line.at };
-    } else if (!NO_ANSWER_LINES.has(line.kind)) this.remaking = undefined;
     if ('orgAheadMs' in line && !this.takenUp) {
       this.orgAheadMs = line.orgAheadMs ?? this.orgAheadMs;
     }
@@ -1407,6 +1456,7 @@ class FactsFold {
         'The rewind’s journal does not begin with its head.',
       );
     }
+    const unanswered = this.calls.left();
     return {
       head: {
         rewindId: first.rewindId,
@@ -1424,7 +1474,7 @@ class FactsFold {
         ? { lastWriteAt: new Date(this.lastWrite).toISOString() }
         : {}),
       ...(this.orgAheadMs !== undefined ? { orgAheadMs: this.orgAheadMs } : {}),
-      ...(this.remaking ? { remaking: this.remaking } : {}),
+      ...(unanswered.length > 0 ? { unanswered } : {}),
       ...(this.endedAt !== undefined ? { endedAt: this.endedAt } : {}),
       rewind: foldState(this.rewindStates),
       undo: foldState(this.undoStates),
@@ -1650,20 +1700,23 @@ export async function readRewindJournal(
 }
 
 /**
- * The insert of records to make again a rewind stopped during, with how far
- * the org's clock stood ahead of this machine's then, when its journal says;
- * undefined when it stopped anywhere else, or wrote no journal.
+ * The calls of a rewind no line of its journal answers, in the order they
+ * went, with how far the org's clock stood ahead of this machine's then, when
+ * the journal says, and the users it wrote as; none of one that wrote no
+ * journal.
  *
  * @throws {CheckpointStoreError} `damaged`, when its journal cannot be read.
  */
-export async function rewindRemaking(
+export async function unansweredCallsOf(
   folder: CheckpointFolder,
   rewindId: string,
-): Promise<(NonNullable<RewindJournalRead['remaking']> & { orgAheadMs?: number }) | undefined> {
+): Promise<{ calls: UnansweredRewindCall[]; orgAheadMs?: number; users: string[] }> {
   const facts = (await keptJournal(folder, rewindId))?.facts;
-  if (!facts?.remaking) return undefined;
-  const { orgAheadMs } = facts;
-  return { ...facts.remaking, ...(orgAheadMs !== undefined ? { orgAheadMs } : {}) };
+  return {
+    calls: facts?.unanswered ?? [],
+    ...(facts?.orgAheadMs !== undefined ? { orgAheadMs: facts.orgAheadMs } : {}),
+    users: [...new Set(facts?.passes.map(({ userId }) => userId))],
+  };
 }
 
 /** The lock's org must be the folder's: the journal is written under it alone. */
@@ -1814,7 +1867,8 @@ export async function openRewindJournal(input: OpenRewindJournalInput): Promise<
     if (isBefore(latest, input.otherRewindId) || isBefore(latest, closed)) continue;
     const opened = await reopened(kept, now);
     try {
-      await opened.append({ kind: 'resumed', startedAt: input.startedAt, userId: input.userId });
+      const { startedAt, userId } = input;
+      await opened.append({ kind: 'resumed', startedAt, userId, calls: true });
     } catch (err: unknown) {
       await opened.close();
       throw err;
@@ -1839,6 +1893,7 @@ export async function openRewindJournal(input: OpenRewindJournalInput): Promise<
       ? { automatedProcessUserId: input.automatedProcessUserId }
       : {}),
     backup: overwriteBackupIdOf(rewindId),
+    calls: true,
     at: now().toISOString(),
   });
   if (!head.success) {

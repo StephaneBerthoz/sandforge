@@ -167,7 +167,10 @@ describe('the journal, before each write', () => {
       async (ids) => {
         events.push('undelete');
         // What the journal holds when the call goes: read from the disk.
-        expect(linesOn(journal).at(-1)).toMatchObject({ kind: 'bringingBack', ids });
+        expect(linesOn(journal).slice(-2)).toMatchObject([
+          { kind: 'bringingBack', ids },
+          { kind: 'wrote', call: { doing: 'undelete', rows: ids.length } },
+        ]);
         sent.push(ids);
         return ids.map((record) => ({ id: record, success: true }));
       },
@@ -178,10 +181,15 @@ describe('the journal, before each write', () => {
     await journal.close();
 
     expect(sent).toEqual([[account(1), account(2)], [contact(1)]]);
-    expect(events).toEqual(['flushed', 'undelete', 'flushed', 'undelete']);
+    const each = ['flushed', 'flushed', 'undelete'];
+    // Closed right after an answer no line said yet, it says it.
+    expect(events).toEqual([...each, ...each, 'flushed']);
     expect(linesOn(journal).slice(1)).toMatchObject([
       { kind: 'bringingBack', objectApiName: 'Account', ids: [account(1), account(2)] },
+      { kind: 'wrote', call: { doing: 'undelete', objectApiName: 'Account', rows: 2 } },
       { kind: 'bringingBack', objectApiName: 'Contact', ids: [contact(1)] },
+      { kind: 'wrote', call: { doing: 'undelete', objectApiName: 'Contact', rows: 1 } },
+      { kind: 'wrote' },
     ]);
   });
 

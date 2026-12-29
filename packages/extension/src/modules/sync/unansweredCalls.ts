@@ -183,7 +183,7 @@ export interface RunningCallsOrg {
  */
 export async function readUnansweredCalls(
   calls: readonly UnansweredCall[],
-  doing: 'delete' | 'update',
+  doing: 'delete' | 'update' | 'undelete' | 'insert',
   org: RunningCallsOrg,
   options: { clock?: readonly ClockReading[]; leaveOpen?: true; now?: () => number } = {},
 ): Promise<UnansweredRead> {

@@ -499,11 +499,14 @@ export type RemovalOrg = Pick<
    *
    * @param signal - A stop before the job is closed aborts it, and the org
    *   deletes none of its records; once closed, the job is awaited.
+   * @param opened - Told the job's Id once the org opened it, awaited before
+   *   the job has its records: what a journal of the deletes names it by.
    */
   bulkDestroy?(
     objectApiName: string,
     ids: readonly string[],
     signal?: AbortSignal,
+    opened?: (jobId: string) => Promise<void>,
   ): Promise<BulkDeleteAnswer>;
   /**
    * When rewinds that gave records of the run back ran, and as which user,
@@ -555,8 +558,8 @@ export function removalOrg(conn: Connection, context: string): RemovalOrg {
       const answer = await conn.query<Record<string, unknown>>(soql, { scanAll: true });
       return { records: answer.records };
     },
-    bulkDestroy: (objectApiName, ids, signal) =>
-      bulkDeleteJob(jsforceBulk(conn), objectApiName, ids, signal),
+    bulkDestroy: (objectApiName, ids, signal, opened) =>
+      bulkDeleteJob(jsforceBulk(conn), objectApiName, ids, signal, 'delete', opened),
     ingestJobs: jsforceBulk(conn),
   };
 }

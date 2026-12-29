@@ -1,0 +1,285 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { openCheckpointStore, type CheckpointFolder, type OrgLock } from './OrgCheckpointStore.js';
+import type { RewindWrites } from './rewindCalls.js';
+import { openRewindJournal, type RewindJournal } from './rewindJournal.js';
+import { landedLate, madeUnnamed, rewindUnderway, type UndoneRewind } from './undoUnderway.js';
+
+const ORG_ID = '00D000000000001AAA';
+const USER = '005000000000001AAA';
+const JOB = '750000000000001AAA';
+const ACCOUNTS = ['001000000000001AAA', '001000000000002AAA'];
+/** When the call went, by this machine's clock, and how far ahead the org's stands. */
+const SENT = Date.parse('2026-10-22T15:00:00.000Z');
+const AHEAD = 90_000;
+const NOTHING = 'No record was written.';
+
+let dir: string;
+let folder: CheckpointFolder;
+let lock: OrgLock;
+let journal: RewindJournal;
+let machine: number;
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-undo-underway-'));
+  const opened = openCheckpointStore({
+    root: join(dir, 'checkpoints'),
+    locksDir: join(dir, 'locks'),
+  });
+  if (!('store' in opened)) throw new Error('refused');
+  folder = await opened.store.create(ORG_ID, 'ck-20261022-140512-a1b2');
+  const taken = opened.store.lock(ORG_ID, 'rewind', folder.checkpointId);
+  if (!('lock' in taken)) throw new Error('the org’s lock is held');
+  lock = taken.lock;
+  machine = SENT;
+  journal = await openRewindJournal({
+    folder,
+    lock,
+    startedAt: new Date(SENT + AHEAD).toISOString(),
+    userId: USER,
+    now: () => new Date(machine),
+  });
+});
+
+afterEach(async () => {
+  await journal.close();
+  lock.release();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** The org the rewind wrote to, its calls going on until `answer` settles them. */
+const writing = (answer: () => Promise<unknown>) =>
+  journal.namingCalls<RewindWrites>(
+    {
+      update: answer,
+      create: answer,
+      destroy: answer,
+      bulkDestroy: async (_object, _ids, _signal, opened) => {
+        await opened?.(JOB);
+        return answer() as never;
+      },
+    },
+    () => AHEAD,
+  );
+
+/** The same call, its process killed before the answer: the lines it wrote are on the disk. */
+async function killedDuring(send: (org: RewindWrites) => Promise<unknown>) {
+  const out = new Promise<void>((went) => {
+    void send(
+      writing(() => {
+        went();
+        return new Promise(() => undefined);
+      }),
+    );
+  });
+  await out;
+}
+
+/** The rewind as its undo asks of it, `after` the call went. */
+function asked(after: number, org: Partial<UndoneRewind['org']> = {}): UndoneRewind {
+  machine = SENT + after;
+  return {
+    folder,
+    rewindId: journal.rewindId,
+    orgName: 'DEV-ED',
+    org: {
+      serverTime: async () => new Date(machine + AHEAD).toISOString(),
+      query: async () => ({ records: [] }),
+      ...org,
+    },
+    now: () => new Date(machine),
+  };
+}
+
+/** The Bulk API jobs of the org, the one there in `state`. */
+const jobs = (state: string) => ({
+  bulk2: {
+    job: () => ({
+      check: async () => ({ state, createdDate: new Date(SENT + AHEAD).toISOString() }),
+      getSuccessfulResults: async () => [],
+      abort: async () => undefined,
+    }),
+  },
+});
+
+describe('rewindUnderway', () => {
+  it('refuses until ten minutes after the call went, by the org’s clock, and says when on this machine’s', async () => {
+    await killedDuring((org) => org.destroy('Account', ACCOUNTS));
+
+    expect(await rewindUnderway(asked(4 * 60_000), NOTHING)).toEqual({
+      code: 'RUN_WRITING',
+      message:
+        'The org may not be through with the rewind of DEV-ED: ' +
+        '2 Account record(s): their delete got no answer: the org may still be running it, which ' +
+        'Salesforce lets last ten minutes at most, and what it writes would come after this read: ' +
+        'ask again from 2026-10-22T15:10:00Z, in about 6 minute(s). Undone now, the rewind would ' +
+        'write over what its undo put back. No record was written.',
+      retryAt: '2026-10-22T15:10:00Z',
+    });
+    expect(await rewindUnderway(asked(10 * 60_000), NOTHING)).toBeUndefined();
+  });
+
+  it.each([
+    ['an update', 'update', (org: RewindWrites) => org.update('Account', [{}, {}])],
+    ['an insert', 'insert', (org: RewindWrites) => org.create('Account', [{}, {}])],
+  ])('waits for %s too', async (_what, doing, send) => {
+    await killedDuring(send);
+
+    expect((await rewindUnderway(asked(60_000), NOTHING))?.message).toContain(
+      `2 Account record(s): their ${doing} got no answer`,
+    );
+  });
+
+  it('waits for the undelete of a batch, which its own line names', async () => {
+    const plan = [{ objectApiName: 'Account', ids: ACCOUNTS }];
+    await new Promise<void>((went) => {
+      const undelete = journal.bringingBack(plan, () => {
+        went();
+        return new Promise(() => undefined);
+      });
+      void undelete(ACCOUNTS);
+    });
+
+    expect((await rewindUnderway(asked(60_000), NOTHING))?.message).toContain(
+      '2 Account record(s): their undelete got no answer',
+    );
+  });
+
+  it('waits for a call whose connection broke, though the rewind went on and through', async () => {
+    const org = writing(async () => {
+      throw new Error('socket hang up');
+    });
+    await expect(org.destroy('Account', ACCOUNTS)).rejects.toThrow('socket hang up');
+    await journal.wrote(AHEAD);
+    await journal.end(AHEAD);
+
+    expect(await rewindUnderway(asked(60_000), NOTHING)).toHaveProperty('code', 'RUN_WRITING');
+    expect(await rewindUnderway(asked(10 * 60_000), NOTHING)).toBeUndefined();
+  });
+
+  it('waits for a Bulk API job as long as the org runs it, past ten minutes too', async () => {
+    await killedDuring((org) => org.bulkDestroy!('Account', ACCOUNTS));
+
+    const running = await rewindUnderway(
+      asked(20 * 60_000, { ingestJobs: jobs('InProgress') }),
+      NOTHING,
+    );
+    expect(running?.message).toContain(`Bulk API job ${JOB} is still deleting them in the org`);
+    expect(running).not.toHaveProperty('retryAt');
+    expect(
+      await rewindUnderway(asked(20 * 60_000, { ingestJobs: jobs('JobComplete') }), NOTHING),
+    ).toBeUndefined();
+  });
+
+  it('asks the org nothing of a rewind whose every call was answered, once closed as the last one answered', async () => {
+    const serverTime = vi.fn(async () => new Date(machine).toISOString());
+    await writing(async () => []).destroy('Account', ACCOUNTS);
+    machine = SENT + 5_000;
+    await journal.close();
+
+    expect(await rewindUnderway(asked(60_000, { serverTime }), NOTHING)).toBeUndefined();
+    expect(serverTime).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of a journal that is lost: the undo says it', async () => {
+    const rewind = { ...asked(60_000), rewindId: 'rw-20261022-150000-ffff' };
+    expect(await rewindUnderway(rewind, NOTHING)).toBeUndefined();
+    expect(await madeUnnamed(rewind, () => false)).toEqual([]);
+  });
+});
+
+describe('madeUnnamed', () => {
+  const MADE = Array.from({ length: 7 }, (_, n) => `001000000000${String(100 + n)}AAA`);
+
+  it('names what the rewind’s user made in the ten minutes of an insert without an answer, but what the journal names', async () => {
+    await killedDuring((org) => org.create('Account', [{}, {}]));
+    const query = vi.fn(async () => ({ records: MADE.map((Id) => ({ Id })) }));
+
+    const notes = await madeUnnamed(asked(11 * 60_000, { query }), (id) => id === MADE[0]);
+
+    expect(query).toHaveBeenCalledWith(
+      `SELECT Id FROM Account WHERE CreatedById IN ('${USER}') ` +
+        'AND CreatedDate >= 2026-10-22T15:01:30Z AND CreatedDate <= 2026-10-22T15:11:30Z ' +
+        'ORDER BY CreatedDate LIMIT 1000',
+    );
+    expect(notes).toEqual([
+      'The rewind got no answer for 2 Account record(s) it was making again, and no undo knows ' +
+        'the Ids the org gave them: 6 its user made in DEV-ED between 2026-10-22T15:01:30Z and ' +
+        `2026-10-22T15:11:30Z (${MADE.slice(1, 6).join(', ')}, and 1 more) stay there. Delete ` +
+        'those no one made by hand.',
+    ]);
+  });
+
+  it('says nothing when the org holds none, and says so when it cannot be read', async () => {
+    await killedDuring((org) => org.create('Account', [{}]));
+
+    expect(await madeUnnamed(asked(11 * 60_000), () => false)).toEqual([]);
+    const query = async (): Promise<never> => {
+      throw new Error('INVALID_TYPE: not supported');
+    };
+    expect(await madeUnnamed(asked(11 * 60_000, { query }), () => false)).toEqual([
+      expect.stringMatching(/could not be read \(INVALID_TYPE: not supported\), and stay there\.$/),
+    ]);
+  });
+
+  it('says of links that those inserted stay, and nothing of a call that inserts nothing', async () => {
+    await killedDuring((org) => org.destroy('Account', ACCOUNTS));
+    expect(await madeUnnamed(asked(60_000), () => false)).toEqual([]);
+
+    await killedDuring((org) => org.create('ContentDocumentLink', [{}]));
+    expect(await madeUnnamed(asked(60_000), () => false)).toEqual([
+      expect.stringMatching(/^The rewind got no answer for 1 link\(s\) between files and records/),
+    ]);
+  });
+});
+
+describe('landedLate', () => {
+  const dated = (minute: number, by = USER) => ({
+    LastModifiedDate: new Date(SENT + AHEAD + minute * 60_000).toISOString(),
+    LastModifiedById: by,
+  });
+
+  it('dates the records of an update without an answer that landed after the rewind’s last line, but those someone else changed or changed after it', async () => {
+    const ids = [1, 2, 3, 4].map((n) => `00100000000000${n}AAA`);
+    await journal.keep(
+      'Account',
+      ids.map((Id) => ({ Id, Name: 'Before' })),
+    );
+    await killedDuring((org) => org.update('Account', [{}, {}, {}, {}]));
+    const [late, atOnce, theirs, after] = ids;
+    const rows = [
+      { Id: late, ...dated(2) },
+      { Id: atOnce, ...dated(0) },
+      { Id: theirs, ...dated(2, '005000000000003AAA') },
+      { Id: after, ...dated(11) },
+    ];
+    const { org } = asked(12 * 60_000, { query: async () => ({ records: rows }) });
+
+    const read = await landedLate(org as never, await journal.facts());
+
+    expect(read.stamps).toEqual({ [late]: dated(2).LastModifiedDate });
+    expect(read.notes).toEqual([
+      "1 Account record(s) the rewind's user last changed in the ten minutes after a call of the " +
+        'rewind that got no answer were taken for what that call wrote, and undone with it.',
+    ]);
+  });
+
+  it('asks the org nothing of a rewind whose every call was answered, nor of a delete', async () => {
+    const query = vi.fn(async () => ({ records: [] }));
+    await journal.keep('Account', [{ Id: ACCOUNTS[0], Name: 'Before' }]);
+    await writing(async () => []).update('Account', [{}]);
+    await journal.wrote(AHEAD);
+    await killedDuring((org) => org.destroy('Account', ACCOUNTS));
+
+    const { org } = asked(12 * 60_000, { query });
+    expect(await landedLate(org as never, await journal.facts())).toEqual({
+      stamps: {},
+      notes: [],
+    });
+    expect(query).not.toHaveBeenCalled();
+  });
+});

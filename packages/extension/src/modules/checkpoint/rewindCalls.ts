@@ -1,0 +1,307 @@
+/**
+ * The calls a rewind writes to its org with, each named in its journal before
+ * it goes, and those no line answers.
+ *
+ * The journal names what each step is about to write, not the calls that
+ * write it: a removal names its records once and sends them for minutes, one
+ * call after the other. A process killed during a call, or a connection that
+ * broke, leaves the org to go on with it — a Bulk API job to its end, a REST
+ * call for ten minutes at most (`callStillRunning`) — and what it writes then
+ * comes after whatever the journal's lines say of the org. So the undo of a
+ * rewind waits for such a call (`undoUnderway`), and so does the next rewind,
+ * for an insert (`remakingUnderway`).
+ *
+ * A call is named by what it does, to how many records of which object: which
+ * ones, the step's own line says. A Bulk API job is named by its Id too, once
+ * the org opened it.
+ */
+
+import * as z from 'zod';
+
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
+import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
+import { FILE_LINK_OBJECT } from './checkpointScope.js';
+
+/** One write call: what it does, to how many records of one object. */
+const rewindCallSchema = z.object({
+  doing: z.enum(['delete', 'update', 'undelete', 'insert']),
+  objectApiName: z.string().min(1).max(80),
+  rows: z.number().int().positive(),
+});
+
+/** See {@link rewindCallSchema}. */
+export type RewindCall = z.infer<typeof rewindCallSchema>;
+
+/**
+ * What a `wrote` line of the journal says of a call, one of the three: a call
+ * about to go (`call`), dated by the line; the Bulk API job it is (`job`),
+ * before the org has its records; that it got no answer (`broke`). None, the
+ * line says an answer came. An earlier version reads such a line for one that
+ * says when the rewind wrote.
+ */
+export const callOnLine = {
+  call: rewindCallSchema.optional(),
+  job: z
+    .string()
+    .regex(/^[A-Za-z0-9]{15,18}$/, 'Not a job id')
+    .optional(),
+  broke: z.literal(true).optional(),
+} as const;
+
+/** What one line says of a call. */
+export type CallOnLine =
+  | { call: RewindCall }
+  | { job: string }
+  | { broke: true }
+  | Record<string, never>;
+
+/** Records of one object a call writes. */
+export interface WrittenRecords {
+  objectApiName: string;
+  ids: readonly string[];
+}
+
+/** A call no line of the journal answers. */
+export interface UnansweredRewindCall extends RewindCall {
+  /** When it went, by the clock of the machine that sent it. */
+  at: string;
+  /** The Bulk API job it is, once the org opened one. */
+  job?: string;
+  /** Of an update that gives values back, or of an undelete, the records it dates anew. */
+  wrote?: readonly WrittenRecords[];
+}
+
+/** What the journal's lines say that tells its calls: of any kind, more or less of these. */
+interface JournalLine {
+  kind: string;
+  at: string;
+  /** On the line a pass begins with: it names each of its calls. */
+  calls?: true;
+  call?: RewindCall;
+  job?: string;
+  broke?: true;
+  objectApiName?: string;
+  ids?: readonly string[];
+  links?: readonly unknown[];
+}
+
+/**
+ * The lines that name records right before the one call that writes them. A
+ * journal written before its calls were named has these alone to say one
+ * went, and so has an undelete, whose every call has its line.
+ */
+const ANNOUNCES: Readonly<Record<string, RewindCall['doing']>> = {
+  bringingBack: 'undelete',
+  givingBack: 'update',
+  recreating: 'insert',
+  unlinking: 'delete',
+  linksUpdating: 'update',
+};
+
+/** Of {@link ANNOUNCES}, those whose call leaves the records they name in the org, dated anew. */
+const WRITES_WHAT_IT_NAMES: ReadonlySet<string> = new Set(['bringingBack', 'givingBack']);
+
+/** Lines no answer of the rewind comes before: an undo's, and what a removal about to go takes along. */
+const SAYS_NO_ANSWER: ReadonlySet<string> = new Set(['undo', 'linksUndone', 'goingAlong']);
+
+/** The calls of a rewind no line answers, as the lines of its journal are read one after the other. */
+export class RewindCalls {
+  /** Those no later line can answer: they broke, or their pass ended with its process. */
+  private readonly over: UnansweredRewindCall[] = [];
+  /** The call that went last, while a line may still answer it; of a removal that names none, one per object. */
+  private going: UnansweredRewindCall[] = [];
+  /** What the lines since the last answer named to come back with the records of the next undelete. */
+  private along: WrittenRecords[] = [];
+  /** Whether the last line was one of those a removal names its records on. */
+  private removing = false;
+  /** Whether the pass under way names each of its calls. */
+  private namesCalls = false;
+
+  /** Read the journal's next line. */
+  read(line: JournalLine): void {
+    if (line.kind === 'head' || line.kind === 'resumed') {
+      this.stop();
+      this.namesCalls = line.calls === true;
+      return;
+    }
+    if (SAYS_NO_ANSWER.has(line.kind)) return;
+    if (line.job !== undefined) {
+      for (const call of this.going) call.job = line.job;
+      return;
+    }
+    if (line.broke === true) {
+      this.stop();
+      return;
+    }
+    // One call at a time: any line from here on came once the last had its answer.
+    const before = this.going;
+    const { along, removing } = this;
+    this.going = [];
+    this.along = [];
+    this.removing = line.kind === 'deleting';
+    if (line.call !== undefined) {
+      // The line right before it may have named its records.
+      const named = before.find((call) => sameWrite(call, line.call!));
+      this.going = [{ ...line.call, at: line.at, ...(named ? { wrote: named.wrote } : {}) }];
+      return;
+    }
+    const { objectApiName = FILE_LINK_OBJECT, ids = [], at } = line;
+    const rows = line.links?.length ?? ids.length;
+    if (line.kind === 'deleting') {
+      // Its calls go for minutes after its lines, and a pass that names them
+      // names each: one that does not has these lines alone to say so.
+      if (this.namesCalls) return;
+      if (removing) this.going = before;
+      const same = this.going.find((call) => call.objectApiName === objectApiName);
+      if (same) Object.assign(same, { rows: same.rows + rows, at });
+      else this.going.push({ doing: 'delete', objectApiName, rows, at });
+      return;
+    }
+    if (line.kind === 'withParent') {
+      this.along = [...along, { objectApiName, ids }];
+      return;
+    }
+    const doing = ANNOUNCES[line.kind];
+    if (doing === undefined) return;
+    const wrote = WRITES_WHAT_IT_NAMES.has(line.kind) ? [{ objectApiName, ids }, ...along] : [];
+    this.going = [{ doing, objectApiName, rows, at, ...(wrote.length > 0 ? { wrote } : {}) }];
+  }
+
+  private stop(): void {
+    this.over.push(...this.going);
+    this.going = [];
+  }
+
+  /** Those no line answers, in the order they went. */
+  left(): UnansweredRewindCall[] {
+    return [...this.over, ...this.going];
+  }
+}
+
+/** Whether two lines name one write: what it does, to which object. */
+function sameWrite(one: RewindCall, other: RewindCall): boolean {
+  return one.doing === other.doing && one.objectApiName === other.objectApiName;
+}
+
+/** The insert of records among `calls` that went last, a link between a file and a record left out. */
+export function lastInsertOf(
+  calls: readonly UnansweredRewindCall[],
+): { objectApiName: string; rows: number; at: string } | undefined {
+  const last = calls
+    .filter(({ doing, objectApiName }) => doing === 'insert' && objectApiName !== FILE_LINK_OBJECT)
+    .at(-1);
+  return last && { objectApiName: last.objectApiName, rows: last.rows, at: last.at };
+}
+
+/** What a rewind writes its org through, but the undelete. */
+export interface RewindWrites {
+  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  destroy(objectApiName: string, ids: string[]): Promise<unknown>;
+  bulkDestroy?: RemovalOrg['bulkDestroy'];
+}
+
+/** Names the calls of a rewind in its journal as they go, and holds what of them got no answer. */
+export class CallNaming {
+  /** By the first fifteen characters of their Ids, the records of the deletes that got no answer. */
+  private readonly lost = new Set<string>();
+  private brokeOff = false;
+
+  /**
+   * @param write - Writes a line of a call to the disk; one that rejects
+   *   keeps the call from going.
+   * @param answered - Told that a call was answered, no line saying so yet.
+   */
+  constructor(
+    private readonly write: (line: CallOnLine) => Promise<void>,
+    private readonly answered: () => void,
+  ) {}
+
+  /** Whether a call got no answer: the org may have written what it was sent. */
+  get unanswered(): boolean {
+    return this.brokeOff;
+  }
+
+  /** Whether a delete that got no answer held the record: the org may have deleted it. */
+  mayHaveDeleted(id: string): boolean {
+    return this.lost.has(id.slice(0, 15));
+  }
+
+  /** `org`, each of its writes named before it goes. */
+  over<T extends RewindWrites>(org: T): T {
+    const naming = Object.create(org) as T;
+    naming.update = (objectApiName, records) =>
+      this.goes({ doing: 'update', objectApiName, rows: records.length }, () =>
+        org.update(objectApiName, records),
+      );
+    naming.create = (objectApiName, records) =>
+      this.goes({ doing: 'insert', objectApiName, rows: records.length }, () =>
+        org.create(objectApiName, records),
+      );
+    naming.destroy = (objectApiName, ids) =>
+      this.goes(
+        { doing: 'delete', objectApiName, rows: ids.length },
+        () => org.destroy(objectApiName, ids),
+        { ids },
+      );
+    const bulkDestroy = org.bulkDestroy?.bind(org);
+    if (bulkDestroy) {
+      naming.bulkDestroy = (objectApiName, ids, signal, opened) =>
+        this.goes(
+          { doing: 'delete', objectApiName, rows: ids.length },
+          () =>
+            bulkDestroy(objectApiName, ids, signal, async (job) => {
+              await this.write({ job });
+              await opened?.(job);
+            }),
+          // It throws once its job was closed alone, whatever it threw.
+          { ids, asJob: true },
+        );
+    }
+    return naming;
+  }
+
+  /** Name `call`, then send it. */
+  async goes<T>(
+    call: RewindCall,
+    send: () => Promise<T>,
+    deletes?: { ids: readonly string[]; asJob?: true },
+  ): Promise<T> {
+    if (call.rows > 0) await this.write({ call });
+    try {
+      const answer = await send();
+      this.answered();
+      return answer;
+    } catch (err: unknown) {
+      if (deletes?.asJob !== true && whatTheWriteLeft(err) !== 'may-have-written') {
+        this.answered();
+        throw err;
+      }
+      this.brokeOff = true;
+      for (const id of deletes?.ids ?? []) this.lost.add(id.slice(0, 15));
+      // Not written, the call stays the last to go, which no line answers.
+      await this.write({ broke: true }).catch(() => undefined);
+      throw err;
+    }
+  }
+}
+
+/** `jobs`, each request of a read of one counted by `one`. */
+export function countedJobs(
+  jobs: IngestJobReading,
+  one: <T>(call: () => Promise<T>) => Promise<T>,
+): IngestJobReading {
+  return {
+    bulk2: {
+      job: (type, options) => {
+        const job = jobs.bulk2.job(type, options);
+        return {
+          check: () => one(() => job.check()),
+          getSuccessfulResults: () => one(() => job.getSuccessfulResults()),
+          abort: () => one(() => job.abort()),
+        };
+      },
+    },
+  };
+}

@@ -348,6 +348,7 @@ import { outsideAlongOf } from './outsideAlong.js';
 import { addOutsideWent } from './outsideWent.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
 import { firedCount, remakeUnasked, type RemakeUnasked } from './rewindBounds.js';
+import { countedJobs } from './rewindCalls.js';
 import { classFileOf, recreatable, rewindDiff, type RewindClass } from './rewindDiff.js';
 import {
   actDeliverability,
@@ -747,13 +748,15 @@ export interface RewindOrg extends TakeOrg {
   queryDeleted(soql: string): Promise<{ records: unknown[] }>;
   /** A delete of one object through a Bulk API job, past the threshold a removal sends one at. */
   bulkDestroy?: RemovalOrg['bulkDestroy'];
+  /** How a Bulk API job of a rewind that stopped is read back, as the rewind is undone. */
+  ingestJobs?: RemovalOrg['ingestJobs'];
 }
 
 /** A jsforce connection, as a rewind reads and writes the org: archived tasks and events too. */
 export function rewindOrgOf(conn: Connection): RewindOrg {
   const take = takeOrgOf(conn);
   const removal = removalOrg(conn, 'Checkpoint rewind');
-  const bulkDestroy = removal.bulkDestroy;
+  const { bulkDestroy, ingestJobs } = removal;
   return {
     get version() {
       return take.version;
@@ -771,12 +774,8 @@ export function rewindOrgOf(conn: Connection): RewindOrg {
       conn.sobject(objectApiName).create(records, { headers: recordWriteHeaders() }),
     destroy: (objectApiName, ids) => removal.destroy(objectApiName, ids),
     queryDeleted: (soql) => removal.queryDeleted(soql),
-    ...(bulkDestroy
-      ? {
-          bulkDestroy: (objectApiName: string, ids: readonly string[], signal?: AbortSignal) =>
-            bulkDestroy(objectApiName, ids, signal),
-        }
-      : {}),
+    ...(bulkDestroy ? { bulkDestroy } : {}),
+    ...(ingestJobs ? { ingestJobs } : {}),
   };
 }
 
@@ -1802,6 +1801,7 @@ export function counted(
     used++;
     return call();
   };
+  const { ingestJobs } = org;
   const bulkDestroy = org.bulkDestroy?.bind(org);
   return {
     org: {
@@ -1821,14 +1821,10 @@ export function counted(
       queryDeleted: (soql) => one(() => org.queryDeleted(soql)),
       ...(bulkDestroy
         ? {
-            bulkDestroy: async (
-              objectApiName: string,
-              ids: readonly string[],
-              signal?: AbortSignal,
-            ) => {
+            bulkDestroy: async (...sent: Parameters<typeof bulkDestroy>) => {
               let calls = 1;
               try {
-                const answer = await bulkDestroy(objectApiName, ids, signal);
+                const answer = await bulkDestroy(...sent);
                 calls = answer.requests ?? 1;
                 return answer;
               } finally {
@@ -1837,6 +1833,7 @@ export function counted(
             },
           }
         : {}),
+      ...(ingestJobs ? { ingestJobs: countedJobs(ingestJobs, one) } : {}),
     },
     undelete: (ids) => one(() => undelete(ids)),
     used: () => used,
@@ -1927,7 +1924,7 @@ export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promi
 
 /** One rewind under way: see the module's comment. */
 class Rewind {
-  private readonly org: RewindOrg;
+  private org: RewindOrg;
   private readonly signal: AbortSignal | undefined;
   private readonly now: () => Date;
   private readonly notes: string[] = [];
@@ -2522,6 +2519,7 @@ class Rewind {
     const { checkpoint } = this.request;
     const begun = this.clock.orgNow().getTime();
     const prior = await journal.read();
+    this.org = journal.namingCalls(this.org, () => this.clock.aheadMs());
     this.addStamps(prior.rewind.removalStamps ?? {});
     this.spans.push(...(prior.rewind.removalSpans ?? []));
     this.underWrites.takesUp(prior.did.givenBack.map(({ objectApiName }) => objectApiName));
@@ -2655,6 +2653,7 @@ class Rewind {
     const undoable =
       did ||
       linked > 0 ||
+      journal.unanswered ||
       ((cancelled || journal.resumed) && (await journal.facts()).lastWriteAt !== undefined);
     let removedJournals: EarlierJournalRemoved[] = [];
     if (cancelled && !undoable) {

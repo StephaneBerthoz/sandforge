@@ -19,7 +19,8 @@ import {
   type CheckpointRead,
   type OrgCheckpointStore,
 } from './OrgCheckpointStore.js';
-import { rewindRemaking } from './rewindJournal.js';
+import { lastInsertOf } from './rewindCalls.js';
+import { unansweredCallsOf } from './rewindJournal.js';
 
 /** What the guard reads. */
 export interface RemakingInput {
@@ -55,20 +56,21 @@ function stoppedRewindOf(
 export async function remakingUnderway(input: RemakingInput): Promise<CheckpointRefusal[]> {
   const stopped = stoppedRewindOf(await input.store.checkpointsOf(input.organizationId));
   if (!stopped) return [];
-  let insert: Awaited<ReturnType<typeof rewindRemaking>>;
+  let left: Awaited<ReturnType<typeof unansweredCallsOf>>;
   try {
-    insert = await rewindRemaking(stopped.read.folder, stopped.rewindId);
+    left = await unansweredCallsOf(stopped.read.folder, stopped.rewindId);
   } catch (err: unknown) {
     // Lost or damaged, the journal is said as the rewind opens it.
     if (err instanceof CheckpointStoreError) return [];
     throw err;
   }
+  const insert = lastInsertOf(left.calls);
   if (!insert) return [];
   const now = (): number => (input.now?.() ?? new Date()).getTime();
   const before = now();
   const orgNow = Date.parse(await input.org.serverTime());
   const machineNow = now();
-  const ahead = insert.orgAheadMs ?? orgNow - (before + machineNow) / 2;
+  const ahead = left.orgAheadMs ?? orgNow - (before + machineNow) / 2;
   const sentAt = Date.parse(insert.at) + ahead;
   if (callLeftMs(sentAt, Date.parse(input.readAt)) === 0) return [];
   // The read may be older than the insert's end, itself past by now.

@@ -113,6 +113,7 @@ import type { SinceAccepted } from './sinceAccepted.js';
 import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
+import { madeUnnamed, rewindUnderway } from './undoUnderway.js';
 
 /** How far an undo is. */
 export interface UndoProgress {
@@ -476,6 +477,9 @@ export async function undoCheckpoint(
   try {
     const writing = await deps.runWriting?.(guard.org.id);
     if (writing !== undefined) return refusedWith('RUN_WRITING', writing);
+    const undoes = { folder, rewindId, orgName, org: count.org, now };
+    const underway = await rewindUnderway(undoes, NOTHING_WRITTEN);
+    if (underway) return { undone: false, refusal: underway };
     const budget = await readBudget(count.org, orgName);
     if (stopped()) throw new UndoStopped();
 
@@ -767,7 +771,10 @@ export async function undoCheckpoint(
     const outcome = undone;
     const residual = await withUserNames(count.org, residualOf(outcome.residual, owners));
     const status = statusOf(outcome, residual);
-    const notes = [...outcome.notes];
+    const notes = [
+      ...outcome.notes,
+      ...(await madeUnnamed(undoes, (id) => plans.remade.keys.has(id))),
+    ];
     if (status !== 'cancelled' && status !== 'failure') {
       const undoneAt = now().toISOString();
       if (leftToUndo(outcome)) {

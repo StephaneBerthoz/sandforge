@@ -140,6 +140,7 @@ import {
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
+import { landedLate } from './undoUnderway.js';
 
 /** What an undo is given. */
 export interface UndoRewindInput {
@@ -882,12 +883,17 @@ async function undoFrom(
     bringBack: plans.bringBack.count,
     giveBack: plans.giveBack.count,
   };
-  const notes: string[] = [];
+  const landed = await landedLate(org, read);
+  const notes: string[] = [...landed.notes];
   // What the rewind's removals, and the undos before this one, left on
   // records: a record last modified no later than its stamp was not changed
   // since the rewind, one of them having written it. And when each ran, as
   // whom: what that user created meanwhile goes with what it removed.
-  const stampsBefore = { ...read.rewind.removalStamps, ...read.undo.removalStamps };
+  const stampsBefore = {
+    ...read.rewind.removalStamps,
+    ...landed.stamps,
+    ...read.undo.removalStamps,
+  };
   const stamps = Object.keys(stampsBefore).length > 0 ? stampsBefore : undefined;
   const spansBefore = [...(read.rewind.removalSpans ?? []), ...(read.undo.removalSpans ?? [])];
   // What this undo's undeletes restamp of the records it gives back next. An
