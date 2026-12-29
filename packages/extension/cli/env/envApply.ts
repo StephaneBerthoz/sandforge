@@ -2212,8 +2212,13 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           cut ||= stoppedBy !== undefined && !wentThrough(ended.code);
           if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) stopAt(step);
           // The state holds one kind of a resource's runs: another kind runs
-          // once every run of the one before is taken back.
-          else if (!ended.whole && current.resources[step.resource]?.kind !== resource?.kind) {
+          // once every run of the one before is taken back. One gone from the
+          // file runs nothing after its removal, and holds nothing back.
+          else if (
+            !ended.whole &&
+            resource !== undefined &&
+            current.resources[step.resource]?.kind !== resource.kind
+          ) {
             const why = formerKindLeftWhy(current.resources[step.resource]?.kind, ended.steps);
             deps.say(`${step.resource}: not run, ${why}`);
             skipped.push({ resource: step.resource, why });

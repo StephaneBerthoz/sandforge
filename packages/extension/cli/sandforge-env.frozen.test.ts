@@ -877,6 +877,55 @@ describe('plan and apply a frozen resource', () => {
     expect(world.org.all('Contact').map((row) => row['Id'])).toContain('003000000000990AAA');
   });
 
+  it('creates a resource under another name beside what the one it was leaves, a contact made by hand under its account', async () => {
+    // Left as it was by the removal of the resource gone from the file, the
+    // account stopped the apply there: nothing was created, at every apply.
+    await apply();
+    const [account] = named('Account', 'claim');
+    const byHand = '003000000000990AAA';
+    const colleague = '005000000000099AAA';
+    world.org.add(
+      'Contact',
+      {
+        Id: byHand,
+        LastName: 'By hand',
+        AccountId: String(account?.['Id']),
+        CreatedById: colleague,
+        LastModifiedById: colleague,
+      },
+      new Date(Date.now() + 60_000).toISOString(),
+    );
+    vi.setSystemTime(Date.now() + 120_000);
+    const { claims, followers } = file().resources;
+    const relations = followers.relations.map((relation) => ({
+      ...relation,
+      parents: { from: 'claims-beside.Account' },
+    }));
+    writeFile({
+      ...file(),
+      resources: { 'claims-beside': claims, followers: { ...followers, relations } },
+    });
+
+    const beside = await apply();
+
+    // Partial, for what the resource gone from the file leaves, and all of
+    // the file's own created.
+    expect(beside.code, beside.said).toBe(3);
+    expect(beside.result.skipped ?? []).toEqual([]);
+    expect(world.org.all('Contact').map((row) => row['Id'])).toContain(byHand);
+    expect(named('Account', 'claim').map((row) => row['Id'])).toContain(account?.['Id']);
+    expect(named('Account', 'claim')).toHaveLength(3);
+    const { state } = await stateOf();
+    expect(state?.resources['claims-beside']?.status).toBe('applied');
+    expect(state?.resources['followers']?.status).toBe('applied');
+
+    // Applied again, it leaves the same, and writes nothing more.
+    const again = await apply();
+    expect(again.code, again.said).toBe(3);
+    expect(named('Account', 'claim')).toHaveLength(3);
+    expect(world.org.all('Contact').map((row) => row['Id'])).toContain(byHand);
+  });
+
   it('takes back the seed a file gave its name before it loads the frozen resource that took it, which destroy then takes back', async () => {
     writeFile({
       version: 1,
