@@ -1042,6 +1042,18 @@ describe('runs_left: what is left, counted as the audit counts it', () => {
     }
   });
 
+  it('counts a clone that left alone what it filled of relations it did not make, and names it, as the audit does', () => {
+    const { code, audit, count, said } = both([
+      inventoryRow({ kind: 'forge', module: 'forge', objects: [], relationsLeft: 2 }),
+    ]);
+    const left = 'relations of contacts it did not make, still holding what it filled: 2';
+
+    expect(code).toBe(1);
+    expect(count).toBe('Left: 1 run(s), 0 record(s).');
+    expect(audit).toContain(left);
+    expect(said.join('\n')).toContain(left);
+  });
+
   it('says nothing is left of a run written before the refresh, as the audit and its exit 0 say', () => {
     const { code, count, said } = both([
       inventoryRow({ state: 'beforeRefresh', takeBack: { none: 'beforeRefresh' } }),

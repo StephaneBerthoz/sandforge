@@ -138,6 +138,12 @@ export interface InventoryRow {
   restoreLeft?: number;
   /** Of a Sync run: the records it deleted that no removal brought back from the recycle bin. */
   undeleteLeft?: number;
+  /**
+   * Of a clone: the relations of contacts the org held before it
+   * (`AccountContactRelation`) that still hold what it filled of their empty
+   * fields, which no removal emptied again. No record it created.
+   */
+  relationsLeft?: number;
   /** Of an environment: its resources not destroyed. */
   resources?: InventoryResource[];
   /**

@@ -105,6 +105,9 @@ function tableLines(row: InventoryRow, under = false): string[] {
     row.undeleteLeft
       ? `${row.undeleteLeft} deleted, not brought back from the recycle bin`
       : undefined,
+    row.relationsLeft
+      ? `${row.relationsLeft} relation(s) of contacts it did not make, still holding what it filled`
+      : undefined,
     row.resources
       ? `resources: ${row.resources.map((resource) => `${resource.name} (${resource.kind}, ${resource.status})`).join(', ')}`
       : undefined,

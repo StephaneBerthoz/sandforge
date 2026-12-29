@@ -160,8 +160,10 @@ the call, whose records no file names, with the listing its removal makes of
 what the run's user created then; each Bulk API job its file names that no line
 of it answers is named by its id and counted, its removal reading it back
 first. A clone stopped during a call, its first one included, names the call
-too, and its removal looks for the rows of it in the org. A run at work now is
-said so, and counted apart: with nothing else left, it ends on 3, never 0, as
+too, and its removal looks for the rows of it in the org. One that filled empty
+fields of relations of contacts the org held before it says how many hold them
+still, which its removal empties again. A run at work now is said so, and
+counted apart: with nothing else left, it ends on 3, never 0, as
 what it leaves is known only once it ends. A Frozen load killed during its first call,
 before it named a record it created, or taken back whole since, is listed by
 the call nothing settled: nothing of the load dates its window, which no sweep
@@ -488,6 +490,10 @@ function rowLines(row: InventoryRow, org: string, indent = ''): string[] {
   if (row.restoreLeft) lines.push(`${pad}written over, values not given back: ${row.restoreLeft}`);
   if (row.undeleteLeft)
     lines.push(`${pad}deleted, not brought back from the recycle bin: ${row.undeleteLeft}`);
+  if (row.relationsLeft)
+    lines.push(
+      `${pad}relations of contacts it did not make, still holding what it filled: ${row.relationsLeft}`,
+    );
   if (row.lastRemoval) {
     lines.push(
       `${pad}its last removal ended ${row.lastRemoval.status}, ${row.lastRemoval.kept} change(s) kept`,

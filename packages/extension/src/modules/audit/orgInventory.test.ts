@@ -700,6 +700,91 @@ describe('readOrgInventory: clones', () => {
   });
 });
 
+describe('readOrgInventory: the relations a clone filled', () => {
+  /** Two relations of contacts the org held before the run, each filled of its role. */
+  const FILLED = [1, 2].map((n) => ({ id: fakeId('07k', n), fields: ['Roles'] }));
+  /** A clone of the command line, and the relations it filled, one of them told by both its parts. */
+  const cloneThatFilled = async (created: Array<[string, string]>): Promise<string> => {
+    const path = await cloneRan(journal, 'clone-filled', ORG, created);
+    const store = nodeRunJournal(journal).open('clone-filled');
+    store.filled(FILLED);
+    store.filled([FILLED[0]]);
+    store.close();
+    return path;
+  };
+  /** The same runs of the panel: in its history, in a plan it keeps, in a journal a closed window left. */
+  const entry = {
+    targetOrgId: ORG,
+    timestamp: '2026-12-02T10:00:00.000Z',
+    duration: 60_000,
+    status: 'success',
+  };
+  const directRelations = { records: 2, given: 2, filled: { records: 2, relations: FILLED } };
+
+  it('lists a clone of the command line that made no record and filled relations, with the line that empties them', async () => {
+    const path = await cloneThatFilled([]);
+
+    const { rows } = await read();
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      runId: 'clone-filled',
+      objects: [],
+      relationsLeft: 2,
+      takeBack: {
+        command: { tool: 'clone', words: ['--remove', path, '--target', 'TGT', '--preview'] },
+      },
+    });
+  });
+
+  it('counts those a removal left, and lists the clone no more once it left none', async () => {
+    const path = await cloneThatFilled([['Account', fakeId('001', 1)]]);
+    const removals = `${path}.removals.json`;
+    await removedFromJournal(journal, path, []);
+    const kept = JSON.parse(readFileSync(removals, 'utf8')) as Record<string, unknown>;
+
+    writeFileSync(removals, JSON.stringify({ ...kept, relationsLeft: 1 }));
+    expect((await read()).rows).toMatchObject([{ objects: [], relationsLeft: 1 }]);
+
+    writeFileSync(removals, JSON.stringify({ ...kept, relationsLeft: 0 }));
+    expect((await read()).rows).toEqual([]);
+  });
+
+  it('counts those of the panel’s clones, from its history, its plans and the journal of a closed window', async () => {
+    const history = [
+      { ...entry, forgeId: 'filled', directRelations },
+      { ...entry, forgeId: 'emptied', directRelations, undo: { relationsLeft: 0 } },
+    ] as unknown as ForgeExecutionResult[];
+    writeFileSync(
+      join(storage, 'forge-removal-plans.json'),
+      JSON.stringify({
+        version: 1,
+        plans: [
+          {
+            ...entry,
+            forgeId: 'older',
+            objects: [],
+            linked: 0,
+            relationsFilled: { records: 1, relations: [FILLED[0]] },
+          },
+        ],
+      }),
+    );
+    await cloneRan(storage, 'closed', ORG, [], false);
+    const store = nodeRunJournal(storage).open('closed');
+    store.filled(FILLED);
+    store.close();
+
+    const { rows } = await read({ panelStorage: storage, panelForgeHistory: history });
+
+    expect(rows.map((row) => [row.runId, row.relationsLeft, row.takeBack])).toEqual([
+      ['filled', 2, { page: 'forge' }],
+      ['older', 1, { page: 'forge' }],
+      ['closed', 2, { page: 'forge' }],
+    ]);
+  });
+});
+
 describe('readOrgInventory: a clone stopped during a call', () => {
   const CALL = { objectApiName: 'Account', rows: 200, at: '2026-12-02T09:01:30.000Z' };
 

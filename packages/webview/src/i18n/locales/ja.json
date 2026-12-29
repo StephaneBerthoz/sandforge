@@ -4402,6 +4402,7 @@
       "recountOf": "存在: {{present}}、その後変更: {{changed}}、見つからない: {{notFound}}、未再集計: {{notRecounted}}",
       "restoreLeft": "上書きされ、値が戻されていない: {{left}}",
       "undeleteLeft": "削除され、ごみ箱から戻されていない: {{left}}",
+      "relationsLeft": "この実行が作成していない取引先責任者のリレーションで、入力した値が残っているもの: {{left}}",
       "resources": "破棄されていないリソース: {{list}}",
       "lastRemoval": "最後の取り消しは {{status}} で終了、保持された変更: {{kept}}",
       "inFlightCall": "{{object}} の呼び出し中に停止しました — 行: {{rows}}、送信 {{at}}。組織が受け付けた分はどのファイルにもありません。",

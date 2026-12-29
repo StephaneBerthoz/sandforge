@@ -127,6 +127,18 @@ describe('inventoryMarkdownOf', () => {
     );
   });
 
+  it('counts what a clone filled of relations it did not make', () => {
+    const clone: InventoryRow = { ...seed, kind: 'forge', module: 'forge', objects: [] };
+    const text = inventoryMarkdownOf(
+      inventory({ rows: [{ ...clone, relationsLeft: 2 }], recount: undefined }),
+      'TGT',
+    );
+
+    expect(text).toContain(
+      '| 2 relation(s) of contacts it did not make, still holding what it filled |',
+    );
+  });
+
   it('says nothing is left when nothing is', () => {
     const text = inventoryMarkdownOf(
       inventory({ rows: [], recount: undefined, notTracked: [], unread: [] }),

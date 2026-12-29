@@ -428,6 +428,23 @@ describe('InThisOrg', () => {
     );
   });
 
+  it('says what a clone filled of relations it did not make, when that is all it left', () => {
+    const clone: InventoryRow = {
+      ...panelSeed,
+      kind: 'forge',
+      module: 'forge',
+      objects: [],
+      relationsLeft: 2,
+      takeBack: { page: 'forge' },
+    };
+    render(<InThisOrg {...props({ inventory: inventory({ rows: [clone, panelSeed] }) })} />);
+
+    expect(screen.getByTestId('in-this-org-row-forge').textContent).toContain(
+      'Relations of contacts it did not make, still holding what it filled: 2',
+    );
+    expect(screen.getByTestId('in-this-org-row-seed').textContent).not.toContain('Relations');
+  });
+
   it('says a read that failed, with a retry, and a read under way', () => {
     const onRetry = vi.fn();
     const { rerender } = render(

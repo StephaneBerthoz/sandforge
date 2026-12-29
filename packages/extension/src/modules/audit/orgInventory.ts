@@ -46,6 +46,7 @@ import {
   forgeRemovalPlanLeft,
   forgeRunCountsLeft,
   forgeRunRecordsLeft,
+  forgeRunRelationsLeft,
   withUnattributed,
   type AuditLogEntry,
   type EnvRun,
@@ -70,7 +71,11 @@ import { NAMED_STORE_REPLAYS_FOLDER, REPLAYS_FOLDER } from '../checkpoint/replay
 import { peekMuteLeases } from '../forge/AutomationMuteLease.js';
 import { ForgeRemovalPlanStore } from '../forge/ForgeRemovalPlanStore.js';
 import { openCallsOf, type OpenInsertCall } from '../forge/ForgeInFlight.js';
-import { nodeRunJournal, type ForgeRunJournal } from '../forge/ForgeRunJournal.js';
+import {
+  nodeRunJournal,
+  type ForgeRunJournal,
+  type ForgeRunJournalRead,
+} from '../forge/ForgeRunJournal.js';
 import { forgeRunWriting } from '../forge/ForgeRunLock.js';
 import { nodeRunFile } from '../forge/ForgeRunStore.js';
 import {
@@ -78,6 +83,7 @@ import {
   readEarlierRemovals,
   removalsPath,
   runKey,
+  type EarlierRemovals,
 } from '../forge/cloneRunRemovals.js';
 import {
   mappedOrgIds,
@@ -300,6 +306,19 @@ function objectsOf(records: readonly ForgeRunObjectRecords[]): {
     objects: [...ids].map(([objectApiName, list]) => ({ objectApiName, left: list.length })),
     ids,
   };
+}
+
+/**
+ * How many relations of contacts the org held before a clone hold what it
+ * filled, told by its journal, and by what its last removal left when one
+ * kept it: a relation two parts of the run named counts once.
+ */
+function relationsLeftOf(
+  read: Pick<ForgeRunJournalRead, 'relationsFilled'>,
+  removal?: Pick<EarlierRemovals, 'relationsLeft'>,
+): number {
+  const filled = new Set((read.relationsFilled ?? []).map(({ id }) => id));
+  return removal?.relationsLeft ?? filled.size;
 }
 
 /** Whether a run with no end is being written now: by this process, or by another one alive. */
@@ -688,7 +707,11 @@ async function cliForgeRows(
       // the clone is still to take back, its first call or not.
       const open =
         state === 'beforeRefresh' || end?.status === 'success' ? [] : cloneCallsOpen(path);
-      if (objects.length === 0 && open.length === 0) continue;
+      const relationsLeft = relationsLeftOf(
+        read,
+        'refusal' in earlier ? undefined : earlier.earlier,
+      );
+      if (objects.length === 0 && open.length === 0 && relationsLeft === 0) continue;
       // A removal that kept records changed since the run asks, the next
       // time, what its plan said takes them: its line asks it too.
       const last = 'refusal' in earlier ? undefined : earlier.earlier?.lastRemoval;
@@ -703,6 +726,7 @@ async function cliForgeRows(
         ...(end?.at !== undefined ? { endedAt: end.at } : {}),
         state,
         objects,
+        ...(relationsLeft > 0 ? { relationsLeft } : {}),
         ...(last ? { lastRemoval: { status: last.status, kept: last.keptChanged } } : {}),
         ...(state === 'running' ? {} : openCallsOnRow(open)),
         takeBack:
@@ -805,12 +829,13 @@ async function panelForgeRows(
     counts: Array<{ objectApiName: string; count: number }>,
     records: ForgeRunObjectRecords[] | undefined,
     journalId: string | undefined,
+    relationsLeft: number,
   ): void => {
     const objects = counts
       .filter(({ count }) => count > 0)
       .map(({ objectApiName, count }) => ({ objectApiName, left: count }));
     const open = journalId !== undefined && of.status !== 'success' ? openOf(journalId) : [];
-    if (objects.length === 0 && open.length === 0) return;
+    if (objects.length === 0 && open.length === 0 && relationsLeft === 0) return;
     const began = Date.parse(of.timestamp) - (of.duration || 0);
     // A run of the history taken up again writes on, in its journal.
     const running = atWork(journalId);
@@ -823,6 +848,7 @@ async function panelForgeRows(
       ...(running || of.interrupted ? {} : { endedAt: of.timestamp }),
       state: running ? 'running' : of.interrupted ? 'unfinished' : 'ended',
       objects,
+      ...(relationsLeft > 0 ? { relationsLeft } : {}),
       ...(running ? {} : openCallsOnRow(open)),
       takeBack: running ? { none: 'running' } : { page: 'forge' },
       ids: records ? objectsOf(records).ids : new Map(),
@@ -843,13 +869,13 @@ async function panelForgeRows(
     listed.add(entry.forgeId);
     if (entry.journalId) listed.add(entry.journalId);
     const journalGone = entry.remapInJournal && !(entry.journalId && present.has(entry.journalId));
+    const counted = { ...entry, ...(journalGone ? { journalGone: true as const } : {}) };
     row(
       entry,
-      forgeRunCountsLeft({ ...entry, ...(journalGone ? { journalGone: true as const } : {}) }).map(
-        ({ objectApiName, count }) => ({ objectApiName, count }),
-      ),
+      forgeRunCountsLeft(counted).map(({ objectApiName, count }) => ({ objectApiName, count })),
       entry.remapInJournal ? undefined : forgeRunRecordsLeft(entry),
       entry.journalId,
+      forgeRunRelationsLeft(counted),
     );
   }
   for (const plan of kept) {
@@ -857,14 +883,13 @@ async function panelForgeRows(
     listed.add(plan.forgeId);
     if (plan.inJournal) listed.add(plan.inJournal.journalId);
     const journalGone = plan.inJournal !== undefined && !present.has(plan.inJournal.journalId);
+    const counted = { ...plan, ...(journalGone ? { journalGone: true as const } : {}) };
     row(
       plan,
-      forgeRemovalPlanCountsLeft({
-        ...plan,
-        ...(journalGone ? { journalGone: true as const } : {}),
-      }),
+      forgeRemovalPlanCountsLeft(counted),
       plan.inJournal ? undefined : forgeRemovalPlanLeft(plan),
       plan.inJournal?.journalId,
+      forgeRunRelationsLeft(counted),
     );
   }
   // A run a closed window left: its journal, which the Forge page takes in
@@ -874,7 +899,8 @@ async function panelForgeRows(
       if (listed.has(read.journalId) || !byPanelId(org, read.targetOrgId)) continue;
       const { objects, ids } = objectsOf(withUnattributed(read.created, read.unattributed));
       const open = cloneCallsOpen(journals.pathOf(read.journalId));
-      if (objects.length === 0 && open.length === 0) continue;
+      const relationsLeft = relationsLeftOf(read);
+      if (objects.length === 0 && open.length === 0 && relationsLeft === 0) continue;
       const running = atWork(read.journalId);
       rows.push({
         kind: 'forge',
@@ -884,6 +910,7 @@ async function panelForgeRows(
         startedAt: read.startedAt,
         state: running ? 'running' : 'unfinished',
         objects,
+        ...(relationsLeft > 0 ? { relationsLeft } : {}),
         ...(running ? {} : openCallsOnRow(open)),
         takeBack: running ? { none: 'running' } : { page: 'forge' },
         ids,

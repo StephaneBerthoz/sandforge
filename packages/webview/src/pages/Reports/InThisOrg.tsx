@@ -117,6 +117,11 @@ const RunRow: React.FC<{
           {t('reports.inThisOrg.undeleteLeft', { left: row.undeleteLeft })}
         </p>
       )}
+      {row.relationsLeft !== undefined && (
+        <p className="text-text-secondary">
+          {t('reports.inThisOrg.relationsLeft', { left: row.relationsLeft })}
+        </p>
+      )}
       {row.resources && (
         <p className="text-text-secondary">
           {t('reports.inThisOrg.resources', {

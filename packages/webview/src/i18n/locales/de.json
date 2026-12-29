@@ -4843,6 +4843,7 @@
       "recountOf": "vorhanden: {{present}}, seitdem geändert: {{changed}}, nicht gefunden: {{notFound}}, nicht nachgezählt: {{notRecounted}}",
       "restoreLeft": "Überschrieben, Werte nicht zurückgegeben: {{left}}",
       "undeleteLeft": "Gelöscht, nicht aus dem Papierkorb zurückgeholt: {{left}}",
+      "relationsLeft": "Kontaktbeziehungen, die er nicht angelegt hat und die noch enthalten, was er ausgefüllt hat: {{left}}",
       "resources": "Nicht zerstörte Ressourcen: {{list}}",
       "lastRemoval": "Seine letzte Entfernung endete mit {{status}}; behaltene Änderungen: {{kept}}",
       "inFlightCall": "Während eines Aufrufs von {{object}} abgebrochen — Zeilen: {{rows}}, gesendet {{at}}. Was die Org davon übernommen hat, steht in keiner Datei.",

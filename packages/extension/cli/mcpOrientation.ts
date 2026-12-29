@@ -768,6 +768,7 @@ const leftRowSchema = z
     objects: z.array(z.object({ objectApiName: z.string(), left: z.number() }).loose()),
     restoreLeft: z.number().optional(),
     undeleteLeft: z.number().optional(),
+    relationsLeft: z.number().optional(),
     inFlightCall: z
       .object({
         objectApiName: z.string(),
@@ -843,7 +844,8 @@ function minute(at: string | undefined): string {
 /**
  * A one-line account of what a row left: its records, and of a Sync run the
  * values it wrote over and the records it deleted that no removal gave back,
- * in the audit's words. A Sync run that left those alone said nothing left.
+ * of a clone the relations that hold what it filled, in the audit's words. A
+ * run that left those alone said nothing left.
  */
 function rowWords(row: LeftRow): string {
   const objects = row.objects.map((object) => `${object.objectApiName} ${object.left}`);
@@ -852,6 +854,11 @@ function rowWords(row: LeftRow): string {
     ...(row.restoreLeft ? [`written over, values not given back: ${row.restoreLeft}`] : []),
     ...(row.undeleteLeft
       ? [`deleted, not brought back from the recycle bin: ${row.undeleteLeft}`]
+      : []),
+    ...(row.relationsLeft
+      ? [
+          `relations of contacts it did not make, still holding what it filled: ${row.relationsLeft}`,
+        ]
       : []),
     // What it may have left that no file names, as the audit says it.
     ...(row.jobsUnanswered ?? []).map(
