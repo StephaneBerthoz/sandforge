@@ -11,10 +11,11 @@
  *   postal code, "1234 567" another number;
  * - a letter is found with its accent, another or none; "œ" as "oe", "æ" as
  *   "ae", "ß" as "ss"; an apostrophe straight or curved;
- * - a value of a single word is a word of the language once its accents are
- *   changed — "Côté" and "la cote", "Rosé" and "a rose" —: written so, it is
- *   the value only with a capital, "Cote" or "COTE". Of two words or more it
- *   is the value whatever its case;
+ * - a value of a single word is another word of the language once its accents
+ *   are changed — "Côté", "Côte d'Ivoire" and "la cote"; "Rose" and "Rosé
+ *   2019"; "Pate" and "Pâté" —: it is found with its own accents, whatever its
+ *   case, or with none and a capital, "Cote" or "COTE", never with others. Of
+ *   two words or more it is the value whatever its accents and its case;
  * - it is found whole, never by one of its words: "Jean" is another person.
  *
  * Pure: a value and a text in, where it stands out.
@@ -129,14 +130,15 @@ export class WordsAsWritten {
     if (this.value === '') return;
     this.pattern ??= patternOf(this.value);
     for (const { index, 0: found } of text.matchAll(this.pattern)) {
-      if (this.several || /^\p{Lu}/u.test(found) || this.isWritten(found)) yield { index, found };
+      if (this.several || this.isWritten(found)) yield { index, found };
     }
   }
 
-  /** Whether a stretch is the value with its own accents, whatever its case. */
+  /** Whether a stretch is the value of one word: with its own accents, or with none and a capital. */
   private isWritten(found: string): boolean {
     const plain = (text: string): string =>
       text.normalize('NFC').toLowerCase().replace(new RegExp(APOSTROPHE, 'gu'), "'");
-    return plain(found) === plain(this.value);
+    const read = plain(found);
+    return read === plain(this.value) || (/^\p{Lu}/u.test(found) && read === withoutAccents(read));
   }
 }

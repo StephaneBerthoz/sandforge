@@ -773,8 +773,8 @@ mask:
   under each way of writing it: a hyphen or a space between the words of a
   compound name, its accents or none, `JEAN PIERRE` and `jean pierre` for
   Jean-Pierre, never "Jean" alone; a name of one word without its accents
-  with a capital, `COTE` for Côté, "la cote" staying a word of the
-  language --
+  with a capital, `COTE` for Côté, "la cote" and "Côte d'Ivoire" staying
+  words of the language --
   a first name alone too, a common word among them: a text is read by a
   tester, and "Dean called" names him. In lower case it stays, since 1.96.0,
   where what stands beside it says the word and could say no one: "the rose

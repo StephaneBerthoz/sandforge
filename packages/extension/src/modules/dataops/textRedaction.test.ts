@@ -847,6 +847,23 @@ describe('redactText', () => {
     },
   );
 
+  it('leaves a word that differs from a name of the record by its accents: a country, a wine', () => {
+    const redact = (text: string, original: string, field: string): string =>
+      redactText(text, { known: [{ original, masked: 'Birch', field }], digest });
+    for (const [text, original, field] of [
+      ["Voyage en Côte d'Ivoire", 'Côté', 'LastName'],
+      ["Livraison Côte d'Azur", 'Côté', 'LastName'],
+      ['Côte-des-Neiges', 'Côté', 'LastName'],
+      ['Rosé 2019, 12 bottles', 'Rose', 'FirstName'],
+      ['Pâté en croûte', 'Pate', 'LastName'],
+    ]) {
+      expect(redact(text, original, field), text).toBe(text);
+    }
+    expect(redact('Rappeler M. COTE, Cote ou Côté', 'Côté', 'LastName')).toBe(
+      'Rappeler M. Birch, Birch ou Birch',
+    );
+  });
+
   it('writes a fixed token where the run empties the field a value came from', () => {
     const redacted = redactText('Born 1984-03-09, assistant Marie Curry.', {
       known: [

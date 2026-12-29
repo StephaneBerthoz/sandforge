@@ -58,10 +58,35 @@ describe('WordsAsWritten', () => {
     expect(foundIn('Martin', 'martin')).toEqual(['martin']);
   });
 
+  it('never finds a single word under accents its field does not hold, another word of the language', () => {
+    for (const [value, text] of [
+      ['Côté', "Voyage en Côte d'Ivoire"],
+      ['Côté', "Livraison Côte d'Azur"],
+      ['Côté', '12 rue Côte-des-Neiges'],
+      ['CÔTÉ', 'LA CÔTE'],
+      ['Rose', 'Rosé 2019, 12 bottles'],
+      ['Rose', 'ROSÉ 2019'],
+      ['Pate', 'Pâté en croûte'],
+      ['Strauss', 'Strauß'],
+    ]) {
+      expect(foundIn(value, text), text).toEqual([]);
+    }
+    expect(foundIn('Côté', "COTE, Cote, CÔTÉ, Côté, côté et Côté d'abord")).toEqual([
+      'COTE',
+      'Cote',
+      'CÔTÉ',
+      'Côté',
+      'côté',
+      'Côté',
+    ]);
+    // Its accents apart from their letters are its own.
+    expect(foundIn('Côté', 'Côté'.normalize('NFD'))).toEqual(['Côté'.normalize('NFD')]);
+    expect(foundIn('Côté'.normalize('NFD'), 'Côté, Côte')).toEqual(['Côté']);
+  });
+
   it('reads letters written as two, strokes and apostrophes either way', () => {
     expect(foundIn('Œuvrard', 'OEUVRARD')).toEqual(['OEUVRARD']);
     expect(foundIn('Strauß', 'Strauss, STRAUSS')).toEqual(['Strauss', 'STRAUSS']);
-    expect(foundIn('Strauss', 'Strauß')).toEqual(['Strauß']);
     expect(foundIn('Bjørn Łuka', 'BJORN LUKA')).toEqual(['BJORN LUKA']);
     expect(foundIn("O'Brien", 'O’BRIEN')).toEqual(['O’BRIEN']);
     expect(foundIn('José', 'Jose')).toEqual(['Jose']);

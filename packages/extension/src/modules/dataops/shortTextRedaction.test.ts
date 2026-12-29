@@ -980,6 +980,15 @@ describe('redactShortText', () => {
     }
   });
 
+  it('leaves in a one-line text the word that differs from the last name by its accents', () => {
+    const known: KnownValue[] = [{ original: 'Côté', masked: 'Birch', field: 'LastName' }];
+    const redact = (text: string): string => redactShortText(text, { known, digest, length: 80 });
+    for (const text of ["Voyage en Côte d'Ivoire", "Livraison Côte d'Azur", 'Côte-des-Neiges']) {
+      expect(redact(text), text).toBe(text);
+    }
+    expect(redact('Dossier COTE')).toBe('Dossier Birch');
+  });
+
   it('reads the first name a person prefers, uses or bears by law as a first name of theirs', () => {
     for (const field of [
       'Preferred_First_Name__c',
