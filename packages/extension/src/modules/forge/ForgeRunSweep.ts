@@ -98,6 +98,7 @@ import {
   removalOrder,
   sweptHeldCheck,
   takenAlong,
+  withGivenBackSpans,
   type DeleteOutcome,
   type RecordKeys,
   type RemovalOrg,
@@ -1852,7 +1853,8 @@ export async function listSweep(
   input: SweepInput,
   removalSpans: readonly ForgeRemovalSpan[] = [],
 ): Promise<ForgeSweepListing> {
-  return (await findSweep(org, input, removalSpans)).listing;
+  const told = await withGivenBackSpans(org, { removalSpans });
+  return (await findSweep(org, input, told.removalSpans)).listing;
 }
 
 /** How a sweep goes, beside what it is told of the run. */
@@ -2052,7 +2054,8 @@ export interface SweepParts {
  * What the org refuses is counted with its reasons, and sent once more after
  * the last part. A refused sweep deletes nothing.
  */
-export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptions): SweepParts {
+export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions): SweepParts {
+  let options = asked;
   const stopped = (): boolean => input.signal?.aborted === true;
   /** The removal's sizes and smaller calls once a part is handed them; the sweep's own before. */
   let splitting = limitSplitting();
@@ -2276,6 +2279,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, options: SweepOptio
 
   const ask = (): Promise<void> => {
     asking ??= (async () => {
+      options = await withGivenBackSpans(org, asked);
       const findings = await findSweep(org, input, options.removalSpans);
       found = findings;
       const { listing } = findings;

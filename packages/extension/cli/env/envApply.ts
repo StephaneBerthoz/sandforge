@@ -110,6 +110,7 @@ import {
   withCheckpoint,
 } from './envCheckpoints.js';
 import type { EnvFileResolved, EnvFileResource } from './envFile.js';
+import { withWhatResetsGaveBack } from './envGivenBack.js';
 import {
   checkpointActRefusal,
   lockRefusal,
@@ -692,7 +693,8 @@ export async function removeResource(
       sweep: ask.sweep,
       checkpointStore: envCheckpointStoreOf(deps.journalDir),
     });
-    const ran = await deps.runner(line.script, line.args, signal);
+    const given = withWhatResetsGaveBack(deps.store, where);
+    const ran = await deps.runner(line.script, line.args, signal, given);
     const answer = answerOf((out) => readRemovalOf(before.kind, out), ran.stdout, deps.say);
     const deleted = removalObjectsOf(answer).reduce((sum, o) => sum + o.deleted, 0);
     // A user put back as he was, frozen or deactivated again, is a write too.
@@ -1322,7 +1324,9 @@ async function runFrozenStep(
     }),
     input.acceptEmails,
   );
-  const ran = await deps.runner(line.script, line.args, signal);
+  // Run again, it takes back what the runs before it made: a reset's give-back is theirs too.
+  const given = withWhatResetsGaveBack(deps.store, where);
+  const ran = await deps.runner(line.script, line.args, signal, given);
   const answer = answerOf(readFrozenRun, ran.stdout, deps.say);
   const count = answer !== undefined ? frozenRunCount(answer) : undefined;
   if (count?.refusal !== undefined) {
@@ -1612,7 +1616,9 @@ async function runReplayStep(
     }),
     input.acceptEmails,
   );
-  const ran = await deps.runner(line.script, line.args, signal);
+  // Run again, it takes back what the runs before it made: a reset's give-back is theirs too.
+  const given = withWhatResetsGaveBack(deps.store, where);
+  const ran = await deps.runner(line.script, line.args, signal, given);
   const answer = answerOf(readReplayRun, ran.stdout, deps.say);
   const count = answer !== undefined ? replayRunCount(answer) : undefined;
   // Killed, it said nothing: what it wrote, the store of checkpoints keeps.

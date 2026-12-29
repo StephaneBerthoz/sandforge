@@ -79,6 +79,7 @@ import {
 } from '../packages/extension/cli/testing/envWorld.js';
 import { freezeDataset } from '../packages/extension/cli/testing/frozenDataset.js';
 import { getJsforceConnection } from '../packages/extension/src/core/connection/ConnectionHelper.js';
+import { GIVEN_BACK_FILE } from '../packages/extension/src/modules/checkpoint/givenBack.js';
 
 /** The connection the CLI asks sf for: jsforce's, typed without naming a package the root does not depend on. */
 type Connection = Awaited<ReturnType<typeof getJsforceConnection>>;
@@ -2156,6 +2157,28 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     // The state stays: a reset writes none.
     expect(REWIND).toContain("if (verb === 'destroy' && exitCode === DONE_EXIT) {");
     expect(reset).toContain('The state stays as it was, its serial too');
+  });
+
+  it('says a destroy after a reset takes what the reset gave back, and what it still keeps, as the state and the plan do', () => {
+    const reset = section(DOC, '### Between two suites: `reset`');
+    expect(joined(REWIND)).toContain(
+      'await keepWhatResetGaveBack(deps, current, to.checkpoint, ran.answer)',
+    );
+    expect(reset).toContain(
+      'A `destroy` then takes that account back with the others, with no `--include-changed`',
+    );
+    expect(section(DOC, '## What destroy takes back, and what it leaves')).toContain(
+      'A record a `reset` gave back is none of these: it goes with the rest.',
+    );
+    // A rewind by hand tells the state nothing: the plan's own words for it.
+    expect(joined(source(`${CLI_DIR}/env/envPlan.ts`))).toContain(
+      '${since} written since hold their values again, as a rewind gives them back',
+    );
+    expect(reset).toContain(
+      '`1 written since hold their values again, as a rewind gives them back`',
+    );
+    // The file beside the state, by its name.
+    expect(section(DOC, '## The state')).toContain(`\`${GIVEN_BACK_FILE}\`, beside \`state.json\``);
   });
 
   it('says what destroy --rewind takes back and deletes, and that it is not undone, as the rewind does', () => {

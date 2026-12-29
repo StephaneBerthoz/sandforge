@@ -487,7 +487,25 @@ export type RemovalOrg = Pick<
     ids: readonly string[],
     signal?: AbortSignal,
   ): Promise<BulkDeleteAnswer>;
+  /**
+   * When rewinds that gave records of the run back ran, and as which user,
+   * on an org that reads those records as they were before (`asGivenBack`):
+   * what that user made meanwhile is the org's answer to the rewind, as it is
+   * to an earlier removal of the run ({@link RunRemovalOptions.removalSpans}).
+   */
+  givenBackSpans?(): Promise<readonly ForgeRemovalSpan[]>;
 };
+
+/** `options` with the spans `org` says of the rewinds that gave records of the run back. */
+export async function withGivenBackSpans<T extends { removalSpans?: readonly ForgeRemovalSpan[] }>(
+  org: Pick<RemovalOrg, 'givenBackSpans'>,
+  options: T,
+): Promise<T> {
+  const spans = (await org.givenBackSpans?.()) ?? [];
+  return spans.length === 0
+    ? options
+    : { ...options, removalSpans: [...(options.removalSpans ?? []), ...spans] };
+}
 
 /**
  * The org a removal works on, over a jsforce connection: the session the
@@ -1925,14 +1943,15 @@ class ObjectRemoval {
  * @param plan - The run's records, children before their parents as far as
  *   the run knows — the reverse of the order it wrote them: in memory, or
  *   read a page at a time.
- * @param options - The run's time span, what earlier removals of it wrote,
+ * @param asked - The run's time span, what earlier removals of it wrote,
  *   whether changed records go, the stop signal.
  */
 export async function removeRunRecords(
   org: RemovalOrg,
   plan: readonly ForgeRunObjectRecords[] | RunRecords,
-  options: RunRemovalOptions,
+  asked: RunRemovalOptions,
 ): Promise<RunRemovalOutcome> {
+  const options = await withGivenBackSpans(org, asked);
   /** The parts of the run it takes, the plan's first: one, but for a run cut and taken up. */
   const taken: PartRead[] = [
     { plan, span: options, laterParts: options.laterParts, ofPart: options.ofPart },

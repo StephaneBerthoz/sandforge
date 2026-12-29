@@ -45,6 +45,7 @@ import type { CommandRunner } from './scriptRunner.js';
 import { openEnvStore } from './env/envState.js';
 import { main, type EnvCliDeps } from './sandforge-env.js';
 import { EnvWorld } from './testing/envWorld.js';
+import { runnerWithCheckpoints } from './testing/envCheckpointWorld.js';
 import { freezeDataset } from './testing/frozenDataset.js';
 
 /*
@@ -781,6 +782,58 @@ describe('plan and apply a frozen resource', () => {
     const applied = await apply();
     expect(applied.code).toBe(1);
     expect(named('Account', 'claim')).toHaveLength(2);
+  });
+
+  describe('once a reset gave back an account of the load someone had renamed', () => {
+    const over = () => ({
+      runner: runnerWithCheckpoints(world, {
+        locksDir,
+        tick: () => vi.setSystemTime(Date.now() + 30_000),
+      }),
+    });
+
+    beforeEach(async () => {
+      writeFile(file({ checkpoint: { after: 'baseline' } }));
+      const applied = await run(['apply', '--org', 'TGT', '--yes'], over());
+      expect(applied.code, applied.said).toBe(0);
+      const [account] = named('Account', 'claim');
+      world.org.edit(
+        'Account',
+        String(account?.['Id']),
+        { Name: 'Renamed by a test' },
+        '005000000000003AAA',
+      );
+      vi.setSystemTime(Date.now() + 60_000);
+      const reset = await run(['reset', '--org', 'TGT', '--yes'], over());
+      expect(reset.code, reset.said).toBe(0);
+      expect(named('Account', 'claim')).toHaveLength(2);
+    });
+
+    it('takes the load back whole with destroy: the account is the load’s', async () => {
+      const destroyed = await run(['destroy', '--org', 'TGT', '--yes', '--json'], over());
+
+      expect(destroyed.code, destroyed.said).toBe(0);
+      expect(world.records('Account')).toEqual([]);
+      expect(world.records('Contact')).toEqual([]);
+    });
+
+    it('replaces the load when its dataset changed, in one run, its dry run and its reload reading the account as the load’s', async () => {
+      const refrozen = await freezeDataset(join(dir, 'datasets', 'claims-2'), {
+        accounts: 3,
+        perAccount: 1,
+        mark: 'claim',
+        version: '1.1.0',
+      });
+      process.env['SANDFORGE_CLAIMS_DATASET'] = refrozen;
+      const pin = { version: '1.1.0', digest: await frozenDatasetDigest(refrozen) };
+      writeFile(file({ checkpoint: { after: 'baseline' } }, pin));
+
+      const applied = await run(['apply', '--org', 'TGT', '--yes', '--json'], over());
+
+      expect(applied.code, applied.said).toBe(0);
+      expect(named('Account', 'claim')).toHaveLength(3);
+      expect(world.records('Account')).toHaveLength(3);
+    });
   });
 
   it('blocks a replace whose reload would take along a contact made by hand under its accounts, what the apply takes back first apart', async () => {

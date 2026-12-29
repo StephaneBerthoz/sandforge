@@ -282,6 +282,46 @@ describe('reset once DataOps erased a person the clone wrote', () => {
   });
 });
 
+describe('destroy once a reset gave back what the clone wrote', () => {
+  it('takes the clone back whole: a contact someone renamed and an account someone deleted, back as they were, are the clone’s', async () => {
+    const COLLEAGUE = '005000000000003AAA';
+    writeFileSync(fileOf, JSON.stringify(file({ checkpoint: { after: 'baseline' } })));
+    const over = {
+      runner: runnerWithCheckpoints(world, {
+        locksDir,
+        tick: () => vi.setSystemTime(Date.now() + 30_000),
+      }),
+    };
+    const applied = await run(['apply', '--org', 'TGT', '--yes', '--accept-no-state'], over);
+    expect(applied.code, applied.said).toBe(0);
+    vi.setSystemTime(Date.now() + 60_000);
+    const contacts = marked('Contact').length;
+    const accounts = marked('Account').length;
+    world.org.edit(
+      'Contact',
+      String(marked('Contact')[0]?.['Id']),
+      { LastName: 'Renamed' },
+      COLLEAGUE,
+    );
+    const alone = marked('Account').at(-1);
+    world.org.trash('Account', String(alone?.['Id']), COLLEAGUE);
+    vi.setSystemTime(Date.now() + 60_000);
+    const reset = await run(
+      ['reset', '--org', 'TGT', '--yes', '--accept-people-at-work', '--json'],
+      over,
+    );
+    expect(reset.code, reset.said).toBe(0);
+    expect(marked('Contact')).toHaveLength(contacts);
+    expect(marked('Account')).toHaveLength(accounts);
+
+    const destroyed = await run(['destroy', '--org', 'TGT', '--yes', '--json'], over);
+
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(marked('Contact')).toEqual([]);
+    expect(marked('Account')).toEqual([]);
+  });
+});
+
 describe('plan and apply a forge resource', () => {
   it('plans what its dry run counts, per object, from the source its role names, and writes nothing', async () => {
     const { code, plan: planned } = await plan();

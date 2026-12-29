@@ -88,6 +88,7 @@ import {
   type EnvRunOutcome,
   type EnvStepDeps,
 } from './envApply.js';
+import { forgetWhatResetsGaveBack } from './envGivenBack.js';
 import { EnvStateError } from './envState.js';
 import { verbExit, wentThrough } from './envStop.js';
 import { envRunsKept } from './envRecover.js';
@@ -323,6 +324,10 @@ export async function destroyEnvironment(
           Object.values(current.resources).map((r) => r.kind),
         ),
       );
+      await forgetWhatResetsGaveBack(deps.store, {
+        organizationId: target.organizationId,
+        env,
+      });
       // Kept by a rewind of the org under way, it stays named: the next destroy deletes it.
       for (const { step, checkpoint } of checkpointsOfState(current)) {
         const deleted = await deleteEnvCheckpoint(

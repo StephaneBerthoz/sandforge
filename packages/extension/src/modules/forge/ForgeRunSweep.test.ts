@@ -1708,7 +1708,10 @@ describe('sweepRunRecords', () => {
     expect(org.ids('Task')).toEqual([]);
   });
 
-  it('takes what a removal of the run changed while it ran for no change since', async () => {
+  it.each([
+    ['a removal of the run', 'told'],
+    ['a rewind that gave records of the run back', 'org'],
+  ])('takes what %s changed while it ran for no change since', async (_, saidBy) => {
     const org = orgAfterRun();
     org.add(
       'Task',
@@ -1720,7 +1723,16 @@ describe('sweepRunRecords', () => {
     const removalSpans = [
       { first: '2026-10-15T10:00:00.000Z', last: '2026-10-15T10:00:30.000Z', userId: RUN_USER },
     ];
-    const result = await sweepRunRecords(org, input(), { includeChanged: false, removalSpans });
+    const asked =
+      saidBy === 'org' ? Object.assign(org, { givenBackSpans: async () => removalSpans }) : org;
+    const told = saidBy === 'told' ? removalSpans : [];
+    const { found } = await listSweep(asked, input(), told);
+    expect(found).toMatchObject([{ objectApiName: 'Task', count: 1 }]);
+    expect(found[0]?.classes?.changed ?? 0).toBe(0);
+    const result = await sweepRunRecords(asked, input(), {
+      includeChanged: false,
+      removalSpans: told,
+    });
     expect(result.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0 });
   });
 

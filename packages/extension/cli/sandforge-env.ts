@@ -132,6 +132,7 @@ import {
 import { auditTransportOf } from '../src/modules/audit/auditOrg.js';
 import { destroyEnvironment } from './env/envDestroy.js';
 import { envSettingRefusal } from './env/envEverything.js';
+import { withWhatResetsGaveBack } from './env/envGivenBack.js';
 import {
   checkEnvFile,
   dependenciesOf,
@@ -1597,7 +1598,8 @@ async function previewRuns(
         checkpointStore: envCheckpointStoreOf(prepared.journalDir),
         ...(options.sweep === true ? { sweep: true } : {}),
       });
-      const ran = await prepared.runner(line.script, line.args, signal);
+      const given = withWhatResetsGaveBack(prepared.store, where);
+      const ran = await prepared.runner(line.script, line.args, signal, given);
       let preview: EnvRunPreview;
       try {
         preview = { n: run.n, preview: readPreviewOf(resource.kind, ran.stdout) };
@@ -1863,7 +1865,11 @@ async function dryRun(
         acceptEmails,
       );
       const line = withOtherMaskingAccepted(emailsAccepted, acceptOtherMasking);
-      const ran = await prepared.runner(line.script, line.args, signal);
+      const given = withWhatResetsGaveBack(prepared.store, {
+        organizationId: target.organizationId,
+        env: resolved.checked.file.name,
+      });
+      const ran = await prepared.runner(line.script, line.args, signal, given);
       try {
         dryRuns[resource.name] = { answer: readDryRunOf(resource.kind, ran.stdout) };
       } catch (err: unknown) {

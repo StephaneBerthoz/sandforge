@@ -45,6 +45,7 @@ import type {
   EnvStepResult,
 } from '@sandforge/shared';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
+import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { ERASED_LIFTED_BY } from '../../src/modules/checkpoint/dataChangeMarks.js';
 import { stagingWords } from '../../src/modules/checkpoint/stagingQuestion.js';
 import { commandOf, typedWord } from '../invocation.js';
@@ -65,6 +66,7 @@ import {
   type RewindPreview,
 } from './envCheckpoints.js';
 import type { EnvFileResolved } from './envFile.js';
+import { forgetWhatResetsGaveBack, keepWhatResetGaveBack } from './envGivenBack.js';
 import {
   STATE_MOVED,
   lockRefusal,
@@ -633,6 +635,18 @@ export async function rewindEnvironment(
       { relayLine: rewindRelayLine },
     );
     const ran = rewindRanOf(run);
+    // A destroy that follows takes them as the environment's, as they were.
+    if (verb === 'reset') {
+      await keepWhatResetGaveBack(deps, current, to.checkpoint, ran.answer).catch(
+        (err: unknown) => {
+          deps.say(
+            `the state could not keep which records the reset gave back ` +
+              `(${extractErrorMessage(err)}): a destroy keeps them as changed since the apply, ` +
+              'unless --include-changed',
+          );
+        },
+      );
+    }
     // A rewind that went through is no rewind the stop cut: ended on the
     // signal's code, a destroy that had put the org back kept its environment
     // as applied, and a reset a CI job had done read as stopped part way.
@@ -676,6 +690,10 @@ export async function rewindEnvironment(
           current = await deps.store.update(current, (s) => withCheckpoint(s, step, undefined));
         }
       }
+      await forgetWhatResetsGaveBack(deps.store, {
+        organizationId: current.org.organizationId,
+        env: current.env,
+      });
       // Records all back, its checkpoints left on this machine: the next destroy deletes them.
       exitCode = ended(exitCode);
       if (cut) status = 'cancelled';

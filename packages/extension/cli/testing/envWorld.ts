@@ -74,7 +74,7 @@ import { main as cloneMain, targetAutomationReader } from '../sandforge-clone.js
 import { main as dataopsMain } from '../sandforge-dataops.js';
 import { main as frozenMain } from '../sandforge-frozen.js';
 import { main as seedMain } from '../sandforge-seed.js';
-import type { CommandRun, CommandRunner } from '../scriptRunner.js';
+import { GIVEN_BACK_VARIABLE, type CommandRun, type CommandRunner } from '../scriptRunner.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { saidThrown } from '../saidLine.js';
 
@@ -471,8 +471,11 @@ export class EnvWorld {
   }
 
   /** The runner of the scripts, in this process; a script the world does not run is refused. */
-  readonly runner: CommandRunner = async (script, args) => {
+  readonly runner: CommandRunner = async (script, args, _signal, told) => {
     let run: CommandRun;
+    // The variable the script finds, as the runner of its own process sets it.
+    if (told?.givenBack !== undefined) process.env[GIVEN_BACK_VARIABLE] = told.givenBack;
+    else delete process.env[GIVEN_BACK_VARIABLE];
     if (script === 'sandforge-seed') {
       // A verification pauses between its readings, which in memory agree at once.
       const seed = () => seedMain(['node', 'sandforge-seed.ts', ...args]);
@@ -494,6 +497,7 @@ export class EnvWorld {
           `alone, not ${script}`,
       );
     }
+    delete process.env[GIVEN_BACK_VARIABLE];
     this.calls.push({ script, args: [...args], code: run.code });
     this.options.tick?.();
     return run;

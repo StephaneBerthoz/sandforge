@@ -10,6 +10,8 @@
  * ```
  * <journal>/env/<organizationId>/<env>/   0700
  *   state.json                            0600  written beside, then renamed over
+ *   given-back.ndjson                     0600  the records its resets gave back, by id and
+ *                                               date: taken back as its own (`givenBack.ts`)
  *   runs/<resource>/<n>.summary.json            each run's --json summary
  *   templates/<resource>.<n>.json               the payload the run was given
  *   frozen/<resource>/                    0700  a frozen resource's sas: the mapping
@@ -55,6 +57,7 @@ import {
   type EnvState,
   type EnvTargetKind,
 } from '@sandforge/shared';
+import { GIVEN_BACK_FILE } from '../../src/modules/checkpoint/givenBack.js';
 import { organizationKey } from '../../src/modules/checkpoint/OrgCheckpointStore.js';
 import {
   SasPathGuard,
@@ -471,7 +474,8 @@ export class EnvStore {
     if (
       !SUMMARY_FILE.test(relativePath) &&
       !TEMPLATE_FILE.test(relativePath) &&
-      !REMOVALS_FILE.test(relativePath)
+      !REMOVALS_FILE.test(relativePath) &&
+      relativePath !== GIVEN_BACK_FILE
     ) {
       throw new EnvStateError('invalid', `Not a file of a state's folder: "${relativePath}"`);
     }

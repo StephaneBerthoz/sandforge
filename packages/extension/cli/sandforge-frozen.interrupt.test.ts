@@ -62,6 +62,7 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     }
     setTargetAutomation(): void {}
     setMuteOffered(): void {}
+    setRemovalReads(): void {}
     setSaltKeeper(): void {}
     setOtherModuleRuns(): void {}
     setRemovalAsker(): void {}

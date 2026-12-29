@@ -181,12 +181,20 @@ const line = (verb: string, ...more: string[]): string[] => {
   return [verb, ...ON, ...more];
 };
 
-/** The state of the environment on the org, as the store reads it. */
-async function stateNow() {
+/** The states this machine keeps. */
+function storeNow() {
   const opened = openEnvStore({ journalDir, fileFolder: project });
   if ('refusal' in opened) throw new Error(opened.refusal);
-  return opened.store.read(ORG_ID, 'pool');
+  return opened.store;
 }
+
+/** The state of the environment on the org, as the store reads it. */
+async function stateNow() {
+  return storeNow().read(ORG_ID, 'pool');
+}
+
+/** Where the state keeps what the environment's resets gave back. */
+const givenBackKept = (): string => storeNow().fileOf(ORG_ID, 'pool', 'given-back.ndjson');
 
 /** The checkpoints kept on this machine, by their folders. */
 function checkpointsKept(): string[] {
@@ -370,13 +378,43 @@ describe('checkpoint.after, and reset', () => {
 
     expect(planned.code, planned.said).toBe(0);
     const plan = envPlanSchema.parse(planned.answer) as EnvPlan;
-    // The removal preview reads the record's date alone: written by the reset, it counts it changed.
+    // Dated by the reset, it is the environment's as it was: the state keeps which it gave back.
+    expect(plan.actions[0]).toMatchObject({
+      action: 'keep',
+      why: 'applied, and the org holds its 2 record(s) as written',
+      objects: [{ object: 'Account', present: 2, changed: 0 }],
+    });
+    expect(plan.drift).toMatchObject({ differs: false });
+  });
+
+  it('keeps them by the checkpoint after the last apply when the state does not say which a rewind gave back: one run by hand', async () => {
+    await run(line('apply', '--yes'));
+    const [first] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    const taken = (await stateNow())?.checkpoints?.after;
+    const rewound = await runner(
+      'sandforge-checkpoint',
+      [
+        'rewind',
+        ...['--org', 'POOL', '--checkpoint', String(taken)],
+        ...['--store', join(journalDir, 'checkpoints'), '--yes', '--json'],
+      ],
+      new AbortController().signal,
+    );
+    expect(rewound.code, rewound.stderr).toBe(0);
+    expect(existsSync(givenBackKept())).toBe(false);
+
+    const planned = await run(line('plan', '--fail-on-drift', '--json'));
+
+    expect(planned.code, planned.said).toBe(0);
+    const plan = envPlanSchema.parse(planned.answer) as EnvPlan;
+    // The removal preview reads the record's date alone: written by the rewind, it counts it changed.
     expect(plan.actions[0]).toMatchObject({
       action: 'keep',
       objects: [{ object: 'Account', present: 2, changed: 1 }],
     });
     expect(plan.actions[0]?.why).toContain(
-      'as the checkpoint taken after the apply holds them: 1 written since hold their values again, as a reset gives them back',
+      'as the checkpoint taken after the apply holds them: 1 written since hold their values again, as a rewind gives them back',
     );
     expect(plan.drift).toMatchObject({ differs: false });
   });
@@ -969,6 +1007,108 @@ describe('checkpoint.before, and destroy --rewind', () => {
     expect(unseen.said).toContain('--accept-unseen goes with --rewind');
     expect(staging.code).toBe(2);
     expect(staging.said).toContain('--accept-staging goes with --rewind');
+  });
+});
+
+describe('a destroy after a reset', () => {
+  /** The names the org's accounts hold, in order. */
+  const names = (): unknown[] =>
+    world
+      .records('Account')
+      .map((record) => record['Name'])
+      .sort();
+
+  it('takes back what the reset gave back and brought back, with no --include-changed: they are the environment’s', async () => {
+    await run(line('apply', '--yes'));
+    const [first, second] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    world.org.trash('Account', String(second?.['Id']), COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    expect(names()).toEqual(['SFENV account', 'SFENV account']);
+    expect(existsSync(givenBackKept())).toBe(true);
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(names()).toEqual([]);
+    expect((await stateNow())?.resources['accounts']?.status).toBe('destroyed');
+    // Nothing of the environment is left in the org: neither is the list.
+    expect(existsSync(givenBackKept())).toBe(false);
+  });
+
+  it('takes back what an earlier reset gave back too, the state keeping it from one to the next', async () => {
+    await run(line('apply', '--yes'));
+    const [first, second] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    world.org.edit('Account', String(second?.['Id']), { Name: 'Renamed by another' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(0);
+    expect(names()).toEqual([]);
+  });
+
+  it('keeps a record someone changed after the reset, and the change with it', async () => {
+    await run(line('apply', '--yes'));
+    const [first] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Kept by a person' }, COLLEAGUE);
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(3);
+    expect(names()).toEqual(['Kept by a person']);
+    // One record of it is left: the next destroy reads it by the same list.
+    expect(existsSync(givenBackKept())).toBe(true);
+  });
+
+  it('keeps what the reset gave back, as changed since, when the list it left does not read: --include-changed takes it', async () => {
+    await run(line('apply', '--yes'));
+    const [first] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    writeFileSync(givenBackKept(), 'not a list');
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(3);
+    expect(names()).toEqual(['SFENV account']);
+    expect((await run(line('destroy', '--yes', '--include-changed'))).code).toBe(0);
+    expect(names()).toEqual([]);
+  });
+
+  it('keeps a record that held someone’s change when the checkpoint was taken: the reset gave that change back', async () => {
+    await run(line('apply', '--yes'));
+    const [first] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Kept by a person' }, COLLEAGUE);
+    // An apply that writes takes the checkpoint again, the person's change in it.
+    const more = file({ after: 'baseline' }) as { resources: Record<string, unknown> };
+    more.resources['others'] = {
+      kind: 'seed',
+      seed: 2,
+      objects: [
+        {
+          object: 'Account',
+          count: 1,
+          fields: [
+            { fieldApiName: 'Name', ruleType: 'static', config: { staticValue: 'SFENV other' } },
+          ],
+        },
+      ],
+    };
+    writeFile(more);
+    expect((await run(line('apply', '--yes'))).code).toBe(0);
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    expect(names()).toContain('Kept by a person');
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(3);
+    expect(names()).toEqual(['Kept by a person']);
   });
 });
 

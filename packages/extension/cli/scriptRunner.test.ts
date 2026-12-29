@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { scriptFile, spawnRunner, type CommandRun, type RunnableScript } from './scriptRunner.js';
+import {
+  GIVEN_BACK_VARIABLE,
+  scriptFile,
+  spawnRunner,
+  type CommandRun,
+  type RunnableScript,
+} from './scriptRunner.js';
 
 /*
  * How the MCP server, and an environment, start a script and stop it, on a
@@ -61,6 +67,7 @@ describe('a script in a process of its own', () => {
       expect(JSON.parse(ran.stdout)).toEqual({
         args: ['two words', 'a "quoted" one'],
         ipc: process.platform === 'win32',
+        givenBack: null,
         relayedBy: null,
         anonymization: null,
       });
@@ -186,6 +193,25 @@ describe('what one run is told beside its line', () => {
 
       expect(JSON.parse(told.stdout)).toMatchObject({ relayedBy: 'sandforge mcp clone_org' });
       expect(JSON.parse(own.stdout)).toMatchObject({ relayedBy: 'sandforge mcp' });
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'tells the script the list of what a reset gave back when the run is given one, and none it inherited otherwise',
+    async () => {
+      const run = spawnRunner({ platform: process.platform, scriptPath: () => PROBE });
+      const signal = new AbortController().signal;
+      vi.stubEnv(GIVEN_BACK_VARIABLE, 'another-environment.ndjson');
+      try {
+        const told = await run('sandforge-seed', ['exit'], signal, { givenBack: 'pool.ndjson' });
+        const untold = await run('sandforge-seed', ['exit'], signal);
+
+        expect(JSON.parse(told.stdout)).toMatchObject({ givenBack: 'pool.ndjson' });
+        expect(JSON.parse(untold.stdout)).toMatchObject({ givenBack: null });
+      } finally {
+        vi.unstubAllEnvs();
+      }
     },
     STARTS_WITHIN,
   );

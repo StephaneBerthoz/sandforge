@@ -137,6 +137,7 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './removal/previewWords.js';
+import { givenBackHere } from './removal/givenBackHere.js';
 import { namedIn } from './removal/redatedByAutomation.js';
 import { lostSessionFirst } from './lostSession.js';
 import { relayTakes, relayedBy, startedByTheServer } from './relayWords.js';
@@ -3300,6 +3301,7 @@ export async function runFrozen(
   if (targetConn) handler.setTargetAutomation(targetAutomationReader(targetConn));
   // Relayed by an environment, which mutes nothing, a load's refusals offer no mute.
   handler.setMuteOffered(relayTakes('--mute-automation'));
+  handler.setRemovalReads(givenBackHere);
   // The salt from the environment, or the file given; none is made up here.
   handler.setSaltKeeper(commandLineSaltKeeper(process.env, args.saltFile));
   // The other command lines' runs, and the loads of another sas into the org.

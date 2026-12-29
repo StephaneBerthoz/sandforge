@@ -444,7 +444,7 @@ describe('sandforge-clone --summary', () => {
     const once = vi.spyOn(process, 'once');
     const listening = process.listenerCount('SIGTERM');
     const heard: number[] = [];
-    vi.mocked(console.log).mockImplementation((line: unknown) => {
+    vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
       printed.push(String(line));
       if (!String(line).startsWith('status:')) return;
       // Still heard as the summary is printed: a signal then ended the process.

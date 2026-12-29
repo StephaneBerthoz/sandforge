@@ -63,6 +63,7 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
+import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
@@ -478,7 +479,7 @@ export async function previewRemoval(
   let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
     const parts = sweepParts(
-      sweepOrgOf(conn, `${command.name} --remove --preview --sweep`),
+      givenBackHere(sweepOrgOf(conn, `${command.name} --remove --preview --sweep`)),
       await command.sweepInput(conn, org.id, orgClock()),
       {
         includeChanged: args.includeChanged,
@@ -551,7 +552,7 @@ export async function previewRemoval(
   try {
     read = await previewSyncRun({
       run,
-      org: removalOrg(conn, `${command.name} --remove --preview`),
+      org: givenBackHere(removalOrg(conn, `${command.name} --remove --preview`)),
       includeChanged: args.includeChanged,
       // The user the run wrote as: the sets the target's duplicate rules made
       // of its records, which a removal deletes with them, are counted among

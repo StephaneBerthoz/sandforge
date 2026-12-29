@@ -177,6 +177,7 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from '../removal/previewWords.js';
+import { givenBackHere } from '../removal/givenBackHere.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
 import { removalStoppedLine } from '../removal/removalStopped.js';
 import {
@@ -1806,7 +1807,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // What a sweep would delete, read and said; nothing is deleted, the
     // run's own records included.
     const listing = await listSweep(
-      sweepOrgOf(conn, 'sandforge clone --sweep-list'),
+      givenBackHere(sweepOrgOf(conn, 'sandforge clone --sweep-list')),
       await cliSweepInput(conn, args.target, summary, created, await sweepTies(), {
         ofTheRun,
         ...(args.sweepUser !== undefined ? { user: args.sweepUser } : {}),
@@ -1889,7 +1890,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // change since the run.
   const parts = args.sweep
     ? sweepParts(
-        sweepOrgOf(conn, 'sandforge clone --sweep', stop.signal),
+        givenBackHere(sweepOrgOf(conn, 'sandforge clone --sweep', stop.signal)),
         await cliSweepInput(conn, args.target, summary, created, await sweepTies(), {
           signal: stop.signal,
           ofTheRun,
@@ -2175,32 +2176,36 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     const takenWith = withParts.map(({ taken }) => taken);
     let removal: RunRemovalOutcome;
     try {
-      removal = await removeRunRecords(removalOrg(conn, 'sandforge clone --remove'), first.plan, {
-        ...first.span,
-        ...(earlier
-          ? { removalStamps: earlier.removalStamps, removalSpans: earlier.removalSpans }
-          : {}),
-        ...sweepPartsOptions(parts),
-        ...(runUserId ? { runUserId } : {}),
-        ...(first.laterParts ? { laterParts: first.laterParts } : {}),
-        ...(first.ofPart ? { ofPart: first.ofPart } : {}),
-        ...(takenWith.length > 0 ? { withParts: takenWith } : {}),
-        ...countedByPartsOf(itsParts),
-        // Of a run cut and taken up, its other parts, read before the first
-        // write: what its deletes restamp of their records is the run's doing.
-        ...(alongside.length > 0 ? { otherParts: alongside } : {}),
-        includeChanged: args.includeChanged,
-        sayTakenUnderKept: true,
-        readWhoChanged: true,
-        ...(args.acceptNotVisible ? { acceptNotVisible: true } : {}),
-        onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
-          undeletableRefused = refused;
-        }),
-        beforeFirstWrite: async () => {
-          held = await takeTheLease();
+      removal = await removeRunRecords(
+        givenBackHere(removalOrg(conn, 'sandforge clone --remove')),
+        first.plan,
+        {
+          ...first.span,
+          ...(earlier
+            ? { removalStamps: earlier.removalStamps, removalSpans: earlier.removalSpans }
+            : {}),
+          ...sweepPartsOptions(parts),
+          ...(runUserId ? { runUserId } : {}),
+          ...(first.laterParts ? { laterParts: first.laterParts } : {}),
+          ...(first.ofPart ? { ofPart: first.ofPart } : {}),
+          ...(takenWith.length > 0 ? { withParts: takenWith } : {}),
+          ...countedByPartsOf(itsParts),
+          // Of a run cut and taken up, its other parts, read before the first
+          // write: what its deletes restamp of their records is the run's doing.
+          ...(alongside.length > 0 ? { otherParts: alongside } : {}),
+          includeChanged: args.includeChanged,
+          sayTakenUnderKept: true,
+          readWhoChanged: true,
+          ...(args.acceptNotVisible ? { acceptNotVisible: true } : {}),
+          onUndeletable: undeletableAnswer(args.leaveUndeletable, args.target, (refused) => {
+            undeletableRefused = refused;
+          }),
+          beforeFirstWrite: async () => {
+            held = await takeTheLease();
+          },
+          signal: stop.signal,
         },
-        signal: stop.signal,
-      });
+      );
     } finally {
       releaseStop();
       if (held) {
@@ -2665,7 +2670,7 @@ async function previewRemoval(
   let wouldTake: SweepParts['wouldTake'] | undefined;
   if (args.sweep) {
     const parts = sweepParts(
-      sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep'),
+      givenBackHere(sweepOrgOf(conn, 'sandforge clone --remove --preview --sweep')),
       await cliSweepInput(
         conn,
         args.target,
@@ -2765,7 +2770,7 @@ async function previewRemoval(
   let outcome: RunRemovalOutcome;
   try {
     outcome = await removeRunRecords(
-      removalOrg(conn, 'sandforge clone --remove --preview'),
+      givenBackHere(removalOrg(conn, 'sandforge clone --remove --preview')),
       first.plan,
       {
         ...first.span,

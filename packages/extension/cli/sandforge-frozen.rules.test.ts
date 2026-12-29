@@ -38,6 +38,7 @@ vi.mock('../src/bridge/handlers/FrozenDatasetHandler.js', () => ({
     setRegistry(): void {}
     setTargetAutomation(): void {}
     setMuteOffered(): void {}
+    setRemovalReads(): void {}
     setSaltKeeper(): void {}
     setOtherModuleRuns(): void {}
     async handle(msg: { id: string; type: string }): Promise<boolean> {

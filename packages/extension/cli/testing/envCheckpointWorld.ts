@@ -239,8 +239,13 @@ export function runnerWithCheckpoints(
     };
   };
 
-  return async (script, args, signal) => {
-    if (script !== 'sandforge-checkpoint') return world.runner(script, args, signal);
+  return async (script, args, signal, told) => {
+    if (script !== 'sandforge-checkpoint') {
+      // A script that reaches the org through the extension's helper — a Frozen load, a masking —
+      // reaches it as the world connects it, not as the checkpoint script last did.
+      vi.mocked(getJsforceConnection).mockImplementation(() => worldConn('the target'));
+      return world.runner(script, args, signal, told);
+    }
     ticking = args[0] === 'rewind' || args[0] === 'undo';
     try {
       const run = await runInProcess(() =>

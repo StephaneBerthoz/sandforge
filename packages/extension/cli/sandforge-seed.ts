@@ -127,6 +127,7 @@ import {
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { changedRuleLines } from './removal/keptWords.js';
+import { givenBackHere } from './removal/givenBackHere.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from './relayWords.js';
@@ -3794,7 +3795,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     // What a sweep would delete, read and said; nothing is deleted, the
     // run's own records included.
     const listing = await listSweep(
-      sweepOrgOf(conn, 'sandforge seed --sweep-list'),
+      givenBackHere(sweepOrgOf(conn, 'sandforge seed --sweep-list')),
       await sweepInput(),
       earlier?.removalSpans ?? [],
     );
@@ -3861,7 +3862,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // (`sweepParts`).
   const parts = args.sweep
     ? sweepParts(
-        sweepOrgOf(conn, 'sandforge seed --sweep', stop.signal),
+        givenBackHere(sweepOrgOf(conn, 'sandforge seed --sweep', stop.signal)),
         await sweepInput(stop.signal),
         {
           includeChanged: args.includeChanged,
@@ -3901,7 +3902,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // user it wrote as are among its deletes, read and asked about with them,
   // and so are those its deletes leave empty, whoever the run wrote as: read
   // before the first delete, the items that name them going with the records.
-  const removalTarget = removalOrg(conn, 'sandforge seed --remove');
+  const removalTarget = givenBackHere(removalOrg(conn, 'sandforge seed --remove'));
   const duplicateSets = await duplicateSetsOfRemoval(removalTarget, run.created);
   const removed = [...new Set(plan.map(({ objectApiName }) => objectApiName))];
   const steps: ForgeRemovalSteps = removalStepsWithSweep(

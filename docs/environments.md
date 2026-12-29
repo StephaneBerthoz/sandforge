@@ -1294,7 +1294,7 @@ undo it until 2026-11-09T09:05:31.000Z, sooner if the recycle bin fills: pnpm ex
 reset: success; state serial 5
 ```
 
-`reset` rewinds the org to the checkpoint taken after the last apply: what anyone created, changed or deleted since is taken back, and the environment's records are back as applied, with their Ids. The state stays as it was, its serial too: it names the same runs, and their records are in the org again. It never makes records again with new Ids, which the state would no longer name: one the recycle bin no longer gives back is left, and named.
+`reset` rewinds the org to the checkpoint taken after the last apply: what anyone created, changed or deleted since is taken back, and the environment's records are back as applied, with their Ids. The state stays as it was, its serial too: it names the same runs, and their records are in the org again. Beside it is kept which records the reset gave back or brought back, for a later `destroy` or replace to take them as the environment's. It never makes records again with new Ids, which the state would no longer name: one the recycle bin no longer gives back is left, and named.
 
 - **The question**: on a terminal, it first reads what the rewind would do, then asks for the alias, as `apply` does: `Type pool-1 to reset it to 'baseline', as case-flow was applied: it deletes 1 record(s) created since, gives 1 their values back and brings 0 back from the recycle bin — whoever made these changes, last changed by Colleague 2:`. Of a sandbox marked **Staging** on the extension's Organizations page, it begins with `pool-1 is a sandbox marked Staging, which may hold real data.` when the reset deletes anything or writes to more than 10,000 records: the alias typed answers that too. In CI, `--yes`; with no terminal and no `--yes`, it stops at the question, exit `2`, having written nothing.
 - **The acceptances**: `--accept-automation`, `--accept-emails`, `--accept-no-undo`, `--accept-unseen` and `--accept-staging`, the rewind's own, given to it only when the line gives them. With `--yes`, such a reset of a sandbox marked Staging is refused without the last (`STAGING_UNCONFIRMED`), exit `1`, nothing written: a rewind deletes there what anyone made since.
@@ -1317,7 +1317,7 @@ checkpoint:
 
 `checkpoint.reset` says it once, reviewed with the file. `maxRecords` refuses a rewind that would write more (`TOO_MANY_TO_REWIND`), the checkpoint script's own bound. On a terminal, the preview is read with the same bounds, and a refusal is said before the question; once you typed the alias, the rewind reads the org again and is held to the number of records the preview counted: more than that is refused, but a record changed while the question waited is taken back with the others when the number did not grow. On an org people work in, have them stop first. The answer says what it was held to, under `held`.
 
-The reset gave the renamed account its name back, which dates it after the apply: a removal preview reads its date alone, and counts it changed. The whole org holds what the checkpoint holds, so the plan keeps it:
+The reset gave the renamed account its name back, which dates it after the apply. The state keeps that the reset did it, so the plan reads the account as the apply left it:
 
 <!-- replay: then -->
 
@@ -1328,8 +1328,8 @@ accounts: reading what the org holds of run 1
 checkpoint ck-20261025-090330-a1b2: comparing the whole org with it
 plan of case-flow on pool-1 (scratch, 00Dxx0000001gPLEAY)
 state: kept on this machine, serial 5
-  keep     accounts  Account 3 in the org, 1 changed
-           applied, and the org holds its 3 record(s) as the checkpoint taken after the apply holds them: 1 written since hold their values again, as a reset gives them back
+  keep     accounts  Account 3 in the org
+           applied, and the org holds its 3 record(s) as written
   keep     contacts  Contact 6 in the org
            applied, and the org holds its 6 record(s) as written
 totals: 0 to create, 0 to replace, 0 to delete, 2 kept, 0 drifted, 0 blocked
@@ -1343,7 +1343,12 @@ $ echo $?
 0
 ```
 
-A `destroy` by removal still reads that account as changed since the apply, and keeps it unless `--include-changed`: on a pool's org, give the flag, or destroy by rewind.
+A `destroy` then takes that account back with the others, with no `--include-changed`, and an apply that replaces the resource does too: what a reset gave back, or brought back from the recycle bin, is the environment's. What a person made stays:
+
+- a record someone changes after the reset is kept, as any record changed since the apply;
+- so is one that held someone's change when the checkpoint was taken: the reset gave that change back.
+
+A reset stopped part way tells the state nothing until the reset that takes it up goes through. A rewind run by hand, with [`sandforge checkpoint rewind`](modules/checkpoint.md), tells it nothing either: the plan says `1 written since hold their values again, as a rewind gives them back`, and a `destroy` keeps those records unless `--include-changed`.
 
 ### Back to before the first apply: `destroy --rewind`
 
@@ -2314,6 +2319,7 @@ What `apply` keeps of the org: **ids, counts and dates, never a record's values*
 - **One machine at a time.** An apply and a destroy hold a lock of the org on this machine, `~/.sandforge/locks/<Organization Id>.env.lock`, whatever `SANDFORGE_JOURNAL_DIR` says, and none of their runs starts while a checkpoint take, rewind or undo of the org is under way on this machine. Two machines applying to one org at once are not kept apart: give the jobs one concurrency group, keyed by the org.
 - **How long.** A scratch org's state is deleted 30 days after its last write: every command but `init` and `validate` first deletes those whose date has come, and says so. Any other state stays, a `destroy` that took everything back included, until you delete its folder.
 - **Its checkpoints.** The state names the ids of the environment's checkpoints, kept in `checkpoints/` of the same journal directory: a scratch org's for 30 days, any other's until the destroy that deletes them. Unlike the state, they hold the records' values, in clear.
+- **What its resets gave back.** `given-back.ndjson`, beside `state.json`: the ids of the records a `reset` gave back, their dates before and after, deleted by the destroy that takes everything back. One that does not read is said on stderr, and those records are kept as changed since the apply.
 - **Read strictly.** A state that does not parse is refused, never guessed; one that changed since it was read -- another apply ran, a cache put back an older one -- is refused, never written over. A state that does not parse is not deleted either: `state recover` sets it aside and rebuilds the state from the run files beside it.
 
 ## When the state is lost: `state recover`
@@ -2381,7 +2387,7 @@ $ echo $?
 
 Each resource is taken back by its script's own removal, the last applied first, into the recycle bin. What it cannot take back it names, exits `3`, and keeps in the state for the next destroy:
 
-- **Records changed since the apply**, or by someone else while a resource was still writing, kept unless `--include-changed`, which takes them, and what was created under them since: on a CI scratch org, what you want; on a shared sandbox, a colleague's work, which the question says. Of a clone, what the target's own automation was the last to change goes without it, [told apart from a colleague's](forge-reference.md#remove-what-a-run-created), and the step says how many.
+- **Records changed since the apply**, or by someone else while a resource was still writing, kept unless `--include-changed`, which takes them, and what was created under them since: on a CI scratch org, what you want; on a shared sandbox, a colleague's work, which the question says. A record a `reset` gave back is none of these: it goes with the rest. Of a clone, what the target's own automation was the last to change goes without it, [told apart from a colleague's](forge-reference.md#remove-what-a-run-created), and the step says how many.
 - **Records that stay because records of the org depend on them.**
 - **What the org's automation created** as the records went in, unless `--sweep` takes it: what the run's user created tied to the run's records -- under them, pointed at by them, or hanging from those -- within a minute of them. What came later, up to 15 minutes or as the org's Automated Process user, and what the run's user created in the run's window tied to nothing of it, are listed and kept: a destroy takes neither, and each removal's lines, as the destroy relays them, say so and name the run's own removal as what takes them. With `--sweep`, the destroy's plan previews each removal with its sweep, what it would take and what fires as it goes: a sweep whose automation nothing accepts blocks the destroy before its first delete. Each removal tells its sweep the other runs of this machine in its window, as the panel tells its own: the environment's other forge and seed resources, applied one after the other as the same user, are among them, and their records are never swept as the automation's of the one before. A frozen resource's load is not: its removal goes through the panel's own, which tells its sweep the runs it knows.
 - **What the platform does not take back**: a person's contact apart from its account, a lead converted since, a contract activated since.

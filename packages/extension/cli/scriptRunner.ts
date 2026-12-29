@@ -82,6 +82,12 @@ export interface RunOptions {
    * all the same.
    */
   relayLine?: RelayLine;
+  /**
+   * The file that lists what the environment's resets gave back
+   * ({@link GIVEN_BACK_VARIABLE}): a removal of one of its runs reads those
+   * records as they were before the reset.
+   */
+  givenBack?: string;
 }
 
 /**
@@ -116,6 +122,13 @@ export function scriptFile(script: RunnableScript): string {
  * that reader to a flag the destroy refused, exit 2.
  */
 export const RELAYED_BY_VARIABLE = 'SANDFORGE_RELAYED_BY';
+
+/**
+ * The variable a removal finds set to the list of what the resets of an
+ * environment gave back, when that environment runs it (`givenBackHere`). No
+ * option of its line: the list says dates the environment alone keeps.
+ */
+export const GIVEN_BACK_VARIABLE = 'SANDFORGE_GIVEN_BACK';
 
 /** How {@link spawnRunner} starts a script; each defaults to the runner's own. */
 export interface SpawnOptions {
@@ -164,9 +177,11 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
       // a file's commands take no such flag, and read it as on a terminal.
       const inherited: NodeJS.ProcessEnv = { ...process.env };
       if (!READS_THE_SETTING.has(script)) delete inherited[ANONYMIZATION_ENV];
+      delete inherited[GIVEN_BACK_VARIABLE];
       const env: NodeJS.ProcessEnv = {
         ...inherited,
         ...(relayedBy !== undefined ? { [RELAYED_BY_VARIABLE]: relayedBy } : {}),
+        ...(run.givenBack !== undefined ? { [GIVEN_BACK_VARIABLE]: run.givenBack } : {}),
         [STOP_CHANNEL_VARIABLE]: windows ? 'ipc' : 'signal',
       };
       const child = spawn(

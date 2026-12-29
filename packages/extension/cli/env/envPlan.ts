@@ -886,7 +886,7 @@ export function classifyResources(
         why:
           (given
             ? `applied, and the org holds its ${records} record(s) as the checkpoint taken after ` +
-              `the apply holds them: ${since} written since hold their values again, as a reset ` +
+              `the apply holds them: ${since} written since hold their values again, as a rewind ` +
               'gives them back'
             : `applied, and the org holds its ${records} record(s) as written`) + unchecked,
         objects,
