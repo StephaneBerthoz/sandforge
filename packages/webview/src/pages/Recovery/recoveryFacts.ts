@@ -6,9 +6,11 @@ import type {
   RecoveryUser,
   UsersApplyAnswer,
   UsersAutomation,
+  UsersChange,
   UsersConfig,
   UsersConfigUser,
   UsersPlanAnswer,
+  UsersStopped,
 } from '@sandforge/shared';
 import { dateTimeFormat } from '../../utils/formatters';
 
@@ -438,16 +440,55 @@ const USERS_END_KEYS: Record<UsersApplyAnswer['status'], string> = {
   cancelled: 'recovery.users.result.cancelled',
 };
 
+/** The sentence of a run stopped before its end, by what stopped it. */
+const USERS_STOPPED_KEYS: Record<UsersStopped['cause'], string> = {
+  session: 'recovery.users.result.stopped.session',
+  org: 'recovery.users.result.stopped.org',
+  runFile: 'recovery.users.result.stopped.runFile',
+};
+
 /**
- * What a run ended by, in the page's words: its status, then that its users
- * could not be read again, when they could not. A run partial for that alone
- * had nothing refused, and is never said to name a refusal.
+ * What a run ended by, in the page's words: what stopped it, or its status;
+ * then that its users could not be read again, when they could not. A run
+ * partial for that alone had nothing refused, and is never said to name a
+ * refusal.
  */
 export function usersEndKeysOf(applied: UsersApplyAnswer): string[] {
   const status = USERS_END_KEYS[applied.status];
-  if (applied.notReadBack === undefined) return [status];
   const refused = applied.users.some((user) => (user.refused ?? []).length > 0);
+  const { stopped } = applied;
+  if (stopped !== undefined) {
+    return [
+      // Nothing left to write: its end alone is not in its file.
+      stopped.left.length === 0
+        ? 'recovery.users.result.stopped.endUnwritten'
+        : USERS_STOPPED_KEYS[stopped.cause],
+      ...(refused ? ['recovery.users.result.stopped.refused'] : []),
+    ];
+  }
+  if (applied.notReadBack === undefined) return [status];
   return applied.status === 'partial' && !refused
     ? ['recovery.users.result.writtenNotRead']
     : [status, 'recovery.users.result.notReadBack'];
+}
+
+/** Changes counted per kind, in the order a run writes them. */
+export type UsersKindCounts = UsersStopped['left'];
+
+/**
+ * What a run that did not come to its end wrote, per kind, and what it never
+ * came to; undefined for one that did, whose users say it all.
+ */
+export function usersWrittenOf(
+  applied: UsersApplyAnswer,
+): { written: UsersKindCounts; left: UsersKindCounts } | undefined {
+  if (applied.stopped === undefined && applied.status !== 'cancelled') return undefined;
+  const counts = new Map<UsersChange['what'], number>();
+  for (const { what } of applied.users.flatMap((user) => user.done)) {
+    counts.set(what, (counts.get(what) ?? 0) + 1);
+  }
+  return {
+    written: [...counts].map(([what, count]) => ({ what, count })),
+    left: applied.stopped?.left ?? [],
+  };
 }

@@ -11335,7 +11335,19 @@
         "emails_one": "Salesforce hat {{formatted}} Person den Link gesendet, der die Adresse bestätigt.",
         "emails_other": "Salesforce hat {{formatted}} Personen den Link gesendet, der ihre Adresse bestätigt.",
         "refusedChange": "{{change}}: abgelehnt ({{code}})",
-        "alreadyGone": "{{change}}: bereits erledigt, {{alias}} hatte es nicht mehr"
+        "alreadyGone": "{{change}}: bereits erledigt, {{alias}} hatte es nicht mehr",
+        "stopped": {
+          "session": "Lauf {{run}} hat unterwegs angehalten: Die Sitzung von {{alias}} ist beendet. Verbinden Sie {{alias}} auf der Seite Organisationen neu.",
+          "org": "Lauf {{run}} hat unterwegs angehalten: {{alias}} hat nicht mehr geantwortet. Der Ausgabekanal SandForge nennt den Grund.",
+          "runFile": "Lauf {{run}} hat unterwegs angehalten: Seine Datei auf diesem Rechner konnte nicht geschrieben werden, danach wurde nichts mehr gesendet. Schaffen Sie Speicherplatz, oder stellen Sie das Schreibrecht dort wieder her.",
+          "endUnwritten": "Lauf {{run}} hatte nichts mehr zu schreiben, aber seine Datei auf diesem Rechner konnte sein Ende nicht festhalten. Schaffen Sie Speicherplatz, oder stellen Sie das Schreibrecht dort wieder her.",
+          "refused": "Was {{alias}} davor abgelehnt hat, steht unter jedem Benutzer."
+        },
+        "written": "Vor dem Anhalten in {{alias}} geschrieben: {{kinds}}.",
+        "writtenNothing": "Vor dem Anhalten wurde in {{alias}} nichts geschrieben.",
+        "left": "Nicht geschrieben: {{kinds}}.",
+        "goOn": "Um fortzufahren, simulieren Sie erneut und übernehmen Sie dann: Der nächste Lauf setzt Lauf {{run}} fort und schreibt den Rest.",
+        "takeBack": "Um zurückzunehmen, was er geschrieben hat, führen Sie dies in einem Terminal aus; es fragt vor dem Schreiben:"
       },
       "save": "Liste für die nächste Aktualisierung speichern",
       "export": "users.json exportieren",
@@ -11391,6 +11403,16 @@
           "workflowRules": "Die Workflow-Regeln von {{alias}} ließen sich nicht lesen: Ob eine auslöst, wenn ein Benutzer geschrieben wird, ist nicht bekannt."
         },
         "notDeduced": "Was {{alias}} ausführt, wenn ein Benutzer geschrieben wird, ließ sich nicht lesen: Was auslösen würde, ist nicht bekannt."
+      },
+      "kind": {
+        "email": "zurückgeforderte Adressen",
+        "active": "Aktivierungen und Deaktivierungen",
+        "frozen": "Einfrieren und Aufheben des Einfrierens",
+        "profile": "Profile",
+        "permissionSet": "Berechtigungssätze",
+        "permissionSetGroup": "Berechtigungssatzgruppen",
+        "permissionSetLicense": "Berechtigungssatzlizenzen",
+        "group": "Gruppen und Warteschlangen"
       }
     }
   },

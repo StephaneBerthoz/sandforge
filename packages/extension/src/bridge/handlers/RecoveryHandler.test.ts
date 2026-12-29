@@ -728,6 +728,52 @@ describe('RecoveryHandler — the users', () => {
     });
   });
 
+  it('answers what a run gave before the session ended, partial, and Reports counts it', async () => {
+    const org = usersTestOrg(acmeSetup());
+    const { conn } = connectionTo(org);
+    const { query } = conn;
+    // The session ends once the permission set is given.
+    conn.query = ((soql: string) =>
+      org.assignments.length > 0
+        ? Promise.reject(
+            Object.assign(new Error('Session expired or invalid'), {
+              errorCode: 'INVALID_SESSION_ID',
+            }),
+          )
+        : query(soql)) as unknown as typeof query;
+    vi.mocked(getJsforceConnection).mockResolvedValue(conn);
+    const deps = depsOf();
+    const handler = handlerOf(deps);
+    const both = {
+      ...RESTORE_JANE,
+      config: {
+        users: [
+          { username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'], groups: ['QA_Team'] },
+        ],
+      },
+    };
+    await handler.handle(request('recovery:users:plan', both));
+    await handler.handle(request('recovery:users:apply', both, 'req-apply'));
+
+    expect(errorOf(deps)).toBeUndefined();
+    const applied = usersApplyAnswerSchema.parse(
+      answer<{ applied: unknown }>(deps, 'recovery:users:apply:response').applied,
+    );
+    expect(applied).toMatchObject({
+      run: 1,
+      status: 'partial',
+      stopped: { cause: 'session', left: [{ what: 'group', count: 1 }] },
+    });
+    expect(applied.users[0].created.permissionSetAssignments).toHaveLength(1);
+    const [entry] = new AuditTrailStore(configStore).list({ orgId: 'entry-uat' }).entries;
+    expect(entry).toMatchObject({
+      action: 'users_apply',
+      outcome: 'partial',
+      objects: [{ objectApiName: 'PermissionSetAssignment', created: 1 }],
+      details: { run: 1 },
+    });
+  });
+
   it('stops a run under way after the step it is in, its answer cancelled', async () => {
     const org = usersTestOrg(acmeSetup());
     vi.mocked(getJsforceConnection).mockResolvedValue(connectionTo(org).conn);

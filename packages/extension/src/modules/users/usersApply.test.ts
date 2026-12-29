@@ -496,7 +496,7 @@ describe('the journal', () => {
     expect(text).not.toMatch(/Jane Tester|Paul Tester|Erp Integration/);
   });
 
-  it('ends as a failure when the org drops the run before it wrote anything', async () => {
+  it('answers a failure, and what it never came to, when the org drops the run before it wrote anything', async () => {
     const org = usersTestOrg(acmeSetup());
     const store = storeOf();
     const { query } = org.connection;
@@ -507,11 +507,19 @@ describe('the journal', () => {
         : query(soql)) as unknown as typeof query;
     const users = [{ username: 'jane.qa@acme.com', groups: ['QA_Team'] }];
 
-    await expect(
-      runOf({ ...org, connection: { ...org.connection, query: dropping } }, { users }, store)
-        .outcome,
-    ).rejects.toThrow('socket hang up');
+    const done = await runOf(
+      { ...org, connection: { ...org.connection, query: dropping } },
+      { users },
+      store,
+    ).outcome;
 
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(usersApplyAnswerSchema.parse(done.answer)).toEqual(done.answer);
+    expect(done.answer).toMatchObject({
+      run: 1,
+      status: 'failure',
+      stopped: { cause: 'org', reason: 'socket hang up', left: [{ what: 'group', count: 1 }] },
+    });
     expect(org.writes).toEqual([]);
     expect(await store.readNow(ACME.organizationId, 1)).toMatchObject({
       atWork: false,
@@ -534,6 +542,126 @@ describe('the journal', () => {
     expect(org.writes.map((write) => write.object)).toEqual(['User', 'User', 'UserLogin']);
     expect((await store.read(ACME.organizationId, 1))?.status).toBe('cancelled');
     expect(existsSync(store.fileOf(ACME.organizationId, 1))).toBe(true);
+  });
+});
+
+describe('a run stopped part way', () => {
+  /** Ten permission sets and ten groups of one user, as a tester's users.json gives them. */
+  const setup = (): UsersTestOrgSetup => {
+    const acme = acmeSetup();
+    const ten = Array.from({ length: 10 }, (_, at) => at);
+    return {
+      ...acme,
+      permissionSets: [
+        ...(acme.permissionSets ?? []),
+        ...ten.map((at) => ({ id: `0PS0000000009${at}0AAA`, name: `Kit_${at}` })),
+      ],
+      groups: [
+        ...(acme.groups ?? []),
+        ...ten.map((at) => ({
+          id: `00G0000000009${at}0AAA`,
+          developerName: `Team_${at}`,
+          type: 'Regular' as const,
+        })),
+      ],
+    };
+  };
+  const users: UsersConfigUser[] = [
+    {
+      username: 'jane.qa@acme.com',
+      permissionSets: Array.from({ length: 10 }, (_, at) => `Kit_${at}`),
+      groups: Array.from({ length: 10 }, (_, at) => `Team_${at}`),
+    },
+  ];
+  /** The org's answer once its session ended. */
+  const ended = () =>
+    Object.assign(new Error('Session expired or invalid'), {
+      errorCode: 'INVALID_SESSION_ID',
+      name: 'INVALID_SESSION_ID',
+    });
+
+  it('answers what it gave, what it did not, and that the session ended, its file closed partial', async () => {
+    const org = usersTestOrg(setup());
+    const { query } = org.connection;
+    // The session ends after the first write.
+    const ending = ((soql: string) =>
+      org.writes.length > 0 ? Promise.reject(ended()) : query(soql)) as unknown as typeof query;
+    const { outcome, store } = runOf(
+      { ...org, connection: { ...org.connection, query: ending } },
+      { users },
+    );
+    const done = await outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(usersApplyAnswerSchema.parse(done.answer)).toEqual(done.answer);
+    expect(org.assignments.filter((one) => one.assigneeId === ACME.users.jane)).toHaveLength(10);
+    expect(done.answer).toMatchObject({
+      run: 1,
+      status: 'partial',
+      stopped: {
+        cause: 'session',
+        reason: 'INVALID_SESSION_ID: Session expired or invalid',
+        left: [{ what: 'group', count: 10 }],
+      },
+    });
+    expect(done.answer.users[0].done).toHaveLength(10);
+    expect(done.answer.users[0].created.permissionSetAssignments).toHaveLength(10);
+    expect(await store.readNow(ACME.organizationId, 1)).toMatchObject({
+      atWork: false,
+      record: { status: 'partial', endedAt: NOW.toISOString() },
+    });
+
+    // The way on it names: a run that takes over from it gives what is left.
+    const previous = await store.read(ACME.organizationId, 1);
+    const next = await runOf(org, { users, previous }, store).outcome;
+    if (next.kind !== 'applied') throw new Error('refused');
+    expect(next.answer.status).toBe('success');
+    expect(next.answer.users[0].done.map((change) => change.what)).toEqual(
+      Array.from({ length: 10 }, () => 'group'),
+    );
+  });
+
+  it('answers what it gave when its file takes no more, and sends nothing after', async () => {
+    const org = usersTestOrg(setup());
+    const store = storeOf();
+    const write = store.write.bind(store);
+    // The disk fills up once the sets are given.
+    store.write = (record) =>
+      org.writes.length > 0
+        ? Promise.reject(new Error('ENOSPC: no space left on device, write'))
+        : write(record);
+    const done = await runOf(org, { users }, store).outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(done.answer).toMatchObject({
+      status: 'partial',
+      stopped: {
+        cause: 'runFile',
+        reason: 'ENOSPC: no space left on device, write',
+        left: [{ what: 'group', count: 10 }],
+      },
+    });
+    expect(org.writes.map((sent) => [sent.object, sent.rows.length])).toEqual([
+      ['PermissionSetAssignment', 10],
+    ]);
+    expect(done.answer.users[0].created.permissionSetAssignments).toHaveLength(10);
+  });
+
+  it('answers the whole run partial when its file could not say its end', async () => {
+    const store = storeOf();
+    const write = store.write.bind(store);
+    store.write = (record) =>
+      record.status === 'running'
+        ? write(record)
+        : Promise.reject(new Error('ENOSPC: no space left on device, write'));
+    const done = await runOf(setup(), { users }, store).outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(done.answer).toMatchObject({
+      status: 'partial',
+      stopped: { cause: 'runFile', left: [] },
+    });
+    expect(done.answer.users[0].done).toHaveLength(20);
   });
 });
 

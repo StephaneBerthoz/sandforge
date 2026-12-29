@@ -81,7 +81,7 @@ export interface RecoveryFactsDeps {
   /** The replays of the checkpoints into other orgs. */
   replays(): Pick<ReplayStore, 'list'>;
   /** The users runs. */
-  users(): Pick<UsersRunStore, 'list'>;
+  users(): Pick<UsersRunStore, 'list' | 'readNow'>;
   /** The command lines' folder: the inventories of the jobs and the handoff notes. */
   journalDir: string;
   /** Where the frozen dataset is kept, as the Frozen Dataset page names it. */
@@ -227,6 +227,24 @@ function maskObjectsOf(
   return chosen !== undefined
     ? { objects: chosen.objects, from: own !== undefined ? 'org' : 'machine' }
     : undefined;
+}
+
+/**
+ * The last run of an org's users that nobody writes any more. One cut short —
+ * its window closed, a disk that took no more of its file — says it is
+ * running still, with nobody at work on it: it is what the next run replaces,
+ * and passed over, the page went on from the run before it.
+ */
+async function lastRunOf(
+  store: Pick<UsersRunStore, 'list' | 'readNow'>,
+  organizationId: string,
+): Promise<UsersRunRecord | undefined> {
+  for (const run of await store.list(organizationId)) {
+    if (run.status !== 'running') return run;
+    const now = await store.readNow(organizationId, run.run);
+    if (now !== undefined && !now.atWork) return now.record;
+  }
+  return undefined;
 }
 
 /**
@@ -437,8 +455,7 @@ export async function recoveryFactsOf(
     }
   }
 
-  const runs = now !== undefined ? await deps.users().list(now) : [];
-  const lastRun = runs.find((run) => run.status !== 'running');
+  const lastRun = now !== undefined ? await lastRunOf(deps.users(), now) : undefined;
 
   let inventoryBefore: RecoveryFacts['inventoryBefore'];
   let inventoryNowAt: string | undefined;
@@ -517,7 +534,7 @@ export async function recoveryFactsOf(
           lastUsersRun: {
             run: lastRun.run,
             at: lastRun.endedAt ?? lastRun.startedAt,
-            status: lastRun.status as NonNullable<RecoveryFacts['lastUsersRun']>['status'],
+            status: lastRun.status === 'running' ? 'partial' : lastRun.status,
           },
         }
       : {}),

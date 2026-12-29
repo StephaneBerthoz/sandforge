@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -395,6 +395,24 @@ describe('recoveryFactsOf', () => {
     expect((await factsOf()).lastUsersRun).toEqual({
       run: 1,
       at: '2026-11-18T09:02:00.000Z',
+      status: 'partial',
+    });
+  });
+
+  it('takes a users run cut short, its file never closed, for the last one, partial', async () => {
+    const elsewhere = new UsersRunStore({ root: join(dir, 'elsewhere'), guard });
+    const { run } = await elsewhere.begin(AFTER, {
+      status: 'running',
+      startedAt: '2026-11-18T10:00:00.000Z',
+      emailsToPeople: 0,
+      users: [],
+    });
+    // Its process gone: its file as it left it, and no lock beside it.
+    cpSync(elsewhere.fileOf(AFTER, run), users.fileOf(AFTER, run));
+
+    expect((await factsOf()).lastUsersRun).toEqual({
+      run: 1,
+      at: '2026-11-18T10:00:00.000Z',
       status: 'partial',
     });
   });

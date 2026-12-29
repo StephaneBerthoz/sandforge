@@ -1550,9 +1550,11 @@ async function runUsersStep(
           deps,
         )
       : false;
+  // One stopped before its end holds, in its run file, what the run it
+  // replaced held, whatever it wrote itself.
   const wrote =
     answer !== undefined
-      ? answer.users.some((user) => user.done.length > 0)
+      ? answer.users.some((user) => user.done.length > 0) || answer.stopped !== undefined
       : begun || (refusals === undefined && ran.code !== FAILED_EXIT && ran.code !== 2);
   const summary =
     answer !== undefined
@@ -2475,6 +2477,13 @@ export function usersStepLines(step: EnvStepResult): string[] {
             `(${answer.data.notReadBack}): plan again reads them`,
         );
       }
+      if (answer.data.stopped !== undefined) {
+        const left = answer.data.stopped.left.reduce((sum, { count }) => sum + count, 0);
+        lines.push(
+          `      ${step.resource}: its run stopped before its end (${answer.data.stopped.reason}), ` +
+            (left > 0 ? `${left} change(s) not written: apply again writes them` : 'all written'),
+        );
+      }
       for (const user of answer.data.users) {
         if (user.address !== 'awaiting') continue;
         lines.push(
@@ -2507,6 +2516,10 @@ export function usersStepLines(step: EnvStepResult): string[] {
   }
   const cutShort = removal?.answer?.cutShort;
   if (cutShort !== undefined) lines.push(`      ${cutShort}`);
+  const notKept = removal?.answer?.notKept;
+  if (notKept !== undefined) {
+    lines.push(`      the run's file could not say this removal (${notKept}): destroy again does`);
+  }
   return lines;
 }
 

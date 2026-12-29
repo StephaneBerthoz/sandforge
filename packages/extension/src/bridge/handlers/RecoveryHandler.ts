@@ -601,6 +601,12 @@ export class RecoveryHandler implements DomainHandler {
         apiRequests: reached.typingRequests + reached.org.requests() + gated.outsideRequests,
       };
       this.recordUsersRun(msg, orgId, applied.status, decision, applied, m);
+      if (applied.stopped !== undefined) {
+        // The page says it in its own language: the words of what failed are here.
+        this.deps.log(
+          `[WARN] recovery:users:apply: run ${applied.run} stopped before its end: ${applied.stopped.reason}`,
+        );
+      }
       this.respond(msg, 'recovery:users:apply:response', { orgId, applied });
     } catch (err: unknown) {
       this.fail(msg, err, 'users');

@@ -11335,7 +11335,19 @@
         "emails_one": "Salesforce envió a {{formatted}} persona el enlace que confirma la dirección.",
         "emails_other": "Salesforce envió a {{formatted}} personas el enlace que confirma su dirección.",
         "refusedChange": "{{change}}: rechazado ({{code}})",
-        "alreadyGone": "{{change}}: ya hecho, {{alias}} ya no lo tenía"
+        "alreadyGone": "{{change}}: ya hecho, {{alias}} ya no lo tenía",
+        "stopped": {
+          "session": "La ejecución {{run}} se detuvo a medio camino: la sesión de {{alias}} terminó. Vuelva a conectar {{alias}} en la página Organizaciones.",
+          "org": "La ejecución {{run}} se detuvo a medio camino: {{alias}} dejó de responder. El canal de salida SandForge indica por qué.",
+          "runFile": "La ejecución {{run}} se detuvo a medio camino: su archivo en este equipo no se pudo escribir, y no se envió nada después. Libere espacio en disco o restablezca el permiso de escritura en ese lugar.",
+          "endUnwritten": "La ejecución {{run}} ya no tenía nada que escribir, pero su archivo en este equipo no pudo decir cómo terminó. Libere espacio en disco o restablezca el permiso de escritura en ese lugar.",
+          "refused": "Lo que {{alias}} rechazó antes de eso aparece bajo cada usuario."
+        },
+        "written": "Escrito en {{alias}} antes de detenerse: {{kinds}}.",
+        "writtenNothing": "No se escribió nada en {{alias}} antes de detenerse.",
+        "left": "Sin escribir: {{kinds}}.",
+        "goOn": "Para continuar, vuelva a simular y luego aplique: la siguiente ejecución toma el relevo de la ejecución {{run}} y escribe lo que falta.",
+        "takeBack": "Para deshacer lo que escribió, ejecute esto en una terminal, que pregunta antes de escribir:"
       },
       "save": "Guardar la lista para la próxima actualización",
       "export": "Exportar users.json",
@@ -11391,6 +11403,16 @@
           "workflowRules": "No se pudieron leer las reglas de flujo de trabajo de {{alias}}: no se sabe si alguna se activa cuando se escribe un usuario."
         },
         "notDeduced": "No se pudo leer lo que {{alias}} ejecuta cuando se escribe un usuario: no se sabe qué se activaría."
+      },
+      "kind": {
+        "email": "direcciones solicitadas de nuevo",
+        "active": "activaciones y desactivaciones",
+        "frozen": "congelaciones y descongelaciones",
+        "profile": "perfiles",
+        "permissionSet": "conjuntos de permisos",
+        "permissionSetGroup": "grupos de conjuntos de permisos",
+        "permissionSetLicense": "licencias de conjunto de permisos",
+        "group": "grupos y colas"
       }
     }
   },

@@ -338,16 +338,18 @@ describe('a run whose file the disk refuses', () => {
       return write(record);
     };
 
-    await expect(
-      applyUsers({
-        org: usersOrgOf(org.connection),
-        organization: ORG,
-        users: TESTERS,
-        store,
-        acceptUserEmails: true,
-        now: () => NOW,
-      }),
-    ).rejects.toThrow('ENOSPC');
+    const done = await applyUsers({
+      org: usersOrgOf(org.connection),
+      organization: ORG,
+      users: TESTERS,
+      store,
+      acceptUserEmails: true,
+      now: () => NOW,
+    });
+    expect(done).toMatchObject({
+      kind: 'applied',
+      answer: { stopped: { cause: 'runFile', reason: 'ENOSPC: no space left on device' } },
+    });
 
     expect(org.assignments).toEqual([]);
     expect(org.writes.filter((sent) => sent.kind === 'create')).toEqual([]);

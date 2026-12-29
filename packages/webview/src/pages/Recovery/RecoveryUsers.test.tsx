@@ -261,6 +261,85 @@ describe('RecoveryUsers', () => {
     expect(result).not.toHaveTextContent('wrote what was asked');
   });
 
+  it('says what a run stopped part way wrote and did not, per kind, and the two ways on', () => {
+    const onChanged = open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0]!;
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          status: 'partial',
+          emailsToPeople: 0,
+          users: [
+            {
+              ...ana,
+              done: [
+                { what: 'permissionSet', name: 'Kit_1', to: 'added' },
+                { what: 'permissionSet', name: 'Kit_2', to: 'added' },
+              ],
+              address: 'invalid',
+            },
+          ],
+          stopped: {
+            cause: 'session',
+            reason: 'INVALID_SESSION_ID: Session expired or invalid',
+            left: [
+              { what: 'group', count: 10 },
+              { what: 'email', count: 1 },
+            ],
+          },
+        }),
+      }),
+    );
+
+    expect(screen.queryByTestId('recovery-users-apply-error')).not.toBeInTheDocument();
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent(
+      'Run 1 stopped part way: the session of UAT ended. Reconnect UAT on the Organizations page.',
+    );
+    expect(result).not.toHaveTextContent('what UAT refused is named');
+    expect(result).not.toHaveTextContent('INVALID_SESSION_ID');
+    expect(screen.getByTestId('recovery-users-written')).toHaveTextContent(
+      'Written in UAT before it stopped: permission sets (2).',
+    );
+    expect(screen.getByTestId('recovery-users-left')).toHaveTextContent(
+      'Not written: groups and queues (10), addresses asked back (1).',
+    );
+    expect(result).toHaveTextContent('the next run takes over from run 1 and writes what is left');
+    expect(screen.getByTestId('recovery-users-take-back')).toHaveTextContent(
+      'npx sandforge users remove --org UAT --run 1',
+    );
+    // The step's status is read again: the next run then names run 1.
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('recovery-users-simulate')).toBeEnabled();
+  });
+
+  it('gives no line to take back a run that stopped before it wrote', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0]!;
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          status: 'failure',
+          emailsToPeople: 0,
+          users: [{ ...ana, done: [], address: 'invalid' }],
+          stopped: { cause: 'org', reason: 'socket hang up', left: [{ what: 'email', count: 1 }] },
+        }),
+      }),
+    );
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent('Run 1 stopped part way: UAT stopped answering.');
+    expect(result).toHaveTextContent('Nothing was written in UAT before it stopped.');
+    expect(screen.queryByTestId('recovery-users-take-back')).not.toBeInTheDocument();
+  });
+
   it('says what the run came to take back and found gone already, never that nothing changed', () => {
     open();
     simulateAna();

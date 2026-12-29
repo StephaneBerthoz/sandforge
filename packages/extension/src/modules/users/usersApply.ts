@@ -30,8 +30,10 @@
  * blocking: the user is named with the org's code and words, the others go
  * on, and the run ends partial. An assignment the org calls a duplicate was
  * there before the write: found, never refused, never created. A read the org
- * drops between two steps fails the run: its file ends there, partial or
- * failed, with what it holds.
+ * drops between two steps, its session ended among them, or a disk that takes
+ * no more of the run's file, stops the run there: it answers what it wrote,
+ * what it never came to and why it stopped (`stopped`), partial, or a failure
+ * when it had written nothing, and its file ends with what it holds.
  *
  * An address asked back awaits its owner: Salesforce mails a link to it and
  * keeps the old one until the link is clicked. The run says `awaiting`,
@@ -45,8 +47,11 @@ import type {
   UsersChange,
   UsersConfigUser,
   UsersPlanAnswer,
+  UsersStopped,
 } from '@sandforge/shared';
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { isAuthError } from '../../core/common/isAuthError.js';
 import {
   inChunks,
   soqlList,
@@ -153,6 +158,11 @@ function changeOf(planned: PlannedUser, test: (change: UsersChange) => boolean):
   return change;
 }
 
+/** Tells the change of a plan that adds a user to the group or queue `name`. */
+function joined(name: string): (change: UsersChange) => boolean {
+  return (change) => change.what === 'group' && change.name === name && change.to === 'added';
+}
+
 /** The first error of a row the org refused. */
 function errorOf(answer: UsersSaveResult | undefined, usernames: readonly string[]) {
   const error = answer?.errors[0];
@@ -231,6 +241,27 @@ function appliedOf(one: Working): UsersAppliedUser {
     ...(one.address !== undefined ? { address: one.address } : {}),
     ...(one.refused.length > 0 ? { refused: one.refused } : {}),
     ...(!one.planned.inFile ? { putBack: true as const } : {}),
+  };
+}
+
+// ─── What stops a run ────────────────────────────────────────────────────────
+
+/** The run's file could not be written: this machine stopped the run, not the org. */
+class RunFileUnwrittenError extends Error {
+  constructor(readonly unwritten: unknown) {
+    super(extractErrorMessage(unwritten));
+    this.name = 'RunFileUnwrittenError';
+  }
+}
+
+/** Why a run stopped before its end, and the changes it never came to, per kind in the order it writes them. */
+function stoppedOf(err: unknown, left: readonly UsersChange[]): UsersStopped {
+  const counts = new Map<UsersChange['what'], number>();
+  for (const change of left) counts.set(change.what, (counts.get(change.what) ?? 0) + 1);
+  return {
+    cause: err instanceof RunFileUnwrittenError ? 'runFile' : isAuthError(err) ? 'session' : 'org',
+    reason: extractErrorMessage(err).slice(0, 4_000) || 'no word',
+    left: [...counts].map(([what, count]) => ({ what, count })),
   };
 }
 
@@ -329,6 +360,13 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
   const begun = await store.begin(state.connected.organizationId, bodyOf('running', false));
   const run = begun.run;
   const duplicates = new Set<Working>();
+  /** The changes the run came to and had nothing to do for: made by someone else since the plan. */
+  const met = new Set<UsersChange>();
+  /** Write the run's file, a disk that refuses it told apart from an org that stopped answering. */
+  const keep = (record: UsersRunRecord): Promise<void> =>
+    store.write(record).catch((err: unknown) => {
+      throw new RunFileUnwrittenError(err);
+    });
   /** Per user, the permission set licenses the org refused, by their first 15 characters: the sets needing them are not sent. */
   const seatsRefused = new Map<Working, Map<string, { code: string; name: string }>>();
 
@@ -352,7 +390,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     };
     openCalls.push(open);
     try {
-      await store.write(recordOf(run, 'running', false));
+      await keep(recordOf(run, 'running', false));
     } catch (err: unknown) {
       // Never sent: not a call the org may have done.
       openCalls.pop();
@@ -474,6 +512,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
             one.done.push(change);
           } else if (answer?.errors[0]?.code === 'DUPLICATE_VALUE') {
             // Assigned since the plan's read, by someone else: theirs, found by the read after the run.
+            met.add(change);
           } else {
             const refused = { change, ...errorOf(answer, usernames) };
             one.refused.push(refused);
@@ -532,6 +571,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
             one.done.push(change);
           } else if (answer?.errors[0]?.code === 'DUPLICATE_VALUE') {
             duplicates.add(one);
+            met.add(change);
           } else {
             one.refused.push({ change, ...errorOf(answer, usernames) });
           }
@@ -571,6 +611,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
             if (present !== undefined) {
               // Added since the plan's read, by someone else: theirs.
               one.found.groupMembers.push(present);
+              met.add(changeOf(one.planned, joined(join.name)));
               return [];
             }
             return [{ one, join }];
@@ -595,13 +636,11 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
           );
           rows.forEach(({ one, join }, at) => {
             const answer = answers[at];
-            const change = changeOf(
-              one.planned,
-              (c) => c.what === 'group' && c.name === join.name && c.to === 'added',
-            );
+            const change = changeOf(one.planned, joined(join.name));
             if (answer?.success === true && answer.id !== undefined) {
               if (known.has(idKey(answer.id))) {
                 one.found.groupMembers.push(answer.id);
+                met.add(change);
                 return;
               }
               one.accesses.push({ id: answer.id, what: 'group', name: join.name, type: join.type });
@@ -710,7 +749,19 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     return gone;
   }
 
+  const leftToDo = (): UsersChange[] =>
+    working.flatMap((one) =>
+      one.planned.changes.filter(
+        (change) =>
+          !one.done.includes(change) &&
+          !one.alreadyGone.includes(change) &&
+          !one.refused.some((refused) => refused.change === change) &&
+          !met.has(change),
+      ),
+    );
+
   let status: UsersRunRecord['status'] = 'success';
+  let stopped: UsersStopped | undefined;
   try {
     for (const step of steps) {
       if (signal?.aborted) {
@@ -718,28 +769,33 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
         break;
       }
       await step();
-      await store.write(recordOf(run, 'running', false));
+      await keep(recordOf(run, 'running', false));
     }
   } catch (err: unknown) {
-    // Ended, and its file says so with what it holds: left running, it could be
-    // neither taken back nor replaced while this process lived.
+    // Answered, never thrown: the error alone said the run did not go through,
+    // of one that had given accesses, and named no run to take them back by.
+    stopped = stoppedOf(err, leftToDo());
     const wrote = working.some((one) => one.done.length > 0);
-    await store.write(recordOf(run, wrote ? 'partial' : 'failure', true)).catch(() => undefined);
-    throw err;
+    status = wrote || openCalls.length > openBefore.length ? 'partial' : 'failure';
   }
 
   // A read that fails once the writes are done leaves them done: said, the
   // run partial, never a failure that wrote nothing.
   let notReadBack: string | undefined;
-  if (status !== 'cancelled') {
+  if (status !== 'cancelled' && stopped === undefined) {
     await readBack(org, working, duplicates).catch((err: unknown) => {
       notReadBack = (err instanceof Error ? err.message : String(err)).slice(0, 4_000) || 'no word';
     });
   }
-  if (status !== 'cancelled' && working.some((one) => one.refused.length > 0)) status = 'partial';
+  if (status === 'success' && working.some((one) => one.refused.length > 0)) status = 'partial';
   if (status === 'success' && notReadBack !== undefined) status = 'partial';
+  // Ended, and its file says so with what it holds: left running, it could be
+  // neither taken back nor replaced while this process lived.
   const record = recordOf(run, status, true);
-  await store.write(record);
+  await keep(record).catch((err: unknown) => {
+    stopped ??= stoppedOf(err, status === 'cancelled' ? leftToDo() : []);
+    if (status === 'success') status = 'partial';
+  });
 
   const answer: UsersApplyAnswer = {
     org: input.organization,
@@ -749,6 +805,7 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     emailsToPeople: emailsSent,
     apiRequests: org.requests() - startedRequests,
     ...(notReadBack !== undefined ? { notReadBack } : {}),
+    ...(stopped !== undefined ? { stopped } : {}),
   };
   return { kind: 'applied', answer, record };
 }

@@ -11335,7 +11335,19 @@
         "emails_one": "Salesforce a envoyé à {{formatted}} personne le lien qui confirme l'adresse.",
         "emails_other": "Salesforce a envoyé à {{formatted}} personnes le lien qui confirme leur adresse.",
         "refusedChange": "{{change}} : refusé ({{code}})",
-        "alreadyGone": "{{change}} : déjà fait, {{alias}} ne l'avait plus"
+        "alreadyGone": "{{change}} : déjà fait, {{alias}} ne l'avait plus",
+        "stopped": {
+          "session": "L'exécution {{run}} s'est arrêtée en route : la session de {{alias}} a pris fin. Reconnectez {{alias}} dans la page Organisations.",
+          "org": "L'exécution {{run}} s'est arrêtée en route : {{alias}} a cessé de répondre. Le canal de sortie SandForge dit pourquoi.",
+          "runFile": "L'exécution {{run}} s'est arrêtée en route : son fichier sur cette machine n'a pas pu être écrit, et rien n'a été envoyé ensuite. Libérez de l'espace disque, ou rétablissez le droit d'écrire à cet endroit.",
+          "endUnwritten": "L'exécution {{run}} n'avait plus rien à écrire, mais son fichier sur cette machine n'a pas pu dire comment elle s'est terminée. Libérez de l'espace disque, ou rétablissez le droit d'écrire à cet endroit.",
+          "refused": "Ce que {{alias}} a refusé avant cela est nommé sous chaque utilisateur."
+        },
+        "written": "Écrit dans {{alias}} avant l'arrêt : {{kinds}}.",
+        "writtenNothing": "Rien n'a été écrit dans {{alias}} avant l'arrêt.",
+        "left": "Non écrit : {{kinds}}.",
+        "goOn": "Pour continuer, simulez de nouveau, puis appliquez : l'exécution suivante reprend la suite de l'exécution {{run}} et écrit ce qui reste.",
+        "takeBack": "Pour reprendre ce qu'elle a écrit, lancez ceci dans un terminal, qui demande avant d'écrire :"
       },
       "save": "Enregistrer la liste pour le prochain rafraîchissement",
       "export": "Exporter users.json",
@@ -11391,6 +11403,16 @@
           "workflowRules": "Les règles de workflow de {{alias}} n'ont pas pu être lues : on ne sait pas si l'une d'elles se déclenche quand un utilisateur est écrit."
         },
         "notDeduced": "Ce que {{alias}} exécute quand un utilisateur est écrit n'a pas pu être lu : on ne sait pas ce qui se déclencherait."
+      },
+      "kind": {
+        "email": "adresses redemandées",
+        "active": "activations et désactivations",
+        "frozen": "gels et dégels",
+        "profile": "profils",
+        "permissionSet": "ensembles d'autorisations",
+        "permissionSetGroup": "groupes d'ensembles d'autorisations",
+        "permissionSetLicense": "licences d'ensemble d'autorisations",
+        "group": "groupes et files d'attente"
       }
     }
   },

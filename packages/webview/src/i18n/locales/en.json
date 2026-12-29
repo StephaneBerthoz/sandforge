@@ -11335,7 +11335,19 @@
         "emails_one": "Salesforce emailed {{formatted}} person the link that confirms the address.",
         "emails_other": "Salesforce emailed {{formatted}} people the link that confirms their address.",
         "refusedChange": "{{change}}: refused ({{code}})",
-        "alreadyGone": "{{change}}: done already, {{alias}} no longer held it"
+        "alreadyGone": "{{change}}: done already, {{alias}} no longer held it",
+        "stopped": {
+          "session": "Run {{run}} stopped part way: the session of {{alias}} ended. Reconnect {{alias}} on the Organizations page.",
+          "org": "Run {{run}} stopped part way: {{alias}} stopped answering. The SandForge output channel says why.",
+          "runFile": "Run {{run}} stopped part way: its file on this machine could not be written, so nothing was sent after that. Free some disk space, or restore the right to write there.",
+          "endUnwritten": "Run {{run}} had nothing left to write, but its file on this machine could not say how it ended. Free some disk space, or restore the right to write there.",
+          "refused": "What {{alias}} refused before that is named under each user."
+        },
+        "written": "Written in {{alias}} before it stopped: {{kinds}}.",
+        "writtenNothing": "Nothing was written in {{alias}} before it stopped.",
+        "left": "Not written: {{kinds}}.",
+        "goOn": "To go on, simulate again, then apply: the next run takes over from run {{run}} and writes what is left.",
+        "takeBack": "To take back what it wrote, run this in a terminal, which asks before it writes:"
       },
       "save": "Save the list for the next refresh",
       "export": "Export users.json",
@@ -11391,6 +11403,16 @@
           "workflowRules": "The workflow rules of {{alias}} could not be read: whether one fires as a user is written is not known."
         },
         "notDeduced": "What {{alias}} runs as a user is written could not be read: what would fire is not known."
+      },
+      "kind": {
+        "email": "addresses asked back",
+        "active": "activations and deactivations",
+        "frozen": "freezes and unfreezes",
+        "profile": "profiles",
+        "permissionSet": "permission sets",
+        "permissionSetGroup": "permission set groups",
+        "permissionSetLicense": "permission set licenses",
+        "group": "groups and queues"
       }
     }
   },

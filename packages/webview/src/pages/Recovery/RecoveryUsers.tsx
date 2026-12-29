@@ -1,18 +1,21 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type {
-  RecoveryStatus,
-  UsersApplyAnswer,
-  UsersAutomation,
-  UsersChange,
-  UsersConfig,
-  UsersPlanAnswer,
+import {
+  aliasWordOf,
+  commandLineOf,
+  type RecoveryStatus,
+  type UsersApplyAnswer,
+  type UsersAutomation,
+  type UsersChange,
+  type UsersConfig,
+  type UsersPlanAnswer,
 } from '@sandforge/shared';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useLatestRef } from '../../hooks/useLatestRef';
+import { useOrgStore } from '../../stores/useOrgStore';
 import { formatNumber } from '../../utils/formatters';
 import {
   automationOfPlan,
@@ -24,7 +27,9 @@ import {
   usersConfigOf,
   usersEndKeysOf,
   usersRefusalKeyOf,
+  usersWrittenOf,
   type UsersAcceptances,
+  type UsersKindCounts,
   type UserRow,
 } from './recoveryFacts';
 import { RecoveryError } from './RecoveryError';
@@ -255,8 +260,72 @@ const PlanView: React.FC<{
   );
 };
 
+/**
+ * What a run that did not come to its end wrote and what it did not, per
+ * kind, then the two ways on: another run, which takes over from it, or the
+ * line that takes back what it wrote.
+ */
+const CutShort: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: string }> = ({
+  applied,
+  orgId,
+  alias,
+}) => {
+  const { t } = useTranslation();
+  const org = useOrgStore((s) => s.orgs.find((one) => one.id === orgId));
+  const counted = usersWrittenOf(applied);
+  if (counted === undefined) return null;
+  const { written, left } = counted;
+  // The command asks before it writes, on an org it names by its alias.
+  const takeBack = commandLineOf([
+    'npx',
+    'sandforge',
+    'users',
+    'remove',
+    '--org',
+    aliasWordOf(org ?? { alias }),
+    '--run',
+    String(applied.run),
+  ]);
+  const words = (kinds: UsersKindCounts): string =>
+    kinds
+      .map(({ what, count }) => `${t(`recovery.users.kind.${what}`)} (${formatNumber(count)})`)
+      .join(', ');
+  return (
+    <div className="flex flex-col gap-1 text-xs text-text-primary">
+      <p data-testid="recovery-users-written">
+        {written.length > 0
+          ? t('recovery.users.result.written', { alias, kinds: words(written) })
+          : t('recovery.users.result.writtenNothing', { alias })}
+      </p>
+      {left.length > 0 && (
+        <p data-testid="recovery-users-left">
+          {t('recovery.users.result.left', { kinds: words(left) })}
+        </p>
+      )}
+      {(left.length > 0 || applied.status === 'cancelled') && (
+        <p>{t('recovery.users.result.goOn', { run: applied.run })}</p>
+      )}
+      {written.length > 0 && (
+        <>
+          <p>{t('recovery.users.result.takeBack')}</p>
+          <code
+            className="break-all rounded-sm bg-surface-1 px-2 py-1 font-mono"
+            data-testid="recovery-users-take-back"
+          >
+            {takeBack}
+          </code>
+        </>
+      )}
+    </div>
+  );
+};
+
 /** What a run did, user by user: an address asked back awaits its owner, never "restored". */
-const ResultView: React.FC<{ applied: UsersApplyAnswer; alias: string }> = ({ applied, alias }) => {
+const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: string }> = ({
+  applied,
+  orgId,
+  alias,
+}) => {
   const { t } = useTranslation();
   return (
     <div className="flex flex-col gap-2" role="status" data-testid="recovery-users-result">
@@ -265,6 +334,7 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; alias: string }> = ({ ap
           {t(endKey, { run: applied.run, alias })}
         </p>
       ))}
+      <CutShort applied={applied} orgId={orgId} alias={alias} />
       {applied.emailsToPeople > 0 && (
         <p className="text-xs text-text-primary">
           {t('recovery.users.result.emails', {
@@ -629,7 +699,7 @@ export const RecoveryUsers: React.FC<RecoveryUsersProps> = ({
           testId="recovery-users-apply-error"
         />
       )}
-      {ran && <ResultView applied={ran.applied} alias={alias} />}
+      {ran && <ResultView applied={ran.applied} orgId={orgId} alias={alias} />}
       <div className="flex flex-wrap gap-2 border-t border-subtle pt-2">
         <Button
           size="sm"

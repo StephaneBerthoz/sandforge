@@ -493,16 +493,15 @@ describe('a removal', () => {
       org.assignments.length > 0 && soql.includes('FROM GroupMember')
         ? Promise.reject(new Error('socket hang up'))
         : query(soql)) as unknown as typeof query;
-    await expect(
-      applyUsers({
-        org: usersOrgOf({ ...org.connection, query: dropping }),
-        organization: ORG,
-        users: TESTERS,
-        store,
-        acceptUserEmails: true,
-        now: () => NOW,
-      }),
-    ).rejects.toThrow('socket hang up');
+    const stopped = await applyUsers({
+      org: usersOrgOf({ ...org.connection, query: dropping }),
+      organization: ORG,
+      users: TESTERS,
+      store,
+      acceptUserEmails: true,
+      now: () => NOW,
+    });
+    expect(stopped).toMatchObject({ kind: 'applied', answer: { status: 'partial', run: 1 } });
     expect(org.assignments).toHaveLength(1);
 
     const kept = await store.readNow(ACME.organizationId, 1);
@@ -518,6 +517,27 @@ describe('a removal', () => {
     expect(org.assignments).toEqual([]);
     expect(userIn(org, ACME.users.jane).frozen).toBe(true);
     expect(userIn(org, ACME.users.paul).isActive).toBe(false);
+  });
+
+  it('answers what it took back when the run’s file could not say so, partial, and finds nothing left the next time', async () => {
+    const { org, store } = await applied();
+    const write = store.write.bind(store);
+    store.write = () => Promise.reject(new Error('ENOSPC: no space left on device, write'));
+    const answer = await remove(org, store);
+
+    expect(usersRemoveAnswerSchema.parse(answer)).toEqual(answer);
+    expect(answer).toMatchObject({
+      status: 'partial',
+      notKept: 'ENOSPC: no space left on device, write',
+    });
+    expect(answer.users.flatMap((user) => user.undone).length).toBeGreaterThan(0);
+    expect(org.assignments).toEqual([]);
+
+    store.write = write;
+    const again = await remove(org, store);
+    expect(again.status).toBe('success');
+    expect(again.notKept).toBeUndefined();
+    expect((await store.read(ACME.organizationId, 1))?.removals).toHaveLength(1);
   });
 
   it('refuses a run another replaced, naming the one that holds what it set up', async () => {

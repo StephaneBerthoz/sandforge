@@ -11335,7 +11335,19 @@
         "emails_one": "A Salesforce enviou a {{formatted}} pessoa o link que confirma o endereço.",
         "emails_other": "A Salesforce enviou a {{formatted}} pessoas o link que confirma o endereço delas.",
         "refusedChange": "{{change}}: recusado ({{code}})",
-        "alreadyGone": "{{change}}: já feito, {{alias}} não o tinha mais"
+        "alreadyGone": "{{change}}: já feito, {{alias}} não o tinha mais",
+        "stopped": {
+          "session": "A execução {{run}} parou no meio do caminho: a sessão de {{alias}} terminou. Reconecte {{alias}} na página Organizações.",
+          "org": "A execução {{run}} parou no meio do caminho: {{alias}} deixou de responder. O canal de saída SandForge diz por quê.",
+          "runFile": "A execução {{run}} parou no meio do caminho: o arquivo dela nesta máquina não pôde ser gravado, e nada foi enviado depois disso. Libere espaço em disco ou restabeleça o direito de gravar nesse local.",
+          "endUnwritten": "A execução {{run}} não tinha mais nada a gravar, mas o arquivo dela nesta máquina não pôde dizer como terminou. Libere espaço em disco ou restabeleça o direito de gravar nesse local.",
+          "refused": "O que {{alias}} recusou antes disso aparece sob cada usuário."
+        },
+        "written": "Gravado em {{alias}} antes de parar: {{kinds}}.",
+        "writtenNothing": "Nada foi gravado em {{alias}} antes de parar.",
+        "left": "Não gravado: {{kinds}}.",
+        "goOn": "Para continuar, simule novamente e depois aplique: a próxima execução assume a partir da execução {{run}} e grava o que falta.",
+        "takeBack": "Para desfazer o que ela gravou, execute isto em um terminal, que pergunta antes de gravar:"
       },
       "save": "Salvar a lista para a próxima atualização",
       "export": "Exportar users.json",
@@ -11391,6 +11403,16 @@
           "workflowRules": "Não foi possível ler as regras de fluxo de trabalho de {{alias}}: não se sabe se alguma é disparada quando um usuário é gravado."
         },
         "notDeduced": "Não foi possível ler o que {{alias}} executa quando um usuário é gravado: não se sabe o que seria disparado."
+      },
+      "kind": {
+        "email": "endereços solicitados de volta",
+        "active": "ativações e desativações",
+        "frozen": "congelamentos e descongelamentos",
+        "profile": "perfis",
+        "permissionSet": "conjuntos de permissões",
+        "permissionSetGroup": "grupos de conjuntos de permissões",
+        "permissionSetLicense": "licenças do conjunto de permissões",
+        "group": "grupos e filas"
       }
     }
   },

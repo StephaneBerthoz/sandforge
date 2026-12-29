@@ -43,6 +43,7 @@
 
 import type { UsersChange, UsersRemoveAnswer } from '@sandforge/shared';
 
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   inChunks,
   soqlList,
@@ -555,7 +556,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     };
   });
   const keptCount = users.reduce((sum, user) => sum + (user.kept?.length ?? 0), 0);
-  const status: UsersRemoveAnswer['status'] = cancelled
+  let status: UsersRemoveAnswer['status'] = cancelled
     ? 'cancelled'
     : keptCount > 0 || read.untold
       ? 'partial'
@@ -576,7 +577,13 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       },
     ],
   };
-  await store.write(journaled);
+  // Said, never thrown: what was taken back is, and an error alone told
+  // someone whose disk was full that nothing had been.
+  let notKept: string | undefined;
+  await store.write(journaled).catch((err: unknown) => {
+    notKept = extractErrorMessage(err).slice(0, 4_000) || 'no word';
+    if (status === 'success') status = 'partial';
+  });
 
   return {
     org: input.organization,
@@ -589,6 +596,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
             read.said + (read.untold ? '. Another removal of the run goes by its file alone' : ''),
         }
       : {}),
+    ...(notKept !== undefined ? { notKept } : {}),
     apiRequests: requests(),
   };
 }

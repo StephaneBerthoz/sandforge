@@ -876,6 +876,53 @@ describe('a run', () => {
     expect((JSON.parse(readFileSync(kept, 'utf8')) as { status: string }).status).toBe('partial');
   });
 
+  it('ends on 3, partial, when the session ends part way: what it gave, what it did not and the way on, and the audit trail counts it', async () => {
+    const { org } = reach(acmeSetup());
+    const query = org.connection.query.bind(org.connection);
+    org.connection.query = ((soql: string) =>
+      org.assignments.length > 0
+        ? Promise.reject(
+            Object.assign(new Error('Session expired or invalid'), {
+              errorCode: 'INVALID_SESSION_ID',
+            }),
+          )
+        : query(soql)) as typeof org.connection.query;
+
+    expect(
+      await run(
+        'apply',
+        '--org',
+        'uat',
+        '--config',
+        configFile(),
+        '--yes',
+        '--accept-user-emails',
+        '--json',
+      ),
+    ).toBe(3);
+    const json = answer();
+    expect(usersApplyAnswerSchema.parse(json)).toEqual(json);
+    expect(json).toMatchObject({
+      run: 1,
+      status: 'partial',
+      stopped: {
+        cause: 'session',
+        reason: 'INVALID_SESSION_ID: Session expired or invalid',
+      },
+    });
+    expect(stderr).toContain(
+      'stopped before its end: the session of the org ended ' +
+        '(INVALID_SESSION_ID: Session expired or invalid)',
+    );
+    expect(stderr).toMatch(/^ {2}written: .*permission set\(s\)/m);
+    expect(stderr).toMatch(/^ {2}not written: 1 group\(s\) or queue\(s\), 1 address/m);
+    expect(stderr).toContain('gone on with by: the same line with --replaces 1');
+    expect(stderr).toMatch(/^taken back by: .* remove --org uat --run 1 --yes$/m);
+    const [entry] = diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+    expect(entry).toMatchObject({ action: 'users_apply', outcome: 'partial', details: { run: 1 } });
+    expect(entry.objects.length).toBeGreaterThan(0);
+  });
+
   it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
     let stopped = false;
     reach(

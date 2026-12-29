@@ -257,18 +257,24 @@ The file names each call before it goes: of a run stopped during one, remove
 reads in the org what the call gave or set, takes it back with the rest and says
 so (cutShort with --json). What it cannot tell the run gave is kept and named,
 exit 3: an access the org dates from another time, a call it may still be at.
+A run whose org stops answering part way, its session ended among others, or
+whose file the disk refuses, stops there, exit 3: it says what it wrote and what
+it did not (stopped with --json). --replaces <n> goes on with it, remove --run
+<n> takes back what it wrote.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
      owner included, said; remove: everything put back
   1  refused before its first write, every refusal said (the plan, the dry run
-     and the apply alike), or the org could not be reached
+     and the apply alike), or the org could not be reached, or stopped
+     answering before the first write
   2  a bad command line or config, or a question with no terminal to answer it
      (give --yes)
   3  partial: the org refused a write the plan took for possible — a license
      taken since, a deactivation it will not do —, the user named in the org's
-     code and words, the others set up; or a removal kept something, said why,
-     or could not tell what a run stopped during a call had given
+     code and words, the others set up; a run stopped part way; or a removal
+     kept something, said why, or could not tell what a run stopped during a
+     call had given
   130  Ctrl-C (143 SIGTERM, 129 SIGHUP): the run ends after the step under
      way, its file saying what it holds, for remove to take back
 `;
@@ -784,6 +790,47 @@ function goneWords(change: UsersChange): string {
     : `${changeWords(change)} already: the org no longer held it`;
 }
 
+/** The kinds of change a run makes, as the lines of one stopped count them. */
+const KIND_NAMES: Record<UsersChange['what'], string> = {
+  email: 'address(es) asked back',
+  active: 'activation(s)',
+  frozen: 'freeze(s)',
+  profile: 'profile(s)',
+  permissionSet: 'permission set(s)',
+  permissionSetGroup: 'permission set group(s)',
+  permissionSetLicense: 'permission set license(s)',
+  group: 'group(s) or queue(s)',
+};
+
+/** Changes counted per kind, in the order they come: `10 permission set(s), 2 profile(s)`. */
+function countedByKind(changes: readonly UsersChange[]): string {
+  const counts = new Map<UsersChange['what'], number>();
+  for (const change of changes) counts.set(change.what, (counts.get(change.what) ?? 0) + 1);
+  return [...counts].map(([what, count]) => `${count} ${KIND_NAMES[what]}`).join(', ');
+}
+
+/** What a run stopped before its end says: why, what it wrote, what it did not come to, and the way on. */
+function stoppedLines(answer: UsersApplyAnswer): string[] {
+  const { stopped } = answer;
+  if (stopped === undefined) return [];
+  const why = {
+    session: `the session of the org ended (${stopped.reason})`,
+    org: `the org stopped answering (${stopped.reason})`,
+    runFile: `its file on this machine could not be written (${stopped.reason})`,
+  }[stopped.cause];
+  if (stopped.left.length === 0) {
+    return [`nothing was left to send, but ${why}: its file may not say how the run ended`];
+  }
+  const wrote = countedByKind(answer.users.flatMap((user) => user.done));
+  const left = stopped.left.map(({ what, count }) => `${count} ${KIND_NAMES[what]}`).join(', ');
+  return [
+    `stopped before its end: ${why}`,
+    `  written: ${wrote === '' ? 'nothing' : wrote}`,
+    `  not written: ${left}`,
+    `gone on with by: the same line with --replaces ${answer.run}, which writes what is left`,
+  ];
+}
+
 /** The lines of a run. */
 function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
   const lines = [`run ${answer.run} of the users of ${orgWords(answer.org)}: ${answer.status}`];
@@ -805,7 +852,8 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
     if (
       user.done.length === 0 &&
       (user.refused ?? []).length === 0 &&
-      (user.alreadyGone ?? []).length === 0
+      (user.alreadyGone ?? []).length === 0 &&
+      (answer.stopped?.left ?? []).length === 0
     ) {
       lines.push(`  ${user.username}: nothing to do`);
     }
@@ -816,6 +864,7 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
         'org answered it, and the next plan reads them',
     );
   }
+  lines.push(...stoppedLines(answer));
   lines.push(
     `taken back by: ${commandOf('users')} remove --org ${alias} --run ${answer.run} --yes`,
   );
@@ -851,6 +900,12 @@ function removeLines(answer: UsersRemoveAnswer, alias: string): string[] {
     }
   }
   if (answer.cutShort !== undefined) lines.push(`  ${answer.cutShort}`);
+  if (answer.notKept !== undefined) {
+    lines.push(
+      `the run's file could not say this removal (${answer.notKept}): what is above is done; ` +
+        'once the file can be written, the same line again finds it gone and says so there',
+    );
+  }
   for (const refusal of answer.refusals ?? []) lines.push(refusedLine(refusal));
   lines.push(`API requests: ${answer.apiRequests}`);
   return lines;
@@ -974,8 +1029,7 @@ async function planOrApply(
       ...gated.options,
     });
   } catch (err: unknown) {
-    // Failed part way, as the page records such a run: what it wrote before
-    // is in its file, and in the org.
+    // Failed before its first write: stopped later, a run answers what it wrote.
     auditUsersRun(reached, args.org, { action: 'users_apply', outcome: 'failure' });
     throw err;
   } finally {

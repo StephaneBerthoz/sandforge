@@ -555,6 +555,34 @@ export const usersAppliedUserSchema = z
 /** How a run of `sandforge users` ended: 0, 1 refused before its first write, 3 partial. */
 const usersStatusSchema = z.enum(['success', 'partial', 'failure', 'cancelled']);
 
+/** The kinds of change a run makes, as `usersChangeSchema` names them. */
+const USERS_CHANGE_KINDS = [
+  'email',
+  'active',
+  'frozen',
+  'profile',
+  'permissionSet',
+  'permissionSetGroup',
+  'permissionSetLicense',
+  'group',
+] as const satisfies ReadonlyArray<UsersChange['what']>;
+
+/** Why a run ended before its end: the org's session ended, a read the org did not answer, or the run's file, which could not be written. */
+const usersStoppedSchema = z.strictObject({
+  cause: z.enum(['session', 'org', 'runFile']),
+  /** In the words of what failed. */
+  reason: z.string().min(1).max(4_000),
+  /** The changes the run never came to, per kind: neither done nor refused. None when only its end is not in its file. */
+  left: z
+    .array(
+      z.strictObject({
+        what: z.enum(USERS_CHANGE_KINDS),
+        count: z.number().int().positive(),
+      }),
+    )
+    .max(USERS_CHANGE_KINDS.length),
+});
+
 /** What `sandforge users apply --json` answers. */
 export const usersApplyAnswerSchema = z.strictObject({
   org: usersOrgSchema,
@@ -573,12 +601,21 @@ export const usersApplyAnswerSchema = z.strictObject({
    * write as the org answered it, and the next plan reads them.
    */
   notReadBack: z.string().min(1).max(4_000).optional(),
+  /**
+   * What stopped the run before its end. What it did before is under each
+   * user, as the org answered it: the run is partial, a failure when it had
+   * written nothing. A run that names it (`--replaces <n>`) writes what is
+   * left; `remove --run <n>` takes back what it wrote.
+   */
+  stopped: usersStoppedSchema.optional(),
   /** What the run says beside what it did: that git may commit the folder its file is kept in. */
   notes: z.array(z.string().min(1).max(10_000)).max(10).optional(),
 });
 
 export type UsersAppliedUser = z.infer<typeof usersAppliedUserSchema>;
 export type UsersApplyAnswer = z.infer<typeof usersApplyAnswerSchema>;
+/** What stopped a run of the users before its end: see `usersApplyAnswerSchema.stopped`. */
+export type UsersStopped = z.infer<typeof usersStoppedSchema>;
 
 // ─── What a removal answers ──────────────────────────────────────────────────
 
@@ -615,6 +652,12 @@ export const usersRemoveAnswerSchema = z.strictObject({
    * answered. What nobody can tell of them is under each user's `kept`.
    */
   cutShort: z.string().min(1).max(4_000).optional(),
+  /**
+   * Why the run's file could not say this removal, which is partial for it:
+   * what it took back is taken back, and the run is still listed as standing
+   * until another removal, which finds it gone, can say so.
+   */
+  notKept: z.string().min(1).max(4_000).optional(),
   refusals: z
     .array(usersRefusalSchema)
     .max(USERS_RUN_MAX + 20)
