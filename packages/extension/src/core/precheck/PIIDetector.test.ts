@@ -958,6 +958,42 @@ describe('PIIDetector', () => {
       expect(result.piiFields).toHaveLength(1);
       expect(result.piiFields[0].fieldApiName).toBe('SSN__c');
     });
+
+    it('reads a contact field as a person account shows it, __pc, as it reads it on the contact', () => {
+      const detector = new PIIDetector();
+      const named = (candidate: FieldDescribe): string | undefined =>
+        detector.detectPII('Account', [candidate]).piiFields[0]?.pattern;
+      const key = { unique: true, externalId: true };
+      const asShown: Array<[name: string, type: string, facts?: Partial<FieldDescribe>]> = [
+        ['SSN', 'double'],
+        ['SSN', 'string', key],
+        ['Passport', 'string', key],
+        ['IBAN', 'string', key],
+        ['IBAN', 'encryptedstring', { externalId: true }],
+        ['Birthdate', 'date', key],
+      ];
+      for (const [name, type, facts] of asShown) {
+        const shown = named({ ...field(`${name}__pc`, 'Reference', type), ...facts });
+        expect(shown, `${name}__pc ${type}`).toBeDefined();
+        expect(shown).toBe(named({ ...field(`${name}__c`, 'Reference', type), ...facts }));
+      }
+
+      // What only looks like one is left there as it is on the contact.
+      const lookAlikes: Array<[name: string, type: string, facts?: Partial<FieldDescribe>]> = [
+        ['Assn', 'string', key],
+        ['Passport_Verified', 'boolean'],
+        ['Passport_Office_Region', 'picklist'],
+        ['Iban_Checked_On', 'date'],
+        ['Lesson_Count', 'double'],
+        ['Partner_Reference', 'string', key],
+      ];
+      for (const [name, type, facts] of lookAlikes) {
+        for (const suffix of ['__c', '__pc']) {
+          const read = named({ ...field(`${name}${suffix}`, 'Reference', type), ...facts });
+          expect(read, `${name}${suffix}`).toBeUndefined();
+        }
+      }
+    });
   });
 
   describe('getPatterns', () => {

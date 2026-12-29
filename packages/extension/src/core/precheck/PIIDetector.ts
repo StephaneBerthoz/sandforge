@@ -345,6 +345,13 @@ const TEXT_TYPES: ReadonlySet<string> = new Set(['string', 'textarea', 'encrypte
 const BIRTH_DATE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'date', 'datetime']);
 
 /**
+ * What ends the API name of a field an admin added: `__c`, or `__pc` where a
+ * person account shows its contact's. Left on, `SSN__pc` was no `ssn` on a
+ * key, a number or a date, whose words are not read apart.
+ */
+const CUSTOM_SUFFIX = /__p?c$/i;
+
+/**
  * Whether a field's API name says it holds a person's name, as the detector
  * reads it: run together, or by its words (`CustomerFirstName__c`,
  * `ContactPrenom__c`), in English, French, German, Spanish, Portuguese or Dutch.
@@ -354,7 +361,10 @@ const BIRTH_DATE_TYPES: ReadonlySet<string> = new Set([...TEXT_TYPES, 'date', 'd
  * @param apiName - The field's API name, custom suffix included or not.
  */
 export function isPersonNameField(apiName: string): boolean {
-  const readings = [apiName.toLowerCase().replace(/__c$/i, ''), ...wordRuns(apiNameWords(apiName))];
+  const readings = [
+    apiName.toLowerCase().replace(CUSTOM_SUFFIX, ''),
+    ...wordRuns(apiNameWords(apiName)),
+  ];
   return readings.some((name) => PERSON_NAME.test(name) || PERSON_NAME_OTHER_LANGUAGES.test(name));
 }
 
@@ -524,7 +534,7 @@ export class PIIDetector {
    * `wordTypes` that is no key.
    */
   private detectByName(field: FieldDescribe, detected: Map<string, PIIField>): void {
-    const nameToCheck = field.apiName.toLowerCase().replace(/__c$/i, '');
+    const nameToCheck = field.apiName.toLowerCase().replace(CUSTOM_SUFFIX, '');
     const words = apiNameWords(field.apiName);
     const wordsToCheck = words.join(' ');
     const labelToCheck = field.label.toLowerCase();

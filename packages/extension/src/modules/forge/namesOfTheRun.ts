@@ -125,8 +125,8 @@ export interface NameFields {
   whole: readonly string[];
 }
 
-/** A field that holds a middle name. */
-const MIDDLE_NAME = /^middle[_ ]?name(?:__c)?$/i;
+/** A field that holds a middle name, a contact's as a person account shows it too. */
+const MIDDLE_NAME = /^middle[_ ]?name(?:__p?c)?$/i;
 
 /** The fields of the addresses given beside the names of whoever wrote in, among names held whole. */
 export function addressesBeside(whole: readonly string[]): string[] {

@@ -68,6 +68,18 @@ describe('nameFieldsOf', () => {
       { person: { first: 'FirstName', last: 'LastName' }, company: 'Company', whole: [] },
     ],
     ['Account', ['Name', 'Phone'], { company: 'Name', whole: [] }],
+    // A person account, whose contact's own fields end in __pc.
+    [
+      'Account',
+      ['FirstName', 'LastName', 'Middle_Name__pc'],
+      { person: { first: 'FirstName', last: 'LastName', middle: 'Middle_Name__pc' }, whole: [] },
+    ],
+    // How many letters it has is no middle name.
+    [
+      'Account',
+      ['FirstName', 'LastName', 'Middle_Name_Length__pc'],
+      { person: { first: 'FirstName', last: 'LastName' }, whole: [] },
+    ],
     [
       'Case',
       ['SuppliedName', 'SuppliedCompany'],
