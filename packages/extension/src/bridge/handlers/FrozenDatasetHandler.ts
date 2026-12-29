@@ -4220,7 +4220,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, notReplaced.error, {
         code: notReplaced.code,
         retryable: notReplaced.retryable,
-        ...(earlierOpen ? { extraPayload: { written: 0 } } : {}),
+        extraPayload: { written: 0 },
       });
       return;
     }

@@ -985,11 +985,15 @@ describe('sandforge-frozen load --reload, a replace', () => {
     expect(writes).toEqual([]);
     expect(process.exitCode).toBe(1);
     const answer = JSON.parse(printed.join('')) as {
+      refused?: { code: string; message: string };
       posted: Array<{ type: string; payload: { code?: string } }>;
     };
     expect(answer.posted.find((m) => m.type === 'frozen:load:error')?.payload.code).toBe(
       'REPLACE_LEAVES_RECORDS',
     );
+    // As every other refusal before the first write, for a pipeline to read.
+    expect(answer.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
+    expect(answer.refused?.message).toContain('Nothing was written.');
   });
 
   describe('while the target runs automation as its purge deletes', () => {

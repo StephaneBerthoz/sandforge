@@ -21,6 +21,7 @@ import {
 } from './sandforge-frozen.js';
 import { PREVIEW_UNREAD } from './removal/previewWords.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
+import { RELOAD_WAYS_OUT } from '../src/modules/frozendataset/undeletableHold.js';
 
 /** A command line, as `process.argv` hands it over. */
 function argv(...args: string[]): string[] {
@@ -3425,6 +3426,23 @@ describe('refusedFirstOf', () => {
     );
     expect(messageLines(load)).toEqual(['refused (NOT_INITIALIZED): NOT_INITIALIZED words']);
     expect(refusedFirstOf(error('frozen:load:error', 'PRODUCTION_GUARD_MISSING'))).toBeUndefined();
+  });
+
+  it('takes a reload refused for the records it would leave once its error says nothing was written, its ways out an environment’s when one relays it', () => {
+    const { leaveThem, takeThem } = RELOAD_WAYS_OUT;
+    const message = `Nothing was written. ${leaveThem} ${takeThem}`;
+    const payload = { code: 'REPLACE_LEAVES_RECORDS', message };
+    const said = (more: object) =>
+      refusedFirstOf({ type: 'frozen:load:error', payload: { ...payload, ...more } });
+
+    expect(said({})).toBeUndefined();
+    expect(said({ written: 0 })).toEqual(payload);
+    vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env apply');
+    const relayed = said({ written: 0 });
+    vi.unstubAllEnvs();
+    expect(relayed?.message).toContain('give the resource another name in the file');
+    expect(relayed?.message).not.toContain(leaveThem);
+    expect(relayed?.message).not.toContain(takeThem);
   });
 
   it('takes none that may come once records were written or deleted, nor one with nothing to do', () => {

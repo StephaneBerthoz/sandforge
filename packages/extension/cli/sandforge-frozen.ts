@@ -144,7 +144,13 @@ import { givenBackHere } from './removal/givenBackHere.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { namedIn } from './removal/redatedByAutomation.js';
 import { lostSessionFirst } from './lostSession.js';
-import { relayTakes, relayedBy, startedByTheServer } from './relayWords.js';
+import {
+  relayTakes,
+  relayedBy,
+  relayedByAnEnvironment,
+  startedByTheServer,
+  withEnvironmentWaysOut,
+} from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { frozenLoadVerdict } from './moduleVerdicts.js';
 import {
@@ -584,7 +590,8 @@ ${checkpointFirstHelp({
                          "wouldBeRefused" and "wouldBeRefusedCodes" too, as a seed's
                          does —; and what refused a load before it wrote — a
                          production target, its count past --max-total, what its
-                         configuration leaves undeclared, what runs as it writes,
+                         configuration leaves undeclared, what a removal of the
+                         loads it replaces would leave, what runs as it writes,
                          its purge, its checkpoint, its emails or its mute — or a
                          removal
                          before its first delete — what fires as it deletes, its mute
@@ -1558,15 +1565,15 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
  * The codes a step's error carries both before its first write and after it,
  * by each step's error: a refusal only when the error says nothing was
  * written (`written: 0`). A load's count gate refuses it before it writes,
- * and its configuration's gaps too; a placeholder the target refused once
- * the load had purged, or created a first placeholder, is LOAD_CONFIG as
- * well. Read as refused, that load's answer said `refused` for a load that
- * wrote, and `sandforge env` kept nothing of what it wrote. Said as the
- * panel's error alone, a refusal before the first write gave a pipeline no
- * `refused`.
+ * and its configuration's gaps and what a reload would leave too; a
+ * placeholder the target refused once the load had purged, or created a first
+ * placeholder, is LOAD_CONFIG as well. Read as refused, that load's answer
+ * said `refused` for a load that wrote, and `sandforge env` kept nothing of
+ * what it wrote. Said as the panel's error alone, a refusal before the first
+ * write gave a pipeline no `refused`.
  */
 const REFUSED_WHEN_UNWRITTEN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ['frozen:load:error', new Set(['MAX_RECORDS', 'LOAD_CONFIG'])],
+  ['frozen:load:error', new Set(['MAX_RECORDS', 'LOAD_CONFIG', 'REPLACE_LEAVES_RECORDS'])],
 ]);
 
 /**
@@ -1583,7 +1590,10 @@ export function refusedFirstOf(message: Posted): RunRefusal | undefined {
   const first =
     REFUSED_FIRST_CODES.get(type)?.has(code) === true ||
     (REFUSED_WHEN_UNWRITTEN.get(type)?.has(code) === true && message.payload?.written === 0);
-  return first ? { code, message: String(message.payload?.message ?? '') } : undefined;
+  if (!first) return undefined;
+  // An environment prints this line as its script says it.
+  const said = String(message.payload?.message ?? '');
+  return { code, message: relayedByAnEnvironment() ? withEnvironmentWaysOut(said) : said };
 }
 
 /**

@@ -97,18 +97,11 @@ async function frozen(seconds: number, ...line: string[]) {
     new AbortController().signal,
   );
   const answer = JSON.parse(run.stdout) as {
-    posted: Array<{
-      type: string;
-      payload: { report?: LoadReport; code?: string; message?: string };
-    }>;
+    refused?: { code: string; message: string };
+    posted: Array<{ type: string; payload: { report?: LoadReport } }>;
   };
-  const posted = (type: string) => answer.posted.find((message) => message.type === type)?.payload;
-  return {
-    code: run.code,
-    said: run.stderr,
-    refused: posted('frozen:load:error'),
-    report: posted('frozen:load:response')?.report,
-  };
+  const report = answer.posted.find(({ type }) => type === 'frozen:load:response')?.payload.report;
+  return { code: run.code, said: run.stderr, refused: answer.refused, report };
 }
 
 /** The contact made by hand under the first account loaded, as the org holds it. */
@@ -176,6 +169,7 @@ describe('load --reload over a contact made by hand under an account of the load
     expect(refused.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
     expect(refused.refused?.message).toMatch(/Contact/);
     expect(refused.refused?.message).not.toMatch(/AccountContactRelation/);
+    expect(refused.said).toContain('refused (REPLACE_LEAVES_RECORDS): A removal of the loads');
     expect(refused.refused?.message).toMatch(
       /not told to include these:[\s\S]*Or, for Account, deactivate[\s\S]*told to include them/,
     );

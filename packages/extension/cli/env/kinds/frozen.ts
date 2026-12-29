@@ -51,8 +51,7 @@ import {
 import { frozenProjectConfigPayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
 import { frozenDatasetDigest } from '../../../src/modules/frozendataset/datasetDigest.js';
-import { RELOAD_WAYS_OUT } from '../../../src/modules/frozendataset/undeletableHold.js';
-import { environmentWaysOut } from '../../relayWords.js';
+import { withEnvironmentWaysOut } from '../../relayWords.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
   codesSaidIn,
@@ -470,10 +469,9 @@ function postedError(
 ): { message: string; code?: string } | undefined {
   const error = posted.find((message) => message.type.endsWith(':error'))?.payload;
   if (error === undefined) return undefined;
-  const { leaveThem, takeThem } = environmentWaysOut();
-  const message = (typeof error['message'] === 'string' ? error['message'] : 'refused')
-    .replace(RELOAD_WAYS_OUT.leaveThem, () => leaveThem)
-    .replace(RELOAD_WAYS_OUT.takeThem, () => takeThem);
+  const message = withEnvironmentWaysOut(
+    typeof error['message'] === 'string' ? error['message'] : 'refused',
+  );
   const code = typeof error['code'] === 'string' ? error['code'] : undefined;
   return { message, ...(code !== undefined ? { code } : {}) };
 }

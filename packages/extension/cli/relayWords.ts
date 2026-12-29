@@ -7,6 +7,7 @@
  * apply's removals said "--sweep takes them first", which only a destroy takes.
  */
 
+import { RELOAD_WAYS_OUT } from '../src/modules/frozendataset/undeletableHold.js';
 import { commandOf } from './invocation.js';
 import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 
@@ -63,6 +64,14 @@ export function environmentWaysOut(): { leaveThem: string; takeThem: string } {
       '--include-changed deletes too what was changed since, and what was added under it since, ' +
       'whoever changed or made it), then apply.',
   };
+}
+
+/** What a Frozen load says, with those ways past its refusal in place of the ones it names (`RELOAD_WAYS_OUT`). */
+export function withEnvironmentWaysOut(message: string): string {
+  const { leaveThem, takeThem } = environmentWaysOut();
+  return message
+    .replace(RELOAD_WAYS_OUT.leaveThem, () => leaveThem)
+    .replace(RELOAD_WAYS_OUT.takeThem, () => takeThem);
 }
 
 /**
