@@ -920,7 +920,7 @@ describe('a run', () => {
     expect(stderr).toMatch(/^ {2}written: .*permission set\(s\)/m);
     expect(stderr).toMatch(/^ {2}not written: 1 group\(s\) or queue\(s\), 1 address/m);
     expect(stderr).toContain('gone on with by: the same line with --replaces 1');
-    expect(stderr).toMatch(/^taken back by: .* remove --org uat --run 1 --yes$/m);
+    expect(stderr).toMatch(/^undone by: .* remove --org uat --run 1 --yes$/m);
     const [entry] = diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
     expect(entry).toMatchObject({ action: 'users_apply', outcome: 'partial', details: { run: 1 } });
     expect(entry?.objects?.length).toBeGreaterThan(0);
@@ -970,7 +970,7 @@ describe('a run', () => {
       /^ {2}may have been written, no answer came back: 1 permission set\(s\)$/m,
     );
     expect(stderr).toMatch(/^ {2}not written: 1 group\(s\) or queue\(s\)$/m);
-    expect(stderr).toMatch(/^taken back by: .* remove --org uat --run 1 --yes$/m);
+    expect(stderr).toMatch(/^undone by: .* remove --org uat --run 1 --yes$/m);
   });
 
   it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {
@@ -1680,7 +1680,7 @@ describe('in a sandbox the editor marks Staging', () => {
 
     expect(await run('remove', '--org', 'uat', '--run', '1')).toBe(2);
     expect(stderr).toContain(
-      'uat is a sandbox marked Staging, which may hold real data. Take back run 1 of the users of uat as above?',
+      'uat is a sandbox marked Staging, which may hold real data. Undo run 1 of the users of uat as above?',
     );
     expect(await run('apply', '--org', 'uat', '--config', without(), '--replaces', '1')).toBe(2);
     expect(stderr).toContain(
