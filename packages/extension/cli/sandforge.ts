@@ -27,9 +27,9 @@ import { readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { commandOf, doctorCommand } from './invocation.js';
-import { answerFailuresInJson } from './jsonFailure.js';
 import { ORG_WORDS, orgLine } from './orgFlags.js';
 import { saidLine, saidThrown } from './saidLine.js';
+import { holdOutputWhole } from './wholeOutput.js';
 
 /** Every script of this folder, by the name `sandforge` takes, with what it does. */
 export const TOOLS = {
@@ -304,9 +304,13 @@ export async function main(
 if (/(?:^|[\\/])sandforge\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   // With --json, a word it does not take is answered on stdout too; the
   // script it runs is heard by the same hook, under its own name.
-  answerFailuresInJson();
-  main().catch((err: unknown) => {
-    process.stderr.write(`${saidThrown(err)}\n`);
-    process.exit(1);
-  });
+  holdOutputWhole();
+  // A script it loads goes on once loaded, and ends the process itself.
+  const { kind } = dispatchOf(process.argv.slice(2));
+  main()
+    .then(() => (kind === 'run' ? undefined : process.exit(process.exitCode ?? 0)))
+    .catch((err: unknown) => {
+      process.stderr.write(`${saidThrown(err)}\n`);
+      process.exit(1);
+    });
 }

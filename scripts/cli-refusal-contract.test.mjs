@@ -420,7 +420,7 @@ test('each script ends an error thrown out of its main as the helper ends a run 
   const clone = readFileSync(join(cli, 'sandforge-clone.ts'), 'utf8');
   assert.match(
     clone,
-    /main\(\)\.catch\(\(err: unknown\) => \{\s*const end = endOfAThrow\(err\);\s*process\.stderr\.write\(`\$\{saidLines\(end\.line\)\}\\n`\);\s*process\.exit\(end\.exitCode\);/,
+    /main\(\)\s*\.then\(\(\) => process\.exit\(process\.exitCode \?\? 0\)\)\s*\.catch\(\(err: unknown\) => \{\s*const end = endOfAThrow\(err\);\s*process\.stderr\.write\(`\$\{saidLines\(end\.line\)\}\\n`\);\s*process\.exit\(end\.exitCode\);/,
     'sandforge-clone.ts: an error out of main no longer ends as endOfAThrow says',
   );
   const table = readFileSync(join(cli, 'sandforge-clone.refusalContract.test.ts'), 'utf8');

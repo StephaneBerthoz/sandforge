@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Readable } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -103,6 +104,62 @@ describe('a run whose target does not say who the session is', () => {
   });
 });
 
+describe('a run that left a call no one answered', () => {
+  /** Three answers of it: 6 MB in all. */
+  const SIZE_OF_ONE = 2_000_000;
+
+  /** The run, its stdout for `read` to take, and how it ended: its code, its signal, its stderr. */
+  async function ended(read: (stdout: Readable) => Promise<void>): Promise<{
+    end: [number | null, NodeJS.Signals | null];
+    stderr: string;
+  }> {
+    const child = spawn(
+      process.execPath,
+      [...process.execArgv, PROBE, 'call-left', String(SIZE_OF_ONE)],
+      { cwd: __dirname, stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+    // Held by what it left behind, it would stay for half an hour.
+    const late = setTimeout(() => child.kill('SIGKILL'), STARTS_WITHIN / 2);
+    const closed = once(child, 'close');
+    await read(child.stdout);
+    const end = (await closed) as [number | null, NodeJS.Signals | null];
+    clearTimeout(late);
+    return { end, stderr };
+  }
+
+  it(
+    'gives a reader that takes its time all of it, then ends',
+    async () => {
+      const chunks: Buffer[] = [];
+      const { end, stderr } = await ended(async (stdout) => {
+        for await (const chunk of stdout) {
+          chunks.push(chunk as Buffer);
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      });
+      expect({ end, stderr }).toEqual({ end: [0, null], stderr: 'went to its end\n' });
+      const lines = Buffer.concat(chunks).toString().trimEnd().split('\n');
+      expect(lines.map((line) => (JSON.parse(line) as { step: number }).step)).toEqual([1, 2, 3]);
+      expect(lines.join('').length).toBeGreaterThan(3 * SIZE_OF_ONE);
+    },
+    STARTS_WITHIN,
+  );
+
+  it(
+    'goes to its end for a reader that leaves before it, what it writes in an org being no one else’s to finish',
+    async () => {
+      const { end, stderr } = await ended(async (stdout) => {
+        await once(stdout, 'data');
+        stdout.destroy();
+      });
+      expect({ end, stderr }).toEqual({ end: [0, null], stderr: 'went to its end\n' });
+    },
+    STARTS_WITHIN,
+  );
+});
+
 describe('a script’s output read through a pipe', () => {
   it(
     'reaches the reader whole although the script ends at once with process.exit()',
@@ -124,7 +181,7 @@ describe('a script’s output read through a pipe', () => {
     STARTS_WITHIN,
   );
 
-  it('is held whole by every script, before its main runs', () => {
+  it('is held whole by every script, before its main runs, and each ends as its main returns', () => {
     const scripts = readdirSync(__dirname).filter(
       (name) => /^sandforge-[a-z]+\.ts$/.test(name) && !name.endsWith('.test.ts'),
     );
@@ -132,6 +189,12 @@ describe('a script’s output read through a pipe', () => {
     for (const name of scripts) {
       const source = readFileSync(join(__dirname, name), 'utf8');
       expect(source, name).toMatch(/\n {2}holdOutputWhole\(\);\n {2}main\(\)/);
+      // Its code is 0 or not: a call no one answered holds the process either
+      // way. The server makes none, and ends once its last answers are out.
+      if (name === 'sandforge-mcp.ts') continue;
+      expect(source, name).toMatch(
+        /\n {2}main\(\)\n {4}\.then\(\(\) => process\.exit\((?:process\.exitCode \?\? 0)?\)\)/,
+      );
     }
   });
 });

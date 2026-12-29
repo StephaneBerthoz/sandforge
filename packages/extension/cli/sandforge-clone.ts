@@ -8776,9 +8776,11 @@ export function endOfAThrow(err: unknown): { line: string; exitCode: number } {
 // Only when run as a script: importing the module must not start a clone.
 if (/sandforge-clone\.[cm]?[jt]s$/.test(process.argv[1] ?? '')) {
   holdOutputWhole();
-  main().catch((err: unknown) => {
-    const end = endOfAThrow(err);
-    process.stderr.write(`${saidLines(end.line)}\n`);
-    process.exit(end.exitCode);
-  });
+  main()
+    .then(() => process.exit(process.exitCode ?? 0))
+    .catch((err: unknown) => {
+      const end = endOfAThrow(err);
+      process.stderr.write(`${saidLines(end.line)}\n`);
+      process.exit(end.exitCode);
+    });
 }

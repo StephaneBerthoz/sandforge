@@ -2529,10 +2529,12 @@ function smallerCallsLines(entries: readonly FrozenSmallerCalls[]): string[] {
 // `tsx` runs this file directly; the check keeps it silent under test.
 if (process.argv[1]?.includes('sandforge-autopilot')) {
   holdOutputWhole();
-  main().catch((err: unknown) => {
-    process.stderr.write(`${saidThrown(err)}\n`);
-    process.exit(1);
-  });
+  main()
+    .then(() => process.exit(process.exitCode ?? 0))
+    .catch((err: unknown) => {
+      process.stderr.write(`${saidThrown(err)}\n`);
+      process.exit(1);
+    });
 }
 
 export type { Connection };
