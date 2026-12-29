@@ -289,7 +289,7 @@ describe('observeOrgReaction', () => {
     expect(orgReactionLines(reaction)).toEqual([
       "after the run: the target's automation made nothing tied to the run's records, and the " +
         "run's user queued no Apex job in its window (1 object looked at; ContentDocumentLink " +
-        'not looked at: it keeps no creator or creation date, and its records go with the ' +
+        'not looked at: it keeps no creator or creation date, and its records follow the ' +
         'records they belong to)',
     ]);
   });

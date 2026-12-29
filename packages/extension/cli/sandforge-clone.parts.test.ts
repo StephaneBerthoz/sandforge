@@ -805,11 +805,11 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
         "reads as the automation's, and one changed by hand before the run's last write as " +
         'unchanged: check the names before it), or delete them by hand, then run the removal ' +
         'again; --preview says what of it their delete leaves changed since, which ' +
-        '--include-changed takes',
+        '--include-changed deletes',
     );
     expect(resumedLines.join('\n')).not.toContain('during the run');
     expect(resumedLines.join('\n')).not.toMatch(/: --sweep deletes them/);
-    expect(resumedLines.join('\n')).not.toContain('takes them first');
+    expect(resumedLines.join('\n')).not.toContain('deletes them first');
   });
 
   it('the cut part, the resume having written under its opportunity within the minute: the resume’s records hold it as the run’s, not as what a sweep takes, and the line counts the contact the hand-made role holds', async () => {
@@ -906,7 +906,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     const listed = await sweepListOf(s1, at('10:05:00'));
 
     expect(listed).toEqual([['OpportunityContactRole', 1, 1, 0]]);
-    expect(stderr.join('\n')).not.toContain('--sweep-late takes them');
+    expect(stderr.join('\n')).not.toContain('--sweep-late deletes them');
     expect(stderr).toContain(LEAVES_THE_RESUME);
   });
 
@@ -988,7 +988,7 @@ describe('sandforge-clone --remove of a run cut and taken up: its parts, removed
     const listed = await sweepListOf(s1, at('10:05:00'));
 
     expect(listed).toEqual([]);
-    expect(stderr.join('\n')).not.toContain('--sweep-late takes them');
+    expect(stderr.join('\n')).not.toContain('--sweep-late deletes them');
     expect(stderr).toContain(LEAVES_THE_RESUME_AND_COPY);
   });
 

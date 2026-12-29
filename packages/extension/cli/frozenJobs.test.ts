@@ -50,7 +50,7 @@ describe('loadJobLines', () => {
       'one that ended, and what takes its records back',
       { read: ENDED, answered: true },
       `it ended in TGT with 1 record(s) created, now named with the load of ${AT}: a removal of ` +
-        'that load takes them back',
+        'that load deletes them',
     ],
     [
       'one a dry run only read',

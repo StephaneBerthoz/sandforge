@@ -315,7 +315,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(JSON.parse(stdout)).toMatchObject({ inFlightCall: CALL });
     const said = stderr.indexOf(CALL_LINE);
     expect(said).toBeGreaterThanOrEqual(0);
-    expect(said).toBeLessThan(stderr.indexOf('removing from TGT'));
+    expect(said).toBeLessThan(stderr.indexOf('deleting from TGT'));
     expect(org.deletes.length).toBeGreaterThan(0);
     expect(existsSync(journal)).toBe(false);
 
@@ -534,7 +534,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       expect(stderr).toContain(
         '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) ' +
           "the run's user created in its window are still in the org — 3 tied to the run, which " +
-          '--sweep takes; --sweep-list lists them\n',
+          '--sweep deletes; --sweep-list lists them\n',
       );
       await expect(openCalls()).resolves.toHaveLength(1);
     });
@@ -866,7 +866,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
 
         expect(stderr).toContain(
           `  Bulk API job ${JOB} (Contact): it ended in TGT with 3 record(s) created, now named ` +
-            `with the load of ${QUICK_AT}: a removal of that load takes them back\n`,
+            `with the load of ${QUICK_AT}: a removal of that load deletes them\n`,
         );
         expect(JSON.parse(stdout)).not.toHaveProperty('jobsUnanswered');
         expect(org.deletes.flatMap(({ ids }) => ids).sort()).toEqual(

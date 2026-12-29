@@ -143,7 +143,7 @@ describe('the run a removal takes back', () => {
         say: vi.fn(),
       }),
     ).rejects.toThrow('exit 2');
-    expect(exit.stderr()).toContain('The run wrote to TGT, and what it created is removed from');
+    expect(exit.stderr()).toContain('The run wrote to TGT, and what it created is deleted from');
     await expect(
       subjectOfSummary({
         args: { summaryPath, target: 'TGT' },

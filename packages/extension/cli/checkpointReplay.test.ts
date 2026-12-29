@@ -731,7 +731,7 @@ describe('sandforge checkpoint replay --dry-run', () => {
     expect(planned.refusalCodes).toEqual(['REPLACE_LEAVES_RECORDS']);
     // On the terminal, its line; and the replay itself, refused before it writes.
     expect(await run(world, ...of(world, '--again', '--dry-run'))).toBe(1);
-    expect(stdout + stderr).toContain('refused (REPLACE_LEAVES_RECORDS): Taking back what the');
+    expect(stdout + stderr).toContain('refused (REPLACE_LEAVES_RECORDS): Deleting what the');
     expect(await run(world, ...of(world, '--again', '--yes', '--json'))).toBe(1);
     expect((JSON.parse(stdout) as typeof answer).refused?.code).toBe('REPLACE_LEAVES_RECORDS');
     expect(held(world)).toEqual({ accounts: 3, contacts: 6 });
@@ -1180,7 +1180,7 @@ describe('sandforge checkpoint replay', () => {
     }
   });
 
-  it('keeps the replays of a store --store names in that store, and names it in the command that takes them back', async () => {
+  it('keeps the replays of a store --store names in that store, and names it in the command that deletes them', async () => {
     const world = await made();
     const store = join(world.dir, 'checkpoints');
 
@@ -1716,7 +1716,7 @@ describe('sandforge checkpoint replay --remove, what the other org’s duplicate
       await run(world, ...line);
       said += stdout + stderr;
     }
-    expect(said).toContain('--sweep-late takes them');
+    expect(said).toContain('--sweep-late deletes them');
 
     // `--help`, which a refusal names, is read by every line and runs nothing.
     const named = [...new Set(said.match(/--[a-z][a-z-]*/g) ?? [])].filter(

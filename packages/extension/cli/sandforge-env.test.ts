@@ -753,7 +753,7 @@ describe('destroy --sweep', () => {
   /** What the target runs as the sweep deletes, as a removal's preview with its sweep says it. */
   const SWEEP_AUTOMATION =
     'TGT runs automation on the records this removal deletes: Task: Apex trigger TaskGuard ' +
-    '(before delete). Nothing was deleted. Add --accept-automation to remove all the same.';
+    '(before delete). Nothing was deleted. Add --accept-automation to delete all the same.';
 
   it('previews each run with its sweep, and stops before its first delete on what fires on what the sweep would take', async () => {
     worldOf({ sandbox: true, scratch: true });
@@ -1134,7 +1134,7 @@ describe('asking before it writes', () => {
 
     expect(code).toBe(1);
     expect(asked[0]).toBe(
-      'Type TGT to take case-flow back from it, the records changed since included — on a ' +
+      'Type TGT to delete case-flow from it, the records changed since included — on a ' +
         'shared org, others’ work:',
     );
     expect(world.records('Account')).toHaveLength(2);

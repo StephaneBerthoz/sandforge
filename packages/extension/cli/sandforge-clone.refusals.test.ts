@@ -675,7 +675,7 @@ describe('sandforge-clone, its refusals and what they name', () => {
         });
         expect(journalGoneWords('TGT', ['Account', 'Contact'])).toBe(
           'Its records can no longer be deleted or verified from here. A checkpoint taken before ' +
-            'the run rewinds TGT back: pnpm exec tsx ' +
+            'the run rewinds TGT: pnpm exec tsx ' +
             'packages/extension/cli/sandforge-checkpoint.ts list --org TGT names them, pnpm exec ' +
             'tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ' +
             '<id> rewinds to one. Without one, pnpm exec tsx ' +

@@ -682,7 +682,7 @@ describe('docs/modules/checkpoint.md', () => {
     // not by the same words again in lower case, which read as a typo.
     expect(result).toContain(
       'What changed after the preview is left as it is and listed under ' +
-        `**${label('checkpoint.result.residual.changedSincePreview.title')}**: rewind again to include them`,
+        `**${label('checkpoint.result.residual.changedSincePreview.title')}**: rewind again to include it.`,
     );
   });
 

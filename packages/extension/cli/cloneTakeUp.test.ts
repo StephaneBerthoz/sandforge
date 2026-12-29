@@ -148,7 +148,7 @@ describe('a clone its journal stopped', () => {
   });
 
   it('names the line that takes it back and the one that takes it up, and no --resume to an environment', () => {
-    const back = `--remove ${typedWord(journal)} --target TGT takes it back`;
+    const back = `--remove ${typedWord(journal)} --target TGT deletes what it created`;
     const said = journalStoppedLine('TGT', journal, { unkept: [] });
     expect(said).toContain('What it wrote is in TGT. Free some space on that disk');
     expect(said).toContain(back);

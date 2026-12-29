@@ -917,7 +917,7 @@ describe('sandforge-checkpoint list', () => {
     const { code, stdout } = await h.run('list');
 
     expect(code).toBe(0);
-    expect(stdout).toContain("Removed checkpoint 'Before UAT' of DEV-SB");
+    expect(stdout).toContain("Deleted checkpoint 'Before UAT' of DEV-SB");
     expect(stdout).toContain('No checkpoint is kept in');
     expect(await h.kept()).toEqual([]);
   });

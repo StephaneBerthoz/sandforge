@@ -1010,7 +1010,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       keepSummary([], cut);
       expect(await run(['--remove', given, '--target', 'TGT', '--preview'])).toBeUndefined();
       expect(said).toContain(
-        '      would take along 4 record(s) another part of the run wrote under them, which the org ' +
+        '      would also delete 4 record(s) another part of the run wrote under them, which the org ' +
           'deletes only with them: OrderItem',
       );
       const removed = await remove('10:05:00');
@@ -1061,7 +1061,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
         expect(await run(['--remove', given, '--target', 'TGT', '--preview'])).toBeUndefined();
         expect(said).toContain(
           '      2 of them hang from record(s) of another part of the run changed since it, ' +
-            'and go all the same: Order',
+            'and are deleted all the same: Order',
         );
         const { objects } = await previewed();
         expect(objects.find((o) => o.objectApiName === 'OrderItem')).toMatchObject({
@@ -1494,7 +1494,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
       const REDATED =
         '      the org dated 2 of them anew as the user the run wrote as, as a call or an ' +
         'automation that ends late does: whether someone changed them too cannot be told, and ' +
-        '--include-changed takes them';
+        '--include-changed deletes them';
 
       /** The account and two orders in Draft, written by a part cut then taken up, or killed. */
       async function ordersInDraft(): Promise<void> {
@@ -1521,7 +1521,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
               ? '  Order: 1 kept, changed since the run, 1 kept, dated anew since the run of 2'
               : '  Order: 2 kept, dated anew since the run of 2',
             ...(redated === 2 ? [REDATED] : []),
-            '      what the run wrote under them goes all the same: 2 record(s) (OrderItem)',
+            '      what the run wrote under them is deleted all the same: 2 record(s) (OrderItem)',
           ]),
         );
 
@@ -2960,7 +2960,7 @@ describe('sandforge-clone --remove of the journal of a run cut and taken up, in 
           '  Order: 1 kept, changed since the run, 1 kept, dated anew since the run of 2',
           '      the org dated it anew as the user the run wrote as, as a call or an automation that ' +
             'ends late does: whether someone changed it too cannot be told, and --include-changed ' +
-            'takes it',
+            'deletes it',
         ];
         expect(announcedLines).toEqual(expect.arrayContaining(why));
         expect(said).toEqual(expect.arrayContaining(why));

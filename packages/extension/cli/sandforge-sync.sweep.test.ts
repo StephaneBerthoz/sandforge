@@ -671,8 +671,8 @@ describe('sandforge-sync --remove with a sweep', () => {
       expect(stdout).toContain('and would delete none of them; per object, all it found:');
       expect(stdout).toContain('Task: 2');
       expect(stdout).toContain('kept, made late');
-      expect(stdout).toContain('(--sweep-late takes them)');
-      expect(stdout).toContain('(--sweep-untied takes them)');
+      expect(stdout).toContain('(--sweep-late deletes them)');
+      expect(stdout).toContain('(--sweep-untied deletes them)');
     });
 
     it('gives it under --json, and says it on stderr', async () => {

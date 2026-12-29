@@ -418,7 +418,7 @@ describe('a seed run without the environment’s lines', () => {
         '  Asset: 3 created, 0 failed',
         'seed: 7',
         '',
-        `created 3 record(s) in TGT: --remove ${runWord()} takes them back`,
+        `created 3 record(s) in TGT: --remove ${runWord()} deletes them`,
         '',
         NOT_OBSERVED,
         '',
@@ -444,8 +444,8 @@ describe('a seed run without the environment’s lines', () => {
       expect(stdout.join('')).toContain(
         `(--remove ${typedWord(file)} deletes what the run creates)`,
       );
-      expect(stdout.join('')).toContain(`--remove ${typedWord(file)} takes them back`);
-      expect(seedInterruptedLine(file)).toContain(`--remove ${typedWord(file)} takes it back`);
+      expect(stdout.join('')).toContain(`--remove ${typedWord(file)} deletes them`);
+      expect(seedInterruptedLine(file)).toContain(`--remove ${typedWord(file)} deletes it`);
     } finally {
       process.env['SANDFORGE_JOURNAL_DIR'] = journal;
       rmSync(spaced, { recursive: true, force: true });

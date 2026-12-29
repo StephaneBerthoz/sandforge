@@ -1643,7 +1643,7 @@ describe("sandforge-mcp: a script's answer", () => {
         code: 0,
         stderr:
           'records changed since the run stay, as do those records added since depend on ' +
-          '(--include-changed takes them)\n',
+          '(--include-changed deletes them)\n',
       },
     ];
     const { run } = scripts(() => answers.shift() ?? {});
@@ -2283,7 +2283,7 @@ describe('sandforge-mcp: the environment tools', () => {
       {
         code: 3,
         stdout: '{"status":"partial"}',
-        stderr: '1 kept, changed since the apply: --include-changed takes it\n',
+        stderr: '1 kept, changed since the apply: --include-changed deletes it\n',
       },
     ];
     const { run } = scripts(() => answers.shift() ?? {});
@@ -5387,7 +5387,7 @@ describe('sandforge-mcp: a checkpoint replayed into another org', () => {
       '2 replay(s) into DEV kept on this machine, 1 of them with records still there (replays):',
     );
     expect(textOf(result)).toContain(
-      `checkpoint_replay_remove with checkpoint "${CHECKPOINT}" and target "DEV" takes them back`,
+      `checkpoint_replay_remove with checkpoint "${CHECKPOINT}" and target "DEV" deletes them`,
     );
     expect(textOf(result)).not.toContain('ck-20261020-110000-a1b2" and target');
     await c.close();

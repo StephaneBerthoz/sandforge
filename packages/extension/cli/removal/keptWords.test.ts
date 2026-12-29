@@ -80,10 +80,10 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
 
     expect(underKeptLines({ keptChanged: 1 }, 'goes')).toEqual([]);
     expect(underKeptLines(under, 'goes')).toEqual([
-      '      what the run wrote under it goes all the same: 3 record(s) (OrderItem)',
+      '      what the run wrote under it is deleted all the same: 3 record(s) (OrderItem)',
     ]);
     expect(underKeptLines({ ...under, keptChanged: 2 }, 'went', 'replay')).toEqual([
-      '      what the replay wrote under them went all the same: 3 record(s) (OrderItem)',
+      '      what the replay wrote under them was deleted all the same: 3 record(s) (OrderItem)',
     ]);
   });
 
@@ -103,7 +103,9 @@ describe('what a removal says of the records it keeps, whatever wrote them', () 
     expect(lines).toHaveLength(3);
     expect(lines[0]).toContain('the user the load wrote as');
     expect(lines[1]).toContain('4 last changed as the load wrote by Data Integration');
-    expect(lines[2]).toContain('what the load wrote under them went all the same: 1 record(s)');
+    expect(lines[2]).toContain(
+      'what the load wrote under them was deleted all the same: 1 record(s)',
+    );
     expect(keptLines({ keptChanged: 2 }, named, 'went')).toEqual([]);
   });
 
@@ -128,12 +130,14 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
     expect(rule).toHaveLength(3);
     expect(rule[0]).toBe(
       'records changed since the run, or by someone else while it was still writing, stay, as do ' +
-        'those records added since depend on (--include-changed takes them)',
+        'those records added since depend on (--include-changed deletes them)',
     );
     expect(rule[1]).toContain(
       "is read as the target's automation, and is deleted (--preview counts it",
     );
-    expect(rule[2]).toContain('what the run wrote under a record that stays goes all the same');
+    expect(rule[2]).toContain(
+      'what the run wrote under a record that stays is deleted all the same',
+    );
   });
 
   it('calls what wrote the records, and what previews the removal, as the command does', () => {
@@ -197,7 +201,7 @@ describe('the rule of what someone changed, said with the plan of a removal', ()
       'records changed since the run are deleted too, and what was added to them since',
     ]);
     expect(changedRuleLines(true, { of: 'replay' })).toEqual([
-      'records changed since the replay go too, and what was added to them since',
+      'records changed since the replay are deleted too, and what was added to them since',
     ]);
   });
 });

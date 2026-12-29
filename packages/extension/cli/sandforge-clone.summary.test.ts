@@ -1671,12 +1671,12 @@ describe('sandforge-clone --summary', () => {
         writeFileSync(journal, [JSON.stringify(parsed), ...rest].join('\n'));
         stderr = '';
         expect(await run(argv('--resume', journal))).toBe(1);
-        expect(stderr).toContain(`--remove ${typedWord(journal)} takes back what it wrote`);
+        expect(stderr).toContain(`--remove ${typedWord(journal)} deletes what it wrote`);
       } finally {
         process.env['SANDFORGE_JOURNAL_DIR'] = journalDir;
       }
       const summary = join(dir, 'my summaries', 'clone.json');
-      expect(interruptedLine(summary)).toContain(`--remove ${typedWord(summary)} takes it back`);
+      expect(interruptedLine(summary)).toContain(`--remove ${typedWord(summary)} deletes it`);
     });
 
     it('keeps its journals in SANDFORGE_JOURNAL_DIR, or in the home directory, and reads a run id in them', () => {

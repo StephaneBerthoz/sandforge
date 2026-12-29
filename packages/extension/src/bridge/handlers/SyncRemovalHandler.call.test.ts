@@ -877,7 +877,7 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
     await handler.handle(buildMsg('sync:remove', { runId: 'run-killed' }));
     const refused = String(answered('sync:remove:error')?.message);
     expect(refused).toContain(
-      'The call of 1 Contact row(s) that broke once it was out stays named: remove it again',
+      'The call of 1 Contact row(s) that broke once it was out stays named: run the removal again',
     );
     expect(refused).not.toContain('stopped during');
 

@@ -552,7 +552,7 @@ describe('the lines of a replay resource', () => {
     writeFileSync(other, JSON.stringify({ tool: 'sandforge-seed' }));
     expect(() => replayOfSummaryFile(other)).toThrow(
       `${other} names no checkpoint a replay wrote from: what the replay it is the summary of ` +
-        'cannot be undone from it.',
+        'created cannot be told from it, nor deleted.',
     );
     mkdirSync(join(folder, 'a-folder'));
     expect(() => replayOfSummaryFile(join(folder, 'a-folder'))).toThrow('names no checkpoint');

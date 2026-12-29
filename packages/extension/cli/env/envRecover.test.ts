@@ -923,7 +923,9 @@ describe('state recover: its files and its lines', () => {
     expect(done.code, done.said).toBe(0);
     expect(done.said).toContain('state of case-flow on TGT rebuilt from its run files: serial 1');
     expect(done.said).toContain('  accounts  seed, applied: run 1\n');
-    expect(done.said).toContain('  contacts  seed, applied: runs 1, 2; run 1 taken back\n');
+    expect(done.said).toContain(
+      '  contacts  seed, applied: runs 1, 2; the records of run 1 deleted\n',
+    );
     expect(done.said).toContain('next: plan replaces each resource still in the org');
   });
 });

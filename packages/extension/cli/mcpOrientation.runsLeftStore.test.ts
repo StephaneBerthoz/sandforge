@@ -104,7 +104,7 @@ describe('runs_left, a Sync run of a saved configuration', () => {
     expect(settled.added.join('\n')).toContain(
       `  run_remove with module "sync", org "TGT", run "${file}" and store "${store}" and ` +
         'preview: true says what its removal would give back, bring back and delete, writing ' +
-        'nothing; the same call with confirm "TGT" in place of preview takes it back',
+        'nothing; the same call with confirm "TGT" in place of preview does it',
     );
     expect(settled.added.join('\n')).not.toContain(
       'No tool of this server deletes or gives back what it left',

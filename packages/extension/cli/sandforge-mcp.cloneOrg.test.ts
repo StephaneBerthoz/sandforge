@@ -1028,7 +1028,7 @@ describe('the run of a plan taken up by resume, refused by its script', () => {
   }
 
   it.each(['STORAGE_EXCEEDED', 'MAX_TOTAL_EXCEEDED', 'AUTOMATION_NOT_ACCEPTED'])(
-    'says on %s that the part written before is still in the target, and takes it back before a new plan',
+    'says on %s that the part written before is still in the target, and deletes it before a new plan',
     async (code) => {
       const { c, id, ran, refused, journal } = await refusedResume(code);
       const text = textOf(refused);
@@ -1037,7 +1037,7 @@ describe('the run of a plan taken up by resume, refused by its script', () => {
       expect(text).toContain(`The run was not taken up (${code}), and this call wrote nothing.`);
       expect(text).toContain(`still in TGT: its journal is ${journal}`);
       const removal = text.indexOf(
-        `run_remove with module "forge", org "TGT" and run "${journal}" takes that part back`,
+        `run_remove with module "forge", org "TGT" and run "${journal}" deletes what that part wrote`,
       );
       expect(removal).toBeGreaterThan(0);
       expect(text.indexOf('clone_org_plan again with the same parameters')).toBeGreaterThan(

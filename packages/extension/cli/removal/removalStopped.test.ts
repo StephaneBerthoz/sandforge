@@ -33,7 +33,7 @@ describe('the last line of a removal a stop cut', () => {
       ),
     ).toBe(
       'interrupted: the removal stopped before it was through, with 5 record(s) left to ' +
-        'remove (Contact 2, Account 3); the same line takes it up: pnpm exec tsx ' +
+        'delete (Contact 2, Account 3); the same line takes it up: pnpm exec tsx ' +
         'packages/extension/cli/sandforge-seed.ts --remove seed.json --target TGT',
     );
   });

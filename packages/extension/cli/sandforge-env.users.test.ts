@@ -826,7 +826,7 @@ describe('a users resource', () => {
         'kept, an address asked back is never put back under .invalid\n',
     );
     expect(destroyed.said).toContain(
-      `every record of ${ENV} is taken back from TGT, each user put back as it was but for an ` +
+      `every record of ${ENV} is deleted from TGT, each user put back as it was but for an ` +
         'address asked back: the state keeps it as destroyed, and the next apply creates it again\n',
     );
     expect(users.users.map((user) => user.frozen)).toEqual([true, false]);
@@ -842,7 +842,7 @@ describe('a users resource', () => {
 
     expect(destroyed.code, destroyed.said).toBe(0);
     expect(destroyed.said).toContain(
-      `${ENV} is taken back from TGT, the assignments and memberships it created deleted and ` +
+      `${ENV} is destroyed on TGT, the assignments and memberships it created deleted and ` +
         'each user put back as it was, but for an address asked back: the state keeps it as ' +
         'destroyed, and the next apply sets them up again\n',
     );
@@ -879,7 +879,7 @@ describe('a users resource', () => {
     const unknown = await destroy();
     expect(unknown.code).toBe(3);
     expect(unknown.said).toContain(
-      'testers: run 1 is not taken back: its run 1 stopped before it answered, and 2 runs of ' +
+      'testers: run 1 is not undone: its run 1 stopped before it answered, and 2 runs of ' +
         'pnpm exec tsx packages/extension/cli/sandforge-users.ts began on this machine after it ' +
         'was launched (2, 9): which is its, nobody can say.',
     );

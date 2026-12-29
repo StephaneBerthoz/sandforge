@@ -268,14 +268,16 @@ describe('refusedSummaryWords', () => {
 
 describe('previewNextLine', () => {
   it('names the command that takes the run back: the same one without --preview', () => {
-    expect(previewNextLine([])).toBe('the same command without --preview takes the run back');
+    expect(previewNextLine([])).toBe(
+      'the same command without --preview runs the removal of the run',
+    );
   });
 
   it('asks first for what each refusal says, which a flag of the removal answers', () => {
     expect(
       previewNextLine([{ code: 'AUTOMATION_NOT_ACCEPTED', message: 'give --accept-automation' }]),
     ).toBe(
-      'the same command without --preview takes the run back, once each refusal above is ' +
+      'the same command without --preview runs the removal of the run, once each refusal above is ' +
         'answered as it says',
     );
   });
@@ -288,7 +290,7 @@ describe('previewNextLine', () => {
 
   it('names what is taken back as the command does: a load, a replay', () => {
     expect(previewNextLine([], 'load')).toBe(
-      'the same command without --preview takes the load back',
+      'the same command without --preview runs the removal of the load',
     );
   });
 });

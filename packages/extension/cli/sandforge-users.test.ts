@@ -777,7 +777,7 @@ describe('a run', () => {
       isActive: true,
       profileId: ACME.profiles.qa,
     });
-    expect(stderr).toContain(`taken back by: ${commandOf('users')} remove --org uat --run 1 --yes`);
+    expect(stderr).toContain(`undone by: ${commandOf('users')} remove --org uat --run 1 --yes`);
     // Kept where the store keeps an org's runs, and holding no address.
     const kept = new UsersRunStore({ root: join(journal, 'users') }).fileOf(ACME.organizationId, 1);
     expect(existsSync(kept)).toBe(true);
@@ -1564,7 +1564,7 @@ describe('a removal', () => {
     // On a terminal, the question comes after what goes.
     vi.mocked(confirm).mockImplementationOnce((question) => {
       for (const said of goes) expect(stdout).toContain(`${said}\n`);
-      expect(question).toBe('Take back run 1 of the users of uat as above?');
+      expect(question).toBe('Undo run 1 of the users of uat as above?');
       return Promise.resolve(false);
     });
     expect(await run(...line, '--accept-automation')).toBe(0);

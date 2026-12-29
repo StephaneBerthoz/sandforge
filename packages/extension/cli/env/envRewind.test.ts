@@ -617,7 +617,7 @@ describe('a rewind of the environment', () => {
     expect(outcome.exitCode).toBe(1);
     expect(outcome.result.refusal).toBe(
       "1 person other than the user the rewind writes as changed records of the checkpoint's " +
-        'objects in pool-1 in the hour before the rewind read it: it would take their work back. ' +
+        'objects in pool-1 in the hour before the rewind read it: it would undo their work. ' +
         'reset refused; reset once they are done, or give --accept-people-at-work, or ' +
         'checkpoint.reset.refuseWhenActive: false in the file. Nothing was written.',
     );

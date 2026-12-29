@@ -40,7 +40,7 @@ describe('a run of a plan its script refused', () => {
     expect(words).toEqual([
       'The run was not taken up (STORAGE_EXCEEDED), and this call wrote nothing. The part of ' +
         `plan "${receipt.id}" written before is still in TGT: its journal is ${JOURNAL}.`,
-      `run_remove with module "forge", org "TGT" and run "${JOURNAL}" takes that part wrote: ` +
+      `run_remove with module "forge", org "TGT" and run "${JOURNAL}" deletes what that part wrote: ` +
         'preview: true first says what it would delete. Then clone_org_plan again with the same ' +
         'parameters says what a clone would write now; show the person its question, then ' +
         'clone_org with its plan. Written with that part still there, the new plan would put its ' +
@@ -62,7 +62,7 @@ describe('a run of a plan its script refused', () => {
     expect([first.dead, resumed.dead]).toEqual([false, false]);
     expect(first.words[0]).toContain(`still holds until ${receipt.expiresAt}`);
     expect(resumed.words[0]).toContain(`${RESUME} again once the org has the requests it takes`);
-    expect(resumed.words[0]).toContain(`run "${JOURNAL}" takes that part back`);
+    expect(resumed.words[0]).toContain(`run "${JOURNAL}" deletes what that part wrote`);
   });
 
   it('says when a resume refused for the calls left under way goes again, else takes the run back', () => {

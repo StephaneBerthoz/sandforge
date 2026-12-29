@@ -171,7 +171,7 @@ describe('sandforge-seed --remove --preview: the command line', () => {
     expect(exit.stderr()).toContain('--preview says what the removal would do');
   });
 
-  it('refuses --sweep-list with --preview, which reads what --sweep would take itself', () => {
+  it('refuses --sweep-list with --preview, which reads what --sweep would delete itself', () => {
     const exit = stubExit();
 
     expect(() =>
@@ -658,7 +658,7 @@ describe('sandforge-seed --remove --preview', () => {
 
     const alone = await contacts();
     expect(alone.line).toMatchObject({ toDelete: 1, keptDependents: 1, heldBy: ['Task'] });
-    expect(alone.notes[0]).toContain('--sweep would take');
+    expect(alone.notes[0]).toContain('--sweep would delete');
 
     wouldSweep([task]);
     const swept = await contacts('--sweep');
@@ -820,7 +820,7 @@ describe('sandforge-seed --remove --preview', () => {
     expect(makeConn).not.toHaveBeenCalled();
     expect(JSON.parse(stdout)).toMatchObject({
       preview: { planned: 0, objects: [] },
-      notes: [expect.stringContaining('removed already'), PREVIEW_UNREAD],
+      notes: [expect.stringContaining('deleted already'), PREVIEW_UNREAD],
     });
   });
 

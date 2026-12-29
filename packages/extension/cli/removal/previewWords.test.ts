@@ -40,7 +40,7 @@ describe('what a preview says of each object, whatever wrote the records', () =>
       '  Account: 2 to delete, 2 kept, changed since the load, 1 kept, changed by someone else ' +
         'while the load was still writing of 5',
       `      last changed by: A Colleague 2 · ${INTEGRATION} 1`,
-      '      what the load wrote under them goes all the same: 4 record(s) (Contact)',
+      '      what the load wrote under them is deleted all the same: 4 record(s) (Contact)',
     ]);
   });
 
@@ -102,7 +102,7 @@ describe('what a preview says of each object, whatever wrote the records', () =>
     const [note, ...more] = heldByAutomationNotes(objects, { sweep: false, of: 'load' });
     expect(more).toEqual([]);
     expect(note).toContain('3 record(s) of the load would be kept for records made under them');
-    expect(note).toContain('--sweep-list shows them, and what --sweep would take');
+    expect(note).toContain('--sweep-list shows them, and what --sweep would delete');
     expect(heldByAutomationNotes(objects, { sweep: true })).toEqual([]);
     expect(heldByAutomationNotes([{}], { sweep: false })).toEqual([]);
   });

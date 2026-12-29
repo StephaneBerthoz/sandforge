@@ -136,7 +136,7 @@ describe('the automation a removal asks about', () => {
     expect(
       its.lines({ objects: [], unread: [] } as unknown as ForgeTargetAutomation, 'TGT'),
     ).toEqual([
-      'removal automation: what TGT runs as the removal takes the records back',
+      'removal automation: what TGT runs as the removal deletes the records',
       expect.stringContaining('Contact'),
     ]);
   });

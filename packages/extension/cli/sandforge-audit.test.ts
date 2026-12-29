@@ -431,10 +431,10 @@ describe('--left', () => {
     expect(out).toContain('Reports -> In this org lists them with these.');
     expect(out).toContain('left: Contact 2');
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', seed, '--target', 'TGT', '--preview'] })}`,
+      `delete: ${takeBackLine({ tool: 'seed', words: ['--remove', seed, '--target', 'TGT', '--preview'] })}`,
     );
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview'] })}`,
+      `delete: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview'] })}`,
     );
     expect(out).toContain('Left: 4 run(s), 5 record(s).');
     expect(process.exitCode).toBe(1);
@@ -446,7 +446,7 @@ describe('--left', () => {
     await main(argv('--org', 'TGT', '--left'), deps());
 
     const lines = out.split('\n');
-    const takes = lines.flatMap((line, i) => (line.includes('take back: ') ? [i] : []));
+    const takes = lines.flatMap((line, i) => (line.includes('delete: ') ? [i] : []));
     expect(takes.length).toBeGreaterThan(0);
     for (const i of takes) {
       expect(lines[i]).toContain('--preview');
@@ -471,7 +471,7 @@ describe('--left', () => {
 
     expect(out).toContain('its last removal ended partial, 1 change(s) kept');
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview', '--include-changed'] })}`,
+      `delete: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview', '--include-changed'] })}`,
     );
     expect(out).toContain(
       '--include-changed: records changed since the run are deleted too, and what was added to them since',
@@ -524,7 +524,7 @@ describe('--left', () => {
     if ('lock' in held) held.lock.release();
 
     expect(out).toContain('running now: nothing of it is deleted while it runs');
-    expect(out).not.toContain('take back:');
+    expect(out).not.toMatch(/(?:take back|delete):/);
     // What it leaves is not known yet: never nothing, never exit 0.
     expect(out).not.toContain('Nothing left in TGT, as this machine keeps it.');
     expect(out).toContain(
@@ -548,7 +548,7 @@ describe('--left', () => {
     );
     expect(out).not.toContain('--sweep-list');
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview'] })}`,
+      `delete: ${takeBackLine({ tool: 'clone', words: ['--remove', clone, '--target', 'TGT', '--preview'] })}`,
     );
     expect(out).toContain('Left: 1 run(s), 0 record(s).');
     expect(process.exitCode).toBe(1);
@@ -557,7 +557,7 @@ describe('--left', () => {
     expect(summary).not.toHaveProperty('refusal');
   });
 
-  it('exits 1 on what the replays of a checkpoint left, with the line that takes them back', async () => {
+  it('exits 1 on what the replays of a checkpoint left, with the line that deletes them', async () => {
     const checkpointId = 'ck-20261110-091400-a1b2';
     replayed(dir, OTHER, checkpointId, ORG, {
       Account: Array.from({ length: 37 }, (_, i) => fakeId('001', i + 1)),
@@ -570,7 +570,7 @@ describe('--left', () => {
       tool: 'checkpoint' as const,
       words: ['replay', '--checkpoint', checkpointId, '--target', 'TGT', '--remove', '--preview'],
     };
-    expect(out).toContain(`take back: ${takeBackLine(line)}`);
+    expect(out).toContain(`delete: ${takeBackLine(line)}`);
     expect(checkpointArgs(argv(...line.words))).toMatchObject({
       replay: { action: 'remove', checkpoint: checkpointId, target: 'TGT', preview: true },
     });
@@ -602,7 +602,7 @@ describe('--left', () => {
         '--preview',
       ],
     };
-    expect(out).toContain(`take back: ${takeBackLine(line)}`);
+    expect(out).toContain(`delete: ${takeBackLine(line)}`);
     expect(out).not.toContain('--config naming the Frozen configuration');
     expect(checkpointArgs(argv(...line.words))).toMatchObject({
       storeRoot: store,
@@ -1340,7 +1340,7 @@ describe('--left: a run stopped during a call', () => {
         '--sweep deletes what it ties to the run',
     );
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] })}`,
+      `delete: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--sweep-list'] })}`,
     );
     expect(
       seedRemoveArgs([
@@ -1393,7 +1393,7 @@ describe('--left: a run stopped during a call', () => {
     );
     expect(out).toContain('Left: 1 run(s), 0 record(s), 1 job(s) not read back.');
     expect(out).toContain(
-      `take back: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] })}`,
+      `delete: ${takeBackLine({ tool: 'seed', words: ['--remove', file, '--target', 'TGT', '--preview'] })}`,
     );
     expect(process.exitCode).toBe(1);
     process.exitCode = undefined;

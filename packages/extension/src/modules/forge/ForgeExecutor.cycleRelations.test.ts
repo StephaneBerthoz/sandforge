@@ -472,7 +472,7 @@ describe('ForgeExecutor, the relations of a contact in a cycle with its account'
         [true, true],
       );
       expect(afterTheRelationsReason(new Set([FIRST]))).toContain(
-        'remove what this run wrote, if it ran, then clone from their records the accounts of ' +
+        'delete what this run wrote, if it ran, then clone from their records the accounts of ' +
           'the relations and of their contacts, 2,000 at most a run',
       );
     },

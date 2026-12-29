@@ -674,7 +674,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
     });
 
     expect(await remove('--sweep-list')).toBe(0);
-    expect(stdout).toContain('DuplicateRecordItem: 1 (--sweep-late takes them)');
+    expect(stdout).toContain('DuplicateRecordItem: 1 (--sweep-late deletes them)');
 
     expect(await remove('--sweep', '--mute-automation', '--yes')).toBe(0);
 
@@ -755,7 +755,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
 
       expect(await remove('--accept-automation', '--yes')).toBe(0);
 
-      expect(stdout).toContain('nothing to remove: The records this load created were already');
+      expect(stdout).toContain('nothing to delete: The records this load created were already');
       expect(org.ids('Asset')).toEqual([ASSET]);
     });
 
@@ -985,7 +985,7 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
         expect(loadExit()).toBe(0);
         expect(stderr).toContain(
           '1 record(s) kept, changed since that load: load --reload --sweep --include-changed, ' +
-            'or remove --sweep --include-changed, takes them',
+            'or remove --sweep --include-changed, deletes them',
         );
       });
 

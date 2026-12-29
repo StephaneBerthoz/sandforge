@@ -459,7 +459,7 @@ describe('sandforge-sync --remove --preview', () => {
     // it, the preview removed nothing and named no next step.
     const lines = stdout.trimEnd().split('\n');
     expect(lines.at(-1)).toMatch(/^done in \d+ms$/);
-    expect(lines.at(-3)).toBe('the same command without --preview takes the run back');
+    expect(lines.at(-3)).toBe('the same command without --preview runs the removal of the run');
   });
 
   it('counts to delete an account only a record the removal gives back first names, and keeps it once a colleague changed that one', async () => {

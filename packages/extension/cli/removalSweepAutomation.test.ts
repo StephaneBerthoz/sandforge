@@ -708,7 +708,7 @@ describe.each(COMMANDS)('$name --remove --sweep', ({ name, main, summary }) => {
 
       expect(org.ids('Task')).toHaveLength(1);
       const lines = stdout.split('\n');
-      const left = '  left, tied to nothing of the run: Task: 1 (--sweep-untied takes them)';
+      const left = '  left, tied to nothing of the run: Task: 1 (--sweep-untied deletes them)';
       expect(lines).toContain(left);
       expect(lines).toContain('sweep: SUCCESS');
       expect(lines.indexOf(left)).toBeGreaterThan(lines.indexOf('sweep: SUCCESS'));

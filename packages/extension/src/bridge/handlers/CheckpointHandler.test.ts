@@ -1590,7 +1590,7 @@ describe('CheckpointHandler — changes on this machine', () => {
 
     expect(await h.store.list()).toEqual([]);
     expect(h.logs).toContainEqual(
-      expect.stringContaining("Removed checkpoint 'Before UAT' of DEV-SB"),
+      expect.stringContaining("Deleted checkpoint 'Before UAT' of DEV-SB"),
     );
   });
 });

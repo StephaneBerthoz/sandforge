@@ -4647,7 +4647,7 @@ describe('FrozenDatasetLoader — a cancel', () => {
       expect(error).toBeInstanceOf(FrozenLoadCancelledError);
       expect(calls.map((c) => `${c.op}:${c.objectApiName}`)).toEqual(['delete:Contact']);
       expect((error as Error).message).toBe(
-        'The load was cancelled after it had purged 1 record(s) that earlier loads created. What ' +
+        'The load was cancelled after it had deleted 1 record(s) that earlier loads created. What ' +
           'the earlier loads created and it did not delete is still named in the mapping, for a ' +
           'removal or the next reload.',
       );
@@ -6196,7 +6196,7 @@ describe('FrozenDatasetLoader — a load that fails part way', () => {
     expect(error).toBeInstanceOf(FrozenLoadFailedError);
     expect(calls.map((c) => `${c.op}:${c.objectApiName}`)).toEqual(['delete:Contact']);
     expect((error as Error).message).toContain(
-      'The load failed after it had purged 1 record(s) that earlier loads created.',
+      'The load failed after it had deleted 1 record(s) that earlier loads created.',
     );
     // The contact it purged is named nowhere any more; the account it did
     // not reach is still the earlier load's, and the removal takes it alone.

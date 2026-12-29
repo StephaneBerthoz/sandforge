@@ -1109,7 +1109,9 @@ describe('checkpoint.before, and destroy --rewind', () => {
     const unseen = await run(line('destroy', '--accept-unseen', '--yes'));
 
     expect(changed.code).toBe(2);
-    expect(changed.said).toContain('--include-changed take back records by removal');
+    expect(changed.said).toContain(
+      "--include-changed are for a removal of the environment's records",
+    );
     expect(noUndo.code).toBe(2);
     expect(noUndo.said).toContain('--accept-no-undo goes with --rewind');
     expect(unseen.code).toBe(2);
@@ -1172,7 +1174,7 @@ describe('a destroy after a reset', () => {
     expect(existsSync(givenBackKept())).toBe(true);
   });
 
-  it('keeps what the reset gave back, as changed since, when the list it left does not read: --include-changed takes it', async () => {
+  it('keeps what the reset gave back, as changed since, when the list it left does not read: --include-changed deletes it', async () => {
     await run(line('apply', '--yes'));
     const [first] = world.records('Account');
     world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);

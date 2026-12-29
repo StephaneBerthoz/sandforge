@@ -82,7 +82,7 @@ describe('settleCoveredCall, as the Sync page settles a call', () => {
       optionWords: (option) => `the removal with ${option}`,
     });
 
-    expect(settled.line).toContain('which the removal with --sweep takes');
+    expect(settled.line).toContain('which the removal with --sweep deletes');
   });
 
   it('settles the call once nothing of it is left in its window', async () => {

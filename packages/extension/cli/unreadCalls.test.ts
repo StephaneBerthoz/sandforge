@@ -451,7 +451,7 @@ describe('the word alone, where the removal it rides on is refused', () => {
     } as unknown as SyncRunKept);
     expect(settled.status).toBe('success');
     expect(settled.lines.join('\n')).toContain(
-      'PROD takes no delete: the removal is not made there, and nothing of the run is taken back',
+      'PROD takes no delete: the removal is not made there, and nothing of the run is deleted',
     );
   });
 });

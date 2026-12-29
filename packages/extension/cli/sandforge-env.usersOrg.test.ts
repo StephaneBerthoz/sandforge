@@ -515,7 +515,7 @@ describe('a users resource taken back while the org runs automation on User', ()
       code: 3,
       accounts: 0,
     });
-    expect(gone.said).toContain('destroy --accept-automation takes them back');
+    expect(gone.said).toContain('destroy --accept-automation puts them back');
     expect((await env('destroy', '--file', file, '--yes', '--accept-automation')).code).toBe(0);
     expect({ active: user(ACME.users.paul).isActive, sets: sets(ACME.users.paul) }).toEqual({
       active: false,

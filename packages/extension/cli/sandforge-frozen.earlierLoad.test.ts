@@ -269,7 +269,7 @@ describe('sandforge-frozen load, after a load killed during a Bulk API job the o
 
     expect(stderr + stdout).toContain(
       `  Bulk API job ${JOB} (Contact): it ended in TGT with 2 record(s) created, now named with ` +
-        `the load of ${callAt}: a removal of that load takes them back, and this load writes ` +
+        `the load of ${callAt}: a removal of that load deletes them, and this load writes ` +
         'beside them\n',
     );
     // So it did: the killed load's contacts are in the org beside its own.
@@ -286,7 +286,7 @@ describe('sandforge-frozen load, after a load killed during a Bulk API job the o
 
     await frozen('load', '--reload', '--yes');
 
-    expect(stderr + stdout).toContain(': a removal of that load takes them back\n');
+    expect(stderr + stdout).toContain(': a removal of that load deletes them\n');
     expect(stderr + stdout).not.toContain('writes beside them');
   });
 });

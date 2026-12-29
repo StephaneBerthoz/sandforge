@@ -2264,7 +2264,7 @@ describe('what output answers', () => {
         snapshotId: 'cli-dataops-anonymize-1-a1b2c3-snapshot',
         why: 'a masking creates no record',
       },
-      gone: { kind: 'seed', status: 'destroyed', records: {}, why: 'taken back by a destroy' },
+      gone: { kind: 'seed', status: 'destroyed', records: {}, why: 'deleted by a destroy' },
     },
   };
 

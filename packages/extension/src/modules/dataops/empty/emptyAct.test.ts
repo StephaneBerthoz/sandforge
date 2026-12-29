@@ -1494,7 +1494,7 @@ describe('the guards before the first delete', () => {
     expect(once).toBeLessThan(pairs);
     const refused = await runEmptyAct(context, { confirmed: kept, accord: {} });
     expect(!refused.ran && refused.refusal.message).toMatch(
-      new RegExp(`^${once} record\\(s\\) would stay gone after Undo`),
+      new RegExp(`^${once} record\\(s\\) would stay deleted after Undo`),
     );
   });
 
@@ -1550,7 +1550,7 @@ describe('the guards before the first delete', () => {
     const answer = await runEmptyAct(context, { confirmed: kept, accord: {} });
 
     expect(!answer.ran && answer.refusal.code).toBe('ORG_CHANGED');
-    expect(!answer.ran && answer.refusal.message).toContain('Task record(s) now go along');
+    expect(!answer.ran && answer.refusal.message).toContain('Task record(s) are now deleted along');
     // Said as the page says it: the full plan of an emptying is its
     // simulation, and the refusal sends the person back to Simulate.
     expect(!answer.ran && answer.refusal.message).toContain('changed since the simulation');

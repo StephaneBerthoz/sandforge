@@ -271,7 +271,7 @@ describe('sandforge-frozen at Ctrl-C', () => {
 
     expect(seen).toMatchObject({ registered: true, aborted: true });
     expect(errors.join('')).toContain(frozenInterruptedLine('load'));
-    expect(frozenInterruptedLine('load')).toContain('`remove` takes it back');
+    expect(frozenInterruptedLine('load')).toContain('`remove` deletes it');
     expect(process.exitCode).toBe(130);
     expect(process.listenerCount('SIGINT')).toBe(0);
   });

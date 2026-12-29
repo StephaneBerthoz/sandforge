@@ -1188,7 +1188,7 @@ describe('what a resume reads before it carries a run on', () => {
     expect(said.at(-1)).toBe(
       `[WARN] dataops:anonymize: ${journalFile()}, the journal of masking run run-1, is of a ` +
         'run that said where it got as it ended: it is not taken for where the org stands, and ' +
-        'is removed.',
+        'is deleted.',
     );
   });
 

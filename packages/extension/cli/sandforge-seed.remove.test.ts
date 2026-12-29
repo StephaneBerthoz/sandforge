@@ -379,7 +379,7 @@ describe('sandforge-seed --remove', () => {
     expect(org.all('Contact')).toEqual([]);
     expect(org.all('Account')).toHaveLength(2);
     expect(exit.stderr().trimEnd().split('\n').at(-1)).toBe(
-      'interrupted: the removal stopped before it was through, with 2 record(s) left to remove ' +
+      'interrupted: the removal stopped before it was through, with 2 record(s) left to delete ' +
         '(Account 2); the same line takes it up: pnpm exec tsx ' +
         `packages/extension/cli/sandforge-seed.ts --remove ${typedWord(file)} --target TGT --json`,
     );
@@ -704,7 +704,7 @@ describe('sandforge-seed --remove', () => {
     await expect(main(argv('--remove', file, '--target', 'TGT'))).rejects.toThrow('exit 1');
 
     expect(exit.stderr()).toContain('TGT is a production org');
-    expect(exit.stderr()).toContain('sandforge seed removes records');
+    expect(exit.stderr()).toContain('sandforge seed deletes records');
     expect(org.deletes).toEqual([]);
     expect(existsSync(join(dir, 'seed.removals.json'))).toBe(false);
   });
@@ -1062,8 +1062,8 @@ describe('sandforge-seed --remove', () => {
       expect(stdout).toContain('and would delete none of them; per object, all it found:');
       expect(stdout).toContain('Task: 2');
       expect(stdout).toContain('kept, made late');
-      expect(stdout).toContain('(--sweep-late takes them)');
-      expect(stdout).toContain('(--sweep-untied takes them)');
+      expect(stdout).toContain('(--sweep-late deletes them)');
+      expect(stdout).toContain('(--sweep-untied deletes them)');
     });
 
     it('gives it under --json, and says it on stderr', async () => {

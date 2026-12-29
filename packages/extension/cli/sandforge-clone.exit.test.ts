@@ -170,7 +170,7 @@ describe('a removal from the command line, which exits holding the lock of the r
       const ended = removeInItsOwnProcess(dir, journal);
 
       expect(ended.stderr).toContain(
-        'The run wrote to OTHER, and its records are removed from that org only',
+        'The run wrote to OTHER, and its records are deleted from that org only',
       );
       expect(ended.code).toBe(2);
       expect(locksLeftIn(dir)).toEqual([]);

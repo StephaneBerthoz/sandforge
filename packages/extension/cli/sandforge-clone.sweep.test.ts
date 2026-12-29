@@ -96,7 +96,7 @@ describe('--sweep-late and --sweep-untied', () => {
     expect(sweepClassArgsOf(['--sweep-late', '--sweep-untied'])).toEqual({
       refusal:
         '--sweep-late and --sweep-untied take more of what --sweep lists: give them with ' +
-        '--sweep, or with --sweep-list to see what they would take.',
+        '--sweep, or with --sweep-list to see what they would delete.',
     });
   });
 
@@ -758,9 +758,9 @@ describe('what takes what a sweep kept, as a line relayed by sandforge-env says 
     vi.stubEnv(RELAYED_BY_VARIABLE, '');
 
     expect(sweepLines(LEFT)).toContain(
-      '  left, tied to nothing of the run: Task: 30 (--sweep-untied takes them)',
+      '  left, tied to nothing of the run: Task: 30 (--sweep-untied deletes them)',
     );
-    expect(sweepListingLines(TIED, 'TGT').join('\n')).toContain('(--sweep-late takes them)');
+    expect(sweepListingLines(TIED, 'TGT').join('\n')).toContain('(--sweep-late deletes them)');
   });
 
   it('says, relayed, that the relaying command keeps them and that the script’s own removal takes them', () => {
@@ -769,17 +769,17 @@ describe('what takes what a sweep kept, as a line relayed by sandforge-env says 
     const left = sweepLines(LEFT);
     expect(left).toContain(
       "  left, made late: Task: 2 (sandforge env keeps them; this script's own removal with " +
-        '--sweep --sweep-late takes them)',
+        '--sweep --sweep-late deletes them)',
     );
     expect(left).toContain(
       '  left, tied to nothing of the run: Task: 30 (sandforge env keeps them; this script' +
-        "'s own removal with --sweep --sweep-untied takes them)",
+        "'s own removal with --sweep --sweep-untied deletes them)",
     );
     const listed = sweepListingLines(TIED, 'TGT', {}).join('\n');
     expect(listed).toContain(
-      "(sandforge env keeps them; this script's own removal with --sweep --sweep-untied takes them)",
+      "(sandforge env keeps them; this script's own removal with --sweep --sweep-untied deletes them)",
     );
-    expect(listed).not.toContain('(--sweep-untied takes them)');
+    expect(listed).not.toContain('(--sweep-untied deletes them)');
     expect(
       automationHeldLines([{ heldByAutomation: 1, automationHolders: ['Task'] }], {
         sweep: true,
@@ -812,7 +812,7 @@ describe('what takes what a sweep kept, as a line relayed by sandforge-env says 
         sweep: false,
       })[0],
     ).toContain(
-      ": --sweep takes them first (this script's own removal with --sweep-list shows them)",
+      ": --sweep deletes them first (this script's own removal with --sweep-list shows them)",
     );
 
     // Its apply does not: told the same, the removal of a run it replaced said
@@ -823,7 +823,7 @@ describe('what takes what a sweep kept, as a line relayed by sandforge-env says 
         automationHeldLines([{ heldByAutomation: 1, automationHolders: ['Task'] }], {
           sweep: false,
         })[0],
-      ).toContain(": this script's own removal with --sweep takes them first");
+      ).toContain(": this script's own removal with --sweep deletes them first");
     }
   });
 });
@@ -840,10 +840,10 @@ describe('sweepListingLines', () => {
     );
     expect(lines).toContain('  Asset: 1 — 1 made for the run (Insured risk)');
     expect(lines).toContain(
-      "kept, made late — tied to the run but created more than a minute after the record it hangs from, or by the org's Automated Process user: Task: 1 (--sweep-late takes them)",
+      "kept, made late — tied to the run but created more than a minute after the record it hangs from, or by the org's Automated Process user: Task: 1 (--sweep-late deletes them)",
     );
     expect(lines).toContain(
-      "kept, created as the run's user in its window but tied to nothing of it: Task: 1 (--sweep-untied takes them)",
+      "kept, created as the run's user in its window but tied to nothing of it: Task: 1 (--sweep-untied deletes them)",
     );
     expect(lines.at(-1)).toContain('check the names before a --sweep');
   });
@@ -1247,8 +1247,8 @@ describe('sweepLines', () => {
 
     expect(lines).toEqual([
       'sweep: SUCCESS',
-      '  left, made late: Task: 1 (--sweep-late takes them)',
-      '  left, tied to nothing of the run: Task: 5, Note: 2 (--sweep-untied takes them)',
+      '  left, made late: Task: 1 (--sweep-late deletes them)',
+      '  left, tied to nothing of the run: Task: 5, Note: 2 (--sweep-untied deletes them)',
     ]);
   });
 
@@ -1274,7 +1274,7 @@ describe('sweepLines', () => {
       }),
     ).toEqual([
       'sweep: SUCCESS',
-      '  left, tied to nothing of the run: Task: 2 (--sweep-untied takes them)',
+      '  left, tied to nothing of the run: Task: 2 (--sweep-untied deletes them)',
       '  made late, no longer in the org once the records of the run were gone: DuplicateRecordItem: 25',
     ]);
   });
@@ -1501,7 +1501,7 @@ describe('automationHeldLines', () => {
 
   it('names what the automation likely made that kept records of the run, and that --sweep takes it first', () => {
     expect(automationHeldLines(held, {})).toEqual([
-      "6 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (QuoteLineItem, Task): --sweep takes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
+      "6 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (QuoteLineItem, Task): --sweep deletes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
     ]);
   });
 
@@ -1553,16 +1553,16 @@ describe('automationHeldLines', () => {
       '6 record(s) of the run\'s part 0 (its summary\'s "part") kept for records created under ' +
         "them as its user after that part's last write, within a minute of them, by the target's " +
         'automation or by hand (QuoteLineItem, Task): a sweep of this summary looks in its own ' +
-        "part's window alone, and leaves them; --remove of part 0's summary with --sweep takes " +
+        "part's window alone, and leaves them; --remove of part 0's summary with --sweep deletes " +
         "them first (--remove of part 0's summary with --sweep-list shows them; a record made by " +
         "hand as the run's user under the run's records within a minute of them reads as the " +
         "automation's, and one changed by hand before the run's last write as unchanged: check " +
         'the names before it), or delete them by hand, then run the removal again; --preview ' +
-        'says what of it their delete leaves changed since, which --include-changed takes',
+        'says what of it their delete leaves changed since, which --include-changed deletes',
     );
     expect(swept).toContain(
       "this removal's sweep looked in its own part's window alone, and did not see them; " +
-        "--remove of part 0's summary with --sweep takes them first",
+        "--remove of part 0's summary with --sweep deletes them first",
     );
     expect(swept).not.toContain('the sweep left them');
   });
@@ -1614,7 +1614,7 @@ describe('automationHeldLines', () => {
         "of them, likely by the target's automation (QuoteLineItem, Task): a sweep cannot delete " +
         'them, as it cannot tell the window the run wrote in now — delete them by hand, then run ' +
         'the removal again; --preview says what of it their delete leaves changed since, which ' +
-        '--include-changed takes',
+        '--include-changed deletes',
     );
     expect(line).not.toContain('--sweep');
     expect(line).not.toContain('during the run');

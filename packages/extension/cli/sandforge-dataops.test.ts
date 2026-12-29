@@ -1021,7 +1021,7 @@ describe('sandforge-dataops', () => {
         expect(stderr).toContain(`a run would first delete snapshot ${snapshotId}, taken `);
         stderr = '';
         await run(...line, ...template, '--yes');
-        expect(stderr).toContain(`removed snapshot ${snapshotId}, taken `);
+        expect(stderr).toContain(`deleted snapshot ${snapshotId}, taken `);
       } finally {
         vi.useRealTimers();
       }

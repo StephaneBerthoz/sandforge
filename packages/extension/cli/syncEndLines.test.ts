@@ -10,7 +10,7 @@ describe('the last lines of a Sync run', () => {
     ).toEqual([
       '\nwrote over 2 record(s) of TGT, their values from before kept in /b/backups: ' +
         '--remove /runs/sync-1.ndjson gives them back',
-      '\ncreated 3 record(s) and file(s) in TGT: --remove /runs/sync-1.ndjson takes them back',
+      '\ncreated 3 record(s) and file(s) in TGT: --remove /runs/sync-1.ndjson deletes them',
     ]);
   });
 

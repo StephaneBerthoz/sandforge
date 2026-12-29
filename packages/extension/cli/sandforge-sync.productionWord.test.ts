@@ -379,7 +379,7 @@ describe('--accept-unread-call in a production org', () => {
         'in the org itself, where no removal deletes, then empty them from its recycle bin: once ' +
         'neither holds any of them, --accept-unread-call settles the call.',
     );
-    expect(stderr).not.toContain("the run's removal without --accept-unread-call takes them back");
+    expect(stderr).not.toContain("the run's removal without --accept-unread-call deletes them");
 
     // As it says: deleted in the org itself, then emptied from its recycle bin.
     for (const id of [A1, A2]) {

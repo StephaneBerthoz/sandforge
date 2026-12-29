@@ -1607,7 +1607,7 @@ describe('sandforge-empty: a stop, its resume and its undo', () => {
     expect(undone.result.previewedLost?.length).toBeGreaterThan(0);
     expect(stderr).toContain('not brought back, as the preview said Undo could not:');
     expect(stderr).toMatch(
-      / {2}Case before Account \(AccountId\): they go before a record they name: 1/,
+      / {2}Case before Account \(AccountId\): they are deleted before a record they name: 1/,
     );
   });
 

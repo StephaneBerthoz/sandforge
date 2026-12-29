@@ -113,7 +113,7 @@ describe('sandforge-frozen remove, with nothing to take', () => {
 
     await main(argv('remove', '--config', configPath, '--target', 'TGT', '--yes'));
 
-    expect(printed.join('')).toContain('nothing to remove: This load created no record to delete.');
+    expect(printed.join('')).toContain('nothing to delete: This load created no record to delete.');
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -278,7 +278,7 @@ describe('what a sweep of a load is asked, and what the removal says', () => {
       'removal: SUCCESS',
       '  Contact: 4 deleted of 4',
       '  Account: 2 deleted of 2',
-      "      took along 1 record(s) that were not the load's, added or changed since it: Contact",
+      "      also deleted 1 record(s) that were not the load's, added or changed since it: Contact",
     ]);
   });
 
@@ -315,9 +315,9 @@ describe('what a sweep of a load is asked, and what the removal says', () => {
     expect(lines).toEqual([
       'removal: SUCCESS',
       '  Account: 2 deleted of 2',
-      "      took along 1 record(s) that were not the load's, added or changed since it: " +
+      "      also deleted 1 record(s) that were not the load's, added or changed since it: " +
         'CampaignMember',
-      '      took along 1 record(s) the load did not write that came with its records, made as ' +
+      '      also deleted 1 record(s) the load did not write that came with its records, made as ' +
         'it wrote: Contact',
     ]);
   });
@@ -365,7 +365,7 @@ describe('what a sweep of a load is asked, and what the removal says', () => {
       '  QuoteLineItem: 4 deleted of 4 (2 the run wrote, and 2 the platform copied between the quote the run synced and its opportunity)',
     );
     expect(lines).toContain(
-      "1 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (Task): --sweep takes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
+      "1 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (Task): --sweep deletes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
     );
   });
 
@@ -397,7 +397,7 @@ describe('what a sweep of a load is asked, and what the removal says', () => {
     });
 
     expect(lines).toContain(
-      "1 record(s) of the run kept for records created under them as its user after the run's last write, within a minute of them, by the target's automation or by hand (Task): --sweep takes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
+      "1 record(s) of the run kept for records created under them as its user after the run's last write, within a minute of them, by the target's automation or by hand (Task): --sweep deletes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
     );
     expect(lines.join('\n')).not.toContain('during the run');
   });
@@ -431,8 +431,8 @@ describe('what a removal without --sweep says it left of what the automation mad
     ).toEqual([
       "not deleted: 305 or more record(s) the load's user created in its window stay, what the " +
         "target's automation made for the load likely: Task: 5, Event: 300",
-      '  remove --sweep takes the 3 tied to the load',
-      '  remove --sweep --sweep-late takes the 1 made late',
+      '  remove --sweep deletes the 3 tied to the load',
+      '  remove --sweep --sweep-late deletes the 1 made late',
       '  the 1 tied to nothing of the load now stay: --sweep-untied is refused (another run of ' +
         'this machine wrote to the target in its window)',
       '  no sweep deletes those of Event, past its bound',
@@ -482,8 +482,8 @@ describe('what a removal without --sweep says it left of what the automation mad
     ).toEqual([
       "not deleted: 3 record(s) the replay's user created in its window stay, what the target's " +
         'automation made for the replay likely: Task: 3',
-      '  --remove --sweep takes the 2 tied to the replay',
-      '  --remove --sweep --sweep-late takes the 1 made late',
+      '  --remove --sweep deletes the 2 tied to the replay',
+      '  --remove --sweep --sweep-late deletes the 1 made late',
       "  --remove --sweep-list names them first: a record made by hand as that user in the replay's " +
         "window reads as the automation's, so check the names before a sweep",
     ]);
@@ -713,7 +713,7 @@ describe('failsTheStep', () => {
       failsTheStep({ type: 'frozen:load:error', payload: { message: 'x', code: 'NO_LOAD' } }),
     ).toBe(true);
     expect(failsTheStep({ type: 'frozen:remove:response', payload: {} })).toBe(false);
-    expect(messageLines(removal('ALREADY_REMOVED'))).toEqual(['nothing to remove: refused']);
+    expect(messageLines(removal('ALREADY_REMOVED'))).toEqual(['nothing to delete: refused']);
     // Partial, exit 3: a Bulk API job of the load is still writing.
     expect(failsTheStep(removal('JOB_UNDERWAY'))).toBe(false);
     expect(frozenStepExit('remove', [removal('JOB_UNDERWAY')])).toBe(3);

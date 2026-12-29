@@ -307,7 +307,7 @@ describe('sandforge-clone --remove --preview', () => {
     });
 
     await main(argv('--remove', file, '--target', 'TGT', '--preview'));
-    expect(printed.at(-2)).toBe('the same command without --preview takes the run back');
+    expect(printed.at(-2)).toBe('the same command without --preview runs the removal of the run');
 
     printed.length = 0;
     vi.mocked(makeConn).mockReturnValue(targetConn({ Id: ORG_ID, IsSandbox: false }));
@@ -588,8 +588,8 @@ describe('sandforge-clone --remove --preview', () => {
     expect(lines.slice(1)).toEqual([
       '  OrderItem: 1 to delete, 2 kept for records that stay (Order) of 3',
       '  Account: 3 to delete of 3',
-      "      would take along 1 record(s) that were not the run's, added or changed since it: Contact",
-      '      would take along 2 record(s) the run did not write that came with its records, made as it wrote: Task',
+      "      would also delete 1 record(s) that were not the run's, added or changed since it: Contact",
+      '      would also delete 2 record(s) the run did not write that came with its records, made as it wrote: Task',
     ]);
   });
 });

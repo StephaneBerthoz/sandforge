@@ -2377,7 +2377,7 @@ describe('removalSummaryLines', () => {
     ).toEqual([
       'removal: SUCCESS',
       '  Account: 1 deleted of 1',
-      "      took along 2 record(s) that were not the run's, added or changed since it: Contact, Task",
+      "      also deleted 2 record(s) that were not the run's, added or changed since it: Contact, Task",
     ]);
   });
 });

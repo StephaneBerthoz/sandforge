@@ -490,7 +490,7 @@ describe('the file a run of sandforge-sync keeps', () => {
       };
       await expect(run()).rejects.toThrow('INVALID_FIELD');
       const stopped = join(runsDir(), runFiles()[0]);
-      expect(stderr).toContain(`--remove ${typedWord(stopped)} takes it back`);
+      expect(stderr).toContain(`--remove ${typedWord(stopped)} deletes it`);
     } finally {
       process.env['SANDFORGE_JOURNAL_DIR'] = journalBefore;
       rmSync(spaced, { recursive: true, force: true });
@@ -510,7 +510,7 @@ describe('the file a run of sandforge-sync keeps', () => {
     const [name] = runFiles();
     const runId = name.replace(/\.ndjson$/, '');
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end?.status).toBe('failure');
-    expect(stderr).toContain(`--remove ${typedWord(join(runsDir(), name))} takes it back`);
+    expect(stderr).toContain(`--remove ${typedWord(join(runsDir(), name))} deletes it`);
 
     org.add('Account', { Id: A1 }, new Date(Date.now() - 60_000).toISOString());
     stdout = '';

@@ -566,12 +566,12 @@ describe('ForgeResultsRemoval', () => {
       fireEvent.click(screen.getByTestId('forge-results-remove'));
 
       expect(screen.getByTestId('danger-title').textContent).toBe(
-        "Remove this run's records from DEV-SANDBOX",
+        "Delete this run's records from DEV-SANDBOX",
       );
       expect(screen.getByTestId('forge-removal-relations').textContent).toContain(
         '2 relations of contacts DEV-SANDBOX already held are emptied again',
       );
-      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Remove 3 records');
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Delete 3 records');
     });
 
     it('offers to take back a run that created nothing and filled some, in words that delete nothing', () => {

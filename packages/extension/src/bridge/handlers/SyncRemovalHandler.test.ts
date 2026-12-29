@@ -911,7 +911,7 @@ describe('SyncRemovalHandler', () => {
       ).toEqual([
         expect.objectContaining({
           level: 'warning',
-          title: 'Remove run',
+          title: 'Deletion of a run’s records',
           message:
             'The masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
             'their values again: Resume, on the Masking tab, masks them, and Abandon leaves them ' +

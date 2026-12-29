@@ -593,7 +593,7 @@ describe('SyncAlreadyCopiedLine', () => {
     expect(screen.getByTestId('copied').textContent).toBe(
       '2 records already copied by an earlier run of this configuration, left as they were. ' +
         "This run doesn't anonymize them: if that earlier run didn't either, they keep the " +
-        "source's personal data. Remove what that run created, from the history, and run this " +
+        "source's personal data. Delete what that run created, from the history, and run this " +
         'again, or mask them in the target in DataOps.',
     );
 

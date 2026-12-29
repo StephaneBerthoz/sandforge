@@ -698,8 +698,8 @@ describe('SyncOrchestrator — the files of the records it writes', () => {
         expect(orgs.targetFiles.attachments).toHaveLength(1);
         expect(result.objectResults[0].files).toMatchObject({ copied: 2, unchanged: 0 });
         expect(result.objectResults[0].errors).toEqual([
-          '2 file(s) an earlier run copied are no longer in the target, deleted there or gone ' +
-            'with a sandbox refresh: they count as not copied yet.',
+          '2 file(s) an earlier run copied are no longer in the target, deleted there or ' +
+            'by a sandbox refresh: they count as not copied yet.',
         ]);
       },
     );

@@ -1343,7 +1343,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(sets.get('bk-1')).toBeUndefined();
     expect(config.getKeysByPrefix('backup:bk-1')).toEqual([]);
     expect(deps.log).toHaveBeenCalledWith(
-      '[INFO] Removed set of slices bk-1: last moved more than 1 day(s) ago, its run left open and now over',
+      '[INFO] Deleted set of slices bk-1: last moved more than 1 day(s) ago, its run left open and now over',
     );
   });
 

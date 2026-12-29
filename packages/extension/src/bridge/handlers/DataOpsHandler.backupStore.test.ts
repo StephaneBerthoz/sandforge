@@ -895,7 +895,7 @@ describe('DataOpsHandler backup record storage', () => {
 
       expect(files.names()).toEqual(['wv-elsewhere__Contact.ndjson', 'wv-listed__Contact.ndjson']);
       expect(deps.log).toHaveBeenCalledWith(
-        '[INFO] Removed 1 backup file(s) whose backup never saved its metadata: ' +
+        '[INFO] Deleted 1 backup file(s) whose backup never saved its metadata: ' +
           'wv-crashed__Contact.ndjson',
       );
       // Only the one that may still be read is looked for again.
@@ -1179,7 +1179,7 @@ describe('DataOpsHandler backup record storage', () => {
         heard.find((e) => (e as { operationId: string }).operationId === 'bk-old'),
       ).not.toHaveProperty('syncRunId');
       expect(vi.mocked(harness.deps.log).mock.calls.map(([line]) => line)).toContain(
-        '[INFO] Removed backup backup:sync-before-run-7: taken more than 30 day(s) ago — the ' +
+        '[INFO] Deleted backup backup:sync-before-run-7: taken more than 30 day(s) ago — the ' +
           'values the Sync run run-7 wrote over, which the removal of that run no longer puts ' +
           'back',
       );

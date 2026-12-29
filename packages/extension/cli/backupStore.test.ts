@@ -66,7 +66,7 @@ describe('expiredLine', () => {
 
   it('says what the retention removed, and of a dry run what a run would remove', () => {
     expect(expiredLine(expired)).toBe(
-      'removed snapshot snap-1, taken 2026-10-01T09:00:00.000Z: past the retention of 30 day(s) ' +
+      'deleted snapshot snap-1, taken 2026-10-01T09:00:00.000Z: past the retention of 30 day(s) ' +
         '(--max-age-days, 0 keeps them all)',
     );
     expect(expiredLine(expired, true)).toBe(

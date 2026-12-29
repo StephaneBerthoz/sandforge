@@ -683,7 +683,7 @@ describe('runs_left: the call that takes each run back', () => {
     expect(sweep.lines.join('\n')).toContain('stopped during a call of 20 Task row(s)');
     expect(sweep.lines.join('\n')).toContain('--sweep-list');
     expect(environment.lines.join('\n')).toContain(
-      'env_destroy with that file, org "DEV" and confirm "DEV" takes it back, its runs with it',
+      'env_destroy with that file, org "DEV" and confirm "DEV" deletes what its runs created',
     );
     expect(environment.lines.join('\n')).toContain(
       `In a terminal, from the folder of that file: ${commandOf('env')} destroy --org DEV`,

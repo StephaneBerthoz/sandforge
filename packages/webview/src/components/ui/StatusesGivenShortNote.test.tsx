@@ -35,7 +35,7 @@ describe('StatusesGivenShortNote', () => {
 
     const note = screen.getByTestId('short');
     expect(note.textContent).toContain('801000000000002AAA (+4).');
-    expect(note.textContent).toContain('remove what this clone created and clone again');
+    expect(note.textContent).toContain('delete what this clone created and clone again');
   });
 
   it('is nothing when every record is whole', () => {

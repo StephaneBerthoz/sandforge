@@ -487,13 +487,13 @@ describe('parseArgs', () => {
       'rewind or undo with --yes and no checkpoint named, or a question with no terminal',
       '--fail-on-change, the org differs',
       'undo: records someone changed before it wrote them, kept as they made them; with',
-      '4 unstable (rewind: someone else changed records during it: left\nas they made them, or, in the second before an update, maybe written over and named; undo: someone\nelse changed records it had given back, before it read them again)',
+      '4 unstable (rewind: someone else changed records during it: left as they made them, or, in the\nsecond before an update, maybe written over and named; undo: someone else changed records it had\ngiven back, before it read them again)',
       // What is left as someone made it, and the second in which it is not.
       'before each update, of 200 records at most, the org is asked again who last changed them',
       'A change made between that read and the update, a second or so, is written over',
       'unless it is stopped part way: it then does not read that history, and\nsays so',
       'Elsewhere, and of an undo, nothing tells it',
-      '130, 143, 129 Ctrl-C, SIGTERM or\nSIGHUP stopped it — run rewind again: it takes up from what still differs',
+      '130, 143, 129 Ctrl-C, SIGTERM or SIGHUP stopped it — run\nrewind again: it takes up from what still differs',
       // What a checkpoint holds of files, and what it answers of them.
       'A checkpoint holds the files attached to its records, Salesforce Files and classic attachments:',
       'files?, {documents, links, anchored, readByIds?}',
@@ -513,7 +513,7 @@ describe('parseArgs', () => {
       // The bounds of a rewind nobody watches.
       '--max-records <n>              refuse, before it writes, a rewind that would delete, give back,',
       '--refuse-when-active           refuse, before it writes, a rewind of an org where anyone but the',
-      'more records to rewind than --max-records, people working in the org in the\nhour before with --refuse-when-active',
+      'more records to rewind than --max-records, people working in the org\nin the hour before with --refuse-when-active',
       // A checkpoint to another machine, and from one.
       'export    write a checkpoint to a .sfcheckpoint file, encrypted, for a teammate who rewinds the',
       'import    keep a .sfcheckpoint file a teammate exported as a checkpoint of the org on this',
@@ -2121,7 +2121,7 @@ describe('rewindStepsOf and acceptanceRefusal', () => {
       "Rewind DEV-SB to 'Before UAT': it deletes the 0 record(s) created since 2026-10-20 14:05 " +
         'UTC, gives 1 record(s) their values from then back, and brings back 1 record(s) from ' +
         'the recycle bin, with 1 record(s) brought back for a moment, whose delete had deleted ' +
-        'records of the checkpoint along, then deleted again — whoever made these changes. What ' +
+        'records of the checkpoint too, then deleted again — whoever made these changes. What ' +
         'it changes is kept, so it can be undone. Type DEV-SB to rewind it:',
     );
   });

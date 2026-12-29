@@ -208,7 +208,7 @@ describe('writtenAgainLines', () => {
       expect(lines[0]).toContain(`${typedWord(runs.pathOf('run-3'))} --target TGT`);
     }
     expect((await writtenAgainLines({ run, runs }, { ...args, includeChanged: true })).at(-1)).toBe(
-      'what the later runs wrote in them goes with them, as --include-changed asks',
+      'what the later runs wrote in them is deleted with them, as --include-changed asks',
     );
   });
 
@@ -298,7 +298,7 @@ describe('notToldApartLines', () => {
 
     expect(during(5, 2)).toEqual([
       expect.stringMatching(
-        /the 3 record\(s\) kept as changed since the run.*deletes them, and with them the 2 someone else changed while it was still writing: /,
+        /the 3 record\(s\) kept as changed since the run.*includes them, and with them the 2 someone else changed while it was still writing: /,
       ),
     ]);
     expect(during(2, 2)).toEqual([]);

@@ -388,9 +388,7 @@ describe('the Seed step', () => {
     });
     const result = await executorWith(flows).execute(step('seed', SEED), context());
     expect(result.status).toBe('stopped');
-    expect(result.error).toContain(
-      "3 records in dev, which stay there; take them back from Seed's",
-    );
+    expect(result.error).toContain("3 records in dev, which stay there; delete them from Seed's");
   });
 });
 

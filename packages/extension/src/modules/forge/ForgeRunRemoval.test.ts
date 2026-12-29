@@ -502,7 +502,7 @@ describe('removeRunRecords', () => {
     expect(outcome.objects[0].reasons).toEqual([
       'Not visible: 2 record(s) not found in the org, as the user the removal runs as sees them — ' +
         "out of that user's sight, in the recycle bin, or deleted for good — are not counted as " +
-        'removed (the recycle bin could not be read: INVALID_TYPE: queryAll is not supported)',
+        'deleted (the recycle bin could not be read: INVALID_TYPE: queryAll is not supported)',
     ]);
   });
 

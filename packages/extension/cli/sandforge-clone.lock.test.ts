@@ -204,7 +204,7 @@ describe('a removal of a run that still writes its journal', () => {
     expect(said).toContain(
       'or let it end (or, if no SandForge run is under way on ' +
         `${ANOTHER_RUN.host}, in a terminal, a VS Code window or an MCP server, delete ` +
-        `${forgeRunLockFileOf(journal)}), then remove it.`,
+        `${forgeRunLockFileOf(journal)}), then run the removal.`,
     );
     expect(said).toContain('Nothing was read or deleted.');
     expect(JSON.parse(stdout.join(''))).toMatchObject({

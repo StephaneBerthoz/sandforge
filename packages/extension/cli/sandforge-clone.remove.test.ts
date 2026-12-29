@@ -850,7 +850,7 @@ describe('sandforge-clone --remove', () => {
           '2 record(s) the target already held, which the run linked to or wrote over, stay',
           'records changed since the run, or by someone else while it was still writing, stay, ' +
             'as do those records added since depend on ' +
-            '(--include-changed takes them)',
+            '(--include-changed deletes them)',
           'what a user changed who changed nearly all the run wrote, or nearly all of one object ' +
             "as the run wrote it, is read as the target's automation, and is deleted (--preview " +
             'counts it and names that user)',
@@ -906,7 +906,7 @@ describe('sandforge-clone --remove', () => {
       expect(printed).toContain(
         'records changed since the run, or by someone else while it was still writing, stay, ' +
           'as do those records added since depend on ' +
-          "(this script's own removal with --include-changed takes them)",
+          "(this script's own removal with --include-changed deletes them)",
       );
     });
 
@@ -1371,7 +1371,7 @@ describe('sandforge-clone --remove', () => {
         org.state = 'JobComplete';
         org.refusedAll = true;
         expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
-        expect(printed).toContain('nothing left of the run to remove');
+        expect(printed).toContain('nothing left of the run to delete');
         expect(kept()).toMatchObject({ removalLeft: [] });
         expect(kept()).not.toHaveProperty('jobsUnderway');
       });
@@ -1582,7 +1582,7 @@ describe('sandforge-clone --remove', () => {
       expect(printed).toContain('removal: CANCELLED');
       // What is left, and the line that takes it, as the last thing said.
       expect(stderr.join('').trimEnd().split('\n').at(-1)).toBe(
-        'interrupted: the removal stopped before it was through, with 2 record(s) left to remove ' +
+        'interrupted: the removal stopped before it was through, with 2 record(s) left to delete ' +
           `(Contact 2); the same line takes it up: ${commandOf('clone')} --remove ` +
           `${typedWord(summary)} --target TGT`,
       );
@@ -1632,7 +1632,7 @@ describe('sandforge-clone --remove', () => {
       expect(stderr.join('')).toContain(
         'No permission set of TGT holds Load_Data: an admin creates one that includes it, and ' +
           'assigns it to the user the removal writes as. Nothing was deleted. Add ' +
-          '--accept-automation to remove all the same',
+          '--accept-automation to delete all the same',
       );
       expect(removeRunRecords).not.toHaveBeenCalled();
     });
@@ -2009,7 +2009,7 @@ describe('sandforge-clone --remove', () => {
       printed.length = 0;
       expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
       expect(removeRunRecords).not.toHaveBeenCalled();
-      expect(printed).toContain('nothing left of the run to remove');
+      expect(printed).toContain('nothing left of the run to delete');
     });
 
     it('ends partial, exit 3, where this user does not see some, and names what settles them', async () => {
@@ -2847,7 +2847,7 @@ describe('sandforge-clone --remove', () => {
       expect(printed).toContain(
         'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: Event: 2',
       );
-      expect(printed).not.toContain('(--sweep-untied takes them)');
+      expect(printed).not.toContain('(--sweep-untied deletes them)');
     });
 
     it('previews with --sweep what the sweep would take, and what fires on its objects with the run’s, deleting nothing', async () => {
@@ -3178,7 +3178,7 @@ describe('sandforge-clone --remove', () => {
         );
         const said = printed.join('\n');
         expect(said).toContain('kept, made late');
-        expect(said).toContain('(--sweep-untied takes them)');
+        expect(said).toContain('(--sweep-untied deletes them)');
       });
 
       it('gives it under --json with what the sweep did', async () => {
@@ -3477,7 +3477,7 @@ describe('sandforge-clone --remove', () => {
         // --sweep-list warns: said by --sweep-list alone, a contact role made
         // by hand went unwarned by the removal that offered the sweep.
         expect(printed).toContain(
-          "1 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (Task): --sweep takes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
+          "1 record(s) of the run kept for records created under them during the run, as its user, likely by the target's automation (Task): --sweep deletes them first (--sweep-list shows them); a record made by hand as the run's user under the run's records within a minute of them reads as the automation's, and one changed by hand before the run's last write as unchanged: check the names before a --sweep",
         );
       });
 
@@ -3561,7 +3561,7 @@ describe('sandforge-clone --remove', () => {
         try {
           vi.mocked(removeRunRecords).mockImplementation(kept());
           expect(await run(['--remove', journal, '--target', 'TGT'])).toBe(3);
-          expect(heldLine()).toContain(': --sweep takes them first (--sweep-list shows them)');
+          expect(heldLine()).toContain(': --sweep deletes them first (--sweep-list shows them)');
 
           printed.length = 0;
           const taking = kept();
@@ -3881,7 +3881,7 @@ describe('sandforge-clone removal lines', () => {
       'removal: PARTIAL',
       '  Order: 2 kept, changed since the run, 1 kept, dated anew since the run of 3',
       '      the org dated it anew as the user the run wrote as, as a call or an automation that ' +
-        'ends late does: whether someone changed it too cannot be told, and --include-changed takes it',
+        'ends late does: whether someone changed it too cannot be told, and --include-changed deletes it',
     ]);
   });
 
@@ -3901,9 +3901,9 @@ describe('sandforge-clone removal lines', () => {
       'removal: PARTIAL',
       '  OrderItem: 2 deleted of 2',
       '  Order: 1 kept, changed since the run of 1',
-      '      what the run wrote under it went all the same: 2 record(s) (OrderItem)',
+      '      what the run wrote under it was deleted all the same: 2 record(s) (OrderItem)',
       '  Account: 2 kept, changed since the run of 2',
-      '      what the run wrote under them went all the same: 3 record(s) (Contact, Task)',
+      '      what the run wrote under them was deleted all the same: 3 record(s) (Contact, Task)',
     ]);
   });
 
@@ -3939,7 +3939,7 @@ describe('sandforge-clone removal lines', () => {
       'removal: SUCCESS',
       '  Contact: 4 deleted of 4',
       '  Account: 2 deleted of 2',
-      "      took along 1 record(s) that were not the run's, added or changed since it: Contact",
+      "      also deleted 1 record(s) that were not the run's, added or changed since it: Contact",
     ]);
   });
 
@@ -3969,7 +3969,7 @@ describe('sandforge-clone removal lines', () => {
     ).toEqual([
       'removal: SUCCESS',
       '  Contact: 1 deleted of 1',
-      '      took along 1 record(s) the run did not write that came with its records, made as ' +
+      '      also deleted 1 record(s) the run did not write that came with its records, made as ' +
         'it wrote: OpportunityContactRole',
     ]);
   });

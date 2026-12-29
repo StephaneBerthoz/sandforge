@@ -254,7 +254,7 @@ describe('forge:execute, retrying a run', () => {
       }),
     ]);
     await retry('forge-partial');
-    expect(refusedWith()).toContain('were removed on 2026-09-24T09:00:00.000Z');
+    expect(refusedWith()).toContain('were deleted on 2026-09-24T09:00:00.000Z');
   });
 
   it('refuses a retry built on a run whose records were removed', async () => {

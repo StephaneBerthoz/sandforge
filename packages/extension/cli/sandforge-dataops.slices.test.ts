@@ -532,7 +532,7 @@ describe('sandforge-dataops in slices', () => {
 
       // The run applies the retention, its set, its slices and its key gone.
       expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
-      expect(stderr).toMatch(new RegExp(`^removed snapshot ${setId}, taken `, 'm'));
+      expect(stderr).toMatch(new RegExp(`^deleted snapshot ${setId}, taken `, 'm'));
       expect(sets().map((set) => set.setId)).not.toContain(setId);
       expect(keys()).toEqual([]);
       expect(existsSync(lost)).toBe(false);

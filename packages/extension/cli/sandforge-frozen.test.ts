@@ -182,7 +182,7 @@ describe('parseArgs', () => {
     });
     expect(
       refuse('load', '--config', 'f.json', '--target', 'TGT', '--reload', '--pilot', '--sweep'),
-    ).toMatchObject({ code: 2, message: expect.stringContaining('a pilot purges nothing') });
+    ).toMatchObject({ code: 2, message: expect.stringContaining('a pilot deletes nothing') });
     expect(
       refuse('load', '--config', 'f.json', '--target', 'TGT', '--reload', '--sweep-list'),
     ).toMatchObject({
@@ -440,7 +440,7 @@ describe('removalPreviewLines', () => {
     };
 
     expect(removalPreviewLines(preview).at(-1)).toBe(
-      'the same command without --preview takes the load back',
+      'the same command without --preview runs the removal of the load',
     );
     // What only the target's flow made holds a contact, until the sweep is asked for too.
     const held = {
@@ -971,8 +971,8 @@ describe('messageLines', () => {
     });
 
     expect(lines).toEqual([
-      'dry run (reload): 1 record(s) to insert, 3 to link, 0 not sent, 4 to purge and 0 to deactivate of 2 earlier load(s) — nothing written',
-      '  Account: 1 to insert, 2 found by identity keys, 1 field(s) dropped, 4 to purge of 3',
+      'dry run (reload): 1 record(s) to insert, 3 to link, 0 not sent, 4 to delete and 0 to deactivate of 2 earlier load(s) — nothing written',
+      '  Account: 1 to insert, 2 found by identity keys, 1 field(s) dropped, 4 to delete of 3',
       '  Pricebook2: 0 to insert, 1 found in the catalog, 2 picklist value(s) rewritten of 1',
       '  ErrorLog__c: not loaded — Not createable in target org',
       'placeholder for Contact.Owner__c: 2 record(s)',
@@ -1011,9 +1011,9 @@ describe('messageLines', () => {
   it('ends a load stopped before it wrote on a line that says its sas is as it was', () => {
     expect(frozenInterruptedLine('load', false)).toBe(
       'interrupted: the load stopped before it created or deleted a record: the sas is as it ' +
-        'was, and `remove` has nothing of this load to take back',
+        'was, and `remove` has nothing of this load to delete',
     );
-    expect(frozenInterruptedLine('load')).toContain('`remove` takes it back');
+    expect(frozenInterruptedLine('load')).toContain('`remove` deletes it');
   });
 
   it('names in a dry run the lookup filters of what the load inserts, which it cannot check', () => {
@@ -1771,7 +1771,7 @@ describe('messageLines', () => {
     expect(lines).toContain(
       'of what it would delete, tied to nothing of the run, which --sweep-untied deletes: Task: 30',
     );
-    expect(lines.join('\n')).not.toContain('(--sweep-untied takes them)');
+    expect(lines.join('\n')).not.toContain('(--sweep-untied deletes them)');
   });
 
   it('counts with a reload’s dry run what --sweep-untied takes, and names it no more as what would take it', () => {
@@ -1817,13 +1817,13 @@ describe('messageLines', () => {
     expect(taken).toContain(
       'it found 31 record(s) and would delete 31 of them, children first; per object, all it found:',
     );
-    expect(taken.join('\n')).not.toContain('--sweep-untied takes them');
+    expect(taken.join('\n')).not.toContain('--sweep-untied deletes them');
 
     const kept = messageLines(listed);
     expect(kept).toContain(
       'it found 31 record(s) and would delete 1 of them, children first; per object, all it found:',
     );
-    expect(kept.join('\n')).toContain('Task: 30 (--sweep-untied takes them)');
+    expect(kept.join('\n')).toContain('Task: 30 (--sweep-untied deletes them)');
   });
 
   it('counts out of a reload’s list what changed since the load, which the reload keeps unless told to include it', () => {
@@ -2860,7 +2860,7 @@ describe('messageLines', () => {
 
     expect(lines.slice(-2)).toEqual([
       'purge of earlier loads: 6 deleted, 0 deactivated, 0 failed',
-      '  Account: took along 1 record(s) the loads did not write that came with their records, ' +
+      '  Account: also deleted 1 record(s) the loads did not write that came with their records, ' +
         'made as they wrote: Contact',
     ]);
   });

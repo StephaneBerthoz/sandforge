@@ -464,7 +464,7 @@ describe('sandforge-cleanup', () => {
       expect(asked.filter((soql) => soql.includes('Knowledge__kav'))).toEqual([]);
       expect(printed).toContain(
         `  ${'Knowledge__kav'.padEnd(40)} ERROR: Salesforce deletes an article version only with ` +
-          'its article, which a cleanup does not. Delete what the run that wrote it (--remove), ' +
+          'its article, which a cleanup does not. Delete what the run that wrote it created (--remove), ' +
           'or delete the article in Knowledge.',
       );
       expect(process.exitCode).toBe(1);
