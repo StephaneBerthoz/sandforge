@@ -425,6 +425,15 @@ describe('ForgeExecution', () => {
     expect(values[4].textContent).toBe('17'); // estimated API calls (5+12)
   });
 
+  it('says the objects a stopped run never started are not started, where a run under way has them wait', () => {
+    mockRunError = { message: 'Session expired or invalid', stoppedRun: null };
+    render(<ForgeExecution />);
+
+    const tiles = screen.getAllByTestId('kpi-card').map((card) => card.textContent);
+    expect(tiles).toContain('Not started1');
+    expect(tiles).not.toContain('Queued1');
+  });
+
   it('counts an object a cancel stopped on a tile of its own, and not as gone through', () => {
     // It ended done: the tiles and the bar said the run had written it whole.
     mockGraph = {

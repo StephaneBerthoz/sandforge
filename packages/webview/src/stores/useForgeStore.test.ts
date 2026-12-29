@@ -1440,6 +1440,19 @@ describe('useForgeStore', () => {
       expect(getState().stoppedAt).toBe(50);
     });
 
+    it('leaves no object under way once the run ended on an error, on the graph or beyond it', () => {
+      runOnScreen();
+      post('forge:progress', 'wv-run-1', { objectName: 'Account', status: 'done', progress: 100 });
+      post('forge:progress', 'wv-run-1', { objectName: 'Contact', status: 'running', progress: 5 });
+      post('forge:progress', 'wv-run-1', { objectName: 'Asset', status: 'running', progress: 5 });
+      post('forge:progress', 'wv-run-1', { objectName: 'Case', status: 'error', progress: 5 });
+
+      stopped('INVALID_SESSION_ID: Session expired or invalid');
+
+      expect(statuses()).toEqual(['done', 'stopped']);
+      expect(getState().statusesBeyondGraph).toEqual({ Asset: 'stopped', Case: 'error' });
+    });
+
     it('logs an object that failed as an error, in words of its own when the event has none', () => {
       runOnScreen();
       post('forge:progress', 'wv-run-1', { objectName: 'Contact', status: 'error', progress: 0 });

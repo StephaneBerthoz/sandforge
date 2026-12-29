@@ -318,6 +318,33 @@ function graphFollowingExcluded(
   };
 }
 
+/** What `status` is once the run has ended: an object it was reading or writing is stopped, not under way. */
+function endedStatus(status: ForgeNodeStatus): ForgeNodeStatus {
+  return status === 'running' || status === 'scanning' ? 'stopped' : status;
+}
+
+/**
+ * What the graph and the objects beyond it say of a run that stopped. The
+ * objects under way when a session ended, or a call failed, stayed so: the
+ * screen of a run that was over counted seven of them running.
+ */
+function endedStatuses(
+  state: Pick<ForgeState, 'graph' | 'statusesBeyondGraph'>,
+): Pick<ForgeState, 'graph' | 'statusesBeyondGraph'> {
+  return {
+    graph: state.graph && {
+      ...state.graph,
+      nodes: state.graph.nodes.map((node) => ({ ...node, status: endedStatus(node.status) })),
+    },
+    statusesBeyondGraph: Object.fromEntries(
+      Object.entries(state.statusesBeyondGraph).map(([name, status]) => [
+        name,
+        endedStatus(status),
+      ]),
+    ),
+  };
+}
+
 /** Every node back to idle, keeping what discovery said went wrong with each. */
 function idleNodes(nodes: ForgeGraphNode[]): ForgeGraphNode[] {
   return nodes.map((n: ForgeGraphNode) => ({
@@ -1253,6 +1280,7 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
         },
         // Said by the page, whose region outlives the screen: where it stopped.
         stoppedAt: settledPercent(state.graph?.nodes ?? []),
+        ...endedStatuses(state),
         logs: withLogLine(state.logs, forgeLogEntry('error', message)),
         // An abort asked for is answered here, with what the run wrote.
         stopRequestedAt: null,

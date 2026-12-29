@@ -181,7 +181,8 @@ export const ForgeExecution: React.FC = () => {
     const queued = nodeList.filter((n) => n.status === 'idle').length;
     const failed = nodeList.filter((n) => n.status === 'error').length;
     const skipped = nodeList.filter((n) => n.status === 'skipped').length;
-    // Stopped by a cancel while it was written: counted as done, it made the
+    // Stopped while it was read or written, by a cancel or by the error the
+    // run ended on: counted as done, it made the
     // tiles and the bar say the run had gone through it. It is not settled.
     const stopped = nodeList.filter((n) => n.status === 'stopped').length;
     // Discovery's, said to be an estimate, until the run's progress counts the
@@ -560,15 +561,16 @@ export const ForgeExecution: React.FC = () => {
             value={kpis.running}
             variant="default"
           />
+          {/* Nothing waits its turn once the run has ended. */}
           <KPICard
             icon="clock"
-            label={t('forgeRun.queued')}
+            label={t(stopped ? 'forgeRun.nodeStatus.idle' : 'forgeRun.queued')}
             value={kpis.queued}
             variant="warning"
           />
           <KPICard icon="error" label={t('forgeRun.failed')} value={kpis.failed} variant="error" />
-          {/* Only a cancel stops a node while it is written: a tile reading
-              zero on every other run would be noise. */}
+          {/* Only a run that ended before its end stops a node while it is
+              written: a tile reading zero on every other run would be noise. */}
           {kpis.stopped > 0 && (
             <KPICard
               icon="debug-stop"
