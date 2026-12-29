@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
@@ -7,9 +7,9 @@ import { useOrgStore } from '../../stores/useOrgStore';
 import { OrgManagerPage } from './OrgManagerPage';
 
 /*
- * What a disconnection says of the checkpoints it deletes, over the page's own
- * requests: each answer is the one the extension sends, on the channel it
- * sends it.
+ * What a disconnection says of the backups and checkpoints it deletes, over
+ * the page's own requests: each answer is the one the extension sends, on the
+ * channel it sends it.
  */
 const host = await vi.hoisted(async () =>
   (await import('../../hooks/testing/hostDouble')).createHostDouble(),
@@ -20,6 +20,13 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
 }));
 
 const CHECKPOINTS = ['ck-20261020-140512-a1b2', 'ck-20261021-140512-a1b2'];
+
+/** Past the thirty seconds a request waits for its answer. */
+const waitOut = (): void => {
+  act(() => {
+    vi.advanceTimersByTime(31_000);
+  });
+};
 
 /** Ask for the disconnection, its backups and checkpoints listed, and tick what goes with it. */
 const disconnectWith = (...boxes: string[]): void => {
@@ -50,9 +57,72 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  vi.useFakeTimers();
   host.clear();
   useOrgStore.setState({ orgs: [sandboxOrg('org-1', 'uat')], selectedOrgId: null });
   render(<OrgManagerPage />);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('an org disconnected', () => {
+  it('is not said to be connected still when no answer came: the list, read again, says it', () => {
+    disconnectWith();
+    const lists = host.sent('org:list').length;
+
+    waitOut();
+
+    expect(said()).toBe(
+      'SandForge did not say in time whether uat was disconnected. ' +
+        'The list, read again, shows it if it still is connected.',
+    );
+    expect(host.sent('org:list').length).toBe(lists + 1);
+  });
+});
+
+describe('the backups deleted with an org', () => {
+  it('say nothing once the extension answered it deleted them, however long after', () => {
+    disconnectWith('disconnect-delete-backups');
+    host.answerLast('backup:delete', 'backup:delete:result', { orgId: 'org-1', deleted: ['bk-1'] });
+    host.answerLast('org:disconnect', 'org:statusChanged', {
+      orgId: 'org-1',
+      status: 'disconnected',
+    });
+    expect(said()).toBeUndefined();
+
+    waitOut();
+
+    expect(said()).toBeUndefined();
+  });
+
+  it('are said still on this machine, with why, when the extension refused to delete them', () => {
+    disconnectWith('disconnect-delete-backups');
+    host.answerLast('backup:delete', 'dataops:error', {
+      message: 'EACCES: permission denied, unlink',
+      code: 'UNKNOWN',
+    });
+
+    expect(said()).toBe(
+      'The backups of uat are still on this machine: EACCES: permission denied, unlink',
+    );
+  });
+
+  it('are not said to be there still when no answer came: nobody knows', () => {
+    disconnectWith('disconnect-delete-backups');
+    host.answerLast('org:disconnect', 'org:statusChanged', {
+      orgId: 'org-1',
+      status: 'disconnected',
+    });
+
+    waitOut();
+
+    expect(said()).toBe(
+      'SandForge did not say whether the backups of uat were deleted from this machine. ' +
+        'Connect the org again to see those left.',
+    );
+  });
 });
 
 describe('the checkpoints deleted with an org', () => {
@@ -102,5 +172,20 @@ describe('the checkpoints deleted with an org', () => {
     } finally {
       await act(() => i18n.changeLanguage('en').then(() => undefined));
     }
+  });
+
+  it('are not said to be there still when no answer came: nobody knows', () => {
+    disconnectWith('disconnect-delete-checkpoints');
+    host.answerLast('org:disconnect', 'org:statusChanged', {
+      orgId: 'org-1',
+      status: 'disconnected',
+    });
+
+    waitOut();
+
+    expect(said()).toBe(
+      'SandForge did not say whether the checkpoints of uat were deleted from this machine. ' +
+        'Connect the org again to see those left.',
+    );
   });
 });

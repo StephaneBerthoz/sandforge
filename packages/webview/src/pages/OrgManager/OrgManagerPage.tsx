@@ -37,6 +37,7 @@ import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { useLatestRef } from '../../hooks/useLatestRef';
 import { useMessageListener } from '../../hooks/useMessageBus';
+import { REQUEST_TIMED_OUT } from '../../hooks/useMessageResponse';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -493,6 +494,7 @@ export const OrgManagerPage: React.FC = () => {
   // What a disconnection deletes from this machine with the org: no page
   // lists it once the org is gone, so what stays is said here.
   const backupsDeletion = useBridgeMutation<BackupDeleteResult['payload']>('backup:delete', {
+    responseType: 'backup:delete:result',
     errorType: 'dataops:error',
   });
   const checkpointsDeletion =
@@ -989,21 +991,36 @@ export const OrgManagerPage: React.FC = () => {
   useEffect(() => {
     if (disconnectError) relist.current();
   }, [disconnectError, relist]);
-  // A checkpoint that was gone already is in no list of the answer, and is not
+  // Of a request nothing answered, nobody knows whether it was done. A
+  // checkpoint that was gone already is in no list of the answer, and is not
   // said to stay.
   const said = { alias: disconnectedAlias };
   const checkpointsBusy =
     checkpointsDeletion.errorCode === 'RUN_WRITING' ||
     (checkpointsDeletion.data?.busy ?? []).length > 0;
   const disconnectFailures = [
-    ...(disconnectError ? [t('org.disconnectFailed', { ...said, reason: disconnectError })] : []),
+    ...(disconnectError
+      ? [
+          disconnectMutation.errorCode === REQUEST_TIMED_OUT
+            ? t('org.disconnectNotKnown', said)
+            : t('org.disconnectFailed', { ...said, reason: disconnectError }),
+        ]
+      : []),
     ...(backupsDeletion.error
-      ? [t('org.backupsKept', { ...said, reason: backupsDeletion.error })]
+      ? [
+          backupsDeletion.errorCode === REQUEST_TIMED_OUT
+            ? t('org.backupsNotKnown', said)
+            : t('org.backupsKept', { ...said, reason: backupsDeletion.error }),
+        ]
       : []),
     ...(checkpointsBusy
       ? [t('org.checkpointsKept', { ...said, reason: t('org.checkpointsKeptBusy') })]
       : checkpointsDeletion.error
-        ? [t('org.checkpointsKept', { ...said, reason: checkpointsDeletion.error })]
+        ? [
+            checkpointsDeletion.errorCode === REQUEST_TIMED_OUT
+              ? t('org.checkpointsNotKnown', said)
+              : t('org.checkpointsKept', { ...said, reason: checkpointsDeletion.error }),
+          ]
         : []),
   ];
   /** The org the disconnection asks about, as its question names it. */
