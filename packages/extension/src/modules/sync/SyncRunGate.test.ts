@@ -859,6 +859,23 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncRequestsPastTheGate({ objects, personContactsNamed: 401 }, {})).toBe(3 + SENT_AGAIN);
   });
 
+  it('prices the reads of whom the relations of emails name, and of those the target holds', () => {
+    const relations = {
+      objectApiName: 'EmailMessageRelation',
+      operation: 'insert' as const,
+      rows: 250,
+    };
+    // Two statements of 200 ids for whom they name, one more for each other
+    // object of the three, and two for their emails.
+    expect(syncRequestsPastTheGate({ objects: [relations] }, {})).toBe(SENT_AGAIN + 2 + 2 + 2);
+    // An update creates no relation: nothing is looked up.
+    const updated = { ...relations, operation: 'update' as const, overwriteKey: ID };
+    const others = { ...updated, objectApiName: 'Case' };
+    expect(syncRequestsPastTheGate({ objects: [updated] }, {})).toBe(
+      syncRequestsPastTheGate({ objects: [others] }, {}),
+    );
+  });
+
   it('prices the updates that set the lookups a write left out once its rows are in, each call read first', () => {
     // 150 accounts inserted 50 a call. Each naming its parent among them, an
     // update of them sets it once they are in, in calls of 50, each read

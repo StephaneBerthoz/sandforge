@@ -1,0 +1,244 @@
+import { describe, expect, it } from 'vitest';
+import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
+import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
+import { DataSync } from './DataSync.js';
+import { ConflictResolver } from './ConflictResolver.js';
+import { FieldMappingService } from './FieldMapping.js';
+import { TransformPipeline } from './TransformPipeline.js';
+import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
+import { EmailTarget } from '../../test/emailTarget.js';
+
+const CASE = '500000000000001AAA';
+const EMAIL = '02s000000000001AAA';
+const KIM = '003000000000001AAA';
+/** A contact outside the run, and a user, neither of whom the target holds. */
+const LEE = '003000000000002AAA';
+const SENDER = '005000000000001AAA';
+
+type Row = Record<string, unknown>;
+
+const field = (name: string, type = 'string', referenceTo?: string[]) => ({
+  name,
+  type,
+  createable: true,
+  updateable: name !== 'RelationAddress',
+  nillable: true,
+  ...(referenceTo ? { referenceTo } : {}),
+});
+
+const DESCRIBES: Record<string, TargetWriteFields> = {
+  Contact: targetWriteFieldsOf({
+    name: 'Contact',
+    fields: [field('LastName'), field('Email', 'email')],
+  }),
+  Case: targetWriteFieldsOf({ name: 'Case', fields: [field('Subject')] }),
+  EmailMessage: targetWriteFieldsOf({
+    name: 'EmailMessage',
+    fields: [
+      field('Subject'),
+      field('FromAddress', 'email'),
+      field('ToAddress'),
+      field('CcAddress'),
+      field('ParentId', 'reference', ['Case']),
+    ],
+  }),
+  EmailMessageRelation: targetWriteFieldsOf({
+    name: 'EmailMessageRelation',
+    fields: [
+      field('EmailMessageId', 'reference', ['EmailMessage']),
+      field('RelationId', 'reference', ['Contact', 'Lead', 'User']),
+      field('RelationType', 'picklist'),
+      field('RelationAddress'),
+    ],
+  }),
+};
+
+const relation = (n: number, type: string, to: string | null, address: string): Row => ({
+  Id: `0CZ00000000000${n}AAA`,
+  EmailMessageId: EMAIL,
+  RelationType: type,
+  RelationId: to,
+  RelationAddress: address,
+});
+
+const sourceRows = (): Record<string, Row[]> => ({
+  Contact: [{ Id: KIM, LastName: 'Kim', Email: 'kim@example.com' }],
+  Case: [{ Id: CASE, Subject: 'Broken' }],
+  EmailMessage: [
+    {
+      Id: EMAIL,
+      Subject: 'Re: broken',
+      FromAddress: 'help@example.com',
+      ToAddress: 'kim@example.com',
+      CcAddress: 'lee@example.com',
+      ParentId: CASE,
+    },
+  ],
+  EmailMessageRelation: [
+    relation(1, 'FromAddress', SENDER, 'help@example.com'),
+    relation(2, 'ToAddress', KIM, 'kim@example.com'),
+    relation(3, 'CcAddress', null, 'lee@example.com'),
+  ],
+});
+
+const objectConfig = (
+  objectApiName: string,
+  insertOrder: number,
+  over: Partial<SyncObjectConfig> = {},
+): SyncObjectConfig => ({
+  objectApiName,
+  operation: 'insert',
+  fieldMappings: [],
+  transformRules: [],
+  excludedFields: [],
+  addOnFields: [],
+  batchSize: 200,
+  insertOrder,
+  ...over,
+});
+
+/** The relations listed before what they name: the run orders them itself. */
+const CONFIG: SyncConfig = {
+  id: 'config-emails',
+  name: 'Cases and their emails',
+  description: '',
+  sourceOrgId: 'src-org',
+  targetOrgId: 'tgt-org',
+  direction: 'source_to_target',
+  mode: 'full',
+  objects: [
+    objectConfig('EmailMessageRelation', 0),
+    objectConfig('EmailMessage', 1),
+    objectConfig('Case', 2),
+    objectConfig('Contact', 3),
+  ],
+  conflictStrategy: 'source_wins',
+  enableRollback: false,
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+};
+
+function orchestrator(
+  target: EmailTarget,
+  rows = sourceRows(),
+  extra: Partial<SyncOrchestratorDeps> = {},
+): SyncOrchestrator {
+  const unused = async () => [];
+  const describeTargetFields = async (object: string) => DESCRIBES[object];
+  return new SyncOrchestrator({
+    dataSync: new DataSync({
+      insert: async (object, records) => target.insert(object, records),
+      update: unused,
+      upsert: unused,
+      delete: unused,
+      describeTargetFields,
+    }),
+    conflictResolver: new ConflictResolver(),
+    fieldMapping: new FieldMappingService(),
+    transformPipeline: new TransformPipeline(),
+    querySource: async (_org, config) =>
+      (rows[config.objectApiName] ?? []).map((row) => ({ ...row })),
+    queryTarget: async () => [],
+    queryTargetRows: async (soql) => target.query(soql),
+    describeTargetFields,
+    findInTarget: async () => new Map(),
+    ...extra,
+  });
+}
+
+const LEFT =
+  "1 email relation left out: the platform writes them itself, from the email's addresses";
+const UNTIED =
+  '1 email relation tied to nobody: the target does not hold the contact, lead or user named, ' +
+  "and the platform writes it, from the email's addresses";
+
+describe('SyncOrchestrator — the relations of an email', () => {
+  it('ties the email to the contact the run wrote, and says the one it cannot tie', async () => {
+    const target = new EmailTarget();
+
+    const result = await orchestrator(target).execute(CONFIG);
+
+    const kim = String(target.tables['Contact'][0]['Id']);
+    expect(target.tied()).toEqual([`ToAddress ${kim}`]);
+    // The platform's own relation is the one tied: the email holds no more than its addresses.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    expect(target.sent['EmailMessageRelation']).toHaveLength(1);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations).toMatchObject({ success: 1, failed: 0, skipped: 2 });
+    expect(relations?.errors).toEqual([LEFT, UNTIED]);
+    expect(result.status).toBe('success');
+  });
+
+  it('sends the address made unreachable as the email’s is', async () => {
+    const target = new EmailTarget();
+
+    await orchestrator(target).execute(CONFIG);
+
+    const [sent] = target.sent['EmailMessageRelation'];
+    expect(sent['RelationAddress']).toMatch(/\.invalid$/);
+    expect(target.tables['EmailMessage'][0]['ToAddress']).toBe(sent['RelationAddress']);
+  });
+
+  it('ties it to a contact outside the run the target holds under the same id', async () => {
+    const target = new EmailTarget();
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee' });
+    const rows = sourceRows();
+    rows['EmailMessageRelation'][2]['RelationId'] = LEE;
+
+    const result = await orchestrator(target, rows).execute(CONFIG);
+
+    expect(target.tied()).toContain(`CcAddress ${LEE}`);
+    expect(result.totalFailed).toBe(0);
+  });
+
+  it('links to a relation the target already ties, rather than send it', async () => {
+    const target = new EmailTarget();
+    target.tables['Contact'].push({ Id: KIM, LastName: 'Kim' });
+    target.tables['EmailMessage'].push({ Id: EMAIL, Subject: 'Re: broken' });
+    target.tables['EmailMessageRelation'].push({
+      Id: '0CZTGT000000009AAA',
+      EmailMessageId: EMAIL,
+      RelationType: 'ToAddress',
+      RelationId: KIM,
+      RelationAddress: 'kim@example.com',
+    });
+
+    const result = await orchestrator(target).execute({
+      ...CONFIG,
+      objects: [objectConfig('EmailMessageRelation', 0)],
+    });
+
+    expect(target.sent['EmailMessageRelation']).toBeUndefined();
+    expect(result.objectResults[0]).toMatchObject({ success: 0, failed: 0, skipped: 3 });
+    expect(result.objectResults[0].errors).toContain(
+      '1 email relation the target ties already, linked to it and not sent',
+    );
+  });
+
+  it('leaves them all to the platform when the user leaves out whom they are tied to', async () => {
+    const target = new EmailTarget();
+
+    const result = await orchestrator(target).execute({
+      ...CONFIG,
+      objects: CONFIG.objects.map((object) =>
+        object.objectApiName === 'EmailMessageRelation'
+          ? { ...object, excludedFields: ['RelationId'] }
+          : object,
+      ),
+    });
+
+    expect(target.sent['EmailMessageRelation']).toBeUndefined();
+    expect(result.totalFailed).toBe(0);
+  });
+
+  it('counts in a simulation what the run then does', async () => {
+    const target = new EmailTarget();
+
+    const simulation = await orchestrator(target).simulate(CONFIG);
+
+    const relations = simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
+    expect(relations).toMatchObject({ insert: 1, refused: 0 });
+    expect(relations?.notes).toEqual(expect.arrayContaining([LEFT, UNTIED]));
+    expect(target.sent).toEqual({});
+  });
+});

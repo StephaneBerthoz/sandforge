@@ -135,6 +135,12 @@ import {
   type PersonContactReads,
   type PersonLookupsLeftEmpty,
 } from './namedPersonContacts.js';
+import {
+  emailRelationNotes,
+  tieEmailRelations,
+  withEmailRelations,
+  writesEmailRelations,
+} from './syncEmailRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -5046,7 +5052,8 @@ export class SyncOrchestrator {
     );
     const persons = await this.personContactsTied(objectConfig, relations.prepared, run, true);
     const personsSaid = await persons.simulated();
-    const prepared = persons.prepared;
+    const emails = await this.emailRelationsTied(objectConfig, persons.prepared, run, leftOut);
+    const prepared = emails.prepared;
 
     // What the target lets a write carry, the describe the write reads too.
     let target: TargetWriteFields | null = null;
@@ -5389,7 +5396,8 @@ export class SyncOrchestrator {
         prepared.alreadyCopied +
         roles.linked +
         relations.linked +
-        (personsSaid?.records ?? 0),
+        (personsSaid?.records ?? 0) +
+        emails.linked.size,
       ...alreadyFieldsOf(prepared),
       ...(roles.linked > 0 ? { writtenByThePlatform: roles.linked } : {}),
       ...simulatedDirectRelations(relations.linked),
@@ -5416,6 +5424,7 @@ export class SyncOrchestrator {
         ...(roles.linked > 0 ? [rolesLinkedNote(roles.linked)] : []),
         ...relations.notes,
         ...(personsSaid ? personContactsNotes(objectConfig, personsSaid, personsSaid.fields) : []),
+        ...emailRelationNotes(emails.said),
         ...outcome.notes,
         ...(repeated?.notes ?? []),
         ...(keyRefused?.notes ?? []),
@@ -5656,7 +5665,15 @@ export class SyncOrchestrator {
       false,
       written,
     );
-    const prepared = persons.prepared;
+    // And the relations of emails go tied to a record the target holds, or not.
+    const emails = await this.emailRelationsTied(objectConfig, persons.prepared, run, leftOut);
+    if (emails.linked.size > 0) {
+      onWritten?.(
+        [...emails.linked.values()].map((id) => ({ success: false, errors: [], existingId: id })),
+        [...emails.linked.keys()],
+      );
+    }
+    const prepared = emails.prepared;
     run.ownWrites?.read(objectConfig.objectApiName, prepared.sources);
     // Named in the run's file before the first call: what its verification
     // leaves out of the fields the target rewrote.
@@ -5668,12 +5685,15 @@ export class SyncOrchestrator {
     const asCopied = async (result: SyncObjectResult): Promise<SyncObjectResult> =>
       withPersonContacts(
         withKeptAsRead(
-          withDirectRelations(
-            withRolesOfTheirOpportunity(
-              withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
-              roles.said,
+          withEmailRelations(
+            withDirectRelations(
+              withRolesOfTheirOpportunity(
+                withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
+                roles.said,
+              ),
+              relations.said,
             ),
-            relations.said,
+            emails.said,
           ),
           keptAsRead,
         ),
@@ -6360,6 +6380,32 @@ export class SyncOrchestrator {
       }
       return answerOf([], err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /**
+   * The relations of emails a write sends, tied to records the target holds:
+   * see `tieEmailRelations`. The rows of another object are left as they are.
+   */
+  private async emailRelationsTied(
+    config: SyncObjectConfig,
+    prepared: PreparedObject,
+    run: RunContext,
+    leftOut: RowsLeftToThePlatform,
+  ): ReturnType<typeof tieEmailRelations<PreparedObject>> {
+    const { describeTargetFields, queryTargetRows: query } = this.deps;
+    const target =
+      writesEmailRelations(config) && prepared.records.length > 0
+        ? await describeTargetFields?.(config.objectApiName).catch(() => undefined)
+        : undefined;
+    return tieEmailRelations({
+      config,
+      prepared,
+      links: run.links,
+      leftOut,
+      target: target && target.creatable.size > 0 ? target : null,
+      ...(query ? { query } : {}),
+      ...(run.contactPoints ? { contactPoints: run.contactPoints } : {}),
+    });
   }
 
   /**

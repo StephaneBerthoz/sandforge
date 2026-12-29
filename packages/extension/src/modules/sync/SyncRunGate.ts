@@ -107,6 +107,8 @@ import { lookupStatementsAllowed } from './lookupsNotHeld.js';
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
+import { emailRelationReads } from './syncEmailRelations.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -594,6 +596,8 @@ export function syncRequestsPastTheGate(
   // Which contact the target holds with each person account.
   requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
+  // Whom the relations of emails name, and those the target holds of them.
+  requests += emailRelationReads(creating(EMAIL_RELATION)?.rows ?? 0);
   if (overwritten) requests += 1;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
   return requests;
