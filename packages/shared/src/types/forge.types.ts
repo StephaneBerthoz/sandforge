@@ -644,6 +644,8 @@ export interface ForgePiiFieldFacts {
   type: string;
   /** Set when the source requires the field: a run that would empty it makes a value up. */
   required?: true;
+  /** Set when the org computes the field: no run writes it, and no copy holds the source's value. */
+  computed?: true;
 }
 
 /**
@@ -834,6 +836,13 @@ export interface ForgeGraph {
    * every graph discovery builds.
    */
   withoutEdges?: true;
+  /**
+   * Set on the graph a run that anonymizes keeps: the personal fields its
+   * nodes name and do not select were left as they are by who started it.
+   * Absent, nothing says so: a version before 1.96.0 ran it, which could take
+   * for such a choice the fields another run had not anonymized.
+   */
+  leftAsChosen?: true;
   /**
    * The API requests the panel's discovery of this graph sent each org, as
    * its reads sent them: what Review says discovery cost, before any row is
@@ -2861,6 +2870,20 @@ export interface ForgeFieldNotWritten {
   unclassifiedBecause?: string;
 }
 
+/**
+ * What the part of a run already in the target holds of personal data as the
+ * source does, its graph having named or selected fewer fields than the part
+ * that takes it up anonymizes.
+ */
+export interface ForgeCopiedAsRead {
+  /** Per object it wrote, the personal fields it did not anonymize; no field of one whose fields could not be read. */
+  objects: ForgeFieldsAnonymized[];
+  /** Its journal alone says what it wrote, not what it anonymized: it may have anonymized some of them. */
+  unsure?: true;
+  /** Someone may have unticked some of them for it: it did not keep who left them. */
+  mayBeUnticked?: true;
+}
+
 /** The fields of one object a run anonymized in the rows it wrote, by their source names. */
 export interface ForgeFieldsAnonymized {
   /** API name of the object. */
@@ -4265,6 +4288,12 @@ export interface ForgeExecutionResult {
    * alone names what they anonymized, and not the detector's choices.
    */
   anonymizedAsWritten?: ForgeFieldsAnonymized[];
+  /**
+   * Of a run that took another up, retried or resumed, what that one wrote as
+   * the source holds it of the personal fields this one anonymizes. Absent
+   * when it left none.
+   */
+  copiedAsReadBefore?: ForgeCopiedAsRead;
   /**
    * Per object, the short texts the mode `everything` read for the personal
    * data they hold in the rows it wrote, under their source names: what

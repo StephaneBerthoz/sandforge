@@ -1,0 +1,420 @@
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  BaseMessage,
+  ForgeConfig,
+  ForgeExecutionResult,
+  ForgeGraph,
+  ForgeTargetAutomation,
+} from '@sandforge/shared';
+import { ForgeHandler } from './ForgeHandler.js';
+import type { HandlerDeps } from './HandlerTypes.js';
+import { ForgeExecutor, type FieldInfo } from '../../modules/forge/ForgeExecutor.js';
+import { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
+import { ForgePlanGenerator } from '../../modules/forge/ForgePlanGenerator.js';
+import { ForgeRunJournal } from '../../modules/forge/ForgeRunJournal.js';
+import { GraphDiscoveryService } from '../../modules/forge/GraphDiscoveryService.js';
+import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
+import { cursorPages } from '../../modules/forge/queryAllPages.js';
+import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
+import {
+  ProductionGuard,
+  type RunConfirmation,
+  type WriteConfirmation,
+} from '../../core/precheck/ProductionGuard.js';
+import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { SampleSourceOrg } from '../../test/sampleSourceOrg.js';
+import { inboundRequest } from '../../test/mockFactories.js';
+import { windowJournalLocks, type WindowJournalLocks } from '../../test/windowJournalLocks.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+vi.mock('../../core/common/sforceLimitParser.js', () => ({
+  checkApiLimits: vi.fn(),
+}));
+
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+
+/*
+ * A run an earlier version started from the graph of one that anonymized
+ * nothing, stopped once it had written its account, then retried or resumed:
+ * the real handler, discovery, orchestrator, executor, detector and journal.
+ * What the target is sent is read, and what the user is told before it.
+ */
+
+type Row = Record<string, unknown>;
+
+const field = (name: string, type: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  type,
+  queryable: true,
+  createable: name !== 'Id',
+  updateable: name !== 'Id',
+  isReference: type === 'reference',
+  nillable: true,
+  ...(name === 'Id' || type === 'reference' ? {} : { length: 255 }),
+  ...more,
+});
+
+const FIELDS: Readonly<Record<string, FieldInfo[]>> = {
+  Account: [field('Id', 'id'), field('Name', 'string'), field('SSN__c', 'string')],
+  Contact: [
+    field('Id', 'id'),
+    field('FirstName', 'string'),
+    field('LastName', 'string'),
+    field('AccountId', 'reference', { referenceTo: ['Account'] }),
+  ],
+};
+const PREFIX: Readonly<Record<string, string>> = { Account: '001', Contact: '003' };
+
+const ACCOUNT = '001S00000000001AAA';
+const CONTACTS = [
+  { Id: '003S00000000001AAA', FirstName: 'Ingrid', LastName: 'Lindqvist' },
+  { Id: '003S00000000002AAA', FirstName: 'Tomas', LastName: 'Okonedo' },
+];
+
+/** What names someone in the source. */
+const NAMES = /Ingrid|Lindqvist|Tomas|Okonedo/;
+
+const QUIET: ForgeTargetAutomation = {
+  objectsRead: ['Account', 'Contact'],
+  objects: [],
+  unread: [],
+  conditionsNotRead: 0,
+  conditionsBound: 25,
+  requests: 1,
+  bypassGrants: [],
+};
+
+const CONFIG: ForgeConfig = {
+  inputMode: 'record',
+  recordId: ACCOUNT,
+  depth: 'direct',
+  sourceOrgId: 'src',
+  targetOrgId: 'tgt',
+  anonymizePII: true,
+  skipEmpty: false,
+  batchSize: 'auto',
+};
+
+/** A disk in memory under a real journal, keyed as the platform writes paths. */
+function journalOn(files: Map<string, string>): ForgeRunJournal {
+  const at = (filePath: string): string => path.normalize(filePath);
+  const append = (filePath: string, text: string): void =>
+    void files.set(at(filePath), (files.get(at(filePath)) ?? '') + text);
+  return new ForgeRunJournal({
+    storagePath: '/storage',
+    appendFile: async (filePath, content) => append(filePath, content),
+    readLines: (filePath) =>
+      (async function* lines(): AsyncGenerator<string> {
+        for (const line of (files.get(at(filePath)) ?? '').split('\n')) yield line;
+      })(),
+    mkdir: async () => {},
+    rm: async (filePath) => void files.delete(at(filePath)),
+    listFiles: async (dirPath) =>
+      [...files.keys()]
+        .filter((filePath) => path.dirname(filePath) === at(dirPath))
+        .map((filePath) => path.basename(filePath)),
+    openRunFile: (filePath) => ({
+      size: () => Buffer.byteLength(files.get(at(filePath)) ?? ''),
+      append: (text) => append(filePath, String(text)),
+      read: (offset, length) =>
+        Buffer.from(files.get(at(filePath)) ?? '').subarray(offset, offset + length),
+      close: () => {},
+    }),
+  });
+}
+
+describe('a run of an earlier version that anonymized nothing it was asked to, taken up', () => {
+  let handler: ForgeHandler;
+  let deps: HandlerDeps;
+  let store: ConfigStore;
+  let files: Map<string, string>;
+  let locks: WindowJournalLocks;
+  /** The records the target was sent, by object, in the order they were. */
+  let sent: Array<{ object: string; row: Row }>;
+  /** What the target does of the contacts it is sent. */
+  let contacts: 'taken' | 'refused' | 'aborted' | 'one, then aborted';
+  let asked: RunConfirmation[];
+  let answer: boolean;
+
+  beforeEach(() => {
+    sent = [];
+    asked = [];
+    answer = true;
+    contacts = 'taken';
+    files = new Map();
+    locks = windowJournalLocks();
+    const source = new SampleSourceOrg();
+    for (const [object, fields] of Object.entries(FIELDS)) {
+      source.columns.set(object, ['IsDeleted', ...fields.map(({ name }) => name)]);
+    }
+    source.add('Account', {
+      Id: ACCOUNT,
+      IsDeleted: false,
+      Name: 'Harborline Freight',
+      SSN__c: '078-05-1120',
+    });
+    for (const contact of CONTACTS) {
+      source.add('Contact', { ...contact, IsDeleted: false, AccountId: ACCOUNT });
+    }
+    store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    let n = 0;
+    const broker = { postToWebview: vi.fn() };
+    deps = {
+      log: vi.fn(),
+      broker: { ...broker, replyToRequester: broker.postToWebview },
+      stateSync: {},
+      orgManager: {
+        getOrg: (id: string) => ({ orgType: 'Sandbox', alias: id === 'tgt' ? 'TGT' : 'SRC' }),
+      },
+      orgRegistry: {},
+      configStore: store,
+      secretVault: {},
+      authProvider: {},
+      sfdxBridge: {},
+      services: { getSandforgeSetting: <T>(_key: string, fallback: T): T => fallback },
+      infraServices: {
+        productionGuard: new ProductionGuard({
+          requestRunConfirmation: async (question) => {
+            asked.push(question);
+            return answer;
+          },
+        }),
+      },
+      nextId: () => String(++n),
+    } as unknown as HandlerDeps;
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      query: async () => ({ records: [], done: true, totalSize: 0 }),
+      request: async () => ({
+        DataStorageMB: { Max: 200, Remaining: 150 },
+        DailyApiRequests: { Max: 15_000, Remaining: 14_000 },
+      }),
+    } as never);
+
+    const detector = new PIIDetector();
+    const discoveryService = new GraphDiscoveryService({
+      describeObject: async (_org, object) => ({
+        name: object,
+        fields: (FIELDS[object] ?? []).map((f) => ({
+          name: f.name,
+          type: f.type ?? 'string',
+          referenceTo: [...(f.referenceTo ?? [])],
+          relationshipName: f.isReference ? f.name.replace(/Id$/, '') : null,
+          isMasterDetail: false,
+          nillable: true,
+          createable: f.createable,
+          updateable: f.updateable,
+        })),
+        childRelationships:
+          object === 'Account'
+            ? [
+                {
+                  childSObject: 'Contact',
+                  field: 'AccountId',
+                  relationshipName: 'Contacts',
+                  isCascadeDelete: false,
+                },
+              ]
+            : [],
+      }),
+      queryCount: async (_org, soql) => (await source.query(soql)).totalSize,
+      detectPII: (fields) => personalFieldsByApiName(detector, fields),
+      describeGlobal: async () =>
+        Object.entries(PREFIX).map(([name, keyPrefix]) => ({ name, keyPrefix })),
+    });
+    const executor = new ForgeExecutor({
+      describeFields: async (_org, object) => FIELDS[object] ?? [],
+      queryRecords: async (org, soql) => {
+        const rows: Row[] = [];
+        if (org !== 'src') return rows;
+        for await (const page of cursorPages(source, soql)) rows.push(...page);
+        return rows;
+      },
+      countRecords: async (_org, soql) => (await source.query(soql)).totalSize,
+      insertRecords: async (_org, object, rows) =>
+        rows.map((row, at) => {
+          const taken = contacts === 'taken' || (contacts === 'one, then aborted' && at === 0);
+          if (object === 'Contact' && !taken) {
+            if (contacts !== 'refused') executor.abort();
+            return { id: '', success: false, errors: ['FIELD_INTEGRITY_EXCEPTION: refused'] };
+          }
+          sent.push({ object, row: { ...row } });
+          const id = `${PREFIX[object]}T${String(sent.length).padStart(11, '0')}AAA`;
+          return { id, success: true, errors: [] };
+        }),
+      updateRecords: async (_org, _object, rows) =>
+        rows.map((row) => ({ id: String(row['Id']), success: true, errors: [] })),
+      isObjectCreatable: async () => true,
+    });
+    handler = new ForgeHandler(deps);
+    handler.setForgeOrchestrator(new ForgeOrchestrator({ discoveryService, executor }), {
+      planGenerator: new ForgePlanGenerator(),
+      targetAutomation: { readForGraph: async () => QUIET } as unknown as TargetAutomationReader,
+      runJournal: journalOn(files),
+      journalLocks: locks.opened(),
+    });
+  });
+
+  afterEach(() => locks.dispose());
+
+  /** Send a message of the panel and read the answers it had. */
+  async function ask(
+    type: string,
+    payload: unknown,
+  ): Promise<Array<BaseMessage & { payload: unknown }>> {
+    const post = vi.mocked(deps.broker.postToWebview);
+    post.mockClear();
+    await handler.handle(
+      inboundRequest({ id: `wv-${type}`, type, timestamp: Date.now(), payload } as BaseMessage),
+    );
+    return post.mock.calls.map(([m]) => m as BaseMessage & { payload: unknown });
+  }
+
+  async function answered<T>(type: string, payload: unknown, of: string): Promise<T> {
+    const answers = await ask(type, payload);
+    const said = answers.find((m) => m.type === of);
+    if (!said) throw new Error(`${type}: ${JSON.stringify(answers)}`);
+    return said.payload as T;
+  }
+
+  const history = async (): Promise<ForgeExecutionResult[]> =>
+    (
+      await answered<{ history: ForgeExecutionResult[] }>(
+        'forge:history:list',
+        {},
+        'forge:history:list:response',
+      )
+    ).history;
+
+  /** The graph a run that anonymized nothing left: its personal fields named, none selected. */
+  const nothingSelected = async (): Promise<ForgeGraph> =>
+    (
+      await answered<{ graph: ForgeGraph }>(
+        'forge:discover',
+        { config: { ...CONFIG, anonymizePII: false } },
+        'forge:discover:response',
+      )
+    ).graph;
+
+  /**
+   * That graph run with Anonymize on, its contact not written, and kept as a
+   * version before 1.96.0 kept it: nothing says who left the fields.
+   */
+  async function stoppedRun(contactsAre: 'refused' | 'aborted'): Promise<ForgeExecutionResult> {
+    contacts = contactsAre;
+    const graph = await nothingSelected();
+    await ask('forge:execute', { graph, config: CONFIG });
+    const forget = (text: string): string => text.replaceAll('"leftAsChosen":true,', '');
+    for (const [file, text] of files) files.set(file, forget(text));
+    const kept = JSON.stringify(await history());
+    const old = JSON.parse(kept.replaceAll(/,?"leftAsChosen":true/g, '')) as ForgeExecutionResult[];
+    store.set('forge:history', old, 'forge');
+    expect(sent.map(({ object }) => object)).toEqual(['Account']);
+    expect(asked).toEqual([]);
+    contacts = 'taken';
+    sent = [];
+    return old[0]!;
+  }
+
+  const writeQuestion = (): WriteConfirmation | undefined =>
+    asked.find((question): question is WriteConfirmation => question.stage === 'write');
+
+  it('anonymizes what a resume has left to write, once it said what the account copied', async () => {
+    const run = await stoppedRun('aborted');
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: run.forgeId },
+      'forge:execute:response',
+    );
+
+    expect(sent.map(({ object }) => object)).toEqual(['Contact', 'Contact']);
+    expect(JSON.stringify(sent)).not.toMatch(NAMES);
+    const copied = { objects: [{ objectApiName: 'Account', fields: ['SSN__c'] }] };
+    expect(writeQuestion()?.copiedAsReadBefore).toEqual(copied);
+    expect(result.copiedAsReadBefore).toEqual(copied);
+    expect((await history())[0]?.copiedAsReadBefore).toEqual(copied);
+  });
+
+  it('writes nothing when the user declines, and the run can still be taken up', async () => {
+    const run = await stoppedRun('aborted');
+    answer = false;
+    const { code } = await answered<{ code: string }>(
+      'forge:resume-run',
+      { forgeId: run.forgeId },
+      'forge:execute:error',
+    );
+    expect(code).toBe('WRITE_DECLINED');
+    expect(sent).toEqual([]);
+
+    answer = true;
+    await answered('forge:resume-run', { forgeId: run.forgeId }, 'forge:execute:response');
+    expect(sent.map(({ object }) => object)).toEqual(['Contact', 'Contact']);
+    expect(JSON.stringify(sent)).not.toMatch(NAMES);
+  });
+
+  it('does it from the results page too, with the graph it shows, and asks once of a run resumed twice', async () => {
+    const run = await stoppedRun('aborted');
+    contacts = 'one, then aborted';
+    await ask('forge:resume-run', { forgeId: run.forgeId, graph: run.graph, config: CONFIG });
+    const copied = writeQuestion()?.copiedAsReadBefore;
+    expect(copied).toBeDefined();
+    const [second] = await history();
+    expect(second).toMatchObject({ retryOf: run.forgeId, copiedAsReadBefore: copied });
+
+    // Opened on the page, it holds the graph with the fields read again.
+    contacts = 'taken';
+    asked = [];
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: second!.forgeId, graph: second!.graph, config: CONFIG },
+      'forge:execute:response',
+    );
+    expect(asked).toEqual([]);
+    expect(result.copiedAsReadBefore).toEqual(copied);
+    expect(sent.map(({ object }) => object)).toEqual(['Contact', 'Contact']);
+    expect(JSON.stringify(sent)).not.toMatch(NAMES);
+  });
+
+  it('anonymizes what a retry writes, once it said what the account copied', async () => {
+    const run = await stoppedRun('refused');
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:execute',
+      { graph: run.graph, config: CONFIG, retryOf: run.forgeId },
+      'forge:execute:response',
+    );
+
+    expect(sent.map(({ object }) => object)).toEqual(['Contact', 'Contact']);
+    expect(JSON.stringify(sent)).not.toMatch(NAMES);
+    const copied = { objects: [{ objectApiName: 'Account', fields: ['SSN__c'] }] };
+    expect(writeQuestion()?.copiedAsReadBefore).toEqual(copied);
+    expect(result.copiedAsReadBefore).toEqual(copied);
+    // Its own entry says who left what: a retry of it reads nothing again.
+    expect(result.graph.leftAsChosen).toBe(true);
+  });
+
+  it('goes on as it began with a run of this version, whose fields its person left', async () => {
+    contacts = 'aborted';
+    const graph = await nothingSelected();
+    await ask('forge:execute', { graph, config: CONFIG });
+    const [run] = await history();
+    expect(run?.graph.leftAsChosen).toBe(true);
+    contacts = 'taken';
+    sent = [];
+
+    const { result } = await answered<{ result: ForgeExecutionResult }>(
+      'forge:resume-run',
+      { forgeId: run!.forgeId },
+      'forge:execute:response',
+    );
+    expect(asked).toEqual([]);
+    expect(sent.map(({ row }) => row['LastName'])).toEqual(['Lindqvist', 'Okonedo']);
+    expect(result.copiedAsReadBefore).toBeUndefined();
+  });
+});

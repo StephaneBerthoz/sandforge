@@ -7258,6 +7258,13 @@
       "standard": "los nombres de cuentas, la mayor parte de cada dirección, todos los textos y cualquier campo que SandForge no reconozca",
       "everything": "en un texto, un apellido solo, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien cuyo registro el clon no lee y una dirección postal, y cualquier campo que SandForge no reconozca"
     },
+    "copiedBefore": {
+      "lead": "Los registros escritos antes de esta parte de la ejecución contienen estos campos personales tal como los tiene el origen:",
+      "leadUnsure": "Los registros escritos antes de esta parte de la ejecución pueden contener estos campos personales tal como los tiene el origen:",
+      "notRead": "no se pudieron leer sus campos",
+      "mayBeUnticked": "Es posible que algunos se desmarcaran para aquella parte, que no guardó quién los dejó.",
+      "putRight": "Esta parte los anonimizó. Para corregir esos registros, elimínelos desde el historial y vuelva a clonar, o enmascárelos en DataOps."
+    },
     "wholeOrgDryRun": {
       "title": "Simulación de toda la org",
       "stopped": "Se detuvo en el control de escritura de la ejecución una vez contado el origen: más allá de los recuentos, solo se leyeron los Id de los registros que la ejecución retendría o dejaría de lado y de los roles de contacto que la plataforma escribe por sí misma, además del tamaño de los correos y los archivos, y no se escribió nada en ninguna de las dos orgs.",

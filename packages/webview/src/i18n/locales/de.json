@@ -7258,6 +7258,13 @@
       "standard": "Accountnamen, der größte Teil jeder Adresse, alle Texte und jedes Feld, das SandForge nicht erkennt",
       "everything": "in einem Text ein Nachname allein, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, deren Datensatz der Klon nicht liest, und eine Postanschrift sowie jedes Feld, das SandForge nicht erkennt"
     },
+    "copiedBefore": {
+      "lead": "Die vor diesem Teil des Laufs geschriebenen Datensätze enthalten diese personenbezogenen Felder so, wie die Quelle sie enthält:",
+      "leadUnsure": "Die vor diesem Teil des Laufs geschriebenen Datensätze enthalten diese personenbezogenen Felder möglicherweise so, wie die Quelle sie enthält:",
+      "notRead": "seine Felder konnten nicht gelesen werden",
+      "mayBeUnticked": "Einige davon wurden möglicherweise für jenen Teil abgewählt, der nicht festgehalten hat, wer sie ausgelassen hat.",
+      "putRight": "Dieser Teil hat sie anonymisiert. Um jene Datensätze zu korrigieren, entfernen Sie sie über den Verlauf und klonen Sie erneut, oder maskieren Sie sie in DataOps."
+    },
     "wholeOrgDryRun": {
       "title": "Simulation der gesamten Org",
       "stopped": "Sie hat an der Schreibprüfung des Laufs angehalten, sobald die Quelle gezählt war: Über die Zählungen hinaus wurden nur die IDs der Datensätze, die der Lauf zurückhalten oder beiseitelassen würde, und der Kontaktrollen, die die Plattform selbst schreibt, gelesen, dazu die Größe der E-Mails und Dateien, und in keine der beiden Orgs wurde etwas geschrieben.",

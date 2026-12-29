@@ -849,6 +849,28 @@ describe('what the run anonymized and its verifications, in the copied report', 
     expect(lines.join('\n')).not.toContain('003000000000101AAA');
   });
 
+  it('names the personal fields the part it took up copied as the source holds them', () => {
+    const report = (copiedAsReadBefore: ForgeExecutionResult['copiedAsReadBefore']): string[] =>
+      verificationReportLines({
+        graph,
+        config: { anonymizePII: true } as ForgeExecutionResult['config'],
+        ...(copiedAsReadBefore ? { copiedAsReadBefore } : {}),
+      });
+    const objects = [
+      { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+      { objectApiName: 'Lead', fields: [] },
+    ];
+
+    expect(report({ objects }).join('\n')).toContain(
+      'The records written before this part of the run hold these personal fields as the source does:\n\n' +
+        '- Account: Phone, Website\n- Lead: its fields could not be read\n\n## Verification',
+    );
+    expect(report({ objects, unsure: true, mayBeUnticked: true }).join('\n')).toMatch(
+      /may hold these personal fields[\s\S]*unticked for that part/,
+    );
+    expect(report(undefined).join('\n')).not.toContain('before this part');
+  });
+
   it('says the numbers already fictional in the source, copied as they are', () => {
     const lines = verificationReportLines({
       graph,

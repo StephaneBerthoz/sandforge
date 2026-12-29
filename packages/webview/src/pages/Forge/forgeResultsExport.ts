@@ -1,4 +1,5 @@
 import type {
+  ForgeCopiedAsRead,
   ForgeExecutionError,
   ForgeExecutionResult,
   ForgeNodeStatus,
@@ -694,6 +695,24 @@ const TO_READ_AS_REPORT: Readonly<Record<MaskingToReadAs, string>> = {
   words: 'words that may be the name of someone anonymized',
 };
 
+/** What the records written before the part of the run that took it up hold as the source does. */
+function copiedBeforeReportLines(copied: ForgeCopiedAsRead | undefined): string[] {
+  if (!copied) return [];
+  return [
+    '',
+    `The records written before this part of the run ${copied.unsure ? 'may hold' : 'hold'} these ` +
+      'personal fields as the source does:',
+    '',
+    ...copied.objects.map(
+      ({ objectApiName, fields }) =>
+        `- ${objectApiName}: ${fields.length > 0 ? fields.join(', ') : 'its fields could not be read'}`,
+    ),
+    ...(copied.mayBeUnticked
+      ? ['', 'Some of them may have been unticked for that part, which did not keep who left them.']
+      : []),
+  ];
+}
+
 /**
  * The copied report's Anonymization and Verification sections: whether the
  * run anonymized, in which mode, the fields it anonymized per object; then
@@ -705,7 +724,13 @@ const TO_READ_AS_REPORT: Readonly<Record<MaskingToReadAs, string>> = {
 export function verificationReportLines(
   result: Pick<
     ForgeExecutionResult,
-    'graph' | 'config' | 'dryRun' | 'verification' | 'maskingVerification' | 'anonymizedAsWritten'
+    | 'graph'
+    | 'config'
+    | 'dryRun'
+    | 'verification'
+    | 'maskingVerification'
+    | 'anonymizedAsWritten'
+    | 'copiedAsReadBefore'
   >,
 ): string[] {
   const anonymized = result.config?.anonymizePII === true;
@@ -736,6 +761,7 @@ export function verificationReportLines(
         lines.push(`| ${reportCell(object.objectApiName)} | ${reportCell(names)} |`);
       }
     }
+    lines.push(...copiedBeforeReportLines(result.copiedAsReadBefore));
   }
   if (result.dryRun === true) return lines;
   lines.push('', '## Verification', '');

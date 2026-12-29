@@ -632,7 +632,11 @@ export const forgeGraphNodeSchema = z.object({
   piiFieldFacts: z
     .record(
       z.string().max(80),
-      z.object({ type: z.string().max(40), required: z.literal(true).optional() }),
+      z.object({
+        type: z.string().max(40),
+        required: z.literal(true).optional(),
+        computed: z.literal(true).optional(),
+      }),
     )
     .refine((fields) => Object.keys(fields).length <= 500, 'Too many personal fields')
     .optional(),
@@ -728,6 +732,8 @@ export const forgeGraphSchema = z.object({
   // The graph a history entry keeps of a clone of the whole org, without its
   // relations: kept through the parse so that its run is refused, not run.
   withoutEdges: z.literal(true).optional(),
+  // Of the graph a run keeps, read back from its journal to take it up.
+  leftAsChosen: z.literal(true).optional(),
 });
 
 // A run's result has no schema, on purpose. Nothing parses one: the extension

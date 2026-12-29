@@ -1,0 +1,374 @@
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeExecutionResult,
+  ForgeGraph,
+  ForgeGraphNode,
+} from '@sandforge/shared';
+
+import {
+  anonymizationTakenUp,
+  asItBegan,
+  withPersonalFieldsOf,
+  type PersonalFieldsReads,
+} from './anonymizationTakenUp.js';
+
+const CONFIG: ForgeConfig = {
+  inputMode: 'record',
+  recordId: '001000000000001AAA',
+  sourceOrgId: 'org-src',
+  targetOrgId: 'org-tgt',
+  depth: 'direct',
+  anonymizePII: true,
+  skipEmpty: false,
+  batchSize: 'auto',
+};
+const EVERYTHING: ForgeConfig = { ...CONFIG, anonymizationMode: 'everything' };
+
+function node(objectApiName: string, over: Partial<ForgeGraphNode> = {}): ForgeGraphNode {
+  return {
+    objectApiName,
+    label: objectApiName,
+    recordCount: 3,
+    fieldCount: 20,
+    createableFieldCount: 15,
+    level: 0,
+    status: 'done',
+    included: true,
+    piiFields: [],
+    anonymizeFields: [],
+    ...over,
+  } as ForgeGraphNode;
+}
+
+function graphOf(...nodes: ForgeGraphNode[]): ForgeGraph {
+  return { nodes, edges: [], totalRecords: 6, estimatedSizeMB: 0, estimatedDurationSeconds: 0 };
+}
+
+/** What the source org holds of personal fields, by object: the mode everything names the second list too. */
+const HELD: Record<string, [string[], string[]]> = {
+  Account: [['Phone', 'Website'], ['Description']],
+  Contact: [['Email', 'Phone', 'Full__c'], ['Department']],
+};
+
+/** The reads of a source org: a describe names what {@link HELD} says, and the org classifies `classified`. */
+function reads(over: { refused?: string[]; classified?: ForgeClassificationResult } = {}) {
+  return {
+    readPersonalFields: vi.fn<PersonalFieldsReads['readPersonalFields']>(
+      async (graph, config, _signal, notRead) => ({
+        ...graph,
+        nodes: graph.nodes.map((n) => {
+          if (n.fieldCount > 0 || n.piiFields.length > 0) return n;
+          if (over.refused?.includes(n.objectApiName)) {
+            notRead?.(n.objectApiName);
+            return n;
+          }
+          const [standard, more] = HELD[n.objectApiName] ?? [[], []];
+          const piiFields =
+            config.anonymizationMode === 'everything' ? [...standard, ...more] : standard;
+          return {
+            ...n,
+            fieldCount: 20,
+            piiFields,
+            anonymizeFields: piiFields,
+            piiFieldFacts: Object.fromEntries(
+              piiFields.map((name) => [
+                name,
+                { type: 'string', ...(name === 'Full__c' ? { computed: true as const } : {}) },
+              ]),
+            ),
+          };
+        }),
+      }),
+    ),
+    readClassification: vi.fn(async () => over.classified),
+  };
+}
+
+/** A run that wrote one account and two contacts from `graph`. */
+function run(graph: ForgeGraph, over: Partial<ForgeExecutionResult> = {}): ForgeExecutionResult {
+  return {
+    forgeId: 'forge-1',
+    status: 'partial',
+    graph,
+    duration: 1,
+    timestamp: '2026-12-20T10:00:00.000Z',
+    idRemapCount: 3,
+    idRemapTable: {
+      '001000000000001AAA': '001900000000001AAA',
+      '003000000000001AAA': '003900000000001AAA',
+      '003000000000002AAA': '003900000000002AAA',
+    },
+    idRemapCreated: [
+      { objectApiName: 'Account', sourceIds: ['001000000000001AAA'] },
+      { objectApiName: 'Contact', sourceIds: ['003000000000001AAA', '003000000000002AAA'] },
+    ],
+    ...over,
+  } as ForgeExecutionResult;
+}
+
+const selectedOf = (graph: ForgeGraph): Record<string, string[]> =>
+  Object.fromEntries(graph.nodes.map((n) => [n.objectApiName, n.anonymizeFields]));
+
+/** The graph of a run that anonymized nothing, as the run that took it for its own had it. */
+const NOTHING_SELECTED = graphOf(
+  node('Account', { piiFields: ['Phone', 'Website'] }),
+  node('Contact', { piiFields: ['Email', 'Phone', 'Full__c'] }),
+);
+
+describe('anonymizationTakenUp', () => {
+  it('leaves a run that anonymizes nothing as it is, and reads nothing', async () => {
+    const source = reads();
+    const config = { ...CONFIG, anonymizePII: false };
+    const answer = await anonymizationTakenUp(
+      NOTHING_SELECTED,
+      config,
+      [run(NOTHING_SELECTED)],
+      source,
+    );
+    expect(answer).toEqual({
+      graph: NOTHING_SELECTED,
+      setUpWith: NOTHING_SELECTED,
+      requests: 0,
+    });
+    expect(source.readPersonalFields).not.toHaveBeenCalled();
+  });
+
+  it('marks the graph of a run that takes up no other, and reads nothing', async () => {
+    const source = reads();
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [], source);
+    const marked = { ...NOTHING_SELECTED, leftAsChosen: true };
+    expect(answer).toEqual({ graph: marked, setUpWith: marked, requests: 0 });
+    expect(source.readPersonalFields).not.toHaveBeenCalled();
+  });
+
+  it('anonymizes what a run that selected none left, and says what its records hold', async () => {
+    const before = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [before], reads());
+
+    expect(selectedOf(answer.graph)).toEqual({
+      Account: ['Phone', 'Website'],
+      Contact: ['Email', 'Phone', 'Full__c'],
+    });
+    expect(answer.graph.leftAsChosen).toBe(true);
+    // The plans kept for the first part are found by the setup it began with.
+    expect(answer.setUpWith).toBe(NOTHING_SELECTED);
+    // The formula is written by no run: no copy holds the source's value.
+    expect(answer.copied).toEqual({
+      objects: [
+        { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+        { objectApiName: 'Contact', fields: ['Email', 'Phone'] },
+      ],
+    });
+    expect(answer.ask).toBe(true);
+  });
+
+  it('reads again an object a simulation had counted and nobody named a field of', async () => {
+    const counted = graphOf(
+      node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),
+      node('Contact'),
+    );
+    const before = run(counted, {
+      anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone'] }],
+    });
+    const answer = await anonymizationTakenUp(counted, CONFIG, [before], reads());
+
+    // In the mode standard, what someone unticked beside others stands.
+    expect(selectedOf(answer.graph)).toEqual({
+      Account: ['Phone'],
+      Contact: ['Email', 'Phone', 'Full__c'],
+    });
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Contact', fields: ['Email', 'Phone'] }],
+    });
+  });
+
+  it('anonymizes in the mode everything what a graph read in the other did not name', async () => {
+    const standard = graphOf(
+      node('Account', {
+        piiFields: ['Phone', 'Website'],
+        anonymizeFields: ['Phone', 'Website'],
+      }),
+    );
+    const before = run(standard, {
+      anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone', 'Website'] }],
+    });
+    const answer = await anonymizationTakenUp(standard, EVERYTHING, [before], reads());
+
+    expect(selectedOf(answer.graph)).toEqual({ Account: ['Phone', 'Website', 'Description'] });
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Account', fields: ['Description'] }],
+    });
+  });
+
+  it('says of a run in the mode everything that someone may have unticked what it left', async () => {
+    const left = graphOf(
+      node('Account', {
+        piiFields: ['Phone', 'Website', 'Description'],
+        anonymizeFields: ['Phone', 'Website'],
+      }),
+    );
+    const before = run(left, {
+      anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Phone', 'Website'] }],
+    });
+    const answer = await anonymizationTakenUp(left, EVERYTHING, [before], reads());
+
+    expect(selectedOf(answer.graph)).toEqual({ Account: ['Phone', 'Website', 'Description'] });
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Account', fields: ['Description'] }],
+      mayBeUnticked: true,
+    });
+  });
+
+  it('asks nothing of a run that left none of the fields read again', async () => {
+    const whole = graphOf(
+      node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone', 'Website'] }),
+    );
+    const before = run(whole, {
+      anonymizedAsWritten: [
+        { objectApiName: 'Account', fields: ['Phone'], notInTarget: ['Website'] },
+      ],
+    });
+    const answer = await anonymizationTakenUp(whole, CONFIG, [before], reads());
+    expect(answer).toEqual({
+      graph: expect.objectContaining({ leftAsChosen: true }),
+      setUpWith: whole,
+      requests: 0,
+    });
+  });
+
+  it('leaves out an object nothing was written of, and a field the run does not copy', async () => {
+    const before = run(NOTHING_SELECTED, {
+      anonymizedAsWritten: [],
+      idRemapCreated: [{ objectApiName: 'Account', sourceIds: ['001000000000001AAA'] }],
+    });
+    const config = { ...CONFIG, fieldExclusions: { Account: ['Website'] } };
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, config, [before], reads());
+    expect(answer.copied?.objects).toEqual([{ objectApiName: 'Account', fields: ['Phone'] }]);
+  });
+
+  it('is unsure of a run kept from its journal alone, and says nothing of an object it named itself', async () => {
+    const graph = graphOf(
+      node('Account', { piiFields: ['Phone', 'Website'], anonymizeFields: ['Phone'] }),
+      node('Contact', { fieldCount: 0, createableFieldCount: 0 }),
+    );
+    const answer = await anonymizationTakenUp(graph, EVERYTHING, [run(graph)], reads());
+    expect(answer.copied).toEqual({
+      objects: [{ objectApiName: 'Account', fields: ['Description', 'Website'] }],
+      unsure: true,
+      mayBeUnticked: true,
+    });
+  });
+
+  it('takes the fields the source org classifies, read again, and those the graph held when it cannot be', async () => {
+    const tier = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+    const classified: ForgeClassificationResult = {
+      objects: [{ objectApiName: 'Account', fields: { Tier__c: tier } }],
+      requests: 1,
+      refused: [],
+    };
+    const before = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
+    const read = await anonymizationTakenUp(
+      NOTHING_SELECTED,
+      CONFIG,
+      [before],
+      reads({ classified }),
+    );
+    expect(selectedOf(read.graph).Account).toEqual(['Phone', 'Website', 'Tier__c']);
+    expect(read.graph.nodes[0]!.orgClassified).toEqual({ Tier__c: tier });
+    expect(read.requests).toBe(1);
+
+    const held = graphOf(
+      node('Account', {
+        piiFields: ['Phone', 'Tier__c'],
+        anonymizeFields: ['Tier__c'],
+        orgClassified: { Tier__c: tier },
+      }),
+    );
+    const failing = { ...reads(), readClassification: vi.fn().mockRejectedValue(new Error('no')) };
+    const kept = await anonymizationTakenUp(
+      held,
+      CONFIG,
+      [run(held, { anonymizedAsWritten: [{ objectApiName: 'Account', fields: ['Tier__c'] }] })],
+      failing,
+    );
+    // Selected for its classification alone, it is no one's choice: the phone is anonymized too.
+    expect([...selectedOf(kept.graph).Account!].sort()).toEqual(['Phone', 'Tier__c', 'Website']);
+    expect(kept.copied?.objects).toEqual([
+      { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+    ]);
+  });
+
+  it('keeps what the graph said of an object whose describe is refused, and names one that said nothing', async () => {
+    const graph = graphOf(
+      node('Account', { piiFields: ['Phone', 'Website'] }),
+      node('Contact', { piiFields: [] }),
+    );
+    const before = run(graph, { anonymizedAsWritten: [] });
+    const answer = await anonymizationTakenUp(
+      graph,
+      CONFIG,
+      [before],
+      reads({ refused: ['Account', 'Contact'] }),
+    );
+    expect(selectedOf(answer.graph)).toEqual({ Account: ['Phone', 'Website'], Contact: [] });
+    // Named by no one, its fields are read as the run writes: a node that counts none says so.
+    expect(answer.graph.nodes[1]!.fieldCount).toBe(0);
+    expect(answer.copied?.objects).toEqual([
+      { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+      { objectApiName: 'Contact', fields: [] },
+    ]);
+  });
+
+  it('goes on with the fields of a part that read them again, and does not ask twice', async () => {
+    const source = reads();
+    const first = run(NOTHING_SELECTED, { anonymizedAsWritten: [] });
+    const { graph, copied } = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [first], source);
+    const second = run(graph, { forgeId: 'forge-2', copiedAsReadBefore: copied! });
+    source.readPersonalFields.mockClear();
+
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [second, first], source);
+    expect(answer).toEqual({ graph, setUpWith: NOTHING_SELECTED, copied, requests: 0 });
+    expect(source.readPersonalFields).not.toHaveBeenCalled();
+  });
+
+  it('adds what each part of the line left', async () => {
+    const one = run(NOTHING_SELECTED, {
+      anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['Email'] }],
+      idRemapCreated: [{ objectApiName: 'Contact', sourceIds: ['003000000000001AAA'] }],
+    });
+    const two = run(NOTHING_SELECTED, {
+      forgeId: 'forge-2',
+      anonymizedAsWritten: [{ objectApiName: 'Contact', fields: ['Phone'] }],
+      idRemapCreated: [{ objectApiName: 'Contact', sourceIds: ['003000000000002AAA'] }],
+    });
+    const answer = await anonymizationTakenUp(NOTHING_SELECTED, CONFIG, [two, one], reads());
+    expect(answer.copied?.objects).toEqual([
+      { objectApiName: 'Contact', fields: ['Email', 'Phone'] },
+    ]);
+  });
+});
+
+describe('asItBegan', () => {
+  const chosen = graphOf(node('Account', { piiFields: ['Phone'], anonymizeFields: ['Phone'] }));
+  const kept: ForgeGraph = { ...chosen, leftAsChosen: true };
+  const begun = graphOf(node('Account', { piiFields: ['Phone'] }));
+
+  it('puts back the fields of the journal on the graph a part that read them again kept', () => {
+    expect(selectedOf(asItBegan(chosen, kept, begun))).toEqual({ Account: [] });
+  });
+
+  it('keeps a graph someone changed since, and that of a run that read none again', () => {
+    const changed = graphOf(node('Account', { piiFields: ['Phone'] }), node('Contact'));
+    expect(asItBegan(changed, kept, begun)).toBe(changed);
+    expect(asItBegan(chosen, chosen, begun)).toBe(chosen);
+  });
+});
+
+describe('withPersonalFieldsOf', () => {
+  it('keeps an object the other graph does not hold', () => {
+    const lone = graphOf(node('Lead', { piiFields: ['Email'], anonymizeFields: ['Email'] }));
+    expect(withPersonalFieldsOf(lone, graphOf(node('Account')))).toEqual(lone);
+  });
+});

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { BYTES_PER_MB } from '@sandforge/shared';
 import type {
+  ForgeCopiedAsRead,
   ForgeRemovalRisk,
   ForgeSampleDraw,
   ForgeSampleParents,
@@ -369,6 +370,11 @@ export interface WriteConfirmation {
     linkedToTarget?: Array<{ objectApiName: string; rows: number }>;
     currencyReplaced?: Array<{ objectApiName: string; rows: number }>;
   };
+  /**
+   * Of a run that takes another up, the personal fields the records already
+   * written hold as the source does, which this one anonymizes. Absent when none.
+   */
+  copiedAsReadBefore?: ForgeCopiedAsRead;
   /**
    * Set when the rows were counted rather than read: a run of whole tables
    * read page by page asks before it reads anything.

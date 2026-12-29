@@ -1,0 +1,342 @@
+/**
+ * The personal fields of a run that takes another up, retried or resumed: read
+ * again in the mode it is asked, and what the part already in the target wrote
+ * of them as the source holds them.
+ *
+ * Until 1.96.0, a run could start from the graph of one that anonymized
+ * nothing, or in another mode: it said it anonymized, and copied the fields
+ * that graph did not name, or did not select. Taken up where it stopped, it
+ * went on with the same graph, and the rest of its records went in the same way.
+ */
+import {
+  forgeClassificationInMode,
+  forgeRunCountsLeft,
+  withForgeClassification,
+  type ForgeClassificationResult,
+  type ForgeConfig,
+  type ForgeCopiedAsRead,
+  type ForgeExecutionResult,
+  type ForgeFieldsAnonymized,
+  type ForgeGraph,
+  type ForgeGraphNode,
+} from '@sandforge/shared';
+
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { logger } from '../../logger.js';
+import { lineOfRuns } from './runRetried.js';
+
+/** What the read of the personal fields asks of the source org. */
+export interface PersonalFieldsReads {
+  /** See `GraphDiscoveryService.readPersonalFields`. */
+  readPersonalFields(
+    graph: ForgeGraph,
+    config: Pick<ForgeConfig, 'sourceOrgId' | 'anonymizePII' | 'anonymizationMode'>,
+    signal?: AbortSignal,
+    notRead?: (objectApiName: string) => void,
+  ): Promise<ForgeGraph>;
+  /** See `GraphDiscoveryService.readClassification`; absent, or none, when the session cannot read it. */
+  readClassification?(
+    sourceOrgId: string,
+    objectApiNames: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<ForgeClassificationResult | undefined>;
+}
+
+/** What a run goes on with, once the one it takes up was looked at. */
+export interface AnonymizationTakenUp {
+  /** Its graph, with the personal fields it anonymizes. */
+  graph: ForgeGraph;
+  /**
+   * The graph its setup is known by: as asked, of a run that takes another up,
+   * the plans kept for that one being found by the setup it began with.
+   */
+  setUpWith: ForgeGraph;
+  /** What the part already written holds of them as the source does: in its result. */
+  copied?: ForgeCopiedAsRead;
+  /** Set when nobody was told of `copied` yet: the run asks before it writes. */
+  ask?: true;
+  /** The requests its read of the org's classification sent the source. */
+  requests: number;
+}
+
+/** The runs a run that names `retryOf` takes up, the last first, as the history keeps them. */
+export function runsTakenUp(
+  retryOf: string | undefined,
+  history: readonly ForgeExecutionResult[],
+): ForgeExecutionResult[] {
+  const last = history.find((run) => run.forgeId === retryOf);
+  return lineOfRuns(last, history).filter((run) => run !== undefined);
+}
+
+/** Whether someone chose fields on `graph`: it selects one the source org's classification did not bring. */
+function someoneChose(graph: Pick<ForgeGraph, 'nodes'>): boolean {
+  return graph.nodes.some((node) =>
+    (node.anonymizeFields ?? []).some((field) => node.orgClassified?.[field] === undefined),
+  );
+}
+
+/** `node` with nothing said of its object's fields: one never described. */
+function withoutPersonalFields(node: ForgeGraphNode): ForgeGraphNode {
+  const unread: ForgeGraphNode = { ...node, fieldCount: 0, piiFields: [], anonymizeFields: [] };
+  delete unread.piiFieldFacts;
+  delete unread.orgClassified;
+  delete unread.optOuts;
+  return unread;
+}
+
+/** `graph` with what each node of `from` says of its object's personal fields. */
+export function withPersonalFieldsOf(graph: ForgeGraph, from: ForgeGraph): ForgeGraph {
+  const nodes = new Map(from.nodes.map((node) => [node.objectApiName, node]));
+  return {
+    ...graph,
+    ...(from.classification ? { classification: from.classification } : {}),
+    nodes: graph.nodes.map((node) => {
+      const said = nodes.get(node.objectApiName);
+      if (!said) return node;
+      return {
+        ...withoutPersonalFields(node),
+        fieldCount: said.fieldCount,
+        piiFields: [...said.piiFields],
+        anonymizeFields: [...said.anonymizeFields],
+        ...(said.piiFieldFacts ? { piiFieldFacts: said.piiFieldFacts } : {}),
+        ...(said.orgClassified ? { orgClassified: said.orgClassified } : {}),
+        ...(said.optOuts ? { optOuts: said.optOuts } : {}),
+      };
+    }),
+  };
+}
+
+/**
+ * The graph a page sends to take up the run of `entry`, its personal fields
+ * put back as the run's journal says it began (`begun`) where they are those
+ * the entry kept: a part that read them again keeps its own, and its page was
+ * told the clone had been set up otherwise since.
+ */
+export function asItBegan(sent: ForgeGraph, entry: ForgeGraph, begun: ForgeGraph): ForgeGraph {
+  const selectedOf = (graph: ForgeGraph): string =>
+    JSON.stringify(
+      graph.nodes
+        .map((node) => [node.objectApiName, [...(node.anonymizeFields ?? [])].sort()])
+        .sort(([a], [b]) => String(a).localeCompare(String(b))),
+    );
+  return entry.leftAsChosen && selectedOf(sent) === selectedOf(entry)
+    ? withPersonalFieldsOf(sent, begun)
+    : sent;
+}
+
+/**
+ * What a run that anonymizes goes on with.
+ *
+ * One that takes up no other goes on with the graph it is handed, marked: the
+ * fields it leaves are those its person left ({@link ForgeGraph.leftAsChosen}).
+ *
+ * One that takes up a run so marked goes on with that run's fields. One that
+ * takes up any other has them read again, in its mode: a field that run's graph
+ * did not name is anonymized, and so is every one it named when it selected
+ * none. Where it selected some, those it left stand in the mode `standard`; in
+ * the mode `everything` nothing says whether someone left them, and they are
+ * anonymized too, which the run says before it writes.
+ *
+ * @param graph - The graph the run is handed.
+ * @param line - The run it takes up, then the one that run took up, and so on.
+ * @param reads - The reads of the source org.
+ */
+export async function anonymizationTakenUp(
+  graph: ForgeGraph,
+  config: ForgeConfig,
+  line: readonly ForgeExecutionResult[],
+  reads: PersonalFieldsReads,
+  signal?: AbortSignal,
+): Promise<AnonymizationTakenUp> {
+  if (!config.anonymizePII) return { graph, setUpWith: graph, requests: 0 };
+  if (line.length === 0) {
+    const marked: ForgeGraph = { ...graph, leftAsChosen: true };
+    return { graph: marked, setUpWith: marked, requests: 0 };
+  }
+  const told = line.find((run) => run.graph.leftAsChosen === true);
+  if (told) {
+    return {
+      graph: { ...withPersonalFieldsOf(graph, told.graph), leftAsChosen: true },
+      setUpWith: graph,
+      ...(told.copiedAsReadBefore ? { copied: told.copiedAsReadBefore } : {}),
+      requests: 0,
+    };
+  }
+  const read = await personalFieldsReadAgain(graph, config, reads, signal);
+  const kept = selectionTakenUp(graph, read.graph, config);
+  const objects = line.flatMap((run) => copiedAsReadBy(run, kept.graph, config, read.notRead));
+  const copied: ForgeCopiedAsRead | undefined =
+    objects.length === 0
+      ? undefined
+      : {
+          objects: byObject(objects),
+          ...(objects.some((object) => object.unsure) ? { unsure: true as const } : {}),
+          ...(kept.mayBeUnticked(objects) ? { mayBeUnticked: true as const } : {}),
+        };
+  return {
+    graph: { ...kept.graph, leftAsChosen: true },
+    setUpWith: graph,
+    ...(copied ? { copied, ask: true as const } : {}),
+    requests: read.requests,
+  };
+}
+
+/** `graph` with the personal fields of every object read again, those the source org classifies among them. */
+async function personalFieldsReadAgain(
+  graph: ForgeGraph,
+  config: ForgeConfig,
+  reads: PersonalFieldsReads,
+  signal: AbortSignal | undefined,
+): Promise<{ graph: ForgeGraph; notRead: ReadonlySet<string>; requests: number }> {
+  const unread: ForgeGraph = {
+    ...graph,
+    nodes: graph.nodes.map((node) => ({ ...withoutPersonalFields(node), status: 'idle' as const })),
+  };
+  const notRead = new Set<string>();
+  const described = await reads.readPersonalFields(unread, config, signal, (name) => {
+    notRead.add(name);
+  });
+  const before = new Map(graph.nodes.map((node) => [node.objectApiName, node]));
+  const found: ForgeGraph = {
+    ...described,
+    nodes: described.nodes.map((node) => {
+      const said = before.get(node.objectApiName);
+      // Its describe refused, an object keeps what the graph said of it: it is
+      // read again as the run writes, and one that says nothing named then.
+      return said && notRead.has(node.objectApiName)
+        ? { ...said, fieldCount: said.piiFields.length > 0 ? said.fieldCount : 0 }
+        : { ...node, status: said?.status ?? node.status };
+    }),
+  };
+  const read = await classificationOf(graph, config, reads, signal);
+  if (read) {
+    const { requests } = read;
+    return { graph: withForgeClassification(found, read, true), notRead, requests };
+  }
+  // Not read again, the org's classification stands as the nodes hold it.
+  const objects = graph.nodes.flatMap(({ objectApiName, orgClassified }) =>
+    orgClassified ? [{ objectApiName, fields: orgClassified }] : [],
+  );
+  const held = withForgeClassification(found, { objects, requests: 0, refused: [] }, true);
+  delete held.classification;
+  if (graph.classification) held.classification = graph.classification;
+  return { graph: held, notRead, requests: 0 };
+}
+
+/** How the source org classifies the fields of the objects the run takes; undefined when it cannot be read. */
+async function classificationOf(
+  graph: ForgeGraph,
+  config: ForgeConfig,
+  reads: PersonalFieldsReads,
+  signal: AbortSignal | undefined,
+): Promise<ForgeClassificationResult | undefined> {
+  const objects = graph.nodes.filter((node) => node.included).map((node) => node.objectApiName);
+  try {
+    const read = await reads.readClassification?.(config.sourceOrgId, objects, signal);
+    return read && forgeClassificationInMode(read, config.anonymizationMode);
+  } catch (err: unknown) {
+    logger.warn(`[forge] classification not read again: ${extractErrorMessage(err)}`);
+    return undefined;
+  }
+}
+
+/** `read` with the fields the run anonymizes, from those `graph` selected and left. */
+function selectionTakenUp(
+  graph: ForgeGraph,
+  read: ForgeGraph,
+  config: ForgeConfig,
+): {
+  graph: ForgeGraph;
+  /** Whether some of these fields may have been left by someone. */
+  mayBeUnticked: (objects: readonly ForgeFieldsAnonymized[]) => boolean;
+} {
+  const chosen = someoneChose(graph);
+  const before = new Map(graph.nodes.map((node) => [node.objectApiName, node]));
+  /** The fields `graph` named on an object and did not select. */
+  const leftOn = (objectApiName: string): Set<string> => {
+    const node = before.get(objectApiName);
+    const selected = new Set(node?.anonymizeFields);
+    return new Set(
+      [...(node?.piiFields ?? []), ...Object.keys(node?.orgClassified ?? {})].filter(
+        (field) => !selected.has(field),
+      ),
+    );
+  };
+  const stands = chosen && config.anonymizationMode !== 'everything';
+  return {
+    graph: {
+      ...read,
+      nodes: read.nodes.map((node): ForgeGraphNode => {
+        const selected = before.get(node.objectApiName)?.anonymizeFields ?? [];
+        const left = stands ? leftOn(node.objectApiName) : new Set<string>();
+        return {
+          ...node,
+          piiFields: [...new Set([...node.piiFields, ...selected])],
+          anonymizeFields: [
+            ...new Set([...node.piiFields.filter((field) => !left.has(field)), ...selected]),
+          ],
+        };
+      }),
+    },
+    mayBeUnticked: (objects) =>
+      chosen &&
+      objects.some(({ objectApiName, fields }) => {
+        const left = leftOn(objectApiName);
+        return fields.some((field) => left.has(field));
+      }),
+  };
+}
+
+/**
+ * Per object `run` still has records of in the target, the fields `graph`
+ * anonymizes and it did not; `unsure` when its journal alone says what it wrote.
+ */
+function copiedAsReadBy(
+  run: ForgeExecutionResult,
+  graph: ForgeGraph,
+  config: ForgeConfig,
+  notRead: ReadonlySet<string>,
+): Array<ForgeFieldsAnonymized & { unsure?: true }> {
+  const taken = new Map(graph.nodes.map((node) => [node.objectApiName, node]));
+  return forgeRunCountsLeft(run).flatMap(({ objectApiName }) => {
+    const node = taken.get(objectApiName);
+    if (!node) return [];
+    const anonymized = anonymizedBy(run, objectApiName);
+    if (!anonymized) return [];
+    const out = new Set([...anonymized, ...(config.fieldExclusions?.[objectApiName] ?? [])]);
+    const fields = node.anonymizeFields.filter(
+      (field) => !out.has(field) && node.piiFieldFacts?.[field]?.computed !== true,
+    );
+    const unknown = notRead.has(objectApiName) && anonymized.length === 0;
+    if (fields.length === 0 && !unknown) return [];
+    return [
+      { objectApiName, fields, ...(run.anonymizedAsWritten ? {} : { unsure: true as const }) },
+    ];
+  });
+}
+
+/**
+ * The fields `run` anonymized on an object, as it says or, kept from its
+ * journal alone, as its graph selected them; undefined of an object whose node
+ * said nothing of its fields, which the run named as it wrote.
+ */
+function anonymizedBy(run: ForgeExecutionResult, objectApiName: string): string[] | undefined {
+  if (run.anonymizedAsWritten) {
+    const written = run.anonymizedAsWritten.find((said) => said.objectApiName === objectApiName);
+    return [...(written?.fields ?? []), ...(written?.notInTarget ?? [])];
+  }
+  const node = run.graph.nodes.find((said) => said.objectApiName === objectApiName);
+  if (!node || !(node.fieldCount > 0 || (node.piiFields ?? []).length > 0)) return undefined;
+  return node.anonymizeFields ?? [];
+}
+
+/** The fields of each object once, as the parts of a run left them. */
+function byObject(objects: readonly ForgeFieldsAnonymized[]): ForgeFieldsAnonymized[] {
+  const fields = new Map<string, Set<string>>();
+  for (const { objectApiName, fields: names } of objects) {
+    fields.set(objectApiName, new Set([...(fields.get(objectApiName) ?? []), ...names]));
+  }
+  return [...fields]
+    .map(([objectApiName, names]) => ({ objectApiName, fields: [...names].sort() }))
+    .sort((a, b) => a.objectApiName.localeCompare(b.objectApiName));
+}

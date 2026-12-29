@@ -7258,6 +7258,13 @@
       "standard": "account names, most of each address, every text and any field SandForge does not recognize",
       "everything": "in a text, a last name alone, the first name alone of someone the record is not about, the name of someone whose record the clone does not read and a postal address, and any field SandForge does not recognize"
     },
+    "copiedBefore": {
+      "lead": "The records written before this part of the run hold these personal fields as the source does:",
+      "leadUnsure": "The records written before this part of the run may hold these personal fields as the source does:",
+      "notRead": "its fields could not be read",
+      "mayBeUnticked": "Some of them may have been unticked for that part, which did not keep who left them.",
+      "putRight": "This part anonymized them. To put those records right, remove them from the history and clone again, or mask them in DataOps."
+    },
     "wholeOrgDryRun": {
       "title": "Simulation of the whole org",
       "stopped": "It stopped at the run’s write gate once the source was counted: past the counts, only the ids of the records the run would hold back or leave aside and of the contact roles the platform writes itself were read, with the size of the emails and files, and nothing was written to either org.",

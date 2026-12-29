@@ -435,6 +435,7 @@ import {
   type InFlightTarget,
 } from '../../modules/forge/ForgeInFlight.js';
 import { CALL_UNDERWAY } from '../../core/common/callStillRunning.js';
+import * as takingUp from '../../modules/forge/anonymizationTakenUp.js';
 import {
   JOB_UNDERWAY,
   jobsStillWriting,
@@ -2710,7 +2711,10 @@ export class ForgeHandler implements DomainHandler {
       ? resume.startedWith
       : parsePayload(executePayloadSchema, msg, 'forge:execute:error', this.deps);
     if (!parsed) return;
-    const { graph, anonymizationRules, files, reviewSkipped, muteAutomation } = parsed;
+    const { graph: asked, anonymizationRules, files, reviewSkipped, muteAutomation } = parsed;
+    // Of a run that takes another up, its personal fields are read again below.
+    let graph = asked;
+    let copiedBefore: Pick<ForgeExecutionResult, 'copiedAsReadBefore'> = {};
     // Said with the end of a run its journal set up: resumed from the history,
     // its Retry went with the page's defaults, no file, no mute, other methods.
     const choices = { anonymizationRules, files, muteAutomation } satisfies ForgeResumedChoices;
@@ -3373,6 +3377,13 @@ export class ForgeHandler implements DomainHandler {
         source: orgDisplayName(this.deps.orgManager.getOrg(config.sourceOrgId), 'unknown org'),
         target: orgDisplayName(this.deps.orgManager.getOrg(config.targetOrgId), 'unknown org'),
       });
+      const line = takingUp.runsTakenUp(retryOf, this.loadHistory());
+      const reads = this.orchestrator;
+      const { signal } = runController;
+      const takenUp = await takingUp.anonymizationTakenUp(asked, config, line, reads, signal);
+      graph = takenUp.graph;
+      lookup.requests += takenUp.requests;
+      if (takenUp.copied) copiedBefore = { copiedAsReadBefore: takenUp.copied };
       // What the target runs as the run inserts its records, put to the user
       // before anything is read: Review's read of this graph while it stands,
       // a read of the run's own otherwise. Run into a sandbox, a clone fired
@@ -3692,7 +3703,7 @@ export class ForgeHandler implements DomainHandler {
               config.targetOrgId,
               new Date(startedAt),
               {
-                ...this.resumeHeadOf(graph, config, anonymizationRules, readCeiling),
+                ...this.resumeHeadOf(takenUp.setUpWith, config, anonymizationRules, readCeiling),
                 // Kept for the run to be muted again when it is taken up.
                 ...(muteAutomation === true ? { muteAutomation: true as const } : {}),
                 // And to copy its files again: the history's Resume sends none.
@@ -3748,7 +3759,7 @@ export class ForgeHandler implements DomainHandler {
       // what the run draws its own with, kept beside its journal.
       if (sampled) {
         sample = await this.sampleOf({
-          graph,
+          graph: asked,
           config,
           anonymizationRules,
           readCeiling,
@@ -3770,7 +3781,7 @@ export class ForgeHandler implements DomainHandler {
       // The records a query chose: kept by a simulation, taken up by the run
       // of the same setup, read from its journal by a resume.
       const roots = await this.rootsOfTheRun({
-        graph,
+        graph: asked,
         config,
         anonymizationRules,
         readCeiling,
@@ -3867,6 +3878,7 @@ export class ForgeHandler implements DomainHandler {
           return { running, mute: muteLeaseRequests(runMute?.plan, boundary.typesReadAgain) };
         },
         mayBeInTarget,
+        ...(takenUp.ask ? copiedBefore : {}),
         ...(jobsUnderway && jobsUnderway.length > 0 ? { jobsUnderway } : {}),
         ...(dryRun ? {} : { simulated: this.simulations.of(volumeCase) }),
         updatedAfterInsert: () => [...updatedNames],
@@ -4096,6 +4108,7 @@ export class ForgeHandler implements DomainHandler {
               ...checkpoint,
               retryOf,
               ...(resume ? { resumed: true as const } : {}),
+              ...copiedBefore,
               ...wroteEarlier,
             }
           : { ...counted, ...inJournal, ...muted, ...checkpoint };
@@ -4286,6 +4299,7 @@ export class ForgeHandler implements DomainHandler {
                 : {}),
               ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}),
               ...(runUserId ? { runUserId } : {}),
+              ...copiedBefore,
               ...(jobsPastMute.length > 0 ? { bulkJobsPastMute: jobsPastMute } : {}),
               ...(retryOf !== undefined && store && journalId
                 ? await this.wroteToEarlierPartsOf(
@@ -4498,6 +4512,7 @@ export class ForgeHandler implements DomainHandler {
       wroteToEarlierParts?: string[];
       /** Of such a part, how its writes found and left them, or those above. */
       stampedAtResume?: ForgeExecutionResult['stampedAtResume'];
+      copiedAsReadBefore?: ForgeExecutionResult['copiedAsReadBefore'];
       /** Its Bulk API jobs still running when its mute was given back. */
       bulkJobsPastMute?: ForgeBulkJobPastMute[];
     },
@@ -4524,6 +4539,7 @@ export class ForgeHandler implements DomainHandler {
       ...(run.journalId && run.journalPart !== undefined ? { journalPart: run.journalPart } : {}),
       ...(run.checkpoint ? { checkpoint: run.checkpoint } : {}),
       ...(run.runUserId ? { runUserId: run.runUserId } : {}),
+      ...(run.copiedAsReadBefore ? { copiedAsReadBefore: run.copiedAsReadBefore } : {}),
       ...(run.wroteToEarlierParts ? { wroteToEarlierParts: run.wroteToEarlierParts } : {}),
       ...(run.stampedAtResume ? { stampedAtResume: run.stampedAtResume } : {}),
       ...(run.bulkJobsPastMute
@@ -5501,6 +5517,8 @@ export class ForgeHandler implements DomainHandler {
      * question names the job and when to resume again.
      */
     jobsUnderway?: readonly InFlightJobUnderway[];
+    /** What the run it takes up copied of the personal fields this one anonymizes: said before it writes. */
+    copiedAsReadBefore?: WriteConfirmation['copiedAsReadBefore'];
     /** What the last simulation of the run's case counted to write, when this window ran one. */
     simulated?: SimulatedWrite;
     /** Told, on a simulation, what it would write, measured as the run's rows are. */
@@ -5952,6 +5970,7 @@ export class ForgeHandler implements DomainHandler {
         unreadEmails.length === 0 &&
         uncounted === undefined &&
         uncertain.length === 0 &&
+        run.copiedAsReadBefore === undefined &&
         simulated?.farAbove !== true &&
         !requests.asks
       ) {
@@ -5985,6 +6004,7 @@ export class ForgeHandler implements DomainHandler {
         ...(uncertain.length > 0 && run.jobsUnderway && run.jobsUnderway.length > 0
           ? { jobsUnderway: jobsUnderwayOf(run.jobsUnderway) }
           : {}),
+        ...(run.copiedAsReadBefore ? { copiedAsReadBefore: run.copiedAsReadBefore } : {}),
         ...(boundary.capped ? { capped: boundary.capped } : {}),
         ...(simulated ? { simulated } : {}),
         // A clone of the whole org says the target's requests among its own
@@ -7137,11 +7157,12 @@ export class ForgeHandler implements DomainHandler {
       );
       return;
     }
+    const sent = parsed.graph && takingUp.asItBegan(parsed.graph, entry.graph, graph);
     if (
-      parsed.graph &&
+      sent &&
       parsed.config &&
       // The page's config named the most roots as its run filled them in.
-      !setUpAlike({ graph: parsed.graph, config: this.withMaxRoots(parsed.config) })
+      !setUpAlike({ graph: sent, config: this.withMaxRoots(parsed.config) })
     ) {
       refuse(
         RESUME_CHANGED,

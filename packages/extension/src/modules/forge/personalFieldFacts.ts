@@ -24,22 +24,32 @@ import type {
 const COORDINATE = /(?:Latitude|Longitude)(?:__p?[cs])?$/;
 
 /**
- * What a node keeps of its personal fields: the type of each, and that the
- * source requires it. Nothing of a node with none.
+ * What a node keeps of its personal fields: the type of each, that the source
+ * requires it, and that it computes it. Nothing of a node with none.
  *
  * @param names - The node's personal fields (`piiFields`).
  * @param fields - The object's fields, as the source describes them.
  */
 export function personalFieldFactsOf(
   names: readonly string[],
-  fields: ReadonlyArray<{ name: string; type: string; nillable?: boolean }>,
+  fields: ReadonlyArray<{
+    name: string;
+    type: string;
+    nillable?: boolean;
+    createable?: boolean;
+    updateable?: boolean;
+  }>,
 ): Pick<ForgeGraphNode, 'piiFieldFacts'> {
   const personal = new Set(names);
   const facts = fields
     .filter((field) => personal.has(field.name))
-    .map(({ name, type, nillable }): [string, ForgePiiFieldFacts] => [
+    .map(({ name, type, nillable, createable, updateable }): [string, ForgePiiFieldFacts] => [
       name,
-      { type, ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}) },
+      {
+        type,
+        ...(nillable === false && type !== 'boolean' ? { required: true as const } : {}),
+        ...(createable === false && updateable === false ? { computed: true as const } : {}),
+      },
     ]);
   return facts.length > 0 ? { piiFieldFacts: Object.fromEntries(facts) } : {};
 }

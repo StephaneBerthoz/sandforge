@@ -119,6 +119,7 @@ import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoi
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
+import { CopiedAsReadBefore } from './CopiedAsReadBefore';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
@@ -1784,6 +1785,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           <>
             <OrgClassificationNotes graph={graph} leftAlone />
             <OptOutsLeft graph={graph} />
+            <CopiedAsReadBefore copied={result?.copiedAsReadBefore} />
           </>
         )}
 

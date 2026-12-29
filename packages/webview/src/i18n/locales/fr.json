@@ -7258,6 +7258,13 @@
       "standard": "les noms de comptes, l’essentiel de chaque adresse, tous les textes et tout champ que SandForge ne reconnaît pas",
       "everything": "dans un texte, un nom seul, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom de quelqu’un dont le clonage ne lit pas l’enregistrement et une adresse postale, et tout champ que SandForge ne reconnaît pas"
     },
+    "copiedBefore": {
+      "lead": "Les enregistrements écrits avant cette partie de l'exécution gardent ces champs personnels tels que la source les contient :",
+      "leadUnsure": "Les enregistrements écrits avant cette partie de l'exécution peuvent garder ces champs personnels tels que la source les contient :",
+      "notRead": "ses champs n'ont pas pu être lus",
+      "mayBeUnticked": "Certains ont pu être décochés pour cette première partie, qui n'a pas gardé qui les avait laissés.",
+      "putRight": "Cette partie les a anonymisés. Pour corriger ces enregistrements, supprimez-les depuis l'historique et relancez le clonage, ou masquez-les dans DataOps."
+    },
     "wholeOrgDryRun": {
       "title": "Simulation de toute l'org",
       "stopped": "Elle s'est arrêtée au contrôle d'écriture du clonage une fois la source comptée : au-delà des décomptes, seuls les ID des enregistrements que le clonage retiendrait ou laisserait de côté et des rôles de contact que la plateforme écrit elle-même ont été lus, avec la taille des e-mails et des fichiers, et rien n'a été écrit dans aucune des deux orgs.",

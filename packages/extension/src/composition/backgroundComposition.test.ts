@@ -1453,6 +1453,47 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it('names the personal fields the records already written hold as the source does, and how to put them right', () => {
+    const many = Array.from({ length: 10 }, (_, i) => `Field${i}__c`);
+    const lines = runQuestionDetail({
+      ...write,
+      copiedAsReadBefore: {
+        objects: [
+          { objectApiName: 'Account', fields: ['Phone', 'Website'] },
+          { objectApiName: 'Contact', fields: many },
+          { objectApiName: 'Lead', fields: [] },
+        ],
+      },
+    }).split('\n');
+    const at = lines.indexOf(
+      'The records already written hold these personal fields as the source does:',
+    );
+    expect(lines.slice(at, at + 5)).toEqual([
+      'The records already written hold these personal fields as the source does:',
+      '• Account: Phone, Website',
+      `• Contact: ${many.slice(0, 8).join(', ')} and 2 more`,
+      '• Lead: its fields could not be read',
+      'This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.',
+    ]);
+
+    const unsure = runQuestionDetail({
+      ...write,
+      copiedAsReadBefore: {
+        objects: many
+          .map((objectApiName) => ({ objectApiName, fields: ['Name'] }))
+          .concat(
+            ['A__c', 'B__c', 'C__c'].map((objectApiName) => ({ objectApiName, fields: ['Name'] })),
+          ),
+        unsure: true,
+        mayBeUnticked: true,
+      },
+    });
+    expect(unsure).toContain('The records already written may hold these personal fields');
+    expect(unsure).toContain('• and 1 more');
+    expect(unsure).toContain('it did not keep who left them.');
+    expect(runQuestionDetail(write)).not.toContain('personal fields');
+  });
+
   it('says apart what the platform writes itself, which the records to write leave out', () => {
     const lines = runQuestionDetail({
       ...write,

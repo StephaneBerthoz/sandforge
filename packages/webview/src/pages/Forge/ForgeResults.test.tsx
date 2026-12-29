@@ -465,6 +465,18 @@ describe('ForgeResults', () => {
     expect(screen.queryByTestId('anonymization-classification-copied-opt-out')).toBeNull();
   });
 
+  it('names what the part a run took up copied as the source holds it', () => {
+    mockResult = {
+      ...makeMockResult(),
+      config: RUN_CONFIG,
+      copiedAsReadBefore: { objects: [{ objectApiName: 'Account', fields: ['Phone'] }] },
+    } as typeof mockResult;
+    render(<ForgeResults />);
+    expect(screen.getByTestId('forge-copied-as-read-before').textContent).toContain(
+      'Account: Phone',
+    );
+  });
+
   it('counts the objects the run skipped, not the records discovery counted in their tables', () => {
     // A node's count is discovery's, of its whole table: a clone of one record
     // that skipped a large table read as having skipped every row of it.

@@ -28,6 +28,7 @@ import { PIIDetector } from '../core/precheck/PIIDetector';
 import {
   DATA_STORAGE_NOT_TOLD,
   type EmailSender,
+  type ForgeCopiedAsRead,
   type ForgeRemovalRisk,
   type RunDeliverability,
   linkedPastCopies,
@@ -1504,6 +1505,50 @@ function rootsLead(
 }
 
 /** What a run's question says of the rows it is about to write, and their storage. */
+/** Personal fields of an object a run's question names; its results name each. */
+const FIELDS_IN_A_QUESTION = 8;
+
+/**
+ * Of a run that takes another up, what the records already written hold of
+ * the personal fields it anonymizes, and how to put them right.
+ */
+function copiedAsReadLines({ objects, unsure, mayBeUnticked }: ForgeCopiedAsRead): string[] {
+  const lines = [
+    unsure
+      ? vscode.l10n.t(
+          'The records already written may hold these personal fields as the source does:',
+        )
+      : vscode.l10n.t('The records already written hold these personal fields as the source does:'),
+  ];
+  for (const { objectApiName, fields } of objects.slice(0, LISTED_IN_A_QUESTION)) {
+    const named = fields.slice(0, FIELDS_IN_A_QUESTION).join(', ');
+    const more = fields.length - FIELDS_IN_A_QUESTION;
+    lines.push(
+      fields.length === 0
+        ? vscode.l10n.t('• {0}: its fields could not be read', objectApiName)
+        : more > 0
+          ? vscode.l10n.t('• {0}: {1} and {2} more', objectApiName, named, more)
+          : `• ${objectApiName}: ${named}`,
+    );
+  }
+  if (objects.length > LISTED_IN_A_QUESTION) {
+    lines.push(vscode.l10n.t('• and {0} more', objects.length - LISTED_IN_A_QUESTION));
+  }
+  if (mayBeUnticked) {
+    lines.push(
+      vscode.l10n.t(
+        'Some of them may have been unticked for the run that wrote those records: it did not keep who left them.',
+      ),
+    );
+  }
+  lines.push(
+    vscode.l10n.t(
+      'This run anonymizes them in what it still has to write. To put those records right, remove them from the history of Forge once it ends and clone again, or mask them in DataOps.',
+    ),
+  );
+  return lines;
+}
+
 function writeQuestion(question: WriteConfirmation, now = new Date()): string[] {
   const { wholeOrg, roots } = question;
   const lines = [
@@ -1610,6 +1655,7 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  if (question.copiedAsReadBefore) lines.push(...copiedAsReadLines(question.copiedAsReadBefore));
   // The objects the target takes none of: confirmed, the sync leaves them out.
   for (const { objectApiName, rows, why, key } of question.unwritable ?? []) {
     lines.push(
