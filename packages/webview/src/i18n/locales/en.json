@@ -10920,7 +10920,7 @@
       "required": "The target requires {{fields}}, which a row cannot go without.",
       "ruleOffEitherWay": "To have it written as a new record either way, turn the target's duplicate rule off while the run writes.",
       "toWriteApart": "To have it written as a new record, {{ways}}.",
-      "clonedBefore": "If that record is the copy an earlier clone made of it, remove that clone first, or match the records by an External ID (--upsert).",
+      "clonedBefore": "If that record is the copy an earlier clone made of it, delete what that clone created first, or match the records by an External ID (--upsert).",
       "excludeTheField": "To have it written, exclude the field from the object.",
       "toWrite": "To have it written, {{ways}}.",
       "upsertItsCopy": "If the record named is its own copy, made by an earlier run, write the object by upsert, matched on a field written as read.",
@@ -11074,7 +11074,7 @@
       "notWritten": "Not written: {{field}} may not be left empty, and {{why}}.",
       "notWrittenNames": "Not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
       "noSuchUser": "Not written: {{field}} may not be left empty, and names a user the target has nobody for.",
-      "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it. From the command line, take the run back with --remove, then run it again.",
+      "giveTheUser": "Give the target an active user of the same username. In VS Code, Retry failed then writes it. From the command line, delete what the run created with --remove, then run it again.",
       "keepTheOwners": "A run that keeps the owners (--owners same) finds it by username, when the target has an active user of the same one.",
       "leftAside": "Left aside, not written: {{field}} may not be left empty, and names a {{parent}} record {{why}}.",
       "held": {
@@ -11150,7 +11150,7 @@
       "relation": {
         "outsideTheClone": "Not written: its contact goes in without its account, which is outside the clone, and the target refuses the relation of a contact without an account ({{refusal}}). Add its account to the clone: {{names}}.",
         "accountNotWritten": "Not written: its contact goes in without its account, which this run read and did not write, and the target refuses the relation of a contact without an account ({{refusal}}): {{names}}.",
-        "beforeItsAccount": "Not written: its contact goes in before its account, which this run gives it only once every object is written, after the relations, and the target refuses the relation of a contact without an account ({{refusal}}). A clone from records gives each contact its account before its relations: remove what this run wrote, if it ran, then clone from their records the accounts of the relations and of their contacts, {{most}} at most a run: {{names}}.",
+        "beforeItsAccount": "Not written: its contact goes in before its account, which this run gives it only once every object is written, after the relations, and the target refuses the relation of a contact without an account ({{refusal}}). A clone from records gives each contact its account before its relations: delete what this run wrote, if it ran, then clone from their records the accounts of the relations and of their contacts, {{most}} at most a run: {{names}}.",
         "neverGiven": "Not written: its contact goes in without its account, and this run never gives it one: {{why}}. The target refuses the relation of a contact without an account ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Not written: the target already held its contact, without an account, and refuses the relation of a contact without an account ({{refusal}}). Give the target's contact an account first: {{names}}.",
         "fieldNotWritten": "Contact's AccountId is not among the fields it writes",
@@ -11186,7 +11186,7 @@
         "setItBack": "It takes no {{child}} as it is: set it to {{status}} in the target, retry, then give it its status back.",
         "pastDraftUnread": "The target did not say whether these records are past Draft ({{why}}): a {{child}} under one that is will be refused. Retry once it answers.",
         "short": "Given this status without {{number}} of the {{child}} records it has in the source, which did not go in: it is not whole.",
-        "shortWaysOut": "Settle why first. In VS Code, Retry failed then sets it back to a draft, writes them and gives it this status again. From the command line, take the run back with --remove, then run it again. By hand, set it back to a draft first where the target takes no {{child}} on one past Draft.",
+        "shortWaysOut": "Settle why first. In VS Code, Retry failed then sets it back to a draft, writes them and gives it this status again. From the command line, delete what the run created with --remove, then run it again. By hand, set it back to a draft first where the target takes no {{child}} on one past Draft.",
         "shortToo": "Given their status without all of their {{child}} records too: what makes those named whole does the same for these."
       },
       "call": {
@@ -11292,7 +11292,7 @@
         "documentUnreadAgain": "Copied as ContentVersion {{id}} by the run this one is built on, and its document still cannot be read back{{why}}: the file is not copied again, nor linked to the records it lacks.",
         "linksUnread": "Copied by the run this one is built on; its links could not be read ({{why}}): it is not linked to the records it lacks.",
         "readShort": "Read {{done}} bytes of the {{of}} the source reports: the file was not written.",
-        "documentUnread": "Copied as ContentVersion {{id}}, but its document could not be read back: the run keeps the version, which a removal of the run takes with its document, and links it to no other record.",
+        "documentUnread": "Copied as ContentVersion {{id}}, but its document could not be read back: the run keeps the version, which a removal of the run deletes with its document, and links it to no other record.",
         "noRoom": "The files to copy take {{size}} and the target has {{left}} of file storage left. Lower the largest file copied, or leave the files out.",
         "roomUnread": "The file storage the target has left could not be read ({{why}}), so the files could not be checked against it."
       },

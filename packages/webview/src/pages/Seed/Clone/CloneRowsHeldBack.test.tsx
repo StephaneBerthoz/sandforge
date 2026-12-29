@@ -67,7 +67,7 @@ describe('CloneRowsHeldBack', () => {
       '2 records not sent: the Account each belongs to (AccountId) was refused, above.',
     );
     expect(held.textContent).toContain(
-      'click “Remove what this run created”, then preview and run the clone again.',
+      'click “Delete what this run created”, then preview and run the clone again.',
     );
   });
 

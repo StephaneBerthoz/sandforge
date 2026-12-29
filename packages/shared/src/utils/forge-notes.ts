@@ -26,6 +26,8 @@ const CHOOSE_THEM =
   'A query that chooses [that|those] {{_}} as well brings ' +
   '[it, under its parent|them, each under its parent].';
 const START_FROM_THEM = 'A clone that starts from [that|those] {{_}} brings [it|them].';
+/** `delete what the run created`, as the runs before 1.96.0 said it in other words. */
+const FROM_THE_COMMAND_LINE = 'From the command line, {{_}} with --remove, then run it again.';
 const RETAKES_IT = 'The run that takes this one up, or a retry, ';
 const GIVES_IT_BACK = `${RETAKES_IT}gives it back; so does setting its Status to {{status}} in the target`;
 const NAMES_A_SPLIT_TYPE = 'Not written: {{field}} names ';
@@ -233,7 +235,7 @@ const HELD_SENTENCES: readonly Wording[] = [
   wording(
     'runNotes.forge.giveTheUser',
     'Give the target an active user of the same username. In VS Code, Retry failed then writes ' +
-      'it. From the command line, take the run back with --remove, then run it again.',
+      `it. ${FROM_THE_COMMAND_LINE}`,
   ),
   wording(
     'runNotes.forge.keepTheOwners',
@@ -314,9 +316,9 @@ const HELD_SENTENCES: readonly Wording[] = [
     'runNotes.forge.relation.beforeItsAccount',
     'Not written: its contact goes in before its account, which this run gives it only once ' +
       `every object is written, after the relations, and ${NO_ACCOUNT}. A clone from records ` +
-      'gives each contact its account before its relations: remove what this run wrote, if it ' +
-      'ran, then clone from their records the accounts of the relations and of their contacts, ' +
-      '{{most}} at most a run: {{names}}.',
+      'gives each contact its account before its relations: [delete|remove] what this run wrote, ' +
+      'if it ran, then clone from their records the accounts of the relations and of their ' +
+      'contacts, {{most}} at most a run: {{names}}.',
   ),
   wording(
     'runNotes.forge.relation.neverGiven',
@@ -580,9 +582,9 @@ const DRAFT_SENTENCES: readonly Wording[] = [
     ['runNotes.forge.draft.short', 'runNotes.forge.draft.shortWaysOut'],
     'Given this status without {{number}} of the {{child}} records it has in the source, which ' +
       'did not go in: it is not whole. Settle why first. In VS Code, Retry failed then sets it ' +
-      'back to a draft, writes {{_}} and gives it this status again. From the command line, take ' +
-      'the run back with --remove, then run it again. By hand, set it back to a draft first ' +
-      'where the target takes no {{_}} on one past Draft.',
+      'back to a draft, writes {{_}} and gives it this status again. ' +
+      `${FROM_THE_COMMAND_LINE} By hand, set it back to a draft first where the target takes ` +
+      'no {{_}} on one past Draft.',
   ),
   wording(
     'runNotes.forge.draft.shortToo',
@@ -759,8 +761,8 @@ const FILE_SENTENCES: readonly Wording[] = [
   wording(
     'runNotes.forge.file.documentUnread',
     'Copied as ContentVersion {{id}}, but its document could not be read back: the run keeps the ' +
-      'version, which a removal of the run takes with its document, and links it to no other ' +
-      'record.',
+      'version, which a removal of the run [deletes|takes] with its document, and links it to ' +
+      'no other record.',
   ),
   wording(
     'runNotes.forge.file.noRoom',

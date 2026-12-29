@@ -10920,7 +10920,7 @@
       "required": "Das Ziel verlangt {{fields}}, ohne das keine Zeile geschrieben werden kann.",
       "ruleOffEitherWay": "Damit er in jedem Fall als neuer Datensatz geschrieben wird, schalten Sie die Duplikatsregel des Ziels aus, während der Lauf schreibt.",
       "toWriteApart": "Damit er als neuer Datensatz geschrieben wird, {{ways}}.",
-      "clonedBefore": "Ist jener Datensatz die Kopie, die ein früherer Klon davon gemacht hat, entfernen Sie zuerst diesen Klon, oder gleichen Sie die Datensätze über eine externe ID ab (--upsert).",
+      "clonedBefore": "Ist jener Datensatz die Kopie, die ein früherer Klon davon gemacht hat, löschen Sie zuerst, was dieser Klon erstellt hat, oder gleichen Sie die Datensätze über eine externe ID ab (--upsert).",
       "excludeTheField": "Damit er geschrieben wird, schließen Sie das Feld aus dem Objekt aus.",
       "toWrite": "Damit er geschrieben wird, {{ways}}.",
       "upsertItsCopy": "Ist der genannte Datensatz seine eigene Kopie aus einem früheren Lauf, schreiben Sie das Objekt per Upsert, abgeglichen über ein Feld, das wie gelesen geschrieben wird.",
@@ -11074,7 +11074,7 @@
       "notWritten": "Nicht geschrieben: {{field}} darf nicht leer bleiben, und {{why}}.",
       "notWrittenNames": "Nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Datensatz {{parent}}, {{why}}.",
       "noSuchUser": "Nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Benutzer, für den es im Ziel keine Entsprechung gibt.",
-      "giveTheUser": "Legen Sie im Ziel einen aktiven Benutzer mit demselben Benutzernamen an. In VS Code schreibt „Fehlgeschlagene wiederholen“ ihn dann. In der Befehlszeile nehmen Sie den Lauf mit --remove zurück und führen ihn erneut aus.",
+      "giveTheUser": "Legen Sie im Ziel einen aktiven Benutzer mit demselben Benutzernamen an. In VS Code schreibt „Fehlgeschlagene wiederholen“ ihn dann. In der Befehlszeile löschen Sie mit --remove, was der Lauf erstellt hat, und führen ihn erneut aus.",
       "keepTheOwners": "Ein Lauf, der die Besitzer beibehält (--owners same), findet ihn über den Benutzernamen, wenn das Ziel einen aktiven Benutzer mit demselben hat.",
       "leftAside": "Beiseitegelassen, nicht geschrieben: {{field}} darf nicht leer bleiben und nennt einen Datensatz {{parent}}, {{why}}.",
       "held": {
@@ -11150,7 +11150,7 @@
       "relation": {
         "outsideTheClone": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, der außerhalb des Klons liegt, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Nehmen Sie seinen Account in den Klon auf: {{names}}.",
         "accountNotWritten": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, den dieser Lauf gelesen, aber nicht geschrieben hat, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}): {{names}}.",
-        "beforeItsAccount": "Nicht geschrieben: Sein Kontakt wird vor seinem Account übernommen, den dieser Lauf ihm erst gibt, wenn alle Objekte geschrieben sind, nach den Beziehungen, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Ein Klon ab Datensätzen gibt jedem Kontakt seinen Account vor seinen Beziehungen: Entfernen Sie, was dieser Lauf geschrieben hat, falls er lief, und klonen Sie dann ab ihren Datensätzen die Accounts der Beziehungen und ihrer Kontakte, höchstens {{most}} pro Lauf: {{names}}.",
+        "beforeItsAccount": "Nicht geschrieben: Sein Kontakt wird vor seinem Account übernommen, den dieser Lauf ihm erst gibt, wenn alle Objekte geschrieben sind, nach den Beziehungen, und das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Ein Klon ab Datensätzen gibt jedem Kontakt seinen Account vor seinen Beziehungen: Löschen Sie, was dieser Lauf geschrieben hat, falls er lief, und klonen Sie dann ab ihren Datensätzen die Accounts der Beziehungen und ihrer Kontakte, höchstens {{most}} pro Lauf: {{names}}.",
         "neverGiven": "Nicht geschrieben: Sein Kontakt wird ohne seinen Account übernommen, und dieser Lauf gibt ihm nie einen: {{why}}. Das Ziel lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Nicht geschrieben: Das Ziel enthielt seinen Kontakt bereits, ohne Account, und lehnt die Beziehung eines Kontakts ohne Account ab ({{refusal}}). Geben Sie dem Kontakt des Ziels zuerst einen Account: {{names}}.",
         "fieldNotWritten": "die AccountId von Contact gehört nicht zu den Feldern, die er schreibt",
@@ -11186,7 +11186,7 @@
         "setItBack": "Er nimmt in diesem Zustand kein {{child}} an: Setzen Sie ihn im Ziel auf {{status}}, versuchen Sie es erneut und geben Sie ihm dann seinen Status zurück.",
         "pastDraftUnread": "Das Ziel sagte nicht, ob diese Datensätze über Entwurf hinaus sind ({{why}}): Ein {{child}} unter einem solchen wird abgelehnt. Versuchen Sie es erneut, sobald es antwortet.",
         "short": "Erhielt diesen Status ohne {{number}} der Datensätze {{child}}, die er in der Quelle hat und die nicht übernommen wurden: Er ist nicht vollständig.",
-        "shortWaysOut": "Beheben Sie zuerst die Ursache. In VS Code setzt „Fehlgeschlagene wiederholen“ ihn dann auf Entwurf zurück, schreibt sie und gibt ihm diesen Status wieder. In der Befehlszeile nehmen Sie den Lauf mit --remove zurück und führen ihn erneut aus. Von Hand setzen Sie ihn zuerst auf Entwurf zurück, wenn das Ziel kein {{child}} jenseits von Entwurf annimmt.",
+        "shortWaysOut": "Beheben Sie zuerst die Ursache. In VS Code setzt „Fehlgeschlagene wiederholen“ ihn dann auf Entwurf zurück, schreibt sie und gibt ihm diesen Status wieder. In der Befehlszeile löschen Sie mit --remove, was der Lauf erstellt hat, und führen ihn erneut aus. Von Hand setzen Sie ihn zuerst auf Entwurf zurück, wenn das Ziel kein {{child}} jenseits von Entwurf annimmt.",
         "shortToo": "Erhielten ihren Status ebenfalls ohne alle ihre Datensätze {{child}}: Was die genannten vervollständigt, gilt auch für diese."
       },
       "call": {

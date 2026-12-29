@@ -10920,7 +10920,7 @@
       "required": "La cible exige {{fields}}, sans quoi aucune ligne ne peut être écrite.",
       "ruleOffEitherWay": "Pour qu'il soit écrit comme un nouvel enregistrement dans tous les cas, désactivez la règle de doublons de la cible pendant que l'exécution écrit.",
       "toWriteApart": "Pour qu'il soit écrit comme un nouvel enregistrement, {{ways}}.",
-      "clonedBefore": "Si cet enregistrement est la copie qu'un clone précédent en a faite, retirez d'abord ce clone, ou rapprochez les enregistrements par un ID externe (--upsert).",
+      "clonedBefore": "Si cet enregistrement est la copie qu'un clone précédent en a faite, supprimez d'abord ce que ce clone a créé, ou rapprochez les enregistrements par un ID externe (--upsert).",
       "excludeTheField": "Pour qu'il soit écrit, excluez le champ de l'objet.",
       "toWrite": "Pour qu'il soit écrit, {{ways}}.",
       "upsertItsCopy": "Si l'enregistrement nommé est sa propre copie, faite par une exécution précédente, écrivez l'objet par upsert, rapproché sur un champ écrit tel que lu.",
@@ -11074,7 +11074,7 @@
       "notWritten": "Pas écrit : {{field}} ne peut pas rester vide, et {{why}}.",
       "notWrittenNames": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
       "noSuchUser": "Pas écrit : {{field}} ne peut pas rester vide, et nomme un utilisateur qui n'a pas d'équivalent dans la cible.",
-      "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, Retenter les échecs l'écrit ensuite. En ligne de commande, retirez l'exécution avec --remove, puis relancez-la.",
+      "giveTheUser": "Créez dans la cible un utilisateur actif du même nom d'utilisateur. Dans VS Code, Retenter les échecs l'écrit ensuite. En ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la.",
       "keepTheOwners": "Une exécution qui garde les propriétaires (--owners same) le retrouve par nom d'utilisateur, quand la cible a un utilisateur actif du même nom.",
       "leftAside": "Laissé de côté, pas écrit : {{field}} ne peut pas rester vide, et nomme un enregistrement {{parent}} {{why}}.",
       "held": {
@@ -11150,7 +11150,7 @@
       "relation": {
         "outsideTheClone": "Pas écrit : son contact entre sans son compte, qui est hors du clone, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Ajoutez son compte au clone : {{names}}.",
         "accountNotWritten": "Pas écrit : son contact entre sans son compte, que cette exécution a lu sans l'écrire, et la cible refuse la relation d'un contact sans compte ({{refusal}}) : {{names}}.",
-        "beforeItsAccount": "Pas écrit : son contact entre avant son compte, que cette exécution ne lui donne qu'une fois tous les objets écrits, après les relations, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Un clone à partir d'enregistrements donne à chaque contact son compte avant ses relations : retirez ce que cette exécution a écrit, si elle a eu lieu, puis clonez à partir de leurs enregistrements les comptes des relations et de leurs contacts, {{most}} au plus par exécution : {{names}}.",
+        "beforeItsAccount": "Pas écrit : son contact entre avant son compte, que cette exécution ne lui donne qu'une fois tous les objets écrits, après les relations, et la cible refuse la relation d'un contact sans compte ({{refusal}}). Un clone à partir d'enregistrements donne à chaque contact son compte avant ses relations : supprimez ce que cette exécution a écrit, si elle a eu lieu, puis clonez à partir de leurs enregistrements les comptes des relations et de leurs contacts, {{most}} au plus par exécution : {{names}}.",
         "neverGiven": "Pas écrit : son contact entre sans son compte, et cette exécution ne lui en donne jamais : {{why}}. La cible refuse la relation d'un contact sans compte ({{refusal}}). {{way}} : {{names}}.",
         "heldWithoutOne": "Pas écrit : la cible contenait déjà son contact, sans compte, et refuse la relation d'un contact sans compte ({{refusal}}). Donnez d'abord un compte au contact de la cible : {{names}}.",
         "fieldNotWritten": "le AccountId de Contact n'est pas parmi les champs qu'elle écrit",
@@ -11186,7 +11186,7 @@
         "setItBack": "Il n'accepte aucun {{child}} en l'état : mettez-le à {{status}} dans la cible, relancez, puis rendez-lui son statut.",
         "pastDraftUnread": "La cible n'a pas dit si ces enregistrements ont dépassé Brouillon ({{why}}) : un {{child}} sous l'un de ceux-là sera refusé. Relancez quand elle répondra.",
         "short": "A reçu ce statut sans {{number}} des enregistrements {{child}} qu'il a dans la source, qui ne sont pas entrés : il n'est pas complet.",
-        "shortWaysOut": "Réglez d'abord la cause. Dans VS Code, Retenter les échecs le remet ensuite en brouillon, les écrit et lui redonne ce statut. En ligne de commande, retirez l'exécution avec --remove, puis relancez-la. À la main, remettez-le d'abord en brouillon si la cible n'accepte aucun {{child}} au-delà de Brouillon.",
+        "shortWaysOut": "Réglez d'abord la cause. Dans VS Code, Retenter les échecs le remet ensuite en brouillon, les écrit et lui redonne ce statut. En ligne de commande, supprimez ce que l'exécution a créé avec --remove, puis relancez-la. À la main, remettez-le d'abord en brouillon si la cible n'accepte aucun {{child}} au-delà de Brouillon.",
         "shortToo": "Ont reçu leur statut sans tous leurs enregistrements {{child}} eux aussi : ce qui complète ceux qui sont nommés vaut aussi pour eux."
       },
       "call": {

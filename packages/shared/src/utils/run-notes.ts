@@ -286,8 +286,8 @@ const NOT_LINKED_SENTENCES: readonly Wording[] = [
   wording('runNotes.row.toWriteApart', 'To have it written as a new record, {{ways:ways}}.'),
   wording(
     'runNotes.row.clonedBefore',
-    'If that record is the copy an earlier clone made of it, remove that clone first, or match ' +
-      'the records by an External ID (--upsert).',
+    'If that record is the copy an earlier clone made of it, [delete what that clone created|' +
+      'remove that clone] first, or match the records by an External ID (--upsert).',
   ),
   wording('runNotes.row.excludeTheField', 'To have it written, exclude the field from the object.'),
   wording('runNotes.row.toWrite', 'To have it written, {{ways:ways}}.'),

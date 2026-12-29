@@ -10920,7 +10920,7 @@
       "required": "O destino exige {{fields}}, sem o qual nenhuma linha pode ser gravada.",
       "ruleOffEitherWay": "Para que seja gravado como um novo registro em qualquer caso, desative a regra de duplicidade do destino enquanto a execução grava.",
       "toWriteApart": "Para que seja gravado como um novo registro, {{ways}}.",
-      "clonedBefore": "Se esse registro é a cópia que um clone anterior fez dele, remova primeiro esse clone, ou combine os registros por um ID externo (--upsert).",
+      "clonedBefore": "Se esse registro é a cópia que um clone anterior fez dele, exclua primeiro o que esse clone criou, ou combine os registros por um ID externo (--upsert).",
       "excludeTheField": "Para que seja gravado, exclua o campo do objeto.",
       "toWrite": "Para que seja gravado, {{ways}}.",
       "upsertItsCopy": "Se o registro nomeado é a própria cópia dele, feita por uma execução anterior, grave o objeto por upsert, combinado por um campo gravado como foi lido.",
@@ -11074,7 +11074,7 @@
       "notWritten": "Não gravado: {{field}} não pode ficar vazio, e {{why}}.",
       "notWrittenNames": "Não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
       "noSuchUser": "Não gravado: {{field}} não pode ficar vazio, e nomeia um usuário que não tem equivalente no destino.",
-      "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, Repetir falhos o grava depois. Na linha de comando, retire a execução com --remove e execute-a de novo.",
+      "giveTheUser": "Crie no destino um usuário ativo com o mesmo nome de usuário. No VS Code, Repetir falhos o grava depois. Na linha de comando, exclua o que a execução criou com --remove e execute-a de novo.",
       "keepTheOwners": "Uma execução que mantém os proprietários (--owners same) o encontra pelo nome de usuário, quando o destino tem um usuário ativo com o mesmo.",
       "leftAside": "Deixado de lado, não gravado: {{field}} não pode ficar vazio, e nomeia um registro {{parent}} {{why}}.",
       "held": {
@@ -11150,7 +11150,7 @@
       "relation": {
         "outsideTheClone": "Não gravado: o contato dele entra sem a conta, que está fora do clone, e o destino recusa a relação de um contato sem conta ({{refusal}}). Adicione a conta dele ao clone: {{names}}.",
         "accountNotWritten": "Não gravado: o contato dele entra sem a conta, que esta execução leu e não gravou, e o destino recusa a relação de um contato sem conta ({{refusal}}): {{names}}.",
-        "beforeItsAccount": "Não gravado: o contato dele entra antes da conta, que esta execução só lhe dá quando todos os objetos estão gravados, depois das relações, e o destino recusa a relação de um contato sem conta ({{refusal}}). Um clone a partir de registros dá a cada contato a conta antes das relações: remova o que esta execução gravou, se ela ocorreu, e depois clone a partir dos registros deles as contas das relações e dos contatos, {{most}} no máximo por execução: {{names}}.",
+        "beforeItsAccount": "Não gravado: o contato dele entra antes da conta, que esta execução só lhe dá quando todos os objetos estão gravados, depois das relações, e o destino recusa a relação de um contato sem conta ({{refusal}}). Um clone a partir de registros dá a cada contato a conta antes das relações: exclua o que esta execução gravou, se ela ocorreu, e depois clone a partir dos registros deles as contas das relações e dos contatos, {{most}} no máximo por execução: {{names}}.",
         "neverGiven": "Não gravado: o contato dele entra sem a conta, e esta execução nunca lhe dá uma: {{why}}. O destino recusa a relação de um contato sem conta ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "Não gravado: o destino já tinha o contato dele, sem conta, e recusa a relação de um contato sem conta ({{refusal}}). Dê primeiro uma conta ao contato do destino: {{names}}.",
         "fieldNotWritten": "o AccountId de Contact não está entre os campos que ela grava",
@@ -11186,7 +11186,7 @@
         "setItBack": "Não aceita nenhum {{child}} como está: defina-o como {{status}} no destino, repita e depois devolva o status dele.",
         "pastDraftUnread": "O destino não disse se estes registros passaram de Rascunho ({{why}}): um {{child}} sob um deles será recusado. Repita quando ele responder.",
         "short": "Recebeu este status sem {{number}} dos registros {{child}} que tem na origem, que não entraram: não está completo.",
-        "shortWaysOut": "Resolva primeiro a causa. No VS Code, Repetir falhos o volta depois para rascunho, os grava e lhe dá este status de novo. Na linha de comando, retire a execução com --remove e execute-a de novo. À mão, volte-o primeiro para rascunho se o destino não aceitar nenhum {{child}} além de Rascunho.",
+        "shortWaysOut": "Resolva primeiro a causa. No VS Code, Repetir falhos o volta depois para rascunho, os grava e lhe dá este status de novo. Na linha de comando, exclua o que a execução criou com --remove e execute-a de novo. À mão, volte-o primeiro para rascunho se o destino não aceitar nenhum {{child}} além de Rascunho.",
         "shortToo": "Também receberam o status sem todos os registros {{child}} deles: o que completa os nomeados vale também para estes."
       },
       "call": {
@@ -11292,7 +11292,7 @@
         "documentUnreadAgain": "Copiado como versión de archivo {{id}} pela execução em que esta se baseia, e o documento dele ainda não pode ser relido{{why}}: o arquivo não é copiado de novo, nem vinculado aos registros que faltam.",
         "linksUnread": "Copiado pela execução em que esta se baseia; os vínculos dele não puderam ser lidos ({{why}}): não é vinculado aos registros que faltam.",
         "readShort": "Lidos {{done}} bytes dos {{of}} que a origem informa: o arquivo não foi gravado.",
-        "documentUnread": "Copiado como versión de archivo {{id}}, mas o documento dele não pôde ser relido: a execução mantém a versão, que a remoção da execução leva com o documento, e não a vincula a nenhum outro registro.",
+        "documentUnread": "Copiado como versión de archivo {{id}}, mas o documento dele não pôde ser relido: a execução mantém a versão, que a remoção da execução exclui com o documento, e não a vincula a nenhum outro registro.",
         "noRoom": "Os arquivos a copiar ocupam {{size}} e o destino tem {{left}} de armazenamento de arquivos livre. Reduza o tamanho do maior arquivo copiado, ou deixe os arquivos de fora.",
         "roomUnread": "Não foi possível ler o armazenamento de arquivos livre do destino ({{why}}), então os arquivos não puderam ser comparados com ele."
       },

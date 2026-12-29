@@ -10920,7 +10920,7 @@
       "required": "El destino exige {{fields}}, sin el cual no se puede escribir ninguna fila.",
       "ruleOffEitherWay": "Para que se escriba como un registro nuevo en todo caso, desactive la regla de duplicados del destino mientras la ejecución escribe.",
       "toWriteApart": "Para que se escriba como un registro nuevo, {{ways}}.",
-      "clonedBefore": "Si ese registro es la copia que hizo de él un clon anterior, elimine primero ese clon, o empareje los registros por un Id. externo (--upsert).",
+      "clonedBefore": "Si ese registro es la copia que hizo de él un clon anterior, elimine primero lo que creó ese clon, o empareje los registros por un Id. externo (--upsert).",
       "excludeTheField": "Para que se escriba, excluya el campo del objeto.",
       "toWrite": "Para que se escriba, {{ways}}.",
       "upsertItsCopy": "Si el registro nombrado es su propia copia, hecha por una ejecución anterior, escriba el objeto por upsert, emparejado por un campo escrito tal como se leyó.",
@@ -11074,7 +11074,7 @@
       "notWritten": "No escrito: {{field}} no puede quedar vacío, y {{why}}.",
       "notWrittenNames": "No escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
       "noSuchUser": "No escrito: {{field}} no puede quedar vacío, y nombra un usuario que no tiene equivalente en el destino.",
-      "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, Reintentar fallidos lo escribe después. En la línea de comandos, retire la ejecución con --remove y ejecútela de nuevo.",
+      "giveTheUser": "Cree en el destino un usuario activo con el mismo nombre de usuario. En VS Code, Reintentar fallidos lo escribe después. En la línea de comandos, elimine lo que creó la ejecución con --remove y ejecútela de nuevo.",
       "keepTheOwners": "Una ejecución que conserva los propietarios (--owners same) lo encuentra por el nombre de usuario, cuando el destino tiene un usuario activo con el mismo.",
       "leftAside": "Dejado aparte, no escrito: {{field}} no puede quedar vacío, y nombra un registro {{parent}} {{why}}.",
       "held": {
@@ -11150,7 +11150,7 @@
       "relation": {
         "outsideTheClone": "No escrito: su contacto entra sin su cuenta, que está fuera del clon, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Añada su cuenta al clon: {{names}}.",
         "accountNotWritten": "No escrito: su contacto entra sin su cuenta, que esta ejecución leyó y no escribió, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}): {{names}}.",
-        "beforeItsAccount": "No escrito: su contacto entra antes que su cuenta, que esta ejecución solo le da cuando todos los objetos están escritos, después de las relaciones, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Un clon a partir de registros da a cada contacto su cuenta antes que sus relaciones: retire lo que escribió esta ejecución, si se ejecutó, y clone después a partir de sus registros las cuentas de las relaciones y de sus contactos, {{most}} como máximo por ejecución: {{names}}.",
+        "beforeItsAccount": "No escrito: su contacto entra antes que su cuenta, que esta ejecución solo le da cuando todos los objetos están escritos, después de las relaciones, y el destino rechaza la relación de un contacto sin cuenta ({{refusal}}). Un clon a partir de registros da a cada contacto su cuenta antes que sus relaciones: elimine lo que escribió esta ejecución, si se ejecutó, y clone después a partir de sus registros las cuentas de las relaciones y de sus contactos, {{most}} como máximo por ejecución: {{names}}.",
         "neverGiven": "No escrito: su contacto entra sin su cuenta, y esta ejecución nunca le da una: {{why}}. El destino rechaza la relación de un contacto sin cuenta ({{refusal}}). {{way}}: {{names}}.",
         "heldWithoutOne": "No escrito: el destino ya tenía su contacto, sin cuenta, y rechaza la relación de un contacto sin cuenta ({{refusal}}). Dé primero una cuenta al contacto del destino: {{names}}.",
         "fieldNotWritten": "el AccountId de Contact no está entre los campos que escribe",
@@ -11186,7 +11186,7 @@
         "setItBack": "No acepta ningún {{child}} tal como está: póngalo en {{status}} en el destino, reintente y devuélvale después su estado.",
         "pastDraftUnread": "El destino no dijo si estos registros han pasado de Borrador ({{why}}): un {{child}} bajo uno de ellos será rechazado. Reinténtelo cuando responda.",
         "short": "Recibió este estado sin {{number}} de los registros {{child}} que tiene en el origen, que no entraron: no está completo.",
-        "shortWaysOut": "Resuelva primero la causa. En VS Code, Reintentar fallidos lo pone después como borrador, los escribe y le da de nuevo este estado. En la línea de comandos, retire la ejecución con --remove y ejecútela de nuevo. A mano, póngalo primero como borrador si el destino no acepta ningún {{child}} más allá de Borrador.",
+        "shortWaysOut": "Resuelva primero la causa. En VS Code, Reintentar fallidos lo pone después como borrador, los escribe y le da de nuevo este estado. En la línea de comandos, elimine lo que creó la ejecución con --remove y ejecútela de nuevo. A mano, póngalo primero como borrador si el destino no acepta ningún {{child}} más allá de Borrador.",
         "shortToo": "También recibieron su estado sin todos sus registros {{child}}: lo que completa los nombrados vale también para estos."
       },
       "call": {
