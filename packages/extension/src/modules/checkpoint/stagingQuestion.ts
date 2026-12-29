@@ -8,7 +8,9 @@
  * copy was rewound as a scratch org is. The panel puts the guard's own
  * question; the command line, which has no such window, says it in the
  * question it asks, or refuses with `--yes` until `--accept-staging` answers
- * it. The rule is the guard's, asked here by both.
+ * it. The rule is the guard's, asked here by both. The other commands that
+ * delete in an org ask it the same way (`cli/stagingGate.ts`): the words, the
+ * code and the flag are these.
  */
 
 import type { CheckpointRefusal, RewindDiff } from '@sandforge/shared';
@@ -112,17 +114,47 @@ export function stagingWords(orgName: string): string {
   return `${orgName} is a sandbox marked Staging, which may hold real data.`;
 }
 
+/** An act the command line refuses in a sandbox marked Staging until it is answered for. */
+interface AskedAct {
+  /** What SandForge asks before. */
+  before: string;
+  /** The act, as its refusal names it. */
+  refused: string;
+  /** What the flag lets it do. */
+  toGoOn: string;
+}
+
+const ASKED_ACTS = {
+  rewind: {
+    before: 'a rewind deletes records there, or writes more than 10,000',
+    refused: 'Rewind',
+    toGoOn: 'rewind',
+  },
+  undo: {
+    before: 'the undo of a rewind deletes records there, or writes more than 10,000',
+    refused: 'Undo',
+    toGoOn: 'undo the rewind',
+  },
+  emptying: {
+    before: 'an emptying deletes records there',
+    refused: 'Emptying',
+    toGoOn: 'empty the objects picked',
+  },
+} as const satisfies Record<string, AskedAct>;
+
+/** The acts {@link stagingRefusal} words. */
+export type StagingAct = keyof typeof ASKED_ACTS;
+
 /**
- * The refusal of a rewind or an undo of a sandbox marked Staging that nobody
- * answered the guard's question of, as the command line lifts it.
+ * The refusal of an act in a sandbox marked Staging that nobody answered the
+ * guard's question of, as the command line lifts it.
  */
-export function stagingRefusal(orgName: string, act: 'rewind' | 'undo'): CheckpointRefusal {
-  const what = act === 'rewind' ? 'a rewind' : 'the undo of a rewind';
+export function stagingRefusal(orgName: string, act: StagingAct): CheckpointRefusal {
+  const { before, refused, toGoOn }: AskedAct = ASKED_ACTS[act];
   return {
     code: 'STAGING_UNCONFIRMED',
     message:
-      `${stagingWords(orgName)} SandForge asks before ${what} deletes records there, or writes ` +
-      `more than 10,000. ${act === 'rewind' ? 'Rewind' : 'Undo'} refused; give --accept-staging ` +
-      `to ${act === 'rewind' ? 'rewind' : 'undo the rewind'} all the same. No record was written.`,
+      `${stagingWords(orgName)} SandForge asks before ${before}. ${refused} refused; give ` +
+      `--accept-staging to ${toGoOn} all the same. No record was written.`,
   };
 }

@@ -72,6 +72,8 @@ export interface EmptyGuardRequest {
   /** The org as the registry holds it; undefined when it holds none, which is refused. */
   registered: OrgTypeAndEdition | undefined;
   mode: EmptyMode;
+  /** Whose words name the way out of a sandbox marked Staging: the page's unless given. */
+  voice?: PeopleActiveVoice;
 }
 
 /** The guard's answer: the org as it read, or why nothing may be read or deleted. */
@@ -151,8 +153,11 @@ export async function guardEmpty(
         code: 'STAGING_ORG',
         message:
           `${orgName} is a sandbox marked Staging: it holds real data, and SandForge never ` +
-          'empties the whole of it. Pick the objects to empty instead, which Production Guard ' +
-          `asks about, or unmark it on the Organizations page if it holds nobody's work. ${NOTHING_READ}`,
+          `empties the whole of it. Pick the objects to empty instead, ${
+            request.voice === 'flags'
+              ? '--objects with --accept-staging'
+              : 'which Production Guard asks about'
+          }, or unmark it on the Organizations page if it holds nobody's work. ${NOTHING_READ}`,
       },
     };
   }

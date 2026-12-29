@@ -1,6 +1,6 @@
 /**
  * Which sandboxes the editor marks Staging, kept on this machine for the
- * command line, whose rewinds then ask what the panel's do.
+ * command line, whose deletes there then ask what the panel's do.
  *
  * The mark is set in the org's edit dialog, on the Organizations page, and lives in the editor's own
  * storage, which no command reads: Production Guard asked before every delete
@@ -36,14 +36,14 @@ export const STAGING_FILE = 'staging.json';
 
 const stagingSchema = z.object({ staging: z.boolean(), at: z.iso.datetime() });
 
+/** What a store keeps of an org: whether it is marked, and since when. */
+type Mark = z.infer<typeof stagingSchema>;
+
 const fileOf = (root: string, organizationId: string): string =>
   join(root, organizationKey(organizationId), STAGING_FILE);
 
 /** The mark the store at `root` keeps of an org; none when it keeps none, or one that does not read. */
-async function keptIn(
-  root: string,
-  organizationId: string,
-): Promise<z.infer<typeof stagingSchema> | undefined> {
+async function keptIn(root: string, organizationId: string): Promise<Mark | undefined> {
   try {
     return stagingSchema.parse(JSON.parse(await readFile(fileOf(root, organizationId), 'utf8')));
   } catch {
@@ -80,6 +80,28 @@ export async function keepStagingMark(
   }
 }
 
+/** The stores the editor and the command line share; the editor may not be told of the folder a shell's SANDFORGE_JOURNAL_DIR names. */
+const sharedStores = (): readonly string[] => [
+  defaultCheckpointStoreRoot(),
+  defaultCheckpointStoreRoot({}),
+];
+
+/** What each store of `roots` keeps of an org. */
+async function keptAcross(roots: readonly string[], organizationId: string): Promise<Mark[]> {
+  const words: Mark[] = [];
+  for (const each of new Set(roots.map((dir) => resolve(dir)))) {
+    const kept = await keptIn(each, organizationId);
+    if (kept) words.push(kept);
+  }
+  return words;
+}
+
+/** What the latest of `words` says. */
+function latestSays(words: readonly Mark[]): boolean {
+  const [latest] = [...words].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return latest?.staging === true;
+}
+
 /**
  * Whether the org of a checkpoint is a sandbox marked Staging, as this
  * machine knows it: by the latest of what the editor kept, in the
@@ -90,15 +112,26 @@ export async function markedStaging(
     org: Pick<CheckpointOrg, 'organizationId' | 'staging'>;
   },
   root: string,
-  // The editor may not be told of the folder a shell's SANDFORGE_JOURNAL_DIR names.
-  shared: readonly string[] = [defaultCheckpointStoreRoot(), defaultCheckpointStoreRoot({})],
+  shared: readonly string[] = sharedStores(),
 ): Promise<boolean> {
-  const words: Array<{ staging: boolean; at: string }> = [];
-  if (checkpoint.org.staging === true) words.push({ staging: true, at: checkpoint.takenAt });
-  for (const each of new Set([root, ...shared].map((dir) => resolve(dir)))) {
-    const kept = await keptIn(each, checkpoint.org.organizationId);
-    if (kept) words.push(kept);
-  }
-  words.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-  return words[0]?.staging === true;
+  const words = await keptAcross([root, ...shared], checkpoint.org.organizationId);
+  // The checkpoint's own word goes first: kept at the same instant, it holds.
+  if (checkpoint.org.staging === true) words.unshift({ staging: true, at: checkpoint.takenAt });
+  return latestSays(words);
+}
+
+/**
+ * Whether an org is a sandbox marked Staging, as this machine knows it, for a
+ * command that holds no checkpoint of it: by the latest of what the editor
+ * kept, in the shared stores and in `root`, the command's own when it has one.
+ * On a machine whose editor never marked it, no.
+ */
+export async function orgMarkedStaging(
+  organizationId: string,
+  root?: string,
+  shared: readonly string[] = sharedStores(),
+): Promise<boolean> {
+  return latestSays(
+    await keptAcross([...(root === undefined ? [] : [root]), ...shared], organizationId),
+  );
 }

@@ -34,6 +34,7 @@ import {
 import type { DataOpsEmptyHandler } from '../src/bridge/handlers/DataOpsEmptyHandler.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ASSIGN_RIGHT_SOQL, NO_ASSIGN_RIGHT } from '../src/modules/forge/AutomationMuteLease.js';
 import {
@@ -964,6 +965,148 @@ describe('sandforge-empty: a Partial Copy or Full sandbox', () => {
     expect(resumed.code).toBe(1);
     expect(JSON.parse(resumed.stdout)).toMatchObject({ refused: { code: 'COPY_SANDBOX' } });
     expect(JSON.parse(undone.stdout)).not.toHaveProperty('refused');
+  });
+});
+
+describe('sandforge-empty: a sandbox the editor marks Staging', () => {
+  /** A Developer sandbox, by its data storage, marked Staging on this machine. */
+  const marked = async (options: Parameters<typeof harness>[0] = {}): Promise<Harness> => {
+    const h = harness({ sandboxStorageMB: 200, ...options });
+    await keepStagingMark(EMPTY_ORG_ID, true, { root: join(h.dir, 'checkpoints') });
+    return h;
+  };
+
+  it('refuses to empty the whole of it, as the panel does, --accept-staging given or not, exit 1, before anything is read', async () => {
+    const h = await marked();
+
+    for (const how of [
+      ['--dry-run'],
+      ['--yes', '--accept-no-undo'],
+      ['--yes', '--accept-staging'],
+    ]) {
+      const { code, stdout, stderr } = await h.run(
+        ...['--target', 'UAT', '--whole-org', '--json', ...how],
+      );
+
+      expect(code).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'STAGING_ORG' } });
+      expect(stderr).toContain('UAT is a sandbox marked Staging');
+      expect(stderr).toContain('--objects with --accept-staging');
+    }
+    expect(h.org.live('Contact')).not.toEqual([]);
+    expect(h.org.sent).toEqual([]);
+  });
+
+  it('refuses it as marked rather than as a copy, where it is a full copy marked', async () => {
+    const h = await marked({ sandboxStorageMB: 5_120 });
+
+    const { stdout } = await h.run('--target', 'UAT', '--whole-org', '--dry-run', '--json');
+
+    expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'STAGING_ORG' } });
+  });
+
+  it('empties the objects picked there once --accept-staging answers, and says so before: the dry run exits 1, as the run refused without it', async () => {
+    const h = await marked();
+    const line = ['--target', 'UAT', '--objects', 'Contact', '--json'];
+    const before = h.org.live('Contact');
+
+    const dry = await h.run(...line, '--dry-run');
+    const refused = await h.run(...line, '--yes');
+
+    expect(dry.code).toBe(1);
+    expect(JSON.parse(dry.stdout)).toMatchObject({
+      tier: 'staging',
+      wouldBeRefusedCodes: ['STAGING_UNCONFIRMED'],
+    });
+    expect(refused.code).toBe(1);
+    expect(JSON.parse(refused.stdout)).toMatchObject({ refused: { code: 'STAGING_UNCONFIRMED' } });
+    expect(refused.stderr).toContain('give --accept-staging to empty the objects picked');
+    expect(h.org.live('Contact')).toEqual(before);
+
+    const accepted = await h.run(...line, '--dry-run', '--accept-staging');
+    const emptied = await h.run(...line, '--yes', '--accept-staging');
+
+    expect(accepted.code).toBe(0);
+    expect(emptied.code).toBe(0);
+    expect(h.org.live('Contact')).toEqual([]);
+  });
+
+  it('takes a run of picked objects up only with --accept-staging, never one of the whole org, and undoes either without it', async () => {
+    const stopAtContact = (h: Harness): void => {
+      h.org.beforeDelete = (_via, objectApiName) => {
+        if (objectApiName !== 'Contact') return;
+        h.org.beforeDelete = undefined;
+        process.emit('SIGINT');
+      };
+    };
+    const runIdFrom = (stdout: string): string =>
+      (JSON.parse(stdout) as { result: DataOpsEmptyRunResult }).result.runId;
+    // Marked once each had begun, as a person marks a sandbox part way through.
+    const whole = harness({ org: withEmptyObjects(), sandboxStorageMB: 200 });
+    stopAtContact(whole);
+    const org = await whole.run(
+      '--target',
+      'UAT',
+      '--whole-org',
+      '--yes',
+      '--accept-no-undo',
+      '--json',
+    );
+    await keepStagingMark(EMPTY_ORG_ID, true, { root: join(whole.dir, 'checkpoints') });
+
+    const taken = await whole.run(
+      '--target',
+      'UAT',
+      '--resume',
+      runIdFrom(org.stdout),
+      '--yes',
+      '--accept-staging',
+      '--json',
+    );
+    expect(taken.code).toBe(1);
+    expect(JSON.parse(taken.stdout)).toMatchObject({ refused: { code: 'STAGING_ORG' } });
+
+    const picked = harness({ sandboxStorageMB: 200 });
+    stopAtContact(picked);
+    const some = await picked.run(
+      '--target',
+      'UAT',
+      '--objects',
+      'Account,Contact',
+      '--yes',
+      '--accept-no-undo',
+      '--json',
+    );
+    await keepStagingMark(EMPTY_ORG_ID, true, { root: join(picked.dir, 'checkpoints') });
+    const resume = ['--target', 'UAT', '--resume', runIdFrom(some.stdout), '--yes', '--json'];
+
+    const unanswered = await picked.run(...resume);
+    expect(unanswered.code).toBe(1);
+    expect(JSON.parse(unanswered.stdout)).toMatchObject({
+      refused: { code: 'STAGING_UNCONFIRMED' },
+    });
+    const answered = await picked.run(...resume, '--accept-staging');
+    expect(JSON.parse(answered.stdout)).not.toHaveProperty('refused');
+    const undone = await picked.run(
+      '--target',
+      'UAT',
+      '--undo',
+      runIdFrom(some.stdout),
+      '--yes',
+      '--json',
+    );
+    expect(JSON.parse(undone.stdout)).not.toHaveProperty('refused');
+  });
+
+  it('refuses --accept-staging with --undo, which deletes nothing, exit 2', async () => {
+    const h = harness();
+
+    const { code, stderr } = await h.run(
+      ...['--target', 'UAT', '--undo', 'em-20261113-101500-ab12', '--yes', '--accept-staging'],
+    );
+
+    expect(code).toBe(2);
+    expect(stderr).toContain('--undo deletes nothing, and does not go with --accept-staging.');
   });
 });
 

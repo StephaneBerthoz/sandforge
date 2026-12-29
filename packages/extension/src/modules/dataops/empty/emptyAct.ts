@@ -608,6 +608,7 @@ export async function previewEmptyAct(
     orgName,
     registered: context.registered,
     mode: ask.request.mode,
+    voice: peopleVoiceOf(context),
   });
   if (!guard.allowed) return { previewed: false, refusal: guard.refusal };
   const firstRead = await readTheOrg(context, ask.request, ask.deleteMode);
@@ -961,6 +962,7 @@ export async function runEmptyAct(
     orgName,
     registered: context.registered,
     mode: ask.confirmed?.request.mode ?? 'objects',
+    voice: peopleVoiceOf(context),
   });
   if (!guard.allowed) return { ran: false, refusal: guard.refusal };
   const organizationId = guard.org.id;
@@ -986,6 +988,7 @@ export async function runEmptyAct(
         orgName,
         registered: context.registered,
         mode: 'org',
+        voice: peopleVoiceOf(context),
       });
       if (!staged.allowed) return { ran: false, refusal: staged.refusal };
     }

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openCheckpointStore, organizationKey } from './OrgCheckpointStore.js';
-import { STAGING_FILE, keepStagingMark, markedStaging } from './stagingMarks.js';
+import { STAGING_FILE, keepStagingMark, markedStaging, orgMarkedStaging } from './stagingMarks.js';
 
 const ORG_ID = '00D000000000001AAA';
 const TAKEN = '2026-10-22T14:05:12.731Z';
@@ -91,5 +91,29 @@ describe('keepStagingMark and markedStaging', () => {
     if ('refusal' in opened) throw new Error('no store');
 
     await expect(opened.store.list({ organizationId: ORG_ID })).resolves.toEqual([]);
+  });
+});
+
+describe('orgMarkedStaging', () => {
+  it('knows a marked sandbox by its Organization Id alone, in a store of the command or a shared one', async () => {
+    const own = join(root, 'own');
+    await expect(orgMarkedStaging(ORG_ID, own, [root])).resolves.toBe(false);
+
+    await keepStagingMark(ORG_ID, true, { root, now: BEFORE });
+    await expect(orgMarkedStaging(ORG_ID, undefined, [root])).resolves.toBe(true);
+    await expect(orgMarkedStaging(ORG_ID, own, [root])).resolves.toBe(true);
+    // Another org of the same machine is not it.
+    await expect(orgMarkedStaging('00D000000000002AAA', undefined, [root])).resolves.toBe(false);
+  });
+
+  it('believes the later word of two stores, and takes what is no Organization Id for no mark', async () => {
+    const own = join(root, 'own');
+    await keepStagingMark(ORG_ID, true, { root, now: BEFORE });
+    await keepStagingMark(ORG_ID, true, { root: own, now: BEFORE });
+    await keepStagingMark(ORG_ID, false, { root: own, now: AFTER });
+
+    await expect(orgMarkedStaging(ORG_ID, own, [root])).resolves.toBe(false);
+    await expect(orgMarkedStaging(ORG_ID, undefined, [root])).resolves.toBe(true);
+    await expect(orgMarkedStaging('DEV', undefined, [root])).resolves.toBe(false);
   });
 });

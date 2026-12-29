@@ -1,15 +1,15 @@
 /**
  * Whether a sandbox is a Partial Copy or a Full one, read live, for the
- * command line, which cannot see the Staging mark the extension keeps.
+ * command line, which knows the Staging mark of a sandbox only on the machine
+ * whose editor marked it.
  *
- * A sandbox marked Staging holds real data, and the panel never empties the
- * whole of it (`emptyGuard.ts`). The command line registers the org afresh at
- * each run, from what the org says it is, and knows no mark: a whole org's
- * emptying there would have emptied a full copy of production as readily as a
- * developer's sandbox. So it refuses the whole org of a sandbox that copies
- * production's records — a Partial Copy or a Full sandbox — and sends to the
- * panel, which knows the mark. Objects picked stay allowed, Production Guard
- * asked as for every delete.
+ * A sandbox marked Staging holds real data, and neither the panel nor the
+ * command line empties the whole of it (`emptyGuard.ts`). On another machine,
+ * a CI runner say, no mark is kept: a whole org's emptying there would have
+ * emptied a full copy of production as readily as a developer's sandbox. So
+ * the command line refuses the whole org of a sandbox that copies
+ * production's records — a Partial Copy or a Full sandbox —, marked or not,
+ * and sends to the panel. Objects picked stay allowed.
  *
  * Nothing the org says names its sandbox's license. Its data storage does,
  * as Salesforce documents it: 200 MB for a Developer sandbox, 1 GB for a
@@ -49,9 +49,8 @@ export async function copySandboxRefusal(
 ): Promise<DataOpsEmptyRefusal | undefined> {
   if (input.orgType !== 'Sandbox') return undefined;
   const instead =
-    'Empty it whole from DataOps Emptying in the panel, which knows whether it is marked ' +
-    'Staging, or pick the objects to empty with --objects, which Production Guard asks about. ' +
-    NOTHING_READ;
+    'Empty it whole from DataOps Emptying in the panel, whose editor knows whether it is marked ' +
+    `Staging, or pick the objects to empty with --objects. ${NOTHING_READ}`;
   let storage: number;
   try {
     storage = limitsSchema.parse(await input.limits()).DataStorageMB.Max;
@@ -71,7 +70,7 @@ export async function copySandboxRefusal(
       `${input.target} is a Partial Copy or Full sandbox, by its data storage ` +
       `(${storage.toLocaleString('en-US')} MB, past the ` +
       `${DEVELOPER_PRO_DATA_STORAGE_MB.toLocaleString('en-US')} MB of a Developer Pro): it may ` +
-      'hold real data, and this command cannot see whether it is marked Staging in the ' +
-      `extension, where such a sandbox is never emptied whole. ${instead}`,
+      "hold real data, and another machine's editor may mark it Staging, where the whole of such " +
+      `a sandbox is never emptied. ${instead}`,
   };
 }

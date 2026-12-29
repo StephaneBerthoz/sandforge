@@ -14,7 +14,8 @@
  * it.
  *
  * A production org is refused before anything is read, whatever is given, and
- * no flag lifts it. The command never asks a question: without --dry-run or
+ * no flag lifts it; nor does any the refusal to empty the whole of a sandbox
+ * the editor marks Staging. The command never asks a question: without --dry-run or
  * --yes it is refused, exit 1, having read nothing. With --yes it reads the
  * org as its dry run does, says it all, and empties from that read only when
  * nothing would refuse it: the run reads the org again and refuses what the
@@ -74,7 +75,14 @@ import { maskingsOfStore } from './maskingsOfStore.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { relayedBy } from './relayWords.js';
 import { lostSessionFirst } from './lostSession.js';
-import { refusedJson, refusedLine, wouldBeRefusedLine } from './runRefused.js';
+import { refusedJson, refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
+import {
+  ACCEPT_STAGING,
+  stagingArgsOf,
+  stagingUnconfirmed,
+  withKeptMark,
+  type StagingArgs,
+} from './stagingGate.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import { commandOf, nameOf, typedWord } from './invocation.js';
 import { saidLine, saidThrown } from './saidLine.js';
@@ -90,6 +98,7 @@ import {
   storeRefusalWords,
 } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { copySandboxRefusal } from '../src/modules/dataops/empty/emptyCopySandbox.js';
+import type { EmptyMode } from '../src/modules/dataops/empty/emptyScope.js';
 import {
   defaultEmptyRoot,
   EmptyJournalStore,
@@ -125,7 +134,8 @@ Required:
                          read them: never users, profiles, setup, Chatter,
                          history, sharing, the org's flows, settings and
                          definitions, or the standard price book. Refused on
-                         a Partial Copy or Full sandbox (COPY_SANDBOX, below)
+                         a sandbox marked Staging (STAGING_ORG) and on a
+                         Partial Copy or Full sandbox (COPY_SANDBOX, below)
   --org                  the older name of --whole-org, still read. It takes
                          no alias: the org is named with --target, and
                          --org <alias> is refused, exit 2
@@ -171,6 +181,10 @@ Options:
                          PEOPLE_ACTIVE, exit 1, without it. It covers the
                          people the dry run named: anyone at work since
                          refuses the run all the same
+  --accept-staging       empty the objects picked, or take up a run of some,
+                         although the sandbox is marked Staging in the
+                         extension: STAGING_UNCONFIRMED, exit 1, without it.
+                         The whole of such a sandbox stays refused
   --checkpoint-first     take a checkpoint of the objects emptied before the
                          first delete, to rewind to (sandforge checkpoint);
                          refused past 500,000 records or the disk's room, and
@@ -193,7 +207,8 @@ Undo and resume:
                          what its journal confirmed: records already gone count
                          as deleted
   Both need --yes, and take --accept-automation, --accept-emails,
-  --mute-automation and --audit; --resume takes --accept-people-active too.
+  --mute-automation and --audit; --resume takes --accept-people-active and
+  --accept-staging too.
 
 Before it deletes, it says per object the records it deletes and what goes
 along, in the order it takes them; what will likely refuse, and what it does
@@ -211,14 +226,17 @@ records of these objects in the last hour, unless --accept-people-active
 lets their work go; more requests or batches than the
 org has left today; the automation, emails and mute, as every DataOps act asks
 them; a checkpoint refused; and the org changed since the dry run beyond what
-it showed. A sandbox marked Staging in the extension, whose whole the panel
-never empties, is not known here: the command registers the org afresh, from
-what it says it is. So the whole of a Partial Copy or Full sandbox, read from
-its data storage — past the 1 GB of a Developer Pro sandbox — is refused,
---whole-org and a --resume of such a run alike (COPY_SANDBOX), before anything is
-read: empty it whole from DataOps Emptying in the panel, which knows the mark,
-or pick its objects with --objects, which Production Guard asks about. A
-scratch org and a Developer or Developer Pro sandbox are emptied whole.
+it showed.
+
+A sandbox marked Staging in the extension on this machine is never emptied
+whole, here as in the panel: --whole-org and a --resume of such a run are
+refused (STAGING_ORG) before anything is read, and no flag lifts it. Its objects
+picked with --objects are emptied with --accept-staging. Nor is the whole of a
+Partial Copy or Full sandbox, read from its data storage — past the 1 GB of a
+Developer Pro sandbox —, emptied here, marked or not (COPY_SANDBOX): this
+machine may not be the one whose editor marked it. Empty it whole from DataOps
+Emptying in the panel, or pick its objects with --objects. A scratch org and a
+Developer or Developer Pro sandbox not marked are emptied whole.
 
 Journals are kept in empty/ under the folder SANDFORGE_JOURNAL_DIR names
 (~/.sandforge by default), shared with the panel. Undo reaches the org's last
@@ -261,6 +279,7 @@ const FLAGS: CommandFlags = {
     '--json',
     '--accept-no-undo',
     '--accept-people-active',
+    ACCEPT_STAGING,
     '--checkpoint-first',
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
@@ -282,7 +301,7 @@ export type EmptyArgs =
     } & CommonArgs)
   | ({ act: 'undo' | 'resume'; runId: string } & CommonArgs);
 
-interface CommonArgs {
+interface CommonArgs extends StagingArgs {
   target: string;
   json: boolean;
   accord: DataOpsWriteAccord;
@@ -375,6 +394,7 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
     accord,
     ...(audit !== undefined ? { audit } : {}),
     ...(has('--accept-people-active') ? { acceptPeopleActive: true as const } : {}),
+    ...stagingArgsOf(args),
   };
 
   const undo = once('--undo');
@@ -391,8 +411,9 @@ export function parseArgs(argv: readonly string[]): EmptyArgs {
   if (undo !== undefined || resume !== undefined) {
     const flag = undo !== undefined ? '--undo' : '--resume';
     if (undo !== undefined && resume !== undefined) badLine('--undo and --resume go apart.');
-    if (undo !== undefined && has('--accept-people-active')) {
-      badLine('--undo deletes nothing, and does not go with --accept-people-active.');
+    const deletesOnly = ['--accept-people-active', ACCEPT_STAGING].filter(has);
+    if (undo !== undefined && deletesOnly.length > 0) {
+      badLine(`--undo deletes nothing, and does not go with ${deletesOnly.join(', ')}.`);
     }
     const scoped = [
       ...(objectsValue !== undefined ? ['--objects'] : []),
@@ -1054,21 +1075,21 @@ async function stoppable(
 }
 
 /**
- * Whether the line empties a whole org: `--whole-org`, or `--resume` of a run whose
- * journal says it was one. A journal it cannot read is the handler's to
- * answer for.
+ * What the line empties: a whole org with `--whole-org`, or with `--resume` of
+ * a run whose journal says it was one, objects picked otherwise; nothing for
+ * an undo. A journal it cannot read is the handler's to answer for.
  */
-async function emptiesWholeOrg(
+async function emptiedBy(
   args: EmptyArgs,
   journals: EmptyJournalStore,
   org: SalesforceOrg,
-): Promise<boolean> {
-  if (args.act === 'empty') return args.request.mode === 'org';
-  if (args.act !== 'resume') return false;
+): Promise<EmptyMode | undefined> {
+  if (args.act === 'empty') return args.request.mode;
+  if (args.act !== 'resume') return undefined;
   try {
-    return (await journals.open(org.orgId, args.runId)).head.mode === 'org';
+    return (await journals.open(org.orgId, args.runId)).head.mode;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -1182,10 +1203,26 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     }
     const accord = { ...args.accord };
 
+    // The mark the editor keeps of the org on this machine, set on the one
+    // the host registered afresh: the handler then refuses the whole of a
+    // sandbox marked Staging as it does in the panel.
+    if (hostWiring) org = await withKeptMark(hostWiring.orgRegistry, org, checkpointRoot);
+    const mode = await emptiedBy(args, journals, org);
+    /** Why objects picked there are not emptied, once the panel would ask and nobody answered. */
+    const unconfirmed = (deletes: number): Promise<RunRefusal | undefined> =>
+      stagingUnconfirmed({
+        act: 'emptying',
+        target: args.target,
+        organizationId: org.orgId,
+        deletes,
+        store: checkpointRoot,
+        ...(args.acceptStaging ? { acceptStaging: true as const } : {}),
+      });
+
     // The whole of a Partial Copy or Full sandbox is the panel's to empty,
-    // which knows whether it is marked Staging: refused here before anything
-    // is read, a whole org's run taken up as well.
-    if (await emptiesWholeOrg(args, journals, org)) {
+    // whose editor knows whether it is marked Staging: refused here before
+    // anything is read, a whole org's run taken up as well.
+    if (mode === 'org' && org.staging !== true) {
       const wiring = hostWiring;
       const refusal = await copySandboxRefusal({
         target: args.target,
@@ -1202,6 +1239,10 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
 
     if (args.act !== 'empty') {
       const undoing = args.act === 'undo';
+      // What a run taken up has left to delete is counted as it goes: the
+      // panel asks of it as of any delete.
+      const refused = mode === 'objects' ? await unconfirmed(1) : undefined;
+      if (refused) throw new Stop(refused);
       say(
         undoing
           ? `undo the emptying ${args.runId} of ${args.target}: bring back what it deleted, parents first`
@@ -1269,9 +1310,12 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     if (previewed.outcome !== 'answered') throw stopOf(previewed, 'The dry run');
     const preview = payloadOf(previewed) as unknown as EmptyPreviewAnswer;
     for (const line of previewLines(args.target, preview)) say(line);
-    const refusals = lostSessionFirst(
-      preview.refusals.map((each) => refusalWords(each, preview.checkpoint?.refusal)),
-    );
+    const { records, uncounted } = preview.preview.total;
+    const staging = await unconfirmed(records + uncounted.length);
+    const refusals = lostSessionFirst([
+      ...preview.refusals.map((each) => refusalWords(each, preview.checkpoint?.refusal)),
+      ...(staging ? [staging] : []),
+    ]);
     const summary = {
       dryRun: args.dryRun,
       previewId: preview.previewId,

@@ -1,0 +1,114 @@
+/**
+ * What a command line asks before it deletes in a sandbox the editor marks
+ * Staging, and past 10,000 records before it writes there: what Production
+ * Guard asks in the panel, and nothing below it.
+ *
+ * Only the rewind and its undo asked it (`stagingQuestion.ts`). A removal, a
+ * cleanup or an emptying of the same sandbox deleted there without a word,
+ * where the panel stops and asks: a full copy of production lost records to
+ * a script written for a scratch org. The mark is the one the editor keeps on
+ * this machine (`stagingMarks.ts`); where it never kept one, nothing is asked.
+ *
+ * At a terminal the question says why it is asked; where nobody is there to
+ * answer, and in a preview or a dry run, it is a refusal, `STAGING_UNCONFIRMED`,
+ * which `--accept-staging` lifts.
+ */
+
+import { guardTierOf, type SalesforceOrg } from '@sandforge/shared';
+import type { OrgRegistry } from '../src/core/connection/OrgRegistry.js';
+import { orgMarkedStaging } from '../src/modules/checkpoint/stagingMarks.js';
+import {
+  asksOnStaging,
+  stagingRefusal,
+  stagingWords,
+  type StagingAct,
+} from '../src/modules/checkpoint/stagingQuestion.js';
+import { typed, type PromptStreams } from './prompt.js';
+import type { RunRefusal } from './runRefused.js';
+
+/** The flag that answers the question where none is asked. */
+export const ACCEPT_STAGING = '--accept-staging';
+
+/** What a line that takes {@link ACCEPT_STAGING} reads of it. Absent unless given. */
+export interface StagingArgs {
+  acceptStaging?: true;
+}
+
+/** {@link StagingArgs} of a line. */
+export function stagingArgsOf(args: readonly string[]): StagingArgs {
+  return args.includes(ACCEPT_STAGING) ? { acceptStaging: true } : {};
+}
+
+/** What a command is about to do in an org. */
+export interface StagingAsk extends StagingArgs {
+  act: StagingAct;
+  /** The org's alias, as the line gives it. */
+  target: string;
+  organizationId: string;
+  /** How many records it deletes, at most. */
+  deletes: number;
+  /** How many it writes besides. */
+  others?: number;
+  /** The command's own checkpoint store, when it is given one: the mark is read there too. */
+  store?: string;
+}
+
+/** Whether the panel would ask before this in that org. */
+async function asks({ organizationId, deletes, others = 0, store }: StagingAsk): Promise<boolean> {
+  const writes = { deletes, others, adds: false, deletedObjects: [], objects: [] };
+  return asksOnStaging(writes) && (await orgMarkedStaging(organizationId, store));
+}
+
+/**
+ * The refusal of a line nobody answers for: with `--yes`, and what a preview
+ * or a dry run says a run would be refused for. None when the panel would let
+ * it through without a word, or once the line accepts it.
+ */
+export async function stagingUnconfirmed(ask: StagingAsk): Promise<RunRefusal | undefined> {
+  if (ask.acceptStaging || !(await asks(ask))) return undefined;
+  return stagingRefusal(ask.target, ask.act);
+}
+
+/**
+ * Ask it, for a command that has no question of its own: at a terminal the
+ * alias is typed, as the panel has a delete confirmed; without one the line
+ * is refused as {@link stagingUnconfirmed} says.
+ *
+ * @param toDo - What the alias is typed to do: `remove what the run created`.
+ * @param at - The terminal, and what stops the command while it waits: once
+ *   stopped nothing more is asked, and the command stops at its next call.
+ * @returns Why the command goes no further, or nothing when it may.
+ */
+export async function stagingStop(
+  ask: StagingAsk,
+  toDo: string,
+  at: { streams?: PromptStreams; stopped?: AbortSignal } = {},
+): Promise<RunRefusal | undefined> {
+  const refusal = await stagingUnconfirmed(ask);
+  if (refusal === undefined || at.stopped?.aborted) return undefined;
+  if ((at.streams?.input ?? process.stdin).isTTY !== true) return refusal;
+  const answer = await typed(
+    `${stagingWords(ask.target)} Type ${ask.target} to ${toDo}:`,
+    at.streams,
+    at.stopped,
+  );
+  if (answer === ask.target || at.stopped?.aborted) return undefined;
+  return { code: 'DECLINED', message: 'Nothing was deleted.' };
+}
+
+/**
+ * The org a host registered afresh, with the mark this machine keeps of it set
+ * on it as Org Manager sets it: the guards of the panel's own handlers then
+ * read it as they do there.
+ */
+export async function withKeptMark(
+  registry: Pick<OrgRegistry, 'updateOrgMetadata'>,
+  org: SalesforceOrg,
+  store?: string,
+): Promise<SalesforceOrg> {
+  const marked = { ...org, staging: true };
+  if (org.staging === true || guardTierOf(marked) !== 'staging') return org;
+  if (!(await orgMarkedStaging(org.orgId, store))) return org;
+  registry.updateOrgMetadata(marked);
+  return marked;
+}

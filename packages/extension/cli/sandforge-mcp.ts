@@ -772,6 +772,7 @@ const emptyScope = {
       'last change. It covers those the preview named, and taking up a run, whoever. Only once ' +
       'the person using you has accepted that their work goes.',
   ),
+  acceptStaging: stagingFor('Empty the objects picked of'),
 };
 
 /** One of objects, wholeOrg and resume: what an emptying acts on. */
@@ -812,11 +813,13 @@ function emptyAccordLine(args: {
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
+  acceptStaging?: boolean | undefined;
 }): string[] {
   return [
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
+    ...(args.acceptStaging === true ? ['--accept-staging'] : []),
   ];
 }
 
@@ -830,6 +833,7 @@ const EMPTY_FLAGS: Readonly<Record<string, string>> = {
   ...EMPTY_UNDO_FLAGS,
   '--accept-no-undo': 'acceptNoUndo',
   '--accept-people-active': 'acceptPeopleActive',
+  '--accept-staging': 'acceptStaging',
 };
 
 /** What stands for the flags of an emptying's lines that take a run. */
@@ -3898,8 +3902,8 @@ export const TOOLS: readonly ServedTool[] = [
       'without acceptEmails when the org delivers every email what still runs sends, or would ' +
       'not say whether it does, without acceptNoUndo when Undo could not bring back some ' +
       'records, without acceptPeopleActive while someone else changed records of these objects ' +
-      "in the last hour, past the day's API requests or Bulk API batches, and on a production " +
-      'org, always.',
+      'in the last hour, without acceptStaging in a sandbox marked Staging, whose whole is never ' +
+      "emptied, past the day's API requests or Bulk API batches, and on a production org, always.",
     readOnly: false,
     destructive: true,
     args: z

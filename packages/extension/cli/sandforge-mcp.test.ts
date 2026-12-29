@@ -2062,6 +2062,44 @@ describe('sandforge-mcp: emptying objects or an org', () => {
     await c.close();
   });
 
+  it('passes the answer to a sandbox marked Staging to a dry run, a run and a resume, never to an undo, and names it when one is refused', async () => {
+    const { code, message } = stagingRefusal('UAT', 'emptying');
+    let answer: Partial<CommandRun> = {
+      code: 1,
+      stdout: JSON.stringify({ refused: { code, message } }),
+      stderr: `${message}\n`,
+    };
+    const { ran, run } = scripts(() => answer);
+    const c = client(run);
+    await c.initialized();
+    const picked = { org: 'UAT', objects: ['Contact'] };
+    const resumed = { org: 'UAT', resume: 'em-20261113-101500-ab12' };
+
+    const refused = await c.call('empty_run', { ...picked, confirm: 'UAT' });
+    answer = { stdout: '{}' };
+    await c.call('empty_preview', { ...picked, acceptStaging: true });
+    await c.call('empty_run', { ...picked, acceptStaging: true, confirm: 'UAT' });
+    await c.call('empty_run', { ...resumed, acceptStaging: true, confirm: 'UAT' });
+    const undo = await c.call('empty_undo', {
+      org: 'UAT',
+      run: resumed.resume,
+      acceptStaging: true,
+      confirm: 'UAT',
+    });
+
+    expect(textOf(refused)).toContain(
+      "--accept-staging, named above, is this tool's acceptStaging: true. Give it only once the " +
+        'person using you has accepted what it lets through.',
+    );
+    expect(ran.slice(1).map((each) => each.args)).toEqual([
+      ['--target', 'UAT', '--objects', 'Contact', '--accept-staging', '--dry-run', '--json'],
+      ['--target', 'UAT', '--objects', 'Contact', '--accept-staging', '--yes', '--json'],
+      ['--target', 'UAT', '--resume', resumed.resume, '--accept-staging', '--yes', '--json'],
+    ]);
+    expect(undo.isError).toBe(true);
+    await c.close();
+  });
+
   it('refuses, before any script runs, both objects and the whole org, neither, and a run that is no emptying’s', async () => {
     const { ran, run } = scripts();
     const c = client(run);

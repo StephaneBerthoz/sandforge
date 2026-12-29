@@ -115,6 +115,15 @@ describe('guardEmpty', () => {
     const staging = { orgType: 'Sandbox', staging: true };
     const whole = await guardEmpty(conn, { orgName: 'uat', registered: staging, mode: 'org' });
     expect(!whole.allowed && whole.refusal.code).toBe('STAGING_ORG');
+    expect(!whole.allowed && whole.refusal.message).toContain('which Production Guard asks about');
+    // The command line's way out is a flag, not the panel's question.
+    const typed = await guardEmpty(conn, {
+      orgName: 'uat',
+      registered: staging,
+      mode: 'org',
+      voice: 'flags',
+    });
+    expect(!typed.allowed && typed.refusal.message).toContain('--objects with --accept-staging');
 
     const picked = await guardEmpty(conn, { orgName: 'uat', registered: staging, mode: 'objects' });
     expect(picked.allowed && picked.tier).toBe('staging');
