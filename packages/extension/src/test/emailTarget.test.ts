@@ -109,7 +109,8 @@ describe('EmailTarget', () => {
 
   it('deletes the task an email names as it is tied to contacts, and writes one a contact', () => {
     const { target, contact } = sent();
-    const [lee] = target.insert('Contact', [{ LastName: 'Lee' }]);
+    Object.assign(target.tables['Contact'][0], { Email: 'kim@example.com' });
+    const [lee] = target.insert('Contact', [{ LastName: 'Lee', Email: 'lee@example.com' }]);
     const [mine] = target.insert('Task', [{ Subject: 'Mine', WhoId: contact }]);
     const [email] = target.insert('EmailMessage', [
       { Subject: 'Hi', ParentId: '500TGT000000009AAA', ActivityId: mine.id },
