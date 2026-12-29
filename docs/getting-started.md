@@ -63,7 +63,7 @@ Forge refuses a Production org, or any org it cannot tell is a sandbox, scratch 
 
 The `sandforge` npm package runs sixteen command-line scripts with Node.js 20.19 or later: `npx sandforge --help`. From a checkout, after `pnpm install` and `pnpm build:shared`, use `pnpm exec tsx`: [Command line & CI](../ci-examples/README.md).
 
-`npx sandforge doctor` says what this machine lacks, and the first line to run. With SandForge installed as an sf plugin, `sf doctor` says it too.
+`npx sandforge doctor` says what this machine lacks, and the first line to run.
 
 A scratch org, filled from your `sandforge.yaml`:
 
