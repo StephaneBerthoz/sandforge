@@ -108,6 +108,7 @@ import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   ACCEPT_STAGING,
+  stagedQuestion,
   stagingArgsOf,
   stagingUnconfirmed,
   type StagingArgs,
@@ -987,10 +988,6 @@ function askOf(args: UsersArgs, organizationId: string, writes: UsersWrites): St
     ...(args.acceptStaging ? { acceptStaging: true } : {}),
   };
 }
-
-/** A question, after why it is asked of a sandbox marked Staging when it is. */
-const stagedQuestion = (staged: UsersRefusal | undefined, alias: string, question: string) =>
-  staged === undefined ? question : `${stagingWords(alias)} ${question}`;
 
 /** plan, and apply: see the verbs of {@link HELP}. */
 async function planOrApply(

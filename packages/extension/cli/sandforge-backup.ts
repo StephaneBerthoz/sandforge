@@ -64,6 +64,14 @@ import {
 import { lostSessionFirst } from './lostSession.js';
 import { refusedJson, refusedLine, type RunRefusal } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
+import {
+  ACCEPT_STAGING,
+  stagedQuestion,
+  stagingArgsOf,
+  writeOverStagingHelp,
+  writeOverUnconfirmed,
+  type StagingArgs,
+} from './stagingGate.js';
 import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
@@ -162,7 +170,7 @@ Options:
                          the person brought back from the recycle bin with the
                          values it holds. Without it, such a restore is refused
                          before anything is written (RESTORE_PREDATES_ERASURE)
-${dataOpsAutomationHelp('written back')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
+${dataOpsAutomationHelp('written back')}${writeOverStagingHelp('a restore')}  --max-age-days <n>     the retention, as sandforge.backup.maxAgeDays sets it:
                          snapshots taken more than <n> days ago are removed as
                          the command starts, each named on stderr — the one a
                          Sync run kept of what it wrote over too, which removing
@@ -208,8 +216,10 @@ not start, or the snapshot or
 the restore failed or was refused — what the org runs as it writes, without
 --accept-automation (AUTOMATION_NOT_ACCEPTED), emails it delivers, without
 --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it has left today
-(EMAILS_EXCEEDED), a mute refused, or a snapshot kept before an erasure,
-without --accept-erased (RESTORE_PREDATES_ERASURE), among the reasons; 2 a bad
+(EMAILS_EXCEEDED), a mute refused, more than 10,000 records of a sandbox marked
+Staging, with --yes and without --accept-staging (STAGING_UNCONFIRMED), or a
+snapshot kept before an erasure, without --accept-erased
+(RESTORE_PREDATES_ERASURE), among the reasons; 2 a bad
 command line, or a question with no
 terminal to answer it (give --yes); 3 the snapshot holds part of an object's
 records — a set of slices stopped short among them —, or the restore left
@@ -231,7 +241,7 @@ type CliArgs = CommonArgs &
   );
 
 /** What the command line settles whatever it asks. */
-interface CommonArgs {
+interface CommonArgs extends StagingArgs {
   objects: string[];
   /** Per object, the records its snapshot keeps; every record of an object it names none for. */
   wheres?: Record<string, string>;
@@ -270,6 +280,7 @@ const FLAGS: CommandFlags = {
     '--accept-erased',
     '--yes',
     '--json',
+    ACCEPT_STAGING,
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
   values: [
@@ -426,7 +437,9 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   const maxAgeDays = maxAgeDaysOf(get('--max-age-days'));
   const accord = accordOf(args);
-  const given = DATAOPS_AUTOMATION_SWITCHES.filter((flag) => args.includes(flag));
+  const given = [ACCEPT_STAGING, ...DATAOPS_AUTOMATION_SWITCHES].filter((flag) =>
+    args.includes(flag),
+  );
   if (given.length > 0 && restoreId === undefined) {
     process.stderr.write(
       `${given.join(', ')} go${given.length === 1 ? 'es' : ''} with --restore.\n`,
@@ -445,6 +458,7 @@ export function parseArgs(argv: string[]): CliArgs {
     rewriteAll,
     includeChanged,
     acceptErased,
+    ...stagingArgsOf(args),
     ...(maxAgeDays !== undefined ? { maxAgeDays } : {}),
     yes: args.includes('--yes'),
     json: args.includes('--json'),
@@ -684,16 +698,24 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     const automation = read.payload as DataOpsAutomationAnswer;
     for (const line of automation.lines) log(line);
-    if (automation.refusals.length > 0) {
-      const refusals = lostSessionFirst(automation.refusals);
+    const staged = await writeOverUnconfirmed('restore', args, identity.orgId, target.objects);
+    if (automation.refusals.length > 0 || (staged !== undefined && args.yes)) {
+      const refusals = lostSessionFirst([
+        ...automation.refusals,
+        ...(staged !== undefined && args.yes ? [staged] : []),
+      ]);
       for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
       refuse(refusals);
       return;
     }
     if (!args.yes) {
       const ok = await confirm(
-        `Upsert ${target.words} back into ${args.org}? ${target.totalRecords} record(s) with ` +
-          'these Ids will have their fields overwritten.',
+        stagedQuestion(
+          staged,
+          args.org,
+          `Upsert ${target.words} back into ${args.org}? ${target.totalRecords} record(s) with ` +
+            'these Ids will have their fields overwritten.',
+        ),
       );
       if (!ok) {
         log('Nothing written.');

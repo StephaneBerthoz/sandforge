@@ -155,6 +155,16 @@ const ASKED_ACTS = {
     refused: 'Run',
     toGoOn: 'go on',
   },
+  masking: {
+    before: 'a masking writes over more than 10,000 records there',
+    refused: 'Masking',
+    toGoOn: 'mask them',
+  },
+  restore: {
+    before: 'a restore writes over more than 10,000 records there',
+    refused: 'Restore',
+    toGoOn: 'put them back',
+  },
 } as const satisfies Record<string, AskedAct>;
 
 /** The acts {@link stagingRefusal} words. */

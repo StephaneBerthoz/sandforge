@@ -97,7 +97,6 @@ import type { ReplacedOrgRestoreQuestion } from '../src/bridge/handlers/HandlerT
 import type {
   AnonymizationTemplateRule,
   AutomaticMaskingPlan,
-  DataOpsAct,
   DataOpsAutomationAnswer,
   DataOpsAutomationObject,
   DataOpsWriteAccord,
@@ -120,6 +119,14 @@ import {
   orgTypeOf,
   SLICE_REFUSAL,
 } from '@sandforge/shared';
+import {
+  ACCEPT_STAGING,
+  stagedQuestion,
+  stagingArgsOf,
+  writeOverStagingHelp,
+  writeOverUnconfirmed,
+  type StagingArgs,
+} from './stagingGate.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   ACCEPT_OTHER_MASKING_FLAG,
@@ -183,8 +190,8 @@ Usage:
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts verify \\
     --org <alias> --backup <snapshot or set> [--out <file.md|file.json>]
     [--max-requests <n>] [--store <dir>] [--json]
-  A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation],
-  and a run [--accept-other-masking].
+  A run and a restore take [--accept-automation] [--accept-emails] [--mute-automation]
+  [--accept-staging], and a run [--accept-other-masking].
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts templates \\
     [--export <id> [--out <file>]] [--store <dir>] [--json]
   pnpm exec tsx packages/extension/cli/sandforge-dataops.ts copies \\
@@ -315,7 +322,7 @@ Options:
                          more writes nothing, and a dry run says so — past it,
                          --slices masks in slices of this size (default: 50000;
                          100 to 1000000, any other refused, exit 2)
-${dataOpsAutomationHelp('written over', '--dry-run')}  --accept-other-masking
+${dataOpsAutomationHelp('written over', '--dry-run')}${writeOverStagingHelp('a run or a restore', '; a\n                         --dry-run says so')}  --accept-other-masking
                          mask although another masking of the org is under way,
                          in a VS Code window or on another command line of this
                          machine: named, by its run and its process, and
@@ -448,6 +455,8 @@ delivers, without --accept-emails (EMAILS_NOT_ACCEPTED), more emails than it
 has left today (EMAILS_EXCEEDED), a mute refused, field history it may not
 delete with --purge-history (HISTORY_NOT_DELETABLE), another masking of the org
 under way on this machine, without --accept-other-masking (MASKING_UNDER_WAY),
+more than 10,000 records of a sandbox marked Staging, with --yes and without
+--accept-staging (STAGING_UNCONFIRMED),
 or a restore of a copy
 kept before an erasure, without --accept-erased (RESTORE_PREDATES_ERASURE),
 among the reasons —, or a
@@ -488,7 +497,7 @@ interface FileRules {
 }
 
 /** Everything the command line settled. */
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   org: string;
   mode: Mode;
   /** With `--dry-run`: what a resume would do, not a run. */
@@ -554,6 +563,7 @@ const FLAGS: CommandFlags = {
     '--verify',
     ANONYMIZE_EVERYTHING_FLAG,
     ACCEPT_OTHER_MASKING_FLAG,
+    ACCEPT_STAGING,
     ...DATAOPS_AUTOMATION_SWITCHES,
   ],
   values: [
@@ -749,6 +759,7 @@ export function parseArgs(
     yes: args.includes('--yes'),
     json: args.includes('--json'),
     accord: accordOf(args),
+    ...stagingArgsOf(args),
   };
 
   if (restoreId !== undefined) {
@@ -786,6 +797,7 @@ export function parseArgs(
       '--max-requests',
       '--purge-history',
       ACCEPT_OTHER_MASKING_FLAG,
+      ACCEPT_STAGING,
     ].filter((flag) => args.includes(flag));
     if (extra.length > 0) {
       refuseLine(`--abandon gives a run up and masks nothing: drop ${extra.join(', ')}.`);
@@ -1970,11 +1982,13 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   /**
    * What the org runs as the act writes the records of `objects`, read before
    * the question, said line by line, with the refusals a run would stop on.
+   * A sandbox marked Staging that nobody answered for is one of them, or
+   * `staged`, said in the question of a line that asks one.
    */
   const automationOf = async (
-    act: DataOpsAct,
+    act: 'masking' | 'restore',
     objects: readonly DataOpsAutomationObject[],
-  ): Promise<DataOpsAutomationAnswer | undefined> => {
+  ): Promise<(DataOpsAutomationAnswer & { staged?: RunRefusal }) | undefined> => {
     const answer = await send('dataops:automation', {
       orgId: args.org,
       act,
@@ -1987,7 +2001,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     }
     const read = answer.payload as unknown as DataOpsAutomationAnswer;
     for (const line of read.lines) log(line);
-    return read;
+    const staged = await writeOverUnconfirmed(act, args, identity.orgId, objects);
+    if (staged === undefined) return read;
+    return dryRun || args.yes
+      ? { ...read, refusals: [...read.refusals, staged] }
+      : { ...read, staged };
   };
   const emit = (command: Mode, extra: Record<string, unknown> = {}): void => {
     if (args.json) {
@@ -2077,8 +2095,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     if (
       !args.yes &&
       !(await confirm(
-        `Put back into ${args.org} the values ${target.words} holds? ` +
-          `${target.totalRecords} record(s) of ${objects} will have those fields written over.`,
+        stagedQuestion(
+          restoreAutomation.staged,
+          args.org,
+          `Put back into ${args.org} the values ${target.words} holds? ` +
+            `${target.totalRecords} record(s) of ${objects} will have those fields written over.`,
+        ),
       ))
     ) {
       log('Nothing written.');
@@ -2573,7 +2595,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
 
   // What the org runs as the run updates them, said before the question, and
   // refused before it unless accepted: nothing is asked, nothing written.
-  const automation = await automationOf('masking', masked);
+  const automation = await automationOf(
+    'masking',
+    // Of a resume, what it has left, as its dry run says it.
+    args.mode === 'resume' && checkpoint ? resumeWrites(checkpoint, masked) : masked,
+  );
   if (!automation) {
     emit(args.mode, refusedJson([], true));
     return;
@@ -2586,7 +2612,11 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   if (!args.yes) {
     /** What the run masks, in words: the object, or the objects the coverage counted. */
     const maskedWords = object ?? counted.map((o) => o.objectApiName).join(', ');
-    const question = maskingQuestion(args, template.name, maskedWords, coverage, resumesSet);
+    const question = stagedQuestion(
+      automation.staged,
+      args.org,
+      maskingQuestion(args, template.name, maskedWords, coverage, resumesSet),
+    );
     if (
       !(await confirm(
         args.purgeHistory

@@ -3,6 +3,7 @@ import {
   forgetRefusedSessions,
   noteRefusedSession,
 } from '../src/core/connection/refusedSession.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { sessionRenewedWords } from './sfFailure.js';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -440,6 +441,38 @@ describe('against an org', () => {
         expect(upsert).toHaveBeenCalledTimes(1);
       } finally {
         orgRuns.objects = [];
+      }
+    });
+  });
+
+  it('refuses to write back more than 10,000 records into a sandbox marked Staging without --accept-staging, as the panel asks', async () => {
+    await inStore(async (store) => {
+      orgIs('Unlimited Edition', true);
+      const rows = contactsOf(10_001);
+      const { upsert } = orgOf(rows);
+      const backup = await run(
+        store,
+        ...['--org', 'ORG', '--object', 'Contact', '--max-records', '20000'],
+      );
+      rows[0].Title = 'Changed after the backup';
+      const restore = ['--org', 'ORG', '--restore', snapshotOf(backup.posted), '--yes'];
+      await keepStagingMark('00D000000000001AAA', true);
+      try {
+        const refused = await run(store, ...restore);
+        expect(refused.code).toBe(1);
+        expect(refused.refused).toEqual({
+          code: 'STAGING_UNCONFIRMED',
+          message:
+            'ORG is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+            'restore writes over more than 10,000 records there. Restore refused; give ' +
+            '--accept-staging to put them back all the same. No record was written.',
+        });
+        expect(upsert).not.toHaveBeenCalled();
+
+        expect((await run(store, ...restore, '--accept-staging')).code).toBeUndefined();
+        expect(upsert).toHaveBeenCalledTimes(1);
+      } finally {
+        await keepStagingMark('00D000000000001AAA', false);
       }
     });
   });

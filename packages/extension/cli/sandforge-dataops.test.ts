@@ -3,6 +3,7 @@ import {
   forgetRefusedSessions,
   noteRefusedSession,
 } from '../src/core/connection/refusedSession.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { sessionRenewedWords } from './sfFailure.js';
 import { chmodSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -2641,6 +2642,57 @@ describe('sandforge-dataops', () => {
       );
       expect(accepted).toBeUndefined();
       expect(upsert).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('in a sandbox the editor marks Staging, past the 10,000 records the panel asks from', () => {
+    const line = ['anonymize', '--org', 'ORG', '--object', 'Contact', '--max-records', '20000'];
+    const masking = [...line, '--template', 'tpl-gdpr-standard'];
+
+    beforeEach(async () => {
+      orgIs('Unlimited Edition', true);
+      await keepStagingMark('00D000000000001AAA', true);
+    });
+    afterEach(() => keepStagingMark('00D000000000001AAA', false));
+
+    it('refuses a masking with --yes without --accept-staging, exit 1, nothing written, and its dry run says so', async () => {
+      const { update } = orgOf(contactsOf(10_001, 10_001));
+
+      expect(await run(...masking, '--yes', '--json')).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({
+        refused: {
+          code: 'STAGING_UNCONFIRMED',
+          message:
+            'ORG is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+            'masking writes over more than 10,000 records there. Masking refused; give ' +
+            '--accept-staging to mask them all the same. No record was written.',
+        },
+      });
+      expect(update).not.toHaveBeenCalled();
+
+      stdout = '';
+      process.exitCode = undefined;
+      expect(await run(...masking, '--dry-run')).toBe(1);
+      expect(stdout).toContain('would be refused (STAGING_UNCONFIRMED): ORG is a sandbox');
+      process.exitCode = undefined;
+      expect(await run(...masking, '--dry-run', '--accept-staging')).toBeUndefined();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('lets a masking of 10,000 records through without a word, as the panel does', async () => {
+      orgOf(contactsOf(10_000, 10_000));
+
+      expect(await run(...masking, '--dry-run')).toBeUndefined();
+      expect(stdout).not.toContain('STAGING');
+    });
+
+    it('says why in the question a terminal answers', async () => {
+      orgOf(contactsOf(10_001, 10_001));
+
+      expect(await run(...masking)).toBe(2);
+      expect(stderr).toContain(
+        'ORG is a sandbox marked Staging, which may hold real data. Mask 10001 record(s) of Contact',
+      );
     });
   });
 

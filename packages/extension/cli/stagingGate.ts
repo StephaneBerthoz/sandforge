@@ -96,6 +96,48 @@ export async function stagingStop(
   return { code: 'DECLINED', message: 'Nothing was deleted.' };
 }
 
+/** A command's own question, after why it is asked when `staged` says it is. */
+export function stagedQuestion(
+  staged: RunRefusal | undefined,
+  target: string,
+  question: string,
+): string {
+  return staged === undefined ? question : `${stagingWords(target)} ${question}`;
+}
+
+/** {@link stagingUnconfirmed} of a masking or a restore, which write over records and delete none. */
+export function writeOverUnconfirmed(
+  act: 'masking' | 'restore',
+  line: StagingArgs & { org: string },
+  organizationId: string,
+  objects: ReadonlyArray<{ records: number }>,
+): Promise<RunRefusal | undefined> {
+  return stagingUnconfirmed({
+    act,
+    target: line.org,
+    organizationId,
+    deletes: 0,
+    others: objects.reduce((sum, { records }) => sum + records, 0),
+    ...(line.acceptStaging ? { acceptStaging: true } : {}),
+  });
+}
+
+/**
+ * What a command that writes over records says of the flag, on the lines above
+ * its next option.
+ *
+ * @param act - The act, as its line names it: "a run", "a restore".
+ * @param elsewhere - What says the refusal besides `--yes`, when something does.
+ */
+export function writeOverStagingHelp(act: string, elsewhere = ''): string {
+  return `  --accept-staging       write over more than 10,000 records in a sandbox marked
+                         Staging in the extension on this machine, which may
+                         hold real data. Without it the question of ${act}
+                         says so, and --yes is refused, exit 1
+                         (STAGING_UNCONFIRMED), nothing written${elsewhere}
+`;
+}
+
 /** What a removal's help says of the flag, on the lines above its next option. */
 export const REMOVAL_STAGING_HELP = `  --accept-staging       remove although the target is a sandbox marked Staging
                          in the extension on this machine, which may hold real

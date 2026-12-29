@@ -2482,6 +2482,11 @@ bypasses keep quiet, under a lease, as every other module's runs do (see
 [Muting the target's automation for a run](../faq.md#muting-the-targets-automation-for-a-run)),
 and is refused on a production org (`MUTE_PRODUCTION`), where no refusal
 offers it.
+In a sandbox marked **Staging** in the extension on the same machine, a
+masking and a restore that write over more than 10,000 records ask first, as
+Production Guard does in the panel: their question says what the sandbox is,
+and with `--yes` they are refused, nothing written, until the line gives
+`--accept-staging` (`STAGING_UNCONFIRMED`, exit `1`).
 A dry run says all of it, and what a real run would be refused for, exit `1`.
 With `--json`, the masking's and the restore's answer carry it as
 `dataops:automation:response`, the cleanup's under `automation`; a masking
