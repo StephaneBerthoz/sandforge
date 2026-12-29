@@ -641,6 +641,19 @@ describe('ForgeExecutor, the products of an order the run retried activated', ()
     },
   );
 
+  it('are said missing of the order by the run that activated it without one, and by the retry no more', async () => {
+    const { run, first, order } = await oneItemRefused();
+    const short = ({ errors }: ExecutionSummary) =>
+      errors.flatMap(({ samples }) =>
+        samples.flatMap(({ recordSummary, messages }) =>
+          messages.some((text) => text.includes('it is not whole')) ? [recordSummary] : [],
+        ),
+      );
+
+    expect(short(first)).toEqual([`Order ${String(order['Id'])} Status=Activated`]);
+    expect(short(await run(retryOf(first)))).toEqual([]);
+  });
+
   it('leave it the status someone gave it since', async () => {
     const { org, run, first, order } = await oneItemRefused();
     order['Status'] = 'Shipped';

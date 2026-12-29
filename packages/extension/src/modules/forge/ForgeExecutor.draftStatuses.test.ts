@@ -153,8 +153,16 @@ const ordersAndLines = graphOf(
   [graphEdge('Account', 'Order', true), graphEdge('Order', 'OrderItem', true)],
 );
 
-/** Activated orders of two products each, in a target that activates none without one, nor takes one on an activated order. */
-function ordersOfTwoProducts(count: number) {
+const QUANTITY_RULE = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no more than one of these';
+
+/**
+ * Activated orders of two products each, in a target that activates none
+ * without one, nor takes one on an activated order, nor one `refuses` names.
+ */
+function ordersOfTwoProducts(
+  count: number,
+  refuses: (description: unknown) => boolean = () => false,
+) {
   const orderId = (i: number): string => `801${String(i + 1).padStart(12, '0')}AAA`;
   const org = keptTargetOrg(
     {
@@ -191,7 +199,9 @@ function ordersOfTwoProducts(count: number) {
         object === 'OrderItem' &&
         org.rowsOf('Order').find((order) => order['Id'] === row['OrderId'])?.['Status'] !== 'Draft'
           ? 'FIELD_INTEGRITY_EXCEPTION: no product on an activated order'
-          : undefined,
+          : object === 'OrderItem' && refuses(row['Description'])
+            ? QUANTITY_RULE
+            : undefined,
       update: (object, row) =>
         object === 'Order' &&
         row['Status'] === 'Activated' &&
@@ -262,4 +272,53 @@ describe('ForgeExecutor, a call that threw under orders past Draft', () => {
       new Set(['Activated']),
     );
   });
+});
+
+describe('ForgeExecutor, an activated order one product of which was refused', () => {
+  it.each([
+    ['keeps a journal', true],
+    ['keeps none', false],
+  ])(
+    'names the order it activated without its product, in a run that %s',
+    async (_run, journal) => {
+      const org = ordersOfTwoProducts(2, (line) => line === 'Line 4');
+
+      const summary = await new ForgeExecutor(org.deps).execute(
+        ordersAndLines,
+        'src',
+        'tgt',
+        () => {},
+        {
+          rootRecordId: ACCOUNT,
+          rootObjectApiName: 'Account',
+          ...(journal ? { stream: { store: ForgeRunStore.open(memoryRunFile()) } } : {}),
+        },
+      );
+
+      expect(org.rowsOf('Order').map((row) => row['Status'])).toEqual(['Activated', 'Activated']);
+      expect(org.rowsOf('OrderItem')).toHaveLength(3);
+      expect(summary.errors).toEqual([
+        expect.objectContaining({ objectApiName: 'OrderItem', stage: 'insert', failedCount: 1 }),
+        {
+          objectApiName: 'Order',
+          stage: 'scope',
+          failedCount: 0,
+          attemptedCount: 0,
+          samples: [
+            {
+              recordSummary: `Order ${String(org.rowsOf('Order')[1]?.['Id'])} Status=Activated`,
+              messages: [
+                expect.stringMatching(
+                  /^Given this status without 1 of the OrderItem records it has in the source/,
+                ),
+              ],
+            },
+          ],
+        },
+      ]);
+      // The order is in the target with its status: neither failed nor a draft.
+      expect(summary.failedCount).toBe(1);
+      expect(finishedRunStatus(summary)).toBe('partial');
+    },
+  );
 });

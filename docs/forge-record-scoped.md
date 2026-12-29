@@ -274,6 +274,12 @@ you cancelled it, is not one of them: it keeps its status, and Resume sets it
 back. Those left drafts because the run excludes what their status needs are
 named the same way, unmarked: the run does not end partial for what you chose.
 
+The platform activates an order on one product, however many the source holds.
+An order the run activated short of a product the target refused, or that the run
+held back, is named in a note of its object: how many products it lacks, and that
+a retry sets it back to Draft, writes them and activates it again. The run ends
+partial for the products, counted under their own object.
+
 A Knowledge article (`Knowledge__kav`) is created as a draft whatever its row
 says: the platform takes its publication from no insert and no update. Once
 everything is written, the run asks the source which of the articles it wrote it

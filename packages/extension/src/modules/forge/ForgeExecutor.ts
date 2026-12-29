@@ -160,6 +160,7 @@ import {
 import { inPagesOf, pagesOfStatement, readingInColumnGroups } from './stages/PagedRows.js';
 import { explainRefusedUnread, fitToTheRecordsHeld, sayHeldUnread } from './stages/UpsertedOver.js';
 import { simulatedWrites } from './stages/SimulatedWrites.js';
+import { ShortOfRows } from './stages/ShortOfRows.js';
 import { giveBackTheJournals, StatusRestorer } from './stages/StatusRestorer.js';
 import { firstColumns, idsPerStatement } from '../../core/common/wideRead.js';
 import { FORGE_QUERY_MAX_RECORDS } from './queryAllPages.js';
@@ -2895,6 +2896,8 @@ interface ExecutionState {
     string,
     { readonly kept: Set<string>; readonly held: Map<string, HeldForExclusion> }
   >;
+  /** Counts the rows an order lacks when the run gives it its status: see `ShortOfRows`. */
+  readonly shortOfRows: ShortOfRows;
   /** Anonymizes a node's rows before insert; `null` when the run anonymizes nothing. */
   readonly anonymize: ((request: ForgeAnonymizeRequest) => Record<string, unknown>[]) | null;
   /**
@@ -6066,6 +6069,7 @@ export class ForgeExecutor {
       namedByRowsHeldBack: new Map<string, HeldForExclusion>(),
       readAtItsTurn: new Map(),
       statusChildrenRead: new Map(),
+      shortOfRows: new ShortOfRows((id) => state.remapper.get(id)),
       anonymize,
       // An upsert matches by external id: one written neutralized is drawn the
       // same from one run to the next, or the next run matches nothing.
@@ -11241,12 +11245,11 @@ export class ForgeExecutor {
       lockedSends: state.batchWriter.lockedSends,
       stopped: () => this.isAborted,
       targetGone: () => this.target.gone,
-      ...(store
-        ? {
-            onGiven: (object, id) => store.gaveStatus(object, id),
-            onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown'),
-          }
-        : {}),
+      onGiven: (object, id, status) => {
+        store?.gaveStatus(object, id);
+        state.shortOfRows.gaveStatus(object, id, status);
+      },
+      ...(store ? { onAnswerLost: (object, id) => store.noteHeldAs(object, id, 'unknown') } : {}),
     });
     if (store) {
       if (state.statusesGiven || store.statusesOwed().size === 0) return;
@@ -11261,6 +11264,7 @@ export class ForgeExecutor {
       }
     }
     await restorer.finish(state.onProgress, state.errors);
+    state.errors.push(...state.shortOfRows.reports());
   }
 
   /**
@@ -14390,6 +14394,7 @@ export class ForgeExecutor {
       reached?.delete(id);
       if (held.has(id)) continue;
       held.set(id, why);
+      state.shortOfRows.heldBack(object, row);
       state.failedCount++;
     }
     if (above && status) state.statusChildrenRead.set(status.parent, above);
@@ -14539,6 +14544,7 @@ export class ForgeExecutor {
     state.failedCount += heldNow.length;
     const lookups = read.fieldInfos.filter((f) => f.isReference);
     for (const { row, why } of heldNow) {
+      state.shortOfRows.heldBack(objectApiName, row);
       for (const field of lookups) {
         const value = row[field.name];
         if (typeof value !== 'string' || value === '' || state.namedByRowsHeldBack.has(value)) {
@@ -19198,6 +19204,7 @@ export class ForgeExecutor {
     }
     // The node's rows, or the emails that waited for their task.
     const rows = afterTheirTask ?? read.records;
+    state.shortOfRows.read(node.objectApiName, rows);
     // The rows the run this one retries wrote are in the target: linked to,
     // never written a second time. The others are what this run writes.
     const writtenBefore = rows.filter((row) => wasWrittenBefore(config, row));

@@ -35,7 +35,7 @@ export type OwedStatus = StatusToWrite;
 /** What the statuses are given back through. */
 export interface StatusRestorerInput extends StatusCallsInput {
   /** Told of each status the target took back, as its call is answered. */
-  onGiven?: (objectApiName: string, id: string) => void;
+  onGiven?: (objectApiName: string, id: string, status: string) => void;
   /** Told of each status whose call was never answered: its record has it, or is a draft. */
   onAnswerLost?: (objectApiName: string, id: string) => void;
 }
@@ -73,7 +73,7 @@ export class StatusRestorer {
     const tally = this.tallyOf(objectApiName, owed.length);
     await this.calls.send(objectApiName, owed, (status, notWritten) => {
       if (!notWritten) {
-        this.input.onGiven?.(objectApiName, status.id);
+        this.input.onGiven?.(objectApiName, status.id, status.status);
         return;
       }
       if (notWritten.answerLost) {
