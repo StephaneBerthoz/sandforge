@@ -36,11 +36,14 @@ const VALIDATION_REFUSAL = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
 /** The most times the rows of one update go again. */
 const MAX_TRIES = 10;
 
-/** Rows a refusal kept refusing whatever was tried, before that is no longer tried for it. */
+/** Rows refused with their fields written one way, none taken, before that way is tried no more. */
 const TRIED_FOR_NOTHING = 200;
 
-/** The most refusals remembered: one whose words name the record's value is another each time. */
-const REFUSALS_KNOWN = 1_000;
+/**
+ * The most refusals remembered, and the most ways of writing of each: one
+ * whose words name the record's value is another each time.
+ */
+const REMEMBERED = 1_000;
 
 /** A phone or an email field a masking writes. */
 interface MaskedPoint {
@@ -91,9 +94,12 @@ interface Step {
 interface Known {
   /** The form that had a row taken, tried first from then on. */
   cure?: number;
-  /** Rows refused under every form, and those refused whatever was tried. */
-  noForm: number;
-  nothing: number;
+  /**
+   * How many rows it refused again, by the way their fields were written. Not
+   * one count for the refusal: a number goes in the layout of the one it
+   * replaces, and a rule that refuses the oldest contacts' takes the others'.
+   */
+  refused: Map<string, number>;
 }
 
 /** Per field of a tally, the records the org took once the field was written another way. */
@@ -193,21 +199,20 @@ export class MaskedContactPoints {
     if (!state || state.fields !== names) {
       const refusal = refusalOf(names, details);
       const known = this.known.get(refusal);
-      const cured = known?.cure !== undefined;
-      if (known && !cured && known.nothing >= TRIED_FOR_NOTHING) return undefined;
       const original = originalOf(row['Id']);
       if (!original) return undefined;
       let plan = this.planOf(fields, row, original);
-      if (cured) plan = [...plan].sort((a, b) => first(b, known) - first(a, known));
-      else if (known && known.noForm >= TRIED_FOR_NOTHING) {
-        plan = plan.filter((step) => step.form === undefined);
+      if (known?.cure !== undefined) {
+        plan = [...plan].sort((a, b) => first(b, known) - first(a, known));
+      } else if (known) {
+        plan = plan.filter(
+          (step) => (known.refused.get(this.wayOf(step)) ?? 0) < TRIED_FOR_NOTHING,
+        );
       }
       state = { first: state?.first ?? row, refusal, fields: names, plan };
       tried.set(index, state);
-    }
-    const before = state.now;
+    } else if (state.now) this.countRefused(state, state.now);
     state.now = state.plan.shift();
-    if (before?.form !== undefined && state.now?.form === undefined) this.count(state, 'noForm');
     return state.now && { ...row, ...state.now.values };
   }
 
@@ -298,7 +303,7 @@ export class MaskedContactPoints {
     return address.length <= maxLength ? address : undefined;
   }
 
-  /** Keep, per refusal, the form that had a row taken; count the rows with nothing left to try. */
+  /** Keep, per refusal, the form that had a row taken. */
   private learn(
     at: readonly number[],
     tried: ReadonlyMap<number, Tried>,
@@ -306,27 +311,39 @@ export class MaskedContactPoints {
   ): void {
     for (const index of at) {
       const state = tried.get(index);
-      if (!state) continue;
-      if (!answers[index].success) {
-        if (state.plan.length === 0) this.count(state, 'nothing');
-      } else if (state.now?.form !== undefined) {
-        const known = this.knownOf(state);
-        if (known) known.cure = state.now.form;
-      }
+      if (state?.now?.form === undefined || !answers[index].success) continue;
+      const known = this.knownOf(state);
+      if (known) known.cure = state.now.form;
     }
   }
 
-  private count({ refusal }: Tried, what: 'noForm' | 'nothing'): void {
-    const known = this.knownOf({ refusal });
-    if (known) known[what] += 1;
+  /** Count a row refused again, for the same fields, with what `step` wrote in them. */
+  private countRefused(state: Tried, step: Step): void {
+    const refused = this.knownOf(state)?.refused;
+    const way = this.wayOf(step);
+    const count = refused?.get(way);
+    if (count === undefined && (refused?.size ?? 0) >= REMEMBERED) return;
+    refused?.set(way, (count ?? 0) + 1);
   }
 
-  private knownOf({ refusal }: Pick<Tried, 'refusal'>): Known | undefined {
+  private knownOf({ refusal }: Tried): Known | undefined {
     const known = this.known.get(refusal);
-    if (known || this.known.size >= REFUSALS_KNOWN) return known;
-    const made: Known = { noForm: 0, nothing: 0 };
+    if (known || this.known.size >= REMEMBERED) return known;
+    const made: Known = { refused: new Map() };
     this.known.set(refusal, made);
     return made;
+  }
+
+  /** The way a step writes its fields, whoever's they are: a number's layout, an address's domain. */
+  private wayOf({ values }: Step): string {
+    return Object.entries(values)
+      .map(([field, value]) => {
+        if (typeof value !== 'string') return field;
+        return this.points.get(field)?.kind === 'phone'
+          ? `${field} ${value.replace(/\d/g, '#')}`
+          : `${field} ${value.slice(value.lastIndexOf('@'))}`;
+      })
+      .join('\n');
   }
 
   /** Of the rows the org took once tried again, the fields that differ from what was first sent. */

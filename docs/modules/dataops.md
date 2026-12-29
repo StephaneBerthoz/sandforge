@@ -499,12 +499,14 @@ mask:
   for fiction, in the layout of the one it replaces, then in up to three other
   layouts; the email as an address that reaches nobody, then the same under
   `.test`. When the org refuses each of them, the field is emptied, if it may
-  be empty, and the rest of the record is masked. A rule that names no field
-  has every phone and email of the record written so. What the org takes at
-  once is written as the template says, and a record refused for another field
-  stays refused. The result says, field by field, how many records hold a
-  fictional number or another address, and how many nothing (`contactPoints`,
-  their first 2,000 Ids in `contactPointIds`, in `--json`). A dry run cannot
+  be empty, and the rest of the record is masked. Once a layout is refused on
+  200 records and the org took no other number for them, the run tries that
+  layout no more; a number in another layout is still tried in its own. A rule
+  that names no field has every phone and email of the record written so. What
+  the org takes at once is written as the template says, and a record refused
+  for another field stays refused. The result says, field by field, how many
+  records hold a fictional number or another address, and how many nothing
+  (`contactPoints`, their first 2,000 Ids in `contactPointIds`, in `--json`). A dry run cannot
   tell which will be: only the org's answer does. Each try is one more update
   of the refused records, counted with the run's requests
 - **Duplicate rules.** A masking writes one kind of value over every record

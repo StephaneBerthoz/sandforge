@@ -67,6 +67,12 @@ const FRENCH_WORDS = 'Phone must be written +33 X XX XX XX XX';
 const wantsFrench = (row: Row): UpdateAnswer | undefined =>
   row.Phone === null || FRENCH.test(String(row.Phone)) ? undefined : refusal(FRENCH_WORDS, 'Phone');
 
+/** Four digits in pairs, as the end of a French number: `01 23`. */
+const pairs = (n: number): string =>
+  String(n)
+    .padStart(4, '0')
+    .replace(/(..)(..)/, '$1 $2');
+
 const stars = (row: Row): Row => ({ Phone: `****${String(row.Phone).slice(-4)}` });
 
 describe('a masked record the org refuses for its phone or its email', () => {
@@ -235,6 +241,54 @@ describe('a masked record the org refuses for its phone or its email', () => {
     const after = await mask(rows(300, 200), stars, closed, { points });
     expect(tried.calls.length).toBeGreaterThan(1);
     expect(after.calls).toEqual([]);
+  });
+
+  it.each([
+    ['takes an empty phone', (row: Row) => wantsFrench(row)],
+    [
+      'refuses an empty phone too',
+      (row: Row) => (row.Phone === null ? refusal(FRENCH_WORDS, 'Phone') : wantsFrench(row)),
+    ],
+  ])(
+    'tries a layout of its own, however many records of another it was refused in: a rule that %s',
+    async (_rule, refuses) => {
+      const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
+      const older = Array.from({ length: 200 }, (_, i) => ({
+        Id: contact(i),
+        Phone: `01 23 45 ${pairs(i)}`,
+      }));
+      const later = Array.from({ length: 50 }, (_, i) => ({
+        Id: contact(1000 + i),
+        Phone: `+33 1 23 46 ${pairs(i)}`,
+      }));
+
+      await mask(older, stars, refuses, { points });
+      const { rows, answers, tally } = await mask(later, stars, refuses, { points });
+
+      expect(answers.every(({ success }) => success)).toBe(true);
+      for (const { Phone } of rows) expect(Phone).toMatch(/^\+33 6 39 98 \d{2} \d{2}$/);
+      expect(tally.contactPoints?.fields).toEqual([
+        { field: 'Phone', kind: 'phone', otherForm: 50, emptied: 0 },
+      ]);
+    },
+  );
+
+  it('counts against a form the refusals of its field alone, not a lock met as it went', async () => {
+    const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
+    const originals = (from: number): Row[] =>
+      Array.from({ length: 200 }, (_, i) => ({
+        Id: contact(from + i),
+        Phone: `+33 1 23 45 ${pairs(i)}`,
+      }));
+    const busy = {
+      success: false,
+      errors: [{ statusCode: 'UNABLE_TO_LOCK_ROW', message: 'busy' }],
+    };
+
+    await mask(originals(0), stars, (row) => wantsFrench(row) ?? busy, { points });
+    const { answers } = await mask(originals(1000), stars, wantsFrench, { points });
+
+    expect(answers.every(({ success }) => success)).toBe(true);
   });
 
   it('counts those taken before a call that breaks', async () => {
