@@ -8,6 +8,7 @@
 
 import type { RunAnonymizationMode } from '@sandforge/shared';
 import { z } from 'zod';
+import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { EVERYTHING_ADDS, replayMaskingWords } from './anonymizationWords.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import { hiddenFromAReplayLines } from './hiddenNamesWords.js';
@@ -73,7 +74,7 @@ const answerSchema = z.object({
   }),
 });
 
-/** What a replay left of its answer: the names of people it did not read, and what they chose. */
+/** What a replay left of its answer: the names of people it did not read, what they chose, and its keys. */
 const leftSchema = z.object({
   target: z.object({ alias: z.string() }).optional(),
   replay: z.object({
@@ -82,23 +83,26 @@ const leftSchema = z.object({
         .object({ checkpoint: z.array(z.string()), target: z.array(z.string()) })
         .optional(),
       optOuts: z.array(z.string()).optional(),
+      heldInKeys: z.record(z.string(), z.record(z.string(), z.number())).optional(),
     }),
   }),
 });
 
 /**
  * The names of people an answer says its replay did not read, a line for each
- * access that gives them back, and the checkboxes it left because they say
- * what a person chose.
+ * access that gives them back, the checkboxes it left because they say what a
+ * person chose, and the keys it wrote as read that hold personal data.
  */
 function leftOfAnswer(answer: unknown): string[] {
   const read = leftSchema.safeParse(answer);
   if (!read.success) return [];
   const { target, replay } = read.data;
+  const other = target?.alias ?? 'the other org';
   return [
-    ...hiddenFromAReplayLines(replay.masked.hiddenNames, target?.alias ?? 'the other org').map(
-      (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
-    ),
+    ...[
+      ...hiddenFromAReplayLines(replay.masked.hiddenNames, other),
+      ...heldInReplayKeysLines(replay.masked.heldInKeys, other),
+    ].map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`),
     ...choicesLeftSentences(replay.masked.optOuts ?? []),
   ];
 }

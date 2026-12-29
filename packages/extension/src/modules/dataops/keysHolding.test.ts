@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { KeysHolding, heldInKeysLines, readKeys, withHeldInKeys } from './keysHolding.js';
+import {
+  KeysHolding,
+  heldInKeysLines,
+  heldInReplayKeysLines,
+  readKeys,
+  withHeldInKeys,
+} from './keysHolding.js';
 
 const digest = (input: string): string => `${input.length}`.padStart(64, 'a');
 
@@ -80,6 +86,19 @@ describe('heldInKeysLines', () => {
     );
     expect(heldInKeysLines(undefined, false)).toEqual([]);
     expect(heldInKeysLines({}, true)).toEqual([]);
+  });
+});
+
+describe('heldInReplayKeysLines', () => {
+  it('names the keys a replay wrote as read, and where to classify one for it to be masked', () => {
+    expect(heldInReplayKeysLines({ Contact: { Badge__c: 1, Reference__c: 2 } }, 'UAT')).toEqual([
+      'written as read though personal data was found in them: Contact.Badge__c (1 record(s)), ' +
+        'Contact.Reference__c (2 record(s)): an External ID, or a field UAT holds unique, is a ' +
+        'key a write finds records by; one classified as personal (Setup, Compliance ' +
+        "Categorization) is masked: classify it in the checkpoint's org before its take, or in " +
+        'UAT when the checkpoint keeps no classification',
+    ]);
+    expect(heldInReplayKeysLines(undefined, 'UAT')).toEqual([]);
   });
 });
 

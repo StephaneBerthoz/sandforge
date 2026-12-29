@@ -1017,6 +1017,73 @@ describe('frozen:load of a checkpoint replayed', () => {
   });
 });
 
+describe('a replay linked by a field it writes otherwise than the checkpoint holds it', () => {
+  /** The other org holds the first two accounts' contacts already, as people wrote them there. */
+  async function worldHoldingContacts(): Promise<World> {
+    const world = await worldOf();
+    for (const n of [1, 2]) {
+      world.target.hold('Contact', {
+        Id: idOf('003', 900 + n),
+        LastName: `SFENV replay ${n}`,
+        Email: `person.${n}@example.com`,
+        OwnerId: REPLAYING_USER,
+      });
+    }
+    return world;
+  }
+
+  it.each([
+    ['an email made unreachable', 'Email', {}],
+    ['a last name masked', 'LastName', { mask: true }],
+    ['an email masked, kept reachable', 'Email', { mask: true, contactPoints: 'kept' }],
+    [
+      'a name masked in the mode everything',
+      'LastName',
+      { mask: true, anonymizationMode: 'everything' },
+    ],
+  ] as const)(
+    'links the records the other org holds with the value the checkpoint holds, never a second one: %s',
+    async (_name, field, choices) => {
+      const world = await worldHoldingContacts();
+      const replay = replayOf({
+        link: [{ objectApiName: 'Contact', fields: [field] }],
+        ...choices,
+      });
+
+      const previewed = await send(world, 'frozen:load:preview', { replay });
+      const preview = previewed('frozen:load:preview:response')[0].payload
+        .replay as FrozenReplayInfo;
+      expect(preview.summary.records).toMatchObject({ toCreate: 4, linkedByKey: 2 });
+
+      const loaded = await send(world, 'frozen:load', { replay });
+      expect(loaded('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+      expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+      // What it linked, it did not write over; what it made does not say who.
+      const contacts = world.target.org.all('Contact');
+      expect(
+        contacts.filter((row) => /^person\.[12]@example\.com$/.test(String(row.Email))),
+      ).toHaveLength(2);
+      expect(
+        contacts.filter((row) => /^person\.[34]@example\.com$/.test(String(row.Email))),
+      ).toHaveLength(0);
+    },
+  );
+
+  it('finds again, by the address it made unreachable, what a replay before wrote', async () => {
+    const world = await worldOf();
+    world.target.hold('Contact', {
+      Id: idOf('003', 903),
+      LastName: 'SFENV replay 3',
+      Email: 'person.3@example.com.invalid',
+      OwnerId: REPLAYING_USER,
+    });
+    const replay = replayOf({ link: [{ objectApiName: 'Contact', fields: ['Email'] }] });
+    const loaded = await send(world, 'frozen:load', { replay });
+    expect(loaded('frozen:load:error').map((error) => error.payload.message)).toEqual([]);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+  });
+});
+
 describe('a replay over tasks the other org archived since', () => {
   // Salesforce archives a closed task once it is old, within the hour of its
   // creation for one written with its dates, and a plain query leaves it out.

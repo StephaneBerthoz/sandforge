@@ -220,8 +220,11 @@ import {
   keysSharedOf,
   keysSharedSaid,
   leftEmpty,
+  lookupsOf,
   uncomparableKey,
   uncomparableKeyMessage,
+  withKeyAsHeld,
+  type KeyAsHeld,
   type UncomparableKey,
   type KeyedLookupBy,
   type KeyedRecord,
@@ -386,6 +389,8 @@ export interface FrozenLoadOptions {
    * Only a reload looks records up by them otherwise.
    */
   linkByKeys?: boolean;
+  /** By referenceId, what the source held of an identity key the dataset holds otherwise. */
+  keysAsHeld?: ReadonlyMap<string, KeyAsHeld>;
   /**
    * The org the counting contract is filed under in the sas, and names: the
    * load's `orgId` unless given. A replay files it under the Organization Id
@@ -1954,6 +1959,7 @@ export class FrozenDatasetLoader {
         earlier,
         shared: keysShared,
         unasked,
+        asHeld: options.keysAsHeld,
       });
       for (const key of reused) reusedByKeys.add(key);
       // Ended here, with what it reused, before the catalog is looked up; the
@@ -2251,7 +2257,7 @@ export class FrozenDatasetLoader {
             reused,
             accountKindOf,
             keyed,
-            { earlier, unasked },
+            { earlier, unasked, asHeld: options.keysAsHeld },
           )
         : { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const key of [...kept.linked, ...asWritten.linked]) reusedByKeys.add(key);
@@ -3840,7 +3846,8 @@ export class FrozenDatasetLoader {
 
   /**
    * Reuse existing target records matched by configured identity keys, by the
-   * values the dataset holds. A record leaving a key field empty is asked
+   * values the dataset holds, or those its source held where they changed
+   * ({@link lookupsOf}). A record leaving a key field empty is asked
    * about once the alignment says what the load writes there, and so is one
    * whose key is a lookup at a record matched since (`by.unasked`): see
    * {@link reuseByKeysAsWritten}.
@@ -3851,20 +3858,22 @@ export class FrozenDatasetLoader {
     mapping: Map<string, string>,
     reused: Set<string>,
     keyed: ReadonlyArray<[string, string[]]>,
-    by: KeyedLookupBy,
+    { asHeld, ...by }: KeyedLookupBy & { asHeld?: ReadonlyMap<string, KeyAsHeld> },
   ): Promise<void> {
     for (const [objectApiName, keyFields] of keyed) {
       const records = working.objects.find((o) => o.objectApiName === objectApiName)?.records ?? [];
-      for (const [referenceId, realId] of await this.findByKeys(
-        orgId,
-        objectApiName,
-        keyFields,
-        records,
-        mapping,
-        by,
-      )) {
-        mapping.set(referenceId, realId);
-        reused.add(referenceId);
+      for (const asked of lookupsOf(records, asHeld)) {
+        for (const [referenceId, realId] of await this.findByKeys(
+          orgId,
+          objectApiName,
+          keyFields,
+          asked.filter((record) => !reused.has(record.referenceId)),
+          mapping,
+          by,
+        )) {
+          mapping.set(referenceId, realId);
+          reused.add(referenceId);
+        }
       }
     }
   }
@@ -4000,7 +4009,15 @@ export class FrozenDatasetLoader {
     reused: Set<string>,
     accountKindOf: (referenceId: string) => AccountKind,
     keyed: ReadonlyArray<[string, string[]]>,
-    { earlier, unasked }: { earlier: ReadonlyMap<string, string>; unasked: ReadonlySet<string> },
+    {
+      earlier,
+      unasked,
+      asHeld,
+    }: {
+      earlier: ReadonlyMap<string, string>;
+      unasked: ReadonlySet<string>;
+      asHeld?: ReadonlyMap<string, KeyAsHeld>;
+    },
   ): Promise<KeyedLinks> {
     const links: KeyedLinks = { linked: [], said: [], leftEmpty: [], shared: [] };
     for (const [objectApiName, keyFields] of keyed) {
@@ -4009,7 +4026,7 @@ export class FrozenDatasetLoader {
       // about and did not find is not asked about again.
       const held = new Map(
         (loading.objects.find((o) => o.objectApiName === objectApiName)?.records ?? []).map(
-          (r) => [r.referenceId, r.fields] as const,
+          (r) => [r.referenceId, withKeyAsHeld(r, asHeld).fields] as const,
         ),
       );
       const records = (alignedByObject.get(objectApiName) ?? []).flatMap((r) => {

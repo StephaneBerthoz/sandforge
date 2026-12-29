@@ -11458,6 +11458,8 @@
         "classificationTarget": "The org’s classification of {{objects}}: as {{target}} holds it, the checkpoint keeping none of it.",
         "classificationNotRead": "{{object}}: the org’s classification could not be read, so it is masked by the detector alone: {{reason}}.",
         "redacted": "Free text redacted where it stands, its emails, phone numbers and identifiers replaced: {{fields}}.",
+        "shortTexts": "Texts of one line read for the personal data they hold, which is replaced where it stands: {{fields}}.",
+        "heldInKeys": "Written as read though personal data was found in them, with how many records of each: {{fields}}. An External ID, or a field {{target}} holds unique, is a key a write finds records by. To have one masked, classify it as personal (Setup, Compliance Categorization) in the checkpoint’s org before its take, or in {{target}} when the checkpoint keeps no classification.",
         "hiddenNamesCheckpoint": "Names of people the checkpoint does not hold, hidden from the user it was taken as: {{fields}}. A text may still say them. Give that user Read access to them (field-level security) and take the checkpoint again to have them looked for in the texts.",
         "optOuts": "Checkboxes that say what a person chose (an opt-out, a refusal or a consent), replayed as the checkpoint holds them: {{fields}}. Unticked, the record would say they chose otherwise.",
         "hiddenNamesTarget": "Names of people {{target}} hides from you: {{fields}}. They are not written, and a text may still say them. Get Read and Edit access to them (field-level security) to have them masked, and looked for in the texts.",

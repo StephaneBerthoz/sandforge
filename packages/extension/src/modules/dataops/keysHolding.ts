@@ -82,6 +82,13 @@ export class KeysHolding {
   }
 }
 
+/** Each key as a line names it: `Object.Field (n record(s))`. */
+export function heldKeysNamed(heldInKeys: HeldInKeys | undefined): string[] {
+  return Object.entries(heldInKeys ?? {}).flatMap(([object, fields]) =>
+    Object.entries(fields).map(([field, records]) => `${object}.${field} (${records} record(s))`),
+  );
+}
+
 /**
  * The line of a run's results that names the keys it wrote as read that hold
  * personal data, with the records of each, and what has them replaced.
@@ -94,9 +101,7 @@ export function heldInKeysLines(
   dryRun: boolean,
   leaveOut?: string,
 ): string[] {
-  const named = Object.entries(heldInKeys ?? {}).flatMap(([object, fields]) =>
-    Object.entries(fields).map(([field, records]) => `${object}.${field} (${records} record(s))`),
-  );
+  const named = heldKeysNamed(heldInKeys);
   if (named.length === 0) return [];
   return [
     `${dryRun ? 'would be written as read' : 'written as read'} though personal data was found in ` +
@@ -105,6 +110,27 @@ export function heldInKeysLines(
       'personal (Setup, Compliance Categorization) is anonymized' +
       `${leaveOut === undefined ? '' : `, and ${leaveOut} leaves one out of the copy`}` +
       '; --json counts them under heldInKeys',
+  ];
+}
+
+/**
+ * The same of a replay, whose fields are masked as the take read the org's
+ * classification, or as the other org holds it for what the take kept none of.
+ *
+ * @param target - What the other org is named by.
+ */
+export function heldInReplayKeysLines(
+  heldInKeys: HeldInKeys | undefined,
+  target: string,
+): string[] {
+  const named = heldKeysNamed(heldInKeys);
+  if (named.length === 0) return [];
+  return [
+    `written as read though personal data was found in ${named.length === 1 ? 'it' : 'them'}: ` +
+      `${named.join(', ')}: an External ID, or a field ${target} holds unique, is a key a write ` +
+      'finds records by; one classified as personal (Setup, Compliance Categorization) is masked: ' +
+      `classify it in the checkpoint's org before its take, or in ${target} when the checkpoint ` +
+      'keeps no classification',
   ];
 }
 

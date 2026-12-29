@@ -79,6 +79,20 @@ describe('the masking of checkpoint_replay', () => {
     ]);
   });
 
+  it('names the keys it wrote as read that hold personal data, and what has one masked', () => {
+    const answer = {
+      ...EVERYTHING,
+      target: { alias: 'DEV2' },
+      replay: { masked: { fields: [], heldInKeys: { Contact: { Legacy_Id__c: 2 } } } },
+    };
+    expect(replayMaskingLines({ dryRun: false, mask: true }, 0, answer).slice(1)).toEqual([
+      'Written as read though personal data was found in it: Contact.Legacy_Id__c (2 record(s)): ' +
+        'an External ID, or a field DEV2 holds unique, is a key a write finds records by; one ' +
+        'classified as personal (Setup, Compliance Categorization) is masked: classify it in the ' +
+        "checkpoint's org before its take, or in DEV2 when the checkpoint keeps no classification.",
+    ]);
+  });
+
   it('says of one that masks nothing that it does not, before and after, and names the replay that would, once it did less than its dry run said', () => {
     const asIs = { choices: { mask: false } };
     const words =

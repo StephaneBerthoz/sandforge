@@ -71,6 +71,7 @@ describe('anonymizationWords', () => {
         'title such as Mrs), the name of ' +
         'someone whose record the run does not read, a postal address, ' +
         'a date and most links; in a one-line text, a phone number written as digits in a row; ' +
+        'an External ID or a unique field no rule names, named when personal data is found in it; ' +
         'and any field SandForge does not recognize. ' +
         'Read the texts before you share the copy.',
     );
@@ -368,19 +369,16 @@ describe('the lists of a template a clone sets aside', () => {
 });
 
 describe('replayMaskingWords', () => {
-  it('says what a clone in the mode says, but that the long texts alone are read, in either mode', () => {
+  it('says what a clone in the mode says, but that the long texts are redacted in the mode standard too', () => {
     expect(replayMaskingWords('standard')).toBe(
       `${anonymizationWords('standard').replace('every text whatever it holds', 'every text of one line')} ` +
         'The long texts are redacted.',
     );
     expect(replayMaskingWords('standard')).not.toContain('every text whatever it holds');
-    expect(replayMaskingWords('everything')).toBe(
-      `${anonymizationWords('everything')} A replay reads the long texts alone: those of one ` +
-        'line are copied as they are.',
-    );
+    expect(replayMaskingWords('everything')).toBe(anonymizationWords('everything'));
   });
 
-  it('says so as a replay masks: the long text in either mode, the subject in neither', () => {
+  it('says so as a replay masks: the long text in either mode, the subject read in everything alone', () => {
     const written = [
       { name: 'Subject', type: 'string', createable: true },
       { name: 'Description', type: 'textarea', createable: true },
@@ -392,6 +390,10 @@ describe('replayMaskingWords', () => {
         masked.fields.map((field) => field.name),
         mode,
       ).not.toContain('Subject');
+      expect(
+        masked.texts.map((field) => field.name),
+        mode,
+      ).toEqual(mode === 'everything' ? ['Subject'] : []);
     }
   });
 });

@@ -1340,6 +1340,92 @@ describe('the masking of a replay, as Forge’s since 1.86', () => {
     );
   });
 
+  it('takes the person out of the texts of one line in the mode everything alone, and names the keys that hold one, written as read', async () => {
+    const spec = partialCopy();
+    Object.assign(spec.objects[1]!.rows[0]!, {
+      Badge__c: 'Badge of Ottoline Quenneville',
+      Legacy_Id__c: 'Ottoline Quenneville-12',
+      Crm_Key__c: 'C-0001',
+    });
+    spec.objects.push({
+      objectApiName: 'Task',
+      rows: [
+        { Id: T1, Subject: 'Call Ottoline Quenneville back', WhoId: C1, OwnerId: KEPT },
+        { Id: T2, Subject: 'Send the May catalog', WhoId: C1, OwnerId: KEPT },
+      ],
+    });
+    const key = (name: string, how: { unique?: boolean; externalId?: boolean }) => ({
+      name,
+      type: 'string',
+      createable: true,
+      nillable: true,
+      defaultedOnCreate: false,
+      length: 40,
+      ...how,
+    });
+    const target = () =>
+      targetWithContactFields().withObject('Contact', [
+        ...describedFields({ personAccounts: true, multiCurrency: true }).Contact,
+        key('Badge__c', {}),
+        key('Legacy_Id__c', { externalId: true }),
+        key('Crm_Key__c', { unique: true }),
+      ]);
+    const replayed = async (anonymizationMode: 'standard' | 'everything') =>
+      (await converted(spec, target(), { mask: true, anonymizationMode })).conversion;
+
+    const { dataset, summary } = await replayed('everything');
+    const contact = recordOf(dataset, 'Contact', C1)!.fields;
+    const person = `${String(contact.FirstName)} ${String(contact.LastName)}`;
+    expect(person).not.toContain('Quenneville');
+    expect(contact.Badge__c).toBe(`Badge of ${person}`);
+    expect(recordOf(dataset, 'Task', T1)!.fields.Subject).toBe(`Call ${person} back`);
+    expect(recordOf(dataset, 'Task', T2)!.fields.Subject).toBe('Send the May catalog');
+    // A key the other org finds records by goes as read, and is named when it says who.
+    expect(contact.Legacy_Id__c).toBe('Ottoline Quenneville-12');
+    expect(contact.Crm_Key__c).toBe('C-0001');
+    expect(summary.masked.shortTexts).toEqual(['Contact.Badge__c', 'Task.Subject']);
+    expect(summary.masked.heldInKeys).toEqual({ Contact: { Legacy_Id__c: 1 } });
+
+    // The mode standard reads none of them, as it did.
+    const standard = await replayed('standard');
+    expect(recordOf(standard.dataset, 'Task', T1)!.fields.Subject).toBe(
+      'Call Ottoline Quenneville back',
+    );
+    expect(standard.summary.masked).not.toHaveProperty('shortTexts');
+    expect(standard.summary.masked).not.toHaveProperty('heldInKeys');
+  });
+
+  it('gives apart what a link looks a record up by where the replay writes something else: as the checkpoint holds it', async () => {
+    const link = [
+      { objectApiName: 'Contact', fields: ['LastName', 'Email'] },
+      { objectApiName: 'Account', fields: ['Name'] },
+    ];
+    const masked = await converted(partialCopy(), targetWithContactFields(), { mask: true, link });
+    expect(contactOf(masked.conversion).LastName).not.toBe('Quenneville');
+    expect([...masked.conversion.linkedAsHeld]).toEqual([
+      [
+        `Contact-${C1}`,
+        { fields: { LastName: 'Quenneville', Email: 'ottoline.q@mail.test' }, masked: true },
+      ],
+    ]);
+    expect(JSON.stringify(masked.conversion.dataset)).not.toContain('Quenneville');
+
+    // Not masked, an address made unreachable is what the replays before wrote there too.
+    const spec = sandboxCheckpoint();
+    const { conversion } = await converted(spec, scratchTarget(), {
+      link: [{ objectApiName: 'Contact', fields: ['Email'] }],
+    });
+    for (const [, held] of conversion.linkedAsHeld) expect(held.masked).toBe(false);
+    expect(conversion.linkedAsHeld.size).toBeGreaterThan(0);
+
+    // Kept as they are, there is nothing to look up another way.
+    const kept = await converted(spec, scratchTarget(), {
+      contactPoints: 'kept',
+      link: [{ objectApiName: 'Contact', fields: ['Email'] }],
+    });
+    expect(kept.conversion.linkedAsHeld.size).toBe(0);
+  });
+
   it.each(['standard', 'everything'] as const)(
     'takes the phone of a contact out of its description as the checkpoint holds it, its contact points made fictional first, in the mode %s',
     async (anonymizationMode) => {

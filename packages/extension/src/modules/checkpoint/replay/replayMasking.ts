@@ -13,6 +13,10 @@
  *   another name, a checkbox that says something of a person
  *   (`everythingKindOf`), one the org classifies among them; never one that
  *   says what the person chose, an opt-out or a consent (`personalCheckboxes`).
+ *   Each text of one line none of them names is read as a clone reads it
+ *   (`shortTextsOf`), what proves to be personal data in it replaced; an
+ *   External ID or a field the org holds unique is written as read, a key the
+ *   next write may find records by, and read for what it holds, to be named.
  * - The free text neither names is redacted where it stands: the email
  *   addresses, phone numbers and identifiers it holds, and the values the
  *   record's masked fields held, replaced; the rest of the text kept. It was
@@ -29,7 +33,11 @@
 
 import type { OrgFieldClassification, RunAnonymizationMode } from '@sandforge/shared';
 import { type PIIDetector, personalFieldsByApiName } from '../../../core/precheck/PIIDetector.js';
-import { everythingFieldNames, everythingKindOf } from '../../dataops/everyPersonalField.js';
+import {
+  everythingFieldNames,
+  everythingKindOf,
+  shortTextsOf,
+} from '../../dataops/everyPersonalField.js';
 import { personalCheckboxesOf } from '../../dataops/personalCheckboxes.js';
 import { holdsValue } from '../../dataops/personalDataFields.js';
 import type { PIIFieldInfo } from '../../forge/ForgeAnonymizer.js';
@@ -62,6 +70,8 @@ export interface ReplayMaskedField {
   length?: number;
   /** Whether the other org holds the field's values unique, as its describe says. */
   unique?: boolean;
+  /** Whether the other org marks the field an External ID. */
+  externalId?: boolean;
   /** Whether the other org takes the field empty, as its describe says. */
   nillable?: boolean;
   /** The compound the field is a part of, which tells the part of an address. */
@@ -88,7 +98,14 @@ export interface ReplayMasking {
    * them, and named, while the others are unticked.
    */
   optOuts: string[];
+  /** In the mode `everything`, the texts of one line read for the personal data they hold. */
+  texts: ReplayText[];
+  /** In the mode `everything`, those that are keys of the other org: read too, and written as read. */
+  keys: ReplayText[];
 }
+
+/** A text of one line a replay reads, as the anonymizer takes it. */
+export type ReplayText = Pick<PIIFieldInfo, 'name' | 'type' | 'length'>;
 
 /**
  * What a replay masks of an object: see the module's comment.
@@ -160,7 +177,24 @@ export function replayMaskingOf(
       : written.filter(
           (field) => field.type.toLowerCase() === 'textarea' && !maskedNames.has(field.name),
         );
+  const texts =
+    mode === 'everything'
+      ? shortTextsOf(
+          objectApiName,
+          written.map((field) => ({ ...field, unique: false, externalId: false })),
+          [...maskedNames],
+        ).map(({ name }) => written.find((field) => field.name === name)!)
+      : [];
+  const isKey = (field: ReplayMaskedField): boolean =>
+    field.unique === true || field.externalId === true;
+  const textOf = ({ name, type, length }: ReplayMaskedField): ReplayText => ({
+    name,
+    type,
+    ...(length !== undefined ? { length } : {}),
+  });
   return {
+    texts: texts.filter((field) => !isKey(field)).map(textOf),
+    keys: texts.filter(isKey).map(textOf),
     fields: masked.map((field) => {
       const org = classified.get(field.name.toLowerCase());
       return {

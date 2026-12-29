@@ -28,6 +28,18 @@ describe('targetDescribeOf', () => {
     expect(fields[1]).not.toHaveProperty('length');
   });
 
+  it('says which field is an External ID, which a write may find records by', () => {
+    const { fields } = targetDescribeOf(
+      described([
+        { name: 'Legacy_Id__c', type: 'string', externalId: true },
+        { name: 'LastName', type: 'string', externalId: false },
+      ]),
+    );
+
+    expect(fields[0]).toMatchObject({ externalId: true });
+    expect(fields[1]).not.toHaveProperty('externalId');
+  });
+
   it('reads what the describe leaves out as the load takes it', () => {
     const { fields } = targetDescribeOf(described([{ name: 'LastName', type: 'string' }]));
 

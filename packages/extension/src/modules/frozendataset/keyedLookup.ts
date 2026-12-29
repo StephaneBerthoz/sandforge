@@ -23,6 +23,47 @@ export interface KeyedRecord {
   fields: Record<string, unknown>;
 }
 
+/**
+ * What of a record's identity key the dataset holds otherwise than its source
+ * did: a replay writes an email made unreachable, a name masked. The target
+ * holds the record under the source's value.
+ */
+export interface KeyAsHeld {
+  /** The key fields whose value changed, each with the source's. */
+  fields: Readonly<Record<string, unknown>>;
+  /** Whether masking changed one: what it wrote is made up, and may be the value of someone else there. */
+  masked: boolean;
+}
+
+/** A record with what the source held of its key, where the dataset holds something else. */
+export function withKeyAsHeld<R extends KeyedRecord>(
+  record: R,
+  asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
+): R {
+  const held = asHeld?.get(record.referenceId);
+  return held === undefined ? record : { ...record, fields: { ...record.fields, ...held.fields } };
+}
+
+/**
+ * What `records` are looked up by, one lookup after the other, a record found
+ * by the first left out of the second: the value the source held, then, where
+ * contact points alone changed it, the one written — the same from one run to
+ * the next, so that the target holds what an earlier run wrote under it.
+ * Never the value a masking made up. Looked up by what they write alone, a
+ * replay linked by email found none of the contacts the target holds, their
+ * addresses made unreachable first, and created every one again.
+ */
+export function lookupsOf(
+  records: readonly KeyedRecord[],
+  asHeld: ReadonlyMap<string, KeyAsHeld> | undefined,
+): KeyedRecord[][] {
+  const again = records.filter(({ referenceId }) => asHeld?.get(referenceId)?.masked === false);
+  return [
+    records.map((record) => withKeyAsHeld(record, asHeld)),
+    ...(again.length > 0 ? [again] : []),
+  ];
+}
+
 /** Field types whose value no statement compares as the dataset writes it. */
 const UNCOMPARABLE: ReadonlySet<string> = new Set([
   'datetime',

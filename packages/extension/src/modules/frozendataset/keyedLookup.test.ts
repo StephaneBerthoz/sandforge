@@ -4,8 +4,11 @@ import { MOST_WIRE_CHARS, wireLength } from '../../test/sampleSourceOrg.js';
 import {
   findByKeys,
   keysSharedOf,
+  lookupsOf,
   uncomparableKey,
   uncomparableKeyMessage,
+  withKeyAsHeld,
+  type KeyAsHeld,
   type KeyedLookupReads,
   type KeysShared,
 } from './keyedLookup.js';
@@ -222,6 +225,32 @@ describe('findByKeys, as the target types its fields', () => {
 
     expect(found.size).toBe(0);
     expect(target.asked).toEqual([]);
+  });
+});
+
+describe('lookupsOf', () => {
+  const written = { referenceId: 'Contact-1', fields: { Email: 'ada@x.test.invalid', Rank: 1 } };
+  const asHeld = (masked: boolean): ReadonlyMap<string, KeyAsHeld> =>
+    new Map([['Contact-1', { fields: { Email: 'ada@x.test' }, masked }]]);
+
+  it('looks a record up by what its source held of its key, then by the address made unreachable an earlier run wrote', () => {
+    const other = { referenceId: 'Contact-2', fields: { Email: 'bob@x.test' } };
+    expect(lookupsOf([written, other], asHeld(false))).toEqual([
+      [{ referenceId: 'Contact-1', fields: { Email: 'ada@x.test', Rank: 1 } }, other],
+      [written],
+    ]);
+  });
+
+  it('never looks one up by the value a masking made up, which may be someone else’s there', () => {
+    expect(lookupsOf([written], asHeld(true))).toEqual([
+      [{ referenceId: 'Contact-1', fields: { Email: 'ada@x.test', Rank: 1 } }],
+    ]);
+  });
+
+  it('looks a record up by what it writes when nothing changed its key', () => {
+    expect(lookupsOf([written], undefined)).toEqual([[written]]);
+    expect(lookupsOf([written], new Map())).toEqual([[written]]);
+    expect(withKeyAsHeld(written, undefined)).toBe(written);
   });
 });
 

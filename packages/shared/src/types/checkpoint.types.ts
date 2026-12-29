@@ -26,7 +26,7 @@
 import type { RunAnonymizationMode } from '../utils/anonymization-mode.js';
 import type { MutedAutomation } from '../utils/automation-mute.js';
 import type { OrgFieldClassification } from './dataops.types.js';
-import type { ForgeEmailLimit, ForgeUndoObjectResult } from './forge.types.js';
+import type { ForgeEmailLimit, ForgeUndoObjectResult, HeldInKeys } from './forge.types.js';
 import type { ISODateString } from './common.types.js';
 import type { SyncRestoreObjectResult, SyncUndeleteObjectResult } from './sync.types.js';
 import type { FrozenLoadRecordsInfo } from './frozen.types.js';
@@ -824,6 +824,19 @@ export interface CheckpointReplaySummary {
      * `Object.Field`. Absent when there is none.
      */
     optOuts?: string[];
+    /**
+     * In the mode `everything`, the texts of one line no rule names, read for
+     * the personal data they hold, which is replaced where it stands, as
+     * `Object.Field`. Absent when there is none.
+     */
+    shortTexts?: string[];
+    /**
+     * In the mode `everything`, the texts of one line written as read since
+     * the other org finds records by them, an External ID or a field it holds
+     * unique, that hold personal data, with how many records of each. Absent
+     * when none does.
+     */
+    heldInKeys?: HeldInKeys;
   };
   contactPoints: 'neutralized' | 'kept';
   /** Archived tasks and events replayed, which the other org holds live. */

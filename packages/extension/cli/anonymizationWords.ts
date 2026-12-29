@@ -60,7 +60,8 @@ const MODE_WORDS: Readonly<Record<RunAnonymizationMode, ModeWords>> = {
     left:
       `in a text, ${NAME_ALONE_LEFT}, the ` +
       'name of someone whose record the run does not read, a postal address, a date and most links; ' +
-      'in a one-line text, a phone number written as digits in a row; and any field SandForge does ' +
+      'in a one-line text, a phone number written as digits in a row; an External ID or a unique ' +
+      'field no rule names, named when personal data is found in it; and any field SandForge does ' +
       'not recognize',
   },
 };
@@ -448,8 +449,8 @@ const EVERY_TEXT = 'every text whatever it holds';
 
 /**
  * What a replay of a checkpoint that masks does to personal data, by its
- * mode: the words of a clone, but for the texts. In either mode a replay
- * redacts the long ones, and never reads one of a single line.
+ * mode: the words of a clone, but that a replay redacts the long texts in
+ * `standard` too. One of a single line is read in `everything` alone.
  *
  * @param everything - What asks for the rest, as its reader gives it.
  */
@@ -457,5 +458,5 @@ export function replayMaskingWords(mode: RunAnonymizationMode, everything?: stri
   const said = anonymizationWords(mode, everything);
   return mode === 'standard'
     ? `${said.replace(EVERY_TEXT, 'every text of one line')} The long texts are redacted.`
-    : `${said} A replay reads the long texts alone: those of one line are copied as they are.`;
+    : said;
 }

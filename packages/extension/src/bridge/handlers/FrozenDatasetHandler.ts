@@ -2965,12 +2965,13 @@ export class FrozenDatasetHandler implements DomainHandler {
     const checkpoint = kept.checkpoint;
     replay.checkpoint = { checkpoint, folder: kept.folder, annex: kept.annex };
     replay.choices = choices;
+    const config = replayConfigOf(request.config, choices);
     return {
-      config: replayConfigOf(request.config, choices),
+      config,
       sasDir: () => folder.dir,
       mappingStore,
       read: async () => {
-        replay.converted ??= await this.convertReplay(replay, choices, targetOrgId);
+        replay.converted ??= await this.convertReplay(replay, choices, targetOrgId, config);
         if (reads === 'load' || reads === 'preview') {
           replay.changedSince ??= await replayChangedSince({
             folder: kept.folder,
@@ -3119,6 +3120,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     replay: ReplayLoad,
     choices: CheckpointReplayChoices,
     targetOrgId: string,
+    { identityKeys }: Pick<FrozenProjectConfig, 'identityKeys'>,
   ): Promise<{ conversion: ReplayConversion; target: ReplayTarget }> {
     const kept = replay.checkpoint;
     if (kept === undefined) throw new Error('The checkpoint of the replay was not read');
@@ -3144,6 +3146,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           objects,
         ),
       targetName: replay.target.name,
+      ...(identityKeys !== undefined ? { identityKeys } : {}),
     });
     if ('refusal' in converted) {
       throw new ReplayRefused(converted.refusal.code, converted.refusal.message, {
@@ -4735,6 +4738,7 @@ export class FrozenDatasetHandler implements DomainHandler {
           ...(replay
             ? {
                 linkByKeys: true,
+                keysAsHeld: replay.converted?.conversion.linkedAsHeld,
                 contractOrgId: organizationKey(replay.target.organizationId),
               }
             : {}),
@@ -5416,7 +5420,9 @@ export class FrozenDatasetHandler implements DomainHandler {
           reload: parsed.reload,
           pilot: parsed.pilot ? {} : undefined,
           ...(parsed.writeEncrypted ? { writeEncrypted: true } : {}),
-          ...(replay ? { linkByKeys: true } : {}),
+          ...(replay
+            ? { linkByKeys: true, keysAsHeld: replay.converted?.conversion.linkedAsHeld }
+            : {}),
         })
         .catch(async (err: unknown) => {
           // Required fields the configuration leaves empty leave no plan:

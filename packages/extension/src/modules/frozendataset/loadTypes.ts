@@ -63,6 +63,8 @@ export interface TargetFieldDescribe {
   updateable?: boolean;
   /** Whether the target keeps the field's values unique, as its describe says. */
   unique?: boolean;
+  /** Set on an External ID, which a write may find records by. */
+  externalId?: boolean;
   /** Whether the field is the object's name, as its describe says. */
   nameField?: boolean;
   /** The compound the field is a part of, `BillingAddress` of `BillingCity`. */
