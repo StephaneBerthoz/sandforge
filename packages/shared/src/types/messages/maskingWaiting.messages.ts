@@ -12,7 +12,10 @@ export interface DataOpsMaskingsWaitingRequest extends BaseMessage {
   payload: {
     /** The org, by its id in the registry; absent, those of every org connected. */
     orgId?: string;
-    /** Count in the org what one kept without its count left, as an earlier version kept them. */
+    /**
+     * Count in the org what one kept without its count left, as an earlier
+     * version kept them: asked apart from the list, which it may keep waiting.
+     */
     count?: boolean;
   };
 }

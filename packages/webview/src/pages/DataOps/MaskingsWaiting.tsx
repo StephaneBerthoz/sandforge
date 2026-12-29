@@ -10,16 +10,18 @@ import type {
   MaskingWaiting,
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { useHeldFailure } from '../../hooks/useHeldFailure';
 import { Button } from '../../components/ui/Button';
 import { DangerConfirm } from '../../components/ui/DangerConfirm';
+import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
 import { ruleTypeLabel } from './AnonymizationTemplateEditor';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 
-/** How long the list may take: what a masking left may be counted in the org. */
-const LIST_TIMEOUT_MS = 120_000;
+/** How long what a masking left may take to be counted in the org. */
+const COUNT_TIMEOUT_MS = 120_000;
 
 /** What a masking was asked for, which its resume is asked for again. */
 export interface ResumedScope {
@@ -80,7 +82,7 @@ const ResumeOne: React.FC<{
     {
       responseType: 'dataops:anonymize:coverage:response',
       errorType: 'dataops:error',
-      timeoutMs: LIST_TIMEOUT_MS,
+      timeoutMs: COUNT_TIMEOUT_MS,
     },
   );
   const place = coverage.data?.checkpoint;
@@ -200,15 +202,34 @@ function stoppedWords(t: TFunction, one: MaskingWaiting): string {
 }
 
 /**
+ * Whether what one left is asked of the org: nothing kept of it says it, as
+ * of one killed in an earlier version, and it says where it stopped and under
+ * which filter.
+ */
+function isToCount(one: MaskingWaiting): boolean {
+  return (
+    one.left === undefined && !one.goesOn && !one.filterUnknown && one.notResumed !== 'noPlace'
+  );
+}
+
+/**
  * The maskings of the org that stopped before their end, whatever was masked
  * since: the objects and the filter of each, how many records it left with
  * their values, and its two ways out, Resume and Abandon.
  *
  * The tab said one a template, under the template picked, and masking
- * something else with it made the tab, and SandForge, forget it. Nothing is
- * drawn when none waits.
+ * something else with it made the tab, and SandForge, forget it. The list is
+ * read of this machine, then what one left without its number is counted in
+ * the org, apart: a count that takes long, or fails, never holds the list
+ * back. A list that could not be read says so, with a Retry; nothing is drawn
+ * when none waits.
  */
-export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => {
+export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => (
+  // One org's words, of a list not read or of one given up, are not another's.
+  <MaskingsOfOrg key={props.orgId} {...props} />
+);
+
+const MaskingsOfOrg: React.FC<MaskingsWaitingProps> = (props) => {
   const { orgId, orgName, busy, onAbandon } = props;
   const { t } = useTranslation();
   const headingId = useId();
@@ -217,26 +238,49 @@ export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => {
   const [givenUp, setGivenUp] = useState<string | null>(null);
   const list = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
     'dataops:maskings-waiting',
+    { orgId },
+    { errorType: 'dataops:error' },
+  );
+  const toCount = list.data?.maskings.some(isToCount) ?? false;
+  const counts = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
+    'dataops:maskings-waiting',
     { orgId, count: true },
     {
-      responseType: 'dataops:maskings-waiting:response',
       errorType: 'dataops:error',
-      timeoutMs: LIST_TIMEOUT_MS,
-      dropOnChange: true,
+      timeoutMs: COUNT_TIMEOUT_MS,
+      skip: !toCount,
     },
   );
   const { refetch } = list;
+  const { refetch: recount } = counts;
   const wasBusy = useRef(busy);
   useEffect(() => {
-    if (wasBusy.current && !busy) refetch();
+    if (wasBusy.current && !busy) {
+      refetch();
+      if (toCount) recount();
+    }
     wasBusy.current = busy;
-  }, [busy, refetch]);
+  }, [busy, refetch, recount, toCount]);
+  const unread = useHeldFailure(list.error, list.loading);
 
-  const maskings = list.data?.maskings ?? [];
+  /** What one left once the org answered, by its id alone: the list is what says the rest of it. */
+  const countedOf = (id: string): number | undefined =>
+    counts.loading || counts.error !== null
+      ? undefined
+      : counts.data?.maskings.find((one) => one.id === id)?.left;
+  const maskings = (list.data?.maskings ?? []).map((one) => {
+    const left = isToCount(one) ? countedOf(one.id) : one.left;
+    return left === undefined ? one : { ...one, left };
+  });
   const chosen = maskings.find(({ id }) => id === asked?.id);
   const isGivenUp =
-    givenUp !== null && !busy && !list.loading && !maskings.some(({ id }) => id === givenUp);
-  if (maskings.length === 0 && !isGivenUp) return null;
+    givenUp !== null &&
+    list.data !== null &&
+    unread === null &&
+    !busy &&
+    !list.loading &&
+    !maskings.some(({ id }) => id === givenUp);
+  if (maskings.length === 0 && !isGivenUp && unread === null) return null;
 
   const objectsOf = (one: MaskingWaiting): string =>
     one.objects.join(', ') || t('dataops.waiting.objectsNotKept');
@@ -252,6 +296,21 @@ export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => {
       </h3>
       {maskings.length > 0 && (
         <p className="text-xs text-text-secondary">{t('dataops.waiting.intro')}</p>
+      )}
+      {unread !== null && (
+        <div className="flex flex-col items-start gap-2" data-testid="waiting-unread">
+          <ErrorBanner message={t('dataops.waiting.unread', { error: unread })} />
+          <Button
+            variant="secondary"
+            size="sm"
+            loading={list.loading}
+            focusableWhenDisabled
+            onClick={refetch}
+            data-testid="waiting-retry"
+          >
+            {t('common.retry')}
+          </Button>
+        </div>
       )}
       {isGivenUp && (
         <p role="status" className="text-xs text-text-primary" data-testid="waiting-given-up">
@@ -280,7 +339,11 @@ export const MaskingsWaiting: React.FC<MaskingsWaitingProps> = (props) => {
                 </span>
                 <span data-testid="waiting-left">
                   {one.left === undefined
-                    ? t('dataops.waiting.leftUnknown')
+                    ? t(
+                        counts.loading && isToCount(one)
+                          ? 'dataops.waiting.counting'
+                          : 'dataops.waiting.leftUnknown',
+                      )
                     : t('dataops.waiting.left', {
                         count: one.left,
                         formatted: formatNumber(one.left),

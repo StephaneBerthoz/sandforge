@@ -1558,7 +1558,11 @@ until it is resumed.
 
 - **Where they are listed.** The Masking tab lists each masking of the org that
   stopped, with its objects, its filter, the template, how many records it left
-  when that is known, and two ways out, **Resume** and **Abandon**. One that can
+  when that is known, and two ways out, **Resume** and **Abandon**. What one
+  killed before 1.96.0 left is counted in the org after the list is drawn, over
+  the person accounts alone where it masks them alone, and not at all where its
+  filter or its rules no longer say which records those are. A list that could
+  not be read says so, on the tab and on Home, with **Retry**. One that can
   no longer be resumed -- its template's rules changed, its template was
   deleted, nothing kept of it says where it stopped -- says why, and offers
   **Abandon** alone. One that another window or command line of this machine

@@ -3913,6 +3913,7 @@
     "waiting": {
       "title": "Masquages arrêtés avant la fin",
       "intro": "Les enregistrements que chacun a laissés gardent leurs valeurs jusqu’à sa reprise. Masquer autre chose n’y change rien.",
+      "unread": "Impossible de lire si un masquage s’est arrêté avant la fin en laissant des enregistrements avec leurs valeurs : {{error}}",
       "objectsNotKept": "Objets non conservés",
       "filter": "Filtre : {{where}}",
       "noFilter": "Tous les enregistrements, sans filtre",
@@ -3920,6 +3921,7 @@
       "left_one": "{{formatted}} enregistrement laissé avec ses valeurs",
       "left_other": "{{formatted}} enregistrements laissés avec leurs valeurs",
       "leftUnknown": "Les enregistrements qu’il a laissés ne sont pas comptés",
+      "counting": "Décompte des enregistrements qu’il a laissés…",
       "template": "Avec « {{name}} ».",
       "templateGone": "Avec un modèle supprimé depuis.",
       "stopped": "Arrêté le {{date}}.",
@@ -5418,6 +5420,7 @@
     },
     "maskingsWaiting": {
       "title": "Masquages arrêtés",
+      "unread": "Impossible de lire si un masquage s’est arrêté avant la fin en laissant des enregistrements avec leurs valeurs : {{error}}",
       "line_one": "{{objects}} sur {{org}} : {{formatted}} enregistrement garde ses valeurs",
       "line_other": "{{objects}} sur {{org}} : {{formatted}} enregistrements gardent leurs valeurs",
       "uncounted": "{{objects}} sur {{org}} : des enregistrements gardent leurs valeurs",

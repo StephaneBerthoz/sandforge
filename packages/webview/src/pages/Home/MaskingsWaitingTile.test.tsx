@@ -6,11 +6,13 @@ import type { SalesforceOrg } from '@sandforge/shared';
 import { MaskingsWaitingTile } from './MaskingsWaitingTile';
 
 let data: unknown;
+let error: string | null;
+const refetch = vi.fn();
 const asked = vi.fn();
 vi.mock('../../hooks/useBridgeQuery', () => ({
   useBridgeQuery: (type: string, payload: unknown) => {
     asked(type, payload);
-    return { data, loading: false, error: null, errorCode: null, refetch: vi.fn() };
+    return { data, loading: false, error, errorCode: null, refetch };
   },
 }));
 
@@ -27,6 +29,7 @@ const masking = (id: string, orgId: string, more: Record<string, unknown> = {}) 
 beforeEach(() => {
   vi.clearAllMocks();
   data = null;
+  error = null;
 });
 
 describe('the maskings that stopped, on Home', () => {
@@ -54,6 +57,21 @@ describe('the maskings that stopped, on Home', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Masking on uat' }));
     expect(onOpen).toHaveBeenCalledExactlyOnceWith('org-2');
+  });
+
+  it('says the list could not be read, and reads it again', async () => {
+    error = 'No answer in 30 s.';
+    const { container, rerender } = render(<MaskingsWaitingTile orgs={ORGS} onOpen={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Whether a masking stopped before its end, and left records with their values, could not be read: No answer in 30 s.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    error = null;
+    data = { maskings: [] };
+    rerender(<MaskingsWaitingTile orgs={ORGS} onOpen={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('says nothing before the answer, with none, of one still writing, or of an org gone', () => {

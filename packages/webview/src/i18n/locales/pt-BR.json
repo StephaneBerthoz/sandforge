@@ -3913,6 +3913,7 @@
     "waiting": {
       "title": "Mascaramentos que pararam antes do fim",
       "intro": "Os registros que cada um deixou mantêm seus valores até que ele seja retomado. Mascarar outra coisa não muda nada neles.",
+      "unread": "Não foi possível ler se algum mascaramento parou antes do fim e deixou registros com seus valores: {{error}}",
       "objectsNotKept": "Objetos não guardados",
       "filter": "Filtro: {{where}}",
       "noFilter": "Todos os registros, sem filtro",
@@ -3920,6 +3921,7 @@
       "left_one": "{{formatted}} registro ficou com seus valores",
       "left_other": "{{formatted}} registros ficaram com seus valores",
       "leftUnknown": "Os registros que ele deixou não estão contados",
+      "counting": "Contando os registros que ele deixou…",
       "template": "Com “{{name}}”.",
       "templateGone": "Com um modelo excluído desde então.",
       "stopped": "Parou em {{date}}.",
@@ -5418,6 +5420,7 @@
     },
     "maskingsWaiting": {
       "title": "Mascaramentos parados",
+      "unread": "Não foi possível ler se algum mascaramento parou antes do fim e deixou registros com seus valores: {{error}}",
       "line_one": "{{objects}} em {{org}}: {{formatted}} registro mantém seus valores",
       "line_other": "{{objects}} em {{org}}: {{formatted}} registros mantêm seus valores",
       "uncounted": "{{objects}} em {{org}}: há registros que mantêm seus valores",

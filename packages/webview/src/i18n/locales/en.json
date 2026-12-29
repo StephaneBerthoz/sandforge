@@ -3913,6 +3913,7 @@
     "waiting": {
       "title": "Maskings that stopped before their end",
       "intro": "The records each of them left keep their values until it is resumed. Masking anything else changes nothing of them.",
+      "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
       "objectsNotKept": "Objects not kept",
       "filter": "Filter: {{where}}",
       "noFilter": "Every record, no filter",
@@ -3920,6 +3921,7 @@
       "left_one": "{{formatted}} record left with its values",
       "left_other": "{{formatted}} records left with their values",
       "leftUnknown": "The records it left are not counted",
+      "counting": "Counting the records it left…",
       "template": "With “{{name}}”.",
       "templateGone": "With a template deleted since.",
       "stopped": "Stopped {{date}}.",
@@ -5418,6 +5420,7 @@
     },
     "maskingsWaiting": {
       "title": "Maskings that stopped",
+      "unread": "Whether a masking stopped before its end, and left records with their values, could not be read: {{error}}",
       "line_one": "{{objects}} on {{org}}: {{formatted}} record keeps its values",
       "line_other": "{{objects}} on {{org}}: {{formatted}} records keep their values",
       "uncounted": "{{objects}} on {{org}}: records left with their values",

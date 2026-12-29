@@ -23,13 +23,20 @@ const state = (data: unknown, more: Partial<QueryState> = {}): QueryState => ({
 });
 
 let list: QueryState;
+/** What the second request, which counts in the org, answers. */
+let counts: QueryState;
 let coverage: QueryState;
 const asked = vi.fn();
 
 vi.mock('../../hooks/useBridgeQuery', () => ({
-  useBridgeQuery: (type: string, payload: unknown) => {
-    asked(type, payload);
-    return type === 'dataops:maskings-waiting' ? list : coverage;
+  useBridgeQuery: (
+    type: string,
+    payload: { count?: boolean },
+    options?: { skip?: boolean; timeoutMs?: number },
+  ) => {
+    if (!options?.skip) asked(type, payload);
+    if (type !== 'dataops:maskings-waiting') return coverage;
+    return payload.count ? counts : list;
   },
 }));
 
@@ -95,6 +102,7 @@ const panel = (more: Partial<MaskingsWaitingProps> = {}) => (
 beforeEach(() => {
   vi.clearAllMocks();
   list = state({ maskings: [CONTACTS, LEADS] });
+  counts = state(null);
   coverage = state({
     templateId: 'tpl-1',
     objects: [],
@@ -118,7 +126,8 @@ beforeEach(() => {
 describe('the maskings that stopped, on the Masking tab', () => {
   it('lists each with its objects, its filter, what it left and its two ways out', () => {
     render(panel());
-    expect(asked).toHaveBeenCalledWith('dataops:maskings-waiting', { orgId: 'org-1', count: true });
+    // Nothing to count in the org: both runs kept what they left.
+    expect(asked.mock.calls).toEqual([['dataops:maskings-waiting', { orgId: 'org-1' }]]);
 
     const contacts = within(screen.getByTestId('waiting-run-1'));
     expect(contacts.getByText('Contact')).toBeInTheDocument();
@@ -147,6 +156,82 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(screen.getByTestId('waiting-run-3')).toHaveTextContent(
       `Stopped after ${date(stoppedAfter)}.`,
     );
+  });
+
+  it('lists them before what a killed one left is counted, whatever the count takes', () => {
+    const { left: _left, ...killed } = CONTACTS;
+    list = state({
+      maskings: [
+        killed,
+        LEADS,
+        { ...killed, id: 'run-3', filterUnknown: true },
+        { ...killed, id: 'run-4', notResumed: 'noPlace' },
+        { ...killed, id: 'run-5', goesOn: true },
+      ],
+    });
+    counts = state(null, { loading: true });
+    const { rerender } = render(panel());
+    const left = (id: string): HTMLElement =>
+      within(screen.getByTestId(`waiting-${id}`)).getByTestId('waiting-left');
+    expect(asked).toHaveBeenCalledWith('dataops:maskings-waiting', { orgId: 'org-1', count: true });
+    expect(left('run-1')).toHaveTextContent('Counting the records it left…');
+    expect(left('run-2')).toHaveTextContent('1 record left with its values');
+    for (const id of ['run-3', 'run-4', 'run-5']) {
+      expect(left(id)).toHaveTextContent('The records it left are not counted');
+    }
+    expect(screen.getByTestId('waiting-resume-run-1')).toBeEnabled();
+
+    counts = state({ maskings: [{ ...killed, left: 1200 }] });
+    rerender(panel());
+    expect(left('run-1')).toHaveTextContent('1,200 records left with their values');
+
+    // The org did not count them in time: the list stands, and says no number.
+    counts = state(null, { error: 'No answer in 120 s.' });
+    rerender(panel());
+    expect(left('run-1')).toHaveTextContent('The records it left are not counted');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says the list could not be read, and reads it again, keeping what it held', () => {
+    list = state(null, { error: 'No answer in 30 s.' });
+    const { refetch } = list;
+    const { rerender } = render(panel());
+    const said =
+      'Whether a masking stopped before its end, and left records with their values, could not be read: No answer in 30 s.';
+    expect(screen.getByRole('alert')).toHaveTextContent(said);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+
+    // Read again: the words and the button stay until it has answered.
+    list = state(null, { loading: true });
+    rerender(panel());
+    expect(screen.getByRole('alert')).toHaveTextContent(said);
+
+    list = state({ maskings: [CONTACTS] });
+    rerender(panel());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('waiting-run-1')).toBeInTheDocument();
+
+    list = state({ maskings: [CONTACTS] }, { error: 'No answer in 30 s.' });
+    rerender(panel());
+    expect(screen.getByRole('alert')).toHaveTextContent(said);
+    expect(screen.getByTestId('waiting-run-1')).toBeInTheDocument();
+  });
+
+  it('says nothing of the org left once another is picked', () => {
+    list = state(null, { error: 'No answer in 30 s.' });
+    const { container, rerender } = render(panel());
+    list = state(null, { loading: true });
+    rerender(panel({ orgId: 'org-2', orgName: 'uat' }));
+    expect(container).toBeEmptyDOMElement();
+
+    list = state({ maskings: [{ ...CONTACTS, orgId: 'org-2' }] });
+    rerender(panel({ orgId: 'org-2', orgName: 'uat' }));
+    fireEvent.click(screen.getByTestId('waiting-abandon-run-1'));
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    list = state({ maskings: [] });
+    rerender(panel());
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('draws nothing when none waits', () => {
@@ -233,6 +318,11 @@ describe('the maskings that stopped, on the Masking tab', () => {
     expect(refetch).not.toHaveBeenCalled();
     rerender(panel());
     expect(refetch).toHaveBeenCalledTimes(1);
+
+    // A list that could not be read does not say it is gone.
+    list = state(null, { error: 'No answer in 30 s.' });
+    rerender(panel());
+    expect(screen.queryByTestId('waiting-given-up')).toBeNull();
 
     list = state({ maskings: [] });
     rerender(panel());

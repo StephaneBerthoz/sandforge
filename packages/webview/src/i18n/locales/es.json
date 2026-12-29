@@ -3913,6 +3913,7 @@
     "waiting": {
       "title": "Enmascaramientos que se detuvieron antes del final",
       "intro": "Los registros que dejó cada uno conservan sus valores hasta que se reanude. Enmascarar otra cosa no cambia nada en ellos.",
+      "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",
       "objectsNotKept": "Objetos no conservados",
       "filter": "Filtro: {{where}}",
       "noFilter": "Todos los registros, sin filtro",
@@ -3920,6 +3921,7 @@
       "left_one": "{{formatted}} registro queda con sus valores",
       "left_other": "{{formatted}} registros quedan con sus valores",
       "leftUnknown": "Los registros que dejó no están contados",
+      "counting": "Contando los registros que dejó…",
       "template": "Con «{{name}}».",
       "templateGone": "Con una plantilla eliminada desde entonces.",
       "stopped": "Se detuvo el {{date}}.",
@@ -5418,6 +5420,7 @@
     },
     "maskingsWaiting": {
       "title": "Enmascaramientos detenidos",
+      "unread": "No se pudo leer si algún enmascaramiento se detuvo antes del final y dejó registros con sus valores: {{error}}",
       "line_one": "{{objects}} en {{org}}: {{formatted}} registro conserva sus valores",
       "line_other": "{{objects}} en {{org}}: {{formatted}} registros conservan sus valores",
       "uncounted": "{{objects}} en {{org}}: hay registros que conservan sus valores",

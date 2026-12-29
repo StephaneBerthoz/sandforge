@@ -1,12 +1,19 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShieldAlert } from 'lucide-react';
 import { orgDisplayName } from '@sandforge/shared';
 import type { DataOpsMaskingsWaitingResponse, SalesforceOrg } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
+import { useHeldFailure } from '../../hooks/useHeldFailure';
 import { BentoTile } from '../../components/ui/BentoGrid';
 import { Button } from '../../components/ui/Button';
+import { PartBoundary } from '../../components/ui/PartBoundary';
 import { formatNumber } from '../../utils/formatters';
+
+/** That the list could not be read, fetched when it could not: Home paints without it. */
+const ErrorBanner = lazy(() =>
+  import('../../components/ui/ErrorBanner').then((module) => ({ default: module.ErrorBanner })),
+);
 
 /** Props for {@link MaskingsWaitingTile}. */
 export interface MaskingsWaitingTileProps {
@@ -20,20 +27,20 @@ export interface MaskingsWaitingTileProps {
  * Home's word on the maskings that stopped before their end, whatever was
  * masked since and on whichever org: the records each left keep their values,
  * and nothing but the Masking tab said so. Read from this machine, never from
- * an org. Nothing when none waits, nor before the list has answered.
+ * an org. Nothing when none waits, nor before the list has answered; one that
+ * could not be read says so, with a Retry, as one may wait.
  */
 export const MaskingsWaitingTile: React.FC<MaskingsWaitingTileProps> = ({ orgs, onOpen }) => {
   const { t } = useTranslation();
-  const { data } = useBridgeQuery<DataOpsMaskingsWaitingResponse['payload']>(
-    'dataops:maskings-waiting',
-    {},
-    { errorType: 'dataops:error' },
-  );
+  const { data, loading, error, refetch } = useBridgeQuery<
+    DataOpsMaskingsWaitingResponse['payload']
+  >('dataops:maskings-waiting', {}, { errorType: 'dataops:error' });
+  const unread = useHeldFailure(error, loading);
   const stopped = (data?.maskings ?? []).filter((one) => !one.goesOn);
   const byOrg = orgs
     .map((org) => ({ org, maskings: stopped.filter((one) => one.orgId === org.id) }))
     .filter(({ maskings }) => maskings.length > 0);
-  if (byOrg.length === 0) return null;
+  if (byOrg.length === 0 && unread === null) return null;
 
   return (
     <BentoTile colSpan={1} rowSpan={1}>
@@ -42,6 +49,25 @@ export const MaskingsWaitingTile: React.FC<MaskingsWaitingTileProps> = ({ orgs, 
           <ShieldAlert className="h-4 w-4 text-status-warning" aria-hidden="true" />
           {t('home.maskingsWaiting.title')}
         </h3>
+        {unread !== null && (
+          <div className="flex flex-col items-start gap-2" data-testid="home-waiting-unread">
+            <PartBoundary note={t('home.maskingsWaiting.unread', { error: unread })}>
+              <Suspense fallback={null}>
+                <ErrorBanner message={t('home.maskingsWaiting.unread', { error: unread })} />
+              </Suspense>
+            </PartBoundary>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={loading}
+              focusableWhenDisabled
+              onClick={refetch}
+              data-testid="home-waiting-retry"
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        )}
         {byOrg.map(({ org, maskings }) => (
           <div key={org.id} className="flex flex-col items-start gap-2">
             <ul className="flex flex-col gap-1 text-xs text-text-primary">
