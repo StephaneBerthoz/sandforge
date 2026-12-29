@@ -266,6 +266,8 @@ export interface ForgeFormState extends Pick<
    * discovery, the target's automation and its gaps had been read.
    */
   rootsPastTheRun: boolean;
+  /** The query chooses no record, as that read said: Discover is held back too. */
+  rootsNone: boolean;
   /**
    * Put the newest of the records the typed query chooses in its place, as
    * many as a run takes: `ORDER BY CreatedDate DESC, Id DESC LIMIT <n>` written into
@@ -912,6 +914,8 @@ export function useForgeForm(): ForgeFormState {
   // the graph, read the target's automation and its gaps first. Run for real,
   // the refusal came 403 requests to the source and 74 to the target late.
   const rootsPastTheRun = !wholeOrg && roots.status === 'read' && roots.preview?.more === true;
+  // One that chooses none is a record that is not there: its run is refused.
+  const rootsNone = !wholeOrg && roots.status === 'read' && roots.preview?.chosen === 0;
   const canDiscover =
     hasInput() &&
     !recordNotInSource &&
@@ -919,7 +923,7 @@ export function useForgeForm(): ForgeFormState {
     sourceOrgId.length > 0 &&
     targetOrgId.length > 0 &&
     !sameOrgSelected &&
-    (wholeOrg || (rootQueryIssue === undefined && !rootsPastTheRun));
+    (wholeOrg || (rootQueryIssue === undefined && !rootsPastTheRun && !rootsNone));
 
   /** Refs to the depth chips so arrow-key nav can move DOM focus. */
   const depthRefs = useRef<Partial<Record<ForgeDepth, HTMLButtonElement | null>>>({});
@@ -1436,6 +1440,7 @@ export function useForgeForm(): ForgeFormState {
     rootQueryIssue,
     roots,
     rootsPastTheRun,
+    rootsNone,
     takeNewest,
     queryBefore181,
     templateSoqlQuery,

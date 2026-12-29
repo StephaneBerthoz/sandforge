@@ -731,6 +731,26 @@ describe('useForgeForm holding Discover for a query that chooses more than a run
     expect(result.current.rootsPastTheRun).toBe(false);
     expect(result.current.canDiscover).toBe(true);
   });
+
+  it('holds Discover while the query chooses no record, whose run would be refused', () => {
+    // Said under the query, it went on all the same, to a Review with
+    // nothing left to decide.
+    const { result } = renderHook(() => useForgeForm());
+    act(() => {
+      result.current.setSourceOrgId('org-src');
+      result.current.setTargetOrgId('org-tgt');
+      result.current.setInputMode('soql');
+      result.current.setSoqlQuery(energy);
+    });
+    answerRoots(energy, 0, false);
+
+    expect(result.current.rootsNone).toBe(true);
+    expect(result.current.canDiscover).toBe(false);
+
+    act(() => result.current.setSoqlQuery(newest));
+    answerRoots(newest, 37, false);
+    expect(result.current.canDiscover).toBe(true);
+  });
 });
 
 describe('useForgeForm reusing the last graph', () => {

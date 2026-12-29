@@ -760,9 +760,11 @@ export const ForgeInput: React.FC = () => {
                           ? t(issueHint)
                           : form.rootsPastTheRun
                             ? t('forge.hintRootsPastTheRun')
-                            : form.inputMode === 'ai'
-                              ? t('forge.hintAiUnchecked')
-                              : t('forge.hintNoInput')}
+                            : form.rootsNone
+                              ? t('forge.hintRootsQuery')
+                              : form.inputMode === 'ai'
+                                ? t('forge.hintAiUnchecked')
+                                : t('forge.hintNoInput')}
             </p>
           )}
 
