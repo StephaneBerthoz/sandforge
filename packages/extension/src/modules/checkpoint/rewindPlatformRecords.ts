@@ -110,8 +110,10 @@ export class PlatformRecords {
    * reached the org, is said over: the journal ending on its name, the rewind
    * would read as stopped while the org was at it (`remakingUnderway`). The
    * relations of emails refused for one of them go again apart from it
-   * (`SplitRun.refusedWithOthers`): should a call of those throw, the next
-   * rewind finds the ones made before it by their email.
+   * (`SplitRun.refusedWithOthers`). What a call of those throws is given as
+   * the answer of each record left (`MadeAnswer.lost`), beside those made
+   * before it: thrown, they were named nowhere, and stayed in the org as the
+   * undo of the rewind said it had taken it all back.
    */
   async create(
     org: PlatformRecordsWriter,
@@ -147,8 +149,13 @@ export class PlatformRecords {
         },
       });
     } catch (err: unknown) {
-      if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
-      throw err;
+      if (!answers.some(({ success }) => success)) {
+        if (whatTheWriteLeft(err) !== 'may-have-written') await journal.wrote();
+        throw err;
+      }
+      const lost = err instanceof Error ? err : new Error(String(err));
+      const error = extractErrorMessage(err);
+      for (const place of places) answers[place] ??= { success: false, error, lost };
     }
     if (!answers.some(({ success, lost }) => success || lost)) await journal.wrote();
     return this.among(answers);

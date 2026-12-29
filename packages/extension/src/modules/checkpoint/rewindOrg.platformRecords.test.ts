@@ -15,6 +15,7 @@ import {
   clock,
   contact,
   id,
+  journalKinds,
   opportunity,
   previewed,
   removeTaken,
@@ -635,5 +636,137 @@ describe('a person account made again', () => {
     expect(outcome.rewound && outcome.notes.join(' ')).toContain(
       'The contacts of the person accounts made again could not be read (No such column)',
     );
+  });
+});
+
+describe('the relations of an email made again', () => {
+  const TIES = 'EmailMessageRelation';
+  const EMAIL = 'EmailMessage';
+  const email = id('02s', 1);
+  const tie = (n: number): string => id('0Rl', n);
+
+  /** Refuses every relation of a call for one whose record has no address, as the org does. */
+  class EmailOrg extends RewindTestOrg {
+    /** Whether the user the rewind writes as reads the addresses. */
+    readsAddresses = true;
+    /** Thrown by the second call that would write, when set. */
+    throws?: Error;
+    private accepted = 0;
+
+    constructor() {
+      super({
+        fields: {
+          ...FIELDS,
+          [EMAIL]: [...STAMP_FIELDS, writable('Subject')],
+          // Never changed once made, it has no date of a last change.
+          [TIES]: [
+            ...STAMP_FIELDS.filter(({ name }) => !name.startsWith('LastModified')),
+            lookup('EmailMessageId', EMAIL, { updateable: false }),
+            lookup('RelationId', 'Contact', { updateable: false }),
+            writable('RelationType', 'picklist', { updateable: false }),
+            writable('RelationAddress', 'string', { updateable: false }),
+          ],
+        },
+        children: {
+          ...CHILDREN,
+          [EMAIL]: [{ childSObject: TIES, field: 'EmailMessageId', cascadeDelete: true }],
+        },
+      });
+    }
+
+    override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+      if (objectApiName !== TIES) return super.create(objectApiName, records);
+      const addresses = new Map(this.all('Contact').map((row) => [String(row.Id), row.Email]));
+      if (records.some((row) => !row.RelationAddress && !addresses.get(String(row.RelationId)))) {
+        return records.map(() => ({
+          success: false,
+          errors: [
+            {
+              statusCode: 'INVALID_EMAIL_ADDRESS',
+              message: 'Person does not have an accessible email address: [ToAddress]',
+            },
+          ],
+        }));
+      }
+      if (this.throws && this.accepted++ > 0) throw this.throws;
+      return super.create(objectApiName, records);
+    }
+
+    override async query(soql: string, options?: { scanAll?: boolean }) {
+      if (!this.readsAddresses && soql.startsWith('SELECT Id, Email FROM Contact')) {
+        throw new Error("No such column 'Email' on entity 'Contact'");
+      }
+      return super.query(soql, options);
+    }
+  }
+
+  const people = [1, 2, 3, 4];
+
+  /** An email tied to four contacts, its relations deleted since the checkpoint, the fourth contact without an address. */
+  const untied = async (): Promise<{ t: Taken; org: EmailOrg }> => {
+    const org = new EmailOrg();
+    const t = await taken(
+      () => {
+        org.add('Account', { Id: account(1), Name: 'Account one' });
+        org.add(EMAIL, { Id: email, Subject: 'Re: broken' });
+        for (const n of people) {
+          org.add('Contact', {
+            Id: contact(n),
+            LastName: `Person ${n}`,
+            AccountId: account(1),
+            Email: n === 4 ? null : `person${n}@example.com`,
+          });
+          org.add(TIES, {
+            Id: tie(n),
+            EmailMessageId: email,
+            RelationId: contact(n),
+            RelationType: 'ToAddress',
+            RelationAddress: `person${n}@example.com`,
+          });
+        }
+      },
+      org,
+      ['Account', 'Contact', EMAIL, TIES],
+    );
+    clock.now = SINCE;
+    for (const n of people) goneForGood(t, TIES, tie(n));
+    return { t, org };
+  };
+  const tiedTo = (t: Taken): unknown[] => t.org.all(TIES).map((row) => row.RelationId);
+  const lastRewindOf = async (t: Taken): Promise<string> => {
+    const read = await t.store.read(t.checkpoint.checkpointId);
+    return String(read?.checkpoint?.lastRewind?.rewindId);
+  };
+
+  it('undoes the relations made before a call that never reached the org', async () => {
+    const { t, org } = await untied();
+    org.readsAddresses = false;
+    org.throws = Object.assign(new Error('connect refused'), { code: 'ECONNREFUSED' });
+    const diff = await previewed(t);
+
+    await expect(rewound(t, diff.previewId, RECREATE)).rejects.toThrow('connect refused');
+    expect(tiedTo(t)).toEqual([contact(1), contact(2)]);
+
+    const undo = await undone(t, await lastRewindOf(t));
+
+    expect(undo.status).toBe('success');
+    expect(tiedTo(t)).toEqual([]);
+  });
+
+  it('still waits for a call whose answer was lost, the relations made before it named', async () => {
+    const { t, org } = await untied();
+    org.readsAddresses = false;
+    org.throws = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
+    const diff = await previewed(t);
+
+    await expect(rewound(t, diff.previewId, RECREATE)).rejects.toThrow('socket hang up');
+
+    expect(journalKinds(t.folder, await lastRewindOf(t))).toContain('recreated');
+    clock.now += 60_000;
+    expect(await rewound(t, (await previewed(t)).previewId, RECREATE)).toMatchObject({
+      rewound: false,
+      refusal: { code: 'RUN_WRITING' },
+    });
+    expect(tiedTo(t)).toEqual([contact(1), contact(2)]);
   });
 });

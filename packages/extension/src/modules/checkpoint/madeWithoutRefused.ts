@@ -32,7 +32,9 @@ export interface MadeAnswer extends SaveAnswer {
   leftOut?: FieldsLeft[];
   /**
    * What the call that sent it again without a value threw, once it may have
-   * reached the org: made again now, the record could be there twice.
+   * reached the org: made again now, the record could be there twice. Or what
+   * a call threw after one that made others of the batch: the rewind keeps
+   * those, then throws it.
    */
   lost?: Error;
 }

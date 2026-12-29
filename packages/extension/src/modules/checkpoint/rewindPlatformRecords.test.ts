@@ -355,6 +355,48 @@ describe('the relations of an email made again', () => {
     });
   });
 
+  it.each([
+    ['never reached the org', 'ECONNREFUSED'],
+    ['lost its answer', 'ECONNRESET'],
+  ])(
+    'answers with the relations made before a call that %s, and with what it threw of the others',
+    async (_what, code) => {
+      const org = emailOrg([], new Map());
+      const relations = [1, 2, 3, 4].map((n) => by({ RelationId: contact(n) }));
+      const theirs = await platformRecordsOf(org, EMAIL_RELATION, relations, Recreated.none);
+      const lost = Object.assign(new Error('the second half'), { code });
+      const writer = {
+        create: vi.fn(async (_object: string, records: Array<Record<string, unknown>>) => {
+          if (records.length === 4) {
+            return records.map(() => ({
+              success: false,
+              errors: [{ statusCode: 'INVALID_EMAIL_ADDRESS', message: 'no address' }],
+            }));
+          }
+          if (records.some(({ RelationId }) => RelationId === contact(3))) throw lost;
+          return records.map((_, at) => ({ success: true, id: relationId(50 + at) }));
+        }),
+        update: vi.fn(),
+      };
+      const wrote = vi.fn(async () => undefined);
+
+      const answers = await theirs.create(
+        writer,
+        relations.map((_, at) => relationId(at + 1)),
+        { recreating: async () => undefined, wrote },
+      );
+
+      expect(answers).toEqual([
+        { success: true, id: relationId(50) },
+        { success: true, id: relationId(51) },
+        { success: false, error: 'the second half', lost },
+        { success: false, error: 'the second half', lost },
+      ]);
+      // The rewind names the two it made, and that says the insert over.
+      expect(wrote).not.toHaveBeenCalled();
+    },
+  );
+
   it('sends the records of another object once, whatever they are refused for', async () => {
     const theirs = await platformRecordsOf(
       answering([]),
