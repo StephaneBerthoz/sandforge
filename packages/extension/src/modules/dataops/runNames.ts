@@ -10,7 +10,10 @@
  * - A person is found by a first and a last name together, in either order,
  *   "Marie Dupont", "DUPONT Marie", "Dupont, Marie", whatever the case and the
  *   accents, a middle name of the record or an initial between them. Each part
- *   becomes what the run writes for it, what stands between them kept.
+ *   becomes what the run writes for it, what stands between them kept. A text
+ *   that is their name and nothing else is theirs whatever stands between the
+ *   two, "marie_dupont" or "DUPONT / Marie", and whatever words they are,
+ *   "mark will": a neutral field, a contact typed as text.
  * - The first name alone of someone the text's record points at, or of whoever
  *   wrote in about it with an address that says the name is theirs, where it
  *   names them and no other thing (`namesThemAlone`): "Rappeler Marie demain"
@@ -70,6 +73,9 @@ const DOTTED = /^\.[^\S\r\n]*$/;
 /** A hyphen or an apostrophe within a name: "Jean-Pierre", "O'Brien". */
 const HYPHEN = /^-$/;
 const APOSTROPHE = /^(?:['\u2019\u2018\u02bc\u00b4`]\s?|&(?:#39|#x27|#8217|apos|rsquo);)$/;
+
+/** What may stand between the two names of a text that is nothing else: a sign and spaces, "Dupont / Marie". */
+const IN_A_WHOLE_TEXT = /^[^\p{L}\p{N}]{1,3}$/u;
 
 /** Between a last name and the first name after it: "Dupont, Marie". */
 const COMMA = /^\s*,\s*$/;
@@ -642,7 +648,40 @@ export class RunNames {
       });
       at = match.end - 1;
     }
-    return found;
+    if (found.length > 0) return found;
+    const whole = this.wholeText(read, text, about);
+    if (!whole || whole.replacement === text.slice(whole.start, whole.end)) return found;
+    return apart.some(([from, to]) => from < whole.end && whole.start < to) ? found : [whole];
+  }
+
+  /**
+   * The person a text names and says nothing else, their first and last name
+   * in either order with any sign between: read as words of a sentence, "mark
+   * will" is a verb and "marie_dupont" a code.
+   */
+  private wholeText(
+    read: WordsOfText,
+    text: string,
+    about: ReadonlySet<string>,
+  ): NameFound | undefined {
+    const { count, words, starts, ends } = read;
+    if (count < 2 || count > FIRST_WORDS + LAST_WORDS) return undefined;
+    const start = starts[0];
+    const end = ends[count - 1];
+    if (/[\p{L}\p{N}]/u.test(text.slice(0, start) + text.slice(end))) return undefined;
+    for (let at = 1; at < count; at++) {
+      if (!IN_A_WHOLE_TEXT.test(text.slice(ends[at - 1], starts[at]))) return undefined;
+    }
+    for (let at = 1; at < count; at++) {
+      const [one, other] = [words.slice(0, at), words.slice(at)];
+      const kept = person(this.everywhere, keyOf(one, other), about);
+      const turned = kept ?? person(this.everywhere, keyOf(other, one), about);
+      if (!turned) continue;
+      const between = text.slice(ends[at - 1], starts[at]);
+      const [before, after] = kept ? [kept.first, kept.last] : [turned.last, turned.first];
+      return { start, end, replacement: composed(before, between, after, turned) };
+    }
+    return undefined;
   }
 
   /** The longest name that starts at the word `at`, the word past its end, and what replaces it. */

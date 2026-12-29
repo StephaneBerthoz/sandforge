@@ -69,6 +69,47 @@ describe('RunNames, the people of a run in a text', () => {
     },
   );
 
+  it.each([
+    ['marie_dupont', 'Alex_Ashbury'],
+    ['Dupont_Marie', 'Ashbury_Alex'],
+    ['Marie-Dupont', 'Alex-Ashbury'],
+    ['DUPONT / Marie', 'Ashbury / Alex'],
+    ['DUPONT - Marie', 'Ashbury - Alex'],
+    ['dupont.marie', 'Ashbury.Alex'],
+    [' [Marie|Dupont] ', ' [Alex|Ashbury] '],
+  ])(
+    'takes a text that is their name and nothing else, whatever stands between: %s',
+    (text, expected) => {
+      expect(read(naming('Marie', 'Dupont'), text)).toBe(expected);
+    },
+  );
+
+  it('takes a text that is a name of two common words, and leaves the same words of a sentence', () => {
+    const names = naming('Mark', 'Will');
+    for (const text of ['mark will', 'Mark Will', 'MARK WILL']) {
+      expect(read(names, text), text).toBe('Alex Ashbury');
+    }
+    expect(read(names, 'will mark')).toBe('Ashbury Alex');
+    const compound = naming('Jean-Pierre', 'Lefèvre Dupré');
+    expect(read(compound, 'lefevre_dupre_jean_pierre')).toBe('Ashbury_Alex');
+    for (const text of [
+      'mark will come',
+      'we mark will',
+      'mark will 2',
+      'mark, will',
+      'Will',
+      'mark',
+    ]) {
+      expect(read(names, text), text).toBe(text === 'mark, will' ? 'Alex, Ashbury' : text);
+    }
+    // One of the two names, someone else's, a code that holds them, an address.
+    const marie = naming('Marie', 'Dupont');
+    for (const text of ['marie_durand', 'marie_dupont_2', 'marie__--__dupont', 'mariedupont']) {
+      expect(read(marie, text), text).toBe(text);
+    }
+    expect(read(marie, 'www.marie-dupont.example')).toBe('www.marie-dupont.example');
+  });
+
   it('leaves a first and a last name that are words, each alone', () => {
     const names = naming('Rose', 'Martin');
     names.addPerson({ id: OTHER, first: 'Paris', last: 'Garden' }, () => ({

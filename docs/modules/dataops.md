@@ -940,7 +940,10 @@ mask:
   may put side by side is found with a capital to each alone: "Max power 3.5
   kW" and "la luz roja" stay where a contact is named Max Power or Luz Roja,
   "12 Hope Street" and "Max Power 3.5 kW" take the name written on the record
-  of a contact so named. The name a web form gave a case, or an email its
+  of a contact so named. A text that is a person's first and last name and
+  nothing else is theirs whatever its case and whatever stands between the two,
+  "max power", "marie_dupont" or "Dupont / Marie": a field whose name says
+  nothing of who it names. The name a web form gave a case, or an email its
   sender, is looked for in every text where the address given with it holds
   both its first and its last name before the `@`, and else in the texts about
   its own message alone, a tool's or a shared box's as often as a person's: the
