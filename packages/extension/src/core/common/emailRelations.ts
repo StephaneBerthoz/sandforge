@@ -279,7 +279,7 @@ const isRecipient = (row: Readonly<Record<string, unknown>>): boolean =>
  * with it. The email's own list is read of those the relations it holds do not
  * tell of: one whose relation was deleted lists it all the same. One by
  * address alone, which a rewind makes again, is the one the email holds of
- * that address.
+ * that address, and is not to be sent where it holds none.
  *
  * @param simulated - Set when nothing is written: the emails the run would
  *   write are not in the target, nor their addresses, so no relation is said
@@ -336,20 +336,23 @@ export async function settleEmailRelations(
   };
   /** The relations whose address the relations of their email do not hold, by the email. */
   const lacking = new Map<number, string>();
+  /** One of another kind than an email's own, or of no email, goes as read: the target answers it. */
+  const address = (row: Record<string, unknown>, index: number): void => {
+    if (addressed(row) || !isRecipient(row) || text(row[EMAIL]) === '') return;
+    lacking.set(index, String(row[EMAIL]));
+  };
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) === '') return;
     const id = tied.get(place(row, idKey(row[TIED_TO])));
     if (id !== undefined) settled.held.set(index, id);
-    // One of another kind than an email's own, or of no email, goes as read: the target answers it.
-    else if (!addressed(row) && isRecipient(row) && text(row[EMAIL]) !== '') {
-      lacking.set(index, String(row[EMAIL]));
-    }
+    else address(row, index);
   });
   // Of the addresses no record takes, once those are given.
   payloads.forEach((row, index) => {
     if (text(row[TIED_TO]) !== '') return;
     const held = byAddress.take(placesOf(row));
     if (held?.id !== undefined) settled.held.set(index, held.id);
+    else address(row, index);
   });
   if (lacking.size === 0 || simulated) return settled;
   for (const email of await listsOf(query, [...new Set(lacking.values())])) {

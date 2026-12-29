@@ -21,8 +21,10 @@ import {
   RELATION,
   EmailOrg,
   anEmail,
+  email,
   goneForGood,
   kase,
+  relation,
   relationsOf,
   tasksOf,
 } from '../../test/rewindEmailOrg.js';
@@ -118,6 +120,72 @@ describe('an email tied to its contacts, made again', () => {
     );
     expect(relationsOf(t.org)).toEqual(TIED);
     expect(ownLost(t.org)).toEqual([]);
+  });
+
+  it('is tied to two contacts of one address, each by a relation of its own', async () => {
+    const t = (await taken(
+      (org) => {
+        anEmail(org);
+        org.edit(RELATION, relation(2), { RelationAddress: 'one@example.com' });
+        org.edit(EMAIL, email(1), { ToAddress: 'one@example.com; desk@example.com' });
+      },
+      new EmailOrg(),
+      EMAIL_OBJECTS,
+    )) as EmailTaken;
+    clock.now = SINCE;
+    goneForGood(t, ['Task', RELATION, EMAIL]);
+
+    const result = await remade(t);
+
+    expect(relationsOf(t.org).filter(([, to]) => to !== null)).toEqual([
+      ['one@example.com', contact(1)],
+      ['one@example.com', contact(2)],
+    ]);
+    expect(tasksOf(t.org)).toEqual(TYPED);
+    expect(result.status).toBe('success');
+  });
+
+  describe('without an address the user of the rewind could not write', () => {
+    /** The rewind of an email two people were sent, by a user who may set no `ToAddress`. */
+    async function madeWithoutItsAddresses() {
+      const t = await emailLost();
+      const { refuseCreate } = t.org;
+      t.org.refuseCreate = (objectApiName, record) =>
+        objectApiName === EMAIL && 'ToAddress' in record
+          ? UNWRITABLE
+          : refuseCreate?.(objectApiName, record);
+      return { t, first: await remade(t), given: () => (t.org.refuseCreate = refuseCreate) };
+    }
+    const UNWRITABLE = {
+      statusCode: 'INVALID_FIELD_FOR_INSERT_UPDATE',
+      message: 'Unable to create/update fields: ToAddress.',
+      fields: ['ToAddress'],
+    };
+    const relationsMade = (result: Awaited<ReturnType<typeof remade>>) =>
+      result.recreated?.find(({ objectApiName }) => objectApiName === RELATION);
+
+    it('is tied to none of an address it does not hold, and says how to have it tied', async () => {
+      const { t, first, given } = await madeWithoutItsAddresses();
+
+      expect(relationsMade(first)).toMatchObject({
+        planned: 3,
+        created: 0,
+        refused: 3,
+        // That of nobody by name too, which no org is sent.
+        reasons: [expect.stringContaining('does not hold the address of this relation')],
+      });
+      expect(relationsOf(t.org).filter(([, to]) => to !== null)).toEqual([]);
+
+      // The way out it names.
+      given();
+      clock.now += 60_000;
+      goneForGood(t, ['Task', RELATION, EMAIL]);
+      const again = await remade(t);
+
+      expect(relationsOf(t.org)).toEqual(TIED);
+      expect(tasksOf(t.org)).toEqual(TYPED);
+      expect(again.status).toBe('success');
+    });
   });
 
   it('goes back to the recycle bin with its relations and its tasks as the rewind is undone', async () => {

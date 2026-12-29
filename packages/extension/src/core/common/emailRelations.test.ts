@@ -206,6 +206,17 @@ describe('settleEmailRelations', () => {
       expect(query).toHaveBeenCalledTimes(1);
     });
 
+    it('sends none by address alone either, but one its email lists, for the target to answer', async () => {
+      const alone = (RelationAddress: string) => relation({ RelationId: null, RelationAddress });
+      const query = holding({ ToAddress: 'kim@example.com; lee@example.com' });
+      const rows = [alone('kim@example.com'), alone('lee@example.com'), alone('max@example.com')];
+
+      const { held, untied } = await settleEmailRelations(query, rows);
+
+      expect([...held]).toEqual([[0, '0CZ1']]);
+      expect([...untied]).toEqual([[2, NOT_HELD]]);
+    });
+
     it('sends as read the one of no address of the email’s own, or of no email', async () => {
       const query = holding();
       const other = elsewhere({ RelationType: 'OtherAddress' });
