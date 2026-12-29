@@ -1265,8 +1265,8 @@ describe('ForgeAnonymizer', () => {
       expect(row.Alias__c).toBe(`${first}.${last}`);
       expect(row.Sort_Name__c).toBe(`${last}, ${first}`);
       expect(row.Nickname__c).toBe(first);
-      // A first name that is a common word stays as written alone in a sentence.
-      expect(row.Greeting__c).toBe('Dear Dean');
+      // Beside a word that says someone it is the person's, whatever the word; in a title it stays.
+      expect(row.Greeting__c).toBe(`Dear ${first}`);
       expect(row.Title).toBe('Dean of Students');
     });
 

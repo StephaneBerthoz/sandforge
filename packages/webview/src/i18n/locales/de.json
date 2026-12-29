@@ -3087,7 +3087,7 @@
       "truncateKeep": "Behalten ab",
       "truncateKeepLast": "dem Ende",
       "truncateKeepFirst": "dem Anfang",
-      "redactHint": "Ersetzt im Text die gefundenen E-Mail-Adressen, Telefonnummern, IBANs, Karten-, Sozialversicherungs- und Kontonummern sowie die Namen, E-Mail-Adressen, Telefonnummern und Anschriften, die dieser Lauf in den anderen Feldern des Datensatzes maskiert; der übrige Text bleibt erhalten. Für ein Feld, das als Ganzes personenbezogen ist, wählen Sie eine andere Methode."
+      "redactHint": "Ersetzt im Text die gefundenen E-Mail-Adressen, Telefonnummern, IBANs, Karten-, Sozialversicherungs- und Kontonummern sowie die Namen, E-Mail-Adressen, Telefonnummern und Anschriften, die dieser Lauf in den anderen Feldern des Datensatzes maskiert, und die Namen, die er bei einer Person maskiert, auf die der Datensatz verweist; der übrige Text bleibt erhalten. Für ein Feld, das als Ganzes personenbezogen ist, wählen Sie eine andere Methode."
     },
     "templateLibrary": {
       "file": {

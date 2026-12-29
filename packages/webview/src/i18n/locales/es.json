@@ -3087,7 +3087,7 @@
       "truncateKeep": "Conservados desde",
       "truncateKeepLast": "el final",
       "truncateKeepFirst": "el principio",
-      "redactHint": "Sustituye, dentro del texto, las direcciones de correo, los números de teléfono, los IBAN y los números de tarjeta, de seguridad social y de cuenta que encuentra, así como los nombres, correos, teléfonos y direcciones que esta ejecución enmascara en los demás campos del registro; el resto del texto se conserva. Para un campo personal en su totalidad, elija otro método."
+      "redactHint": "Sustituye, dentro del texto, las direcciones de correo, los números de teléfono, los IBAN y los números de tarjeta, de seguridad social y de cuenta que encuentra, así como los nombres, correos, teléfonos y direcciones que esta ejecución enmascara en los demás campos del registro, y los nombres que enmascara en una persona a la que apunta el registro; el resto del texto se conserva. Para un campo personal en su totalidad, elija otro método."
     },
     "templateLibrary": {
       "file": {

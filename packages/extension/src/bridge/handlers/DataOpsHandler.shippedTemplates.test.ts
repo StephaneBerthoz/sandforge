@@ -686,6 +686,37 @@ describe('DataOps masking with the templates that ship', () => {
     );
   });
 
+  it('takes the names of a case’s contact out of its description with GDPR Complete, as the run writes them on the contact, in Preview too', async () => {
+    const lookup = { name: 'ContactId', type: 'reference', updateable: true, nillable: true };
+    DESCRIBED.Case.push(Object.assign(lookup, { referenceTo: ['Contact'] }));
+    try {
+      Object.assign(org.records.Case[0], {
+        ContactId: '003000000000001AAA',
+        SuppliedName: null,
+        Description: 'Ottoline called; call QUENNEVILLE Ottoline back, then ask Bartholomew.',
+      });
+      const handler = new DataOpsHandler(deps);
+      const shown = await preview('tpl-gdpr-complete', handler);
+      const response = await apply('tpl-gdpr-complete', handler);
+
+      expect(response).toMatchObject({ status: 'success', recordsFailed: 0 });
+      const { FirstName, LastName } = org.records.Contact[0];
+      expect(FirstName).not.toBe('Ottoline');
+      expect(org.records.Case[0].Description).toBe(
+        `${String(FirstName)} called; call ${String(LastName)} ${String(FirstName)} back, ` +
+          'then ask Bartholomew.',
+      );
+      expect(shown.find((o) => o.objectApiName === 'Case')?.rows[0]?.after.Description).toBe(
+        org.records.Case[0].Description,
+      );
+      // The texts before the people, whose names the org still holds as they are read.
+      const written = org.sent.map(({ objectApiName }) => objectApiName);
+      expect(written.lastIndexOf('Case')).toBeLessThan(written.indexOf('Contact'));
+    } finally {
+      DESCRIBED.Case.pop();
+    }
+  });
+
   it('holds a redacted description to the length its describe gives, in Preview and in the org, which takes the record', async () => {
     // A description at its field's limit naming a short address: the address
     // the run writes is longer, and the org refused the lead as too long.

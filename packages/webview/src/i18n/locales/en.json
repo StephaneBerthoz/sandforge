@@ -3087,7 +3087,7 @@
       "truncateKeep": "Kept from",
       "truncateKeepLast": "the end",
       "truncateKeepFirst": "the start",
-      "redactHint": "Replaces, inside the text, the email addresses, phone numbers, IBANs, card, social security and account numbers it finds, and the names, emails, phones and addresses this run masks in the record's other fields; the rest of the text stays. For a field that is personal as a whole, pick another method."
+      "redactHint": "Replaces, inside the text, the email addresses, phone numbers, IBANs, card, social security and account numbers it finds, and the names, emails, phones and addresses this run masks in the record's other fields, and the names it masks on a person the record points at; the rest of the text stays. For a field that is personal as a whole, pick another method."
     },
     "templateLibrary": {
       "file": {

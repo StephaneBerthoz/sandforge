@@ -3087,7 +3087,7 @@
       "truncateKeep": "Conservés depuis",
       "truncateKeepLast": "la fin",
       "truncateKeepFirst": "le début",
-      "redactHint": "Remplace, dans le texte, les adresses e-mail, les numéros de téléphone, les IBAN, les numéros de carte, de sécurité sociale et de compte qu'il trouve, ainsi que les noms, e-mails, téléphones et adresses que ce run masque dans les autres champs de l'enregistrement ; le reste du texte demeure. Pour un champ personnel dans son entier, choisissez une autre méthode."
+      "redactHint": "Remplace, dans le texte, les adresses e-mail, les numéros de téléphone, les IBAN, les numéros de carte, de sécurité sociale et de compte qu'il trouve, ainsi que les noms, e-mails, téléphones et adresses que ce run masque dans les autres champs de l'enregistrement, et les noms qu'il masque sur une personne que l'enregistrement désigne ; le reste du texte demeure. Pour un champ personnel dans son entier, choisissez une autre méthode."
     },
     "templateLibrary": {
       "file": {

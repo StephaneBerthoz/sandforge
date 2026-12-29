@@ -17,7 +17,7 @@ import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
-import type { KnownValue } from './textRedaction.js';
+import type { KnownValue, NamesAround } from './textRedaction.js';
 
 /**
  * The rest of a lead's address, which a persona fills as it fills a contact's
@@ -255,12 +255,15 @@ export class AnonymizationEngine {
    * @param lengths - The most characters each field of the object takes, by
    *   API name, as the describe the run reads gives it: a redacted text and
    *   the address `preserve_format` writes are held to it.
+   * @param around - The names of the people the records point at, which a
+   *   redacted text is read for too (`PeopleOfTheRows`).
    * @returns A new array of anonymized records (originals are not mutated)
    */
   anonymize(
     records: Record<string, unknown>[],
     rules: DataOpsAnonymizationRule[],
     lengths?: ReadonlyMap<string, number>,
+    around?: NamesAround,
   ): Record<string, unknown>[] {
     return records.map((record) => {
       const copy = { ...record };
@@ -292,6 +295,7 @@ export class AnonymizationEngine {
             rule,
             known,
             lengths?.get(rule.fieldApiName),
+            around,
           );
         }
       }
@@ -538,16 +542,19 @@ export class AnonymizationEngine {
    *   was read from the field it goes back to, whose length the org counts
    *   in UTF-16 code units as `String.length` does: as read, it fits, and it
    *   is never cut shorter than it was read.
+   * @param names - The names of the people the record points at.
    */
   private applyRedact(
     value: unknown,
     rule: DataOpsAnonymizationRule,
     known: readonly KnownValue[],
     length?: number,
+    names?: NamesAround,
   ): unknown {
     if (typeof value !== 'string') return value;
     return redactText(value, {
       known,
+      names,
       digest: (input) => this.keyedDigest(input, rule),
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
     });

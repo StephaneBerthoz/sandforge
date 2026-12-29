@@ -1,0 +1,268 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { DataOpsAnonymizationRule } from '@sandforge/shared';
+
+import { AnonymizationEngine } from './AnonymizationEngine.js';
+import { PeopleOfTheRows, textsFirst, type MaskedObject } from './peopleOfTheRows.js';
+
+type Row = Record<string, unknown>;
+
+const REMI = '003000000000001AAA';
+const DEAN = '003000000000002AAA';
+const LEAD = '00Q000000000001AAA';
+
+const rule = (
+  objectApiName: string,
+  fieldApiName: string,
+  method: DataOpsAnonymizationRule['method'],
+): DataOpsAnonymizationRule => ({ objectApiName, fieldApiName, method, config: {} });
+
+/** What a run masks of an object, by its rules. */
+const maskedBy = (rules: DataOpsAnonymizationRule[]) => (): Promise<MaskedObject> =>
+  Promise.resolve({
+    rules,
+    select: ['Id', ...rules.map((r) => r.fieldApiName)].join(', '),
+    rulesOf: () => rules,
+    lengths: new Map(),
+  });
+
+const PERSON = (objectApiName: string): DataOpsAnonymizationRule[] => [
+  rule(objectApiName, 'FirstName', 'fake'),
+  rule(objectApiName, 'LastName', 'fake'),
+];
+const TEXT = [rule('Case', 'Subject', 'redact')];
+
+/** An org of contacts, a lead and cases, and the statements it was sent. */
+function orgOf(cases: Row[], refuse?: RegExp) {
+  const soql: string[] = [];
+  const rows: Record<string, Row[]> = {
+    Contact: [
+      { Id: REMI, FirstName: 'Rémi', LastName: 'Roy' },
+      { Id: DEAN, FirstName: 'Dean', LastName: 'Martinez' },
+    ],
+    Lead: [{ Id: LEAD, FirstName: 'Ama', LastName: 'Mensah' }],
+    Case: cases,
+  };
+  const query = vi.fn(async (statement: string) => {
+    soql.push(statement);
+    if (refuse?.test(statement)) throw new Error('INSUFFICIENT_ACCESS: no');
+    const objectApiName = /FROM (\w+)/.exec(statement)?.[1] ?? '';
+    const ids = [...statement.matchAll(/'(\w{18})'/g)].map((match) => match[1]);
+    const records = (rows[objectApiName] ?? []).filter((row) => ids.includes(String(row.Id)));
+    return { totalSize: records.length, records, done: true };
+  });
+  return { soql, conn: { query, queryMore: vi.fn() } };
+}
+
+const DESCRIBED: Record<string, { fields: Array<{ name: string; referenceTo?: string[] }> }> = {
+  Contact: {
+    fields: [{ name: 'Description' }, { name: 'ReportsToId', referenceTo: ['Contact'] }],
+  },
+  Lead: { fields: [] },
+  Case: {
+    fields: [
+      { name: 'Subject' },
+      { name: 'ContactId', referenceTo: ['Contact'] },
+      { name: 'Met__c', referenceTo: ['Lead', 'Contact'] },
+      { name: 'AccountId', referenceTo: ['Account'] },
+    ],
+  },
+};
+const PREFIX: Record<string, string> = { Contact: '003', Lead: '00Q', Case: '500' };
+
+/** The people of a run over that org, with the names it writes over theirs. */
+function peopleOf(
+  org: ReturnType<typeof orgOf>,
+  objects: ReadonlyArray<{
+    objectApiName: string;
+    where?: string;
+    rules: DataOpsAnonymizationRule[];
+  }>,
+  halted = (): boolean => false,
+) {
+  const engine = new AnonymizationEngine(undefined, 'the key of a run');
+  const log = vi.fn();
+  const asked = vi.fn();
+  const people = new PeopleOfTheRows({
+    objects: objects.map(({ rules, ...object }) => ({ ...object, masked: maskedBy(rules) })),
+    describe: async (name) => ({ ...DESCRIBED[name]!, keyPrefix: PREFIX[name] }),
+    conn: org.conn as never,
+    engine,
+    about: 'run-1',
+    log,
+    asked,
+    halted,
+  });
+  /** What a row's text is masked to. */
+  const subjects = async (rows: Row[], object = 'Case', rules = TEXT): Promise<unknown[]> => {
+    const around = await people.of(object, rows, () => rules);
+    return rows.map(
+      (row) =>
+        engine.anonymize([row], rules, undefined, around(row))[0]![rules.at(-1)!.fieldApiName],
+    );
+  };
+  const nameOf = (id: string, FirstName: string, LastName: string): Row =>
+    engine.anonymize([{ Id: id, FirstName, LastName }], PERSON('Contact'))[0]!;
+  return { people, subjects, nameOf, log, asked };
+}
+
+const CASES = [
+  { objectApiName: 'Case', rules: TEXT },
+  { objectApiName: 'Contact', rules: PERSON('Contact') },
+  { objectApiName: 'Lead', rules: PERSON('Lead') },
+];
+
+const caseOf = (n: number, Subject: string, lookups: Row = {}): Row => ({
+  Id: `50000000000000${n}AAA`,
+  Subject,
+  ContactId: null,
+  Met__c: null,
+  ...lookups,
+});
+
+/** The rows as the masking reads them: its fields alone, no lookup. */
+const readOf = (rows: readonly Row[]): Row[] => rows.map(({ Id, Subject }) => ({ Id, Subject }));
+
+describe('PeopleOfTheRows', () => {
+  it('takes out of a record’s text the names of whoever it points at, as the run writes them on their record', async () => {
+    const cases = [
+      caseOf(1, 'Rémi a appelé, voir ROY Remi', { ContactId: REMI }),
+      caseOf(2, 'Dean of Students; Dean called about Rémi', { ContactId: DEAN }),
+      caseOf(3, 'Rappeler Rémi demain'),
+      caseOf(4, 'Lunch with Ama', { Met__c: LEAD }),
+    ];
+    const org = orgOf(cases);
+    const { subjects, nameOf } = peopleOf(org, CASES);
+
+    const written = await subjects(readOf(cases));
+
+    const remi = nameOf(REMI, 'Rémi', 'Roy');
+    const dean = nameOf(DEAN, 'Dean', 'Martinez');
+    const ama = nameOf(LEAD, 'Ama', 'Mensah');
+    expect(written).toEqual([
+      `${String(remi.FirstName)} a appelé, voir ${String(remi.LastName)} ${String(remi.FirstName)}`,
+      // On Dean's own case, a title stays, and so does the first name of someone else.
+      `Dean of Students; ${String(dean.FirstName)} called about Rémi`,
+      'Rappeler Rémi demain',
+      `Lunch with ${String(ama.FirstName)}`,
+    ]);
+    // The lookups at the people of the run alone, then each object's people by their ids.
+    expect(org.soql).toEqual([
+      `SELECT Id, ContactId, Met__c FROM Case WHERE Id IN (${cases.map((c) => `'${String(c.Id)}'`).join(', ')})`,
+      `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${REMI}', '${DEAN}')`,
+      `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEAD}')`,
+    ]);
+  });
+
+  it('reads each person once, and nothing for rows without a text', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI }), caseOf(2, '')];
+    const org = orgOf(cases);
+    const { subjects, people, asked } = peopleOf(org, CASES);
+
+    await subjects(readOf(cases));
+    await subjects(readOf(cases));
+    await subjects([{ Id: caseOf(2, '').Id, Subject: null }]);
+
+    expect(org.soql.filter((soql) => soql.includes('FROM Contact'))).toHaveLength(1);
+    expect(org.soql.filter((soql) => soql.includes('FROM Case'))).toHaveLength(2);
+    expect(org.soql[0]).not.toContain(String(cases[1]!.Id));
+    expect(asked).toHaveBeenCalledTimes(3);
+    // No text to redact: nothing is read at all.
+    const mask = [rule('Case', 'Subject', 'mask')];
+    const around = await people.of('Case', readOf(cases), () => mask);
+    expect(around(cases[0]!)).toBeUndefined();
+    expect(org.soql).toHaveLength(3);
+  });
+
+  it('asks for no one the run leaves as they are: by its filter, or a template that masks no name', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
+    const filtered = orgOf(cases);
+    const run = peopleOf(filtered, [
+      CASES[0]!,
+      {
+        objectApiName: 'Contact',
+        where: "Email != null OR LastName = 'Roy'",
+        rules: PERSON('Contact'),
+      },
+    ]);
+    await run.subjects(readOf(cases));
+    expect(filtered.soql[1]).toBe(
+      "SELECT Id, FirstName, LastName FROM Contact WHERE (Email != null OR LastName = 'Roy') " +
+        `AND Id IN ('${REMI}')`,
+    );
+
+    const org = orgOf(cases);
+    const { subjects } = peopleOf(org, [
+      CASES[0]!,
+      { objectApiName: 'Contact', rules: [rule('Contact', 'LastName', 'fake')] },
+    ]);
+    expect(await subjects(readOf(cases))).toEqual(['Rémi a appelé']);
+    expect(org.soql).toEqual([]);
+  });
+
+  it('knows the people of the rows themselves by the names they hold, before any is written', async () => {
+    const rules = [...PERSON('Contact'), rule('Contact', 'Description', 'redact')];
+    const contacts = [
+      { Id: REMI, FirstName: 'Rémi', LastName: 'Roy', Description: 'Reports to Dean Martinez' },
+      { Id: DEAN, FirstName: 'Dean', LastName: 'Martinez', Description: 'Hired Rémi Roy' },
+    ];
+    const org = orgOf([]);
+    const { subjects, nameOf } = peopleOf(org, [{ objectApiName: 'Contact', rules }]);
+
+    const written = await subjects(contacts, 'Contact', rules);
+
+    const remi = nameOf(REMI, 'Rémi', 'Roy');
+    const dean = nameOf(DEAN, 'Dean', 'Martinez');
+    expect(written).toEqual([
+      `Reports to ${String(dean.FirstName)} ${String(dean.LastName)}`,
+      `Hired ${String(remi.FirstName)} ${String(remi.LastName)}`,
+    ]);
+    expect(org.soql).toEqual([
+      `SELECT Id, ReportsToId FROM Contact WHERE Id IN ('${REMI}', '${DEAN}')`,
+    ]);
+  });
+
+  it('masks the texts all the same where the org refuses who they are about, said once, and stops asking', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé au 01 23 45 67 89', { ContactId: REMI })];
+    const org = orgOf(cases, /FROM Contact/);
+    const { subjects, log } = peopleOf(org, CASES);
+
+    const [written] = await subjects(readOf(cases));
+    await subjects(readOf([{ ...cases[0]!, Id: '500000000000009AAA' }]));
+
+    expect(written).toMatch(/^Rémi a appelé au \+3363998\d{4}$/);
+    expect(org.soql.filter((soql) => soql.includes('FROM Contact'))).toHaveLength(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toMatch(/^\[WARN\] run-1: Contact was not read/);
+    expect(log.mock.calls[0]![0]).not.toContain('Rémi');
+  });
+
+  it('sends nothing once the run is to stop', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
+    const org = orgOf(cases);
+    const { subjects } = peopleOf(org, CASES, () => true);
+    await subjects(readOf(cases));
+    expect(org.soql).toEqual([]);
+  });
+});
+
+describe('textsFirst', () => {
+  const of = (name: string, ...rules: Array<[string, string]>) => ({
+    name,
+    rules: rules.map(([field, ruleType]) => ({ fieldPattern: `${name}.${field}`, ruleType })),
+  });
+  const contact = of('Contact', ['FirstName', 'fake'], ['LastName', 'fake'], ['Email', 'hash']);
+  const lead = of('Lead', ['FirstName', 'mask'], ['LastName', 'mask'], ['Description', 'redact']);
+  const texts = of('Case', ['Subject', 'redact'], ['SuppliedPhone', 'mask']);
+  const account = of('Account', ['Phone', 'mask']);
+  const order = (...objects: ReadonlyArray<typeof contact>): string[] =>
+    textsFirst(objects, ({ rules }) => rules).map(({ name }) => name);
+
+  it('puts the people last where another object has a text to redact, each in the order it came', () => {
+    expect(order(contact, lead, account, texts)).toEqual(['Account', 'Case', 'Contact', 'Lead']);
+  });
+
+  it('keeps the order where no other object has one', () => {
+    expect(order(contact, lead, account)).toEqual(['Contact', 'Lead', 'Account']);
+    expect(order()).toEqual([]);
+  });
+});

@@ -1,0 +1,316 @@
+/**
+ * The people the records of a masking point at, as its Redact rules read
+ * their texts for them: the contact of a case, the contact or the lead of a
+ * task, the person of an account, the user who owns a record, where the run
+ * masks their names too.
+ *
+ * A Redact rule knew what its own record holds alone: "Rémi a appelé" and
+ * "Rappeler Rémi Roy" in the subject of a case kept the name of its contact,
+ * whose own record the same run gave a made-up one. The lookups of the
+ * records with a text are read by their ids, then the people they point at,
+ * with the fields and the filter the run masks them by: what it writes over
+ * their names is what their texts are given (`RunNames`). A person's full name
+ * is replaced in any text, their first name alone in those about them.
+ *
+ * What it takes is a name as the org holds it now: the objects with a text go
+ * before the people ({@link textsFirst}), whose names a run resumed would else
+ * find made up already. Someone the run leaves as they are, by its filter or
+ * its template, keeps their name in the texts too.
+ *
+ * The names are held in memory for the time of the run, no more than
+ * {@link PEOPLE_MOST} at once, and never written, said nor logged. A read the
+ * org refuses stops nothing: it is told once, and the verification of the
+ * masking finds what the texts kept.
+ */
+
+import type { DataOpsAnonymizationRule } from '@sandforge/shared';
+
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import type { PagedReads } from '../../core/common/soqlQueryHelper.js';
+import { assertSoqlIdentifier, assertSoqlWhere } from '../../core/common/soqlValidator.js';
+import type { AnonymizationEngine } from './AnonymizationEngine.js';
+import { rowsById } from './archivedActivities.js';
+import { isFilledValue } from './personalDataFields.js';
+import { idKey, mayBeAnId, RunNames } from './runNames.js';
+import { isOtherFirstNameField } from './shortTextRedaction.js';
+import type { NamesAround } from './textRedaction.js';
+
+type Row = Record<string, unknown>;
+
+/** The most people held at once: past it, those of the next records are read anew. */
+const PEOPLE_MOST = 100_000;
+
+/** The ids one statement reads. */
+const IDS_PER_READ = 200;
+
+/** What the run masks of an object, and what it reads it with. */
+export interface MaskedObject {
+  rules: readonly DataOpsAnonymizationRule[];
+  select: string;
+  rulesOf: (row: Row) => DataOpsAnonymizationRule[];
+  lengths: ReadonlyMap<string, number>;
+}
+
+/** What it asks of the run and of the org. */
+export interface PeopleReads {
+  /** The objects of the run, each with the filter its rows are held to, and what the run masks of it. */
+  objects: ReadonlyArray<{
+    objectApiName: string;
+    where?: string | undefined;
+    masked: () => Promise<MaskedObject>;
+  }>;
+  describe: (objectApiName: string) => Promise<{
+    fields: ReadonlyArray<{ name: string; referenceTo?: readonly string[] | null | undefined }>;
+    keyPrefix?: string | null | undefined;
+  }>;
+  conn: PagedReads;
+  engine: Pick<AnonymizationEngine, 'anonymize'>;
+  /** What the log names the run by. */
+  about: string;
+  log: (line: string) => void;
+  /** Told each request it sent. */
+  asked?: (context: string) => void;
+  /** Whether the run is to make no call more; never, when absent. */
+  halted?: () => boolean;
+}
+
+/** An object whose records are people the run masks the names of. */
+interface People extends MaskedObject {
+  objectApiName: string;
+  where?: string | undefined;
+  prefix?: string | null | undefined;
+  /** The other first names of theirs it masks, the one they prefer. */
+  others: readonly string[];
+}
+
+/** Whether rules mask the first and the last name of a record. */
+function masksAPerson(fields: ReadonlyArray<{ field: string; redacts: boolean }>): boolean {
+  return ['firstname', 'lastname'].every((name) =>
+    fields.some(({ field, redacts }) => !redacts && field.toLowerCase() === name),
+  );
+}
+
+/**
+ * The objects of a masking, in the order it masks them: those that are people
+ * last, where another has a text to redact, whose records' people are read by
+ * the names the org still holds.
+ *
+ * @param rulesOf - The template's rules for an object, its person accounts' among them.
+ */
+export function textsFirst<T>(
+  objects: readonly T[],
+  rulesOf: (object: T) => ReadonlyArray<{ fieldPattern: string; ruleType: string }>,
+): T[] {
+  const read = objects.map((object) => {
+    const rules = rulesOf(object).map(({ fieldPattern, ruleType }) => ({
+      field: fieldPattern.slice(fieldPattern.indexOf('.') + 1),
+      redacts: ruleType === 'redact',
+    }));
+    return { object, people: masksAPerson(rules), redacts: rules.some((rule) => rule.redacts) };
+  });
+  if (!read.some(({ people, redacts }) => redacts && !people)) return [...objects];
+  return [...read.filter(({ people }) => !people), ...read.filter(({ people }) => people)].map(
+    ({ object }) => object,
+  );
+}
+
+/** Whether two API names name one object: Salesforce reads them whatever their case. */
+const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** `ids` as a statement lists them, each checked to be one. */
+const listed = (ids: readonly string[]): string =>
+  ids
+    .filter((id) => /^[A-Za-z0-9]+$/.test(id))
+    .map((id) => `'${id}'`)
+    .join(', ');
+
+/** The people of a masking's records: see the module's comment. */
+export class PeopleOfTheRows {
+  private names = new RunNames();
+
+  /** The people read, or that the org did not give, by the first fifteen characters of their ids. */
+  private readonly known = new Set<string>();
+
+  private people: Promise<People[]> | undefined;
+
+  /** The objects the org refused a read of. */
+  private readonly refusedObjects = new Set<string>();
+
+  constructor(private readonly reads: PeopleReads) {}
+
+  /**
+   * What the texts of rows about to be masked are read for, row by row:
+   * undefined for a row none of whose texts is redacted, or where the run
+   * masks no person's name.
+   *
+   * @param rulesOf - The rules a row is masked by.
+   */
+  async of(
+    objectApiName: string,
+    rows: readonly Row[],
+    rulesOf: (row: Row) => readonly DataOpsAnonymizationRule[],
+  ): Promise<(row: Row) => NamesAround | undefined> {
+    const texts = rows.filter((row) =>
+      rulesOf(row).some(
+        ({ method, fieldApiName }) => method === 'redact' && isFilledValue(row[fieldApiName]),
+      ),
+    );
+    const people = texts.length > 0 ? await this.peopleObjects() : [];
+    if (people.length === 0) return () => undefined;
+    if (this.known.size > PEOPLE_MOST) {
+      this.names = new RunNames();
+      this.known.clear();
+    }
+    // Of an object that is people itself, those of the rows, as they are read.
+    const own = people.find((each) => sameName(each.objectApiName, objectApiName));
+    if (own) this.take(own, rows);
+    const lookups = await this.lookupsOf(objectApiName, texts, people);
+    await this.read(
+      people,
+      [...lookups.values()].flatMap((row) => Object.values(row)),
+    );
+    const { names } = this;
+    return (row) =>
+      names.empty ? undefined : names.around({ ...lookups.get(idKey(String(row['Id']))), ...row });
+  }
+
+  /** The objects of the run whose records are people. */
+  private async peopleObjects(): Promise<People[]> {
+    this.people ??= (async () => {
+      const people: People[] = [];
+      for (const { objectApiName, where, masked: read } of this.reads.objects) {
+        const masked = await this.asked(objectApiName, read);
+        const fields = (masked?.rules ?? []).map(({ fieldApiName, method }) => ({
+          field: fieldApiName,
+          redacts: method === 'redact',
+        }));
+        if (!masked || !masksAPerson(fields)) continue;
+        const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+        if (!described) continue;
+        people.push({
+          ...masked,
+          objectApiName,
+          where,
+          prefix: described.keyPrefix,
+          others: fields.flatMap(({ field, redacts }) =>
+            !redacts && isOtherFirstNameField(field) ? [field] : [],
+          ),
+        });
+      }
+      return people;
+    })();
+    return this.people;
+  }
+
+  /** The lookups of rows at people, by the first fifteen characters of each row's id. */
+  private async lookupsOf(
+    objectApiName: string,
+    rows: readonly Row[],
+    people: readonly People[],
+  ): Promise<Map<string, Row>> {
+    const held = new Map<string, Row>();
+    const described = await this.asked(objectApiName, () => this.reads.describe(objectApiName));
+    const lookups = (described?.fields ?? []).flatMap(({ name, referenceTo }) =>
+      referenceTo?.some((to) => people.some((each) => sameName(each.objectApiName, to)))
+        ? [assertSoqlIdentifier(name)]
+        : [],
+    );
+    if (lookups.length === 0) return held;
+    const ids = rows.map(({ Id }) => Id).filter(mayBeAnId);
+    const from = assertSoqlIdentifier(objectApiName);
+    const select = ['Id', ...lookups].join(', ');
+    const read = await this.inParts(
+      objectApiName,
+      ids,
+      (part) => `SELECT ${select} FROM ${from} WHERE Id IN (${listed(part)})`,
+    );
+    for (const row of read) {
+      held.set(
+        idKey(String(row['Id'])),
+        Object.fromEntries(lookups.map((field) => [field, row[field]])),
+      );
+    }
+    return held;
+  }
+
+  /** Read the people of `ids` it does not know, of the records the run masks alone. */
+  private async read(people: readonly People[], ids: readonly unknown[]): Promise<void> {
+    const wanted = new Map<string, string>();
+    for (const id of ids) {
+      if (mayBeAnId(id) && !this.known.has(idKey(id))) wanted.set(idKey(id), id);
+    }
+    if (wanted.size === 0) return;
+    for (const each of people) {
+      const { objectApiName, prefix, where, select } = each;
+      const its = [...wanted.values()].filter((id) => !prefix || id.startsWith(prefix));
+      if (its.length === 0) continue;
+      const filter = where?.trim() ? `(${assertSoqlWhere(where.trim())}) AND ` : '';
+      const from = assertSoqlIdentifier(objectApiName);
+      this.take(
+        each,
+        await this.inParts(
+          objectApiName,
+          its,
+          (part) => `SELECT ${select} FROM ${from} WHERE ${filter}Id IN (${listed(part)})`,
+        ),
+      );
+    }
+    for (const key of wanted.keys()) this.known.add(key);
+  }
+
+  /** Take the names of people as the org holds them, with what the run writes over them. */
+  private take(people: People, rows: readonly Row[]): void {
+    for (const row of rows) {
+      const id = row['Id'];
+      if (!mayBeAnId(id) || this.known.has(idKey(id))) continue;
+      this.known.add(idKey(id));
+      let masked: Row | undefined;
+      const written = (field: string): string | null => {
+        masked ??= this.reads.engine.anonymize([row], people.rulesOf(row), people.lengths)[0];
+        const value = masked[field];
+        return value === null || value === undefined ? null : String(value);
+      };
+      const last = row['LastName'];
+      for (const first of ['FirstName', ...people.others]) {
+        this.names.addPerson(
+          { id, first: row[first], last, ...(first === 'FirstName' ? {} : { other: true }) },
+          () => ({ first: written(first), last: written('LastName') }),
+        );
+      }
+    }
+  }
+
+  /** The rows of ids, a statement's worth at a time, until the run is to make no call more. */
+  private async inParts(
+    objectApiName: string,
+    ids: readonly string[],
+    statement: (part: readonly string[]) => string,
+  ): Promise<Row[]> {
+    const { conn, asked, halted } = this.reads;
+    const rows: Row[] = [];
+    for (let at = 0; at < ids.length && halted?.() !== true; at += IDS_PER_READ) {
+      const soql = statement(ids.slice(at, at + IDS_PER_READ));
+      const read = await this.asked(objectApiName, () => rowsById(conn, objectApiName, soql));
+      asked?.(`${this.reads.about} query ${objectApiName}`);
+      if (!read) break;
+      rows.push(...read);
+    }
+    return rows;
+  }
+
+  /** What a read answers; undefined for one the org refuses, of an object not asked for again. */
+  private async asked<T>(objectApiName: string, read: () => Promise<T>): Promise<T | undefined> {
+    if (this.refusedObjects.has(objectApiName)) return undefined;
+    try {
+      return await read();
+    } catch (err: unknown) {
+      this.refusedObjects.add(objectApiName);
+      const { about, log } = this.reads;
+      log(
+        `[WARN] ${about}: ${objectApiName} was not read for whom the texts are about, whose ` +
+          `name may stay in them: ${extractErrorMessage(err)}`,
+      );
+      return undefined;
+    }
+  }
+}

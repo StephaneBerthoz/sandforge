@@ -754,7 +754,18 @@ mask:
   person -- the names, emails, phones and addresses -- with what the run
   writes there, so that "Call Jean at jean@example.org" names the record's
   made-up person and address; where the run empties the field, the value
-  becomes `[REDACTED]`. A name is found as a whole word, whatever its case --
+  becomes `[REDACTED]`. Since 1.96.0 it replaces the names of the people the
+  record points at too, where the run masks their first and last names: the
+  contact of a case, the contact or the lead of a task, the person of an
+  account, the user who owns it. "Rémi called, ask ROY Remi" on Rémi Roy's
+  case takes the names the run writes on his record; his first name alone is
+  replaced there, by the rule of the short texts below, and stays in a record
+  about someone else. For that a run masks the objects with a text to redact
+  before the people, reads the lookups of the rows that hold a text, two
+  hundred a request, then each person once, and leaves the name of anyone its
+  own filter leaves as they are. An org that refuses that read keeps those
+  names in the texts: the log says so, and **Verify** counts them. A name of
+  the record is found as a whole word, whatever its case --
   a first name alone too, a common word among them: a text is read by a
   tester, and "Dean called" names him --, never a placeholder the record
   holds for one, `Unknown`, `N/A`, `Non renseigné` (see short texts below); a
@@ -790,7 +801,7 @@ mask:
   the record's own phone are still replaced, and so are the ten or eleven
   digits after one zero a phone is dialled by at home,
   `Pour toute commande : 0612345678`. What it does not
-  recognize stays: the name of someone the record does not hold, a street
+  recognize stays: the name of someone the record neither holds nor points at, a street
   written out in the text. A text grows when an address or a number is
   replaced by a longer one, and a field shorter than the text then refuses
   the record, with what the org said. For a field that is personal as a

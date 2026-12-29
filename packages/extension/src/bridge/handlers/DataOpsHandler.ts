@@ -133,6 +133,7 @@ import {
   slicesNotHereListed,
 } from '../../modules/dataops/recordsGone.js';
 import type { AnonymizationEngine } from '../../modules/dataops/AnonymizationEngine.js';
+import type { PeopleOfTheRows, PeopleReads } from '../../modules/dataops/peopleOfTheRows.js';
 import {
   NotHeldTally,
   changedSinceRun,
@@ -1967,6 +1968,41 @@ export class DataOpsHandler implements DomainHandler {
         ),
       ),
     };
+  }
+
+  /**
+   * The people the records of a masking point at, whose names its Redact rules
+   * take out of their texts, and the order its objects are masked in for it
+   * (`peopleOfTheRows.ts`).
+   */
+  private async peopleOf<T extends HistoryWork>(
+    work: readonly T[],
+    described: ReturnType<typeof describedOnce>,
+    reads: Omit<PeopleReads, 'objects' | 'masked' | 'describe' | 'log'>,
+    key?: string,
+  ): Promise<{ people: PeopleOfTheRows; inOrder: T[] }> {
+    const { PeopleOfTheRows, textsFirst } =
+      await import('../../modules/dataops/peopleOfTheRows.js');
+    const people = new PeopleOfTheRows({
+      ...reads,
+      log: this.deps.log,
+      describe: described.describe,
+      objects: work.map(({ objectName, where, objectRules, personRules }) => {
+        const objectApiName = sanitizeSoqlObjectName(objectName);
+        return {
+          objectApiName,
+          where,
+          masked: () =>
+            this.maskedFields(
+              described,
+              objectApiName,
+              this.maskingRules(objectName, objectRules, key),
+              this.maskingRules(objectName, personRules, key),
+            ),
+        };
+      }),
+    });
+    return { people, inOrder: textsFirst(work, (w) => [...w.objectRules, ...w.personRules]) };
   }
 
   /**
@@ -7291,6 +7327,13 @@ export class DataOpsHandler implements DomainHandler {
         return 'done';
       };
 
+      const about = `dataops:anonymize ${operationId}`;
+      const { people, inOrder } = await this.peopleOf(
+        work,
+        described,
+        { conn, engine, about, asked: noteApiUsage, halted },
+        runKey,
+      );
       for (const {
         objectName,
         where: objectWhere,
@@ -7298,7 +7341,7 @@ export class DataOpsHandler implements DomainHandler {
         personRules,
         tally,
         progress,
-      } of work) {
+      } of inOrder) {
         if (tally.total === 0) continue;
         if (stop.signal.aborted) {
           cancelled = true;
@@ -7357,8 +7400,10 @@ export class DataOpsHandler implements DomainHandler {
           forCheckpoints.rows(safeObj, records);
           // Each row by the rules its kind of account can hold: see `maskedFields`.
           const rulesOfEach = records.map(rulesOf);
+          const around = await people.of(safeObj, records, rulesOf);
           const anonymized = records.map(
-            (record, index) => engine.anonymize([record], rulesOfEach[index], lengths)[0],
+            (record, index) =>
+              engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
           );
           // The names drawn for the page, kept before any row of it is sent with one.
           journal?.page();
@@ -8437,12 +8482,15 @@ export class DataOpsHandler implements DomainHandler {
       const fieldsNotFound: Array<{ objectApiName: string; fieldApiName: string }> = [];
       // Its fields and the user's access to them read from one describe, as a run reads them.
       const described = describedOnce(conn);
-      for (const objectName of await this.plannedObjectsIn(conn, parsed, template)) {
-        if (!masksObject(template, objectName)) continue;
+      const planned = await this.plannedObjectsIn(conn, parsed, template);
+      const { people, inOrder } = await this.peopleOf(
+        this.historyWork(parsed, template, planned),
+        described,
+        { conn, engine, about: 'dataops:anonymize:preview' },
+      );
+      for (const { objectName, objectRules, personRules } of inOrder) {
         const objectApiName = sanitizeSoqlObjectName(objectName);
         try {
-          const objectRules = rulesOfObject(template, objectName);
-          const personRules = personRulesOfObject(template, objectName);
           const { rules, select, missing, rulesOf, lengths } = await this.maskedFields(
             described,
             objectApiName,
@@ -8472,8 +8520,10 @@ export class DataOpsHandler implements DomainHandler {
             : [];
           // Each row by the rules its kind of account can hold, as Apply masks it.
           const rulesOfEach = page.records.map(rulesOf);
+          const around = await people.of(objectApiName, page.records, rulesOf);
           const masked = page.records.map(
-            (record, index) => engine.anonymize([record], rulesOfEach[index], lengths)[0],
+            (record, index) =>
+              engine.anonymize([record], rulesOfEach[index], lengths, around(record))[0],
           );
           const fields = rules
             .map((r) => r.fieldApiName)
