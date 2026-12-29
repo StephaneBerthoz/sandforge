@@ -218,6 +218,12 @@ describe('RunNames, the people of a run in a text', () => {
     }
     const dean = naming('Dean', 'Martinez');
     expect(read(dean, 'Dean of Students', task)).toBe('Dean of Students');
+    expect(read(dean, 'Dean called about the quote', task)).toBe('Alex called about the quote');
+    // A first name that is a word as well stays on a record about someone else.
+    for (const text of ['Dean of Students', 'Dean called about the quote', 'call dean back']) {
+      expect(read(dean, text, { WhoId: OTHER }), text).toBe(text);
+    }
+    expect(read(naming('Rémi', 'Roy'), 'Rémi a appelé', task)).toBe('Alex a appelé');
     expect(read(naming('Élodie', 'Roy'), "l'appel d'Elodie", task)).toBe("l'appel d'Alex");
     expect(read(naming('Jean-Pierre', 'Roy'), 'Voir Jean Pierre', task)).toBe('Voir Alex');
     // Copied as read, or emptied, as the run writes it on their record.

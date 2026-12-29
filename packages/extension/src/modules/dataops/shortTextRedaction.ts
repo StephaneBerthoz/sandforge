@@ -51,8 +51,8 @@
  * looked for beside another of the record's names — "Dean Martinez",
  * "MARTINEZ, Dean", "dean.martinez", "dean.j.martinez", "Martinez (Dean)",
  * "Dean and Jane Martinez" —, where it is the whole text, a nickname, and
- * alone in a sentence with its capital where it says no other thing, "Marie
- * called" (`namesThemAlone`): a common word, "Dean" took "Dean of Students"
+ * alone in a sentence where it names its person, "Marie called" or "Dean
+ * called" (`namesThemAlone`): read as a word, "Dean" took "Dean of Students"
  * for the record's. The last name is looked for alone, whatever its case.
  */
 

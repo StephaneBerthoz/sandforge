@@ -41,16 +41,60 @@ describe('namesThemAlone', () => {
     ['Route Marie to billing', 'Marie'],
     ['Bitte Thomas Angebot schicken', 'Thomas'],
     ['Ask Thomas cook options', 'Thomas'],
+    // One that is a word as well, beside a word that says someone.
+    ['Call Dean tomorrow', 'Dean'],
+    ['Dean called about the quote', 'Dean'],
+    ['Call Rose back', 'Rose'],
+    ['Meeting with Summer', 'Summer'],
+    ['Ask Will about the renewal', 'Will'],
+    ['Thanks, Will.', 'Will'],
+    ['Hi Mark,', 'Mark'],
+    ['Will replied on Monday', 'Will'],
+    ['Regards,\nGrant', 'Grant'],
+    ['Rappeler Pierre de Lyon', 'Pierre'],
+    ['CALL DEAN TOMORROW', 'DEAN'],
+    // Typed in haste, beside a word that says someone.
+    ['rappeler marie demain', 'marie'],
+    ['marie a rappelé', 'marie'],
+    ['bonjour marie, merci', 'marie'],
+    ['call priya back', 'priya'],
+    ['rappeler jean-pierre demain', 'jean-pierre'],
+    ['rappeler pierre demain', 'pierre'],
+    ['jean a rappelé', 'jean'],
+    ['call nancy monday', 'nancy'],
   ])('takes a first name with its capital for the person: %s, %s', (text, first) => {
     expect(named(text, first)).toBe(true);
   });
 
   it.each([
     // In lower case, a verb or a word of any text.
-    ['rappeler marie demain', 'marie'],
+    ['call will be at 3', 'will'],
+    ['call mark as done', 'mark'],
+    ['rose garden, 3 pallets', 'rose'],
+    ['call dean office', 'dean'],
+    ['avec elle demain', 'elle'],
+    ['réunion avec les équipes', 'les'],
+    ['grazie per il lavoro', 'per'],
+    ['con una amiga', 'una'],
+    ['with love', 'love'],
+    ['avec prudence', 'prudence'],
+    ['con esperanza', 'esperanza'],
+    ['la pierre a été dite', 'pierre'],
+    ['rappeler pierre-louis demain', 'pierre'],
+    // Nothing beside it says someone.
+    ['dossier marie, page 2', 'marie'],
+    // A word as well, beside a word that says someone and the thing it is.
+    ['The Dean called', 'Dean'],
+    ['Meeting with the Dean', 'Dean'],
+    ['Meeting with Dean of Students', 'Dean'],
+    ['La Marine a signé', 'Marine'],
+    ['Thanks. Will call back', 'Will'],
+    ['Hello, Summer collection is here', 'Summer'],
+    ['Email Summer sale to the list', 'Summer'],
+    ['Call May 5', 'May'],
+    ['Checked with Case 00001234', 'Case'],
     // Words a title or a sentence of English writes with a capital, and German nouns.
     ['Dean of Students', 'Dean'],
-    ['Call Dean tomorrow', 'Dean'],
     ['Summer Sale kickoff', 'Summer'],
     ['Grant request to approve', 'Grant'],
     ['Will call back', 'Will'],

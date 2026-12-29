@@ -8,13 +8,19 @@
  * nothing of them. It names her where it is written with its capital, and is
  * none of these:
  * - a word any sentence, a title or a calendar writes with a capital, "Dean
- *   of Students", "Grant request", "Due in May" (`isAWordAlone`);
+ *   of Students", "Grant request", "Due in May" (`isAWordAlone`), but beside a
+ *   word that says someone: "Call Dean tomorrow", "Dean called" name him, and
+ *   "the Dean called", "Thanks. Will call back", "Call May 5" do not;
  * - a town, a region or a country, "Livraison à Nancy", but beside a word that
  *   says someone, "Rappeler Nancy", "Nancy called" (`isAPlaceToo`);
  * - the start or the end of a compound name, "Jean-Marie";
  * - a saint, and what is named after one, "Saint-Pierre", "San Diego";
  * - a street, a school or a square, "place Victor Hugo", "Victoria Street",
  *   or a brand known by two names, "Thomas Cook" (`isKnownByBoth`).
+ *
+ * Typed in haste, in lower case, it names her beside a word that says someone,
+ * "rappeler marie demain", "marie a rappelé", unless it is a word of any
+ * sentence as well, "call mark as done", "avec elle" (`isAWordInLowerCase`).
  *
  * Someone else of the same first name, "Marie Martin" on a task about Marie
  * Dupont, takes it: a capital after a first name says a last name no better
@@ -23,7 +29,14 @@
  * Pure: a text and where the name stands in it, a yes or a no out.
  */
 
-import { isAPlaceToo, isAWordAlone, isKnownByBoth } from './commonWordNames.js';
+import {
+  isAPlaceToo,
+  isAThingAsWell,
+  isAWordAlone,
+  isAWordInLowerCase,
+  isKnownByBoth,
+  saysTheThing,
+} from './commonWordNames.js';
 
 const CAPITAL = /^\p{Lu}/u;
 
@@ -72,6 +85,19 @@ const SOMEONE_BEFORE = words(
   '[,.!]?\\s+$',
 );
 
+/**
+ * What stands before someone called or greeted: of the words above, those no
+ * thing follows. "Avec prudence" and "con esperanza" say how, "rappeler
+ * prudence" whom.
+ */
+const CALLED_BEFORE = words(
+  'call(?:ed|ing)? phoned? ask(?:ed)? tell told remind(?:ed)? dear hi hello thanks mrs? ms miss ' +
+    'r?appel(?:er|é|ée|ez) relanc(?:er|é|ée) pr[ée]venir remercier bonjour ch[èe]re? merci ' +
+    'mme mlle madame mademoiselle monsieur llamar hola gracias se[ñn]ora? ligar ol[áa] obrigad[oa] ' +
+    'hallo liebe[r]? danke frau herrn? ciao grazie',
+  ',?\\s+$',
+);
+
 /** What someone does, right after their name: "Nancy called", "Florence nous a écrit". */
 const SOMEONE_AFTER = new RegExp(
   "^\\s+(?:(?:(?:nous|vous|m['\u2019]|t['\u2019]|l['\u2019]|n['\u2019])\\s*)?a\\s+|has\\s+|had\\s+)?" +
@@ -86,6 +112,17 @@ const SOMEONE_AFTER = new RegExp(
 const WORD_BEFORE = /(\p{L}[\p{L}\p{M}]*)(?:\s+|\s*['\u2019]\s?)$/u;
 const WORD_AFTER = /^\s+(\p{L}[\p{L}\p{M}]*)/u;
 
+/** A name in lower case joined by a hyphen: a part of another word, or of a compound name. */
+const HYPHEN_BEFORE = /[\p{L}\p{N}]-$/u;
+const HYPHEN_AFTER = /^-[\p{L}\p{N}]/u;
+
+/** A number right after a word: a date, "Call May 5", a code, "with Case 00012345". */
+const NUMBER_AFTER = /^\s*(?:n[°ºo]\.?\s*)?[#:.]?\s*\d/iu;
+
+/** The end of a sentence or of a greeting before a word, and another word after it: "Thanks. Will call back". */
+const APART_BEFORE = /[,.!]\s+$/;
+const WORD_NEXT = /^\s+\p{L}/u;
+
 /** How far before and after a name the words beside it are read. */
 const BESIDE_REACH = 40;
 
@@ -96,6 +133,26 @@ const folded = (word: string): string =>
     .replace(/\p{M}+/gu, '')
     .toLowerCase();
 
+/** Whether what stands before a name, or after it, says someone. */
+const isSomeone = (before: string, after: string): boolean =>
+  SOMEONE_BEFORE.test(before) || SOMEONE_AFTER.test(after);
+
+/** Whether a first name typed in lower case names its person: beside a word that says someone, and no word itself. */
+function namesThemInLowerCase(
+  first: string,
+  before: string,
+  after: string,
+  previous: string,
+): boolean {
+  if (HYPHEN_BEFORE.test(before) || HYPHEN_AFTER.test(after)) return false;
+  if (isAWordInLowerCase(first) || NUMBER_AFTER.test(after)) return false;
+  if (isAThingAsWell(first)) {
+    if (saysTheThing(first, previous, folded(WORD_AFTER.exec(after)?.[1] ?? ''))) return false;
+    return CALLED_BEFORE.test(before) || SOMEONE_AFTER.test(after);
+  }
+  return isSomeone(before, after);
+}
+
 /**
  * Whether a first name names its person where it stands alone: see the
  * module's comment.
@@ -104,16 +161,21 @@ const folded = (word: string): string =>
  */
 export function namesThemAlone(text: string, start: number, end: number): boolean {
   const name = text.slice(start, end);
-  if (!CAPITAL.test(name)) return false;
   const before = text.slice(Math.max(0, start - BESIDE_REACH), start);
   const after = text.slice(end, end + BESIDE_REACH);
-  if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return false;
   if (SAINT.test(before) || OF.test(after)) return false;
+  if (STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
   const first = folded(name);
+  const previous = folded(WORD_BEFORE.exec(before)?.[1] ?? '');
+  if (!CAPITAL.test(name)) return namesThemInLowerCase(first, before, after, previous);
+  if (JOINED_BEFORE.test(before) || JOINED_AFTER.test(after)) return false;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
   const isNext = CAPITAL_AFTER.test(after);
-  if (STREET_BEFORE.test(before) || STREET_AFTER.test(after)) return false;
   if (isNext && (NAMED_AFTER.test(before) || isKnownByBoth(first, next))) return false;
-  if (isAPlaceToo(first)) return SOMEONE_BEFORE.test(before) || SOMEONE_AFTER.test(after);
-  return !isAWordAlone(first, folded(WORD_BEFORE.exec(before)?.[1] ?? ''), next);
+  if (isAPlaceToo(first)) return isSomeone(before, after);
+  if (!isAWordAlone(first, previous, next)) return true;
+  // The word it also is, unless what stands beside it says someone.
+  if (NUMBER_AFTER.test(after) || saysTheThing(first, previous, next)) return false;
+  if (APART_BEFORE.test(before) && WORD_NEXT.test(after)) return SOMEONE_AFTER.test(after);
+  return isSomeone(before, after);
 }

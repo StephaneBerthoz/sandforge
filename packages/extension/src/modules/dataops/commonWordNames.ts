@@ -162,6 +162,30 @@ const KNOWN_BY_BOTH: ReadonlySet<string> = setOf(`
 /** What stands before a word of French, Spanish or Italian that is no name: an article. */
 const ARTICLE: ReadonlySet<string> = setOf('le la les l un une el los las una il lo gli');
 
+/** What stands before the thing a word also says, in any of the languages: "the Dean called", "la Marine a signé". */
+const BEFORE_A_THING: ReadonlySet<string> = setOf(`
+  the a an this that these those our your his her their its my no each every any some new
+  der die das den dem des ein eine einen einem einer unser unsere kein keine
+  ce cet cette ces notre votre leur nos vos son sa ses mon ma mes du au aux
+  este esta ese esa nuestro nuestra su mi questo questa nostro nostra o os as um uma nosso nossa
+`);
+
+/**
+ * First names that are a short word of any sentence too, in one of the
+ * languages the texts are read in: "avec elle", "grazie per", "avec les
+ * équipes", "con una", "with love", "with long delays". No text typed in
+ * lower case says which of the two.
+ */
+const A_WORD_IN_ANY_SENTENCE: ReadonlySet<string> = setOf(`
+  elle ella elles lui les des mes nos cher chere mai avril juste parfait bon bien bonne chance vite
+  per don una mia tua sua mina dina nella della vera cara cari bella norma sole amor vida
+  sol mar sal dia bela linda clara serena
+  dan dag else nur gut frei neu ben man bin min mit
+  love lucky precious blessing happy sincere desire true noble loyal early young long song sun son
+  sam sonny honey sugar candy cherry ebony ivory red blue gray gale storm trace tad roman legend
+  general you her him they any all
+`);
+
 /** What stands after one that says of what, or where: "Pierre de taille". */
 const OF_WHAT: ReadonlySet<string> = setOf('de du des d en');
 
@@ -216,6 +240,36 @@ export function isAWordAlone(first: string, before: string, after: string): bool
     ARTICLE.has(before) ||
     OF_WHAT.has(after)
   );
+}
+
+/**
+ * Whether a first name typed in lower case is a word any sentence may say
+ * there: a verb, a month, a word of English or German, which give a name its
+ * capital and these none.
+ *
+ * @param first - The first name, one word without its case nor its accents.
+ */
+export function isAWordInLowerCase(first: string): boolean {
+  return (
+    ALSO_A_VERB.has(first) ||
+    WITH_A_CAPITAL.has(first) ||
+    A_WORD_IN_ANY_SENTENCE.has(first) ||
+    PAIRS.some((pairs) => pairs.capital === true && pairs.first.has(first))
+  );
+}
+
+/** Whether a first name, so written, is a word of French, Spanish, Italian or Portuguese as well: "pierre", "luz". */
+export function isAThingAsWell(first: string): boolean {
+  return PAIRS.some((pairs) => pairs.first.has(first));
+}
+
+/**
+ * Whether what stands beside a first name that is a word as well says the
+ * word, whatever says someone there too: "the Dean called", "la Marine a
+ * signé", "Email Summer sale".
+ */
+export function saysTheThing(first: string, before: string, after: string): boolean {
+  return BEFORE_A_THING.has(before) || ARTICLE.has(before) || bothAreWords(first, after);
 }
 
 /** Whether a first name, one word without its case nor its accents, is a town's or a country's as often. */

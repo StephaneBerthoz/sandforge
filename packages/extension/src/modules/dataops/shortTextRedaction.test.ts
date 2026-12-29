@@ -610,7 +610,9 @@ describe('redactShortText', () => {
     // A field that holds the first name alone, a nickname: replaced.
     expect(redact('Dean')).toBe('Jordan');
     expect(redact('dean.')).toBe('Jordan.');
-    expect(redact('Dear Dean')).toBe('Dear Dean');
+    expect(redact('Dear Dean')).toBe('Dear Jordan');
+    expect(redact('Dean called about the quote')).toBe('Jordan called about the quote');
+    expect(redact('The Dean called')).toBe('The Dean called');
     // The last name is looked for alone, as before.
     expect(redact('Ask Mr Martinez')).toBe('Ask Mr Lane');
     // A last name too short to be looked for still names the person beside a first name.

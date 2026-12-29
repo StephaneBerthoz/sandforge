@@ -879,17 +879,22 @@ mask:
   `MiddleName` or `Middle_Name__c`, is looked for so too, "Dean James" being
   a first and a middle name side by side, and "Dean J." a first name beside
   the initial its field holds; and, since 1.96.0, alone in a sentence, with
-  its capital, "Rémi called" or "Rappeler Marie demain", but where it is as
-  well a word a sentence, a title or a calendar writes with one, "Dean",
-  "Summer", "Grant" or "May", a noun beside its article or its
-  adjective, "La Victoire" or "Pierre blanche", a saint's or a place named
+  its capital, "Rémi called" or "Rappeler Marie demain", but where it says
+  a noun beside its article or its
+  adjective, "La Victoire" or "Pierre blanche", a saint or a place named
   after one, "Sainte-Marie" or "San Diego", a street, a school or a brand
   known by both names, "place Victor Hugo", "Victoria Street" or "Thomas
-  Cook", or half of a compound name, "Jean-Marie". A first name that is a
+  Cook", or half of a compound name, "Jean-Marie". A first name that is as
+  well a word a sentence, a title or a calendar writes with a capital,
+  "Dean", "Summer", "Grant" or "May", or a
   town, a region or a country as often, "Nancy", "Florence", "Victoria" or
-  "Paris", is replaced beside a word that says someone, "Rappeler Nancy",
-  "Nancy called" or "Bonjour Florence", and stays anywhere else, "Livraison
-  à Nancy" as "Une question de Nancy"; the last name is looked for alone. Never
+  "Paris", is replaced beside a word that says someone, "Call Dean
+  tomorrow", "Dean called", "Rappeler Nancy" or "Bonjour Florence", and stays
+  anywhere else, "Dean of Students", "Due in May", "Livraison
+  à Nancy" as "Une question de Nancy". Typed in lower case, a first name is
+  replaced beside such a word too, "rappeler marie demain" or "marie a
+  rappelé", unless it is a word of any sentence, "call mark as done" or
+  "avec elle"; the last name is looked for alone. Never
   read: an External ID, a field the org holds unique, the fields a Sync
   matches on or may match on (a field the describe marks `idLookup`), a
   field a clone's target holds unique or as an External ID, a picklist, a
