@@ -56,35 +56,71 @@ export function wireHasOrgContext(
   return { dispose: stop };
 }
 
+/** What a profile of the editor remembers; in VS Code, its `globalState`. */
+export interface StagingMemory {
+  get(key: string): unknown;
+  update(key: string, value: string[]): PromiseLike<void>;
+}
+
+/** The orgs this profile said are marked Staging, by Organization Id. */
+const STAGING_SAID_KEY = 'sandforge.stagingSaid';
+
 /**
  * Keep on this machine, for the command line, which sandboxes are marked
  * Staging (`modules/checkpoint/stagingMarks.ts`): those registered marked, as
- * the window opens, and each mark set or taken off while it is open. A mark
- * this window never read is not said taken off: another profile of the editor
- * may have set it.
+ * the window opens, and each mark set or taken off while it is open. One that
+ * could not be kept is said again at the next change, or as the next window
+ * opens: this profile remembers the marks it said until they are said taken
+ * off. A mark it never said is not said taken off: another profile of the
+ * editor may have set it.
  *
  * @param orgManager - The registered orgs.
  * @param keep - Keeps the mark of an org, by its Organization Id.
+ * @param memory - What this profile remembers from one window to the next.
  * @returns What stops listening.
  */
 export function wireStagingMarks(
   orgManager: Pick<OrgManager, 'getAllOrgs' | 'onOrgChange'>,
   keep: (organizationId: string, staging: boolean) => Promise<void>,
+  memory: StagingMemory,
 ): { dispose(): void } {
-  const marked = new Set<string>();
-  /** One after the other: a mark set, then taken off at once, ends taken off. */
-  let kept: Promise<void> = Promise.resolve();
-  const say = (): void => {
-    for (const org of orgManager.getAllOrgs()) {
-      const staging = guardTierOf(org) === 'staging';
-      if (staging === marked.has(org.orgId)) continue;
-      if (staging) marked.add(org.orgId);
-      else marked.delete(org.orgId);
-      // Not kept, the panel still asks; the command line learns of it at the
-      // next change, or as the next window opens.
-      kept = kept.then(() => keep(org.orgId, staging)).catch(() => undefined);
+  const remembered = (): string[] => {
+    const kept = memory.get(STAGING_SAID_KEY);
+    return Array.isArray(kept) ? kept.filter((id): id is string => typeof id === 'string') : [];
+  };
+  const remember = async (orgId: string, staging: boolean): Promise<void> => {
+    const said = remembered();
+    if (said.includes(orgId) === staging) return;
+    await memory.update(
+      STAGING_SAID_KEY,
+      staging ? [...said, orgId] : said.filter((id) => id !== orgId),
+    );
+  };
+  /** What this window said of each org, but for what could not be kept. */
+  const said = new Map<string, boolean>();
+  for (const orgId of remembered()) said.set(orgId, true);
+  const tell = async (orgId: string, staging: boolean): Promise<void> => {
+    try {
+      // Remembered first: a mark kept and forgotten could not be taken off.
+      if (staging) await remember(orgId, true);
+      await keep(orgId, staging);
+      if (!staging) await remember(orgId, false);
+    } catch {
+      // The panel asks all the same.
+      if (said.get(orgId) === staging) said.set(orgId, !staging);
     }
   };
-  say();
-  return { dispose: orgManager.onOrgChange(say) };
+  /** One after the other: a mark set, then taken off at once, ends taken off. */
+  let kept: Promise<void> = Promise.resolve();
+  const say = (opening = false): void => {
+    for (const org of orgManager.getAllOrgs()) {
+      const staging = guardTierOf(org) === 'staging';
+      // As the window opens, a mark is said again: its file may be gone.
+      if (staging === (said.get(org.orgId) ?? false) && !(opening && staging)) continue;
+      said.set(org.orgId, staging);
+      kept = kept.then(() => tell(org.orgId, staging));
+    }
+  };
+  say(true);
+  return { dispose: orgManager.onOrgChange(() => say()) };
 }

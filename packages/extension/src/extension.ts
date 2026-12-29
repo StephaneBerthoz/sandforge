@@ -571,10 +571,14 @@ export function activate(context: vscode.ExtensionContext): void {
   // The sandboxes marked Staging, which the command line asks about too. Its
   // module loads only once one is marked.
   context.subscriptions.push(
-    wireStagingMarks(orgManager, async (organizationId, staging) => {
-      const { keepStagingMark } = await import('./modules/checkpoint/stagingMarks.js');
-      await keepStagingMark(organizationId, staging);
-    }),
+    wireStagingMarks(
+      orgManager,
+      async (organizationId, staging) => {
+        const { keepStagingMark } = await import('./modules/checkpoint/stagingMarks.js');
+        await keepStagingMark(organizationId, staging);
+      },
+      context.globalState,
+    ),
   );
   // The walkthrough's Fill step, ticked once a seed has succeeded: from this
   // machine's audit trail, read after activation, or as this window records one.

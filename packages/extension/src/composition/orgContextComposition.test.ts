@@ -7,6 +7,7 @@ import {
   wireHasOrgContext,
   wireStagingMarks,
   type ExecuteCommand,
+  type StagingMemory,
 } from './orgContextComposition';
 import { OrgManager } from '../core/connection/OrgManager';
 import { OrgRegistry } from '../core/connection/OrgRegistry';
@@ -182,6 +183,10 @@ describe('the sandboxes marked Staging, kept for the command line', () => {
     kept.push([organizationId, staging]);
     return Promise.resolve();
   };
+  const refused = (): Promise<void> => Promise.reject(new Error('EACCES'));
+  /** What the editor's profile remembers from one window to the next. */
+  let memory: StagingMemory;
+  const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
   beforeEach(() => {
     const configStore = new ConfigStore(new InMemoryConfigStoreBackend());
@@ -189,11 +194,16 @@ describe('the sandboxes marked Staging, kept for the command line', () => {
     orgManager = new OrgManager();
     registry = new OrgRegistry(configStore, vault(), orgManager);
     kept = [];
+    const values = new Map<string, unknown>();
+    memory = {
+      get: (key) => values.get(key),
+      update: (key, value) => Promise.resolve(void values.set(key, value)),
+    };
   });
 
   it('keeps each mark set, as the window opens and while it is open, and one taken off', async () => {
     await registry.saveOrg(sandbox(true));
-    const wired = wireStagingMarks(orgManager, keep);
+    const wired = wireStagingMarks(orgManager, keep, memory);
     await vi.waitFor(() => expect(kept).toEqual([['org-1', true]]));
 
     registry.updateOrgMetadata({ ...sandbox(true), alias: 'Renamed' });
@@ -206,22 +216,58 @@ describe('the sandboxes marked Staging, kept for the command line', () => {
     );
     wired.dispose();
     registry.updateOrgMetadata(sandbox(true));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settled();
     expect(kept).toHaveLength(2);
   });
 
   it('says nothing of a sandbox it never read marked: another profile of the editor may have marked it', async () => {
     await registry.saveOrg(sandbox(false));
-    wireStagingMarks(orgManager, keep);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    wireStagingMarks(orgManager, keep, memory);
+    await settled();
 
     expect(kept).toEqual([]);
   });
 
+  it('says a mark taken off that could not be kept again as the next window opens, then no more', async () => {
+    await registry.saveOrg(sandbox(true));
+    const first = wireStagingMarks(
+      orgManager,
+      (_, on) => (on ? Promise.resolve() : refused()),
+      memory,
+    );
+    await settled();
+    registry.updateOrgMetadata(sandbox(false));
+    await settled();
+    first.dispose();
+
+    wireStagingMarks(orgManager, keep, memory).dispose();
+    await settled();
+    expect(kept).toEqual([['org-1', false]]);
+
+    wireStagingMarks(orgManager, keep, memory);
+    await settled();
+    expect(kept).toHaveLength(1);
+  });
+
+  it('says a mark that could not be kept again at the next change of the orgs', async () => {
+    await registry.saveOrg(sandbox(true));
+    const failsOnce = vi.fn(keep).mockImplementationOnce(refused);
+    wireStagingMarks(orgManager, failsOnce, memory);
+    await settled();
+    expect(kept).toEqual([]);
+
+    registry.updateOrgMetadata({ ...sandbox(true), alias: 'Renamed' });
+    await settled();
+    registry.updateOrgMetadata(sandbox(true));
+    await settled();
+
+    expect(kept).toEqual([['org-1', true]]);
+  });
+
   it('goes on after a mark that could not be kept', async () => {
     await registry.saveOrg(sandbox(true));
-    const failed = vi.fn(() => Promise.reject(new Error('EACCES')));
-    wireStagingMarks(orgManager, failed);
+    const failed = vi.fn(refused);
+    wireStagingMarks(orgManager, failed, memory);
     registry.updateOrgMetadata(sandbox(false));
 
     await vi.waitFor(() => expect(failed).toHaveBeenCalledTimes(2));
