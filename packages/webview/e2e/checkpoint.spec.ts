@@ -825,7 +825,7 @@ for (const theme of THEMES) {
         'Contact: 1 record deleted while the checkpoint was taken comes back with the values it had then.',
       );
       await expect(page.getByTestId('checkpoint-preview-details')).toContainText(
-        'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint along: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
+        'Account: 1 record the checkpoint does not hold, deleted since with records of the checkpoint under it: Salesforce gives those back with it only, so it comes back for a moment, then is deleted again with what came back with it.',
       );
       await expect(page.getByTestId('checkpoint-preview-unread')).toContainText('Asset');
       for (const line of [

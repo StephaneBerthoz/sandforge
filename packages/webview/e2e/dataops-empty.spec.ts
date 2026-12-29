@@ -168,7 +168,7 @@ test.describe('DataOps — Empty objects and Empty the org', () => {
       'About 31 API requests, 99,000 of 100,000 left today.',
     );
     await expect(page.getByTestId('empty-preview-cost-bin')).toHaveText(
-      '780 records are deleted: they go to the recycle bin.',
+      '780 records go to the recycle bin.',
     );
     await expect(preview.getByTestId('empty-automation')).toContainText(
       `Nothing ${EMPTY_ORG.alias} automates runs as these records are deleted.`,
