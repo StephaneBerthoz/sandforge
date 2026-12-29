@@ -1398,6 +1398,11 @@ function classify(
 ): void {
   const { listing } = findings;
   const handWorkKeys = new Set(HAND_WORK_OBJECTS.map((name) => name.toLowerCase()));
+  // The records of the other runs of the window: what hangs from one is that
+  // run's own sweep to take, and no hand work.
+  const ofOtherRuns = new Set(
+    (ties.otherRuns ?? []).flatMap((run) => (run.outsideWindow ? [] : run.ids.map(recordKey))),
+  );
   const untied: ForgeRemovalLeftCount[] = [];
   const late: ForgeRemovalLeftCount[] = [];
   const order: readonly SweepClass[] = ['made', 'madeOver', 'late', 'untied'];
@@ -1424,7 +1429,11 @@ function classify(
       if (platformWritten(row) || ofTheRuns.has(key)) continue;
       const tie = tied.get(key);
       if (!tie) continue;
-      if (tie.class === 'untied' && handWorkKeys.has(objectApiName.toLowerCase())) {
+      if (
+        tie.class === 'untied' &&
+        handWorkKeys.has(objectApiName.toLowerCase()) &&
+        !row.references.some((reference) => ofOtherRuns.has(reference.key))
+      ) {
         handWork++;
         continue;
       }

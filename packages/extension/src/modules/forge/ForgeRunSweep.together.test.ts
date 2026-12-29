@@ -274,3 +274,44 @@ describe('the sweeps made in one go, each of its own run', () => {
     expect(org.ids('Contact')).toEqual([CONTACT]);
   });
 });
+
+describe('a sweep beside another run of this machine in its window', () => {
+  /** The account that run wrote, and the contact its automation made under it. */
+  const OTHERS = id('001', 7);
+  const FOR_OTHERS = id('003', 7);
+  const beside = (more: object = {}) =>
+    input({ ties: { otherRuns: [{ ids: [OTHERS], ...more }] } });
+
+  it('calls no hand work what hangs from a record of that run, whose own sweep takes it, and leaves it whatever it is asked', async () => {
+    // Taken back together, the two runs of an environment said of one contact
+    // "hand work, likely", then deleted it.
+    const org = targetOrg();
+    org.add('Account', made(OTHERS, WRITTEN));
+    org.add('Contact', made(FOR_OTHERS, WRITTEN, { AccountId: OTHERS }));
+
+    const listing = await listSweep(sweepOrg(org), beside(), []);
+    const parts = await swept(org, beside(), ALL_ASKED);
+
+    expect(listing.handWork).toEqual([]);
+    expect(listing.untied?.objects).toEqual([{ objectApiName: 'Contact', count: 1 }]);
+    expect(listing.untied?.refusalReasons?.map(({ code }) => code)).toEqual([
+      'otherRuns',
+      'otherMachines',
+    ]);
+    expect(org.ids('Contact')).toContain(FOR_OTHERS);
+    expect(parts.result().handWork).toEqual([]);
+  });
+
+  it('still calls hand work what hangs from none of its records, or from those of a run outside the window', async () => {
+    const org = targetOrg();
+    org.add('Account', made(OTHERS, WRITTEN));
+    org.add('Contact', made(FOR_OTHERS, WRITTEN));
+    const none = await listSweep(sweepOrg(org), beside(), []);
+    org.row('Contact', FOR_OTHERS)!.AccountId = OTHERS;
+    const outside = await listSweep(sweepOrg(org), beside({ outsideWindow: true }), []);
+
+    const said = [{ objectApiName: 'Contact', count: 1 }];
+    expect(none.handWork).toEqual(said);
+    expect(outside.handWork).toEqual(said);
+  });
+});
