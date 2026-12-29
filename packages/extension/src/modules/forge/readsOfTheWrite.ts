@@ -18,7 +18,6 @@ import {
   OPPORTUNITY_SPLIT,
   OPPORTUNITY_TEAM_MEMBER,
   STATUS_LIFECYCLES,
-  TASK,
   isPersonAccountRow,
 } from '../../core/common/platformRecords.js';
 import {
@@ -29,6 +28,7 @@ import {
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
+import { emailTaskRequestsOf } from './emailTasksAtTheGate.js';
 import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { ownersNamed } from './ownersInTarget.js';
 import { targetFieldSetsOf } from './stages/RecordCleaner.js';
@@ -131,10 +131,7 @@ function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): nu
     // Which record types of the target are of persons, then their contacts.
     return persons > 0 ? 1 + listsOf(persons) : 0;
   }
-  if (objectApiName === TASK) {
-    const emails = objects.find((other) => other.objectApiName === EMAIL_MESSAGE);
-    return emails ? listsOf(Math.min(written, rowsOf(emails))) : 0;
-  }
+  if (objectApiName === EMAIL_MESSAGE) return emailTaskRequestsOf(objects);
   if (objectApiName === EMAIL_RELATION) return emailRelationReadsOf(object, objects);
   // Which statuses of the target are drafts.
   if (STATUS_LIFECYCLES[objectApiName] !== undefined) return written > 0 ? 1 : 0;

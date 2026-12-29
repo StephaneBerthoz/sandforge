@@ -10526,7 +10526,7 @@ describe('ForgeExecutor', () => {
        */
       function orgs(platformWritesTasks = true) {
         const run = fakeOrgs(tables(), fields);
-        const target: Record<string, FakeRow[]> = { EmailMessage: [], TaskRelation: [] };
+        const target: Record<string, FakeRow[]> = { EmailMessage: [], Task: [], TaskRelation: [] };
         const order: string[] = [];
         const insert = run.orgDeps.insertRecords;
         run.orgDeps.insertRecords = async (org, object, records) => {
@@ -10548,11 +10548,19 @@ describe('ForgeExecutor', () => {
             const refused = refusal(records[i]);
             if (refused) return { id: '', success: false, errors: [refused] };
             if (object === 'EmailMessage') {
+              const writesOne = platformWritesTasks && Boolean(records[i]['RelatedToId']);
               target['EmailMessage'].push({
                 Id: result.id,
-                ActivityId:
-                  platformWritesTasks && records[i]['RelatedToId'] ? '00TPLATFORM0001AAA' : null,
+                ActivityId: writesOne ? '00TPLATFORM0001AAA' : null,
               });
+              if (writesOne) {
+                target['Task'].push({
+                  Id: '00TPLATFORM0001AAA',
+                  Subject: `Email: ${String(records[i]['Subject'])}`,
+                  TaskSubtype: 'Email',
+                  WhatId: String(records[i]['RelatedToId']),
+                });
+              }
             }
             return result;
           });
@@ -10855,7 +10863,7 @@ describe('ForgeExecutor', () => {
          */
         function mixedRun(tables = mixedTables(), fields = mixedFields) {
           const run = fakeOrgs(tables, fields);
-          const target: Record<string, FakeRow[]> = { EmailMessage: [] };
+          const target: Record<string, FakeRow[]> = { EmailMessage: [], Task: [] };
           const order: string[] = [];
           const insert = run.orgDeps.insertRecords;
           run.orgDeps.insertRecords = async (org, object, records) => {
@@ -10877,6 +10885,13 @@ describe('ForgeExecutor', () => {
                   success: false,
                   errors: ['INSUFFICIENT_ACCESS_OR_READONLY: you cannot modify this field'],
                 };
+              }
+              if (!record['ActivityId'] && record['RelatedToId']) {
+                target['Task'].push({
+                  Id: PLATFORM_TASK,
+                  Subject: `Email: ${String(record['Subject'])}`,
+                  WhatId: String(record['RelatedToId']),
+                });
               }
               target['EmailMessage'].push({
                 Id: result.id,

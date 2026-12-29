@@ -42,6 +42,16 @@ describe('ForgeRunStore', () => {
     expect(again.createdEarlier(tgt('001', 9_000))).toBeUndefined();
   });
 
+  it('says to a part that takes the run up when the first of them began', () => {
+    const { store, file } = freshStore();
+    expect(store.firstBegan).toBe('2026-10-14T08:00:00.000Z');
+    store.flush();
+
+    const again = ForgeRunStore.open(memoryRunFile(file.text()));
+    again.beginPart(new Date('2026-10-15T08:00:00.000Z'));
+    expect(again.firstBegan).toBe('2026-10-14T08:00:00.000Z');
+  });
+
   it('keeps at once how a write found the records before it, which says nothing of what the run wrote', () => {
     const { store, file } = freshStore();
     store.setMapping('created', src('001', 1), tgt('001', 1), 'Account');

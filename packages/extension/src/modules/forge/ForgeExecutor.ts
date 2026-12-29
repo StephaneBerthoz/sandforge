@@ -139,6 +139,7 @@ import { withoutHeldRelations } from './stages/heldRelations.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
+  tasksWithTheirEmailNote,
   teamLinkedNote,
   withTheirAccountNote,
   writtenIn,
@@ -284,7 +285,6 @@ import {
   rolesMadeAlikeWords,
   rolesThePlatformWrites,
   statusCategories,
-  tasksWrittenWithEmails,
   waitsForItsTask,
   withFlagsNotKept,
   writtenWithWords,
@@ -292,6 +292,7 @@ import {
   type OpportunityTeamRows,
   type StatusCategories,
 } from '../../core/common/platformRecords.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { UNSCOPED_NO_PARENT_REASON } from './ScopedSoqlBuilder.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { idLists } from '../dataops/RecordRemoval.js';
@@ -403,6 +404,7 @@ import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { targetClock } from './journalClock.js';
+import { emailTaskSourceReads } from './emailTasksAtTheGate.js';
 import { readsOfTheWrite } from './readsOfTheWrite.js';
 import { ResumeStamps } from './resumeStamps.js';
 import { isDoneBefore, wasWrittenBefore } from './writtenBefore.js';
@@ -420,6 +422,7 @@ import {
 } from '../sync/encryptedFields.js';
 import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
 import type { RunRetried } from './runRetried.js';
+import { EmailTasks, type TasksInTheTarget } from './stages/EmailTasks.js';
 import {
   SamplePlan,
   SamplePlanError,
@@ -2271,6 +2274,8 @@ interface StreamPass {
   readonly where: string;
   /** The rows it writes, of those it reads. */
   readonly keep: (row: Record<string, unknown>) => boolean;
+  /** Which of those it leaves out all the same, asked of a page at once. */
+  readonly without?: (rows: Record<string, unknown>[]) => Promise<ReadonlySet<string>>;
   /** The rows it expects to write: what a cancel between two pages keeps from the target. */
   readonly expected: number;
   /** How the line a cancel stops it with begins. */
@@ -2360,6 +2365,8 @@ interface PageCarry {
   withTheirAccount: number;
   /** Tasks linked to the one the platform wrote with an email of the run. */
   withTheirEmail: number;
+  /** Of those, the tasks an update gave the source's fields: see `EmailTasks`. */
+  emailTasksGiven: number;
   /**
    * Rows of an opportunity's team linked to the target opportunity owner's
    * member or split, which the platform writes with the opportunity, and to
@@ -2455,6 +2462,7 @@ function emptyPageCarry(): PageCarry {
     writtenBefore: 0,
     withTheirAccount: 0,
     withTheirEmail: 0,
+    emailTasksGiven: 0,
     teamOwners: 0,
     teamOthers: 0,
     teamValues: { notKept: new Map(), unread: new Map() },
@@ -3085,6 +3093,8 @@ interface ExecutionState {
    * `waitsForItsTask`.
    */
   readonly emailsAfterTheirTask: Record<string, unknown>[];
+  /** Links the tasks of the run's emails to those Salesforce writes for them. */
+  readonly emailTasks: EmailTasks;
   /**
    * How the email node's first write ended while some of its emails waited
    * for their task: said as a step, and again in the line the write of those
@@ -3114,8 +3124,6 @@ interface ExecutionState {
   emailsFirstPassRan: boolean;
   /** The synced quotes a clone of the whole org left empty: see `withoutSyncedQuotes`. */
   syncedQuotesLeft: number;
-  /** Whether the tasks of a page of emails could not be looked up: said once. */
-  emailTasksNotLookedUp?: true;
   /** When the target dated the run's writes, once read back at its end. */
   writtenBetween?: ForgeWrittenBetween;
   /** What the deps' `requestsSent` said as the run began; absent when they count none. */
@@ -4402,10 +4410,11 @@ function pagedCounts(
   });
   const written = writtenIn(config);
   const withTheirAccount = withTheirAccountNote(written, carry.withTheirAccount, outsideTheSample);
-  const withTheirEmail =
-    carry.withTheirEmail > 0
-      ? `, ${carry.withTheirEmail} ${written} by the platform with their email`
-      : '';
+  const withTheirEmail = tasksWithTheirEmailNote(
+    written,
+    carry.withTheirEmail,
+    carry.emailTasksGiven,
+  );
   const withTheirOpportunity =
     teamLinkedNote(written, carry.teamOwners, carry.teamOthers) +
     rolesWithTheirOpportunityNote(written, carry.rolesOfTheirOpportunity, carry.rolesGiven);
@@ -4988,7 +4997,10 @@ function entryOfFiles(
  */
 function takesFiles(state: ExecutionState, sourceId: string): boolean {
   return (
-    state.remapper.wasCreated(sourceId) || state.config.writtenBefore.byTheRunRetried(sourceId)
+    state.remapper.wasCreated(sourceId) ||
+    state.config.writtenBefore.byTheRunRetried(sourceId) ||
+    // A task Salesforce wrote with one of the run's emails stands for the source's.
+    state.emailTasks.holds(sourceId)
   );
 }
 
@@ -6072,6 +6084,15 @@ export class ForgeExecutor {
       contactSentWith: new Map<string, string>(),
       leftToThePlatform: new RowsLeftToThePlatform(),
       emailsAfterTheirTask: [],
+      emailTasks: new EmailTasks(
+        {
+          source: (soql) => this.deps.queryRecords(sourceOrgId, soql),
+          target: (soql) => this.deps.queryRecords(targetOrgId, soql),
+          emailFields: (org) =>
+            this.deps.describeFields(org === 'source' ? sourceOrgId : targetOrgId, EMAIL_MESSAGE),
+        },
+        startedAt,
+      ),
       taskTurnOver: false,
       emailsInTwoPasses: false,
       emailsLeftForTheirTask: 0,
@@ -6098,6 +6119,11 @@ export class ForgeExecutor {
       skippedCount: 0,
     };
     state.batchWriter.directRelations.goOnFrom(options?.retried);
+    state.emailTasks.goOnFrom({
+      store,
+      retried: options?.retried,
+      writtenBefore: config.writtenBefore,
+    });
     // What the run retried wrote is in the target: its children link to it as
     // to a record the target already held, and it is none of this run's own —
     // registered without its object, no removal of this run takes it back.
@@ -7446,10 +7472,8 @@ export class ForgeExecutor {
    * name. Those are read whole, within the run, as before.
    *
    * A clone of the whole org reads its tasks page by page as well: an org
-   * holds millions of them. The task the platform wrote with an email of the
-   * run is known by then — linked as each page of emails went in
-   * (`linkTasksOfTheEmailsWritten`) — and a page of tasks only sends the
-   * others (`tasksLinkedBeforeTheirTurn`).
+   * holds millions of them. Each page asks which of its tasks the platform
+   * wrote with the run's emails, and only sends the others (`EmailTasks`).
    */
   private streamsNode(node: ForgeGraphNode, state: ExecutionState): boolean {
     const object = node.objectApiName;
@@ -9373,9 +9397,12 @@ export class ForgeExecutor {
     }
     if (state.names) requests += await namesAheadRequests(readOnce, this.namesRead(state));
     const emails = written.find(({ node }) => node.objectApiName === EMAIL_MESSAGE);
-    if (emails && emails.read > 0 && written.some(({ node }) => node.objectApiName === TASK)) {
-      const naming = await this.countOf(state, EMAIL_MESSAGE, 'ActivityId != null');
-      requests += pages(Math.min(naming ?? emails.read, emails.read));
+    const tasks = written.find(({ node }) => node.objectApiName === TASK);
+    if (emails && emails.read > 0 && tasks) {
+      const counted = await this.countOf(state, EMAIL_MESSAGE, 'ActivityId != null');
+      const naming = Math.min(counted ?? emails.read, emails.read);
+      const related = written.some(({ node }) => node.objectApiName === EMAIL_RELATION);
+      requests += pages(naming) + emailTaskSourceReads(tasks.read, naming, related);
     }
     if (state.config.files) {
       const count = files?.count ?? 0;
@@ -10377,8 +10404,6 @@ export class ForgeExecutor {
         if (this.target.gone) continue;
         // The contacts the platform wrote with the person accounts of the page.
         if (object === ACCOUNT) await this.mapContactsOfPersonAccounts(state);
-        // The tasks the platform wrote with the emails of the page.
-        if (twoPassEmails) await this.linkTasksOfTheEmailsWritten(state);
         await this.tellPage(state, node, cursor);
         if (cursor.ended) break;
       }
@@ -13848,7 +13873,9 @@ export class ForgeExecutor {
       if (cursor?.ended && fetched.length === 0 && cursor.taken > 0) return false;
       // A pass writes only the rows it is for; the page's last id is where it
       // stands all the same (`nextPage`).
-      const records = cursor?.pass ? fetched.filter(cursor.pass.keep) : fetched;
+      let records = cursor?.pass ? fetched.filter(cursor.pass.keep) : fetched;
+      const without = await cursor?.pass?.without?.(records);
+      if (without) records = records.filter((row) => !without.has(String(row['Id'])));
       noteIdsRead(state, records);
       if (allowDefer && !cursor) {
         await leaveOutRootsNotRead(state, node.objectApiName, records.length, (soql) =>
@@ -14638,10 +14665,14 @@ export class ForgeExecutor {
    * A run whose emails go in two passes (`emailsInTwoPasses`) holds none of
    * them: it counts them, and reads them again once the tasks are written
    * (`streamEmailsAfterTheirTask`).
+   *
+   * @param tied - The emails tied to somebody, whose task Salesforce writes
+   *   again: they wait for none (`EmailTasks`).
    */
   private holdEmailsForTheirTask(
     state: ExecutionState,
     rows: Record<string, unknown>[],
+    tied: ReadonlySet<string>,
   ): Record<string, unknown>[] {
     if (state.taskTurnOver) return rows;
     if (!state.graph.nodes.some((n) => n.included && n.objectApiName === TASK)) return rows;
@@ -14650,7 +14681,11 @@ export class ForgeExecutor {
       : undefined;
     const now: Record<string, unknown>[] = [];
     for (const row of rows) {
-      if (waitsForItsTask(row) && (tasks === undefined || tasks.has(String(row['ActivityId'])))) {
+      if (
+        waitsForItsTask(row) &&
+        !tied.has(String(row['Id'])) &&
+        (tasks === undefined || tasks.has(String(row['ActivityId'])))
+      ) {
         if (state.emailsInTwoPasses) state.emailsLeftForTheirTask++;
         else state.emailsAfterTheirTask.push(row);
       } else {
@@ -14737,6 +14772,8 @@ export class ForgeExecutor {
         name: EMAILS_AFTER_THEIR_TASK,
         where: 'ActivityId != null',
         keep: (row) => waitsForItsTask(row),
+        // Tied to somebody, they went in with the others: see `EmailTasks`.
+        without: (rows) => state.emailTasks.tiedAmong(state, rows),
         expected,
         stopped: `Stopped ${EMAIL_MESSAGE} after their task`,
         end: {
@@ -14838,173 +14875,6 @@ export class ForgeExecutor {
           : event,
       );
     };
-  }
-
-  /**
-   * The rows of the task node still to be written once those the platform
-   * wrote with the run's emails are linked to what it wrote.
-   *
-   * The platform writes an email's task itself as it takes the email, and
-   * refuses the task's id from a copy: the emails go first (`emailWriteEdges`)
-   * and without it. A task a written email names is then asked of the target
-   * by that email: the one it has there is the task read from the source,
-   * linked and never sent — sent, it would stand beside the platform's, two
-   * for one email. A task the platform did not write — its email related to
-   * no record of the target, or not written — goes as any other row.
-   *
-   * @returns The rows still to write, and how many were linked.
-   */
-  private async linkTasksWrittenWithEmails(
-    state: ExecutionState,
-    rows: Record<string, unknown>[],
-  ): Promise<{ rows: Record<string, unknown>[]; linked: number }> {
-    // A run whose emails go in two passes linked each such task as its email
-    // went in (`linkTasksOfTheEmailsWritten`): a task mapped before its own
-    // turn is one of those. Its emails are let go by now.
-    if (state.emailsInTwoPasses) return this.tasksLinkedBeforeTheirTurn(state, rows);
-    /** The email each task was written with, by the task's source id. */
-    const emailOfTask = new Map<string, string>();
-    for (const email of state.preread.get(EMAIL_MESSAGE)?.records ?? []) {
-      const task = email['ActivityId'];
-      const id = email['Id'];
-      if (typeof task !== 'string' || task === '' || typeof id !== 'string') continue;
-      if (!state.remapper.isCreated(id)) continue;
-      const written = state.remapper.get(id);
-      if (written) emailOfTask.set(task, written);
-    }
-    const emails = [...new Set(rows.flatMap((row) => emailOfTask.get(String(row['Id'])) ?? []))];
-    if (emails.length === 0) return { rows, linked: 0 };
-    let written: Map<string, string>;
-    const { simulated } = state;
-    try {
-      // A simulation's emails are in no target: the platform writes a task
-      // with each one a real run writes, and the simulation says so.
-      written = simulated
-        ? new Map(emails.map((email) => [email, simulated.idFor(null)]))
-        : await tasksWrittenWithEmails(
-            (soql) => this.deps.queryRecords(state.targetOrgId, soql),
-            emails,
-          );
-    } catch (err) {
-      // Not looked up, the tasks go as any others, and the report says why a
-      // task may then stand twice.
-      state.errors.push({
-        objectApiName: TASK,
-        stage: 'scope',
-        failedCount: 0,
-        attemptedCount: 0,
-        samples: [
-          {
-            recordSummary: '(tasks the platform wrote with the emails)',
-            messages: [`Not looked up, so written as read: ${extractErrorMessage(err)}`],
-          },
-        ],
-      });
-      return { rows, linked: 0 };
-    }
-    const kept = rows.filter((row) => {
-      const source = String(row['Id']);
-      const email = emailOfTask.get(source);
-      const task = email === undefined ? undefined : written.get(email);
-      if (task === undefined) return true;
-      state.remapper.addExisting(source, task, TASK);
-      // Its email is one the run created, and on no case — a case's email
-      // waits for the task the run writes: deleting the email deletes the
-      // task with it. See `ExecutionSummary.withTheirRecordSourceIds`.
-      keepWithTheirRecord(state, source);
-      return false;
-    });
-    const linked = rows.length - kept.length;
-    // Linked, and none of them among the records the target held: each came
-    // with an email the run created, and was not there before the run. Listed
-    // with them, the results said the target had refused a task nothing sent.
-    if (linked > 0) state.linkedCount += linked;
-    countWrittenByThePlatform(state, TASK, linked);
-    return { rows: kept, linked };
-  }
-
-  /**
-   * Of the rows of a page of tasks of a run whose emails go in two passes,
-   * those still to write: a task the run maps before its own turn is the one
-   * the platform wrote with an email of the run (`linkTasksOfTheEmailsWritten`),
-   * linked and never sent — counted here, as it is a row of the task node,
-   * as `linkTasksWrittenWithEmails` counts it.
-   */
-  private tasksLinkedBeforeTheirTurn(
-    state: ExecutionState,
-    rows: Record<string, unknown>[],
-  ): { rows: Record<string, unknown>[]; linked: number } {
-    const kept = rows.filter((row) => {
-      const id = row['Id'];
-      return typeof id !== 'string' || state.remapper.get(id) === undefined;
-    });
-    const linked = rows.length - kept.length;
-    if (linked > 0) state.linkedCount += linked;
-    countWrittenByThePlatform(state, TASK, linked);
-    return { rows: kept, linked };
-  }
-
-  /**
-   * Link the task the platform wrote with each email of the page a run whose
-   * emails go in two passes has just written, to the task the email names in
-   * the source: what the platform did as it took the email, asked of the
-   * target by the emails' ids (`tasksWrittenWithEmails`). The page of tasks
-   * that holds it then links it and sends it not (`tasksLinkedBeforeTheirTurn`):
-   * sent, it would stand beside the platform's, two for one email. Asked page
-   * by page, as the emails are let go once written; an email on a case, which
-   * names its task from the copy, goes in after it and is not asked about.
-   *
-   * Deleted by the platform with its email, the task is the email's own
-   * (`withTheirRecord`). Not looked up, the tasks of the page go as any
-   * others, and the report says why, once.
-   */
-  private async linkTasksOfTheEmailsWritten(state: ExecutionState): Promise<void> {
-    /** The source task each email of the page names, by the id the email has in the target. */
-    const taskOfEmail = new Map<string, string>();
-    for (const email of state.preread.get(EMAIL_MESSAGE)?.records ?? []) {
-      const task = email['ActivityId'];
-      const id = email['Id'];
-      if (typeof task !== 'string' || task === '' || typeof id !== 'string') continue;
-      if (waitsForItsTask(email) || !state.remapper.isCreated(id)) continue;
-      const written = state.remapper.get(id);
-      if (written) taskOfEmail.set(written, task);
-    }
-    if (taskOfEmail.size === 0) return;
-    const emails = [...taskOfEmail.keys()];
-    const { simulated } = state;
-    let written: Map<string, string>;
-    try {
-      // A simulation's emails are in no target: the platform writes a task
-      // with each one a real run writes, and the simulation says so.
-      written = simulated
-        ? new Map(emails.map((email) => [email, simulated.idFor(null)]))
-        : await tasksWrittenWithEmails(
-            (soql) => this.deps.queryRecords(state.targetOrgId, soql),
-            emails,
-          );
-    } catch (err) {
-      if (state.emailTasksNotLookedUp) return;
-      state.emailTasksNotLookedUp = true;
-      state.errors.push({
-        objectApiName: TASK,
-        stage: 'scope',
-        failedCount: 0,
-        attemptedCount: 0,
-        samples: [
-          {
-            recordSummary: '(tasks the platform wrote with the emails)',
-            messages: [`Not looked up, so written as read: ${extractErrorMessage(err)}`],
-          },
-        ],
-      });
-      return;
-    }
-    for (const [email, task] of written) {
-      const source = taskOfEmail.get(email);
-      if (source === undefined || state.remapper.get(source) !== undefined) continue;
-      state.remapper.addExisting(source, task, TASK);
-      keepWithTheirRecord(state, source);
-    }
   }
 
   /**
@@ -15409,6 +15279,44 @@ export class ForgeExecutor {
       });
     }
     return given;
+  }
+
+  /**
+   * Link, of the tasks about to be written, those Salesforce wrote with the
+   * run's emails, and count them as its own: see `EmailTasks.link`.
+   */
+  private async linkTheTasksOfTheEmails(
+    state: ExecutionState,
+    cleaned: CleanedRecord[],
+    payloads: Record<string, unknown>[],
+    target: TasksInTheTarget,
+  ): Promise<{ linked: number; given: number }> {
+    const update = this.deps.updateRecords;
+    const { batchWriter, targetOrgId } = state;
+    const stopped = (): boolean => this.isAborted;
+    const { linked, given, errors } = await state.emailTasks.link(
+      state,
+      cleaned,
+      payloads,
+      target,
+      {
+        withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
+        owe: (updates) => this.oweToTheSecondPass(state, updates),
+        ...(update
+          ? {
+              update: (records) =>
+                batchWriter.taskUpdates.sendAll(update, targetOrgId, records, { stopped }),
+            }
+          : {}),
+        gave: (row, sent) =>
+          state.contactPoints?.wrote(TASK, row.cleaned, { sent, writable: target.updatable }),
+        stopped,
+      },
+    );
+    for (const error of errors) state.errors.push(error);
+    if (linked > 0) state.linkedCount += linked;
+    countWrittenByThePlatform(state, TASK, linked);
+    return { linked, given };
   }
 
   /**
@@ -19327,8 +19235,10 @@ export class ForgeExecutor {
       // would leave without an id in the target: it waits for them. The
       // others go now, and the platform writes their tasks as it takes them.
       let waiting = 0;
+      let tiedEmails: ReadonlySet<string> | undefined;
       if (node.objectApiName === EMAIL_MESSAGE && afterTheirTask === undefined) {
-        const now = this.holdEmailsForTheirTask(state, toWrite);
+        tiedEmails = await state.emailTasks.tiedAmong(state, toWrite);
+        const now = this.holdEmailsForTheirTask(state, toWrite, tiedEmails);
         waiting = toWrite.length - now.length;
         toWrite = now;
         if (waiting > 0 && toWrite.length === 0) {
@@ -19344,16 +19254,6 @@ export class ForgeExecutor {
           if (!page) state.emailsAllWaiting = { ...step, status: 'done', progress: 100 };
           return;
         }
-      }
-
-      // The task the platform wrote with one of the run's emails is the one
-      // read from the source: linked to, never sent a second time.
-      let withTheirEmail = 0;
-      if (node.objectApiName === TASK) {
-        const tasks = await this.linkTasksWrittenWithEmails(state, toWrite);
-        toWrite = tasks.rows;
-        withTheirEmail = tasks.linked;
-        if (page) page.withTheirEmail += tasks.linked;
       }
 
       // The owner's team member and split the platform wrote with one of the
@@ -19758,6 +19658,7 @@ export class ForgeExecutor {
         ...(pricedIn ? { pricedIn } : {}),
         fieldInfos,
         remapper,
+        ...(tiedEmails ? { tiedEmails } : {}),
         referenceFallback: config.referenceFallback,
         failedObjects: state.failedObjects,
         writtenObjects: state.writtenObjects,
@@ -19825,6 +19726,7 @@ export class ForgeExecutor {
         carries: sentAsNamed,
         ...(state.sameOwners ? { sameUsers: state.sameOwners } : {}),
       });
+      if (node.objectApiName === EMAIL_RELATION) state.emailTasks.wouldTie(state, cleanedRecords);
       countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as
       // read: said on the object's line, and counted for the run's result.
@@ -19977,6 +19879,21 @@ export class ForgeExecutor {
               keyPrefix: targetObject?.keyPrefix,
             })
           : { linked: 0, given: 0 };
+      // The task Salesforce wrote with one of the run's emails, or as it tied
+      // it to its contacts, is the one read from the source: linked to, given
+      // what the source's holds, and never sent a second time.
+      const withTheirEmail =
+        node.objectApiName === TASK
+          ? await this.linkTheTasksOfTheEmails(state, cleanedRecords, recordsToInsert, {
+              fields: targetFields,
+              updatable: targetUpdatableSet,
+              keyPrefix: targetObject?.keyPrefix,
+            })
+          : { linked: 0, given: 0 };
+      if (page) {
+        page.withTheirEmail += withTheirEmail.linked;
+        page.emailTasksGiven += withTheirEmail.given;
+      }
 
       // An upsert over a record the target holds is an update, which refuses
       // what only an insert sets: see `fitToTheRecordsHeld`.
@@ -20042,12 +19959,14 @@ export class ForgeExecutor {
           });
         }
       }
-      // Every row taken from the copies, or linked to the platform's roles,
-      // there is nothing left to send.
+      // Every row taken from the copies, or linked to the platform's roles or
+      // tasks, there is nothing left to send.
       if (
         rounds.length === 0 &&
         (recordsToInsert.length > 0 ||
-          (fromTheSync.taken === 0 && rolesOfTheirOpportunity.linked === 0))
+          (fromTheSync.taken === 0 &&
+            rolesOfTheirOpportunity.linked === 0 &&
+            withTheirEmail.linked === 0))
       ) {
         rounds.push({ records: recordsToInsert, cleaned: cleanedRecords });
       }
@@ -20311,10 +20230,11 @@ export class ForgeExecutor {
       ];
       const held = heldBeforeTheWrite(waiting === 0);
       const saidWritten = writtenIn(config);
-      const writtenWithTheirEmail =
-        withTheirEmail > 0
-          ? `, ${withTheirEmail} ${saidWritten} by the platform with their email`
-          : '';
+      const writtenWithTheirEmail = tasksWithTheirEmailNote(
+        saidWritten,
+        withTheirEmail.linked,
+        withTheirEmail.given,
+      );
       const writtenWithTheirAccount = withTheirAccountNote(
         saidWritten,
         withTheirAccount.linked,

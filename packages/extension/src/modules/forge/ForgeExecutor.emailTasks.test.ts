@@ -1,0 +1,385 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
+import { ForgeExecutor } from './ForgeExecutor.js';
+import type {
+  ExecuteOptions,
+  FieldInfo,
+  ForgeExecutorDeps,
+  ForgeProgressEvent,
+  ForgeWriteBoundary,
+} from './ForgeExecutor.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import { EmailTarget } from '../../test/emailTarget.js';
+import {
+  CASE,
+  EMAIL,
+  KIM,
+  LEE,
+  TASK_OF_KIM,
+  TASK_OF_LEE,
+  TYPED,
+  tasksHeld,
+  tiedEmail,
+} from '../../test/tiedEmail.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * The clone of a case whose email is tied to two contacts, each with its task.
+ * Run for real, Salesforce deleted the first contact's as it tied the email,
+ * with what a person had typed on it, and the second's stood there twice.
+ */
+
+const idField: FieldInfo = { name: 'Id', queryable: true, createable: false, isReference: false };
+const text = (name: string, type = 'string'): FieldInfo => ({
+  name,
+  type,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: false,
+});
+const lookup = (name: string, targets: string[], over: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  updateable: true,
+  isReference: true,
+  referenceTo: targets,
+  nillable: true,
+  ...over,
+});
+const fixed = { updateable: false };
+
+const ACCOUNT = '001SRC000000001AAA';
+
+const FIELDS: Record<string, FieldInfo[]> = {
+  Account: [idField, text('Name')],
+  Case: [idField, text('Subject')],
+  Contact: [idField, text('LastName'), text('Email', 'email')],
+  EmailMessage: [
+    idField,
+    text('Subject'),
+    text('FromAddress', 'email'),
+    text('ToAddress', 'textarea'),
+    text('CcAddress', 'textarea'),
+    lookup('ParentId', ['Case'], fixed),
+    lookup('RelatedToId', ['Account', 'Case']),
+    lookup('ActivityId', ['Task'], fixed),
+  ],
+  EmailMessageRelation: [
+    idField,
+    lookup('EmailMessageId', ['EmailMessage'], { ...fixed, nillable: false }),
+    lookup('RelationId', ['Contact', 'Lead', 'User']),
+    text('RelationType'),
+    text('RelationAddress'),
+  ],
+  Task: [
+    idField,
+    { ...text('TaskSubtype'), ...fixed },
+    text('Subject'),
+    text('Description', 'textarea'),
+    text('Status'),
+    lookup('WhoId', ['Contact', 'Lead']),
+    lookup('WhatId', ['Account', 'Case']),
+  ],
+};
+
+const node = (objectApiName: string, level: number): ForgeGraphNode => ({
+  objectApiName,
+  recordCount: 1,
+  fieldCount: 4,
+  status: 'idle',
+  progress: 0,
+  included: true,
+  piiFields: [],
+  anonymizeFields: [],
+  level,
+  successCount: 0,
+  failureCount: 0,
+  errors: [],
+  createableFieldCount: 3,
+  estimatedSizeMB: 0,
+  estimatedApiCalls: 1,
+  batchStrategy: 'rest',
+});
+
+const edge = (parent: string, child: string, required = false): ForgeGraphEdge => ({
+  sourceObject: parent,
+  targetObject: child,
+  relationshipName: `${parent}To${child}`,
+  type: 'lookup',
+  ...(required ? { required: true } : {}),
+});
+
+/** The tasks before the emails, as the lookup of the one at the other would have them. */
+const graph = (...without: string[]): ForgeGraph => ({
+  nodes: ['Account', 'Case', 'Contact', 'Task', 'EmailMessage', 'EmailMessageRelation']
+    .filter((object) => !without.includes(object))
+    .map((object, level) => node(object, level)),
+  edges: [
+    edge('Account', 'EmailMessage'),
+    edge('Case', 'EmailMessage'),
+    edge('Account', 'Task'),
+    edge('Case', 'Task'),
+    edge('Contact', 'Task'),
+    edge('Task', 'EmailMessage'),
+    edge('EmailMessage', 'EmailMessageRelation', true),
+    edge('Contact', 'EmailMessageRelation'),
+  ].filter((each) => !without.includes(each.sourceObject) && !without.includes(each.targetObject)),
+  totalRecords: 0,
+  estimatedSizeMB: 0,
+  estimatedDurationSeconds: 0,
+});
+
+/** The same email, on an account instead of the case. */
+function onAnAccount(): Record<string, FakeRow[]> {
+  const tables = tiedEmail();
+  tables['Account'] = [{ Id: ACCOUNT, Name: 'Acme' }];
+  tables['Case'] = [];
+  delete tables['EmailMessage'][0]['ParentId'];
+  tables['EmailMessage'][0]['RelatedToId'] = ACCOUNT;
+  for (const task of tables['Task']) task['WhatId'] = ACCOUNT;
+  return tables;
+}
+
+/** The tasks the source holds, as {@link tasksHeld} says them. */
+const AS_THE_SOURCE = [
+  `Kim: ${TYPED.Status}, ${TYPED.Description}`,
+  'Lee: Completed, To: kim@example.com\nCC: lee@example.com',
+];
+
+interface Over {
+  tables?: Record<string, FakeRow[]>;
+  drawn?: ForgeGraph;
+  options?: Partial<ExecuteOptions>;
+  target?: EmailTarget;
+  fields?: Record<string, FieldInfo[]>;
+}
+
+/** The run of `graph` from a source of `tables`: what the target holds, and what was said. */
+async function run(over: Over = {}) {
+  const { tables = tiedEmail(), drawn = graph(), options = {}, target = new EmailTarget() } = over;
+  const events: ForgeProgressEvent[] = [];
+  const asked = { told: undefined as ForgeWriteBoundary | undefined, after: 0 };
+  // Nothing of the source is in its recycle bin, which a read of the tasks says it leaves out.
+  const held = Object.fromEntries(
+    Object.entries(tables).map(([object, rows]) => [
+      object,
+      rows.map((row): FakeRow => ({ IsDeleted: false, ...row })),
+    ]),
+  );
+  const read = (soql: string): FakeRow[] => {
+    if (/ WHERE /.test(soql) && !/ ORDER BY /.test(soql)) return selectRows(held, soql);
+    const statement = parseSoql(soql);
+    return selectFrom(held[statement.object] ?? [], statement).map((row) => ({ ...row }));
+  };
+  const deps = {
+    describeFields: vi.fn(
+      async (_org: string, object: string) => (over.fields ?? FIELDS)[object] ?? [idField],
+    ),
+    queryRecords: vi.fn(async (org: string, soql: string) => {
+      if (org === 'src') return read(soql);
+      if (asked.told) asked.after++;
+      return target.query(soql);
+    }),
+    queryPages: async function* (_org: string, soql: string) {
+      yield read(soql);
+    },
+    countRecords: vi.fn(async (_org: string, soql: string) => read(soql).length),
+    insertRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+      target.insert(object, rows),
+    ),
+    updateRecords: vi.fn(async (_org: string, object: string, rows: Record<string, unknown>[]) =>
+      target.update(object, rows),
+    ),
+  } satisfies ForgeExecutorDeps;
+  const summary = await new ForgeExecutor(deps).execute(
+    drawn,
+    'src',
+    'tgt',
+    (event) => events.push(event),
+    {
+      ...(options.stream ? {} : { rootRecordId: CASE, rootObjectApiName: 'Case' }),
+      ...options,
+      beforeWrite: async (boundary) => {
+        asked.told = boundary;
+        return undefined;
+      },
+    },
+  );
+  const line = (object: string): string =>
+    events.filter((e) => e.objectName === object).at(-1)?.message ?? '';
+  return { summary, target, line, asked };
+}
+
+const saidOf = ({ errors }: Awaited<ReturnType<typeof run>>['summary']): string =>
+  errors.flatMap(({ samples }) => samples.flatMap(({ messages }) => messages)).join(' ');
+
+describe('the tasks of an email a clone ties to its contacts', () => {
+  it.each([
+    ['on a case', tiedEmail],
+    ['on an account', onAnAccount],
+  ])('are two for the two of the source, with its words, the email %s', async (_, tables) => {
+    const source = tables();
+    const { summary, target, line } = await run({
+      tables: source,
+      options: source['Case'].length > 0 ? {} : { stream: { everything: true } },
+    });
+
+    expect(target.order.slice(-2)).toEqual(['EmailMessage', 'EmailMessageRelation']);
+    expect(target.tied()).toHaveLength(2);
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    // Of the tasks Salesforce deleted, none is the run's.
+    expect(target.sent['Task']).toBeUndefined();
+    expect(summary.failedCount).toBe(0);
+    expect(line('Task')).toContain(
+      "2 written by the platform with their email, 2 given the source's fields they lacked",
+    );
+  });
+
+  it('are the two of the source in a clone of whole tables, read page by page', async () => {
+    const { summary, target, line } = await run({ options: { stream: { everything: true } } });
+
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    expect(target.sent['Task']).toBeUndefined();
+    expect(summary.failedCount).toBe(0);
+    expect(line('Task')).toContain('2 written by the platform with their email');
+  });
+
+  it('count as records the run brought, and are taken back with their email', async () => {
+    const { summary } = await run();
+
+    expect(summary.remapTable[TASK_OF_KIM]).toBeDefined();
+    expect(summary.withTheirRecordSourceIds).toEqual(
+      expect.arrayContaining([TASK_OF_KIM, TASK_OF_LEE]),
+    );
+  });
+
+  it('are announced by a dry run as the run writes them, which updates nothing', async () => {
+    const { summary, target, line } = await run({ options: { dryRun: true } });
+
+    expect(target.sent).toEqual({});
+    expect(target.updated).toEqual({});
+    expect(line('Task')).toContain('2 would be written by the platform with their email');
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('are asked for and updated in the requests the gate announced', async () => {
+    const { asked, target } = await run();
+
+    // One call gives the two their fields.
+    expect(target.updated['Task']).toHaveLength(2);
+    // At most: it counts the dates of the tasks the run may yet write itself.
+    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1);
+  });
+
+  it('go in as any others when the relations are left out of the run', async () => {
+    const { target, summary } = await run({ drawn: graph('EmailMessageRelation') });
+
+    // The email on a case names its task, which nothing deletes.
+    expect(target.order.slice(-2)).toEqual(['Task', 'EmailMessage']);
+    expect(target.deleted).toEqual([]);
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    expect(target.tables['EmailMessage'][0]['ActivityId']).toBeDefined();
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('go in as any others when the target ties the email to nobody', async () => {
+    const { target } = await run({ drawn: graph('Contact') });
+
+    expect(target.tied()).toEqual([]);
+    expect(target.order.slice(-2)).toEqual(['Task', 'EmailMessage']);
+    expect(target.tables['Task'].map((task) => task['Status'])).toEqual([
+      TYPED.Status,
+      'Completed',
+    ]);
+  });
+
+  it('go in beside the platform’s when it made none for them', async () => {
+    const tables = tiedEmail();
+    const CALL = '00TSRC000000003AAA';
+    tables['Task'].push({
+      Id: CALL,
+      TaskSubtype: 'Call',
+      WhoId: KIM,
+      WhatId: CASE,
+      Subject: 'Email: Re: broken',
+      Description: 'By phone',
+      Status: 'Completed',
+    });
+    // Lee has a copy of the email, and the source two tasks of it for Lee.
+    tables['Task'].push({ ...tables['Task'][1], Id: '00TSRC000000004AAA', Status: 'Deferred' });
+
+    const { target, summary } = await run({ tables });
+
+    expect(target.sent['Task'].map(({ Status }) => Status).sort()).toEqual([
+      'Completed',
+      'Deferred',
+    ]);
+    expect(tasksHeld(target)).toEqual(
+      [
+        ...AS_THE_SOURCE,
+        'Kim: Completed, By phone',
+        'Lee: Deferred, To: kim@example.com\nCC: lee@example.com',
+      ].sort(),
+    );
+    expect(summary.failedCount).toBe(0);
+  });
+
+  it('are named when the target refuses them a field, and keep the others', async () => {
+    const target = new EmailTarget();
+    const update = target.update.bind(target);
+    target.update = (object, rows) =>
+      rows.flatMap((row) =>
+        'Status' in row
+          ? [
+              {
+                id: String(row['Id']),
+                success: false,
+                errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: An email is done'],
+                errorDetails: [
+                  {
+                    statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                    message: 'An email is done',
+                    fields: ['Status'],
+                  },
+                ],
+              },
+            ]
+          : update(object, [row]),
+      );
+
+    const { summary } = await run({ target });
+
+    expect(tasksHeld(target)[0]).toBe(`Kim: Completed, ${TYPED.Description}`);
+    expect(saidOf(summary)).toContain('1 linked without Status');
+    expect(saidOf(summary)).toContain('An email is done');
+  });
+
+  it('leave a task a person made on the same case alone', async () => {
+    const target = new EmailTarget();
+    target.tables['Contact'].push({ Id: KIM, LastName: 'Kim', Email: 'kim@example.com' });
+    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email: 'lee@example.com' });
+    const theirs = {
+      Id: '00TTGT000000900AAA',
+      TaskSubtype: 'Email',
+      WhoId: KIM,
+      WhatId: null,
+      Subject: 'Email: Re: broken',
+      Status: 'Completed',
+      Description: 'Made by hand',
+      CreatedDate: '2026-01-01T00:00:00.000+0000',
+    };
+    target.tables['Task'].push({ ...theirs });
+
+    await run({ drawn: graph('Contact'), options: { referenceFallback: 'keep' }, target });
+
+    expect(target.tables['Task'].find(({ Id }) => Id === theirs.Id)).toEqual(theirs);
+    expect(target.tables['Task']).toHaveLength(3);
+    expect(EMAIL).toBeDefined();
+  });
+});

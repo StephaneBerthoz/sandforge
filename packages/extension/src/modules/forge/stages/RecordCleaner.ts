@@ -333,6 +333,8 @@ export interface CleanNodeRecordsInput {
   fieldInfos: FieldInfo[];
   /** Source→target ID mappings accumulated so far. */
   remapper: IdRemapper;
+  /** The emails that go in without the task they name, Salesforce writing it again: see `EmailTasks`. */
+  tiedEmails?: ReadonlySet<string>;
   /** Orphan-FK handling for this execution. */
   referenceFallback: 'nullify' | 'keep';
   /**
@@ -530,6 +532,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     records,
     fieldInfos,
     remapper,
+    tiedEmails,
     referenceFallback,
     failedObjects,
     writtenObjects,
@@ -1041,7 +1044,11 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     // A lookup the platform fills in itself goes neither now nor in the
     // second pass: an email's task, which it refuses from a copy and creates
     // with the email. See `lookupsThePlatformFills`.
-    const filled = lookupsThePlatformFills(objectApiName, cleaned);
+    const filled = lookupsThePlatformFills(
+      objectApiName,
+      cleaned,
+      tiedEmails?.has(String(r['Id'])),
+    );
     for (const field of filled) delete cleaned[field];
     const beforeTheDraw = neutralize ? { ...cleaned } : undefined;
     neutralize?.(cleaned);

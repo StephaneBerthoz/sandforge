@@ -103,6 +103,7 @@ import {
   ACCOUNT_CONTACT_RELATION,
   ACTIVITY_OF_RELATION,
   FLAGS_THE_PLATFORM_LEAVES,
+  TASK,
   existingActivityRelations,
   existingSellingModelOptions,
   relationsLeftWithoutTheirFlags,
@@ -140,6 +141,7 @@ import {
 } from './refusingRules.js';
 import { refusalReadsIn } from './refusalReads.js';
 import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
+import { RelationUpdates } from './RelationUpdates.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
 import {
@@ -1282,6 +1284,8 @@ export class BatchWriter {
 
   /** The relations of contacts with their own accounts the run links, and what it gives them. */
   readonly directRelations: DirectRelations;
+  /** What gives the tasks Salesforce wrote with the run's emails their fields: see `EmailTasks`. */
+  readonly taskUpdates: RelationUpdates;
 
   /** What an object's line says of what the run sent again and of the relations it linked. */
   note(objectApiName: string): string {
@@ -1321,11 +1325,9 @@ export class BatchWriter {
     this.batchStrategy = batchStrategy ?? new ForgeBatchStrategyService();
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
     this.ruledRows = new RuledRowsSent(splitting.allowance);
-    this.directRelations = new DirectRelations(deps, {
-      splitting,
-      wait,
-      lockedSends: this.lockedSends,
-    });
+    const through = { splitting, wait, lockedSends: this.lockedSends };
+    this.directRelations = new DirectRelations(deps, through);
+    this.taskUpdates = new RelationUpdates(through, TASK);
   }
 
   /**

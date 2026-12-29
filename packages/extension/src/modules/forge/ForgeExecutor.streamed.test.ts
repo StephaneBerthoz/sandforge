@@ -3308,7 +3308,10 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
           // The platform writes the task of an email related to a record.
           if (object === 'EmailMessage' && !row['ParentId'] && row['RelatedToId']) {
             const task = newId('Task', 'P');
-            table('Task').set(task, { Subject: `Email: ${String(row['Subject'])}` });
+            table('Task').set(task, {
+              Subject: `Email: ${String(row['Subject'])}`,
+              WhatId: row['RelatedToId'],
+            });
             record['ActivityId'] = task;
           }
           table(object).set(id, record);
@@ -5697,8 +5700,8 @@ describe('a clone of the whole org, read page by page whatever it holds', () => 
         Task: { rows: 3_000, jobs: 0, jobRows: 0, restRows: 3_000 },
       });
       // A page of 2 000 rows read of each object, the emails that name a
-      // task read again.
-      expect(auto?.wholeOrg?.sourceReads).toBe(13 + 11 + 7 + 2 + 2 + 1);
+      // task read again, and which of them names each 200 tasks.
+      expect(auto?.wholeOrg?.sourceReads).toBe(13 + 11 + 7 + 2 + 2 + 1 + 15);
       expect(auto?.wholeOrg?.emailTextBytes).toBe('Hello'.length);
       // The account and the standard rules' other objects, as the target did not say.
       expect([...(auto?.wholeOrg?.restOnly ?? [])].sort()).toEqual([

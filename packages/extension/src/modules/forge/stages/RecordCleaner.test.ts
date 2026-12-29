@@ -566,6 +566,27 @@ describe('cleanNodeRecords', () => {
       expect(out.cleaned).toEqual({ Subject: 'Reply', ActivityId: '00TNEW', ParentId: '500NEW' });
     });
 
+    it('stays behind an email on a case that is to be tied, whose task Salesforce writes again', () => {
+      const remapper = new IdRemapper();
+      remapper.add('00TWRITTEN', '00TNEW');
+      remapper.add('500CASE', '500NEW');
+      const email = { Subject: 'Reply', ActivityId: '00TWRITTEN', ParentId: '500CASE' };
+      const [tied, other] = cleanNodeRecords({
+        ...emailInput(
+          [
+            { Id: '02sA', ...email },
+            { Id: '02sB', ...email },
+          ],
+          remapper,
+        ),
+        tiedEmails: new Set(['02sA']),
+      });
+
+      expect(tied.cleaned).toEqual({ Subject: 'Reply', ParentId: '500NEW' });
+      expect(tied.nullifiedFks).toEqual([]);
+      expect(other.cleaned['ActivityId']).toBe('00TNEW');
+    });
+
     it('goes with an email related to a case through RelatedToId alone, which is on it', () => {
       // Told by ParentId alone, the email went without its task, though the
       // platform takes the task of an email whose RelatedToId is a case.

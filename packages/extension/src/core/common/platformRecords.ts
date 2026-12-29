@@ -619,12 +619,19 @@ export function emailOnACase(
  * task it names, and the target refused it — INSUFFICIENT_ACCESS_OR_READONLY,
  * "you cannot modify this field" — as it refused the same email from a frozen
  * load; cloned at a cap that left the task out, the email went in.
+ *
+ * And that of an email on a case that is to be tied to somebody: Salesforce
+ * takes it, then deletes the task as it ties the email, and writes one a
+ * contact in its place (`emailTasks.ts`).
+ *
+ * @param tied - Whether a relation the run writes ties the email to somebody.
  */
 export function lookupsThePlatformFills(
   objectApiName: string,
   row: Record<string, unknown>,
+  tied = false,
 ): string[] {
-  return objectApiName === EMAIL_MESSAGE && !emailOnACase(row) ? ['ActivityId'] : [];
+  return objectApiName === EMAIL_MESSAGE && (tied || !emailOnACase(row)) ? ['ActivityId'] : [];
 }
 
 /**
@@ -649,16 +656,24 @@ export function lookupsThePlatformFills(
  *
  * An email's relations go after the contacts and the leads they are tied to:
  * the lookup that names one may be left empty, so nothing else held them back.
- * And after the tasks, which the emails on a case wait for.
+ * So do the emails themselves: the copies of the people one names tell
+ * whether it is to be tied, and so waits for no task.
+ *
+ * The relations go before the tasks: as it ties an email to its contacts,
+ * Salesforce deletes the task the email names and writes one a contact.
+ * Written before, the run's tasks were deleted, or stood beside those;
+ * written after, they are linked to them (`emailTasks.ts`).
  *
  * @param objects - The objects the run writes; an edge joins two of them only.
  */
 export function emailWriteEdges(objects: ReadonlySet<string>): ForgeGraphEdge[] {
   return [
     [EMAIL_MESSAGE, TASK],
+    [CONTACT, EMAIL_MESSAGE],
+    [LEAD, EMAIL_MESSAGE],
     [CONTACT, EMAIL_RELATION],
     [LEAD, EMAIL_RELATION],
-    [TASK, EMAIL_RELATION],
+    [EMAIL_RELATION, TASK],
   ].flatMap(([first, then]) =>
     objects.has(first) && objects.has(then)
       ? [

@@ -110,4 +110,31 @@ describe('RelationUpdates, the updates that give relations their fields', () => 
     expect(answers[RELATIONS_PER_UPDATE]).toBeUndefined();
     expect(stoppedBy).toBe('socket hang up');
   });
+
+  it('answers for every record, of the object it is made for, in the words of what stopped it', async () => {
+    const calls: Array<[string, number]> = [];
+    const tasks = new RelationUpdates({}, 'Task');
+
+    const answers = await tasks.sendAll(
+      async (_org, object, rows) => {
+        calls.push([object, rows.length]);
+        if (calls.length === 2) throw new Error('socket hang up');
+        return rows.map((row): UpdateResult => ({
+          id: String(row['Id']),
+          success: true,
+          errors: [],
+        }));
+      },
+      'tgt',
+      relations(RELATIONS_PER_UPDATE + 1),
+      { stopped: () => false },
+    );
+
+    expect(calls).toEqual([
+      ['Task', RELATIONS_PER_UPDATE],
+      ['Task', 1],
+    ]);
+    expect(answers).toHaveLength(RELATIONS_PER_UPDATE + 1);
+    expect(answers.at(-1)).toEqual({ success: false, errors: ['socket hang up'] });
+  });
 });

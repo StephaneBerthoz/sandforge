@@ -88,4 +88,57 @@ describe('EmailTarget', () => {
     expect(results.map(({ success }) => success)).toEqual([false, false, false, false]);
     expect(target.tied()).toEqual([]);
   });
+
+  it('writes the task of an email on another record than a case itself, and takes none with it', () => {
+    const target = new EmailTarget();
+    const offer = { Subject: 'Offer', RelatedToId: '001TGT000000009AAA' };
+
+    const [taken, refused] = target.insert('EmailMessage', [
+      offer,
+      { ...offer, ActivityId: '00TTGT000000009AAA' },
+    ]);
+    target.insert('EmailMessage', [{ Subject: 'Ack', ParentId: '500TGT000000009AAA' }]);
+
+    expect(target.tasks()).toEqual(['Email: Offer nobody']);
+    expect(target.tables['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+    expect(taken.success).toBe(true);
+    expect(refused.errors).toEqual([
+      'INSUFFICIENT_ACCESS_OR_READONLY: you cannot modify this field',
+    ]);
+  });
+
+  it('deletes the task an email names as it is tied to contacts, and writes one a contact', () => {
+    const { target, contact } = sent();
+    const [lee] = target.insert('Contact', [{ LastName: 'Lee' }]);
+    const [mine] = target.insert('Task', [{ Subject: 'Mine', WhoId: contact }]);
+    const [email] = target.insert('EmailMessage', [
+      { Subject: 'Hi', ParentId: '500TGT000000009AAA', ActivityId: mine.id },
+    ]);
+
+    target.insert('EmailMessageRelation', [
+      { EmailMessageId: email.id, RelationId: contact, RelationType: 'ToAddress' },
+      { EmailMessageId: email.id, RelationId: lee.id, RelationType: 'CcAddress' },
+      { EmailMessageId: email.id, RelationId: lee.id, RelationType: 'BccAddress' },
+    ]);
+
+    expect(target.deleted.map((task) => task['Subject'])).toEqual(['Mine']);
+    expect(target.tasks()).toEqual([`Email: Hi ${contact}`, `Email: Hi ${lee.id}`]);
+    const named = target.tables['EmailMessage'].at(-1)?.['ActivityId'];
+    expect(named).toBe(target.tables['Task'][0]['Id']);
+  });
+
+  it('updates what it holds, but what only an insert sets', () => {
+    const target = new EmailTarget();
+    const [task] = target.insert('Task', [{ Subject: 'Hi' }]);
+
+    const answers = [
+      { Id: task.id, Subject: 'Bye' },
+      { Id: task.id, TaskSubtype: 'Email' },
+      { Id: '00TNONE', Subject: 'Bye' },
+    ].flatMap((row) => target.update('Task', [row]));
+
+    expect(answers.map(({ success }) => success)).toEqual([true, false, false]);
+    expect(answers[1].errorDetails?.[0].fields).toEqual(['TaskSubtype']);
+    expect(target.tables['Task'][0]['Subject']).toBe('Bye');
+  });
 });

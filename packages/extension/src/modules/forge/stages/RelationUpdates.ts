@@ -1,10 +1,10 @@
 /**
  * Sends the updates that give the relations a clone links the source's fields
- * they lack (`DirectRelations`), as the run's other updates go: again after a
- * wait when the target could not lock a record, in smaller calls when a limit
- * of its automation refused them. A call the network broke, its answer lost or
- * not, went again before it throws here (`UnreachedCalls`): nothing more goes
- * after it.
+ * they lack (`DirectRelations`), and the tasks of its emails (`EmailTasks`),
+ * as the run's other updates go: again after a wait when the target could not
+ * lock a record, in smaller calls when a limit of its automation refused them.
+ * A call the network broke, its answer lost or not, went again before it
+ * throws here (`UnreachedCalls`): nothing more goes after it.
  *
  * Sent once, a relation whose contact another transaction held was refused
  * whole, and the clone then left out a field the target had not refused.
@@ -34,8 +34,6 @@ export const RELATIONS_PER_UPDATE = 200;
 /** Why the relations a cancel kept from going are not updated. */
 const CANCELLED = 'the run was cancelled before it was updated';
 
-const KEY: CallKey = { objectApiName: ACCOUNT_CONTACT_RELATION, op: 'update' };
-
 /** What the updates of a run go through: its own, shared with its other writes. */
 export interface RelationUpdatesThrough {
   /** The size its updates go at, the smaller calls it allows itself, and where those sent again are counted. */
@@ -60,9 +58,15 @@ type Sent = Record<string, unknown>;
 /** The updates of relations of a run: see the module's header. */
 export class RelationUpdates {
   private readonly splitting: LimitSplitting;
+  private readonly key: CallKey;
 
-  constructor(private readonly through: RelationUpdatesThrough = {}) {
+  /** @param objectApiName - The object of the records updated: the relations of contacts by default. */
+  constructor(
+    private readonly through: RelationUpdatesThrough = {},
+    private readonly objectApiName: string = ACCOUNT_CONTACT_RELATION,
+  ) {
     this.splitting = through.splitting ?? limitSplitting();
+    this.key = { objectApiName, op: 'update' };
   }
 
   /**
@@ -84,7 +88,7 @@ export class RelationUpdates {
       why: SentAgainFor | undefined,
     ): Promise<Array<UpdateResult | undefined>> => {
       const once = (): ReturnType<RelationUpdates['sendOnce']> =>
-        this.sendOnce((rows) => update(targetOrgId, ACCOUNT_CONTACT_RELATION, rows), part, run);
+        this.sendOnce((rows) => update(targetOrgId, this.objectApiName, rows), part, run);
       const { again } = this.splitting;
       const sent = await (why === undefined ? once() : again.during(why, once));
       stoppedBy = sent.stoppedBy;
@@ -121,6 +125,22 @@ export class RelationUpdates {
     return { answers: outcomes, ...(stoppedBy !== undefined ? { stoppedBy } : {}) };
   }
 
+  /**
+   * {@link send}, one answer a record: one that never went, or whose answer
+   * was lost, is refused in the words of what stopped it.
+   */
+  async sendAll(
+    update: NonNullable<ForgeExecutorDeps['updateRecords']>,
+    targetOrgId: string,
+    records: readonly Sent[],
+    run: { stopped: () => boolean },
+  ): Promise<RelationAnswer[]> {
+    const { answers, stoppedBy } = await this.send(update, targetOrgId, records, run);
+    return answers.map(
+      (answer) => answer ?? { success: false, errors: [stoppedBy ?? 'no answer came for it'] },
+    );
+  }
+
   /** Send `records` once, in the calls the target's limits take. */
   private async sendOnce(
     update: (rows: Sent[]) => Promise<UpdateResult[]>,
@@ -136,7 +156,7 @@ export class RelationUpdates {
     };
     if (run.stopped()) return { answers: records.map(() => undefined), stoppedBy: CANCELLED };
     await sendSplittingOnLimits<Sent, UpdateResult>(records, {
-      key: KEY,
+      key: this.key,
       sizes,
       allowance,
       maxSize: RELATIONS_PER_UPDATE,
@@ -158,7 +178,7 @@ export class RelationUpdates {
           const said =
             note === undefined
               ? answer.errors
-              : [...answer.errors, limitNoteText(note, allowedFor(allowance, KEY), 'run')];
+              : [...answer.errors, limitNoteText(note, allowedFor(allowance, this.key), 'run')];
           answered.set(record, { ...answer, errors: said });
           this.count(record, answer);
         });
@@ -173,7 +193,7 @@ export class RelationUpdates {
   /** Count what the target answered a relation, for the run's rows sent again for a lock. */
   private count(record: Sent, answer: UpdateResult): void {
     const said = answer.success ? 'written' : refusedForALock(answer) ? 'again' : 'refused';
-    this.through.lockedSends?.answered(ACCOUNT_CONTACT_RELATION, 'update', record['Id'], said);
+    this.through.lockedSends?.answered(this.objectApiName, 'update', record['Id'], said);
   }
 }
 

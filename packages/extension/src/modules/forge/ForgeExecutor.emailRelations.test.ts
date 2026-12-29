@@ -463,7 +463,7 @@ describe('the relations of an email a clone writes', () => {
     expect(told?.writeReads).toBe(asked + 1);
   });
 
-  it('writes the relations after an email on a case that waits for its task', async () => {
+  it('writes the relations after an email on a case, and before the task it names', async () => {
     const TASK = '00TSRC000000001AAA';
     const tables = source();
     tables['Task'] = [{ Id: TASK, Subject: 'Email: broken', WhatId: CASE }];
@@ -474,7 +474,10 @@ describe('the relations of an email a clone writes', () => {
 
     const { target, summary } = await run({ tables, drawn });
 
-    expect(target.order.slice(-3)).toEqual(['Task', 'EmailMessage', 'EmailMessageRelation']);
+    expect(target.order.slice(-2)).toEqual(['EmailMessage', 'EmailMessageRelation']);
+    // The one Salesforce wrote as it tied the email stands for the source's.
+    expect(summary.remapTable[TASK]).toBe(target.tables['EmailMessage'][0]['ActivityId']);
+    expect(target.sent['Task']).toBeUndefined();
     expect(target.tied()).toHaveLength(2);
     expect(summary.failedCount).toBe(0);
   });

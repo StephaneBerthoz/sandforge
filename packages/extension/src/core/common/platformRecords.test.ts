@@ -284,6 +284,13 @@ describe('lookupsThePlatformFills', () => {
     ).toEqual([]);
   });
 
+  it('names the task of an email on a case that is tied to somebody, which Salesforce writes again', () => {
+    const email = { ActivityId: '00TT', ParentId: '500T' };
+
+    expect(lookupsThePlatformFills('EmailMessage', email, true)).toEqual(['ActivityId']);
+    expect(lookupsThePlatformFills('Task', email, true)).toEqual([]);
+  });
+
   it('names nothing on other objects', () => {
     expect(lookupsThePlatformFills('Task', { ActivityId: '00TT' })).toEqual([]);
     expect(lookupsThePlatformFills('Case', { ParentId: '500T' })).toEqual([]);
@@ -303,7 +310,7 @@ describe('emailWriteEdges', () => {
     ]);
   });
 
-  it('writes the relations of the emails after whom they are tied to, and after the tasks their emails wait for', () => {
+  it('writes the emails and their relations after whom they are tied to, and the relations before the tasks', () => {
     const edges = emailWriteEdges(
       new Set(['EmailMessageRelation', 'Contact', 'Lead', 'Task', 'Account']),
     );
@@ -311,7 +318,16 @@ describe('emailWriteEdges', () => {
     expect(edges.map(({ sourceObject, targetObject }) => [sourceObject, targetObject])).toEqual([
       ['Contact', 'EmailMessageRelation'],
       ['Lead', 'EmailMessageRelation'],
-      ['Task', 'EmailMessageRelation'],
+      ['EmailMessageRelation', 'Task'],
+    ]);
+  });
+
+  it('writes the emails after the people whose copies tell whether they are tied', () => {
+    const edges = emailWriteEdges(new Set(['EmailMessage', 'Contact', 'Lead']));
+
+    expect(edges.map(({ sourceObject, targetObject }) => [sourceObject, targetObject])).toEqual([
+      ['Contact', 'EmailMessage'],
+      ['Lead', 'EmailMessage'],
     ]);
   });
 

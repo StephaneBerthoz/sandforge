@@ -731,15 +731,18 @@ describe('the dry run of a clone of the whole org, stopped at its gate', () => {
     // The tasks in 15 REST calls, the emails in 6, the accounts in 4 with the 2
     // the write links by their value, the files six calls each and the
     // attachments one, and what it reads of the target as it writes the four
-    // objects; and the read of whether the target delivers its emails, which
-    // this dry run did not make, at the most a run's sends.
+    // objects; the tasks Salesforce wrote with the emails, found in two reads
+    // per 200 and given their fields in a call; and the read of whether the
+    // target delivers its emails, which this dry run did not make, at the most
+    // a run's sends.
     const targetReads = 4 * WHOLE_ORG_TARGET_READS_PER_OBJECT;
     const files = 400 * 6 + 50;
+    const emailTasks = 3 * 6;
     expect(dry.targetRequests).toMatchObject({
       verdict: 'fits',
-      estimate: CASES + 15 + 6 + 4 + files + targetReads + 2,
+      estimate: CASES + 15 + 6 + 4 + files + targetReads + emailTasks + 2,
       remaining: 4_900_000,
-      parts: { run: CASES + 15 + 6 + 4 + files + targetReads, deliverability: 2 },
+      parts: { run: CASES + 15 + 6 + 4 + files + targetReads + emailTasks, deliverability: 2 },
     });
     expect(dry.sourceRequests).toMatchObject({
       verdict: 'fits',

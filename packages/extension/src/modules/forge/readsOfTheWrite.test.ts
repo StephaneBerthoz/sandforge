@@ -126,7 +126,13 @@ describe('what a clone reads of its target as it writes', () => {
 
   it('looks for the tasks of its emails, when it writes both', async () => {
     expect(await readsOf([rows('Task', 1)])).toBe(1);
-    expect(await readsOf([rows('Task', 1), rows('EmailMessage', 1)])).toBe(2 + 1);
+    // On a case and tied to nobody, it goes in after its task, which it names.
+    const email = { Id: '02s1', ActivityId: '00T1' };
+    const task = rows('Task', 1, { Id: '00T1' });
+    const onACase = rows('EmailMessage', 1, { ...email, ParentId: '500A' });
+    expect(await readsOf([task, onACase])).toBe(2);
+    // Else Salesforce writes one: named by its email, read, and given its fields.
+    expect(await readsOf([task, rows('EmailMessage', 1, email)])).toBe(2 + 3);
   });
 
   it('counts whom the relations of its emails name beside its rows, by object, and what the target holds of the emails', async () => {

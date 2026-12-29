@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import {
+  emailTaskRequestsOf,
+  emailTaskRequestsOfThePlan,
+  emailTaskSourceReads,
+} from './emailTasksAtTheGate.js';
+
+type Row = Record<string, unknown>;
+
+/** The objects of a gate, their rows in hand. */
+const holding = (rows: Record<string, Row[]>) =>
+  Object.entries(rows).map(([objectApiName, of]) => ({ objectApiName, rows: of }));
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+/** An email on a case, or on an account, told of some people, with its task of each. */
+const email = (n: number, whos: string[], on: Row = { ParentId: id('500', 1) }) => ({
+  email: { Id: id('02s', n), ActivityId: id('00T', n * 1_000), ...on },
+  relations: whos.map((RelationId) => ({ EmailMessageId: id('02s', n), RelationId })),
+  tasks: whos.map((WhoId, i) => ({ Id: id('00T', n * 1_000 + i), TaskSubtype: 'Email', WhoId })),
+});
+
+const KIM = id('003', 1);
+const LEE = id('003', 2);
+
+describe('emailTaskRequestsOf', () => {
+  it('counts what the email names, the tasks of its people, and one update', () => {
+    const { email: one, relations, tasks } = email(1, [KIM, LEE]);
+
+    expect(
+      emailTaskRequestsOf(
+        holding({
+          Contact: [{ Id: KIM }, { Id: LEE }],
+          EmailMessage: [one],
+          EmailMessageRelation: relations,
+          Task: tasks,
+        }),
+      ),
+    ).toBe(3);
+  });
+
+  it('counts whether the target holds the people the run copies none of', () => {
+    const { email: one, relations, tasks } = email(1, [KIM]);
+    const objects = { EmailMessage: [one], EmailMessageRelation: relations };
+
+    expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 3);
+    // One of a user alone keeps its task, whatever the target holds.
+    const ofAUser = [{ EmailMessageId: one.Id, RelationId: id('005', 1) }];
+    expect(emailTaskRequestsOf(holding({ ...objects, EmailMessageRelation: ofAUser }))).toBe(0);
+  });
+
+  it('counts the read of a task its email names, of nobody the email is told of', () => {
+    const { email: one, relations } = email(1, [KIM]);
+    const task = { Id: one.ActivityId, TaskSubtype: 'Email' };
+
+    expect(
+      emailTaskRequestsOf(
+        holding({
+          Contact: [{ Id: KIM }],
+          EmailMessage: [one],
+          EmailMessageRelation: relations,
+          Task: [task],
+        }),
+      ),
+    ).toBe(1 + 1 + 1);
+  });
+
+  it('counts two hundred to a request, and nothing of a run that writes no email', () => {
+    const many = Array.from({ length: 201 }, (_, n) => email(n + 1, [id('003', n + 1)]));
+
+    expect(
+      emailTaskRequestsOf(
+        holding({
+          Contact: many.map((_, n) => ({ Id: id('003', n + 1) })),
+          EmailMessage: many.map((one) => one.email),
+          EmailMessageRelation: many.flatMap((one) => one.relations),
+          Task: many.flatMap((one) => one.tasks),
+        }),
+      ),
+    ).toBe(3 * 2);
+    expect(emailTaskRequestsOf(holding({ Task: email(1, [KIM]).tasks }))).toBe(0);
+  });
+});
+
+describe('emailTaskRequestsOfThePlan', () => {
+  const plan = (rows: Record<string, number>) =>
+    Object.entries(rows).map(([objectApiName, of]) => ({ objectApiName, rows: of }));
+
+  it('counts, of tasks counted, no more than Salesforce writes with the emails and their relations', () => {
+    expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000, EmailMessage: 1_200 }))).toBe(2 * 6 + 6);
+    expect(
+      emailTaskRequestsOfThePlan(
+        plan({ Task: 3_000, EmailMessage: 1_200, EmailMessageRelation: 2_000 }),
+      ),
+    ).toBe(2 * 6 + 15 + 15);
+    expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000 }))).toBe(0);
+    expect(emailTaskRequestsOfThePlan(plan({ EmailMessage: 1_200 }))).toBe(0);
+  });
+});
+
+describe('emailTaskSourceReads', () => {
+  it('counts which email names each task, and whom each is told of in both passes', () => {
+    expect(emailTaskSourceReads(3_000, 1_000, false)).toBe(15);
+    expect(emailTaskSourceReads(3_000, 1_000, true)).toBe(15 + 2 * 5);
+    expect(emailTaskSourceReads(3_000, 0, true)).toBe(0);
+  });
+});

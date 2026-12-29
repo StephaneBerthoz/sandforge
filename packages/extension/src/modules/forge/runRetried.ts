@@ -50,6 +50,8 @@ export interface RunRetried {
    * still, and takes that field once the target does. Absent when none was.
    */
   relationsGivenShort?: readonly ForgeRelationWrites[];
+  /** When the target dated the first write of the line: what Salesforce wrote with it is no older. */
+  wroteFrom?: string;
 }
 
 /** What is read of a run of the history. */
@@ -67,6 +69,7 @@ export type RunInItsLine = Pick<
   | 'lookupsLeftEmptyByFilter'
   | 'mayHaveBeenWritten'
   | 'directRelations'
+  | 'writtenBetween'
 >;
 
 /**
@@ -150,12 +153,16 @@ export function whatTheLineLeft(line: ReadonlyArray<RunInItsLine | undefined>): 
   const created = line.flatMap((run) => (run ? forgeRunCreatedRecords(run) : []));
   const givenShort = line.flatMap((run) => run?.directRelations?.givenShort ?? []);
   const linkedOnly = Object.keys(line[0]?.idRemapTable ?? {}).filter((id) => !written.has(id));
+  const [wroteFrom] = line
+    .flatMap((run) => (run?.writtenBetween ? [run.writtenBetween.first] : []))
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
   return {
     ...(linkedOnly.length > 0 ? { linkedOnly } : {}),
     lookupsFilledIn,
     ...(linkedOnly.length > 0 && line.includes(undefined) ? { lineCut: true as const } : {}),
     ...(created.length > 0 ? { created } : {}),
     ...(givenShort.length > 0 ? { relationsGivenShort: givenShort } : {}),
+    ...(wroteFrom !== undefined ? { wroteFrom } : {}),
   };
 }
 

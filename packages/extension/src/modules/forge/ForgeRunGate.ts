@@ -92,6 +92,7 @@ import type {
   WriteConfirmation,
   WriteConfirmationStorage,
 } from '../../core/precheck/ProductionGuard.js';
+import { emailTaskRequestsOfThePlan } from './emailTasksAtTheGate.js';
 import type { ForgeMayBeByThePlatform, ForgeWriteBoundary } from './ForgeExecutor.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
@@ -1437,6 +1438,8 @@ export function forgeRequestPartsOf(input: {
       (input.plan.objects.some((object) => object.currencies) ? CURRENCY_REQUESTS_MOST : 0) +
       reads +
       relationsRequests(input.plan, bulk !== undefined) +
+      // Any other run counts them with what else its write reads.
+      (bulk ? emailTaskRequestsOfThePlan(input.plan.objects) : 0) +
       dates +
       Math.max(0, input.sentBefore ?? 0),
     ...checkpointPartOf(input.checkpoint),

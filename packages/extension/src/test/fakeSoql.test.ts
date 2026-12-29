@@ -42,6 +42,23 @@ describe('selectRows', () => {
     expect(ids("SELECT Id FROM Contact WHERE OwnerId = '005A' LIMIT 1")).toEqual(['003A']);
   });
 
+  it('keeps the rows dated since an instant, however each side spells it', () => {
+    const dated = {
+      Task: [
+        { Id: '00TA', CreatedDate: '2026-11-01T09:59:59.000+0000' },
+        { Id: '00TB', CreatedDate: '2026-11-01T10:00:00.000+0000' },
+      ],
+    };
+    const since = (instant: string): unknown[] =>
+      selectRows(dated, `SELECT Id FROM Task WHERE CreatedDate >= ${instant}`).map(
+        (row) => row['Id'],
+      );
+
+    expect(since('2026-11-01T10:00:00Z')).toEqual(['00TB']);
+    expect(since('2026-11-01T09:00:00.000Z')).toEqual(['00TA', '00TB']);
+    expect(() => since("'yesterday'")).toThrow(/Not a date/);
+  });
+
   it('matches a quote escaped inside a value', () => {
     const quoted = { Contact: [{ Id: "003'Q", AccountId: '001A' }] };
     expect(selectRows(quoted, "SELECT Id FROM Contact WHERE Id = '003\\'Q'")).toHaveLength(1);

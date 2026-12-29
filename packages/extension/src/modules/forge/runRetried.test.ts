@@ -73,6 +73,21 @@ describe('what the line of a run retried left in the target', () => {
     expect(whatTheLineLeft([second, first]).linkedOnly).toEqual(['b']);
   });
 
+  it('says when the line first wrote, by the target, whichever of its runs did', () => {
+    const wrote = (first: string): Partial<RunInItsLine> => ({
+      writtenBetween: { first, last: first },
+    });
+    const line = [
+      run(wrote('2026-11-02T10:00:00.000+0000')),
+      undefined,
+      run({}),
+      run(wrote('2026-11-01T10:00:00.000+0000')),
+    ];
+
+    expect(whatTheLineLeft(line).wroteFrom).toBe('2026-11-01T10:00:00.000+0000');
+    expect(whatTheLineLeft([run({})])).not.toHaveProperty('wroteFrom');
+  });
+
   it('names, by object, the records the runs of the line created, and none they linked to', () => {
     const [ONE, TWO, THREE] = [1, 2, 3].map((n) => `80100000000090${n}AAA`);
     const first = run({

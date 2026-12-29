@@ -702,6 +702,8 @@ export class ForgeRunStore {
   /** Offset where the part under way starts: a line before it is an earlier part's. */
   private partStart = Number.POSITIVE_INFINITY;
   private parts = 0;
+  /** When the first part began, by the clock of the machine it ran on. */
+  firstBegan?: string;
   /** Source ids mapped, in every part. */
   private mappedCount = 0;
   /** Per object, this part's records. */
@@ -849,6 +851,7 @@ export class ForgeRunStore {
     if (cutPartWay(this.file)) this.write('');
     this.partStart = this.file.size() + this.pendingBytes;
     this.write({ part: { n: this.parts, startedAt: startedAt.toISOString() } });
+    this.firstBegan ??= startedAt.toISOString();
     this.parts++;
     this.keep();
   }
@@ -1903,6 +1906,10 @@ export class ForgeRunStore {
       if (typeof parsed !== 'object' || parsed === null) continue;
       if ('part' in parsed) {
         this.parts++;
+        const part: unknown = parsed.part;
+        if (typeof part === 'object' && part !== null && 'startedAt' in part) {
+          if (typeof part.startedAt === 'string') this.firstBegan ??= part.startedAt;
+        }
       } else if ('sample' in parsed) {
         const sample = (parsed as { sample: unknown }).sample;
         if (typeof sample !== 'object' || sample === null) continue;

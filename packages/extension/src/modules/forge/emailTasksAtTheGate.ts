@@ -1,0 +1,121 @@
+/**
+ * What linking the tasks of a clone's emails to those Salesforce writes for
+ * them sends (`stages/EmailTasks.ts`), for its gate to count before the first
+ * write: at most, as far as the rows in hand or their count can tell.
+ */
+
+import { EMAIL_RELATION, TIED_TO } from '../../core/common/emailRelations.js';
+import {
+  emailTaskUpdates,
+  emailsByTask,
+  isAWho,
+  isEmailTask,
+} from '../../core/common/emailTasks.js';
+import { EMAIL_MESSAGE, TASK, emailOnACase } from '../../core/common/platformRecords.js';
+import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import type { ForgeWriteBoundary } from './ForgeExecutor.js';
+
+type ObjectsAtTheGate = ForgeWriteBoundary['objects'];
+type Row = Readonly<Record<string, unknown>>;
+
+/** An object of a plan, and how many rows of it the run writes. */
+interface ObjectCounted {
+  readonly objectApiName: string;
+  readonly rows: number;
+}
+
+/** The statements that ask for so many ids. */
+const listsOf = (ids: number): number => Math.ceil(ids / RECORDS_PER_CALL);
+
+/** The people each email is told of by the relations read, by the email's id. */
+function peopleOf(relations: readonly Row[]): Map<unknown, Set<unknown>> {
+  const people = new Map<unknown, Set<unknown>>();
+  for (const relation of relations) {
+    const [email, who] = [relation['EmailMessageId'], relation[TIED_TO]];
+    if (isAWho(who)) people.set(email, (people.get(email) ?? new Set()).add(who));
+  }
+  return people;
+}
+
+/**
+ * What it sends the target of rows in hand: whether the target holds the
+ * people an email on a case is told of, when the run copies none of them; then,
+ * of the tasks, the one each email went in with, those of the people named,
+ * and the calls that give them the source's fields.
+ */
+export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
+  const rowsOf = (name: string): readonly Row[] =>
+    objects.find(({ objectApiName }) => objectApiName === name)?.rows ?? [];
+  const emails = rowsOf(EMAIL_MESSAGE);
+  if (emails.length === 0) return 0;
+  const people = peopleOf(rowsOf(EMAIL_RELATION));
+  const copied = new Set(objects.flatMap(({ rows }) => rows.map((row) => row['Id'])));
+  const outside: Record<string, Set<unknown>> = {};
+  for (const email of emails) {
+    const named = [...(people.get(email['Id']) ?? [])];
+    if (typeof email['ActivityId'] !== 'string' || !emailOnACase(email)) continue;
+    if (named.some((who) => copied.has(who))) continue;
+    for (const who of named) (outside[String(who).slice(0, 3)] ??= new Set()).add(who);
+  }
+  const naming = emailsByTask(emails);
+  const everybody = new Set([...people.values()].flatMap((of) => [...of]));
+  const whos = new Set<unknown>();
+  let named = 0;
+  let namedOfOthers = 0;
+  let linked = 0;
+  for (const task of rowsOf(TASK)) {
+    const email = naming.get(String(task['Id']));
+    const theirs = email && people.get(email['Id']);
+    // An email on a case told of nobody goes in after its task, which it names.
+    const itsOwn = email !== undefined && (theirs !== undefined || !emailOnACase(email));
+    const ofAPerson = isEmailTask(task) && people.size > 0 && isAWho(task['WhoId']);
+    if (itsOwn) named++;
+    if (itsOwn && theirs?.has(task['WhoId']) !== true) namedOfOthers++;
+    if (ofAPerson) whos.add(task['WhoId']);
+    if (itsOwn || (ofAPerson && everybody.has(task['WhoId']))) linked++;
+  }
+  return (
+    Object.values(outside).reduce((sum, { size }) => sum + listsOf(size), 0) +
+    listsOf(named) +
+    listsOf(whos.size) +
+    listsOf(namedOfOthers) +
+    emailTaskUpdates(linked)
+  );
+}
+
+/** The rows a plan writes of an object. */
+const countOf = (objects: readonly ObjectCounted[], name: string): number =>
+  objects
+    .filter(({ objectApiName }) => objectApiName === name)
+    .reduce((sum, { rows }) => sum + rows, 0);
+
+/**
+ * What it sends the target of rows counted, of a clone of the whole org: any
+ * of its tasks may be an email's, and Salesforce writes one an email at most,
+ * and one a relation.
+ */
+export function emailTaskRequestsOfThePlan(objects: readonly ObjectCounted[]): number {
+  const emails = countOf(objects, EMAIL_MESSAGE);
+  if (emails === 0) return 0;
+  const tasks = countOf(objects, TASK);
+  const relations = countOf(objects, EMAIL_RELATION);
+  return (
+    // The task each email went in with, and what it holds.
+    2 * listsOf(Math.min(tasks, emails)) +
+    // Those of the people the emails are tied to.
+    (relations > 0 ? listsOf(tasks) : 0) +
+    emailTaskUpdates(Math.min(tasks, emails + relations))
+  );
+}
+
+/**
+ * What it asks the source, of a clone of the whole org, whose pages hold the
+ * emails no more as the tasks go: which email names each task, and, of the
+ * emails on a case, whom each is told of, as each of their two passes goes.
+ *
+ * @param naming - The emails that name a task.
+ * @param related - Whether the run writes the relations of its emails.
+ */
+export function emailTaskSourceReads(tasks: number, naming: number, related: boolean): number {
+  return naming === 0 ? 0 : listsOf(tasks) + (related ? 2 * listsOf(naming) : 0);
+}

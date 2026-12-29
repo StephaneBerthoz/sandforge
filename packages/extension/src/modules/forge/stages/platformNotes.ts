@@ -68,3 +68,15 @@ export function rolesWithTheirOpportunityNote(
     given > 0 ? `, ${given} given the source's fields ${given === 1 ? 'it' : 'they'} lacked` : '';
   return `, ${linked} ${written} by the platform with their opportunity, for its contact${fields}`;
 }
+
+/**
+ * What the line of the tasks says of those linked to the ones Salesforce
+ * wrote with the run's emails: how many, and how many of them an update gave
+ * the source's fields. See `EmailTasks`.
+ */
+export function tasksWithTheirEmailNote(written: string, linked: number, given: number): string {
+  if (linked === 0) return '';
+  const fields =
+    given > 0 ? `, ${given} given the source's fields ${given === 1 ? 'it' : 'they'} lacked` : '';
+  return `, ${linked} ${written} by the platform with their email${fields}`;
+}

@@ -10,6 +10,11 @@
  * gives none and names a record without an address has every relation of its
  * call refused, for the name of that one record.
  *
+ * It writes the tasks of an email itself: one with an email related to
+ * anything but a case, whose copy may then not name another; and, as a call
+ * ties an email to contacts or leads, it deletes the task the email names and
+ * writes one a person, the email naming the first.
+ *
  * Lives under `src/test/`: a helper, not a suite.
  */
 
@@ -42,9 +47,13 @@ const PREFIXES: Readonly<Record<string, string>> = {
   Contact: '003',
   Lead: '00Q',
   Case: '500',
+  Task: '00T',
   EmailMessage: '02s',
   EmailMessageRelation: '0CZ',
 };
+
+/** The instant a record is made, as the API writes one. */
+const now = (): string => new Date().toISOString().replace('Z', '+0000');
 
 const addressesIn = (value: unknown): string[] =>
   typeof value === 'string'
@@ -54,8 +63,13 @@ const addressesIn = (value: unknown): string[] =>
         .filter((address) => address !== '')
     : [];
 
+const isAWho = (id: unknown): id is string => typeof id === 'string' && /^(003|00Q)/.test(id);
+
 const said = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
+
+/** What no update of a task or of an email sets. */
+const SET_AT_CREATION = ['TaskSubtype', 'ActivityId'];
 
 export class EmailTarget {
   /** What the target holds, by object. */
@@ -64,9 +78,14 @@ export class EmailTarget {
     Lead: [],
     EmailMessage: [],
     EmailMessageRelation: [],
+    Task: [],
   };
+  /** The tasks the target deleted itself, as it tied their email. */
+  readonly deleted: FakeRow[] = [];
   /** What each object was sent, in order. */
   readonly sent: Record<string, Array<Record<string, unknown>>> = {};
+  /** What each object was updated with, in order. */
+  readonly updated: Record<string, Array<Record<string, unknown>>> = {};
   /** The objects sent, in the order of their first row. */
   readonly order: string[] = [];
   private issued = 0;
@@ -78,13 +97,35 @@ export class EmailTarget {
   insert(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
     if (rows.length > 0 && !this.order.includes(objectApiName)) this.order.push(objectApiName);
     (this.sent[objectApiName] ??= []).push(...rows.map((row) => ({ ...row })));
-    const refused = objectApiName === 'EmailMessageRelation' && this.refusedTogether(rows);
+    if (objectApiName !== 'EmailMessageRelation') {
+      return rows.map((row) => this.add(objectApiName, row));
+    }
+    const refused = this.refusedTogether(rows);
     if (refused) return rows.map(() => refused);
-    return rows.map((row) =>
-      objectApiName === 'EmailMessageRelation'
-        ? this.insertRelation(row)
-        : this.add(objectApiName, row),
-    );
+    const answers = rows.map((row) => this.insertRelation(row));
+    this.writeTasksOfTheTied(rows.filter((_, i) => answers[i].success));
+    return answers;
+  }
+
+  /** An update as the API answers it: a task keeps the subtype it was made with. */
+  update(objectApiName: string, rows: readonly Record<string, unknown>[]): Inserted[] {
+    (this.updated[objectApiName] ??= []).push(...rows.map((row) => ({ ...row })));
+    return rows.map(({ Id: id, ...fields }) => {
+      const held = this.tables[objectApiName]?.find((each) => each['Id'] === id);
+      const refused = (statusCode: string, message: string, named: string[] = []): Inserted => ({
+        id: String(id),
+        success: false,
+        errors: [`${statusCode}: ${message}`],
+        errorDetails: [{ statusCode, message, fields: named }],
+      });
+      if (!held) return refused('ENTITY_IS_DELETED', 'entity is deleted');
+      const fixed = SET_AT_CREATION.filter((field) => field in fields);
+      if (fixed.length > 0) {
+        return refused('INVALID_FIELD_FOR_INSERT_UPDATE', 'Unable to create/update fields', fixed);
+      }
+      Object.assign(held, fields);
+      return { id: String(id), success: true, errors: [] };
+    });
   }
 
   /** What every relation of a call is answered, when one names a record without an address and gives none. */
@@ -116,6 +157,11 @@ export class EmailTarget {
       .sort();
   }
 
+  /** The tasks the target holds, as `Subject WhoId`, in the order they were made. */
+  tasks(): string[] {
+    return this.tables['Task'].map((task) => `${task['Subject']} ${task['WhoId'] ?? 'nobody'}`);
+  }
+
   protected add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
     const refusals = (EMAIL_FIELDS[objectApiName] ?? []).flatMap((field) =>
       addressesIn(row[field])
@@ -137,6 +183,23 @@ export class EmailTarget {
     }
     const id = this.idFor(objectApiName);
     const record: FakeRow = { Id: id };
+    const onAnotherRecord =
+      objectApiName === 'EmailMessage' &&
+      typeof row['RelatedToId'] === 'string' &&
+      !row['RelatedToId'].startsWith(PREFIXES['Case']) &&
+      !row['ParentId'];
+    if (onAnotherRecord && row['ActivityId']) {
+      const [statusCode, message] = [
+        'INSUFFICIENT_ACCESS_OR_READONLY',
+        'you cannot modify this field',
+      ];
+      return {
+        id: '',
+        success: false,
+        errors: [`${statusCode}: ${message}`],
+        errorDetails: [{ statusCode, message, fields: ['ActivityId'] }],
+      };
+    }
     for (const [field, value] of Object.entries(row)) {
       if (['string', 'number', 'boolean'].includes(typeof value)) {
         record[field] = value as string | number | boolean;
@@ -147,7 +210,9 @@ export class EmailTarget {
       for (const field of ADDRESSES) {
         for (const address of addressesIn(row[field])) this.relate(id, field, address, null);
       }
+      if (onAnotherRecord) record['ActivityId'] = this.taskOf(record, null);
     }
+    if (objectApiName === 'Task') record['CreatedDate'] = now();
     return { id, success: true, errors: [] };
   }
 
@@ -176,6 +241,40 @@ export class EmailTarget {
     if (!held) return refused('INVALID_OPERATION: operation not allowed');
     held['RelationId'] = named;
     return { id: String(held['Id']), success: true, errors: [] };
+  }
+
+  /** The tasks the platform writes again for the emails these relations tie. */
+  private writeTasksOfTheTied(relations: readonly Readonly<Record<string, unknown>>[]): void {
+    const people = new Map<unknown, Set<string>>();
+    for (const { EmailMessageId: email, RelationId: who } of relations) {
+      if (isAWho(who)) people.set(email, (people.get(email) ?? new Set()).add(who));
+    }
+    for (const [id, whos] of people) {
+      const email = this.tables['EmailMessage'].find((each) => each['Id'] === id);
+      if (!email) continue;
+      const named = this.tables['Task'].findIndex((task) => task['Id'] === email['ActivityId']);
+      if (named >= 0) this.deleted.push(...this.tables['Task'].splice(named, 1));
+      const made = [...whos].map((who) => this.taskOf(email, who));
+      email['ActivityId'] = made[0];
+    }
+  }
+
+  /** The task the platform writes for an email, filled in from it. */
+  private taskOf(email: Readonly<FakeRow>, who: string | null): string {
+    const id = this.idFor('Task');
+    this.tables['Task'].push({
+      Id: id,
+      TaskSubtype: 'Email',
+      WhoId: who,
+      WhatId: email['RelatedToId'] ?? email['ParentId'] ?? null,
+      Subject: `Email: ${email['Subject'] ?? ''}`,
+      Description: `To: ${email['ToAddress'] ?? ''}\nCC: ${email['CcAddress'] ?? ''}`,
+      Status: 'Completed',
+      Priority: 'Normal',
+      ActivityDate: now().slice(0, 10),
+      CreatedDate: now(),
+    });
+    return id;
   }
 
   private relate(
