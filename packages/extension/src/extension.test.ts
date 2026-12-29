@@ -136,6 +136,7 @@ vi.mock('vscode', () => ({
     registerTreeDataProvider: vi.fn(() => mockDisposable),
     showInformationMessage: vi.fn().mockResolvedValue(undefined),
     showErrorMessage: vi.fn().mockResolvedValue(undefined),
+    showWarningMessage: vi.fn().mockResolvedValue(undefined),
     showQuickPick: vi.fn().mockResolvedValue(undefined),
   },
   commands: {
@@ -192,7 +193,7 @@ import { BackgroundOperationRegistry } from './core/engine/BackgroundOperationRe
 import { packCatalogue } from './core/i18n/packedCatalogue';
 import { MODULE_COMMANDS } from './composition/moduleCommands';
 import { noteRunBegun } from './modules/audit/auditTrail';
-import { noteRunsAs, runsNotedIn } from './modules/forge/storageWritten';
+import { noteOrgsUnder, noteRunsAs, runsNotedIn } from './modules/forge/storageWritten';
 import type { SidebarViewProvider } from './providers/SidebarViewProvider';
 import { ExtensionHandlers } from './bridge/ExtensionHandlers';
 import type { StatusBarOrg } from './extension';
@@ -253,6 +254,60 @@ describe('extension', () => {
 
       expect(runsNotedIn(orgId).map(({ side }) => side)).toEqual(['extension']);
     } finally {
+      noteRunsAs('terminal');
+    }
+  });
+
+  it('notes a run on a sandbox refreshed since it was registered under the id a terminal reads of it', () => {
+    const registered = '00D000000000011AAA';
+    const refreshed = '00D000000000012AAA';
+    const sandbox = {
+      id: registered,
+      orgId: registered,
+      alias: 'UAT',
+      username: 'admin@example.com.uat',
+      instanceUrl: 'https://example--uat.sandbox.my.salesforce.com',
+      orgType: 'Sandbox',
+    } as unknown as ReturnType<OrgManager['getOrg']>;
+    const spies = [
+      vi
+        .spyOn(OrgManager.prototype, 'getOrg')
+        .mockImplementation((id) => (id === registered ? sandbox : undefined)),
+      vi.spyOn(ExtensionHandlers.prototype, 'registerAll'),
+    ] as const;
+    try {
+      activate(createContext());
+      const handlers = spies[1].mock.contexts[0] as ExtensionHandlers;
+      handlers.sandboxRefreshes.observe(registered, { organizationId: refreshed }, 'connection');
+      noteRunBegun(
+        { action: 'backup_restore', orgId: registered, operationId: 'restore-of-a-window' },
+        0,
+      );
+
+      expect(runsNotedIn(refreshed).map(({ id }) => id)).toEqual(['restore-of-a-window']);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      noteOrgsUnder(() => undefined);
+      noteRunsAs('terminal');
+    }
+  });
+
+  it('says in its log, where someone reads it, that a run named by no Organization Id is not noted', () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      activate(createContext());
+      noteRunBegun(
+        { action: 'backup_restore', orgId: 'acme-uat', operationId: 'restore-by-alias' },
+        0,
+      );
+
+      expect(mockOutputChannel.appendLine).toHaveBeenCalledWith(
+        expect.stringMatching(/\[WARN\] "acme-uat" is not an Organization Id/),
+      );
+      expect(stderr).not.toHaveBeenCalled();
+    } finally {
+      stderr.mockRestore();
+      noteOrgsUnder(() => undefined);
       noteRunsAs('terminal');
     }
   });
