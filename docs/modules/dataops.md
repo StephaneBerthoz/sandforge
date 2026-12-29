@@ -1333,8 +1333,9 @@ them as they are, and is not told.
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
   undo. A restore, the removal of a Sync run and the undo of an emptying tell
-  the records they name themselves: after one of them, run the masking again
-  rather than resume it when a record came back that way
+  the records they name themselves: after one of them, when a record came back
+  that way, give the masking up if it is in slices, then run it again rather
+  than resume it
 
 #### In slices from the command line
 
