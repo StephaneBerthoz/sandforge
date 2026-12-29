@@ -1757,17 +1757,6 @@
     },
     "limits": {
       "updatesTitle": "Wegen eines Salesforce-Limits abgelehnte große Aktualisierungen",
-      "cause_one": "{{who}} hat bei einem Aufruf mit {{count}} Datensatz ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
-      "cause_other": "{{who}} hat bei einem Aufruf mit {{count}} Datensätzen ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
-      "someAutomation": "Ein Trigger oder ein Flow der Org",
-      "smaller_one": "Der Lauf hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfrage mehr gekostet hat.",
-      "smaller_other": "Der Lauf hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfragen mehr gekostet hat.",
-      "refusedAlone_one": "{{count}} Datensatz blieb abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
-      "refusedAlone_other": "{{count}} Datensätze blieben abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
-      "notTried_one": "{{count}} Datensatz blieb abgelehnt: Der Lauf hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
-      "notTried_other": "{{count}} Datensätze blieben abgelehnt: Der Lauf hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
-      "noRequests_one": "{{count}} Datensatz blieb abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um ihn in einem kleineren Aufruf zu versuchen.",
-      "noRequests_other": "{{count}} Datensätze blieben abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um sie in kleineren Aufrufen zu versuchen.",
       "wayOut": "Damit das Abgelehnte geschrieben wird, schalten Sie diese Automatisierung in der Org aus oder lassen Sie sie korrigieren. Entfernen Sie dann, was dieser Lauf gegebenenfalls erstellt hat, und starten Sie ihn erneut.",
       "wayOutLater": "Damit das Abgelehnte geschrieben wird, warten Sie, bis die Org wieder API-Anfragen hat, innerhalb von 24 Stunden, oder schalten Sie diese Automatisierung dort aus. Entfernen Sie dann, was dieser Lauf gegebenenfalls erstellt hat, und starten Sie ihn erneut.",
       "jobWritten_one": "Von den Datensätzen, die einem Bulk-API-Job verweigert wurden, wurde {{formatted}} über REST geschrieben.",
@@ -9364,7 +9353,19 @@
         "insert": "Einfügungen:",
         "update": "Aktualisierungen:",
         "delete": "Löschungen der Bereinigung:"
-      }
+      },
+      "cause_one": "{{who}} hat bei einem Aufruf mit {{count}} Datensatz ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
+      "cause_other": "{{who}} hat bei einem Aufruf mit {{count}} Datensätzen ein Salesforce-Limit ({{limit}}) überschritten, und die Org hat den ganzen Aufruf abgelehnt.",
+      "someAutomation": "Ein Trigger oder ein Flow der Org",
+      "smaller_one": "Der Lauf hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfrage mehr gekostet hat.",
+      "smaller_other": "Der Lauf hat sie erneut zu je {{size}} gesendet, was {{count}} API-Anfragen mehr gekostet hat.",
+      "refusedAlone_one": "{{count}} Datensatz blieb abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
+      "refusedAlone_other": "{{count}} Datensätze blieben abgelehnt: Die Automatisierung überschreitet das Limit schon bei einem einzeln gesendeten Datensatz.",
+      "notTried_one": "{{count}} Datensatz blieb abgelehnt: Der Lauf hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
+      "notTried_other": "{{count}} Datensätze blieben abgelehnt: Der Lauf hatte die {{allowed}} zusätzlichen API-Anfragen verbraucht, die ihm zustehen.",
+      "noRequests_one": "{{count}} Datensatz blieb abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um ihn in einem kleineren Aufruf zu versuchen.",
+      "noRequests_other": "{{count}} Datensätze blieben abgelehnt: Der Org bleiben heute zu wenige API-Anfragen, um sie in kleineren Aufrufen zu versuchen.",
+      "fix": "Damit das Abgelehnte durchgeht, lassen Sie diese Automatisierung korrigieren oder schalten Sie sie in der Org aus, während ein Lauf schreibt."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} Datensatz hat seinen Status zurück, ihm fehlen aber {{lacking}}-Datensätze, die er in der Quelle hat: {{ids}}.",

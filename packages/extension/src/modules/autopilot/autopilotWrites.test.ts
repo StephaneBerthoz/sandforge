@@ -95,6 +95,17 @@ describe('AutopilotCalls', () => {
             /^Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, \d+ calls more\.$/,
           ),
         ],
+        // The same in figures, which the panel words in its reader's language.
+        cost: {
+          automation: 'Ledger_Trigger',
+          limit: 'Too many SOQL queries',
+          from: 200,
+          size: 50,
+          extraCalls: expect.any(Number),
+          refusedAlone: 0,
+          notTried: 0,
+          allowed: 500,
+        },
       },
     ]);
     // The size is kept: the next page goes at it at once.
@@ -115,6 +126,7 @@ describe('AutopilotCalls', () => {
     expect(calls.smallerCalls()[0].notes.join(' ')).toContain(
       '120 not sent in smaller calls: what the org has left today allowed the run none.',
     );
+    expect(calls.smallerCalls()[0].cost).toMatchObject({ from: 120, notTried: 120, allowed: 0 });
   });
 
   it('says what to fix when a record sent on its own passes the limit too', async () => {

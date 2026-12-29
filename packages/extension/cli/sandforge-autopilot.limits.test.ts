@@ -127,6 +127,7 @@ describe('sandforge-autopilot — an object whose trigger passes a Salesforce li
         objectApiName: 'Contact',
         write: 'insert',
         notes: [expect.stringContaining('on a call of 40: sent 20 at a time')],
+        cost: expect.objectContaining({ from: 40, size: 20, refusedAlone: 0, notTried: 0 }),
       },
     ]);
 

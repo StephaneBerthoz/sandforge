@@ -31,6 +31,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { SyncObjectResult, SyncValidationRule } from './sync.types.js';
+import type { SeedLimitCost } from './seed.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
 import type { ProductionEndpoints } from './env.types.js';
@@ -841,6 +842,11 @@ export interface FrozenSmallerCalls {
    * refused too.
    */
   notes: string[];
+  /**
+   * The same in figures, which the page words in its reader's language.
+   * Absent from a report an earlier version kept.
+   */
+  cost?: SeedLimitCost;
 }
 
 /**

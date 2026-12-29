@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Connection } from 'jsforce';
+import type { SeedLimitCost } from '@sandforge/shared';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { limitTriggerOrg, type LimitTriggerOrg } from '../../test/limitTriggerOrg.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
@@ -18,6 +19,17 @@ function writersOver(org: LimitTriggerOrg, signal = new AbortController().signal
   });
   return { writers, logged };
 }
+
+/** What a limit cost the calls of an object, in figures. */
+const COST: SeedLimitCost = {
+  limit: 'Too many SOQL queries',
+  from: 200,
+  size: 50,
+  extraCalls: 9,
+  refusedAlone: 0,
+  notTried: 0,
+  allowed: 500,
+};
 
 /** `count` accounts, each named by its place. */
 function accounts(count: number): Array<Record<string, unknown>> {
@@ -52,6 +64,7 @@ describe('loadWriters', () => {
               /^Ledger_Trigger hit Too many SOQL queries on a call of 150: sent \d+ at a time, \d+ calls more\.$/,
             ),
           ],
+          cost: expect.objectContaining({ from: 150, notTried: 0 }),
         },
         {
           objectApiName: 'Contact',
@@ -61,6 +74,7 @@ describe('loadWriters', () => {
               /^Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, \d+ calls more\.$/,
             ),
           ],
+          cost: expect.objectContaining({ from: 200, size: 50, notTried: 0 }),
         },
       ],
     });
@@ -123,7 +137,8 @@ describe('loadWriters', () => {
     expect(
       smallerCallsOf({
         limitReports: () => [{ objectApiName: 'Account', op: 'upsert', notes: ['said'] }],
+        limitCost: (_object, op) => (op === 'upsert' ? COST : undefined),
       }),
-    ).toEqual([{ objectApiName: 'Account', write: 'insert', notes: ['said'] }]);
+    ).toEqual([{ objectApiName: 'Account', write: 'insert', notes: ['said'], cost: COST }]);
   });
 });

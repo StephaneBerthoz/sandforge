@@ -1757,17 +1757,6 @@
     },
     "limits": {
       "updatesTitle": "Grosses mises à jour refusées pour une limite de Salesforce",
-      "cause_one": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrement, et l'org a refusé tout l'appel.",
-      "cause_other": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrements, et l'org a refusé tout l'appel.",
-      "someAutomation": "Un déclencheur ou un Flow de l'org",
-      "smaller_one": "L'exécution les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requête d'API de plus.",
-      "smaller_other": "L'exécution les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requêtes d'API de plus.",
-      "refusedAlone_one": "{{count}} enregistrement est resté refusé : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
-      "refusedAlone_other": "{{count}} enregistrements sont restés refusés : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
-      "notTried_one": "{{count}} enregistrement est resté refusé : l'exécution avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'elle peut prendre.",
-      "notTried_other": "{{count}} enregistrements sont restés refusés : l'exécution avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'elle peut prendre.",
-      "noRequests_one": "{{count}} enregistrement est resté refusé : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour l'essayer dans un appel plus petit.",
-      "noRequests_other": "{{count}} enregistrements sont restés refusés : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour les essayer en appels plus petits.",
       "wayOut": "Pour écrire ce qui a été refusé, désactivez cette automatisation dans l'org ou faites-la corriger. Retirez ensuite ce que cette exécution a créé, le cas échéant, et relancez-la.",
       "wayOutLater": "Pour écrire ce qui a été refusé, attendez que l'org ait à nouveau des requêtes d'API, sous 24 heures, ou désactivez-y cette automatisation. Retirez ensuite ce que cette exécution a créé, le cas échéant, et relancez-la.",
       "jobWritten_one": "Parmi ceux refusés à un job Bulk API, {{formatted}} a été écrit par REST.",
@@ -9364,7 +9353,19 @@
         "insert": "insertions :",
         "update": "mises à jour :",
         "delete": "suppressions de la purge :"
-      }
+      },
+      "cause_one": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrement, et l'org a refusé tout l'appel.",
+      "cause_other": "{{who}} a dépassé une limite de Salesforce ({{limit}}) sur un appel de {{count}} enregistrements, et l'org a refusé tout l'appel.",
+      "someAutomation": "Un déclencheur ou un Flow de l'org",
+      "smaller_one": "L'exécution les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requête d'API de plus.",
+      "smaller_other": "L'exécution les a renvoyés par {{size}} à la fois, ce qui a pris {{count}} requêtes d'API de plus.",
+      "refusedAlone_one": "{{count}} enregistrement est resté refusé : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
+      "refusedAlone_other": "{{count}} enregistrements sont restés refusés : l'automatisation dépasse la limite sur un enregistrement envoyé seul.",
+      "notTried_one": "{{count}} enregistrement est resté refusé : l'exécution avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'elle peut prendre.",
+      "notTried_other": "{{count}} enregistrements sont restés refusés : l'exécution avait utilisé les {{allowed}} requêtes d'API supplémentaires qu'elle peut prendre.",
+      "noRequests_one": "{{count}} enregistrement est resté refusé : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour l'essayer dans un appel plus petit.",
+      "noRequests_other": "{{count}} enregistrements sont restés refusés : il reste trop peu de requêtes d'API dans l'org aujourd'hui pour les essayer en appels plus petits.",
+      "fix": "Pour que passe ce qui est resté refusé, faites corriger cette automatisation, ou désactivez-la dans l'org pendant qu'une exécution écrit."
     },
     "givenShort": {
       "records_one": "{{object}} : {{count}} enregistrement a retrouvé son statut mais il lui manque des enregistrements {{lacking}} qu'il a dans la source : {{ids}}.",

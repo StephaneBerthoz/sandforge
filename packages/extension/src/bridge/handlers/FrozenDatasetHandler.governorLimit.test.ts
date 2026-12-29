@@ -249,6 +249,7 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
         notes: [
           'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 14 calls more.',
         ],
+        cost: expect.objectContaining({ from: 200, size: 50, extraCalls: 14 }),
       },
     ]);
   });
@@ -329,6 +330,7 @@ describe('a Frozen load into an org whose trigger passes a Salesforce limit on a
             notes: [
               'Ledger_Trigger hit Too many SOQL queries on a call of 150: sent 38 at a time, 6 calls more.',
             ],
+            cost: expect.objectContaining({ from: 150, size: 38, extraCalls: 6 }),
           },
         ],
       }),

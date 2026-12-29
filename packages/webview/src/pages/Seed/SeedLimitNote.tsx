@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SeedLimitCost } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { limitCostWords } from '../shared/limitCostWords';
 
 /** Props of {@link SeedLimitNote}. */
 export interface SeedLimitNoteProps {
@@ -28,8 +29,8 @@ export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
   testId = 'seed-limit-note',
 }) => {
   const { t } = useTranslation();
-  const { automation, limit, from, size, extraCalls, refusedAlone, notTried, allowed } = cost;
-  const noRequests = notTried > 0 && allowed === 0;
+  const { cause, refused } = limitCostWords(cost, t);
+  const noRequests = cost.notTried > 0 && cost.allowed === 0;
   const jobSaid = (
     [
       ['jobWritten', cost.jobRowsAgain?.written],
@@ -49,26 +50,13 @@ export const SeedLimitNote: React.FC<SeedLimitNoteProps> = ({
         {objectApiName !== undefined && <span className="font-mono">{objectApiName} — </span>}
         {t(ofUpdates ? 'seed.limits.updatesTitle' : 'runResults.smallerCalls.title')}
       </span>
-      <p>
-        {t('seed.limits.cause', {
-          count: from,
-          who: automation ?? t('seed.limits.someAutomation'),
-          limit,
-        })}{' '}
-        {size !== undefined && t('seed.limits.smaller', { count: extraCalls, size })}
-      </p>
+      <p>{cause}</p>
       {/* What became of the records a Bulk API job, and no call, was refused. */}
       {jobSaid.length > 0 && <p>{jobSaid.join(' ')}</p>}
-      {refusedAlone > 0 && <p>{t('seed.limits.refusedAlone', { count: refusedAlone })}</p>}
-      {notTried > 0 && (
-        <p>
-          {t(noRequests ? 'seed.limits.noRequests' : 'seed.limits.notTried', {
-            count: notTried,
-            allowed: formatNumber(allowed),
-          })}
-        </p>
-      )}
-      {refusedAlone + notTried > 0 && (
+      {refused.map((sentence) => (
+        <p key={sentence}>{sentence}</p>
+      ))}
+      {refused.length > 0 && (
         <p>{t(noRequests ? 'seed.limits.wayOutLater' : 'seed.limits.wayOut')}</p>
       )}
     </div>

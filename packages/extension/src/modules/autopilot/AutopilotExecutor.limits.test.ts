@@ -120,6 +120,7 @@ describe('AutopilotExecutor — an object whose trigger passes a Salesforce limi
             'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time',
           ),
         ],
+        cost: expect.objectContaining({ from: 200, size: 50 }),
       },
     ]);
     // Every call that wrote is counted, those sent again smaller too, and the

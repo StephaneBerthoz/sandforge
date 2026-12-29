@@ -23,13 +23,13 @@ import { NodeDetail } from './NodeDetail';
 import { AnonymizationPreview } from './AnonymizationPreview';
 import { ComplianceStatus } from './ComplianceStatus';
 import { RunRelationsPart } from './RunRelationsPart';
+import { SmallerCallsPart } from './SmallerCallsPart';
 import { MutedAutomationResult } from '../../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
 import { RewoundMark } from '../../../components/ui/RewoundMark';
 import { StatusesGivenShortNote } from '../../../components/ui/StatusesGivenShortNote';
 import { useRewoundMarks } from '../../../hooks/useRewoundMarks';
 import { useOrgStore } from '../../../stores/useOrgStore';
-import { SmallerCallsList } from '../../shared/SmallerCallsList';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
@@ -379,11 +379,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       )}
 
       {/* Written, but at a cost: the calls a limit of the target refused. */}
-      {smallerCalls.length > 0 && (
-        <div className="px-4 py-2 border-b border-(--sf-border)">
-          <SmallerCallsList entries={smallerCalls} testId="control-smaller-calls" />
-        </div>
-      )}
+      <SmallerCallsPart entries={smallerCalls} />
 
       {/* Written under rules whose reports outlive the records. */}
       {duplicateRules && (

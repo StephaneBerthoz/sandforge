@@ -1757,17 +1757,6 @@
     },
     "limits": {
       "updatesTitle": "Large updates refused for a Salesforce limit",
-      "cause_one": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} record, and the org refused the whole call.",
-      "cause_other": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} records, and the org refused the whole call.",
-      "someAutomation": "A trigger or a Flow of the org",
-      "smaller_one": "The run sent them again {{size}} at a time, which took {{count}} more API request.",
-      "smaller_other": "The run sent them again {{size}} at a time, which took {{count}} more API requests.",
-      "refusedAlone_one": "{{count}} record stayed refused: the automation passes the limit on a record sent on its own.",
-      "refusedAlone_other": "{{count}} records stayed refused: the automation passes the limit on a record sent on its own.",
-      "notTried_one": "{{count}} record stayed refused: the run had used the {{allowed}} extra API requests it may take.",
-      "notTried_other": "{{count}} records stayed refused: the run had used the {{allowed}} extra API requests it may take.",
-      "noRequests_one": "{{count}} record stayed refused: too few API requests are left in the org today to try it in a smaller call.",
-      "noRequests_other": "{{count}} records stayed refused: too few API requests are left in the org today to try them in smaller calls.",
       "wayOut": "To have what was refused written, turn that automation off in the org or have it fixed. Then remove what this run created, if anything, and run it again.",
       "wayOutLater": "To have what was refused written, wait until the org has API requests again, within 24 hours, or turn that automation off there. Then remove what this run created, if anything, and run it again.",
       "jobWritten_one": "Of those a Bulk API job was refused, {{formatted}} was written through REST.",
@@ -9364,7 +9353,19 @@
         "insert": "inserts:",
         "update": "updates:",
         "delete": "purge's deletes:"
-      }
+      },
+      "cause_one": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} record, and the org refused the whole call.",
+      "cause_other": "{{who}} hit a Salesforce limit ({{limit}}) on a call of {{count}} records, and the org refused the whole call.",
+      "someAutomation": "A trigger or a Flow of the org",
+      "smaller_one": "The run sent them again {{size}} at a time, which took {{count}} more API request.",
+      "smaller_other": "The run sent them again {{size}} at a time, which took {{count}} more API requests.",
+      "refusedAlone_one": "{{count}} record stayed refused: the automation passes the limit on a record sent on its own.",
+      "refusedAlone_other": "{{count}} records stayed refused: the automation passes the limit on a record sent on its own.",
+      "notTried_one": "{{count}} record stayed refused: the run had used the {{allowed}} extra API requests it may take.",
+      "notTried_other": "{{count}} records stayed refused: the run had used the {{allowed}} extra API requests it may take.",
+      "noRequests_one": "{{count}} record stayed refused: too few API requests are left in the org today to try it in a smaller call.",
+      "noRequests_other": "{{count}} records stayed refused: too few API requests are left in the org today to try them in smaller calls.",
+      "fix": "For what stayed refused to go through, have that automation fixed, or turned off in the org while a run writes."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} record got its status back but lacks {{lacking}} records it has in the source: {{ids}}.",

@@ -70,7 +70,60 @@ describe('SmallerCallsList', () => {
     );
   });
 
-  it('says its title, its hint and each kind of write in the interface language, the run’s sentences as the run said them', async () => {
+  it('says what it cost in the interface language, from the figures, and what to do for what stayed refused', async () => {
+    const entries = [
+      {
+        ...SAID[0],
+        cost: {
+          automation: 'Ledger_Trigger',
+          limit: 'Too many SOQL queries',
+          from: 200,
+          size: 50,
+          extraCalls: 19,
+          refusedAlone: 0,
+          notTried: 0,
+          allowed: 500,
+        },
+      },
+      {
+        ...SAID[1],
+        cost: {
+          limit: 'Too many SOQL queries',
+          from: 60,
+          extraCalls: 3,
+          refusedAlone: 0,
+          notTried: 60,
+          allowed: 3,
+        },
+      },
+    ];
+    const { unmount } = render(<SmallerCallsList entries={entries} testId="smaller" />);
+    expect(screen.getByTestId('smaller-insert-Account').textContent).toBe(
+      'Account inserts: Ledger_Trigger hit a Salesforce limit (Too many SOQL queries) on a call ' +
+        'of 200 records, and the org refused the whole call. The run sent them again 50 at a ' +
+        'time, which took 19 more API requests.',
+    );
+    expect(screen.getByTestId('smaller-update-Order').textContent).toBe(
+      'Order updates: A trigger or a Flow of the org hit a Salesforce limit (Too many SOQL ' +
+        'queries) on a call of 60 records, and the org refused the whole call. 60 records ' +
+        'stayed refused: the run had used the 3 extra API requests it may take. For what stayed ' +
+        'refused to go through, have that automation fixed, or turned off in the org while a ' +
+        'run writes.',
+    );
+    unmount();
+
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await act(async () => {
+      await i18n.changeLanguage('fr');
+    });
+    render(<SmallerCallsList entries={entries} testId="smaller" />);
+    const said = screen.getByTestId('smaller-insert-Account').textContent;
+    expect(said).toContain('Ledger_Trigger a dépassé une limite de Salesforce');
+    expect(said).toContain("L'exécution les a renvoyés par 50 à la fois");
+    expect(said).not.toContain('calls more');
+  });
+
+  it('says its title, its hint and each kind of write in the interface language, the run’s sentences as the run said them where a report kept no figure', async () => {
     i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await act(async () => {
       await i18n.changeLanguage('fr');

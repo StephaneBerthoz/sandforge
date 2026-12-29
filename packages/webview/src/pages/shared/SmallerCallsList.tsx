@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { FrozenSmallerCalls } from '@sandforge/shared';
+import { limitCostWords } from './limitCostWords';
 
 /** Props for {@link SmallerCallsList}. */
 export interface SmallerCallsListProps {
@@ -18,10 +20,24 @@ const WRITE_KEYS: Readonly<Record<FrozenSmallerCalls['write'], string>> = {
 };
 
 /**
- * The calls of a Frozen load, or of a checkpoint's replay, a limit of the
- * target's automation refused, sent again smaller, object by object: which
- * trigger hit which limit, the size the records went at, the calls more, and
- * the records still refused, in the run's own sentences. Said in the output
+ * What an entry cost and what to do for what stayed refused. A report an
+ * earlier version kept holds no figure: its own sentences, in English.
+ */
+function saidOf({ cost, notes }: FrozenSmallerCalls, t: TFunction): string {
+  if (!cost) return notes.join(' ');
+  const { cause, refused } = limitCostWords(cost, t);
+  return [
+    cause,
+    ...refused,
+    ...(refused.length > 0 ? [t('runResults.smallerCalls.fix')] : []),
+  ].join(' ');
+}
+
+/**
+ * The calls of an Autopilot run, of a Frozen load, or of a checkpoint's
+ * replay, a limit of the target's automation refused, sent again smaller,
+ * object by object: which trigger hit which limit, the size the records went
+ * at, the calls more, and the records still refused. Said in the output
  * channel alone, a load that wrote every record at 50 a call read as one that
  * cost what a load at 200 does. Its title and hint hold for a line that says
  * nothing went smaller, the day's requests spent or the records refused on
@@ -44,7 +60,7 @@ export const SmallerCallsList: React.FC<SmallerCallsListProps> = ({ entries, tes
             data-testid={`${testId}-${entry.write}-${entry.objectApiName}`}
           >
             <span className="font-medium text-text-primary">{entry.objectApiName}</span>{' '}
-            {t(WRITE_KEYS[entry.write])} {entry.notes.join(' ')}
+            {t(WRITE_KEYS[entry.write])} {saidOf(entry, t)}
           </li>
         ))}
       </ul>

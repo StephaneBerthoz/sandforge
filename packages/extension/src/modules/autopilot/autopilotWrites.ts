@@ -32,6 +32,7 @@ import {
   GOVERNOR_LIMIT_ALONE,
   GOVERNOR_LIMIT_KEPT_WHOLE,
   allowedFor,
+  limitCostOf,
   limitSplitting,
   notSplitNote,
   sendSplittingOnLimits,
@@ -263,7 +264,15 @@ export class AutopilotCalls {
       }
       if (report.keptWhole > 0) notes.push(GOVERNOR_LIMIT_KEPT_WHOLE);
       else if (report.alone > 0) notes.push(GOVERNOR_LIMIT_ALONE);
-      return [{ objectApiName, write: op === 'update' ? 'update' : 'insert', notes }];
+      const cost = limitCostOf(this.splitting, { objectApiName, op });
+      return [
+        {
+          objectApiName,
+          write: op === 'update' ? 'update' : 'insert',
+          notes,
+          ...(cost ? { cost } : {}),
+        },
+      ];
     });
   }
 }

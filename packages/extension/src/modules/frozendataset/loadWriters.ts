@@ -57,12 +57,18 @@ export interface LoadWriters {
  * order the first call of each was refused. A load sends no upsert: one would
  * be said with the inserts.
  */
-export function smallerCallsOf(writer: Pick<BulkDataWriter, 'limitReports'>): FrozenSmallerCalls[] {
-  return writer.limitReports().map(({ objectApiName, op, notes }) => ({
-    objectApiName,
-    write: op === 'upsert' ? 'insert' : op,
-    notes,
-  }));
+export function smallerCallsOf(
+  writer: Pick<BulkDataWriter, 'limitReports' | 'limitCost'>,
+): FrozenSmallerCalls[] {
+  return writer.limitReports().map(({ objectApiName, op, notes }) => {
+    const cost = writer.limitCost(objectApiName, op);
+    return {
+      objectApiName,
+      write: op === 'upsert' ? 'insert' : op,
+      notes,
+      ...(cost ? { cost } : {}),
+    };
+  });
 }
 
 /** The writers of a load over `deps`. */

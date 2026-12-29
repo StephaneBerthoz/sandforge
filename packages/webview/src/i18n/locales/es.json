@@ -1757,17 +1757,6 @@
     },
     "limits": {
       "updatesTitle": "Actualizaciones grandes rechazadas por un límite de Salesforce",
-      "cause_one": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registro, y la org rechazó toda la llamada.",
-      "cause_other": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registros, y la org rechazó toda la llamada.",
-      "someAutomation": "Un desencadenador o un Flow de la org",
-      "smaller_one": "La ejecución los envió de nuevo de {{size}} en {{size}}, lo que tomó {{count}} solicitud de API más.",
-      "smaller_other": "La ejecución los envió de nuevo de {{size}} en {{size}}, lo que tomó {{count}} solicitudes de API más.",
-      "refusedAlone_one": "{{count}} registro siguió rechazado: la automatización supera el límite con un registro enviado solo.",
-      "refusedAlone_other": "{{count}} registros siguieron rechazados: la automatización supera el límite con un registro enviado solo.",
-      "notTried_one": "{{count}} registro siguió rechazado: la ejecución había usado las {{allowed}} solicitudes de API adicionales que puede tomar.",
-      "notTried_other": "{{count}} registros siguieron rechazados: la ejecución había usado las {{allowed}} solicitudes de API adicionales que puede tomar.",
-      "noRequests_one": "{{count}} registro siguió rechazado: a la org le quedan hoy muy pocas solicitudes de API para probarlo en una llamada más pequeña.",
-      "noRequests_other": "{{count}} registros siguieron rechazados: a la org le quedan hoy muy pocas solicitudes de API para probarlos en llamadas más pequeñas.",
       "wayOut": "Para que se escriba lo rechazado, desactive esa automatización en la org o haga que la corrijan. Después quite lo que esta ejecución haya creado, si creó algo, y ejecútela de nuevo.",
       "wayOutLater": "Para que se escriba lo rechazado, espere a que la org vuelva a tener solicitudes de API, en un plazo de 24 horas, o desactive allí esa automatización. Después quite lo que esta ejecución haya creado, si creó algo, y ejecútela de nuevo.",
       "jobWritten_one": "De los que se rechazaron a un trabajo de Bulk API, {{formatted}} se escribió por REST.",
@@ -9364,7 +9353,19 @@
         "insert": "inserciones:",
         "update": "actualizaciones:",
         "delete": "eliminaciones de la purga:"
-      }
+      },
+      "cause_one": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registro, y la org rechazó toda la llamada.",
+      "cause_other": "{{who}} superó un límite de Salesforce ({{limit}}) en una llamada de {{count}} registros, y la org rechazó toda la llamada.",
+      "someAutomation": "Un desencadenador o un Flow de la org",
+      "smaller_one": "La ejecución los envió de nuevo de {{size}} en {{size}}, lo que tomó {{count}} solicitud de API más.",
+      "smaller_other": "La ejecución los envió de nuevo de {{size}} en {{size}}, lo que tomó {{count}} solicitudes de API más.",
+      "refusedAlone_one": "{{count}} registro siguió rechazado: la automatización supera el límite con un registro enviado solo.",
+      "refusedAlone_other": "{{count}} registros siguieron rechazados: la automatización supera el límite con un registro enviado solo.",
+      "notTried_one": "{{count}} registro siguió rechazado: la ejecución había usado las {{allowed}} solicitudes de API adicionales que puede tomar.",
+      "notTried_other": "{{count}} registros siguieron rechazados: la ejecución había usado las {{allowed}} solicitudes de API adicionales que puede tomar.",
+      "noRequests_one": "{{count}} registro siguió rechazado: a la org le quedan hoy muy pocas solicitudes de API para probarlo en una llamada más pequeña.",
+      "noRequests_other": "{{count}} registros siguieron rechazados: a la org le quedan hoy muy pocas solicitudes de API para probarlos en llamadas más pequeñas.",
+      "fix": "Para que pase lo rechazado, haga que corrijan esa automatización o desactívela en la org mientras una ejecución escribe."
     },
     "givenShort": {
       "records_one": "{{object}}: {{count}} registro recuperó su estado, pero le faltan registros {{lacking}} que tiene en el origen: {{ids}}.",

@@ -377,7 +377,7 @@ describe('ControlPanel', () => {
   });
 
   describe('the calls a limit of the target refused', () => {
-    it('says per object what they cost, and nothing when no limit refused one', () => {
+    it('says per object what they cost, and nothing when no limit refused one', async () => {
       mockStoreState.executionStatus = 'completed';
       const note =
         'Ledger_Trigger hit Too many SOQL queries on a call of 200: sent 50 at a time, 7 calls more.';
@@ -388,7 +388,7 @@ describe('ControlPanel', () => {
         />,
       );
 
-      expect(screen.getByTestId('control-smaller-calls').textContent).toContain(
+      expect((await screen.findByTestId('control-smaller-calls')).textContent).toContain(
         en.runResults.smallerCalls.title,
       );
       expect(screen.getByTestId('control-smaller-calls-insert-Account').textContent).toBe(
