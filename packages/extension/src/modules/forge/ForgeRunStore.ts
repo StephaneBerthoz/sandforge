@@ -294,9 +294,10 @@ export const UNATTRIBUTED_TAG = 'n';
 export const WITH_THEIR_RECORD_TAG = 't';
 /**
  * The tag of a line that names the fields an update fills of a relation the
- * target held before the run: see `ForgeRunStore.filled`.
+ * target held before the run: see `ForgeRunStore.filled`. A word: every
+ * letter is the tag of another line.
  */
-export const FILLED_TAG = 'r';
+export const FILLED_TAG = 'filled';
 /**
  * The tag of a line that counts, of an object, rows a part linked to what the
  * platform wrote itself with a record the run created: see

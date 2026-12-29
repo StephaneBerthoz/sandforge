@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ForgeJournalRefusedError } from './forgeAborted.js';
 import { callsInFlight } from './ForgeInFlight.js';
 import { checkpointKey, ForgeRunStore, memoryRunFile, nodeRunFile } from './ForgeRunStore.js';
+import { relationFilledOf } from './journalRecords.js';
 
 /** The `n`-th source id of an object whose ids begin with `prefix`. */
 const src = (prefix: string, n: number): string => `${prefix}S${String(n).padStart(14, '0')}`;
@@ -372,6 +373,22 @@ describe('ForgeRunStore', () => {
     // Neither read nor mapped by it: a part that reads the row again writes it.
     expect(second.mapping('802000000000004AAA')).toBeUndefined();
     expect(second.wasRead('802000000000004AAA')).toBe(false);
+  });
+
+  it('takes no relation it filled for a row that did not go in', () => {
+    const file = memoryRunFile();
+    const first = ForgeRunStore.open(file);
+    first.beginPart(new Date('2026-10-14T08:00:00.000Z'));
+    first.filled([{ id: '07k000000000001AAA', fields: ['Roles'] }]);
+    first.rowNotIn('802000000000004AAA', '801000000000002AAA');
+    first.close();
+
+    const second = ForgeRunStore.open(memoryRunFile(file.text()));
+    expect([...second.rowsNotIn()]).toEqual([['802000000000004AAA', '801000000000002AAA']]);
+    expect(relationFilledOf(file.text().split('\n')[1])).toEqual({
+      id: '07k000000000001AAA',
+      fields: ['Roles'],
+    });
   });
 
   describe('how the target holds a record owed a status', () => {

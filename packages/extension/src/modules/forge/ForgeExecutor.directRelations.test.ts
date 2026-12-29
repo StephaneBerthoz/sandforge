@@ -545,7 +545,7 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       });
       if (way.stream) {
         expect(file.text().split('\n')).toContain(
-          JSON.stringify(['r', decider?.['Id'], ['Roles']]),
+          JSON.stringify(['filled', decider?.['Id'], ['Roles']]),
         );
       }
       expect(finishedRunStatus(real.summary)).toBe('success');
@@ -559,7 +559,7 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
     const orgs = await heldBefore();
     const file = memoryRunFile();
     const append = (added: string | Buffer): void => {
-      if (String(added).includes('["r",')) throw new Error('ENOSPC: no space left on device');
+      if (String(added).includes('["filled",')) throw new Error('ENOSPC: no space left on device');
       file.append(added);
     };
 
