@@ -5,6 +5,7 @@ import type { CompliancePanelProps } from './CompliancePanel';
 import type { CleanupPanelProps } from './CleanupPanel';
 import type { AnonymizePanelProps } from './AnonymizePanel';
 import type { EmptyPanelProps } from './empty/EmptyPanel';
+import type { MaskingVerifyProps } from './MaskingVerify';
 import type { RefusedReasonsProps } from './RefusedReasons';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
@@ -66,6 +67,22 @@ export const RestoreRefusedReasons: FC<RefusedReasonsProps> = (props) => (
   <PartBoundary>
     <PartSuspense fallback={null}>
       <LoadedRefusedReasons {...props} />
+    </PartSuspense>
+  </PartBoundary>
+);
+
+// The verification of a masking, on a tab the page does not open on.
+const LoadedMaskingVerify = lazyPart(() =>
+  withEnglish(() => import('./MaskingVerify'), [])().then((module) => ({
+    default: module.MaskingVerify,
+  })),
+);
+
+/** Verify the masking whose values a backup, or a set of slices, of the Backups tab kept. */
+export const BackupVerify: FC<MaskingVerifyProps> = (props) => (
+  <PartBoundary>
+    <PartSuspense fallback={null}>
+      <LoadedMaskingVerify {...props} />
     </PartSuspense>
   </PartBoundary>
 );

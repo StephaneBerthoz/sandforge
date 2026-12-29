@@ -37,7 +37,7 @@ describe('isRestorable', () => {
 });
 
 describe('BackupPanel', () => {
-  it('offers to verify a masking run’s snapshot, and no other backup', () => {
+  it('offers to verify a masking run’s snapshot, and no other backup', async () => {
     render(
       <BackupPanel
         orgName="dev1"
@@ -53,7 +53,8 @@ describe('BackupPanel', () => {
       />,
     );
 
-    expect(screen.getByTestId('masking-verify-run-1-snapshot')).toBeDefined();
+    // Fetched the first time a tab offers it, not with the page.
+    expect(await screen.findByTestId('masking-verify-run-1-snapshot')).toBeDefined();
     expect(screen.getAllByTestId('masking-verify-btn')).toHaveLength(1);
   });
 
@@ -923,9 +924,9 @@ describe('BackupPanel', () => {
       })),
     };
 
-    it('offers to verify a masking run’s set, and not a backup taken in slices', () => {
+    it('offers to verify a masking run’s set, and not a backup taken in slices', async () => {
       const { unmount } = render(<BackupPanel orgName="dev1" orgId="org-1" sets={[set]} />);
-      expect(screen.getByTestId('masking-verify-set-1')).toBeDefined();
+      expect(await screen.findByTestId('masking-verify-set-1')).toBeDefined();
       unmount();
 
       render(

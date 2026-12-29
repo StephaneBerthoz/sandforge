@@ -25,12 +25,11 @@ import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters
 import { restoreShortfallWords } from '../../utils/restoreEnded';
 import { BackupNotes } from './BackupNotes';
 import { NotHere } from './NotHere';
-import { RestoreRefusedReasons } from './dataOpsParts';
+import { BackupVerify, RestoreRefusedReasons } from './dataOpsParts';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
-import { MaskingVerify } from './MaskingVerify';
 import { RestoreErasedSince } from './RestoreErasedSince';
 import { RestoreValuesRefused } from './RestoreValuesRefused';
 import { latestErased, type RestoreRefused } from './restoreRefused';
@@ -905,7 +904,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
                 {/* A masking run's own: whether it left anything, read against it. */}
                 {backup.masking && orgId && (
                   <div className="mt-2">
-                    <MaskingVerify orgId={orgId} backupId={backup.operationId} />
+                    <BackupVerify orgId={orgId} backupId={backup.operationId} />
                   </div>
                 )}
                 <BackupNotes id={backup.operationId} objects={backup.objectResults} />
@@ -980,7 +979,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           />
           {set.kind === 'masking' && orgId && (
             <div className="mt-2">
-              <MaskingVerify orgId={orgId} backupId={set.setId} />
+              <BackupVerify orgId={orgId} backupId={set.setId} />
             </div>
           )}
         </div>
