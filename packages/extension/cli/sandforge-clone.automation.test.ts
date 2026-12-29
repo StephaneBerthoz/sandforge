@@ -2601,7 +2601,13 @@ describe('sandforge-clone target automation', () => {
       expect(writePathOrderDefects(['reads', 'leasePlan', 'question', ...steps])).toEqual([]);
       expect(perms.assignments()).toEqual([]);
       // The objects the rows go to, and nothing the muted flow would have started.
-      expect(asked).toEqual([{ written: ['Account', 'Contact'], running: { firing: [] } }]);
+      // The read goes with them, which says what the rewind to it may fire.
+      expect(asked).toMatchObject([
+        {
+          written: ['Account', 'Contact'],
+          running: { firing: [], automation: { objectsRead: ['Account', 'Contact'], unread: [] } },
+        },
+      ]);
       expect(vi.mocked(commandCheckpoints).mock.calls[0][0]).toMatchObject({
         module: 'forge',
         request: {},

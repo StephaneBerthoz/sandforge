@@ -97,7 +97,6 @@ import type {
   RunCheckpointRequest,
   RunCheckpointTaken,
   SentAgainForALock,
-  StillRunning,
 } from '@sandforge/shared';
 import {
   checksNotMade,
@@ -218,6 +217,7 @@ import {
   type CommandCheckpointAsk,
   type CommandCheckpoints,
 } from './beforeRunCheckpoint.js';
+import type { RunningAtTheGate } from './rewindAsks.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import {
   FrozenDatasetHandler,
@@ -4935,8 +4935,8 @@ export function frozenRecordTypeLines(
 function runningFor(
   automation: ForgeTargetAutomation | undefined,
   plan: MutePlan | undefined,
-): Pick<StillRunning<unknown>, 'firing'> {
-  return { firing: automation ? stillRunningOf(automation, plan, LOAD_WRITES).firing : [] };
+): RunningAtTheGate {
+  return automation ? stillRunningOf(automation, plan, LOAD_WRITES) : { firing: [] };
 }
 
 /**

@@ -44,6 +44,7 @@ import {
   commandCheckpoints,
   commandRunWriting,
   settleCommandCheckpoint,
+  type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
@@ -330,7 +331,10 @@ describe('commandCheckpoints', () => {
 
   const ASK = {
     written: ['Account', 'Contact'],
-    running: { firing: [] },
+    running: {
+      firing: [],
+      automation: { objectsRead: ['Account', 'Contact', 'Task'], objects: [], unread: [] },
+    },
   };
 
   it('scopes it as the command takes it: the org by its Organization Id and alias, the run, seven days unless asked, from the command line', async () => {
@@ -414,6 +418,28 @@ describe('commandCheckpoints', () => {
     const refused = { taken: false as const, refusal: { code: 'DISK', message: 'No room.' } };
     vi.mocked(takeBeforeRun).mockResolvedValue(refused as never);
     expect(await port().take(ASK, ESTIMATE)).toBe(refused);
+  });
+
+  it('says of the checkpoint it took what its rewind would fire, as the run read it', async () => {
+    const running = {
+      firing: [],
+      automation: {
+        objectsRead: ['Account', 'Contact', 'Task'],
+        unread: [],
+        objects: [
+          {
+            objectApiName: 'Account',
+            flows: [],
+            triggers: [{ name: 'AccountTrigger', events: ['beforeDelete'] }],
+          },
+        ],
+      },
+    } as unknown as CommandCheckpointAsk['running'];
+
+    expect(await port().take({ ...ASK, running }, ESTIMATE)).toEqual({
+      taken: true,
+      checkpoint: { ...TAKEN, rewindRuns: { objects: ['Account'] } },
+    });
   });
 
   it('settles it in the same store, saying why one the run wrote nothing after is kept', async () => {
@@ -543,6 +569,19 @@ describe('what the command says of its checkpoint', () => {
         'rewind deletes records there, or writes more than 10,000: with --yes, ' +
         'that rewind is refused without --accept-staging, which accepts it.',
     ]);
+  });
+
+  it('says which flag its rewind may need for the automation of the org, muting as the run muted', () => {
+    const taken = { ...TAKEN, notHeld: [], rewindRuns: { objects: ['Case'] } };
+
+    const [plain, muted] = [false, true].map((mutes) => checkpointTakenLines(taken, 'TGT', mutes));
+
+    expect(plain[1]).toMatch(/ --checkpoint ck-20261030-214000-a1b2$/);
+    expect(plain[2]).toContain('refused without --accept-automation when it fires some');
+    expect(plain[2]).toContain('--mute-automation keeps quiet');
+    expect(muted[1]).toMatch(/ --mute-automation$/);
+    expect(muted[2]).toContain('refused without --accept-automation when it fires some');
+    expect(muted[2]).not.toContain('--mute-automation');
   });
 
   it('says last that the checkpoint was deleted when the run wrote nothing, and nothing when kept', () => {

@@ -920,7 +920,11 @@ export function runLines(target: string, result: DataOpsEmptyRunResult, staging 
       `checkpoint taken first: ${result.checkpoint.name} (${result.checkpoint.checkpointId}); ` +
         `${commandOf('checkpoint')} rewind --org ${target} --checkpoint ${result.checkpoint.checkpointId} ` +
         'returns the objects it holds to it',
-      ...rewindAsksLines(staging ? { staging } : {}, target),
+      // What brings the records back may fire something the emptying never read.
+      ...rewindAsksLines(
+        { rewindRuns: { objects: [], unread: true }, ...(staging ? { staging } : {}) },
+        target,
+      ),
     );
   } else if (result.checkpoint?.state === 'deleted') {
     lines.push('the checkpoint taken first was deleted again: the run deleted nothing');

@@ -853,7 +853,7 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     );
   });
 
-  it('says under the rewind to the checkpoint it took first the flag that rewind needs in a sandbox marked Staging', () => {
+  it('says under the rewind to the checkpoint it took first the flags that rewind may need, and that of a sandbox marked Staging', () => {
     const result = {
       runId: 'em-20261112-100000-abcd',
       status: 'success' as const,
@@ -882,10 +882,14 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     const marked = runLines('DEV', result, true);
     const at = marked.findIndex((line) => line.startsWith('checkpoint taken first: '));
 
-    expect(marked[at + 1]).toMatch(
+    // The emptying read nothing of what runs as records come back.
+    expect(marked[at + 1]).toContain('refused without --accept-automation when something does');
+    expect(marked[at + 2]).toMatch(
       /^ {2}DEV is a sandbox marked Staging, .* refused without --accept-staging, which accepts it\.$/,
     );
-    expect(runLines('DEV', result).join('\n')).not.toContain('--accept-staging');
+    const plain = runLines('DEV', result).join('\n');
+    expect(plain).toContain('refused without --accept-automation when something does');
+    expect(plain).not.toContain('--accept-staging');
   });
 
   it('says what blocks stays, what it keeps of an emptied object, and those going along that block', async () => {

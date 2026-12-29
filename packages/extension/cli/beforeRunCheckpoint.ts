@@ -37,7 +37,6 @@ import type {
   RunCheckpointInfo,
   RunCheckpointRequest,
   RunCheckpointTaken,
-  StillRunning,
 } from '@sandforge/shared';
 import { orgTypeOf } from '@sandforge/shared';
 import {
@@ -61,7 +60,7 @@ import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import type { TypedTarget } from './targetKind.js';
 import type { SfOrg } from './sfSession.js';
 import { commandOf } from './invocation.js';
-import { rewindAsksLines } from './rewindAsks.js';
+import { rewindAsksLines, rewindRunsOf, type RunningAtTheGate } from './rewindAsks.js';
 import { saidLines } from './saidLine.js';
 
 // ─── The options ─────────────────────────────────────────────────────────────
@@ -307,7 +306,7 @@ export interface CommandCheckpointsInput {
 /** What a run asks the checkpoint to hold: the objects it writes, and what still runs as it writes them. */
 export interface CommandCheckpointAsk {
   written: readonly string[];
-  running: Pick<StillRunning<unknown>, 'firing'>;
+  running: RunningAtTheGate;
 }
 
 /** How a take before a command line's run is run. */
@@ -438,7 +437,7 @@ export function commandCheckpoints(input: CommandCheckpointsInput): CommandCheck
   const requestOf = (ask: CommandCheckpointAsk): BeforeRunRequest => ({
     module: input.module,
     written: ask.written,
-    running: ask.running,
+    running: { firing: ask.running.firing },
     request: input.request,
     operationId: input.operationId,
     tool: 'cli',
@@ -463,10 +462,20 @@ export function commandCheckpoints(input: CommandCheckpointsInput): CommandCheck
         requestOf(ask),
         planned,
       );
+      if (!outcome.taken) return outcome;
       const { orgMarkedStaging } = await import('../src/modules/checkpoint/stagingMarks.js');
-      return outcome.taken && (await orgMarkedStaging(input.org.id, made.store.root))
-        ? { taken: true, checkpoint: { ...outcome.checkpoint, staging: true } }
-        : outcome;
+      const { checkpoint } = outcome;
+      const rewindRuns = rewindRunsOf(ask.running, checkpoint.objects);
+      return {
+        taken: true,
+        checkpoint: {
+          ...checkpoint,
+          ...((await orgMarkedStaging(input.org.id, made.store.root))
+            ? { staging: true as const }
+            : {}),
+          ...(rewindRuns ? { rewindRuns } : {}),
+        },
+      };
     },
     async settle(taken, wrote) {
       const engine = await import('../src/modules/checkpoint/beforeRunCheckpoint.js');
@@ -552,7 +561,7 @@ export function checkpointTakenLines(
       `${taken.objects.length} object(s), ${taken.records} record(s), ${keptUntil(taken.expiresAt)}`,
     `  rewind to it: ${commandOf('checkpoint')} rewind --org ${target} --checkpoint ` +
       `${taken.checkpointId}${muted ? ' --mute-automation' : ''}`,
-    ...rewindAsksLines(taken, target),
+    ...rewindAsksLines(taken, target, muted),
     ...taken.notHeld.map(
       ({ objectApiName, reason }) => `  not in the checkpoint: ${objectApiName} — ${reason}`,
     ),

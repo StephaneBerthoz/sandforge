@@ -10,7 +10,15 @@
  * command, which would accept it unread.
  */
 
-import type { RunCheckpointTaken, RunCheckpointUndoCannot } from '@sandforge/shared';
+import {
+  blindedBy,
+  firedOnRemovalStepsOf,
+  type ForgeTargetAutomation,
+  type RunCheckpointRewindRuns,
+  type RunCheckpointTaken,
+  type RunCheckpointUndoCannot,
+  type StillRunning,
+} from '@sandforge/shared';
 import { stagingAsks } from '../src/modules/checkpoint/stagingQuestion.js';
 
 /** As many objects as a line names; the answer of `--json` names each. */
@@ -18,6 +26,62 @@ const NAMED_AT_MOST = 5;
 
 /** What each line says of the flag it names, which no other line of a run does. */
 const REFUSED_WITHOUT = 'that rewind is refused without';
+
+/** What still runs of the target's automation as a run writes, with the read it was found in. */
+export interface RunningAtTheGate extends Pick<StillRunning<unknown>, 'firing'> {
+  /** The whole read, as the run's mute leaves it; absent when it could not be read. */
+  automation?: Pick<ForgeTargetAutomation, 'objectsRead' | 'objects' | 'unread'>;
+}
+
+/**
+ * What a rewind to a checkpoint of `objects` may run: what fires as records of
+ * theirs are changed, deleted or brought back. The run read it and said only
+ * what fires as it writes, so the command it printed was refused for a flow
+ * that runs as a record is deleted.
+ */
+export function rewindRunsOf(
+  { automation }: RunningAtTheGate,
+  objects: readonly string[],
+): RunCheckpointRewindRuns | undefined {
+  if (!automation) return { objects: [], unread: true };
+  const held = new Set(objects);
+  const steps = { bringBack: objects, giveBack: objects, delete: objects };
+  const runs = automation.objects.filter(
+    (object) =>
+      held.has(object.objectApiName) &&
+      firedOnRemovalStepsOf({ objects: [object] }, steps).length > 0,
+  );
+  // It read the objects it writes; the checkpoint may hold what they write in turn.
+  const read = new Set(automation.objectsRead);
+  const unread = blindedBy(automation.unread) || objects.some((name) => !read.has(name));
+  if (runs.length === 0 && !unread) return undefined;
+  return {
+    objects: runs.map(({ objectApiName }) => objectApiName),
+    ...(unread ? { unread } : {}),
+  };
+}
+
+/** What a rewind may run, as a line says it of `org`, up to the flags it asks. */
+function runsWords(
+  { objects, unread }: RunCheckpointRewindRuns,
+  org: string,
+  writer: string,
+): string {
+  if (objects.length === 0) return `what ${org} runs as ${writer} writes was not all read`;
+  const more = objects.length - NAMED_AT_MOST;
+  const named = objects.slice(0, NAMED_AT_MOST).join(', ');
+  return (
+    `${org} runs automation as records of ${named}${more > 0 ? ` and ${more} more object(s)` : ''} ` +
+    `are changed, deleted or brought back${unread ? ', and what else it runs was not all read' : ''}`
+  );
+}
+
+/** `words` as a sentence begins. */
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+/** When it is refused for it: what no object names may run, or not. */
+const firesWords = ({ objects }: RunCheckpointRewindRuns): string =>
+  objects.length === 0 ? 'when something does' : 'when it fires some';
 
 /** When the records of an object are among those an undo could not bring back. */
 function whenWords({ objectApiName, when, fields = [] }: RunCheckpointUndoCannot): string {
@@ -45,13 +109,23 @@ function undoCannotWords(undoCannot: readonly RunCheckpointUndoCannot[]): string
  * run knows of would refuse it.
  *
  * @param target - The org as the command names it.
+ * @param muted - Whether the command mutes the org's automation, as the run did.
  */
 export function rewindAsksLines(
-  taken: Pick<RunCheckpointTaken, 'undoCannot' | 'staging'>,
+  taken: Pick<RunCheckpointTaken, 'undoCannot' | 'staging' | 'rewindRuns'>,
   target: string,
+  muted = false,
 ): string[] {
-  const { undoCannot = [], staging } = taken;
+  const { undoCannot = [], staging, rewindRuns } = taken;
   return [
+    ...(rewindRuns
+      ? [
+          `  ${runsWords(rewindRuns, target, 'that rewind')}: ${REFUSED_WITHOUT} ` +
+            `--accept-automation ${firesWords(rewindRuns)}, and without --accept-emails when it ` +
+            `sends an email ${target} delivers. Each flag accepts it` +
+            (muted ? '.' : `; --mute-automation keeps quiet what a bypass of ${target} holds.`),
+        ]
+      : []),
     ...(undoCannot.length > 0
       ? [
           `  ${REFUSED_WITHOUT} --accept-no-undo when it deletes records an undo could not bring ` +
@@ -88,12 +162,21 @@ export function rewindHint(answer: unknown): string[] {
   if (typeof answer !== 'object' || answer === null) return [];
   const { checkpoint } = answer as { checkpoint?: Partial<RunCheckpointTaken> };
   if (checkpoint?.state !== 'taken' || typeof checkpoint.checkpointId !== 'string') return [];
-  const { undoCannot = [], staging } = checkpoint;
+  const { undoCannot = [], staging, rewindRuns } = checkpoint;
   const once = 'Give it only once the person using you has accepted that';
   return [
     `checkpoint_rewind with checkpoint "${checkpoint.checkpointId}" returns the org to how it ` +
       'was before this run, and takes back what anyone did since on the objects it holds: ' +
       'checkpoint_preview says what it would do first.',
+    ...(rewindRuns
+      ? [
+          `${sentence(runsWords(rewindRuns, 'the org', 'it'))}: it is refused without ` +
+            `acceptAutomation: true ${firesWords(rewindRuns)}, and without acceptEmails: true ` +
+            'when it sends an email the org delivers. Give each only once the person using you ' +
+            'has accepted that it does; muteAutomation: true keeps quiet what a bypass of the ' +
+            'org holds.',
+        ]
+      : []),
     ...(undoCannot.length > 0
       ? [
           'It is refused without acceptNoUndo: true when it deletes records an undo could not ' +

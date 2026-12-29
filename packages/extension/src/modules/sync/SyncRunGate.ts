@@ -749,7 +749,7 @@ export interface SyncCheckpointFirst {
    */
   scope(
     written: readonly string[],
-    running: Pick<StillRunning<unknown>, 'firing'>,
+    running: Pick<StillRunning<unknown>, 'firing'> & { automation?: ForgeTargetAutomation },
   ): Promise<RunCheckpointEstimate>;
   /** The take, once the question is answered and before the mute's lease, held to what the gate said it takes. */
   take(planned: RunCheckpointEstimate): Promise<BeforeRunTake>;

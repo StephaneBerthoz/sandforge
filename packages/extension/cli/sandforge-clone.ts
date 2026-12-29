@@ -7255,7 +7255,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     const runs = mute?.automation ?? gated;
     return {
-      running: { firing: stillRunningOf(runs, undefined, rowWrites).firing },
+      running: stillRunningOf(runs, undefined, rowWrites),
       muteNarrowed,
       firingRefused: firing.atTheRows({
         writes: rowWrites,

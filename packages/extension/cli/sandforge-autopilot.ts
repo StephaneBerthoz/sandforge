@@ -1067,13 +1067,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       running:
         typeof read.unread === 'string'
           ? { firing: [] }
-          : {
-              firing: stillRunningOf(
-                read as ForgeTargetAutomation,
-                undefined,
-                (_objectApiName, write) => write === 'insert' || write === 'update',
-              ).firing,
-            },
+          : stillRunningOf(
+              read as ForgeTargetAutomation,
+              undefined,
+              (_objectApiName, write) => write === 'insert' || write === 'update',
+            ),
     };
     try {
       checkpointPlanned = { ask, estimate: await checkpoints.scope(ask) };
@@ -1168,6 +1166,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           const narrowed: CommandCheckpointAsk = {
             written,
             running: {
+              ...ask.running,
               firing: ask.running.firing.filter((entry) => writing.has(entry.objectApiName)),
             },
           };

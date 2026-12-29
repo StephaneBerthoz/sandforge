@@ -1399,6 +1399,18 @@ export interface RunCheckpointUndoCannot {
 }
 
 /**
+ * What of the org's automation a rewind to the checkpoint may run, as the run
+ * that took it read it before its first write: a rewind that fires some is
+ * refused until it is accepted. Nothing tells which records it will write.
+ */
+export interface RunCheckpointRewindRuns {
+  /** Those whose records run something as they are changed, deleted or brought back, by API name. */
+  objects: string[];
+  /** Part of it was not read: the rewind may run what no object names. */
+  unread?: true;
+}
+
+/**
  * The checkpoint a run took before its first write, as the run's result and
  * its history name it: where to rewind to, what it holds, and what it does
  * not. A process killed after the take leaves it ready.
@@ -1424,6 +1436,8 @@ export interface RunCheckpointTaken {
   undoCannot?: RunCheckpointUndoCannot[];
   /** Taken by a command line, of a sandbox the editor marks Staging: its rewind asks first. */
   staging?: true;
+  /** Taken by a command line: what its rewind may run; absent when it would run nothing. */
+  rewindRuns?: RunCheckpointRewindRuns;
 }
 
 /**

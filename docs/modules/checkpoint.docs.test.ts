@@ -291,7 +291,15 @@ describe('docs/modules/checkpoint.md', () => {
     const simulations = ['--dry-run', '--plan-only'];
     // What the run says beside the command that rewinds to it, which is never asked by the run.
     const asks = source('packages/extension/cli/rewindAsks.ts');
-    const ofTheRewind = ['--accept-no-undo', '--accept-staging', '--yes', '--json'];
+    const ofTheRewind = [
+      '--accept-no-undo',
+      '--accept-automation',
+      '--accept-emails',
+      '--mute-automation',
+      '--accept-staging',
+      '--yes',
+      '--json',
+    ];
     for (const flag of ofTheRewind) expect(asks).toContain(flag);
     expect(
       named.filter((flag) => ![...printed, ...simulations, ...ofTheRewind].includes(flag)),
