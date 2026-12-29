@@ -213,6 +213,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     ]);
     expect(
       wordsOf(
+        ...matchKeySimulatedRefusals(
+          'Account',
+          [{ name: 'ParentId', kind: 'reference' }],
+          [{ ...parent, field: 'ParentId', ofItself: true }],
+          'upsert',
+        ).notes,
         ...parentsNotAskedNotes([{ name: 'AccountId', kind: 'reference' }, ...email], {
           parentsNotAsked: [
             { field: 'AccountId', rows: 3, why: 'QUERY_TIMEOUT: too long (120 s)' },
@@ -220,6 +226,10 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         }),
       ),
     ).toEqual([
+      expect.objectContaining({
+        key: 'syncNotes.matchKeyOwnParentNotFound',
+        params: expect.objectContaining({ count: 1, field: 'ParentId', object: 'Account' }),
+      }),
       expect.objectContaining({
         key: 'syncNotes.matchKeyParentNotAsked',
         params: expect.objectContaining({

@@ -2782,6 +2782,8 @@
     "matchKeyNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) qu'aucun enregistrement {{object}} de la cible n'a : une mise à jour n'en crée aucun (MATCH_KEY_NOT_FOUND).",
     "matchKeyParentNotFound_one": "{{count}} enregistrement a une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution ne l'écrit pas, car chaque exécution suivante le créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Copiez dans la même exécution l'enregistrement que {{field}} désigne, ou retirez {{field}} de la clé.",
     "matchKeyParentNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution n'en écrit aucun, car chaque exécution suivante les créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Copiez dans la même exécution l'enregistrement que {{field}} désigne, ou retirez {{field}} de la clé.",
+    "matchKeyOwnParentNotFound_one": "{{count}} enregistrement a une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution ne l'écrit pas, car chaque exécution suivante le créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Retirez {{field}} de la clé, ou appariez {{object}} sur un champ External ID.",
+    "matchKeyOwnParentNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) dont {{field}} désigne un enregistrement absent de la cible : l'exécution n'en écrit aucun, car chaque exécution suivante les créerait de nouveau (MATCH_KEY_PARENT_NOT_FOUND). Retirez {{field}} de la clé, ou appariez {{object}} sur un champ External ID.",
     "matchKeyParentNotAsked_one": "{{count}} enregistrement a une clé ({{fields}}) dont {{field}} désigne un enregistrement sur lequel la cible n'a pas pu être interrogée ({{why}}) : envoyé tel quel, il peut être refusé pour cela. Relancez la simulation une fois que la cible répond à cette lecture, ou retirez {{field}} de la clé.",
     "matchKeyParentNotAsked_other": "{{count}} enregistrements ont une clé ({{fields}}) dont {{field}} désigne un enregistrement sur lequel la cible n'a pas pu être interrogée ({{why}}) : envoyés tels quels, ils peuvent être refusés pour cela. Relancez la simulation une fois que la cible répond à cette lecture, ou retirez {{field}} de la clé.",
     "heldEmptyKey_one": "{{count}} enregistrement {{object}} retenu, non envoyé : aucune valeur dans {{field}}, sur lequel l'upsert apparie. Renseignez {{field}} dans la source, ou appariez {{object}} sur d'autres champs.",
@@ -10181,7 +10183,10 @@
     },
     "matchKeyParentNotFound": {
       "explanation": "Un champ de la clé de cet enregistrement désigne un enregistrement absent de la cible. Créé sans lui, celui-ci ne serait retrouvé par aucune exécution suivante, et chacune le créerait de nouveau.",
-      "action": "Copiez dans la même exécution l'enregistrement que ce champ désigne, ou retirez ce champ de la clé, puis relancez."
+      "action": "Copiez dans la même exécution l'enregistrement que ce champ désigne, ou retirez ce champ de la clé, puis relancez.",
+      "ofItself": {
+        "action": "Retirez ce champ de la clé, ou appariez l'objet sur un champ External ID, puis relancez. Copié dans la même exécution, l'enregistrement que ce champ désigne laisserait la clé vide."
+      }
     },
     "parentRefused": {
       "explanation": "Un enregistrement vers lequel celui-ci pointe a été refusé dans la même exécution : celui-ci a été retenu plutôt qu'écrit sans lui.",

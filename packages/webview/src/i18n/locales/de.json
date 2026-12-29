@@ -2782,6 +2782,8 @@
     "matchKeyNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), den kein Datensatz von {{object}} im Ziel hat: Ein Update erstellt keinen (MATCH_KEY_NOT_FOUND).",
     "matchKeyParentNotFound_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt ihn nicht, denn jeder spätere Lauf würde ihn erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Kopieren Sie den Datensatz, den {{field}} nennt, im selben Lauf, oder nehmen Sie {{field}} aus dem Schlüssel.",
     "matchKeyParentNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt keinen davon, denn jeder spätere Lauf würde sie erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Kopieren Sie den Datensatz, den {{field}} nennt, im selben Lauf, oder nehmen Sie {{field}} aus dem Schlüssel.",
+    "matchKeyOwnParentNotFound_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt ihn nicht, denn jeder spätere Lauf würde ihn erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Nehmen Sie {{field}} aus dem Schlüssel, oder gleichen Sie {{object}} über ein External-ID-Feld ab.",
+    "matchKeyOwnParentNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, den das Ziel nicht hat: Der Lauf schreibt keinen davon, denn jeder spätere Lauf würde sie erneut erstellen (MATCH_KEY_PARENT_NOT_FOUND). Nehmen Sie {{field}} aus dem Schlüssel, oder gleichen Sie {{object}} über ein External-ID-Feld ab.",
     "matchKeyParentNotAsked_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, nach dem das Ziel nicht gefragt werden konnte ({{why}}): So gesendet, kann er deshalb abgelehnt werden. Simulieren Sie erneut, sobald das Ziel diese Abfrage beantwortet, oder nehmen Sie {{field}} aus dem Schlüssel.",
     "matchKeyParentNotAsked_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), dessen {{field}} einen Datensatz nennt, nach dem das Ziel nicht gefragt werden konnte ({{why}}): So gesendet, können sie deshalb abgelehnt werden. Simulieren Sie erneut, sobald das Ziel diese Abfrage beantwortet, oder nehmen Sie {{field}} aus dem Schlüssel.",
     "heldEmptyKey_one": "{{count}} Datensatz von {{object}} zurückgehalten, nicht gesendet: kein Wert in {{field}}, worüber der Upsert abgleicht. Füllen Sie {{field}} in der Quelle, oder gleichen Sie {{object}} über andere Felder ab.",
@@ -10181,7 +10183,10 @@
     },
     "matchKeyParentNotFound": {
       "explanation": "Ein Feld des Schlüssels dieses Datensatzes nennt einen Datensatz, den das Ziel nicht hat. Ohne ihn erstellt, würde dieser von keinem späteren Lauf gefunden, und jeder würde ihn erneut erstellen.",
-      "action": "Kopieren Sie den Datensatz, den dieses Feld nennt, im selben Lauf, oder nehmen Sie das Feld aus dem Schlüssel, und starten Sie dann erneut."
+      "action": "Kopieren Sie den Datensatz, den dieses Feld nennt, im selben Lauf, oder nehmen Sie das Feld aus dem Schlüssel, und starten Sie dann erneut.",
+      "ofItself": {
+        "action": "Nehmen Sie das Feld aus dem Schlüssel, oder gleichen Sie das Objekt über ein External-ID-Feld ab, und starten Sie dann erneut. Im selben Lauf kopiert, ließe der Datensatz, den dieses Feld nennt, den Schlüssel leer."
+      }
     },
     "parentRefused": {
       "explanation": "Ein Datensatz, auf den dieser verweist, wurde im selben Lauf abgelehnt, daher wurde dieser zurückgehalten, statt ohne ihn geschrieben zu werden.",

@@ -493,6 +493,12 @@ const SENTENCES: readonly Wording[] = [
       'key.',
   ),
   wording(
+    'syncNotes.matchKeyOwnParentNotFound',
+    '{{count}} record(s) hold a key ({{fields}}) whose {{field}} names a record the target does ' +
+      'not hold: MATCH_KEY_PARENT_NOT_FOUND, the run writes none of them, which each later run ' +
+      'would create again. Take {{_}} out of the key, or match {{object}} on an External ID field.',
+  ),
+  wording(
     'syncNotes.matchKeyParentNotAsked',
     '{{count}} record(s) hold a key ({{fields}}) whose {{field}} names a record the target could ' +
       'not be asked about ({{why}}): sent as they are, they may be refused for it. Simulate again ' +

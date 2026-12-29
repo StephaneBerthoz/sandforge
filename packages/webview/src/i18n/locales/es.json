@@ -2782,6 +2782,8 @@
     "matchKeyNotFound_other": "{{count}} registros tienen una clave ({{fields}}) que no tiene ningún registro de {{object}} del destino: una actualización no crea ninguno (MATCH_KEY_NOT_FOUND).",
     "matchKeyParentNotFound_one": "{{count}} registro tiene una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no lo escribe, porque cada ejecución posterior volvería a crearlo (MATCH_KEY_PARENT_NOT_FOUND). Copie en la misma ejecución el registro que nombra {{field}}, o quite {{field}} de la clave.",
     "matchKeyParentNotFound_other": "{{count}} registros tienen una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no escribe ninguno, porque cada ejecución posterior volvería a crearlos (MATCH_KEY_PARENT_NOT_FOUND). Copie en la misma ejecución el registro que nombra {{field}}, o quite {{field}} de la clave.",
+    "matchKeyOwnParentNotFound_one": "{{count}} registro tiene una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no lo escribe, porque cada ejecución posterior volvería a crearlo (MATCH_KEY_PARENT_NOT_FOUND). Quite {{field}} de la clave, o empareje {{object}} por un campo External ID.",
+    "matchKeyOwnParentNotFound_other": "{{count}} registros tienen una clave ({{fields}}) cuyo {{field}} nombra un registro que el destino no tiene: la ejecución no escribe ninguno, porque cada ejecución posterior volvería a crearlos (MATCH_KEY_PARENT_NOT_FOUND). Quite {{field}} de la clave, o empareje {{object}} por un campo External ID.",
     "matchKeyParentNotAsked_one": "{{count}} registro tiene una clave ({{fields}}) cuyo {{field}} nombra un registro por el que no se pudo preguntar al destino ({{why}}): enviado tal cual, puede rechazarse por ello. Vuelva a simular cuando el destino responda a esa lectura, o quite {{field}} de la clave.",
     "matchKeyParentNotAsked_other": "{{count}} registros tienen una clave ({{fields}}) cuyo {{field}} nombra un registro por el que no se pudo preguntar al destino ({{why}}): enviados tal cual, pueden rechazarse por ello. Vuelva a simular cuando el destino responda a esa lectura, o quite {{field}} de la clave.",
     "heldEmptyKey_one": "{{count}} registro de {{object}} retenido, no enviado: sin valor en {{field}}, por el que empareja el upsert. Rellene {{field}} en el origen, o empareje {{object}} por otros campos.",
@@ -10181,7 +10183,10 @@
     },
     "matchKeyParentNotFound": {
       "explanation": "Un campo de la clave de este registro nombra un registro que el destino no tiene. Creado sin él, ninguna ejecución posterior encontraría este registro, y cada una volvería a crearlo.",
-      "action": "Copie en la misma ejecución el registro que nombra ese campo, o quite ese campo de la clave, y vuelva a ejecutar."
+      "action": "Copie en la misma ejecución el registro que nombra ese campo, o quite ese campo de la clave, y vuelva a ejecutar.",
+      "ofItself": {
+        "action": "Quite ese campo de la clave, o empareje el objeto por un campo External ID, y vuelva a ejecutar. Copiado en la misma ejecución, el registro que nombra ese campo dejaría la clave vacía."
+      }
     },
     "parentRefused": {
       "explanation": "Un registro al que apunta este se rechazó en la misma ejecución, así que este se retuvo en lugar de escribirse sin él.",

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SyncConfig, SyncMatchedObject, SyncObjectConfig } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
-import { DataSync, type OperationOutcome } from './DataSync.js';
+import { DataSync, type OperationOutcome, type UpsertFn } from './DataSync.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
@@ -35,7 +35,7 @@ const id = { ...text('Id'), type: 'id', createable: false, updateable: false };
 const WHAT = ['Account', 'Asset', 'Campaign', 'Case', 'Contract', 'Opportunity', 'Site__c'];
 
 const FIELDS: Readonly<Record<string, Array<ReturnType<typeof text>>>> = {
-  Account: [id, text('Name'), text('External__c')],
+  Account: [id, text('Name'), text('External__c'), lookup('ParentId', ['Account'])],
   Contact: [id, text('LastName'), text('Title'), lookup('AccountId', ['Account'])],
   Case: [id, text('Subject'), lookup('ContactId', ['Contact'])],
   Task: [id, text('Subject'), text('Priority'), lookup('WhatId', WHAT)],
@@ -190,6 +190,7 @@ function orchestrator(
   from: Record<string, Row[]>,
   to: ReturnType<typeof targetOrg>,
   extra: Partial<SyncOrchestratorDeps> = {},
+  upsert?: UpsertFn,
 ) {
   const never = async (): Promise<OperationOutcome[]> => {
     throw new Error('neither an upsert nor a delete is asked of the target');
@@ -198,7 +199,7 @@ function orchestrator(
     dataSync: new DataSync({
       insert: to.insert,
       update: to.update,
-      upsert: never,
+      upsert: upsert ?? never,
       delete: never,
       describeTargetFields: describeTarget,
     }),
@@ -313,6 +314,50 @@ describe('a sync matched on a relation whose record the target does not hold', (
     expect(twice.map(({ status }) => status)).toEqual(['success', 'success']);
     expect(named(alone, 'Fay')).toHaveLength(1);
     expect(named(alone, 'Fay')[0]).not.toHaveProperty('AccountId');
+  });
+
+  it('names of a lookup at the object itself the two ways out that write the record, and neither twice', async () => {
+    const from = {
+      Account: [{ Id: SA(1), Name: 'Acme North', External__c: 'E-1', ParentId: SA(2) }],
+    };
+    const parent = { Id: SA(2), Name: 'Acme', External__c: 'E-2', ParentId: null };
+    const account = (by: Partial<SyncObjectConfig>) =>
+      configOf([object({ objectApiName: 'Account', ...by })], []);
+    const byParent = account({ matchKey: ['ParentId', 'Name'] });
+
+    const to = targetOrg({ Account: [] });
+    const simulated = await orchestrator(from, to).simulate(byParent);
+    const ran = await orchestrator(from, to).execute(byParent);
+    const advice = 'Take ParentId out of the key, or match Account on an External ID field.';
+    expect(simulated.objects[0]).toMatchObject({ insert: 0, refused: 1 });
+    expect(simulated.objects[0].notes.join('\n')).toContain(advice);
+    expect(ran.objectResults[0].errors).toEqual([expect.stringContaining(advice)]);
+    for (const text of [...simulated.objects[0].notes, ...ran.objectResults[0].errors]) {
+      expect(text).not.toContain('in the same run');
+    }
+    // The way out of another object's lookup leads here to another refusal.
+    const together = await orchestrator({ Account: [parent, ...from.Account] }, to).execute(
+      byParent,
+    );
+    expect(together.objectResults[0].errors.join('\n')).toContain('MATCH_KEY_EMPTY');
+
+    const created: Row[] = [];
+    const upsert: UpsertFn = async (_object, _key, rows) =>
+      rows.map((row) => {
+        const held = created.find((each) => each.External__c === row.External__c);
+        if (!held) created.push({ ...row, Id: TA(created.length + 1) });
+        return { id: held ? String(held.Id) : TA(created.length), success: true, errors: [] };
+      });
+    for (const by of [{ matchKey: ['Name'] }, { externalIdField: 'External__c' }]) {
+      const taken = targetOrg({ Account: created });
+      created.length = 0;
+      const twice = [
+        await orchestrator(from, taken, {}, upsert).execute(account(by)),
+        await orchestrator(from, taken, {}, upsert).execute(account(by)),
+      ];
+      expect(twice.map(({ status }) => status)).toEqual(['success', 'success']);
+      expect(created.map(({ Name }) => Name)).toEqual(['Acme North']);
+    }
   });
 
   it('refuses them the same whatever finds the parent, and what hangs from them in turn', async () => {

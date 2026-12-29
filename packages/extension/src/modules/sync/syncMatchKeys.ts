@@ -56,6 +56,8 @@ export type MatchKeyRowOutcome =
       keylessKind?: KeylessKind;
       /** Of a parent the target does not hold, the lookup that names it. */
       field?: string;
+      /** Whether that lookup may name a record of the row's own object. */
+      ofItself?: true;
     };
 
 /** The rows of each outcome, counted. */
@@ -377,6 +379,7 @@ interface RefusedForTheirKey {
   code: MatchKeyRefusalCode;
   keylessKind?: KeylessKind;
   field?: string;
+  ofItself?: true;
   rows: number;
 }
 
@@ -407,18 +410,20 @@ export function matchKeySimulatedRefusals(
           : undefined;
     if (code === undefined) return;
     refusedAt.add(at);
-    const { keylessKind, field }: Partial<RefusedForTheirKey> = 'refused' in row ? row : {};
+    const { keylessKind, field, ofItself }: Partial<RefusedForTheirKey> =
+      'refused' in row ? row : {};
     const cause = `${code}:${keylessKind ?? field}`;
     const group = byCause.get(cause) ?? {
       code,
       ...(keylessKind ? { keylessKind } : {}),
       ...(field ? { field } : {}),
+      ...(ofItself ? { ofItself } : {}),
       rows: 0,
     };
     group.rows++;
     byCause.set(cause, group);
   });
-  const said: Record<MatchKeyRefusalCode, (n: number, field: string) => string> = {
+  const said: Record<MatchKeyRefusalCode, (n: number, field: string, ofItself?: true) => string> = {
     MATCH_KEY_AMBIGUOUS: (n) =>
       `${n} record(s) match more than one ${objectApiName} record of the target on their key ` +
       `(${names}): MATCH_KEY_AMBIGUOUS, the run writes over none of them.`,
@@ -431,16 +436,20 @@ export function matchKeySimulatedRefusals(
     MATCH_KEY_NOT_FOUND: (n) =>
       `${n} record(s) hold a key (${names}) no ${objectApiName} record of the target holds: ` +
       'MATCH_KEY_NOT_FOUND, an update creates none.',
-    MATCH_KEY_PARENT_NOT_FOUND: (n, field) =>
+    MATCH_KEY_PARENT_NOT_FOUND: (n, field, ofItself) =>
       `${n} record(s) hold a key (${names}) whose ${field} names a record the target does not ` +
       'hold: MATCH_KEY_PARENT_NOT_FOUND, the run writes none of them, which each later run would ' +
-      `create again. Copy the record ${field} names in the same run, or take ${field} out of ` +
-      'the key.',
+      'create again. ' +
+      (ofItself
+        ? `Take ${field} out of the key, or match ${objectApiName} on an External ID field.`
+        : `Copy the record ${field} names in the same run, or take ${field} out of the key.`),
   };
-  const refusedFor = [...byCause.values()].map(({ code, keylessKind, field, rows }) => ({
+  const refusedFor = [...byCause.values()].map(({ code, keylessKind, field, ofItself, rows }) => ({
     code,
     rows,
-    note: keylessKind ? keylessKindNote(keylessKind, rows, names) : said[code](rows, field ?? ''),
+    note: keylessKind
+      ? keylessKindNote(keylessKind, rows, names)
+      : said[code](rows, field ?? '', ofItself),
   }));
   return { refusedAt, notes: refusedFor.map(({ note }) => note), refusedFor };
 }

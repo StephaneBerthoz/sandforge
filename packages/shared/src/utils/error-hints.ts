@@ -852,6 +852,21 @@ const VARIANTS: ReadonlyArray<{
       keys: ['errors.matchKeyEmpty.business.explanation', 'errors.matchKeyEmpty.business.action'],
     },
   },
+  // A Sync's own, of a key that holds a lookup at the record's own object: the
+  // record it names, copied in the same run, leaves the key empty as written.
+  {
+    code: 'MATCH_KEY_PARENT_NOT_FOUND',
+    match: /out of the key, or match \S+ on an External ID field/,
+    says: 'MATCH_KEY_PARENT_NOT_FOUND',
+    entry: {
+      severity: 'warning',
+      own: true,
+      keys: [
+        'errors.matchKeyParentNotFound.explanation',
+        'errors.matchKeyParentNotFound.ofItself.action',
+      ],
+    },
+  },
   // Autopilot's own, on a lookup: the record it names is one the platform
   // writes itself, which no copy writes. Before the one below, which matches
   // the same message and says the object was not written.

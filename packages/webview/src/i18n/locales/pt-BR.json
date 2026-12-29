@@ -2782,6 +2782,8 @@
     "matchKeyNotFound_other": "{{count}} registros têm uma chave ({{fields}}) que nenhum registro de {{object}} do destino tem: uma atualização não cria nenhum (MATCH_KEY_NOT_FOUND).",
     "matchKeyParentNotFound_one": "{{count}} registro tem uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não o grava, pois cada execução seguinte o criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Copie na mesma execução o registro que {{field}} indica, ou tire {{field}} da chave.",
     "matchKeyParentNotFound_other": "{{count}} registros têm uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não grava nenhum deles, pois cada execução seguinte os criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Copie na mesma execução o registro que {{field}} indica, ou tire {{field}} da chave.",
+    "matchKeyOwnParentNotFound_one": "{{count}} registro tem uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não o grava, pois cada execução seguinte o criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Tire {{field}} da chave, ou corresponda {{object}} por um campo External ID.",
+    "matchKeyOwnParentNotFound_other": "{{count}} registros têm uma chave ({{fields}}) cujo {{field}} indica um registro que o destino não tem: a execução não grava nenhum deles, pois cada execução seguinte os criaria de novo (MATCH_KEY_PARENT_NOT_FOUND). Tire {{field}} da chave, ou corresponda {{object}} por um campo External ID.",
     "matchKeyParentNotAsked_one": "{{count}} registro tem uma chave ({{fields}}) cujo {{field}} indica um registro sobre o qual não foi possível consultar o destino ({{why}}): enviado como está, pode ser recusado por isso. Simule de novo quando o destino responder a essa leitura, ou tire {{field}} da chave.",
     "matchKeyParentNotAsked_other": "{{count}} registros têm uma chave ({{fields}}) cujo {{field}} indica um registro sobre o qual não foi possível consultar o destino ({{why}}): enviados como estão, podem ser recusados por isso. Simule de novo quando o destino responder a essa leitura, ou tire {{field}} da chave.",
     "heldEmptyKey_one": "{{count}} registro de {{object}} retido, não enviado: sem valor em {{field}}, pelo qual o upsert corresponde. Preencha {{field}} na origem, ou corresponda {{object}} por outros campos.",
@@ -10181,7 +10183,10 @@
     },
     "matchKeyParentNotFound": {
       "explanation": "Um campo da chave deste registro indica um registro que o destino não tem. Criado sem ele, este registro não seria encontrado por nenhuma execução seguinte, e cada uma o criaria de novo.",
-      "action": "Copie na mesma execução o registro que esse campo indica, ou tire esse campo da chave, e execute de novo."
+      "action": "Copie na mesma execução o registro que esse campo indica, ou tire esse campo da chave, e execute de novo.",
+      "ofItself": {
+        "action": "Tire esse campo da chave, ou corresponda o objeto por um campo External ID, e execute de novo. Copiado na mesma execução, o registro que esse campo indica deixaria a chave vazia."
+      }
     },
     "parentRefused": {
       "explanation": "Um registro para o qual este aponta foi recusado na mesma execução, então este foi retido em vez de ser gravado sem ele.",

@@ -72,6 +72,7 @@ const MESSAGE_SAMPLES: readonly string[] = [
   'PARENT_NOT_WRITTEN: the FeedItem record its Post__c names was not written: it is a tracked change, which the platform writes itself, and this record keeps its Post__c empty.',
   'MATCH_KEY_EMPTY: Name is empty as the run writes it, so no Account record of the target can be found by its key (Name). Not written. Match Account on an External ID field, or give the person accounts a configuration of their own, filtered by IsPersonAccount = true.',
   'MATCH_KEY_EMPTY: PersonEmail is empty as the run writes it, so no Account record of the target can be found by its key (PersonEmail). Not written. Match Account on an External ID field, or give the business accounts a configuration of their own, filtered by IsPersonAccount = false.',
+  'MATCH_KEY_PARENT_NOT_FOUND: its key (ParentId, Name) names by ParentId a record of Account the target does not hold. Take ParentId out of the key, or match Account on an External ID field. Not written.',
 ];
 
 /** Forge's refusals of a run, by their code. */

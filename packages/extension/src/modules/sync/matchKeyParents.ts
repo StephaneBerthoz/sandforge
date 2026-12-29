@@ -113,6 +113,10 @@ export function parentReadsOf(
 /**
  * The sentence such a row is refused with: the lookup, the object it names
  * when it names one alone, and the two ways out. Never the id.
+ *
+ * A lookup at the row's own object is set once the object's rows have copies:
+ * copied in the same run, the record it names leaves the key empty as written
+ * (`MATCH_KEY_EMPTY`), so the External ID is the second way out there.
  */
 export function parentNotHeldMessage(
   objectApiName: string,
@@ -126,8 +130,12 @@ export function parentNotHeldMessage(
     `MATCH_KEY_PARENT_NOT_FOUND: its key (${fields.map(({ name }) => name).join(', ')}) names ` +
     `by ${field} a record ${alone ? `of ${object} ` : ''}the target does not hold. Created ` +
     `without its ${field}, no later run would find this ${objectApiName} record by that key, ` +
-    `and each would create it again. Copy that ${alone ? `${object} ` : ''}record in the same ` +
-    `run, or take ${field} out of the key. Not written.`
+    'and each would create it again. ' +
+    (objects.includes(objectApiName)
+      ? `Take ${field} out of the key, or match ${objectApiName} on an External ID field.`
+      : `Copy that ${alone ? `${object} ` : ''}record in the same run, or take ${field} out of ` +
+        'the key.') +
+    ' Not written.'
   );
 }
 
@@ -211,6 +219,7 @@ export async function refuseParentsNotHeld(
         refused: 'MATCH_KEY_PARENT_NOT_FOUND',
         message: parentNotHeldMessage(objectApiName, fields, parent.field, parent.objects),
         field: parent.field,
+        ...(parent.objects.includes(objectApiName) ? { ofItself: true } : {}),
       };
     }),
     counts: {

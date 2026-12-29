@@ -145,6 +145,34 @@ describe('refuseParentsNotHeld', () => {
     ]);
   });
 
+  it('names one way out alone of a lookup at its own object: the record it names, in the same run, leaves the key empty', async () => {
+    const answer = await refuseParentsNotHeld({
+      objectApiName: 'Account',
+      fields: [
+        { name: 'ParentId', kind: 'reference' },
+        { name: 'Name', kind: 'text' },
+      ],
+      rows: [{ ParentId: A(1), Name: 'Acme North' }],
+      settled: [new Set()],
+      target: describing(['Account'], 'ParentId'),
+      resolution: resolved([{ notFound: true }]),
+      query: holding(),
+    });
+
+    expect(answer.rows).toEqual([
+      {
+        refused: 'MATCH_KEY_PARENT_NOT_FOUND',
+        field: 'ParentId',
+        ofItself: true,
+        message:
+          'MATCH_KEY_PARENT_NOT_FOUND: its key (ParentId, Name) names by ParentId a record of ' +
+          'Account the target does not hold. Created without its ParentId, no later run would ' +
+          'find this Account record by that key, and each would create it again. Take ParentId ' +
+          'out of the key, or match Account on an External ID field. Not written.',
+      },
+    ]);
+  });
+
   it('asks nothing of a key with no lookup, or of a record type, which the run maps itself', async () => {
     const query = holding();
     for (const fields of [[KEY[1]], [{ name: 'RecordTypeId', kind: 'reference' as const }]]) {

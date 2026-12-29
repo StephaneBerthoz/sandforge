@@ -2782,6 +2782,8 @@
     "matchKeyNotFound_other": "{{count}} records hold a key ({{fields}}) no {{object}} record of the target holds: an update creates none (MATCH_KEY_NOT_FOUND).",
     "matchKeyParentNotFound_one": "{{count}} record holds a key ({{fields}}) whose {{field}} names a record the target does not hold: the run does not write it, as each later run would create it again (MATCH_KEY_PARENT_NOT_FOUND). Copy the record {{field}} names in the same run, or take {{field}} out of the key.",
     "matchKeyParentNotFound_other": "{{count}} records hold a key ({{fields}}) whose {{field}} names a record the target does not hold: the run writes none of them, as each later run would create them again (MATCH_KEY_PARENT_NOT_FOUND). Copy the record {{field}} names in the same run, or take {{field}} out of the key.",
+    "matchKeyOwnParentNotFound_one": "{{count}} record holds a key ({{fields}}) whose {{field}} names a record the target does not hold: the run does not write it, as each later run would create it again (MATCH_KEY_PARENT_NOT_FOUND). Take {{field}} out of the key, or match {{object}} on an External ID field.",
+    "matchKeyOwnParentNotFound_other": "{{count}} records hold a key ({{fields}}) whose {{field}} names a record the target does not hold: the run writes none of them, as each later run would create them again (MATCH_KEY_PARENT_NOT_FOUND). Take {{field}} out of the key, or match {{object}} on an External ID field.",
     "matchKeyParentNotAsked_one": "{{count}} record holds a key ({{fields}}) whose {{field}} names a record the target could not be asked about ({{why}}): sent as it is, it may be refused for it. Simulate again once the target answers that read, or take {{field}} out of the key.",
     "matchKeyParentNotAsked_other": "{{count}} records hold a key ({{fields}}) whose {{field}} names a record the target could not be asked about ({{why}}): sent as they are, they may be refused for it. Simulate again once the target answers that read, or take {{field}} out of the key.",
     "heldEmptyKey_one": "{{count}} {{object}} record held back, not sent: no value in {{field}}, which the upsert matches on. Fill {{field}} in the source, or match {{object}} on other fields.",
@@ -10181,7 +10183,10 @@
     },
     "matchKeyParentNotFound": {
       "explanation": "A field of this record's key names a record the target does not hold. Created without it, this record would not be found by any later run, and each would create it again.",
-      "action": "Copy the record that field names in the same run, or take the field out of the key, then run again."
+      "action": "Copy the record that field names in the same run, or take the field out of the key, then run again.",
+      "ofItself": {
+        "action": "Take the field out of the key, or match the object on an External ID field, then run again. Copied in the same run, the record that field names would leave the key empty."
+      }
     },
     "parentRefused": {
       "explanation": "A record this one points to was refused in the same run, so this one was held back rather than written without it.",
