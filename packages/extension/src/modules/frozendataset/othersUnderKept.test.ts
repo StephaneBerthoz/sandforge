@@ -26,10 +26,18 @@ describe('OthersUnderKept', () => {
     ).toBeUndefined();
   });
 
-  it('says nothing of a record the platform wrote with the one it hangs from', () => {
-    const others = new OthersUnderKept(() => false, { keys: new Set(), whole: true });
-    others.see({ objectApiName: 'Contact', key: BY_HAND, active: true, ofItsParent: true });
-    expect(others.said()).toBeUndefined();
+  it('says nothing of a record the platform wrote with the one it hangs from, read under another first or after', () => {
+    // A contact's direct relation hangs from the contact it was written with
+    // and from the contact's account.
+    const relation = { objectApiName: 'AccountContactRelation', key: BY_HAND, active: true };
+    for (const order of [
+      [relation, { ...relation, ofItsParent: true as const }],
+      [{ ...relation, ofItsParent: true as const }, relation],
+    ]) {
+      const others = new OthersUnderKept(() => false, { keys: new Set(), whole: true });
+      for (const record of order) others.see(record);
+      expect(others.said()).toBeUndefined();
+    }
   });
 
   it('counts as someone’s an inactive record no reload deactivated', () => {

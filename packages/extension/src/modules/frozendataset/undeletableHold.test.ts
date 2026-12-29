@@ -248,6 +248,45 @@ describe('keptUnderDeactivated', () => {
     ]);
   });
 
+  it('tells a contact’s direct relation to its account under the contact, and not under the account', async () => {
+    const RELATION = '07k000000000001AAA';
+    const rows = [
+      { Id: RELATION, AccountId: ACCOUNT_1, ContactId: CONTACT, IsActive: true, IsDirect: true },
+    ];
+    const tie = (field: string) => ({
+      cascadeChildren: [{ childSObject: 'AccountContactRelation', field }],
+    });
+    const tied = tiedTarget(
+      { Account: tie('AccountId'), Contact: tie('ContactId') },
+      { AccountContactRelation: rows },
+    );
+    const direct = { name: 'IsDirect', type: 'boolean', createable: false, nillable: false };
+    const seen: unknown[] = [];
+
+    await keptUnderDeactivated(
+      {
+        query: tied.query,
+        describe: async (name) => ({
+          ...(await tied.describe(name)),
+          fields: [{ ...direct, defaultedOnCreate: true }],
+        }),
+      },
+      new Map([
+        ['Account', [ACCOUNT_1]],
+        ['Contact', [CONTACT]],
+      ]),
+      { AccountContactRelation: 'IsActive' },
+      (record) => seen.push(record),
+    );
+
+    const relation = {
+      objectApiName: 'AccountContactRelation',
+      key: RELATION.slice(0, 15),
+      active: true,
+    };
+    expect(seen).toEqual([relation, { ...relation, ofItsParent: true }]);
+  });
+
   it('reads the contacts of a target that would not describe them, and keeps their account', async () => {
     const { reads } = target([{ Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true }]);
     const describe = reads.describe;

@@ -180,25 +180,34 @@ function recordKey(id: string): string {
   return id.slice(0, 15);
 }
 
-/** What an org with person accounts says of a contact: that the platform wrote it with its account. */
-const PERSON_CONTACT = 'IsPersonAccount';
+/**
+ * The field by which a record says the platform wrote it with the one it
+ * hangs from, per parent and child: the contact of a person account, and a
+ * contact's direct relation to its account.
+ */
+const WRITTEN_WITH_PARENT: ReadonlyMap<string, string> = new Map([
+  ['Account.Contact', 'IsPersonAccount'],
+  ['Contact.AccountContactRelation', 'IsDirect'],
+]);
 
 /**
- * Whether the target tells the contacts of person accounts from the others,
- * asked for the contacts of accounts alone. A describe that fails says it
- * does not: each is then told by what the loads name.
+ * That field, when the target's describe of `child` holds it: an org without
+ * person accounts has none on its contacts. A describe that fails says none:
+ * each record is then told by what the loads name.
  */
-async function tellsPersonContacts(
+async function writtenWithParentField(
   reads: DeactivatedHoldReads,
   parent: string,
   child: string,
-): Promise<boolean> {
-  if (parent !== 'Account' || child !== 'Contact') return false;
+): Promise<string | undefined> {
+  const field = WRITTEN_WITH_PARENT.get(`${parent}.${child}`);
+  if (field === undefined) return undefined;
   try {
-    const { fields } = await reads.describe(child);
-    return fields.some(({ name }) => name === PERSON_CONTACT);
+    return (await reads.describe(child)).fields.some(({ name }) => name === field)
+      ? field
+      : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -256,8 +265,8 @@ async function declaredUnder(
     for (const { childSObject, field } of tiesOf(await reads.describe(parent))) {
       if (!isDeclared(declared, childSObject)) continue;
       const flag = declared[childSObject];
-      const person = await tellsPersonContacts(reads, parent, childSObject);
-      const columns = [field, flag, ...(person ? [PERSON_CONTACT] : [])];
+      const itsParents = await writtenWithParentField(reads, parent, childSObject);
+      const columns = [field, flag, ...(itsParents ? [itsParents] : [])];
       for (const row of await rowsBy(reads, childSObject, field, ids, columns)) {
         const points = row[field];
         if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
@@ -266,7 +275,7 @@ async function declaredUnder(
           objectApiName: childSObject,
           key: recordKey(row.Id),
           active: row[flag] !== false,
-          ...(row[PERSON_CONTACT] === true ? { ofItsParent: true as const } : {}),
+          ...(itsParents && row[itsParents] === true ? { ofItsParent: true as const } : {}),
         });
         under.set(recordKey(points), held);
       }

@@ -20,7 +20,10 @@ export interface DeclaredRecord {
   key: string;
   /** False when its field says a purge, or someone, deactivated it. */
   active: boolean;
-  /** Set when the platform wrote it with the record it hangs from: a person account's contact. */
+  /**
+   * Set when the platform wrote it with the record it hangs from: a person
+   * account's contact, a contact's direct relation to its account.
+   */
   ofItsParent?: true;
 }
 
@@ -28,6 +31,8 @@ export interface DeclaredRecord {
 export class OthersUnderKept {
   /** Each once, whichever of its lookups names a record kept. */
   private readonly found = new Map<string, { objectApiName: string; someones: boolean }>();
+  /** Those the platform wrote with a record a load created, whichever other record they hang from too. */
+  private readonly writtenWithOne = new Set<string>();
 
   /**
    * @param ofALoad - Whether a load the sas records created the record of
@@ -42,8 +47,12 @@ export class OthersUnderKept {
 
   /** Take in one record read under a record the purge keeps. */
   see({ objectApiName, key, active, ofItsParent }: DeclaredRecord): void {
-    // What the platform wrote with a record a load created is no one else's.
-    if (ofItsParent || this.ofALoad(key)) return;
+    if (ofItsParent) {
+      this.writtenWithOne.add(key);
+      this.found.delete(key);
+      return;
+    }
+    if (this.writtenWithOne.has(key) || this.ofALoad(key)) return;
     if (!active && this.deactivated.keys.has(key)) return;
     this.found.set(key, { objectApiName, someones: active || this.deactivated.whole });
   }
