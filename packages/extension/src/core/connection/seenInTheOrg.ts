@@ -1,0 +1,145 @@
+/**
+ * What the org holds, read as a call goes again (`sentAgain.ts`,
+ * `doneBefore.ts`): what became of its records since it was first sent.
+ *
+ * A record found deleted, back or changed says nothing of who did it: the
+ * send whose answer was lost, or someone before it. The org's dates do. It
+ * dates to the second, on a clock that is not this machine's: the `date` of
+ * the read's own answer tells how far apart the two are, to the second too,
+ * so that what is told is a span ({@link Ahead}).
+ */
+import type { Connection } from 'jsforce';
+import { extractErrorMessage } from '../common/extractErrorMessage.js';
+import { statusWords } from '../common/webPage.js';
+
+type Transport = Connection['_transport'];
+export type Request = Parameters<Transport['httpRequest']>[0];
+export type Options = Parameters<Transport['httpRequest']>[1];
+/** What the org answered, its body read. */
+export type Answer = Awaited<ReturnType<Transport['httpRequest']>>;
+/** Sends one call, once. */
+export type Carry = (request: Request, options: Options) => Promise<Answer>;
+
+/** What the org dates to. */
+const SECOND_MS = 1_000;
+
+/** The edge of the org answered in its place: a call that never had its answer, as `whatTheWriteLeft` reads it. */
+export class AnsweredByTheEdge extends Error {
+  readonly errorCode: string;
+  constructor(readonly answer: Answer) {
+    super(statusWords(answer.statusCode));
+    this.errorCode = `ERROR_HTTP_${answer.statusCode}`;
+  }
+}
+
+/** The JSON a body holds; nothing of any other. */
+export function jsonOf(body: unknown): unknown {
+  try {
+    return JSON.parse(String(body));
+  } catch {
+    return undefined;
+  }
+}
+
+/** `value` as an object of named values. */
+export function named(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
+}
+
+/** Whether the edge answered: too soon, or unavailable, and no error of the API with it. */
+export function fromTheEdge({ statusCode, body }: Answer): boolean {
+  if (statusCode !== 429 && statusCode < 500) return false;
+  return !Array.isArray(jsonOf(body)) && !body.includes('<faultcode>');
+}
+
+/** An id by the characters both its lengths share. */
+export const keyOf = (id: unknown): string => String(id).slice(0, 15);
+
+/** `ids` as SOQL lists them, each once. */
+export const inList = (ids: Iterable<string>): string =>
+  [...new Set(ids)].map((id) => `'${id}'`).join(',');
+
+/** How far the org's clock is ahead of this machine's, in milliseconds: at least, and at most. */
+export interface Ahead {
+  readonly least: number;
+  readonly most: number;
+}
+
+/** The earliest the org dates what it did of a call that went at `sentAt`, by this machine's clock. */
+export function datedFrom(sentAt: number, { least }: Ahead): number {
+  return Math.floor((sentAt + least) / SECOND_MS) * SECOND_MS;
+}
+
+/** The rows of a read, and the org's clock as it answered. */
+export interface RowsRead {
+  readonly rows: ReadonlyArray<Record<string, unknown>>;
+  readonly ahead: Ahead;
+}
+
+/** What `request` signs in with: its header, or the session its message names, over SOAP. */
+function signedAs({ headers, body }: Request): Record<string, string> {
+  const { Authorization } = (headers ?? {}) as Record<string, string>;
+  if (Authorization !== undefined) return { Authorization };
+  const session = /<sessionId>([^<]+)</.exec(String(body))?.[1];
+  return session === undefined ? {} : { Authorization: `Bearer ${session}` };
+}
+
+/**
+ * Ask the org for `url` under the name `request` goes by.
+ *
+ * @throws What says the call was not sent again, when no answer comes.
+ */
+async function ask(carry: Carry, request: Request, url: string): Promise<Answer> {
+  try {
+    const answer = await carry(
+      { method: 'GET', url, headers: signedAs(request) },
+      { retry: { maxRetries: 0 } },
+    );
+    if (fromTheEdge(answer)) throw new AnsweredByTheEdge(answer);
+    return answer;
+  } catch (err: unknown) {
+    throw Object.assign(new Error(extractErrorMessage(err), { cause: err }), {
+      code: 'ECONNREFUSED',
+    });
+  }
+}
+
+/**
+ * The rows `soql` returns; nothing when the org refuses the read.
+ *
+ * @param all - Whether to read the records of the recycle bin too.
+ * @throws What says the call was not sent again, when no answer comes.
+ */
+export async function readRows(
+  carry: Carry,
+  request: Request,
+  api: string,
+  soql: string,
+  all = false,
+): Promise<RowsRead | undefined> {
+  const askedAt = Date.now();
+  const answer = await ask(
+    carry,
+    request,
+    `${api}${all ? 'queryAll' : 'query'}?q=${encodeURIComponent(soql)}`,
+  );
+  const answeredAt = Date.now();
+  const { records } = named(jsonOf(answer.body));
+  if (answer.statusCode !== 200 || !Array.isArray(records)) return undefined;
+  const now = Date.parse(String(answer.headers?.['date'] ?? ''));
+  const ahead = Number.isFinite(now)
+    ? { least: now - answeredAt, most: now + SECOND_MS - askedAt }
+    : { least: 0, most: 0 };
+  return { rows: records.map(named), ahead };
+}
+
+/** The user `request` is made as: the org names them at the root of its API; nothing when it does not. */
+export async function userOf(
+  carry: Carry,
+  request: Request,
+  api: string,
+): Promise<string | undefined> {
+  const { identity } = named(jsonOf((await ask(carry, request, api)).body));
+  const id = /\/(005\w{12,15})$/.exec(String(identity))?.[1];
+  return id === undefined ? undefined : keyOf(id);
+}

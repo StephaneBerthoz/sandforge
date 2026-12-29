@@ -321,6 +321,8 @@ With no network, or a proxy that is down, the message says which host or which p
 
 A connection that drops for some seconds stops nothing by itself. An update, a delete or an undelete goes again, in every module: after 2 seconds, then 4, then 8. Before an update goes again, SandForge reads the records it writes over, and leaves one someone changed meanwhile as it is; the run says so (`CHANGED_SINCE_SENT`). A call that creates records goes once when its answer is lost, since the org may have created them: the run says which.
 
+That look has two limits. An object whose records have no `LastModifiedDate`, the link of a file to a record for one, goes again without it. And Salesforce dates a change to the second: one made in the very second the update went, by the user the run is signed in as, reads as the run's own and is written over.
+
 `npx sandforge doctor --org <alias>` makes one call to the org and says which of them it is. A message that says "a web page where the API of Salesforce answers data" and names no proxy comes from Salesforce, or from a proxy that opens encrypted calls to inspect them. `status.salesforce.com` says whether Salesforce is down. If it announces nothing, open the org in a browser on this machine to see whose page it is.
 
 ### Extension not activating

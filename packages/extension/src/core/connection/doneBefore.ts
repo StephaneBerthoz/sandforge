@@ -10,17 +10,17 @@
  * too: both are looked at in the org first, and only what is not done goes
  * again.
  */
-import type { Connection } from 'jsforce';
-import { extractErrorMessage } from '../common/extractErrorMessage.js';
-import { statusWords } from '../common/webPage.js';
-
-type Transport = Connection['_transport'];
-export type Request = Parameters<Transport['httpRequest']>[0];
-export type Options = Parameters<Transport['httpRequest']>[1];
-/** What the org answered, its body read. */
-export type Answer = Awaited<ReturnType<Transport['httpRequest']>>;
-/** Sends one call, once. */
-export type Carry = (request: Request, options: Options) => Promise<Answer>;
+import {
+  inList,
+  jsonOf,
+  keyOf,
+  named,
+  readRows,
+  type Answer,
+  type Carry,
+  type Options,
+  type Request,
+} from './seenInTheOrg.js';
 
 /** The records of a call, by their ids: those of a collection, or the one its address names. */
 export const BY_THEIR_IDS =
@@ -36,38 +36,6 @@ const CREATED_TOGETHER = /^(.*\/services\/data\/v[\d.]+\/)composite\/sobjects(?:
 /** The link of a file to a record: one at most for both, which the platform holds to. */
 const FILE_LINK = 'ContentDocumentLink';
 
-/** The edge of the org answered in its place: a call that never had its answer, as `whatTheWriteLeft` reads it. */
-export class AnsweredByTheEdge extends Error {
-  readonly errorCode: string;
-  constructor(readonly answer: Answer) {
-    super(statusWords(answer.statusCode));
-    this.errorCode = `ERROR_HTTP_${answer.statusCode}`;
-  }
-}
-
-/** The JSON a body holds; nothing of any other. */
-export function jsonOf(body: unknown): unknown {
-  try {
-    return JSON.parse(String(body));
-  } catch {
-    return undefined;
-  }
-}
-
-/** `value` as an object of named values. */
-export function named(value: unknown): Record<string, unknown> {
-  return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {};
-}
-
-/** Whether the edge answered: too soon, or unavailable, and no error of the API with it. */
-export function fromTheEdge({ statusCode, body }: Answer): boolean {
-  if (statusCode !== 429 && statusCode < 500) return false;
-  return !Array.isArray(jsonOf(body)) && !body.includes('<faultcode>');
-}
-
-/** An id by the characters both its lengths share. */
-export const keyOf = (id: unknown): string => String(id).slice(0, 15);
-
 /** What the org answers of a row it took. */
 export const taken = (id: string): unknown => ({ id, success: true, errors: [] });
 
@@ -79,51 +47,6 @@ export function answerOf(statusCode: number, body?: unknown): Answer {
     body: body === undefined ? '' : JSON.stringify(body),
   };
 }
-
-/** The rows of a read, and how far the org's clock is ahead of this machine's; 0 when it does not say. */
-export interface RowsRead {
-  readonly rows: ReadonlyArray<Record<string, unknown>>;
-  readonly ahead: number;
-}
-
-/**
- * The rows `soql` returns, asked under the name `request` goes by; nothing
- * when the org refuses the read.
- *
- * @throws What says the call was not sent again, when no answer comes.
- */
-export async function readRows(
-  carry: Carry,
-  request: Request,
-  api: string,
-  soql: string,
-): Promise<RowsRead | undefined> {
-  const { Authorization } = (request.headers ?? {}) as Record<string, string>;
-  let answer: Answer;
-  try {
-    answer = await carry(
-      {
-        method: 'GET',
-        url: `${api}query?q=${encodeURIComponent(soql)}`,
-        ...(Authorization === undefined ? {} : { headers: { Authorization } }),
-      },
-      { retry: { maxRetries: 0 } },
-    );
-    if (fromTheEdge(answer)) throw new AnsweredByTheEdge(answer);
-  } catch (err: unknown) {
-    throw Object.assign(new Error(extractErrorMessage(err), { cause: err }), {
-      code: 'ECONNREFUSED',
-    });
-  }
-  const { records } = named(jsonOf(answer.body));
-  if (answer.statusCode !== 200 || !Array.isArray(records)) return undefined;
-  const now = Date.parse(String(answer.headers?.['date'] ?? ''));
-  return { rows: records.map(named), ahead: Number.isFinite(now) ? now - Date.now() : 0 };
-}
-
-/** `ids` as SOQL lists them, each once. */
-export const inList = (ids: Iterable<string>): string =>
-  [...new Set(ids)].map((id) => `'${id}'`).join(',');
 
 /**
  * Send again `rows` but those `said` answers, and give the answer of the

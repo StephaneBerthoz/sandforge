@@ -1,10 +1,10 @@
 import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  changedOn,
   connectionTo,
   DroppingOrg,
   LATER,
-  on,
   shortWaits,
   type Drop,
 } from '../../test/droppingOrg.js';
@@ -67,7 +67,7 @@ describe('an update or a delete the network breaks', () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' }, { Id: B, Name: 'Bolt' });
     org.drops = ['before'];
     org.meanwhile = (records) =>
-      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
     const conn = await connectedTo(org);
     const answers = await accounts(conn).update([
       { Id: A, Name: 'Masked 1' },
@@ -97,7 +97,7 @@ describe('an update or a delete the network breaks', () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];
     org.meanwhile = (records) =>
-      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
     const conn = await connectedTo(org);
     await expect(accounts(conn).update({ Id: A, Name: 'Masked' })).rejects.toMatchObject({
       errorCode: 'CHANGED_SINCE_SENT',
@@ -109,16 +109,50 @@ describe('an update or a delete the network breaks', () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];
     org.meanwhile = (records) =>
-      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
     const conn = await connectedTo(org);
     await accounts(conn).update([{ Id: A, ParentId: PARENT }]);
     expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
   });
 
+  it.each([
+    ['a second after it was sent', 1_200],
+    ['the very second it was sent', 0],
+  ])('leaves the record someone changed %s', async (_, after) => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.drops = ['before'];
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(after) });
+    const conn = await connectedTo(org);
+    const [answer] = await accounts(conn).update([{ Id: A, Name: 'Masked' }]);
+    expect(answer).toMatchObject({ errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] });
+    expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+
+  it('writes the record the run itself created the moment before', async () => {
+    const org = new DroppingOrg();
+    const conn = await connectedTo(org);
+    const [{ id }] = await accounts(conn).create([{ Name: 'New' }]);
+    org.drops = ['before'];
+    const [answer] = await accounts(conn).update([{ Id: String(id), Name: 'Masked' }]);
+    expect(answer.success).toBe(true);
+    expect(org.records.get(String(id))?.['Name']).toBe('Masked');
+  });
+
+  it('leaves the record changed the very second it was sent where the org does not say by whom', async () => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.drops = ['before'];
+    org.lacking = ['LastModifiedById'];
+    org.meanwhile = (records) => void records.set(A, { Id: A, Name: 'By hand', ...changedOn(0) });
+    const conn = await connectedTo(org);
+    await accounts(conn).update([{ Id: A, Name: 'Masked' }]);
+    expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+
   it('goes again as it is where the object dates no change', async () => {
     const org = new DroppingOrg({ Id: A });
     org.drops = ['before'];
-    org.undated = true;
+    org.lacking = ['LastModifiedDate', 'LastModifiedById'];
     const conn = await connectedTo(org);
     await accounts(conn).update([{ Id: A, ParentId: PARENT }]);
     expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
@@ -159,7 +193,7 @@ describe('an update or a delete the network breaks', () => {
     const org = new DroppingOrg({ Id: A, Name: 'Acme' });
     org.drops = ['before'];
     org.meanwhile = (records) =>
-      void records.set(A, { Id: A, Name: 'By hand', LastModifiedDate: on(LATER) });
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
     const conn = await connectedTo(org);
     const waits: number[] = [];
     const [answer] = await sendUntilAnswered(

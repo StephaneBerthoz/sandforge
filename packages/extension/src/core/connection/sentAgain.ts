@@ -25,29 +25,34 @@ import {
   type SentBefore,
 } from '../engine/sameSentTwice.js';
 import {
-  AnsweredByTheEdge,
   answerOf,
   BY_THEIR_IDS,
   deletedBefore,
-  fromTheEdge,
-  inList,
   isLinking,
   isPublication,
   isUndelete,
-  jsonOf,
-  keyOf,
   linkedAgain,
-  named,
   publishedAgain,
-  readRows,
   taken,
   theOthersAgain,
   undeletedBefore,
+} from './doneBefore.js';
+import {
+  AnsweredByTheEdge,
+  datedFrom,
+  fromTheEdge,
+  inList,
+  jsonOf,
+  keyOf,
+  named,
+  readRows,
+  userOf,
+  type Ahead,
   type Answer,
   type Carry,
   type Options,
   type Request,
-} from './doneBefore.js';
+} from './seenInTheOrg.js';
 
 /** What a row is refused with when someone changed its record while its update waited to go again. */
 export const CHANGED_SINCE_SENT = 'CHANGED_SINCE_SENT';
@@ -57,13 +62,6 @@ const CHANGED_WORDS =
 
 /** The methods jsforce sends again of itself, a delete aside: {@link sendingAgain} does it, and knows why. */
 const LEFT_TO_JSFORCE: Array<Request['method']> = ['GET', 'PUT', 'HEAD', 'OPTIONS'];
-
-/**
- * How much later than the first send the org has to date a change for it to
- * have come after it: both are dated to the second, and a run may have
- * created the record just before.
- */
-const DATED_AFTER_MS = 2_000;
 
 /** What the names of a read take of its address, at most: an org takes 16 384 characters in all. */
 const COLUMNS_PER_READ = 5_000;
@@ -150,8 +148,7 @@ function columnsPerRead(fields: Iterable<string>): string[][] {
 /** The records of a read by their ids, and the org's clock as it answered. */
 interface RecordsRead {
   readonly byId: ReadonlyMap<string, Record<string, unknown>>;
-  /** How far the org's clock is ahead of this machine's; 0 when it does not say. */
-  readonly ahead: number;
+  readonly ahead: Ahead;
 }
 
 /**
@@ -173,9 +170,39 @@ async function readRecords(
 }
 
 /**
+ * The rows of `update` whose record the org dates a change of since
+ * `firstSentAt`, by their places, with who made it. It dates to the second:
+ * one of the very second the update went is told `justBefore` when it may
+ * have come before. Nothing when the object dates no change.
+ */
+async function touchedSince(
+  carry: Carry,
+  request: Request,
+  update: Update,
+  firstSentAt: number,
+): Promise<ReadonlyMap<number, { readonly by: unknown; readonly justBefore: boolean }>> {
+  const ids = update.rows.map(({ id }) => id);
+  const datedBy = (...fields: string[]): Promise<RecordsRead | undefined> =>
+    readRecords(carry, request, update, ids, fields);
+  // Some objects date their changes and name nobody.
+  const dated =
+    (await datedBy('LastModifiedDate', 'LastModifiedById')) ?? (await datedBy('LastModifiedDate'));
+  const touched = new Map<number, { by: unknown; justBefore: boolean }>();
+  if (dated === undefined) return touched;
+  const from = datedFrom(firstSentAt, dated.ahead);
+  for (const [at, { id }] of update.rows.entries()) {
+    const { LastModifiedDate, LastModifiedById: by } = dated.byId.get(keyOf(id)) ?? {};
+    const on = Date.parse(String(LastModifiedDate));
+    if (on >= from) touched.set(at, { by, justBefore: on < firstSentAt + dated.ahead.most });
+  }
+  return touched;
+}
+
+/**
  * What became of each row of `update` since it was first sent, by its place:
  * the org took it, or someone changed its record. One not named here goes
- * again: its record is as it was, or lacks no more than what it is given.
+ * again: its record is as it was, or lacks no more than what it is given, or
+ * was last written by the run itself, as it created it the moment before.
  */
 async function settledSince(
   carry: Carry,
@@ -184,16 +211,9 @@ async function settledSince(
   firstSentAt: number,
 ): Promise<ReadonlyMap<number, 'taken' | 'changed'>> {
   const settled = new Map<number, 'taken' | 'changed'>();
-  const ids = update.rows.map(({ id }) => id);
-  const dated = await readRecords(carry, request, update, ids, ['LastModifiedDate']);
-  if (dated === undefined) return settled;
-  const since = firstSentAt + dated.ahead + DATED_AFTER_MS;
-  const touched = [...update.rows.keys()].filter((at) => {
-    const on = dated.byId.get(keyOf(update.rows[at].id))?.['LastModifiedDate'];
-    return Date.parse(String(on)) > since;
-  });
-  if (touched.length === 0) return settled;
-  const rows = touched.map((at) => update.rows[at]);
+  const touched = await touchedSince(carry, request, update, firstSentAt);
+  if (touched.size === 0) return settled;
+  const rows = [...touched.keys()].map((at) => update.rows[at]);
   const fields = new Set(
     rows.flatMap(({ values }) =>
       Object.keys(values).filter((field) => typeof values[field] !== 'object' || !values[field]),
@@ -210,16 +230,20 @@ async function settledSince(
     );
     for (const [id, record] of read?.byId ?? []) held.set(id, { ...held.get(id), ...record });
   }
-  for (const at of touched) {
+  let user: Promise<string | undefined> | undefined;
+  for (const [at, { by, justBefore }] of touched) {
     const { id, values } = update.rows[at];
     const now = held.get(keyOf(id)) ?? {};
     const differs = [...fields].filter(
       (field) => field in values && !(field in now && heldAsSent(values[field], now[field])),
     );
-    if (differs.length === 0) settled.set(at, 'taken');
-    else if (!differs.every((field) => field in now && isEmpty(now[field]))) {
-      settled.set(at, 'changed');
+    if (differs.length === 0) {
+      settled.set(at, 'taken');
+      continue;
     }
+    if (differs.every((field) => field in now && isEmpty(now[field]))) continue;
+    if (justBefore && keyOf(by) === (await (user ??= userOf(carry, request, update.api)))) continue;
+    settled.set(at, 'changed');
   }
   return settled;
 }
