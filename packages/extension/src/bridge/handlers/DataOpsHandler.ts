@@ -4301,9 +4301,9 @@ export class DataOpsHandler implements DomainHandler {
       // A Sync run's backup holds what the run wrote over. Restored whole from
       // here, it wrote the values from before the run over a record someone
       // changed since, which removing the run in Sync leaves as it is unless
-      // asked: the same check holds here, against when the run last wrote,
-      // read from the run kept on this machine — a run no longer kept reads
-      // every record as changed since.
+      // asked: the same check holds here, against when the run last wrote, and
+      // whose a change made before that is, read from the run kept on this
+      // machine — a run no longer kept reads every record as changed since.
       const heldToRun = backupMeta.origin === 'sync' && payload.includeChanged !== true;
       const late = heldToRun ? ofRun.late : undefined;
       let runEnd = Number.NEGATIVE_INFINITY;
@@ -4370,7 +4370,8 @@ export class DataOpsHandler implements DomainHandler {
           for await (const batch of batches) {
             for (const row of batch) if (typeof row.Id === 'string') ids.push(row.Id);
           }
-          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd, late?.stamps);
+          const of = { late: late?.stamps, wroteOver: ofRun.wroteOver };
+          const changed = await changedSinceRun(orgRows, safeObj, ids, runEnd, of);
           if (changed.size > 0) {
             keptChanged.push({ objectApiName: safeObj, count: changed.size });
             batches = withoutRecords(batches, changed);

@@ -885,7 +885,8 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     mutedAutomation?: MutedAutomation;
     /**
      * Of a Sync run's backup, the records changed or deleted since the run —
-     * modified after its last write, or in the recycle bin — which the
+     * modified after its last write, by a person while it was still writing,
+     * or in the recycle bin — which the
      * restore left as they are, as removing the run in Sync does, per object.
      * `runNotKept` when the run is no longer kept on this machine: when it
      * last wrote is unknown, and every record read as changed since.

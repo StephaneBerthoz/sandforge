@@ -495,9 +495,34 @@ describe('changedSinceRun', () => {
 
     const late = { [contactId(1)]: landed, [contactId(2)]: landed };
     const ids = [contactId(1), contactId(2)];
-    const changed = await changedSinceRun(org, 'Contact', ids, RUN_END, late);
+    const changed = await changedSinceRun(org, 'Contact', ids, RUN_END, { late });
 
     expect([...changed]).toEqual([contactId(2).slice(0, 15)]);
+  });
+
+  it('reads one a person changed while the run was still writing as changed since, and by the dates alone where the org does not say who', async () => {
+    const early = '2026-10-20T09:00:00.000+0000';
+    const org = orgSince({ [contactId(1)]: early, [contactId(2)]: early });
+    const judge = vi.fn(async () => undefined);
+    const whose = (id: string) => (id === contactId(1) ? ({ by: 'someone' } as const) : undefined);
+    const ids = [contactId(1), contactId(2)];
+
+    const changed = await changedSinceRun(org, 'Contact', ids, RUN_END, {
+      wroteOver: { judge, whose },
+    });
+
+    expect([...changed]).toEqual([contactId(1).slice(0, 15)]);
+    expect(org.query.mock.calls[0]?.[0]).toContain('LastModifiedById');
+    expect(judge).toHaveBeenCalledWith('Contact', [
+      expect.objectContaining({ Id: contactId(1) }),
+      expect.objectContaining({ Id: contactId(2) }),
+    ]);
+
+    org.query.mockRejectedValueOnce(new Error("No such column 'LastModifiedById'"));
+    const dated = await changedSinceRun(org, 'Contact', ids, RUN_END, {
+      wroteOver: { judge, whose: () => undefined },
+    });
+    expect(dated).toEqual(new Set());
   });
 
   it('reads every record the org holds as changed since a run whose end is unknown', async () => {

@@ -17,7 +17,15 @@ const backupOf = (runId?: string) => ({ origin: 'sync', runId });
 /** The runs kept here: one, `run-1`, holding `more`. */
 const runsOf = (more: Partial<SyncRunKept> = {}) => ({
   get: async (runId: string) =>
-    runId === 'run-1' ? ({ runId, lastWriteAt: ago(5), ...more } as SyncRunKept) : undefined,
+    runId === 'run-1'
+      ? ({
+          runId,
+          startedAt: ago(6),
+          lastWriteAt: ago(5),
+          created: [],
+          ...more,
+        } as unknown as SyncRunKept)
+      : undefined,
 });
 
 describe('syncRunOfBackup', () => {
@@ -79,5 +87,38 @@ describe('syncRunOfBackup', () => {
     );
     expect(wait).toBeUndefined();
     expect(run?.lastWriteAt).toBe(ended);
+  });
+
+  it('tells what an update that got no answer wrote after the run, and whose the changes made during it are', async () => {
+    const [user, colleague] = ['005000000000001AAA', '005000000000002AAA'];
+    const C2 = '003000000000002AAA';
+    const row = (Id: string, LastModifiedDate: string, LastModifiedById: string) => ({
+      Id,
+      LastModifiedDate,
+      LastModifiedById,
+    });
+    const landed = ago(26);
+    const org = Object.assign(connection(), {
+      query: async (soql: string) => ({
+        records: [row(C1, landed, user), row(C2, ago(32), colleague)].filter(({ Id }) =>
+          soql.includes(Id),
+        ),
+      }),
+    });
+    const { late, wroteOver } = await syncRunOfBackup(
+      runsOf({
+        runUserId: user,
+        startedAt: ago(35),
+        lastWriteAt: ago(30),
+        overwritesOpen: [{ objectApiName: 'Contact', ids: [C1], at: ago(30) }],
+        overwritten: [{ objectApiName: 'Contact', ids: [C1, C2] }] as SyncRunKept['overwritten'],
+      }),
+      backupOf('run-1'),
+      org,
+      () => undefined,
+    );
+    expect(late?.stamps).toEqual({ [C1]: landed });
+    await wroteOver?.judge('Contact', [row(C2, ago(32), colleague)]);
+    expect(wroteOver?.whose(C2)).toEqual({ by: 'someone' });
   });
 });

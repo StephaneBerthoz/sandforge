@@ -18,6 +18,11 @@
 import { encryptedViewWords } from '@sandforge/shared';
 
 import { mayBeMaskOf, type MaskedFieldsOf } from '../sync/encryptedFields.js';
+import {
+  byAPerson,
+  WHO_CHANGED_COLUMNS,
+  type WrittenOverChanges,
+} from '../sync/writtenOverChanges.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { RECORDS_PER_CALL, idLists, isRecordId, readRecordsById } from './RecordRemoval.js';
 import { byIdReads } from './archivedActivities.js';
@@ -393,26 +398,36 @@ export interface ChangedSinceRead {
   query(soql: string, options?: { scanAll?: boolean }): Promise<{ records: unknown[] }>;
 }
 
+/** What tells {@link changedSinceRun} the run's own writes from a person's changes. */
+export interface ChangedSinceOf {
+  late?: Readonly<Record<string, string>> | undefined;
+  wroteOver?: Pick<WrittenOverChanges, 'judge' | 'whose'> | undefined;
+}
+
 /**
  * Of the records `ids` a Sync run wrote over, those changed since the run,
  * by their first fifteen characters: modified, by the org's clock, after the
- * run's last write (`runEnd`, `runEndOnOrgClock`), or deleted since — in the
- * recycle bin. A restore of the run's backup leaves them as they are unless
+ * run's last write (`runEnd`, `runEndOnOrgClock`), or by a person while it was
+ * still writing, or deleted since — in the recycle bin. A restore of the run's backup leaves them as they are unless
  * it includes the changed ones, as removing the run does (`SyncRunRestore`):
  * the change, or the delete, is someone's, and the run's values went with
  * it. A record the org shows neither way — out of the user's sight — is not
  * one of them, and goes to the org as before, which says what became of it.
  *
- * @param late - The date the org gave the records an update of the run, whose
- *   answer was lost, wrote after `runEnd`, by Id (`landedLate`): those are not
- *   changed since.
+ * A restore told the first by the run's end alone wrote over what a colleague
+ * had changed in the hours a Real-Time session lasted, once it had ended.
+ *
+ * @param of - `late`, the date the org gave the records an update of the run,
+ *   whose answer was lost, wrote after `runEnd`, by Id (`landedLate`): those
+ *   are not changed since. `wroteOver`, what tells whose the changes made while
+ *   the run was still writing are, as its removal reads them.
  */
 export async function changedSinceRun(
   conn: ChangedSinceRead,
   objectApiName: string,
   ids: readonly string[],
   runEnd: number,
-  late: Readonly<Record<string, string>> = {},
+  { late = {}, wroteOver }: ChangedSinceOf = {},
 ): Promise<Set<string>> {
   const object = assertSoqlIdentifier(objectApiName);
   const changed = new Set<string>();
@@ -422,15 +437,26 @@ export async function changedSinceRun(
     const batch = named.slice(at, at + RECORDS_PER_CALL);
     const [list] = idLists(batch, batch.length);
     const held = new Set<string>();
-    const answer = await byId.query(
-      `SELECT Id, LastModifiedDate FROM ${object} WHERE Id IN (${list})`,
+    const read = async (columns: readonly string[]): Promise<Array<Record<string, unknown>>> =>
+      (await byId.query(`SELECT Id, ${columns.join(', ')} FROM ${object} WHERE Id IN (${list})`))
+        .records as Array<Record<string, unknown>>;
+    // Of an object that does not say who changed its records, when they were alone.
+    const rows = wroteOver
+      ? await read(WHO_CHANGED_COLUMNS).catch(() => read(['LastModifiedDate']))
+      : await read(['LastModifiedDate']);
+    const modifiedAt = (row: Record<string, unknown>): number =>
+      Date.parse(String(row.LastModifiedDate ?? ''));
+    const landed = (row: Record<string, unknown>): boolean =>
+      modifiedAt(row) <= Date.parse(late[String(row.Id)] ?? '');
+    await wroteOver?.judge(
+      objectApiName,
+      rows.filter((row) => !landed(row)),
     );
-    for (const row of answer.records as Array<Record<string, unknown>>) {
+    for (const row of rows) {
       if (typeof row.Id !== 'string') continue;
       held.add(keyOf(row.Id));
-      const modified = Date.parse(String(row.LastModifiedDate ?? ''));
-      const written = modified <= runEnd || modified <= Date.parse(late[row.Id] ?? '');
-      if (!written) changed.add(keyOf(row.Id));
+      const theirs = byAPerson(wroteOver?.whose(row.Id));
+      if (theirs || !(modifiedAt(row) <= runEnd || landed(row))) changed.add(keyOf(row.Id));
     }
     const missing = batch.filter((id) => !held.has(keyOf(id)));
     if (missing.length === 0) continue;

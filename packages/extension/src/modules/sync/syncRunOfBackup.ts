@@ -1,7 +1,8 @@
 /**
  * The Sync run whose backup is about to be restored, read as the org stands:
- * when it last wrote, which a record changed since is told by, and whether the
- * org may still be writing what the backup would give back.
+ * when it last wrote, which a record changed since is told by, whose the
+ * changes made before that are, and whether the org may still be writing what
+ * the backup would give back.
  *
  * A run killed during a Bulk API job, or whose connection broke during a call,
  * leaves the org to go on with it. Its values restored from the DataOps tab
@@ -16,8 +17,9 @@ import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import type { ClockedConnection } from './clockReadings.js';
 import type { SyncRunCreations, SyncRunKept } from './SyncRunCreations.js';
 import { landedLate, type LandedLate } from './landedLate.js';
-import { writtenUntil } from './SyncRunRemoval.js';
+import { whoChanged, writtenUntil } from './SyncRunRemoval.js';
 import { runCallsNow } from './unansweredCalls.js';
+import type { WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The code of a restore refused while the org may still run a call of the run it takes back. */
 export const RESTORE_CALL_UNDERWAY = 'RESTORE_CALL_UNDERWAY';
@@ -28,6 +30,8 @@ export interface SyncRunOfBackup {
   run?: SyncRunKept;
   /** What an update of the run that got no answer wrote after it; absent when there is none. */
   late?: LandedLate;
+  /** Tells whose the changes made while it was still writing are; absent for a run that wrote over nothing. */
+  wroteOver?: WrittenOverChanges;
   /** Why the restore must wait, and until when, in words; absent when nothing holds it. */
   wait?: string;
 }
@@ -59,13 +63,17 @@ export async function syncRunOfBackup(
     ingestJobs: jsforceBulk(conn),
   });
   if (overwriting.length === 0) {
-    const late = await landedLate(
-      { serverTime, query: async (soql) => conn.query(soql) },
+    const org = { serverTime, query: async (soql: string) => conn.query(soql) };
+    const late = await landedLate(org, run, overwrote, {
+      lastWriteAt: writtenUntil(run),
+      runUserId: run.runUserId,
+    });
+    const { wroteOver } = whoChanged(run, org);
+    return {
       run,
-      overwrote,
-      { lastWriteAt: writtenUntil(run), runUserId: run.runUserId },
-    );
-    return late.notes.length > 0 ? { run, late } : { run };
+      ...(late.notes.length > 0 ? { late } : {}),
+      ...(wroteOver ? { wroteOver } : {}),
+    };
   }
   const records = overwriting.map(
     ({ call, why }) => `${call.ids.length} ${call.objectApiName} record(s): ${why}`,

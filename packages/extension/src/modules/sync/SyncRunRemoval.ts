@@ -405,12 +405,13 @@ async function endOnOrgClock(
  * What has a removal of the run, and its preview, keep a record someone else
  * changed while the run was still writing (`changedWhileWriting`), told by all
  * the run created, whatever its removals took since: the first of them keeps
- * what it counted for the next, by the run's id. And what tells it of the
- * records the run wrote over (`WrittenOverChanges`), when it did.
+ * what it counted for the next, by the run's id. And what tells it, and a
+ * restore of the run's backup, of the records the run wrote over
+ * (`WrittenOverChanges`), when it did.
  */
-function whoChanged(
+export function whoChanged(
   run: SyncRunKept,
-  org: RemovalOrg,
+  org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
   runUserId = run.runUserId,
 ): {
   options: Pick<RunRemovalOptions, 'readWhoChanged' | 'ofPart'>;

@@ -937,7 +937,9 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       // The run wrote on the 2nd; the archived task and a live one were changed on the 3rd.
       const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
       deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
-      handler.setSyncRuns({ get: async () => ({ lastWriteAt: day(2) }) as never });
+      handler.setSyncRuns({
+        get: async () => ({ startedAt: day(1), lastWriteAt: day(2), created: [] }) as never,
+      });
       tasks.forEach((task, at) => {
         task.Subject = `written since ${at + 1}`;
         task.LastModifiedDate = at === 0 ? day(2) : day(3);
@@ -966,7 +968,14 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       ];
       handler.setSyncRuns({
         get: async () =>
-          ({ runId: 'run-1', runUserId: user, lastWriteAt: ago(30), overwritesOpen }) as never,
+          ({
+            runId: 'run-1',
+            runUserId: user,
+            startedAt: ago(40),
+            lastWriteAt: ago(30),
+            created: [],
+            overwritesOpen,
+          }) as never,
       });
       tasks.forEach((task, at) => {
         task.Subject = `written since ${at + 1}`;
@@ -988,6 +997,56 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         message: expect.stringContaining("2 Task record(s) the run's user last changed after"),
       });
       expect(org.sent).toHaveLength(1);
+    });
+
+    it('are left as someone else made them while a Sync run was still writing, or by hand in a pause of a session', async () => {
+      const [user, colleague] = ['005000000000001AAA', '005000000000002AAA'];
+      const minute = (n: number): string => new Date(Date.UTC(2026, 9, 2, 9, n)).toISOString();
+      const { org, tasks } = await backedUp();
+      const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
+      deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
+      handler.setSyncRuns({
+        get: async () =>
+          ({
+            runId: 'run-1',
+            runUserId: user,
+            startedAt: minute(0),
+            lastWriteAt: minute(40),
+            clock: [{ at: minute(0), ahead: 0 }],
+            realtime: true,
+            pauses: [{ from: minute(1), to: minute(39) }],
+            created: [],
+            overwritten: [{ objectApiName: 'Task', ids: tasks.map(({ Id }) => Id) }],
+          }) as never,
+      });
+      // The run wrote all three in its first minute, and others in its last.
+      const changes = [
+        [0, user],
+        [20, colleague],
+        [25, user],
+      ] as const;
+      tasks.forEach((task, at) => {
+        task.Subject = `written ${at + 1}`;
+        task.LastModifiedDate = minute(changes[at][0]);
+        task.LastModifiedById = changes[at][1];
+      });
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(tasks.map((task) => task.Subject)).toEqual(['as backed up', 'written 2', 'written 3']);
+      expect(org.sent.flatMap(({ rows }) => rows.map((row) => row.Id))).toEqual([tasks[0].Id]);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 1,
+        keptChanged: { total: 2, objects: [{ objectApiName: 'Task', count: 2 }] },
+        message: expect.stringContaining(
+          '; 2 changed or deleted since the Sync run were left as they are ' +
+            'unless the restore includes them',
+        ),
+      });
+
+      await send('dataops:rollback', { operationId: 'bk-1', includeChanged: true }, 'rb-2');
+      expect(tasks.map((task) => task.Subject)).toEqual(Array(3).fill('as backed up'));
     });
 
     it('are not touched by the restore of what a Sync run wrote over while the org may still be writing them for the run', async () => {
