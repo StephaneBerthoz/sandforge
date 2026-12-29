@@ -1032,6 +1032,47 @@ describe('SeedRunRemoval', () => {
     );
   });
 
+  it('gives it, for a call whose window holds what the call or someone made, under what to look at', () => {
+    render(<SeedRunRemoval runId="op-1" />);
+    answer('seed:removal:info', 'seed:removal:info:response', { info: CUT });
+    fireEvent.click(screen.getByTestId('seed-removal-remove'));
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    answer('seed:remove', 'seed:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        objects: [],
+        inFlightCall: {
+          objectApiName: 'Contact',
+          rows: 20,
+          settled: false,
+          said: '',
+          why: {
+            code: 'left',
+            left: { tied: 0, late: 0, untied: 0, handWork: 2, kept: 0 },
+            window: { from: '2026-10-17T07:59:59Z', to: '2026-10-17T08:10:30Z' },
+          },
+          unchecked: {
+            at: '2026-10-17T08:00:30.000Z',
+            runFile: '/home/user/seed-runs/op-1.ndjson',
+            why: 'handWork',
+          },
+        },
+      },
+      operationId: 'req',
+    });
+
+    const call = screen.getByTestId('seed-removal-call').textContent ?? '';
+    expect(call).toContain('2 Contact records created from 2026-10-17');
+    expect(call).toContain(
+      'the command line settles it at your word, deleting nothing of the call, as that removal ' +
+        'deletes the rest of the seed; what stays of it is in no file, and no removal names it ' +
+        'again:sandforge seed --remove /home/user/seed-runs/op-1.ndjson --target DEV-SANDBOX ' +
+        '--accept-unread-call Contact@2026-10-17T08:00:30.000Z',
+    );
+  });
+
   it('says a Bulk API job no line answers and what settles it, never offering a sweep for it', () => {
     render(<SeedRunRemoval runId="op-1" />);
     answer('seed:removal:info', 'seed:removal:info:response', {

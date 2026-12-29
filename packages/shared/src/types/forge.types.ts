@@ -2643,6 +2643,18 @@ export interface ForgeSweepHandWork extends ForgeRemovalLeftCount {
    * names. Absent when every row it sent was answered.
    */
   ofCalls?: number;
+  /**
+   * Which records, by Id, with the name the org gives each where it has one:
+   * what a person looks at before they say whose they are. In a list read of
+   * the org alone (`ForgeSweepListing.handWork`), never in what is kept.
+   */
+  records?: ForgeSweepHandWorkRecord[];
+}
+
+/** A record a sweep names hand work: see {@link ForgeSweepHandWork.records}. */
+export interface ForgeSweepHandWorkRecord {
+  id: string;
+  name?: string;
 }
 
 /**

@@ -1676,10 +1676,16 @@ describe('sandforge-seed --remove', () => {
         "  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact record(s) the run's " +
           'user created in its window are still in the org — 1 tied to nothing, which ' +
           '--sweep-untied deletes unless hand work is seen; 2 the call or a person made, which no ' +
-          `sweep deletes: to look at and delete by hand, created from ${covering.window?.from} to ${callEnds()}; ` +
-          '--sweep-list lists them',
+          `sweep deletes, created from ${covering.window?.from} to ${callEnds()}; ` +
+          '--sweep-list lists them: look at them in the org, and delete there only what you know ' +
+          `the call wrote; once you have, --accept-unread-call Contact@${at}`,
       );
-      expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
+      expect(JSON.parse(stdout).inFlightCall).toEqual({
+        objectApiName: 'Contact',
+        rows: 3,
+        at,
+        unchecked: 'handWork',
+      });
       expect(readFileSync(runFile, 'utf8')).toBe(before);
     });
 
@@ -1705,10 +1711,15 @@ describe('sandforge-seed --remove', () => {
       expect(exit.stderr()).toContain(
         '  the call of 150 Account row(s) the run stopped during stays named: 150 Account record(s) the ' +
           "run's user created in its window are still in the org — 150 the call or a person made, " +
-          `which no sweep deletes: to look at and delete by hand, created from ${covering.window?.from} to ` +
+          `which no sweep deletes, created from ${covering.window?.from} to ` +
           `${callEnds()}; --sweep-list lists them`,
       );
-      expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Account', rows: 150, at });
+      expect(JSON.parse(stdout).inFlightCall).toEqual({
+        objectApiName: 'Account',
+        rows: 150,
+        at,
+        unchecked: 'handWork',
+      });
       expect(readFileSync(runFile, 'utf8')).toBe(before);
     });
 

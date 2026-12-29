@@ -912,6 +912,16 @@ export type CallStaysWhy =
   | { code: 'userUnknown' };
 
 /**
+ * Why a call is settled by no sweep, but at a person's word: nothing the run
+ * created is left in the org to date the call's window (`runGone`), or the
+ * run created nothing that tells the user it wrote as (`userUnknown`); that
+ * window holds records the call or a person made, which nothing tells apart
+ * (`handWork`); or the call has no place in it by the org's clock, or its
+ * object was not looked at (`unplaced`).
+ */
+export type CallUnchecked = 'runGone' | 'userUnknown' | 'handWork' | 'unplaced';
+
+/**
  * Of a Seed or a Sync run that stopped during a REST call, what its removal
  * from the page made of the call: settled once its sweep found nothing of the
  * call left in its window, or still named, with why, in the host's words
@@ -929,12 +939,11 @@ export interface RunRemovalCall {
   /** Set for a call that broke once it was out, which the run did not stop during. */
   broke?: true;
   /**
-   * Set when the call's window cannot be checked, nothing the run created
-   * left in the org or its recycle bin to date it: no sweep settles it,
+   * Set when no sweep settles the call, and why ({@link CallUnchecked}):
    * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
    * at the person's word.
    */
-  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  unchecked?: { at: string; runFile: string; why?: CallUnchecked };
 }
 
 /** A Bulk API job of a run, as the refusal of its removal names it. */

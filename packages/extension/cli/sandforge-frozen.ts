@@ -180,6 +180,7 @@ import {
   pastTheWindowWords,
   removalLineOf,
   sasStoreOf,
+  markCall,
   settleLoadCall,
   type LoadCalls,
 } from './frozenInFlight.js';
@@ -551,9 +552,11 @@ ${checkpointFirstHelp({
                          once it was out, named as its line names it, when nothing of
                          that load is left in the target or its recycle bin to set the
                          call in its window by — all deleted, or killed before it
-                         named a record. Refused while its records still date it
-                         (UNREAD_CALL_READABLE, exit 1), --sweep-list then looking
-                         through it, or to a user without View All Data; and within
+                         named a record —, or when that window holds what the call
+                         or a person made, which --sweep-list names: look first, what
+                         stays is in no file. Refused (UNREAD_CALL_READABLE, exit 1)
+                         for what a sweep deletes, or to a user without View All
+                         Data; and within
                          ten minutes of the call (CALL_UNDERWAY, exit 1, "retryAt" the
                          time to give it again). The step ends there. Repeated for
                          each call
@@ -4118,7 +4121,7 @@ export async function runFrozen(
           removalLine: removalLine(),
         });
         said.push(settled.line, ...pastTheWindow(settled, own.stopped, listing));
-        if (settled.settled) Object.assign(own, { settled: true, by: 'sweep-list' });
+        markCall(own, settled, 'sweep-list');
       }
     }
     const listed = listing ? { listing, ahead } : undefined;
@@ -4201,9 +4204,9 @@ export async function runFrozen(
   /**
    * Settle, at the person's word, the calls `--accept-unread-call` names
    * (`acceptLoadCalls`) and the Bulk API jobs `--accept-unread-job` names
-   * (`acceptLoadJobs`), before anything else is read or deleted: refused,
-   * nothing written, while the load's records still date a call's window, or
-   * before a job is priced to end. The step ends there, nothing deleted,
+   * (`acceptLoadJobs`), before anything is deleted: refused, nothing written,
+   * while a call's window, dated by the load's records, holds what a sweep
+   * deletes, or before a job is priced to end. The step ends there, nothing deleted,
    * whatever it came to.
    *
    * @returns Whether the removal goes on: never once a word was given.
@@ -4268,6 +4271,7 @@ export async function runFrozen(
       target: args.target ?? 'the target',
       removalLine: removalLine(),
       badLine,
+      look: async ({ loadedAt }) => (loadedAt === undefined ? undefined : sweepListingOf(loadedAt)),
     });
     if (result.refused) return refuse(result.refused);
     for (const line of result.lines) log(line);
@@ -4361,7 +4365,7 @@ export async function runFrozen(
       });
       log(settled.line);
       for (const line of pastTheWindow(settled, own.stopped, before.listing)) log(line);
-      if (settled.settled) Object.assign(own, { settled: true, by: 'sweep' });
+      markCall(own, settled, 'sweep');
     }
   }
 
@@ -4727,7 +4731,7 @@ export async function runFrozen(
         break;
       case 'remove': {
         // The calls and the jobs settled at your word first, before anything is
-        // read or deleted: refused while the load's records still date their window.
+        // read or deleted: refused for what a sweep of their load deletes.
         const { acceptUnreadCalls = [], acceptUnreadJobs = [] } = args;
         if (
           acceptUnreadCalls.length + acceptUnreadJobs.length > 0 &&

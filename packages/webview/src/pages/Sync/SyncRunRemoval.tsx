@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Square, Trash2 } from 'lucide-react';
 import type {
+  CallUnchecked,
   ForgeRemovalStep,
   ForgeRemovalSteps,
   ForgeSweepListing,
@@ -123,7 +124,7 @@ export type RemovalModule = 'sync' | 'seed';
  * loads the other's English for it.
  */
 export type RemovalCallKeys = Record<
-  'settled' | 'settledByList' | 'stillNamed' | 'unswept' | 'unchecked' | 'uncheckedUser',
+  'settled' | 'settledByList' | 'stillNamed' | 'unswept' | 'unchecked' | 'uncheckedUser' | 'judged',
   string
 >;
 
@@ -134,17 +135,32 @@ const SYNC_CALL_KEYS: RemovalCallKeys = {
   unswept: 'runRemoval.sync.callUnswept',
   unchecked: 'runRemoval.sync.callUnchecked',
   uncheckedUser: 'runRemoval.sync.callUncheckedUser',
+  judged: 'runRemoval.sync.callJudged',
 };
 
 /**
- * The command that settles at the person's word a call whose window nothing
- * of the run left in the org dates (`--accept-unread-call`), as the card
- * gives a job's: no sweep can, and the next run of the configuration stays
- * refused until it is settled.
+ * Whether the person judges what a sweep looked through and could not: what
+ * the call or someone made in its window, or a call the sweep could not place.
+ */
+function isJudged(why: CallUnchecked | undefined): boolean {
+  return why === 'handWork' || why === 'unplaced';
+}
+
+/** What the command that settles a call at the person's word is said with, by why no sweep does. */
+function wordKeyOf(why: CallUnchecked | undefined, keys: RemovalCallKeys): string {
+  if (isJudged(why)) return keys.judged;
+  return why === 'userUnknown' ? keys.uncheckedUser : keys.unchecked;
+}
+
+/**
+ * The command that settles at the person's word a call no sweep settles
+ * (`--accept-unread-call`), as the card gives a job's: nothing of the run
+ * left in the org dates its window, or what is there may be someone's work.
+ * The next run of the configuration stays refused until it is settled.
  */
 const UncheckedCall: React.FC<{
   object: string;
-  unchecked: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  unchecked: { at: string; runFile: string; why?: CallUnchecked };
   targetWord: string;
   org: string;
   module?: RemovalModule;
@@ -154,7 +170,7 @@ const UncheckedCall: React.FC<{
   return (
     <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call-unchecked`}>
       <p className="text-[11px] text-status-warning">
-        {t(unchecked.why === 'userUnknown' ? keys.uncheckedUser : keys.unchecked, { object, org })}
+        {t(wordKeyOf(unchecked.why, keys), { object, org })}
       </p>
       <code className="text-[10px] font-mono text-text-primary wrap-break-word">
         {`sandforge ${module} --remove ${quotedPath(unchecked.runFile)} --target ${targetWord} --accept-unread-call ${object}@${unchecked.at}`}
@@ -168,8 +184,9 @@ const UncheckedCall: React.FC<{
 
 /**
  * What the removal made of the call its run stopped during, under its
- * result: settled by its sweep, or still named with why and what takes it; of a call no sweep can check, the command
- * line that settles it at the person's word.
+ * result: settled by its sweep, or still named with why and what takes it; of
+ * a call no sweep settles, the command line that settles it at the person's
+ * word, under what the sweep found when the person has to look at it first.
  */
 export const RemovalCallSaid: React.FC<{
   call: RunRemovalCall;
@@ -179,18 +196,21 @@ export const RemovalCallSaid: React.FC<{
   keys: RemovalCallKeys;
 }> = ({ call, targetWord, org, module, keys }) => {
   const { t } = useTranslation();
-  if (call.unchecked) {
+  const word = call.unchecked && (
+    <UncheckedCall
+      object={call.objectApiName}
+      unchecked={call.unchecked}
+      targetWord={targetWord}
+      org={org}
+      module={module}
+      keys={keys}
+    />
+  );
+  if (call.unchecked && !isJudged(call.unchecked.why)) {
     return (
       <div className="flex flex-col gap-0.5" data-testid={`${module}-removal-call`}>
         {/* No sweep can check it: what the sweep or a deletion would do is not said. */}
-        <UncheckedCall
-          object={call.objectApiName}
-          unchecked={call.unchecked}
-          targetWord={targetWord}
-          org={org}
-          module={module}
-          keys={keys}
-        />
+        {word}
       </div>
     );
   }
@@ -207,6 +227,7 @@ export const RemovalCallSaid: React.FC<{
       {!call.settled && !call.unswept && (
         <CallStaysReason why={call.why} said={call.said} call={call} org={org} />
       )}
+      {word}
     </div>
   );
 };
@@ -217,14 +238,14 @@ export interface SweepListCallShown {
   rows: number;
   settled: boolean;
   broke?: true;
-  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  unchecked?: { at: string; runFile: string; why?: CallUnchecked };
   /** Set while the org may still be running it: when the list may settle it. */
   retryAt?: string;
 }
 
 /**
  * The call the list of a sweep settled, as `--sweep-list` settles it: said
- * as the list found it, no sweep having run; of one no sweep can check, the
+ * as the list found it, no sweep having run; of one no sweep settles, the
  * command line that settles it at the person's word; of one the org may still
  * be running, that the list does not say all of it, and from when it does.
  */

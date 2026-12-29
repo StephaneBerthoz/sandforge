@@ -387,6 +387,7 @@ export async function removalCallsOf(input: {
       settled: settled.settled,
       said: settled.line.trim(),
       ...(settled.why ? { why: settled.why } : {}),
+      ...(settled.unchecked ? { unchecked: settled.unchecked } : {}),
     });
   }
   const left = calls.filter((call) => !call.settled);

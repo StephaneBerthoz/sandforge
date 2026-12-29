@@ -450,8 +450,15 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       inFlightCall: { objectApiName: 'Account', rows: 2, settled: false },
     });
     expect(removed()?.inFlightCall?.said).toContain(
-      '2 the call or a person made, which no sweep deletes: to look at and delete by hand',
+      '2 the call or a person made, which no sweep deletes, created from ',
     );
+    // Someone's work, perhaps: looked at, and the word settles the call.
+    expect(removed()?.inFlightCall).toMatchObject({
+      said: expect.stringContaining(
+        'delete there only what you know the call wrote; once you have, ',
+      ),
+      unchecked: { why: 'handWork', runFile: expect.stringContaining('seed-killed') },
+    });
     // What the page words in its language: the line above is the log's.
     expect(removed()?.inFlightCall?.why).toMatchObject({
       code: 'left',
@@ -516,7 +523,16 @@ describe('the Seed page’s removal of a seed killed during a REST call', () => 
       wrote.map((row) => ({ ...row, CreatedDate: '2026-09-20T10:07:05.000+0000' })),
     );
     vi.setSystemTime(Date.parse('2026-09-20T10:12:05.000Z'));
-    expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: false });
+    expect(await listed()).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      unchecked: {
+        at: '2026-09-20T10:02:05.000Z',
+        runFile: expect.stringContaining('seed-killed.ndjson'),
+        why: 'handWork',
+      },
+    });
 
     org.rows.set('Contact', []);
     expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: true });

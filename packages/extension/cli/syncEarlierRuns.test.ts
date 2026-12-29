@@ -68,7 +68,8 @@ describe('cliEarlierRuns', () => {
         { objectApiName: 'Contact', at },
       ]),
     ).toContain(
-      `; when nothing the run created is left in the org to date a call's window, ${removal} ` +
+      "; when nothing the run created is left in the org to date a call's window, or it holds " +
+        `what the call or someone made, which you looked at, ${removal} ` +
         `--accept-unread-call Contact@${at} settles it at your word, deleting nothing of the ` +
         'call, as that removal undoes the rest of the run: what it wrote over given back, what ' +
         'it deleted brought back',

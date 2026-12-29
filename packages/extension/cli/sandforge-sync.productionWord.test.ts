@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { describeContacts } from '../src/test/describedContacts.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { SEED_RUNS_DIR } from '../src/modules/seed/SeedRunCreations.js';
@@ -249,13 +250,16 @@ describe('--accept-unread-call in a production org', () => {
     expect(await nextRunRefusal()).toBeUndefined();
   });
 
-  it('keeps the word’s own guard: refused while a record of the run is in the org, nothing written', async () => {
+  it('keeps the word’s own guard: refused while a record of the call is tied to the run in the org, nothing written', async () => {
     const file = syncRun([
       { sending: { object: 'Account', rows: 1, at } },
       { object: 'Account', created: [A1], at },
       ...brokenCall,
     ]);
+    describeContacts(org);
     org.add('Account', { Id: A1, CreatedById: MEMORY_ORG_USER }, at);
+    const C1 = fakeId('003', 1);
+    org.add('Contact', { Id: C1, AccountId: A1, CreatedById: MEMORY_ORG_USER }, plus(1_000));
     const before = readFileSync(file, 'utf8');
 
     expect(
@@ -271,9 +275,20 @@ describe('--accept-unread-call in a production org', () => {
       ),
     ).toBe(1);
     expect(stderr).toContain('UNREAD_CALL_READABLE');
+    // No sweep deletes there: sent to one, the person met its refusal.
+    expect(stderr).toContain(
+      '1 tied to the run, which no command deletes there; --sweep-list lists them, and settles ' +
+        'the call once those tied to the run are deleted in the org itself',
+    );
     expect(readFileSync(file, 'utf8')).toBe(before);
     expect(org.deletes).toEqual([]);
     expect(await nextRunRefusal()).toContain('that broke once it was out');
+
+    // As it says: deleted in the org itself, the list settles the call.
+    org.trash('Contact', C1);
+    await exitOf(syncMain, '--remove', file, '--target', 'PROD', '--sweep-list', '--json');
+    expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'sweep-list' });
+    expect(await nextRunRefusal()).toBeUndefined();
   });
 
   it('stays refused for a production org where the line would write: a sweep, a mute', async () => {

@@ -6,7 +6,7 @@
  * were taken for someone's work, and left in the org for it.
  */
 
-import type { ForgeSweepHandWork } from '@sandforge/shared';
+import type { ForgeSweepHandWork, ForgeSweepHandWorkRecord } from '@sandforge/shared';
 
 /** The rows of one object the run sent that no answer came for. */
 export interface UnansweredRows {
@@ -33,16 +33,39 @@ export function unansweredOf(
   };
 }
 
-/** The hand work found of an object, with how much of it the run's unanswered calls can have made. */
+/**
+ * The hand work found of an object, which records it is, and how much of it
+ * the run's unanswered calls can have made. Counted alone, the person told to
+ * look at them had no way to find them.
+ */
 export function handWorkFound(
   objectApiName: string,
-  count: number,
+  found: ReadonlyArray<ForgeSweepHandWorkRecord>,
   unanswered: readonly UnansweredRows[] = [],
 ): ForgeSweepHandWork {
+  const count = found.length;
   const rows = unanswered
     .filter((one) => one.objectApiName.toLowerCase() === objectApiName.toLowerCase())
     .reduce((sum, one) => sum + one.rows, 0);
-  return { objectApiName, count, ...(rows > 0 ? { ofCalls: Math.min(rows, count) } : {}) };
+  return {
+    objectApiName,
+    count,
+    ...(rows > 0 ? { ofCalls: Math.min(rows, count) } : {}),
+    // A record without a name is named by its Id: said once.
+    records: found.map(({ id, name }) => ({
+      id,
+      ...(name !== undefined && name !== id ? { name } : {}),
+    })),
+  };
+}
+
+/** Hand work as it is counted, the records it is left to the list that was read of the org. */
+export function handWorkCounted(found: readonly ForgeSweepHandWork[]): ForgeSweepHandWork[] {
+  return found.map(({ objectApiName, count, ofCalls }) => ({
+    objectApiName,
+    count,
+    ...(ofCalls !== undefined ? { ofCalls } : {}),
+  }));
 }
 
 /** Whether the run may have written any of it itself, in a call no answer came for. */

@@ -417,6 +417,32 @@ describe('ForgeSweepListingView', () => {
     );
   });
 
+  it('names the first records of the hand work it found, by name and Id, and how many more', () => {
+    // Told to look at them, the person had a count and nothing to find them by.
+    const records = Array.from({ length: 12 }, (_, n) => ({
+      id: `500${String(n + 1).padStart(12, '0')}AAA`,
+      ...(n === 1 ? {} : { name: `0000${n + 1}` }),
+    }));
+    render(
+      <ForgeSweepListingView
+        listing={{
+          ...LISTING,
+          found: [],
+          handWork: [
+            { objectApiName: 'Case', count: 12, ofCalls: 10, records },
+            { objectApiName: 'Asset', count: 1 },
+          ],
+        }}
+      />,
+    );
+
+    const said = screen.getByTestId('forge-sweep-hand-work-Case').textContent ?? '';
+    expect(said).toContain('00001 (500000000000001AAA), 500000000000002AAA, 00003 (');
+    expect(said).toContain('(500000000000010AAA) and 2 more');
+    expect(said).not.toContain('500000000000011AAA');
+    expect(screen.getByTestId('forge-sweep-hand-work-Asset').querySelector('details')).toBeNull();
+  });
+
   it('says what of the automation it could not read, and the objects it could not look at', () => {
     render(
       <ForgeSweepListingView

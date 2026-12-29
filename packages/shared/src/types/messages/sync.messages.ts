@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.types.js';
 import type {
+  CallUnchecked,
   RunRemovalRefusalFacts,
   SyncEarlierCopies,
   SyncExecutionResult,
@@ -448,12 +449,11 @@ export interface SweepSettledCall {
   /** Set for a call that broke once it was out, which the run did not stop during. */
   broke?: true;
   /**
-   * Set when the call's window cannot be checked, nothing the run created
-   * left in the org or its recycle bin to date it: no sweep settles it,
+   * Set when no sweep settles the call, and why ({@link CallUnchecked}):
    * `--accept-unread-call <Object>@<at>` of the removal of `runFile` does,
    * at the person's word.
    */
-  unchecked?: { at: string; runFile: string; why?: 'runGone' | 'userUnknown' };
+  unchecked?: { at: string; runFile: string; why?: CallUnchecked };
   /**
    * Set while the org may still be running the call, ten minutes at most: when
    * the list may settle it, by the extension's clock. Read before that, the

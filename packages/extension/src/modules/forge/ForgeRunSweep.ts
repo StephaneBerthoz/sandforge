@@ -120,7 +120,7 @@ import {
   duplicateSetsRead,
   keptAgainstTheEnd,
 } from './duplicateRecordSets.js';
-import { handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
+import { handWorkCounted, handWorkFound, type UnansweredRows } from './handWorkOfCalls.js';
 import { sweepRefusalOf, type SweepRefusal, type SweepRefusalReason } from './sweepRefusals.js';
 import {
   LATE_WITHIN_MS,
@@ -1413,7 +1413,7 @@ function classify(
   const order: readonly SweepClass[] = ['made', 'madeOver', 'late', 'untied'];
   for (const [objectApiName, rows] of found) {
     const kept: SweepRow[] = [];
-    let handWork = 0;
+    const handWork: TiedRow[] = [];
     let inPlace = 0;
     for (const row of rows) {
       // A person account's own contact is that account's: the platform makes
@@ -1439,7 +1439,7 @@ function classify(
         handWorkKeys.has(objectApiName.toLowerCase()) &&
         !row.references.some((reference) => ofOtherRuns.has(reference.key))
       ) {
-        handWork++;
+        handWork.push(row);
         continue;
       }
       if (left.has(key)) {
@@ -1458,7 +1458,8 @@ function classify(
         ...(row.name !== undefined ? { name: row.name } : {}),
       });
     }
-    if (handWork > 0) listing.handWork.push(handWorkFound(objectApiName, handWork, unanswered));
+    if (handWork.length > 0)
+      listing.handWork.push(handWorkFound(objectApiName, handWork, unanswered));
     if (inPlace > 0) (listing.leftInPlace ??= []).push({ objectApiName, count: inPlace });
     if (kept.length === 0) continue;
     const classes: ForgeSweepClasses = { made: 0, madeOver: 0, late: 0, untied: 0 };
@@ -1507,7 +1508,9 @@ function classify(
   }
 
   const refusals: SweepRefusalReason[] = [];
-  if (listing.handWork.length > 0) refusals.push({ code: 'handWork', objects: listing.handWork });
+  if (listing.handWork.length > 0) {
+    refusals.push({ code: 'handWork', objects: handWorkCounted(listing.handWork) });
+  }
   const others = (ties.otherRuns ?? []).filter(
     (run) => run.outsideWindow !== true && (run.ids.length > 0 || run.idsUntold === true),
   );
@@ -2536,7 +2539,7 @@ export function sweepParts(org: SweepOrg, input: SweepInput, asked: SweepOptions
             })),
         ],
         ...(listing.automationGaps ? { automationGaps: listing.automationGaps } : {}),
-        handWork: listing.handWork,
+        handWork: handWorkCounted(listing.handWork),
         ...(listing.leftInPlace ? { leftInPlace: listing.leftInPlace } : {}),
       };
       // A stop before the run's user was read leaves it untold: the refusal

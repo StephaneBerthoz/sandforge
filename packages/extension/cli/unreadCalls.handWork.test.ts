@@ -1,0 +1,305 @@
+/**
+ * A call no answer came for, whose window holds records its run's user made of
+ * the same object and nothing ties to the run: the call's own, or a person's.
+ * No sweep takes them, and nothing tells them apart. The listing sent the
+ * person to delete them by hand, the word to the listing, and every removal
+ * ended partial, for good. Played here to the end, for a Sync and a seed.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Connection } from 'jsforce';
+import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { describeContacts } from '../src/test/describedContacts.js';
+import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
+import { SEED_RUNS_DIR } from '../src/modules/seed/SeedRunCreations.js';
+import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
+import { earlierRunOpenOf } from '../src/modules/sync/earlierRunOpen.js';
+import { cliEarlierRuns } from './syncEarlierRuns.js';
+
+vi.mock('../src/logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+vi.mock('./sfSession.js', () => ({
+  loadOrg: vi.fn(async (alias: string) => ({ alias })),
+  makeConn: vi.fn(),
+}));
+vi.mock('../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
+  ...(await original<typeof import('../src/modules/forge/ForgeRunRemoval.js')>()),
+  removalOrg: vi.fn(),
+}));
+vi.mock('./sandforge-clone.js', async (original) => ({
+  ...(await original<typeof import('./sandforge-clone.js')>()),
+  targetAutomationReader: vi.fn(() => ({
+    read: async (): Promise<ForgeTargetAutomation> => ({
+      objectsRead: [],
+      objects: [],
+      unread: [],
+      conditionsNotRead: 0,
+      conditionsBound: 25,
+      requests: 0,
+    }),
+  })),
+}));
+
+import { makeConn } from './sfSession.js';
+import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
+import { main as syncMain } from './sandforge-sync.js';
+import { main as seedMain } from './sandforge-seed.js';
+
+/** A fake id: the object's prefix and a counter, the length of a real one. */
+const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+
+const ORG_ID = '00D000000000001AAA';
+const A1 = fakeId('001', 1);
+/** The twelve contacts of the call's window: more than a terminal names. */
+const CONTACTS = Array.from({ length: 12 }, (_, n) => fakeId('003', n + 1));
+
+for (const [command, main, folder, configId, source] of [
+  ['sync', syncMain, SYNC_RUNS_DIR, 'cfg-1', 'SRC'],
+  ['seed', seedMain, SEED_RUNS_DIR, 'sandforge-seed', 'TGT'],
+] as const) {
+  describe(`--accept-unread-call of ${command} --remove, of a call whose window holds what the call or a person made`, () => {
+    let dir: string;
+    let org: MemoryRemovalOrg;
+    let runFile: string;
+    let stdout: string;
+    let stderr: string;
+    /** When the run wrote, eleven minutes ago: the org can no longer be running its call. */
+    const at = new Date(Date.now() - 11 * 60_000).toISOString();
+    const plus = (ms: number): string => new Date(Date.parse(at) + ms).toISOString();
+    const word = `Contact@${at}`;
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), `sandforge-hand-work-${command}-`));
+      vi.stubEnv('SANDFORGE_JOURNAL_DIR', join(dir, 'journal'));
+      org = new MemoryRemovalOrg({}, { now: () => Date.now() });
+      vi.mocked(removalOrg).mockReturnValue(org);
+      vi.mocked(makeConn).mockReturnValue({
+        version: org.version,
+        query: vi.fn(async (soql: string, options?: { scanAll?: boolean }) =>
+          soql.startsWith('SELECT Id, IsSandbox')
+            ? { records: [{ Id: ORG_ID, IsSandbox: false }] }
+            : soql.startsWith('SELECT OrganizationType')
+              ? { records: [{ OrganizationType: 'Developer Edition' }] }
+              : org.query(soql, options),
+        ),
+        queryMore: (url: string) => org.queryMore(url),
+        request: (request: Parameters<MemoryRemovalOrg['request']>[0]) => org.request(request),
+      } as unknown as Connection);
+      describeContacts(org);
+      // An account, then a call of three contacts that broke once out.
+      const runs = join(dir, 'journal', folder);
+      mkdirSync(runs, { recursive: true });
+      const runId = `sandforge-${command}-hand-work`;
+      runFile = join(runs, `${runId}.ndjson`);
+      writeFileSync(
+        runFile,
+        [
+          {
+            run: {
+              runId,
+              configId,
+              configName: configId,
+              sourceOrgId: source,
+              targetOrgId: 'TGT',
+              targetOrganizationId: ORG_ID,
+              startedAt: at,
+              answersNameJobs: true,
+              runUserId: MEMORY_ORG_USER,
+            },
+          },
+          { sending: { object: 'Account', rows: 1, at } },
+          { object: 'Account', created: [A1], at },
+          { sending: { object: 'Contact', rows: 3, at } },
+          { broken: { object: 'Contact', rows: 3, at, brokeAt: plus(1_000) } },
+          { end: { at: plus(2_000), status: 'partial' } },
+        ]
+          .map((line) => JSON.stringify(line))
+          .join('\n') + '\n',
+      );
+      org.add('Account', { Id: A1, CreatedById: MEMORY_ORG_USER }, at);
+      // Typed in the org by the run's user, a minute after its call.
+      for (const [n, Id] of CONTACTS.entries()) {
+        const row = { Id, Name: `Typed ${n + 1}`, CreatedById: MEMORY_ORG_USER };
+        org.add('Contact', row, plus(60_000 + n * 1_000));
+      }
+      stdout = '';
+      stderr = '';
+      vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: string) => {
+        stdout += chunk;
+        return true;
+      }) as never);
+      vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: string) => {
+        stderr += chunk;
+        return true;
+      }) as never);
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`exit ${code}`);
+      }) as never);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+    });
+
+    /** The removal of the run given `args`, its exit code: 0 when it returns. */
+    const remove = async (...args: string[]): Promise<number> => {
+      stdout = '';
+      stderr = '';
+      try {
+        await main(['node', 'sandforge.ts', '--remove', runFile, '--target', 'TGT', ...args]);
+        return 0;
+      } catch (err: unknown) {
+        return Number(/exit (\d+)/.exec(String(err))?.[1] ?? -1);
+      }
+    };
+    /** What the run's file says last. */
+    const lastLine = (): unknown =>
+      JSON.parse(readFileSync(runFile, 'utf8').trim().split('\n').at(-1) ?? '');
+    /** The contacts the org holds now. */
+    const contacts = (): unknown[] => org.all('Contact').map((row) => row.Id);
+
+    it('names them, says to delete none of a person’s, and offers the word that settles the call', async () => {
+      await remove('--sweep-list', '--json');
+
+      expect(stderr).toContain(
+        "12 Contact record(s) the run's user created in its window are still in the org — 12 the " +
+          'call or a person made, which no sweep deletes, created from ',
+      );
+      expect(stderr).toContain(
+        "at most 3 of them the call's; --sweep-list lists them: look at them in the org, and " +
+          'delete there only what you know the call wrote; once you have, --accept-unread-call ' +
+          `${word} of the removal of the run's file settles it at your word`,
+      );
+      expect(stderr).toContain(
+        'what stays there is in no file, and no removal names the call again',
+      );
+      expect(stderr).not.toContain('delete by hand');
+      // The first ten on the terminal, by name and Id, and how many more.
+      expect(stderr).toContain(`Contact: Typed 1 (${CONTACTS[0]}), Typed 2 (${CONTACTS[1]}), `);
+      expect(stderr).toContain(`Typed 10 (${CONTACTS[9]}) and 2 more`);
+      expect(stderr).not.toContain('Typed 11');
+      // Every one of them under --json.
+      const { listing, inFlightCall } = JSON.parse(stdout);
+      expect(listing.handWork).toEqual([
+        {
+          objectApiName: 'Contact',
+          count: 12,
+          ofCalls: 3,
+          records: CONTACTS.map((id, n) => ({ id, name: `Typed ${n + 1}` })),
+        },
+      ]);
+      expect(inFlightCall).toMatchObject({ objectApiName: 'Contact', unchecked: 'handWork' });
+      expect(org.deletes).toEqual([]);
+    });
+
+    it('is taken once they were looked at, and leaves them where they are', async () => {
+      expect(await remove('--sweep', '--json')).toBe(3);
+      expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'handWork' });
+      const before = contacts();
+      expect(before).toEqual(CONTACTS);
+
+      const code = await remove('--accept-unread-call', word, '--json');
+
+      expect(stderr).not.toContain('UNREAD_CALL_READABLE');
+      expect(stderr).toContain(
+        `the call of 3 Contact row(s) ${word} is settled as you accepted (--accept-unread-call): ` +
+          'its window holds records the call or a person made, which nothing tells apart; those ' +
+          'still there stay in the org, in no file, and no removal names it again',
+      );
+      expect(JSON.parse(stdout).inFlightCall).toMatchObject({
+        settled: true,
+        by: 'accepted',
+        unchecked: 'handWork',
+      });
+      expect(lastLine()).toMatchObject({
+        callSettled: { object: 'Contact', at, by: 'accepted' },
+      });
+      expect(contacts()).toEqual(CONTACTS);
+      expect([0, 3]).toContain(code);
+
+      // Nothing is left open: no later removal names it, and none ends partial.
+      await remove('--sweep-list', '--json');
+      expect(JSON.parse(stdout)).not.toHaveProperty('inFlightCall');
+      expect(stderr).not.toContain('--accept-unread-call');
+    });
+
+    it('is refused for records tied to the run, which a sweep deletes, nothing written', async () => {
+      org.edit('Contact', CONTACTS[0], { AccountId: A1 });
+      const before = readFileSync(runFile, 'utf8');
+
+      expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+
+      expect(JSON.parse(stdout).refused.code).toBe('UNREAD_CALL_READABLE');
+      expect(JSON.parse(stdout).refused.message).toContain(
+        '1 tied to the run, which --sweep deletes',
+      );
+      expect(JSON.parse(stdout).refused.message).toContain('Nothing was deleted.');
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+      expect(org.deletes).toEqual([]);
+    });
+
+    it('is refused for a call the org may still be running, with its time, whatever its window holds', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.parse(at) + 4 * 60_000);
+      const before = readFileSync(runFile, 'utf8');
+
+      expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+
+      const { refused } = JSON.parse(stdout) as { refused: { code: string; retryAt: string } };
+      expect(refused.code).toBe('CALL_UNDERWAY');
+      expect(Math.abs(Date.parse(refused.retryAt) - Date.parse(at) - 600_000)).toBeLessThan(5_000);
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('is refused to a user without View All Data, who may see some of them alone', async () => {
+      org.add('UserPermissionAccess', { Id: fakeId('0PU', 1), PermissionsViewAllData: false }, at);
+      const before = readFileSync(runFile, 'utf8');
+
+      expect(await remove('--accept-unread-call', word, '--json')).toBe(1);
+
+      expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
+      expect(JSON.parse(stdout).refused.message).toContain(
+        'a record of the call it cannot see may still be in the org. Run the same command as a ' +
+          'user who has View All Data.',
+      );
+      expect(readFileSync(runFile, 'utf8')).toBe(before);
+    });
+
+    it('settles by its own look a call whose window holds nothing of it any more', async () => {
+      for (const id of CONTACTS) org.trash('Contact', id);
+
+      await remove('--accept-unread-call', word, '--json');
+
+      expect(stderr).toContain('is settled: this listing looked at Contact through the call');
+      expect(lastLine()).toMatchObject({ callSettled: { object: 'Contact', by: 'sweep-list' } });
+    });
+
+    if (command === 'sync') {
+      it('leaves the next run of the configuration refused until it is given, and says what settles it', async () => {
+        const refused = async (): Promise<string | undefined> =>
+          (
+            await earlierRunOpenOf(
+              cliEarlierRuns(nodeSyncRunCreations(join(dir, 'journal')), { id: ORG_ID }, 'TGT'),
+              { id: 'cfg-1', sourceOrgId: 'SRC' },
+              [{ objectApiName: 'Contact' }],
+              new Map(),
+            )
+          ).refusal;
+        expect(await refused()).toContain(
+          'or it holds what the call or someone made, which you looked at, ',
+        );
+        expect(await refused()).toContain(`--accept-unread-call ${word}`);
+
+        await remove('--accept-unread-call', word, '--json');
+
+        expect(await refused()).toBeUndefined();
+      });
+    }
+  });
+}

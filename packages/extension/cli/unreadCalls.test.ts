@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeTargetAutomation } from '@sandforge/shared';
+import { describeContacts } from '../src/test/describedContacts.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { SYNC_RUNS_DIR, nodeSyncRunCreations } from '../src/modules/sync/SyncRunCreations.js';
 import { earlierRunOpenOf } from '../src/modules/sync/earlierRunOpen.js';
@@ -282,8 +283,9 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
     expect(await refused()).toContain('that broke once it was out');
   });
 
-  it('names no such way out of a run that created nothing, whose user its writes tell', async () => {
-    // Its window is dated by its writes: no record of it is there to take back.
+  it('settles by its own look the call of a run that created nothing, whose user its writes tell', async () => {
+    // Its window is dated by its writes, and nothing of the call is in it.
+    describeContacts(org);
     writeFileSync(
       runFile,
       [
@@ -307,12 +309,14 @@ describe('--accept-unread-call refused while a record of the run dates the callâ
         .map((line) => JSON.stringify(line))
         .join('\n') + '\n',
     );
+    // A contact made then, by someone else: none of the call's.
+    org.add('Contact', { Id: fakeId('003', 9), CreatedById: OTHER_USER }, at);
 
     expect(
       await exitOf('--remove', runFile, '--target', 'TGT', '--accept-unread-call', word, '--json'),
-    ).toBe(1);
-    expect(stderr + stdout).toContain('UNREAD_CALL_READABLE');
-    expect(stderr + stdout).not.toContain('two users');
+    ).toBe(0);
+    expect(JSON.parse(stdout).inFlightCall).toMatchObject({ settled: true, by: 'sweep-list' });
+    expect(await refused()).toBeUndefined();
   });
 });
 

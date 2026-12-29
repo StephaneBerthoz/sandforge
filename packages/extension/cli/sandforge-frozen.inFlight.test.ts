@@ -70,6 +70,8 @@ const WINDOW_TO = '2026-10-01T10:01:02Z';
 const GONE = 2_147_483_646;
 /** How far the org's clock stands ahead of this machine's, in milliseconds: none unless a case says. */
 let orgClockAhead = 0;
+/** Whether the org does not say what its clock reads. */
+let orgClockUnread = false;
 
 /** As the org writes a date, `seconds` into the load. */
 const orgDate = (seconds: number): string =>
@@ -173,13 +175,15 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     );
     org = targetOrg();
     orgClockAhead = 0;
+    orgClockUnread = false;
     const conn = {
       ...org.conn,
       soap: {
         ...org.conn.soap,
-        getServerTimestamp: async () => ({
-          timestamp: new Date(Date.now() + orgClockAhead).toISOString(),
-        }),
+        getServerTimestamp: async () => {
+          if (orgClockUnread) throw new Error('the clock could not be read');
+          return { timestamp: new Date(Date.now() + orgClockAhead).toISOString() };
+        },
       },
       query: async (soql: string, options?: { scanAll?: boolean }) => {
         if (soql.startsWith('SELECT Id, IsSandbox')) {
@@ -743,27 +747,61 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
       },
     );
 
+    /** The case, changed since the load by someone else: a removal keeps it. */
+    const CASE_CHANGED_SINCE = {
+      ...rec(CASE, 2, { AccountId: ACCOUNT }),
+      LastModifiedDate: '2026-10-05T08:00:00.000+0000',
+      SystemModstamp: '2026-10-05T08:00:00.000+0000',
+      LastModifiedById: fakeId('005', 9),
+    };
+
     /**
      * The org's clock stood two minutes ahead as the load was taken back,
      * from where it stood as the load wrote: no sweep settles the call. The
      * case was changed since the load, which a removal keeps. The way out,
-     * played as the lines name it: the word refused while the case dates the
-     * window, the load taken back whole, changes included, then the word.
+     * played as the line names it: look in the org, then the word.
      */
-    it('names the way out of a call no sweep settles, and it settles the call', async () => {
+    it('names the way out of a call no sweep can place in its window, and it settles the call', async () => {
       orgClockAhead = 120_000;
       killedJournal(dir, [
         ...WROTE_ACCOUNT_AND_CASE,
         { at: CALL_AT, object: 'Contact', sending: 3 },
       ]);
-      org.rows.set('Case', [
-        {
-          ...rec(CASE, 2, { AccountId: ACCOUNT }),
-          LastModifiedDate: '2026-10-05T08:00:00.000+0000',
-          SystemModstamp: '2026-10-05T08:00:00.000+0000',
-          LastModifiedById: fakeId('005', 9),
-        },
+      org.rows.set('Case', [CASE_CHANGED_SINCE]);
+      const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
+
+      // The case kept, changed since: the removal ends partial.
+      expect(await remove('--sweep', '--yes')).toBe(3);
+      expect(stdout).toContain("stays named: the org's clock stands ");
+      expect(stdout).toContain(
+        'look in the org for what the call wrote, 3 Contact record(s) at most, created in the ' +
+          'ten minutes after ',
+      );
+      expect(stdout).toContain(`${removal} --accept-unread-call Contact@${CALL_AT} settles it`);
+
+      expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(0);
+
+      expect(JSON.parse(stdout).inFlightCall).toMatchObject({
+        settled: true,
+        by: 'accepted',
+        unchecked: 'unplaced',
+      });
+      await expect(openCalls()).resolves.toEqual([]);
+    });
+
+    /**
+     * The org's clock not read, the window of a sweep stops a minute past the
+     * case, and the call went eight seconds later: the word is refused while
+     * the case dates that window. The way out the refusal names, played: the
+     * load taken back whole, changes included, then the word.
+     */
+    it('names the way out of a call past the window a sweep looks through, and it settles the call', async () => {
+      killedJournal(dir, [
+        ...WROTE_ACCOUNT_AND_CASE,
+        { at: CALL_AT, object: 'Contact', sending: 3 },
       ]);
+      org.rows.set('Case', [CASE_CHANGED_SINCE]);
+      orgClockUnread = true;
       const removal = `${commandOf('frozen')} remove --config ${typedWord(configPath)} --target TGT`;
       const wayOut =
         "a window the org's clock could not be read for, or kept once the load's records went, " +
@@ -772,12 +810,10 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         `since —, then ${removal} --accept-unread-call Contact@${CALL_AT} settles it at your ` +
         'word, deleting nothing';
 
-      // The case kept, changed since: the removal ends partial.
-      expect(await remove('--sweep', '--yes')).toBe(3);
-      expect(stdout).toContain("stays named: the org's clock stands ");
       expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`, '--json')).toBe(1);
       expect(JSON.parse(stdout).refused).toMatchObject({ code: 'UNREAD_CALL_READABLE' });
       expect(JSON.parse(stdout).refused.message).toContain(wayOut);
+      orgClockUnread = false;
 
       // The way out it names: every record of the load gone, the call alone
       // keeps the removal partial, and so does the next, with no load to take.
@@ -990,8 +1026,44 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
             `${QUICK_AT} created are still in TGT or its recycle bin, and date the window of its ` +
             `call of Contact@${QUICK_AT}: --sweep-list looks through it`,
         );
+        expect(stderr).toContain('3 tied to the run, which --sweep deletes');
         expect(org.deletes).toEqual([]);
         await expect(openCalls()).resolves.toHaveLength(1);
+      });
+
+      it('takes the word for a call whose window holds what the call or a person made, looked at first, and deletes none of it', async () => {
+        // Three contacts tied to nothing of the load, its user's: the call's,
+        // or typed by the person whose user the load runs as. The listing sent
+        // to deleting them by hand, the word to the listing, and every load
+        // into the org was refused, for good.
+        killedJournal(dir, QUICK_LINES);
+        org.rows.set(
+          'Contact',
+          CONTACTS.map((id) => rec(id, 3, {}, 'LastName')),
+        );
+
+        await remove('--sweep-list', '--json');
+        expect(stderr).toContain(
+          '3 the call or a person made, which no sweep deletes, created from ',
+        );
+        expect(stderr).toContain(
+          `--accept-unread-call Contact@${QUICK_AT} settles it at your word`,
+        );
+        expect(stderr).not.toContain('delete by hand');
+        for (const id of CONTACTS) expect(stderr).toContain(id);
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({ unchecked: 'handWork' });
+        await expect(openCalls()).resolves.toHaveLength(1);
+
+        expect(await remove('--accept-unread-call', `Contact@${QUICK_AT}`, '--json')).toBe(0);
+
+        expect(JSON.parse(stdout).inFlightCall).toMatchObject({
+          settled: true,
+          by: 'accepted',
+          unchecked: 'handWork',
+        });
+        expect(org.deletes).toEqual([]);
+        expect(org.rows.get('Contact')).toHaveLength(3);
+        await expect(openCalls()).resolves.toEqual([]);
       });
 
       it('settles the call of a load taken back whole, deleting nothing, and names it no more', async () => {

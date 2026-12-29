@@ -2598,7 +2598,13 @@ describe('what a sweep lists', () => {
         classes: { made: 1, sameSave: 1, madeOver: 0, late: 0, untied: 0 },
       },
     ]);
-    expect(listing.handWork).toEqual([{ objectApiName: 'Opportunity', count: 1 }]);
+    expect(listing.handWork).toEqual([
+      {
+        objectApiName: 'Opportunity',
+        count: 1,
+        records: [{ id: id('006', 1), name: 'Typed by hand' }],
+      },
+    ]);
     expect(listing.untied).toEqual({
       objects: [{ objectApiName: 'Task', count: 2 }],
       refusal: expect.stringMatching(/Opportunity: 1\): hand work, likely/),
@@ -2617,7 +2623,14 @@ describe('what a sweep lists', () => {
       ...tiedInput(),
       unansweredRows: [{ objectApiName: 'Opportunity', rows: 3 }],
     });
-    expect(cut.handWork).toEqual([{ objectApiName: 'Opportunity', count: 1, ofCalls: 1 }]);
+    expect(cut.handWork).toEqual([
+      {
+        objectApiName: 'Opportunity',
+        count: 1,
+        records: [{ id: id('006', 1), name: 'Typed by hand' }],
+        ofCalls: 1,
+      },
+    ]);
     expect(cut.untied?.refusal).not.toContain('hand work, likely');
     expect(cut.untied?.refusalReasons?.[0]).toEqual({
       code: 'handWork',
@@ -2784,7 +2797,9 @@ describe('what a sweep takes', () => {
     // An asset hanging from nothing of the run, made in the run's window.
     org.add('Asset', rec(id('02i', 2), 'Typed by hand', RUN_USER, at(45)));
     const unlinked = await listSweep(org, tiedInput());
-    expect(unlinked.handWork).toEqual([{ objectApiName: 'Asset', count: 1 }]);
+    expect(unlinked.handWork).toEqual([
+      { objectApiName: 'Asset', count: 1, records: [{ id: id('02i', 2), name: 'Typed by hand' }] },
+    ]);
     expect(unlinked.untied?.refusal).toMatch(/hand work/);
     expect(unlinked.refusal).toBeUndefined();
     expect(unlinked.found.find((found) => found.objectApiName === 'Asset')).toMatchObject({

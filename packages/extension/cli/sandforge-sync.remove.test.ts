@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { ForgeSweepListing, ForgeTargetAutomation, MutedAutomation } from '@sandforge/shared';
+import { describeContacts } from '../src/test/describedContacts.js';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../src/test/memoryRemovalOrg.js';
 import { nodeSyncIdMap } from '../src/modules/sync/SyncIdMap.js';
 import {
@@ -1769,10 +1770,16 @@ describe('sandforge-sync --remove', () => {
         );
       };
 
-      it('refuses the word for a run that created nothing whose user what it wrote over tells', async () => {
+      it('refuses the word for a run that created nothing whose user what it wrote over tells, while a sweep has something of the call to delete', async () => {
         // Read nowhere, the user went untold, and the word settled a call
         // whose records the run's user had made in the org.
         wroteOverOnly();
+        describeContacts(org);
+        org.add(
+          'Contact',
+          { Id: fakeId('003', 7), AccountId: OVER, CreatedById: MEMORY_ORG_USER },
+          plus(1_000),
+        );
         const exit = stubExit();
         const before = readFileSync(runFile, 'utf8');
 
@@ -1788,7 +1795,7 @@ describe('sandforge-sync --remove', () => {
           ),
         ).toBe(1);
 
-        expect(exit.stderr()).toContain('with the user it wrote as, date the call');
+        expect(exit.stderr()).toContain('1 tied to the run, which --sweep deletes');
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(await refused()).toContain('that broke once it was out');
       });
@@ -1918,27 +1925,26 @@ describe('sandforge-sync --remove', () => {
         expect(await refused()).toBeUndefined();
       });
 
-      it('refuses the word for a run that created nothing whose user is kept, whose listing looks', async () => {
+      it('looks through the window of a run that created nothing whose user is kept, and settles its call by that look', async () => {
         nothingCreated(true);
+        describeContacts(org);
         const exit = stubExit();
-        const before = readFileSync(runFile, 'utf8');
 
-        expect(
-          await exitOf(
-            '--remove',
-            runFile,
-            '--target',
-            'TGT',
-            '--accept-unread-call',
-            word(),
-            '--json',
-          ),
-        ).toBe(1);
-
-        expect(exit.stderr()).toContain(
-          'the run created nothing, and its writes, with the user it wrote as, date the call',
+        await exitOf(
+          '--remove',
+          runFile,
+          '--target',
+          'TGT',
+          '--accept-unread-call',
+          word(),
+          '--json',
         );
-        expect(readFileSync(runFile, 'utf8')).toBe(before);
+
+        expect(exit.stderr()).toContain('is settled: this listing looked at Contact through the');
+        expect(lastLine()).toMatchObject({
+          callSettled: { object: 'Contact', at, by: 'sweep-list' },
+        });
+        expect(await refused()).toBeUndefined();
       });
 
       it('refuses the word when whether a record of the run is left cannot be read, writing nothing', async () => {
@@ -2203,31 +2209,7 @@ describe('sandforge-sync --remove', () => {
         for (const n of [7, 8, 9]) {
           org.add('Contact', { Id: fakeId('003', n), CreatedById: MEMORY_ORG_USER }, after);
         }
-        // Described as a real org describes a contact: who created it and when,
-        // the account it hangs from, and records that may be deleted.
-        org.changeSchema(
-          'Contact',
-          [
-            ['Id', 'id'],
-            ['Name', 'string'],
-            ['CreatedById', 'reference', 'User'],
-            ['CreatedDate', 'datetime'],
-            ['LastModifiedById', 'reference', 'User'],
-            ['LastModifiedDate', 'datetime'],
-            ['AccountId', 'reference', 'Account'],
-          ].map(([name, type, to]) => ({
-            name,
-            label: name,
-            type,
-            ...(to ? { referenceTo: [to] } : {}),
-          })),
-        );
-        const described = org.describe.bind(org);
-        vi.spyOn(org, 'describe').mockImplementation(async (name: string) => ({
-          ...((await described(name)) as object),
-          queryable: true,
-          deletable: true,
-        }));
+        describeContacts(org);
         const exit = stubExit();
         const before = readFileSync(runFile, 'utf8');
 
@@ -2236,7 +2218,7 @@ describe('sandforge-sync --remove', () => {
         expect(exit.stderr()).toContain(
           '  the call of 3 Contact row(s) the run stopped during stays named: 3 Contact ' +
             "record(s) the run's user created in its window are still in the org — 3 the call or " +
-            'a person made, which no sweep deletes: to look at and delete by hand, created from ',
+            'a person made, which no sweep deletes, created from ',
         );
         // The run's own call sent three: none of them is said to be a person's work.
         expect(exit.stderr()).toContain(
@@ -2245,9 +2227,19 @@ describe('sandforge-sync --remove', () => {
             "answer came for: look at them in the org, and delete there the run's own",
         );
         expect(JSON.parse(stdout).listing.handWork).toEqual([
-          { objectApiName: 'Contact', count: 3, ofCalls: 3 },
+          {
+            objectApiName: 'Contact',
+            count: 3,
+            ofCalls: 3,
+            records: [7, 8, 9].map((n) => ({ id: fakeId('003', n) })),
+          },
         ]);
-        expect(JSON.parse(stdout).inFlightCall).toEqual({ objectApiName: 'Contact', rows: 3, at });
+        expect(JSON.parse(stdout).inFlightCall).toEqual({
+          objectApiName: 'Contact',
+          rows: 3,
+          at,
+          unchecked: 'handWork',
+        });
         expect(readFileSync(runFile, 'utf8')).toBe(before);
         expect(org.deletes).toEqual([]);
       });

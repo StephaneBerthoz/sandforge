@@ -49,6 +49,9 @@ import {
   jobWords,
   loadRemovalStatus,
   mayBeAJob,
+  settleLoadCall,
+  type LoadCallSettled,
+  type LoadCallToSettle,
 } from '../src/modules/frozendataset/loadCallSettle.js';
 import { createdRead } from '../src/modules/seed/seedRunSweep.js';
 import {
@@ -608,10 +611,17 @@ export function sasStoreOf(sasDir: string, orgId: string): SasReferenceIdMapping
  * records no longer set the org's clock against the call, is settled at the
  * person's word alone (`loadCallSettle`).
  */
-export {
-  settleLoadCall,
-  type LoadCallToSettle,
-} from '../src/modules/frozendataset/loadCallSettle.js';
+export { settleLoadCall, type LoadCallToSettle };
+
+/** `own` as its look left it, for the step's `--json`: settled, or why no sweep can settle it. */
+export function markCall(
+  own: OwnCall,
+  { settled, unchecked }: Pick<LoadCallSettled, 'settled' | 'unchecked'>,
+  by: 'sweep' | 'sweep-list',
+): void {
+  if (settled) Object.assign(own, { settled: true, by });
+  else if (unchecked !== undefined) own.unchecked = unchecked;
+}
 
 /** The code a call accepted at a word is refused with while the load's records still date its window. */
 export const UNREAD_CALL_READABLE = 'UNREAD_CALL_READABLE';
@@ -633,25 +643,8 @@ export interface AcceptedLoadCalls {
   refused?: RunRefusal;
 }
 
-/**
- * Settle, at the person's word (`--accept-unread-call <Object>@<date>`), the
- * calls of the loads of the sas into the target whose window no sweep can
- * check: of a load that names no record it created that is still in the org
- * or its recycle bin — taken back whole, its window was no longer dated, and
- * every sweep of it was refused —, or of a load stopped before it named a
- * record, which no removal and no sweep reads. Each marked `by: "accepted"`,
- * nothing deleted. Refused, nothing written (`UNREAD_CALL_READABLE`), while a
- * record the load created is still there to date the window, which
- * `--sweep-list` then looks through; when that could not be read; or as a
- * user without View All Data, who may not see such a record (`unseenIn`).
- * Refused too (`CALL_UNDERWAY`) while the org may still be running a call
- * named, with the time to give the word again (`wordBeforeCallEnds.ts`).
- *
- * @param open - The calls the store names open (`stoppedCalls`).
- * @param createdOf - The records the load of a call created, by object, as its mapping names them.
- * @param badLine - Ends the command on a word that names no call open (exit 2).
- */
-export async function acceptLoadCalls(input: {
+/** What {@link acceptLoadCalls} is given. */
+interface AcceptLoadInput {
   accepted: readonly string[];
   open: readonly StoppedCall[];
   /** Undefined for a load the sas no longer records, which settles nothing. */
@@ -665,7 +658,96 @@ export async function acceptLoadCalls(input: {
   removalLine?: string;
   badLine: (why: string) => never;
   now?: () => Date;
-}): Promise<AcceptedLoadCalls> {
+  /**
+   * Reads what a sweep of the load of a call would delete, as `--sweep-list`
+   * does. Absent, the word is refused while a record of the load dates the
+   * call's window.
+   */
+  look?: (stopped: StoppedCall) => Promise<ForgeSweepListing | undefined>;
+}
+
+/** What settles a call whose window a sweep can check, and what stands in the way. */
+function listingSettles(otherwise: string): string {
+  return (
+    `${sweepOptionWords('--sweep-list')} looks through it, and it or --sweep settles the call ` +
+    `once nothing of it is left there; ${otherwise}`
+  );
+}
+
+/** What the window of a call holds of it, and why the word does not settle it, when it does not. */
+interface WindowLooked {
+  found: LoadCallSettled;
+  refused?: string;
+}
+
+/**
+ * What the window of a call holds of it, looked through as `--sweep-list`
+ * looks, nothing written: settled when that is nothing, `unchecked` when it is
+ * the call's or a person's, which the word settles. Undefined where no list
+ * was read, or none tells a Bulk API job's records.
+ */
+async function throughTheWindow(
+  input: AcceptLoadInput,
+  stopped: StoppedCall,
+  created: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>,
+): Promise<WindowLooked | undefined> {
+  const listing = mayBeAJob(stopped.call) ? undefined : await input.look?.(stopped);
+  if (!listing) return undefined;
+  const removal = input.removalLine ?? 'remove';
+  const found = await settleLoadCall({
+    store: { settleCall: async () => true },
+    stopped,
+    created,
+    removal: input.removal,
+    listing,
+    by: 'sweep-list',
+    removalLine: removal,
+    ...(input.now ? { now: input.now } : {}),
+  });
+  if (found.settled) return { found };
+  if (found.unchecked === undefined) {
+    return {
+      found,
+      refused: listingSettles(
+        found.why?.code === 'left' ? found.line.trim() : pastTheWindowWords(stopped.call, removal),
+      ),
+    };
+  }
+  // What the call left was counted, by a user who may see some of it alone.
+  const unseen = await unseenIn(input.removal, input.target);
+  return {
+    found,
+    ...(unseen !== undefined
+      ? {
+          refused:
+            `${unseen}, and a record of the call it cannot see may still be there: run the same ` +
+            'command as a user who has View All Data',
+        }
+      : {}),
+  };
+}
+
+/**
+ * Settle, at the person's word (`--accept-unread-call <Object>@<date>`), the
+ * calls of the loads of the sas into the target whose window no sweep can
+ * check: of a load that names no record it created that is still in the org
+ * or its recycle bin — taken back whole, its window was no longer dated, and
+ * every sweep of it was refused —, or of a load stopped before it named a
+ * record, which no removal and no sweep reads. Each marked `by: "accepted"`,
+ * nothing deleted. While a record the load created is still there to date the
+ * window, it is looked through first (`look`): the word settles the call for
+ * what the call or a person made there, and is refused, nothing written
+ * (`UNREAD_CALL_READABLE`), for what a sweep deletes, records tied to the
+ * load; when that could not be read; or as a user without View All Data, who
+ * may not see such a record (`unseenIn`).
+ * Refused too (`CALL_UNDERWAY`) while the org may still be running a call
+ * named, with the time to give the word again (`wordBeforeCallEnds.ts`).
+ *
+ * @param open - The calls the store names open (`stoppedCalls`).
+ * @param createdOf - The records the load of a call created, by object, as its mapping names them.
+ * @param badLine - Ends the command on a word that names no call open (exit 2).
+ */
+export async function acceptLoadCalls(input: AcceptLoadInput): Promise<AcceptedLoadCalls> {
   const { accepted, target } = input;
   const open = input.open.filter(({ call }) => call.job === undefined);
   const job = input.open.find(
@@ -690,6 +772,25 @@ export async function acceptLoadCalls(input: {
         `${open.length > 0 ? open.map(({ call }) => callWord(call)).join(', ') : 'none'}).`,
     );
   }
+  // First of all: until a call has ended, nothing else read says anything of it.
+  let tooEarly: RunRefusal | undefined;
+  try {
+    tooEarly = await wordBeforeCallEnds({
+      calls: named.flatMap(({ stopped }) => (stopped ? [stopped.call] : [])),
+      serverTime: () => input.removal.serverTime(),
+      now: input.now,
+    });
+  } catch (err: unknown) {
+    tooEarly = {
+      code: UNREAD_CALL_READABLE,
+      message:
+        `${ACCEPT_UNREAD_CALL}: whether ${target} is still running a call it names could not be ` +
+        `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
+    };
+  }
+  if (tooEarly !== undefined) return { settled: [], lines: [], refused: tooEarly };
+  /** What the look through the window of each call a sweep can check found of it. */
+  const looked = new Map<StoppedCall, LoadCallSettled>();
   for (const { stopped } of named) {
     if (stopped === undefined) continue;
     const created = input.createdOf(stopped);
@@ -724,6 +825,11 @@ export async function acceptLoadCalls(input: {
       };
     }
     if (dated.written !== undefined) {
+      const window = await throughTheWindow(input, stopped, created);
+      if (window && window.refused === undefined) {
+        looked.set(stopped, window.found);
+        continue;
+      }
       return {
         settled: [],
         lines: [],
@@ -735,9 +841,8 @@ export async function acceptLoadCalls(input: {
             `of ${callWord(stopped.call)}: ` +
             (mayBeAJob(stopped.call)
               ? jobWords(stopped.call, input.removalLine ?? 'remove')
-              : `${sweepOptionWords('--sweep-list')} looks through it, and it or --sweep ` +
-                'settles the call once nothing of it is left there; ' +
-                pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')) +
+              : (window?.refused ??
+                listingSettles(pastTheWindowWords(stopped.call, input.removalLine ?? 'remove')))) +
             '. Nothing was deleted.',
         },
       };
@@ -759,32 +864,32 @@ export async function acceptLoadCalls(input: {
       };
     }
   }
-  let tooEarly: RunRefusal | undefined;
-  try {
-    tooEarly = await wordBeforeCallEnds({
-      calls: named.flatMap(({ stopped }) => (stopped ? [stopped.call] : [])),
-      serverTime: () => input.removal.serverTime(),
-      now: input.now,
-    });
-  } catch (err: unknown) {
-    tooEarly = {
-      code: UNREAD_CALL_READABLE,
-      message:
-        `${ACCEPT_UNREAD_CALL}: whether ${target} is still running a call it names could not be ` +
-        `read (${err instanceof Error ? err.message : String(err)}). Nothing was deleted.`,
-    };
-  }
-  if (tooEarly !== undefined) return { settled: [], lines: [], refused: tooEarly };
   const settledAt = (input.now?.() ?? new Date()).toISOString();
   const settled: InFlightCall[] = [];
   const lines: string[] = [];
   for (const { stopped } of named) {
     if (stopped === undefined) continue;
     const { objectApiName, rows, at } = stopped.call;
+    const found = looked.get(stopped);
+    // Nothing of it in its window: settled by that look, as the listing settles it.
+    const by = found?.settled ? 'sweep-list' : 'accepted';
     const kept = await input.store
-      .settleCall(stopped.call, stopped.loadedAt, 'accepted', settledAt)
+      .settleCall(stopped.call, stopped.loadedAt, by, settledAt)
       .catch(() => false);
-    if (kept) settled.push({ objectApiName, rows, at, settled: true, by: 'accepted' });
+    if (kept) {
+      settled.push({
+        objectApiName,
+        rows,
+        at,
+        settled: true,
+        by,
+        ...(found?.unchecked !== undefined ? { unchecked: found.unchecked } : {}),
+      });
+      if (found?.settled) {
+        lines.push(found.line);
+        continue;
+      }
+    }
     lines.push(
       kept
         ? `  the call of ${rows} ${objectApiName} row(s), sent ${minuteOf(at)}, was settled as ` +

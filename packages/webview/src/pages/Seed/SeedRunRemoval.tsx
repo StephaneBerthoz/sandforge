@@ -74,6 +74,7 @@ const SEED_CALL_KEYS: RemovalCallKeys = {
   unswept: 'seed.removal.callUnswept',
   unchecked: 'seed.removal.callUnchecked',
   uncheckedUser: 'seed.removal.callUncheckedUser',
+  judged: 'seed.removal.callJudged',
 };
 
 /** What it says of that call where the target allows no delete, and so no sweep. */

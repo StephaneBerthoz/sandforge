@@ -459,7 +459,7 @@ describe('whether a sweep’s listing looked through the call’s window', () =>
     const window = [AT + ahead - 5_000, AT + ahead + SWEEP_TRAIL_MS] as const;
     const unseen = {
       why: { code: 'notLooked' },
-      words: 'the sweep did not look at Contact: what the call left there is to check by hand',
+      words: 'the sweep did not look at Contact',
     };
     expect(callUncovered(listing(...window, { looked: ['Account'] }), CALL, ahead)).toEqual(unseen);
     expect(
@@ -513,6 +513,10 @@ describe('settling the call once a sweep looked through its window', () => {
     unseen: async () => undefined,
   });
   const base = { run, call: CALL, listing: covering, clock: clockAt(0), now };
+  /** The word that settles the call, and what it does, as a line that sends to it ends. */
+  const WORD =
+    `--accept-unread-call Contact@${CALL.at} of the removal of the run's file settles it at your ` +
+    'word, deleting nothing of the call, as that removal undoes the rest of the run';
 
   it('writes the mark to the run’s file and says it, nothing of the call’s object left in its window', async () => {
     const store = { settleInFlight: vi.fn(async () => true) };
@@ -574,7 +578,7 @@ describe('settling the call once a sweep looked through its window', () => {
         "record(s) the run's user created in its window are still in the org — 2 tied to the " +
         'run, which --sweep deletes; 1 made late, which --sweep-late deletes; 1 tied to nothing, ' +
         'which --sweep-untied deletes unless hand work is seen; 150 the call or a person made, ' +
-        `which no sweep deletes: to look at and delete by hand, created from ` +
+        `which no sweep deletes, created from ` +
         `${covering.window?.from} to ${CALL_ENDS}, at most 3 of them the call's; ` +
         '--sweep-list lists them',
       why: {
@@ -617,8 +621,8 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(settled.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 5 Contact record(s) ' +
         "the run's user created in its window are still in the org — 1 made late, which " +
-        '--sweep-late deletes; 2 the call or a person made, which no sweep deletes: to look at and ' +
-        `delete by hand, created from ${covering.window?.from} to ${CALL_ENDS}; 2 the ` +
+        '--sweep-late deletes; 2 the call or a person made, which no sweep deletes, ' +
+        `created from ${covering.window?.from} to ${CALL_ENDS}; 2 the ` +
         'sweep kept or the org refused; --sweep-list lists them',
     );
     expect(settled.why).toMatchObject({
@@ -652,14 +656,16 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(pastBound.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: 10000 Contact ' +
         "record(s) or more the run's user created in its window, past what a sweep deletes of " +
-        'one object: it deletes none of them, and what is left there is to check and delete by ' +
-        'hand',
+        'one object: it deletes none of them; look at them in the org, and delete there only ' +
+        `what you know the call wrote; once you have, ${WORD}: what stays there is in no file, ` +
+        'and no removal names the call again',
     );
+    expect(pastBound.unchecked).toBe('handWork');
     expect(pastBound.why).toEqual({ code: 'overBound', count: 10_000 });
     expect(unread.why).toEqual({ code: 'unread' });
     expect(unread.line).toBe(
       '  the call of 3 Contact row(s) the run stopped during stays named: the sweep could not ' +
-        'read Contact: what is left there is to check by hand',
+        'read Contact: --sweep-list looks there again, and says what settles the call',
     );
   });
 
@@ -713,8 +719,11 @@ describe('settling the call once a sweep looked through its window', () => {
     expect(apart.line).toBe(
       "  the call of 3 Contact row(s) the run stopped during stays named: the org's clock " +
         "stands 596s from where it stood as the run wrote, by how it dated the run's records: " +
-        'the call cannot be placed in the window',
+        'the call cannot be placed in the window: look in the org for what the call wrote, 3 ' +
+        `Contact record(s) at most, created in the ten minutes after 2026-10-14 08:00 UTC; once ` +
+        `you have, ${WORD}`,
     );
+    expect(apart.unchecked).toBe('unplaced');
     // Undated, the run's records check nothing, and settle nothing.
     const undated = await settleCoveredCall({
       ...base,

@@ -459,7 +459,14 @@ describe('sandforge-clone --remove of a run whose --upsert wrote over records of
 
     const listed = await remove(journals.pathOf('leads'), '--sweep-list');
 
-    expect(listed.listing?.handWork).toEqual([{ objectApiName: 'Lead', count: 2, ofCalls: 2 }]);
+    expect(listed.listing?.handWork).toEqual([
+      {
+        objectApiName: 'Lead',
+        count: 2,
+        ofCalls: 2,
+        records: [{ id: fakeId('00Q', 1) }, { id: fakeId('00Q', 2) }],
+      },
+    ]);
     expect(stderr).toContain('hand work, or what the run wrote in a call no answer came for');
     expect(
       unansweredCallsOf({

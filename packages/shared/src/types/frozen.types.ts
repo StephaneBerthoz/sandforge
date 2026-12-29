@@ -30,7 +30,12 @@ import type {
   ForgeUndoStatus,
   RunDeliverability,
 } from './forge.types.js';
-import type { SyncObjectResult, SyncValidationRule, CallStaysWhy } from './sync.types.js';
+import type {
+  SyncObjectResult,
+  SyncValidationRule,
+  CallStaysWhy,
+  CallUnchecked,
+} from './sync.types.js';
 import type { LinkedWithoutField } from './clone.types.js';
 import type { SeedLimitCost } from './seed.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
@@ -1762,6 +1767,8 @@ export interface FrozenLoadCallResult extends FrozenLoadCallInfo {
   said: string;
   /** Why it stays named, for the page to word. Absent once settled. */
   why?: FrozenCallStaysWhy;
+  /** Set when no sweep settles it, and why: the command line does, at the person's word. */
+  unchecked?: CallUnchecked;
 }
 
 /**

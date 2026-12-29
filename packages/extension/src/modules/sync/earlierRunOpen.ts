@@ -321,12 +321,13 @@ export function panelWayOut(
   const where = ended?.inHistory === true ? '' : 'under "Runs the history does not list", ';
   const removal = `in History on the Sync page, ${where}delete what it created with "Sweep first" ticked`;
   const settles = "is settled once that sweep finds nothing of it left in the call's window";
-  // Nothing the run created left in the org to date that window, no sweep
-  // can: the card names the command that settles it at your word.
+  // Nothing the run created left in the org to date that window, or records
+  // there that may be someone's work, no sweep can: the card names the command
+  // that settles it at your word.
   const gone =
-    "; when nothing the run created is left in the org to date it, the run's card names the " +
-    "command that settles the call at your word: the run's removal, which undoes the " +
-    'rest of the run';
+    '; when nothing the run created is left in the org to date it, or it holds what the call or ' +
+    "someone made, the run's card names the command that settles the call at your word: the " +
+    "run's removal, which undoes the rest of the run";
   if (whys.has('broken')) {
     const which = whys.has('call')
       ? 'a call it stopped during, or that broke once it was out,'

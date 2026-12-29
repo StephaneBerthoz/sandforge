@@ -683,14 +683,16 @@ interface FrozenRemovalCallProps {
 }
 
 /**
- * What settles at the person's word a call no sweep can check, and the
- * command that takes it.
+ * What settles at the person's word a call no sweep settles, and the command
+ * that takes it: one no sweep can check, or one whose window holds what the
+ * call or someone made, to be looked at first (`judged`).
  */
-const FrozenCallWord: React.FC<Omit<FrozenRemovalCallProps, 'named'>> = ({
+const FrozenCallWord: React.FC<Omit<FrozenRemovalCallProps, 'named'> & { judged?: boolean }> = ({
   call,
   org,
   targetWord,
   replay,
+  judged = false,
 }) => {
   const { t } = useTranslation();
   const word =
@@ -705,8 +707,10 @@ const FrozenCallWord: React.FC<Omit<FrozenRemovalCallProps, 'named'>> = ({
             ? 'frozen.removal.callJobWord'
             : call.job
               ? 'frozen.removal.callJob'
-              : 'frozen.removal.callWord',
-          { org },
+              : judged
+                ? 'frozen.removal.callJudged'
+                : 'frozen.removal.callWord',
+          { org, object: call.objectApiName },
         )}
       </p>
       <code className="text-[10px] font-mono text-text-primary wrap-break-word">
@@ -745,7 +749,14 @@ const FrozenCallStays: React.FC<
         </p>
       );
     default:
-      return <CallStaysReason why={why} said={call.said} call={call} org={org} />;
+      return (
+        <>
+          <CallStaysReason why={why} said={call.said} call={call} org={org} />
+          {call.unchecked && (
+            <FrozenCallWord call={call} org={org} targetWord={targetWord} replay={replay} judged />
+          )}
+        </>
+      );
   }
 };
 

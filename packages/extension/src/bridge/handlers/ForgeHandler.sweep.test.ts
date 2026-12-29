@@ -575,7 +575,9 @@ describe('a sweep asked with a removal', () => {
 
     await handler.handle(buildMsg('forge:undo-sweep:request', { forgeId: 'forge-1' }));
 
-    expect(listed()?.handWork).toEqual([{ objectApiName: 'Lead', count: 1, ofCalls: 1 }]);
+    expect(listed()?.handWork).toMatchObject([
+      { objectApiName: 'Lead', count: 1, ofCalls: 1, records: [{ name: 'Lead' }] },
+    ]);
   });
 
   it('keeps what is tied to nothing while a run of another module wrote in its window', async () => {

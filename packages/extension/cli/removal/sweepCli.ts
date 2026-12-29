@@ -786,6 +786,23 @@ function sweepNoteLines(
 const OBJECTS_NAMED = 10;
 
 /**
+ * Which records the hand work a list names is, for a person to look at them
+ * in the org before they say whose they are: the first of each object by name
+ * and Id, and how many more, all of them under `--json`. Told to look at eight
+ * cases, "--sweep-list lists them", the list named none.
+ */
+function handWorkRecordLines(listing: Pick<ForgeSweepListing, 'handWork'>): string[] {
+  return listing.handWork.flatMap(({ objectApiName, records = [] }) =>
+    records.length > 0
+      ? [
+          `    ${objectApiName}: ` +
+            someOf(records.map(({ id, name }) => (name === undefined ? id : `${name} (${id})`))),
+        ]
+      : [],
+  );
+}
+
+/**
  * An option of a sweep, as a line names it to whoever reads it: the option
  * itself on this script's own output, or relayed by a command that takes it
  * (`sandforge-env destroy`, its `--sweep`); relayed by a command whose line
@@ -1098,6 +1115,7 @@ export function sweepListingLines(
     ...sweepClassLines(listing, take ?? {}, before),
     ...sweepGapLines(listing),
     ...sweepNoteLines(listing),
+    ...handWorkRecordLines(listing),
     ...(listing.refusal ? [`sweep refused: ${listing.refusal}`] : []),
   ];
 }

@@ -6,6 +6,7 @@ import type {
   ForgeRemovalLeftCount,
   ForgeSweepClasses,
   ForgeSweepLeftClass,
+  ForgeSweepHandWork,
   ForgeSweepListing,
   ForgeSweepMark,
   ForgeSweepObjectResult,
@@ -489,6 +490,40 @@ function refusalWords(
     .join(' ');
 }
 
+/** How many of an object's records of hand work the list names. */
+const HAND_WORK_NAMED = 10;
+
+/**
+ * The first records of the hand work found of an object, by name and Id, on
+ * demand: the person is asked to look at them in the org, and told a count
+ * alone had nothing to look them up by.
+ */
+const HandWorkRecords: React.FC<{ records: ForgeSweepHandWork['records'] }> = ({
+  records = [],
+}) => {
+  const { t } = useTranslation();
+  if (records.length === 0) return null;
+  const named = records
+    .slice(0, HAND_WORK_NAMED)
+    .map(({ id, name }) => (name === undefined ? id : `${name} (${id})`))
+    .join(', ');
+  return (
+    <details className="ml-3">
+      <summary className="cursor-pointer text-text-secondary">
+        {t('runRemoval.sweep.names')}
+      </summary>
+      <span className="wrap-break-word">
+        {records.length > HAND_WORK_NAMED
+          ? t('runRemoval.sweep.objectsMore', {
+              objects: named,
+              formatted: formatNumber(records.length - HAND_WORK_NAMED),
+            })
+          : named}
+      </span>
+    </details>
+  );
+};
+
 /**
  * What a sweep could not look at, what of the target's automation it could
  * not read, the hand work that refuses it, and what it leaves whatever it is
@@ -532,20 +567,25 @@ const SweepNotes: React.FC<{
         </p>
       ))}
       {notes.handWork.map((count) => (
-        <p
+        <div
           key={count.objectApiName}
           data-testid={`forge-sweep-hand-work-${count.objectApiName}`}
           className="text-status-warning"
         >
-          {/* The run's own calls that got no answer may have written them:
-              said to be made by hand, they were left as someone's. */}
-          {count.ofCalls === undefined
-            ? counted(t, 'runRemoval.sweep.handWork', count.count, { object: count.objectApiName })
-            : counted(t, 'runRemoval.sweep.handWorkOfCalls', count.count, {
-                object: count.objectApiName,
-                ofCalls: formatNumber(count.ofCalls),
-              })}
-        </p>
+          <p>
+            {/* The run's own calls that got no answer may have written them:
+                said to be made by hand, they were left as someone's. */}
+            {count.ofCalls === undefined
+              ? counted(t, 'runRemoval.sweep.handWork', count.count, {
+                  object: count.objectApiName,
+                })
+              : counted(t, 'runRemoval.sweep.handWorkOfCalls', count.count, {
+                  object: count.objectApiName,
+                  ofCalls: formatNumber(count.ofCalls),
+                })}
+          </p>
+          <HandWorkRecords records={count.records} />
+        </div>
       ))}
       {(notes.leftInPlace ?? []).length > 0 && (
         <p data-testid="forge-sweep-left-in-place" className="text-text-secondary wrap-break-word">
@@ -670,7 +710,7 @@ export interface ForgeSweepListingViewProps {
  * What a sweep would take, read before anything is deleted: the window and
  * the objects looked at, what it takes with no more asked, per object the
  * records found and how the extension classed them — a few of their names on
- * demand, never an id —, the ticks that take what it keeps, what could not be
+ * demand, never an id but for hand work, looked up in the org by it —, the ticks that take what it keeps, what could not be
  * looked at, why the sweep would be refused, and what stays whatever is
  * ticked, and why.
  *

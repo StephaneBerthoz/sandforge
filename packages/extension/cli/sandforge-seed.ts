@@ -109,6 +109,7 @@ import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
 import {
   ACCEPT_FLAGS,
+  ACCEPT_UNREAD_CALL_HELP,
   acceptSeedCalls,
   acceptedArgsOf,
   refuseUnnamed,
@@ -685,15 +686,7 @@ Delete what a run created:
                          nothing of it, never with --sweep-list or --preview;
                          refused (UNREAD_JOB_NOT_ENDED, exit 1) before the
                          time it is priced to end. Repeated for each job.
-  --accept-unread-call <Object>@<date>  settle at your word a call of the run
-                         whose window nothing it created, left in the org or
-                         its recycle bin, dates, as its removal's line names
-                         it; refused (UNREAD_CALL_READABLE, exit 1) while a
-                         record of the run is still there, or to a user without
-                         View All Data; and (CALL_UNDERWAY, exit 1) within ten
-                         minutes of the call, "retryAt" the time to give it
-                         again. Repeated per call.
-${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
+${ACCEPT_UNREAD_CALL_HELP}${REMOVAL_STAGING_HELP}  --json                 print the removal as JSON; refused before its first
                          delete, "refused": {"code", "message"}, the code its
                          line names: refused (CODE): ... — a production org
                          (PRODUCTION_TARGET), what fires as it deletes
@@ -3858,7 +3851,20 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     const reader = { command: 'sandforge seed --remove', noDelete: production !== undefined };
     ({ jobs, run } = await readJobs(subject.runs, run, conn, args, say, refuseTheRemoval, reader));
   }
-  ({ run, call } = await acceptSeedCalls(
+  const dates = datesIn(org.id, run.runId);
+  const sweepInput = (signal?: AbortSignal) =>
+    seedRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
+  /** What a sweep would delete, read; nothing is deleted, the run's own records included. */
+  const listed = async () => ({
+    clock,
+    listing: await listSweep(
+      givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge seed --sweep-list'))),
+      await sweepInput(),
+      earlier?.removalSpans ?? [],
+    ),
+  });
+  let createdLeft: boolean | undefined;
+  ({ run, call, createdLeft } = await acceptSeedCalls(
     subject,
     run,
     call,
@@ -3868,9 +3874,10 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     refuseTheRemoval,
     undefined,
     wordAlone,
+    listed,
   ));
   if (wordAlone) {
-    const end = wordAloneEnd(args.target, run, args);
+    const end = wordAloneEnd(args.target, run, args, createdLeft);
     for (const line of end.lines) say(line);
     if (args.json) output(end.status, [], 0);
     if (end.status !== 'success') process.exit(RECORDS_LEFT_EXIT);
@@ -3880,18 +3887,9 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   // REST call, whose records the org gave no id of before the run stopped.
   if (call && !call.settled) say(inFlightCallLine(call, args.target));
   const plan = syncRemovalPlan(run);
-  const dates = datesIn(org.id, run.runId);
-  const sweepInput = (signal?: AbortSignal) =>
-    seedRemovalSweepInput(conn, args.target, org.id, run, subject, clock, signal);
 
   if (args.sweepList) {
-    // What a sweep would delete, read and said; nothing is deleted, the
-    // run's own records included.
-    const listing = await listSweep(
-      givenBackHere(dates.reading(sweepOrgOf(conn, 'sandforge seed --sweep-list'))),
-      await sweepInput(),
-      earlier?.removalSpans ?? [],
-    );
+    const { listing } = await listed();
     // Read before a sweep, with what --sweep-late and --sweep-untied would
     // take: on stderr with --json, stdout carrying the listing alone.
     for (const line of sweepListingLines(listing, args.target, args, true)) say(line);

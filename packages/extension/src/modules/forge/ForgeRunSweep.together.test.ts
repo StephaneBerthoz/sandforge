@@ -231,7 +231,9 @@ describe('the sweeps made in one go, each of its own run', () => {
   it('is listed so too, before anything is deleted', async () => {
     const org = withTheSecond();
     const alone = await listSweep(sweepOrg(org), second());
-    expect(alone.handWork).toEqual([{ objectApiName: 'Contact', count: 1 }]);
+    expect(alone.handWork).toEqual([
+      { objectApiName: 'Contact', count: 1, records: [{ id: BY_HAND }] },
+    ]);
     expect(alone.untied?.objects).toEqual([{ objectApiName: 'Task', count: 1 }]);
 
     const [ofTheSecond, ofTheFirst] = await listSweeps(sweepOrg(org), [
@@ -256,7 +258,9 @@ describe('the sweeps made in one go, each of its own run', () => {
     const listings = await listSweeps(sweepOrg(org), [{ input: second() }, { input: first() }]);
 
     for (const { handWork } of listings) {
-      expect(handWork).toEqual([{ objectApiName: 'Contact', count: 1 }]);
+      expect(handWork).toEqual([
+        { objectApiName: 'Contact', count: 1, records: [{ id: BY_HAND }] },
+      ]);
     }
   });
 
@@ -310,7 +314,7 @@ describe('a sweep beside another run of this machine in its window', () => {
     org.row('Contact', FOR_OTHERS)!.AccountId = OTHERS;
     const outside = await listSweep(sweepOrg(org), beside({ outsideWindow: true }), []);
 
-    const said = [{ objectApiName: 'Contact', count: 1 }];
+    const said = [{ objectApiName: 'Contact', count: 1, records: [{ id: FOR_OTHERS }] }];
     expect(none.handWork).toEqual(said);
     expect(outside.handWork).toEqual(said);
   });

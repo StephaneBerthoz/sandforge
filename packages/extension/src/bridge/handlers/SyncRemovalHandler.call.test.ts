@@ -540,7 +540,16 @@ describe('the Sync page’s removal of a run killed during a REST call', () => {
       wrote.map((row) => ({ ...row, CreatedDate: '2026-09-20T10:07:05.000+0000' })),
     );
     vi.setSystemTime(Date.parse('2026-09-20T10:12:05.000Z'));
-    expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: false });
+    expect(await listed()).toEqual({
+      objectApiName: 'Contact',
+      rows: 1,
+      settled: false,
+      unchecked: {
+        at: '2026-09-20T10:02:05.000Z',
+        runFile: expect.stringContaining('run-killed.ndjson'),
+        why: 'handWork',
+      },
+    });
 
     org.rows.set('Contact', []);
     expect(await listed()).toEqual({ objectApiName: 'Contact', rows: 1, settled: true });

@@ -9,6 +9,7 @@
 
 import type {
   CallStaysWhy,
+  CallUnchecked,
   ForgeSweepListing,
   ForgeSweepResult,
   RunRemovalCall,
@@ -111,14 +112,13 @@ export const PANEL_OPTION_WORDS: OptionWords = (option) =>
   })[option] ?? option;
 
 /**
- * Of a call whose window cannot be checked, nothing the run created left in
- * the org to date it (`InFlightCall.unchecked`), what the card names the
- * command that settles it by: its date, and the run's file.
+ * Of a call no sweep settles (`InFlightCall.unchecked`), what the card names
+ * the command that settles it by: its date, and the run's file.
  */
 export function uncheckedOf(
   call: InFlightCall,
   runFile: string | undefined,
-): { unchecked?: { at: string; runFile: string; why: 'runGone' | 'userUnknown' } } {
+): { unchecked?: { at: string; runFile: string; why: CallUnchecked } } {
   return call.unchecked && runFile !== undefined
     ? { unchecked: { at: call.at, runFile, why: call.unchecked } }
     : {};

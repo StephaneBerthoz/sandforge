@@ -507,7 +507,7 @@ describe('SyncRunRemoval', () => {
     expect(call).toContain(
       'The call of 2 Account rows the run stopped during stays named, and the next run of its ' +
         'configuration is refused for it: what it wrote may still be in DEV-SANDBOX. The ' +
-        "removal's line below says why, and what deletes it.",
+        "removal's line below says why, and what settles it.",
     );
     expect(call).toContain('2 Account records created from 2026-10-17');
     expect(call).toContain('the call wrote them, 2 at most, or someone did by hand');
@@ -999,6 +999,62 @@ describe('SyncRunRemoval', () => {
       'The run created nothing in DEV-SANDBOX to tell the user it wrote as, whom a sweep looks for',
     );
     expect(call).not.toContain('stays named: the sweep was refused');
+  });
+
+  it('says what the call may have left to look at, then the command that settles it at your word', () => {
+    // Sent to delete them, and offered nothing else, the person was left
+    // between a colleague's cases and a run no removal settled.
+    const word =
+      'sandforge sync --remove /home/someone/storage/sync-runs/run-1.ndjson --target DEV-SANDBOX ' +
+      '--accept-unread-call Case@2026-10-14T08:00:06.000Z';
+    const unchecked = {
+      at: '2026-10-14T08:00:06.000Z',
+      runFile: '/home/someone/storage/sync-runs/run-1.ndjson',
+      why: 'handWork',
+    };
+    const look =
+      'Look in DEV-SANDBOX at the Case records the call may have written, and delete there only ' +
+      'those you know are its own. Once you have, the command line settles it at your word, ' +
+      'deleting nothing of the call, as that removal deletes or gives back the rest of the run; ' +
+      'what stays of it is in no file, and no removal names it again:';
+    render(<SyncRunRemoval runId="run-1" />);
+    answer('sync:removal:info', 'sync:removal:info:response', {
+      info: { ...KEPT, inFlight: { objectApiName: 'Case', rows: 3 } },
+    });
+    // The confirmation's list offers it already.
+    fireEvent.click(screen.getByTestId('sync-removal-remove'));
+    answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+      runId: 'run-1',
+      listing: { looked: ['Case'], found: [], unread: [], handWork: [] },
+      call: { objectApiName: 'Case', rows: 3, settled: false, unchecked },
+    });
+    expect(screen.getByTestId('sync-removal-call-unchecked').textContent).toBe(look + word);
+
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    answer('sync:remove', 'sync:remove:response', {
+      result: {
+        ...DONE,
+        status: 'partial',
+        inFlightCall: {
+          objectApiName: 'Case',
+          rows: 3,
+          settled: false,
+          said: '',
+          why: {
+            code: 'left',
+            left: { tied: 0, late: 0, untied: 0, handWork: 8, kept: 0 },
+            window: { from: '2026-10-14T07:59:59Z', to: '2026-10-14T08:10:06Z' },
+          },
+          unchecked,
+        },
+      },
+    });
+
+    const call = screen.getByTestId('sync-removal-call').textContent ?? '';
+    expect(call).toContain('stays named, and the next run of its configuration is refused for it');
+    expect(call).toContain('8 Case records created from 2026-10-14');
+    expect(call.endsWith(look + word)).toBe(true);
   });
 
   it('says the call the confirmation’s list settled, finding nothing of it, as the list’s doing', () => {

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { handWorkCounts, handWorkFound, mayBeOfCalls, unansweredOf } from './handWorkOfCalls.js';
+import {
+  handWorkCounted,
+  handWorkCounts,
+  handWorkFound,
+  mayBeOfCalls,
+  unansweredOf,
+} from './handWorkOfCalls.js';
+
+/** `count` records found of an object, without a name. */
+const found = (count: number) => Array.from({ length: count }, (_, n) => ({ id: `id-${n}` }));
 
 describe('hand work, told apart from what the run’s own calls may have written', () => {
   it('names the most of it the run’s unanswered calls sent of that object, spelled either way', () => {
@@ -10,20 +19,39 @@ describe('hand work, told apart from what the run’s own calls may have written
       { objectApiName: 'Contact', rows: 3 },
     ];
 
-    expect(handWorkFound('Lead', 40, calls)).toEqual({
+    expect(handWorkFound('Lead', found(40), calls)).toEqual({
       objectApiName: 'Lead',
       count: 40,
       ofCalls: 30,
+      records: found(40),
     });
     // Never more than what was found.
-    expect(handWorkFound('Lead', 12, calls)).toEqual({
+    expect(handWorkFound('Lead', found(12), calls)).toMatchObject({
       objectApiName: 'Lead',
       count: 12,
       ofCalls: 12,
     });
     // A run whose calls of the object were all answered wrote none of it.
-    expect(handWorkFound('Account', 2, calls)).toEqual({ objectApiName: 'Account', count: 2 });
-    expect(handWorkFound('Account', 2)).toEqual({ objectApiName: 'Account', count: 2 });
+    const answered = { objectApiName: 'Account', count: 2, records: found(2) };
+    expect(handWorkFound('Account', found(2), calls)).toEqual(answered);
+    expect(handWorkFound('Account', found(2))).toEqual(answered);
+  });
+
+  it('gives the Id and the name of each, a name that is its Id left out, and only counts them once swept', () => {
+    // Counted alone, the person told to look at them had nothing to find them by.
+    const listed = handWorkFound('Case', [
+      { id: '500000000000001AAA', name: '00001026' },
+      { id: '500000000000002AAA', name: '500000000000002AAA' },
+    ]);
+
+    expect(listed.records).toEqual([
+      { id: '500000000000001AAA', name: '00001026' },
+      { id: '500000000000002AAA' },
+    ]);
+    expect(handWorkCounted([listed])).toEqual([{ objectApiName: 'Case', count: 2 }]);
+    expect(handWorkCounted([{ ...listed, ofCalls: 1 }])).toEqual([
+      { objectApiName: 'Case', count: 2, ofCalls: 1 },
+    ]);
   });
 
   it('says in a line how many of each may be the run’s own, and nothing of it when none is', () => {

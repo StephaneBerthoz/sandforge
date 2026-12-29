@@ -2096,6 +2096,22 @@ describe('FrozenLoadRemoval, of a load killed during a call', () => {
       },
     });
     expect(left).toContain('25 Contact records created from 2026-09-24');
+    expect(left).not.toContain('--accept-unread-call');
+    // Looked through and left to the person: the word settles it.
+    const judged = resultOf({
+      why: {
+        code: 'left',
+        left: { tied: 0, late: 0, untied: 0, handWork: 25, kept: 0 },
+        window: { from: '2026-09-24T09:59:59Z', to: '2026-09-24T10:12:00Z' },
+      },
+      unchecked: 'handWork',
+    });
+    expect(judged).toContain('25 Contact records created from 2026-09-24');
+    expect(judged).toContain(
+      'Look in DEV-SANDBOX at the Contact records the call may have written, and delete there ' +
+        'only those you know are its own.',
+    );
+    expect(judged).toContain(`--accept-unread-call Contact@${CALL.at}`);
     const gone = resultOf({ why: { code: 'runGone' } });
     expect(gone).toContain('Nothing the load created is left in DEV-SANDBOX');
     expect(gone).toContain(`--accept-unread-call Contact@${CALL.at}`);

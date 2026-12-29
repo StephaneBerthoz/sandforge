@@ -41,6 +41,7 @@
 import type {
   CallStaysLeft,
   CallStaysWhy,
+  CallUnchecked,
   ForgeSweepListing,
   ForgeSweepResult,
   ForgeSweepWindow,
@@ -89,8 +90,12 @@ export interface InFlightCall {
    * Set when its window cannot be checked, and why: the run created
    * records, and none of them is left in the org or its recycle bin to date
    * that window (`runGone`); or it created none, and the user it wrote as
-   * cannot be told, which a sweep looks for (`userUnknown`). No sweep
-   * settles it then; the person does, {@link ACCEPT_UNREAD_CALL}.
+   * cannot be told, which a sweep looks for (`userUnknown`). Or when that
+   * window was looked through and a sweep can do no more: it holds records of
+   * the call's object the call or a person made, and nothing tells which
+   * (`handWork`); or the call has no place in it by the org's clock, or its
+   * object was not looked at (`unplaced`). No sweep settles it then; the
+   * person does, {@link ACCEPT_UNREAD_CALL}.
    */
   unchecked?: CallUnchecked;
   /**
@@ -101,7 +106,7 @@ export interface InFlightCall {
 }
 
 /** Why a call's window cannot be checked: see {@link InFlightCall.unchecked}. */
-export type CallUnchecked = 'runGone' | 'userUnknown';
+export type { CallUnchecked };
 
 /**
  * What a removal does beside settling a call at a word, as its line says it
@@ -531,7 +536,7 @@ export function callUncovered(
   if (!holds(listing.looked, object) || holds(unread, object) || holds(listing.notLooked, object)) {
     return {
       why: { code: 'notLooked' },
-      words: `the sweep did not look at ${object}: what the call left there is to check by hand`,
+      words: `the sweep did not look at ${object}`,
     };
   }
   if (ahead === undefined || listing.readAt === undefined) {
@@ -659,36 +664,62 @@ function callLeft(
 }
 
 /**
+ * What a call whose window holds what no sweep can judge is settled by: the
+ * person looks, and gives the word. What is there may be someone's work:
+ * nothing here says to delete it. Told to delete it by hand, with no other
+ * way out, the person was left between the work of a colleague and a call
+ * that every removal named again.
+ */
+function lookThenAccept(accepting: string): string {
+  return (
+    'look at them in the org, and delete there only what you know the call wrote; once you ' +
+    `have, ${accepting}: what stays there is in no file, and no removal names the call again`
+  );
+}
+
+/**
+ * Whether what stays of the call's object is for a person to judge: none of
+ * it tied to the run, which its sweep deletes and the next run would write
+ * again beside, nor kept by a sweep, which says why.
+ */
+function leftToJudge(left: CallStaysLeft): boolean {
+  return left.tied + left.kept === 0;
+}
+
+/**
  * The words for what stays of the call's object, or undefined when nothing
- * does. What is to delete by hand is said with the span it was created in,
- * as the listing says it, and with how many of it the call can have made when
- * there are more: a person has to find those records in the org, among what
- * people made there, and "in its window" gave no date to look by. Whose they
- * are nothing says: the call's own were named "hand work" here, and left in
- * the org as someone's.
+ * does. What the call or a person made is said with the span it was created
+ * in, as the listing says it, and with how many of it the call can have made
+ * when there are more: a person has to find those records in the org, among
+ * what people made there, and "in its window" gave no date to look by. Whose
+ * they are nothing says: the call's own were named "hand work" here, and left
+ * in the org as someone's.
+ *
+ * @param accepting - The word that settles the call, and what it does.
  */
 function callLeftWords(
   call: Pick<InFlightCall, 'objectApiName' | 'rows'>,
   left: CallStaysLeft,
   window: ForgeSweepWindow,
+  accepting: string,
   sweepOptionWords: OptionWords = asItIs,
-): CallStays | undefined {
+  noDelete = false,
+): (CallStays & { unchecked?: CallUnchecked }) | undefined {
   const object = call.objectApiName;
+  const judged = leftToJudge(left);
   const total = left.tied + left.late + left.untied + left.handWork + left.kept;
   if (total === 0) return undefined;
+  const deletedBy = (option: string): string =>
+    noDelete ? 'which no command deletes there' : `which ${sweepOptionWords(option)} deletes`;
   const parts = [
-    left.tied > 0
-      ? `${left.tied} tied to the run, which ${sweepOptionWords('--sweep')} deletes`
-      : '',
-    left.late > 0
-      ? `${left.late} made late, which ${sweepOptionWords('--sweep-late')} deletes`
-      : '',
+    left.tied > 0 ? `${left.tied} tied to the run, ${deletedBy('--sweep')}` : '',
+    left.late > 0 ? `${left.late} made late, ${deletedBy('--sweep-late')}` : '',
     left.untied > 0
-      ? `${left.untied} tied to nothing, which ${sweepOptionWords('--sweep-untied')} deletes ` +
-        'unless hand work is seen'
+      ? `${left.untied} tied to nothing, ${deletedBy('--sweep-untied')}` +
+        (noDelete ? '' : ' unless hand work is seen')
       : '',
     left.handWork > 0
-      ? `${left.handWork} the call or a person made, which no sweep deletes: to look at and delete by hand` +
+      ? `${left.handWork} the call or a person made, which no sweep deletes` +
         `, created from ${window.from} to ${window.to}` +
         (left.handWork > call.rows ? `, at most ${call.rows} of them the call's` : '')
       : '',
@@ -698,7 +729,12 @@ function callLeftWords(
     why: { code: 'left', left, window },
     words:
       `${total} ${object} record(s) the run's user created in its window are still in the org — ` +
-      `${parts.join('; ')}; ${sweepOptionWords('--sweep-list')} lists them`,
+      `${parts.join('; ')}; ${sweepOptionWords('--sweep-list')} lists them` +
+      (judged ? `: ${lookThenAccept(accepting)}` : '') +
+      (!judged && noDelete
+        ? ', and settles the call once those tied to the run are deleted in the org itself'
+        : ''),
+    ...(judged ? { unchecked: 'handWork' as const } : {}),
   };
 }
 
@@ -719,7 +755,7 @@ export interface CallSettled {
   line: string;
   /** Why it stays named, for a page to word in its language. Absent once settled. */
   why?: CallStaysWhy;
-  /** Set when its window cannot be checked, and why ({@link InFlightCall.unchecked}). */
+  /** Set when no sweep can settle it, and why ({@link InFlightCall.unchecked}). */
   unchecked?: CallUnchecked;
   /** Set while the org may still be running it ({@link InFlightCall.retryAt}). */
   retryAt?: string;
@@ -766,10 +802,26 @@ export async function settleCoveredCall(input: {
   const named = call.broke
     ? `  the call of ${call.rows} ${call.objectApiName} row(s) that broke once it was out`
     : `  the call of ${call.rows} ${call.objectApiName} row(s) the run stopped during`;
-  const stays = ({ why, words }: CallStays): CallSettled => ({
+  const stays = ({
+    why,
+    words,
+    unchecked,
+  }: CallStays & { unchecked?: CallUnchecked }): CallSettled => ({
     settled: false,
     line: `${named} stays named: ${words}`,
     why,
+    ...(unchecked ? { unchecked } : {}),
+  });
+  // Neither what the sweep left out nor a clock set since can be looked at
+  // again: sent back to the listing by the word, and to nothing by the
+  // listing, the call stayed named for good.
+  const unplaced = (why: CallStays): CallStays & { unchecked: CallUnchecked } => ({
+    why: why.why,
+    words:
+      `${why.words}: look in the org for what the call wrote, ${call.rows} ` +
+      `${call.objectApiName} record(s) at most, created in the ten minutes after ` +
+      `${minuteOf(call.at)}; once you have, ${accepting}`,
+    unchecked: 'unplaced',
   });
   // As the call went, by the run's file: the clock now may have been set since.
   const ahead = aheadAt(input.run.clock, call.at) ?? input.clock.ahead();
@@ -826,7 +878,9 @@ export async function settleCoveredCall(input: {
     };
   }
   const uncovered = callUncovered(listing, call, ahead);
-  if (uncovered !== undefined) return stays(uncovered);
+  if (uncovered !== undefined) {
+    return stays(uncovered.why.code === 'notLooked' ? unplaced(uncovered) : uncovered);
+  }
   if (!listing?.window || ahead === undefined) {
     return stays({ why: { code: 'notRead' }, words: 'the sweep read nothing' });
   }
@@ -854,8 +908,8 @@ export async function settleCoveredCall(input: {
       why: { code: 'overBound', count: pastBound.count },
       words:
         `${pastBound.count} ${object} record(s) or more the run's user created in its window, past ` +
-        'what a sweep deletes of one object: it deletes none of them, and what is left there is to ' +
-        'check and delete by hand',
+        `what a sweep deletes of one object: it deletes none of them; ${lookThenAccept(accepting)}`,
+      unchecked: 'handWork',
     });
   }
   if (
@@ -867,7 +921,9 @@ export async function settleCoveredCall(input: {
   ) {
     return stays({
       why: { code: 'unread' },
-      words: `the sweep could not read ${object}: what is left there is to check by hand`,
+      words:
+        `the sweep could not read ${object}: ${(input.optionWords ?? asItIs)('--sweep-list')} ` +
+        'looks there again, and says what settles the call',
     });
   }
   const left = callLeftWords(
@@ -877,11 +933,13 @@ export async function settleCoveredCall(input: {
       from: listing.window.from,
       to: lastDateOf(listing.window.to, call, ahead),
     },
+    accepting,
     input.optionWords,
+    input.noDelete,
   );
   if (left !== undefined) return stays(left);
   const apart = await clockApart(input.run, input.clock, ahead);
-  if (apart !== undefined) return stays(apart);
+  if (apart !== undefined) return stays(apart.why.code === 'clockApart' ? unplaced(apart) : apart);
   // Asked last, of a call nothing else keeps named: one read of the org.
   const unseen = await input.clock.unseen();
   if (unseen !== undefined) {
