@@ -45,7 +45,9 @@ import {
   memoryPermissionOrg,
   type MemoryPermissionOrgSetup,
 } from '../src/test/memoryPermissionOrg.js';
+import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { main, parseArgs, parseRemoveArgs, parseRunSummary } from './sandforge-clone';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 import {
   writePathOrderDefects,
   type WritePathStep,
@@ -1304,6 +1306,7 @@ describe('sandforge-clone target automation', () => {
       }
 
       afterEach(() => {
+        vi.unstubAllEnvs();
         if (dir) rmSync(dir, { recursive: true, force: true });
       });
 
@@ -1351,6 +1354,31 @@ describe('sandforge-clone target automation', () => {
             .map((gap) => [gap.field, gap.severity, gap.answeredBy]),
         ).toEqual([['Region__c', 'blocking', 'default "EMEA"']]);
       });
+
+      /*
+       * Given to `clone_record` as `defaultValues`, the value went twice to
+       * the server's standard error, which an MCP client keeps in its logs.
+       */
+      it.each(['sandforge mcp', CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY])(
+        'says a default was given, never its value, relayed by "%s"',
+        async (by) => {
+          vi.stubEnv(RELAYED_BY_VARIABLE, by);
+          withOrgs(regionRequired());
+          const file = configFile({
+            defaultValues: [{ object: 'Account', field: 'Region__c', value: 'EMEA' }],
+          });
+
+          expect(await run(argv('--skip-preflight', '--json', '--config', file))).toBeUndefined();
+
+          expect(errored).toContain('  Account.Region__c  set_default, default given');
+          expect(errored).toContain(
+            `    answered by the run's decision: default given — ${REQUIRED_WORDS}`,
+          );
+          expect(`${errored.join('\n')}${stderr}`).not.toContain('EMEA');
+          // The rows went in with it all the same.
+          expect(orgs.TGT.written).toEqual(['Account', 'Contact']);
+        },
+      );
     });
   });
 

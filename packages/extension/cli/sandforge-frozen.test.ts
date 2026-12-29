@@ -20,6 +20,7 @@ import {
   typeOrg,
 } from './sandforge-frozen.js';
 import { PREVIEW_UNREAD } from './removal/previewWords.js';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 
 /** A command line, as `process.argv` hands it over. */
 function argv(...args: string[]): string[] {
@@ -28,6 +29,7 @@ function argv(...args: string[]): string[] {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 /** Run a parse that is meant to be refused, and report the exit. */
@@ -1238,6 +1240,43 @@ describe('messageLines', () => {
       '  Trap_Email_Required (Email) — An email is required.',
       '  Trap_Phone_Format',
     ]);
+  });
+
+  it('gives no example of a default made of its own for each record when the MCP server was given its value', () => {
+    vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge mcp');
+    const example = 'Frozen territory 1';
+
+    const lines = messageLines({
+      type: 'frozen:load:preview:response',
+      payload: {
+        plan: {
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          plannedAt: '2026-10-16T10:00:00.000Z',
+          perObject: [],
+          excludedObjects: [],
+          removals: [],
+          placeholders: [],
+          requiredDefaults: [
+            {
+              objectApiName: 'ServiceTerritory',
+              field: 'Name',
+              affectedRecords: 2,
+              perRecord: 'name',
+              example,
+            },
+          ],
+          recordTypeIssues: 0,
+          personContacts: 0,
+          earlierLoads: 0,
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      'default for ServiceTerritory.Name: 2 record(s), each record its own, its rank appended: the field is the record name',
+    );
+    expect(lines.join('\n')).not.toContain(example);
   });
 
   it('names the rules a preview leaves out of an insert, and lists those of a placeholder', () => {

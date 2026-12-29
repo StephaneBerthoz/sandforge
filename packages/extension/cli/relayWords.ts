@@ -25,6 +25,16 @@ export function relayedByAnEnvironment(): boolean {
 }
 
 /**
+ * Whether the MCP server started this script itself: the values its lines
+ * could say were given to a tool, and what the script says goes to the
+ * server's standard error, which a client keeps in its logs. An environment
+ * the server relays is not one: it reads the values in the person's own file.
+ */
+export function startedByTheServer(): boolean {
+  return relayedBy()?.startsWith('sandforge mcp') === true;
+}
+
+/**
  * An option of this script as a line that describes the run names it: the
  * option itself, or, relayed by an environment, `words`, what stands for it
  * in the environment's file or command. Told "(--keep-contact-points)", the

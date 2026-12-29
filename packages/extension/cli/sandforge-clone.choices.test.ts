@@ -16,6 +16,7 @@ import {
   readChoicesFile,
   withTemplateFields,
 } from './sandforge-clone';
+import { RELAYED_BY_VARIABLE } from './scriptRunner.js';
 
 /*
  * The decisions taken on Review, the fields and objects left out, the filters
@@ -419,6 +420,10 @@ describe('--template and everything asked for', () => {
 });
 
 describe('choicesLines', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('says what the file brings, the flags included, each decision on a line', () => {
     const args = parseArgs(argv('--record', RECORD, '--config', fileOf('clone.json', CONFIG)));
 
@@ -436,6 +441,20 @@ describe('choicesLines', () => {
       '  Case.Origin  skip_rows "Fax" (record type Support)',
       '  ignore validation_rule|Contact|||Phone_Format',
     ]);
+  });
+
+  it('says a default was given, not its value, when the MCP server wrote the file and logs the line', () => {
+    const args = parseArgs(argv('--record', RECORD, '--config', fileOf('clone.json', CONFIG)));
+    vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge mcp');
+
+    const said = choicesLines(args);
+
+    expect(said).toContain('  Case.Region__c  set_default, default given');
+    expect(said.join('\n')).not.toContain('North');
+
+    // An environment the server relays reads its own file, the person's.
+    vi.stubEnv(RELAYED_BY_VARIABLE, 'sandforge env, relayed by sandforge mcp');
+    expect(choicesLines(args)).toContain('  Case.Region__c  set_default "North"');
   });
 
   it('says a decision to hold back rows the run holds back none of, and why', () => {

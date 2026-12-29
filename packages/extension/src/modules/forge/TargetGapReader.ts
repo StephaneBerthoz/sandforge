@@ -1584,7 +1584,10 @@ export type GapDecisions = Partial<
     | 'truncateFields'
     | 'fieldExclusions'
   >
->;
+> & {
+  /** Whether a default is said given without its value: the lines go to a log no one gave it to. */
+  defaultsUnsaid?: boolean;
+};
 
 /** Kinds of gap about one value of a picklist, which `value` names: a currency code is one. */
 const VALUE_KINDS: ReadonlySet<ForgeGapKind> = new Set<ForgeGapKind>([
@@ -1602,7 +1605,8 @@ const RECORD_TYPE_KINDS: ReadonlySet<ForgeGapKind> = new Set<ForgeGapKind>([
 
 /**
  * The decision of the run that answers `gap`, in the command's words —
- * `default "EMEA"` — or undefined while none does.
+ * `default "EMEA"`, or `default given` where values are not to be said
+ * (`defaultsUnsaid`) — or undefined while none does.
  *
  * Answered by the rules Review's Gaps tab reads a decision back by, for the
  * gaps the same read hands it (`decisionOf` in the webview's
@@ -1668,7 +1672,11 @@ export function gapAnsweredBy(
   const byDefault = offers.has('set_default')
     ? decisions.defaultValues?.find(sameField)
     : undefined;
-  if (byDefault) return `default "${String(byDefault.value)}"`;
+  if (byDefault) {
+    return decisions.defaultsUnsaid === true
+      ? 'default given'
+      : `default "${String(byDefault.value)}"`;
+  }
   if (offers.has('truncate') && decisions.truncateFields?.some(sameField)) {
     return "cut to the field's length";
   }

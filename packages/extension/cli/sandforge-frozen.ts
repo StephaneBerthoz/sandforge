@@ -133,7 +133,7 @@ import {
   previewObjectLines,
 } from './removal/previewWords.js';
 import { namedIn } from './removal/redatedByAutomation.js';
-import { relayTakes, relayedBy } from './relayWords.js';
+import { relayTakes, relayedBy, startedByTheServer } from './relayWords.js';
 import { sayDryRunVerdict, type DryRunVerdict } from './dryRunVerdict.js';
 import { frozenLoadVerdict } from './moduleVerdicts.js';
 import {
@@ -1198,7 +1198,8 @@ function perRecordNote(perRecord: 'token' | 'unique' | 'name', example?: string)
     perRecord === 'token'
       ? 'each record its own, from the token the value carries'
       : `each record its own, its rank appended: the field is ${perRecord === 'unique' ? 'unique in the target' : 'the record name'}`;
-  return example === undefined ? how : `${how} (first: "${example}")`;
+  // Made from the value a tool was given, which the server's log does not hold.
+  return example === undefined || startedByTheServer() ? how : `${how} (first: "${example}")`;
 }
 
 /** How many records a removal of the load would take. */

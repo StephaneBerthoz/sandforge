@@ -68,6 +68,7 @@ import {
   relayHoldsToItsPlan,
   relayTakes,
   relayedByAnEnvironment,
+  startedByTheServer,
 } from './relayWords.js';
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
@@ -2423,7 +2424,9 @@ export function choicesLines(
         `  ${m.object}  map_record_type "${m.from}" → ${m.to === null ? 'the default' : `"${m.to}"`}`,
     ),
     ...(decided?.defaultValues ?? []).map(
-      (d) => `  ${d.object}.${d.field}  set_default "${String(d.value)}"`,
+      (d) =>
+        `  ${d.object}.${d.field}  set_default` +
+        (startedByTheServer() ? ', default given' : ` "${String(d.value)}"`),
     ),
     ...(decided?.truncateFields ?? []).map((f) => `  ${f.object}.${f.field}  truncate`),
     ...(decided?.skippedRows ?? []).map((entry) => {
@@ -6573,6 +6576,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     ...args.decisions,
     fieldExclusions: args.fieldExclusions,
     excludedObjects: objectsLeftOut,
+    defaultsUnsaid: startedByTheServer(),
   };
   // What fires as it updates the records it inserted is asked with what
   // fires as it inserts them: in a client's sandbox, a flow on orders sent
