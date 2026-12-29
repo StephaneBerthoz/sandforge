@@ -215,6 +215,11 @@ describe('CloneWizard', () => {
 
       expect(useOrgStore.getState().selectedOrgId).toBe('org-1');
       expect(posted('org:select').map((message) => message.payload)).toEqual([{ orgId: 'org-1' }]);
+      // The empty line of the picker: no target, and nothing more sent.
+      fireEvent.change(screen.getByTestId('clone-target-select'), { target: { value: '' } });
+      expect(useOrgStore.getState().selectedOrgId).toBeNull();
+      expect(posted('org:select')).toHaveLength(1);
+      fireEvent.change(screen.getByTestId('clone-target-select'), { target: { value: 'org-1' } });
       expect(screen.getByTestId('clone-wizard-next').getAttribute('aria-disabled')).toBeNull();
       fireEvent.click(screen.getByTestId('clone-wizard-next'));
       fireEvent.click(screen.getByTestId('clone-obj-check-Account'));

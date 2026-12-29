@@ -154,6 +154,19 @@ describe('CheckpointPage', () => {
     expect(host.current?.sent('checkpoint:list')).toEqual([]);
   });
 
+  it('asks for an org again on the empty line of the picker, and sends no org to select', () => {
+    useOrgStore.setState({ orgs: [developerOrg()], selectedOrgId: 'org-dev' });
+    render(<CheckpointPage />);
+    answerList();
+    fireEvent.click(screen.getByTestId('checkpoint-org'));
+    fireEvent.click(screen.getByTestId('checkpoint-org-option-empty'));
+    expect(useOrgStore.getState().selectedOrgId).toBeNull();
+    expect(host.current?.sent('org:select')).toEqual([]);
+    expect(
+      screen.getByText('Pick an org to see its checkpoints, or to take one.'),
+    ).toBeInTheDocument();
+  });
+
   it('lists another org’s checkpoints once it is picked, never the first org’s under its name', () => {
     useOrgStore.setState({
       orgs: [

@@ -1160,6 +1160,17 @@ describe('DataOpsPage', () => {
       expect(screen.getByTestId('dataops-org-type').textContent).toBe('PROD');
     });
 
+    it('goes back to no org on the empty line of the picker, and sends no org to select', () => {
+      mockSendBridge.mockClear();
+      useOrgStore.setState({ orgs: [mockOrgs[0], secondOrg], selectedOrgId: 'org-1' });
+      render(<DataOpsPage />);
+      fireEvent.click(screen.getByTestId('dataops-org'));
+      fireEvent.click(screen.getByTestId('dataops-org-option-empty'));
+
+      expect(useOrgStore.getState().selectedOrgId).toBeNull();
+      expect(mockSendBridge).not.toHaveBeenCalledWith('org:select', expect.anything());
+    });
+
     it('says, with no org selected, to pick one in that list', () => {
       useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: null });
       render(<DataOpsPage />);

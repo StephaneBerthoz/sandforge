@@ -145,8 +145,10 @@ export const CheckpointPage: React.FC = () => {
   // sidebar and the other panels follow it, as they follow Monitor's.
   const selectOrg = useCallback(
     (id: string) => {
-      selectOrgLocal(id);
-      sendBridgeMessage('org:select', { orgId: id });
+      // The picker's empty line picks no org: the page asks for one, and
+      // nothing is sent, which the extension would refuse.
+      selectOrgLocal(id || null);
+      if (id) sendBridgeMessage('org:select', { orgId: id });
     },
     [selectOrgLocal],
   );

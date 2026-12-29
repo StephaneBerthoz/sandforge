@@ -79,8 +79,10 @@ export const CloneWizard: React.FC<CloneWizardProps> = ({
    */
   const selectTarget = useCallback(
     (id: string) => {
-      selectOrg(id);
-      sendBridgeMessage('org:select', { orgId: id });
+      // The picker's empty line picks no org: nothing is sent, which the
+      // extension would refuse.
+      selectOrg(id || null);
+      if (id) sendBridgeMessage('org:select', { orgId: id });
     },
     [selectOrg],
   );

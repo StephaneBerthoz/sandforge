@@ -285,8 +285,10 @@ export const DataOpsPage: React.FC = () => {
   // user to the Organizations page to pick one.
   const selectOrg = useCallback(
     (id: string) => {
-      selectOrgLocal(id);
-      sendBridgeMessage('org:select', { orgId: id });
+      // The picker's empty line picks no org: the page asks for one, and
+      // nothing is sent, which the extension would refuse.
+      selectOrgLocal(id || null);
+      if (id) sendBridgeMessage('org:select', { orgId: id });
     },
     [selectOrgLocal],
   );
