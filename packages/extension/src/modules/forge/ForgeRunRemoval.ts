@@ -3597,14 +3597,21 @@ async function unchangedOfOtherParts(
           const modifiedOf = new Map<string, number>();
           /** Those someone else changed as that part wrote: its removal keeps them. */
           const theirs = new Set<string>();
+          /** Those the target's automation dated anew once that part had ended, right after it created them. */
+          const reacted = new Set<string>();
           const wroteAs = { start, end };
           await changes?.learn(rows.map((row) => [lastChangeOf(row), objectApiName, wroteAs]));
           for (const row of rows) {
             if (typeof row.Id === 'string') {
               const key = recordKey(row.Id);
-              modifiedOf.set(key, epochOf(row.LastModifiedDate));
-              if (changes?.whose(lastChangeOf(row), objectApiName, wroteAs) === 'someone') {
-                theirs.add(key);
+              const change = lastChangeOf(row);
+              modifiedOf.set(key, change.modified);
+              if (changes?.whose(change, objectApiName, wroteAs) === 'someone') theirs.add(key);
+              else if (
+                !(change.modified <= (stoppedAt ?? end)) &&
+                changes?.reactedSoon(change, objectApiName)
+              ) {
+                reacted.add(key);
               }
             }
           }
@@ -3615,7 +3622,8 @@ async function unchangedOfOtherParts(
             const modified = modifiedOf.get(key);
             if (modified === undefined) return;
             const stampedByRemoval = modified <= (stamped.get(key) ?? Number.NaN);
-            if (
+            if (reacted.has(key)) unchanged.add(place + offset);
+            else if (
               !stampedByRemoval &&
               stoppedAt !== undefined &&
               modified > stoppedAt &&

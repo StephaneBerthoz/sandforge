@@ -837,6 +837,46 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
     expect(asked).toEqual(tookBeside(resumed));
   });
 
+  // Dated anew by the target's automation once its part had ended, the
+  // opportunity is no one's change: the cut part's removal takes it. Told of
+  // no automation, the resume's removal took it for changed since, and kept
+  // nowhere what its own deletes then left on it.
+  it('takes the opportunity an automation dated anew right after its part, whichever part goes first', async () => {
+    theRun();
+    const integration = '005000000000088AAA';
+    const [resumed, cut] = history();
+    store.set(
+      'forge:history',
+      [
+        { ...resumed, wroteToEarlierParts: [] },
+        {
+          ...cut,
+          writtenBetween: {
+            ...PART_0,
+            lastModified: [
+              {
+                objectApiName: 'Opportunity',
+                records: 5,
+                by: [{ userId: integration, records: 5, soon: 5 }],
+              },
+            ],
+          },
+        },
+      ],
+      'forge',
+    );
+    setClock(at('10:00:07'));
+    org.edit('Opportunity', OPPORTUNITY.target, { Name: 'O-1' }, integration);
+    setClock(at('10:04:00'));
+
+    expect(await beside('run-resumed')).toMatchObject({ under: [] });
+    expect(tookBeside(await remove('run-resumed', at('10:05:00')))).toEqual({});
+    const cutRemoved = await remove('run-cut', at('10:08:00'));
+
+    expect(kept(cutRemoved?.objects)).toEqual([]);
+    expect(left()).toEqual({});
+  });
+
   it('reads none of the part’s own records while nothing goes from under a changed one', async () => {
     theRun();
     const read: string[] = [];
