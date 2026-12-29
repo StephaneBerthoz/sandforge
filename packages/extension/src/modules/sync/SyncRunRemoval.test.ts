@@ -836,11 +836,68 @@ describe('removeSyncRun, of two runs that wrote over the same record, newest fir
     expect(org.all('Contact')[0]).toMatchObject({ LastName: 'Before' });
   });
 
-  it("takes a change made between the two as the runs' own when the user they write as made it", async () => {
-    // Where people sign in as the runs' user, theirs cannot be told apart.
-    const { removedSecond } = await twoRuns(MEMORY_ORG_USER, 20);
+  it('leaves to it too a change made between the two by hand, signed in as the user the runs write as', async () => {
+    const { org, store, removedSecond, removedFirst } = await twoRuns(MEMORY_ORG_USER, 20);
 
-    expect(removedSecond.earlierStamped).toEqual([{ runId: 'run-1', records: 1 }]);
+    expect(org.all('Contact')[0]).toMatchObject({ LastName: 'Changed between' });
+    expect(removedSecond.earlierStamped).toBeUndefined();
+    expect(store.of('run-1').removalStamps).toBeUndefined();
+    expect(removedFirst.result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Contact', restored: 0, keptChanged: 1 }),
+    ]);
+  });
+
+  it('leaves to a session a change made by hand between two of its writes, signed in as its user', async () => {
+    const removed = async (heldAt: number) => {
+      const org = new MemoryRestoreOrg({});
+      org.add('Contact', { Id: HELD, LastName: 'Run 2' }, minutesAgo(10));
+      const { earlierStamped } = await removeSyncRun({
+        run: updating('run-2', 10, {
+          [HELD.slice(0, 15)]: { at: minutesAgo(heldAt), by: MEMORY_ORG_USER },
+        }),
+        org,
+        includeChanged: false,
+        store: statesByRun(),
+        backups: backupsOf({ 'before-run-2': 'Changed between' }),
+        earlierRuns: [
+          {
+            ...updating('run-1', 30),
+            startedAt: minutesAgo(90),
+            realtime: true,
+            pauses: [{ from: minutesAgo(80), to: minutesAgo(40) }],
+          },
+        ],
+      });
+      return earlierStamped;
+    };
+
+    // By hand, in its pause; then its own, within its last call.
+    expect(await removed(60)).toBeUndefined();
+    expect(await removed(35)).toEqual([{ runId: 'run-1', records: 1 }]);
+  });
+
+  it('tells what a run between the two wrote, as the same user, from a change made by hand', async () => {
+    const org = new MemoryRestoreOrg({});
+    org.add('Contact', { Id: HELD, LastName: 'Run 3' }, minutesAgo(10));
+    const held = (minutes: number) => ({
+      [HELD.slice(0, 15)]: { at: minutesAgo(minutes), by: MEMORY_ORG_USER },
+    });
+    const first = updating('run-1', 30);
+    const between = updating('run-2', 20, held(30));
+
+    const removedThird = await removeSyncRun({
+      run: updating('run-3', 10, held(20)),
+      org,
+      includeChanged: false,
+      store: statesByRun(),
+      backups: backupsOf({ 'before-run-3': 'Run 2' }),
+      earlierRuns: [first, between],
+    });
+
+    expect(removedThird.earlierStamped).toEqual([
+      { runId: 'run-1', records: 1 },
+      { runId: 'run-2', records: 1 },
+    ]);
   });
 });
 

@@ -36,7 +36,12 @@ import {
   type RunRemovalOptions,
   type RunRemovalOutcome,
 } from '../forge/ForgeRunRemoval.js';
-import { automationNames, redatedAlso, userNamesOf } from '../forge/changedWhileWriting.js';
+import {
+  automationNames,
+  redatedAlso,
+  userNamesOf,
+  type Wrote,
+} from '../forge/changedWhileWriting.js';
 import { removalMark, removalStatus } from '../forge/removalOutcome.js';
 import type { SyncCopiedFile } from './SyncFiles.js';
 import type { SyncLinkForgetter } from './SyncIdMap.js';
@@ -73,7 +78,9 @@ import {
 import { aheadAt } from './clockReadings.js';
 import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
+import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
+  byAPerson,
   changedAsEarlierRunWrote,
   changesOfOverwritten,
   WHO_CHANGED_COLUMNS,
@@ -307,8 +314,7 @@ async function* readOverwritten(
         rows: rows.flatMap((row) => {
           if (typeof row.Id !== 'string') return [];
           const unchanged =
-            meanwhile?.whose(row.Id)?.by !== 'someone' &&
-            (datedOf(row) <= runEnd || isStamped(row));
+            !byAPerson(meanwhile?.whose(row.Id)) && (datedOf(row) <= runEnd || isStamped(row));
           const by = row.LastModifiedById;
           return [{ id: row.Id, unchanged, ...(typeof by === 'string' ? { by } : {}) }];
         }),
@@ -338,12 +344,24 @@ async function unchangedSinceTheRun(
  * dates against them: from its start to its last write — or its end, for a run
  * kept before its writes were dated; with how far the org's clock then stood
  * ahead, for a run that kept it.
+ *
+ * Its last write of any kind, for one that kept when it was not writing
+ * (`SyncRunKept.pauses`): it may have written again what it created, a
+ * session all day long, and what it wrote last may have had the target date
+ * the others anew. Read against the last creation, 126 of the 130 leads a
+ * session had created and written again were kept as changed since.
  */
 function runTimes(
   run: SyncRunKept,
-): Pick<RunRemovalOptions, 'runRecordedAt' | 'runRecordedAheadMs' | 'runDurationMs'> {
+): Pick<
+  RunRemovalOptions,
+  'runRecordedAt' | 'runRecordedAheadMs' | 'runDurationMs' | 'writingPauses'
+> {
+  const { pauses, clock } = run;
   const started = Date.parse(run.startedAt);
-  const last = Date.parse(run.lastWrittenAt ?? run.end?.at ?? '');
+  const lastCreated = Date.parse(run.lastWrittenAt ?? run.end?.at ?? '');
+  const lastOwn = pauses ? Date.parse(run.lastOwnWriteAt ?? run.lastWriteAt ?? '') : Number.NaN;
+  const last = lastOwn > lastCreated || !Number.isFinite(lastCreated) ? lastOwn : lastCreated;
   if (!Number.isFinite(last)) return {};
   const ahead = aheadAt(run.clock, last);
   // The clock may have been set while the run wrote: each end by its own reading.
@@ -352,6 +370,12 @@ function runTimes(
     runRecordedAt: new Date(last),
     ...(ahead !== undefined ? { runRecordedAheadMs: ahead } : {}),
     ...(Number.isFinite(started) ? { runDurationMs: Math.max(0, last - started + drifted) } : {}),
+    ...(pauses && pauses.length > 0
+      ? {
+          writingPauses: (now: number) =>
+            pausesOnOrgClock(pauses, (at) => aheadAt(clock, at) ?? now, CLOCK_LEEWAY_MS),
+        }
+      : {}),
   };
 }
 
@@ -1014,27 +1038,39 @@ export interface ChangedBetween {
   asItWrote?: WrittenOverChanges;
 }
 
+/** A run, with what dates its writes on the org's clock (`wroteOnOrgClock`). */
+type RunWithTimes = Pick<
+  SyncRunKept,
+  | 'runId'
+  | 'startedAt'
+  | 'firstWrittenAt'
+  | 'lastWriteAt'
+  | 'lastWrittenAt'
+  | 'end'
+  | 'clock'
+  | 'realtime'
+  | 'pauses'
+>;
+
 /**
  * Of the records a run wrote over or deleted, per earlier run of the same
  * target, those someone changed since that run or as it still wrote, before
  * this one: the org dated each modified after the earlier run's last write —
  * on the org's clock, by the reading that run kept of it, with the leeway a
  * removal reads it with — and before this run first wrote it
- * (`SyncRunKept.heldBefore`), as someone other than the user the removal
- * writes as; or before that last write, by someone the earlier run's own
- * removal would keep it for (`changedAsEarlierRunWrote`). Where people sign in
- * as that same user, their changes cannot be told from the runs'. By run id.
+ * (`SyncRunKept.heldBefore`); or before that last write, by someone the
+ * earlier run's own removal would keep it for (`changedAsEarlierRunWrote`).
+ *
+ * A change of the user the removal writes as counts like any other, whoever
+ * was signed in as them, unless a run made it: dated while one of the runs
+ * known here was writing, or by a removal that gave the record back to the
+ * earlier run. Taken for the runs' own, what a person had set by hand after a
+ * session was lost once the next one was taken back, then the first. By run id.
  */
 export async function changedBetweenRuns(
   org: Pick<RemovalOrg, 'query' | 'serverTime'> & Partial<Pick<RemovalOrg, 'userId'>>,
-  run: Pick<SyncRunKept, 'heldBefore'>,
-  earlierRuns: ReadonlyArray<
-    RunWrittenOver &
-      Pick<
-        SyncRunKept,
-        'startedAt' | 'firstWrittenAt' | 'lastWriteAt' | 'lastWrittenAt' | 'end' | 'clock'
-      >
-  >,
+  run: RunWithTimes & Pick<SyncRunKept, 'heldBefore'>,
+  earlierRuns: ReadonlyArray<RunWrittenOver & RunWithTimes>,
 ): Promise<Map<string, ChangedBetween>> {
   const between = new Map<string, ChangedBetween>();
   const found = run.heldBefore ?? {};
@@ -1043,18 +1079,34 @@ export async function changedBetweenRuns(
   const writerOf = writerOnce(org);
   const writer = await writerOf();
   let now: Promise<number> | undefined;
+  const aheadNow = (): Promise<number> => (now ??= orgAheadOf(org));
+  const wroteAt = new Map<string, Wrote>();
+  for (const each of [run, ...earlierRuns]) {
+    wroteAt.set(each.runId, await wroteOnOrgClock(each, writtenUntil(each), aheadNow));
+  }
   for (const other of earlierRuns) {
     // An earlier run whose last write is unknown: every record reads as
     // changed since it, as its own removal reads them.
-    const wrote = await wroteOnOrgClock(other, writtenUntil(other), () => {
-      now ??= orgAheadOf(org);
-      return now;
-    });
+    const wrote = wroteAt.get(other.runId) ?? (await wroteOnOrgClock(other, undefined, aheadNow));
+    const stamped = new Map(
+      Object.entries(other.removal?.removalStamps ?? {}).map(([id, at]) => [
+        id.slice(0, 15),
+        Date.parse(at),
+      ]),
+    );
+    const byARun = (key: string, at: number): boolean =>
+      at <= (stamped.get(key) ?? Number.NaN) ||
+      [...wroteAt].some(
+        ([runId, { start, end, pauses }]) =>
+          runId !== other.runId && at >= start && at <= end && !withinAPause(pauses, at),
+      );
     const theirs = new Set<string>();
-    for (const [key, { at, by }] of held) {
-      if (!(Date.parse(at) > wrote.end)) continue;
-      if (writer !== undefined && by !== undefined && by.slice(0, 15) === writer) continue;
-      theirs.add(key);
+    for (const [key, { at: dated, by }] of held) {
+      const at = Date.parse(dated);
+      const own = writer !== undefined && by !== undefined && by.slice(0, 15) === writer;
+      // Another's, made as it wrote, is told below.
+      const since = at > wrote.end || (own && withinAPause(wrote.pauses, at));
+      if (since && !(own && byARun(key, at))) theirs.add(key);
     }
     const asItWrote = await changedAsEarlierRunWrote(org, other, found, wrote, writerOf);
     for (const [key] of asItWrote ? held : []) {

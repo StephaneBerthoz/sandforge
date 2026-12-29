@@ -61,6 +61,7 @@ import type {
 } from '@sandforge/shared';
 import * as z from 'zod';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import { withinAPause, type Stretch } from '../sync/writingTimes.js';
 import { SAME_SAVE_MS } from './sweepTies.js';
 
 /**
@@ -475,6 +476,8 @@ export class PlaceChanges {
 export interface Wrote {
   start: number;
   end: number;
+  /** When it was not writing in between, where that is known (`WritingTimes`). */
+  pauses?: readonly Stretch[];
 }
 
 /**
@@ -601,9 +604,19 @@ export class ChangesWhileWriting {
     this.automation.push(automationAmong(records, whole));
   }
 
-  /** The change of a record as the run wrote, once {@link learn} was told of it. */
-  whose(change: LastChange, objectApiName: string, wrote: Wrote): 'run' | 'automation' | 'someone' {
-    if (!this.anothers(change, wrote)) return 'run';
+  /**
+   * The change of a record as the run wrote, once {@link learn} was told of
+   * it: `paused` for one the run's own user made between two of its calls, by
+   * hand then.
+   */
+  whose(
+    change: LastChange,
+    objectApiName: string,
+    wrote: Wrote,
+  ): 'run' | 'automation' | 'someone' | 'paused' {
+    if (!this.anothers(change, wrote)) {
+      return withinAPause(wrote.pauses, change.modified) ? 'paused' : 'run';
+    }
     if (this.asked.get(keyOf(change.modifier ?? '')) === true) return 'run';
     return this.reacted(change, objectApiName) ? 'automation' : 'someone';
   }
@@ -802,7 +815,7 @@ export function foundChangeOf(
 ): FoundChange | undefined {
   const change = changeOfFound(row);
   const whose = changes.whose(change, objectApiName, wrote);
-  if (whose !== 'run') return whose;
+  if (whose === 'someone' || whose === 'automation') return whose;
   return change.modified > wrote.end && changes.reactedSoon(change, objectApiName)
     ? 'automation'
     : undefined;

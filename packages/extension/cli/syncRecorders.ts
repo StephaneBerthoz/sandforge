@@ -8,9 +8,11 @@ import type { WriterCalls } from '../src/modules/sync/BulkDataWriter.js';
 import type { SyncExecutionResult } from '@sandforge/shared';
 import {
   OverwritesRead,
+  pausesKept,
   type SyncCreationRecorder,
   type SyncRunOverwritten,
 } from '../src/modules/sync/SyncRunCreations.js';
+import { WritingTimes, type WritingPause } from '../src/modules/sync/writingTimes.js';
 
 /** What a run created, kept in memory as it writes it, for its summary. */
 export function memoryCreations(runId: string): SyncCreationRecorder & {
@@ -28,6 +30,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
    * went or as it answered, as the run's file dates it (`SyncRunKept.lastWriteAt`).
    */
   lastWriteAt(): string | undefined;
+  /** When it was not writing since it last created something, as its file tells it (`SyncRunKept.pauses`). */
+  pauses(): WritingPause[] | undefined;
   /** What it wrote over, per object, as the run's file reads it back (`SyncRunKept.overwritten`). */
   overwritten(): SyncRunOverwritten[];
   /**
@@ -53,24 +57,35 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   let last: string | undefined;
   let first: string | undefined;
   let lastWrite: string | undefined;
+  const times = new WritingTimes();
   let settled = 0;
   let broke = 0;
   /** A call goes or answers: the first dates the run's first write, each its last. */
-  const calling = (rows: number): void => {
+  const calling = (rows: number, call?: string): void => {
     if (rows <= 0) return;
     const now = new Date().toISOString();
     first ??= now;
     lastWrite = now;
+    if (call === undefined) times.wrote(now);
+    else times.went(call, now);
+  };
+  /** The call `call` answered: the run's last write, and it was writing since it went. */
+  const settling = (call: string): void => {
+    lastWrite = new Date().toISOString();
+    times.answered(call, lastWrite);
   };
   return {
     runId,
-    sending: (_objectApiName, rows) => calling(rows),
-    writing: (_objectApiName, rows) => calling(rows),
+    sending: (objectApiName, rows) => calling(rows, objectApiName),
+    writing: (objectApiName, rows, answered) => {
+      if (!answered) calling(rows, `update ${objectApiName}`);
+      else if (rows > 0) settling(`update ${objectApiName}`);
+    },
     // An answer dates the run's last write, an upsert that matched every row
     // included, however few it created.
-    answered: () => {
+    answered: (objectApiName) => {
       settled++;
-      lastWrite = new Date().toISOString();
+      settling(objectApiName);
     },
     // A call that broke once out may have written: kept as one the org answered.
     broken: () => {
@@ -78,10 +93,10 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       broke++;
     },
     // So is a delete, of which nothing else here says it went when the org
-    // deleted none of its records.
-    deleteAnswered: () => {
+    // deleted none of its records. It went as a write that creates nothing.
+    deleteAnswered: (objectApiName) => {
       settled++;
-      lastWrite = new Date().toISOString();
+      settling(`update ${objectApiName}`);
     },
     deleteBroke: () => {
       settled++;
@@ -104,6 +119,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       last = new Date().toISOString();
       first ??= last;
       lastWrite = last;
+      times.wrote(last);
     },
     // Records it created, written again once the records their lookups name
     // were: when it last wrote, which its removal reads the org's dates against.
@@ -111,6 +127,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
       if (rows <= 0) return;
       last = new Date().toISOString();
       lastWrite = last;
+      times.wrote(last);
     },
     // What a call writes over, named before it goes and answered after it:
     // writes of the run, dated as the run's file dates them.
@@ -122,6 +139,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     overwrote: (objectApiName, notWritten) => {
       overwrites.answer(objectApiName, notWritten);
       lastWrite = new Date().toISOString();
+      times.wrote(lastWrite);
     },
     // What a delta run deleted as the source had: the summary carried a bare
     // count, and a removal from the summary alone never brought them back.
@@ -139,6 +157,7 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     lastWrittenAt: () => last,
     firstWrittenAt: () => first,
     lastWriteAt: () => lastWrite,
+    pauses: () => pausesKept(times, { lastWrittenAt: last, lastWriteAt: lastWrite }),
     overwritten: () => overwrites.read(),
     deletions: () =>
       [...deletedByObject].map(([objectApiName, ids]) => ({
@@ -191,8 +210,11 @@ export function bothRecorders(
       summary.broken?.(objectApiName, rows);
       file.broken?.(objectApiName, rows);
     },
-    writing: (objectApiName, rows) =>
-      bothLines(summary.writing?.(objectApiName, rows), file.writing?.(objectApiName, rows)),
+    writing: (objectApiName, rows, answered) =>
+      bothLines(
+        summary.writing?.(objectApiName, rows, answered),
+        file.writing?.(objectApiName, rows, answered),
+      ),
     touched: (objectApiName, rows) => {
       summary.touched?.(objectApiName, rows);
       file.touched?.(objectApiName, rows);

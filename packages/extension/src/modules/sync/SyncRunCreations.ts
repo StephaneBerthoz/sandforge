@@ -62,6 +62,7 @@ import { MADE_KEPT_PER_OBJECT } from '../forge/sweepTies.js';
 import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
+import { WritingTimes, type WritingPause } from './writingTimes.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 import {
   RunFileLineError,
@@ -525,6 +526,8 @@ const writingSchema = z.object({
     object: objectSchema,
     rows: z.number().int().positive(),
     at: dateSchema,
+    /** Set on the line of a call that answered; a file kept before sets it on none. */
+    answered: z.literal(true).optional(),
   }),
 });
 
@@ -945,6 +948,17 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   lastOwnWriteAt?: string;
   /**
+   * When the run was not writing, between its first write and its last, for
+   * twenty seconds or more (`WritingTimes`): of a Real-Time session, every
+   * such pause; of any other run, those since it last created something. A
+   * record it created that the user it writes as was the last to modify is
+   * its own when the target dates that within one of its calls, and changed
+   * by hand in one of these. Absent when it wrote nothing more after it
+   * created its last record, and from a run that does not keep it: its
+   * removal then takes for changed what is dated after that creation.
+   */
+  pauses?: WritingPause[];
+  /**
    * When the run first wrote to the target, on this machine's clock: its
    * first call — one that creates, an update, a delete — or what it first
    * noted created. The sweep of its removal starts there: what the target's
@@ -1140,6 +1154,8 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       lastOwnWriteAt = at;
     }
   };
+  /** The calls, as the lines date them, but for an answer read back since. */
+  const times = new WritingTimes();
   /** The call last sent, until a line of what it created answers it. */
   let inFlight: SyncRunKept['inFlight'];
   /** The Bulk API jobs the org opened, by id, until a line answers each. */
@@ -1194,6 +1210,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (overwriting.success) {
       const { object, backup, ids, at, held } = overwriting.data.overwriting;
       wrote(at);
+      times.wrote(at);
       overwrites.candidates(object, backup, ids);
       noteHeld(held);
       continue;
@@ -1202,12 +1219,16 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (overwrote.success) {
       const { object, notWritten, at } = overwrote.data.overwrote;
       wrote(at, false);
+      times.wrote(at);
       overwrites.answer(object, notWritten);
       continue;
     }
     const writing = writingSchema.safeParse(value);
     if (writing.success) {
-      wrote(writing.data.writing.at);
+      const { object, at, answered } = writing.data.writing;
+      wrote(at);
+      if (answered) times.answered(`update ${object}`, at);
+      else times.went(`update ${object}`, at);
       continue;
     }
     const unkept = unkeptSchema.safeParse(value);
@@ -1234,6 +1255,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (deleted.success) {
       const { object, ids, at, held } = deleted.data.deleted;
       wrote(at);
+      times.wrote(at);
       noteHeld(held);
       deletions.candidates(object, '', ids);
       deletions.answer(object, []);
@@ -1243,6 +1265,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (deleting.success) {
       const { object, ids, at, held } = deleting.data.deleting;
       wrote(at);
+      times.went(`delete ${object}`, at);
       noteHeld(held);
       deletions.candidates(object, '', ids);
       continue;
@@ -1251,6 +1274,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (deleteAnswered.success) {
       const { object, notDeleted, at } = deleteAnswered.data.deleteAnswered;
       wrote(at, false);
+      times.answered(`delete ${object}`, at);
       deletions.answer(object, notDeleted);
       continue;
     }
@@ -1258,6 +1282,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (sending.success) {
       const { object, rows, at, job, upsert } = sending.data.sending;
       wrote(at);
+      times.went(object, at);
       inFlight = {
         objectApiName: object,
         rows,
@@ -1272,6 +1297,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (broken.success) {
       const { object, rows, at, brokeAt } = broken.data.broken;
       wrote(brokeAt, false);
+      times.answered(object, brokeAt);
       if (inFlight !== undefined && isCall(inFlight, object, at)) inFlight = undefined;
       // Two calls of one object that went in the same millisecond, and broke:
       // named as one, of the rows of both.
@@ -1292,6 +1318,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     if (touched.success) {
       const { at } = touched.data.touched;
       wrote(at);
+      times.wrote(at);
       if (lastWrittenAt === undefined || Date.parse(at) > Date.parse(lastWrittenAt)) {
         lastWrittenAt = at;
       }
@@ -1315,6 +1342,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       // last wrote — an upsert that matched every row updated them all — but
       // no first write: the call's line dated that as it went.
       wrote(at, created.data.created.length > 0, created.data.readBack !== true);
+      if (created.data.readBack !== true) times.answered(object, at);
       if (
         at !== undefined &&
         created.data.created.length > 0 &&
@@ -1364,6 +1392,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const run: Omit<SyncRunHead, 'answersNameJobs' | 'namesNotAsRead'> = { ...head };
   delete (run as SyncRunHead).answersNameJobs;
   delete (run as SyncRunHead).namesNotAsRead;
+  const pauses = pausesKept(times, { ...run, lastWrittenAt, lastWriteAt });
   const overwritten = overwrites.read();
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
   return {
@@ -1374,6 +1403,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(firstWrittenAt !== undefined ? { firstWrittenAt } : {}),
     ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
     ...(lastOwnWriteAt !== undefined && lastOwnWriteAt !== lastWriteAt ? { lastOwnWriteAt } : {}),
+    ...(pauses ? { pauses } : {}),
     ...(!end && inFlight ? { inFlight } : {}),
     ...(brokenCalls.size > 0 ? { brokenCalls: [...brokenCalls.values()] } : {}),
     ...(callsAccepted.length > 0 ? { callsAccepted } : {}),
@@ -1407,6 +1437,22 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
+}
+
+/**
+ * The pauses of a run its removal reads the records it created against
+ * (`SyncRunKept.pauses`): every one of a session, those since it last created
+ * something of any other run. Undefined for a run that wrote nothing after.
+ */
+export function pausesKept(
+  times: Pick<WritingTimes, 'pauses'>,
+  run: Pick<SyncRunKept, 'realtime' | 'lastWrittenAt' | 'lastWriteAt'>,
+): WritingPause[] | undefined {
+  const { lastWrittenAt, lastWriteAt } = run;
+  if (lastWriteAt === undefined) return undefined;
+  if (run.realtime) return times.pauses();
+  if (lastWrittenAt === undefined || lastWrittenAt === lastWriteAt) return undefined;
+  return times.pauses(lastWrittenAt);
 }
 
 /**
@@ -1732,8 +1778,10 @@ export interface SyncCreationRecorder {
    * @returns Settled once the file has the line, as {@link sending}'s; at
    *   once for a line held for the file's first, which no call waits on: a
    *   file never begins on it.
+   * @param answered - Set once the call answered: the run was writing since
+   *   it went (`SyncRunKept.pauses`).
    */
-  writing?(objectApiName: string, rows: number): CallLine;
+  writing?(objectApiName: string, rows: number, answered?: true): CallLine;
   /**
    * The run has just written again `rows` records of `objectApiName` it
    * created — the lookups it left out of them, set once the records they name
@@ -2185,9 +2233,16 @@ export class SyncRunCreations {
         });
         inLines(objectApiName, valid, at, IDS_PER_LINE);
       },
-      writing: (objectApiName, rows) => {
+      writing: (objectApiName, rows, answered) => {
         if (rows <= 0 || !objectSchema.safeParse(objectApiName).success) return undefined;
-        const line = { writing: { object: objectApiName, rows, at: new Date().toISOString() } };
+        const line = {
+          writing: {
+            object: objectApiName,
+            rows,
+            at: new Date().toISOString(),
+            ...(answered ? { answered } : {}),
+          },
+        };
         // Written as it comes once the file is begun: the last of them is
         // when the run last wrote. Before it, only the first is held, and a
         // line that begins the file is later than any after it.

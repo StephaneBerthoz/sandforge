@@ -40,6 +40,7 @@ import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
 import { aheadAt, type ClockReading } from './clockReadings.js';
 import type { SyncRunKept } from './SyncRunCreations.js';
+import { pausesOnOrgClock, type Stretch, type WritingPause } from './writingTimes.js';
 import { orgAheadOf, writerOnce } from './SyncRunRestore.js';
 
 /** What the last change of a record is read from. */
@@ -68,6 +69,8 @@ export interface WrittenOverRun {
   found?: HeldStamps;
   /** When it wrote, on the org's clock: read once, the first time it is needed. */
   wrote: () => Promise<Wrote>;
+  /** Whether {@link wrote} tells pauses: what its own user changed is then looked at too. */
+  paused?: boolean;
   /** The users it wrote as, by id: none for a run that did not keep its own. */
   users: readonly string[];
   /** Who it is taken to have written as when it kept none: the user the removal writes as. */
@@ -79,8 +82,20 @@ export interface WrittenOverRun {
 /** What a run found of the records it wrote over: see `SyncRunKept.heldBefore`. */
 type HeldStamps = NonNullable<SyncRunKept['heldBefore']>;
 
-/** Whose a change is, when it is not the run's own: the target's automation's by its user. */
-export type ChangeOfRecord = { by: 'someone' } | { by: 'automation'; userId: string };
+/**
+ * Whose a change is, when it is not the run's own: the target's automation's
+ * by its user; or, `hand`, one a person signed in as the run's user made
+ * between two of its calls (`Wrote.pauses`).
+ */
+export type ChangeOfRecord =
+  | { by: 'someone' }
+  | { by: 'hand' }
+  | { by: 'automation'; userId: string };
+
+/** Whether a person made the change: a removal keeps the record as they left it. */
+export function byAPerson(change: ChangeOfRecord | undefined): boolean {
+  return change?.by === 'someone' || change?.by === 'hand';
+}
 
 /** The key of an id: its first fifteen characters. */
 const keyOf = (id: string): string => id.slice(0, 15);
@@ -144,7 +159,7 @@ export class WrittenOverChanges {
       if (typeof row.Id !== 'string' || this.verdicts.has(keyOf(row.Id))) return [];
       const change = this.changeOf(row, created);
       const own = change.modifier === undefined || users.has(keyOf(change.modifier));
-      return own ? [] : [{ key: keyOf(row.Id), change }];
+      return own && !this.run.paused ? [] : [{ key: keyOf(row.Id), change }];
     });
     if (asked.length === 0) return;
     const wrote = await this.run.wrote();
@@ -158,6 +173,7 @@ export class WrittenOverChanges {
     for (const { key, change } of asked) {
       const by = changes.whose(change, objectApiName, wrote);
       if (by === 'someone') this.verdicts.set(key, { by });
+      else if (by === 'paused') this.verdicts.set(key, { by: 'hand' });
       else if (by === 'automation') this.verdicts.set(key, { by, userId: change.modifier ?? '' });
     }
   }
@@ -253,6 +269,8 @@ export interface OverwritingRun {
   overwritten?: ReadonlyArray<{ readonly objectApiName: string; readonly ids: readonly string[] }>;
   removal?: { removalSpans?: readonly ForgeRemovalSpan[] };
   clock?: readonly ClockReading[];
+  realtime?: true;
+  pauses?: readonly WritingPause[];
 }
 
 /**
@@ -262,18 +280,30 @@ export interface OverwritingRun {
  * minus infinity when its last write is unknown.
  */
 export async function wroteOnOrgClock(
-  run: Pick<OverwritingRun, 'startedAt' | 'firstWrittenAt' | 'clock'>,
+  run: Pick<OverwritingRun, 'startedAt' | 'firstWrittenAt' | 'clock' | 'realtime' | 'pauses'>,
   lastWriteAt: string | undefined,
   now: () => Promise<number>,
 ): Promise<Wrote> {
   const first = run.firstWrittenAt ?? run.startedAt;
   const last = Date.parse(lastWriteAt ?? '');
+  const pauses = run.realtime ? await sessionPauses(run, now) : [];
   return {
     start: Date.parse(first) + (aheadAt(run.clock, first) ?? (await now())) - CLOCK_LEEWAY_MS,
     end: Number.isFinite(last)
       ? last + (aheadAt(run.clock, last) ?? (await now())) + CLOCK_LEEWAY_MS
       : Number.NEGATIVE_INFINITY,
+    ...(pauses.length > 0 ? { pauses } : {}),
   };
+}
+
+/** The pauses of a session on the org's clock, as {@link wroteOnOrgClock} dates its writes. */
+async function sessionPauses(
+  { pauses = [], clock }: Pick<OverwritingRun, 'pauses' | 'clock'>,
+  now: () => Promise<number>,
+): Promise<Stretch[]> {
+  if (pauses.length === 0) return [];
+  const unread = clock && clock.length > 0 ? 0 : await now();
+  return pausesOnOrgClock(pauses, (at) => aheadAt(clock, at) ?? unread, CLOCK_LEEWAY_MS);
 }
 
 /**
@@ -305,6 +335,7 @@ export function changesOfOverwritten(
       let ahead: Promise<number> | undefined;
       return wroteOnOrgClock(run, of.lastWriteAt, () => (ahead ??= orgAheadOf(org)));
     },
+    paused: run.realtime === true && (run.pauses ?? []).length > 0,
     users: of.runUserId ? [of.runUserId] : [],
     writer: writerOnce(org),
     spans: run.removal?.removalSpans ?? [],

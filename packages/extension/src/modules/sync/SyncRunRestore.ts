@@ -51,7 +51,7 @@ import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/For
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
 import { changedSinceRead, type ReadRecord } from './changedSinceRead.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
-import type { WrittenOverChanges } from './writtenOverChanges.js';
+import { byAPerson, type WrittenOverChanges } from './writtenOverChanges.js';
 
 /** The backups a restore reads the values from before of: the DataOps store (`BackupRecordStore`). */
 export interface BackupReader {
@@ -640,7 +640,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       // other than the restore's own writers.
       const change = meanwhile?.whose(id);
       const unchanged =
-        change?.by !== 'someone' &&
+        !byAPerson(change) &&
         (modified <= runEnd ||
           stampedSince(key, modified) ||
           (owners !== undefined && typeof lastBy === 'string' && owners.has(recordKey(lastBy))));

@@ -119,6 +119,7 @@ import {
   type OtherPartsParents,
 } from './underOtherParts.js';
 import { DUPLICATE_SET_OBJECT, duplicateSetsRead, modifiedOf } from './duplicateRecordSets.js';
+import { withinAPause, type Stretch } from '../sync/writingTimes.js';
 
 // The deletes themselves are the removal core's, shared with whatever else
 // deletes records: what the removal's callers have always read from here.
@@ -623,6 +624,15 @@ export interface RunRemovalOptions {
    * records is within it still: a lookup filled in, a status given back.
    */
   endedByItsWrites?: boolean;
+  /**
+   * When the run was not writing between its first write and its last, on the
+   * org's clock, given how far that clock stands ahead now for a run that
+   * kept no reading of it (`SyncRunKept.pauses`): what the user it wrote as
+   * changed or made then, a person did by hand. A record of the run so
+   * changed is kept as one changed since, and one so made holds the record it
+   * hangs from. Absent, all that user did until the run's end is the run's.
+   */
+  writingPauses?: (orgAheadMs: number) => readonly Stretch[];
   /**
    * When a Bulk API job the run closed ended, as the org dated it
    * (`jobEndedLine`): the run ends no earlier, and the rest of that second,
@@ -1215,6 +1225,8 @@ interface PartSpan {
   stoppedAt?: number;
   /** That call, when it landed long after: see {@link RunRemovalOptions.landedLate}. */
   late?: LateCall;
+  /** When it was not writing: see {@link RunRemovalOptions.writingPauses}. */
+  pauses?: readonly Stretch[];
   /**
    * By key, the records a later part of the run linked to, with that part's
    * span: see {@link RunLaterPart.linked}.
@@ -2306,10 +2318,10 @@ export async function removeRunRecords(
         const key = recordKey(id);
         if (snapshot.missing.has(key)) continue;
         const part = partOf(key);
-        const { start, end: ownEnd, stoppedAt, landed } = spans[part];
+        const { start, end: ownEnd, stoppedAt, landed, pauses } = spans[part];
         if (modified <= (stampedBefore.get(key) ?? Number.NaN)) continue;
         const change = snapshot.changes?.at(place - 1, modified);
-        const wroteAs = { start, end: ownEnd };
+        const wroteAs = { start, end: ownEnd, ...(pauses ? { pauses } : {}) };
         const stoppedBefore =
           stoppedAt !== undefined && modified > stoppedAt && !partOfCopy.has(key);
         // What an automation of the target dates anew right after the run
@@ -2330,11 +2342,12 @@ export async function removeRunRecords(
             modifiedSince?.push(id);
             continue;
           }
-          const whose = change ? changes?.whose(change, objectApiName, wroteAs) : 'run';
+          const paused = withinAPause(pauses, modified) ? 'paused' : 'run';
+          const whose = change ? changes?.whose(change, objectApiName, wroteAs) : paused;
           if (change && whose === 'automation') automations(objectApiName, change, false);
-          if (whose !== 'someone') continue;
+          if (whose !== 'someone' && whose !== 'paused') continue;
           changed.add(key);
-          during.add(key);
+          if (whose === 'someone') during.add(key);
           modifiedSince?.push(id);
           continue;
         }
@@ -4529,18 +4542,21 @@ function runSpan(
     | 'runRecordedAheadMs'
     | 'endedByItsWrites'
     | 'writtenUntil'
+    | 'writingPauses'
   >,
   snapshots: Iterable<ObjectSnapshot>,
   orgAheadMs: number,
-): Pick<PartSpan, 'start' | 'end' | 'stoppedAt' | 'late'> {
+): Pick<PartSpan, 'start' | 'end' | 'stoppedAt' | 'late' | 'pauses'> {
   const span = spanOfItsDates(options, snapshots, orgAheadMs);
   const until = (options.writtenUntil?.getTime() ?? Number.NaN) + REST_OF_THE_SECOND_MS;
   if (Number.isFinite(span.end) && until > span.end) span.end = until;
   const stoppedAt =
     (options.runStoppedAt?.getTime() ?? Number.NaN) + (options.runRecordedAheadMs ?? orgAheadMs);
   const after = stoppedAt + LATE_BY_MS;
+  const pauses = options.writingPauses?.(orgAheadMs) ?? [];
   return {
     ...span,
+    ...(pauses.length > 0 ? { pauses } : {}),
     ...(stoppedAt < span.end ? { stoppedAt } : {}),
     ...(options.landedLate && after < span.end
       ? { late: { after, start: span.start, objects: options.landedLate } }
@@ -6349,6 +6365,10 @@ class DependentsCheck {
     // Changed by someone else while the run was still writing: theirs, as a
     // record of the run is then.
     const theirs = this.theirs(row, object, span);
+    /** Whether the run's user did it by hand at `at`, between two of the run's calls. */
+    const byHand = (user: string | undefined, at: number): boolean =>
+      (user === undefined || runUser === undefined || user === runUser) &&
+      withinAPause(span.pauses, at);
     if (personContacts && row[PERSON_ACCOUNT_FLAG] === true) {
       // A date that cannot be read cannot show the contact was left alone.
       const modified = epochOf(row.LastModifiedDate ?? row.SystemModstamp);
@@ -6365,7 +6385,7 @@ class DependentsCheck {
         const since = Math.max(runEnd, epochOf(row.CreatedDate)) + SAME_SAVE_MS;
         return !(modified <= since) && !includeChanged;
       }
-      return (!(modified <= runEnd) || theirs) && !includeChanged;
+      return (!(modified <= runEnd) || theirs || byHand(modifier, modified)) && !includeChanged;
     }
     const dated =
       'CreatedDate' in row ? 'CreatedDate' : 'SystemModstamp' in row ? 'SystemModstamp' : undefined;
@@ -6415,7 +6435,9 @@ class DependentsCheck {
         ? this.context.spans.find(({ start, end }) => created >= start && created <= end)
         : undefined;
     const leftAsMade = modifier === undefined ? modified <= created : modifier === runUser;
-    if (madeWith && leftAsMade && modified <= madeWith.end) return false;
+    const madeByHand = byHand(creator, created);
+    const doneByHand = madeByHand || byHand(modifier, modified);
+    if (madeWith && leftAsMade && modified <= madeWith.end && !doneByHand) return false;
     if (asRemoval(creator, created)) {
       if (asked) asked.byRemoval = true;
       return false;
@@ -6429,7 +6451,8 @@ class DependentsCheck {
       (modifier === undefined || (modifier !== runUser && modifier !== creator));
     // Or that call dated it anew, and nothing tells whether someone had.
     const redatedLate = late !== undefined && modified > late.after && created <= late.after;
-    if (modified <= runEnd && !madeBySomeoneElse && !theirsOnceStopped && !redatedLate && !theirs) {
+    const theirsWhileWriting = theirs || madeBySomeoneElse || doneByHand;
+    if (modified <= runEnd && !theirsWhileWriting && !theirsOnceStopped && !redatedLate) {
       return false;
     }
     // Created while the run went and last modified by a removal of it, as
@@ -6440,7 +6463,9 @@ class DependentsCheck {
     // changed since the run, the copy kept its quote. Who last modified a
     // record is all the org says: one someone changed in between, then a
     // removal restamped, reads the same.
-    if ((created <= runEnd || madeWith) && asRemoval(modifier, modified)) return false;
+    if ((created <= runEnd || madeWith) && !madeByHand && asRemoval(modifier, modified)) {
+      return false;
+    }
     // Taken along unsaid, a contact made by hand under an account of a load
     // went with the account a removal including changes deleted, and the
     // removal said "Contact: 4 deleted of 4", the four the load wrote.

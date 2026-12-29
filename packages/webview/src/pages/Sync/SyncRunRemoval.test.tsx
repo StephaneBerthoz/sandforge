@@ -1353,6 +1353,10 @@ describe('SyncRunRemoval', () => {
       expect(screen.getByRole('dialog').textContent).toContain(
         'To keep one of those records, change any field of it in DEV-SANDBOX before this removal',
       );
+      // Nor whose changes it cannot tell from the run's own.
+      expect(screen.getByRole('dialog').textContent).toContain(
+        'by someone signed in as the user it writes as, cannot be told from what the run wrote',
+      );
       // It created nothing: nothing goes from under a record it keeps.
       expect(screen.getByRole('dialog').textContent).not.toContain('under a record that is kept');
       expect(screen.getByTestId('sync-removal-put-back-Account').textContent).toBe(

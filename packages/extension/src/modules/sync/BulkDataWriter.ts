@@ -514,7 +514,7 @@ export function syncWriterCalls(
           named.filter((_, at) => outcomes[at]?.success !== true),
         );
       } else if (outcomes.length > 0) {
-        recorder.writing?.(objectName, outcomes.length);
+        recorder.writing?.(objectName, outcomes.length, true);
       }
       overwrites?.answered(objectName, operation, outcomes);
     },

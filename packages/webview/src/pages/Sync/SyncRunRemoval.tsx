@@ -683,8 +683,9 @@ function descriptionKey(kept: SyncRunRemovalInfo, kind: RemovalKind): string {
 
 /**
  * The confirmation's account whole: with whom it reads as the target's
- * automation, what keeps a record it would, and what goes from under a record
- * it keeps, for the runs that wrote over or created some.
+ * automation, what keeps a record it would, whose changes it cannot tell from
+ * the run's, and what goes from under a record it keeps, for the runs that
+ * wrote over or created some.
  */
 function descriptionOf(
   t: TFunction,
@@ -694,7 +695,7 @@ function descriptionOf(
 ): string {
   return [
     descriptionKey(kept, kind),
-    ...(kind === 'deleted' ? [] : ['runRemoval.sync.changedRule']),
+    ...(kind === 'deleted' ? [] : ['runRemoval.sync.changedRule', 'runRemoval.sync.sameUserRule']),
     ...(kind === 'created' ? ['runRemoval.sync.underKeptRule'] : []),
   ]
     .map((key) => t(key, { org }))

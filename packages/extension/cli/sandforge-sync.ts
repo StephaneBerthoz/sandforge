@@ -3402,6 +3402,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const lastWrittenAt = kept.lastWrittenAt();
   const firstWrittenAt = kept.firstWrittenAt();
   const lastWriteAt = kept.lastWriteAt();
+  const pauses = kept.pauses();
   const overwritten = kept.overwritten();
   const deleted = kept.deletions();
   // The org's own id, so --remove takes the run back from it and no other,
@@ -3495,6 +3496,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
             // the sweep of its removal starts and stops looking.
             ...(firstWrittenAt ? { firstWrittenAt } : {}),
             ...(lastWriteAt ? { lastWriteAt } : {}),
+            // When it was not writing since its last creation: --remove keeps
+            // what was changed then, and takes back what it wrote again.
+            ...(pauses ? { pauses } : {}),
             // Its file, which --remove takes it back from too.
             ...(keptInFile ? { runFile: keptInFile } : {}),
             // The key each object matched on, written as read: --verify
@@ -3762,6 +3766,7 @@ const runSummarySchema = z
         lastWrittenAt: z.string().min(1).max(40).optional(),
         firstWrittenAt: z.string().min(1).max(40).optional(),
         lastWriteAt: z.string().min(1).max(40).optional(),
+        pauses: z.array(z.object({ from: z.string().max(40), to: z.string().max(40) })).optional(),
         // The run's file: where the user the run wrote as is read from when
         // the summary does not say it.
         runFile: z.string().min(1).max(4096).optional(),
@@ -3854,6 +3859,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...(created?.lastWrittenAt ? { lastWrittenAt: created.lastWrittenAt } : {}),
     ...(created?.firstWrittenAt ? { firstWrittenAt: created.firstWrittenAt } : {}),
     ...(created?.lastWriteAt ? { lastWriteAt: created.lastWriteAt } : {}),
+    ...(created?.pauses ? { pauses: created.pauses } : {}),
     ...(created?.matchFields ? { matchFields: created.matchFields } : {}),
     created: (created?.objects ?? []).filter((object) => object.ids.length > 0),
     ...((created?.overwritten ?? []).some((object) => object.ids.length > 0)

@@ -254,6 +254,24 @@ describe('what the command takes back, and from where', () => {
     });
   });
 
+  it('reads when the run paused from its summary, and none from a summary printed before', () => {
+    const pauses = [{ from: '2026-10-14T08:00:05.000Z', to: '2026-10-14T08:03:00.000Z' }];
+    const ofRun = (created: Record<string, unknown>) => {
+      const read = readRunSummary(
+        JSON.stringify(summary({ created: { runId: 'run-1', objects: [], ...created } })),
+      );
+      if (!('summary' in read)) throw new Error('refused');
+      return runOfSummary(read.summary);
+    };
+
+    expect(
+      ofRun({ overwritten: [], objects: [{ objectApiName: 'Account', ids: [A1] }], pauses }),
+    ).toHaveProperty('pauses', pauses);
+    expect(ofRun({ objects: [{ objectApiName: 'Account', ids: [A1] }] })).not.toHaveProperty(
+      'pauses',
+    );
+  });
+
   it('removes from a sandbox or a Developer Edition org, and refuses a production org', () => {
     expect(removalRefusal('TGT', { id: ORG_ID, sandbox: true })).toBeUndefined();
     expect(
