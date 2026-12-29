@@ -458,7 +458,8 @@ Before execution, the Review step shows:
   key; one no longer there is reported as not written, with that reason. Of
   the changes written together, a record goes with the one it hangs from when
   both were deleted, so that both come back as the session is removed; one
-  deleted first, and the one it hung from by a later write, does not.
+  deleted first, and the one it hung from by a later write, does not. A record
+  moved to another parent moves before its old one is deleted.
 - **A target edited after the change** -- Before writing, the target record is
   read. When it was edited after the change was made, and not by the session,
   the change collides with that edit and the conflict strategy picked for its

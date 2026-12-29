@@ -6,21 +6,14 @@ import type {
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import { CdcSubscription, nothingSubscribed, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
 import { LaterWrites, type WrittenChange } from './laterWrites.js';
 import { SESSION_TEXTS } from './sessionTexts.js';
-import { deletionsAfterTheirParents } from './batchOrder.js';
-import {
-  isDeletion,
-  type EventResult,
-  type HeldChange,
-  type RealtimeApplier,
-  type Resolution,
-} from './RealtimeApplier.js';
+import type { EventResult, HeldChange, RealtimeApplier, Resolution } from './RealtimeApplier.js';
+import { batchOrder } from './batchOrder.js';
 import type { ReplayStore } from './ReplayStore.js';
 
 /** One change as the feed shows it. */
@@ -505,17 +498,18 @@ export class RealtimeSession {
 
   private async process(batch: ChangeEvent[]): Promise<void> {
     const results: EventResult[] = batch.map(() => ({ outcome: 'watched' }));
-    const byObject = new Map<string, number[]>();
+    const toWrite: number[] = [];
     const writes: Array<WrittenChange & { objectApiName: string }> = [];
     batch.forEach((event, index) => {
       if (isOwnWrite(event)) {
         results[index] = { outcome: 'own-write' };
       } else if (this.config.appliers.has(event.objectApiName)) {
-        byObject.set(event.objectApiName, [...(byObject.get(event.objectApiName) ?? []), index]);
+        toWrite.push(index);
       }
     });
 
-    for (const [objectApiName, indexes] of await this.orderOf(batch, byObject)) {
+    const order = await batchOrder(batch, toWrite, (name) => this.takenAlong(name));
+    for (const { objectApiName, indexes } of order) {
       const applier = this.config.appliers.get(objectApiName);
       if (!applier) continue;
       try {
@@ -560,42 +554,17 @@ export class RealtimeSession {
   }
 
   /**
-   * The objects of a batch in the order they are written in: the accounts
-   * before the contacts, and a record deleted after the one it hangs from,
-   * which takes it along, so that both come back as the session is removed.
+   * The objects whose records the target deletes with one of `objectApiName`:
+   * none when it does not say, the batch then written as its changes came.
    */
-  private async orderOf(
-    batch: readonly ChangeEvent[],
-    byObject: ReadonlyMap<string, number[]>,
-  ): Promise<ReadonlyArray<readonly [string, number[]]>> {
-    const deletes = (index: number): boolean => isDeletion(batch[index].changeType);
-    return deletionsAfterTheirParents(accountsFirst(byObject), {
-      some: (name) => (byObject.get(name) ?? []).some(deletes),
-      only: (name) => (byObject.get(name) ?? []).every(deletes),
-      takenAlong: async (name) => {
-        try {
-          return (await this.config.appliers.get(name)?.takenAlong?.()) ?? new Set();
-        } catch (err: unknown) {
-          // The order the changes came in, then: what is deleted is the same.
-          this.deps.log(`[WARN] realtime batch: ${name}: ${extractErrorMessage(err)}`);
-          return new Set();
-        }
-      },
-    });
+  private async takenAlong(objectApiName: string): Promise<ReadonlySet<string>> {
+    try {
+      return (await this.config.appliers.get(objectApiName)?.takenAlong?.()) ?? new Set();
+    } catch (err: unknown) {
+      this.deps.log(`[WARN] realtime batch: ${objectApiName}: ${extractErrorMessage(err)}`);
+      return new Set();
+    }
   }
-}
-
-/**
- * The objects of a batch in the order their changes came, the accounts before
- * the contacts: the platform writes the contact of a person account with its
- * account, and a change of the contact goes to that one.
- */
-function accountsFirst(byObject: ReadonlyMap<string, number[]>): Array<[string, number[]]> {
-  const order = [...byObject];
-  const account = order.findIndex(([name]) => name === ACCOUNT);
-  const contact = order.findIndex(([name]) => name === CONTACT);
-  if (contact >= 0 && account > contact) order.splice(contact, 0, ...order.splice(account, 1));
-  return order;
 }
 
 /** The source record a change is about, as the session tells records apart. */

@@ -259,7 +259,7 @@ export function isDeletion(changeType: string): boolean {
   return changeType === 'DELETE' || changeType === 'GAP_DELETE';
 }
 
-function isWholeRecord(changeType: string): boolean {
+export function isWholeRecord(changeType: string): boolean {
   return changeType === 'CREATE' || changeType === 'UNDELETE';
 }
 
