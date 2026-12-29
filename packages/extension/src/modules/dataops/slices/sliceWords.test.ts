@@ -114,6 +114,20 @@ describe('SliceWords', () => {
     expect(panel.keyLost(openSet(), 'page')).toContain('Give the set up (Abandon)');
   });
 
+  it('refuses a run while another process masks the set by saying to wait for its end, with no way to take it from it', () => {
+    const startedAt = '2026-12-01T09:30:00.000Z';
+    const said = new SliceWords({
+      onCommandLine: true,
+      orgNameOf: () => 'UAT',
+      elsewhere: ({ setId }) =>
+        setId === 'set-1' ? { runId: 'run-9', startedAt, pid: 41 } : undefined,
+    }).runOpen(openSet());
+
+    expect(said).toContain('goes on on UAT (set set-1): run run-9 began at 2026-12-01T09:30');
+    expect(said).toContain('in process 41 of this machine. Wait for its end.');
+    expect(said).not.toContain('--resume');
+  });
+
   it('ends a run with what stopped it, how far it went, how it goes on and how its values come back', () => {
     const said = commandLine.ended(
       openSet(),

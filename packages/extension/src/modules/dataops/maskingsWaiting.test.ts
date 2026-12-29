@@ -36,6 +36,8 @@ let journals: MaskingJournals;
 let templates: ListedAnonymizationTemplate[];
 let waiting: MaskingsWaiting;
 let writes: string | undefined;
+/** The maskings another process of the machine writes on the org now. */
+let elsewhere: Array<{ runId: string; startedAt: string; pid: number }>;
 
 beforeEach(() => {
   config = new ConfigStore(new InMemoryConfigStoreBackend());
@@ -52,12 +54,14 @@ beforeEach(() => {
     { id: 'tpl-2', name: 'Leads', description: '', complianceFramework: 'GDPR', rules: RULES },
   ];
   writes = undefined;
+  elsewhere = [];
   waiting = new MaskingsWaiting({
     checkpoints: () => checkpoints,
     journals,
     sets: () => new BackupSetStore(config),
     templateOf: (id) => templates.find((t) => t.id === id),
     slicesOn: () => writes,
+    writtenByOthers: () => elsewhere,
   });
 });
 
@@ -235,6 +239,40 @@ describe('the maskings of an org that stopped before their end', () => {
     setOpen('set-1', 'done');
     // Where a run was in a set ended since serves no resume.
     expect(waiting.saidOn('org-1')).toEqual([]);
+  });
+});
+
+describe('a masking in slices another process of the machine writes now', () => {
+  const noted = (runId: string): void => {
+    elsewhere = [{ runId, startedAt: '2026-12-01T19:00:00.000Z', pid: 4242 }];
+  };
+
+  it.each([
+    { run: 'the first of its set, before its first slice and after', by: 'set-1' },
+    { run: 'a resume of it, once it said where it was', by: 'run-2' },
+  ])('goes on, with no line to resume it nor to give it up: $run', ({ by }) => {
+    setOpen('set-1');
+    if (by === 'run-2') stopped('run-2', 21, { where: FILTER }, { setId: 'set-1' });
+    noted(by);
+
+    const [listed] = waiting.saidOn('org-1');
+    expect(listed).toMatchObject({ setId: 'set-1', goesOn: true });
+    expect(listed).not.toHaveProperty('resume');
+    expect(listed).not.toHaveProperty('notResumed');
+    expect(waiting.named('org-1', 'set-1')).toMatchObject({
+      goesOn: by,
+      elsewhere: { runId: by, pid: 4242 },
+    });
+    // A run of every record of its objects ends none that goes on.
+    const whole = { rules: RULES, objects: ['Contact'] };
+    expect(waiting.beside('org-1', 'tpl-1').atEnd({ id: 'run-9', whole }).covered).toBeUndefined();
+  });
+
+  it('waits when the masking that goes on there is another', () => {
+    setOpen('set-1');
+    noted('run-7');
+    expect(waiting.saidOn('org-1')[0]).not.toHaveProperty('goesOn');
+    expect(waiting.named('org-1', 'set-1')).not.toHaveProperty('elsewhere');
   });
 });
 

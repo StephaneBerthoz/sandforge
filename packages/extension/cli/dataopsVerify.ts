@@ -251,7 +251,8 @@ export async function verifyMain(argv: string[]): Promise<void> {
       ...(args.out !== undefined ? { out: args.out } : {}),
       log,
       waiting: {
-        list: () => maskingsWaitingIn(args.storeDir, args.org),
+        list: () =>
+          maskingsWaitingIn(args.storeDir, { alias: args.org, organizationId: identity.orgId }),
         of: {
           org: args.org,
           ...(args.storeDir !== defaultBackupStoreOf() ? { store: args.storeDir } : {}),

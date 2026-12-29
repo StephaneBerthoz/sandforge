@@ -1401,7 +1401,7 @@ export class DataOpsHandler implements DomainHandler {
     readOnly: () => this.backupRecords?.readOnly === true,
     snapshots: (orgId, templateId) => snapshotsOfRuns(this.deps.configStore, orgId, templateId),
     setOpen: (orgId, templateId) => this.sliceSets.openFor(orgId, templateId) !== undefined,
-    writtenByOthers: (orgId) => maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)),
+    writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
   });
 
   /** The maskings that stopped before their end, whatever ran since: `maskingsWaiting.ts`. */
@@ -1411,6 +1411,7 @@ export class DataOpsHandler implements DomainHandler {
     sets: () => this.sliceSets,
     templateOf: (templateId) => this.findTemplate(templateId),
     slicesOn: (orgId) => this.sliceRunsOn.get(orgId),
+    writtenByOthers: (orgId) => this.maskingsElsewhereOn(orgId),
   });
 
   /**
@@ -1758,7 +1759,7 @@ export class DataOpsHandler implements DomainHandler {
       muteLeases: this.muteLeases,
       ...(voice ? { voice } : {}),
       ...(act === 'masking' && voice !== 'erasure'
-        ? { otherMaskings: maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)) }
+        ? { otherMaskings: this.maskingsElsewhereOn(orgId) }
         : {}),
     });
   }
@@ -1774,6 +1775,11 @@ export class DataOpsHandler implements DomainHandler {
         ),
       ({ unread }) => unread.length === 0,
     );
+  }
+
+  /** The maskings of an org the other programs of this machine write now. */
+  private maskingsElsewhereOn(orgId: string): ReturnType<typeof maskingsElsewhere> {
+    return maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager));
   }
 
   /** Give a write's lease back once it ended, say what it took back, and answer it. */
@@ -5413,7 +5419,8 @@ export class DataOpsHandler implements DomainHandler {
   private get words(): SliceWords {
     const directory = this.backupRecords?.directory;
     const orgNameOf = (orgId: string): string => this.orgNameOf(orgId);
-    return new SliceWords({ onCommandLine: this.onCommandLine, directory, orgNameOf });
+    const elsewhere = (set: BackupSet) => this.waiting.named(set.orgId, set.setId)?.elsewhere;
+    return new SliceWords({ onCommandLine: this.onCommandLine, directory, orgNameOf, elsewhere });
   }
 
   /** The rows a page of a read takes in an org: 2,000 in a sandbox, 500 in production. */
@@ -6268,6 +6275,15 @@ export class DataOpsHandler implements DomainHandler {
           return;
         }
         if (resumed.setId === undefined) carriesOn = resumed.id;
+        else {
+          // Its set masked by another program now, whatever this run accepts beside it.
+          const elsewhere = this.waiting.named(orgId, resumed.setId)?.elsewhere;
+          if (elsewhere) {
+            const of = { orgId, templateId, apply: this.applyWord() };
+            refuseResume(resumes.resumeRefusals.markAlive(of, elsewhere));
+            return;
+          }
+        }
         const uncopied = await this.snapshotLost(resumed);
         if (uncopied !== undefined) {
           refuseResume(uncopied.message);
@@ -6930,6 +6946,8 @@ export class DataOpsHandler implements DomainHandler {
       copies?.carryOn(work, since);
       if (copies) forCheckpoints.heldToCopies();
       if (sliceSet && since) keepRecognizedSince(sliceSet, since);
+      // Which run writes its set now, for the other programs of this machine to tell.
+      if (resumed?.setId !== undefined) keepSlicePosition();
       /** A page of an object the run holds to, by Id. */
       const idsOf = async (w: MaskingWork, bounds: SliceBounds, read: string): Promise<IdPage> => {
         const page = await idPage(conn, w.tally.objectApiName, w.where, bounds, pageSize, read);

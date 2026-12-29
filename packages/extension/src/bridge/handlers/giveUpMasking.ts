@@ -52,13 +52,14 @@ export async function giveUpMasking(
     replies.refused(new Error(message), { code });
     return;
   }
-  if (found.given.set) return host.giveUpSet(found.given.set);
+  const refuseAs = (runId: string): void =>
+    replies.refused(new Error(goesOnMessage(runId)), { code: 'BACKUP_BUSY' });
+  const { set, elsewhere } = found.given;
+  // One of this window is refused by the set, which holds its backups.
+  if (elsewhere) return refuseAs(elsewhere.runId);
+  if (set) return host.giveUpSet(set);
   const { stopped: given, goesOn } = waiting.giveUp(found.given);
-  if (!given) {
-    const on = goesOnMessage(goesOn ?? found.given.id);
-    replies.refused(new Error(on), { code: 'BACKUP_BUSY' });
-    return;
-  }
+  if (!given) return refuseAs(goesOn ?? found.given.id);
   host.log(`[INFO] dataops: masking run ${given.runId ?? '(unread)'} given up`);
   replies.ended({
     templateId: found.given.templateId,

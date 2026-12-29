@@ -12,8 +12,10 @@ import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { editStoppingPoint, stoppingPointOf } from '../../test/keptMaskings.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
 
@@ -56,13 +58,13 @@ const contacts = (): SlicedRow[] =>
 
 const notes = (): string => path.join(storageWrittenDirOf(), `${ORG_ID.slice(0, 15)}.ndjson`);
 
-/** The note another program leaves as its masking begins. */
-function otherBegins(): void {
+/** The note another program leaves as its masking begins, under the id of its run. */
+function otherBegins(run = 'run-other'): void {
   mkdirSync(storageWrittenDirOf(), { recursive: true });
   const begun = {
     at: new Date().toISOString(),
     begunMB: 0,
-    run: 'run-other',
+    run,
     pid: process.ppid,
     host: hostname(),
     action: 'anonymize_execute',
@@ -171,7 +173,7 @@ describe('DataOpsHandler — a masking while another program of this machine mas
       .at(-1)?.payload;
   }
 
-  const mask = (more: Record<string, unknown> = {}): Promise<void> =>
+  const mask = (more: Record<string, unknown> = {}, id = 'run-own'): Promise<void> =>
     send(
       'dataops:anonymize',
       {
@@ -181,7 +183,7 @@ describe('DataOpsHandler — a masking while another program of this machine mas
         snapshot: true,
         ...more,
       },
-      'run-own',
+      id,
     );
   const updates = (): number => org.journal.filter((call) => call.kind === 'update').length;
 
@@ -208,7 +210,7 @@ describe('DataOpsHandler — a masking while another program of this machine mas
   });
 
   it('stops before it keeps a value when the other noted itself first, both having seen none', async () => {
-    asAutomationIsRead = otherBegins;
+    asAutomationIsRead = () => otherBegins();
     await mask();
 
     expect(last('dataops:error')?.['code']).toBe('MASKING_UNDER_WAY');
@@ -236,6 +238,71 @@ describe('DataOpsHandler — a masking while another program of this machine mas
       expect(notedOf('run-own')).toEqual({ begun: true, ended: true });
     },
   );
+
+  describe('of a set of slices that stopped, taken up in the other program', () => {
+    const OF = { orgId: 'uat', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+    const point = (): Record<string, unknown> | undefined =>
+      stoppingPointOf(config, 'uat', 'tpl-gdpr-standard');
+    const listed = () => handler.waiting.saidOn('uat');
+
+    beforeEach(async () => {
+      org.refuse.set(String(contacts()[4].Id), 'Not today');
+      await mask({ slices: true });
+      expect(listed()).toMatchObject([{ setId: 'run-own', resume: { objects: ['Contact'] } }]);
+      org.refuse.clear();
+    });
+
+    it.each([
+      { by: 'run-own', run: 'its first run' },
+      { by: 'run-other', run: 'a resume of it' },
+    ])(
+      'lists it as going on, and neither gives it up nor resumes it here: $run writes it',
+      async ({ by }) => {
+        // As the other program keeps it: its note, and the place of its set under its run.
+        rmSync(notes());
+        otherBegins(by);
+        editStoppingPoint(config, 'uat', 'tpl-gdpr-standard', (kept) => ({ ...kept, id: by }));
+        const before = [new BackupSetStore(config).get('run-own'), point()];
+
+        expect(listed()).toMatchObject([{ setId: 'run-own', goesOn: true }]);
+        expect(listed()[0]).not.toHaveProperty('resume');
+        await send('dataops:anonymize', { ...OF, abandon: true }, 'abandon');
+
+        expect(last('dataops:error')).toMatchObject({ code: 'BACKUP_BUSY' });
+        expect(last('dataops:error')?.['message']).toContain(`Masking run ${by} is still going on`);
+        expect(last('dataops:anonymize:response')).toMatchObject({ slices: { setId: 'run-own' } });
+
+        const more = { slices: true, resumeFrom: point()?.['id'], acceptOtherMasking: true };
+        await mask(more, 'run-2');
+
+        expect(last('dataops:error')).toMatchObject({ code: 'NOTHING_TO_RESUME' });
+        expect(last('dataops:error')?.['message']).toContain(`in process ${process.ppid}, alive`);
+
+        // Nor does a run of every record, which is told to wait rather than to resume it.
+        await mask({ slices: true, acceptOtherMasking: true }, 'run-3');
+
+        expect(last('dataops:error')).toMatchObject({ code: 'SLICE_RUN_OPEN' });
+        expect(last('dataops:error')?.['message']).toMatch(
+          new RegExp(`goes on on uat .*: run ${by} began .*Wait for its end`),
+        );
+        expect(last('dataops:error')?.['message']).not.toContain('--resume');
+        expect([new BackupSetStore(config).get('run-own'), point()]).toEqual(before);
+      },
+    );
+
+    it('says from the start of its resume which run writes it, for the others to know it goes on', async () => {
+      const seen: unknown[] = [];
+      beforeQuery = () => {
+        if (notedOf('run-2').begun) seen.push(point()?.['id']);
+      };
+
+      await mask({ slices: true, snapshot: undefined, resumeFrom: point()?.['id'] }, 'run-2');
+
+      expect(last('dataops:anonymize:response')).toMatchObject({ status: 'success' });
+      expect(seen.length).toBeGreaterThan(0);
+      expect(new Set(seen)).toEqual(new Set(['run-2']));
+    });
+  });
 
   it('tells the page of it before its question, whose box lets it go, and tells an erasure nothing', async () => {
     otherBegins();

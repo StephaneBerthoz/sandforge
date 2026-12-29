@@ -64,6 +64,25 @@ describe('giving up a masking that stopped', () => {
     expect(replies.ended).not.toHaveBeenCalled();
   });
 
+  it('refuses one in slices another process writes, and leaves its set as it is', async () => {
+    const set = { setId: 'set-1' } as BackupSet;
+    const writes = { runId: 'run-2', startedAt: '2026-12-01T10:00:00.000Z', pid: 4242 };
+    const on = { ...KEPT, set, goesOn: 'run-2', elsewhere: writes };
+
+    const { giveUp, replies, host } = await givesUp({ given: on });
+
+    expect(replies.refused).toHaveBeenCalledExactlyOnceWith(
+      new Error(
+        'Masking run run-2 is still going on: stop it first, or wait for its end. Nothing was ' +
+          'given up.',
+      ),
+      { code: 'BACKUP_BUSY' },
+    );
+    expect(host.giveUpSet).not.toHaveBeenCalled();
+    expect(giveUp).not.toHaveBeenCalled();
+    expect(replies.ended).not.toHaveBeenCalled();
+  });
+
   it('refuses one that goes on, none found, and several with none named, each under its code', async () => {
     const codeOf = async (found: ToGiveUp, stopped?: MaskingStopped): Promise<unknown> => {
       const { replies, giveUp } = await givesUp(found, stopped);

@@ -35,6 +35,8 @@ export interface SliceWordsAt {
   /** Where the snapshots go, when it is known. */
   directory?: string;
   orgNameOf: (orgId: string) => string;
+  /** The run of another process of this machine that masks a set now, when one does. */
+  elsewhere?: (set: BackupSet) => { runId: string; startedAt: string; pid: number } | undefined;
 }
 
 /** See the module's comment. */
@@ -128,6 +130,14 @@ export class SliceWords {
 
   /** Why a new run of a template is refused while its set of slices is open. */
   runOpen(set: BackupSet, voice?: DataOpsVoice): string {
+    const elsewhere = this.at.elsewhere?.(set);
+    if (elsewhere) {
+      return (
+        `A masking run of this template in slices goes on on ${this.at.orgNameOf(set.orgId)} (set ` +
+        `${set.setId}): run ${elsewhere.runId} began at ${elsewhere.startedAt}, in process ` +
+        `${elsewhere.pid} of this machine. Wait for its end. Nothing was masked.`
+      );
+    }
     const ways = this.ways(voice);
     return (
       `A masking run of this template in slices is still open on ${this.at.orgNameOf(set.orgId)} ` +

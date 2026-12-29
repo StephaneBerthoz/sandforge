@@ -154,24 +154,28 @@ export function maskingsOfStore(
  * journal of a run killed is held in memory, its mark left where its resume
  * looks for it.
  *
- * @param orgId - The alias the store keeps them under.
+ * @param org - The org, by the alias the store keeps them under and by its
+ *   Organization Id, which those another command line writes now are noted under.
  */
-export function maskingsWaitingIn(storeDir: string, orgId: string): MaskingWaiting[] {
+export function maskingsWaitingIn(storeDir: string, org: Required<OrgPutBack>): MaskingWaiting[] {
   const config = fileConfigStore(join(storeDir, 'snapshots.json'), { readOnly: true });
   const templates = new AnonymizationTemplateStore(config);
   const sets = new BackupSetStore(config);
+  const writtenByOthers = () => maskingsElsewhere(org.organizationId);
   const journals = new MaskingJournals({
     backups: () => new BackupRecordStore(nodeBackupFiles(storeDir)).directory,
     checkpoints: () => new MaskingCheckpointStore(config),
     log: () => undefined,
     readOnly: () => true,
-    snapshots: (org, templateId) => snapshotsOfRuns(config, org, templateId),
-    setOpen: (org, templateId) => sets.openFor(org, templateId) !== undefined,
+    snapshots: (alias, templateId) => snapshotsOfRuns(config, alias, templateId),
+    setOpen: (alias, templateId) => sets.openFor(alias, templateId) !== undefined,
+    writtenByOthers,
   });
   return new MaskingsWaiting({
     checkpoints: () => new MaskingCheckpointStore(config),
     journals,
     sets: () => sets,
     templateOf: (id) => SHIPPED.find((template) => template.id === id) ?? templates.load(id),
-  }).saidOn(orgId);
+    writtenByOthers,
+  }).saidOn(org.alias);
 }

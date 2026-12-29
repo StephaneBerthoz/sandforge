@@ -7,11 +7,12 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { MaskingWaiting } from '@sandforge/shared';
 import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import {
@@ -22,12 +23,15 @@ import { askedOfMasking, type AskedOfMasking } from '../src/modules/dataops/mask
 import { snapshotsOfRuns } from '../src/modules/dataops/maskingRebuilt.js';
 import { MaskingJournals, maskingJournalFile } from '../src/modules/dataops/maskingWriteAhead.js';
 import { RUN_FORGOTTEN } from '../src/modules/dataops/restoredRuns.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
 import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
 import { maskingsOfStore, maskingsWaitingIn } from './maskingsOfStore.js';
 
 const ORG_ID = '00D000000000001AAA';
 const OTHER_ORG_ID = '00D000000000002AAA';
+/** The org of the test, as a command line names it. */
+const DEV = { alias: 'DEV', organizationId: ORG_ID };
 const FINGERPRINT = 'a'.repeat(64);
 const AT = '2026-01-01T00:00:00.000Z';
 
@@ -263,7 +267,7 @@ describe('the maskings of an org that wait in a store', () => {
     kept('run-3', 'UAT', 'Lead');
     const before = readFileSync(file, 'utf8');
 
-    const waiting = maskingsWaitingIn(storeDir, 'DEV');
+    const waiting = maskingsWaitingIn(storeDir, DEV);
 
     expect(waiting.map(({ id, objects, where }) => [id, objects, where]).sort()).toEqual([
       ['run-1', ['Contact'], "LastName = 'A'"],
@@ -296,8 +300,8 @@ describe('the maskings of an org that wait in a store', () => {
           .map((file) => [file, readFileSync(file, 'utf8')]);
       const before = onDisk();
 
-      expect(maskingsWaitingIn(storeDir, 'DEV').map(({ id }) => id)).toEqual(['run-1']);
-      expect(maskingsWaitingIn(storeDir, 'DEV')).toHaveLength(1);
+      expect(maskingsWaitingIn(storeDir, DEV).map(({ id }) => id)).toEqual(['run-1']);
+      expect(maskingsWaitingIn(storeDir, DEV)).toHaveLength(1);
 
       expect(onDisk()).toEqual(before);
       const { checkpoints } = journalsOf(storeDir, fileConfigStore(store)).reading('DEV', 'tpl-1');
@@ -307,8 +311,43 @@ describe('the maskings of an org that wait in a store', () => {
     },
   );
 
+  it('are said to go on for a set of slices another command line masks now, with no line of their own', () => {
+    openMasking(fileConfigStore(join(storeDir, 'snapshots.json')), storeDir, {
+      orgId: 'DEV',
+      organizationId: ORG_ID,
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: contact(9),
+      lastActivityAt: AT,
+    });
+    const waiting = (): MaskingWaiting[] => maskingsWaitingIn(storeDir, DEV);
+    expect(waiting()).toEqual([expect.objectContaining({ id: 'set-1', notResumed: 'noPlace' })]);
+
+    // The set's first run, as it noted itself in a process alive that is not this one.
+    mkdirSync(storageWrittenDirOf(), { recursive: true });
+    const note = join(storageWrittenDirOf(), `${ORG_ID.slice(0, 15)}.ndjson`);
+    writeFileSync(
+      note,
+      `${JSON.stringify({
+        at: new Date().toISOString(),
+        begunMB: 0,
+        run: 'set-1',
+        pid: process.ppid,
+        host: hostname(),
+        action: 'anonymize_execute',
+        side: 'terminal',
+      })}\n`,
+    );
+    try {
+      expect(waiting()).toEqual([expect.objectContaining({ id: 'set-1', goesOn: true })]);
+      expect(waiting()[0]).not.toHaveProperty('notResumed');
+    } finally {
+      rmSync(note);
+    }
+  });
+
   it('are none, and nothing is made on the disk, where nothing was kept', () => {
-    expect(maskingsWaitingIn(storeDir, 'DEV')).toEqual([]);
+    expect(maskingsWaitingIn(storeDir, DEV)).toEqual([]);
     expect(readdirSync(storeDir)).toEqual([]);
   });
 });

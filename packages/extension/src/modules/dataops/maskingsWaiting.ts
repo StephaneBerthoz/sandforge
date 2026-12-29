@@ -27,7 +27,12 @@ import {
 } from './MaskingCheckpointStore.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
 import { maskingLineOf } from './maskingLine.js';
-import type { MaskingJournals, MaskingLeft, MaskingStopped } from './maskingWriteAhead.js';
+import type {
+  MaskingJournals,
+  MaskingJournalsDeps,
+  MaskingLeft,
+  MaskingStopped,
+} from './maskingWriteAhead.js';
 import type { BackupSet, BackupSetStore } from './slices/backupSet.js';
 
 /** The code of a giving up that names none of the maskings that stopped, when there are several. */
@@ -42,7 +47,15 @@ export interface KeptMasking extends MaskingLeft {
   templateId: string;
   /** Of a run in slices, its set, open. */
   set?: BackupSet;
+  /** Of a set another process of this machine masks now, its run there, as it noted itself. */
+  elsewhere?: MaskingElsewhere;
 }
+
+/** The maskings of an org other processes of this machine write, by what each noted there. */
+type WrittenByOthers = NonNullable<MaskingJournalsDeps['writtenByOthers']>;
+
+/** One of {@link WrittenByOthers}. */
+type MaskingElsewhere = ReturnType<WrittenByOthers>[number];
 
 /** What a run is asked for, as a request names it. */
 export interface MaskingScope {
@@ -59,6 +72,7 @@ export interface MaskingsWaitingDeps {
   templateOf: (templateId: string) => ListedAnonymizationTemplate | undefined;
   /** The set of slices a run of this window masks an org with now. */
   slicesOn?: (orgId: string) => string | undefined;
+  writtenByOthers?: WrittenByOthers;
 }
 
 /** A masking to give up, or why none is. */
@@ -221,6 +235,12 @@ export class MaskingsWaiting {
 
   private ofSet(set: BackupSet, templateId: string, kept?: MaskingLeft): KeptMasking {
     const [only, another] = set.objects;
+    const here = this.deps.slicesOn?.(set.orgId) === set.setId;
+    // Its first run gives the set its id, and each says it is the one that
+    // writes it where it keeps its place.
+    const elsewhere = this.deps
+      .writtenByOthers?.(set.orgId)
+      .find(({ runId }) => runId === set.setId || runId === kept?.checkpoint?.id);
     return {
       id: set.setId,
       named: true,
@@ -238,7 +258,8 @@ export class MaskingsWaiting {
       orgId: set.orgId,
       templateId,
       set,
-      ...(this.deps.slicesOn?.(set.orgId) === set.setId ? { goesOn: set.setId } : {}),
+      ...(here ? { goesOn: set.setId } : {}),
+      ...(!here && elsewhere ? { goesOn: elsewhere.runId, elsewhere } : {}),
     };
   }
 
