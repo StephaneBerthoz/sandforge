@@ -3,7 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
+import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
+import ja from '../../i18n/locales/ja.json';
+import ptBR from '../../i18n/locales/pt-BR.json';
 import type {
   ForgeTargetAutomation,
   OrgCheckpoint,
@@ -283,6 +286,52 @@ describe('RewindPreview', () => {
       'Contact: 6 records touched since hold their checkpoint values: nothing to restore.',
       'Contact: 1 record the checkpoint does not hold, although dated before it, is left as it is (a load with back-dated creation dates?).',
     ]);
+  });
+
+  it('says of the records of an object some fields of which are set aside that they hold the others alone', async () => {
+    renderPreview();
+    answerPreview({
+      diff: previewDiff({
+        objects: [
+          // Twelve contacts whose emails were masked since, one case whose field the user set aside.
+          diffObject('Contact', { touched: 12, notCompared: ['Email'] }),
+          diffObject('Case', { touched: 1, notCompared: ['Last_Touched__c'] }),
+          diffObject('Account', { touched: 3 }),
+        ],
+        maskedSince: { fields: ['Contact.Email'], at: '2026-10-21T09:30:00.000Z' },
+      }),
+    });
+    const said = () =>
+      within(screen.getByTestId('checkpoint-preview-details'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+    expect(said()).toEqual([
+      'Contact: 12 records touched since hold their checkpoint values in the fields compared: nothing to restore.',
+      'Case: 1 record touched since holds its checkpoint values in the fields compared: nothing to restore.',
+      'Account: 3 records touched since hold their checkpoint values: nothing to restore.',
+    ]);
+    expect(screen.getByTestId('checkpoint-preview-nothing').textContent).toBe(
+      'DEV-SB is as it was at “Before UAT” among the objects and fields compared: nothing to rewind.',
+    );
+    try {
+      for (const [language, locale, words] of [
+        ['fr', fr, 'dans les champs comparés'],
+        ['de', de, 'in den verglichenen Feldern'],
+        ['es', es, 'en los campos comparados'],
+        ['pt-BR', ptBR, 'nos campos comparados'],
+        ['ja', ja, '比較する項目'],
+      ] as const) {
+        i18n.addResourceBundle(language, 'translation', locale, true, true);
+        await act(() => i18n.changeLanguage(language));
+        const [contact, one, account] = said();
+        expect(contact).toContain(words);
+        expect(one).toContain(words);
+        expect(account).not.toContain(words);
+      }
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('says in how many objects nothing changed in it did not check the fields, after the lines of the objects', () => {

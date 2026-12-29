@@ -233,6 +233,11 @@ export function heldAsItWas(
   );
 }
 
+/** Whether every field the checkpoint holds of an object was compared: none masked since, nor set aside. */
+export function wholeCompared(object: Pick<RewindDiffObject, 'notCompared'>): boolean {
+  return object.notCompared.length === 0;
+}
+
 /** One user who last changed records a rewind deletes or gives back, and how many. */
 export interface LastChanger {
   userId: string;

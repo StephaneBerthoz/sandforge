@@ -2472,6 +2472,9 @@ const ANSWERED_BEFORE_WORDS: Readonly<Record<RewindQuestion, string>> = {
   erased: 'bringing back a person erased since (--accept-erased)',
 };
 
+/** Whether a preview compared every field the checkpoint holds of an object: none masked since, nor set aside. */
+const wholeCompared = (object: RewindDiffObject): boolean => object.notCompared.length === 0;
+
 /** The line a preview says of what it does not ask again: none when it asks everything. */
 export function answeredBeforeLines({
   acceptedBefore = [],
@@ -2523,7 +2526,8 @@ export function previewLines(
     keptOutside === undefined
   ) {
     lines.push(
-      `  ${orgName} is as it was at '${checkpoint.name}' among the objects and fields it holds: ` +
+      `  ${orgName} is as it was at '${checkpoint.name}' among the objects and fields ` +
+        `${diff.objects.every(wholeCompared) ? 'it holds' : 'compared'}: ` +
         'nothing to rewind.',
     );
   }
@@ -2579,10 +2583,15 @@ export function previewLines(
         .join(', ')}`,
     );
   }
-  const touched = diff.objects.filter((o) => o.touched > 0);
-  if (touched.length > 0) {
+  // What a masking wrote over, or the user stopped comparing, may differ: said of the rest alone.
+  for (const [compared, which] of [
+    ['', wholeCompared],
+    [' in the fields compared', (o: RewindDiffObject) => !wholeCompared(o)],
+  ] as const) {
+    const touched = diff.objects.filter((o) => o.touched > 0 && which(o));
+    if (touched.length === 0) continue;
     lines.push(
-      `  touched since but holding their checkpoint values: ${someOf(
+      `  touched since but holding their checkpoint values${compared}: ${someOf(
         touched.map((o) => `${o.objectApiName} ${count(o.touched)}`),
       )}`,
     );

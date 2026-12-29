@@ -1012,11 +1012,45 @@ describe('sandforge-checkpoint preview', () => {
 
     expect(code, stdout).toBe(0);
     expect(stdout).toContain(
-      "DEV-SB is as it was at 'Before UAT' among the objects and fields it holds: nothing to rewind.",
+      "DEV-SB is as it was at 'Before UAT' among the objects and fields compared: nothing to rewind.",
+    );
+    expect(stdout).toContain(
+      'touched since but holding their checkpoint values in the fields compared: Case 1',
     );
     // Said as what the user chose, never as a field to restore before a rewind.
     expect(stdout).toContain('not compared (you chose): Case.Subject');
     expect(stdout).not.toContain('deleted since');
+  });
+
+  it('says of the records a masking wrote over since that they hold their checkpoint values in the fields compared, never whole', async () => {
+    const h = harness();
+    clock = LONG_AGO;
+    const masked = Array.from({ length: 12 }, (_, n) => id('500', 11 + n));
+    for (const one of masked) h.org.add('Case', { Id: one, Subject: 'jane@acme.example' });
+    clock = T0;
+    await taken(h, '--name', 'Before UAT');
+    clock = T0 + 60_000;
+    for (const one of masked) h.org.edit('Case', one, { Subject: 'ash@example.com' }, COLLEAGUE);
+    // An account saved since on the same values: every field of it was compared.
+    h.org.edit('Account', id('001', 1), { Name: 'Northwind' }, COLLEAGUE);
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Case.Subject'] },
+      { root: h.store.root, now: new Date(clock) },
+    );
+    clock = T0 + 120_000;
+
+    const { code, stdout } = await h.run('preview', '--org', 'DEV-SB', '--fail-on-change');
+
+    expect(code, stdout).toBe(0);
+    const lines = stdout.split('\n');
+    expect(lines).toContain('  touched since but holding their checkpoint values: Account 1');
+    expect(lines).toContain(
+      '  touched since but holding their checkpoint values in the fields compared: Case 12',
+    );
+    expect(stdout).toContain(
+      "DEV-SB is as it was at 'Before UAT' among the objects and fields compared: nothing to rewind.",
+    );
   });
 
   it('refuses the preview of a checkpoint the org it now answers as was not taken of, reading no record', async () => {

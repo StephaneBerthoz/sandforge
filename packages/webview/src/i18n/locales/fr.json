@@ -10702,6 +10702,8 @@
         "comesBackWithParent_other": "{{object}} : {{formatted}} enregistrements créés depuis puis supprimés avec un parent que le retour arrière rétablit reviennent avec lui, puis sont supprimés.",
         "touched_one": "{{object}} : {{formatted}} enregistrement touché depuis garde ses valeurs du point de contrôle : rien à rendre.",
         "touched_other": "{{object}} : {{formatted}} enregistrements touchés depuis gardent leurs valeurs du point de contrôle : rien à rendre.",
+        "touchedCompared_one": "{{object}} : {{formatted}} enregistrement touché depuis garde ses valeurs du point de contrôle dans les champs comparés : rien à rendre.",
+        "touchedCompared_other": "{{object}} : {{formatted}} enregistrements touchés depuis gardent leurs valeurs du point de contrôle dans les champs comparés : rien à rendre.",
         "unexplained_one": "{{object}} : {{formatted}} enregistrement que le point de contrôle ne contient pas, bien que daté d'avant lui, reste tel quel (un chargement aux dates de création antidatées ?).",
         "unexplained_other": "{{object}} : {{formatted}} enregistrements que le point de contrôle ne contient pas, bien que datés d'avant lui, restent tels quels (un chargement aux dates de création antidatées ?).",
         "fieldsNotChecked_one": "Champs non vérifiés dans {{formatted}} objet où rien n'a changé : un retour arrière n'y écrit rien.",
@@ -10814,6 +10816,7 @@
       "journal": "Avant d'écrire, le retour arrière garde ce qu'il change : vous pourrez l'annuler jusqu'au {{date}}, plus tôt si la corbeille se remplit.",
       "meanwhile": "Ce que quelqu'un modifie dans {{org}} pendant que ce retour arrière rend des valeurs reste tel quel : chaque enregistrement est vérifié de nouveau juste avant d'être écrit. Une modification faite dans la seconde qui sépare les deux est écrasée, et signalée seulement là où {{org}} garde l'historique du champ.",
       "nothing": "{{org}} est telle qu'au point « {{name}} » pour les objets et les champs qu'il contient : aucun retour arrière à faire.",
+      "nothingCompared": "{{org}} est telle qu'au point « {{name}} » pour les objets et les champs comparés : aucun retour arrière à faire.",
       "nothingToWrite": "Aucun retour arrière à faire : ce qui diffère encore est nommé ci-dessous, et un retour arrière ne peut pas le rétablir.",
       "rewind": "Faire revenir {{org}} à ce point…",
       "confirm": {

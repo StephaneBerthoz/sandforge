@@ -10702,6 +10702,8 @@
         "comesBackWithParent_other": "{{object}}: {{formatted}} registros criados desde então e excluídos com um pai que o retrocesso recupera voltam com ele e depois são excluídos.",
         "touched_one": "{{object}}: {{formatted}} registro tocado desde então mantém os valores do ponto de verificação: nada a devolver.",
         "touched_other": "{{object}}: {{formatted}} registros tocados desde então mantêm os valores do ponto de verificação: nada a devolver.",
+        "touchedCompared_one": "{{object}}: {{formatted}} registro tocado desde então mantém os valores do ponto de verificação nos campos comparados: nada a devolver.",
+        "touchedCompared_other": "{{object}}: {{formatted}} registros tocados desde então mantêm os valores do ponto de verificação nos campos comparados: nada a devolver.",
         "unexplained_one": "{{object}}: {{formatted}} registro que o ponto de verificação não contém, embora tenha data anterior a ele, fica como está (uma carga com datas de criação retroativas?).",
         "unexplained_other": "{{object}}: {{formatted}} registros que o ponto de verificação não contém, embora tenham data anterior a ele, ficam como estão (uma carga com datas de criação retroativas?).",
         "fieldsNotChecked_one": "Campos não verificados em {{formatted}} objeto em que nada mudou: um retrocesso não escreve nada ali.",
@@ -10814,6 +10816,7 @@
       "journal": "Antes de gravar, o retrocesso guarda o que muda: você pode desfazê-lo até {{date}}, antes se a lixeira encher.",
       "meanwhile": "O que alguém altera em {{org}} enquanto este retrocesso devolve valores fica como está: cada registro é verificado de novo logo antes de ser gravado. Uma alteração feita no segundo entre os dois é sobrescrita, e só é indicada onde {{org}} guarda o histórico do campo.",
       "nothing": "{{org}} está como estava em “{{name}}” nos objetos e campos que ele contém: nada a retroceder.",
+      "nothingCompared": "{{org}} está como estava em “{{name}}” nos objetos e campos comparados: nada a retroceder.",
       "nothingToWrite": "Nada a retroceder: o que ainda difere é nomeado abaixo, e um retrocesso não pode devolvê-lo.",
       "rewind": "Retroceder {{org}}…",
       "confirm": {

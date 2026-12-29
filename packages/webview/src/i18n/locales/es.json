@@ -10702,6 +10702,8 @@
         "comesBackWithParent_other": "{{object}}: {{formatted}} registros creados desde entonces y eliminados con un padre que el retroceso recupera vuelven con él y luego se eliminan.",
         "touched_one": "{{object}}: {{formatted}} registro tocado desde entonces conserva sus valores del punto de control: nada que devolver.",
         "touched_other": "{{object}}: {{formatted}} registros tocados desde entonces conservan sus valores del punto de control: nada que devolver.",
+        "touchedCompared_one": "{{object}}: {{formatted}} registro tocado desde entonces conserva sus valores del punto de control en los campos comparados: nada que devolver.",
+        "touchedCompared_other": "{{object}}: {{formatted}} registros tocados desde entonces conservan sus valores del punto de control en los campos comparados: nada que devolver.",
         "unexplained_one": "{{object}}: {{formatted}} registro que el punto de control no contiene, aunque tiene una fecha anterior, se queda como está (¿una carga con fechas de creación retroactivas?).",
         "unexplained_other": "{{object}}: {{formatted}} registros que el punto de control no contiene, aunque tienen una fecha anterior, se quedan como están (¿una carga con fechas de creación retroactivas?).",
         "fieldsNotChecked_one": "Campos sin comprobar en {{formatted}} objeto en el que nada cambió: un retroceso no escribe nada allí.",
@@ -10814,6 +10816,7 @@
       "journal": "Antes de escribir, el retroceso guarda lo que cambia: podrá deshacerlo hasta el {{date}}, antes si la papelera se llena.",
       "meanwhile": "Lo que alguien modifica en {{org}} mientras este retroceso devuelve valores se queda como está: cada registro se comprueba de nuevo justo antes de escribirlo. Un cambio hecho en el segundo entre ambos se sobrescribe, y solo se indica donde {{org}} conserva el historial del campo.",
       "nothing": "{{org}} está como estaba en «{{name}}» en los objetos y campos que contiene: nada que retroceder.",
+      "nothingCompared": "{{org}} está como estaba en «{{name}}» en los objetos y campos comparados: nada que retroceder.",
       "nothingToWrite": "Nada que retroceder: lo que aún difiere se nombra abajo, y un retroceso no puede devolverlo.",
       "rewind": "Retroceder {{org}}…",
       "confirm": {

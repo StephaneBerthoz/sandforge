@@ -10702,6 +10702,8 @@
         "comesBackWithParent_other": "{{object}}: {{formatted}} records created since and deleted with a parent the rewind brings back come back with it, then are deleted.",
         "touched_one": "{{object}}: {{formatted}} record touched since holds its checkpoint values: nothing to restore.",
         "touched_other": "{{object}}: {{formatted}} records touched since hold their checkpoint values: nothing to restore.",
+        "touchedCompared_one": "{{object}}: {{formatted}} record touched since holds its checkpoint values in the fields compared: nothing to restore.",
+        "touchedCompared_other": "{{object}}: {{formatted}} records touched since hold their checkpoint values in the fields compared: nothing to restore.",
         "unexplained_one": "{{object}}: {{formatted}} record the checkpoint does not hold, although dated before it, is left as it is (a load with back-dated creation dates?).",
         "unexplained_other": "{{object}}: {{formatted}} records the checkpoint does not hold, although dated before it, are left as they are (a load with back-dated creation dates?).",
         "fieldsNotChecked_one": "Fields not checked for changes in {{formatted}} object nothing changed in: a rewind writes nothing there.",
@@ -10814,6 +10816,7 @@
       "journal": "Before it writes, Rewind keeps what it changes, so you can undo it until {{date}}, sooner if the recycle bin fills.",
       "meanwhile": "What someone changes in {{org}} while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where {{org}} keeps the field history of the field.",
       "nothing": "{{org}} is as it was at “{{name}}” among the objects and fields it holds: nothing to rewind.",
+      "nothingCompared": "{{org}} is as it was at “{{name}}” among the objects and fields compared: nothing to rewind.",
       "nothingToWrite": "Nothing to rewind: what still differs is named below, and a rewind cannot put it back.",
       "rewind": "Rewind {{org}}…",
       "confirm": {

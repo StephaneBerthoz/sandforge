@@ -81,6 +81,7 @@ import {
   rowOf,
   selectionDiff,
   unseenChildren,
+  wholeCompared,
   type CannotUndoLine,
   type RewindRow,
 } from './rewindPreviewFacts';
@@ -207,7 +208,12 @@ const DETAIL_LINES: ReadonlyArray<{ key: string; count: (object: RewindDiffObjec
     key: 'checkpoint.preview.detail.comesBackWithParent',
     count: (o) => o.toDelete.comesBackWithParent,
   },
-  { key: 'checkpoint.preview.detail.touched', count: (o) => o.touched },
+  { key: 'checkpoint.preview.detail.touched', count: (o) => (wholeCompared(o) ? o.touched : 0) },
+  // One a masking wrote over since, say, holds them in the other fields alone.
+  {
+    key: 'checkpoint.preview.detail.touchedCompared',
+    count: (o) => (wholeCompared(o) ? 0 : o.touched),
+  },
   { key: 'checkpoint.preview.detail.unexplained', count: (o) => o.unexplained },
 ];
 
@@ -1035,7 +1041,12 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           )}
           <span>
             {heldAsItWas(diff)
-              ? t('checkpoint.preview.nothing', { org: orgName, name: checkpoint.name })
+              ? t(
+                  diff.objects.every(wholeCompared)
+                    ? 'checkpoint.preview.nothing'
+                    : 'checkpoint.preview.nothingCompared',
+                  { org: orgName, name: checkpoint.name },
+                )
               : t('checkpoint.preview.nothingToWrite')}
           </span>
         </p>
