@@ -683,6 +683,34 @@ describe('sendSplittingOnLimits', () => {
     expect(run.sizes.report(LEDGER)).toMatchObject({ to: 50, rows: 300, extraCalls: 7 });
   });
 
+  it('sends ten thousand rows a trigger takes 25 at a time, a Bulk API job’s refused or not, within what one object is allowed', async () => {
+    // Cut at each size at once, and never again as their turn came, the rows
+    // of a job took 700 calls, past the 500 an object is allowed, and the last
+    // of them were settled refused. The size shown once, they take 400 and
+    // what it took to find it.
+    const rows = ids(10_000);
+    for (const priced of [
+      {
+        pricedAs: 'job' as const,
+        refusedIn: { from: 200, answers: rows.map(() => limitRefusal) },
+      },
+      {},
+    ]) {
+      const { calls, settled, run } = harness(refusesOver(25), priced);
+      await sendSplittingOnLimits(rows, run);
+      expect(settled).toHaveLength(10_000);
+      expect(settled.filter((row) => row.answer?.success !== true)).toEqual([]);
+      const refused = calls.filter((call) => call.length > 25).map((call) => call.length);
+      expect(refused).toEqual('refusedIn' in priced ? [100, 50] : [200, 100, 50]);
+      expect(calls.length).toBeLessThanOrEqual(406);
+      expect(run.allowance.taken(LEDGER)).toBeLessThanOrEqual(OBJECT_SPLIT_CALLS);
+      // Paid once each: the calls of a job's rows all, others past calls of 200.
+      expect(run.allowance.taken(LEDGER)).toBe(
+        'refusedIn' in priced ? calls.length : calls.length - 50,
+      );
+    }
+  });
+
   it('leaves whole what the allowance does not pay to cut again', async () => {
     const { calls, settled, run } = harness(refusesOver(25), {
       allowance: new SplitAllowance(10),
