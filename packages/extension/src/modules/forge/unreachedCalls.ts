@@ -35,6 +35,7 @@ export const RESEND_DELAY_MS = 2_000;
 /** The writes that wait here: every one but the jobs. */
 const EVERY_WRITE: ReadonlySet<PropertyKey> = new Set([
   'insertRecords',
+  'insertAlone',
   'upsertRecords',
   'updateRecords',
   'publishArticle',

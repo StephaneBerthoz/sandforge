@@ -30,6 +30,7 @@ function aRun(answers: Array<() => Error>, state: { gone?: boolean; stopped?: bo
   const deps = {
     updateRecords: answer,
     insertRecords: answer,
+    insertAlone: answer,
     insertFile: answer,
     publishArticle: answer,
     bulkWriteRecords: answer,
@@ -42,6 +43,7 @@ describe('the waits of a run for a target no call reaches', () => {
   it.each([
     ['updateRecords', ['tgt', 'Contact', []], 'Contact'],
     ['insertRecords', ['tgt', 'Contact', []], 'Contact'],
+    ['insertAlone', ['tgt', 'Contact', {}], 'Contact'],
     ['insertFile', ['tgt', { title: 'a' }], 'Files'],
     ['publishArticle', ['tgt', 'an id'], 'Articles'],
   ] as const)(
@@ -107,12 +109,13 @@ describe('the waits of a run for a target no call reaches', () => {
   });
 
   it('leaves the inserts of rows to their writer, which waits for them itself', async () => {
-    const { calls, deps, answer, waited } = aRun([unreachable, unreachable]);
+    const { calls, deps, answer, waited } = aRun([unreachable, unreachable, unreachable]);
     const ofTheRows = calls.waitingOut(deps, UPDATES_ALONE);
     await expect(ofTheRows.insertRecords('tgt', 'Case', [])).rejects.toThrow();
+    await expect(ofTheRows.insertAlone('tgt', 'Case', {})).rejects.toThrow();
     expect(waited).toEqual([]);
     await expect(ofTheRows.updateRecords('tgt', 'Case', [])).resolves.toBe('taken');
-    expect(answer).toHaveBeenCalledTimes(3);
+    expect(answer).toHaveBeenCalledTimes(4);
   });
 
   it('is said of no object of the graph, whose status it is not', () => {
