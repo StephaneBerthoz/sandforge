@@ -972,7 +972,10 @@ describe('rewindDiff: what it reads, and what it sends', () => {
 
     const diff = await diffOf(taken, { ignoredFields: ['Account.Industry', 'Contact.LastName'] });
 
-    expect(await classesOf(taken.folder, 'Account')).toEqual({ touched: lines(SUBJECT) });
+    // Its line says such a field differs, which a removal of the run that made it reads.
+    expect(await classesOf(taken.folder, 'Account')).toEqual({
+      touched: [{ Id: SUBJECT, aside: true }],
+    });
     expect(diff.objects).toEqual([
       objectOf('Account', { touched: lines(SUBJECT) }, { notCompared: ['Industry'] }),
     ]);
@@ -2120,7 +2123,7 @@ describe('rewindDiff: a contract activated since, and a record gone with one cre
 
     const classes = await classesOf(taken.folder, 'Contract');
     expect(classes.activatedContract).toBeUndefined();
-    expect(classes.touched).toEqual(lines(activated));
+    expect(classes.touched).toEqual([{ Id: activated, aside: true }]);
     expect(diff.objects[0]?.cannotUndo).toEqual([]);
   });
 

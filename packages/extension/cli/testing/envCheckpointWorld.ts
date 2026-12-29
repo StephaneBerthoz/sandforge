@@ -84,6 +84,8 @@ export interface EnvCheckpointWorldOptions {
   permissions?: { viewAllData?: boolean; modifyAllData?: boolean };
   /** Called after each run of the checkpoint script: a test moves its fake clock on from it. */
   tick?: () => void;
+  /** Texts the org has beside the world's own fields, by object: what a person may write there. */
+  alsoFields?: Readonly<Record<string, readonly string[]>>;
   /** The users of the org by Id, with their names: who a preview says last changed what. */
   users?: Readonly<Record<string, string>>;
 }
@@ -101,7 +103,10 @@ export function runnerWithCheckpoints(
   options: EnvCheckpointWorldOptions,
 ): CommandRunner {
   const org = world.org;
-  for (const [name, fields] of Object.entries(CHECKPOINTED)) org.changeSchema(name, [...fields]);
+  for (const [name, fields] of Object.entries(CHECKPOINTED)) {
+    const also = options.alsoFields?.[name] ?? [];
+    org.changeSchema(name, [...fields, ...also.map((field) => writable(field))]);
+  }
   for (const [id, name] of Object.entries(options.users ?? {})) {
     org.add('User', { Id: id, Name: name });
   }

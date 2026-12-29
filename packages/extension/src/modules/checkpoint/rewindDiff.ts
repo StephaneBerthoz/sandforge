@@ -287,7 +287,9 @@ import { GoneForGood, NotInBin, SNAPSHOT_CHUNK_IDS, SnapshotIndex } from './snap
  *
  * - `giveBack`: changed since, a compared field differs; its line names them,
  *   and of them, as `cleared`, the lookups a deletion since emptied;
- * - `touched`: stamped since over its checkpoint values;
+ * - `touched`: stamped since over its checkpoint values; its line says `aside`
+ *   when a field set aside, which is no difference, holds another value or
+ *   could not be read;
  * - `createdSince`, `broughtBackSince`: to delete;
  * - `comesBackWithParent`: created since and deleted with a parent the rewind
  *   brings back: it comes back with it, and is deleted again;
@@ -1645,14 +1647,23 @@ async function diffObject(
       ignored.has(field.toLowerCase()) || gone.has(field.toLowerCase());
     const compared = values.filter((field) => !leftAside(field)).map(assertSoqlIdentifier);
     const notCompared = values.filter(leftAside);
+    // Those the org still has, read beside the others and never a difference:
+    // one that holds another value says someone may have changed the record
+    // there, which no removal of the run that made it may take for its own
+    // (`givenBack.ts`).
+    const aside = notCompared
+      .filter((field) => !gone.has(field.toLowerCase()))
+      .map(assertSoqlIdentifier);
     // A lead converted since: Salesforce cannot unconvert one, and refuses an
     // update of it (`CANNOT_UPDATE_CONVERTED_LEAD`), so it is named, never
     // given back. Told by its flag, which the snapshot keeps as a field the
     // user may set on a new lead, and read even when its owner stopped
-    // comparing it.
+    // comparing it, unless nothing of a lead is compared.
     const converted = objectApiName === LEAD ? heldField(object.fields, CONVERTED_FLAG) : undefined;
     const convertedRead =
-      converted !== undefined && !gone.has(converted.toLowerCase()) ? converted : undefined;
+      converted !== undefined && !gone.has(converted.toLowerCase()) && compared.length > 0
+        ? converted
+        : undefined;
     // A contract activated since: Salesforce will not set an activated
     // contract back to Draft (FAILED_ACTIVATION, seen live), so it is named,
     // never given back. Told by the category the org keeps of its status,
@@ -1671,6 +1682,20 @@ async function diffObject(
       ...(convertedRead !== undefined && !compared.includes(convertedRead) ? [convertedRead] : []),
       ...(activationRead !== undefined ? [STATUS_CATEGORY] : []),
     ];
+    const withAside = [...columns, ...aside.filter((field) => !columns.includes(field))];
+    /** The values `ids` hold now: without those of the fields set aside where the org refuses them. */
+    const readNow = async (
+      ids: readonly string[],
+    ): Promise<{ now: Map<string, OrgRow>; asideRead: boolean }> => {
+      if (aside.length > 0) {
+        try {
+          return { now: await valuesNow(reader, object, withAside, ids), asideRead: true };
+        } catch (err: unknown) {
+          if (err instanceof OrgReadStopped || signal?.aborted) throw err;
+        }
+      }
+      return { now: await valuesNow(reader, object, columns, ids), asideRead: aside.length === 0 };
+    };
     const cascade = object.cascadeParents.filter((field) => !gone.has(field.toLowerCase()));
     const restrict = (object.restrictParents ?? []).filter(
       (field) => !gone.has(field.toLowerCase()),
@@ -1759,8 +1784,8 @@ async function diffObject(
     // at their offsets, the org's read by id, each compared field by field.
     const decide = async (candidates: Candidate[]): Promise<void> => {
       if (candidates.length === 0) return;
-      if (compared.length === 0) {
-        // Nothing to compare: a stamp that moved is all there is to tell.
+      if (compared.length + aside.length === 0) {
+        // Nothing to read: a stamp that moved is all there is to tell.
         for (const candidate of candidates) {
           if (candidate.stamp !== candidate.held) await spool('touched').add({ Id: candidate.id });
         }
@@ -1778,7 +1803,7 @@ async function diffObject(
         }
       }
       if (signal?.aborted) throw new OrgReadStopped();
-      const now = await valuesNow(reader, object, columns, ids);
+      const { now, asideRead } = await readNow(ids);
       for (const candidate of candidates) {
         const current = now.get(candidate.key);
         // Deleted after the change reads: the next read finds it in the bin.
@@ -1810,11 +1835,10 @@ async function diffObject(
         // first and last name masked since and left so, a person account's name,
         // which the org makes of them, kept every rewind from ending.
         const kind = objectApiName === ACCOUNT ? accountKindOf(then, false) : undefined;
-        const differ = compared.filter(
-          (field) =>
-            !sameValue(then[field], current[field]) &&
-            !(kind !== undefined && leftOutForAccountKind(ACCOUNT, field, kind)),
-        );
+        const differs = (field: string): boolean =>
+          !sameValue(then[field], current[field]) &&
+          !(kind !== undefined && leftOutForAccountKind(ACCOUNT, field, kind));
+        const differ = compared.filter(differs);
         if (differ.length > 0) {
           tally.fields += differ.length;
           const cleared = (candidate.cleared ?? []).filter(
@@ -1828,7 +1852,10 @@ async function diffObject(
           });
           people.add(current);
         } else if (dateMs(current.SystemModstamp) !== candidate.held) {
-          await spool('touched').add({ Id: candidate.id });
+          await spool('touched').add({
+            Id: candidate.id,
+            ...(asideRead && !aside.some(differs) ? {} : { aside: true }),
+          });
         }
       }
     };

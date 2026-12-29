@@ -31,6 +31,7 @@ import {
 } from '../../test/rewindTestOrg.js';
 import { openCheckpointStore, rewindDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
 import type { FileLinkLine } from './checkpointFiles.js';
+import { GivenBack, givenBackOfRewind } from './givenBack.js';
 import { previewCheckpoint } from './previewCheckpoint.js';
 import { undoPlansOf } from './rewindJournal.js';
 import { rewindOrg, type RewindOutcome } from './rewindOrg.js';
@@ -680,6 +681,34 @@ describe('rewindOrg, of a checkpoint that holds files: the links written on thei
     expect(kinds.indexOf('linksUpdating')).toBeLessThan(kinds.lastIndexOf('wrote'));
     // A trigger on links runs as they are written: its automation is read.
     expect(asked).toContain('ContentDocumentLink');
+  });
+
+  it('lists a file it gave its title back among what it gave back, but not one someone gave a new version since: that version is still in it', async () => {
+    const t = await taken((org) => {
+      org.add('Account', { Id: account(1), Name: 'One' });
+      for (const n of [1, 2]) {
+        org.addFile({
+          documentId: fileId(n),
+          title: `File ${n}`,
+          links: [{ entityId: account(1) }],
+        });
+      }
+    });
+    clock.now = SINCE;
+    await t.org.update('ContentDocument', [{ Id: fileId(1), Title: 'Renamed' }]);
+    t.org.newVersion(fileId(2), 'Renamed with it');
+    const diff = await previewed(t);
+
+    const outcome = await rewound(t, diff);
+
+    if (!outcome.rewound) throw new Error(outcome.refusal.message);
+    const kept = await GivenBack.read(givenBackOfRewind(t.folder, outcome.result.rewindId ?? ''));
+    const back = (n: number): unknown => {
+      const row = t.org.all('ContentDocument').find((held) => held.Id === fileId(n));
+      const read = { Id: fileId(n), LastModifiedDate: String(row?.LastModifiedDate) };
+      return kept?.asBefore(read) !== read;
+    };
+    expect([back(1), back(2)]).toEqual([true, false]);
   });
 
   it('is undone: the link it removed is inserted again, the one it inserted removed, the sharing it gave back given back; nothing Undo couldn’t bring back (T12)', async () => {

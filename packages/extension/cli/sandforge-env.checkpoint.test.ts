@@ -84,7 +84,11 @@ let exitCode: number | undefined;
 
 /** A scratch org in memory, unless a test makes it another; its runner runs the checkpoint script too. */
 function worldOf(
-  options: { scratch?: boolean; permissions?: { modifyAllData?: boolean } } = {},
+  options: {
+    scratch?: boolean;
+    permissions?: { modifyAllData?: boolean };
+    alsoFields?: Readonly<Record<string, readonly string[]>>;
+  } = {},
 ): EnvWorld {
   world = new EnvWorld({
     organizationId: ORG_ID,
@@ -95,6 +99,7 @@ function worldOf(
   runner = runnerWithCheckpoints(world, {
     locksDir,
     ...(options.permissions !== undefined ? { permissions: options.permissions } : {}),
+    ...(options.alsoFields !== undefined ? { alsoFields: options.alsoFields } : {}),
     tick: () => vi.setSystemTime(Date.now() + 30_000),
   });
   return world;
@@ -1076,6 +1081,27 @@ describe('a destroy after a reset', () => {
 
     expect(destroyed.code, destroyed.said).toBe(3);
     expect(names()).toEqual(['SFENV account']);
+    expect((await run(line('destroy', '--yes', '--include-changed'))).code).toBe(0);
+    expect(names()).toEqual([]);
+  });
+
+  it('keeps a record someone changed in a field the checkpoint does not compare too, though the reset gave its name back', async () => {
+    worldOf({ alsoFields: { Account: ['Description'] } });
+    writeFile(file({ after: 'baseline', ignoreFields: ['Account.Description'] }));
+    await run(line('apply', '--yes'));
+    const [first, second] = world.records('Account');
+    const changed = { Name: 'Renamed by a test', Description: 'Written by a person' };
+    world.org.edit('Account', String(first?.['Id']), changed, COLLEAGUE);
+    world.org.edit('Account', String(second?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    expect((await run(line('reset', '--yes'))).code).toBe(0);
+    expect(names()).toEqual(['SFENV account', 'SFENV account']);
+
+    const destroyed = await run(line('destroy', '--yes', '--json'));
+
+    expect(destroyed.code, destroyed.said).toBe(3);
+    expect(world.records('Account')).toMatchObject([
+      { Id: first?.['Id'], Description: 'Written by a person' },
+    ]);
     expect((await run(line('destroy', '--yes', '--include-changed'))).code).toBe(0);
     expect(names()).toEqual([]);
   });

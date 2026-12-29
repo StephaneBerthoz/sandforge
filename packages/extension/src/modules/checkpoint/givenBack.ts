@@ -19,7 +19,11 @@
  * back with that change in it: read by the date of the change, it stays too.
  *
  * A record that still differs once the rewind is through, or that the
- * checkpoint does not hold, is in no list, and reads as changed.
+ * checkpoint does not hold, is in no list, and reads as changed. So does one
+ * that differs where the rewind does not compare: in a field its owner set
+ * aside, or a masking since wrote over, or by a new version of a file. The
+ * rewind leaves that as it is and its own write is the last on the record: in
+ * the list, a removal deleted it with what a person had written there.
  *
  * The list also says when the rewind ran and as which user: what the org made
  * in answer to it — the feed item of a value given back — is no person's, as
@@ -252,8 +256,9 @@ export interface RewindThrough {
 /**
  * Keep, beside a rewind's journal, the records it left as the checkpoint holds
  * them: those its last read of the org found written since the checkpoint and
- * no different from it (`touched`), the last write on them its own. They are
- * read a chunk at a time: a rewind may give back every record of an org.
+ * no different from it (`touched`), in the fields it sets aside either, the
+ * last write on them its own. They are read a chunk at a time: a rewind may
+ * give back every record of an org.
  */
 export async function keepGivenBack(rewind: RewindThrough): Promise<void> {
   const { folder, checkpoint, readDir } = rewind;
@@ -262,8 +267,12 @@ export async function keepGivenBack(rewind: RewindThrough): Promise<void> {
       await add({ span: { first, last, userId } });
     for (const { objectApiName } of checkpoint.objects) {
       const asHeld = new RecordKeySet();
-      for await (const { Id } of rowsOf(classFileOf(readDir, objectApiName, 'touched'))) {
-        if (typeof Id === 'string') asHeld.add(Id);
+      const newVersion = new RecordKeySet();
+      for await (const { Id } of rowsOf(classFileOf(readDir, objectApiName, 'newFileVersion'))) {
+        if (typeof Id === 'string') newVersion.add(Id);
+      }
+      for await (const { Id, aside } of rowsOf(classFileOf(readDir, objectApiName, 'touched'))) {
+        if (typeof Id === 'string' && aside !== true && !newVersion.has(Id)) asHeld.add(Id);
       }
       if (asHeld.size === 0) continue;
       const index = await SnapshotIndex.read(folder, checkpoint.snapshotId, objectApiName);

@@ -3,10 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { OrgCheckpoint } from '@sandforge/shared';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { paced } from '../../test/runnerPace.js';
 import {
   COLLEAGUE,
+  ORG_ID,
+  SINCE,
   T0,
   account,
   changedSince,
@@ -21,6 +24,7 @@ import {
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { MEMORY_ORG_USER, type MemoryRow } from '../../test/memoryRemovalOrg.js';
+import { markDataChange } from './dataChangeMarks.js';
 import { GIVEN_BACK_FILE, GivenBack, asGivenBack, givenBackOfRewind } from './givenBack.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -230,6 +234,81 @@ describe('what a rewind writes of what it gave back', () => {
     const result = resultOf(await rewound(t, diff.previewId));
 
     expect([...linesOf(t, result.rewindId).records.keys()]).not.toContain(account(3));
+  });
+
+  /** `t` with the fields its owner stops comparing. */
+  async function notComparing(t: Taken, ignoredFields: string[]): Promise<Taken> {
+    const checkpoint = await t.store.update(t.checkpoint.checkpointId, (held: OrgCheckpoint) => ({
+      ...held,
+      ignoredFields,
+    }));
+    return { ...t, checkpoint };
+  }
+
+  it('lists no record someone changed in a field its owner stopped comparing too, given back or brought back: that change is still in it', async () => {
+    const t = await notComparing(await taken(), ['Account.Industry']);
+    // The second account, deleted with its contacts, had its industry changed first.
+    changedSince(t.org);
+    t.org.edit('Account', account(1), { Industry: 'Retail' }, COLLEAGUE);
+    t.org.edit('Account', account(3), { Name: 'Renamed too' }, COLLEAGUE);
+    const diff = await previewed(t);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status).toBe('success');
+    expect(live(t, 'Account', account(1)).Industry).toBe('Retail');
+    expect([...linesOf(t, result.rewindId).records.keys()].sort()).toEqual([
+      account(3),
+      contact(1),
+      contact(2),
+    ]);
+  });
+
+  it('lists no record a masking since left masked, and those of the object that hold their own values', async () => {
+    const t = await taken();
+    clock.now = SINCE;
+    for (const n of [1, 3]) t.org.edit('Account', account(n), { Industry: 'Retail' }, COLLEAGUE);
+    t.org.edit('Account', account(1), { Name: 'Masked' });
+    await markDataChange(
+      ORG_ID,
+      { kind: 'masked', fields: ['Account.Name'], run: 'run-1' },
+      { root: t.store.root, now: new Date(SINCE + 60_000) },
+    );
+    const diff = await previewed(t);
+    expect(diff.maskedSince?.fields).toEqual(['Account.Name']);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status).toBe('success');
+    expect([...linesOf(t, result.rewindId).records.keys()]).toEqual([account(3)]);
+  });
+
+  it('lists none of an object whose fields set aside the org would not give, and rewinds it all the same', async () => {
+    const t = await notComparing(await taken(), ['Account.Industry']);
+    changedSince(t.org);
+    const refused = (soql: string): boolean => /SELECT[^(]*\bIndustry\b.* FROM Account/.test(soql);
+    const query = t.org.query.bind(t.org);
+    const request = t.org.request.bind(t.org);
+    t.org.query = async (soql, options) => {
+      if (refused(soql)) throw new Error("INVALID_FIELD: No such column 'Industry'");
+      return query(soql, options);
+    };
+    t.org.request = async (asked) => {
+      if (refused(decodeURIComponent(JSON.stringify(asked)).replaceAll('+', ' '))) {
+        throw new Error("INVALID_FIELD: No such column 'Industry'");
+      }
+      return request(asked);
+    };
+    const diff = await previewed(t);
+    expect(diff.unread).toEqual([]);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(result.status).toBe('success');
+    expect([...linesOf(t, result.rewindId).records.keys()].sort()).toEqual([
+      contact(1),
+      contact(2),
+    ]);
   });
 
   it(

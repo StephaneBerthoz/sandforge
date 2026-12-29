@@ -1347,6 +1347,9 @@ A `destroy` then takes that account back with the others, with no `--include-cha
 
 - a record someone changes after the reset is kept, as any record changed since the apply;
 - so is one that held someone's change when the checkpoint was taken: the reset gave that change back.
+- so is one that holds another value in a field the reset does not compare: one `ignoreFields` names, or one DataOps masked since the apply. A file given a new version is kept too, since a reset cannot take a version back. An automation that sets such a field counts the same as a person: `--include-changed` takes these records.
+
+One change is not seen: one made only in a field the checkpoint holds no value of, because the field was added since, or because the user cannot read or edit it. Such a record goes with the others.
 
 A reset stopped part way tells the state nothing until the reset that takes it up goes through. A rewind run by hand, with [`sandforge checkpoint rewind`](modules/checkpoint.md), tells it nothing either: the plan says `1 written since hold their values again, as a rewind gives them back`, and a `destroy` keeps those records unless `--include-changed`.
 
