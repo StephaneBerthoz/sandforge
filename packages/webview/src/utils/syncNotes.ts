@@ -25,12 +25,12 @@ function listed(t: TFunction, items: readonly SyncNoteWords[]): string {
 }
 
 /**
- * A note of a Sync's simulation in the language of the panel. The run writes
+ * A note of a Sync's simulation or run in the language of the panel. The run writes
  * its notes in English, for the command line too: one no wording recognizes
  * is given back as it was written.
  *
  * @param t - The panel's translator.
- * @param note - The note as the simulation holds it.
+ * @param note - The note as the simulation or the run holds it.
  */
 export function syncNoteText(t: TFunction, note: string): string {
   return (

@@ -653,7 +653,10 @@ async function sharedWithTarget(
   return shared;
 }
 
-/** What the plan of an object's files says beside its counts, each said by a run and by a simulation. */
+/**
+ * What is said of an object's files beside their counts: by the plan of them,
+ * which a run and a simulation make alike, then by the run that copies them.
+ */
 export const FILE_NOTES = {
   untied: (records: number, refused?: string): string =>
     `${records} record(s) whose files changed since the last run, and nothing else of ` +
@@ -681,6 +684,25 @@ export const FILE_NOTES = {
     `${SYNC_FILE_MAP_MAX} copied files at most, which it holds already. Removing an ` +
     'earlier run of it frees the entries of the files that run copied: Remove what this ' +
     'run created on its History entry, or --remove on the command line.',
+  unplanned: (records: number): string =>
+    `${records} record(s) written were not in the source when the files were looked up: ` +
+    'their files are copied by the next run.',
+  heldUnrecorded: (why: string): string =>
+    `The files the target already held could not be recorded (${why}): ` +
+    'the next run looks them up again.',
+  answersLost: (files: number): string =>
+    `${files} file(s) may be in the target all the same: the connection broke once they ` +
+    'were sent, and no answer came. Look for them on their records first: a run that reads ' +
+    'these records again copies them again.',
+  earlierCopiesLeft: (ids: readonly string[], why: string): string =>
+    `${ids.length} earlier copy(ies) of an attachment replaced could not be deleted from the ` +
+    `target (${why}): the record holds the new copy and the old one, ` +
+    `${ids.join(', ')}.`,
+  recordNotWritten: (files: number): string =>
+    `${files} file(s) were not copied: no record they hang on was written.`,
+  copyUnrecorded: (why: string): string =>
+    `A copied file could not be recorded, so no more files were copied: ${why}. ` +
+    'Check the copies of the last files in the target before running it again.',
 };
 
 /**
@@ -1061,19 +1083,13 @@ export async function copyPlannedFiles(input: {
   const notes = [...planned.notes];
   const unplanned = [...written.keys()].filter((id) => !planned.scope.has(id)).length;
   if (unplanned > 0) {
-    notes.push(
-      `${unplanned} record(s) written were not in the source when the files were looked up: ` +
-        'their files are copied by the next run.',
-    );
+    notes.push(FILE_NOTES.unplanned(unplanned));
   }
   // Taken as copied by the plan: kept now, so the next run finds them without asking.
   try {
     for (const entry of planned.shared) deps.store.record(config.id, entry);
   } catch (err) {
-    notes.push(
-      `The files the target already held could not be recorded (${extractErrorMessage(err)}): ` +
-        'the next run looks them up again.',
-    );
+    notes.push(FILE_NOTES.heldUnrecorded(extractErrorMessage(err)));
   }
   if (planned.files.length === 0) return { outcome, notes, unplanned, cancelled: false };
 
@@ -1193,24 +1209,15 @@ export async function copyPlannedFiles(input: {
   outcome.recordNotWritten = report.leftOut.filter((l) => l.reason === 'record-not-created').length;
   notes.push(...failureLines(errors));
   if (answersLost > 0) {
-    notes.push(
-      `${answersLost} file(s) may be in the target all the same: the connection broke once they ` +
-        'were sent, and no answer came. Look for them on their records first: a run that reads ' +
-        'these records again copies them again.',
-    );
+    notes.push(FILE_NOTES.answersLost(answersLost));
   }
   if (left.note !== undefined) notes.push(left.note);
   if (outcome.recordNotWritten > 0) {
-    notes.push(
-      `${outcome.recordNotWritten} file(s) were not copied: no record they hang on was written.`,
-    );
+    notes.push(FILE_NOTES.recordNotWritten(outcome.recordNotWritten));
   }
   if (unsaved !== undefined) {
     outcome.failed++;
-    notes.push(
-      `A copied file could not be recorded, so no more files were copied: ${unsaved}. ` +
-        'Check the copies of the last files in the target before running it again.',
-    );
+    notes.push(FILE_NOTES.copyUnrecorded(unsaved));
   }
   return { outcome, notes, unplanned, cancelled };
 }
@@ -1253,10 +1260,7 @@ async function deleteEarlierCopies(
   if (left.length === 0) return { ids: [], note: undefined };
   return {
     ids: left,
-    note:
-      `${left.length} earlier copy(ies) of an attachment replaced could not be deleted from the ` +
-      `target (${[...messages].join('; ')}): the record holds the new copy and the old one, ` +
-      `${left.join(', ')}.`,
+    note: FILE_NOTES.earlierCopiesLeft(left, [...messages].join('; ')),
   };
 }
 

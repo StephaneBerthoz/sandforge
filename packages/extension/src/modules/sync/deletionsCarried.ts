@@ -26,6 +26,7 @@ import { MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 import { freeAccounts } from '../../core/removal/contactRelations.js';
 import { idLists } from '../dataops/RecordRemoval.js';
 import type { OperationOutcome } from './DataSync.js';
+import { RUN_NOTES } from './runNotes.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -213,9 +214,7 @@ export class DeletionsCarried {
       } catch (err: unknown) {
         this.say(
           objectApiName,
-          `What some records of ${objectApiName} hang from could not be read in the target ` +
-            `(${extractErrorMessage(err)}): each was sent on its own, and the removal of the ` +
-            'run cannot bring back one whose parent it deleted after.',
+          RUN_NOTES.hangingFromUnread(objectApiName, extractErrorMessage(err)),
         );
         continue;
       }
@@ -314,12 +313,7 @@ export class DeletionsCarried {
       },
     );
     if (gone.length > 0) {
-      this.say(
-        ACCOUNT,
-        `${gone.length} relation(s) to other accounts of the contacts that go with these accounts ` +
-          'were deleted first, as Salesforce asks before it deletes an account: the removal of the ' +
-          'run cannot bring those relations back.',
-      );
+      this.say(ACCOUNT, RUN_NOTES.relationsDeletedFirst(gone.length));
       // One the source had deleted too waited for its contact: it is done.
       const own = gone.filter((id) => this.waiting.has(idKey(id)));
       this.wentWith(ACCOUNT_CONTACT_RELATION, own);
@@ -431,12 +425,7 @@ export class DeletionsCarried {
       this.waiting.delete(idKey(id));
       this.mayGo.delete(idKey(id));
     }
-    this.say(
-      objectApiName,
-      `Whether ${ids.length} record(s) of ${objectApiName} went with the record(s) of ${parent} ` +
-        'they hang from is not known, the answer to that delete being lost: the next run looks ' +
-        'for them.',
-    );
+    this.say(objectApiName, RUN_NOTES.goneWithTheirsUnknown(ids.length, objectApiName, parent));
   }
 
   /** Count deleted the records of an object that went with one they hang from. */

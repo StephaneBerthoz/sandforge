@@ -7,6 +7,7 @@ import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { RecordErrorGroups } from '../../components/ui/RecordErrorGroups';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import { formatNumber } from '../../utils/formatters';
+import { syncNoteText } from '../../utils/syncNotes';
 import { readCutOf } from './SyncReadCutLine';
 
 /** The sum of one count over a run's objects. */
@@ -171,6 +172,7 @@ export interface SyncObjectNotesProps {
 
 /** The notes of one object ({@link syncNotesOf}), under its other lines, none of them an error. */
 export const SyncObjectNotes: React.FC<SyncObjectNotesProps> = ({ result, testId }) => {
+  const { t } = useTranslation();
   const notes = syncNotesOf(result);
   if (notes.length === 0) return null;
   return (
@@ -179,7 +181,7 @@ export const SyncObjectNotes: React.FC<SyncObjectNotesProps> = ({ result, testId
         const hint = translateError(note);
         return (
           <li key={index} className="wrap-break-word">
-            {note}
+            {syncNoteText(t, note)}
             {hint && <ErrorExplanation hint={hint} />}
           </li>
         );

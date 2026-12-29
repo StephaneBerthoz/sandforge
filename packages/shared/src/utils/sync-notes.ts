@@ -1,5 +1,5 @@
 /**
- * The notes of a Sync's simulation, told by what they say.
+ * The notes of a Sync's simulation and of its runs, told by what they say.
  *
  * The run's modules write them in English, for the command line and its
  * `--json` as much as for the panel, which drew them as they came in every
@@ -15,6 +15,7 @@ import {
   type Wording,
   type WordingLists,
 } from './wordings.js';
+import { RUN_NOTE_LISTS, RUN_SENTENCES } from './sync-run-notes.js';
 
 const HELD_BACK = '{{count}} {{object}} record[|s] held back, not sent: ';
 const CONTACTS_HELD_BACK = '{{count}} Contact record[|s] held back, not sent: ';
@@ -55,6 +56,7 @@ function amountsConverted(key: string, rates: string): Wording[] {
 
 /** The lists a note holds, each item said by a key of its own. */
 const LISTS: WordingLists = {
+  ...RUN_NOTE_LISTS,
   /** Which currency the rows went in, and by what. */
   currency: [
     wording(`${CURRENCIES}.decision`, 'written in {{to}}, as decided'),
@@ -189,7 +191,7 @@ const LISTS: WordingLists = {
   ],
 };
 
-/** Every note, sentence by sentence. */
+/** Every note, sentence by sentence: those only a run writes last. */
 const SENTENCES: readonly Wording[] = [
   // An object the target takes no record of.
   wording(
@@ -708,10 +710,11 @@ const SENTENCES: readonly Wording[] = [
       'the files that run copied: Remove what this run created on its History entry, or --remove ' +
       'on the command line.',
   ),
+  ...RUN_SENTENCES,
 ];
 
 /**
- * What a note of a Sync's simulation says, sentence by sentence, for a panel
+ * What a note of a Sync's simulation or run says, sentence by sentence, for a panel
  * to say it in its own language.
  *
  * @param note - The note as the run wrote it.

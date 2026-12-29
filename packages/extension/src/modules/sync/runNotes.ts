@@ -1,0 +1,48 @@
+/**
+ * What a run notes of an object its simulation could not have: what it did not
+ * manage to read, to keep, or to tell while it wrote. Each is written here in
+ * English, for the command line and its `--json`; the panel says it in its own
+ * language, recognizing it by these words (`sync-notes.ts` of the shared
+ * package), so that a word changed here changes there.
+ */
+export const RUN_NOTES = {
+  /** An object the target refused whole, the run confirmed without it: after why. */
+  leftOutAsConfirmed: (refusal: string): string =>
+    `${refusal} Left out of the run, as confirmed before it wrote.`,
+  rolesNotLookedUp: (why: string): string =>
+    "The contact roles the platform wrote with the run's opportunities were not looked up, " +
+    `so written as read: an opportunity may hold the role of its contact twice. ${why}`,
+  earlierRunsUnread: (why: string): string =>
+    `What earlier runs of this configuration wrote could not be read (${why}): ` +
+    'a lookup at a record one of them wrote went as the source holds it.',
+  /** Said once, when pairs of what the run wrote could not all be kept. */
+  linksUnkept: (why: string): string =>
+    `Which record of the target each record this run wrote became could not all be kept ` +
+    `(${why}): a later run may send a lookup at one of them as the source holds it.`,
+  /** Said when the records left without the contact of a person account could not be looked for. */
+  personLookupsUnread: (why: string): string =>
+    `Whether earlier runs left records without the contact of a person account could not be ` +
+    `told (${why}): the next run looks again.`,
+  watermarkUnsaved: (why: string): string =>
+    `The watermark could not be saved, so the next run reads from the previous one: ${why}`,
+  ownWritesUnread: (why: string): string =>
+    `When this run wrote its records could not be read back (${why}): under newest wins, ` +
+    'the next run may take these writes for edits made in the target.',
+  owedUnsettled: (why: string): string =>
+    `The lookups owed that this run set, found set or found gone could not all be kept ` +
+    `as paid (${why}): the next run reads them again and leaves them as they are.`,
+
+  // The deletions of the source, a record left to go with the one it hangs from.
+  hangingFromUnread: (objectApiName: string, why: string): string =>
+    `What some records of ${objectApiName} hang from could not be read in the target ` +
+    `(${why}): each was sent on its own, and the removal of the ` +
+    'run cannot bring back one whose parent it deleted after.',
+  relationsDeletedFirst: (relations: number): string =>
+    `${relations} relation(s) to other accounts of the contacts that go with these accounts ` +
+    'were deleted first, as Salesforce asks before it deletes an account: the removal of the ' +
+    'run cannot bring those relations back.',
+  goneWithTheirsUnknown: (records: number, objectApiName: string, parent: string): string =>
+    `Whether ${records} record(s) of ${objectApiName} went with the record(s) of ${parent} ` +
+    'they hang from is not known, the answer to that delete being lost: the next run looks ' +
+    'for them.',
+} as const;

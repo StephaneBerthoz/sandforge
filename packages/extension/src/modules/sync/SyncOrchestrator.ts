@@ -157,6 +157,7 @@ import type { SyncCountedObject, SyncCountedWrite, SyncWriteGate } from './SyncR
 import { lookupsOf, orderSyncObjects, type WriteLookup } from './syncWriteOrder.js';
 import { heavyReadAdvice } from './syncReadCap.js';
 import { uncountedWords } from './syncUncounted.js';
+import { RUN_NOTES } from './runNotes.js';
 import type { SyncObjectBegun } from './syncRunProgress.js';
 import { encryptedUnreadOf, type MaskedFieldsOf } from './encryptedFields.js';
 import { heldBackOf, type SyncHeldBackObject } from './syncHeldBack.js';
@@ -1086,11 +1087,7 @@ function withRolesOfTheirOpportunity(
   if (said.unread !== undefined) {
     return {
       ...result,
-      errors: [
-        ...result.errors,
-        "The contact roles the platform wrote with the run's opportunities were not looked up, " +
-          `so written as read: an opportunity may hold the role of its contact twice. ${said.unread}`,
-      ],
+      errors: [...result.errors, RUN_NOTES.rolesNotLookedUp(said.unread)],
     };
   }
   const { records, given, refusal, alike } = said;
@@ -1261,14 +1258,6 @@ function parentsOwed(owed: ReadonlyMap<string, readonly SyncOwedLookup[]>): stri
   return [...owed.values()].flatMap((lookups) => lookups.map(({ parent }) => parent));
 }
 
-/** Said when the records left without the contact of a person account could not be looked for. */
-function personLookupsUnreadWords(why: string): string {
-  return (
-    `Whether earlier runs left records without the contact of a person account could not be ` +
-    `told (${why}): the next run looks again.`
-  );
-}
-
 /** What a simulation says of the contact roles it found a run would link: see `rolesSimulatedWithTheirOpportunity`. */
 export function rolesLinkedNote(linked: number): string {
   return (
@@ -1339,14 +1328,6 @@ function earlierUnreadRefusal(unread: string, inserts: readonly SyncObjectConfig
 
 /** The code a run is refused with when what earlier runs copied cannot be read. */
 export const SYNC_EARLIER_UNREAD = 'SYNC_EARLIER_UNREAD';
-
-/** What a result says, once, when pairs of what the run wrote could not all be kept. */
-function linksUnkeptWords(reason: string): string {
-  return (
-    `Which record of the target each record this run wrote became could not all be kept ` +
-    `(${reason}): a later run may send a lookup at one of them as the source holds it.`
-  );
-}
 
 export { SYNC_EARLIER_RUN_OPEN };
 
@@ -1633,7 +1614,7 @@ function leftOutResult(
     skipped: rows,
     conflictCount: 0,
     leftOutWhole: true,
-    errors: [`${refusal.message} Left out of the run, as confirmed before it wrote.`],
+    errors: [RUN_NOTES.leftOutAsConfirmed(refusal.message)],
   };
 }
 
@@ -2097,11 +2078,7 @@ export class SyncOrchestrator {
     /** When the run wrote each object, kept for the next to settle by date; said where it could not be. */
     const keepOwnWrites = async (): Promise<void> => {
       for (const [name, unread] of (await ownWrites?.keep()) ?? []) {
-        amendErrors(
-          name,
-          `When this run wrote its records could not be read back (${unread}): under newest wins, ` +
-            'the next run may take these writes for edits made in the target.',
-        );
+        amendErrors(name, RUN_NOTES.ownWritesUnread(unread));
       }
     };
     const links = linksBegunWith(earlier);
@@ -2244,10 +2221,7 @@ export class SyncOrchestrator {
       const said: string[] = [];
       if (earlier.unread !== undefined && !earlierSaid) {
         earlierSaid = true;
-        said.push(
-          `What earlier runs of this configuration wrote could not be read (${earlier.unread}): ` +
-            'a lookup at a record one of them wrote went as the source holds it.',
-        );
+        said.push(RUN_NOTES.earlierRunsUnread(earlier.unread));
       }
       if (failure !== undefined && !unkeptSaid) {
         unkeptSaid = true;
@@ -2255,7 +2229,7 @@ export class SyncOrchestrator {
       }
       if (linksUnkept !== undefined && !linksSaid) {
         linksSaid = true;
-        said.push(linksUnkeptWords(linksUnkept));
+        said.push(RUN_NOTES.linksUnkept(linksUnkept));
       }
       return said.length === 0 ? result : { ...result, errors: [...result.errors, ...said] };
     };
@@ -2304,7 +2278,7 @@ export class SyncOrchestrator {
       await linksKept;
       if (linksUnkept !== undefined && !linksSaid) {
         linksSaid = true;
-        amendErrors(name, linksUnkeptWords(linksUnkept));
+        amendErrors(name, RUN_NOTES.linksUnkept(linksUnkept));
       }
     };
     const lastInCycle = new Set((order?.cycles ?? []).map((cycle) => cycle[cycle.length - 1]));
@@ -2568,11 +2542,7 @@ export class SyncOrchestrator {
           },
         };
         if (unsettled !== undefined) {
-          amendErrors(
-            objectApiName,
-            `The lookups owed that this run set, found set or found gone could not all be kept ` +
-              `as paid (${unsettled}): the next run reads them again and leaves them as they are.`,
-          );
+          amendErrors(objectApiName, RUN_NOTES.owedUnsettled(unsettled));
         }
         return;
       }
@@ -3056,10 +3026,7 @@ export class SyncOrchestrator {
           });
           return watermark;
         } catch (err: unknown) {
-          onError(
-            `The watermark could not be saved, so the next run reads from the previous one: ` +
-              `${err instanceof Error ? err.message : String(err)}`,
-          );
+          onError(RUN_NOTES.watermarkUnsaved(err instanceof Error ? err.message : String(err)));
           return undefined;
         }
       };
@@ -3137,7 +3104,7 @@ export class SyncOrchestrator {
     );
     for (const paid of owedPaid) amendOwed(paid);
     owedSaid = true;
-    for (const [name, why] of personsUnread) amendErrors(name, personLookupsUnreadWords(why));
+    for (const [name, why] of personsUnread) amendErrors(name, RUN_NOTES.personLookupsUnread(why));
     // Stopped while it paid them: a run cancelled, never a success, its
     // results saying what was set and what stays owed. A stop that came once
     // the last was set left none unset: it is the next write's to honour.

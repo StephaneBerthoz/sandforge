@@ -465,6 +465,39 @@ describe('SyncObjectNotes', () => {
     expect(notes.querySelector('.text-status-error')).toBeNull();
   });
 
+  it('says a note in the language of the panel, an org in its own words', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <SyncObjectNotes
+          result={{
+            ...ACCOUNT,
+            errors: [
+              "The target's automation hit Too many SOQL queries: 101 on a call of 116: sent 58 " +
+                'at a time, 3 calls more.',
+              'The watermark could not be saved, so the next run reads from the previous one: ' +
+                'ENOSPC: no space left on device, write',
+              'INVALID_FIELD: No such column',
+            ],
+          }}
+          testId="notes"
+        />,
+      );
+      expect(within(screen.getByTestId('notes')).getAllByRole('listitem')[0].textContent).toBe(
+        "Un déclencheur ou un Flow de l'org a dépassé Too many SOQL queries: 101 sur un appel de " +
+          '116 : les enregistrements ont été envoyés par 58 à la fois, 3 appels de plus.',
+      );
+      expect(screen.getByTestId('notes').textContent).toContain(
+        "Le repère n'a pas pu être enregistré, donc la prochaine exécution lit à partir du " +
+          'précédent : ENOSPC: no space left on device, write',
+      );
+      expect(screen.getByTestId('notes').textContent).toContain('INVALID_FIELD: No such column');
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
   it('explains a note whose code the panel knows', () => {
     render(
       <SyncObjectNotes

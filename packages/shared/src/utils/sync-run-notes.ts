@@ -1,0 +1,135 @@
+/**
+ * The notes only a run of Sync writes: what it did not manage to read, to
+ * keep, or to tell while it wrote (`runNotes.ts`, `FILE_NOTES` and the note of
+ * the calls a limit refused, in the extension). Told by their words as those of
+ * a simulation are, in `sync-notes.ts`, which holds the wordings the two share.
+ */
+
+import { wording, type Wording, type WordingLists } from './wordings.js';
+
+const NOTES = 'sync.written.notes';
+const NAMED = `${NOTES}.named`;
+
+/** The lists a run's note holds, each item said by a key of its own. */
+export const RUN_NOTE_LISTS: WordingLists = {
+  /** What hit a limit: a trigger, named by the org's answer, or something of its. */
+  automation: [
+    wording('seed.limits.someAutomation', "The target's automation"),
+    wording(NAMED, '{{name}}'),
+  ],
+  /** The limit it hit, in the platform's words. */
+  reached: [wording(`${NOTES}.aLimit`, 'a Salesforce limit'), wording(NAMED, '{{name}}')],
+};
+
+const HIT = '{{who:automation}} hit {{hit:reached}} on a call of {{from}}';
+
+/** Every note only a run writes, sentence by sentence. */
+export const RUN_SENTENCES: readonly Wording[] = [
+  wording(`${NOTES}.leftOutAsConfirmed`, 'Left out of the run, as confirmed before it wrote.'),
+
+  // Records of earlier runs, and what is kept for later ones.
+  wording(
+    `${NOTES}.earlierRunsUnread`,
+    'What earlier runs of this configuration wrote could not be read ({{why}}): a lookup at a ' +
+      'record one of them wrote went as the source holds it.',
+  ),
+  wording(
+    `${NOTES}.linksUnkept`,
+    'Which record of the target each record this run wrote became could not all be kept ' +
+      '({{why}}): a later run may send a lookup at one of them as the source holds it.',
+  ),
+  wording(
+    `${NOTES}.createdUnkept`,
+    'What this run created could not all be kept ({{why}}): removing the run may leave some of ' +
+      'it in the target.',
+  ),
+  wording(
+    `${NOTES}.personLookupsUnread`,
+    'Whether earlier runs left records without the contact of a person account could not be ' +
+      'told ({{why}}): the next run looks again.',
+  ),
+  wording(
+    `${NOTES}.owedUnsettled`,
+    'The lookups owed that this run set, found set or found gone could not all be kept as paid ' +
+      '({{why}}): the next run reads them again and leaves them as they are.',
+  ),
+  wording(
+    `${NOTES}.watermarkUnsaved`,
+    'The watermark could not be saved, so the next run reads from the previous one: {{why}}',
+  ),
+  wording(
+    `${NOTES}.ownWritesUnread`,
+    'When this run wrote its records could not be read back ({{why}}): under newest wins, the ' +
+      'next run may take these writes for edits made in the target.',
+  ),
+
+  // The contact roles the platform writes with an opportunity.
+  wording(
+    `${NOTES}.rolesNotLookedUp`,
+    "The contact roles the platform wrote with the run's opportunities were not looked up, so " +
+      'written as read: an opportunity may hold the role of its contact twice. {{why}}',
+  ),
+  wording(
+    `${NOTES}.rolesAlike`,
+    '{{count}} contact role(s) not linked to the one the platform wrote with their ' +
+      'opportunity, so written as read: the target holds more than one role of their contact ' +
+      'under it made with it, within a second, by the same user, and nothing tells which the ' +
+      'platform wrote. The opportunity holds the role of its contact more than once.',
+  ),
+
+  // The deletions of the source, a record left to go with the one it hangs from.
+  wording(
+    `${NOTES}.hangingFromUnread`,
+    'What some records of {{object}} hang from could not be read in the target ({{why}}): each ' +
+      'was sent on its own, and the removal of the run cannot bring back one whose parent it ' +
+      'deleted after.',
+  ),
+  wording(
+    `${NOTES}.relationsDeletedFirst`,
+    '{{count}} relation(s) to other accounts of the contacts that go with these accounts were ' +
+      'deleted first, as Salesforce asks before it deletes an account: the removal of the run ' +
+      'cannot bring those relations back.',
+  ),
+  wording(
+    `${NOTES}.goneWithTheirsUnknown`,
+    'Whether {{count}} record(s) of {{object}} went with the record(s) of {{parent}} they hang ' +
+      'from is not known, the answer to that delete being lost: the next run looks for them.',
+  ),
+
+  // Files.
+  wording(
+    `${NOTES}.filesUnplanned`,
+    '{{count}} record(s) written were not in the source when the files were looked up: their ' +
+      'files are copied by the next run.',
+  ),
+  wording(
+    `${NOTES}.filesHeldUnrecorded`,
+    'The files the target already held could not be recorded ({{why}}): the next run looks ' +
+      'them up again.',
+  ),
+  wording(
+    `${NOTES}.filesAnswersLost`,
+    '{{count}} file(s) may be in the target all the same: the connection broke once they were ' +
+      'sent, and no answer came. Look for them on their records first: a run that reads these ' +
+      'records again copies them again.',
+  ),
+  wording(
+    `${NOTES}.filesEarlierCopiesLeft`,
+    '{{count}} earlier copy(ies) of an attachment replaced could not be deleted from the target ' +
+      '({{why}}): the record holds the new copy and the old one, {{ids}}.',
+  ),
+  wording(
+    `${NOTES}.filesRecordNotWritten`,
+    '{{count}} file(s) were not copied: no record they hang on was written.',
+  ),
+  wording(
+    `${NOTES}.filesCopyUnrecorded`,
+    'A copied file could not be recorded, so no more files were copied: {{why}}. Check the ' +
+      'copies of the last files in the target before running it again.',
+  ),
+
+  // The calls a limit of the target's automation refused, sent smaller.
+  wording(`${NOTES}.limitSmaller`, `${HIT}: sent {{size}} at a time, {{count}} [call|calls] more.`),
+  wording(`${NOTES}.limitMore`, `${HIT}: {{count}} [call|calls] more.`),
+  wording(`${NOTES}.limitHit`, `${HIT}.`),
+];

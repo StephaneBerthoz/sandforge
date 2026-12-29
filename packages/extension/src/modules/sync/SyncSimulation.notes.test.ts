@@ -7,8 +7,10 @@ import {
   type SyncObjectConfig,
   type SyncLookupsFromEarlierRunsKept,
 } from '@sandforge/shared';
+import { smallerCallsNote, type SmallerCalls } from '../../core/common/governorLimit.js';
 import {
   leftToThePlatformNote,
+  rolesMadeAlikeWords,
   type LeftToThePlatform,
 } from '../../core/common/platformRecords.js';
 import { describeCurrencyReplaced } from '../../core/common/recordCurrencies.js';
@@ -31,7 +33,9 @@ import {
   personContactsNotes,
 } from './personContacts.js';
 import { deletionKeyOf, deletionNotes, deletionsUnreadWords } from './SyncDelta.js';
+import { RUN_NOTES } from './runNotes.js';
 import { FILE_NOTES, SYNC_FILE_MAP_MAX } from './SyncFiles.js';
+import { createdUnkeptWords } from './SyncRunCreations.js';
 import {
   changeOnlyRulesNote,
   rolesLinkedNote,
@@ -104,7 +108,7 @@ const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padS
  * writes the note says, so that words changed there and not in the table the
  * panel reads are seen here, and not in a panel gone back to English.
  */
-describe('the notes of a simulation, as the panel tells them', () => {
+describe('the notes of a simulation and of a run, as the panel tells them', () => {
   it('knows an object the target takes no record of', () => {
     expect(
       keysOf(
@@ -751,6 +755,129 @@ describe('the notes of a simulation, as the panel tells them', () => {
         key: 'syncNotes.filesMapFull',
         params: { count: 6, max: String(SYNC_FILE_MAP_MAX) },
       },
+    ]);
+  });
+
+  it('knows what a run alone notes, its reasons as they came', () => {
+    const run = (...notes: string[]) =>
+      wordsOf(...notes).map(({ key, params }) => [key.replace('sync.written.notes.', ''), params]);
+    const why = 'ENOSPC: no space left on device, write';
+
+    expect(
+      run(
+        RUN_NOTES.earlierRunsUnread(why),
+        RUN_NOTES.linksUnkept(why),
+        createdUnkeptWords(why),
+        RUN_NOTES.personLookupsUnread(why),
+        RUN_NOTES.owedUnsettled(why),
+        RUN_NOTES.watermarkUnsaved(why),
+        RUN_NOTES.ownWritesUnread(why),
+        RUN_NOTES.rolesNotLookedUp(why),
+        FILE_NOTES.heldUnrecorded(why),
+        FILE_NOTES.copyUnrecorded(why),
+      ),
+    ).toEqual(
+      [
+        'earlierRunsUnread',
+        'linksUnkept',
+        'createdUnkept',
+        'personLookupsUnread',
+        'owedUnsettled',
+        'watermarkUnsaved',
+        'ownWritesUnread',
+        'rolesNotLookedUp',
+        'filesHeldUnrecorded',
+        'filesCopyUnrecorded',
+      ].map((key) => [key, { why }]),
+    );
+    expect(
+      run(
+        rolesMadeAlikeWords(2),
+        RUN_NOTES.hangingFromUnread('Contact', why),
+        RUN_NOTES.relationsDeletedFirst(1),
+        RUN_NOTES.goneWithTheirsUnknown(3, 'Contact', 'Account'),
+        FILE_NOTES.unplanned(4),
+        FILE_NOTES.answersLost(5),
+        FILE_NOTES.earlierCopiesLeft(['00P1', '00P2'], 'ENTITY_IS_LOCKED; DELETE_FAILED'),
+        FILE_NOTES.recordNotWritten(6),
+      ),
+    ).toEqual([
+      ['rolesAlike', { count: 2 }],
+      ['hangingFromUnread', { object: 'Contact', why }],
+      ['relationsDeletedFirst', { count: 1 }],
+      ['goneWithTheirsUnknown', { count: 3, object: 'Contact', parent: 'Account' }],
+      ['filesUnplanned', { count: 4 }],
+      ['filesAnswersLost', { count: 5 }],
+      [
+        'filesEarlierCopiesLeft',
+        { count: 2, why: 'ENTITY_IS_LOCKED; DELETE_FAILED', ids: '00P1, 00P2' },
+      ],
+      ['filesRecordNotWritten', { count: 6 }],
+    ]);
+  });
+
+  it('knows an object left out as confirmed, after why the target takes none of it', () => {
+    const refusal = targetRefusalMessage('Invoice__c', 'notInTarget');
+    expect(keysOf(RUN_NOTES.leftOutAsConfirmed(refusal))).toEqual([
+      'notInTarget',
+      'sync.written.notes.leftOutAsConfirmed',
+    ]);
+  });
+
+  it('knows what the calls a limit refused cost, whatever hit it', () => {
+    const smaller: SmallerCalls = {
+      objectApiName: 'Account',
+      op: 'insert',
+      from: 116,
+      to: 58,
+      rows: 116,
+      extraCalls: 3,
+      alone: 0,
+      notSplit: 0,
+      keptWhole: 0,
+      wholeAlone: false,
+      spent: false,
+    };
+    const named = [
+      {
+        key: 'sync.written.notes.named',
+        params: { name: 'Ledger_Trigger (before insert)' },
+      },
+    ];
+    expect(
+      wordsOf(
+        smallerCallsNote({
+          ...smaller,
+          automation: 'Ledger_Trigger',
+          event: 'before insert',
+          limit: 'Too many SOQL queries: 101',
+        }),
+        smallerCallsNote({ ...smaller, to: 200, extraCalls: 1 }),
+        smallerCallsNote({ ...smaller, to: 200, extraCalls: 0 }),
+      ),
+    ).toEqual([
+      {
+        key: 'sync.written.notes.limitSmaller',
+        params: {
+          who: named,
+          hit: [
+            { key: 'sync.written.notes.named', params: { name: 'Too many SOQL queries: 101' } },
+          ],
+          from: '116',
+          size: '58',
+          count: 3,
+        },
+      },
+      {
+        key: 'sync.written.notes.limitMore',
+        params: {
+          who: [{ key: 'seed.limits.someAutomation', params: {} }],
+          hit: [{ key: 'sync.written.notes.aLimit', params: {} }],
+          from: '116',
+          count: 1,
+        },
+      },
+      expect.objectContaining({ key: 'sync.written.notes.limitHit' }),
     ]);
   });
 
