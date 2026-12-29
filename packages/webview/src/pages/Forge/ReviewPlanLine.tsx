@@ -63,13 +63,24 @@ export const ReviewPlanLine: React.FC<ReviewPlanLineProps> = ({
   /*
    * A graph cut short at the highest cap the page offers: "raise it" said a
    * way out the select does not have. Below it, the cap is named with how
-   * far it goes.
+   * far it goes. Empty tables, which take no place under the cap, stop
+   * discovery at the most objects it examines: that limit is the one named.
    */
   const cap = maxNodes ?? DEFAULT_OBJECT_CAP;
+  const { examined } = graph;
+  const atMost = cap >= MOST_OBJECTS_OFFERED;
   const truncatedWords =
-    cap >= MOST_OBJECTS_OFFERED
-      ? t('forgeRun.preview.truncatedAtMost', { cap })
-      : t('forgeRun.preview.truncatedAction', { cap, most: MOST_OBJECTS_OFFERED });
+    examined === undefined
+      ? atMost
+        ? t('forgeRun.preview.truncatedAtMost', { cap })
+        : t('forgeRun.preview.truncatedAction', { cap, most: MOST_OBJECTS_OFFERED })
+      : atMost
+        ? t('forgeRun.preview.truncatedExaminedAtMost', { examined })
+        : t('forgeRun.preview.truncatedExaminedAction', {
+            examined,
+            cap,
+            most: MOST_OBJECTS_OFFERED,
+          });
   const buckets = useMemo(() => forgeRunBuckets(graph), [graph]);
   /**
    * Discovery counts each object's whole table: a clone of one case's graph

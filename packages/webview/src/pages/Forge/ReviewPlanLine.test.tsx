@@ -88,6 +88,28 @@ describe('ReviewPlanLine', () => {
     expect(said).toContain('500');
   });
 
+  it.each([
+    [undefined, /the most at an object cap of 50 — raise the cap, up to 500/],
+    [500, /the most discovery examines — .*lower depth/],
+  ])(
+    'names the objects examined when they are the limit a graph was cut at, under a cap of %s',
+    (maxNodes, way) => {
+      render(
+        <ReviewPlanLine
+          graph={{ ...graphOf([node('Account', { level: 0 })]), truncated: true, examined: 200 }}
+          plan={null}
+          cycleCount={0}
+          truncated
+          {...(maxNodes === undefined ? {} : { maxNodes })}
+        />,
+      );
+
+      const said = screen.getByTestId('forge-preview-truncated').textContent ?? '';
+      expect(said).toContain('200 objects had been examined, empty ones included');
+      expect(said).toMatch(way);
+    },
+  );
+
   it('counts the empty tables discovery left out as empty, and only what the user left out as excluded', () => {
     // With "Skip empty objects" on, discovery leaves every empty table out,
     // and each was counted as excluded: a clone of one opportunity read

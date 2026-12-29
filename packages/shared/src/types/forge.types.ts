@@ -803,8 +803,14 @@ export interface ForgeGraph {
   estimatedSizeMB: number;
   /** Estimated total duration of the operation in seconds */
   estimatedDurationSeconds: number;
-  /** True when BFS hit the node cap and the graph is incomplete. */
+  /** True when discovery stopped at one of its limits and the graph is incomplete. */
   truncated?: boolean;
+  /**
+   * The objects discovery had examined, empty tables included, when it is
+   * having examined its most that stopped it: a multiple of the node cap,
+   * which raising the cap raises. Absent when the cap itself stopped it.
+   */
+  examined?: number;
   /**
    * The objects of the source org a clone of the whole org does not take,
    * each with why: never a node, so Review and the confirmation can name what

@@ -5584,7 +5584,9 @@
     },
     "preview": {
       "truncatedAction": "Graph cut short by the object cap of {{cap}} — raise it, up to {{most}}, and discover again if something is missing",
+      "truncatedExaminedAction": "Graph cut short once {{examined}} objects had been examined, empty ones included, the most at an object cap of {{cap}} — raise the cap, up to {{most}}, and discover again if something is missing",
       "truncatedAtMost": "Graph cut short at {{cap}} objects, the most discovery takes — if something is missing, pick a lower depth, clone from a query, or clone the whole org (ALL), which has no object cap",
+      "truncatedExaminedAtMost": "Graph cut short once {{examined}} objects had been examined, empty ones included, the most discovery examines — if something is missing, pick a lower depth, clone from a query, or clone the whole org (ALL), which has no object cap",
       "willClone": "Will clone",
       "willMap": "Will map",
       "skippedExcluded": "Skipped (excluded)",
@@ -7696,6 +7698,7 @@
     "coverage": {
       "truncated": "Discovery stopped at {{objects}} objects (cap {{maxNodes}}): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",
       "truncatedRaised": "Discovery stopped at {{objects}} objects at a cap of {{maxNodes}} (raised for the parents their records cannot be written without): objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, then run it again.",
+      "truncatedExamined": "Discovery stopped once it had examined {{examined}} objects, empty ones included, the most it examines at a cap of {{maxNodes}}; it kept {{objects}} of them. Objects further from the root were not read, so this dataset may miss some. Raise maxNodes in the advanced configuration, which raises both, then run it again.",
       "rootsNotRead": "{{missing}} of the {{of}} root records selected could not be read — deleted since, or no longer seen by this user: this dataset goes without them. Run the selection again to replace them.",
       "unbounded": "Read without the date bound, having no CreatedDate: {{objects}}",
       "filesLeftOut": "Left out — these objects hold files, and an extraction does not read a file's content: {{objects}}",

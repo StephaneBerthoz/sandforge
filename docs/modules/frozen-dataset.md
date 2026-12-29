@@ -123,27 +123,27 @@ A checkpoint replayed into another org -- **Replay into an org…** on the Check
 
 Per-project configuration persisted by the extension (main keys):
 
-| Key                                       | Role                                                                                                                                         |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `rootObject`                              | Root object API name                                                                                                                         |
-| `axes`                                    | Coverage axes (`name`, `label`, `filterField`, `valuesSoql` aggregate with the `axisValue` alias)                                            |
-| `edgeCases`                               | Edge cases (`whereFragment`, marker in the data)                                                                                             |
-| `budgetMaxRecords`                        | Volumetry ceiling (default 2,500)                                                                                                            |
-| `expectedObjects`                         | Objects a root's own records must include for it to count as healthy                                                                         |
-| `maxNodes`                                | Objects holding records discovery may reach (10–500, default 50), empty tables aside; past it the dataset is marked as cut short             |
-| `excludedObjects`                         | Objects the dataset leaves out, whether the graph reaches them or the cap left them past it                                                  |
-| `excludedFields`                          | Per-object fields excluded from the SELECT clause                                                                                            |
-| `sasDir` / `datasetDir` / `rulesFilePath` | Paths (defaults: `~/.sandforge-sas`, `<sas>/dataset`, `<sas>/rules.json`)                                                                    |
-| `datasetVersion`                          | Semver stamped on the next frozen dataset                                                                                                    |
-| `protectedOrgIds`                         | Protected environments (refused at load time)                                                                                                |
-| `identityKeys`                            | Per-object identity keys (reuse on reload); business hours are matched by `Name` on every load unless keys are given                         |
-| `undeletableObjects`                      | Object -> deactivation field (leftovers deactivated, not deleted)                                                                            |
-| `requiredLookupPlaceholders`              | `Object.field` placeholders (required lookup missing from the dataset)                                                                       |
-| `requiredFieldDefaults`                   | Declared default values, keyed `Object.field`; `{n}` and `{referenceId}` replaced per record, the rank appended for a unique field or a name |
-| `picklistRules` / `defaultPicklistRule`   | Declared removal or replacement of rejected values                                                                                           |
-| `duplicateErrorPatterns`                  | Markers of the target's native duplicate-rejection errors                                                                                    |
-| `mockDetection`                           | Custom metadata + `IsMocked` boolean field                                                                                                   |
-| `mandatoryLookups` / `presenceKeys`       | Mandatory lookups and presence keys used by the verification                                                                                 |
+| Key                                       | Role                                                                                                                                                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rootObject`                              | Root object API name                                                                                                                                                         |
+| `axes`                                    | Coverage axes (`name`, `label`, `filterField`, `valuesSoql` aggregate with the `axisValue` alias)                                                                            |
+| `edgeCases`                               | Edge cases (`whereFragment`, marker in the data)                                                                                                                             |
+| `budgetMaxRecords`                        | Volumetry ceiling (default 2,500)                                                                                                                                            |
+| `expectedObjects`                         | Objects a root's own records must include for it to count as healthy                                                                                                         |
+| `maxNodes`                                | Objects holding records discovery may reach (10–500, default 50), empty tables aside, of four times as many examined at most; past either the dataset is marked as cut short |
+| `excludedObjects`                         | Objects the dataset leaves out, whether the graph reaches them or the cap left them past it                                                                                  |
+| `excludedFields`                          | Per-object fields excluded from the SELECT clause                                                                                                                            |
+| `sasDir` / `datasetDir` / `rulesFilePath` | Paths (defaults: `~/.sandforge-sas`, `<sas>/dataset`, `<sas>/rules.json`)                                                                                                    |
+| `datasetVersion`                          | Semver stamped on the next frozen dataset                                                                                                                                    |
+| `protectedOrgIds`                         | Protected environments (refused at load time)                                                                                                                                |
+| `identityKeys`                            | Per-object identity keys (reuse on reload); business hours are matched by `Name` on every load unless keys are given                                                         |
+| `undeletableObjects`                      | Object -> deactivation field (leftovers deactivated, not deleted)                                                                                                            |
+| `requiredLookupPlaceholders`              | `Object.field` placeholders (required lookup missing from the dataset)                                                                                                       |
+| `requiredFieldDefaults`                   | Declared default values, keyed `Object.field`; `{n}` and `{referenceId}` replaced per record, the rank appended for a unique field or a name                                 |
+| `picklistRules` / `defaultPicklistRule`   | Declared removal or replacement of rejected values                                                                                                                           |
+| `duplicateErrorPatterns`                  | Markers of the target's native duplicate-rejection errors                                                                                                                    |
+| `mockDetection`                           | Custom metadata + `IsMocked` boolean field                                                                                                                                   |
+| `mandatoryLookups` / `presenceKeys`       | Mandatory lookups and presence keys used by the verification                                                                                                                 |
 
 The **Extract** tab edits `rootObject`, the budget, the axes and the edge cases through a form; everything else goes through the **Advanced configuration** JSON area.
 

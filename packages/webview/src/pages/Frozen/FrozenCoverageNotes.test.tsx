@@ -50,6 +50,31 @@ describe('FrozenCoverageNotes', () => {
     expect(text).toContain('maxNodes');
   });
 
+  it('names the objects examined when they are the limit discovery met, not the cap it was under', () => {
+    render(
+      <FrozenCoverageNotes
+        graph={{ objects: 26, truncated: true, maxNodes: 50, examined: 200 }}
+        testId="coverage"
+      />,
+    );
+    const text = screen.getByTestId('coverage').textContent ?? '';
+    expect(text).toContain(
+      'had examined 200 objects, empty ones included, the most it examines at a cap of 50; it kept 26',
+    );
+    expect(text).toContain('Raise maxNodes');
+    expect(text).not.toContain('stopped at 26 objects');
+  });
+
+  it.each(Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja }))(
+    '%s gives the three numbers of a graph cut at the objects examined',
+    (_locale, catalogue) => {
+      const { truncatedExamined } = catalogue.frozen.coverage;
+      for (const number of ['{{examined}}', '{{maxNodes}}', '{{objects}}']) {
+        expect(truncatedExamined).toContain(number);
+      }
+    },
+  );
+
   it.each(Object.entries({ en, fr, de, es, 'pt-BR': ptBR, ja }))(
     '%s says the raised cap in a note of its own, with both numbers',
     (_locale, catalogue) => {

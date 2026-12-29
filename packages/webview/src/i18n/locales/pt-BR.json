@@ -5584,7 +5584,9 @@
     },
     "preview": {
       "truncatedAction": "Grafo cortado pelo teto de {{cap}} objetos — aumente-o, até {{most}}, e descubra de novo se algo estiver faltando",
+      "truncatedExaminedAction": "Grafo cortado depois de {{examined}} objetos examinados, incluindo os vazios, o máximo com um teto de {{cap}} objetos — aumente o teto, até {{most}}, e descubra de novo se algo estiver faltando",
       "truncatedAtMost": "Grafo cortado em {{cap}} objetos, o máximo que a descoberta pega — se algo estiver faltando, escolha uma profundidade menor, clone a partir de uma consulta ou clone a org inteira (ALL), que não tem teto de objetos",
+      "truncatedExaminedAtMost": "Grafo cortado depois de {{examined}} objetos examinados, incluindo os vazios, o máximo que a descoberta examina — se algo estiver faltando, escolha uma profundidade menor, clone a partir de uma consulta ou clone a org inteira (ALL), que não tem teto de objetos",
       "willClone": "Será clonado",
       "willMap": "Será mapeado",
       "skippedExcluded": "Ignorado (excluído)",
@@ -7696,6 +7698,7 @@
     "coverage": {
       "truncated": "A descoberta parou em {{objects}} objetos (limite {{maxNodes}}): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
       "truncatedRaised": "A descoberta parou em {{objects}} objetos com um limite de {{maxNodes}} (elevado para os pais sem os quais seus registros não podem ser gravados): objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada e execute novamente.",
+      "truncatedExamined": "A descoberta parou depois de examinar {{examined}} objetos, incluindo os vazios, o máximo que ela examina com um limite de {{maxNodes}}; ela manteve {{objects}} deles. Objetos mais distantes da raiz não foram lidos, então este dataset pode não tê-los. Aumente maxNodes na configuração avançada, o que eleva os dois limites, e execute novamente.",
       "rootsNotRead": "{{missing}} dos {{of}} registros raiz selecionados não puderam ser lidos — excluídos desde então, ou não mais visíveis para este usuário: este dataset fica sem eles. Execute a seleção de novo para substituí-los.",
       "unbounded": "Lidos sem o limite de data, por não terem CreatedDate: {{objects}}",
       "filesLeftOut": "Deixados de fora — esses objetos contêm arquivos, e uma extração não lê o conteúdo de um arquivo: {{objects}}",

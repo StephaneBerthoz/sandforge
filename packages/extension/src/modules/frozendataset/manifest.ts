@@ -62,10 +62,12 @@ export interface ManifestControls {
 export interface ManifestCoverage {
   /** Objects discovery reached. */
   objects: number;
-  /** Discovery stopped at its object cap: objects further out were never read. */
+  /** Discovery stopped at one of its limits: objects further out were never read. */
   truncated: boolean;
   /** The object cap discovery ran with. */
   maxNodes: number;
+  /** The objects it had examined, empty ones included, when that is the limit it met (`ForgeGraph.examined`). */
+  examined?: number;
   /**
    * Root records of the selection the dataset goes without: deleted since, or
    * no longer seen by the source's user. Absent when none is, and from

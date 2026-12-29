@@ -538,6 +538,7 @@ import { fieldsNotWrittenLines } from './clone/fieldsNotWritten.js';
 import { mayHaveWritten, wroteSome } from '../src/modules/forge/wroteSome.js';
 import { AUTOMATION_NOT_ACCEPTED, firingRefusalsOf } from './clone/firingRefusals.js';
 import { gapDetail } from './clone/gapDetail.js';
+import { cutShortAdvice, cutShortMark, limitMet } from './graphCutShort.js';
 import { objectNamesRead } from './clone/objectNames.js';
 import { sayTargetRowCounts } from './clone/preflight.js';
 import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
@@ -750,6 +751,8 @@ export function tablesNotReachedWords(
     depth: ForgeDepth;
     customDepth: number;
     truncated: boolean;
+    /** The objects examined, when that is the limit it was cut at. */
+    examined?: number;
     /** Relayed by an environment, whose file names its tables, depth and maxNodes. */
     env: boolean;
   },
@@ -773,7 +776,7 @@ export function tablesNotReachedWords(
     const depthSaid = run.depth === 'custom' ? String(run.customDepth) : run.depth;
     lines.push(
       `${named(others)}: discovery from ${run.root} did not reach ${one ? 'it' : 'them'} ` +
-        `(${run.objects} object(s), depth ${depthSaid}${run.truncated ? ', cut at its cap' : ''}): ` +
+        `(${run.objects} object(s), depth ${depthSaid}${run.truncated ? `, cut ${limitMet(run)}` : ''}): ` +
         'name first a table it hangs from or points at' +
         (raise.length > 0
           ? `, or raise ${raise.join(' or ')}.`
@@ -2828,7 +2831,7 @@ export function graphLine(
     `${included} included${unansweredNote}${notCountedNote}; ` +
     `${graph.edges.length} lookups, ${between} between these objects; ` +
     `${plan.waves.length} waves, ${plan.cycleResolutions.length} cycles` +
-    (graph.truncated ? ' (TRUNCATED)' : '')
+    cutShortMark(graph)
   );
 }
 
@@ -4295,7 +4298,7 @@ export function notCountedObjectsOf(graph: Pick<ForgeGraph, 'nodes'>): {
  * same on a dry run and a real one: the objects discovery described — how
  * many it reads, how many it left out for an empty table or a count that
  * failed, and how many were left out by name — the lookups it met, the plan's
- * waves and cycles, and whether discovery stopped at its cap before it had
+ * waves and cycles, and whether discovery stopped at a limit before it had
  * walked everything.
  */
 function graphJson(graph: ForgeGraph, plan: Pick<ForgePlan, 'waves' | 'cycleResolutions'>) {
@@ -4310,6 +4313,8 @@ function graphJson(graph: ForgeGraph, plan: Pick<ForgePlan, 'waves' | 'cycleReso
     waves: plan.waves.length,
     cycles: plan.cycleResolutions.length,
     truncated: graph.truncated ?? false,
+    // The limit met, when it is not the cap: `--max-nodes` raises it too.
+    ...(graph.examined !== undefined ? { examined: graph.examined } : {}),
   };
 }
 
@@ -6093,6 +6098,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           depth: args.depth,
           customDepth: args.customDepth,
           truncated: discovered.truncated === true,
+          ...(discovered.examined !== undefined ? { examined: discovered.examined } : {}),
           // An environment names its tables, depth and maxNodes in its file.
           env: relayedByAnEnvironment(),
         }),
@@ -6177,12 +6183,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     );
     say(`\nobjects in the graph (${graph.nodes.length}):`);
     for (const row of rows) say(row);
-    if (graph.truncated) {
-      say(
-        '\nThe graph was truncated: discovery stopped before it had walked ' +
-          'everything. Raise --max-nodes if an object you need is missing.',
-      );
-    }
+    if (graph.truncated) say(`\n${cutShortAdvice(graph)}`);
     // With --json the lines above go to stderr, and stdout carried nothing at
     // all: saved to a file, the listing was an empty one. stdout carries the
     // objects as JSON, as it carries a clone's summary.

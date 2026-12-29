@@ -3382,6 +3382,22 @@ describe('sandforge-clone graph line', () => {
     );
   });
 
+  it('says a graph its empty tables cut short was cut at the objects examined, not at its cap', () => {
+    const graph: ForgeGraph = {
+      nodes: [node('Opportunity'), node('Account')],
+      edges: [lookup('Account', 'Opportunity')],
+      totalRecords: 2,
+      estimatedSizeMB: 0,
+      estimatedDurationSeconds: 0,
+      truncated: true,
+      examined: 200,
+    };
+
+    expect(graphLine(graph, plan, 50)).toMatch(
+      /\(TRUNCATED\) at the 200 objects it had examined, empty ones included, the most for this cap$/,
+    );
+  });
+
   it('says the cap alone when discovery stayed within it', () => {
     const graph: ForgeGraph = {
       nodes: [node('Opportunity'), node('Account')],

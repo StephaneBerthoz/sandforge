@@ -914,6 +914,11 @@ export class GraphDiscoveryService {
       }
     }
 
+    // Which limit stopped it: said to be the cap, it read "26 objects (cap 50)"
+    // of a walk whose empty tables had taken it to the most it examines.
+    const truncated = waiting.length > 0;
+    const examinedItsMost = placed < nodeBudget && nodes.length >= examinedCeiling;
+
     const totalRecords = nodes.reduce((sum, n) => sum + n.recordCount, 0);
     // A lookup no write sets is listed among the child's fields and, in the
     // parent's describe, among its children: a real sandbox lists a quote's
@@ -936,7 +941,8 @@ export class GraphDiscoveryService {
       totalRecords,
       estimatedSizeMB: totalRecords * MB_PER_RECORD,
       estimatedDurationSeconds: totalRecords * SECONDS_PER_RECORD,
-      truncated: waiting.length > 0,
+      truncated,
+      ...(truncated && examinedItsMost ? { examined: nodes.length } : {}),
     };
   }
 

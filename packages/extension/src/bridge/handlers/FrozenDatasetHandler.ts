@@ -1241,6 +1241,7 @@ function graphCoverage(graph: ForgeGraph, maxNodes: number): FrozenGraphCoverage
     objects: graph.nodes.filter(holdsAPlace).length,
     truncated: graph.truncated === true,
     maxNodes,
+    ...(graph.examined !== undefined ? { examined: graph.examined } : {}),
   };
 }
 

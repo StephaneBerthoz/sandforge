@@ -73,6 +73,7 @@ import type {
   FrozenRemovalResult,
   ForgeRedatedByAutomation,
   ForgeUndoObjectResult,
+  FrozenGraphCoverage,
   FrozenReplayInfo,
   FrozenRulesApproveResult,
   FrozenRulesDraftResult,
@@ -104,6 +105,7 @@ import {
   sweepTakenObjects,
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
+import { limitMet } from './graphCutShort.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { OrgUntypedError, readOrgRecord } from './targetKind.js';
 import {
@@ -1389,13 +1391,17 @@ function filesLeftLine(
  * raises it by one, to twice it — and "100 object(s) at a cap of 50" read as
  * the cap not holding: that is said.
  */
-function graphLine(graph: { objects: number; truncated: boolean; maxNodes: number }): string {
+function graphLine(graph: FrozenGraphCoverage): string {
   return (
     `graph: ${graph.objects} object(s) at a cap of ${graph.maxNodes}` +
     (graph.objects > graph.maxNodes
       ? ' (raised for the parents their records cannot be written without)'
       : '') +
-    (graph.truncated ? ' — TRUNCATED: objects further out were not read' : '')
+    (graph.truncated
+      ? ' — TRUNCATED' +
+        (graph.examined === undefined ? '' : ` ${limitMet(graph)}`) +
+        ': objects further out were not read'
+      : '')
   );
 }
 
@@ -1964,7 +1970,7 @@ export function messageLines(
           measured: Record<string, number>;
           summed?: true;
         };
-        graph?: { objects: number; truncated: boolean; maxNodes: number };
+        graph?: FrozenGraphCoverage;
         stopped?: FrozenSelectionStop;
         discovery?: FrozenDiscoveryOrigin;
       };
@@ -2001,10 +2007,7 @@ export function messageLines(
       const m = p.manifest as {
         version: string;
         volumetry: { measured: Record<string, number> };
-        coverage?: {
-          objects: number;
-          truncated: boolean;
-          maxNodes: number;
+        coverage?: FrozenGraphCoverage & {
           rootsNotRead?: { missing: number; of: number };
           unboundedObjects: string[];
           filesLeftOut?: string[];

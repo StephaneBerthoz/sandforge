@@ -2421,6 +2421,23 @@ describe('GraphDiscoveryService', () => {
 
       expect(graph.nodes).toHaveLength(8);
       expect(graph.truncated).toBe(true);
+      // The limit it met is this one, not the cap: one object holds rows.
+      expect(graph.examined).toBe(8);
+    });
+
+    it('names no other limit when the cap is the one it met, empty tables beside it', async () => {
+      const full = Array.from({ length: 6 }, (_, i) => `Item${i}__c`);
+      vi.mocked(deps.describeObject).mockImplementation(
+        describing({ Account: ['Empty0', ...full] }),
+      );
+      vi.mocked(deps.queryCount).mockImplementation(
+        counting({ Account: 1, ...Object.fromEntries(full.map((name) => [name, 5])) }),
+      );
+
+      const graph = await service.discover(createConfig(), { maxNodes: 3 });
+
+      expect(graph.truncated).toBe(true);
+      expect(graph).not.toHaveProperty('examined');
     });
   });
 });

@@ -2949,6 +2949,33 @@ describe('messageLines', () => {
     );
   });
 
+  it('says a graph its empty tables cut short was cut at the objects examined, not at its cap', () => {
+    const lines = messageLines({
+      type: 'frozen:extract:response',
+      payload: {
+        recordCount: 1,
+        datasetDir: '/sas/dataset',
+        manifest: {
+          version: '1.0.0',
+          volumetry: { measured: { Opportunity: 1 } },
+          coverage: {
+            objects: 26,
+            truncated: true,
+            maxNodes: 50,
+            examined: 200,
+            unboundedObjects: [],
+            filesLeftOut: [],
+          },
+        },
+      },
+    });
+
+    expect(lines).toContain(
+      'graph: 26 object(s) at a cap of 50 — TRUNCATED at the 200 objects it had examined, empty ' +
+        'ones included, the most for this cap: objects further out were not read',
+    );
+  });
+
   it('says under what it froze that the source, by the name it was given, was read as a user without View All Data', () => {
     const extracted = (readAs: unknown) =>
       messageLines(

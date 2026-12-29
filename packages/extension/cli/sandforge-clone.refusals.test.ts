@@ -264,6 +264,20 @@ describe('sandforge-clone, its refusals and what they name', () => {
       ).toContain(
         "cut at its cap): name first a table it hangs from or points at, or raise the resource's maxNodes.",
       );
+      expect(
+        tablesNotReachedWords(['Opportunity'], {
+          root: 'Account',
+          objects: 200,
+          depth: 'custom',
+          customDepth: 10,
+          truncated: true,
+          examined: 200,
+          env: false,
+        }),
+      ).toContain(
+        '(200 object(s), depth 10, cut at the 200 objects it had examined, empty ones included, ' +
+          'the most for this cap): name first a table it hangs from or points at, or raise --max-nodes.',
+      );
       // Discovery never walks into a package's namespace: more depth reaches nothing.
       const pkg = tablesNotReachedWords(['vlocity_ins__Party__c'], {
         root: 'Account',

@@ -62,14 +62,18 @@ export const FrozenCoverageNotes: React.FC<FrozenCoverageNotesProps> = ({
     <ul className="flex flex-col gap-0.5" data-testid={testId}>
       {/* Discovery raises its cap, up to twice it, for the parents a record
           cannot be written without: past the cap, the note says why, where
-          "400 objects (cap 200)" read as a cap that did not hold. */}
+          "400 objects (cap 200)" read as a cap that did not hold. Empty
+          tables take no place under it, and stop discovery at the most it
+          examines: "26 objects (cap 50)" named a limit it had not met. */}
       {truncated && graph && (
         <li className="text-[11px] text-status-warning">
           {t(
-            graph.objects > graph.maxNodes
-              ? 'frozen.coverage.truncatedRaised'
-              : 'frozen.coverage.truncated',
-            { objects: graph.objects, maxNodes: graph.maxNodes },
+            graph.examined !== undefined
+              ? 'frozen.coverage.truncatedExamined'
+              : graph.objects > graph.maxNodes
+                ? 'frozen.coverage.truncatedRaised'
+                : 'frozen.coverage.truncated',
+            { objects: graph.objects, maxNodes: graph.maxNodes, examined: graph.examined },
           )}
         </li>
       )}

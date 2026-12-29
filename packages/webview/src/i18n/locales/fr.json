@@ -5584,7 +5584,9 @@
     },
     "preview": {
       "truncatedAction": "Graphe coupé par le plafond de {{cap}} objets — augmentez-le, jusqu'à {{most}}, et relancez la découverte s'il manque quelque chose",
+      "truncatedExaminedAction": "Graphe coupé après {{examined}} objets examinés, vides compris, le plus pour un plafond de {{cap}} objets — augmentez le plafond, jusqu'à {{most}}, et relancez la découverte s'il manque quelque chose",
       "truncatedAtMost": "Graphe coupé à {{cap}} objets, le plus que prend la découverte — s'il manque quelque chose, choisissez une profondeur moindre, clonez depuis une requête, ou clonez toute l'org (ALL), qui n'a pas de plafond d'objets",
+      "truncatedExaminedAtMost": "Graphe coupé après {{examined}} objets examinés, vides compris, le plus qu'examine la découverte — s'il manque quelque chose, choisissez une profondeur moindre, clonez depuis une requête, ou clonez toute l'org (ALL), qui n'a pas de plafond d'objets",
       "willClone": "Sera cloné",
       "willMap": "Sera mappé",
       "skippedExcluded": "Ignoré (exclu)",
@@ -7696,6 +7698,7 @@
     "coverage": {
       "truncated": "La découverte s'est arrêtée à {{objects}} objets (plafond {{maxNodes}}) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
       "truncatedRaised": "La découverte s'est arrêtée à {{objects}} objets pour un plafond de {{maxNodes}} (relevé pour les parents sans lesquels leurs enregistrements ne peuvent pas être écrits) : les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, puis relancez.",
+      "truncatedExamined": "La découverte s'est arrêtée après avoir examiné {{examined}} objets, vides compris, le plus qu'elle examine pour un plafond de {{maxNodes}} ; elle en a gardé {{objects}}. Les objets plus éloignés de la racine n'ont pas été lus, ce jeu de données peut donc en manquer. Augmentez maxNodes dans la configuration avancée, ce qui relève les deux limites, puis relancez.",
       "rootsNotRead": "{{missing}} des {{of}} enregistrements racines sélectionnés n'ont pas pu être lus — supprimés depuis, ou devenus invisibles pour cet utilisateur : ce jeu de données s'en passe. Relancez la sélection pour les remplacer.",
       "unbounded": "Lus sans la borne de date, faute de CreatedDate : {{objects}}",
       "filesLeftOut": "Laissés de côté — ces objets contiennent des fichiers, et une extraction ne lit pas le contenu d'un fichier : {{objects}}",

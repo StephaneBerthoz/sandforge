@@ -737,6 +737,7 @@ export const forgeGraphSchema = z.object({
   estimatedSizeMB: z.number().nonnegative(),
   estimatedDurationSeconds: z.number().nonnegative(),
   truncated: z.boolean().optional(),
+  examined: z.number().int().nonnegative().optional(),
   // Every object of the source org a clone of the whole org leaves out.
   leftOut: z.array(forgeLeftOutObjectSchema).max(FORGE_LEFT_OUT_MAX).optional(),
   // The graph a history entry keeps of a clone of the whole org, without its

@@ -70,6 +70,7 @@ import {
   type ForgeDefaultValue,
 } from '@sandforge/shared';
 import { SF_ALIAS_RE } from './commandLine.js';
+import { MAX_NODES_SAID } from './graphCutShort.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, UNSTABLE_EXIT } from './exitCodes.js';
 import { NO_TERMINAL_EXIT } from './prompt.js';
 import {
@@ -2528,13 +2529,7 @@ export const TOOLS: readonly ServedTool[] = [
           'How far from the record discovery goes: "direct", "full", or a number of hops ' +
             '(default 5).',
         ),
-      maxNodes: z
-        .number()
-        .int()
-        .min(10)
-        .max(500)
-        .optional()
-        .describe('How many objects discovery may reach (default 50).'),
+      maxNodes: z.number().int().min(10).max(500).optional().describe(MAX_NODES_SAID),
       dryRun: z
         .boolean()
         .describe('true: read both orgs and say what a clone would do, writing nothing.'),
@@ -2674,13 +2669,7 @@ export const TOOLS: readonly ServedTool[] = [
             'How far from each record discovery goes: "direct", "full", or a number of hops ' +
               '(default 5).',
           ),
-        maxNodes: z
-          .number()
-          .int()
-          .min(10)
-          .max(500)
-          .optional()
-          .describe('How many objects discovery may reach (default 50).'),
+        maxNodes: z.number().int().min(10).max(500).optional().describe(MAX_NODES_SAID),
         maxReadTotal: z
           .number()
           .int()
