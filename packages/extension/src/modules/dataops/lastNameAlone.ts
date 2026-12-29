@@ -29,7 +29,7 @@
  */
 
 import type { SaysThere } from './besideAWordName.js';
-import { civilityBefore, isHonorificAfter } from './civilities.js';
+import { civilityBefore, isHonorificAfter, type Civility } from './civilities.js';
 import { isAWordOfWork, isOfTheCalendar, readsAs, type ReadsAs } from './commonLastNames.js';
 import { isAPlaceToo, isFirstNameToo, isKnownByBoth, isNoVerb } from './commonWordNames.js';
 import {
@@ -41,6 +41,7 @@ import {
   isOfAnotherName,
   isSomeoneAfter,
 } from './firstNameAlone.js';
+import { isAFirstName } from './firstNamesKnown.js';
 
 /** A last name where it stands in a text. */
 export interface LastNameThere {
@@ -220,6 +221,17 @@ function goesOnAsAnotherName(words: readonly string[], after: string): boolean {
 /** The dot of a civility cut short, "Sr. " or "D.ª ". */
 const DOTTED = /(?:\.[ªa]?|ª)[^\S\r\n]*$/u;
 
+/** A word with its capital right before a name, a first name joined by a hyphen among them. */
+const NAME_BEFORE =
+  /(?<![\p{L}\p{M}\p{N}'\u2019-])(\p{Lu}[\p{L}\p{M}]*)(?:-\p{Lu}[\p{L}\p{M}]*)?[^\S\r\n]+$/u;
+
+/** The civility before a first name and a last one: "vu avec M. Tor Lindqvist". */
+function civilityBeforeAFirstName(before: string, capital: boolean): Civility | undefined {
+  const first = capital ? NAME_BEFORE.exec(before) : null;
+  if (!first || !isAFirstName(folded(first[1]))) return undefined;
+  return civilityBefore(before.slice(0, first.index)) === 'sure' ? 'sure' : undefined;
+}
+
 /**
  * What a last name says after a civility: a person of that name, whoever it
  * is; undefined where no civility stands there.
@@ -232,7 +244,7 @@ export function saysAfterACivility(there: LastNameThere, its: boolean): SaysTher
   if (isHonorificAfter(after)) return 'person';
   const reads = lastNameReadsAs(words);
   const capital = hasItsCapital(text.slice(start, end), words);
-  const civility = civilityBefore(before);
+  const civility = civilityBefore(before) ?? civilityBeforeAFirstName(before, capital);
   if (civility === undefined) return undefined;
   if (reads === 'small' && !capital) return undefined;
   if (its && (capital || reads === 'name')) {

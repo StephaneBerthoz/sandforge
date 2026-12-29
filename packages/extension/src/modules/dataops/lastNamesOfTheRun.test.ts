@@ -310,3 +310,47 @@ describe('the last name of anyone the run copies, after a civility', () => {
     );
   });
 });
+
+describe('the first name of someone the run does not hold, beside a last name of it', () => {
+  it('becomes the token, so that no one of the family is named', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    for (const [text, expected] of [
+      ['Tor Lindqvist a appelé', '[REDACTED] Ashfield a appelé'],
+      ['vu avec Lindqvist Tor', 'vu avec Ashfield [REDACTED]'],
+      ['Lindqvist, Tor', 'Ashfield, [REDACTED]'],
+      ['avec Torvald Lindqvist', 'avec [REDACTED] Ashfield'],
+      ['Mr. Karl-Erik Lindqvist', 'Mr. [REDACTED] Ashfield'],
+      ['TOR LINDQVIST', '[REDACTED] Ashfield'],
+    ]) {
+      expect(read(names, text), text).toBe(expected);
+    }
+    expect(read(names, 'vu avec M. Tor Lindqvist', { ContactId: OTHER })).toBe(
+      'vu avec M. [REDACTED] Ashfield',
+    );
+  });
+
+  it('is written where the run holds them, and is that of the record where it is theirs', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    names.addPerson({ id: OTHER, first: 'Tor', last: 'Lindqvist' }, () => ({
+      first: 'Sam',
+      last: 'Birch',
+    }));
+    expect(read(names, 'Tor Lindqvist, Astrid et Lindqvist')).toBe('Sam Birch, Grace et Ashfield');
+  });
+
+  it('is no civility, no thing, no verb and no town', () => {
+    const names = naming('Astrid', 'Lindqvist');
+    for (const text of [
+      'Mme Lindqvist, Dossier Lindqvist, le Groupe Lindqvist',
+      'Will Lindqvist call? Grant Lindqvist access. Mark Lindqvist as done',
+      'Voir Lindqvist May 5, Lindqvist, Paris',
+      'Mme Lindqvist, Paul a appelé',
+      'avec Mme Lindqvist, Rose et Paul',
+      'Lindqvist, Paul Durand',
+      'mit Paket Lindqvist, SAV Lindqvist',
+      'https://example.com/tor Lindqvist',
+    ]) {
+      expect(read(names, text), text).toBe(text.replaceAll('Lindqvist', 'Ashfield'));
+    }
+  });
+});

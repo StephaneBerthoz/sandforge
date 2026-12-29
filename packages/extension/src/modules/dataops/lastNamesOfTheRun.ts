@@ -18,6 +18,7 @@ import { mayBeACivility, mayBeAnHonorific } from './civilities.js';
 import { isAGermanWord, isAParticle, isNoOnesName, readsAs } from './commonLastNames.js';
 import { isFirstNameToo } from './commonWordNames.js';
 import { CAPITAL } from './firstNameAlone.js';
+import { isAFirstName } from './firstNamesKnown.js';
 import { saysAfterACivility, saysInTheirText, type LastNameThere } from './lastNameAlone.js';
 import type { NamedInText } from './textRedaction.js';
 
@@ -191,7 +192,8 @@ function mayBeCalledByTheirName(read: TextRead, at: number): boolean {
     }
   }
   if (at === 0) return read.ahead !== '';
-  return mayBeACivility(words[at - 1]);
+  if (mayBeACivility(words[at - 1])) return true;
+  return at > 1 && isAFirstName(words[at - 1]) && mayBeACivility(words[at - 2]);
 }
 
 /** A last name without the "s" of a possession; none for a short one, or one that another last name is made from, "Martins". */

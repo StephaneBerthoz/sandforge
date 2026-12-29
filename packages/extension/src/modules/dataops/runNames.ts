@@ -22,7 +22,8 @@
  *   on a task about Marie Dupont.
  * - The last name alone of the same people, "lindqvist a rappelé", and after
  *   a civility that of anyone the run copies, "vu avec Mme Lindqvist"
- *   (`LastNamesOfTheRun`).
+ *   (`LastNamesOfTheRun`). The first name of someone it does not hold beside
+ *   it, "Tor Lindqvist", becomes the token (`firstNamesBeside`).
  * - A name whoever wrote in gave, on a web form or as an email's sender, is
  *   someone's where the address they gave bears it out, and is looked for as
  *   any person's (`isNamedByTheirAddress`). Any other is looked for in the
@@ -62,6 +63,7 @@ import { shortNameOf } from './companyShortNames.js';
 import { mayNameThem, namesNoOther, namesThemAgain } from './firstNameAgain.js';
 import { isNoOnesName } from './commonLastNames.js';
 import { isSomeoneBeside, namesThemAlone, saysWillThere } from './firstNameAlone.js';
+import { firstNamesBeside } from './firstNameBeside.js';
 import { isInJapanese, lastNamesInJapanese } from './japaneseNames.js';
 import {
   lastNameAgainAt,
@@ -244,6 +246,9 @@ interface Match {
   /** Of a last name alone, where it ends in the text: the "s" of a possession stays after it. */
   until?: number;
 }
+
+/** Whether no name was found yet between two places of a text. */
+type IsFree = (start: number, end: number) => boolean;
 
 /** What the words of a match are: someone's name, words of the sentence, or one of the two. */
 type Reading = 'name' | 'doubt' | 'words';
@@ -749,7 +754,7 @@ export class RunNames {
       known.add(key);
       named.push(whom);
     };
-    const take = (at: number, match: Match | undefined): number => {
+    const take = (at: number, match: Match | undefined, isFree: IsFree): number => {
       if (!match) return at;
       const start = read.starts[at];
       const end = match.until ?? read.ends[match.end - 1];
@@ -765,9 +770,22 @@ export class RunNames {
         return match.end - 1;
       }
       const lastAlone = { start, end, replacement: match.replacement, last: last?.last ?? '' };
-      found.push(lastAlone);
-      return match.end - 1;
+      // Someone of their family, whom the run does not hold: "Tor Lindqvist".
+      const beside = firstNamesBeside(read.plain, start, end)
+        .filter(([from, to]) => isFree(from, to) && !apart.some(([a, b]) => a < to && from < b))
+        .map(([from, to]) => ({
+          start: from,
+          end: to,
+          replacement: REDACTED_VALUE_TOKEN,
+          beside: true as const,
+        }));
+      const isAfter = beside.length > 0 && beside[0].start >= end;
+      found.push(...(isAfter ? [lastAlone, ...beside] : [...beside, lastAlone]));
+      let past = match.end;
+      if (isAfter) while (past < read.count && read.starts[past] < beside[0].end) past++;
+      return past - 1;
     };
+    const isFree: IsFree = (from) => (found.at(-1)?.end ?? 0) <= from;
     for (let at = 0; at < read.count; at++) {
       // Someone the run holds a record of, before whoever gave the same name;
       // a full name, before a first or a last name alone; and after a
@@ -779,6 +797,7 @@ export class RunNames {
           matchOf(this.lasts.afterACivility(read, at, lasts, SURELY)) ??
           read.calledAt(at, called, namesThemAlone) ??
           matchOf(lastNameAloneAt(read, at, lasts, SURELY)),
+        isFree,
       );
     }
     if (named.length > 0) this.takeAgain(read, named, called, found, take);
@@ -889,7 +908,7 @@ export class RunNames {
     named: readonly NamedInText[],
     called: readonly NamedInText[],
     found: NameFound[],
-    take: (at: number, match: Match | undefined) => number,
+    take: (at: number, match: Match | undefined, isFree: IsFree) => number,
   ): void {
     const held = [...found];
     const firsts = new Set(called.map(({ words }) => words.join(' ')));
@@ -904,6 +923,11 @@ export class RunNames {
     }
     const looked = lookedUp(lasts);
     let next = 0;
+    let past = 0;
+    // Between the name found already before a word and the one after it.
+    const isFree: IsFree = (from, to) =>
+      from >= Math.max(past, held[next - 1]?.end ?? 0) &&
+      (next >= held.length || to <= held[next].start);
     for (let at = 0; at < read.count; at++) {
       while (next < held.length && held[next].end <= read.starts[at]) next++;
       if (next < held.length && held[next].start < read.ends[at]) continue;
@@ -912,7 +936,9 @@ export class RunNames {
         read.calledAt(at, theirs, namesThemAgain) ??
           read.calledAt(at, others, namesNoOther) ??
           matchOf(lastNameAgainAt(read, at, looked)),
+        isFree,
       );
+      if (found.length > held.length) past = found[found.length - 1].end;
     }
     if (found.length > held.length) found.sort((a, b) => a.start - b.start);
   }
