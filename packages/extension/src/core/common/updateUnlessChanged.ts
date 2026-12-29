@@ -52,6 +52,13 @@ export const CHANGED_SINCE_REFUSAL = {
 } as const;
 
 /**
+ * What a row is refused with, by the connection and not by the org, when
+ * someone changed its record while its update waited to go again
+ * (`connection/sentAgain.ts`).
+ */
+export const CHANGED_SINCE_SENT = 'CHANGED_SINCE_SENT';
+
+/**
  * What the org answers a whole call it does not take the date on, as it
  * answered a DELETE that carried it: 500.
  */
@@ -59,8 +66,8 @@ export const CONDITION_NOT_TAKEN = 'UNKNOWN_EXCEPTION';
 
 /**
  * Whether a row of an update's answer refuses its record as modified since
- * the date given: by the org's own `statusCode`, or the `code` a port of ours
- * reads it into.
+ * the date given, or since the update was first sent, its connection cut: by
+ * the `statusCode` of the answer, or the `code` a port of ours reads it into.
  */
 export function refusedAsChanged(answer: unknown): boolean {
   const errors = (answer as { errors?: unknown } | null | undefined)?.errors;
@@ -68,7 +75,8 @@ export function refusedAsChanged(answer: unknown): boolean {
     Array.isArray(errors) &&
     errors.some((error) => {
       const { statusCode, code } = (error ?? {}) as { statusCode?: unknown; code?: unknown };
-      return (statusCode ?? code) === CHANGED_SINCE_REFUSAL.statusCode;
+      const refusal = statusCode ?? code;
+      return refusal === CHANGED_SINCE_REFUSAL.statusCode || refusal === CHANGED_SINCE_SENT;
     })
   );
 }
@@ -226,7 +234,7 @@ export async function updateUnlessChanged<T, A, K>(
     const answered = answers;
     pending = pending.filter((row, place) => {
       const answer = answered[place];
-      if (condition && refusedAsChanged(answer)) return true;
+      if (refusedAsChanged(answer)) return true;
       outcomes.set(row, { answer });
       return false;
     });

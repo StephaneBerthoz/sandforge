@@ -18,6 +18,7 @@
  * the send whose answer was lost did of the other calls: `doneBefore.ts`.
  */
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
+import { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
   RESENDS_OF_A_BROKEN_CALL,
@@ -55,8 +56,7 @@ import {
   type Request,
 } from './seenInTheOrg.js';
 
-/** What a row is refused with when someone changed its record while its update waited to go again. */
-export const CHANGED_SINCE_SENT = 'CHANGED_SINCE_SENT';
+/** What is said of a row refused as {@link CHANGED_SINCE_SENT}. */
 const CHANGED_WORDS =
   'This record was changed in the org while the connection was down: it was left as it is. ' +
   'Set there what the run was to give it, if it still lacks it.';

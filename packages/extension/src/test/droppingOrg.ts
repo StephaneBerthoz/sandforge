@@ -8,11 +8,13 @@
  * (`realDescribes.ts`), and refuses as the org does unless told to survey.
  *
  * It dates each change as the org does, to the second, by the user who made
- * it; what it deletes or brings back too. A file link deleted is in no read,
+ * it; what it deletes or brings back too. An update that carries
+ * `If-Unmodified-Since` is refused the records dated later, alone. A file link deleted is in no read,
  * not even of the recycle bin.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Connection } from 'jsforce';
+import { CHANGED_SINCE_REFUSAL } from '../core/common/updateUnlessChanged.js';
 import { proxiedConnection } from '../core/connection/proxiedConnection.js';
 import { orgOverTls } from './companyProxy.js';
 import { writeAsTheOrg } from './realDescribes.js';
@@ -100,7 +102,12 @@ export class DroppingOrg {
     const [status, body] =
       method === 'GET'
         ? this.read(url, request.headers.authorization)
-        : this.write(method, url, text === '' ? {} : JSON.parse(text));
+        : this.write(
+            method,
+            url,
+            text === '' ? {} : JSON.parse(text),
+            Date.parse(String(request.headers['if-unmodified-since'])),
+          );
     if (status === 0) return void request.socket.destroy();
     const page = typeof body === 'string';
     response.writeHead(status, { 'content-type': page ? 'text/html' : 'application/json' });
@@ -168,7 +175,7 @@ export class DroppingOrg {
     );
   }
 
-  private write(method: string, url: URL, body: Row): [number, unknown?] {
+  private write(method: string, url: URL, body: Row, since: number): [number, unknown?] {
     const article = /masterVersions\/(\w+)$/.exec(url.pathname)?.[1];
     if (article) return this.publish(article);
     const [, type, one] = /sobjects\/(\w+)\/(\w+)$/.exec(url.pathname) ?? [];
@@ -188,7 +195,7 @@ export class DroppingOrg {
           ? rows.map((row) => this.insert(row))
           : method === 'DELETE'
             ? ids.map((id) => this.remove(id))
-            : rows.map((row) => this.update(row, type));
+            : rows.map((row) => this.update(row, type, since));
       if (drop === undefined) {
         const [first] = answers;
         if (!one) return [200, answers];
@@ -232,8 +239,11 @@ export class DroppingOrg {
     return { id, success: true, errors: [] };
   }
 
-  private update(row: Row, type = typeOf(row)): Row {
+  private update(row: Row, type = typeOf(row), since = Number.NaN): Row {
     const { id } = row;
+    if (Date.parse(String(this.records.get(String(id))?.['LastModifiedDate'])) > since) {
+      return { id, success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
+    }
     const values = valuesOf(row);
     const refused = writeAsTheOrg(type, 'update', values, {}, ASKED_BY);
     if (refused) return { id, success: false, errors: [refused] };

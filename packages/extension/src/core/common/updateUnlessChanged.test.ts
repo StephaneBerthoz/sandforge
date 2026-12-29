@@ -345,6 +345,8 @@ describe('refusedAsChanged', () => {
     const refusedWith = (error: unknown): unknown => ({ success: false, errors: [error] });
 
     expect(refusedAsChanged(refusedWith({ ...CHANGED_SINCE_REFUSAL, fields: [] }))).toBe(true);
+    // Refused by the connection, someone having changed it while the call waited to go again.
+    expect(refusedAsChanged(refusedWith({ statusCode: 'CHANGED_SINCE_SENT' }))).toBe(true);
     for (const answer of [
       refusedWith({ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] }),
       refusedWith('UNABLE_TO_LOCK_ROW'),
