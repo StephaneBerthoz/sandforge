@@ -190,6 +190,11 @@ export interface SyncRestoreOutcome {
    * reached, or in a call of the run the org may still be running.
    */
   left: string[];
+  /**
+   * Of the records given back but for fields the org no longer takes, those
+   * fields, by the record's key. Absent when there is none.
+   */
+  without?: ReadonlyMap<string, readonly string[]>;
   /** Whether it wrote to the org. */
   wrote: boolean;
   /** Whether a stop ended it before it was through. */
@@ -398,6 +403,9 @@ interface FieldsLeft {
   why: string;
 }
 
+/** Every field of `left`. */
+const fieldsOfAll = (left: readonly FieldsLeft[]): string[] => left.flatMap(({ fields }) => fields);
+
 /** Fields left as the run wrote them, said with why the org no longer takes their values from before. */
 function fieldsLeftWords(objectApiName: string, { fields, why }: FieldsLeft): string {
   return (
@@ -479,6 +487,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
   const { org, plan } = input;
   const objects: SyncRestoreObjectResult[] = [];
   const left: string[] = [];
+  const givenWithout = new Map<string, readonly string[]>();
   const stamps: Record<string, string> = {};
   let wrote = false;
   let cancelled = false;
@@ -765,6 +774,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       const [first, ...others] = leftOut;
       if (givenAlone) {
         tally.without();
+        givenWithout.set(recordKey(record.Id), fieldsOfAll(leftOut));
         tally.reason(fieldsLeftWords(objectApiName, first));
       } else {
         refused(record, fieldsLeftWords(objectApiName, first));
@@ -1007,6 +1017,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
           // Given back but for those fields, which keep the run's values: the
           // run settles, and nothing more is sent for them.
           tally.without();
+          givenWithout.set(recordKey(record.Id), fieldsOfAll(leftOut));
           for (const fields of leftOut) tally.reason(fieldsLeftWords(objectApiName, fields));
           return;
         }
@@ -1015,7 +1026,14 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
     }
     Object.assign(stamps, await stampsWritten(org, object, [...stamping], writesFrom, writerOf));
   }
-  return { objects, left, wrote, cancelled, stamps };
+  return {
+    objects,
+    left,
+    ...(givenWithout.size > 0 ? { without: givenWithout } : {}),
+    wrote,
+    cancelled,
+    stamps,
+  };
 }
 
 /**

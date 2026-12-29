@@ -599,6 +599,52 @@ describe('undoRewind, on the memory org', () => {
     expect(outcome.status).toBe('partial');
   });
 
+  it('never names again, as still different, a record given back but for the field the org refused, whose words say why', async () => {
+    const org = orgBeforeTheRewind();
+    vi.setSystemTime(SINCE);
+    org.edit('Contact', R, { LastName: 'R since' }, COLLEAGUE);
+    const folder = await checkpointFolder();
+    const rewindId = await rewound(folder, org);
+
+    vi.setSystemTime(TR + 10 * 60_000);
+    const update = org.update.bind(org);
+    vi.spyOn(org, 'update').mockImplementation(async (objectApiName, records) => {
+      const answers: unknown[] = [];
+      for (const record of records) {
+        if (record.ReportsToId === undefined || record.ReportsToId === null) {
+          answers.push(...((await update(objectApiName, [record])) as unknown[]));
+          continue;
+        }
+        const refused = {
+          statusCode: 'FIELD_FILTER_VALIDATION_EXCEPTION',
+          message: 'Value does not match filter criteria.',
+          fields: ['ReportsToId'],
+        };
+        answers.push({ id: record.Id, success: false, errors: [refused] });
+      }
+      return answers;
+    });
+    const outcome = await undo(folder, rewindId, org);
+
+    expect(org.all('Contact').find((row) => row.Id === R)).toMatchObject({
+      LastName: 'R since',
+      ReportsToId: BOSS,
+    });
+    expect(outcome.restored.find(({ objectApiName }) => objectApiName === 'Contact')).toEqual(
+      expect.objectContaining({
+        restored: 0,
+        restoredWithout: 1,
+        reasons: [
+          'Contact.ReportsToId: the value from before is no longer taken ' +
+            '(FIELD_FILTER_VALIDATION_EXCEPTION: Value does not match filter criteria.) ' +
+            '— left as the run wrote it',
+        ],
+      }),
+    );
+    expect(outcome.residual).toEqual([]);
+    expect(outcome.status).toBe('partial');
+  });
+
   it('keeps what a colleague changed since the rewind as they made it, and counts it: the undo is partial', async () => {
     const org = orgBeforeTheRewind();
     const folder = await checkpointFolder();

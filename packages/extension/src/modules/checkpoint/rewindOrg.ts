@@ -4555,6 +4555,8 @@ class Rewind {
         });
         for (const object of outcome.objects) tally.restore(object, cameBack);
         tally.leftBy('restore', objectApiName, outcome.left);
+        // Given back but for a value the org refused: named in its words.
+        tally.leftBy('restore', objectApiName, outcome.without?.keys() ?? []);
         const result = outcome.objects[0];
         if (
           phase === 'after' &&
@@ -4698,7 +4700,13 @@ class Rewind {
           add(name, 'refused', id, { message: this.refusalOf(tallies, 'restore', name, id) });
           continue;
         }
-        if (own) {
+        // Dated by the rewind's own write, a record the org refused a value of
+        // read as one its automation had set again.
+        const lastPass = tallies.slice(0, 1);
+        const valueRefused =
+          BRICK_OF[cls] === 'restore' &&
+          lastPass.some((tally) => tally.left.restore.get(name)?.has(id) === true);
+        if (own && !valueRefused) {
           add(name, 'automation', id);
           continue;
         }

@@ -680,12 +680,17 @@ async function relationsGoneOf(
  * encrypted field its user reads masked and nothing else: its mask differs
  * from the value whatever the org holds, and nobody set it again. Asked, an
  * object's describe and the user's permission, only when a record differs.
+ *
+ * @param givenWithout - By the record's key, the fields the org refused as the
+ *   undo gave it back: said with its words where they were refused, never as
+ *   set again by someone, or by the org's automation.
  */
 async function stillDiffering(
   org: RemovalOrg,
   plans: Pick<SpooledUndoPlans, 'giveBack' | 'backup'>,
   values: BackupReader,
   left: RecordKeySet,
+  givenWithout: ReadonlyMap<string, readonly string[]>,
   notes: string[],
 ): Promise<UndoResidual[]> {
   const residual: UndoResidual[] = [];
@@ -729,8 +734,9 @@ async function stillDiffering(
             if (typeof row.Id !== 'string') continue;
             const held = before.get(recordKey(row.Id));
             if (!held) continue;
+            const refused = givenWithout.get(recordKey(row.Id)) ?? [];
             const differs = Object.entries(held.values).filter(
-              ([field, value]) => !sameValue(value, row[field]),
+              ([field, value]) => !refused.includes(field) && !sameValue(value, row[field]),
             );
             if (differs.length === 0) continue;
             const masked = await readMasked(objectApiName);
@@ -912,6 +918,8 @@ async function undoFrom(
   /** Of what it gives back, the records unchanged since the rewind when its undeletes began. */
   let untouched = new RecordKeySet();
   const restamped: Record<string, string> = {};
+  /** By the record's key, the fields the org refused of what the undo gave it back. */
+  const givenWithout = new Map<string, readonly string[]>();
   // What someone changed while the rewind was still writing stays theirs,
   // told by all it brought back and all it wrote over, whatever the undos
   // before took back of either.
@@ -1062,6 +1070,7 @@ async function undoFrom(
         });
         addTally(tally, call.objects[0]);
         outcome.left.push(...call.left);
+        for (const [id, fields] of call.without ?? []) givenWithout.set(id, fields);
         outcome.wrote ||= call.wrote;
         outcome.cancelled ||= call.cancelled;
         Object.assign(outcome.stamps, call.stamps);
@@ -1382,7 +1391,7 @@ async function undoFrom(
   if (restored && status !== 'cancelled') {
     const notGiven = new RecordKeySet();
     for (const id of restored.left) notGiven.add(id);
-    residual = await stillDiffering(org, plans, valuesBefore, notGiven, notes);
+    residual = await stillDiffering(org, plans, valuesBefore, notGiven, givenWithout, notes);
   }
   // The duplicate record sets it brought back, read again with their items:
   // run for real, an undo brought a set back empty, its items still deleted,
