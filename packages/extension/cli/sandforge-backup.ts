@@ -61,7 +61,7 @@ import {
   DATAOPS_AUTOMATION_SWITCHES,
 } from './dataOpsAutomationCli.js';
 import { lostSessionFirst } from './lostSession.js';
-import { refusedLine } from './runRefused.js';
+import { refusedJson, refusedLine, type RunRefusal } from './runRefused.js';
 import { loadOrg } from './sfSession.js';
 import { readOrgRecord } from './targetKind.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -169,7 +169,9 @@ ${dataOpsAutomationHelp('written back')}  --max-age-days <n>     the retention, 
                          taken of — a sandbox refreshed since — --yes counts
                          as no, exit 1: run it without --yes, in a terminal
   --json                 emit what the panel would receive, or with --list the
-                         snapshots, every other line on stderr
+                         snapshots, every other line on stderr. Of a restore
+                         refused for what the org runs, the reason under
+                         refused, the others under alsoRefused
   --help                 this text
 
 A restore never deletes: it upserts on Id, so it overwrites the fields of
@@ -638,23 +640,25 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       },
     } as never);
     const read = answerTo(readId);
-    if (read?.type !== 'dataops:automation:response') {
+    /** End the restore before it writes, on what refuses it. */
+    const refuse = (refusals: readonly RunRefusal[]): void => {
       process.exitCode = 1;
       if (args.json) {
-        process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
+        process.stdout.write(
+          `${JSON.stringify({ tool: 'sandforge-backup', posted, ...refusedJson(refusals) }, null, 2)}\n`,
+        );
       }
+    };
+    if (read?.type !== 'dataops:automation:response') {
+      refuse(lostSessionFirst<RunRefusal>([], true));
       return;
     }
     const automation = read.payload as DataOpsAutomationAnswer;
     for (const line of automation.lines) log(line);
     if (automation.refusals.length > 0) {
-      for (const refusal of lostSessionFirst(automation.refusals)) {
-        process.stderr.write(`${refusedLine(refusal)}\n`);
-      }
-      process.exitCode = 1;
-      if (args.json) {
-        process.stdout.write(`${JSON.stringify({ tool: 'sandforge-backup', posted }, null, 2)}\n`);
-      }
+      const refusals = lostSessionFirst(automation.refusals);
+      for (const refusal of refusals) process.stderr.write(`${refusedLine(refusal)}\n`);
+      refuse(refusals);
       return;
     }
     if (!args.yes) {

@@ -1,10 +1,22 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, onTestFinished } from 'vitest';
+import {
+  forgetRefusedSessions,
+  noteRefusedSession,
+} from '../src/core/connection/refusedSession.js';
+import { sessionRenewedWords } from './sfFailure.js';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 /** What the org runs on the objects a test's restore writes: nothing, unless the test says. */
-const orgRuns = vi.hoisted(() => ({ objects: [] as unknown[] }));
+const orgRuns = vi.hoisted(() => ({
+  objects: [] as unknown[],
+  /** Whether the org stops taking the session as it is asked what it runs. */
+  sessionEnds: false,
+}));
+
+/** What the org answers a call whose session it has ended. */
+const SESSION_ENDED = 'INVALID_SESSION_ID: Session expired or invalid';
 
 // What the org runs as a restore writes its records: nothing, as an org
 // without flows or triggers on them answers, unless a test gives what it
@@ -13,10 +25,13 @@ vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal)
   ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
   TargetAutomationReader: class {
     read(_orgId: string, objects: readonly string[]) {
+      if (orgRuns.sessionEnds) {
+        noteRefusedSession({ org: 'ORG', alias: 'ORG', renewal: sessionRenewedWords('ORG') });
+      }
       return Promise.resolve({
         objectsRead: [...objects],
         objects: orgRuns.objects,
-        unread: [],
+        unread: orgRuns.sessionEnds ? [{ part: 'flows', reason: SESSION_ENDED }] : [],
         conditionsNotRead: 0,
         conditionsBound: 0,
         requests: 0,
@@ -58,6 +73,7 @@ function argv(...args: string[]): string[] {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  orgRuns.sessionEnds = false;
   process.exitCode = undefined;
 });
 
@@ -270,7 +286,12 @@ describe('against an org', () => {
   async function run(
     store: string,
     ...args: string[]
-  ): Promise<{ code: number | undefined; posted: Array<Record<string, unknown>> }> {
+  ): Promise<{
+    code: number | undefined;
+    posted: Array<Record<string, unknown>>;
+    refused?: { code: string; message: string };
+    alsoRefused?: Array<{ code: string }>;
+  }> {
     let out = '';
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk: string | Uint8Array) => {
       out += String(chunk);
@@ -280,7 +301,7 @@ describe('against an org', () => {
     await main(argv(...args, '--store', store, '--json'));
     const code = typeof process.exitCode === 'number' ? process.exitCode : undefined;
     vi.mocked(process.stdout.write).mockRestore();
-    return { code, posted: (JSON.parse(out) as { posted: Array<Record<string, unknown>> }).posted };
+    return { code, ...(JSON.parse(out) as { posted: Array<Record<string, unknown>> }) };
   }
 
   /** The snapshot a backup run answered with. */
@@ -389,6 +410,8 @@ describe('against an org', () => {
             }
           ).refusals.map((r) => r.code),
         ).toEqual(['AUTOMATION_NOT_ACCEPTED']);
+        expect(refused.refused?.code).toBe('AUTOMATION_NOT_ACCEPTED');
+        expect(refused).not.toHaveProperty('alsoRefused');
 
         const accepted = await run(
           store,
@@ -404,6 +427,40 @@ describe('against an org', () => {
       } finally {
         orgRuns.objects = [];
       }
+    });
+  });
+
+  it.each([
+    { read: 'names it before what the org could not be asked about', answered: true },
+    { read: 'names it when the org did not answer at all', answered: false },
+  ])('of a restore whose session ends before it writes, $read', async ({ answered }) => {
+    await inStore(async (store) => {
+      onTestFinished(forgetRefusedSessions);
+      orgIs('Developer Edition');
+      const rows = contactsOf(2);
+      const { upsert } = orgOf(rows);
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      const id = snapshotOf(backup.posted);
+      rows[1].Title = 'Changed after the backup';
+      if (answered) {
+        orgRuns.sessionEnds = true;
+      } else {
+        vi.mocked(getJsforceConnection).mockImplementationOnce(() => {
+          noteRefusedSession({ org: 'ORG', alias: 'ORG', renewal: sessionRenewedWords('ORG') });
+          return Promise.reject(new Error(SESSION_ENDED));
+        });
+      }
+
+      const refused = await run(store, '--org', 'ORG', '--restore', id, '--yes');
+
+      expect(refused.code).toBe(1);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(refused.refused?.code).toBe('SESSION_REFUSED');
+      expect(refused.refused?.message).toContain('sf org login web --alias ORG');
+      expect(refused.alsoRefused?.map(({ code }) => code)).toEqual(
+        answered ? ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED'] : undefined,
+      );
+      expect(refused.posted.length).toBeGreaterThan(0);
     });
   });
 

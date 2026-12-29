@@ -9,7 +9,15 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 /** What the org runs on the objects a test's run writes: nothing, unless the test says. */
-const orgRuns = vi.hoisted(() => ({ objects: [] as unknown[], bypassGrants: [] as unknown[] }));
+const orgRuns = vi.hoisted(() => ({
+  objects: [] as unknown[],
+  bypassGrants: [] as unknown[],
+  /** Whether the org stops taking the session as it is asked what it runs. */
+  sessionEnds: false,
+}));
+
+/** What the org answers a call whose session it has ended. */
+const SESSION_ENDED = 'INVALID_SESSION_ID: Session expired or invalid';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers, unless a test gives
@@ -18,11 +26,14 @@ vi.mock('../src/modules/forge/TargetAutomationReader.js', async (importOriginal)
   ...(await importOriginal<typeof import('../src/modules/forge/TargetAutomationReader.js')>()),
   TargetAutomationReader: class {
     read(_orgId: string, objects: readonly string[]) {
+      if (orgRuns.sessionEnds) {
+        noteRefusedSession({ org: 'ORG', alias: 'ORG', renewal: sessionRenewedWords('ORG') });
+      }
       return Promise.resolve({
         objectsRead: [...objects],
         objects: orgRuns.objects,
         ...(orgRuns.bypassGrants.length > 0 ? { bypassGrants: orgRuns.bypassGrants } : {}),
-        unread: [],
+        unread: orgRuns.sessionEnds ? [{ part: 'flows', reason: SESSION_ENDED }] : [],
         conditionsNotRead: 0,
         conditionsBound: 0,
         requests: 0,
@@ -316,6 +327,7 @@ describe('sandforge-dataops', () => {
     vi.clearAllMocks();
     orgRuns.objects = [];
     orgRuns.bypassGrants = [];
+    orgRuns.sessionEnds = false;
     stdout = '';
     stderr = '';
     // A space in its name: the lines printed to type take it as one word.
@@ -1322,6 +1334,94 @@ describe('sandforge-dataops', () => {
         await run('anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes'),
       ).toBeUndefined();
       expect(rows).toEqual(before);
+    });
+
+    describe('a restore whose session ends before it writes', () => {
+      /** A masked org, and the line that puts its snapshot back, `--json` with it. */
+      async function masked() {
+        orgIs('Developer Edition');
+        const org = orgOf(contactsOf(3, 3));
+        await run(
+          'anonymize',
+          '--org',
+          'ORG',
+          '--object',
+          'Contact',
+          '--template',
+          'tpl-gdpr-standard',
+          '--yes',
+        );
+        const snapshotId = /snapshot (\S+): 3 record\(s\)/.exec(stdout)?.[1];
+        stdout = '';
+        stderr = '';
+        process.exitCode = undefined;
+        onTestFinished(forgetRefusedSessions);
+        const restore = ['anonymize', '--org', 'ORG', '--restore', snapshotId!, '--yes', '--json'];
+        return { ...org, restore };
+      }
+
+      it('is refused for it in its JSON, before what the org could not be asked about', async () => {
+        const { upsert, restore } = await masked();
+        orgRuns.sessionEnds = true;
+
+        expect(await run(...restore)).toBe(1);
+
+        expect(upsert).not.toHaveBeenCalled();
+        const answered = JSON.parse(stdout) as {
+          refused?: { code: string; message: string };
+          alsoRefused?: Array<{ code: string }>;
+        };
+        expect(answered.refused?.code).toBe('SESSION_REFUSED');
+        expect(answered.refused?.message).toContain('sf org login web --alias ORG');
+        expect(answered.alsoRefused?.map(({ code }) => code)).toEqual([
+          'AUTOMATION_NOT_ACCEPTED',
+          'EMAILS_NOT_ACCEPTED',
+        ]);
+        expect(stderr).toMatch(
+          /refused \(SESSION_REFUSED\): ORG stopped taking [^\n]*\nrefused \(AUTOMATION_NOT_ACCEPTED\): /,
+        );
+      });
+
+      it('is refused for it when the org did not answer at all', async () => {
+        const { upsert, restore } = await masked();
+        vi.mocked(getJsforceConnection).mockImplementationOnce(() => {
+          noteRefusedSession({ org: 'ORG', alias: 'ORG', renewal: sessionRenewedWords('ORG') });
+          return Promise.reject(new Error(SESSION_ENDED));
+        });
+
+        expect(await run(...restore)).toBe(1);
+
+        expect(upsert).not.toHaveBeenCalled();
+        const answered = JSON.parse(stdout) as Record<string, unknown>;
+        expect(answered).toMatchObject({ refused: { code: 'SESSION_REFUSED' } });
+        expect(answered).not.toHaveProperty('alsoRefused');
+      });
+
+      it('names the flag alone while the session holds', async () => {
+        const { restore } = await masked();
+        orgRuns.objects = [
+          {
+            objectApiName: 'Contact',
+            flows: [
+              {
+                apiName: 'Notify_Owner',
+                label: 'Notify Owner',
+                timing: 'afterSave',
+                startsOn: 'update',
+                condition: 'read',
+                permissions: [],
+              },
+            ],
+            triggers: [],
+          },
+        ];
+
+        expect(await run(...restore)).toBe(1);
+
+        const answered = JSON.parse(stdout) as Record<string, unknown>;
+        expect(answered).toMatchObject({ refused: { code: 'AUTOMATION_NOT_ACCEPTED' } });
+        expect(answered).not.toHaveProperty('alsoRefused');
+      });
     });
 
     it('writes every row of a snapshot back with --rewrite-all, as sandforge-backup does', async () => {

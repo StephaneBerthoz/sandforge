@@ -1668,9 +1668,14 @@ function productionMasking(
   return message === undefined ? undefined : { code: 'PRODUCTION_TARGET', message };
 }
 
-/** What a run's `--json` says of the refusals it ended on: the first under `refused`, the others beside it. */
-function refusedJson(refusals: readonly RunRefusal[]): Record<string, unknown> {
-  const [first, ...also] = lostSessionFirst(refusals);
+/**
+ * What a run's `--json` says of the refusals it ended on: the first under
+ * `refused`, the others beside it.
+ *
+ * @param stopped - Whether it stopped on what it could not read, no refusal saying so.
+ */
+function refusedJson(refusals: readonly RunRefusal[], stopped = false): Record<string, unknown> {
+  const [first, ...also] = lostSessionFirst(refusals, stopped);
   return first ? { refused: first, ...(also.length > 0 ? { alsoRefused: also } : {}) } : {};
 }
 
@@ -1966,11 +1971,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // restore fired the org's update flows on every record, unasked.
     const restoreAutomation = await automationOf('restore', target.objects);
     if (!restoreAutomation) {
-      emit('restore');
+      emit('restore', refusedJson([], true));
       return;
     }
     if (restoreAutomation.refusals.length > 0) {
-      emit('restore');
+      emit('restore', refusedJson(restoreAutomation.refusals));
       for (const refusal of lostSessionFirst(restoreAutomation.refusals))
         fail(refusedLine(refusal));
       return;
@@ -2467,7 +2472,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // refused before it unless accepted: nothing is asked, nothing written.
   const automation = await automationOf('masking', masked);
   if (!automation) {
-    emit(args.mode);
+    emit(args.mode, refusedJson([], true));
     return;
   }
   if (automation.refusals.length > 0) {
