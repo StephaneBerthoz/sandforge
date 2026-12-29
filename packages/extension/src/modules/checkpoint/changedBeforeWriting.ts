@@ -29,6 +29,7 @@ import { join } from 'node:path';
 import { sanitizeSoqlObjectName, type OrgCheckpoint, type RewindDiff } from '@sandforge/shared';
 import { OrgReadStopped, type CompositeReader, type OrgRow } from './compositeQueries.js';
 import {
+  changeReadsFrom,
   deletedSpoolOf,
   liveSpoolOf,
   preCheck,
@@ -312,9 +313,11 @@ export async function changedSinceShown(
  * Ask the org what changed since the read a rewind acts on: see the module's
  * comment.
  *
- * A record that read holds as it is now changed before it, in its second: the
- * org dates a write to its second. One stamped again under the date of its
- * last change — a roll-up recalculated — nobody changed.
+ * From five minutes before that read, as every read of what changed starts
+ * (`changeReadsFrom`): a transaction still open as it went dates its changes
+ * before it, and shows them only once it ends. A record that read holds as it
+ * is now changed before it. One stamped again under the date of its last
+ * change — a roll-up recalculated — nobody changed.
  *
  * @param request - The rewind's: its checkpoint, and whether it acts on its
  *   preview as read.
@@ -352,13 +355,12 @@ export async function changedBeforeWriting(
   }
   const changed = new ChangedBefore(left, unread, asPreviewed, acted.shown);
   try {
-    const from = Date.parse(soqlInstant(readAt));
+    const since = changeReadsFrom(readAt);
+    const from = Date.parse(since);
     const moved: string[] = [];
     for (const check of await preCheck(reader, objects, readAt, signal)) {
       if ('unread' in check) changed.couldNotRead(check.objectApiName, check.unread);
-      else if (check.latest !== null && Date.parse(check.latest) >= from) {
-        moved.push(check.objectApiName);
-      }
+      else if (check.moved) moved.push(check.objectApiName);
     }
     const dir = join(read.dir, `early-${randomBytes(4).toString('hex')}`);
     const reads = moved.map((objectApiName): SpooledRead => {
@@ -367,7 +369,7 @@ export async function changedBeforeWriting(
         objectApiName: object,
         soql:
           `SELECT Id, IsDeleted, LastModifiedDate, LastModifiedById FROM ${object} ` +
-          `WHERE SystemModstamp >= ${soqlInstant(readAt)}`,
+          `WHERE SystemModstamp >= ${since}`,
         scanAll: true,
         file: liveSpoolOf(dir, object),
       };

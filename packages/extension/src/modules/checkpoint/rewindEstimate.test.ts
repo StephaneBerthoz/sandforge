@@ -647,6 +647,19 @@ describe('diffEstimate', () => {
     ).toBe(3 + 3);
   });
 
+  it('counts the read again, just before the first write, of what was stamped in the five minutes before the read it acts on: five objects a call, and a page each call after', () => {
+    const read = { objects: CHECKPOINT, diff: { objects: FOUND, unread: [] } };
+    const stamped = (...stampedLately: number[]): number =>
+      rewindEstimate({
+        ...read,
+        diff: { ...read.diff, stampedLately },
+        automationRequests: 0,
+      }).apiRequests - rewindEstimate({ ...read, automationRequests: 0 }).apiRequests;
+
+    expect(stamped(4, 450)).toBe(1);
+    expect(stamped(4_500, 1)).toBe(3);
+  });
+
   it('prices the read after its pass of the records to delete a rewind keeps for what hangs from them: what lies outside under them read again, and who changed them named', () => {
     const outsideUnder = new Map([
       [

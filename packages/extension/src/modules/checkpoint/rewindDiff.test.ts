@@ -881,11 +881,35 @@ describe('rewindDiff: what it reads, and what it sends', () => {
       undoCannot: [],
       // Its one object moved in the five minutes before T0: described.
       described: { first: 1, later: 0 },
+      // Stamped under five minutes before this read too, begun two after T0.
+      stampedLately: [1],
       unread: [],
       access: { kind: 'org' },
       userNames: {},
       activeLastHour: [],
     });
+  });
+
+  it('counts, per object, the records stamped in the five minutes before its read, live and in the recycle bin, and no other', async () => {
+    const readAt = T0_MS + 330_000;
+    const taken = await take({
+      objects: [
+        { objectApiName: 'Account', fields: STAMPS },
+        { objectApiName: 'Contact', fields: STAMPS },
+      ],
+      before: (org) => {
+        for (const n of [1, 2, 3]) org.add('Account', { Id: accountId(n) });
+      },
+      since: (org) => {
+        org.touch('Account', accountId(1), new Date(T0_MS + 10_000).toISOString());
+        org.touch('Account', accountId(2), new Date(T0_MS + 240_000).toISOString());
+        org.trash('Account', accountId(3));
+      },
+    });
+
+    expect((await diffOf(taken, { readAt: new Date(readAt).toISOString() })).stampedLately).toEqual(
+      [2],
+    );
   });
 
   it('reads no value of a record stamped in the five minutes before the checkpoint and not since: four calls, the pre-check, the describe, the change reads and the count', async () => {

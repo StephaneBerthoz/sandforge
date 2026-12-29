@@ -254,6 +254,40 @@ describe.each([
     expect(result.status).toBe(reuses ? 'partial' : 'unstable');
   });
 
+  it.each([
+    { by: 'its own user', who: MEMORY_ORG_USER },
+    { by: 'a colleague', who: COLLEAGUE },
+  ])(
+    'leaves what $by saved in a transaction still open as the org was read, dated before that read and shown only after it',
+    async ({ who }) => {
+      const t = await oneRenamed();
+      t.org.edit('Account', account(2), { Industry: 'Retail' }, COLLEAGUE);
+      t.org.add('Account', { Id: account(9), Name: 'Made since', LastModifiedById: COLLEAGUE });
+      const diff = await previewed(t);
+      const readAutomation: RewindDeps['readAutomation'] = () => {
+        const now = clock.now;
+        clock.now = (reuses ? PREVIEWED : now) - 3_000;
+        t.org.edit('Account', account(2), { Name: 'Worked on' }, who);
+        t.org.edit('Account', account(9), { Name: 'Worked on' }, who);
+        clock.now = now + 5_000;
+        return automationOf()();
+      };
+
+      const result = await rewind(t, diff, { readAutomation });
+
+      expect(row(t, 'Account', account(1)).Name).toBe('Account one');
+      expect(row(t, 'Account', account(2))).toMatchObject({
+        Name: 'Worked on',
+        Industry: 'Retail',
+      });
+      expect(liveIds(t.org, 'Account')).toContain(account(9));
+      expect(result.status).not.toBe('success');
+      expect(result.residual.flatMap(({ ids }) => ids)).toEqual(
+        expect.arrayContaining([account(2), account(9)]),
+      );
+    },
+  );
+
   it('gives back and deletes the rest of what was confirmed, and leaves a record confirmed that its own user changed again', async () => {
     const t = await oneRenamed();
     t.org.edit('Account', account(2), { Industry: 'Retail' }, COLLEAGUE);

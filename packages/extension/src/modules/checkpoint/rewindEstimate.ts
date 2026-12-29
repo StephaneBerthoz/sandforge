@@ -1205,6 +1205,7 @@ export interface DiffEstimateInput {
         | 'relationsRequests'
         | 'fieldsRequests'
         | 'described'
+        | 'stampedLately'
         | 'files'
         | 'filesRequests'
         | 'access'
@@ -1824,8 +1825,9 @@ function mayHangFrom(
  *
  * - the user it writes as, and what changed since the read it acts on, asked
  *   just before its first write: the newest stamp of each object, five a call
- *   (`changedBeforeWriting.ts`). What it then reads of an object that moved,
- *   only when something was changed meanwhile, is not counted;
+ *   (`changedBeforeWriting.ts`), then the records of those something was
+ *   stamped in over the five minutes before that read. What it reads of an
+ *   object only when something was changed meanwhile is not counted;
  * - pass 1: the bring back, parents first (`bringBackCost`), and the org's
  *   objects described for it unless the read before did; what it makes again
  *   (`recreateCost`), and the status of the orders and contracts it makes as
@@ -2086,6 +2088,7 @@ export function rewindWritesCost(input: RewindEstimateInput): Cost {
   return sum(
     calls(REWIND_USER_REQUESTS, SECONDS_PER_SMALL_CALL),
     oneRowCalls(callsFor(Math.max(0, asked), QUERIES_PER_COMPOSITE)),
+    streamedReadsCost(((input.readDiff ?? input.diff).stampedLately ?? []).map(pagesOf)),
     passOne,
     linkWritesCost(input.diff.files),
     readAfterPassCost(input, false, stamped.length > 0),

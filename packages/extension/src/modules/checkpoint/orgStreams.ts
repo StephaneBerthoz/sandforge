@@ -540,6 +540,26 @@ export function deletedSpoolOf(folder: string, objectApiName: string): string {
   return path.join(folder, `${sanitizeSoqlObjectName(objectApiName)}.deleted.ndjson`);
 }
 
+/**
+ * How many records an object holds, live or in the recycle bin, stamped in
+ * the five minutes before a read begun at `readAt`, as that read found and
+ * spooled them: what `changedBeforeWriting.ts` reads again just before a
+ * rewind writes. 0 for one nothing moved in then.
+ */
+export async function stampedJustBefore(changes: ObjectChanges, readAt: string): Promise<number> {
+  const since = Date.parse(changeReadsFrom(readAt));
+  if ('unread' in changes || changes.latest === null) return 0;
+  if (Date.parse(changes.latest) < since) return 0;
+  let rows = 0;
+  for (const spool of [changes.live, changes.deleted]) {
+    if (spool === undefined || spool.rows === 0) continue;
+    for await (const { SystemModstamp } of spooledRows(spool.file)) {
+      if (Date.parse(orgDateTime(SystemModstamp) ?? '') >= since) rows++;
+    }
+  }
+  return rows;
+}
+
 /** What the change reads found of an object, or why they could not read it. */
 export type ObjectChanges =
   | {

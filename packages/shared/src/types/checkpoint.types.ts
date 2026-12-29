@@ -1745,6 +1745,14 @@ export interface RewindDiff {
    */
   fieldsNotChecked?: number;
   /**
+   * How many records each object something was stamped in over the five
+   * minutes before Tr holds stamped then, live or in the recycle bin, in the
+   * checkpoint's order: a rewind reads them again just before its first
+   * write, a transaction still open as this read went dating its changes
+   * before it. Absent when there is none.
+   */
+  stampedLately?: number[];
+  /**
    * The requests its reads of files sent beyond the reads every object has:
    * the links of the records it holds as they are now, the files it reads by
    * their ids — those the user sees no other way, those a link names that it

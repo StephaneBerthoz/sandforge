@@ -269,6 +269,7 @@ import {
   readStreams,
   soqlInstant,
   spooledRows,
+  stampedJustBefore,
   streamRead,
   type ObjectChanges,
   type ObjectRead,
@@ -3076,6 +3077,26 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
   const users = [...new Set(told.flatMap(({ diff }) => Object.keys(diff.lastChangedBy)))];
   const userNames = await userNamesOf(reader, users, signal);
   const active = new Set(told.flatMap(({ people }) => [...people.active]));
+  const unreadNow = ordered.flatMap(({ objectApiName }) => {
+    const outcome = outcomes.get(objectApiName);
+    const reason =
+      outcome && 'unread' in outcome
+        ? outcome.unread
+        : outcome
+          ? undefined
+          : unread.get(objectApiName);
+    return reason === undefined ? [] : [{ objectApiName, reason }];
+  });
+  // In the order the read before the first write takes them.
+  const stampedLately: number[] = [];
+  for (const { objectApiName } of checkpoint.objects) {
+    const changed = changes.get(objectApiName);
+    if (changed === undefined || unreadNow.some((each) => each.objectApiName === objectApiName)) {
+      continue;
+    }
+    const rows = await stampedJustBefore(changed, readAt);
+    if (rows > 0) stampedLately.push(rows);
+  }
   // Told, and with nothing to do. An object nothing moved in whose snapshot
   // rows name a record brought back is compared all the same, its values read
   // now: one that differs on them is not among those left unchecked, and
@@ -3098,20 +3119,12 @@ export async function rewindDiff(input: RewindDiffInput): Promise<RewindDiff> {
     ...(fieldsRequests > 0 ? { fieldsRequests } : {}),
     described: { first: describedFirst.length, later: later.length },
     ...(fieldsNotChecked > 0 ? { fieldsNotChecked } : {}),
+    ...(stampedLately.length > 0 ? { stampedLately } : {}),
     ...(files !== undefined ? { files } : {}),
     ...(fileObject !== undefined ? { filesRequests } : {}),
     access: access.diffAccess(),
     ...(stillUnseen.length > 0 ? { unseen: stillUnseen } : {}),
-    unread: ordered.flatMap(({ objectApiName }) => {
-      const outcome = outcomes.get(objectApiName);
-      const reason =
-        outcome && 'unread' in outcome
-          ? outcome.unread
-          : outcome
-            ? undefined
-            : unread.get(objectApiName);
-      return reason === undefined ? [] : [{ objectApiName, reason }];
-    }),
+    unread: unreadNow,
     userNames,
     activeLastHour: [...active].sort(),
   };

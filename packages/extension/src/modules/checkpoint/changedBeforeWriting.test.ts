@@ -146,6 +146,25 @@ describe('changedBeforeWriting', () => {
     expect(changed?.found).toBe(false);
   });
 
+  it('holds what a transaction still open as the org was read changed, made and deleted, dated before that read', async () => {
+    clock.now = PREVIEWED - 60_000;
+    for (const n of [1, 2]) org.edit('Account', account(n), { Name: 'Changed' }, COLLEAGUE);
+    org.trash('Account', account(3), COLLEAGUE);
+    const live = org.all('Account').map((row) => ({ ...row }));
+    const deleted = org.inBin('Account').map((row) => ({ ...row }));
+    // Saved four seconds before the read, committed after it.
+    clock.now = PREVIEWED - 4_000;
+    org.edit('Account', account(1), { Name: 'Worked on' }, MEMORY_ORG_USER);
+    org.add('Account', { Id: account(4), Name: 'Made', LastModifiedById: COLLEAGUE });
+    org.trash('Contact', contact(1), COLLEAGUE);
+    clock.now = PREVIEWED + 9_000;
+
+    const changed = await asked({ live, deleted });
+
+    expect([1, 2, 3, 4].filter((n) => changed?.has('Account', account(n)))).toEqual([1, 4]);
+    expect(changed?.gone(contact(1))).toBe(true);
+  });
+
   it('holds what changed as a read made once the rewind was confirmed went, though that read found it so', async () => {
     clock.now = PREVIEWED + 4_000;
     org.edit('Account', account(1), { Name: 'Changed as it read' }, MEMORY_ORG_USER);
