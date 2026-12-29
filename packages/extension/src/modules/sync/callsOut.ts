@@ -56,6 +56,9 @@ const CALLERS = {
   restore: 'a restore',
   clone: 'a clone',
   load: 'a Frozen Dataset load',
+  removal: 'the deletion of what a run wrote',
+  cleanup: 'a cleanup',
+  erasure: 'an erasure',
 } as const;
 
 /** The runs that note their calls. */

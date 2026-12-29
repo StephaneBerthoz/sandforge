@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Connection } from 'jsforce';
 import type {
   ForgeFoundAtResume,
@@ -138,6 +139,7 @@ import {
   modifiedOf,
   type DuplicateSetRead,
 } from './duplicateRecordSets.js';
+import { writesNoted, type NotedCall } from '../sync/sessionCallsOut.js';
 import { withinAPause, type Stretch } from '../sync/writingTimes.js';
 import {
   DEPENDENTS_READ_LIMIT,
@@ -546,6 +548,8 @@ export type RemovalOrg = Pick<
    * what comes back outside of this session.
    */
   readonly dates?: DatesOfRemoval;
+  /** Send a write the org's own calls do not cover, an undelete, noted as they are. */
+  noted?: NotedCall;
 };
 
 /** What only reads that org: nothing given it can write. */
@@ -568,12 +572,27 @@ export async function withGivenBackSpans<T extends { removalSpans?: readonly For
  * SOAP API tells, and its Bulk API 2.0 for the deletes past
  * {@link BULK_DELETE_THRESHOLD}.
  *
+ * Each of its writes is noted on this machine while it is out: killed during
+ * one, a rewind of the org waits for it (`writesNoted`).
+ *
  * @param conn - The run's target org.
  * @param context - Names the work in the API-usage warnings.
+ * @param noting - False for a rewind, which reads its own calls in its journal
+ *   and would wait here for the one it takes up.
  */
-export function removalOrg(conn: Connection, context: string): RemovalOrg {
+export function removalOrg(conn: Connection, context: string, noting = true): RemovalOrg {
   const session = orgSession(conn, context);
-  return {
+  let asked: ReturnType<Connection['soap']['getUserInfo']> | undefined;
+  /** Who the session is, asked once: the user it writes as, and its org. */
+  const who = async (): ReturnType<Connection['soap']['getUserInfo']> => {
+    try {
+      return await (asked ??= conn.soap.getUserInfo());
+    } catch (err: unknown) {
+      asked = undefined;
+      throw err;
+    }
+  };
+  const org: RemovalOrg = {
     ...session,
     // With the tasks and events the org archived since they were written, which
     // a plain query leaves out: a removal took them for gone, and left them.
@@ -582,7 +601,7 @@ export function removalOrg(conn: Connection, context: string): RemovalOrg {
       return session.query(soql, options);
     },
     serverTime: async () => (await conn.soap.getServerTimestamp()).timestamp,
-    userId: async () => (await conn.soap.getUserInfo()).userId,
+    userId: async () => (await who()).userId,
     queryDeleted: async (soql) => {
       const answer = await conn.query<Record<string, unknown>>(soql, { scanAll: true });
       return { records: answer.records };
@@ -591,6 +610,12 @@ export function removalOrg(conn: Connection, context: string): RemovalOrg {
       bulkDeleteJob(jsforceBulk(conn), objectApiName, ids, signal, 'delete', opened),
     ingestJobs: jsforceBulk(conn),
   };
+  if (!noting) return org;
+  return writesNoted(org, {
+    by: 'removal',
+    runId: `${context} ${randomUUID()}`,
+    orgId: async () => (await who()).organizationId,
+  });
 }
 
 /**

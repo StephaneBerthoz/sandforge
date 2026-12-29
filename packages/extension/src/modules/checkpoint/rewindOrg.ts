@@ -756,7 +756,7 @@ export interface RewindOrg extends TakeOrg {
 /** A jsforce connection, as a rewind reads and writes the org: archived tasks and events too. */
 export function rewindOrgOf(conn: Connection): RewindOrg {
   const take = takeOrgOf(conn);
-  const removal = removalOrg(conn, 'Checkpoint rewind');
+  const removal = removalOrg(conn, 'Checkpoint rewind', false);
   const { bulkDestroy, ingestJobs } = removal;
   return {
     get version() {

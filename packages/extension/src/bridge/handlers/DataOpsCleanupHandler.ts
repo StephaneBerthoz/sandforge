@@ -33,6 +33,8 @@ import {
   readDataOpsAct,
 } from '../../modules/dataops/dataOpsAutomation.js';
 import { muteLines, type MuteLeaseOptions } from '../../modules/forge/AutomationMuteLease.js';
+import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
+import { writesNoted } from '../../modules/sync/sessionCallsOut.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 
@@ -382,7 +384,13 @@ export class DataOpsCleanupHandler implements DomainHandler {
           description: `Delete ${ids.length} ${object.name} record(s): ${recommendationTag(recommendation)}`,
           origin: 'dataops:cleanup:delete',
           run: async (onObject, signal) => {
-            const counts = await deleteRecords(session, object.name, ids, signal);
+            // A rewind of the org waits for a call of it no answer came of.
+            const noted = writesNoted(session, {
+              by: 'cleanup',
+              runId: msg.id,
+              orgId: async () => runOrgIdOf(orgId, this.deps.orgManager),
+            });
+            const counts = await deleteRecords(noted, object.name, ids, signal);
             onObject(object.name, counts);
             return [{ objectApiName: object.name, counts }];
           },

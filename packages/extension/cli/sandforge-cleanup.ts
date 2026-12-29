@@ -67,6 +67,7 @@ import {
 } from '../src/modules/forge/TargetAutomationReader.js';
 import { isArticleVersionObject } from '../src/core/common/articleReads.js';
 import { ARTICLES_NOT_CLEANED } from '../src/modules/seed/articleRemoval.js';
+import { CallsOut } from '../src/modules/sync/callsOut.js';
 import { auditCleanupRun } from './cleanupAudit.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 import {
@@ -603,6 +604,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
 
+  // Each delete is noted while it is out: a rewind of the org waits for one no answer came of.
+  const notedUnder = typedTarget?.id ?? org.orgId;
+  const callsOut =
+    notedUnder !== undefined
+      ? new CallsOut({ orgId: notedUnder, runId: `sandforge-cleanup-${t0}`, by: 'cleanup' })
+      : undefined;
   try {
     for (const outcome of objects) {
       const objectName = outcome.objectApiName;
@@ -657,7 +664,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (let at = 0; at < ids.length && outcome.error === undefined; at += DELETES_PER_CALL) {
       const part = ids.slice(at, at + DELETES_PER_CALL);
       try {
-        const answer = await conn.sobject(objectName).destroy(part);
+        const send = (): Promise<unknown> => conn.sobject(objectName).destroy(part);
+        const call = { doing: 'delete', objectApiName: objectName, rows: part.length } as const;
+        const answer = await (callsOut ? callsOut.through(call, send) : send());
         const answers = (Array.isArray(answer) ? answer : [answer]) as DeleteAnswer[];
         for (const each of answers) {
           if (each.success) outcome.deleted++;

@@ -53,6 +53,7 @@ import {
 import { holdDataOpsMute } from '../src/modules/dataops/dataOpsAutomation.js';
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
+import { callsOutIn } from '../src/modules/sync/callsOut.js';
 
 const mockAskSf = vi.mocked(askSf);
 
@@ -312,6 +313,10 @@ describe('sandforge-cleanup', () => {
       await run(argv('--objects', 'Case', '--max', '450', '--json'));
       process.exitCode = undefined;
 
+      // Noted for a rewind of the org, which waits for that call to be over.
+      expect(callsOutIn('00D000000000001AAA')).toMatchObject([
+        { by: 'cleanup', doing: 'delete', objectApiName: 'Case', rows: 200 },
+      ]);
       expect((JSON.parse(stdout) as { objects: CleanupObject[] }).objects[0]).toEqual({
         objectApiName: 'Case',
         found: 450,

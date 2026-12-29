@@ -33,6 +33,7 @@ import {
   holdDataOpsMute,
   readDataOpsAct,
 } from '../../modules/dataops/dataOpsAutomation.js';
+import { runOrgIdOf } from '../../modules/audit/auditOrgKeys.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { muteLines, type MuteLeaseOptions } from '../../modules/forge/AutomationMuteLease.js';
 import type { TargetAutomationReader } from '../../modules/forge/TargetAutomationReader.js';
@@ -71,6 +72,7 @@ import {
   tellingWhatItSends,
 } from '../../modules/dataops/dataChangesKept.js';
 import type { DataChange } from '../../modules/checkpoint/dataChangeMarks.js';
+import { writesNoted } from '../../modules/sync/sessionCallsOut.js';
 import { searchSubject } from '../../modules/dataops/SubjectSearch.js';
 import {
   HISTORY_NOT_DELETABLE,
@@ -733,7 +735,12 @@ export class DataOpsComplianceHandler implements DomainHandler {
         parsed.purgeHistory === true && mode === 'anonymize' && history.length > 0
           ? new HistoryPurge(historyOrgOf(conn), history.filter(historyHoldsValues))
           : undefined;
-      const writing = watch ? watchedSession(session, watch) : session;
+      // A rewind of the org waits for a call of it no answer came of.
+      const writing = writesNoted(watch ? watchedSession(session, watch) : session, {
+        by: 'erasure',
+        runId: requestId,
+        orgId: async () => runOrgIdOf(orgId, this.deps.orgManager),
+      });
       // What it erases from is kept for the org's checkpoints, before its
       // first write for one killed on its way, then as it ends: a rewind to
       // one taken before would bring the person back, and is refused unless

@@ -93,9 +93,11 @@ describe('cliEarlierRuns', () => {
       `--store ${typedWord(store)}`;
     const { wayOut } = cliEarlierRuns(runs, undefined, 'TGT', store);
 
-    expect(wayOut(file, new Set(['unpaired']))).toBe(`take it back with ${removal}`);
+    expect(wayOut(file, new Set(['unpaired']))).toBe(
+      `delete or give back what it wrote with ${removal}`,
+    );
     expect(wayOut(file, new Set(['call']))).toBe(
-      `list what it left with ${removal} --sweep-list, then take it back with ${removal} --sweep`,
+      `list what it left with ${removal} --sweep-list, then delete or give it back with ${removal} --sweep`,
     );
   });
 });

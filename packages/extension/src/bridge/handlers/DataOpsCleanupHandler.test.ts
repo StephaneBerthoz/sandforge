@@ -16,6 +16,7 @@ import { inboundRequest } from '../../test/mockFactories.js';
 import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 
 // What the org runs as a cleanup deletes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -273,6 +274,21 @@ describe('DataOpsCleanupHandler', () => {
       payload: { ...deleteStale(false).payload, acceptAutomation: true },
     } as never);
     expect(org.destroy).toHaveBeenCalledWith(stale);
+  });
+
+  it('leaves the delete no answer came of noted, which a rewind of the org waits for', async () => {
+    org.destroy.mockRejectedValueOnce(
+      Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+    );
+
+    await handler.handle({
+      ...deleteStale(false),
+      payload: { ...deleteStale(false).payload, acceptAutomation: true },
+    } as never);
+
+    expect(callsOutIn('org-1')).toMatchObject([
+      { by: 'cleanup', doing: 'delete', objectApiName: 'Account', rows: 2 },
+    ]);
   });
 
   it("deletes the accounts without asking about a flow before a contact's delete: the contacts go with them, and the platform runs none of it", async () => {

@@ -3,6 +3,8 @@ import { undeleteLeftOver, undeleteRunDeletions } from './SyncRunUndelete';
 import { KEPT_IN_BIN_WORDS, NOT_UNDELETABLE_WORDS } from '../../core/removal/recycleBin';
 import { connectionTo, DroppingOrg, shortWaits } from '../../test/droppingOrg';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
+import type { CallGoing } from './callsOut';
+import type { NotedCall } from './sessionCallsOut';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -23,6 +25,24 @@ function target(): MemoryRemovalOrg {
 }
 
 describe('undeleteRunDeletions', () => {
+  it('sends each undelete through what notes the calls of a removal', async () => {
+    const org = target();
+    const calls: CallGoing[] = [];
+    const noted: NotedCall = (call, send) => {
+      calls.push(call);
+      return send();
+    };
+
+    const outcome = await undeleteRunDeletions({
+      org: Object.assign(org, { noted }),
+      plan: [{ objectApiName: 'Contact', ids: [C1, C2] }],
+      undelete: (ids) => org.undelete(ids),
+    });
+
+    expect(calls).toEqual([{ doing: 'undelete', objectApiName: 'Contact', rows: 2 }]);
+    expect(outcome.objects[0].undeleted).toBe(2);
+  });
+
   it('brings back from the recycle bin what the run deleted, and counts what it could not', async () => {
     const org = target();
     // Since the run: one emptied from the bin, one brought back by someone.

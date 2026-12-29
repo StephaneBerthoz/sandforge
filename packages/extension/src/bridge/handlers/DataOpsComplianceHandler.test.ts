@@ -29,6 +29,7 @@ import { memoryPermissionOrg } from '../../test/memoryPermissionOrg.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import type { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { callsOutIn } from '../../modules/sync/callsOut.js';
 
 // What the org runs as an erasure writes over or deletes the records it
 // found: nothing, as an org without flows or triggers on them answers,
@@ -1151,6 +1152,20 @@ describe('DataOpsComplianceHandler', () => {
       status: 'success',
       done: 1,
     });
+  });
+
+  it('leaves the call of an erasure no answer came of noted, which a rewind of the org waits for', async () => {
+    janeWithATask();
+    const { requestId } = await searchJane();
+    org.destroy.mockRejectedValueOnce(
+      Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }),
+    );
+
+    await eraseJane(requestId, false);
+
+    expect(callsOutIn('org-1')).toMatchObject([
+      { by: 'erasure', doing: 'delete', objectApiName: 'Contact', rows: 1 },
+    ]);
   });
 
   it('plans a delete with the records it takes along, and gives its confirmation the records it deletes itself to read what fires on', async () => {
