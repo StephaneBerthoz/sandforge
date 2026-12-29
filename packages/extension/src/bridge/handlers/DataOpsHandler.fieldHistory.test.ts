@@ -462,6 +462,40 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
     expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
   });
 
+  it('gives up a masking asked to delete the history once a run of every record deleted it too, not one that kept it', async () => {
+    const rows = contactsOf(5, 3);
+    const { lines, update } = orgOf(rows, { deletable: true });
+    // The org refuses the third contact; the history of the two masked is deleted.
+    const original = update.getMockImplementation()!;
+    update.mockImplementationOnce(async (batch) => [
+      ...(await original(batch.slice(0, 2))),
+      { success: false, errors: [{ message: 'refused' }] } as never,
+    ]);
+    await send('dataops:anonymize', { ...scope, purgeHistory: true }, 'run-1');
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toMatchObject({
+      id: 'run-1',
+      history: { purge: true, pending: [] },
+    });
+    const held = (): Line[] =>
+      lines.filter((l) => l.ContactId === String(rows[2].Id) && l.Field !== 'created');
+    const all = { ...scope, where: undefined };
+
+    await send('dataops:anonymize', all, 'run-2');
+
+    const kept = last('dataops:anonymize:response')?.payload;
+    expect(kept).toMatchObject({ status: 'success', waiting: [{ id: 'run-1' }] });
+    expect(kept).not.toHaveProperty('covered');
+    expect(held()).not.toHaveLength(0);
+
+    await send('dataops:anonymize', { ...all, purgeHistory: true }, 'run-3');
+
+    const purged = last('dataops:anonymize:response')?.payload;
+    expect(purged).toMatchObject({ status: 'success', covered: [{ id: 'run-1' }] });
+    expect(purged).not.toHaveProperty('waiting');
+    expect(held()).toHaveLength(0);
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
+  });
+
   describe("a pipeline's Anonymize step", () => {
     const request = {
       orgId: 'org-1',

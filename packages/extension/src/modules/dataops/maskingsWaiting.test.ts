@@ -350,12 +350,30 @@ describe('what the end of a run says of the others', () => {
     };
     stopped('run-1', 10, { where: FILTER }, { history });
     const again = waiting.beside('org-1', 'tpl-1');
-    expect(again.atEnd({ id: 'run-9', whole: contacts }).covered).toBeUndefined();
+    expect(
+      again.atEnd({ id: 'run-9', whole: { ...contacts, purged: true } }).covered,
+    ).toBeUndefined();
     setOpen('set-1');
     const inSlices = waiting.beside('org-1', 'tpl-1');
     const ended = inSlices.atEnd({ id: 'run-9', whole: contacts });
     expect(ended.covered).toBeUndefined();
     expect(ended.waiting?.map((one) => one.setId ?? one.id)).toEqual(['set-1', 'run-1']);
+  });
+
+  it('ends one asked to delete the field history of what it masks when it deleted it too, and no other', () => {
+    // Stopped with the history of all it had masked deleted: nothing is pending,
+    // and the records past its place have theirs whole.
+    const history = { purge: true as const, pending: [] };
+    stopped('run-1', 10, { where: FILTER }, { history });
+    const beside = waiting.beside('org-1', 'tpl-1');
+
+    const without = beside.atEnd({ id: 'run-9', whole: contacts });
+
+    expect(without).toEqual({ waiting: [expect.objectContaining({ id: 'run-1' })] });
+    expect(ids()).toEqual(['run-1']);
+    const purged = beside.atEnd({ id: 'run-9', whole: { ...contacts, purged: true } });
+    expect(purged).toEqual({ covered: [expect.objectContaining({ id: 'run-1' })] });
+    expect(ids()).toEqual([]);
   });
 
   it('says nothing of its own run, nor of its set', () => {

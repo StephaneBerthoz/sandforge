@@ -1571,9 +1571,11 @@ until it is resumed.
   `--where` as the run that stopped. It says which others wait
 - **When a run ends another.** A run of the same template with no filter, that
   masked every record of the same objects by the same rules, masked what the
-  stopped one had left: it gives that one up, and says so (`covered` in `--json`). It never ends a
-  masking in slices, nor one that has field history still to delete, nor one
-  whose rules differ. A run held to a filter ends its own alone
+  stopped one had left: it gives that one up, and says so (`covered` in
+  `--json`). It never ends a masking in slices, nor one whose rules differ. One
+  asked to delete the field history of what it masks (`--purge-history`) ends
+  with a run that deleted it too, once none is left to delete of the records it
+  had masked. A run held to a filter ends its own alone
 - **What an earlier version kept.** Before 1.96.0, one stopping point was kept
   for each org and template, without its filter. It is read as it is, listed,
   and resumed by the line of the run that stopped; where its filter is not

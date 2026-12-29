@@ -368,9 +368,14 @@ export interface EndedMasking {
   setId?: string;
   /**
    * Of a run of every record of its objects, held to no filter, that masked
-   * them all: its rules and its objects.
+   * them all: its rules, its objects, and whether it deleted the field history
+   * of what it masked.
    */
-  whole?: { rules: readonly AnonymizationTemplateRule[]; objects: readonly string[] };
+  whole?: {
+    rules: readonly AnonymizationTemplateRule[];
+    objects: readonly string[];
+    purged?: boolean;
+  };
 }
 
 /** What the end of a run says of the other maskings of its org. */
@@ -420,15 +425,19 @@ export class MaskingsBeside {
 /**
  * Whether a run of every record of `objects` masked what a masking that had
  * stopped as it began left: of objects among its own, whatever filter held
- * them, by the same rules. One in slices is ended by its set, and one that
- * had field history still to delete keeps it.
+ * them, by the same rules. One in slices is ended by its set. One asked to
+ * delete the field history of what it masks waits for a run that deleted it
+ * too, as the records it left still have theirs; and it keeps the history it
+ * had still to delete of those it masked.
  */
 function isCovered(
   { checkpoint, asked, objects, set }: KeptMasking,
   run: NonNullable<EndedMasking['whole']>,
 ): boolean {
   if (!checkpoint || set || objects.length === 0) return false;
-  if (checkpoint.history?.pending.some(({ ids }) => ids.length > 0)) return false;
+  const { history } = checkpoint;
+  if (history && !run.purged) return false;
+  if (history?.pending.some(({ ids }) => ids.length > 0)) return false;
   const masked = new Set(run.objects.map((name) => name.toLowerCase()));
   if (!objects.every((name) => masked.has(name.toLowerCase()))) return false;
   return (

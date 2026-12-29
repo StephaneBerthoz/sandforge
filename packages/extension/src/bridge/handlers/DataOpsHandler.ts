@@ -7964,7 +7964,9 @@ export class DataOpsHandler implements DomainHandler {
       const others = beside.atEnd({
         id: carriesOn ?? operationId,
         setId: sliceSet?.setId,
-        ...(whole ? { whole: { rules: rulesOfRun, objects: plannedObjects } } : {}),
+        ...(whole
+          ? { whole: { rules: rulesOfRun, objects: plannedObjects, purged: purge !== undefined } }
+          : {}),
       });
       const message =
         ranMessage +
