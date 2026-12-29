@@ -29,6 +29,7 @@ import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './Da
 import { MaskingVerify } from './MaskingVerify';
 import { RestoreErasedSince } from './RestoreErasedSince';
 import { RestoreValuesRefused } from './RestoreValuesRefused';
+import { latestErased, type RestoreRefused } from './restoreRefused';
 
 /** What the last restore did, as its answer counts it. */
 export interface RestoreCounts {
@@ -326,6 +327,13 @@ export interface BackupPanelProps {
     options: Pick<RestoreOptions, 'rewriteAll' | 'erasedShownAt'>,
     accord?: DataOpsAutomationAccord,
   ) => void;
+  /**
+   * The restore just refused for a person erased since its copy was kept: its
+   * question is asked again, on the list the refusal gives.
+   */
+  restoreRefused?: RestoreRefused | null;
+  /** Told once that refusal is taken up: it asks once, not each time the tab is found again. */
+  onRestoreRefusedAsked?: () => void;
   isRestoring?: boolean;
   restoreProgress?: { completed: number; total: number };
   /** What the last restore wrote, left alone and had refused. */
@@ -367,6 +375,8 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   openedId,
   onRestore,
   onRestoreSet,
+  restoreRefused = null,
+  onRestoreRefusedAsked,
   isRestoring = false,
   restoreProgress,
   lastRestore,
@@ -397,6 +407,8 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   const [asking, setAsking] = useState<string | null>(null);
   /** How the restore asked writes, as its question's boxes say: neither ticked as it opens. */
   const [options, setOptions] = useState<RestoreOptions>(ASKED_NONE);
+  /** What the refusal that asked the question again says was erased, if one did. */
+  const [erasedRefused, setErasedRefused] = useState<RewindErasedSince | undefined>(undefined);
   /** What the question's read of the org's automation lets through and mutes. */
   const [accord, setAccord] = useState<DataOpsAutomationAccord>(NO_ACCORD);
   /** Why the question waits on that read, if it does. */
@@ -444,6 +456,26 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
       .reduce((sum, s) => sum + s.rows, 0),
   }));
 
+  // A restore refused for a person erased since asks again at once, as it was
+  // asked: its question closed on the yes, and the refusal named a box that
+  // was nowhere on screen. A question opened meanwhile keeps its place.
+  const questionOpen = asking !== null || askingSet !== null || confirming !== null;
+  useEffect(() => {
+    if (!restoreRefused) return;
+    onRestoreRefusedAsked?.();
+    if (questionOpen) return;
+    const { asked, erasedSince } = restoreRefused;
+    if (asked.ofSet) {
+      setAskingSet({ setId: asked.id, ...(asked.slices ? { slices: asked.slices } : {}) });
+    } else {
+      setAsking(asked.id);
+    }
+    // The box answers for one list alone: it is left to tick under this one.
+    setOptions({ ...asked.options, erasedShownAt: undefined });
+    setAccord(asked.accord ?? NO_ACCORD);
+    setErasedRefused(erasedSince);
+  }, [restoreRefused, onRestoreRefusedAsked, questionOpen]);
+
   // Opened from a masking run's result, the tab brings the backup it named
   // into view: the list can be long, and nothing was selected any more.
   useEffect(() => {
@@ -484,6 +516,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
     setAskingSet(null);
     setOptions(ASKED_NONE);
     setAccord(NO_ACCORD);
+    setErasedRefused(undefined);
   };
 
   /** The box that writes every row back, asked in a restore's question. */
@@ -511,6 +544,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         erasedSince={erasedSince}
         accepted={options.erasedShownAt === erasedSince.at}
         outdated={options.erasedShownAt !== undefined && options.erasedShownAt !== erasedSince.at}
+        refused={erasedRefused !== undefined}
         onAccept={(accepted) =>
           setOptions((was) => ({ ...was, erasedShownAt: accepted ? erasedSince.at : undefined }))
         }
@@ -523,8 +557,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
   });
   /** The backups and sets listed whose records are on another host: deleted from here, those stay. */
   const elsewhere = [...backups, ...sets].filter((one) => one.nothingHere === true).length;
-  const backupErased = erasedAsked(askedBackup?.erasedSince);
-  const setErased = erasedAsked(askedSet?.erasedSince);
+  const backupErased = erasedAsked(
+    askedBackup && latestErased(askedBackup.erasedSince, erasedRefused),
+  );
+  const setErased = erasedAsked(askedSet && latestErased(askedSet.erasedSince, erasedRefused));
   /** What a question waits on: the read of the org's automation first, then the box of an erasure. */
   const heldBy = (erasedHeld: string | undefined): { held?: string } => {
     const held = (orgId ? automationHeld : undefined) ?? erasedHeld;

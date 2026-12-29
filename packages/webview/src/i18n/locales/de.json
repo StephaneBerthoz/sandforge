@@ -4366,6 +4366,7 @@
         "title": "Seit dieser Sicherung gelöscht",
         "line": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} nach dem Erstellen dieser Sicherung gelöscht (zuletzt am {{at}}). Die Sicherung enthält sie noch: Die Wiederherstellung holt sie aus dem Papierkorb zurück oder gibt ihnen ihre Werte zurück.",
         "accept": "Die seitdem gelöschten Personen zurückholen",
+        "refused": "Die Wiederherstellung wurde abgelehnt, und nichts wurde geschrieben: Diese Liste ist neuer als die, die Sie bestätigt haben. Lesen Sie sie, und setzen Sie dann das Häkchen, wenn Sie sie akzeptieren.",
         "held": "Die Wiederherstellung wartet auf „Die seitdem gelöschten Personen zurückholen“: Ohne dieses Kästchen wird sie abgelehnt und schreibt nichts.",
         "unticked": "Dieses Häkchen wurde entfernt: Was DataOps gelöscht hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren."
       }

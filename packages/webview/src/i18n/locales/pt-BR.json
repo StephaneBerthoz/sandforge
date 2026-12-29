@@ -4366,6 +4366,7 @@
         "title": "Excluídos desde este backup",
         "line": "O DataOps excluiu nesta máquina os registros de uma pessoa em {{objects}} depois que este backup foi feito (a última vez em {{at}}). O backup ainda os guarda: a restauração os traz de volta da lixeira ou devolve seus valores.",
         "accept": "Trazer de volta as pessoas excluídas desde então",
+        "refused": "A restauração foi recusada e nada foi gravado: esta lista é mais recente que a que você respondeu. Leia-a e marque a caixa se a aceita.",
         "held": "A restauração aguarda “Trazer de volta as pessoas excluídas desde então”: sem esta caixa, ela é recusada e não grava nada.",
         "unticked": "Esta caixa foi desmarcada: o que o DataOps excluiu mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita."
       }

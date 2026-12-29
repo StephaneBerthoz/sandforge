@@ -60,6 +60,7 @@ import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import { valuesRefusedOf } from './RestoreValuesRefused';
 import { readMaskingEnded } from './MaskingEnded';
+import { restoreRefusedOf, type RestoreAsked, type RestoreRefused } from './restoreRefused';
 import { resumeRefusedWords } from './resumeRefusal';
 import type { ResumedScope } from './MaskingsWaiting';
 import type { TemplateDraft } from './TemplateFromOrg';
@@ -892,10 +893,19 @@ export const DataOpsPage: React.FC = () => {
   // button voided its argument behind a comment saying it "could be extended".
   // How it writes is asked in its question, the boxes there.
   const askedRestore = useRef<Record<string, unknown>>({});
+  /** The last restore asked for, which its question asks again of when it is refused. */
+  const restoreAsked = useRef<RestoreAsked | null>(null);
+  const [restoreRefused, setRestoreRefused] = useState<RestoreRefused | null>(null);
+  const restoreRefusedAsked = useCallback(() => setRestoreRefused(null), []);
   const restore = (asked: Record<string, unknown>): void => {
     setError(null);
+    setRestoreRefused(null);
     askedRestore.current = asked;
     rollbackMutation.mutate(asked);
+  };
+  const keepRestoreAsked = (org: string, asked: RestoreAsked): void => {
+    setRestoredOrgId(org);
+    restoreAsked.current = asked;
   };
   const handleRestore = (
     operationId: string,
@@ -903,7 +913,7 @@ export const DataOpsPage: React.FC = () => {
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
-    setRestoredOrgId(currentOrg.id);
+    keepRestoreAsked(currentOrg.id, { id: operationId, ofSet: false, options, accord });
     restore({
       orgId: currentOrg.id,
       operationId,
@@ -925,7 +935,13 @@ export const DataOpsPage: React.FC = () => {
     accord?: DataOpsAutomationAccord,
   ) => {
     if (!currentOrg) return;
-    setRestoredOrgId(currentOrg.id);
+    keepRestoreAsked(currentOrg.id, {
+      id: setId,
+      ofSet: true,
+      slices,
+      options: { includeChanged: false, ...options },
+      accord,
+    });
     restore({
       orgId: currentOrg.id,
       operationId: setId,
@@ -1030,12 +1046,17 @@ export const DataOpsPage: React.FC = () => {
   }, [deleteBackupsMutation, openedBackupId, refetchBackups, addNotification, t]);
 
   // A restore refused for an erasure made since its backup, which the list
-  // read before did not know of: the list is read again, and the question
-  // asked again then has the box the refusal names.
+  // read before did not know of: the list is read again, and the question is
+  // asked again on what the refusal says was erased, with the box it names.
   const rollbackFailed = rollbackMutation.error;
+  const afterRestoreFailed = useLatestRef(() => {
+    backupsQuery.refetch();
+    const { errorCode, errorPayload } = rollbackMutation;
+    setRestoreRefused(restoreRefusedOf(restoreAsked.current, errorCode, errorPayload));
+  });
   useEffect(() => {
-    if (rollbackFailed) refetchBackups.current();
-  }, [rollbackFailed, refetchBackups]);
+    if (rollbackFailed) afterRestoreFailed.current();
+  }, [rollbackFailed, afterRestoreFailed]);
   // And once an erasure ends: each backup kept before it says so in its question.
   useMessageListener('dataops:dsr:erase:response', () => refetchBackups.current());
 
@@ -1416,6 +1437,9 @@ export const DataOpsPage: React.FC = () => {
               openedId={openedBackupId}
               onRestore={handleRestore}
               onRestoreSet={handleRestoreSet}
+              // Asked on another org, the question would be of a backup not listed here.
+              restoreRefused={askedHere(restoredOrgId) ? restoreRefused : null}
+              onRestoreRefusedAsked={restoreRefusedAsked}
               // Nothing disabled the button while the upserts ran, so a second
               // click started a second restore over the first one.
               isRestoring={rollbackMutation.loading}

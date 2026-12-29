@@ -4366,6 +4366,7 @@
         "title": "Effacés depuis cette sauvegarde",
         "line": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} après la prise de cette sauvegarde (dernière fois le {{at}}). La sauvegarde les contient encore : la restauration les fait revenir de la corbeille ou leur rend leurs valeurs.",
         "accept": "Faire revenir les personnes effacées depuis",
+        "refused": "La restauration a été refusée et rien n'a été écrit : cette liste est plus récente que celle à laquelle vous avez répondu. Lisez-la, puis cochez la case si vous l'acceptez.",
         "held": "La restauration attend « Faire revenir les personnes effacées depuis » : sans cette case, elle est refusée et n'écrit rien.",
         "unticked": "Cette case a été décochée : ce que DataOps a effacé a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours."
       }

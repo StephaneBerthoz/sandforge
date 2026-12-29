@@ -31,4 +31,25 @@ describe('RestoreErasedSince', () => {
     render(<RestoreErasedSince erasedSince={ERASED} accepted onAccept={vi.fn()} />);
     expect((screen.getByTestId('restore-accept-erased') as HTMLInputElement).checked).toBe(true);
   });
+
+  it('says the restore was refused over this list, until its box is ticked', () => {
+    const list = (accepted: boolean) => (
+      <RestoreErasedSince
+        erasedSince={ERASED}
+        accepted={accepted}
+        outdated={!accepted}
+        refused
+        onAccept={vi.fn()}
+      />
+    );
+    const { rerender } = render(list(false));
+    expect(screen.getByRole('alert').textContent).toBe(
+      en.dataops.restoreConfirm.erasedSince.refused,
+    );
+    // The refusal says why the box is unticked: no second reason beside it.
+    expect(screen.queryByTestId('restore-erased-unticked')).toBeNull();
+
+    rerender(list(true));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

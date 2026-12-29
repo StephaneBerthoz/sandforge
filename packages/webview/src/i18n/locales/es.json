@@ -4366,6 +4366,7 @@
         "title": "Borrados desde este respaldo",
         "line": "DataOps borró en este equipo los registros de una persona en {{objects}} después de tomar este respaldo (la última vez el {{at}}). El respaldo aún los guarda: la restauración los trae de vuelta de la papelera o les devuelve sus valores.",
         "accept": "Traer de vuelta a las personas borradas desde entonces",
+        "refused": "La restauración se rechazó y no se escribió nada: esta lista es más reciente que la que usted respondió. Léala y marque la casilla si la acepta.",
         "held": "La restauración espera «Traer de vuelta a las personas borradas desde entonces»: sin esta casilla, se rechaza y no escribe nada.",
         "unticked": "Esta casilla se desmarcó: lo que DataOps borró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta."
       }

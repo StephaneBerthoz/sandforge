@@ -268,9 +268,10 @@ What a restore does, in order:
   question says it under **Erased since this backup**, the objects and when,
   and waits until **Bring back the people erased since** is ticked. The box
   answers for the list above it alone: a person erased after that list was
-  read refuses the restore too, and the question asked again shows the new
-  list, its box unticked. One that ends while the question is open unticks
-  the box, which says why. `sandforge backup --restore` and
+  read refuses the restore too. The question then opens again by itself, as
+  you had answered it, on the new list, its box unticked, and says that
+  nothing was written; the tab keeps the refusal. One that ends while the
+  question is open unticks the box, which says why. `sandforge backup --restore` and
   `sandforge dataops anonymize --restore` refuse such a backup, exit 1,
   unless `--accept-erased` is given, which answers for every erasure ended by
   the time the command starts. The erasure counts
