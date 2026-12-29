@@ -35,7 +35,6 @@ import { typedWord } from './invocation.js';
 import { confirm } from './prompt.js';
 import {
   cliRunSetup,
-  cloneApiRequestsJson,
   cloneInputLine,
   cloneInputOf,
   cloneSubjectOf,
@@ -54,6 +53,7 @@ import {
   wholeOrgSweepLine,
   wholeOrgWriteDeps,
 } from './sandforge-clone';
+import { cloneApiRequestsJson } from './clone/apiRequests';
 import { UNATTRIBUTED_TAG } from '../src/modules/forge/ForgeRunStore.js';
 import { LostBulkJobs } from '../src/modules/forge/lostBulkJobs.js';
 import { BulkJobLostError } from '../src/modules/forge/forgeBulkWrite.js';

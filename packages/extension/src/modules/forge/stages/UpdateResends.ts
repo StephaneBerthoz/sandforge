@@ -10,6 +10,7 @@
  */
 
 import type { UpdateResult } from '../ForgeExecutor.js';
+import type { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
 import { refusedForALock as refusedForTheLock } from '../../../core/engine/lockedRows.js';
 import { RetryStrategy } from '../../../core/engine/RetryStrategy.js';
 import { logger } from '../../../logger.js';
@@ -49,10 +50,12 @@ export class UpdateResends {
    *   reaching it any more: updates go once more at most then, and at once,
    *   where every call left waited out its resends before the run said why it
    *   stopped.
+   * @param again - Where the calls that go again are counted.
    */
   constructor(
     private readonly wait: (ms: number) => Promise<void> = sleep,
     private readonly targetGone: () => boolean = () => false,
+    private readonly again?: CallsSentAgain,
   ) {}
 
   /**
@@ -82,7 +85,9 @@ export class UpdateResends {
       }
       const again: T[] = [];
       const last = sent >= sends - 1 || this.targetGone();
-      await sendOnce(left, last ? undefined : again, sent);
+      const send = (): Promise<void> => sendOnce(left, last ? undefined : again, sent);
+      // One that never arrived was sent again already, and counted so (`UnreachedCalls`).
+      await (sent > 0 && this.again ? this.again.during('lock', send) : send());
       left = again;
     }
   }

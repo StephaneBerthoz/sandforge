@@ -331,14 +331,11 @@ import {
   patchCycleFkUpdates,
   type CycleFkPatchInput,
 } from './stages/CycleFkPatcher.js';
+import type { CallsSentAgainFor } from '../../core/common/callsSentAgain.js';
 import {
-  allowedFor,
   limitSplitting,
-  notSplitNote,
-  smallerCallsNote,
   type CallOp,
   type LimitSplitting,
-  type SmallerCalls,
 } from '../../core/common/governorLimit.js';
 import {
   bytesOf,
@@ -393,9 +390,11 @@ import {
 } from './namesOfTheRun.js';
 import { TargetWatch } from './targetWatch.js';
 import { ForgeAbortedError, ForgeJournalRefusedError } from './forgeAborted.js';
+import { requestsOfTheRun, smallerCallsReports } from './callsOfTheRun.js';
 import { UnreachedCalls, UPDATES_ALONE } from './unreachedCalls.js';
 import { LAST_CHANGE_COLUMNS, LastModifiedCount, lastModifiedLine } from './changedWhileWriting.js';
 import { targetClock } from './journalClock.js';
+import { readsOfTheWrite } from './readsOfTheWrite.js';
 import { ResumeStamps } from './resumeStamps.js';
 import {
   updatedNote,
@@ -1144,6 +1143,8 @@ export interface ForgeWriteBoundary {
     currencies?: true;
     /** The objects its write may still copy a missing parent of, past the gate: see `withParentsFetched`. */
     mayFetch?: readonly string[];
+    /** How many such parents, at most, each written in a call of its own. */
+    parents?: number;
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in
@@ -1157,10 +1158,20 @@ export interface ForgeWriteBoundary {
    * `readBack` part of its API requests: one an object of the target with a
    * type besides Master whose rows may go without one, and the read of the
    * record types' names when the run has not read them. At most: an object
-   * none of whose rows went without one is read back by none. Absent on a
-   * dry run, which reads none back, and when there is none to read.
+   * none of whose rows went without one is read back by none. Said of a dry
+   * run too, which reads none back, as its run's. Absent when there is none
+   * to read.
    */
   readBack?: number;
+  /**
+   * The requests the write sends the target besides its rows, at most: its
+   * clock, the dates it gave the records, its record types' picklists, the
+   * users the rows name, what the platform wrote, and the missing parents it
+   * copies, each in a call of its own (`readsOfTheWrite`).
+   * Absent when there is none, and of a clone of the whole org, whose gate
+   * prices them by the object.
+   */
+  writeReads?: number;
   /** What copying the files of the rows read sends the target, at most (`fileRequestsOf`). Absent when there is none. */
   fileRequests?: number;
   /**
@@ -2027,6 +2038,8 @@ export interface ExecutionSummary extends UnattributedSaid {
    * alike, up to where it ended or stopped. Absent when the deps count none.
    */
   apiCalls?: number;
+  /** Of those, the calls sent again, by why, the most first: see `CallsSentAgain`. Absent when none was. */
+  callsSentAgain?: readonly CallsSentAgainFor[];
   /** Set on a simulation, which wrote nothing: see `ExecuteOptions.dryRun`. */
   dryRun?: true;
   /**
@@ -5177,9 +5190,6 @@ function marksIn(store: ForgeRunStore): NonNullable<CycleFkPatchInput['onPatched
 /** The operations a node's write goes by, whose smaller calls its line says. */
 const NODE_WRITE_OPS: readonly CallOp[] = ['insert', 'upsert'];
 
-/** The operations the run's notes of smaller calls cover: its writes, and its second pass. */
-const RUN_OPS: readonly CallOp[] = ['insert', 'upsert', 'update'];
-
 /**
  * What an object's line says of its rows sent in smaller calls since its
  * last line said them: ", 116 sent 58 at a time after the target's
@@ -5201,61 +5211,6 @@ function sentSmallerNote(state: ExecutionState, objectApiName: string): string {
       'Salesforce limit';
   }
   return note + state.batchWriter.lockedSends.note(objectApiName);
-}
-
-/**
- * The run's note of an object a limit of the target's automation refused a
- * call of, among its notes as the panel, the report and the command line read
- * them (`stage: 'scope'`, no row failed by it — the rows still refused are
- * among the object's failures already, each with its sentence): how many
- * records went at what size, or were refused for the limit, then which
- * automation hit which limit on a call of what size, and what it cost in
- * calls. Its message starts with no code: no error's help hangs on it.
- */
-function smallerCallsReportOf(report: SmallerCalls, allowed: number): ExecutionObjectError {
-  const { objectApiName } = report;
-  const what = report.op === 'update' ? 'lookup updates' : 'records';
-  const refused = report.alone + report.notSplit + report.keptWhole;
-  const summary =
-    report.to < report.from && report.rows > 0
-      ? `${objectApiName}: ${report.rows} ${what} sent ${report.to} at a time`
-      : `${objectApiName}: ${refused} ${what} refused for a Salesforce limit`;
-  return {
-    objectApiName,
-    stage: 'scope',
-    failedCount: 0,
-    attemptedCount: report.rows,
-    samples: [
-      {
-        recordSummary: summary,
-        messages: [
-          smallerCallsNote(report),
-          ...(report.notSplit > 0 ? [notSplitNote(report.notSplit, allowed, 'run')] : []),
-        ],
-      },
-    ],
-  };
-}
-
-/**
- * The run's notes of the objects a limit refused a call of, once per object
- * and operation, whichever nodes and passes wrote them: see
- * `smallerCallsReportOf`. An object refused but neither sent smaller nor
- * left refused — the run stopped before its smaller calls — has no note: it
- * would say 0 records.
- */
-function smallerCallsReports(state: ExecutionState): ExecutionObjectError[] {
-  return RUN_OPS.flatMap((op) =>
-    state.splitting.sizes
-      .reports(op)
-      .filter((report) => report.rows + report.alone + report.notSplit + report.keptWhole > 0)
-      .map((report) =>
-        smallerCallsReportOf(
-          report,
-          allowedFor(state.splitting.allowance, { objectApiName: report.objectApiName, op }),
-        ),
-      ),
-  );
 }
 
 /** Statuses owed to records written as drafts, by object, in the order they were written. */
@@ -5856,7 +5811,6 @@ export class ForgeExecutor {
     this.isPaused = false;
     this.pauseResolve = null;
     this.target.begin();
-    this.unreached.tell = onProgress;
     // Before the first describe of the objects the run adds: every request
     // from here on is the run's.
     const requestsBefore = this.deps.requestsSent?.();
@@ -5967,6 +5921,7 @@ export class ForgeExecutor {
     }
     // 2 000 smaller calls until a gate that read the target's requests allows fewer.
     const splitting = limitSplitting();
+    this.unreached.begin(onProgress, splitting.again);
     const bulk = await this.bulkTransportOf(config, targetOrgId);
     const anonymize = config.anonymization ? this.anonymizerForRun() : null;
     const state: ExecutionState = {
@@ -6983,7 +6938,7 @@ export class ForgeExecutor {
         ),
       );
       const objects = await withoutHeldRelations(counted, state, targetOf);
-      const readBack = config.dryRun ? 0 : await this.readBackRequests(state, objects);
+      const readBack = await this.readBackRequests(state, objects);
       // Read before the gate prices the run, the read of why the target will
       // take none of some fields' values is among what it counts as sent.
       await state.fieldsNotWritten.beforeTheGate(
@@ -6995,10 +6950,13 @@ export class ForgeExecutor {
         },
         definitionsOfOrg(this.deps.queryTooling, state.targetOrgId),
       );
+      const told = await this.toldAtTheGate(state, objects);
+      const writeReads = await this.writeReadsOf(state, told, readBack);
       const answer = await config.beforeWrite({
-        objects: await this.toldAtTheGate(state, objects),
+        objects: told,
         ...(capped ? { capped } : {}),
         ...(readBack > 0 ? { readBack } : {}),
+        ...(writeReads > 0 ? { writeReads } : {}),
         ...(state.fileRequests > 0 ? { fileRequests: state.fileRequests } : {}),
         ...(state.roots ? { roots: boundaryRootsOf(state.roots) } : {}),
         dryRun: config.dryRun,
@@ -7264,6 +7222,25 @@ export class ForgeExecutor {
     // run reads them once its writes are through: counted as the run's.
     const named = state.recordTypeRows.has(state.targetOrgId) && !state.config.dryRun;
     return reads > 0 && !named ? reads + 1 : reads;
+  }
+
+  /** The requests the write of `objects` sends the target beside their rows (`ForgeWriteBoundary.writeReads`). */
+  private writeReadsOf(
+    state: ExecutionState,
+    objects: ForgeWriteBoundary['objects'],
+    readBack: number,
+  ): Promise<number> {
+    const { config, targetOrgId } = state;
+    return readsOfTheWrite(objects, state, {
+      describe: this.deps.describeFields,
+      recordTypesOf: async (name) =>
+        (await this.objectInfoOf(targetOrgId, name))?.recordTypes ?? [],
+      // `readBack` counts the names it reads; read already, they are read no more.
+      namesUnread: readBack === 0 && (config.dryRun || !state.recordTypeRows.has(targetOrgId)),
+      clock: this.deps.orgTime !== undefined && (config.dryRun || state.store !== undefined),
+      outsideTheRun: (name) => this.isOutsideTheRun(state, name),
+      neverCopied: (name) => neverCopiedIn(state, name),
+    });
   }
 
   /**
@@ -8752,15 +8729,19 @@ export class ForgeExecutor {
       );
     }
     const perObject = capOnEachObject(config);
-    // Counted for the dry run of a clone of the whole org too, which its gate
-    // prices as the run's: it said fewer requests than the run then took.
-    const readBack = config.dryRun && !everything ? 0 : await this.readBackRequests(state, objects);
+    // Counted for a dry run too, which its gate prices as the run's: it said
+    // fewer requests than the run then took.
+    const readBack = await this.readBackRequests(state, objects);
+    const atTheGate = await this.toldAtTheGate(state, objects);
+    // A clone of the whole org prices them by the object (`forgeRequestPartsOf`).
+    const writeReads = everything ? 0 : await this.writeReadsOf(state, atTheGate, readBack);
     const answer = await beforeWrite({
-      objects: await this.toldAtTheGate(state, objects),
+      objects: atTheGate,
       ...(perObject !== undefined && pastTheCap.length > 0
         ? { capped: { perObject, objects: pastTheCap } }
         : {}),
       ...(readBack > 0 ? { readBack } : {}),
+      ...(writeReads > 0 ? { writeReads } : {}),
       ...(wholeOrg ? { wholeOrg } : {}),
       dryRun: config.dryRun,
     });
@@ -12194,7 +12175,7 @@ export class ForgeExecutor {
         ...lookupsOutsideTheRunReports(state),
         ...lookupsHeldBackReports(state),
         ...inactiveOwnersReports(state),
-        ...smallerCallsReports(state),
+        ...smallerCallsReports(state.splitting),
       ],
       truncatedObjects: [...state.truncatedObjects],
       ...cappedObjectsOf(state),
@@ -12308,9 +12289,7 @@ export class ForgeExecutor {
       ...state.keysAsRead.report(),
       ...ownersOrNothing(ownersReportOf(state, state.ownersSent, state.sameOwners !== undefined)),
       ...(state.writtenBetween ? { writtenBetween: { ...state.writtenBetween } } : {}),
-      ...(state.requestsBefore !== undefined && requestsNow !== undefined
-        ? { apiCalls: requestsNow - state.requestsBefore }
-        : {}),
+      ...requestsOfTheRun(state, requestsNow),
       ...(simulated ? { dryRun: true as const } : {}),
       ...(state.gaps ? { gaps: state.gaps.list(state.config.decisions.ignoredGaps) } : {}),
       ...(state.decisionsApplied.size > 0
@@ -12481,9 +12460,7 @@ export class ForgeExecutor {
       ...(linkedToCreated > 0 ? { linkedToCreatedCount: linkedToCreated } : {}),
       ...unattributedCountOf(state.store),
       remapByObject: state.remapper.countsByObject(),
-      ...(state.requestsBefore !== undefined && requestsNow !== undefined
-        ? { apiCalls: requestsNow - state.requestsBefore }
-        : {}),
+      ...requestsOfTheRun(state, requestsNow),
       remapInJournal: true,
     };
   }

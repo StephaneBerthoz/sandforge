@@ -52,6 +52,7 @@
  */
 
 import type { GovernorLimitCause, SeedLimitCost } from '@sandforge/shared';
+import { CallsSentAgain } from './callsSentAgain.js';
 
 /** The size of a call no limit cut: the REST API's 200 records. */
 export const FULL_CALL_SIZE = 200;
@@ -416,6 +417,8 @@ export class SplitAllowance {
 export interface LimitSplitting {
   readonly sizes: CallSizes;
   readonly allowance: SplitAllowance;
+  /** The calls sent again, by why: a run says them where they took it past its price. */
+  readonly again: CallsSentAgain;
   /** Who allows itself those calls, as the notes name it: a run or a removal, as their writer knows, when absent. */
   readonly spender?: SplitSpender;
 }
@@ -428,6 +431,7 @@ export function limitSplitting(
   return {
     sizes: new CallSizes(),
     allowance: new SplitAllowance(granted),
+    again: new CallsSentAgain(),
     ...(spender ? { spender } : {}),
   };
 }
@@ -492,7 +496,7 @@ export function takeSmallerCalls(
  * chunks go through ({@link CallSizes.refusesLonger}).
  */
 export function jobGoesByRest(
-  { sizes, allowance }: LimitSplitting,
+  { sizes, allowance }: Pick<LimitSplitting, 'sizes' | 'allowance'>,
   key: CallKey,
   rows: number,
 ): boolean {

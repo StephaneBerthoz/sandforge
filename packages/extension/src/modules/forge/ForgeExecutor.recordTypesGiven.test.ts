@@ -536,7 +536,7 @@ describe('ForgeExecutor, the record type the target gives a record sent without 
       ]);
     });
 
-    it('tells the gate of no read back when every row goes with its type, nor on a dry run', async () => {
+    it('tells the gate of no read back when every row goes with its type, and on a dry run of that of its run', async () => {
       const typed = orgs([opportunity(2, SOURCE_RETAIL)]);
       const dry = orgs([opportunity(1, null)]);
       const typedGate = gate(typed.calls, 0);
@@ -553,7 +553,8 @@ describe('ForgeExecutor, the record type the target gives a record sent without 
       });
 
       expect(typedGate.seen[0]).not.toHaveProperty('readBack');
-      expect(dryGate.seen[0]).not.toHaveProperty('readBack');
+      // It reads none back itself: priced without them, it said less than its run.
+      expect(dryGate.seen[0]).toMatchObject({ dryRun: true, readBack: 2 });
     });
   });
 });

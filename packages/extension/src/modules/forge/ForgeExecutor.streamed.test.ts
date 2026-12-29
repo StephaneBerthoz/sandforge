@@ -2194,6 +2194,8 @@ describe('a run of whole tables read page by page', () => {
           { objectApiName: 'Account', rows: [], counted: { rows: 23 } },
           { objectApiName: 'Contact', rows: [], counted: { rows: 40 } },
         ],
+        // The dates of each object's records, read back once they are written.
+        writeReads: 2,
         dryRun: false,
       },
     ]);

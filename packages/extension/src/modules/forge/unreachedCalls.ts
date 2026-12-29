@@ -14,6 +14,7 @@
  * A Bulk API job that could not be opened is not waited for: its rows go by
  * REST, whose calls are.
  */
+import type { CallsSentAgain } from '../../core/common/callsSentAgain.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { RetryStrategy } from '../../core/engine/RetryStrategy.js';
@@ -77,8 +78,8 @@ export function waitingForTheTarget(
 /** The waits of a run's writes: see the module's header. */
 export class UnreachedCalls {
   private readonly backoff = new RetryStrategy({ initialDelay: RESEND_DELAY_MS });
-  /** Where the run under way says that it waits. */
-  tell: (event: ForgeProgressEvent) => void = () => undefined;
+  private tell: (event: ForgeProgressEvent) => void = () => undefined;
+  private again: CallsSentAgain | undefined;
 
   /**
    * @param gone - Whether the target was given up on: a call sent after that
@@ -90,6 +91,12 @@ export class UnreachedCalls {
     private readonly stopped: () => boolean,
     private readonly wait: (ms: number) => Promise<void> = sleep,
   ) {}
+
+  /** A run begins: `tell` is where it says that it waits, `again` where it counts what it sends again. */
+  begin(tell: (event: ForgeProgressEvent) => void, again?: CallsSentAgain): void {
+    this.tell = tell;
+    this.again = again;
+  }
 
   /** `deps`, each of their `writes` sent again while no call reaches the target, three times at most. */
   waitingOut<D extends object>(deps: D, writes: ReadonlySet<PropertyKey> = EVERY_WRITE): D {
@@ -117,6 +124,7 @@ export class UnreachedCalls {
               this.tell(waitingForTheTarget(what, err, delay, resends));
               await this.wait(delay);
               if (this.stopped()) throw err;
+              this.again?.count('unreached');
             }
           }
         };

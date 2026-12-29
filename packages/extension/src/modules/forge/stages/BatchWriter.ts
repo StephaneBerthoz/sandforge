@@ -92,6 +92,7 @@ import {
 import { whatTheWriteLeft, type ThrownWrite } from '../../../core/common/thrownWrite.js';
 import type { BulkApiManager } from '../../../core/engine/BulkApiManager.js';
 import { buildBulkCsv } from '../../../core/engine/bulkCsv.js';
+import { bulkJobCost } from '../../../core/engine/bulkJobCost.js';
 import { refusedForALock as refusedForTheLock } from '../../../core/engine/lockedRows.js';
 import { RetryStrategy } from '../../../core/engine/RetryStrategy.js';
 import {
@@ -1501,12 +1502,18 @@ export class BatchWriter {
     try {
       // By REST, in calls of 200, but for a round a job takes: see `writeAgainWithoutTheirFields`.
       const again = Math.min(batchSize, WRITE_API_MAX_BATCH.rest);
-      await this.writeAgainWithoutTheirFields(write, input, again);
+      const withoutThem = (): Promise<void> =>
+        this.splitting.again.during('fields', () =>
+          this.writeAgainWithoutTheirFields(write, input, again),
+        );
+      await withoutThem();
       // A row sent on its own may meet another refusal, which its fields or a
       // lock answer for: it goes again as any row does, never on its own twice.
       while (write.ruled.length > 0) {
-        await this.sendRuledRowsAlone(write, input);
-        await this.writeAgainWithoutTheirFields(write, input, again);
+        await this.splitting.again.during('duplicateRule', () =>
+          this.sendRuledRowsAlone(write, input),
+        );
+        await withoutThem();
       }
     } catch (err) {
       // A cancel before a call that writes them again: see `settleOnStop`.
@@ -1764,6 +1771,7 @@ export class BatchWriter {
         throw err;
       }
       let answer: BulkWriteAnswer;
+      this.splitting.again.went(bulkJobCost(records.length));
       try {
         answer = await sendJob(write.targetOrgId, write.objectApiName, operation, records, {
           bulkManager: bulk.manager,
@@ -2043,6 +2051,8 @@ export class BatchWriter {
       );
       try {
         const alone = rows.length === 1 && rows[0].sentAlone === true;
+        if (resends > 0) this.splitting.again.count('unreached');
+        else this.splitting.again.went();
         const answers = await this.send(write, payloads, alone);
         return callId === undefined ? { answers } : { answers, callId };
       } catch (thrown) {
@@ -2426,11 +2436,13 @@ export class BatchWriter {
       }));
       // A row a cancel keeps from going fails with the lock's refusal it had.
       const lockedOf = new Map(rows.map((row, i) => [row, locked[i]] as const));
-      const stopped = await this.callAndSettle(write, input, rows, (unsent, why) =>
-        this.leaveLockedAsFailed(
-          write,
-          unsent.flatMap((row) => lockedOf.get(row) ?? []),
-          why,
+      const stopped = await this.splitting.again.during('lock', () =>
+        this.callAndSettle(write, input, rows, (unsent, why) =>
+          this.leaveLockedAsFailed(
+            write,
+            unsent.flatMap((row) => lockedOf.get(row) ?? []),
+            why,
+          ),
         ),
       );
       if (stopped) {

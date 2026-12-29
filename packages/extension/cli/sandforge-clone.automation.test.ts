@@ -1517,13 +1517,13 @@ describe('sandforge-clone target automation', () => {
         // What it had sent each org, beside what its gate priced, as the
         // summary of a run that went says them: a refusal said none.
         apiRequests: {
-          // With the read of what the target's automation did, as a run ends,
-          // and the row a duplicate rule of the target may refuse, sent again.
+          // With the clock and the dates its write reads, the read of what the
+          // target's automation did, as a run ends, and the row a duplicate rule of the target may refuse, sent again.
           target: {
-            estimate: 4 + ORG_REACTION_MOST + 1,
+            estimate: 8 + ORG_REACTION_MOST + 1,
             verdict: 'unread',
             unread: 'the limits the org answered list no DailyApiRequests',
-            parts: { run: 4, observe: ORG_REACTION_MOST, duplicates: 1 },
+            parts: { run: 8, observe: ORG_REACTION_MOST, duplicates: 1 },
             sent: 2,
           },
           source: { sent: 0 },
@@ -1563,6 +1563,106 @@ describe('sandforge-clone target automation', () => {
         expect(apiRequests.target.sent).toBeGreaterThan(2);
         expect(apiRequests.target.estimate).toBeGreaterThanOrEqual(apiRequests.target.sent);
       }
+    });
+
+    describe('when the target refuses records it has to be sent again', () => {
+      const contacts = 40;
+      const one = ROWS['Contact'];
+
+      beforeEach(() => {
+        ROWS['Contact'] = Array.from({ length: contacts }, (_, i) => ({
+          Id: `003${String(i + 1).padStart(12, '0')}AAA`,
+          LastName: `Key ${String(i + 1)}`,
+          AccountId: ACCOUNT,
+        }));
+      });
+      afterEach(() => {
+        ROWS['Contact'] = one;
+      });
+
+      /**
+       * A target that counts each read and write it is sent, and refuses the
+       * contacts of a call for a duplicate, but one that comes alone.
+       */
+      function refusingTarget() {
+        const target = fakeOrg({
+          noFlows: true,
+          duplicateRules: [],
+          limits: { ...STORAGE, DailyApiRequests: { Max: 15_000, Remaining: 14_000 } },
+        });
+        const conn = target.conn as unknown as {
+          request: (url: string) => Promise<unknown>;
+          query: (soql: string) => Promise<unknown>;
+          sobject: (name: string) => {
+            describe: () => Promise<unknown>;
+            create: (records: unknown, options?: unknown) => Promise<unknown[]>;
+          };
+        };
+        const send = () => conn.request('/services/data/one');
+        const { query, sobject } = conn;
+        conn.query = async (soql) => {
+          await send();
+          return query(soql);
+        };
+        conn.sobject = (name) => {
+          const { describe, create } = sobject(name);
+          return {
+            describe,
+            create: async (records, options) => {
+              await send();
+              // On its own, a record is sent as one, and answered as one.
+              const alone = !Array.isArray(records);
+              const answers = await create(alone ? [records] : records, options);
+              if (alone) return answers[0] as unknown[];
+              if (name !== 'Contact') return answers;
+              return answers.map(() => ({
+                id: '',
+                success: false,
+                errors: [
+                  { statusCode: 'DUPLICATES_DETECTED', message: 'Use one of these records?' },
+                ],
+              }));
+            },
+          };
+        };
+        return target;
+      }
+
+      it('says before it writes that more may go, and at its end how many went and why', async () => {
+        withOrgs(refusingTarget());
+
+        expect(await run(argv('--skip-preflight', '--keep-contact-points'))).toBeUndefined();
+
+        const text = printed.join('\n');
+        const [, estimate] =
+          /API requests: about (\d+) \(more if TGT refuses records, which then go again\), of the /.exec(
+            text,
+          ) ?? [];
+        const [, sent, more, said] =
+          /^API requests: (\d+) sent to TGT, (\d+) more than the (\d+) said before the first write\. Calls sent again: 40 for the records a duplicate rule refused, each on its own\.$/m.exec(
+            text,
+          ) ?? [];
+        expect(said).toBe(estimate);
+        expect(Number(sent) - Number(estimate)).toBe(Number(more));
+        expect(Number(more)).toBeGreaterThan(0);
+      });
+
+      it('names them in its --json summary, and says them on stderr', async () => {
+        withOrgs(refusingTarget());
+
+        expect(await run(argv('--skip-preflight', '--json'))).toBeUndefined();
+
+        const { target } = (
+          JSON.parse(stdout) as {
+            apiRequests: {
+              target: { estimate: number; sent: number; pastEstimate: number; sentAgain: unknown };
+            };
+          }
+        ).apiRequests;
+        expect(target.pastEstimate).toBe(target.sent - target.estimate);
+        expect(target.sentAgain).toEqual([{ why: 'duplicateRule', calls: contacts }]);
+        expect(errored.join('\n')).toContain(`${target.pastEstimate} more than the `);
+      });
     });
 
     it('refuses records the target has no data storage left for, before it writes anything', async () => {
@@ -2738,12 +2838,12 @@ describe('sandforge-clone target automation', () => {
 
       expect(await run(argv('--skip-preflight', '--checkpoint-first'))).toBe(1);
 
-      // Its two writes, the checkpoint's 68, the 2 requests the command had
-      // sent the target before its gate, priced as sent, and the 30 of the
-      // read after the run. The rows the target refuses for a record lock go
+      // Its two writes, the clock and the dates they read, the checkpoint's 68,
+      // the 2 requests the command had sent the target before its gate, priced
+      // as sent, and the 30 of the read after the run. The rows the target refuses for a record lock go
       // again, which no estimate counts: said, as a sync's refusal says it.
       expect(stderr).toBe(
-        'refused (API_BUDGET_EXCEEDED): The run takes about 102 API requests (68 of them for the ' +
+        'refused (API_BUDGET_EXCEEDED): The run takes about 106 API requests (68 of them for the ' +
           "checkpoint taken first, 30 to read what the target's automation did after the run), and " +
           'TGT has 50 of its 15000 daily requests left: it would stop part way through, its ' +
           'records refused with REQUEST_LIMIT_EXCEEDED. Run it once the org has requests to ' +
@@ -2772,15 +2872,16 @@ describe('sandforge-clone target automation', () => {
 
       expect(await run(argv('--skip-preflight'))).toBe(1);
 
-      // Its two writes, and the 2 requests the command had sent the target
-      // before its gate: priced at its writes alone, a clone said fewer
+      // Its two writes, the clock and the dates they read, and the 2 requests
+      // the command had sent the target before its gate: priced at its writes alone, a clone said fewer
       // requests than its summary's `sent`. Past what it has left without the
       // read after the run too, that read is named among them.
       expect(printed).toContain(
-        '  API requests: about 34, of the 1 TGT has left of its 15000 a day: more than it has left',
+        '  API requests: about 38 (more if TGT refuses records, which then go again), of the 1 TGT ' +
+          'has left of its 15000 a day: more than it has left',
       );
       expect(stderr).toBe(
-        'refused (API_BUDGET_EXCEEDED): The run takes about 34 API requests (30 of them to read ' +
+        'refused (API_BUDGET_EXCEEDED): The run takes about 38 API requests (30 of them to read ' +
           "what the target's automation did after the run), and TGT has 1 of " +
           'its 15000 daily requests left: it ' +
           'would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED. Run it ' +

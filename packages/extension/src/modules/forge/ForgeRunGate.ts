@@ -1291,7 +1291,9 @@ export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
  *   at most (`fileRequests`); a call per Knowledge article, each published on
  *   its own, and the read of which are still drafts, at most; the read of its
  *   currencies, when rows carry one and the run has not read them yet, at most
- *   ({@link CURRENCY_REQUESTS_MOST}); and what was sent the target before the
+ *   ({@link CURRENCY_REQUESTS_MOST}); of a run that does not write through the
+ *   Bulk API, what else its write reads of the target, at most
+ *   (`ForgeWriteBoundary.writeReads`); and what was sent the target before the
  *   gate (`sentBefore`):
  *   from the command line, all it sent, as counted; from the panel, the same
  *   told by what sent it — the discovery of the run's graph, the read of the
@@ -1315,6 +1317,8 @@ export function forgeRequestPartsOf(input: {
   /** The objects whose rows the run writes a second time. */
   updatedAfterInsert?: readonly string[];
   readBack?: number;
+  /** What else its write reads of the target, at most (`ForgeWriteBoundary.writeReads`); counted per object with `bulk`. */
+  writeReads?: number;
   checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>;
   /** What the lease of the mute it holds while it writes sends (`muteLeaseRequests`). */
   mute?: number;
@@ -1376,7 +1380,7 @@ export function forgeRequestPartsOf(input: {
     ? WHOLE_ORG_TARGET_READS_PER_OBJECT * writes.filter(({ rows }) => rows > 0).length
     : writes
         .filter(({ objectApiName }) => input.readFirst?.has(objectApiName))
-        .reduce((sum, { rows }) => sum + heldReadsOf(rows), 0);
+        .reduce((sum, { rows }) => sum + heldReadsOf(rows), 0) + Math.max(0, input.writeReads ?? 0);
   const datesRead = new Map(
     input.plan.objects.map(({ objectApiName, datesRead }) => [objectApiName, datesRead]),
   );
@@ -1816,6 +1820,8 @@ export interface ForgeWriteBudgetInput {
   plan: Pick<WritePlan, 'objects' | 'leftOut'>;
   updatedAfterInsert?: readonly string[];
   readBack?: number;
+  /** What else its write reads of the target: see {@link forgeRequestPartsOf}. */
+  writeReads?: number;
   /** Of a run that holds its files: what copying them sends, see {@link forgeRequestPartsOf}. */
   fileRequests?: number;
   checkpoint?: RunCheckpointEstimate;

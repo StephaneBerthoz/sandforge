@@ -459,7 +459,7 @@ export class CycleFkPass {
     this.splits = input.splitting !== undefined;
     this.splitting = input.splitting ?? limitSplitting(0);
     this.bulkUnsupported = input.bulkUnsupported ?? new Set<string>();
-    this.resends = new UpdateResends(input.wait, input.targetGone);
+    this.resends = new UpdateResends(input.wait, input.targetGone, this.splitting.again);
   }
 
   /** The limit an update was refused for, when the pass splits: see {@link splits}. */
@@ -596,14 +596,16 @@ export class CycleFkPass {
     for (let round = 0; left.length > 0; round++) {
       const without: Array<Record<string, unknown>> = [];
       const goingWithout = round < ROUNDS_WITHOUT_LOOKUPS ? without : undefined;
-      await this.resends.send(objectApiName, left, sends, (updates, again, sent) =>
-        this.sendObject(
-          objectApiName,
-          updates,
-          { again, without: goingWithout },
-          round === 0 && sent === 0 ? how : undefined,
-        ),
-      );
+      const send = (): Promise<void> =>
+        this.resends.send(objectApiName, left, sends, (updates, again, sent) =>
+          this.sendObject(
+            objectApiName,
+            updates,
+            { again, without: goingWithout },
+            round === 0 && sent === 0 ? how : undefined,
+          ),
+        );
+      await (round > 0 ? this.splitting.again.during('fields', send) : send());
       left = without;
     }
   }
@@ -677,6 +679,7 @@ export class CycleFkPass {
         ...how,
         beforeEachSend: () => (askStopped() ? 'stop' : undefined),
         send: async (part) => {
+          this.splitting.again.went();
           try {
             return { answers: await updateRecords(targetOrgId, objectApiName, [...part]) };
           } catch (error) {

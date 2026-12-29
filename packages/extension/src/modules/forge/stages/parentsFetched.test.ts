@@ -85,6 +85,20 @@ describe('the parents the gate is told a run may still copy', () => {
     ).toEqual({ Account: undefined, Contact: ['Account'] });
   });
 
+  it('are counted once each, and of a counted object as many as its rows', async () => {
+    const told = await withParentsFetched(
+      [
+        { objectApiName: 'Contact', rows: [{ AccountId: '001-1' }, { AccountId: '001-2' }] },
+        { objectApiName: 'Contract', rows: [{ AccountId: '001-2' }, { AccountId: '001-3' }] },
+        { objectApiName: 'Note__c', rows: [], counted: { rows: 40 } },
+      ],
+      runHolding(['001-1']),
+      describeSource,
+      objectOf,
+    );
+    expect(told.map((o) => o.parents)).toEqual([1, 1, 40]);
+  });
+
   it('are none when the parent is in hand, in the target, left to the platform, or not named', async () => {
     const rows = [
       { Id: '800-1', AccountId: '001-1' },

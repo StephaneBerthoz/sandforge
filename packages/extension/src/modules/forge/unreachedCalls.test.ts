@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { CallsSentAgain } from '../../core/common/callsSentAgain.js';
 import type { ForgeProgressEvent } from './ForgeExecutor.js';
 import { UnreachedCalls, UPDATES_ALONE, waitingForTheTarget } from './unreachedCalls.js';
 
@@ -24,7 +25,8 @@ function aRun(answers: Array<() => Error>, state: { gone?: boolean; stopped?: bo
     () => state.stopped === true,
     async (ms) => void waited.push(ms),
   );
-  calls.tell = (event) => said.push(event);
+  const again = new CallsSentAgain();
+  calls.begin((event) => void said.push(event), again);
   const deps = {
     updateRecords: answer,
     insertRecords: answer,
@@ -33,7 +35,7 @@ function aRun(answers: Array<() => Error>, state: { gone?: boolean; stopped?: bo
     bulkWriteRecords: answer,
     queryRecords: answer,
   };
-  return { calls, deps, answer, waited, said, state };
+  return { calls, deps, answer, waited, said, state, again };
 }
 
 describe('the waits of a run for a target no call reaches', () => {
@@ -45,11 +47,17 @@ describe('the waits of a run for a target no call reaches', () => {
   ] as const)(
     'sends a call of %s again after a wait doubled each time',
     async (write, args, what) => {
-      const { calls, deps, answer, waited, said } = aRun([unreachable, unreachable, unreachable]);
+      const { calls, deps, answer, waited, said, again } = aRun([
+        unreachable,
+        unreachable,
+        unreachable,
+      ]);
 
       await expect(calls.waitingOut(deps)[write](...args)).resolves.toBe('taken');
 
       expect(answer).toHaveBeenCalledTimes(4);
+      // Three more requests than its gate priced, which the run's end says.
+      expect(again.list()).toEqual([{ why: 'unreached', calls: 3 }]);
       expect(answer.mock.calls.every((sent) => sent[0] === 'tgt')).toBe(true);
       expect(waited).toHaveLength(3);
       // As the resends of a row: up to half of each wait is left to chance.
@@ -91,9 +99,9 @@ describe('the waits of a run for a target no call reaches', () => {
   it('sends nothing more once cancelled while it waited', async () => {
     const state: { stopped?: boolean } = {};
     const { calls, deps, answer } = aRun([unreachable], state);
-    calls.tell = () => {
+    calls.begin(() => {
       state.stopped = true;
-    };
+    });
     await expect(calls.waitingOut(deps).updateRecords('tgt', 'Case', [])).rejects.toThrow();
     expect(answer).toHaveBeenCalledTimes(1);
   });

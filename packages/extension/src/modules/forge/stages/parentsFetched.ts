@@ -69,6 +69,14 @@ interface ObjectAtTheGate {
   counted?: { rows: number };
 }
 
+/** The parents an object's write may still copy, as its gate is told them. */
+export interface ParentsAtTheGate {
+  /** Their objects, and those the platform writes with them. */
+  mayFetch?: readonly string[];
+  /** How many, at most: each counted with the first object whose rows name it. */
+  parents?: number;
+}
+
 /** What the run knows as its gate is asked. */
 export interface ParentsOfARun {
   sourceOrgId: string;
@@ -82,7 +90,8 @@ export interface ParentsOfARun {
 /**
  * `objects`, each whose rows may make the run copy a parent it does not hold
  * told of the objects of those parents (`mayFetch`), for its gate to ask of
- * them what it asks of the rows. Nothing is told of a run that copies none.
+ * them what it asks of the rows, and of how many they are at most (`parents`),
+ * for it to price their writes. Nothing is told of a run that copies none.
  *
  * Of rows in hand, a parent among them, or that the target holds already, is
  * not fetched; one its own object's write then loses is, and that object is
@@ -97,7 +106,7 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
   run: ParentsOfARun,
   describe: (orgId: string, objectApiName: string) => Promise<readonly LookupField[]>,
   objectOf: ObjectOfId,
-): Promise<ReadonlyArray<O & { mayFetch?: readonly string[] }>> {
+): Promise<ReadonlyArray<O & ParentsAtTheGate>> {
   if (!run.config.expandOrphanParents) return objects;
   const atTheGate = new Set(objects.map((object) => object.objectApiName));
   // Through a lookup that names several objects, a row whose parent is of one
@@ -109,10 +118,13 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
     inHand.has(id) || run.remapper.get(id) !== undefined || run.leftToThePlatform.has(id);
   const describeInSource = (objectApiName: string): Promise<readonly LookupField[]> =>
     describe(run.sourceOrgId, objectApiName).catch(() => []);
-  const told: Array<O & { mayFetch?: readonly string[] }> = [];
+  const told: Array<O & ParentsAtTheGate> = [];
+  /** The missing parents told of an object already. */
+  const missing = new Set<string>();
   for (const object of objects) {
     const { objectApiName, rows, counted } = object;
     const fetched = new Set<string>();
+    const before = missing.size;
     if (counted ? counted.rows > 0 : rows.length > 0) {
       for (const field of lookupsFetchedThrough(await describeInSource(objectApiName))) {
         if (counted) {
@@ -125,7 +137,9 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
         for (const id of named) {
           if (typeof id !== 'string' || id === '' || held(id)) continue;
           const name = await objectFetchedFor(objectApiName, field, id, objectOf);
-          if (name !== undefined && !heldBack(field, name)) fetched.add(name);
+          if (name === undefined || heldBack(field, name)) continue;
+          fetched.add(name);
+          missing.add(id);
         }
       }
     }
@@ -139,7 +153,8 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
     for (const pair of PLATFORM_PAIRS) {
       if (fetched.has(pair.objectApiName)) fetched.add(pair.writes);
     }
-    told.push(fetched.size > 0 ? { ...object, mayFetch: [...fetched] } : object);
+    const parents = counted ? counted.rows : missing.size - before;
+    told.push(fetched.size > 0 ? { ...object, mayFetch: [...fetched], parents } : object);
   }
   return told;
 }

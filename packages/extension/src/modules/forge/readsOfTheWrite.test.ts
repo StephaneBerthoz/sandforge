@@ -1,0 +1,241 @@
+import { describe, expect, it } from 'vitest';
+
+import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
+import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
+import { readsOfTheWrite, type AskedBeside, type WriteAtTheGate } from './readsOfTheWrite.js';
+import { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
+
+type AtTheGate = ForgeWriteBoundary['objects'][number];
+
+const field = (name: string, more: Partial<FieldInfo> = {}): FieldInfo => ({
+  name,
+  queryable: true,
+  createable: true,
+  isReference: false,
+  ...more,
+});
+const lookup = (name: string, ...referenceTo: string[]): FieldInfo =>
+  field(name, { isReference: true, referenceTo });
+
+/** Rows of an object, in hand. */
+const rows = (
+  objectApiName: string,
+  count: number,
+  values: Record<string, unknown> = {},
+): AtTheGate => ({ objectApiName, rows: Array.from({ length: count }, () => values) });
+
+const user = (at: number): string => `005${String(at).padStart(12, '0')}AAA`;
+const retail: RecordTypeAvailability = {
+  recordTypeId: '012000000000002AAA',
+  developerName: 'Retail',
+  name: 'Retail',
+  available: true,
+  active: true,
+  master: false,
+  defaultRecordTypeMapping: false,
+};
+
+/** A run whose rows go as they are read. */
+const PLAIN: WriteAtTheGate['config'] = {
+  fieldExclusions: {},
+  fieldMappings: {},
+  ownerMappings: {},
+  maxOrphanParentExpansions: 20,
+};
+
+/** What the write of `objects` reads, of a run that keeps no clock and reads no names unless told. */
+function readsOf(
+  objects: readonly AtTheGate[],
+  {
+    run = {},
+    asked = {},
+    fields = {},
+  }: {
+    run?: Partial<WriteAtTheGate>;
+    asked?: Partial<AskedBeside>;
+    fields?: Record<string, FieldInfo[]>;
+  } = {},
+): Promise<number> {
+  return readsOfTheWrite(
+    objects,
+    {
+      sourceOrgId: 'src',
+      targetOrgId: 'tgt',
+      config: PLAIN,
+      recordTypePicklists: new RecordTypePicklistReads(async () => new Map()),
+      targetHolds: new Map(),
+      ...run,
+    },
+    {
+      describe: async (_org, name) => fields[name] ?? [],
+      recordTypesOf: async () => [],
+      namesUnread: false,
+      clock: false,
+      outsideTheRun: () => false,
+      neverCopied: (name) => name === 'User' || name === 'Group',
+      ...asked,
+    },
+  );
+}
+
+describe('what a clone reads of its target as it writes', () => {
+  it('reads the dates of its records back, 200 at a time, and the clock twice', async () => {
+    expect(await readsOf([rows('Account', 200), rows('Contact', 201)])).toBe(1 + 2);
+    expect(await readsOf([rows('Account', 1)], { asked: { clock: true } })).toBe(1 + 2);
+    // A price it may read besides goes in with them.
+    expect(await readsOf([{ ...rows('PricebookEntry', 200), mayAdd: 1 }])).toBe(2);
+  });
+
+  it('reads nothing when it writes nothing', async () => {
+    expect(await readsOf([rows('Account', 0)], { asked: { clock: true, namesUnread: true } })).toBe(
+      0,
+    );
+  });
+
+  it.each([
+    ['a contact role is looked for', rows('OpportunityContactRole', 1), 1 + 1],
+    ['a team, in three', rows('OpportunityTeamMember', 1), 1 + 3],
+    ['a split, and the split types', rows('OpportunitySplit', 201), 2 + 6 + 1],
+    ['a quote line', rows('QuoteLineItem', 201), 2 + 2],
+    ['a relation of a contact', rows('AccountContactRelation', 1), 1 + 1],
+    ['the statuses of an order', rows('Order', 401), 3 + 1],
+    ['a person account, and its record types', rows('Account', 1, { IsPersonAccount: true }), 3],
+  ])('counts what it asks of what the platform wrote: %s', async (_what, object, reads) => {
+    expect(await readsOf([object])).toBe(reads);
+  });
+
+  it('counts the roles the platform writes itself: found, then given their fields', async () => {
+    const role: AtTheGate = { ...rows('OpportunityContactRole', 0), leftOut: { byThePlatform: 1 } };
+    expect(await readsOf([role])).toBe(2);
+  });
+
+  it('counts the missing parents it copies, each inserted on its own, up to the most it copies', async () => {
+    const naming = (objectApiName: string, parents: number, ...mayFetch: string[]): AtTheGate => ({
+      ...rows(objectApiName, 1),
+      mayFetch,
+      parents,
+    });
+    // Two inserts, and of each object its describe, its dates and its picklists.
+    const objects = [naming('Case', 1, 'Contact'), naming('Order', 1, 'Contact', 'Account')];
+    expect(await readsOf(objects)).toBe(2 + 1 + 2 + 2 * 3);
+    // Of a whole table, any row may name one: as many as a run copies.
+    expect(await readsOf([naming('Case', 5_000, 'Contact')])).toBe(1 + 20 + 3);
+    const run = { config: { ...PLAIN, maxOrphanParentExpansions: 4 } };
+    expect(await readsOf([naming('Case', 5_000, 'Contact')], { run })).toBe(1 + 4 + 3);
+  });
+
+  it('looks for the tasks of its emails, when it writes both', async () => {
+    expect(await readsOf([rows('Task', 1)])).toBe(1);
+    expect(await readsOf([rows('Task', 1), rows('EmailMessage', 1)])).toBe(2 + 1);
+  });
+
+  it('reads the names of the record types once, unless they were', async () => {
+    const recordTypesOf = async () => [retail];
+    const objects = [rows('Account', 1), rows('Contact', 1)];
+    expect(await readsOf(objects, { asked: { recordTypesOf, namesUnread: true } })).toBe(2 + 1);
+    expect(await readsOf(objects, { asked: { recordTypesOf } })).toBe(2);
+    // An object with none besides Master has none to name.
+    expect(await readsOf(objects, { asked: { namesUnread: true } })).toBe(2);
+  });
+
+  describe('of the picklists of its record types', () => {
+    const mapping = { sourceId: '012000000000001AAA', targetId: retail.recordTypeId };
+    const fields = {
+      Account: [
+        lookup('RecordTypeId', 'RecordType'),
+        field('Rating', { type: 'picklist', restrictedPicklist: true, picklistValues: ['Hot'] }),
+      ],
+    };
+    const config: WriteAtTheGate['config'] = {
+      ...PLAIN,
+      recordTypeMappings: [{ ...mapping, developerName: 'Retail' }],
+    };
+    const hot = rows('Account', 2, { RecordTypeId: mapping.sourceId, Rating: 'Hot' });
+
+    it('counts each a row holds a value under, and no other', async () => {
+      expect(await readsOf([hot], { fields, run: { config } })).toBe(1 + 1);
+      const without = rows('Account', 2, { RecordTypeId: mapping.sourceId, Rating: null });
+      expect(await readsOf([without], { fields, run: { config } })).toBe(1);
+      const excluded = { ...config, fieldExclusions: { Account: ['Rating'] } };
+      expect(await readsOf([hot], { fields, run: { config: excluded } })).toBe(1);
+      const renamed = { ...config, fieldMappings: { Account: { Rating: 'Rating__c' } } };
+      expect(await readsOf([hot], { fields, run: { config: renamed } })).toBe(1);
+    });
+
+    it('counts none read already, nor any where nothing reads them', async () => {
+      const read = new RecordTypePicklistReads(async () => new Map());
+      expect(await readsOf([hot], { fields, run: { config, recordTypePicklists: read } })).toBe(2);
+      await read.forRows({
+        objectApiName: 'Account',
+        rows: hot.rows,
+        fields: new Map([['Rating', { multi: false, restricted: true, required: false }]]),
+        written: () => true,
+        recordTypeMappings: config.recordTypeMappings,
+      });
+      expect(await readsOf([hot], { fields, run: { config, recordTypePicklists: read } })).toBe(1);
+      const none = new RecordTypePicklistReads();
+      expect(await readsOf([hot], { fields, run: { config, recordTypePicklists: none } })).toBe(1);
+    });
+
+    it('counts, of rows counted and not read, each of the object the mapping translates', async () => {
+      const counted: AtTheGate = {
+        objectApiName: 'Account',
+        rows: [],
+        counted: { rows: 500 },
+      };
+      const other = { ...retail, recordTypeId: '012000000000009AAA' };
+      const recordTypesOf = async () => [retail, other];
+      expect(await readsOf([counted], { fields, run: { config }, asked: { recordTypesOf } })).toBe(
+        3 + 1,
+      );
+    });
+
+    it('counts none of an object whose describe is refused', async () => {
+      const describe = async (): Promise<never> => {
+        throw new Error('INVALID_TYPE');
+      };
+      expect(await readsOf([hot], { run: { config }, asked: { describe } })).toBe(1);
+    });
+  });
+
+  describe('of the users and the queues its rows name', () => {
+    const fields = {
+      Account: [lookup('OwnerId', 'User', 'Group')],
+      Contact: [lookup('OwnerId', 'User')],
+    };
+    const owned = (objectApiName: string, ...owners: string[]): AtTheGate => ({
+      objectApiName,
+      rows: owners.map((OwnerId) => ({ OwnerId })),
+    });
+
+    it('asks for none when it looks for the same owners nowhere', async () => {
+      expect(await readsOf([owned('Account', user(1))], { fields })).toBe(1);
+    });
+
+    it('looks for each once by its id, then by its username, and reads the queues in two', async () => {
+      const sameOwners = { user: () => undefined };
+      const objects = [
+        owned('Account', user(1), '00G000000000001AAA'),
+        owned('Contact', user(1), user(1)),
+      ];
+      expect(await readsOf(objects, { fields, run: { sameOwners } })).toBe(2 + 1 + 2 + 2);
+    });
+
+    it('looks for none it has learnt', async () => {
+      const sameOwners = { user: () => ({ id: user(9) }) };
+      expect(await readsOf([owned('Account', user(1))], { fields, run: { sameOwners } })).toBe(1);
+    });
+
+    it('asks the target whether it holds those it carries as read, as its write asks', async () => {
+      const keep = { ...PLAIN, referenceFallback: 'keep' as const };
+      const objects = [owned('Account', user(1)), owned('Contact', user(1), user(2))];
+      // Of users and of groups, then of users alone, the one new.
+      expect(await readsOf(objects, { fields, run: { config: keep } })).toBe(2 + 2 + 1);
+      const targetHolds = new Map([
+        [user(1), true],
+        [user(2), true],
+      ]);
+      expect(await readsOf(objects, { fields, run: { config: keep, targetHolds } })).toBe(2);
+    });
+  });
+});

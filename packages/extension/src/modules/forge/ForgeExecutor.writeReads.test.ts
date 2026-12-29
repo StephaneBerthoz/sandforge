@@ -1,0 +1,264 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
+import {
+  graphEdge,
+  graphNode,
+  graphOf,
+  idField,
+  keptTargetOrg,
+  lookupField,
+  textField,
+} from '../../test/keptTargetOrg.js';
+import { ForgeExecutor, type ExecuteOptions, type ForgeWriteBoundary } from './ForgeExecutor.js';
+import { forgeRequestPartsOf, writePlanOf } from './ForgeRunGate.js';
+import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * What a clone sends its target as it writes besides its rows was in no
+ * price: six objects said about 141 requests and sent 150, nothing refused.
+ * Here every request after the gate is counted, and the price holds them.
+ */
+
+const ACCOUNT = '001000000000001AAA';
+const OWNER = '005000000000001AAA';
+const QUEUE = '00G000000000001AAA';
+const TYPE = '012000000000001AAA';
+const TYPE_OF_THE_TARGET = '012000000000002AAA';
+const CONTACTS = 201;
+const contact = (at: number): string => `003${String(at).padStart(12, '0')}AAA`;
+
+const type = (recordTypeId: string): RecordTypeAvailability => ({
+  recordTypeId,
+  developerName: 'Retail',
+  name: 'Retail',
+  available: true,
+  active: true,
+  master: false,
+  defaultRecordTypeMapping: false,
+});
+
+/** An account of a record type, its 201 contacts that report to the last of them, and an activated order. */
+function orgs() {
+  const owned = lookupField('OwnerId', 'User');
+  return keptTargetOrg(
+    {
+      Account: [
+        idField,
+        textField('Name'),
+        owned,
+        lookupField('RecordTypeId', 'RecordType'),
+        textField('Rating', {
+          type: 'picklist',
+          restrictedPicklist: true,
+          picklistValues: ['Hot', 'Cold'],
+        }),
+      ],
+      Contact: [
+        idField,
+        textField('LastName'),
+        owned,
+        lookupField('AccountId', 'Account'),
+        lookupField('ReportsToId', 'Contact'),
+      ],
+      Order: [
+        idField,
+        textField('Name'),
+        lookupField('AccountId', 'Account'),
+        textField('Status', { nillable: false }),
+        lookupField('OwnerId', 'User'),
+      ],
+    },
+    {
+      Account: [{ Id: ACCOUNT, Name: 'Acme', OwnerId: OWNER, RecordTypeId: TYPE, Rating: 'Hot' }],
+      Contact: Array.from({ length: CONTACTS }, (_, i) => ({
+        Id: contact(i + 1),
+        LastName: `Contact ${String(i + 1)}`,
+        OwnerId: OWNER,
+        AccountId: ACCOUNT,
+        ReportsToId: contact(CONTACTS),
+      })),
+      Order: [
+        {
+          Id: '801000000000001AAA',
+          Name: 'First',
+          AccountId: ACCOUNT,
+          Status: 'Activated',
+          OwnerId: QUEUE,
+        },
+      ],
+    },
+  );
+}
+
+/** An account and, under it, a row of each of so many custom objects, less one. */
+function orgsOf(objects: number) {
+  const names = Array.from({ length: objects - 1 }, (_, i) => `Part_${String(i + 1)}__c`);
+  const org = keptTargetOrg(
+    Object.fromEntries([
+      ['Account', [idField, textField('Name')]],
+      ...names.map((name) => [
+        name,
+        [idField, textField('Name'), lookupField('Account__c', 'Account')],
+      ]),
+    ]),
+    Object.fromEntries([
+      ['Account', [{ Id: ACCOUNT, Name: 'Acme' }]],
+      ...names.map((name, i) => [
+        name,
+        [{ Id: `a0${String(i).padStart(13, '0')}AAA`, Name: name, Account__c: ACCOUNT }],
+      ]),
+    ]),
+  );
+  return { org, names };
+}
+
+/** Run a clone of the account; what its gate was told, and what it sent the target after. */
+async function run(
+  dryRun: boolean,
+  { deps } = orgs(),
+  children: readonly string[] = ['Contact', 'Order'],
+  options: Partial<ExecuteOptions> = {},
+) {
+  const sent: string[] = [];
+  let past = false;
+  const counted = new Proxy(
+    {
+      ...deps,
+      orgTime: async () => new Date().toISOString(),
+      describeObject: async (org: string, objectApiName: string) => ({
+        keyPrefix: null,
+        recordTypes:
+          objectApiName === 'Account' ? [type(org === 'src' ? TYPE : TYPE_OF_THE_TARGET)] : [],
+      }),
+      recordTypePicklists: async () =>
+        new Map([['Rating', { values: ['Hot'], defaultValue: null }]]),
+    },
+    {
+      get: (target, name, receiver) => {
+        const value: unknown = Reflect.get(target, name, receiver);
+        if (typeof value !== 'function') return value;
+        return (...args: unknown[]): unknown => {
+          // A describe is kept from the discovery: none is sent.
+          if (past && args[0] === 'tgt' && !String(name).startsWith('describe')) {
+            sent.push(`${String(name)} ${String(args[1])}`);
+          }
+          return Reflect.apply(value, target, args) as unknown;
+        };
+      },
+    },
+  );
+  let boundary: ForgeWriteBoundary | undefined;
+  const summary = await new ForgeExecutor(counted).execute(
+    graphOf(
+      [graphNode('Account', 0), ...children.map((name) => graphNode(name, 1))],
+      children.map((name) => graphEdge('Account', name)),
+    ),
+    'src',
+    'tgt',
+    () => undefined,
+    {
+      rootRecordId: ACCOUNT,
+      rootObjectApiName: 'Account',
+      owners: 'same',
+      dryRun,
+      recordTypeMappings: [
+        { sourceId: TYPE, targetId: TYPE_OF_THE_TARGET, developerName: 'Retail' },
+      ],
+      ...(dryRun ? {} : { stream: { store: ForgeRunStore.open(memoryRunFile()) } }),
+      ...options,
+      beforeWrite: async (told) => {
+        boundary = told;
+        past = true;
+      },
+    },
+  );
+  const { objects, readBack, writeReads } = boundary!;
+  const priced = forgeRequestPartsOf({
+    plan: writePlanOf(objects),
+    updatedAfterInsert: ['Contact', 'Order'],
+    readBack,
+    writeReads,
+  });
+  return { summary, boundary: boundary!, sent, priced };
+}
+
+describe('the requests a clone sends its target besides its rows', () => {
+  it('are all in the price its gate is asked to pass', async () => {
+    const { summary, boundary, sent, priced } = await run(false);
+
+    expect(summary).toMatchObject({ successCount: CONTACTS + 2, failedCount: 0, errors: [] });
+    const reads = sent.filter((call) => !/^(?:insert|update)Records /.test(call));
+    // The clock twice; the names of the record types, and the picklists of the
+    // account's; the user by its id, and the queues in two; the drafts of the
+    // orders' statuses; the dates of 1, 201 and 1 records.
+    expect(reads).toHaveLength(2 + 2 + 1 + 2 + 1 + 4);
+    // And, at most, the user by its username, which this source does not say.
+    expect(boundary.writeReads).toBe(reads.length + 2);
+    expect(priced).toEqual({ run: sent.length + 2 });
+  });
+
+  it.each([3, 6, 20])('are in it whatever the objects it writes: %i of them', async (objects) => {
+    // One more read an object: the gap grew with them.
+    const { org, names } = orgsOf(objects);
+    const { summary, boundary, sent, priced } = await run(false, org, names);
+
+    expect(summary).toMatchObject({ successCount: objects, failedCount: 0, errors: [] });
+    expect(sent.filter((call) => call.startsWith('insertRecords '))).toHaveLength(objects);
+    // The dates of each object's rows, and the clock twice; apart, the type the
+    // target gave the account, sent without one, and the names of its types.
+    expect(boundary.writeReads).toBe(objects + 2);
+    expect(priced).toEqual({ run: sent.length - 2, readBack: 2 });
+  });
+
+  it('are in it with the missing parents it copies as it writes the rows that need them', async () => {
+    const site = (at: number): string => `a1${String(at).padStart(13, '0')}AAA`;
+    const withSites = keptTargetOrg(
+      {
+        Account: [idField, textField('Name')],
+        Visit__c: [
+          idField,
+          textField('Name'),
+          lookupField('Account__c', 'Account'),
+          lookupField('Site__c', 'Site__c', { nillable: false }),
+        ],
+        Site__c: [idField, textField('Name')],
+      },
+      {
+        Account: [{ Id: ACCOUNT, Name: 'Acme' }],
+        Visit__c: [1, 2, 3].map((at) => ({
+          Id: `a0${String(at).padStart(13, '0')}AAA`,
+          Name: `Visit ${String(at)}`,
+          Account__c: ACCOUNT,
+          // Two of them at the same site.
+          Site__c: site(Math.min(at, 2)),
+        })),
+        Site__c: [1, 2].map((at) => ({ Id: site(at), Name: `Site ${String(at)}` })),
+      },
+    );
+    const { boundary, sent, priced } = await run(false, withSites, ['Visit__c'], {
+      // Of whole tables: a clone from a record reads such parents before its gate.
+      rootRecordId: undefined,
+      rootObjectApiName: undefined,
+      expandOrphanParents: true,
+    });
+
+    expect(sent.filter((call) => call === 'insertRecords Site__c')).toHaveLength(2);
+    expect(boundary.objects.find((o) => o.objectApiName === 'Visit__c')).toMatchObject({
+      mayFetch: ['Site__c'],
+      parents: 2,
+    });
+    // And, at most, the describe of a site and the picklists of its record type.
+    expect(priced.run + (priced.readBack ?? 0)).toBe(sent.length + 2);
+  });
+
+  it('are in the price of its dry run as in its own', async () => {
+    const [dry, real] = [await run(true), await run(false)];
+    expect(dry.priced).toEqual(real.priced);
+    expect(dry.boundary.dryRun).toBe(true);
+  });
+});

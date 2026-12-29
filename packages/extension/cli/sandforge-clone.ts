@@ -90,6 +90,12 @@ import {
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
+import {
+  apiRequestsLine,
+  cloneApiRequestsJson,
+  moreIfRefused,
+  requestsPastTheirPriceLines,
+} from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
 
 import type {
@@ -248,7 +254,6 @@ import {
 import { publishArticleVersion } from '../src/core/common/articlePublication.js';
 import { insertAlone } from '../src/core/common/insertAlone.js';
 import { withZeroKeysTaken } from '../src/core/common/zeroKeys.js';
-import { ruledRowsWords } from '../src/core/common/rowsSentAlone.js';
 import { allowanceAnswerOf, objectsARuleMayBlock } from '../src/modules/forge/ruledRows.js';
 import { parseRecordTypeInfos } from '../src/core/metadata/recordTypeAvailability.js';
 import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
@@ -660,26 +665,6 @@ export {
   datedFromItsJournal,
   wholeOrgSweepLine,
 } from './clone/remove.js';
-
-/**
- * The daily API requests the run takes of the target, against what it has
- * left, as a sync says them: a clone's and an Autopilot run's, every part
- * together. Exported so it can be tested.
- */
-export function apiRequestsLine(api: ApiBudgetCheck, target: string): string {
-  if (api.verdict === 'unread') {
-    return `  API requests: about ${api.estimate}; what ${target} has left today could not be read (${api.unread})`;
-  }
-  return (
-    `  API requests: about ${api.estimate}, of the ${api.remaining} ${target} has left ` +
-    `of its ${api.max} a day${ruledRowsWords(api.parts)}` +
-    (api.verdict === 'exceeds'
-      ? ': more than it has left'
-      : api.verdict === 'near'
-        ? ': it would leave less than a tenth of them'
-        : '')
-  );
-}
 
 /**
  * The objects of the graph a clone of whole tables leaves out: every one
@@ -2907,16 +2892,16 @@ async function discoverTheWholeOrg(
 }
 
 /** An allowance of an org, as the gate of a clone of the whole org says it: see {@link wholeOrgGateLines}. */
-function allowanceLine(what: string, allowance: WholeOrgAllowance, org: string): string {
+function allowanceLine(what: string, allowance: WholeOrgAllowance, org: string, more = ''): string {
   const { estimate, remaining, max } = allowance;
   if (remaining === undefined || max === undefined) {
     return (
-      `  ${what} of ${org}: about ${estimate}; what it has left today could not be read` +
+      `  ${what} of ${org}: about ${estimate}${more}; what it has left today could not be read` +
       (allowance.unread ? ` (${allowance.unread})` : '')
     );
   }
   return (
-    `  ${what} of ${org}: about ${estimate}, of the ${remaining} it has left of its ${max} a day` +
+    `  ${what} of ${org}: about ${estimate}${more}, of the ${remaining} it has left of its ${max} a day` +
     (allowance.near ? ': it would leave less than a tenth of them' : '')
   );
 }
@@ -2985,7 +2970,7 @@ export function wholeOrgGateLines(
       `${jobsOf}, ${restRows} record(s) by REST, ${question.restObjects.length} ` +
       `object(s) by REST alone; about ` +
       `${Math.max(1, Math.round(question.durationSeconds / 60))} minute(s) one after another`,
-    allowanceLine('API requests', question.targetApi, target),
+    allowanceLine('API requests', question.targetApi, target, moreIfRefused(target)),
     ...(bulk?.batches ? [allowanceLine('Bulk API batches', bulk.batches, target)] : []),
     allowanceLine('API requests', question.sourceApi, source),
     ...(question.discovery
@@ -3060,34 +3045,6 @@ export function discoveryRequestsLine(
     `discovery: ${sent.source} API request(s) sent to ${source} and ${sent.target} to ` +
     `${target}, before any row is read`
   );
-}
-
-/**
- * What a clone's `--json` summary says of its API requests, a dry run's and
- * a run's alike, of each org: what its gate priced the run at against what
- * the org had left (`estimate`, `verdict`, `remaining`, `max`), once priced,
- * and `sent`, every request the command sent it, through each connection to
- * it, counted as it sent them; and, of a clone of the whole org, what its
- * discovery sent each (`discovery`), counted among `sent`. The summary said
- * nothing of them, and the only way to hold the price to what a run took was
- * each org's `/limits`, which count every client of the org. Exported so it
- * can be tested.
- */
-export function cloneApiRequestsJson(
-  sent: { target: number; source: number },
-  priced: { target?: ApiBudgetCheck; source?: ApiBudgetCheck },
-  discovery?: { source: number; target: number },
-): Record<string, unknown> {
-  const of = (check: ApiBudgetCheck | undefined, count: number) => {
-    if (!check) return { sent: count };
-    const { parts, ...said } = check;
-    return { ...said, ...(parts ? { parts } : {}), sent: count };
-  };
-  return {
-    target: of(priced.target, sent.target),
-    source: of(priced.source, sent.source),
-    ...(discovery ? { discovery } : {}),
-  };
 }
 
 /**
@@ -6650,11 +6607,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    * command sent it, counted as it sent them; and, of a clone of the whole
    * org, what its discovery sent each.
    */
-  const apiRequestsDocument = () => ({
+  const apiRequestsDocument = (sentAgain?: ExecutionSummary['callsSentAgain']) => ({
     apiRequests: cloneApiRequestsJson(
       { target: sentOf(args.target), source: sentOf(args.source) },
       pricedAtTheGate,
       wholeOrg ? discoveryRequests : undefined,
+      sentAgain,
     ),
   });
   /**
@@ -7700,6 +7658,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       plan,
       updatedAfterInsert: [...updatedNames],
       ...(boundary.readBack !== undefined ? { readBack: boundary.readBack } : {}),
+      ...(boundary.writeReads !== undefined ? { writeReads: boundary.writeReads } : {}),
       ...(boundary.fileRequests !== undefined ? { fileRequests: boundary.fileRequests } : {}),
       ...(checkpointPlanned ? { checkpoint: checkpointPlanned.estimate } : {}),
       mute: muteLeaseRequests(mute?.plan),
@@ -7714,7 +7673,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     });
     allowedAtTheGate = allowanceAnswerOf(gate.api);
     pricedAtTheGate = { target: gate.api };
-    say(apiRequestsLine(gate.api, args.target));
+    say(apiRequestsLine(gate.api, args.target, moreIfRefused(args.target)));
     if (checkpointPlanned) {
       for (const line of checkpointEstimateLines(checkpointPlanned.estimate)) say(line);
     }
@@ -7938,8 +7897,9 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // What the mute planned again once the rows were read no longer assigns
     // and lifts, each by name.
     ...(mutePlannedAgain ? { mutePlannedAgain } : {}),
-    // Its API requests: what the gate priced, and what each org was sent.
-    ...apiRequestsDocument(),
+    // Its API requests: what the gate priced, what each org was sent, and what
+    // the target was sent past the price, of a run that wrote.
+    ...apiRequestsDocument(args.dryRun ? undefined : (counted.callsSentAgain ?? [])),
     // What may refuse a removal of the run's records, per object: the flows
     // before a delete, the Apex triggers on one, the records that lock past
     // Draft.
@@ -8685,8 +8645,17 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ? keepRemapCsv(args.remapCsv, summary.remapTable, args.dryRun, say)
       : undefined;
 
+  const pastItsPrice = args.dryRun
+    ? []
+    : requestsPastTheirPriceLines(
+        sentOf(args.target),
+        pricedAtTheGate.target,
+        summary.callsSentAgain,
+        args.target,
+      );
   if (args.json) {
     process.stdout.write(JSON.stringify(document, null, 2) + '\n');
+    for (const line of pastItsPrice) say(line);
     for (const line of orgReactionSaid(
       orgReaction,
       'clone',
@@ -8702,6 +8671,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     for (const line of summaryLines(summary, args.dryRun, args.readCeiling, muteAssigns)) {
       console.log(saidLine(line));
     }
+    for (const line of pastItsPrice) console.log(saidLine(line));
     if (summary.roots) {
       console.log('');
       const at = {

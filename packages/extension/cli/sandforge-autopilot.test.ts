@@ -13,7 +13,8 @@ import {
   personAccountLines,
   scopeLines,
 } from './sandforge-autopilot';
-import { apiRequestsLine, parseArgs as parseCloneArgs } from './sandforge-clone';
+import { apiRequestsLine } from './clone/apiRequests';
+import { parseArgs as parseCloneArgs } from './sandforge-clone';
 import { commandOf } from './invocation';
 
 describe('sandforge-autopilot — the dry run', () => {

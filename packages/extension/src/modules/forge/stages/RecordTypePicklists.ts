@@ -401,6 +401,47 @@ async function readOnce(
 }
 
 /**
+ * The picklists of the rows a record type's values are read for: restricted
+ * and written, those another field controls alone on an object without record
+ * types.
+ */
+function checkedFieldsOf(
+  input: Pick<RecordTypeReadInput, 'fields' | 'written' | 'withoutRecordTypes'>,
+): string[] {
+  return [...input.fields]
+    .filter(
+      ([name, field]) =>
+        field.restricted &&
+        (!input.withoutRecordTypes || field.controllerName) &&
+        input.written(name),
+    )
+    .map(([name]) => name);
+}
+
+/** Per record type the mapping translates, by its source id, the checked picklists its rows hold a value in. */
+function heldByRecordType(input: RecordTypeReadInput): {
+  mapping: Map<string, RecordTypeMapping>;
+  held: Map<string, Set<string>>;
+} {
+  // Matched as the mapping matches when the row is translated.
+  const mapping = new Map((input.recordTypeMappings ?? []).map((m) => [m.sourceId, m]));
+  const held = new Map<string, Set<string>>();
+  const restricted = input.written('RecordTypeId') ? checkedFieldsOf(input) : [];
+  for (const row of restricted.length > 0 ? input.rows : []) {
+    const recordTypeId = row['RecordTypeId'];
+    if (typeof recordTypeId !== 'string' || !mapping.has(recordTypeId)) continue;
+    for (const field of restricted) {
+      const value = row[field];
+      if (typeof value !== 'string' || value === '') continue;
+      const fields = held.get(recordTypeId) ?? new Set<string>();
+      fields.add(field);
+      held.set(recordTypeId, fields);
+    }
+  }
+  return { mapping, held };
+}
+
+/**
  * What the record types of the target allow of the objects' picklists, read
  * once a run per object and record type, however many times rows of them are
  * written.
@@ -442,11 +483,8 @@ export class RecordTypePicklistReads {
     const { read } = this;
     if (!read) return { byRecordType, notes };
     if (input.withoutRecordTypes) {
-      const dependent = [...input.fields]
-        .filter(([name, field]) => field.restricted && field.controllerName && input.written(name))
-        .map(([name]) => name);
       const fields = new Set(
-        dependent.filter((field) =>
+        checkedFieldsOf(input).filter((field) =>
           input.rows.some((row) => typeof row[field] === 'string' && row[field] !== ''),
         ),
       );
@@ -465,27 +503,7 @@ export class RecordTypePicklistReads {
       }
       return { byRecordType, notes };
     }
-    if (!input.recordTypeMappings || !input.written('RecordTypeId')) {
-      return { byRecordType, notes };
-    }
-    const restricted = [...input.fields]
-      .filter(([name, field]) => field.restricted && input.written(name))
-      .map(([name]) => name);
-    if (restricted.length === 0) return { byRecordType, notes };
-    // Matched as the mapping matches when the row is translated.
-    const mapping = new Map(input.recordTypeMappings.map((m) => [m.sourceId, m]));
-    const held = new Map<string, Set<string>>();
-    for (const row of input.rows) {
-      const recordTypeId = row['RecordTypeId'];
-      if (typeof recordTypeId !== 'string' || !mapping.has(recordTypeId)) continue;
-      for (const field of restricted) {
-        const value = row[field];
-        if (typeof value !== 'string' || value === '') continue;
-        const fields = held.get(recordTypeId) ?? new Set<string>();
-        fields.add(field);
-        held.set(recordTypeId, fields);
-      }
-    }
+    const { mapping, held } = heldByRecordType(input);
     const answers = await Promise.all(
       [...held].map(async ([sourceId, fields]) => {
         const target = mapping.get(sourceId)!;
@@ -501,6 +519,32 @@ export class RecordTypePicklistReads {
       this.keep(byRecordType, notes, input.objectApiName, sourceId, fields, target, answer);
     }
     return { byRecordType, notes };
+  }
+
+  /**
+   * How many record types {@link forRows} would read for `rows` that it has
+   * not read yet: for a gate that prices the run before its write.
+   *
+   * @param ofTheObject - The target's record types of an object whose rows
+   *   were counted and not read: each the mapping translates may be read.
+   */
+  toRead(input: RecordTypeReadInput, ofTheObject?: readonly string[]): number {
+    const checked = checkedFieldsOf(input);
+    if (!this.read || checked.length === 0) return 0;
+    let targets: string[];
+    if (input.withoutRecordTypes) {
+      const holds = (row: Record<string, unknown>): boolean =>
+        checked.some((field) => typeof row[field] === 'string' && row[field] !== '');
+      targets = ofTheObject || input.rows.some(holds) ? [MASTER_RECORD_TYPE_ID] : [];
+    } else if (ofTheObject) {
+      const translated = new Set((input.recordTypeMappings ?? []).map((m) => m.targetId));
+      targets = ofTheObject.filter((id) => translated.has(id));
+    } else {
+      const { mapping, held } = heldByRecordType(input);
+      targets = [...held.keys()].map((sourceId) => mapping.get(sourceId)!.targetId);
+    }
+    const unread = targets.filter((id) => !this.reads.has(`${input.objectApiName}|${id}`));
+    return new Set(unread).size;
   }
 
   /** A record type's values, read once a run per object and record type. */

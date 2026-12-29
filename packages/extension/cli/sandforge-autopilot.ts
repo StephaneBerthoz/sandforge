@@ -183,7 +183,8 @@ import {
 import { emptyCounts, noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
 import { auditCliRun, stoppedRunOutcome } from './auditTrail.js';
 import { beforeRunFailedWords } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
-import { apiRequestsLine, journalDirOf, targetAutomationReader } from './sandforge-clone.js';
+import { apiRequestsLine } from './clone/apiRequests.js';
+import { journalDirOf, targetAutomationReader } from './sandforge-clone.js';
 import { fitOfArgs, type CliFit } from './sandforge-seed.js';
 import { recordTypeGivenOfObjectsLines } from './sandforge-sync.js';
 import {

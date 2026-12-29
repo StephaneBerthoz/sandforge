@@ -69,7 +69,7 @@ export class StatusCalls {
   private aside: Array<{ send: () => Promise<void>; leave: () => void }> = [];
 
   constructor(private readonly input: StatusCallsInput) {
-    this.resends = new UpdateResends(input.wait, input.targetGone);
+    this.resends = new UpdateResends(input.wait, input.targetGone, input.splitting.again);
   }
 
   /** Write `statuses` on records of `objectApiName`, those cut off from the target kept aside. */
@@ -154,6 +154,7 @@ export class StatusCalls {
       maxSize: WRITE_API_MAX_BATCH.rest,
       send: async (part) => {
         const rows = part.map(({ id, status }) => ({ Id: id, Status: status }));
+        splitting.again.went();
         try {
           return { answers: await update(targetOrgId, objectApiName, rows) };
         } catch (error) {

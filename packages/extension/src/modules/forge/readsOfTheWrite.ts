@@ -1,0 +1,264 @@
+/**
+ * What a clone asks its target as it writes, besides sending its rows, for
+ * its gate to count: the target's clock, the dates it gave the records, the
+ * picklist values its record types take, the users the rows name, what the
+ * platform wrote with them, and the missing parents it copies past the gate.
+ *
+ * None of it was in the price: a clone of six objects said about 141 requests
+ * and sent 150, nothing having gone wrong.
+ */
+
+import { SELLING_MODEL_OPTION_OBJECT } from '@sandforge/shared';
+import {
+  ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
+  ACTIVITY_OF_RELATION,
+  EMAIL_MESSAGE,
+  OPPORTUNITY_CONTACT_ROLE,
+  OPPORTUNITY_SPLIT,
+  OPPORTUNITY_TEAM_MEMBER,
+  STATUS_LIFECYCLES,
+  TASK,
+  isPersonAccountRow,
+} from '../../core/common/platformRecords.js';
+import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
+import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import type { RecordTypeMapping } from '../sync/RecordTypeMapper.js';
+import type { FieldInfo, ForgeWriteBoundary } from './ForgeExecutor.js';
+import { ownersNamed } from './ownersInTarget.js';
+import { targetFieldSetsOf } from './stages/RecordCleaner.js';
+import type { RecordTypePicklistReads } from './stages/RecordTypePicklists.js';
+import { QUOTE_LINE_OBJECT } from './stages/SyncedQuoteLines.js';
+import { idsTheTargetLacks } from './stages/TargetHolds.js';
+
+/** The objects of the run, as its gate is told them. */
+type ObjectsAtTheGate = ForgeWriteBoundary['objects'];
+type ObjectAtTheGate = ObjectsAtTheGate[number];
+
+/** What the run knows as its gate is asked. */
+export interface WriteAtTheGate {
+  sourceOrgId: string;
+  targetOrgId: string;
+  config: {
+    fieldExclusions: Readonly<Record<string, readonly string[]>>;
+    fieldMappings: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    ownerMappings: Readonly<Record<string, string>>;
+    recordTypeMappings?: readonly RecordTypeMapping[];
+    /** `keep` asks the target for the users the rows name before it carries their ids. */
+    referenceFallback?: 'nullify' | 'keep';
+    /** The missing parents it copies at most. */
+    maxOrphanParentExpansions: number;
+  };
+  /** The picklist values of the target's record types, those read so far. */
+  recordTypePicklists: Pick<RecordTypePicklistReads, 'toRead'>;
+  /** The target's owners, those learnt so far; absent where the run looks for none. */
+  sameOwners?: { user: (sourceId: string) => unknown };
+  /** What the target said it holds so far, by id. */
+  targetHolds: ReadonlyMap<string, boolean>;
+}
+
+/** What the run reads, and how it asks. */
+export interface AskedBeside {
+  /** The describe the run holds of an object of an org. */
+  describe: (orgId: string, objectApiName: string) => Promise<readonly FieldInfo[]>;
+  /** The record types of an object of the target. */
+  recordTypesOf: (objectApiName: string) => Promise<readonly RecordTypeAvailability[]>;
+  /** Whether the names of the target's record types are still to be read, which nothing else counts. */
+  namesUnread: boolean;
+  /** Whether the run keeps the target's clock (`journalClock`). */
+  clock: boolean;
+  /** As `idsTheTargetLacks` is asked by the write. */
+  outsideTheRun: (objectApiName: string) => boolean;
+  neverCopied: (objectApiName: string) => boolean;
+}
+
+/** Beside its insert, the first parent copied of an object: its describe, its dates and its record type's picklists. */
+const READS_OF_A_PARENTS_OBJECT = 3;
+
+/** The clock is read as the run first writes and as it ends. */
+const CLOCK_READS = 2;
+
+/**
+ * Per object the platform writes records of by itself, the reads that find
+ * them for a list of the rows: a team's asks for the owners of its
+ * opportunities, for its users, and for the members the platform wrote.
+ */
+const READS_OF_THE_PLATFORMS_OWN: Readonly<Record<string, number>> = {
+  [OPPORTUNITY_CONTACT_ROLE]: 1,
+  [OPPORTUNITY_TEAM_MEMBER]: 3,
+  [OPPORTUNITY_SPLIT]: 3,
+  [QUOTE_LINE_OBJECT]: 1,
+  [ACCOUNT_CONTACT_RELATION]: 1,
+  [SELLING_MODEL_OPTION_OBJECT]: 1,
+  ...Object.fromEntries(Object.keys(ACTIVITY_OF_RELATION).map((name) => [name, 1])),
+};
+
+/** The statements that ask for so many ids. */
+function listsOf(ids: number): number {
+  return Math.ceil(ids / RECORDS_PER_CALL);
+}
+
+/** The rows the run writes of an object: in hand, or counted. */
+function rowsOf({ rows, counted, mayAdd = 0 }: ObjectAtTheGate): number {
+  return (counted?.rows ?? rows.length) + mayAdd;
+}
+
+/** The reads that find what the platform wrote with the rows of an object, and the calls that complete it. */
+function platformReadsOf(object: ObjectAtTheGate, objects: ObjectsAtTheGate): number {
+  const { objectApiName, rows, counted, leftOut } = object;
+  const written = rowsOf(object);
+  if (objectApiName === ACCOUNT) {
+    const persons = counted?.personAccounts ?? rows.filter(isPersonAccountRow).length;
+    // Which record types of the target are of persons, then their contacts.
+    return persons > 0 ? 1 + listsOf(persons) : 0;
+  }
+  if (objectApiName === TASK) {
+    const emails = objects.find((other) => other.objectApiName === EMAIL_MESSAGE);
+    return emails ? listsOf(Math.min(written, rowsOf(emails))) : 0;
+  }
+  // Which statuses of the target are drafts.
+  if (STATUS_LIFECYCLES[objectApiName] !== undefined) return written > 0 ? 1 : 0;
+  const byThePlatform = leftOut?.byThePlatform ?? 0;
+  const lists = listsOf(written + byThePlatform);
+  if (lists === 0) return 0;
+  return (
+    (READS_OF_THE_PLATFORMS_OWN[objectApiName] ?? 0) * lists +
+    // The split types of the target.
+    (objectApiName === OPPORTUNITY_SPLIT ? 1 : 0) +
+    // A role the platform wrote is given the fields it left out.
+    (objectApiName === OPPORTUNITY_CONTACT_ROLE ? listsOf(byThePlatform) : 0)
+  );
+}
+
+/** What the missing parents the write copies send, each inserted on its own. */
+function parentRequestsOf(objects: ObjectsAtTheGate, most: number): number {
+  const parents = Math.min(
+    objects.reduce((sum, { parents = 0 }) => sum + parents, 0),
+    most,
+  );
+  const names = new Set(objects.flatMap(({ mayFetch = [] }) => mayFetch));
+  return parents + READS_OF_A_PARENTS_OBJECT * Math.min(names.size, parents);
+}
+
+/** The record types of the target whose picklist values the write of an object reads. */
+async function picklistReadsOf(
+  { objectApiName, rows, counted }: ObjectAtTheGate,
+  { sourceOrgId, targetOrgId, config, recordTypePicklists }: WriteAtTheGate,
+  recordTypes: readonly RecordTypeAvailability[],
+  describe: AskedBeside['describe'],
+): Promise<number> {
+  const [source, target] = await Promise.all([
+    describe(sourceOrgId, objectApiName),
+    describe(targetOrgId, objectApiName),
+  ]);
+  const { creatable, picklistFields } = targetFieldSetsOf(target, objectApiName);
+  const read = new Set(source.filter((field) => field.createable).map((field) => field.name));
+  const excluded = config.fieldExclusions[objectApiName] ?? [];
+  const renamed = config.fieldMappings[objectApiName] ?? {};
+  return recordTypePicklists.toRead(
+    {
+      objectApiName,
+      rows,
+      fields: picklistFields,
+      written: (field) =>
+        read.has(field) &&
+        creatable.has(field) &&
+        !excluded.includes(field) &&
+        renamed[field] === undefined,
+      recordTypeMappings: config.recordTypeMappings,
+      withoutRecordTypes: !target.some((field) => field.name === 'RecordTypeId'),
+    },
+    counted && recordTypes.map((type) => type.recordTypeId),
+  );
+}
+
+/** The reads that find in the target the users and the queues the rows name. */
+async function ownerReadsOf(
+  objects: ObjectsAtTheGate,
+  { sourceOrgId, config, sameOwners, targetHolds }: WriteAtTheGate,
+  { describe, outsideTheRun, neverCopied }: AskedBeside,
+): Promise<number> {
+  const keep = config.referenceFallback === 'keep';
+  if (!sameOwners && !keep) return 0;
+  let reads = 0;
+  let queues = false;
+  let users = false;
+  const learnt = new Set<string>();
+  const known = new Map(targetHolds);
+  for (const { objectApiName, rows, counted } of objects) {
+    const lookups = await describe(sourceOrgId, objectApiName).catch(() => []);
+    // Counted, no row says who it names: its lookups at a user do.
+    const named = counted
+      ? lookups.filter((field) => field.referenceTo?.includes('User')).map((field) => field.name)
+      : [...ownersNamed(rows, lookups, config.ownerMappings)];
+    const unknown = named.filter(
+      (id) => !learnt.has(id) && (counted || sameOwners?.user(id) === undefined),
+    );
+    for (const id of unknown) learnt.add(id);
+    const queued = unknown.filter((id) => id.startsWith('00G')).length;
+    if (keep) {
+      // Asked as the write asks, of a target that answers nothing.
+      await idsTheTargetLacks({
+        lookups: lookups.filter((field) => field.isReference),
+        rows,
+        ownerMappings: config.ownerMappings,
+        outsideTheRun,
+        neverCopied,
+        known,
+        query: async () => {
+          reads++;
+          return [];
+        },
+      });
+      if (counted && counted.rows > 0) reads += unknown.length > 0 ? 1 : 0;
+    } else {
+      reads += listsOf(unknown.length - queued);
+    }
+    if (!sameOwners || unknown.length === 0) continue;
+    queues ||= queued > 0;
+    // Those the target holds under no such id are looked for by username.
+    if (unknown.length > queued) {
+      reads++;
+      users = true;
+    }
+  }
+  // The ending a sandbox gives its usernames is read once, as are its queues, in two.
+  return reads + (users ? 1 : 0) + (queues ? 2 : 0);
+}
+
+/**
+ * The requests the write of `objects` sends the target besides their rows,
+ * their lookups, their statuses and their files -- its reads, and the missing
+ * parents it copies: at most, as far as the gate
+ * can tell. An object whose describe cannot be read counts nothing of its
+ * picklists; its write says so itself.
+ */
+export async function readsOfTheWrite(
+  objects: ObjectsAtTheGate,
+  run: WriteAtTheGate,
+  asked: AskedBeside,
+): Promise<number> {
+  let reads = 0;
+  let writes = false;
+  let names = false;
+  for (const object of objects) {
+    reads += platformReadsOf(object, objects);
+    const written = rowsOf(object);
+    if (written === 0) continue;
+    writes = true;
+    // When the target dated them, for a removal of the run.
+    reads += listsOf(written);
+    const recordTypes = await asked.recordTypesOf(object.objectApiName).catch(() => []);
+    // Read once a run, as the first object with one besides Master is written.
+    names ||= asked.namesUnread && recordTypes.some((type) => !type.master);
+    reads += await picklistReadsOf(object, run, recordTypes, asked.describe).catch(() => 0);
+  }
+  if (!writes) return reads;
+  return (
+    reads +
+    parentRequestsOf(objects, run.config.maxOrphanParentExpansions) +
+    (names ? 1 : 0) +
+    (asked.clock ? CLOCK_READS : 0) +
+    (await ownerReadsOf(objects, run, asked))
+  );
+}
