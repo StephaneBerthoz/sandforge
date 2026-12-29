@@ -1313,6 +1313,40 @@ describe('SyncRemovalHandler', () => {
       );
     });
 
+    it('counts a task the target has archived since, which a plain query leaves out', async () => {
+      const TASK = '00T000000000001AAA';
+      const target = new MemoryRemovalOrg();
+      target.add('Task', { Id: TASK });
+      target.archive('Task', TASK);
+      vi.mocked(getJsforceConnection).mockResolvedValue({
+        query: (soql: string, options?: { scanAll?: boolean }) => target.query(soql, options),
+      } as never);
+      const recorder = creations.recorder({
+        runId: 'run-tasks',
+        configId: 'cfg-2',
+        configName: 'Tasks',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date(Date.now() - 9 * 60_000).toISOString(),
+      });
+      recorder.note('Task', [TASK]);
+      await recorder.end({ status: 'success' });
+
+      await handler.handle(
+        buildMsg('sync:earlier-copies', {
+          sourceOrgId: 'org-source',
+          targetOrgId: TARGET,
+          objects: ['Task'],
+        }),
+      );
+
+      expect(copies()).toEqual({
+        leftAsIs: false,
+        run: expect.objectContaining({ runId: 'run-tasks', configName: 'Tasks' }),
+        objects: [{ objectApiName: 'Task', count: 1 }],
+      });
+    });
+
     it('says a run of a saved configuration leaves what earlier runs of it copied as it is', async () => {
       new SyncConfigStore(store).save(deltaConfig());
 
