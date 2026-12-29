@@ -713,6 +713,22 @@ describe('AnonymizationEngine — redact, in a text', () => {
     expect(String(masked.Description)).not.toMatch(/Jean|Dupont|mail\.test|12 34/);
   });
 
+  it.each([
+    ['Will', 'Müller', 'will muller called back', '{first} {last} called back'],
+    ['Hope', 'de la Tour', 'DE LA TOUR hope: refund', '{last} {first}: refund'],
+    ['Rémi', 'Lefèvre', 'vu remi lefevre', 'vu {first} {last}'],
+  ])(
+    'writes its made-up name over %s %s in its own description, however it is typed: %s',
+    (FirstName, LastName, Description, expected) => {
+      const [masked] = engine().anonymize([{ ...contact, FirstName, LastName, Description }], rules);
+      expect(masked.Description).toBe(
+        expected
+          .replace('{first}', String(masked.FirstName))
+          .replace('{last}', String(masked.LastName)),
+      );
+    },
+  );
+
   it('writes in the description what it wrote over a whole name: a full name, a spouse’s, the one a quote is for', () => {
     for (const [objectApiName, field] of [
       ['Contact', 'Full_Name__c'],

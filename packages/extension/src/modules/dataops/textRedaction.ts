@@ -1119,14 +1119,19 @@ function holdsValue(text: string, value: KnownValue): boolean {
  * @returns The values left, as given.
  */
 export function knownValuesLeftIn<V extends KnownValue>(text: string, values: readonly V[]): V[] {
+  const plain = withoutPseudonyms(text, values);
+  return values.filter((value) => holdsValue(plain, value));
+}
+
+/** A redacted text as redact reads it, what the record's values became taken out. */
+export function withoutPseudonyms(text: string, values: readonly KnownValue[]): string {
   let rest = text;
   for (const value of values) {
     if (typeof value.masked === 'string' && value.masked !== '') {
       rest = rest.split(value.masked).join(' ');
     }
   }
-  const { text: plain } = readable(rest);
-  return values.filter((value) => holdsValue(plain, value));
+  return readable(rest).text;
 }
 
 /**

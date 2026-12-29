@@ -32,6 +32,7 @@ import type {
   PseudonymGenerator,
 } from './DeterministicPseudonymizer.js';
 import { knownValuesOf } from './FrozenDatasetAnonymizer.js';
+import { ownNamesLeftIn } from '../dataops/ownNames.js';
 import { EMAIL_IN_TEXT, knownValuesLeftIn } from '../dataops/textRedaction.js';
 import { isGeneralFormOf, isGeneralizing } from './generalForm.js';
 import { resolveGenerator, type PseudonymRulesFile } from './rulesFile.js';
@@ -293,13 +294,14 @@ export class NonReidentificationControl {
       if (typeof text !== 'string' || text === '') continue;
       if (resolveGenerator(rules, objectApiName, field) !== 'redact') continue;
       known ??= knownValuesOf(objectApiName, source.fields, frozen.fields, rules);
-      for (const left of knownValuesLeftIn(text, known)) {
+      const left = new Set([...knownValuesLeftIn(text, known), ...ownNamesLeftIn(text, known)]);
+      for (const { field: from } of left) {
         violations.push({
           check: 'substitution',
           objectApiName,
           referenceId: source.referenceId,
           field,
-          detail: `transversal leak: original value of "${left.field}" left in the redacted text "${field}"`,
+          detail: `transversal leak: original value of "${from}" left in the redacted text "${field}"`,
         });
       }
     }

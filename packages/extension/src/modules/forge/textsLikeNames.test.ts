@@ -66,6 +66,16 @@ describe('readsAsAFullName', () => {
     'Иван Петров',
     '田中 美咲',
     '  Marie Dupont  ',
+    // A first name that is a verb, whatever the last name.
+    'Will Müller',
+    'Will Price',
+    'POWER Will',
+    'Mark Best',
+    'Hope de la Tour',
+    'HOPE DE LA TOUR',
+    'de la Tour Hope',
+    'van Dyke, Mark',
+    'VAN DYKE Mark',
   ])('reads a first and a last name: %s', (value) => {
     expect(readsAsAFullName(value)).toBe(true);
   });
@@ -81,6 +91,16 @@ describe('readsAsAFullName', () => {
     'Order 12',
     'REF-2024 A',
     'Call Marie Dupont back',
+    // Of work, beside a word that is a first name too.
+    'Grant Request',
+    'Bill Payment',
+    'May Sales',
+    'Summer Sale',
+    'Le Petit Marché',
+    'CHEF DE PROJET',
+    'de Paris à Lyon',
+    'de la part',
+    'de Gaulle',
     'marie@example.com',
     'J. D.',
     'The printer on the second floor does not start any more',

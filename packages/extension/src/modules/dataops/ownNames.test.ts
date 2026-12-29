@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+
+import { ownNamesLeftIn, ownNamesOf } from './ownNames.js';
+import { redactText, type KnownValue } from './textRedaction.js';
+
+const digest = (): string => 'a'.repeat(64);
+
+/** The values of a contact, given another first and last name. */
+const contact = (first: string, last: string): Array<KnownValue & { field: string }> => [
+  { field: 'FirstName', original: first, masked: 'Alex' },
+  { field: 'LastName', original: last, masked: 'Ashbury' },
+];
+
+/** A text of the contact as the run writes it. */
+const read = (text: string, known: readonly KnownValue[]): string =>
+  redactText(text, { known, names: ownNamesOf(known), digest });
+
+describe('ownNamesOf', () => {
+  it.each([
+    ['Rémi', 'Lefèvre', 'vu avec remi lefevre hier', 'vu avec Alex Ashbury hier'],
+    ['Rémi', 'Lefèvre', 'lefevre, remi', 'Ashbury, Alex'],
+    ['Will', 'Müller', 'will muller called', 'Alex Ashbury called'],
+    ['Will', 'Müller', 'muller will', 'Ashbury Alex'],
+    ['Hope', 'de la Tour', 'Hope De La Tour', 'Alex Ashbury'],
+    ['Jean-Pierre', "O'Brien", "jean pierre o'brien", 'Alex Ashbury'],
+    ['André', 'Côté', 'andre cote', 'Alex Ashbury'],
+  ])('finds the record’s own %s %s however it is typed: %s', (first, last, text, expected) => {
+    expect(read(text, contact(first, last))).toBe(expected);
+  });
+
+  it('finds a name one field holds whole, in either order', () => {
+    const known = [{ field: 'AssistantName', original: 'Zoé Bell', masked: 'fake_1' }];
+    expect(read('call zoe bell, or BELL Zoe', known)).toBe('call fake_1, or fake_1');
+  });
+
+  it('writes the token where the run empties the names', () => {
+    const known = contact('Rémi', 'Lefèvre').map((value) => ({ ...value, masked: null }));
+    expect(read('vu remi lefevre', known)).toBe('vu [REDACTED]');
+  });
+
+  it('leaves the words of one of the two alone, typed without their accents', () => {
+    // "Cote" is a word: a last name alone keeps the rule of the record's values.
+    expect(read('la cote est haute', contact('André', 'Côté'))).toBe('la cote est haute');
+  });
+
+  it('is none without a first and a last name, nor of values that say no field', () => {
+    expect(ownNamesOf([])).toBeUndefined();
+    expect(ownNamesOf(contact('Rémi', 'Lefèvre').slice(0, 1))).toBeUndefined();
+    expect(ownNamesOf(contact('Rémi', 'Lefèvre').slice(1))).toBeUndefined();
+    expect(
+      ownNamesOf(contact('Rémi', 'Lefèvre').map(({ original, masked }) => ({ original, masked }))),
+    ).toBeUndefined();
+    expect(ownNamesOf([{ field: 'Phone', original: '0612345678', masked: 'x' }])).toBeUndefined();
+  });
+});
+
+describe('ownNamesLeftIn', () => {
+  it('gives the first and the last name a text still holds, and the name whole', () => {
+    const known = [
+      ...contact('Rémi', 'Lefèvre'),
+      { field: 'AssistantName', original: 'Zoé Bell', masked: 'fake_1' },
+    ];
+    const fields = (text: string): string[] => ownNamesLeftIn(text, known).map((v) => v.field);
+    expect(fields('vu remi lefevre')).toEqual(['FirstName', 'LastName']);
+    expect(fields('BELL zoe')).toEqual(['AssistantName']);
+    expect(fields('vu Alex Ashbury et fake_1')).toEqual([]);
+    expect(fields('rien de personnel')).toEqual([]);
+  });
+
+  it('counts no name made up for the record that is another of its own', () => {
+    const known = [
+      { field: 'FirstName', original: 'Rémi', masked: 'Paul' },
+      { field: 'LastName', original: 'Lefèvre', masked: 'Remi Lefevre' },
+    ];
+    expect(ownNamesLeftIn('vu Paul Remi Lefevre', known)).toEqual([]);
+  });
+});

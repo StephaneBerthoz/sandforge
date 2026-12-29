@@ -307,4 +307,19 @@ describe('DeterministicPseudonymizer — redact', () => {
 
     expect(redacted).toBe('Camille Fontaine asked to be called back');
   });
+
+  it('takes out its own name however it is typed, a first name that is a verb as well', () => {
+    const redacted = (first: string, last: string, text: string): unknown =>
+      pA.redact(text, [
+        { field: 'FirstName', original: first, masked: 'Camille' },
+        { field: 'LastName', original: last, masked: 'Fontaine' },
+      ]);
+
+    expect(redacted('Will', 'Müller', 'will muller called')).toBe('Camille Fontaine called');
+    expect(redacted('Hope', 'de la Tour', 'DE LA TOUR, hope: refund')).toBe(
+      'Fontaine, Camille: refund',
+    );
+    expect(redacted('Rémi', 'Lefèvre', 'vu remi lefevre')).toBe('vu Camille Fontaine');
+    expect(redacted('Will', 'Müller', 'she will call back')).toBe('she will call back');
+  });
 });

@@ -359,6 +359,21 @@ describe('SyncNames', () => {
     expect(read(names, 'Rappeler Marie demain')).toBe('Rappeler Marie demain');
   });
 
+  it('looks for someone whose first name is a verb in any text, however they are typed', () => {
+    const names = new SyncNames(written);
+    names.of(
+      object('Contact'),
+      [FIRST, LAST],
+      [person(1, 'Will', 'Müller'), person(2, 'Hope', 'de la Tour')],
+    );
+
+    expect(read(names, 'will müller called, she will call back')).toBe(
+      '<Will> <Müller> called, she will call back',
+    );
+    expect(read(names, 'Hope de la Tour: refund')).toBe('<Hope> <de la Tour>: refund');
+    expect(read(names, 'DE LA TOUR, hope')).toBe('<de la Tour>, <Hope>');
+  });
+
   it('reads ahead the first name a person prefers with their own, and finds them by either', async () => {
     const { source, asked } = sourceOf({
       Contact: {

@@ -299,6 +299,43 @@ describe('NonReidentificationControl — a redacted text', () => {
     expect(control.run(extracted, done, classified).passed).toBe(true);
   });
 
+  it("check 1 fails the record's own name left within a redacted text, typed without its capitals nor its accents", () => {
+    const person = parsePseudonymRules({
+      rulesVersion: '1.0.0',
+      rules: {
+        'Account.Name': { generator: 'companyName' },
+        'Account.Plate__c': { generator: 'registrationSIV' },
+        'Account.FirstName': { generator: 'firstName' },
+        'Account.LastName': { generator: 'lastName' },
+        'Account.Free__c': { generator: 'redact' },
+      },
+    });
+    const extracted = makeExtracted();
+    Object.assign(extracted.objects[0].records[0].fields, {
+      FirstName: 'Will',
+      LastName: 'Müller',
+      Free__c: 'will muller asked for a quote',
+    });
+    const options = { extracted, rules: person, pseudonymizer, datasetVersion: '1.0.0' };
+    const done = new FrozenDatasetAnonymizer().anonymize(options);
+    const { fields } = done.objects[0].records[0];
+    expect(fields.Free__c).toBe(`${fields.FirstName} ${fields.LastName} asked for a quote`);
+    expect(checkByName(control.run(extracted, done, person), 'substitution').passed).toBe(true);
+
+    fields.Free__c = 'will muller asked for a quote';
+    const left = checkByName(control.run(extracted, done, person), 'substitution');
+    expect(left.violations.map(({ field, detail }) => [field, detail])).toEqual([
+      [
+        'Free__c',
+        'transversal leak: original value of "FirstName" left in the redacted text "Free__c"',
+      ],
+      [
+        'Free__c',
+        'transversal leak: original value of "LastName" left in the redacted text "Free__c"',
+      ],
+    ]);
+  });
+
   it('reads a redacted text of 100,000 characters with no address in it in one pass', () => {
     const extracted = makeExtracted();
     const free = `${'texte'.repeat(20_000)}!`;

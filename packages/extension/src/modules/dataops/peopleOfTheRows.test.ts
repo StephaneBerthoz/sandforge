@@ -8,6 +8,8 @@ type Row = Record<string, unknown>;
 
 const REMI = '003000000000001AAA';
 const DEAN = '003000000000002AAA';
+const WILL = '003000000000003AAA';
+const HOPE = '003000000000004AAA';
 const LEAD = '00Q000000000001AAA';
 
 const rule = (
@@ -42,6 +44,8 @@ function orgOf(
     Contact: [
       { Id: REMI, FirstName: 'Rémi', LastName: 'Roy' },
       { Id: DEAN, FirstName: 'Dean', LastName: 'Martinez' },
+      { Id: WILL, FirstName: 'Will', LastName: 'Müller' },
+      { Id: HOPE, FirstName: 'Hope', LastName: 'de la Tour' },
     ],
     Lead: [{ Id: LEAD, FirstName: 'Ama', LastName: 'Mensah' }],
     Case: cases,
@@ -158,6 +162,24 @@ describe('PeopleOfTheRows', () => {
       `SELECT Id, ContactId, Met__c FROM Case WHERE Id IN (${cases.map((c) => `'${String(c.Id)}'`).join(', ')})`,
       `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${REMI}', '${DEAN}')`,
       `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEAD}')`,
+    ]);
+  });
+
+  it('takes out the name of someone whose first name is a verb, however it is typed, of whoever a text of the page names', async () => {
+    const cases = [
+      caseOf(1, 'will müller called: MULLER Will will call back', { ContactId: WILL }),
+      caseOf(2, 'DE LA TOUR, hope: refund, she will call', { ContactId: HOPE }),
+      // About Hope, and naming Will.
+      caseOf(3, 'Seen with will müller', { ContactId: HOPE }),
+    ];
+    const run = peopleOf(orgOf(cases), CASES);
+
+    const will = run.nameOf(WILL, 'Will', 'Müller');
+    const hope = run.nameOf(HOPE, 'Hope', 'de la Tour');
+    expect(await run.subjects(readOf(cases))).toEqual([
+      `${will.FirstName} ${will.LastName} called: ${will.LastName} ${will.FirstName} will call back`,
+      `${hope.LastName}, ${hope.FirstName}: refund, she will call`,
+      `Seen with ${will.FirstName} ${will.LastName}`,
     ]);
   });
 

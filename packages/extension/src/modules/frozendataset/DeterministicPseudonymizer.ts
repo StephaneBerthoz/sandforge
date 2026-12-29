@@ -19,6 +19,7 @@
 
 import { createHash, createHmac } from 'node:crypto';
 
+import { ownNamesOf } from '../dataops/ownNames.js';
 import { redactText, type KnownValue } from '../dataops/textRedaction.js';
 import type { GeneralizingGenerator } from './generalForm.js';
 
@@ -389,6 +390,7 @@ export class DeterministicPseudonymizer {
     if (typeof value !== 'string') return '';
     return redactText(value, {
       known,
+      names: ownNamesOf(known),
       digest: (input) => createHmac('sha256', this.salt).update(`redact|${input}`).digest('hex'),
     });
   }

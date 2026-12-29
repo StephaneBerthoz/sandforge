@@ -231,6 +231,31 @@ describe('OneLineTexts', () => {
     expect(row.Label__c).toBe(`Rappeler ${String(row.MiddleName)} ${String(row.LastName)}`);
   });
 
+  it('gives a text the made-up name of someone whose first name is a verb, however it is typed', async () => {
+    const { run, written } = runOver({
+      objects: ['Task', 'Contact'],
+      rows: {
+        Contact: [
+          { ...contacts(1)[0], FirstName: 'Will', LastName: 'Müller' },
+          { ...contacts(2)[1], FirstName: 'Hope', LastName: 'de la Tour' },
+        ],
+        Task: ['will müller: call', 'seen Hope de la Tour', 'she will call back'].map(
+          (Subject, at) => ({ Id: id('00T', at + 1), Subject, Description: null }),
+        ),
+      },
+    });
+    const texts = new OneLineTexts(run);
+    await texts.readAhead();
+
+    const tasks = await written(texts, 'Task');
+    const [will, hope] = await written(texts, 'Contact');
+    expect(tasks.map(({ Subject }) => Subject)).toEqual([
+      `${will!['FirstName']} ${will!['LastName']}: call`,
+      `seen ${hope!['FirstName']} ${hope!['LastName']}`,
+      'she will call back',
+    ]);
+  });
+
   it('says it could not look for names when it has no read of its source', async () => {
     const { run } = runOver({ objects: ['Contact'], rows: { Contact: contacts(1) } });
     const texts = new OneLineTexts({ ...run, query: undefined });

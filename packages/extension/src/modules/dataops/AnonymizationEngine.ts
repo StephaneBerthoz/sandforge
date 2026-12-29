@@ -15,6 +15,7 @@ import {
 } from '../autopilot/SmartAnonymizer.js';
 import type { HeldNames, PersonaPart } from '../autopilot/SmartAnonymizer.js';
 import { namesAParty, namesSomeoneWhole } from './everyPersonalField.js';
+import { ownNamesOf } from './ownNames.js';
 import { partOfAPersonsAddress } from './personAddress.js';
 import { isContactPointValue, redactText } from './textRedaction.js';
 import type { KnownValue, NamesAround } from './textRedaction.js';
@@ -568,7 +569,8 @@ export class AnonymizationEngine {
    *   was read from the field it goes back to, whose length the org counts
    *   in UTF-16 code units as `String.length` does: as read, it fits, and it
    *   is never cut shorter than it was read.
-   * @param names - The names of the people the record points at.
+   * @param names - The names of the people the record points at, its own
+   *   among them; absent, its own is read from `known`.
    */
   private applyRedact(
     value: unknown,
@@ -580,7 +582,7 @@ export class AnonymizationEngine {
     if (typeof value !== 'string') return value;
     return redactText(value, {
       known,
-      names,
+      names: names ?? ownNamesOf(known),
       digest: (input) => this.keyedDigest(input, rule),
       length: length !== undefined && length > 0 ? Math.max(length, value.length) : undefined,
     });

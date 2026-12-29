@@ -16,7 +16,13 @@ import type { ForgeTextsLikeNames } from '@sandforge/shared';
 import { PII_SAMPLE_SIZE } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { isAThingAsWell, isAWordInLowerCase } from '../dataops/commonWordNames.js';
+import {
+  bothAreWords,
+  isAThingAsWell,
+  isAVerbToo,
+  isAWordInLowerCase,
+  maySayTheVerb,
+} from '../dataops/commonWordNames.js';
 import { isAWordOfWork, shortNameOf } from '../dataops/companyShortNames.js';
 import { everythingKindOf, type EveryPersonalFieldKind } from '../dataops/everyPersonalField.js';
 import { readSample } from '../dataops/PersonalDataInventory.js';
@@ -63,6 +69,11 @@ const PARTICLES: ReadonlySet<string> = new Set(
   ),
 );
 
+/** Of these, those a last name begins with where it is written first: "van Dyke, Mark"; "Le Petit Paris" is a place. */
+const LEADING: ReadonlySet<string> = new Set(
+  'de du des di da do dos das del della van von der den ter ten zu bin ben'.split(' '),
+);
+
 /** A word of a name: a capital, then letters, a hyphen or an apostrophe between two of them; or an initial. */
 const NAME_WORD =
   /^(?:\p{Lu}\p{M}*\.|\p{Lu}\p{M}*(?:['\u2019]?[\p{L}\p{M}]+)(?:[-'\u2019][\p{L}\p{M}]+)*)$/u;
@@ -76,9 +87,19 @@ const LONGEST_NAME = 60;
 const MOST_WORDS = 5;
 
 /**
+ * Whether a first name says that the word of work beside it is a last name:
+ * "Will Price", "Mark Best". "Grant Request" and "May Sales" are of work.
+ */
+function saysALastName(first: string, word: string): boolean {
+  if (first === 'will') return true;
+  return isAVerbToo(first) && !maySayTheVerb(first, word) && !bothAreWords(first, word);
+}
+
+/**
  * Whether a value, whole, reads as the first and last name of a person: two
- * words or more, each with its capital but the small ones between them, none
- * of which any text of a team says.
+ * words or more, each with its capital but the small ones of a last name,
+ * "Hope de la Tour", "van Dyke, Mark", "HOPE DE LA TOUR", none of which any
+ * text of a team says.
  */
 export function readsAsAFullName(value: unknown): boolean {
   if (typeof value !== 'string') return false;
@@ -87,15 +108,20 @@ export function readsAsAFullName(value: unknown): boolean {
   if (IN_CHARACTERS.test(text)) return true;
   const words = text.split(/,?\s+/u);
   if (words.length < 2 || words.length > MOST_WORDS) return false;
-  const own = words.filter(
-    (word, at) => at === 0 || at === words.length - 1 || !PARTICLES.has(word),
-  );
-  if (!own.every((word) => NAME_WORD.test(word))) return false;
+  const starts = LEADING.has(words[0]) ? words.findIndex((word) => !PARTICLES.has(word)) : 0;
+  // In a text in capitals, the small words have theirs.
+  const inCapitals = text === text.toUpperCase();
+  const own = words.slice(Math.max(0, starts)).filter((word, at, rest) => {
+    if (at === 0 || at === rest.length - 1) return true;
+    return !PARTICLES.has(inCapitals ? word.toLowerCase() : word);
+  });
+  if (own.length < 2 || !own.every((word) => NAME_WORD.test(word))) return false;
   if (own.every((word) => word.endsWith('.')) || shortNameOf(text) !== undefined) return false;
-  return !own.some((word) => {
-    const plain = word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const plain = own.map((word) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase());
+  return !plain.some((word) => {
     // "Bill", "Mark" and "Rose" are first names before they are words.
-    return isAWordOfWork(plain) && !isAWordInLowerCase(plain) && !isAThingAsWell(plain);
+    if (!isAWordOfWork(word) || isAWordInLowerCase(word) || isAThingAsWell(word)) return false;
+    return !plain.some((first) => first !== word && saysALastName(first, word));
   });
 }
 
