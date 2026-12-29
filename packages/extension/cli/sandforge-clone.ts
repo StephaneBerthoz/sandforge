@@ -137,7 +137,6 @@ import {
   isFileBodiedObject,
   leftOutAsEmptyTable,
   mergeGaps,
-  refusalAdviceLines,
   removalRisksOf,
   withForgeClassification,
   type RunAnonymizationMode,
@@ -573,6 +572,7 @@ import { cloneDryRunVerdict } from './clone/verdict.js';
 import { zeroObjectsFold } from './clone/zeroObjects.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { noteRefusal, PRODUCTION_TARGET } from './jsonFailure.js';
+import { cloneErrorLines } from './clone/errorLines.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
 
 // The reading of the command line, the removal and what every removal says of
@@ -2183,21 +2183,7 @@ export function summaryLines(
     lines.push('', ...decisionLines(summary.decisionsApplied));
   }
   if (summary.gaps) lines.push('', ...simulationGapLines(summary.gaps));
-  if (summary.errors.length > 0) {
-    lines.push('', `errors (${summary.errors.length} object(s)):`);
-    for (const e of summary.errors) {
-      lines.push(`  [${e.stage}] ${e.objectApiName}  ${e.failedCount}/${e.attemptedCount}`);
-      // Every sample the run kept, as the results panel shows them: grouped
-      // by reason, a product clone's held-back products came in three groups,
-      // and the command printed two.
-      for (const s of e.samples) {
-        lines.push(`    ${s.recordSummary}`);
-        for (const m of s.messages) lines.push(`      └ ${m}`);
-      }
-      const met = e.samples.flatMap((s) => s.messages);
-      lines.push(...refusalAdviceLines(met).map((line) => `    ${line}`));
-    }
-  }
+  lines.push(...cloneErrorLines(summary.errors));
   return lines;
 }
 

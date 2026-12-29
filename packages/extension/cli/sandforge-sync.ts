@@ -305,6 +305,7 @@ import {
 } from '../src/modules/sync/syncReadCap.js';
 import { commandOf, typedWord } from './invocation.js';
 import { conflictsSettledLines, simulatedConflictLines } from './syncConflictLines.js';
+import { rowsReadFrom } from './orgRows.js';
 import { MATCH_FLAG, matchKeyLine, matchKeysOfLine } from './syncMatchKeys.js';
 import {
   SFDMU_FLAG,
@@ -3153,18 +3154,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     // An encrypted field the source's user reads masked is left out of every
     // record, as the panel leaves it out.
     maskedSourceFields: maskedEncryptedFields(
-      viewsEncryptedDataOnce(
-        async (soql) =>
-          (
-            await queryAllPages<Record<string, unknown>>(
-              {
-                query: async (q) => sourceConn.query<Record<string, unknown>>(q),
-                queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
-              },
-              soql,
-            )
-          ).records,
-      ),
+      viewsEncryptedDataOnce(rowsReadFrom(sourceConn)),
       sourceFields,
     ),
     sourceFields,
@@ -3189,16 +3179,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     countSource: cliCountFn(sourceConn, args.maxRecordsPerObject),
     countPersonAccounts: cliPersonAccountsFn(sourceConn),
     readSourceIds: cliSourceIdsFn(sourceConn),
-    querySourceRows: async (soql) =>
-      (
-        await queryAllPages<Record<string, unknown>>(
-          {
-            query: async (q) => sourceConn.query<Record<string, unknown>>(q),
-            queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
-          },
-          soql,
-        )
-      ).records,
+    querySourceRows: rowsReadFrom(sourceConn),
     writeGate,
     // What a simulation cannot evaluate, listed beside what it predicts: the
     // target's validation rules, as the panel reads them, each with its field
