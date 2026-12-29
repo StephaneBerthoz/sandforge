@@ -1314,7 +1314,7 @@ checkpoint:
     maxRecords: 5000 # the most records it deletes, gives back and brings back together
 ```
 
-`checkpoint.reset` says it once, reviewed with the file. `maxRecords` refuses a rewind that would write more (`TOO_MANY_TO_REWIND`), the checkpoint script's own bound. On a terminal, the preview is read with the same bounds, and a refusal is said before the question; once you typed the alias, the rewind is held to the records the preview counted, so what the org gained between the two is not taken back unread. The answer says what it was held to, under `held`.
+`checkpoint.reset` says it once, reviewed with the file. `maxRecords` refuses a rewind that would write more (`TOO_MANY_TO_REWIND`), the checkpoint script's own bound. On a terminal, the preview is read with the same bounds, and a refusal is said before the question; once you typed the alias, the rewind reads the org again and is held to the number of records the preview counted: more than that is refused, but a record changed while the question waited is taken back with the others when the number did not grow. On an org people work in, have them stop first. The answer says what it was held to, under `held`.
 
 The reset gave the renamed account its name back, which dates it after the apply: a removal preview reads its date alone, and counts it changed. The whole org holds what the checkpoint holds, so the plan keeps it:
 

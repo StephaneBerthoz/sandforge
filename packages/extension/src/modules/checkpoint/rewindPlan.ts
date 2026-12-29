@@ -477,7 +477,7 @@ export interface RewindPlanInput {
    * once it was asked: no pass acts on a record changed since the read it acts
    * on, and the second never takes for its own a change in one it names.
    */
-  changedBefore?: Pick<ChangedBefore, 'has' | 'mayHold'>;
+  changedBefore?: Pick<ChangedBefore, 'has' | 'mayHold' | 'gone'>;
   /**
    * The objects of the checkpoint the rewind is limited to, by their API
    * names as the checkpoint holds them: see the module's comment. Absent,
@@ -1286,10 +1286,10 @@ export async function rewindPlan(input: RewindPlanInput): Promise<RewindPlan> {
         const other = after?.other.flagsOf(id) ?? 0;
         const early = input.changedBefore;
         const ownSince = picked && after?.own.has(id) === true && early?.mayHold(name, id) !== true;
-        if (other > 0 || early?.has(id) === true || !(isConfirmed || ownSince)) {
+        if (other > 0 || early?.has(name, id) === true || !(isConfirmed || ownSince)) {
           const reason = other > 0 ? 'changedDuringRewind' : 'changedSincePreview';
           left.add(name, reason, id, other > 0 ? users[other - 1] : undefined);
-          if (DELETED.has(cls)) kept.add(id, LEFT_FLAG[reason]);
+          if (DELETED.has(cls) && early?.gone(id) !== true) kept.add(id, LEFT_FLAG[reason]);
           continue;
         }
         if (limits !== undefined && picked) {

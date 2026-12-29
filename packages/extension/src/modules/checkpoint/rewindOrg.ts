@@ -2372,17 +2372,12 @@ class Rewind {
     // What it sent so far, its reads and the automation's, and what its
     // writes and the reads after them take; the read of the deliverability
     // and the lease of its mute named apart. The lease goes through a
-    // connection of its own as the rewind writes: counted nowhere, a mute
-    // that assigns one set sent six requests past its gate, two of them
-    // writes, and a lease another run left was taken back past it too.
-    // Limited to some objects, what goes with a parent is what goes with one
-    // it deletes, as its plan says, not as the diff of every object says.
+    // connection of its own: counted nowhere, a mute that assigns one set sent
+    // six requests past its gate, and so did a lease another run left.
     // What goes with a parent is what goes with one it deletes, as its plan
-    // says, not as the diff of every object says: limited to some objects,
-    // or keeping records for what hangs from them, the plan sends on their
-    // own records the diff counts gone with their parent. What it writes to
-    // the objects not picked is its plan's too, as its preview prices it
-    // (`unpickedActsOf`).
+    // says, not as the diff of every object says: the plan sends on their own
+    // records the diff counts gone with their parent. What it writes to the
+    // objects not picked is its plan's too (`unpickedActsOf`).
     const pickedDiff = diffOfPicked(fresh.diff, this.picked);
     const unpicked = this.unpickedWrites(fresh.diff, first.plan);
     const rest = rewindWritesCost({
