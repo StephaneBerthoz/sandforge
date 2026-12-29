@@ -110,10 +110,25 @@ describe('RealtimeSessionRuns', () => {
     });
 
     expect(screen.getByTestId('realtime-session-session-1').textContent).toMatch(
-      /^org-source → org-dev, started 2026-10-24 \d\d:\d\d: the window closed before it stopped$/,
+      /^org-source → org-dev, started 2026-10-24 \d\d:\d\d: how it ended was not kept, as when its window closes while it runs$/,
     );
     expect(screen.getByTestId('realtime-session-in-flight-session-1').textContent).toBe(
       'Its call of 3 Lead rows never got its answer back: those the target took are in the org but not listed here.',
+    );
+  });
+
+  it('says a session whose own file took no more lines, not that a window closed, and what to do', () => {
+    render(<RealtimeSessionRuns />);
+
+    answer('sync:removal:list', 'sync:removal:list:response', {
+      runs: [{ ...SESSION, endedAt: undefined, stoppedByFile: true }],
+    });
+
+    expect(screen.getByTestId('realtime-session-session-1').textContent).toMatch(
+      /^org-source → org-dev, started 2026-10-24 \d\d:\d\d$/,
+    );
+    expect(screen.getByTestId('realtime-session-stopped-by-file-session-1').textContent).toBe(
+      'The file on this machine that keeps what it writes took no more lines, its end among them. Free some disk space, or restore the right to write there, before the next session. The last records it wrote may be missing here: “Sweep first” looks for them.',
     );
   });
 

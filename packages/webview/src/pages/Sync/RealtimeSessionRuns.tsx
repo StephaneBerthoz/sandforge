@@ -68,8 +68,24 @@ export const RealtimeSessionRuns: React.FC = () => {
                     started: dateOf(run.startedAt),
                     ended: dateOf(run.endedAt),
                   })
-                : t('runRemoval.sync.sessionRunCut', { ...orgsOf, started: dateOf(run.startedAt) })}
+                : run.stoppedByFile
+                  ? t('runRemoval.sync.sessionRunNoEnd', {
+                      ...orgsOf,
+                      started: dateOf(run.startedAt),
+                    })
+                  : t('runRemoval.sync.sessionRunCut', {
+                      ...orgsOf,
+                      started: dateOf(run.startedAt),
+                    })}
             </p>
+            {run.stoppedByFile && !run.runningElsewhere && (
+              <p
+                className="text-[11px] text-status-warning"
+                data-testid={`realtime-session-stopped-by-file-${run.runId}`}
+              >
+                {t('runRemoval.sync.sessionByFile')}
+              </p>
+            )}
             {run.runningElsewhere && (
               <p
                 className="text-[11px] text-text-secondary"

@@ -13,6 +13,7 @@ import {
   getJsforceConnection,
   sessionRefusedOn,
 } from '../../core/connection/ConnectionHelper.js';
+import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import {
@@ -26,6 +27,8 @@ import {
 } from '../../modules/sync/SyncRunCreations.js';
 import { overwriteBackupIdOf } from '../../modules/sync/syncOverwrites.js';
 import { runsNotedIn } from '../../modules/forge/storageWritten.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import { createMockBroker, inboundRequest } from '../../test/mockFactories.js';
 import { sayIn } from '../../test/sayIn.js';
 import type { HandlerDeps, InboundRequest } from './HandlerTypes';
@@ -45,7 +48,7 @@ const STORAGE = path.join(path.sep, 'storage');
 const SESSION_USER = '005000000000001AAA';
 
 /** A disk in memory, as the runs' store writes it. */
-function memoryRuns(): SyncRunCreations {
+function memoryRuns(full: () => boolean = () => false): SyncRunCreations {
   const files = new Map<string, string>();
   const deps: SyncRunCreationsDeps = {
     storagePath: STORAGE,
@@ -58,6 +61,7 @@ function memoryRuns(): SyncRunCreations {
       files.set(filePath, content);
     },
     appendFile: async (filePath, content) => {
+      if (full()) throw new Error('ENOSPC: no space left on device');
       files.set(filePath, (files.get(filePath) ?? '') + content);
     },
     rename: async (from, to) => {
@@ -175,6 +179,8 @@ function setup(
     heavy?: readonly string[];
     /** The API requests the target has left today; not told when absent. */
     requestsLeft?: number;
+    /** Whether the disk takes no more of the session's file. */
+    diskFull?: () => boolean;
     /** The language the editor is set to; English when absent. */
     language?: string;
   } = {},
@@ -253,7 +259,7 @@ function setup(
     identity: vi.fn(async () => ({ user_id: SESSION_USER })),
   };
   const handler = new RealtimeHandler(deps, access);
-  const runs = memoryRuns();
+  const runs = memoryRuns(options.diskFull);
   const backups: Array<{ objectApiName: string; records: unknown[] }> = [];
   handler.setRunCreations(runs);
   handler.setBackupRecordStore({
@@ -267,7 +273,7 @@ function setup(
       ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
     );
   const ofType = (type: string) => posted().filter((m) => m.type === type);
-  return { handler, access, transport, runs, backups, sent, ofType, broker, limits };
+  return { handler, access, transport, runs, backups, sent, ofType, broker, limits, configStore };
 }
 
 /** A trigger that runs a query per record, on a call of more than it can take. */
@@ -489,6 +495,42 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     // Stopped after, it writes no second end.
     await handler.handle(request('realtime:stop', { sessionId }));
     expect((await runs.list()).filter((run) => run.runId === sessionId)).toHaveLength(1);
+  });
+
+  it('says in the audit trail that its own file took no more, which has then no end to say it', async () => {
+    let full = false;
+    const { handler, transport, runs, ofType, configStore } = setup({ diskFull: () => full });
+    await handler.handle(start());
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+    transport.send('/data/LeadChangeEvent', leadChange(7, 'UPDATE', { Title: 'Buyer' }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    full = true;
+    await handler.handle(request('realtime:stop', { sessionId }));
+
+    expect((await runs.get(sessionId))?.end).toBeUndefined();
+    const store = configStore as unknown as ConfigStore;
+    expect(new AuditTrailStore(store).read()[0]?.details).toMatchObject({
+      code: 'RUN_FILE_UNWRITTEN',
+      keptAs: sessionId,
+    });
+    expect(stoppedByFile(store).run(sessionId)).toBe(true);
+    // Its user is told once that some of what it wrote was not kept.
+    expect(ofType('notification')).toHaveLength(1);
+  });
+
+  it('says nothing of its file in the audit trail when it took every line', async () => {
+    const { handler, transport, ofType, configStore } = setup();
+    await handler.handle(start());
+    const sessionId = String(ofType('realtime:started')[0].payload.sessionId);
+    transport.send('/data/LeadChangeEvent', leadChange(7, 'UPDATE', { Title: 'Buyer' }));
+    await vi.advanceTimersByTimeAsync(150);
+
+    await handler.handle(request('realtime:stop', { sessionId }));
+
+    const store = configStore as unknown as ConfigStore;
+    expect(new AuditTrailStore(store).read()[0]?.details?.code).toBeUndefined();
+    expect(stoppedByFile(store).run(sessionId)).toBe(false);
   });
 
   it('ends what a session wrote as the extension deactivates', async () => {

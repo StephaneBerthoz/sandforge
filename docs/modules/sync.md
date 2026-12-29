@@ -407,7 +407,9 @@ Before execution, the Review step shows:
   Production Guard refuses the removal on a production org. A
   session still writing, in this window or another, is not offered; one a
   closed window cut short is listed with the call it had under way, whose
-  rows the target may hold and the list may lack.
+  rows the target may hold and the list may lack. One whose file on this
+  machine took no more lines, the disk full or closed to your user, says so
+  and what to do, not that its window closed.
 - **Encrypted fields read masked** -- as a Sync run leaves them out, a classic
   encrypted field (`encryptedstring`) that the user SandForge reads the
   source as sees masked, lacking View Encrypted Data, goes in no change the

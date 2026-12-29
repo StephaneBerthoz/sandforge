@@ -12,7 +12,7 @@ import { AuditTrailStore } from './auditTrail.js';
 
 /** What tells whether its own file stopped a run, or a load. */
 export interface StoppedByFile {
-  /** Whether it stopped the run kept under `runId`, its operation's id. */
+  /** Whether it stopped the run kept under `runId`, its operation's id or a session's. */
   run(runId: string): boolean;
   /**
    * Whether it stopped the load into `orgId` whose journal says it began at
@@ -31,7 +31,12 @@ export function stoppedByFile(configStore: Pick<ConfigStore, 'get' | 'set'>): St
   const entries = new AuditTrailStore(configStore)
     .read()
     .filter(({ details }) => details?.code === RUN_FILE_UNWRITTEN);
-  const runs = new Set(entries.map(({ operationId }) => operationId));
+  // A real-time session keeps its file under an id of its own, which its entry says.
+  const runs = new Set(
+    entries.flatMap(({ operationId, details }) =>
+      details?.keptAs === undefined ? [operationId] : [operationId, String(details.keptAs)],
+    ),
+  );
   return {
     run: (runId) => runs.has(runId),
     load: (orgId, startedAt) => {

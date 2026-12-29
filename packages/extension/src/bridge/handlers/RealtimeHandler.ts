@@ -65,6 +65,7 @@ import {
   type FeedEvent,
   type SessionSnapshot,
 } from '../../modules/realtime/RealtimeSession.js';
+import { RUN_FILE_UNWRITTEN } from '../../core/engine/callLines.js';
 import { ReplayStore } from '../../modules/realtime/ReplayStore.js';
 import { openSessionRun, sessionStatusOf } from '../../modules/realtime/sessionRun.js';
 import { SessionDeletions } from '../../modules/realtime/sessionDeletions.js';
@@ -330,9 +331,9 @@ interface RunningSession extends SessionAsked {
   /**
    * Writes how a session that writes ended into what it kept (`sessionRun`),
    * once; nothing for one that only watches, or in a window that keeps no
-   * run.
+   * run. Answers why some of it could not be kept, if it could not.
    */
-  endRun: () => Promise<void>;
+  endRun: () => Promise<string | undefined>;
 }
 
 /**
@@ -575,7 +576,7 @@ export class RealtimeHandler implements DomainHandler {
     this.lastMetrics = current.session.metrics();
     current.finish();
     // Its last batch written, what it wrote ends: removable from its tab.
-    await current.endRun();
+    const unkept = await current.endRun();
     if (current.guard && current.session.snapshot().watchedObjects.length > 0) {
       // A session that wrote is one run of the trail, recorded when it ends;
       // one that received nothing, its source having refused it, wrote nothing.
@@ -586,6 +587,10 @@ export class RealtimeHandler implements DomainHandler {
         orgId: current.targetOrgId,
         outcome: sessionStatusOf(this.lastMetrics),
         guard: current.guard,
+        // Said here, under the id of its file, which took no line of its end.
+        ...(unkept !== undefined
+          ? { code: RUN_FILE_UNWRITTEN, details: { keptAs: current.session.sessionId } }
+          : {}),
         source: { origin: 'org', orgId: current.sourceOrgId },
       });
     }
@@ -800,8 +805,10 @@ export class RealtimeHandler implements DomainHandler {
       // rejection nobody handles.
       ended.catch(() => undefined);
       /** How the session ended, written into what it kept, once; then its removal is offered. */
-      const endRun = async (): Promise<void> => {
-        if (!run) return;
+      let ending: Promise<string | undefined> | undefined;
+      const endRun = (): Promise<string | undefined> => (ending ??= writeEnd());
+      const writeEnd = async (): Promise<string | undefined> => {
+        if (!run) return undefined;
         const unkept = await run
           .end({
             status: sessionStatusOf(session.metrics()),
@@ -817,6 +824,7 @@ export class RealtimeHandler implements DomainHandler {
             this.say(SESSION_TEXTS.notAllKept, { reason: unkept }),
           );
         }
+        return unkept;
       };
       const written = new Set(plans.map((plan) => changeEventChannel(plan.objectApiName)));
       const session: RealtimeSession = new RealtimeSession(

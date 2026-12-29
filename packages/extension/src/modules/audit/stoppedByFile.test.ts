@@ -39,6 +39,20 @@ describe('stoppedByFile', () => {
     expect(stoppedByFile(trailOf()).run('op-full')).toBe(false);
   });
 
+  it('names a run kept under an id of its own, a real-time session, by the id its entry says', () => {
+    const byFile = stoppedByFile(
+      trailOf({
+        action: 'realtime_sync',
+        module: 'sync',
+        operationId: 'req-1',
+        details: { code: RUN_FILE_UNWRITTEN, keptAs: 'session-1' },
+      }),
+    );
+
+    expect(byFile.run('session-1')).toBe(true);
+    expect(byFile.run('session-2')).toBe(false);
+  });
+
   it('tells a load by its org and the moment its journal began, within the span of its entry', () => {
     const byFile = stoppedByFile(
       trailOf({
