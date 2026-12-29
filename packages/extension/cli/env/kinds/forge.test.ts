@@ -1070,6 +1070,20 @@ describe('what the org to fill would refuse every row of a forge resource for', 
     );
   });
 
+  it('says of a field only a person account holds that the org requires it of a person account', () => {
+    const run = converted(tables);
+    const ofPersons = {
+      ...required,
+      field: 'Birth_Date__pc',
+      detail: { type: 'date', reason: 'not-in-source', personAccountsOnly: true },
+    };
+
+    expect(forgeTargetRefusal(answer([ofPersons]), run.template)).toContain(
+      'would refuse its rows: Account.Birth_Date__pc, which the org requires of a person account ' +
+        'and the clone does not write. ',
+    );
+  });
+
   it('lets through a field the template gives a value, which the clone writes', () => {
     const run = converted(tables);
     const given = {

@@ -1057,6 +1057,11 @@ export const forgeDryRunAnswerSchema = z.object({
             severity: z.string().min(1),
             objectApiName: z.string().min(1),
             field: z.string().min(1).optional(),
+            detail: z
+              .object({ personAccountsOnly: z.boolean().optional() })
+              .loose()
+              .optional()
+              .catch(undefined),
           })
           .loose(),
       ),
@@ -1197,7 +1202,11 @@ export function forgeTargetRefusal(
         case 'required_field_missing':
           return given.has(name.toLowerCase())
             ? []
-            : [`${name}, which the org requires and the clone does not write`];
+            : [
+                `${name}, which the org requires` +
+                  (gap.detail?.personAccountsOnly === true ? ' of a person account' : '') +
+                  ' and the clone does not write',
+              ];
         case 'object_not_createable':
         case 'object_through_parent':
           return [`${name}, which the user it writes as may not create`];
