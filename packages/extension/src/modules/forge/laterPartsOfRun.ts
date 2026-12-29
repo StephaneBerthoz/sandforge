@@ -116,13 +116,21 @@ export function laterPartsReader(
 ): (forgeId: string) => Promise<RunLaterPart[]> {
   const { journal } = known;
   const read = new Map<string, Promise<RunPartSaid[]>>();
-  const partsIn = (journalId: string, ofARetry: boolean): Promise<RunPartSaid[]> => {
+  // Told by its entry, whichever part of its journal is asked first: a retry
+  // of a version before does not say in its journal that it is one.
+  const ofRetries = new Set(
+    known.history.flatMap(({ retryOf, resumed, journalId }) =>
+      retryOf !== undefined && !resumed && journalId !== undefined ? [journalId] : [],
+    ),
+  );
+  const partsIn = (journalId: string): Promise<RunPartSaid[]> => {
     const parts =
       read.get(journalId) ??
       (async () => {
         // Asked of a journal that is gone, the store would open an empty one.
         if (!journal || !(await journal.present([journalId])).has(journalId)) return [];
-        return await runPartsSaid(journal.linesAt(journal.pathOf(journalId)), ofARetry);
+        const lines = journal.linesAt(journal.pathOf(journalId));
+        return await runPartsSaid(lines, ofRetries.has(journalId));
       })().catch((err: unknown) => {
         onUnread(err);
         return [];
@@ -132,7 +140,7 @@ export function laterPartsReader(
   };
   const partOf = async (entry: ForgeExecutionResult): Promise<RunLaterPart | undefined> => {
     if (entry.journalId && (entry.remapInJournal || !entry.writtenBetween)) {
-      const parts = await partsIn(entry.journalId, entry.resumed !== true);
+      const parts = await partsIn(entry.journalId);
       const said = parts.find(({ part }) => part === entry.journalPart);
       const inJournal = said && laterPartOf(said);
       if (inJournal) {

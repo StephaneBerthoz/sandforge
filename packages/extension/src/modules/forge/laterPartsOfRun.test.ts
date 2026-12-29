@@ -216,6 +216,33 @@ describe('laterPartsReader', () => {
     expect(ofTheRetry[0]).not.toHaveProperty('apart');
   });
 
+  it.each([
+    ['newest', (entries: ForgeExecutionResult[]) => entries],
+    ['oldest', (entries: ForgeExecutionResult[]) => [...entries].reverse()],
+  ])(
+    'says what a retry cut and taken up linked to, whatever part of it is read first: the %s',
+    async (_first, inOrder) => {
+      const part = { part: { n: 1, startedAt: at('10:03:00') } };
+      const after = ['x', '1.1', 'Task', at('10:03:01'), ['Subject'], [[id('00T', 1), 'f']], []];
+      const { journal } = journals(
+        ['run-retry'],
+        [LINES[0], ...LINES.slice(3), JSON.stringify(part), JSON.stringify(after)],
+      );
+      const itsResume = retryInJournal({
+        forgeId: 'run-retry-2',
+        retryOf: 'run-retry',
+        resumed: true,
+        journalPart: 1,
+      });
+
+      const later = await laterPartsReader(
+        known(inOrder([itsResume, retryInJournal()]), journal),
+        vi.fn(),
+      )(JOURNAL);
+      expect(later.flatMap(({ linked = [] }) => linked)).toEqual([id('00K', 901)]);
+    },
+  );
+
   it('follows a resume of a resume, through the plan of a part the history dropped, and none of another org', async () => {
     const third = resumed({
       forgeId: 'run-3',
