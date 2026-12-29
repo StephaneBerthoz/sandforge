@@ -26,6 +26,7 @@ describe('RUN_NOTES', () => {
 
   it('says of a record deleted before the one it hung from what a removal cannot do', () => {
     expect(RUN_NOTES.hangingFromUnread('Contact', WHY)).toContain('cannot bring back');
-    expect(RUN_NOTES.relationsDeletedFirst(2)).toContain('cannot bring those relations back');
+    expect(RUN_NOTES.restoredOnlyWithAnother(2, 'Product2')).toContain('cannot bring them back');
+    expect(RUN_NOTES.relationsUnkept(2, WHY)).toContain('cannot make them again');
   });
 });

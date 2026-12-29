@@ -783,6 +783,18 @@ const SENTENCES: readonly Wording[] = [
       'name, which the run would delete too: Salesforce restores none of those from the recycle ' +
       'bin, so the removal of the run could not bring them back. Export them first to keep them.',
   ),
+  wording(
+    'syncNotes.mayNotComeBackAlone',
+    'Up to {{count}} record(s) of {{object}} would be gone for good: Salesforce restores a ' +
+      'record of this object only along with the one it hangs from, when it was deleted with ' +
+      'it. The removal of the run could not bring them back. Export them first to keep them.',
+  ),
+  wording(
+    'syncNotes.relationsMadeAgain',
+    'Up to {{count}} relation(s) of contacts to other accounts would be gone for good: ' +
+      'Salesforce restores none of them from the recycle bin. The removal of the run would make ' +
+      'each again, with its role and its dates, under a new Id.',
+  ),
   ...RUN_SENTENCES,
 ];
 

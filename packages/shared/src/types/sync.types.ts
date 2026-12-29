@@ -418,10 +418,19 @@ export interface SyncDeltaOutcome {
   /**
    * Of `deleted`, the records Salesforce brings back no more, a record they
    * hang from or name being deleted after them: the removal of the run cannot
-   * bring them back. In a simulation, those a run may lose so, at most.
-   * Absent when none.
+   * bring them back. Of `AccountContactRelation`, with those a person made in
+   * the target that went too, which `deleted` does not count, and which the
+   * removal makes again under a new Id. In a simulation, those a run may lose
+   * so, at most. Absent when none.
    */
   notComingBack?: number;
+  /**
+   * Of the accounts, where the run writes no `AccountContactRelation`: the
+   * relations of contacts to other accounts gone for good with what it
+   * deleted, as `notComingBack` counts them. In a simulation, at most. Absent
+   * when none.
+   */
+  relationsNotComingBack?: number;
   /** Why the deletions could not be carried, when they could not. */
   deletionError?: string;
   /**

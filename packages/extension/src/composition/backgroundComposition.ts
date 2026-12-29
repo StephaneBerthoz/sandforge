@@ -1869,16 +1869,34 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
     );
   }
   if (question.deletions) {
-    const { records, notComingBack } = question.deletions;
-    lines.push(
-      vscode.l10n.t(
-        'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
-        records,
-        question.org,
-        notComingBack.reduce((sum, { rows }) => sum + rows, 0),
-        notComingBack.map(({ objectApiName, rows }) => `${objectApiName}: ${rows}`).join(', '),
-      ),
-    );
+    const { records, notComingBack, relationsMadeAgain = 0 } = question.deletions;
+    if (notComingBack.length === 0) {
+      lines.push(
+        vscode.l10n.t(
+          'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin.',
+          records,
+          question.org,
+        ),
+      );
+    } else {
+      lines.push(
+        vscode.l10n.t(
+          'It also deletes up to {0} records of {1} that the source deleted. Removing the run brings them back from the recycle bin, but up to {2} of them ({3}): Salesforce restores none that is deleted before a record it hangs from or names, deleted too. Export those first to keep them.',
+          records,
+          question.org,
+          notComingBack.reduce((sum, { rows }) => sum + rows, 0),
+          notComingBack.map(({ objectApiName, rows }) => `${objectApiName}: ${rows}`).join(', '),
+        ),
+      );
+    }
+    if (relationsMadeAgain > 0) {
+      lines.push(
+        vscode.l10n.t(
+          'Up to {0} relations of contacts to other accounts go for good with them: Salesforce restores none of them from the recycle bin. Removing the run makes each again, with its role and its dates, under a new Id.',
+          relationsMadeAgain,
+        ),
+      );
+    }
   }
   if (question.aboveRecords !== undefined) {
     lines.push(

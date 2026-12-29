@@ -8,11 +8,13 @@
  * one it went with. It never gives back one deleted before a record it hangs
  * from or names by such a lookup, once that one is deleted too: seen live on a
  * contact and on a case deleted before their account, and on an opportunity
- * gone with its account before its price book (`emptyOrder.ts`).
+ * gone with its account before its price book (`emptyOrder.ts`). Nor one of
+ * an object it restores only with another, deleted on its own.
  */
 
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { REFUSING_CASCADES } from '../../core/removal/refusingCascades.js';
 import { emptyOrderOf } from '../dataops/empty/emptyOrder.js';
 import {
@@ -22,6 +24,7 @@ import {
   type Relation,
 } from '../dataops/empty/emptyRelations.js';
 import { idLists } from '../dataops/RecordRemoval.js';
+import { relationsTaken } from './relationsTaken.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
 /** Records asked about in one statement. */
@@ -31,13 +34,15 @@ const RECORDS_PER_STATEMENT = 200;
 export const idKey = (id: string): string => id.slice(0, 15);
 
 /** What the target's describe of an object says of the lookups at it, and of its own. */
-type TyingFields = Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields'>;
+type TyingFields = Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields' | 'undeletable'>;
 
 /** The lookups between the objects deleted from, and what their describes name. */
 export interface DeletionRelations {
   relations: readonly Relation[];
   /** Per object described, the names of its fields; an object whose describe names none is absent. */
   named: ReadonlyMap<string, ReadonlySet<string>>;
+  /** Those whose records the recycle bin gives back only with another (`undeletable: false`). */
+  onlyWithAnother: ReadonlySet<string>;
 }
 
 /**
@@ -92,6 +97,11 @@ export async function relationsAmong(
         fields ? [[name, new Set(fields.map((field) => field.name))] as const] : [],
       ),
     ),
+    onlyWithAnother: new Set(
+      names.filter(
+        (name) => name === ACCOUNT_CONTACT_RELATION || described.get(name)?.undeletable === false,
+      ),
+    ),
   };
 }
 
@@ -132,6 +142,16 @@ export interface RecordTies {
   keeps: ReadonlySet<string>;
   /** Whether the org may refuse to delete it with the one it hangs from: an opportunity closed won. */
   mayRefuse: boolean;
+  /** Whether the recycle bin gives it back only with one it hangs from: gone on its own, it is lost. */
+  onlyWithAnother?: true;
+  /**
+   * Whether no deletion of the source names it: the platform takes it along
+   * with one it hangs from, the relation a person made between a contact and
+   * another account.
+   */
+  unnamed?: true;
+  /** Whether what it holds was kept before it went: the removal of the run makes it again. */
+  valuesKept?: true;
 }
 
 /** A record tied to none. */
@@ -159,13 +179,14 @@ export interface TiesRead {
 export async function tiesOf(
   objectApiName: string,
   ids: readonly string[],
-  { relations, named }: DeletionRelations,
+  { relations, named, onlyWithAnother }: DeletionRelations,
   query: ((soql: string) => Promise<readonly unknown[]>) | undefined,
   signal?: AbortSignal,
 ): Promise<TiesRead> {
   const tying = relations.filter(({ child, kind }) => child === objectApiName && kind !== 'lookup');
+  const alone = onlyWithAnother.has(objectApiName) ? { onlyWithAnother: true as const } : {};
   if (tying.length === 0 || !query) {
-    return { records: ids.map((id) => untied(objectApiName, id)) };
+    return { records: ids.map((id) => ({ ...untied(objectApiName, id), ...alone })) };
   }
   const refuses = REFUSING_CASCADES.flatMap(({ child, field, parent, rows }) =>
     child === objectApiName &&
@@ -219,8 +240,8 @@ export async function tiesOf(
   }
   return {
     records: ids.map((id) => {
-      const ties = read.get(idKey(id));
-      return ties ? { ...ties, id } : untied(objectApiName, id);
+      const ties = read.get(idKey(id)) ?? untied(objectApiName, id);
+      return { ...ties, id, ...alone };
     }),
     ...(unread.length > 0 ? { unread: { ids: unread, why } } : {}),
   };
@@ -241,6 +262,11 @@ export class DeletionsGone {
     return this.deletes;
   }
 
+  /** Whether a record was taken in. */
+  knows(id: string): boolean {
+    return this.ties.has(idKey(id));
+  }
+
   /** Take in a record to delete. */
   tie(record: RecordTies): void {
     const key = idKey(record.id);
@@ -253,7 +279,7 @@ export class DeletionsGone {
   }
 
   /** The records that hang from one of `ids`, or from one that does, among those `left` holds. */
-  under(ids: readonly string[], left: ReadonlyMap<string, RecordTies>): RecordTies[] {
+  under(ids: readonly string[], left: Pick<ReadonlyMap<string, RecordTies>, 'get'>): RecordTies[] {
     const met = new Set(ids.map(idKey));
     const under: RecordTies[] = [];
     const next = [...met];
@@ -294,6 +320,7 @@ export class DeletionsGone {
         if ((this.goneAt.get(other) ?? this.deletes) < this.deletes) lose(other);
       }
     }
+    if (this.ties.get(taken[0])?.onlyWithAnother) lose(taken[0]);
     return lost;
   }
 
@@ -330,7 +357,9 @@ export const rootsOf = (
 ): RecordTies[] =>
   [...left.values()].filter(
     (record) =>
-      record.objectApiName === objectApiName && ![...record.goesWith].some((key) => left.has(key)),
+      record.objectApiName === objectApiName &&
+      !record.unnamed &&
+      ![...record.goesWith].some((key) => left.has(key)),
   );
 
 /**
@@ -379,7 +408,7 @@ export function neverBackOf(
   // Those refused stay, and what hangs from them goes on its own; so does a ring.
   for (const key of refused.keys()) left.delete(key);
   pass();
-  [...left.values()].forEach(go);
+  [...left.values()].filter(({ unnamed }) => !unnamed).forEach(go);
   return lost;
 }
 
@@ -390,6 +419,31 @@ export const mayNotComeBackWords = (records: number, objectApiName: string): str
   'recycle bin, so the removal of the run could not bring them back. Export them first to keep ' +
   'them.';
 
+/** The same of an object whose records the recycle bin gives back only with another. */
+export const mayNotComeBackAloneWords = (records: number, objectApiName: string): string =>
+  `Up to ${records} record(s) of ${objectApiName} would be gone for good: Salesforce restores a ` +
+  'record of this object only along with the one it hangs from, when it was deleted with it. ' +
+  'The removal of the run could not bring them back. Export them first to keep them.';
+
+/** The same of the relations of contacts to other accounts, which the removal makes again. */
+export const relationsMadeAgainWords = (relations: number): string =>
+  `Up to ${relations} relation(s) of contacts to other accounts would be gone for good: ` +
+  'Salesforce restores none of them from the recycle bin. The removal of the run would make each ' +
+  'again, with its role and its dates, under a new Id.';
+
+/** What a dry run says of `records` records of an object, as {@link foreseeNeverBack} counts them. */
+export async function foreseenWords(
+  records: number,
+  objectApiName: string,
+  describe: DeletionsForeseen['describe'],
+): Promise<string> {
+  if (objectApiName === ACCOUNT_CONTACT_RELATION) return relationsMadeAgainWords(records);
+  const { undeletable } = (await describe?.(objectApiName).catch(() => undefined)) ?? {};
+  return undeletable === false
+    ? mayNotComeBackAloneWords(records, objectApiName)
+    : mayNotComeBackWords(records, objectApiName);
+}
+
 /** What {@link foreseeNeverBack} is asked with. */
 export interface DeletionsForeseen {
   /** The objects the run may delete from, in the order it writes them. */
@@ -399,12 +453,17 @@ export interface DeletionsForeseen {
   describe?: (objectApiName: string) => Promise<TyingFields>;
   query?: (soql: string) => Promise<readonly unknown[]>;
   signal?: AbortSignal;
+  /** Told why the relations of contacts to other accounts that go too could not all be read. */
+  relationsUnread?: (why: string) => void;
 }
 
 /**
- * Per object, how many of the records a run would delete its removal would
- * not bring back, at most; an object with none is absent. One the target
- * would not read the lookups of goes on its own, and is not counted.
+ * Per object, how many of the records a run would delete the recycle bin
+ * would not give back to its removal, at most; an object with none is absent.
+ * Those of the relations of contacts to other accounts that go with them are
+ * counted under their own object, whether the source deleted them or a person
+ * made them in the target: see `relationsTaken.ts`. One the target would not
+ * read the lookups of goes on its own, and is not counted.
  */
 export async function foreseeNeverBack({
   written,
@@ -412,17 +471,34 @@ export async function foreseeNeverBack({
   describe,
   query,
   signal,
+  relationsUnread,
 }: DeletionsForeseen): Promise<ReadonlyMap<string, number>> {
   const names = [...written].reverse();
   const among = await relationsAmong(names, describe);
   const counts = new Map<string, number>();
-  if (among.relations.every(({ kind }) => kind === 'lookup')) return counts;
+  const tied = among.relations.some(({ kind }) => kind !== 'lookup');
+  if (!tied && among.onlyWithAnother.size === 0) return counts;
   const records: RecordTies[] = [];
   for (const name of names) {
     const ids = await named(name);
     if (ids.length > 0) records.push(...(await tiesOf(name, ids, among, query, signal)).records);
   }
-  for (const { objectApiName } of neverBackOf(records, sendingOrder(names, among.relations))) {
+  const { relations, unread } = await relationsTaken(records, {
+    ...(describe ? { describe } : {}),
+    ...(query ? { query } : {}),
+    ...(signal ? { signal } : {}),
+  });
+  if (unread !== undefined) relationsUnread?.(unread);
+  // One the source deleted too is counted once, as what is known of it now says.
+  const beside = new Map(relations.map(({ ties }) => [idKey(ties.id), ties]));
+  const going = records.map((record): RecordTies => {
+    const ties = beside.get(idKey(record.id));
+    if (!ties) return record;
+    beside.delete(idKey(record.id));
+    return { ...ties, unnamed: undefined };
+  });
+  going.push(...beside.values());
+  for (const { objectApiName } of neverBackOf(going, sendingOrder(names, among.relations))) {
     counts.set(objectApiName, (counts.get(objectApiName) ?? 0) + 1);
   }
   return counts;

@@ -912,6 +912,24 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(runQuestionDetail(sync).split('\n')).toContain(LINE);
     expect(runQuestionDetail({ ...sync, deletions: undefined })).not.toContain('It also deletes');
 
+    const RELATIONS =
+      'Up to 2 relations of contacts to other accounts go for good with them: Salesforce ' +
+      'restores none of them from the recycle bin. Removing the run makes each again, with its ' +
+      'role and its dates, under a new Id.';
+    expect(
+      runQuestionDetail({ ...sync, deletions: { ...deletions, relationsMadeAgain: 2 } }),
+    ).toContain(`${LINE}\n${RELATIONS}`);
+    // Of a delta all of whose records come back but the relations that went with them.
+    expect(
+      runQuestionDetail({
+        ...sync,
+        deletions: { records: 3, notComingBack: [], relationsMadeAgain: 2 },
+      }),
+    ).toContain(
+      'It also deletes up to 3 records of DEV that the source deleted. Removing the run brings ' +
+        `them back from the recycle bin.\n${RELATIONS}`,
+    );
+
     // A delta that only deletes writes nothing, and takes no storage.
     expect(
       runQuestionDetail({

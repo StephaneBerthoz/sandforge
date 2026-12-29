@@ -5,9 +5,12 @@ import { fakeId } from '../../test/sampleSource.js';
 import {
   DeletionsGone,
   foreseeNeverBack,
+  foreseenWords,
+  mayNotComeBackAloneWords,
   mayNotComeBackWords,
   neverBackOf,
   relationsAmong,
+  relationsMadeAgainWords,
   sendingOrder,
   tiesOf,
   untied,
@@ -15,7 +18,7 @@ import {
 } from './deletionTies.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 
-type Tying = Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields'>;
+type Tying = Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields' | 'undeletable'>;
 
 /** The fields of a describe, a lookup by the objects it names. */
 const fieldsOf = (fields: Readonly<Record<string, readonly string[]>>): FieldInfo[] =>
@@ -262,7 +265,77 @@ describe('mayNotComeBackWords', () => {
   });
 });
 
+describe('foreseenWords', () => {
+  const describeAs = async (name: string): Promise<Tying> => ({
+    ...(name === 'CampaignMember' ? { undeletable: false } : {}),
+  });
+
+  it('say what each object loses, and that the removal makes a relation of contacts again', async () => {
+    expect(await foreseenWords(3, 'Case', describeAs)).toBe(mayNotComeBackWords(3, 'Case'));
+    expect(await foreseenWords(2, 'AccountContactRelation', describeAs)).toBe(
+      relationsMadeAgainWords(2),
+    );
+    expect(await foreseenWords(1, 'CampaignMember', describeAs)).toBe(
+      mayNotComeBackAloneWords(1, 'CampaignMember'),
+    );
+    expect(await foreseenWords(1, 'Case', undefined)).toBe(mayNotComeBackWords(1, 'Case'));
+  });
+
+  it('are told by the panel in its own words', () => {
+    expect(syncNoteWords(mayNotComeBackAloneWords(3, 'CampaignMember'))).toEqual([
+      { key: 'syncNotes.mayNotComeBackAlone', params: { count: 3, object: 'CampaignMember' } },
+    ]);
+    expect(syncNoteWords(relationsMadeAgainWords(2))).toEqual([
+      { key: 'syncNotes.relationsMadeAgain', params: { count: 2 } },
+    ]);
+  });
+});
+
 describe('foreseeNeverBack', () => {
+  it('counts lost a record deleted on its own that the bin gives back only with another', async () => {
+    const [M1, M2] = [fakeId('00v', 1), fakeId('00v', 2)];
+    const { query } = reading({
+      CampaignMember: [
+        { Id: M1, ContactId: C1 },
+        { Id: M2, ContactId: C2 },
+      ],
+    });
+    const deletes = new Map([
+      ['Contact', [C1]],
+      ['CampaignMember', [M1, M2]],
+    ]);
+    const counts = await foreseeNeverBack({
+      written: ['Contact', 'CampaignMember'],
+      named: async (name) => deletes.get(name) ?? [],
+      describe: async (name) =>
+        name === 'Contact'
+          ? { deletedWith: new Set(['CampaignMember.ContactId']) }
+          : { undeletable: false, fields: fieldsOf({ Id: [], ContactId: ['Contact'] }) },
+      query,
+    });
+    // The first goes, and comes back, with its contact.
+    expect([...counts]).toEqual([['CampaignMember', 1]]);
+  });
+
+  it('says why the relations of contacts to other accounts could not be read', async () => {
+    const unread: string[] = [];
+    const counts = await foreseeNeverBack({
+      written: ['Account', 'Contact'],
+      named: async (name) => (name === 'Account' ? [A1] : [C1]),
+      describe: async (name) =>
+        name === 'Account'
+          ? { deletedWith: new Set(['Contact.AccountId', 'AccountContactRelation.AccountId']) }
+          : { fields: fieldsOf({ Id: [], AccountId: ['Account'] }) },
+      query: async (soql) => {
+        if (soql.includes('FROM AccountContactRelation')) throw new Error('timed out');
+        return [{ Id: C1, AccountId: A1 }];
+      },
+      relationsUnread: (why) => unread.push(why),
+    });
+    expect([...counts]).toEqual([]);
+    expect(unread).toEqual(['timed out']);
+  });
+
   it('counts per object, of what a run would delete, what its removal would not bring back', async () => {
     const { query } = reading({
       Case: [{ Id: K1, AccountId: A1 }],

@@ -126,10 +126,22 @@ export const RUN_SENTENCES: readonly Wording[] = [
       'deleted after.',
   ),
   wording(
-    'syncNotes.run.relationsDeletedFirst',
-    '{{count}} relation(s) to other accounts of the contacts that go with these accounts were ' +
-      'deleted first, as Salesforce asks before it deletes an account: the removal of the run ' +
-      'cannot bring those relations back.',
+    'syncNotes.run.relationsMadeAgain',
+    '{{count}} relation(s) of contacts to other accounts are gone for good: Salesforce restores ' +
+      'none of them from the recycle bin. The removal of the run makes each again, with its role ' +
+      'and its dates, under a new Id.',
+  ),
+  wording(
+    'syncNotes.run.relationsUnkept',
+    '{{count}} relation(s) of contacts to other accounts are gone for good: Salesforce restores ' +
+      'none of them from the recycle bin, and the removal of the run cannot make them again, ' +
+      'what they held not having been kept ({{why}}).',
+  ),
+  wording(
+    'syncNotes.run.relationsUnread',
+    'The relations of these contacts to other accounts could not be read in the target ' +
+      '({{why}}): how many go for good with what the run deletes is not known, and its removal ' +
+      'cannot make them again.',
   ),
   wording(
     'syncNotes.run.goneWithTheirsUnknown',
@@ -141,6 +153,12 @@ export const RUN_SENTENCES: readonly Wording[] = [
     '{{count}} record(s) of {{object}} were deleted before a record they hang from or name, ' +
       'which the run deleted too: Salesforce restores none of those from the recycle bin, so ' +
       'the removal of the run cannot bring them back.',
+  ),
+  wording(
+    'syncNotes.run.restoredOnlyWithAnother',
+    '{{count}} record(s) of {{object}} are gone for good: Salesforce restores a record of this ' +
+      'object only along with the one it hangs from, when it was deleted with it. The removal of ' +
+      'the run cannot bring them back.',
   ),
 
   // Files.

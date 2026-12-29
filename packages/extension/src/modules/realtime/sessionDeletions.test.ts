@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryRemovalOrg, type MemoryChild } from '../../test/memoryRemovalOrg.js';
 import { fakeId } from '../../test/sampleSource.js';
 import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
-import { SessionDeletions } from './sessionDeletions.js';
+import { SessionDeletions, type DeletionsRecord } from './sessionDeletions.js';
 
 const CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
   Account: [
@@ -19,7 +19,10 @@ const K1 = fakeId('500', 1);
 const R1 = fakeId('07k', 1);
 
 /** Two accounts, with a contact each, and the session's way of deleting there. */
-function deleting(objects?: readonly string[]) {
+function deleting(
+  objects?: readonly string[],
+  { keepRelations }: Pick<DeletionsRecord, 'keepRelations'> = {},
+) {
   const org = new MemoryRemovalOrg(CHILDREN);
   org.add('Account', { Id: A1 });
   org.add('Account', { Id: A2 });
@@ -59,6 +62,7 @@ function deleting(objects?: readonly string[]) {
         notComingBack: (name, ids) => void lines.push(`lost ${name} ${ids.join()}`),
       },
       onDeleted: (name, ids) => void (ids.length > 0 && lines.push(`gone ${name} ${ids.join()}`)),
+      ...(keepRelations ? { keepRelations } : {}),
     },
   });
   const sent = (): string[] =>
@@ -107,7 +111,7 @@ describe('SessionDeletions', () => {
   });
 
   it('says the relations of contacts deleted for the org to let an account go', async () => {
-    const { org, deletions, said, sent } = deleting();
+    const { org, deletions, said, sent, lines } = deleting();
     org.add('AccountContactRelation', { Id: R1, ContactId: C1, AccountId: A2, IsDirect: false });
 
     const { answerOf } = await deletions.send(
@@ -120,7 +124,42 @@ describe('SessionDeletions', () => {
     expect(answerOf(A1).success).toBe(true);
     expect(sent()).toContain(`AccountContactRelation ${R1}`);
     expect(said).toEqual([
-      [expect.stringMatching(/^1 relation of a contact to another account was/)],
+      [
+        '1 relation of a contact to another account is gone for good: Salesforce does not restore ' +
+          'it from the recycle bin, and the removal of the session cannot make it again, what it ' +
+          'held not having been kept.',
+      ],
+    ]);
+    expect(lines).toContain(`lost AccountContactRelation ${R1}`);
+  });
+
+  it('remembers what a relation held until the account it led to goes too, an hour after its contact', async () => {
+    const kept: unknown[] = [];
+    const { org, deletions, said, lines } = deleting(undefined, {
+      keepRelations: async (records) => void kept.push(...records),
+    });
+    org.add('AccountContactRelation', { Id: R1, ContactId: C1, AccountId: A2, IsDirect: false });
+
+    await deletions.send(new Map([['Contact', [C1]]]));
+
+    // It comes back with its contact until then: kept, and nothing said.
+    expect(kept).toEqual([{ Id: R1, ContactId: C1, AccountId: A2 }]);
+    expect(said).toEqual([]);
+
+    await deletions.send(
+      new Map([
+        ['Contact', [C2]],
+        ['Account', [A2]],
+      ]),
+    );
+
+    expect(lines).toContain(`lost AccountContactRelation ${R1}`);
+    expect(said).toEqual([
+      [
+        '1 relation of a contact to another account is gone for good: Salesforce does not restore ' +
+          'it from the recycle bin. The removal of the session makes it again, with its role and ' +
+          'its dates, under a new Id.',
+      ],
     ]);
   });
 

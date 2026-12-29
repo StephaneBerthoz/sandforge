@@ -64,10 +64,18 @@ export const RUN_NOTES = {
     `What some records of ${objectApiName} hang from could not be read in the target ` +
     `(${why}): each was sent on its own, and the removal of the ` +
     'run cannot bring back one whose parent it deleted after.',
-  relationsDeletedFirst: (relations: number): string =>
-    `${relations} relation(s) to other accounts of the contacts that go with these accounts ` +
-    'were deleted first, as Salesforce asks before it deletes an account: the removal of the ' +
-    'run cannot bring those relations back.',
+  relationsMadeAgain: (relations: number): string =>
+    `${relations} relation(s) of contacts to other accounts are gone for good: Salesforce ` +
+    'restores none of them from the recycle bin. The removal of the run makes each again, with ' +
+    'its role and its dates, under a new Id.',
+  relationsUnkept: (relations: number, why: string): string =>
+    `${relations} relation(s) of contacts to other accounts are gone for good: Salesforce ` +
+    'restores none of them from the recycle bin, and the removal of the run cannot make them ' +
+    `again, what they held not having been kept (${why}).`,
+  relationsUnread: (why: string): string =>
+    'The relations of these contacts to other accounts could not be read in the target ' +
+    `(${why}): how many go for good with what the run deletes is not known, and its removal ` +
+    'cannot make them again.',
   goneWithTheirsUnknown: (records: number, objectApiName: string, parent: string): string =>
     `Whether ${records} record(s) of ${objectApiName} were deleted with the record(s) of ` +
     `${parent} they hang from is not known, the answer to that delete being lost: the next run looks ` +
@@ -76,4 +84,8 @@ export const RUN_NOTES = {
     `${records} record(s) of ${objectApiName} were deleted before a record they hang from or ` +
     'name, which the run deleted too: Salesforce restores none of those from the recycle bin, ' +
     'so the removal of the run cannot bring them back.',
+  restoredOnlyWithAnother: (records: number, objectApiName: string): string =>
+    `${records} record(s) of ${objectApiName} are gone for good: Salesforce restores a record ` +
+    'of this object only along with the one it hangs from, when it was deleted with it. The ' +
+    'removal of the run cannot bring them back.',
 } as const;

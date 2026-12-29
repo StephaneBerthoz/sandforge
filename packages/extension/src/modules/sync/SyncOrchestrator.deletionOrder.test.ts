@@ -4,7 +4,9 @@ import type { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { fakeId } from '../../test/sampleSource.js';
 import { ConflictResolver } from './ConflictResolver.js';
 import { DataSync, type OperationOutcome } from './DataSync.js';
+import { relationsMadeAgainWords } from './deletionTies.js';
 import { FieldMappingService } from './FieldMapping.js';
+import { RUN_NOTES } from './runNotes.js';
 import {
   scopeFingerprint,
   type SyncDeltaLoad,
@@ -13,7 +15,7 @@ import {
   type SyncWatermark,
 } from './SyncDelta.js';
 import { SyncConfigStore } from './SyncConfigStore.js';
-import { SyncOrchestrator } from './SyncOrchestrator.js';
+import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import { targetWriteFieldsOf } from './targetWriteFields.js';
 import { TransformPipeline } from './TransformPipeline.js';
@@ -67,6 +69,33 @@ const DESCRIBES = {
   }),
 };
 type Name = keyof typeof DESCRIBES;
+/** An org with Contacts to Multiple Accounts: a relation goes with its account as with its contact. */
+const RELATION = 'AccountContactRelation';
+const WITH_RELATIONS: Record<string, ReturnType<typeof targetWriteFieldsOf>> = {
+  ...DESCRIBES,
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    createable: true,
+    updateable: true,
+    fields: [field('Id', 'id'), KEY, field('Name')],
+    childRelationships: [
+      ...UNDER_AN_ACCOUNT,
+      { childSObject: RELATION, field: 'AccountId', cascadeDelete: true },
+    ],
+  }),
+  [RELATION]: targetWriteFieldsOf({
+    name: RELATION,
+    createable: true,
+    updateable: true,
+    undeletable: false,
+    fields: [
+      field('Id', 'id'),
+      field('ContactId', 'reference', { referenceTo: ['Contact'] }),
+      field('AccountId', 'reference', { referenceTo: ['Account'] }),
+      field('Roles'),
+    ],
+  }),
+};
 /** The same objects, an account naming its key contact: a cycle no order of the two breaks. */
 const IN_A_CYCLE = {
   ...DESCRIBES,
@@ -146,6 +175,10 @@ function orgs(
     describes?: boolean;
     /** Whether an account names its key contact too. */
     cycle?: boolean;
+    /** Whether the target relates contacts to several accounts. */
+    related?: boolean;
+    /** What keeps what the relations taken hold. */
+    keepRelations?: SyncOrchestratorDeps['keepRelations'];
     /** Whether the live account carries no key, for which a run holds it back. */
     keyless?: boolean;
     /** Whether the target refuses the reads of its contacts. */
@@ -213,7 +246,7 @@ function orgs(
       ),
   };
   const describeTargetFields = async (name: string) =>
-    (given.cycle ? IN_A_CYCLE : DESCRIBES)[name as Name];
+    (given.related ? WITH_RELATIONS : given.cycle ? IN_A_CYCLE : DESCRIBES)[name as Name];
   const dataSync = new DataSync({
     insert: async () => {
       throw new Error('a delta configuration never inserts');
@@ -258,9 +291,18 @@ function orgs(
         if (held('Case', 'AccountId', id).length > 0) {
           return { success: false, errors: ['DELETE_FAILED: associated with the following cases'] };
         }
+        const [theirs] = [...target.values()].filter(
+          (row) =>
+            row.ContactId !== undefined && target.get(String(row.ContactId))?.AccountId === id,
+        );
+        if (theirs) {
+          return { success: false, errors: ['DELETE_FAILED: a contact is related to another'] };
+        }
         target.delete(id);
-        // The platform deletes an account's contacts with it.
-        for (const [child, row] of target) if (row.AccountId === id) target.delete(child);
+        // The platform deletes an account's contacts with it, and their relations.
+        for (const [child, row] of target) {
+          if (row.AccountId === id || row.ContactId === id) target.delete(child);
+        }
         return { id, success: true, errors: [] };
       });
     },
@@ -273,7 +315,7 @@ function orgs(
       throw new Error('INSUFFICIENT_ACCESS: no read of Contact');
     }
     const [, fields, name, lookup, ids] =
-      /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.+)\)$/.exec(soql) ?? [];
+      /^SELECT (.+) FROM (\w+) WHERE (?:IsDirect = false AND )?(\w+) IN \((.+)\)$/.exec(soql) ?? [];
     return [...target.values()]
       .filter((row) => row.type === name && ids.includes(`'${String(row[lookup])}'`))
       .map((row) => Object.fromEntries(fields.split(', ').map((f) => [f, row[f] ?? null])));
@@ -306,6 +348,7 @@ function orgs(
         ),
       ...(given.describes === false ? {} : { describeTargetFields }),
       signal: stop.signal,
+      ...(given.keepRelations ? { keepRelations: given.keepRelations } : {}),
       deltaReads,
       ...(given.writeGate
         ? {
@@ -434,6 +477,79 @@ describe('the deletions of a delta run', () => {
     await expect(back.run()).rejects.toThrow('Nothing was written.');
     await expect(withACase({ writeGate: gateThat(false) }).run()).rejects.toThrow();
     expect(holds.slice(1).map(({ deletions }) => deletions)).toEqual([undefined, undefined]);
+  });
+
+  describe('with a contact a person related to another account', () => {
+    const [D, DT, RT] = [fakeId('001', 3), fakeId('001', 903), fakeId('07k', 901)];
+
+    /** The pair once the source deleted the account of the contact, related by hand to a third. */
+    const related = (more: Parameters<typeof orgs>[0] = {}) => {
+      const pair = orgs({ related: true, ...more });
+      pair.source.Account.push({ Id: D, Ext_Id__c: 'D', Name: 'D' });
+      pair.source.Contact = [];
+      pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+      pair.target.set(DT, { Id: DT, Ext_Id__c: 'D', Name: 'D', type: 'Account' });
+      const held = { ContactId: CT, AccountId: DT, Roles: 'Influencer' };
+      pair.target.set(RT, { Id: RT, ...held, type: RELATION as Name });
+      return pair;
+    };
+
+    it('are foreseen with the relation, which no object of the run writes', async () => {
+      const pair = related();
+
+      const [accounts, contacts] = (await pair.simulate()).objects;
+
+      expect(accounts.delta).toMatchObject({ deleted: 1, relationsNotComingBack: 1 });
+      expect(accounts.delta).not.toHaveProperty('notComingBack');
+      expect(accounts.notes).toEqual([relationsMadeAgainWords(1)]);
+      expect(contacts.notes).toEqual([]);
+      expect(pair.target.has(RT)).toBe(true);
+    });
+
+    it('are asked about with the relation, before the first write', async () => {
+      const holds: SyncCountedWrite[] = [];
+      const pair = related({
+        writeGate: {
+          asks: true,
+          measure: async () => {
+            throw new Error('a run is held, never measured');
+          },
+          hold: async (counted) => {
+            holds.push(counted);
+            return {
+              check: { objects: [], total: 0, alreadyCopied: 0 } as unknown as SyncWriteCheck,
+              answer: { go: false, code: 'SYNC_WRITE_DECLINED', message: 'Nothing was written.' },
+            };
+          },
+        },
+      });
+
+      await expect(pair.run()).rejects.toThrow('Nothing was written.');
+
+      expect(holds.map(({ deletions }) => deletions)).toEqual([
+        { records: 2, notComingBack: [], relationsMadeAgain: 1 },
+      ]);
+      expect(pair.writes()).toEqual([]);
+    });
+
+    it('keep what the relation holds before it goes, and count it with those the run took', async () => {
+      const kept: unknown[] = [];
+      const pair = related({
+        keepRelations: async (records) => {
+          expect(pair.target.has(RT)).toBe(true);
+          kept.push(...records);
+        },
+      });
+
+      const result = await pair.run();
+
+      expect(kept).toEqual([{ Id: RT, ContactId: CT, AccountId: DT, Roles: 'Influencer' }]);
+      expect([AT, CT, RT].map((id) => pair.target.has(id))).toEqual([false, false, false]);
+      expect(result.status).toBe('success');
+      const [accounts] = result.objectResults;
+      expect(accounts.delta).toMatchObject({ deleted: 1, relationsNotComingBack: 1 });
+      expect(accounts.errors).toEqual([RUN_NOTES.relationsMadeAgain(1)]);
+    });
   });
 
   it('delete a case before its account, which it keeps, and count it as one the removal of the run cannot bring back', async () => {

@@ -30,6 +30,7 @@ const CHILDREN: Readonly<Record<string, readonly MemoryChild[]>> = {
 
 const [A1, A2, OTHER] = [fakeId('001', 1), fakeId('001', 2), fakeId('001', 9)];
 const [C1, C2, C3] = [fakeId('003', 1), fakeId('003', 2), fakeId('003', 3)];
+const C4 = fakeId('003', 4);
 const N1 = fakeId('a00', 1);
 const K1 = fakeId('500', 1);
 const R1 = fakeId('07k', 1);
@@ -47,6 +48,24 @@ function target(): MemoryRemovalOrg {
   return org;
 }
 
+/** Relate a contact to an account that is not its own, as a person does. */
+function related(org: MemoryRemovalOrg, id: string, contact: string, account: string): void {
+  org.add('AccountContactRelation', {
+    Id: id,
+    ContactId: contact,
+    AccountId: account,
+    IsDirect: false,
+    IsActive: true,
+    Roles: 'Influencer',
+  });
+}
+
+/** What the run says of `count` relations of contacts gone for good, their values not kept. */
+const LOST_RELATIONS = (count: number): string =>
+  `${count} relation(s) of contacts to other accounts are gone for good: Salesforce restores ` +
+  'none of them from the recycle bin, and the removal of the run cannot make them again, what ' +
+  'they held not having been kept (nothing this run deletes is copied here first).';
+
 /** What the describe of an opportunity names of its fields. */
 const OPPORTUNITY_FIELDS = ['Id', 'AccountId', 'IsWon'].map((name) => ({
   name,
@@ -55,6 +74,18 @@ const OPPORTUNITY_FIELDS = ['Id', 'AccountId', 'IsWon'].map((name) => ({
   isReference: name === 'AccountId',
   ...(name === 'AccountId' ? { referenceTo: ['Account'] } : {}),
 }));
+
+/** What the describe of a relation of a contact to an account names of its fields. */
+const RELATION_FIELDS = ['Id', 'ContactId', 'AccountId', 'IsDirect', 'Roles', 'IsActive'].map(
+  (name) => ({
+    name,
+    queryable: true,
+    createable: name !== 'Id' && name !== 'IsDirect',
+    isReference: name.endsWith('Id') && name !== 'Id',
+    ...(name === 'ContactId' ? { referenceTo: ['Contact'] } : {}),
+    ...(name === 'AccountId' ? { referenceTo: ['Account'] } : {}),
+  }),
+);
 
 /** What the target's describe of an object says of the lookups at it. */
 async function describeTarget(name: string) {
@@ -68,6 +99,7 @@ async function describeTarget(name: string) {
     deletedWith: at('cascadeDelete'),
     heldBy: at('restrictedDelete'),
     ...(name === 'Opportunity' ? { fields: OPPORTUNITY_FIELDS } : {}),
+    ...(name === 'AccountContactRelation' ? { fields: RELATION_FIELDS } : {}),
   };
 }
 
@@ -148,6 +180,17 @@ const bringBack = (org: MemoryRemovalOrg, named: Named) =>
     undelete: (ids) => org.undelete(ids),
     settleNotInBin: true,
   });
+
+/** What a dry run says of the same deletions: how many of an object's records are lost, at most. */
+const foreseen = async (org: MemoryRemovalOrg, named: Named): Promise<Record<string, number>> =>
+  Object.fromEntries(
+    await foreseeNeverBack({
+      written: named.map(([name]) => name).reverse(),
+      named: async (name) => named.find(([of]) => of === name)?.[1] ?? [],
+      describe: describeTarget,
+      query: async (soql) => (await org.query(soql)).records,
+    }),
+  );
 
 describe('the deletions a delta run carries', () => {
   it('leave a contact to go with its account, and the removal of the run brings both back', async () => {
@@ -241,43 +284,194 @@ describe('the deletions a delta run carries', () => {
     expect(successes(carried.answered('Contact').outcomes)).toEqual([true, true]);
   });
 
-  it('delete the relations of a contact to other accounts when the org refuses its account for them', async () => {
+  it('delete the relations of a contact to other accounts when the org refuses its account for them, and count each lost', async () => {
     const org = target();
-    org.add('AccountContactRelation', {
-      Id: R1,
-      AccountId: OTHER,
-      ContactId: C1,
-      IsDirect: false,
-    });
-
-    const { carried } = await carry(org, [
+    related(org, R1, C1, OTHER);
+    const named: Named = [
       ['Contact', [C1]],
       ['Account', [A1]],
-    ]);
+    ];
+
+    expect(await foreseen(org, named)).toEqual({ AccountContactRelation: 1 });
+
+    const { carried, deleted, lines } = await carry(org, named);
 
     expect(sent(org)).toEqual(['Account 1', 'AccountContactRelation 1', 'Account 1']);
     expect(successes(carried.answered('Account').outcomes)).toEqual([true]);
-    expect(carried.answered('Account').notes).toEqual([
-      '1 relation(s) to other accounts of the contacts that go with these accounts were deleted ' +
-        'first, as Salesforce asks before it deletes an account: the removal of the run cannot ' +
-        'bring those relations back.',
-    ]);
-    const { left } = await bringBack(org, [
-      ['Contact', [C1]],
-      ['Account', [A1]],
-    ]);
+    // Named in the run's file: made by a person, no deletion of the source names it.
+    expect(deleted.get('AccountContactRelation')).toEqual([R1]);
+    expect(lines).toContain('lost AccountContactRelation 1');
+    expect(carried.answered('Account').notes).toEqual([LOST_RELATIONS(1)]);
+    const { left } = await bringBack(org, named);
     expect(left).toEqual([]);
     expect(held(org, 'Contact')).toContain(C1);
+    expect(held(org, 'AccountContactRelation')).toEqual([]);
+  });
+
+  it('count with those the source deleted the relation a person made, all gone for good', async () => {
+    const org = target();
+    const [R2, R3] = [fakeId('07k', 2), fakeId('07k', 3)];
+    org.add('Contact', { Id: C4, LastName: 'Four', AccountId: A1 });
+    related(org, R1, C1, OTHER);
+    related(org, R2, C4, OTHER);
+    related(org, R3, C4, A2);
+    const named: Named = [
+      ['AccountContactRelation', [R1, R2]],
+      ['Contact', [C1, C4]],
+      ['Account', [A1]],
+    ];
+
+    expect(await foreseen(org, named)).toEqual({ AccountContactRelation: 3 });
+
+    const { carried, deleted } = await carry(org, named);
+
+    expect(deleted.get('AccountContactRelation')?.sort()).toEqual([R1, R2, R3]);
+    expect(successes(carried.answered('AccountContactRelation').outcomes)).toEqual([true, true]);
+    expect(carried.answered('AccountContactRelation')).toMatchObject({
+      notComingBack: 3,
+      notes: [LOST_RELATIONS(3)],
+    });
+    expect(carried.answered('Account').notes).toEqual([]);
+  });
+
+  it('count lost the relation of a contact and an account deleted each on its own', async () => {
+    const org = target();
+    // The contact's own account stays; the one it was also related to goes too.
+    related(org, R1, C1, A2);
+    const named: Named = [
+      ['Contact', [C1]],
+      ['Account', [A2]],
+    ];
+
+    expect(await foreseen(org, named)).toEqual({ AccountContactRelation: 1 });
+
+    const { deleted } = await carry(org, named);
+
+    expect(sent(org)).toEqual(['Account 1', 'Contact 1']);
+    expect(deleted.get('AccountContactRelation')).toEqual([R1]);
+    await bringBack(org, named);
+    expect(held(org, 'AccountContactRelation')).toEqual([]);
+  });
+
+  it('send an account again when the relation it was refused for went within the call, so that its contact comes back with it', async () => {
+    const org = target();
+    related(org, R1, C1, A2);
+    const named: Named = [
+      ['Contact', [C1, C2]],
+      ['Account', [A1, A2]],
+    ];
+
+    const { deleted } = await carry(org, named);
+
+    // Refused for the relation of its contact to the second, which took it along.
+    expect(sent(org)).toEqual(['Account 2', 'Account 1']);
+    expect(deleted.get('AccountContactRelation')).toEqual([R1]);
+    await bringBack(org, named);
+    expect(held(org, 'Contact')).toEqual(expect.arrayContaining([C1, C2]));
+  });
+
+  it('keep what the relations hold before the first delete, and say that the removal makes them again', async () => {
+    const org = target();
+    related(org, R1, C1, OTHER);
+    const kept: Array<readonly [deletes: number, records: unknown]> = [];
+
+    const { carried } = await carry(
+      org,
+      [
+        ['Contact', [C1]],
+        ['Account', [A1]],
+      ],
+      {
+        deps: {
+          keepRelations: async (records) => void kept.push([org.deletes.length, records]),
+        },
+      },
+    );
+
+    expect(kept).toEqual([
+      [0, [{ Id: R1, ContactId: C1, AccountId: OTHER, Roles: 'Influencer', IsActive: true }]],
+    ]);
+    expect(carried.relationsLost).toEqual({ madeAgain: 1, unkept: 0 });
+    expect(carried.answered('Account')).toMatchObject({
+      relationsNotComingBack: 1,
+      notes: [
+        '1 relation(s) of contacts to other accounts are gone for good: Salesforce restores ' +
+          'none of them from the recycle bin. The removal of the run makes each again, with its ' +
+          'role and its dates, under a new Id.',
+      ],
+    });
+  });
+
+  it('say why the relations cannot be made again when what they hold could not be kept, or read', async () => {
+    const org = target();
+    related(org, R1, C1, OTHER);
+    const named: Named = [
+      ['Contact', [C1]],
+      ['Account', [A1]],
+    ];
+
+    const { carried } = await carry(org, named, {
+      deps: {
+        keepRelations: async () => {
+          throw new Error('no space left on device');
+        },
+      },
+    });
+
+    expect(carried.relationsLost).toEqual({ madeAgain: 0, unkept: 1 });
+    expect(carried.answered('Account').notes[0]).toContain(
+      'what they held not having been kept (no space left on device).',
+    );
+
+    const other = target();
+    related(other, R1, C1, OTHER);
+    const { carried: unread } = await carry(other, named, {
+      deps: {
+        keepRelations: async () => undefined,
+        query: async (soql) => {
+          if (soql.includes('IsDirect = false AND') && soql.includes('Roles')) {
+            throw new Error('the org took too long');
+          }
+          return (await other.query(soql)).records;
+        },
+      },
+    });
+
+    expect(unread.answered('Account').notes).toEqual([
+      'The relations of these contacts to other accounts could not be read in the target (the ' +
+        'org took too long): how many go for good with what the run deletes is not known, and ' +
+        'its removal cannot make them again.',
+      '1 relation(s) of contacts to other accounts are gone for good: Salesforce restores none ' +
+        'of them from the recycle bin, and the removal of the run cannot make them again, what ' +
+        'they held not having been kept (they were not read before they went).',
+    ]);
+  });
+
+  it('say nothing of a relation that comes back with the contact, or the account, it goes with', async () => {
+    const org = target();
+    const R2 = fakeId('07k', 2);
+    related(org, R1, C1, OTHER);
+    related(org, R2, C2, OTHER);
+    const named: Named = [['Contact', [C1]]];
+
+    expect(await foreseen(org, named)).toEqual({});
+
+    const { deleted, lines } = await carry(org, named);
+
+    expect(deleted.get('AccountContactRelation')).toBeUndefined();
+    expect(lines.filter((line) => line.startsWith('lost'))).toEqual([]);
+    await bringBack(org, named);
+    expect(held(org, 'AccountContactRelation').sort()).toEqual([R1, R2]);
   });
 
   it('send first the won opportunity the org refuses an account for, then the account, whose contacts go and come back with it', async () => {
     const org = target();
-    org.add('Contact', { Id: fakeId('003', 4), LastName: 'Four', AccountId: A1 });
+    org.add('Contact', { Id: C4, LastName: 'Four', AccountId: A1 });
     org.add('Opportunity', { Id: W1, AccountId: A1, IsWon: true });
     org.add('Opportunity', { Id: O1, AccountId: A1, IsWon: false });
     const named: Named = [
       ['Opportunity', [W1, O1]],
-      ['Contact', [C1, fakeId('003', 4)]],
+      ['Contact', [C1, C4]],
       ['Account', [A1]],
     ];
 
@@ -302,7 +496,7 @@ describe('the deletions a delta run carries', () => {
 
     await bringBack(org, named);
     expect(held(org, 'Account')).toContain(A1);
-    expect(held(org, 'Contact').sort()).toEqual([C1, C2, C3, fakeId('003', 4)]);
+    expect(held(org, 'Contact').sort()).toEqual([C1, C2, C3, C4]);
     expect(held(org, 'Opportunity')).toEqual([O1]);
   });
 
@@ -561,5 +755,57 @@ describe('what the bin gives back of the deletions of a run', () => {
       }
     }
     expect(told).toBeGreaterThan(60);
+  });
+
+  it('is all the relations of contacts to other accounts but those the run said, named by the source or made by a person', async () => {
+    let told = 0;
+    for (let seed = 0; seed < 80; seed++) {
+      const next = numbers(seed);
+      const org = new MemoryRemovalOrg(CHILDREN);
+      const accounts = [1, 2, 3].map((n) => fakeId('001', n));
+      const contacts = [1, 2, 3, 4].map((n) => fakeId('003', n));
+      for (const Id of [...accounts, OTHER]) org.add('Account', { Id, Name: Id });
+      const relations: Array<{ id: string; ofSource: boolean }> = [];
+      for (const [at, Id] of contacts.entries()) {
+        const own = [...accounts, OTHER, null][next(5)];
+        org.add('Contact', { Id, LastName: Id, AccountId: own });
+        const others = [...accounts, OTHER].filter((account) => account !== own);
+        for (let n = next(3); n > 0; n--) {
+          const relation = { id: fakeId('07k', 10 * at + n), ofSource: next(2) === 0 };
+          related(org, relation.id, Id, others[(n + next(2)) % others.length]);
+          relations.push(relation);
+        }
+      }
+      const some = (ids: readonly string[]): string[] => ids.filter(() => next(4) > 0);
+      // An account goes with all its contacts, as the run keeps it otherwise.
+      const going = some(accounts);
+      const named: Named = [
+        [
+          'AccountContactRelation',
+          relations.filter(({ ofSource }) => ofSource).map(({ id }) => id),
+        ],
+        [
+          'Contact',
+          org
+            .all('Contact')
+            .filter(({ AccountId }) => next(2) === 0 || going.includes(String(AccountId)))
+            .map(({ Id }) => Id),
+        ],
+        ['Account', going],
+      ];
+      const saidBefore = (await foreseen(org, named)).AccountContactRelation ?? 0;
+
+      const { carried } = await carry(org, named);
+      const lost = carried.answered('AccountContactRelation').notComingBack;
+      for (const [name] of named) {
+        expect(successes(carried.answered(name).outcomes), `${name}, ${seed}`).not.toContain(false);
+      }
+      await bringBack(org, named);
+
+      expect(relations.length - held(org, 'AccountContactRelation').length, `${seed}`).toBe(lost);
+      expect(saidBefore, `${seed}`).toBe(lost);
+      told += lost;
+    }
+    expect(told).toBeGreaterThan(100);
   });
 });

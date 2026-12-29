@@ -139,6 +139,8 @@ const DATASETS: Readonly<Record<string, Dataset>> = {
       ['Account', [1]],
       ['Contact', [1, 2]],
     ],
+    // The relation: both its ends are deleted.
+    lost: 1,
   },
   'a parent account and all that hangs from both': {
     made: [
@@ -375,10 +377,16 @@ async function deleted(runId: string, { deletes }: Dataset): Promise<void> {
  * the JSON of the command names them, an account before the contacts that went
  * with it, where the run's file names the contacts first.
  */
-const asItsJson = (run: SyncRunKept, { deletes }: Dataset): SyncRunKept => ({
-  ...run,
-  deleted: deletes.flatMap(([name]) => run.deleted?.find((of) => of.objectApiName === name) ?? []),
-});
+const asItsJson = (run: SyncRunKept, { deletes }: Dataset): SyncRunKept => {
+  const place = (name: string): number => {
+    const at = deletes.findIndex(([of]) => of === name);
+    return at < 0 ? deletes.length : at;
+  };
+  const deleted = [...(run.deleted ?? [])].sort(
+    (a, b) => place(a.objectApiName) - place(b.objectApiName),
+  );
+  return { ...run, deleted };
+};
 
 /** Take a run back, told of the runs before it, as the panel and the command line do. */
 async function takenBack(runId: string, read: (run: SyncRunKept) => SyncRunKept = (run) => run) {

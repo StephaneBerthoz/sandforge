@@ -28,13 +28,34 @@ export const SESSION_TEXTS = {
     '{object}: {count} records were deleted before a record they hang from or name, which the ' +
     'session deleted too. Salesforce restores none of them from the recycle bin: the removal of ' +
     'the session cannot bring them back.',
-  relationDeletedFirst:
-    '1 relation of a contact to another account was deleted first, as Salesforce asks before it ' +
-    'deletes the account that contact goes with: the removal of the session cannot bring it back.',
-  relationsDeletedFirst:
-    '{count} relations of contacts to other accounts were deleted first, as Salesforce asks ' +
-    'before it deletes the accounts those contacts go with: the removal of the session cannot ' +
-    'bring them back.',
+  restoredOnlyWithAnotherOne:
+    '{object}: 1 record is gone for good. Salesforce restores a record of this object only ' +
+    'along with the one it hangs from, when it was deleted with it: the removal of the ' +
+    'session cannot bring it back.',
+  restoredOnlyWithAnother:
+    '{object}: {count} records are gone for good. Salesforce restores a record of this ' +
+    'object only along with the one it hangs from, when it was deleted with it: the removal ' +
+    'of the session cannot bring them back.',
+  relationMadeAgain:
+    '1 relation of a contact to another account is gone for good: Salesforce does not ' +
+    'restore it from the recycle bin. The removal of the session makes it again, with its ' +
+    'role and its dates, under a new Id.',
+  relationsMadeAgain:
+    '{count} relations of contacts to other accounts are gone for good: Salesforce restores ' +
+    'none of them from the recycle bin. The removal of the session makes each again, with ' +
+    'its role and its dates, under a new Id.',
+  relationUnkept:
+    '1 relation of a contact to another account is gone for good: Salesforce does not ' +
+    'restore it from the recycle bin, and the removal of the session cannot make it again, ' +
+    'what it held not having been kept.',
+  relationsUnkept:
+    '{count} relations of contacts to other accounts are gone for good: Salesforce restores ' +
+    'none of them from the recycle bin, and the removal of the session cannot make them ' +
+    'again, what they held not having been kept.',
+  relationsUnread:
+    'The relations of the contacts deleted to other accounts could not be read in the target ' +
+    '({reason}): how many are gone for good is not known, and the removal of the session ' +
+    'cannot make them again.',
 
   // Why it stopped, or did not start.
   reconnecting: 'The connection to the source org was closed ({reason}); reconnecting.',

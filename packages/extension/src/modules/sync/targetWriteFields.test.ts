@@ -59,6 +59,19 @@ describe('targetWriteFieldsOf', () => {
     expect(targetWriteFieldsOf(described)).not.toHaveProperty('heldBy');
   });
 
+  it('reads that the recycle bin gives no record of the object back on its own', () => {
+    const read = (undeletable?: boolean) =>
+      targetWriteFieldsOf({
+        name: 'AccountContactRelation',
+        ...(undeletable === undefined ? {} : { undeletable }),
+        fields: [],
+      });
+
+    expect(read(false).undeletable).toBe(false);
+    expect(read(true)).not.toHaveProperty('undeletable');
+    expect(read()).not.toHaveProperty('undeletable');
+  });
+
   it('says of the account whether the target has person accounts, and of no other object', () => {
     const withPersons = targetWriteFieldsOf({
       name: 'Account',

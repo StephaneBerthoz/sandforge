@@ -87,8 +87,12 @@ import {
 import { parentReadsOf, parentsNotAskedNotes, refuseParentsNotHeld } from './matchKeyParents.js';
 import { overwriteKeyOf, stampsBeforeDelete, type OverwriteKeyShape } from './syncOverwrites.js';
 import { deletionsKeptWords, type HangingUnder, type NotCarriedBecause } from './deletionsKept.js';
-import { DeletionsCarried, type DeletionsAnswered } from './deletionsCarried.js';
-import { foreseeNeverBack, idKey, mayNotComeBackWords } from './deletionTies.js';
+import {
+  DeletionsCarried,
+  type DeletionsAnswered,
+  type DeletionsCarriedDeps,
+} from './deletionsCarried.js';
+import { foreseeNeverBack, foreseenWords, idKey } from './deletionTies.js';
 import {
   DeletionsSimulated,
   deletionOrder,
@@ -514,6 +518,12 @@ export interface SyncOrchestratorDeps {
    * and reads nothing back.
    */
   queryTargetRows?: (soql: string) => Promise<readonly unknown[]>;
+  /**
+   * Keeps what the relations of contacts to other accounts hold before the
+   * run's deletions take them (`relationsKeptIn`): its removal makes again
+   * those Salesforce restores no more. Without it, they are said to be lost.
+   */
+  keepRelations?: DeletionsCarriedDeps['keepRelations'];
   /**
    * The same over the source: what tells which of the contacts a run's
    * records name are of person accounts (`namedPersonContacts`). Without it,
@@ -972,6 +982,8 @@ interface CarriedDeletions {
   complete: boolean;
   /** Of `deleted`, those the removal of the run cannot bring back. */
   notComingBack: number;
+  /** See `SyncDeltaOutcome.relationsNotComingBack`. */
+  relationsNotComingBack?: number;
 }
 
 /** What a run is to delete of an object, before it does. */
@@ -1015,7 +1027,14 @@ function deleteConfigOf(objectApiName: string, of?: SyncObjectConfig): SyncObjec
 function deletionsOf(
   objectApiName: string,
   { error, notes, complete }: DeletionsPlanned,
-  { outcomes, notes: said, unanswered, failure, notComingBack }: DeletionsAnswered,
+  {
+    outcomes,
+    notes: said,
+    unanswered,
+    failure,
+    notComingBack,
+    relationsNotComingBack,
+  }: DeletionsAnswered,
 ): CarriedDeletions {
   const written = buildObjectResult(objectApiName, 'delete', outcomes, said);
   const failed =
@@ -1031,6 +1050,7 @@ function deletionsOf(
     notes: [...(failed !== undefined ? [failed] : []), ...written.errors, ...notes],
     complete: complete && !unanswered,
     notComingBack,
+    ...(relationsNotComingBack !== undefined ? { relationsNotComingBack } : {}),
   };
 }
 
@@ -2467,6 +2487,7 @@ export class SyncOrchestrator {
      */
     const carryWaitingDeletions = async (): Promise<boolean> => {
       const { describeTargetFields, queryTargetRows, creations, pauseGate, signal } = this.deps;
+      const { keepRelations } = this.deps;
       const waited = new Map(deletionsWaiting);
       const carried = new DeletionsCarried({
         objects: [...waited.keys()].reverse(),
@@ -2484,6 +2505,7 @@ export class SyncOrchestrator {
         ...(creations ? { creations } : {}),
         ...(pauseGate ? { whilePaused: () => pauseGate.whilePaused(signal) } : {}),
         onDeleted: noteDeleted,
+        ...(keepRelations ? { keepRelations } : {}),
         ...(signal ? { signal } : {}),
       });
       /** What was planned of the objects whose turn came. */
@@ -5928,14 +5950,24 @@ export class SyncOrchestrator {
       ...(describe ? { describe } : {}),
       ...(query ? { query } : {}),
       ...(signal ? { signal } : {}),
+      relationsUnread: (why) => {
+        const at = objects.findIndex((object) => object.objectApiName === ACCOUNT);
+        if (at < 0) return;
+        const notes = [...objects[at].notes, RUN_NOTES.relationsUnread(why)];
+        objects[at] = { ...objects[at], notes };
+      },
     });
     for (const [name, count] of lost) {
-      const at = objects.findIndex((object) => object.objectApiName === name);
+      const own = objects.findIndex((object) => object.objectApiName === name);
+      // The relations of contacts, where the run writes none: said with the accounts they go with.
+      const at = own >= 0 ? own : objects.findIndex((object) => object.objectApiName === ACCOUNT);
+      if (at < 0) continue;
       const { delta, notes } = objects[at];
+      const told = own >= 0 ? { notComingBack: count } : { relationsNotComingBack: count };
       objects[at] = {
         ...objects[at],
-        notes: [...notes, mayNotComeBackWords(count, name)],
-        ...(delta ? { delta: { ...delta, notComingBack: count } } : {}),
+        notes: [...notes, await foreseenWords(count, name, describe)],
+        ...(delta ? { delta: { ...delta, ...told } } : {}),
       };
     }
   }
@@ -5976,9 +6008,13 @@ export class SyncOrchestrator {
       ...(signal ? { signal } : {}),
     }).catch((): undefined => undefined);
     if (!lost || lost.size === 0) return undefined;
+    const relations = lost.get(ACCOUNT_CONTACT_RELATION);
     return {
       records,
-      notComingBack: [...lost].map(([objectApiName, rows]) => ({ objectApiName, rows })),
+      notComingBack: [...lost].flatMap(([objectApiName, rows]) =>
+        objectApiName === ACCOUNT_CONTACT_RELATION ? [] : [{ objectApiName, rows }],
+      ),
+      ...(relations !== undefined ? { relationsMadeAgain: relations } : {}),
     };
   }
 

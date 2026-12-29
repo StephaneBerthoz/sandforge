@@ -90,6 +90,12 @@ export interface TargetWriteFields {
    * account. Absent when the describe did not say.
    */
   heldBy?: ReadonlySet<string>;
+  /**
+   * False when the recycle bin gives a record of the object back only with one
+   * it hangs from, never on its own: the relation of a contact to an account.
+   * Absent when it does, or when the describe did not say.
+   */
+  undeletable?: false;
 }
 
 /** One field of a describe, as jsforce returns it, reduced to what is read here. */
@@ -163,6 +169,7 @@ export function targetWriteFieldsOf(described: {
   name?: string;
   createable?: boolean;
   updateable?: boolean;
+  undeletable?: boolean;
   fields: ReadonlyArray<DescribedField>;
   recordTypeInfos?: unknown;
   childRelationships?: ReadonlyArray<{
@@ -218,6 +225,7 @@ export function targetWriteFieldsOf(described: {
     ...(described.childRelationships
       ? { deletedWith: lookupsThat('cascadeDelete'), heldBy: lookupsThat('restrictedDelete') }
       : {}),
+    ...(described.undeletable === false ? { undeletable: false as const } : {}),
   };
 }
 

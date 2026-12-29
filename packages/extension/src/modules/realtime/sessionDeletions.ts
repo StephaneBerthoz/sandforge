@@ -14,7 +14,12 @@
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { inEnglish, type Say } from '../../core/common/say.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
-import { DeletionsCarried, type DeletionsCarriedDeps } from '../sync/deletionsCarried.js';
+import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import {
+  DeletionsCarried,
+  type DeletionsCarriedDeps,
+  type RelationsLost,
+} from '../sync/deletionsCarried.js';
 import { DeletionsGone } from '../sync/deletionTies.js';
 import { targetWriteFieldsOf } from '../sync/targetWriteFields.js';
 import type { OrgReader, TargetWrite } from './RealtimeApplier.js';
@@ -26,7 +31,8 @@ const RECORDS_PER_CALL = 200;
 /** What a session's file is told of its deletions (`SessionRun.deletions`). */
 export type DeletionsRecord = Required<
   Pick<DeletionsCarriedDeps, 'stamps' | 'creations' | 'onDeleted'>
->;
+> &
+  Pick<DeletionsCarriedDeps, 'keepRelations'>;
 
 /** What the deletions are sent with. */
 export interface SessionDeletionsDeps {
@@ -57,9 +63,12 @@ export interface DeletionsSent {
 /** See the module's comment. */
 export class SessionDeletions {
   private readonly gone = new DeletionsGone();
-  private relationsFirst = 0;
+  /** The relations of contacts to other accounts gone for good. */
+  private readonly relations: RelationsLost = { madeAgain: 0, unkept: 0 };
+  /** Why some could not be read before they went. */
+  private relationsUnread: string | undefined;
   /** Per object, how many never come back. */
-  private readonly lost = new Map<string, number>();
+  private readonly lost = new Map<string, { count: number; onlyWithAnother: boolean }>();
 
   constructor(private readonly deps: SessionDeletionsDeps) {}
 
@@ -89,6 +98,7 @@ export class SessionDeletions {
           ids.map((Id) => ({ Id })),
         ),
       ...(record ? { creations: record.creations } : {}),
+      ...(record?.keepRelations ? { keepRelations: record.keepRelations } : {}),
       onDeleted: record?.onDeleted ?? (() => undefined),
       gone: this.gone,
     });
@@ -122,25 +132,32 @@ export class SessionDeletions {
 
   /** Add what a send left behind it to what the session said of the ones before. */
   private note(carried: DeletionsCarried, objects: readonly string[]): void {
-    this.relationsFirst += carried.relationsFirst;
+    const { madeAgain, unkept } = carried.relationsLost;
+    this.relations.madeAgain += madeAgain;
+    this.relations.unkept += unkept;
+    this.relationsUnread ??= carried.relationsUnread;
     for (const name of objects) {
-      const { notComingBack } = carried.answered(name);
-      if (notComingBack > 0) this.lost.set(name, (this.lost.get(name) ?? 0) + notComingBack);
+      const { notComingBack, onlyWithAnother = false } = carried.answered(name);
+      if (notComingBack === 0 || name === ACCOUNT_CONTACT_RELATION) continue;
+      const { count } = this.lost.get(name) ?? { count: 0 };
+      this.lost.set(name, { count: count + notComingBack, onlyWithAnother });
     }
-    if (this.relationsFirst === 0 && this.lost.size === 0) return;
     const { note, say = inEnglish } = this.deps;
-    const first = this.relationsFirst;
-    const {
-      relationDeletedFirst: oneFirst,
-      relationsDeletedFirst: someFirst,
-      notComingBackOne: oneLost,
-      notComingBack: someLost,
-    } = SESSION_TEXTS;
-    note?.([
-      ...(first > 0 ? [say(first === 1 ? oneFirst : someFirst, { count: first })] : []),
-      ...[...this.lost].map(([object, count]) =>
-        say(count === 1 ? oneLost : someLost, { object, count }),
+    const texts = SESSION_TEXTS;
+    const counted = (count: number, one: string, some: string, object = ''): string[] =>
+      count > 0 ? [say(count === 1 ? one : some, { object, count })] : [];
+    const said = [
+      ...counted(this.relations.madeAgain, texts.relationMadeAgain, texts.relationsMadeAgain),
+      ...counted(this.relations.unkept, texts.relationUnkept, texts.relationsUnkept),
+      ...(this.relationsUnread === undefined
+        ? []
+        : [say(texts.relationsUnread, { reason: this.relationsUnread })]),
+      ...[...this.lost].flatMap(([object, { count, onlyWithAnother }]) =>
+        onlyWithAnother
+          ? counted(count, texts.restoredOnlyWithAnotherOne, texts.restoredOnlyWithAnother, object)
+          : counted(count, texts.notComingBackOne, texts.notComingBack, object),
       ),
-    ]);
+    ];
+    if (said.length > 0) note?.(said);
   }
 }

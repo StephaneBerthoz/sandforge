@@ -16,6 +16,11 @@
  * refuse it, on their own, and only once it is refused still, all the others.
  * What a removal of the run cannot bring back for it is said, and noted in the
  * run's file, as the deletes are answered.
+ *
+ * The relations of contacts to other accounts go with them, those a person
+ * made too, which no deletion of the source names (`relationsTaken.ts`): what
+ * they hold is kept before the first delete, and those gone for good are named
+ * in the run's file with what the run deleted, for its removal to make again.
  */
 
 import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
@@ -35,6 +40,7 @@ import {
   type DeletionRelations,
   type RecordTies,
 } from './deletionTies.js';
+import { relationsTaken } from './relationsTaken.js';
 import { RUN_NOTES } from './runNotes.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
@@ -46,7 +52,7 @@ export interface DeletionsCarriedDeps {
   objects: readonly string[];
   describe?: (
     objectApiName: string,
-  ) => Promise<Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields'>>;
+  ) => Promise<Pick<TargetWriteFields, 'deletedWith' | 'heldBy' | 'fields' | 'undeletable'>>;
   query?: (soql: string) => Promise<readonly unknown[]>;
   /** Who had last modified each record, and when, read before it is deleted. */
   stamps: (objectApiName: string, ids: readonly string[]) => Promise<readonly HeldStamp[]>;
@@ -71,6 +77,22 @@ export interface DeletionsCarriedDeps {
   signal?: AbortSignal;
   /** What went before, for deletions carried in several times: none unless given. */
   gone?: DeletionsGone;
+  /**
+   * Keep what the relations of contacts to other accounts hold, told before
+   * the first delete that takes them: what the removal of the run makes them
+   * again from. Absent for a run that keeps nothing.
+   *
+   * @throws When they could not be kept.
+   */
+  keepRelations?: (records: ReadonlyArray<Record<string, unknown>>) => Promise<void>;
+}
+
+/** The relations of contacts to other accounts gone for good with what a run deleted. */
+export interface RelationsLost {
+  /** Those whose values were kept: the removal of the run makes them again. */
+  madeAgain: number;
+  /** Those it cannot make again. */
+  unkept: number;
 }
 
 /** What became of the deletions of an object. */
@@ -82,8 +104,16 @@ export interface DeletionsAnswered {
   unanswered: boolean;
   /** Why a call failed, some of it maybe done; absent when none did. */
   failure?: string;
-  /** Of those deleted, how many the removal of the run cannot bring back. */
+  /**
+   * Of those deleted, how many the recycle bin does not give back to the
+   * removal of the run: with them, of the relations of contacts to accounts,
+   * those a person made that went too.
+   */
   notComingBack: number;
+  /** Of an account's, those relations, when their object is none the run deletes from. */
+  relationsNotComingBack?: number;
+  /** Whether the recycle bin gives the object's records back only with another (`undeletable: false`). */
+  onlyWithAnother?: true;
 }
 
 /** See the module's comment. */
@@ -104,10 +134,18 @@ export class DeletionsCarried {
   private readonly notes = new Map<string, string[]>();
   private readonly failures = new Map<string, string>();
   private among: Promise<DeletionRelations> | undefined;
-  private relationsBefore = 0;
+  /** The relations of contacts to other accounts that go unnamed with what goes, by key. */
+  private readonly beside = new Map<string, RecordTies>();
+  /** Why what they hold was not kept. */
+  private unkeptWhy: string;
+  /** Why they could not all be read before they went. */
+  private relationsWhy: string | undefined;
 
   constructor(private readonly deps: DeletionsCarriedDeps) {
     this.gone = deps.gone ?? new DeletionsGone();
+    this.unkeptWhy = deps.keepRelations
+      ? 'they were not read before they went'
+      : 'nothing this run deletes is copied here first';
   }
 
   /** Per object, the records still to go, by key: they hold nothing back. */
@@ -131,9 +169,16 @@ export class DeletionsCarried {
     return this.answers.get(idKey(id));
   }
 
-  /** How many relations of contacts to other accounts were deleted before the accounts. */
-  get relationsFirst(): number {
-    return this.relationsBefore;
+  /** Why the relations of contacts to other accounts could not all be read; absent when they were. */
+  get relationsUnread(): string | undefined {
+    return this.relationsWhy;
+  }
+
+  /** The relations of contacts to other accounts gone for good, those the source deleted too. */
+  get relationsLost(): RelationsLost {
+    const lost = this.lost.filter((record) => record.objectApiName === ACCOUNT_CONTACT_RELATION);
+    const madeAgain = lost.filter(({ valuesKept }) => valuesKept).length;
+    return { madeAgain, unkept: lost.length - madeAgain };
   }
 
   /**
@@ -170,6 +215,7 @@ export class DeletionsCarried {
    * @throws WriteCancelledError - Stopped: what was done is in {@link answered}.
    */
   async send(): Promise<void> {
+    await this.takeRelations();
     const order = sendingOrder(this.deps.objects, (await this.relations()).relations);
     for (const objectApiName of order) {
       for (;;) {
@@ -200,19 +246,72 @@ export class DeletionsCarried {
       return answer ? [answer] : [];
     });
     const failure = this.failures.get(objectApiName);
-    const notComingBack = this.lost.filter(
-      (record) => record.objectApiName === objectApiName,
-    ).length;
+    const lost = this.lost.filter((record) => record.objectApiName === objectApiName);
+    const notComingBack = lost.length;
+    const onlyWithAnother = lost.some((record) => record.onlyWithAnother);
+    // Said with the relations' own object, or with the accounts they went for.
+    const relationsAt = this.deps.objects.includes(ACCOUNT_CONTACT_RELATION)
+      ? ACCOUNT_CONTACT_RELATION
+      : ACCOUNT;
+    const { madeAgain, unkept } =
+      objectApiName === relationsAt ? this.relationsLost : { madeAgain: 0, unkept: 0 };
     return {
       outcomes,
       notes: [
         ...(this.notes.get(objectApiName) ?? []),
-        ...(notComingBack > 0 ? [RUN_NOTES.notComingBack(notComingBack, objectApiName)] : []),
+        ...(notComingBack > 0 && objectApiName !== ACCOUNT_CONTACT_RELATION
+          ? [
+              onlyWithAnother
+                ? RUN_NOTES.restoredOnlyWithAnother(notComingBack, objectApiName)
+                : RUN_NOTES.notComingBack(notComingBack, objectApiName),
+            ]
+          : []),
+        ...(madeAgain > 0 ? [RUN_NOTES.relationsMadeAgain(madeAgain)] : []),
+        ...(unkept > 0 ? [RUN_NOTES.relationsUnkept(unkept, this.unkeptWhy)] : []),
       ],
       unanswered: outcomes.length < ids.length,
       ...(failure !== undefined ? { failure } : {}),
       notComingBack,
+      ...(onlyWithAnother ? { onlyWithAnother } : {}),
+      ...(objectApiName === ACCOUNT && relationsAt === ACCOUNT && madeAgain + unkept > 0
+        ? { relationsNotComingBack: madeAgain + unkept }
+        : {}),
     };
+  }
+
+  /**
+   * Read the relations of contacts to other accounts that go with what is to
+   * go, and keep what they hold, before the first delete that takes one.
+   */
+  private async takeRelations(): Promise<void> {
+    const { describe, query, signal, keepRelations } = this.deps;
+    const { relations, unread } = await relationsTaken([...this.left.values()], {
+      ...(describe ? { describe } : {}),
+      ...(query ? { query } : {}),
+      ...(signal ? { signal } : {}),
+    });
+    this.relationsWhy = unread;
+    if (unread !== undefined) this.say(ACCOUNT, RUN_NOTES.relationsUnread(unread));
+    if (relations.length === 0) return;
+    let kept = false;
+    if (keepRelations) {
+      try {
+        await keepRelations(relations.map(({ record }) => record));
+        kept = true;
+      } catch (err: unknown) {
+        this.unkeptWhy = extractErrorMessage(err);
+      }
+    }
+    for (const relation of relations) {
+      const key = idKey(relation.ties.id);
+      const named = this.left.get(key);
+      const ties: RecordTies = {
+        ...(named ?? relation.ties),
+        ...(kept ? { valuesKept: true as const } : {}),
+      };
+      (named ? this.left : this.beside).set(key, ties);
+      this.gone.tie(ties);
+    }
   }
 
   /** The lookups between the objects deleted from, read once. */
@@ -238,21 +337,24 @@ export class DeletionsCarried {
     await this.call(objectApiName, ids);
     const refused = (): string[] =>
       ids.filter((id) => this.stays.has(idKey(id)) && this.under([id]).length > 0);
+    /** Those refused that something kept from being deleted until then, gone since. */
+    const freedSince = (): string[] =>
+      refused().filter((id) => {
+        const { at } = this.stays.get(idKey(id)) ?? { at: this.gone.now };
+        return this.gone.freedSince(id, at);
+      });
     if (objectApiName === ACCOUNT && refused().length > 0) {
-      await this.call(objectApiName, await this.freedOfRelations(refused()));
+      // The relation the org refused one for may have gone within the call, with
+      // the account it led to: sent on its own instead, the contact came back no more.
+      const freed = await this.freedOfRelations(refused());
+      await this.call(objectApiName, [...new Set([...freed, ...freedSince()])]);
     }
     const holding = this.under(refused()).filter(({ mayRefuse }) => mayRefuse);
     if (holding.length === 0) return;
     for (const name of new Set(holding.map((record) => record.objectApiName))) {
       await this.go(name, this.of(name, holding));
     }
-    await this.call(
-      objectApiName,
-      refused().filter((id) => {
-        const { at } = this.stays.get(idKey(id)) ?? { at: this.gone.now };
-        return this.gone.freedSince(id, at);
-      }),
-    );
+    await this.call(objectApiName, freedSince());
   }
 
   /**
@@ -273,6 +375,8 @@ export class DeletionsCarried {
           return { records, totalSize: records.length, done: true };
         },
         destroy: async (objectApiName, ids) => {
+          // In the run's file before the call, as every record it deletes.
+          this.deps.creations?.toDelete?.(objectApiName, ids, []);
           try {
             const { outcomes } = await this.deps.write(objectApiName, ids);
             return outcomes.map(({ success, errors }, at) => ({
@@ -296,13 +400,19 @@ export class DeletionsCarried {
         say: (reason) => this.say(ACCOUNT, reason),
       },
     );
-    if (gone.length > 0) {
-      this.relationsBefore += gone.length;
-      this.say(ACCOUNT, RUN_NOTES.relationsDeletedFirst(gone.length));
-      // One the source had deleted too was to go with its contact: it is done.
-      const own = gone.filter((id) => this.left.has(idKey(id)));
-      this.wentWith(ACCOUNT_CONTACT_RELATION, own);
-      for (const id of own) this.lose(this.gone.went(id));
+    // One the source had deleted too was to go with its contact: it is done.
+    this.wentWith(
+      ACCOUNT_CONTACT_RELATION,
+      gone.filter((id) => this.left.has(idKey(id))),
+    );
+    // Deleted on its own, none of them comes back.
+    for (const id of gone) {
+      if (!this.gone.knows(id)) {
+        const made = { onlyWithAnother: true, unnamed: true } as const;
+        this.gone.tie({ ...untied(ACCOUNT_CONTACT_RELATION, id), ...made });
+      }
+      this.beside.delete(idKey(id));
+      this.lose(this.gone.went(id));
     }
     if (cancelled) throw cancelled;
     if (signal?.aborted) throw new WriteCancelledError(ACCOUNT, []);
@@ -372,10 +482,15 @@ export class DeletionsCarried {
       const key = idKey(record.id);
       this.answers.set(key, outcome);
       if (outcome.success) {
-        const below = this.under([record.id]);
-        for (const each of below) this.left.delete(idKey(each.id));
+        const below = this.gone.under([record.id], {
+          get: (of) => this.left.get(of) ?? this.beside.get(of),
+        });
+        for (const each of below) {
+          this.left.delete(idKey(each.id));
+          this.beside.delete(idKey(each.id));
+        }
         deleted.push(record.id);
-        along.push(...below);
+        along.push(...below.filter(({ unnamed }) => !unnamed));
         lost.push(...this.gone.went(record.id, below));
       } else if (outcome.errors.some(neverAnswered)) {
         unanswered.push(record.id);
@@ -416,9 +531,12 @@ export class DeletionsCarried {
     this.deps.onDeleted(objectApiName, ids, this.heldOf(ids));
   }
 
-  /** Name in the run's file the records deleted that never come back. */
+  /** Name in the run's file the records deleted that never come back, those the source did not name too. */
   private lose(records: readonly RecordTies[]): void {
     this.lost.push(...records);
+    for (const [name, ids] of byObject(records.filter(({ unnamed }) => unnamed))) {
+      this.deps.onDeleted(name, ids, []);
+    }
     for (const [name, ids] of byObject(records)) this.deps.creations?.notComingBack?.(name, ids);
   }
 

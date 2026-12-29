@@ -325,7 +325,11 @@ export interface WriteConfirmation {
    * many records, at most, and of them those the removal of the run would not
    * bring back, per object. Absent when each would come back.
    */
-  deletions?: { records: number; notComingBack: Array<{ objectApiName: string; rows: number }> };
+  deletions?: {
+    records: number;
+    notComingBack: Array<{ objectApiName: string; rows: number }>;
+    relationsMadeAgain?: number;
+  };
   /** The org the run writes to, as the user knows it. */
   org: string;
   orgTier: SafetyTier;

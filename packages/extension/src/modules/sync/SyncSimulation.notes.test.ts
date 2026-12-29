@@ -33,7 +33,11 @@ import {
   notLookedUp,
   personContactsNotes,
 } from './personContacts.js';
-import { mayNotComeBackWords } from './deletionTies.js';
+import {
+  mayNotComeBackAloneWords,
+  mayNotComeBackWords,
+  relationsMadeAgainWords,
+} from './deletionTies.js';
 import { parentsNotAskedNotes } from './matchKeyParents.js';
 import { deletionKeyOf, deletionNotes, deletionsUnreadWords } from './SyncDelta.js';
 import { RUN_NOTES } from './runNotes.js';
@@ -905,9 +909,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         RUN_NOTES.lateTiesTwice(2, '00T000000000001AAA, 00T000000000002AAA', why),
         RUN_NOTES.lateTiesUnread(why),
         RUN_NOTES.hangingFromUnread('Contact', why),
-        RUN_NOTES.relationsDeletedFirst(1),
+        RUN_NOTES.relationsMadeAgain(1),
+        RUN_NOTES.relationsUnkept(2, why),
+        RUN_NOTES.relationsUnread(why),
         RUN_NOTES.goneWithTheirsUnknown(3, 'Contact', 'Account'),
         RUN_NOTES.notComingBack(2, 'Case'),
+        RUN_NOTES.restoredOnlyWithAnother(3, 'CampaignMember'),
         FILE_NOTES.unplanned(4),
         FILE_NOTES.answersLost(5),
         FILE_NOTES.earlierCopiesLeft(['00P1', '00P2'], 'ENTITY_IS_LOCKED; DELETE_FAILED'),
@@ -923,9 +930,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['lateTiesTwice', { count: 2, ids: '00T000000000001AAA, 00T000000000002AAA', why }],
       ['lateTiesUnread', { why }],
       ['hangingFromUnread', { object: 'Contact', why }],
-      ['relationsDeletedFirst', { count: 1 }],
+      ['relationsMadeAgain', { count: 1 }],
+      ['relationsUnkept', { count: 2, why }],
+      ['relationsUnread', { why }],
       ['goneWithTheirsUnknown', { count: 3, object: 'Contact', parent: 'Account' }],
       ['notComingBack', { count: 2, object: 'Case' }],
+      ['restoredOnlyWithAnother', { count: 3, object: 'CampaignMember' }],
       ['filesUnplanned', { count: 4 }],
       ['filesAnswersLost', { count: 5 }],
       [
@@ -1002,6 +1012,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
   it('a dry run counts the records of a delta the removal of its run could not bring back', () => {
     expect(wordsOf(mayNotComeBackWords(3, 'Case'))).toEqual([
       { key: 'syncNotes.mayNotComeBack', params: { count: 3, object: 'Case' } },
+    ]);
+    expect(wordsOf(mayNotComeBackAloneWords(2, 'CampaignMember'))).toEqual([
+      { key: 'syncNotes.mayNotComeBackAlone', params: { count: 2, object: 'CampaignMember' } },
+    ]);
+    expect(wordsOf(relationsMadeAgainWords(1))).toEqual([
+      { key: 'syncNotes.relationsMadeAgain', params: { count: 1 } },
     ]);
   });
 

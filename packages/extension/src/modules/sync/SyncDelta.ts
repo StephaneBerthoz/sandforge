@@ -947,6 +947,7 @@ export function deltaOutcomeOf(
     deleteFailed: number;
     error?: string;
     notComingBack?: number;
+    relationsNotComingBack?: number;
   },
   recorded?: string,
   lookupsOwed = 0,
@@ -977,6 +978,9 @@ export function deltaOutcomeOf(
     deleted: deletions?.deleted ?? 0,
     deleteFailed: deletions?.deleteFailed ?? 0,
     ...(deletions?.notComingBack ? { notComingBack: deletions.notComingBack } : {}),
+    ...(deletions?.relationsNotComingBack
+      ? { relationsNotComingBack: deletions.relationsNotComingBack }
+      : {}),
     ...(deletions?.error !== undefined ? { deletionError: deletions.error } : {}),
     ...(recorded !== undefined ? { recorded } : {}),
     ...(lookupsOwed > 0 ? { lookupsOwed } : {}),

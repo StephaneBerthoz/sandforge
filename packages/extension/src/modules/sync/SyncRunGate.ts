@@ -194,6 +194,12 @@ export interface SyncDeletionsForeseen {
   records: number;
   /** Of them, those its removal would not bring back, at most, per object. */
   notComingBack: Array<{ objectApiName: string; rows: number }>;
+  /**
+   * The relations of contacts to other accounts that go for good with them,
+   * at most, those a person made in the target too: its removal would make
+   * each again. Absent when none.
+   */
+  relationsMadeAgain?: number;
 }
 
 /** What a run writes, as counted before its first write. */
