@@ -15,6 +15,7 @@ import {
   ForgeRunRemovalResult,
   ForgeRunRemovalRunning,
 } from './ForgeRunRemovalView';
+import { relationsToEmptyOf } from './ForgeRelationsRemoval';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 
 /** What `forge:undo` answers. */
@@ -98,15 +99,20 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
   /** A removal answered, and what it left is not known yet: nothing more is offered meanwhile. */
   const awaitingEntry = answered !== null && reread === undefined;
   const left = useMemo(() => (entry ? forgeRunCountsLeft(entry) : []), [entry]);
+  /** Whether it left what the run filled of relations the org held, to empty again. */
+  const relationsLeft = relationsToEmptyOf(entry) > 0;
 
   const took = reread?.undo !== undefined;
   useEffect(() => {
     if (took) onRemoved?.();
   }, [took, onRemoved]);
 
-  // A run that created nothing, or one kept before runs said what they
-  // created, has nothing to take back from here.
-  const created = useMemo(() => forgeRunCreatedSome(run), [run]);
+  // A run that created nothing and filled nothing, or one kept before runs
+  // said what they created, has nothing to take back from here.
+  const created = useMemo(
+    () => forgeRunCreatedSome(run) || relationsToEmptyOf(run, true) > 0,
+    [run],
+  );
   if (!created || !run.idRemapCreated) return null;
 
   const confirmRemoval = (): void => {
@@ -136,7 +142,7 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         {t('forge.history.journalGone')}
       </p>
     );
-  } else if (entry && !awaitingEntry && left.length > 0) {
+  } else if (entry && !awaitingEntry && (left.length > 0 || relationsLeft)) {
     action = org ? (
       <Button
         variant="secondary"
@@ -153,7 +159,11 @@ export const ForgeResultsRemoval: React.FC<ForgeResultsRemovalProps> = ({
         data-testid="forge-results-remove"
         className="self-start"
       >
-        {entry.undo ? t('forge.history.removeLeft') : t('forge.history.remove')}
+        {left.length === 0
+          ? t('runRemoval.relations.action')
+          : entry.undo
+            ? t('forge.history.removeLeft')
+            : t('forge.history.remove')}
       </Button>
     ) : (
       <p data-testid="forge-results-remove-org-gone" className="text-xs text-text-secondary">

@@ -17,6 +17,7 @@ import {
   forgeRunCountsCreated,
   forgeRunCountsLeft,
   forgeRunLinkedKeptCount,
+  relationsLeftOf,
   removalTookAll,
   sweepTakenObjects,
 } from '@sandforge/shared';
@@ -32,6 +33,13 @@ import {
   RedatedByAutomationLine,
   type WrittenBy,
 } from '../../components/ui/RedatedByAutomationLine';
+import {
+  ForgeRelationsEmptied,
+  ForgeRelationsToEmpty,
+  markOfRelationsAlone,
+  relationsMarkPart,
+  relationsToEmptyOf,
+} from './ForgeRelationsRemoval';
 import { ForgeRemovalAutomation } from './ForgeRemovalAutomation';
 import { ForgeRemovalBeside } from './ForgeRemovalBeside';
 import { ForgeRemovalSweep, ForgeRunSweepResult, type SweepTicks } from './ForgeRemovalSweep';
@@ -414,6 +422,7 @@ type RemovableRun = Pick<
       | 'linkedExistingCount'
       | 'journalGone'
       | 'runUserId'
+      | 'directRelations'
     >
   >;
 
@@ -554,6 +563,10 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
   const sweepOffered =
     onSweepChange !== undefined && run !== null && !isKeptPlan(run) && run.forgeId !== undefined;
   const setsAgain = run !== null && !again && setsLeftOf(run);
+  // What the run filled of relations it did not make: emptied again beside
+  // the records, or alone when none of those is left.
+  const relations = relationsToEmptyOf(run, again);
+  const relationsAlone = relations > 0 && plan.length === 0;
   // What the sweep's list says it deletes: what fires as those records go is
   // read with the run's, and the box that mutes it offered with them.
   const [sweepListing, setSweepListing] = useState<ForgeSweepListing | null>(null);
@@ -569,11 +582,18 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
       open={run !== null}
       onClose={onClose}
       onConfirm={onConfirm}
-      title={t('runRemoval.removeTitle', { org })}
-      description={t('runRemoval.removeDescription', { org })}
+      title={t(relationsAlone ? 'runRemoval.relations.title' : 'runRemoval.removeTitle', { org })}
+      description={t(
+        relationsAlone ? 'runRemoval.relations.description' : 'runRemoval.removeDescription',
+        { org },
+      )}
       confirmText={org}
-      confirmLabel={removalConfirmLabel(t, plan, sweepOffered && sweep)}
-      {...(setsAgain && !includeChanged && !(sweepOffered && sweep)
+      confirmLabel={
+        relationsAlone && !(sweepOffered && sweep)
+          ? counted(t, 'runRemoval.relations.confirm', relations)
+          : removalConfirmLabel(t, plan, sweepOffered && sweep)
+      }
+      {...(setsAgain && relations === 0 && !includeChanged && !(sweepOffered && sweep)
         ? { held: t('runRemoval.removeSetsAgainHeld') }
         : {})}
     >
@@ -596,6 +616,7 @@ export const ForgeRunRemovalConfirm: React.FC<ForgeRunRemovalConfirmProps> = ({
           : {})}
       />
       <ForgeRemovalBeside forgeId={run?.forgeId} again={again} includeChanged={includeChanged} />
+      <ForgeRelationsToEmpty count={relations} org={org} />
       <ForgeRemovalAutomation
         forgeId={run?.forgeId}
         org={org}
@@ -715,6 +736,7 @@ export interface ForgeRunRemovalResultProps {
     | 'heldByOtherParts'
     | 'otherPartsLeft'
     | 'wholeOrgNotSwept'
+    | 'relations'
   >;
   /** The org it removed from, as the user knows it. */
   org: string;
@@ -791,7 +813,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
   const otherPartsLeft = (result.otherPartsLeft ?? []).reduce((sum, part) => sum + part.records, 0);
   // Of a rewind, what was created since the checkpoint is what it takes.
   const automationKeys = AUTOMATION_HELD_KEYS[subject];
-  if (result.sweep && result.objects.length === 0) {
+  if (result.sweep && result.objects.length === 0 && !result.relations) {
     return <ForgeRunSweepResult result={result.sweep} org={org} userNames={result.userNames} />;
   }
   // A sweep that took all it was asked to made nothing partial: a Sync
@@ -801,9 +823,17 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
     result.sweep !== undefined &&
     result.sweep.status !== 'success' &&
     tookAllItsRecords(result.objects);
+  // Partial for the relations it could not empty again alone: no record of
+  // the run stays, as the title of a partial removal says some do.
+  const relationsLeft =
+    result.status === 'partial' &&
+    result.relations !== undefined &&
+    relationsLeftOf(result.relations) > 0 &&
+    tookAllItsRecords(result.objects);
   const titleKey =
     givenTitleKey ??
     (sweepLeft ? SWEEP_LEFT_KEYS[subject] : undefined) ??
+    (relationsLeft ? 'runRemoval.relations.resultLeft' : undefined) ??
     RESULT_TITLE_KEYS[subject][result.status];
   return (
     <section
@@ -932,6 +962,7 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
           </li>
         ))}
       </ul>
+      <ForgeRelationsEmptied said={result.relations} org={org} />
       {/* Of a run stopped and taken up, what one part's removal leaves to the
           other: its own advice was to include what changed, which takes what
           others added since too; removing the other part takes the holders. */}
@@ -1063,10 +1094,14 @@ export const ForgeRunRemovalMark: React.FC<ForgeRunRemovalMarkProps> = ({ mark, 
     mark.refused > 0 ? counted(t, 'runRemoval.resultRefused', mark.refused) : undefined,
     notReached > 0 ? counted(t, 'runRemoval.resultNotReached', notReached) : undefined,
     notVisible > 0 ? counted(t, 'runRemoval.resultNotVisible', notVisible) : undefined,
+    relationsMarkPart(t, mark),
   ].filter((part): part is string => part !== undefined);
   return (
     <p data-testid="forge-removal-mark" className="text-[10px] text-text-secondary">
-      {t('runRemoval.removedOn', { date })} {parts.join(' · ')}
+      {t(markOfRelationsAlone(mark) ? 'runRemoval.relations.emptiedOn' : 'runRemoval.removedOn', {
+        date,
+      })}{' '}
+      {parts.join(' · ')}
     </p>
   );
 };

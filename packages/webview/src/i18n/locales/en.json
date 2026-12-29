@@ -8594,6 +8594,27 @@
       "broughtBack": "after undelete, as the removal brings it back from the recycle bin",
       "recreated": "as the rewind makes it again, with a new Id"
     },
+    "relations": {
+      "title": "Empty again what this run filled in {{org}}",
+      "description": "No record this run created is left in {{org}}. It filled fields that relations of contacts {{org}} already held had empty: those fields are emptied again, and none of the relations is deleted.",
+      "action": "Empty again what this run filled",
+      "confirm_one": "Empty {{formatted}} relation again",
+      "confirm_other": "Empty {{formatted}} relations again",
+      "plan_one": "{{formatted}} relation of a contact {{org}} already held is emptied again of the fields the run filled, and not deleted. Changed since the run, it is left as it is unless you include the records changed since.",
+      "plan_other": "{{formatted}} relations of contacts {{org}} already held are emptied again of the fields the run filled, and none is deleted. One changed since the run is left as it is unless you include the records changed since.",
+      "older_one": "{{formatted}} relation to empty again in {{org}}",
+      "older_other": "{{formatted}} relations to empty again in {{org}}",
+      "givenBack_one": "{{formatted}} emptied again",
+      "givenBack_other": "{{formatted}} emptied again",
+      "alreadyEmpty_one": "{{formatted}} empty already, or gone",
+      "alreadyEmpty_other": "{{formatted}} empty already, or gone",
+      "resultNote": "Relations of contacts {{org}} already held, whose empty fields the run had filled. None is deleted.",
+      "resultLeft": "No record this run created is left in {{org}}, but the relations it filled were not all emptied again, as listed.",
+      "markLeft_one": "{{formatted}} relation still holds what the run filled",
+      "markLeft_other": "{{formatted}} relations still hold what the run filled",
+      "markDone": "relations it had filled emptied again",
+      "emptiedOn": "Relations it had filled emptied again on {{date}}."
+    },
     "sync": {
       "title": "What this run created",
       "created_one": "{{formatted}} record or file created in {{org}}",

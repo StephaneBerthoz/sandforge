@@ -2,15 +2,19 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   ForgeFiredOnWrite,
+  ForgeRemovalSteps,
   ForgeTargetAutomation,
   ForgeTargetAutomationUnread,
 } from '@sandforge/shared';
 import {
   bypassAssignmentsOf,
   firedOnRemovalOf,
+  firedOnRemovalStepsOf,
   heldBypassPermissionsOf,
   mutePlanOf,
   removalBypassesOf,
+  removalStepsBypassesOf,
+  removalStepsWrites,
 } from '@sandforge/shared';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import type { MuteOffer } from '../../utils/muteOffer';
@@ -29,6 +33,8 @@ interface RemovalAutomationAnswer {
   forgeId: string;
   automation: ForgeTargetAutomation;
   drafted: string[];
+  /** Each write of a removal that empties relations again besides: those are updated, not deleted. */
+  steps?: ForgeRemovalSteps;
 }
 
 /** What fires, by its kind, as the Automation tab names it. */
@@ -66,6 +72,15 @@ const FORGE_WORDS: RemovalAutomationWords = {
   intro: 'orgAutomation.removal.intro',
   none: 'orgAutomation.removal.none',
   error: 'orgAutomation.removal.error',
+};
+
+/** The same of a removal that empties relations again, which deletes none of them. */
+const STEPS_WORDS: RemovalAutomationWords = {
+  title: 'runRemoval.sync.automationTitle',
+  loading: 'runRemoval.sync.automationLoading',
+  intro: 'runRemoval.sync.automationIntro',
+  none: 'runRemoval.sync.automationNone',
+  error: 'runRemoval.sync.automationError',
 };
 
 /** The keys of what a removal's automation section says, each taking `{{org}}`. */
@@ -326,29 +341,49 @@ export const ForgeRemovalAutomation: React.FC<ForgeRemovalAutomationProps> = ({
   const answer = read.data ?? lastRead;
 
   if (!forgeId) return null;
+  const steps = answer?.steps;
   const shown =
     answer && answer.forgeId === forgeId
-      ? {
-          automation: answer.automation,
-          entries: firedOnRemovalOf(answer.automation, answer.drafted).map((fired) => ({
-            part: fired.write,
-            fired,
-            whyKey:
-              fired.write === 'delete'
-                ? DELETE_WHEN_KEYS[fired.when]
-                : 'orgAutomation.removal.drafted',
-          })),
-          bypasses: removalBypassesOf(answer.automation, answer.drafted),
-        }
+      ? steps
+        ? {
+            automation: answer.automation,
+            entries: firedOnRemovalStepsOf(answer.automation, steps).map((fired) => ({
+              part: fired.write,
+              fired,
+              whyKey:
+                fired.step === 'delete'
+                  ? DELETE_WHEN_KEYS[fired.when]
+                  : fired.step === 'giveBack'
+                    ? 'runRemoval.automation.givenBack'
+                    : 'orgAutomation.removal.drafted',
+            })),
+            bypasses: removalStepsBypassesOf(answer.automation, steps),
+          }
+        : {
+            automation: answer.automation,
+            entries: firedOnRemovalOf(answer.automation, answer.drafted).map((fired) => ({
+              part: fired.write,
+              fired,
+              whyKey:
+                fired.write === 'delete'
+                  ? DELETE_WHEN_KEYS[fired.when]
+                  : 'orgAutomation.removal.drafted',
+            })),
+            bypasses: removalBypassesOf(answer.automation, answer.drafted),
+          }
       : undefined;
   // What the removal's deletes fire, and the updates that set an activated
-  // order back to Draft first: what the extension plans its mute from.
+  // order back to Draft first or empty a relation again: what the extension
+  // plans its mute from.
   const offer =
     shown && answer
       ? mutePlanOf(
           answer.automation,
-          (objectApiName, write) =>
-            write === 'delete' || (write === 'update' && answer.drafted.includes(objectApiName)),
+          steps
+            ? removalStepsWrites(steps)
+            : (objectApiName, write) =>
+                write === 'delete' ||
+                (write === 'update' && answer.drafted.includes(objectApiName)),
         )
       : null;
   return (
@@ -356,7 +391,7 @@ export const ForgeRemovalAutomation: React.FC<ForgeRemovalAutomationProps> = ({
       testId="forge-removal-automation"
       org={org}
       targetOrgId={targetOrgId}
-      words={FORGE_WORDS}
+      words={shown && steps ? STEPS_WORDS : FORGE_WORDS}
       shown={shown}
       error={read.error}
       reading={read.loading}

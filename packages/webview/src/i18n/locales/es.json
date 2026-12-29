@@ -8594,6 +8594,27 @@
       "broughtBack": "tras recuperarlo, cuando la eliminación lo recupera de la papelera",
       "recreated": "cuando el retroceso lo crea de nuevo, con un Id nuevo"
     },
+    "relations": {
+      "title": "Volver a vaciar lo que esta ejecución rellenó en {{org}}",
+      "description": "No queda en {{org}} ningún registro creado por esta ejecución. Rellenó campos vacíos de relaciones de contactos que {{org}} ya tenía: esos campos se vuelven a vaciar, y no se elimina ninguna de esas relaciones.",
+      "action": "Volver a vaciar lo que rellenó esta ejecución",
+      "confirm_one": "Volver a vaciar {{formatted}} relación",
+      "confirm_other": "Volver a vaciar {{formatted}} relaciones",
+      "plan_one": "{{formatted}} relación de un contacto que {{org}} ya tenía se vuelve a vaciar de los campos que rellenó la ejecución, sin eliminarse. Si se modificó desde la ejecución, se queda como está salvo que incluyas los registros modificados desde entonces.",
+      "plan_other": "{{formatted}} relaciones de contactos que {{org}} ya tenía se vuelven a vaciar de los campos que rellenó la ejecución, y no se elimina ninguna. La que se modificó desde la ejecución se queda como está salvo que incluyas los registros modificados desde entonces.",
+      "older_one": "{{formatted}} relación por volver a vaciar en {{org}}",
+      "older_other": "{{formatted}} relaciones por volver a vaciar en {{org}}",
+      "givenBack_one": "{{formatted}} vaciada de nuevo",
+      "givenBack_other": "{{formatted}} vaciadas de nuevo",
+      "alreadyEmpty_one": "{{formatted}} ya vacía o que ya no está",
+      "alreadyEmpty_other": "{{formatted}} ya vacías o que ya no están",
+      "resultNote": "Relaciones de contactos que {{org}} ya tenía y cuyos campos vacíos había rellenado la ejecución. No se elimina ninguna.",
+      "resultLeft": "No queda en {{org}} ningún registro creado por esta ejecución, pero no se volvieron a vaciar todas las relaciones que rellenó, como se indica.",
+      "markLeft_one": "{{formatted}} relación conserva lo que rellenó la ejecución",
+      "markLeft_other": "{{formatted}} relaciones conservan lo que rellenó la ejecución",
+      "markDone": "relaciones que había rellenado, vaciadas de nuevo",
+      "emptiedOn": "Relaciones que había rellenado, vaciadas de nuevo el {{date}}."
+    },
     "sync": {
       "title": "Lo que creó esta ejecución",
       "created_one": "{{formatted}} registro o archivo creado en {{org}}",

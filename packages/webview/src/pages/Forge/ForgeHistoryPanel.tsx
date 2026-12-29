@@ -5,6 +5,7 @@ import {
   backAfterRemoval,
   forgeRemovalPlanCountsLeft,
   forgeRunCountsLeft,
+  forgeRunHasLeft,
   orgDisplayName,
 } from '@sandforge/shared';
 import type {
@@ -39,6 +40,7 @@ import {
   forgeRunCountsCreatedOf,
   setsLeftOf,
 } from './ForgeRunRemovalView';
+import { relationsToEmptyOf } from './ForgeRelationsRemoval';
 import { ForgeRunSweepMark, useRemovalSweep } from './ForgeRemovalSweep';
 import { percentOf, sampleNumber } from './sampleFigures';
 import { rootsChosenWords } from './sampleRootsWords';
@@ -195,7 +197,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     orgDisplayName(orgs.find((o) => o.id === orgId)) || undefined;
   /** The runs whose records a removal could take now, by `forgeId`. */
   const removable = useMemo(
-    () => new Set(entries.filter((e) => forgeRunCountsLeft(e).length > 0).map((e) => e.forgeId)),
+    () => new Set(entries.filter(forgeRunHasLeft).map((e) => e.forgeId)),
     [entries],
   );
   const confirmingOrg = (confirming && orgLabel(confirming.targetOrgId)) ?? '';
@@ -283,6 +285,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
     const answer = mine ? removal.data?.result : undefined;
     // An older run is listed only while its kept plan has records to remove.
     const keptPlan = 'objects' in entry;
+    const recordsLeft = keptPlan ? forgeRemovalPlanCountsLeft(entry) : forgeRunCountsLeft(entry);
     // Said above the action, not in its place: a removal that left records
     // marked the run, and the run offered nothing more — what it left could
     // only be deleted by hand.
@@ -362,7 +365,11 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
           data-testid={`forge-history-remove-${entry.forgeId}`}
           className="self-start text-[11px]"
         >
-          {entry.undo ? t('forge.history.removeLeft') : t('forge.history.remove')}
+          {recordsLeft.length === 0
+            ? t('runRemoval.relations.action')
+            : entry.undo
+              ? t('forge.history.removeLeft')
+              : t('forge.history.remove')}
         </Button>
       ) : (
         <p
@@ -621,6 +628,8 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
             const left = (
               plan.journalGone ? (plan.inJournal?.left ?? []) : forgeRemovalPlanCountsLeft(plan)
             ).reduce((sum, o) => sum + o.count, 0);
+            /** What it filled of relations the org held, the one thing left of it once its records went. */
+            const relations = left === 0 ? relationsToEmptyOf(plan) : 0;
             const org = orgLabel(plan.targetOrgId);
             return (
               <div
@@ -644,11 +653,14 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
                 </div>
                 {org && (
                   <span className="block text-[11px] text-text-secondary">
-                    {t('forge.history.olderRecords', {
-                      count: left,
-                      formatted: formatNumber(left),
-                      org,
-                    })}
+                    {t(
+                      relations > 0 ? 'runRemoval.relations.older' : 'forge.history.olderRecords',
+                      {
+                        count: relations || left,
+                        formatted: formatNumber(relations || left),
+                        org,
+                      },
+                    )}
                   </span>
                 )}
                 {rewoundOf(plan)}

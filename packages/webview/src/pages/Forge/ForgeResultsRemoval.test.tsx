@@ -512,6 +512,122 @@ describe('ForgeResultsRemoval', () => {
     expect(screen.queryByTestId('forge-results-removal')).toBeNull();
   });
 
+  describe('the relations it filled of contacts the org held', () => {
+    const directRelations = {
+      records: 2,
+      given: 2,
+      filled: {
+        records: 2,
+        relations: [
+          { id: rid('07k', 1), fields: ['Roles'] },
+          { id: rid('07k', 2), fields: ['Roles'] },
+        ],
+      },
+    };
+    /** What a removal that emptied one and kept the other answers. */
+    const ONE_KEPT = {
+      ...PARTIAL_ANSWER,
+      objects: [],
+      relations: {
+        planned: 2,
+        givenBack: 1,
+        alreadyEmpty: 0,
+        keptChanged: 1,
+        refused: 0,
+        reasons: [],
+      },
+    };
+
+    it('says in the confirmation that they are emptied again beside the records removed', () => {
+      render(<ForgeResultsRemoval run={{ ...RUN, directRelations }} targetOrgId={DEV.id} />);
+      fireEvent.click(screen.getByTestId('forge-results-remove'));
+
+      expect(screen.getByTestId('danger-title').textContent).toBe(
+        "Remove this run's records from DEV-SANDBOX",
+      );
+      expect(screen.getByTestId('forge-removal-relations').textContent).toContain(
+        '2 relations of contacts DEV-SANDBOX already held are emptied again',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Remove 3 records');
+    });
+
+    it('offers to take back a run that created nothing and filled some, in words that delete nothing', () => {
+      render(
+        <ForgeResultsRemoval
+          run={{ ...RUN, idRemapCreated: [], createdCount: 0, directRelations }}
+          targetOrgId={DEV.id}
+        />,
+      );
+
+      const button = screen.getByTestId('forge-results-remove');
+      expect(button.textContent).toBe('Empty again what this run filled');
+      fireEvent.click(button);
+      expect(screen.getByTestId('danger-title').textContent).toBe(
+        'Empty again what this run filled in DEV-SANDBOX',
+      );
+      expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Empty 2 relations again');
+      fireEvent.change(screen.getByTestId('danger-input'), { target: { value: DEV.alias } });
+      fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+
+      expect(sentAll('forge:undo').map((m) => m.payload)).toEqual([
+        { forgeId: 'forge-on-screen', includeChanged: false },
+      ]);
+    });
+
+    it('says what one kept as changed since, blames no record, and offers the run for it', () => {
+      render(<ForgeResultsRemoval run={{ ...RUN, directRelations }} targetOrgId={DEV.id} />);
+      confirmRemoval();
+      answer('forge:undo', 'forge:undo:response', { result: ONE_KEPT, operationId: 'undo' });
+      answer('forge:history:list', 'forge:history:list:response', {
+        history: [
+          {
+            ...RUN_AFTER,
+            directRelations,
+            undo: { ...RUN_AFTER.undo, deleted: 3, kept: 0, relationsLeft: 1 },
+            removalLeft: [],
+          },
+        ],
+      });
+
+      const result = screen.getByTestId('forge-removal-result').textContent;
+      expect(result).toContain('No record this run created is left in DEV-SANDBOX, but');
+      expect(result).toContain('1 emptied again · 1 kept, changed since the run');
+      expect(screen.getByTestId('forge-removal-mark').textContent).toContain(
+        '3 deleted · 1 relation still holds what the run filled',
+      );
+      expect(screen.getByTestId('forge-results-remove').textContent).toBe(
+        'Empty again what this run filled',
+      );
+    });
+
+    it('offers nothing more once they are all emptied again, and dates it', () => {
+      render(
+        <ForgeResultsRemoval
+          run={{
+            ...RUN,
+            idRemapCreated: [],
+            createdCount: 0,
+            directRelations,
+            undo: {
+              removedAt: '2026-10-01T09:00:00.000Z',
+              deleted: 0,
+              alreadyGone: 0,
+              kept: 0,
+              refused: 0,
+              relationsLeft: 0,
+            },
+          }}
+          targetOrgId={DEV.id}
+        />,
+      );
+
+      expect(screen.queryByTestId('forge-results-remove')).toBeNull();
+      expect(screen.getByTestId('forge-removal-mark').textContent).toMatch(
+        /^Relations it had filled emptied again on 2026-10-01 /,
+      );
+    });
+  });
+
   describe('the sweep beside the removal', () => {
     /** The run as the history holds it once every record it created is gone. */
     const REMOVED: ForgeExecutionResult = {

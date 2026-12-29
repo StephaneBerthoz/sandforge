@@ -8594,6 +8594,27 @@
       "broughtBack": "après restauration, quand le retrait le rétablit depuis la corbeille",
       "recreated": "quand le retour arrière le recrée, avec un nouvel Id"
     },
+    "relations": {
+      "title": "Vider à nouveau ce que cette exécution a rempli dans {{org}}",
+      "description": "Aucun enregistrement créé par cette exécution ne reste dans {{org}}. Elle a rempli des champs vides de relations de contacts que {{org}} contenait déjà : ces champs sont vidés à nouveau, et aucune de ces relations n'est supprimée.",
+      "action": "Vider à nouveau ce que cette exécution a rempli",
+      "confirm_one": "Vider à nouveau {{formatted}} relation",
+      "confirm_other": "Vider à nouveau {{formatted}} relations",
+      "plan_one": "{{formatted}} relation d'un contact que {{org}} contenait déjà est vidée à nouveau des champs que l'exécution a remplis, sans être supprimée. Modifiée depuis l'exécution, elle reste telle quelle, sauf si vous incluez les enregistrements modifiés depuis.",
+      "plan_other": "{{formatted}} relations de contacts que {{org}} contenait déjà sont vidées à nouveau des champs que l'exécution a remplis, et aucune n'est supprimée. Celle qui a été modifiée depuis l'exécution reste telle quelle, sauf si vous incluez les enregistrements modifiés depuis.",
+      "older_one": "{{formatted}} relation à vider à nouveau dans {{org}}",
+      "older_other": "{{formatted}} relations à vider à nouveau dans {{org}}",
+      "givenBack_one": "{{formatted}} vidée à nouveau",
+      "givenBack_other": "{{formatted}} vidées à nouveau",
+      "alreadyEmpty_one": "{{formatted}} déjà vide ou disparue",
+      "alreadyEmpty_other": "{{formatted}} déjà vides ou disparues",
+      "resultNote": "Relations de contacts que {{org}} contenait déjà, dont l'exécution avait rempli les champs vides. Aucune n'est supprimée.",
+      "resultLeft": "Aucun enregistrement créé par cette exécution ne reste dans {{org}}, mais les relations qu'elle a remplies n'ont pas toutes été vidées à nouveau, comme indiqué.",
+      "markLeft_one": "{{formatted}} relation garde ce que l'exécution a rempli",
+      "markLeft_other": "{{formatted}} relations gardent ce que l'exécution a rempli",
+      "markDone": "relations qu'elle avait remplies vidées à nouveau",
+      "emptiedOn": "Relations qu'elle avait remplies vidées à nouveau le {{date}}."
+    },
     "sync": {
       "title": "Ce que cette exécution a créé",
       "created_one": "{{formatted}} enregistrement ou fichier créé dans {{org}}",

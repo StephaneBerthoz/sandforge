@@ -8594,6 +8594,27 @@
       "broughtBack": "nach dem Wiederherstellen, wenn das Entfernen ihn aus dem Papierkorb zurückholt",
       "recreated": "wenn das Zurücksetzen ihn mit einer neuen Id neu anlegt"
     },
+    "relations": {
+      "title": "In {{org}} wieder leeren, was dieser Durchlauf ausgefüllt hat",
+      "description": "Kein von diesem Durchlauf erstellter Datensatz ist mehr in {{org}}. Er hat leere Felder von Beziehungen von Kontakten ausgefüllt, die {{org}} schon enthielt: Diese Felder werden wieder geleert, und keine der Beziehungen wird gelöscht.",
+      "action": "Wieder leeren, was dieser Durchlauf ausgefüllt hat",
+      "confirm_one": "{{formatted}} Beziehung wieder leeren",
+      "confirm_other": "{{formatted}} Beziehungen wieder leeren",
+      "plan_one": "{{formatted}} Beziehung eines Kontakts, den {{org}} schon enthielt, wird um die Felder, die der Durchlauf ausgefüllt hat, wieder geleert und nicht gelöscht. Wurde sie seit dem Durchlauf geändert, bleibt sie, wie sie ist, sofern Sie die seitdem geänderten Datensätze nicht einbeziehen.",
+      "plan_other": "{{formatted}} Beziehungen von Kontakten, die {{org}} schon enthielt, werden um die Felder, die der Durchlauf ausgefüllt hat, wieder geleert, und keine wird gelöscht. Eine seit dem Durchlauf geänderte bleibt, wie sie ist, sofern Sie die seitdem geänderten Datensätze nicht einbeziehen.",
+      "older_one": "{{formatted}} Beziehung in {{org}} wieder zu leeren",
+      "older_other": "{{formatted}} Beziehungen in {{org}} wieder zu leeren",
+      "givenBack_one": "{{formatted}} wieder geleert",
+      "givenBack_other": "{{formatted}} wieder geleert",
+      "alreadyEmpty_one": "{{formatted}} schon leer oder nicht mehr vorhanden",
+      "alreadyEmpty_other": "{{formatted}} schon leer oder nicht mehr vorhanden",
+      "resultNote": "Beziehungen von Kontakten, die {{org}} schon enthielt und deren leere Felder der Durchlauf ausgefüllt hatte. Keine wird gelöscht.",
+      "resultLeft": "Kein von diesem Durchlauf erstellter Datensatz ist mehr in {{org}}, aber die Beziehungen, die er ausgefüllt hat, wurden nicht alle wieder geleert, wie aufgeführt.",
+      "markLeft_one": "{{formatted}} Beziehung enthält noch, was der Durchlauf ausgefüllt hat",
+      "markLeft_other": "{{formatted}} Beziehungen enthalten noch, was der Durchlauf ausgefüllt hat",
+      "markDone": "von ihm ausgefüllte Beziehungen wieder geleert",
+      "emptiedOn": "Von ihm ausgefüllte Beziehungen wieder geleert am {{date}}."
+    },
     "sync": {
       "title": "Was dieser Lauf erstellt hat",
       "created_one": "{{formatted}} Datensatz oder Datei in {{org}} erstellt",

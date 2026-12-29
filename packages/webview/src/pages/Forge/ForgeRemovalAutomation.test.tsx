@@ -244,6 +244,61 @@ describe('ForgeRemovalAutomation', () => {
     });
   });
 
+  it('lists what fires as relations the run filled are emptied again, never what their delete would', () => {
+    const muteBox = vi.fn((_offer: unknown) => null);
+    render(
+      <ForgeRemovalAutomation
+        forgeId="forge-1"
+        org="DEV-SANDBOX"
+        targetOrgId={DEV.id}
+        muteBox={muteBox}
+      />,
+    );
+    answer('forge:undo-automation:response', {
+      forgeId: 'forge-1',
+      automation: {
+        ...AUTOMATION,
+        objects: [
+          {
+            objectApiName: 'AccountContactRelation',
+            flows: [
+              {
+                apiName: 'Relation_Changed',
+                label: 'Relation changed',
+                timing: 'afterSave',
+                startsOn: 'update',
+                condition: 'read',
+                permissions: [{ name: 'Load_Data', bypass: true, held: false }],
+              },
+            ],
+            triggers: [{ name: 'RelationGone', events: ['beforeDelete'] }],
+          },
+        ],
+        bypassGrants: [
+          {
+            permission: 'Load_Data',
+            permissionSets: [{ name: 'Data_Load', label: 'Data load', grants: 1 }],
+          },
+        ],
+      },
+      drafted: [],
+      steps: { giveBack: ['AccountContactRelation'], setToDraft: [], delete: ['Contact'] },
+    });
+
+    const section = screen.getByTestId('forge-removal-automation');
+    expect(
+      within(section).getByTestId('forge-removal-automation-update-AccountContactRelation')
+        .textContent,
+    ).toBe(
+      'AccountContactRelation: Flow: Relation changed · ' +
+        'as the removal gives it back its values from before the run',
+    );
+    expect(section.textContent).toContain('As this run is taken back, DEV-SANDBOX runs:');
+    expect(section.textContent).not.toContain('RelationGone');
+    // The box that mutes it is offered for that update.
+    expect(muteBox.mock.calls.at(-1)?.[0]).not.toBeNull();
+  });
+
   it('lists what fires on each delete, before or after, and as an order is set back to Draft', () => {
     render(<ForgeRemovalAutomation forgeId="forge-1" org="DEV-SANDBOX" targetOrgId={DEV.id} />);
     answer('forge:undo-automation:response', {

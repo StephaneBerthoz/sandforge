@@ -8594,6 +8594,27 @@
       "broughtBack": "depois da restauração, quando a remoção o recupera da lixeira",
       "recreated": "quando o retrocesso o recria, com um Id novo"
     },
+    "relations": {
+      "title": "Esvaziar de novo o que esta execução preencheu em {{org}}",
+      "description": "Nenhum registro criado por esta execução ficou em {{org}}. Ela preencheu campos vazios de relações de contatos que {{org}} já tinha: esses campos são esvaziados de novo, e nenhuma dessas relações é excluída.",
+      "action": "Esvaziar de novo o que esta execução preencheu",
+      "confirm_one": "Esvaziar de novo {{formatted}} relação",
+      "confirm_other": "Esvaziar de novo {{formatted}} relações",
+      "plan_one": "{{formatted}} relação de um contato que {{org}} já tinha é esvaziada de novo dos campos que a execução preencheu, sem ser excluída. Se foi alterada desde a execução, fica como está, a menos que você inclua os registros alterados desde então.",
+      "plan_other": "{{formatted}} relações de contatos que {{org}} já tinha são esvaziadas de novo dos campos que a execução preencheu, e nenhuma é excluída. A que foi alterada desde a execução fica como está, a menos que você inclua os registros alterados desde então.",
+      "older_one": "{{formatted}} relação a esvaziar de novo em {{org}}",
+      "older_other": "{{formatted}} relações a esvaziar de novo em {{org}}",
+      "givenBack_one": "{{formatted}} esvaziada de novo",
+      "givenBack_other": "{{formatted}} esvaziadas de novo",
+      "alreadyEmpty_one": "{{formatted}} já vazia ou que já não existe",
+      "alreadyEmpty_other": "{{formatted}} já vazias ou que já não existem",
+      "resultNote": "Relações de contatos que {{org}} já tinha e cujos campos vazios a execução havia preenchido. Nenhuma é excluída.",
+      "resultLeft": "Nenhum registro criado por esta execução ficou em {{org}}, mas nem todas as relações que ela preencheu foram esvaziadas de novo, como listado.",
+      "markLeft_one": "{{formatted}} relação ainda tem o que a execução preencheu",
+      "markLeft_other": "{{formatted}} relações ainda têm o que a execução preencheu",
+      "markDone": "relações que ela havia preenchido esvaziadas de novo",
+      "emptiedOn": "Relações que ela havia preenchido esvaziadas de novo em {{date}}."
+    },
     "sync": {
       "title": "O que esta execução criou",
       "created_one": "{{formatted}} registro ou arquivo criado em {{org}}",

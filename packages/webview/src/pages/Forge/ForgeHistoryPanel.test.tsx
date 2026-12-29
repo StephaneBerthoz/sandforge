@@ -1452,6 +1452,33 @@ describe('ForgeHistoryPanel — older runs', () => {
     expect(within(run).getByRole('button', { name: 'Remove the records this run created' }));
   });
 
+  it('offers a run with relations it filled left to empty alone, listed or dropped from the history', () => {
+    const filled = { records: 2, relations: [{ id: rid('07k', 1), fields: ['Roles'] }] };
+    render(
+      <ForgeHistoryPanel
+        entries={[
+          {
+            ...REMOVABLE_RUN,
+            idRemapCreated: [],
+            directRelations: { records: 2, given: 2, filled },
+          },
+        ]}
+        olderRuns={[{ ...OLDER_RUN, objects: [], relationsFilled: filled }]}
+        error={null}
+        onReuseConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId(`forge-history-remove-${REMOVABLE_RUN.forgeId}`).textContent).toBe(
+      'Empty again what this run filled',
+    );
+    const older = screen.getByTestId('forge-history-older-forge-older');
+    expect(older.textContent).toContain('2 relations to empty again in DEV-SANDBOX');
+    expect(older.textContent).not.toContain('0 records');
+    fireEvent.click(within(older).getByTestId('forge-history-remove-forge-older'));
+    expect(screen.getByTestId('danger-confirm-btn').textContent).toBe('Empty 2 relations again');
+  });
+
   it('offers no sweep for a run the history dropped: its id map is not kept', () => {
     render(
       <ForgeHistoryPanel
