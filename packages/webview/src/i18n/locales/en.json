@@ -1095,6 +1095,7 @@
         "warningProceedRequired": "Go on only if a trigger or a Flow of the org fills these fields: otherwise it refuses every row.",
         "requiredUnmapped_one": "Every new record needs this field, and no column of the file goes to it: {{fields}}. Map a column to it, or add the missing column to the file.",
         "requiredUnmapped_other": "Every new record needs these fields, and no column of the file goes to them: {{fields}}. Map a column to each, or add the missing columns to the file.",
+        "accountName": "{{name}} or, for a person account, {{lastName}}",
         "row": "Row {{row}}",
         "errorTypes": {
           "type_mismatch": "Type Mismatch",
@@ -1111,6 +1112,7 @@
         },
         "problem": {
           "empty": "{{field}} needs a value, and this cell gives none",
+          "unnamed": "This row gives no name: a business account needs {{business}}, a person account {{person}}",
           "tooLong": "{{field}} takes {{max}} characters at most, and this value has {{length}}",
           "notListed": "Not in the list of {{field}}, which takes no other value",
           "repeated": "{{field}} takes each value once, and row {{row}} already gives it this one"

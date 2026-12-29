@@ -1,5 +1,10 @@
-import type { CsvColumnMapping, CsvValidationError, CsvValidationResult } from '@sandforge/shared';
-import { askedOfPersonAccounts, requiredFieldsUnmapped } from '@sandforge/shared';
+import type {
+  CsvColumnMapping,
+  CsvValidationError,
+  CsvValidationResult,
+  RequiredFieldUnmapped,
+} from '@sandforge/shared';
+import { accountNamesOf, askedOfPersonAccounts, requiredFieldsUnmapped } from '@sandforge/shared';
 import { hasValuesOfItsOwn } from '../forge/stages/RecordTypePicklists.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
@@ -47,14 +52,14 @@ function needsValue(field: DescribeField): boolean {
 function requiredUnmapped(
   fields: readonly DescribeField[],
   mapped: ReadonlySet<string>,
-): { field: string; label: string }[] {
+  objectApiName: string,
+): RequiredFieldUnmapped[] {
   return requiredFieldsUnmapped(
-    fields.map((field) => ({
-      name: field.name,
-      label: field.label,
-      needsValue: field.createable !== false && needsValue(field),
-    })),
+    fields
+      .filter((field) => field.createable !== false)
+      .map((field) => ({ name: field.name, label: field.label, needsValue: needsValue(field) })),
     mapped,
+    objectApiName,
   );
 }
 
@@ -80,7 +85,9 @@ export class CsvValidator {
    * 1. **Type mismatch** -- number, date or checkbox field whose cell the import could not
    *    write as one.
    * 2. **Missing required** -- empty value of a non-nillable field the org gives no value itself,
-   *    one of a person account's on the rows that hold a last name.
+   *    one of a person account's on the rows that hold a last name. In an org with person
+   *    accounts, whose describe calls the name of either kind optional, an account's row that
+   *    gives neither.
    * 3. **Length exceeded** -- value longer than field's `length` attribute.
    * 4. **Invalid picklist** -- value not in the active values of a restricted picklist
    *    (case-sensitive), each value of a multi-select picklist on its own. One outside the list
@@ -128,14 +135,27 @@ export class CsvValidator {
       return [{ mapping, field, listed: listedValues(field), firstRows }];
     });
 
+    /** Whether a row holds a value in one of `named`: an empty cell and one that says `null` hold none. */
+    const gives = (record: Record<string, string>, named: typeof columns): boolean =>
+      named.some(({ mapping: { csvHeader } }) => !['', 'null'].includes(record[csvHeader] ?? ''));
     /** The columns that give a row its last name, which a person account's alone holds. */
     const lastNames = columns.filter(({ field }) => field.name === 'LastName');
+    /** The name each kind of account is asked for, which the describe says of neither. */
+    const names = accountNamesOf(objectApiName, describeFields);
+    const nameColumns = columns.filter(
+      ({ field }) => field === names?.business || field === names?.person,
+    );
+    /** The column a row without a name is said at; none for rows a key may find an account by, without it. */
+    const namedAt =
+      nameColumns.find(({ field }) => field === names?.business) ??
+      (externalIdField ? undefined : nameColumns[0]);
 
     // Per-row, per-column validation
     for (let rowIndex = 0; rowIndex < records.length; rowIndex++) {
       const record = records[rowIndex];
 
-      for (const { mapping, field, listed, firstRows } of columns) {
+      for (const column of columns) {
+        const { mapping, field, listed, firstRows } = column;
         const value = record[mapping.csvHeader] ?? '';
         const at = { row: rowIndex + 1, column: mapping.csvHeader, field: mapping.sfFieldApiName };
         // The import empties the field of a cell that says `null`.
@@ -144,10 +164,21 @@ export class CsvValidator {
         // Missing required. A company's account goes in without a field of
         // a person account's, its empty cell being left out of what is sent.
         if (empty) {
+          if (names && nameColumns.includes(column)) {
+            if (column === namedAt && !gives(record, nameColumns)) {
+              const [business, person] = [names.business.name, names.person.name];
+              report({
+                ...at,
+                errorType: 'missing_required',
+                message: `The row names no account: a business account needs "${business}", a person account "${person}"`,
+                names: { business, person },
+                value,
+              });
+            }
+            continue;
+          }
           const leftToPersons =
-            value === '' &&
-            askedOfPersonAccounts(field.name) &&
-            !lastNames.some(({ mapping: { csvHeader } }) => (record[csvHeader] ?? '') !== '');
+            value === '' && askedOfPersonAccounts(field.name) && !gives(record, lastNames);
           if (needsValue(field) && !leftToPersons) {
             report({
               ...at,
@@ -227,7 +258,11 @@ export class CsvValidator {
     }));
     const missing = externalIdField
       ? []
-      : requiredUnmapped(describeFields, new Set(columnMappings.map((m) => m.sfFieldApiName)));
+      : requiredUnmapped(
+          describeFields,
+          new Set(columnMappings.map((m) => m.sfFieldApiName)),
+          objectApiName,
+        );
     return {
       valid: errorCount === 0 && missing.length === 0,
       errors,

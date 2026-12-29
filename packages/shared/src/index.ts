@@ -545,9 +545,11 @@ export {
 } from './utils/editor-link.js';
 export { groupImportNotes, type GroupedImportNote } from './utils/import-notes.js';
 export {
+  accountNamesOf,
   askedOfPersonAccounts,
   requiredFieldsUnmapped,
   type FieldOnCreate,
+  type RequiredFieldUnmapped,
 } from './utils/required-fields.js';
 export {
   freeSyncConfigName,

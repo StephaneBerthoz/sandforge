@@ -1095,6 +1095,7 @@
         "warningProceedRequired": "Continue somente se um gatilho ou um Flow da org preencher estes campos: caso contrário, ela recusa todas as linhas.",
         "requiredUnmapped_one": "Todo registro novo precisa deste campo, e nenhuma coluna do arquivo vai para ele: {{fields}}. Mapeie uma coluna para ele, ou acrescente ao arquivo a coluna que falta.",
         "requiredUnmapped_other": "Todo registro novo precisa destes campos, e nenhuma coluna do arquivo vai para eles: {{fields}}. Mapeie uma coluna para cada um, ou acrescente ao arquivo as colunas que faltam.",
+        "accountName": "{{name}} ou, para uma conta pessoal, {{lastName}}",
         "row": "Linha {{row}}",
         "errorTypes": {
           "type_mismatch": "Tipo incompatível",
@@ -1111,6 +1112,7 @@
         },
         "problem": {
           "empty": "{{field}} precisa de um valor, e esta célula não dá nenhum",
+          "unnamed": "Esta linha não traz nenhum nome: uma conta empresarial precisa de {{business}}, uma conta pessoal de {{person}}",
           "tooLong": "{{field}} aceita no máximo {{max}} caracteres, e este valor tem {{length}}",
           "notListed": "Não está na lista de {{field}}, que não aceita nenhum outro valor",
           "repeated": "{{field}} aceita cada valor uma só vez, e a linha {{row}} já lhe dá este"

@@ -1,4 +1,5 @@
 import type { MutedAutomation, MutePlan } from '../utils/automation-mute.js';
+import type { RequiredFieldUnmapped } from '../utils/required-fields.js';
 import type { UUID, ISODateString, ApiName, StorageFitBudget } from './common.types.js';
 import type {
   ForgeContactPointKind,
@@ -573,6 +574,8 @@ export interface CsvValidationError {
   length?: number;
   /** Of a value given twice to a unique field, the first row that gives it. */
   firstRow?: number;
+  /** Of an account's row that gives no name, the field that names each kind of account. */
+  names?: { business: string; person: string };
   value: string;
 }
 
@@ -595,7 +598,7 @@ export interface CsvValidationResult {
    * no value itself: it refuses every row for one, unless its own automation
    * fills it. Absent when there is none.
    */
-  requiredUnmapped?: { field: string; label: string }[];
+  requiredUnmapped?: RequiredFieldUnmapped[];
   /**
    * The values outside the list of a picklist the org calls unrestricted, by
    * field: the import writes them, so they are counted and refuse nothing.

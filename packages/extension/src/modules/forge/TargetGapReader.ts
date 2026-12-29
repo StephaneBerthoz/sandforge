@@ -55,6 +55,7 @@ import type {
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import {
+  accountNamesOf,
   countedEmpty,
   type FORGE_GAP_DETAIL_VALUES,
   ignoredGapEntry,
@@ -102,7 +103,7 @@ import { contactPointRuleWords } from './stages/contactPointForms.js';
 import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import { objectsARuleMayBlock } from './ruledRows.js';
 import { gapsHeldToPersonAccounts } from './personAccountGaps.js';
-import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { ACCOUNT, accountKindRequiring } from '../../core/common/platformRecords.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -1228,6 +1229,7 @@ export class TargetGapReader {
           ? found
           : await gapsHeldToPersonAccounts(found, {
               source,
+              target,
               scope,
               ask: async (soql) => {
                 requests++;
@@ -1489,9 +1491,14 @@ function fieldGaps(
     return sourced.createable ? undefined : 'notCreateableInSource';
   };
 
+  // An org with person accounts calls the name of either kind optional, and
+  // refuses the account that goes without its own.
+  const names = accountNamesOf(objectApiName, target);
+
   return target.flatMap((field): ForgeGap[] => {
     const why = notWritten(field.name);
-    if (field.createable && !field.nillable && !field.defaultedOnCreate && why) {
+    const asked = !field.nillable || field === names?.business || field === names?.person;
+    if (field.createable && asked && !field.defaultedOnCreate && why) {
       return [
         gapOf({
           kind: 'required_field_missing',
@@ -1772,7 +1779,8 @@ function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] =
         (detail.personAccountsOnly === true
           ? "every person account is refused unless it is given a value, and a company's account " +
             'goes in without it'
-          : 'every row is refused unless it is given a value')
+          : `every ${accountKindRequiring(gap.objectApiName, gap.field ?? '') === 'business' ? 'business account' : 'row'} ` +
+            'is refused unless it is given a value')
       );
     case 'validation_rule': {
       const on = gap.field ? ` on ${gap.field}` : '';

@@ -323,6 +323,69 @@ describe('CsvValidator', () => {
     expect(nowhere.errors.map(({ field }) => field)).toEqual(['Region__c']);
   });
 
+  it('asks a file of accounts for a name of either kind, and says the rows that give neither', () => {
+    // As an org with person accounts describes them: neither is required.
+    const fields = [
+      makeField({ name: 'Name', type: 'string', label: 'Account Name' }),
+      makeField({ name: 'LastName', type: 'string', label: 'Last Name' }),
+      makeField({ name: 'Phone', type: 'phone' }),
+    ];
+    const name = makeMapping('Company', 'Name', 'string');
+    const family = makeMapping('Family', 'LastName', 'string');
+    const phone = makeMapping('Phone', 'Phone', 'phone');
+    const check = (
+      rows: Record<string, string>[],
+      columns: CsvColumnMapping[],
+      key?: string,
+      object = 'Account',
+    ) => validator.validate(rows, columns, fields, key, object);
+    const unnamed = {
+      errorType: 'missing_required',
+      names: { business: 'Name', person: 'LastName' },
+    };
+
+    // No column for either: every row of the file is refused.
+    expect(check([{ Phone: '0102030405' }], [phone])).toMatchObject({
+      valid: false,
+      errorCount: 0,
+      requiredUnmapped: [
+        {
+          field: 'Name',
+          label: 'Account Name',
+          forPersonAccounts: { field: 'LastName', label: 'Last Name' },
+        },
+      ],
+    });
+    // Both: a row with one of them is whole, a row with neither is said.
+    const rows = [
+      { Company: 'Acme', Family: '', Phone: '1' },
+      { Company: '', Family: 'Doe', Phone: '2' },
+      { Company: '', Family: '', Phone: '3' },
+      { Company: 'null', Family: '', Phone: '4' },
+    ];
+    const both = check(rows, [name, family, phone]);
+    expect(both.errors.map(({ row, column }) => [row, column])).toEqual([
+      [3, 'Company'],
+      [4, 'Company'],
+    ]);
+    expect(both.errors[0]).toMatchObject(unnamed);
+    expect(both.valid).toBe(false);
+    expect(both.requiredUnmapped).toBeUndefined();
+    // One of them alone, empty on a row.
+    expect(check(rows.slice(1, 3), [family, phone]).errors).toMatchObject([
+      { row: 2, column: 'Family', field: 'LastName', ...unnamed },
+    ]);
+    expect(check(rows.slice(0, 2), [name, phone]).errors).toMatchObject([
+      { row: 2, column: 'Company', field: 'Name', ...unnamed },
+    ]);
+    // Rows that update accounts by a key need no name; one a column empties is still said.
+    expect(check([{ Phone: '1' }], [phone], 'Key__c').valid).toBe(true);
+    expect(check(rows.slice(2), [family, phone], 'Key__c').valid).toBe(true);
+    expect(check(rows.slice(2, 3), [name, phone], 'Key__c').errorCount).toBe(1);
+    // Any other object is held to its describe.
+    expect(check([{ Phone: '1' }], [phone], undefined, 'Partner__c').valid).toBe(true);
+  });
+
   it('detects duplicate external IDs', () => {
     const fields = [makeField({ name: 'ExtId__c', type: 'string', externalId: true })];
     const mappings = [makeMapping('ExtId', 'ExtId__c', 'string')];

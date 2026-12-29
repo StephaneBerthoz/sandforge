@@ -6,7 +6,7 @@
  */
 
 import type { DescribedSeedField } from '@sandforge/shared';
-import { integerDigitsOf, leftOutForAccountKind } from '@sandforge/shared';
+import { accountNamesOf, integerDigitsOf, leftOutForAccountKind } from '@sandforge/shared';
 import { addressPicklistsOf, type AddressPicklist } from './addressPicklists.js';
 
 /** One field of an object's describe, the part a seed reads. */
@@ -205,12 +205,15 @@ export function describedFieldsOf(
     },
     async required(objectApiName) {
       const { fields } = await describeOnce(objectApiName);
+      // An org with person accounts calls the name of either kind optional.
+      const names = accountNamesOf(objectApiName, fields);
       return fields
         .filter(
           (f) =>
             f.createable === true &&
-            f.nillable === false &&
-            f.defaultedOnCreate !== true &&
+            ((f.nillable === false && f.defaultedOnCreate !== true) ||
+              f === names?.business ||
+              f === names?.person) &&
             (f.referenceTo ?? []).length === 0,
         )
         .map((f) => ({

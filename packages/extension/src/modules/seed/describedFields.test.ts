@@ -268,4 +268,23 @@ describe('describedFieldsOf', () => {
       'Region__c',
     ]);
   });
+
+  it('asks an account for the name of its kind where the org describes neither as required', async () => {
+    // An org with person accounts: a person's name is made of its last name.
+    const fields = describedFieldsOf(async () => ({
+      fields: [
+        { name: 'Name', type: 'string', createable: true, nillable: true, length: 255 },
+        { name: 'LastName', type: 'string', createable: true, nillable: true, length: 80 },
+        { name: 'Phone', type: 'phone', createable: true, nillable: true },
+      ],
+    }));
+    const required = async (persons: string[], object: string) =>
+      (await requiredForAccountKinds(fields, persons)(object)).map(
+        ({ fieldApiName }) => fieldApiName,
+      );
+
+    expect(await required([], 'Account')).toEqual(['Name']);
+    expect(await required(['Account'], 'Account')).toEqual(['LastName']);
+    expect(await required([], 'Partner__c')).toEqual([]);
+  });
 });

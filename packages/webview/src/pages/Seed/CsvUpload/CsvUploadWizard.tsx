@@ -337,6 +337,7 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   headers={csv.headers}
                   columnMappings={csv.columnMappings}
                   describeFields={csv.describeFields}
+                  objectApiName={csv.targetObjectApiName}
                   onMappingChange={csv.handleMappingChange}
                 />
               </>

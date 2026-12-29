@@ -1685,6 +1685,64 @@ describe('TargetGapReader — fields only the target requires', () => {
       expect(required(read)).toContainEqual(['Birth_Date__pc', 'warning', true]);
     });
 
+    it('says the name of an account the run leaves out, which the target asks though its describe says not', async () => {
+      const named = orgs({
+        targetFields: { Account: [field('Name'), field('LastName')] },
+        sourceFields: {
+          Account: [
+            field('Name'),
+            field('LastName'),
+            field('IsPersonAccount', { createable: false }),
+          ],
+        },
+      });
+      const without = (scope: GapRunScope = {}): GapRunScope => ({
+        ...scope,
+        fieldExclusions: { Account: ['Name'] },
+      });
+
+      expect(required(await readGaps([node('Account')], named))).toEqual([]);
+      const read = await readGaps([node('Account')], named, without());
+      expect(required(read)).toEqual([['Name', 'blocking', undefined]]);
+      expect(gapLines(read, 'the target').join('\n')).toContain(
+        'BLOCKING: required field Name (string): only the target requires it, and the run does not write it (the run leaves it out): every business account is refused unless it is given a value',
+      );
+      // Its last name left out, a person account is refused.
+      expect(
+        required(
+          await readGaps([node('Account')], named, { fieldExclusions: { Account: ['LastName'] } }),
+        ),
+      ).toEqual([['LastName', 'blocking', true]]);
+      // Of a source without person accounts, no account has a last name to give.
+      expect(
+        required(
+          await readGaps([node('Account')], {
+            ...named,
+            sourceFields: { Account: [field('Name')] },
+          }),
+        ),
+      ).toEqual([]);
+      // A person account goes in without its name; the accounts it leads to may be companies'.
+      expect(
+        required(
+          await readGaps(
+            [node('Account')],
+            named,
+            without({ inputMode: 'record', recordId: PERSON }),
+          ),
+        ),
+      ).toEqual([['Name', 'warning', undefined]]);
+      expect(
+        required(
+          await readGaps(
+            [node('Account')],
+            named,
+            without({ inputMode: 'record', recordId: COMPANY }),
+          ),
+        ),
+      ).toEqual([['Name', 'blocking', undefined]]);
+    });
+
     it('is kept as a warning where the source could not be asked', async () => {
       const read = await readGaps(
         [node('Account')],

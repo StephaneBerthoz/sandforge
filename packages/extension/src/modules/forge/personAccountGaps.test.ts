@@ -18,6 +18,7 @@ const gap = (over: Partial<ForgeGap> = {}): ForgeGap => ({
 });
 
 const WITH_PERSONS = [{ name: 'Name' }, { name: 'IsPersonAccount' }];
+const TARGET = [{ name: 'Name' }, { name: 'LastName' }];
 
 describe('gapsHeldToPersonAccounts', () => {
   it('leaves what looks alike, and asks the source nothing of it', async () => {
@@ -34,15 +35,21 @@ describe('gapsHeldToPersonAccounts', () => {
     ];
     const ask = vi.fn(async () => true);
 
-    expect(await gapsHeldToPersonAccounts(alike, { source: WITH_PERSONS, scope: {}, ask })).toEqual(
-      alike,
-    );
+    expect(
+      await gapsHeldToPersonAccounts(alike, {
+        source: WITH_PERSONS,
+        target: TARGET,
+        scope: {},
+        ask,
+      }),
+    ).toEqual(alike);
     expect(ask).not.toHaveBeenCalled();
   });
 
   it('keeps the order and the rest of each gap', async () => {
     const said = await gapsHeldToPersonAccounts([gap(), gap({ field: 'Region__c' })], {
       source: WITH_PERSONS,
+      target: TARGET,
       scope: {},
       ask: async () => true,
     });
@@ -60,6 +67,7 @@ describe('gapsHeldToPersonAccounts', () => {
     ] as const) {
       const [said] = await gapsHeldToPersonAccounts([gap()], {
         source: WITH_PERSONS,
+        target: TARGET,
         scope,
         ask: async () => true,
       });
@@ -76,6 +84,7 @@ describe('gapsHeldToPersonAccounts', () => {
     for (const recordId of [PERSON, '003000000000001AAA', "001' OR Name != '"]) {
       await gapsHeldToPersonAccounts([gap()], {
         source: WITH_PERSONS,
+        target: TARGET,
         scope: { inputMode: 'record', recordId },
         ask,
       });
@@ -89,5 +98,25 @@ describe('gapsHeldToPersonAccounts', () => {
     expect(personAccountSoql(PERSON)).toBe(
       `SELECT Id FROM Account WHERE IsPersonAccount = true AND Id = '${PERSON}' LIMIT 1`,
     );
+  });
+
+  it("only warns of a company's name a clone of a person account leaves out, and holds a clone of a company to it", async () => {
+    const name = gap({ field: 'Name' });
+    const said = async (holds: boolean, recordId = PERSON, target = TARGET) => {
+      const [first] = await gapsHeldToPersonAccounts([name], {
+        source: WITH_PERSONS,
+        target,
+        scope: { inputMode: 'record', recordId },
+        ask: async () => holds,
+      });
+      return first?.severity;
+    };
+
+    expect(await said(true)).toBe('warning');
+    expect(await said(false)).toBe('blocking');
+    // A clone of another object writes the accounts it reaches, of either kind.
+    expect(await said(true, '003000000000001AAA')).toBe('blocking');
+    // A target without person accounts takes each as a business account.
+    expect(await said(true, PERSON, [{ name: 'Name' }])).toBe('blocking');
   });
 });

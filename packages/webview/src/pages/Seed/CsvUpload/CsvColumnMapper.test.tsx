@@ -68,6 +68,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -83,6 +84,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -101,6 +103,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -116,6 +119,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -136,6 +140,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -169,6 +174,7 @@ describe('CsvColumnMapper', () => {
         headers={headers}
         columnMappings={mappings}
         describeFields={fields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -201,6 +207,7 @@ describe('CsvColumnMapper', () => {
           headers={headers}
           columnMappings={mappings}
           describeFields={mockFields}
+          objectApiName="Account"
           onMappingChange={change}
         />
       );
@@ -222,6 +229,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -235,6 +243,7 @@ describe('CsvColumnMapper', () => {
         headers={mockHeaders}
         columnMappings={mockMappings}
         describeFields={mockFields}
+        objectApiName="Account"
         onMappingChange={onMappingChange}
       />,
     );
@@ -247,5 +256,40 @@ describe('CsvColumnMapper', () => {
     const emailStatus = screen.getByTestId('mapping-status-email');
     const emailIcon = emailStatus.querySelector('svg');
     expect(emailIcon?.getAttribute('aria-label')).toBe('Unmapped');
+  });
+
+  it('asks accounts of an org with person accounts for a name of either kind, whose describe requires neither', () => {
+    const optional = (apiName: string, label: string): SeedFieldInfo => ({
+      ...mockFields[0],
+      apiName,
+      label,
+      required: false,
+    });
+    const mapped = (sfFieldApiName: string): CsvColumnMapping[] => [
+      { csvHeader: 'who', sfFieldApiName, sfFieldType: 'string', sfFieldLength: 255 },
+    ];
+    const drawn = (sfFieldApiName: string, objectApiName = 'Account') => (
+      <CsvColumnMapper
+        headers={['who']}
+        columnMappings={mapped(sfFieldApiName)}
+        describeFields={[
+          optional('Name', 'Account Name'),
+          optional('LastName', 'Last Name'),
+          optional('Phone', 'Phone'),
+        ]}
+        objectApiName={objectApiName}
+        onMappingChange={vi.fn()}
+      />
+    );
+    const said = () => screen.queryByTestId('mapping-required-unmapped')?.textContent;
+
+    const { rerender } = render(drawn('Phone'));
+    expect(said()).toContain('Account Name (Name) or, for a person account, Last Name (LastName).');
+    rerender(drawn('LastName'));
+    expect(said()).toBeUndefined();
+    rerender(drawn('Name'));
+    expect(said()).toBeUndefined();
+    rerender(drawn('Phone', 'Partner__c'));
+    expect(said()).toBeUndefined();
   });
 });

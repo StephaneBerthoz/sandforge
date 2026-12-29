@@ -383,6 +383,26 @@ describe('rowGapsOf', () => {
     expect(check(rows, [fields[1]!], {}, 'Case')[0]).toMatchObject({ rows: 4 });
   });
 
+  it('holds each kind of account to its name, which an org with person accounts describes as optional', () => {
+    const fields = [
+      field('Name', { type: 'string', nillable: true }),
+      field('LastName', { type: 'string', nillable: true }),
+    ];
+    const person = (payload: Record<string, unknown>) => ({
+      ...rowOf(payload),
+      source: { IsPersonAccount: true },
+    });
+    const rows = [rowOf({ Name: 'Acme' }), rowOf({ Phone: '1' }), person({ LastName: 'Doe' })];
+
+    expect(check([...rows, person({ Phone: '2' })], fields, {}, 'Account')).toEqual([
+      expect.objectContaining({ kind: 'required_field_missing', field: 'LastName', rows: 1 }),
+      expect.objectContaining({ kind: 'required_field_missing', field: 'Name', rows: 1 }),
+    ]);
+    // A describe without last names is of an org without person accounts, held to as it stands.
+    expect(check(rows, [fields[0]!], {}, 'Account')).toEqual([]);
+    expect(check(rows, fields, {}, 'Partner__c')).toEqual([]);
+  });
+
   it('finds a text longer than its field, saying the lengths alone', () => {
     const gaps = check(
       [

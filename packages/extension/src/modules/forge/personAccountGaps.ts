@@ -12,7 +12,7 @@
  */
 
 import type { ForgeConfig, ForgeGap } from '@sandforge/shared';
-import { isRecordScoped } from '@sandforge/shared';
+import { accountNamesOf, isRecordScoped } from '@sandforge/shared';
 import {
   ACCOUNT,
   PERSON_ACCOUNT_FLAG,
@@ -57,8 +57,12 @@ export function personAccountSoql(rootAccount: string | undefined): string {
  *   account may be among the accounts it reaches, and the gap warns. So does
  *   one the source could not be asked about.
  *
+ * A company's name, which the target asks of no person account, warns too of a
+ * run that clones a person account: the accounts it leads to may be companies'.
+ *
  * @param gaps - The gaps of an object, as the target's describe gives them.
  * @param run.source - The fields of the object in the source.
+ * @param run.target - Those of the target, which tell whether it has person accounts.
  * @param run.scope - What the run copies.
  * @param run.ask - Whether the source answers a row to a query; sent once at
  *   most, only when such a gap is there and the source knows person accounts.
@@ -67,6 +71,7 @@ export async function gapsHeldToPersonAccounts(
   gaps: readonly ForgeGap[],
   run: {
     source: ReadonlyArray<{ name: string }>;
+    target: ReadonlyArray<{ name: string }>;
     scope: AccountsScope;
     ask: (soql: string) => Promise<boolean>;
   },
@@ -76,22 +81,30 @@ export async function gapsHeldToPersonAccounts(
     gap.objectApiName === ACCOUNT &&
     gap.field !== undefined &&
     isPersonAccountField(gap.field);
-  if (!gaps.some(personOnly)) return [...gaps];
+  const root = rootAccountOf(run.scope);
+  const companyName = accountNamesOf(ACCOUNT, run.target)?.business.name;
+  const companyOnly = (gap: ForgeGap): boolean =>
+    root !== undefined &&
+    gap.kind === 'required_field_missing' &&
+    gap.objectApiName === ACCOUNT &&
+    gap.field !== undefined &&
+    gap.field === companyName;
+  if (!gaps.some((gap) => personOnly(gap) || companyOnly(gap))) return [...gaps];
   const others = gaps.filter((gap) => !personOnly(gap));
   if (!run.source.some((field) => field.name === PERSON_ACCOUNT_FLAG)) return others;
-  const root = rootAccountOf(run.scope);
   const holds = await run.ask(personAccountSoql(root)).catch(() => undefined);
   // The account cloned is a company's: the accounts it hangs from or leads to may be persons.
   if (holds === false && root === undefined) return others;
   const whole = !isRecordScoped(run.scope) && run.scope.maxRecordsPerObject === undefined;
   const surely = holds === true && (whole || root !== undefined);
-  return gaps.map((gap) =>
-    personOnly(gap)
-      ? {
-          ...gap,
-          severity: surely ? gap.severity : 'warning',
-          detail: { ...gap.detail, personAccountsOnly: true },
-        }
-      : gap,
-  );
+  return gaps.map((gap): ForgeGap => {
+    if (personOnly(gap)) {
+      return {
+        ...gap,
+        severity: surely ? gap.severity : 'warning',
+        detail: { ...gap.detail, personAccountsOnly: true },
+      };
+    }
+    return companyOnly(gap) && holds !== false ? { ...gap, severity: 'warning' } : gap;
+  });
 }

@@ -8,6 +8,7 @@ import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { formatNumber } from '../../../utils/formatters';
+import { requiredUnmappedWords } from './requiredUnmappedWords';
 
 /** Props for the CsvValidationPanel component. */
 export interface CsvValidationPanelProps {
@@ -47,8 +48,9 @@ export const EXPECTED_KEYS: Record<CsvCellForm, string> = {
  * sentence needs.
  */
 function problemOf(t: TFunction, error: CsvValidationError): string {
-  const { field, errorType, expected, maxLength, length, firstRow } = error;
+  const { field, errorType, expected, maxLength, length, firstRow, names } = error;
   if (expected) return t(EXPECTED_KEYS[expected]);
+  if (names) return t('seed.csv.validation.problem.unnamed', names);
   if (errorType === 'missing_required') return t('seed.csv.validation.problem.empty', { field });
   if (errorType === 'invalid_picklist') {
     return t('seed.csv.validation.problem.notListed', { field });
@@ -158,10 +160,7 @@ export const CsvValidationPanel: React.FC<CsvValidationPanelProps> = ({
       {/* What the file lacks as a whole, before what its rows hold. */}
       {requiredUnmapped.length > 0 && (
         <ErrorBanner
-          message={t('seed.csv.validation.requiredUnmapped', {
-            count: requiredUnmapped.length,
-            fields: requiredUnmapped.map(({ field, label }) => `${label} (${field})`).join(', '),
-          })}
+          message={requiredUnmappedWords(t, requiredUnmapped)}
           data-testid="validation-required-unmapped"
         />
       )}

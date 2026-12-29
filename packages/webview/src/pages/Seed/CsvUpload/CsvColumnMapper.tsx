@@ -5,6 +5,7 @@ import type { CsvColumnMapping, SeedFieldInfo } from '@sandforge/shared';
 import { requiredFieldsUnmapped } from '@sandforge/shared';
 import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
+import { requiredUnmappedWords } from './requiredUnmappedWords';
 
 /** Props for the CsvColumnMapper component. */
 export interface CsvColumnMapperProps {
@@ -14,6 +15,8 @@ export interface CsvColumnMapperProps {
   columnMappings: CsvColumnMapping[];
   /** Salesforce field metadata for the target object. */
   describeFields: SeedFieldInfo[];
+  /** The object the rows go to: an account may be named as a company or as a person. */
+  objectApiName: string;
   /** Callback when a mapping is changed. */
   onMappingChange: (csvHeader: string, sfFieldApiName: string) => void;
 }
@@ -163,6 +166,7 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
   headers,
   columnMappings,
   describeFields,
+  objectApiName,
   onMappingChange,
 }) => {
   const { t } = useTranslation();
@@ -228,8 +232,9 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
           needsValue: required,
         })),
         new Set(columnMappings.map((mapping) => mapping.sfFieldApiName)),
+        objectApiName,
       ),
-    [createableFields, columnMappings],
+    [createableFields, columnMappings, objectApiName],
   );
 
   return (
@@ -280,10 +285,7 @@ export const CsvColumnMapper: React.FC<CsvColumnMapperProps> = ({
       <div role="status">
         {requiredUnmapped.length > 0 && (
           <p className="text-xs text-status-warning" data-testid="mapping-required-unmapped">
-            {t('seed.csv.validation.requiredUnmapped', {
-              count: requiredUnmapped.length,
-              fields: requiredUnmapped.map(({ field, label }) => `${label} (${field})`).join(', '),
-            })}
+            {requiredUnmappedWords(t, requiredUnmapped)}
           </p>
         )}
       </div>

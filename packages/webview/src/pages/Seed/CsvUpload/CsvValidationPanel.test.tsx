@@ -250,6 +250,35 @@ describe('CsvValidationPanel', () => {
     );
   });
 
+  it('says of an account that gives no name what each kind of account is named by', () => {
+    render(
+      <CsvValidationPanel
+        validationResult={{
+          ...errorResult,
+          errors: [
+            {
+              row: 3,
+              column: 'Company',
+              field: 'Name',
+              errorType: 'missing_required',
+              message: 'The words of the extension',
+              names: { business: 'Name', person: 'LastName' },
+              value: '',
+            },
+          ],
+        }}
+        totalRows={3}
+        onBack={onBack}
+        onProceed={onProceed}
+      />,
+    );
+    expect(
+      screen.getByText(
+        'This row gives no name: a business account needs Name, a person account LastName',
+      ),
+    ).toBeDefined();
+  });
+
   it('should call onBack when "Fix and Re-validate" is clicked', () => {
     render(
       <CsvValidationPanel

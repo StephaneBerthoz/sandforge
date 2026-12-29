@@ -1095,6 +1095,7 @@
         "warningProceedRequired": "Continúe solo si un desencadenador o un Flow de la org rellena estos campos: de lo contrario, rechaza todas las filas.",
         "requiredUnmapped_one": "Cada registro nuevo necesita este campo, y ninguna columna del archivo va a él: {{fields}}. Mapee una columna a este campo, o añada al archivo la columna que falta.",
         "requiredUnmapped_other": "Cada registro nuevo necesita estos campos, y ninguna columna del archivo va a ellos: {{fields}}. Mapee una columna a cada uno, o añada al archivo las columnas que faltan.",
+        "accountName": "{{name}} o, para una cuenta personal, {{lastName}}",
         "row": "Fila {{row}}",
         "errorTypes": {
           "type_mismatch": "Tipo incompatible",
@@ -1111,6 +1112,7 @@
         },
         "problem": {
           "empty": "{{field}} necesita un valor, y esta celda no da ninguno",
+          "unnamed": "Esta fila no da ningún nombre: una cuenta de empresa necesita {{business}}, una cuenta personal {{person}}",
           "tooLong": "{{field}} admite {{max}} caracteres como máximo, y este valor tiene {{length}}",
           "notListed": "No está en la lista de {{field}}, que no admite ningún otro valor",
           "repeated": "{{field}} admite cada valor una sola vez, y la fila {{row}} ya le da este"

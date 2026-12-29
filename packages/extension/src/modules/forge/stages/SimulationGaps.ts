@@ -15,10 +15,14 @@ import type {
   ForgeGapKind,
   ForgeGapSeverity,
 } from '@sandforge/shared';
-import { forgeGapId, ignoredGapEntry, mergeGaps } from '@sandforge/shared';
+import { accountNamesOf, forgeGapId, ignoredGapEntry, mergeGaps } from '@sandforge/shared';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { allowsControllingValue } from '../describeBounds.js';
-import { accountKindOf, leftOutForAccountKind } from '../../../core/common/platformRecords.js';
+import {
+  accountKindOf,
+  heldToAccountKind,
+  leftOutForAccountKind,
+} from '../../../core/common/platformRecords.js';
 import type { PicklistChange, PicklistField } from './RecordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../../core/common/recordCurrencies.js';
 import {
@@ -356,7 +360,8 @@ function requiredInTarget(field: FieldInfo): boolean {
  * company's holds no field of a person — one the target requires of its
  * contacts, shown on an account as `__pc`, counted every company's account
  * refused, which the run then created. A person account sent with its name is
- * one the target takes as a business account.
+ * one the target takes as a business account. The name of its kind is asked of
+ * each, though the describe of an org with person accounts calls both optional.
  *
  * @param fields - The target's describe of the object.
  */
@@ -367,9 +372,11 @@ export function requiredLeftEmpty(
   fields: readonly FieldInfo[],
 ): FieldInfo[] {
   const kind = accountKindOf(source, !isEmpty(payload['Name']));
+  const names = accountNamesOf(objectApiName, fields);
+  const nameOfItsKind = heldToAccountKind('person', kind) ? names?.person : names?.business;
   return fields.filter(
     (field) =>
-      requiredInTarget(field) &&
+      (requiredInTarget(field) || (field === nameOfItsKind && field.createable)) &&
       isEmpty(payload[field.name]) &&
       !leftOutForAccountKind(objectApiName, field.name, kind),
   );
@@ -425,7 +432,10 @@ function controllingIndex(controller: FieldInfo | undefined, value: unknown): nu
 export function rowGapsOf(input: RowChecksInput, gaps: SimulationGaps): void {
   const { objectApiName, rows, targetFields, picklistValuesByField, picklistFields } = input;
   const byName = new Map(targetFields.map((field) => [field.name, field]));
-  const required = targetFields.filter(requiredInTarget);
+  const names = accountNamesOf(objectApiName, targetFields);
+  const required = targetFields.filter(
+    (field) => requiredInTarget(field) || field === names?.business || field === names?.person,
+  );
   const texts = targetFields.filter(
     (f) => f.createable && TEXT_TYPES.has(f.type ?? '') && (f.length ?? 0) > 0,
   );
