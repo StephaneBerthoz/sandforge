@@ -352,8 +352,10 @@ describe('sandforge-dataops after a masking that stopped', () => {
     expect(kept()).toHaveLength(1);
 
     expect(await run('--abandon', '--yes')).toBeUndefined();
-    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, stopped \S+, is given up/);
-    expect(stdout + stderr).toMatch(/--restore \S+-snapshot puts its values back/);
+    expect(stdout + stderr).toMatch(/Masking run \S+ on ORG, stopped at \S+, is given up/);
+    expect(stdout + stderr).toMatch(
+      /What it masked stays masked\. The same command with --restore \S+-snapshot puts its values back/,
+    );
     expect(kept()).toEqual([]);
 
     expect(await run('--resume', '--yes', '--json')).toBe(1);

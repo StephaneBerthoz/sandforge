@@ -2505,7 +2505,9 @@ another masking of the org under way on this machine (`MASKING_UNDER_WAY`,
 which `--accept-other-masking` accepts), named under `otherMaskings`.
 A real run gives its code under `refused` and on its line
 `refused (CODE): …`, whether it is refused before its question or as it
-begins: the second of two maskings started together, a set left open.
+begins: the second of two maskings started together, a set left open. Per
+object, its line and its answer count apart the records masked and those that
+held nothing to mask (`nothingToMask`, which `processed` includes).
 A masking
 of a production org is refused by the command line before anything is read
 of it (`refused (PRODUCTION_TARGET)`, exit `1`), and its dry run, which only

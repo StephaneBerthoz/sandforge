@@ -20,21 +20,38 @@ export interface GivenUpSaid {
   isKept: (snapshotId: string) => boolean;
 }
 
+/**
+ * When a run stopped, after "stopped": `at` a time, or `after` the last time
+ * it is known to have run. The time a killed run began was said as the time
+ * it stopped. Undefined when neither is known.
+ */
+export function stoppedWhen({
+  at,
+  after,
+}: NonNullable<MaskingStopped['stopped']>): string | undefined {
+  if (at !== undefined) return `at ${at}`;
+  return after !== undefined ? `after ${after}` : undefined;
+}
+
+/** `words` as the start of a sentence. */
+const asASentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
 /** What a run given up says: what stays masked, how its values come back, what was left. */
 export function givenUpMessage(
   given: NonNullable<MaskingStopped['stopped']>,
   said: GivenUpSaid,
 ): string {
-  const { runId, at } = given;
+  const { runId } = given;
+  const when = stoppedWhen(given);
   const run =
     runId === undefined
       ? `What was kept of the last masking run of this template on ${said.orgName}, which no ` +
         'longer reads, is'
-      : `Masking run ${runId} on ${said.orgName}${at !== undefined ? `, stopped ${at},` : ''} is`;
+      : `Masking run ${runId} on ${said.orgName}${when !== undefined ? `, stopped ${when},` : ''} is`;
   const snapshotId = `${runId}-snapshot`;
   const back =
     runId !== undefined && said.isKept(snapshotId)
-      ? ` ${said.restore(snapshotId)} until the retention removes it.`
+      ? ` ${asASentence(said.restore(snapshotId))} until the retention removes it.`
       : '';
   return (
     `${run} given up: no resume carries it on. What it masked stays masked.${back} The records ` +

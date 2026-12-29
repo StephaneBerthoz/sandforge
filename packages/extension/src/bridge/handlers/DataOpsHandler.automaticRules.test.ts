@@ -319,7 +319,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     const { payload } = await send('dataops:anonymize', { abandon: true }, 'give-up');
     expect(payload).toMatchObject({ status: 'success', abandoned: true, recordsProcessed: 0 });
     expect(payload.message).toMatch(
-      /^Masking run run-1 on ORG, stopped \S+, is given up: no resume carries it on\./,
+      /^Masking run run-1 on ORG, stopped at \S+, is given up: no resume carries it on\./,
     );
     expect(payload.message).toContain('--restore run-1-snapshot');
     expect(kept()).toEqual([]);

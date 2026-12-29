@@ -9,6 +9,7 @@ import {
   rmSync,
   statSync,
   writeFileSync,
+  utimesSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -1055,6 +1056,25 @@ describe('what a resume reads before it carries a run on', () => {
     expect(journalsOf().stopped('org-1', 'tpl-1')).toEqual({});
   });
 
+  it('says of a run whose journal is gone that it stopped after it was last known to run, never that it stopped as it began', () => {
+    const startedAt = '2026-12-13T10:00:00.000Z';
+    noted('run-1', { writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    const journals = journalsOf({ checks: { isAlive: () => false } });
+    expect(journals.stopped('org-1', 'tpl-1')).toEqual({
+      stopped: { runId: 'run-1', after: startedAt },
+    });
+  });
+
+  it('says a place made again from the note of its run stopped after that note, not at it', () => {
+    const run = { fingerprint: FINGERPRINT, objects: ['Contact'], snapshot: false };
+    noted('run-1', { run, writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    const journals = journalsOf({ checks: { isAlive: () => false } });
+    expect(journals.reading('org-1', 'tpl-1').refusal).toBeUndefined();
+    expect(journals.stopped('org-1', 'tpl-1')).toEqual({
+      stopped: { runId: 'run-1', after: '2026-12-13T10:00:00.000Z' },
+    });
+  });
+
   it('gives up the run whose journal the system will not open, named by its note, not the one that stopped before it', () => {
     // No mode shuts a file on Windows, nor to root.
     if (process.platform === 'win32' || process.getuid?.() === 0) return;
@@ -1069,7 +1089,12 @@ describe('what a resume reads before it carries a run on', () => {
     twoPages();
     shutJournal('mode');
     const journals = journalsOf();
-    expect(journals.stopped('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
+    // Dated by its journal's last write, not by when its note says it began.
+    const wroteAt = new Date('2099-01-01T10:20:00.000Z');
+    utimesSync(journalFile(), wroteAt, wroteAt);
+    expect(journals.stopped('org-1', 'tpl-1')).toEqual({
+      stopped: { runId: 'run-1', at: wroteAt.toISOString() },
+    });
 
     expect(journals.giveUp('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
 

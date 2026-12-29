@@ -260,8 +260,12 @@ export interface MaskingReading {
 
 /** The last run of a template on an org that did not end, when one is kept: see {@link MaskingJournals.stopped}. */
 export interface MaskingStopped {
-  /** The run that stopped, and when, as far as what was kept of it reads. */
-  stopped?: { runId?: string; at?: string };
+  /**
+   * The run that stopped, as far as what was kept of it reads, and when: `at`
+   * the last write of its journal, or `after` the last time it is known to
+   * have run, when nothing it kept says when it stopped.
+   */
+  stopped?: { runId?: string; at?: string; after?: string };
   /** The run that goes on, which has not stopped. */
   goesOn?: string;
 }
@@ -270,6 +274,12 @@ export interface MaskingStopped {
 export function maskingJournalFile(folder: string, orgId: string, templateId: string): string {
   const name = createHash('sha256').update(`${orgId}\n${templateId}`).digest('hex').slice(0, 32);
   return path.join(folder, `${name}.ndjson`);
+}
+
+/** When `file` was last written, open to this process or not; undefined when it is no file. */
+function lastWrittenAt(file: string | undefined): string | undefined {
+  const stat = file === undefined ? undefined : statSync(file, { throwIfNoEntry: false });
+  return stat?.isFile() ? stat.mtime.toISOString() : undefined;
 }
 
 /** A journal's head, and its lines after it. */
@@ -612,12 +622,22 @@ export class MaskingJournals {
     // says: what the store holds is of the run before it.
     const mark = marks.at(-1);
     if (mark) {
+      // Its journal, though the system would not open it, says when it was last written.
+      const at = lastWrittenAt(file);
+      const after = mark.lastWriteAt ?? mark.startedAt;
       return {
-        stopped: { runId: mark.carriesOn ?? mark.runId, at: mark.lastWriteAt ?? mark.startedAt },
+        stopped: {
+          runId: mark.carriesOn ?? mark.runId,
+          ...(at !== undefined && at >= after ? { at } : { after }),
+        },
       };
     }
     const stopped = checkpoints.stopped(orgId, templateId);
-    if (stopped) return { stopped: { runId: stopped.id, at: stopped.savedAt } };
+    if (stopped) {
+      // A place made again may be dated by the note of its run: when it began.
+      const when = stopped.rebuilt ? { after: stopped.savedAt } : { at: stopped.savedAt };
+      return { stopped: { runId: stopped.id, ...when } };
+    }
     return unread || journal !== undefined ? { stopped: {} } : {};
   }
 

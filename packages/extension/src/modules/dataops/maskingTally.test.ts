@@ -44,7 +44,30 @@ describe('the tally of a masking run', () => {
     });
     expect(leftByObject([stopped, tallyOf('Lead', { total: 1, masked: 1 })])).toBe('Contact 6');
     expect(maskingResultObjects([stopped])).toEqual([
-      { objectApiName: 'Contact', total: 10, processed: 4, failed: 2, notMasked: 6 },
+      {
+        objectApiName: 'Contact',
+        total: 10,
+        processed: 4,
+        failed: 2,
+        notMasked: 6,
+        nothingToMask: 1,
+      },
+    ]);
+    // Those a resume read back held their mask, which is not nothing.
+    expect(
+      maskingResultObjects([
+        tallyOf('Case', {
+          total: 5,
+          masked: 1,
+          nothingToMask: 4,
+          readBack: 3,
+          alreadyMasked: 3,
+        }),
+      ]),
+    ).toMatchObject([{ processed: 5, alreadyMasked: 3, nothingToMask: 1 }]);
+    // Said only when there is one.
+    expect(maskingResultObjects([tallyOf('Lead', { total: 1, masked: 1 })])).toEqual([
+      { objectApiName: 'Lead', total: 1, processed: 1, failed: 0, notMasked: 0 },
     ]);
   });
 

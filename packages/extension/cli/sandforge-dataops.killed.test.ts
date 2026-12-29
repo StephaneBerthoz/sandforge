@@ -289,7 +289,7 @@ describe('sandforge-dataops anonymize, killed outright and resumed', () => {
     stderr = '';
 
     expect(await run(...LINE, '--resume', '--dry-run')).toBeUndefined();
-    expect(stdout).toMatch(/a resume carries on run \S+, which stopped at \S+:\n/);
+    expect(stdout).toMatch(/a resume carries on run \S+, which stopped after \S+:\n/);
     expect(stdout).toContain(`:\n  ${madeAgain}\n`);
     expect(stdout).toContain('  Contact: masks the 600 record(s) past where it stopped');
     expect(update).toHaveBeenCalledTimes(2);

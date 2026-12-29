@@ -83,7 +83,9 @@ export async function offerResume(
   }
   if (!checkpoint) {
     const other = openSet ? undefined : checkpoints.stopped(orgId, templateId);
-    return other ? { stoppedRun: { id: other.id, savedAt: other.savedAt } } : {};
+    if (!other) return {};
+    const { id, savedAt, rebuilt } = other;
+    return { stoppedRun: { id, savedAt, ...(rebuilt ? { rebuilt } : {}) } };
   }
   const refused = (said: ResumeRefused): ResumeOffer => ({
     resumeRefused: said.message,

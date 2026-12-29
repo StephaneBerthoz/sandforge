@@ -2784,7 +2784,7 @@ describe('sandforge-dataops', () => {
         ],
       });
       expect(lines).toEqual([
-        'a resume carries on run run-1, which stopped at 2026-12-12T10:00:00.000Z:',
+        'a resume carries on run run-1, which stopped after 2026-12-12T10:00:00.000Z:',
         '  what the run kept does not say whole where it stopped: made again from what this ' +
           'machine still holds of it, and records it may have masked past there are masked again',
         '  Contact: masks the 600 record(s) past where it stopped',
@@ -2864,6 +2864,29 @@ describe('sandforge-dataops', () => {
         '  Case                         counted 3  masked 2  refused 0  still original 0  ' +
           'gone or out of the filter since the snapshot 1',
       ]);
+    });
+
+    it('counts apart, per object, the records that held nothing to mask: they are not masked', () => {
+      const [, line] = resultLines(
+        {
+          message: 'Anonymization completed: 143 records processed.',
+          objects: [
+            {
+              objectApiName: 'Contact',
+              total: 120,
+              processed: 143,
+              failed: 0,
+              notMasked: 0,
+              nothingToMask: 23,
+            },
+          ],
+        },
+        (id) => `restore ${id}`,
+      );
+      expect(line).toBe(
+        '  Contact                      counted 120  masked 120  refused 0  still original 0  ' +
+          'nothing to mask 23',
+      );
     });
 
     it('says in a dry run how many of the tasks it would mask the org archived', () => {

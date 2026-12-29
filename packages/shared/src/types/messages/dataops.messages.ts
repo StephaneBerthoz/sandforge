@@ -473,9 +473,10 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
     /**
      * The last run of this template on this org that stopped short, when it was
      * given other objects, another filter or other rules than this request: no
-     * resume of the request carries it on.
+     * resume of the request carries it on. `rebuilt` when what it kept did not
+     * say whole where it stopped: it stopped after `savedAt`, not at it.
      */
-    stoppedRun?: { id: string; savedAt: string };
+    stoppedRun?: { id: string; savedAt: string; rebuilt?: true };
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
     /**
@@ -1086,6 +1087,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       processed: number;
       failed: number;
       notMasked: number;
+      /** Of those done with, how many held nothing to mask. Absent when none did. */
+      nothingToMask?: number;
       alreadyMasked?: number;
       notInSnapshot?: number;
       notInSnapshotIds?: string[];

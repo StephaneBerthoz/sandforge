@@ -199,6 +199,9 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
     .join(', ');
 }
 
+/** The rows that held nothing to mask: not those a resume read back, which held their mask. */
+const heldNothing = (t: MaskingTally): number => t.nothingToMask - (t.alreadyMasked ?? 0);
+
 /**
  * Per object, what the result of a masking run says: the rows counted, the
  * rows done with — masked, or holding nothing to mask — the rows the org
@@ -214,6 +217,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   processed: number;
   failed: number;
   notMasked: number;
+  nothingToMask?: number;
   alreadyMasked?: number;
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
@@ -230,6 +234,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     processed: t.masked + t.nothingToMask,
     failed: t.refused,
     notMasked: notMasked(t),
+    ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
     ...(t.readBack ? { alreadyMasked: t.alreadyMasked ?? 0 } : {}),
     ...(t.notInSnapshot
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }

@@ -907,6 +907,8 @@ interface ResultObject {
   processed: number;
   failed: number;
   notMasked: number;
+  /** Of those done with (`processed`), those that held nothing to mask. */
+  nothingToMask?: number;
   /** Of a resume that read rows back by Id, those that already held what the call had sent. */
   alreadyMasked?: number;
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
@@ -978,8 +980,10 @@ export function resultLines(
   if (typeof payload.message === 'string') lines.push(payload.message);
   for (const o of (payload.objects as ResultObject[] | undefined) ?? []) {
     lines.push(
-      `  ${o.objectApiName.padEnd(28)} counted ${o.total}  masked ${o.processed}  ` +
+      `  ${o.objectApiName.padEnd(28)} counted ${o.total}  ` +
+        `masked ${o.processed - (o.nothingToMask ?? 0)}  ` +
         `refused ${o.failed}  still original ${o.notMasked}` +
+        (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
         (o.leftSince ? `  gone or out of the filter since the snapshot ${o.leftSince}` : '') +
@@ -1687,7 +1691,9 @@ const MADE_AGAIN =
  * Exported so it can be tested.
  */
 export function resumeDryRunLines(offered: ResumeOffered): string[] {
-  const lines = [`a resume carries on run ${offered.id}, which stopped at ${offered.savedAt}:`];
+  // Made again, its place may be dated by when the run began.
+  const stops = offered.rebuilt ? 'which stopped after' : 'which stopped at';
+  const lines = [`a resume carries on run ${offered.id}, ${stops} ${offered.savedAt}:`];
   if (offered.rebuilt) lines.push(`  ${MADE_AGAIN}`);
   for (const o of offered.objects ?? []) {
     const does: string[] = [];

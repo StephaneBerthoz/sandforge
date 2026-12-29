@@ -8,6 +8,7 @@ import type { DataOpsAnonymizeCoverageResponse } from '@sandforge/shared';
 
 import type { MaskingStopped } from '../src/modules/dataops/maskingWriteAhead.js';
 import { NOTHING_TO_RESUME } from '../src/modules/dataops/resumeOffer.js';
+import { stoppedWhen } from '../src/modules/dataops/stoppedRun.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** What a coverage says of the last run, and of the set of slices left open. */
@@ -47,7 +48,8 @@ export function resumeRefusal(
       code: NOTHING_TO_RESUME,
       message:
         `There is nothing to resume for this object, filter and rules: run ${stoppedRun.id} of ` +
-        `this template, which stopped at ${stoppedRun.savedAt}, was given others. Its own line ` +
+        `this template, which stopped ${stoppedRun.rebuilt ? 'after' : 'at'} ` +
+        `${stoppedRun.savedAt}, was given others. Its own line ` +
         'with --resume carries it on while the rules are those it was given, --abandon gives ' +
         'it up, and this line without --resume masks every record it selects.',
     };
@@ -91,11 +93,12 @@ export function giveUpQuestion(
 ): string | undefined {
   const { stopped } = kept;
   if (!stopped) return undefined;
+  const when = stoppedWhen(stopped);
   const run =
     stopped.runId === undefined
       ? `what was kept of the last masking run of ${templateName} on ${org}, which does not read`
       : `run ${stopped.runId} of ${templateName} on ${org}` +
-        (stopped.at !== undefined ? `, stopped at ${stopped.at}` : '');
+        (when !== undefined ? `, stopped ${when}` : '');
   return (
     `Give up ${run}? No resume carries it on; what it masked stays masked, and the records it ` +
     'left keep their values until a run masks them. Nothing is written to the org.'
