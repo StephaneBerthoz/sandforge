@@ -2121,7 +2121,11 @@
         "ruledRows_one": "Hasta {{requests}} de estas solicitudes es para un registro que una regla de duplicados de la org de destino rechaza: se envía de nuevo por sí solo, la única llamada que nombra el registro que la regla encontró.",
         "ruledRows_other": "Hasta {{requests}} de estas solicitudes son para los registros que una regla de duplicados de la org de destino rechaza: cada uno se envía de nuevo por sí solo, la única llamada que nombra el registro que la regla encontró.",
         "lockResends": "Las filas que la org de destino rechaza por un bloqueo de registro se envían de nuevo por sí solas, hasta 3 veces cada una: hasta 3 solicitudes más por cada 200 de ellas, que esta estimación no puede contar antes de la escritura."
-      }
+      },
+      "personAccountsUpdated_one": "De ellos, {{count}} puede ser una cuenta personal que la ejecución actualiza con lo que tiene su contacto y su propia escritura no lleva.",
+      "personAccountsUpdated_other": "De ellos, hasta {{count}} pueden ser cuentas personales que la ejecución actualiza con lo que tiene su contacto y su propia escritura no lleva.",
+      "personContactsLinked_one": "No contado: {{count}} contacto que la plataforma escribe por sí misma con su cuenta personal: la ejecución lo vincula y no lo envía.",
+      "personContactsLinked_other": "No contados: {{count}} contactos que la plataforma escribe por sí misma con su cuenta personal: la ejecución vincula cada uno y no lo envía."
     },
     "runControls": {
       "cancelSimulation": "Detener la simulación",
@@ -2313,7 +2317,15 @@
       "withoutFields_one": "{{count}} registro escrito de nuevo sin los campos que la org de destino rechazó:",
       "withoutFields_other": "{{count}} registros escritos de nuevo sin los campos que la org de destino rechazó:",
       "withoutField_one": "{{field}}, omitido en {{count}} registro: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, omitido en {{count}} registros: {{refusedBy}}."
+      "withoutField_other": "{{field}}, omitido en {{count}} registros: {{refusedBy}}.",
+      "personContacts_one": "{{count}} contacto escrito por la plataforma con su cuenta personal, no enviado: vinculado al que la org de destino tiene con esa cuenta. Cuentas que recibieron los campos de su contacto que les faltaban: {{given}}.",
+      "personContacts_other": "{{count}} contactos escritos por la plataforma con su cuenta personal, no enviados: cada uno vinculado al que la org de destino tiene con esa cuenta. Cuentas que recibieron los campos de su contacto que les faltaban: {{given}}.",
+      "personContactsKept_one": "{{count}} de esas cuentas ya estaba en la org de destino antes de la ejecución y conserva sus campos: una inserción no sobrescribe ningún registro.",
+      "personContactsKept_other": "{{count}} de esas cuentas ya estaban en la org de destino antes de la ejecución y conservan sus campos: una inserción no sobrescribe ningún registro.",
+      "personContactsLeft_one": "{{count}} contacto de una cuenta personal dejado como está: la plataforma lo elimina con su cuenta, nunca solo.",
+      "personContactsLeft_other": "{{count}} contactos de cuentas personales dejados como están: la plataforma los elimina con su cuenta, nunca solos.",
+      "personContactsWithout_one": "{{count}} de esas cuentas recibió los demás campos sin {{fields}}, que la org de destino no aceptó.",
+      "personContactsWithout_other": "{{count}} de esas cuentas recibieron los demás campos sin {{fields}}, que la org de destino no aceptó."
     },
     "transformIntro": "Cada regla cambia un solo campo de {{object}} en cada registro que escribe la ejecución. Los campos sin regla se escriben tal como se leyeron.",
     "transformNeedsFieldNote": "Una regla sin campo se creó antes de que las reglas nombraran un campo, y cambiaría cada campo de cada registro: elija en su fila el campo que cambia. Simular y Ejecutar la sincronización siguen desactivados hasta que cada regla nombre su campo.",

@@ -170,6 +170,23 @@ describe('SyncWriteCheckCard', () => {
     expect(screen.queryByTestId('sync-write-check-relations-linked')).toBeNull();
   });
 
+  it('says the contacts the platform writes with their person account, and the accounts the run gives what they hold', () => {
+    render(
+      <SyncWriteCheckCard
+        check={{ ...PAST_EMAILS, personContactsLinked: 70, personAccountsUpdated: 1 }}
+      />,
+    );
+
+    expect(screen.getByTestId('sync-write-check-person-contacts').textContent).toBe(
+      'Not counted: 70 contacts the platform writes itself with their person account: the run ' +
+        'links each and does not send it.',
+    );
+    expect(screen.getByTestId('sync-write-check-person-accounts').textContent).toBe(
+      'Of them, 1 may be a person account the run updates with what its contact holds and its ' +
+        'own write does not carry.',
+    );
+  });
+
   it('names each object the target would take none of, and that the run asks whether to leave it out', () => {
     // Nothing said it: the run wrote the objects before, then had every
     // record of these refused.

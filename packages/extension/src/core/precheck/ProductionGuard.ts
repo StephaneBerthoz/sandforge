@@ -297,6 +297,12 @@ export interface WriteConfirmation {
    */
   relationsLinked?: number;
   /**
+   * Of a Sync run: the contacts of person accounts it links to the one the
+   * platform writes with their account, which it does not send and does not
+   * count. Absent when none.
+   */
+  personContactsLinked?: number;
+  /**
    * Of a Sync run: of `total`, the records an update or an upsert writes,
    * which may write over records the target holds — their values are kept
    * first, and removing the run puts them back. Absent when none.

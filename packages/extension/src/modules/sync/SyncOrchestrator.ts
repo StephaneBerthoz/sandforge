@@ -8,6 +8,7 @@ import type {
   SyncObjectConfig,
   SyncObjectResult,
   SyncObjectSimulation,
+  SyncPersonContacts,
   SyncSimulationResult,
   SyncValidationRule,
   SyncWriteCheck,
@@ -108,6 +109,22 @@ import {
   type DirectRelationsSaid,
   type RelationRow,
 } from './directRelations.js';
+import {
+  accountUpdateOf,
+  accountWrittenBy,
+  accountsGiven,
+  deletedWithTheirAccount,
+  isContact,
+  mayHoldPersonContacts,
+  noteAccountsWritten,
+  personContactsAtTheGate,
+  personContactsNotes,
+  personContactsOf,
+  withPersonContacts,
+  type PersonAccountGiven,
+  type PersonContactTie,
+  type PersonContactsCounted,
+} from './personContacts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -198,11 +215,14 @@ import {
   type SyncDeltaStore,
 } from './SyncDelta.js';
 import {
+  ACCOUNT,
   CONTACT,
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
   OPPORTUNITY_CONTACT_ROLE,
+  PERSON_ACCOUNT_FLAG,
   RowsLeftToThePlatform,
+  isPersonAccountField,
   leftToThePlatformNote,
   lookupsThePlatformFills,
   rolesMadeAlikeWords,
@@ -623,7 +643,12 @@ interface RunContext {
     pending: readonly PendingLookup[],
   ) => void;
   /** Told the source records of each write, on a run that settles by date (`ownWrites`). */
-  ownWrites?: Pick<OwnWritesOfRun, 'read'>;
+  ownWrites?: Pick<OwnWritesOfRun, 'read' | 'wrote'>;
+  /**
+   * The run's own object of accounts, when it writes them: what the contact
+   * of a person account gives its account is told beside it (`personContacts`).
+   */
+  account?: SyncObjectConfig;
   /**
    * What the run settled of the records it wrote that the target held with
    * other values, by object, a write a cancel stopped included. Absent for a
@@ -1243,8 +1268,9 @@ function lookupPassesOf(
  *   the target of those lookups before it writes them (`asksPast`), whether
  *   it reads back the dates of what it wrote (`dates`, `ownWrites`), and the
  *   relations it takes the platform's for, where the rows told them
- *   (`relationsLinked`); and what copying its files sends (`files`,
- *   `plannedFileRequests`).
+ *   (`relationsLinked`); the contacts of person accounts it ties to those of
+ *   their accounts, and the accounts it gives their fields (`persons`); and
+ *   what copying its files sends (`files`, `plannedFileRequests`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1264,9 +1290,11 @@ function countedWriteOf(
     asksPast?: number;
     dates?: boolean;
     relationsLinked?: number;
+    persons?: PersonContactsCounted;
     files?: number;
   } = {},
 ): GateInput {
+  let personContactsLinked = 0;
   let alreadyCopied = 0;
   let alreadyLinked = 0;
   const measured = objects.map((objectConfig): SyncCountedObject => {
@@ -1282,7 +1310,15 @@ function countedWriteOf(
     const held = refused.has(name) ? 0 : (heldBack.get(name)?.rows ?? 0);
     const apart = held + (matched.get(name) ?? 0);
     const key = past.keys?.get(name);
-    const rows = Math.max(0, count.rows - left - apart);
+    const toWrite = Math.max(0, count.rows - left - apart);
+    // The contacts the platform writes with their person account, which the
+    // run ties to them and does not send.
+    const persons =
+      isContact(objectConfig) && !refused.has(name)
+        ? Math.min(past.persons?.linked ?? 0, toWrite)
+        : 0;
+    personContactsLinked += persons;
+    const rows = toWrite - persons;
     const passes = lookupPassesOf(
       objectConfig,
       rows,
@@ -1293,7 +1329,9 @@ function countedWriteOf(
       objectApiName: name,
       operation: objectConfig.operation,
       rows,
-      ...(count.personAccounts !== undefined ? { personAccounts: count.personAccounts } : {}),
+      ...(count.personAccounts !== undefined && persons === 0
+        ? { personAccounts: count.personAccounts }
+        : {}),
       batchSize: objectConfig.batchSize,
       ...(key ? { overwriteKey: key } : {}),
       ...(passes ? { lookupPasses: passes } : {}),
@@ -1332,6 +1370,8 @@ function countedWriteOf(
   const roles = rolesLinked === undefined ? rolesThePlatformMayWrite(objects, written) : 0;
   const relations =
     relationsLinked === undefined ? relationsThePlatformMayMake(objects, written) : 0;
+  const personsUpdated =
+    personContactsLinked > 0 ? Math.min(past.persons?.updated ?? 0, personContactsLinked) : 0;
   // Read again under a lease that assigns, one describe each, whatever rows
   // they hold: every object the run creates records of with a record type.
   const describedAgain = written.filter((object) => past.typed?.has(object.objectApiName)).length;
@@ -1346,6 +1386,15 @@ function countedWriteOf(
     ...(takenOut > 0 ? { rolesLinked: takenOut } : {}),
     ...(relations > 0 ? { relationsByThePlatform: relations } : {}),
     ...(relationsOut > 0 ? { relationsLinked: relationsOut } : {}),
+    ...(personContactsLinked > 0 ? { personContactsLinked } : {}),
+    ...(personsUpdated > 0
+      ? {
+          personAccountsUpdated: {
+            rows: personsUpdated,
+            batchSize: objects.find(isContact)?.batchSize ?? SF_LIMITS.REST_API_BATCH_SIZE,
+          },
+        }
+      : {}),
     ...(describedAgain > 0 ? { describedAgain } : {}),
     ...(past.files !== undefined && past.files > 0 ? { fileRequests: past.files } : {}),
   };
@@ -1766,6 +1815,12 @@ export class SyncOrchestrator {
               copied,
               earlier.links,
               gateReads,
+            ),
+            persons: await this.personContactsCounted(
+              sortedObjects,
+              counts.counted,
+              copied,
+              deltaLoad,
             ),
             ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
           },
@@ -2498,6 +2553,7 @@ export class SyncOrchestrator {
                 }
               : {}),
             ...(ownWrites ? { ownWrites } : {}),
+            account: accountWrittenBy(sortedObjects),
           },
           plan ? read : undefined,
           written,
@@ -2648,6 +2704,7 @@ export class SyncOrchestrator {
         filesComplete &&
         !read.cut &&
         lookupsOwed === 0 &&
+        result.personContacts?.refusal === undefined &&
         awaited?.holds !== true;
       /** The object's watermark, recorded: its value, or nothing when it could not be saved. */
       const recordMark = (
@@ -3462,7 +3519,17 @@ export class SyncOrchestrator {
         );
         return this.deps.transformPipeline.transformRecord(mapped, objectConfig)[key.keyField];
       });
-      return { tally, notes: deletionNotes(tally, key.keyField) };
+      const notes = deletionNotes(tally, key.keyField);
+      // The contact of a person account goes with its account alone.
+      const query = this.deps.queryTargetRows;
+      if (!query || !isContact(objectConfig) || tally.ids.length === 0) return { tally, notes };
+      const account = await this.deps.describeTargetFields?.(ACCOUNT).catch(() => undefined);
+      if (account?.personAccounts !== true) return { tally, notes };
+      const { ids, note } = await deletedWithTheirAccount(
+        tally.ids,
+        async (soql) => (await query(soql)) as Array<Record<string, unknown>>,
+      );
+      return { tally: { ...tally, ids }, notes: note ? [...notes, note] : notes };
     } catch (err: unknown) {
       // A cancel that cut a lookup short is the cancel, said as the writer says one.
       if (this.deps.signal?.aborted) throw new WriteCancelledError(objectConfig.objectApiName, []);
@@ -3615,6 +3682,8 @@ export class SyncOrchestrator {
       };
     }
     const lookups = new Map<string, WriteLookup[]>();
+    /** Whether the target has person accounts, whose contact comes with the account. */
+    let personAccounts = false;
     /** The objects as the run writes them, each upsert's key as the target names it. */
     const written: SyncObjectConfig[] = [];
     for (const objectConfig of objects) {
@@ -3660,6 +3729,7 @@ export class SyncOrchestrator {
         );
       }
       if ('target' in access && access.target) {
+        if (access.target.personAccounts) personAccounts = true;
         lookups.set(objectConfig.objectApiName, lookupsOf(asWritten, access.target));
         if (
           createsRecords(objectConfig.operation) &&
@@ -3669,7 +3739,13 @@ export class SyncOrchestrator {
         }
       }
     }
-    return { ...orderSyncObjects(written, lookups), refused, typed, lookups, keys };
+    return {
+      ...orderSyncObjects(written, lookups, { personAccounts }),
+      refused,
+      typed,
+      lookups,
+      keys,
+    };
   }
 
   /**
@@ -3864,6 +3940,46 @@ export class SyncOrchestrator {
         ),
       ...(gateReads ? { read: (object) => this.readAtTheGate(config, object, gateReads) } : {}),
     });
+  }
+
+  /**
+   * The contacts of person accounts a run's gate counted that the run ties to
+   * those of their accounts ({@link personContactsAtTheGate}), and the
+   * accounts it may update with what they hold.
+   */
+  private async personContactsCounted(
+    ordered: readonly SyncObjectConfig[],
+    counted: ReadonlyMap<string, { rows: number; personAccounts?: number }>,
+    copied: AlreadyCopied,
+    load: DeltaRun | undefined,
+  ): Promise<PersonContactsCounted | undefined> {
+    const contact = ordered.find(isContact);
+    const persons = contact ? (counted.get(contact.objectApiName)?.personAccounts ?? 0) : 0;
+    if (!contact || persons === 0) return undefined;
+    const left = copied.get(contact.objectApiName);
+    const only = `${PERSON_ACCOUNT_FLAG} = true`;
+    return personContactsAtTheGate({
+      contact,
+      account: accountWrittenBy(ordered),
+      target: await this.deps.describeTargetFields?.(ACCOUNT).catch(() => undefined),
+      persons,
+      copied: async () => {
+        if (!left || left.size === 0 || !this.deps.readSourceIds) return 0;
+        const ids = await this.deps.readSourceIds({
+          ...contact,
+          where: contact.where ? `${only} AND (${contact.where})` : only,
+        });
+        return ids.filter((id) => left.has(idKeyOf(id))).length;
+      },
+      wholeAccounts: load === undefined,
+      sourceFields: (name) => this.sourceFieldNames(name),
+    });
+  }
+
+  /** The fields the source's user reads of an object; undefined where the source does not say. */
+  private async sourceFieldNames(objectApiName: string): Promise<readonly string[] | undefined> {
+    const described = await this.deps.sourceFields?.(objectApiName).catch(() => undefined);
+    return described?.fields.map(({ name }) => name);
   }
 
   /** Check whether grappe mode should activate based on the counted records and config. */
@@ -4083,6 +4199,12 @@ export class SyncOrchestrator {
                   earlier.links,
                   gateReads,
                 ),
+                persons: await this.personContactsCounted(
+                  ordered,
+                  counts.counted,
+                  copied,
+                  deltaLoad,
+                ),
                 later: laterInCycles(writeOrder),
                 asksPast: this.asksPast(),
                 dates:
@@ -4113,6 +4235,7 @@ export class SyncOrchestrator {
       ...(anonymizer ? { anonymizer } : {}),
       ...(matchKeys ? { matchKeys } : {}),
       ...(config.propagateDeletes === true ? { deletions: new DeletionsSimulated() } : {}),
+      account: accountWrittenBy(ordered),
     };
     for (const [index, objectConfig] of ordered.entries()) {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
@@ -4194,6 +4317,9 @@ export class SyncOrchestrator {
         ...writeCheck.objects.map((object) => object.objectApiName),
         ...((writeCheck.rolesLinked ?? 0) > 0 ? [OPPORTUNITY_CONTACT_ROLE] : []),
         ...((writeCheck.relationsLinked ?? 0) > 0 ? [ACCOUNT_CONTACT_RELATION] : []),
+        ...((writeCheck.personContactsLinked ?? 0) > 0
+          ? objects.filter(isContact).map((object) => object.objectApiName)
+          : []),
       ]);
       const written = objects
         .filter((object) => measured.has(object.objectApiName))
@@ -4202,7 +4328,11 @@ export class SyncOrchestrator {
             sum +
             (object.operation === 'delete' ? object.delete : object.insert + object.update) +
             // Set by the run too, and in the gate's count.
-            (writeCheck?.owedLookups !== undefined ? (object.lookupsFromEarlierRuns?.set ?? 0) : 0),
+            (writeCheck?.owedLookups !== undefined
+              ? (object.lookupsFromEarlierRuns?.set ?? 0)
+              : 0) +
+            // The accounts it updates with what their contacts hold.
+            (object.personContacts?.given ?? 0),
           0,
         );
       // The roles the platform writes with the opportunities, and the
@@ -4214,6 +4344,11 @@ export class SyncOrchestrator {
       delete check.rolesLinked;
       delete check.relationsByThePlatform;
       delete check.relationsLinked;
+      delete check.personContactsLinked;
+      delete check.personAccountsUpdated;
+      const persons = objects.find((object) => isContact(object) && object.personContacts);
+      const linkedPersons = persons?.personContacts?.records ?? 0;
+      const accountsUpdated = persons?.personContacts?.given ?? 0;
       const linkedOf = (of: 'writtenByThePlatform' | 'directRelations'): number =>
         objects
           .filter((object) => measured.has(object.objectApiName))
@@ -4225,6 +4360,18 @@ export class SyncOrchestrator {
       const toldApart = new Map([
         [OPPORTUNITY_CONTACT_ROLE, (writeCheck.rolesLinked ?? 0) - linkedRoles],
         [ACCOUNT_CONTACT_RELATION, (writeCheck.relationsLinked ?? 0) - linkedRelations],
+        ...(persons || writeCheck.personContactsLinked !== undefined
+          ? ([
+              [
+                objects.find(isContact)?.objectApiName ?? CONTACT,
+                (writeCheck.personContactsLinked ?? 0) - linkedPersons,
+              ],
+              [
+                run.account?.objectApiName ?? ACCOUNT,
+                accountsUpdated - (writeCheck.personAccountsUpdated ?? 0),
+              ],
+            ] as const)
+          : []),
       ]);
       const total = [...toldApart.values()].reduce((sum, rows) => sum + rows, writeCheck.total);
       const notWritten = total - written;
@@ -4253,6 +4400,8 @@ export class SyncOrchestrator {
         total,
         ...(linkedRoles > 0 ? { rolesLinked: linkedRoles } : {}),
         ...(linkedRelations > 0 ? { relationsLinked: linkedRelations } : {}),
+        ...(linkedPersons > 0 ? { personContactsLinked: linkedPersons } : {}),
+        ...(accountsUpdated > 0 ? { personAccountsUpdated: accountsUpdated } : {}),
         ...(notWritten > 0 ? { notWritten } : {}),
         ...(none ? { total: 0 } : {}),
         ...(none && check.verdict === 'writes' ? { verdict: 'nothing' as const } : {}),
@@ -4399,7 +4548,9 @@ export class SyncOrchestrator {
       roles.prepared,
       run,
     );
-    const prepared = relations.prepared;
+    const persons = await this.personContactsTied(objectConfig, relations.prepared, run, true);
+    const personsSaid = await persons.simulated();
+    const prepared = persons.prepared;
 
     // What the target lets a write carry, the describe the write reads too.
     let target: TargetWriteFields | null = null;
@@ -4675,6 +4826,23 @@ export class SyncOrchestrator {
           );
         }
       }
+      // And what it would write of each account of an org with person
+      // accounts: what the contact of one is told by.
+      if (target?.personAccounts) {
+        noteAccountsWritten(
+          objectConfig,
+          kept.map((k) => rows.payloads[k]),
+          kept.map((k) => {
+            const id = idOf(rows.sentAt[k]);
+            return {
+              success: id !== undefined && !REFUSED_BY_THE_TARGET.has(simulated[k]),
+              id: id === undefined ? undefined : (run.links.targetOf(id) ?? id),
+              created: simulated[k] === 'insert',
+            };
+          }),
+          run.links,
+        );
+      }
       // And a price left out for one of them follows it, as in the run.
       if (settled) heldWith = linkWhatStoodIn(run.links, objectConfig, settled.standsFor);
     }
@@ -4709,10 +4877,24 @@ export class SyncOrchestrator {
     const withHeld: SyncObjectSimulation = {
       ...outcome,
       skipped:
-        outcome.skipped + linkedAt.size + prepared.alreadyCopied + roles.linked + relations.linked,
+        outcome.skipped +
+        linkedAt.size +
+        prepared.alreadyCopied +
+        roles.linked +
+        relations.linked +
+        (personsSaid?.records ?? 0),
       ...alreadyFieldsOf(prepared),
       ...(roles.linked > 0 ? { writtenByThePlatform: roles.linked } : {}),
       ...simulatedDirectRelations(relations.linked),
+      ...(personsSaid
+        ? {
+            personContacts: {
+              records: personsSaid.records,
+              given: personsSaid.given,
+              ...(personsSaid.kept ? { kept: personsSaid.kept } : {}),
+            },
+          }
+        : {}),
       ...withEncryptedLeftOut<EncryptedLeftOut>({}, prepared),
       ...(recordTypeGiven ? { recordTypeGiven } : {}),
       ...(matchKey ? { matchKey } : {}),
@@ -4726,6 +4908,7 @@ export class SyncOrchestrator {
         ),
         ...(roles.linked > 0 ? [rolesLinkedNote(roles.linked)] : []),
         ...relations.notes,
+        ...(personsSaid ? personContactsNotes(objectConfig, personsSaid, personsSaid.fields) : []),
         ...outcome.notes,
         ...(repeated?.notes ?? []),
         ...(keyRefused?.notes ?? []),
@@ -4955,7 +5138,17 @@ export class SyncOrchestrator {
       run,
       onWritten,
     );
-    const prepared = relations.prepared;
+    // And so are the contacts it wrote with their person accounts, whose
+    // accounts are given what they hold once the others are in.
+    const persons = await this.personContactsTied(
+      objectConfig,
+      relations.prepared,
+      run,
+      false,
+      onWritten,
+      written,
+    );
+    const prepared = persons.prepared;
     run.ownWrites?.read(objectConfig.objectApiName, prepared.sources);
     // Named in the run's file before the first call: what its verification
     // leaves out of the fields the target rewrote.
@@ -4964,16 +5157,19 @@ export class SyncOrchestrator {
       this.deps.creations?.notAsRead?.(objectConfig.objectApiName, chosen);
     }
     const keptAsRead = await this.keyKeptAsRead(config, objectConfig, run);
-    const asCopied = (result: SyncObjectResult): SyncObjectResult =>
-      withKeptAsRead(
-        withDirectRelations(
-          withRolesOfTheirOpportunity(
-            withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
-            roles.said,
+    const asCopied = async (result: SyncObjectResult): Promise<SyncObjectResult> =>
+      withPersonContacts(
+        withKeptAsRead(
+          withDirectRelations(
+            withRolesOfTheirOpportunity(
+              withEncryptedLeftOut(withAlreadyCopied(result, prepared), prepared),
+              roles.said,
+            ),
+            relations.said,
           ),
-          relations.said,
+          keptAsRead,
         ),
-        keptAsRead,
+        await persons.give(),
       );
     if (prepared.records.length === 0) {
       return asCopied(withRowsLeftOut(createEmptyResult(objectConfig), leftOut));
@@ -5384,6 +5580,215 @@ export class SyncOrchestrator {
     }
     onWritten?.(linked, linkedIds);
     return { prepared: withoutTaken(prepared, met.found), said };
+  }
+
+  /**
+   * The contacts of person accounts among an object's rows, each tied to the
+   * contact the target holds with its account — what names it names that one,
+   * and a saved configuration keeps the pair as a link — and out of what the
+   * write sends (`personContacts`). One whose account the target does not hold
+   * is held back by the write, which says why (`SyncRunLinks.holdPersonContact`).
+   *
+   * `give` then gives their accounts what they hold, once the contacts the
+   * run writes are in, for a lookup of theirs at one of them; and says what
+   * it came to. `simulated` says what it would, and writes nothing.
+   */
+  private async personContactsTied(
+    objectConfig: SyncObjectConfig,
+    prepared: PreparedObject,
+    run: RunContext,
+    simulated: boolean,
+    onWritten?: (
+      outcomes: readonly OperationOutcome[],
+      sourceIds: ReadonlyArray<string | undefined>,
+    ) => void,
+    written?: Map<string, string>,
+  ): Promise<{
+    prepared: PreparedObject;
+    give: () => Promise<SyncPersonContacts | undefined>;
+    simulated: () => Promise<(SyncPersonContacts & { fields: string[] }) | undefined>;
+  }> {
+    const none = {
+      prepared,
+      give: () => Promise.resolve(undefined),
+      simulated: () => Promise.resolve(undefined),
+    };
+    if (!isContact(objectConfig) || prepared.records.length === 0) return none;
+    // Nothing is asked of the target for a source without person accounts.
+    let sourceFields: Promise<readonly string[] | undefined> | undefined;
+    const sourceHasPersonAccounts = async (): Promise<boolean> =>
+      ((await (sourceFields ??= this.sourceFieldNames(ACCOUNT))) ?? []).some(isPersonAccountField);
+    if (!(await mayHoldPersonContacts(prepared.sources, sourceHasPersonAccounts))) return none;
+    const target = await this.deps.describeTargetFields?.(ACCOUNT).catch(() => undefined);
+    if (target?.personAccounts !== true) return none;
+    const query = this.deps.queryTargetRows;
+    const met = await personContactsOf({
+      config: objectConfig,
+      rows: prepared.records.map((record, at) => ({ source: prepared.sources[at], record })),
+      links: run.links,
+      sourceHasPersonAccounts,
+      ...(query
+        ? { query: async (soql) => (await query(soql)) as Array<Record<string, unknown>> }
+        : {}),
+      simulated,
+    });
+    for (const { at, why } of met.held) {
+      const id = prepared.sourceIds[at];
+      if (id !== undefined) run.links.holdPersonContact(id, why);
+    }
+    if (met.ties.length === 0) return none;
+    const pairs = met.ties.flatMap((tie): Array<{ tie: PersonContactTie; id: string }> => {
+      const id = prepared.sourceIds[tie.at];
+      return id === undefined ? [] : [{ tie, id }];
+    });
+    const deletes = objectConfig.operation === 'delete';
+    if (!deletes) {
+      for (const { tie, id } of pairs) {
+        run.links.noteWritten(id, tie.contactId);
+        // Its files go to it as those of a record written, but where an
+        // insert leaves the person the target held as it is.
+        if (objectConfig.operation !== 'insert' || tie.written?.created === true) {
+          written?.set(id, tie.contactId);
+        }
+      }
+      if (!simulated) {
+        onWritten?.(
+          pairs.map(({ tie }) => ({ success: false, errors: [], existingId: tie.contactId })),
+          pairs.map(({ id }) => id),
+        );
+        // Named in the run's file too: its verification reads the lookups at
+        // them against the contacts they are tied to.
+        this.deps.creations?.copies?.(
+          objectConfig.objectApiName,
+          pairs.map(({ tie, id }) => [id, tie.contactId] as const),
+        );
+      }
+    }
+    const { records, sources } = prepared;
+    const accounts = async (): Promise<{ given: PersonAccountGiven[]; kept: number }> =>
+      deletes
+        ? { given: [], kept: 0 }
+        : accountsGiven({
+            config: objectConfig,
+            ties: met.ties,
+            rowAt: (at) => ({ source: sources[at], record: records[at] }),
+            ...(run.account ? { account: run.account } : {}),
+            target,
+            ...(run.anonymizer
+              ? {
+                  asRead: (at) =>
+                    this.deps.fieldMapping.apply(
+                      sources[at],
+                      objectConfig.fieldMappings,
+                      objectConfig.excludedFields,
+                    ),
+                  anonymize: (rows, of) => {
+                    const account = run.account ?? accountUpdateOf(objectConfig);
+                    const by = run.anonymizer;
+                    return by?.anonymize(account, target, syncMatchedOn(account), rows, of);
+                  },
+                }
+              : {}),
+          });
+    const said = (kept: number, given: number): SyncPersonContacts => ({
+      records: met.ties.length,
+      given,
+      ...(kept > 0 ? { kept } : {}),
+    });
+    return {
+      prepared: withoutTaken(prepared, new Set(met.ties.map(({ at }) => at))),
+      simulated: async () => {
+        const { given, kept } = await accounts();
+        const fields = new Set(given.flatMap(({ record }) => Object.keys(record)));
+        fields.delete('Id');
+        return { ...said(kept, given.length), fields: [...fields].sort() };
+      },
+      give: async () => {
+        const { given, kept } = await accounts();
+        if (given.length === 0) return said(kept, 0);
+        await this.deps.pauseGate?.whilePaused(this.deps.signal);
+        if (this.deps.signal?.aborted) return said(kept, 0);
+        const answer = await this.givePersonAccounts(objectConfig, given, target, run);
+        return { ...said(kept, answer.given), ...answer };
+      },
+    };
+  }
+
+  /**
+   * Give person accounts what their contacts hold and their own write did not
+   * carry, by an update of the accounts: written as the run writes any
+   * account, its lookups at the target's records, its amounts in the target's
+   * currencies, its emails and phone numbers made unreachable, and what it
+   * writes over kept for the removal of the run. A lookup at a record the
+   * target refused goes left out, and is named.
+   */
+  private async givePersonAccounts(
+    contact: SyncObjectConfig,
+    given: readonly PersonAccountGiven[],
+    target: TargetWriteFields,
+    run: RunContext,
+  ): Promise<Pick<SyncPersonContacts, 'given' | 'refusal' | 'without'>> {
+    const without = { records: 0, fields: new Set<string>() };
+    const rows = given.map(({ record }) => {
+      const kept = { ...record };
+      for (const field of Object.keys(record)) {
+        const value = record[field];
+        if (!target.references.has(field) || typeof value !== 'string') continue;
+        if (run.links.targetOf(value) !== undefined) continue;
+        if (run.links.refusedObjectOf(value) === undefined) continue;
+        delete kept[field];
+        without.fields.add(field);
+      }
+      if (Object.keys(kept).length < Object.keys(record).length) without.records++;
+      return kept;
+    });
+    const sources = given.map(({ source }) => source);
+    const answerOf = (
+      outcomes: readonly OperationOutcome[],
+      refusal?: string,
+    ): Pick<SyncPersonContacts, 'given' | 'refusal' | 'without'> => {
+      run.ownWrites?.read(ACCOUNT, sources);
+      run.ownWrites?.wrote(ACCOUNT, outcomes);
+      run.ownWrites?.wrote(
+        contact.objectApiName,
+        outcomes.map((outcome, at) => ({ ...outcome, id: given[at]?.tie.contactId })),
+      );
+      const fell = outcomes.findIndex((outcome) => !outcome.success);
+      const words =
+        refusal ??
+        (fell < 0
+          ? undefined
+          : `${given[fell].tie.accountId}: ${outcomes[fell].errors[0] ?? 'not updated'}`);
+      return {
+        given: outcomes.filter((outcome) => outcome.success).length,
+        ...(words !== undefined ? { refusal: words } : {}),
+        ...(without.records > 0
+          ? { without: { records: without.records, fields: [...without.fields].sort() } }
+          : {}),
+      };
+    };
+    try {
+      const answer = await this.deps.dataSync.write(
+        accountUpdateOf(contact),
+        rows,
+        await writeRunOf(run, rows, sources, ACCOUNT),
+      );
+      for (const { records, fields } of answer.lookupsLeftOut) {
+        without.records += records;
+        for (const field of fields) without.fields.add(field);
+      }
+      if (answer.writtenWithoutFields) {
+        without.records += answer.writtenWithoutFields.rows;
+        for (const { field } of answer.writtenWithoutFields.fields) without.fields.add(field);
+      }
+      return answerOf(answer.outcomes);
+    } catch (err: unknown) {
+      // A cancel, or a call that failed: what was answered before it stands.
+      return answerOf(
+        err instanceof WriteCancelledError ? err.written : [],
+        err instanceof Error ? err.message : String(err),
+      );
+    }
   }
 
   /**
@@ -5986,6 +6391,7 @@ function determineStatus(
       (r.files?.failed ?? 0) > 0 ||
       owedFell(r.lookupsFromEarlierRuns) ||
       directRelationsFell(r.directRelations) ||
+      r.personContacts?.refusal !== undefined ||
       r.writtenByThePlatform?.refusal !== undefined,
   );
   if (hasFailed || namesMissing) {

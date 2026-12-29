@@ -1781,6 +1781,29 @@ describe('what a run says before its first write', () => {
     );
   });
 
+  it('says the contacts of person accounts apart, and the accounts a run of contacts updates for them', () => {
+    // On a scratch org: a run of 3,549 contacts, 70 of them of person
+    // accounts, and each of the 70 refused.
+    const lines = writeCheckLines(
+      {
+        objects: [{ objectApiName: 'Account', rows: 12 }],
+        total: 12,
+        alreadyCopied: 0,
+        personContactsLinked: 70,
+        personAccountsUpdated: 12,
+        storage: { verdict: 'fits', estimateMB: 0 },
+        emails: [],
+        verdict: 'writes',
+      },
+      'TGT',
+    );
+
+    const said = lines.filter((line) => /their (person account|contact)/.test(line));
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/^ {2}not counted: 70 Contact record\(s\)/);
+    expect(said[1]).toMatch(/^ {2}of them, up to 12 Account record\(s\)/);
+  });
+
   it('says the contact roles the run links to the platform’s apart from the records it counts to write', () => {
     // On a scratch org: "write gate: 4 record(s) … OpportunityContactRole 1",
     // and the run wrote 3 and linked the role to the platform's.

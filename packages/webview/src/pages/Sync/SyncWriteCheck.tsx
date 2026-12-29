@@ -189,6 +189,22 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   })}
                 </p>
               )}
+              {/* The contacts it writes with person accounts, and the accounts
+                  the run gives what they hold. */}
+              {(check.personContactsLinked ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-person-contacts">
+                  {t('sync.writeCheck.personContactsLinked', {
+                    count: check.personContactsLinked ?? 0,
+                  })}
+                </p>
+              )}
+              {(check.personAccountsUpdated ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-person-accounts">
+                  {t('sync.writeCheck.personAccountsUpdated', {
+                    count: check.personAccountsUpdated ?? 0,
+                  })}
+                </p>
+              )}
               {counted > 0 && (
                 <p
                   className={check.storage.verdict === 'fits' ? undefined : 'text-status-warning'}

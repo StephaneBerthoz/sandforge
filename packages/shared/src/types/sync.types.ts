@@ -962,6 +962,32 @@ export interface SyncScheduleEntry {
   version: number;
 }
 
+/**
+ * The contacts of person accounts a run read. The platform writes such a
+ * contact itself as it takes the account, and refuses one sent beside it
+ * ("Cannot select a person account"): the run sends none of them, and ties
+ * each to the contact the target holds with its account, which what names it
+ * follows. Counted among `skipped`, neither written nor refused.
+ */
+export interface SyncPersonContacts {
+  /** The contacts tied so; of a delete, those left to go with their account. */
+  records: number;
+  /**
+   * Of their accounts, those an update gave the fields of their contact their
+   * own write did not carry, under the account's names (`Level__pc`).
+   */
+  given: number;
+  /**
+   * Of their accounts, those the target held before an insert, which writes
+   * over no record: the target keeps the fields it holds. Absent when none.
+   */
+  kept?: number;
+  /** What the target answered an update of them it refused: the run is `partial`. */
+  refusal?: string;
+  /** Of those given, how many went without a field, and which: a lookup at a record the target has not. */
+  without?: { records: number; fields: ApiName[] };
+}
+
 /** Per-object sync result */
 export interface SyncObjectResult {
   objectApiName: ApiName;
@@ -1081,6 +1107,12 @@ export interface SyncObjectResult {
     without?: { records: number; fields: ApiName[]; refusal: string };
     kept?: { records: number; fields: ApiName[] };
   };
+  /**
+   * The contacts of person accounts, which the platform writes with their
+   * account and takes from nobody: see {@link SyncPersonContacts}. Absent
+   * when none.
+   */
+  personContacts?: SyncPersonContacts;
   /**
    * The records written without lookups they held from the source, and why.
    * Written, so said apart from `errors` too. Absent when none.
@@ -1405,6 +1437,18 @@ export interface SyncWriteCheck {
    * `total`. Absent when none.
    */
   relationsLinked?: number;
+  /**
+   * The contacts of person accounts the run ties to the one the platform
+   * writes with their account, and does not send: of a simulation, as its
+   * reading found them. Not in `objects` nor `total`. Absent when none.
+   */
+  personContactsLinked?: number;
+  /**
+   * Of `total`, the person accounts the run updates with the fields of their
+   * contact their own write does not carry: at most, as counted before a
+   * record is read. Absent when none.
+   */
+  personAccountsUpdated?: number;
   /** The `sandforge.safety.confirmAboveRecords` value `total` is past; absent when it is not. */
   aboveRecords?: number;
   /**
@@ -1682,6 +1726,13 @@ export interface SyncObjectSimulation {
    * ({@link SyncObjectResult.directRelations}). Absent when none.
    */
   directRelations?: number;
+  /**
+   * The contacts of person accounts a run would tie to the one the platform
+   * writes with their account, rather than send: counted among `skipped`, as
+   * a run counts them ({@link SyncObjectResult.personContacts}). Absent when
+   * none.
+   */
+  personContacts?: Pick<SyncPersonContacts, 'records' | 'given' | 'kept'>;
   /** See {@link SyncObjectResult.encryptedLeftOut}: what a run would leave out. */
   encryptedLeftOut?: ApiName[];
   /** See {@link SyncObjectResult.encryptedUnread}. */

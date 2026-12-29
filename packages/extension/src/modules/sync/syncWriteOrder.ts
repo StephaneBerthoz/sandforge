@@ -23,6 +23,7 @@
  */
 
 import type { SyncObjectConfig, SyncWriteOrder, SyncWriteOrderMove } from '@sandforge/shared';
+import { ACCOUNT, CONTACT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { mappedTargets, notSentAsRead } from './FieldMapping.js';
 
@@ -85,10 +86,14 @@ interface Edge {
  *
  * @param objects - The run's objects, in any order: their `insertOrder` is the configuration's order.
  * @param lookups - Per object, the lookups its write carries ({@link lookupsOf}); an object absent has none.
+ * @param target.personAccounts - Whether the target has person accounts: it
+ *   writes the contact of one with its account, which then goes before the
+ *   contacts whatever a cycle of lookups leaves to the configuration's order.
  */
 export function orderSyncObjects(
   objects: readonly SyncObjectConfig[],
   lookups: ReadonlyMap<string, readonly WriteLookup[]>,
+  target: { personAccounts?: boolean } = {},
 ): { ordered: SyncObjectConfig[]; order: SyncWriteOrder } {
   const listed = [...objects].sort((a, b) => a.insertOrder - b.insertOrder);
   const place = new Map(listed.map((object, at) => [object.objectApiName, at]));
@@ -119,6 +124,12 @@ export function orderSyncObjects(
     }
   }
 
+  const account = target.personAccounts ? named.get(ACCOUNT.toLowerCase()) : undefined;
+  const contact = target.personAccounts ? named.get(CONTACT.toLowerCase()) : undefined;
+  if (account && contact && !seen.has(`${account}>${contact}`)) {
+    edges.push({ parent: account, child: contact, field: PERSON_CONTACT_FIELD });
+  }
+
   const groups = stronglyConnected(
     listed.map((o) => o.objectApiName),
     edges,
@@ -128,10 +139,19 @@ export function orderSyncObjects(
     for (const name of members) groupOf.set(name, at);
   });
   // Each group's members in the configuration's order, and where it starts there.
-  const membersOf = groups.map((members) =>
-    [...members].sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0)),
+  const membersOf = groups.map((members) => {
+    const inOrder = [...members].sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
+    if (!account || !contact) return inOrder;
+    const [before, after] = [inOrder.indexOf(contact), inOrder.indexOf(account)];
+    if (before >= 0 && after > before) {
+      inOrder.splice(after, 1);
+      inOrder.splice(before, 0, account);
+    }
+    return inOrder;
+  });
+  const firstOf = membersOf.map((members) =>
+    Math.min(...members.map((member) => place.get(member) ?? 0)),
   );
-  const firstOf = membersOf.map((members) => place.get(members[0]) ?? 0);
 
   // The groups in the order their lookups ask, the first listed first where
   // several are free to go.

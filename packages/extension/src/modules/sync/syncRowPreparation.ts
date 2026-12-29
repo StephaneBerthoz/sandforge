@@ -35,6 +35,7 @@ import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
 import {
+  CONTACT,
   accountKindOf,
   isPersonAccountRow,
   leftOutForAccountKind,
@@ -84,6 +85,26 @@ function idKey(id: string): string {
 export interface WrittenContact {
   account?: string;
   created: boolean;
+}
+
+/** An account a run wrote in a target with person accounts (`personContacts`). */
+export interface WrittenAccount {
+  /** Whether the run created it, rather than wrote over one the target held. */
+  created: boolean;
+  /** Whether it went in as a person account. */
+  person: boolean;
+  /** The fields its write carried, by the target's names. */
+  fields: ReadonlySet<string>;
+}
+
+/** Why a run holds back the contact of a person account (`personContacts`). */
+export interface HeldPersonContact {
+  /** What its line is counted under. */
+  group: string;
+  /** Why, as the row's own outcome says it. */
+  reason: string;
+  /** The line of those held back so. */
+  say: (count: number) => string;
 }
 
 /**
@@ -170,6 +191,31 @@ export class SyncRunLinks {
   /** What the run wrote of a contact, by its id in the target, if it wrote it. */
   contactWritten(contactId: string): WrittenContact | undefined {
     return this.contactsWritten.get(idKey(contactId));
+  }
+
+  /** The accounts the run wrote in a target with person accounts, by their id there. */
+  private readonly accountsWritten = new Map<string, WrittenAccount>();
+  /** The contacts of person accounts the run holds back, by their source id. */
+  private readonly personContactsHeld = new Map<string, HeldPersonContact>();
+
+  /** An account the run wrote, and what its write carried: its contact is told by it. */
+  noteAccountWritten(accountId: string, account: WrittenAccount): void {
+    this.accountsWritten.set(idKey(accountId), account);
+  }
+
+  /** What the run wrote of an account, by its id in the target, if it wrote it. */
+  accountWritten(accountId: string): WrittenAccount | undefined {
+    return this.accountsWritten.get(idKey(accountId));
+  }
+
+  /** Hold back the contact of a person account, by its source id, and why. */
+  holdPersonContact(sourceId: string, why: HeldPersonContact): void {
+    this.personContactsHeld.set(idKey(sourceId), why);
+  }
+
+  /** Why the run holds back this contact of the source, if it does. */
+  personContactHeld(sourceId: unknown): HeldPersonContact | undefined {
+    return typeof sourceId === 'string' ? this.personContactsHeld.get(idKey(sourceId)) : undefined;
   }
 
   /**
@@ -761,6 +807,14 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
       return;
     }
     const settled = new Set<string>();
+
+    // The contact of a person account the target holds no contact for: sent,
+    // it is refused, "Cannot select a person account" (`personContacts`).
+    const person = run?.links.personContactHeld(run.sources[index]?.['Id']);
+    if (person && objectApiName.toLowerCase() === CONTACT.toLowerCase()) {
+      hold(index, person.group, person.reason, person.say);
+      return;
+    }
 
     // An upsert's row without a value to match on is refused whatever else it
     // holds, and jsforce refuses the whole call it goes in: one account

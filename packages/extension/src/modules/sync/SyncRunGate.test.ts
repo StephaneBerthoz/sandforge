@@ -169,6 +169,16 @@ describe('measureSyncWrite', () => {
       measures({ readStorage, readApiBudget, readAutomation }),
     );
     expect(relations.check).toMatchObject({ relationsLinked: 4, relationsByThePlatform: 2 });
+    // And the contacts it writes with person accounts, none of them sent.
+    const persons = await measureSyncWrite(
+      {
+        ...counted([{ objectApiName: 'Contact', operation: 'insert', rows: 0 }]),
+        personContactsLinked: 70,
+      },
+      measures({ readStorage, readApiBudget, readAutomation }),
+    );
+    expect(persons.check).toMatchObject({ total: 0, objects: [], personContactsLinked: 70 });
+    expect(persons.check).not.toHaveProperty('personAccountsUpdated');
     expect(readStorage).not.toHaveBeenCalled();
     expect(readApiBudget).not.toHaveBeenCalled();
     expect(readAutomation).not.toHaveBeenCalled();
@@ -810,6 +820,43 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     );
   });
 
+  it('counts the person accounts a run of contacts updates as an update of Account, their emails, requests and values kept with it', async () => {
+    // An upsert of contacts alone, every one of a person account: none of
+    // them is sent, and their accounts are written. Counted nowhere, the run
+    // asked nothing about 300 accounts it wrote over.
+    const read: string[][] = [];
+    const { check, plan } = await measureSyncWrite(
+      {
+        ...counted([{ objectApiName: 'Contact', operation: 'upsert', rows: 0 }]),
+        personContactsLinked: 300,
+        personAccountsUpdated: { rows: 300, batchSize: 100 },
+      },
+      measures({
+        readAutomation: async (objects) => {
+          read.push([...objects]);
+          return QUIET;
+        },
+      }),
+    );
+
+    expect(check).toMatchObject({
+      objects: [{ objectApiName: 'Account', rows: 300 }],
+      total: 300,
+      overwrites: 300,
+      personContactsLinked: 300,
+      personAccountsUpdated: 300,
+    });
+    expect(plan.totalRows).toBe(0);
+    expect(read[0]).toEqual(['Account']);
+  });
+
+  it('prices the reads that say which contact the target holds with each person account', () => {
+    const objects = [{ objectApiName: 'Contact', operation: 'insert' as const, rows: 1 }];
+    expect(syncRequestsPastTheGate({ objects, personContactsLinked: 201 }, {})).toBe(
+      2 + SENT_AGAIN,
+    );
+  });
+
   it('prices the updates that set the lookups a write left out once its rows are in, each call read first', () => {
     // 150 accounts inserted 50 a call. Each naming its parent among them, an
     // update of them sets it once they are in, in calls of 50, each read
@@ -1179,6 +1226,20 @@ describe('gateSyncWrite', () => {
       confirm,
     });
     expect(confirm.mock.calls[2][0]).toMatchObject({ total: 20, relationsLinked: 4 });
+    expect(confirm.mock.calls[2][0]).not.toHaveProperty('personContactsLinked');
+
+    // And the contacts it links to those the platform writes with person accounts.
+    const withPersons = await measureSyncWrite(
+      { ...pastEmails, personContactsLinked: 70 },
+      measures({ readAutomation: async () => WELCOME_FLOW }),
+    );
+    await gateSyncWrite(withPersons, {
+      policy: 'ask',
+      org: 'TRAP',
+      orgTier: 'development',
+      confirm,
+    });
+    expect(confirm.mock.calls[3][0]).toMatchObject({ total: 20, personContactsLinked: 70 });
   });
 
   it('stops before the first write when the user declines, or when nobody can be asked', async () => {

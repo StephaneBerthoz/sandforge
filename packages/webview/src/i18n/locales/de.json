@@ -2121,7 +2121,11 @@
         "ruledRows_one": "Bis zu {{requests}} dieser Anfragen ist für einen Datensatz, den eine Duplikatregel der Ziel-Org ablehnt: Er geht allein erneut, der einzige Aufruf, der den Datensatz nennt, den die Regel gefunden hat.",
         "ruledRows_other": "Bis zu {{requests}} dieser Anfragen sind für Datensätze, die eine Duplikatregel der Ziel-Org ablehnt: Jeder geht allein erneut, der einzige Aufruf, der den Datensatz nennt, den die Regel gefunden hat.",
         "lockResends": "Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, gehen allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die diese Schätzung vor dem Schreiben nicht zählen kann."
-      }
+      },
+      "personAccountsUpdated_one": "Davon kann {{count}} ein Personenaccount sein, den der Lauf um das ergänzt, was sein Kontakt enthält und sein eigenes Schreiben nicht mitführt.",
+      "personAccountsUpdated_other": "Davon können bis zu {{count}} Personenaccounts sein, die der Lauf um das ergänzt, was ihr Kontakt enthält und ihr eigenes Schreiben nicht mitführt.",
+      "personContactsLinked_one": "Nicht gezählt: {{count}} Kontakt, den die Plattform selbst mit seinem Personenaccount schreibt: Der Lauf verknüpft ihn und sendet ihn nicht.",
+      "personContactsLinked_other": "Nicht gezählt: {{count}} Kontakte, die die Plattform selbst mit ihrem Personenaccount schreibt: Der Lauf verknüpft jeden und sendet ihn nicht."
     },
     "runControls": {
       "cancelSimulation": "Simulation anhalten",
@@ -2313,7 +2317,15 @@
       "withoutFields_one": "{{count}} Datensatz erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "withoutFields_other": "{{count}} Datensätze erneut ohne die Felder geschrieben, die die Ziel-Org abgelehnt hat:",
       "withoutField_one": "{{field}}, bei {{count}} Datensatz weggelassen: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}."
+      "withoutField_other": "{{field}}, bei {{count}} Datensätzen weggelassen: {{refusedBy}}.",
+      "personContacts_one": "{{count}} Kontakt von der Plattform mit seinem Personenaccount geschrieben, nicht gesendet: mit dem verknüpft, den die Ziel-Org zu diesem Account hat. Um die fehlenden Felder ihres Kontakts ergänzte Accounts: {{given}}.",
+      "personContacts_other": "{{count}} Kontakte von der Plattform mit ihrem Personenaccount geschrieben, nicht gesendet: jeder mit dem verknüpft, den die Ziel-Org zu diesem Account hat. Um die fehlenden Felder ihres Kontakts ergänzte Accounts: {{given}}.",
+      "personContactsKept_one": "{{count}} dieser Accounts war schon vor dem Lauf in der Ziel-Org und behält seine Felder: Ein Einfügen überschreibt keinen Datensatz.",
+      "personContactsKept_other": "{{count}} dieser Accounts waren schon vor dem Lauf in der Ziel-Org und behalten ihre Felder: Ein Einfügen überschreibt keinen Datensatz.",
+      "personContactsLeft_one": "{{count}} Kontakt eines Personenaccounts unverändert gelassen: Die Plattform löscht ihn mit seinem Account, nie allein.",
+      "personContactsLeft_other": "{{count}} Kontakte von Personenaccounts unverändert gelassen: Die Plattform löscht sie mit ihrem Account, nie allein.",
+      "personContactsWithout_one": "{{count}} dieser Accounts erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org nicht angenommen hat.",
+      "personContactsWithout_other": "{{count}} dieser Accounts erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org nicht angenommen hat."
     },
     "transformIntro": "Jede Regel ändert ein einziges Feld von {{object}} in jedem Datensatz, den der Lauf schreibt. Felder ohne Regel werden so geschrieben, wie sie gelesen wurden.",
     "transformNeedsFieldNote": "Eine Regel ohne Feld stammt aus der Zeit, bevor Regeln ein Feld nannten, und würde jedes Feld jedes Datensatzes ändern: Wählen Sie in ihrer Zeile das Feld, das sie ändert. Simulieren und Synchronisierung starten bleiben deaktiviert, bis jede Regel ihr Feld nennt.",

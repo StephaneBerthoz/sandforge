@@ -1789,6 +1789,14 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
+  if (question.personContactsLinked !== undefined && question.personContactsLinked > 0) {
+    lines.push(
+      vscode.l10n.t(
+        'Not counted: {0} contacts the platform writes itself with their person account, which the sync links to and does not send.',
+        question.personContactsLinked,
+      ),
+    );
+  }
   if (question.overwrites !== undefined && question.overwrites > 0) {
     lines.push(
       vscode.l10n.t(

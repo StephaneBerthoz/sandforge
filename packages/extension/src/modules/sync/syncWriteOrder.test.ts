@@ -127,6 +127,42 @@ describe('orderSyncObjects', () => {
   });
 });
 
+describe('orderSyncObjects, in a target with person accounts', () => {
+  const lookups = new Map([
+    ['Account', [lookup('Primary_Contact__c', 'Contact')]],
+    ['Contact', [lookup('AccountId', 'Account')]],
+  ]);
+
+  it('writes the accounts before the contacts of a cycle the configuration lists the other way', () => {
+    const objects = [object('Contact', 0), object('Case', 1), object('Account', 2)];
+
+    const held = orderSyncObjects(objects, lookups, { personAccounts: true });
+
+    expect(held.order.objects).toEqual(['Account', 'Contact', 'Case']);
+    expect(held.order.moved).toEqual([
+      { objectApiName: 'Contact', after: 'Account', field: 'AccountId' },
+    ]);
+    expect(held.order.cycles).toEqual([['Account', 'Contact']]);
+    // Any other target takes the two as the configuration lists them.
+    expect(orderSyncObjects(objects, lookups).order.objects).toEqual([
+      'Contact',
+      'Account',
+      'Case',
+    ]);
+  });
+
+  it('writes them first too when the contacts are sent without their account', () => {
+    const { order } = orderSyncObjects([object('Contact', 0), object('Account', 1)], new Map(), {
+      personAccounts: true,
+    });
+
+    expect(order.objects).toEqual(['Account', 'Contact']);
+    expect(order.moved).toEqual([
+      { objectApiName: 'Contact', after: 'Account', field: 'PersonContactId' },
+    ]);
+  });
+});
+
 describe('lookupsOf', () => {
   const target = targetWriteFieldsOf({
     name: 'Case',

@@ -66,6 +66,7 @@ import { uniqueRowLink, type RuledSyncRow } from './ruledRowLink.js';
 import { rowLinksOf } from './uniqueNumberLinks.js';
 import { CONTACT, CONTACT_FIELD } from '../../core/common/platformRecords.js';
 import { writtenContactOf } from './directRelations.js';
+import { noteAccountsWritten } from './personContacts.js';
 
 /**
  * Function to upsert records using an external ID field.
@@ -799,6 +800,9 @@ export class DataSync {
     if (run) {
       noteInRun(config, all, run);
       noteContactsSentWith(config, prepared.payloads, retried.outcomes, run.links);
+      if (target?.personAccounts) {
+        noteAccountsWritten(config, prepared.payloads, retried.outcomes, run.links);
+      }
       // The lookups at rows of this write, now that those rows have copies.
       const within = await this.setLookups(
         config,

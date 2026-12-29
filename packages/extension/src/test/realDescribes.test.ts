@@ -20,6 +20,7 @@ import { memoryPermissionOrg } from './memoryPermissionOrg.js';
 import { MemoryRemovalOrg } from './memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from './memoryRestoreOrg.js';
 import { parseSoql } from './memorySoql.js';
+import { PersonAccountOrg } from './personAccountOrg.js';
 import { QueryRootsOrg } from './queryRootsOrg.js';
 import {
   MODE_VARIABLE,
@@ -673,6 +674,11 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     org.add('FeedItem', { Id: FEED_ITEM, LastModifiedById: USER });
     return org.query(READ_FEED_ITEM);
   },
+  'personAccountOrg.ts': () => {
+    const org = new PersonAccountOrg().show('Case', 'Name');
+    org.hold('Case', { Subject: 'Late' });
+    return org.query('SELECT Id, Name FROM Case');
+  },
   'queryRootsOrg.ts': () => {
     const org = new QueryRootsOrg();
     org.source.columns.set('FeedItem', ['Id', 'LastModifiedById']);
@@ -851,6 +857,18 @@ const WRITES_NOBODY_MAY: Readonly<Record<string, () => SentWrite>> = {
   'slicedOrg.ts: upsert': () => {
     const { org, sobject } = slicedAccounts();
     return { send: () => sobject.upsert([{ Id: ACCOUNT, ...DATED }]), kept: () => org.rows };
+  },
+  'personAccountOrg.ts: insert': () => {
+    const org = new PersonAccountOrg().show('Account', 'CreatedDate');
+    return { send: () => org.insert('Account', [DATED]), kept: () => org.all('Account') };
+  },
+  'personAccountOrg.ts: update': () => {
+    const org = new PersonAccountOrg().show('Account', 'CreatedDate');
+    const held = org.hold('Account', { Name: 'Acme' });
+    return {
+      send: () => org.update('Account', [{ Id: held, ...DATED }]),
+      kept: () => org.all('Account'),
+    };
   },
   'teamSellingOrg.ts: insert': () => {
     const org = teamOrg();

@@ -103,8 +103,9 @@ import { LOCK_RESENDS_NOT_COUNTED } from '../../core/engine/lockedRows.js';
 import { readAsSaid } from '../../core/metadata/readAs.js';
 import { targetByKeyRequests } from './targetByKey.js';
 import { lookupStatementsAllowed } from './lookupsNotHeld.js';
-import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { ACCOUNT, ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
 import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
+import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -224,6 +225,18 @@ export interface SyncCountedWrite {
    */
   relationsLinked?: number;
   /**
+   * The contacts of person accounts the run ties to the one the platform
+   * writes with their account: not in `objects`, and said apart
+   * ({@link SyncWriteCheck.personContactsLinked}). Absent when none.
+   */
+  personContactsLinked?: number;
+  /**
+   * The person accounts the run updates with what their contacts hold and
+   * their own write does not carry, at most: not in `objects`, and measured
+   * with them (`withPersonAccountsUpdated`). Absent when none.
+   */
+  personAccountsUpdated?: { rows: number; batchSize: number };
+  /**
    * The requests the run sends once its writes are through to read back the
    * record type the target gave the records it created without one: the
    * `readBack` part of its API requests, at most. Absent when there is none
@@ -246,6 +259,20 @@ export interface SyncCountedWrite {
   owedLookups?: Array<{ objectApiName: string; rows: number; batchSize?: number }>;
   /** What copying the run's files sends the target, at most (`plannedFileRequests`). Absent when it copies none. */
   fileRequests?: number;
+}
+
+/**
+ * What a run writes with the person accounts it updates among its objects:
+ * an update of Account of its own, beside the one it may write them by. Left
+ * out, an upsert of contacts that writes accounts alone counted none.
+ */
+function withPersonAccountsUpdated(counted: SyncCountedWrite): SyncCountedWrite {
+  const updated = counted.personAccountsUpdated;
+  if (!updated || updated.rows <= 0) return counted;
+  return {
+    ...counted,
+    objects: [...counted.objects, { objectApiName: ACCOUNT, operation: 'update', ...updated }],
+  };
 }
 
 /** Whether an object's write creates records: an insert, or an upsert that may. */
@@ -462,7 +489,12 @@ function writeCallsOf(
 export function syncRequestsPastTheGate(
   counted: Pick<
     SyncCountedWrite,
-    'objects' | 'describedAgain' | 'rolesLinked' | 'relationsLinked' | 'owedLookups'
+    | 'objects'
+    | 'describedAgain'
+    | 'rolesLinked'
+    | 'relationsLinked'
+    | 'personContactsLinked'
+    | 'owedLookups'
   >,
   path: {
     bulkThreshold?: number;
@@ -546,6 +578,8 @@ export function syncRequestsPastTheGate(
         wide: object.overwriteKey?.wide ?? true,
       });
   }
+  // Which contact the target holds with each person account.
+  requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   if (overwritten) requests += 1;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
   return requests;
@@ -797,9 +831,10 @@ async function comparedObjectsOf(
  * that writes nothing.
  */
 export async function measureSyncWrite(
-  counted: SyncCountedWrite,
+  toWrite: SyncCountedWrite,
   measures: SyncWriteMeasures,
 ): Promise<MeasuredSyncWrite> {
+  const counted = withPersonAccountsUpdated(toWrite);
   const plan = syncWritePlan(counted);
   // Read for a run that writes nothing too: a user who sees none of the
   // source's records counts none to write.
@@ -895,7 +930,7 @@ export async function measureSyncWrite(
   // read by the keys of its rows.
   const compares =
     total > 0 && measures.comparesTarget === true
-      ? await comparedObjectsOf(counted, measures.targetFields)
+      ? await comparedObjectsOf(toWrite, measures.targetFields)
       : [];
   // The reads of the target sent again past a passing failure, said and not
   // counted: see `SyncWriteMeasures.readRetries`.
@@ -1017,6 +1052,12 @@ export async function measureSyncWrite(
       ? { relationsByThePlatform: counted.relationsByThePlatform }
       : {}),
     ...((counted.relationsLinked ?? 0) > 0 ? { relationsLinked: counted.relationsLinked } : {}),
+    ...((counted.personContactsLinked ?? 0) > 0
+      ? { personContactsLinked: counted.personContactsLinked }
+      : {}),
+    ...((counted.personAccountsUpdated?.rows ?? 0) > 0
+      ? { personAccountsUpdated: counted.personAccountsUpdated?.rows }
+      : {}),
     ...(aboveRecords !== undefined ? { aboveRecords } : {}),
     storage:
       storage.verdict === 'unread'
@@ -1289,6 +1330,9 @@ export async function gateSyncWrite(
         ...((check.alreadyLinked ?? 0) > 0 ? { alreadyLinked: check.alreadyLinked } : {}),
         ...((check.rolesLinked ?? 0) > 0 ? { rolesLinked: check.rolesLinked } : {}),
         ...((check.relationsLinked ?? 0) > 0 ? { relationsLinked: check.relationsLinked } : {}),
+        ...((check.personContactsLinked ?? 0) > 0
+          ? { personContactsLinked: check.personContactsLinked }
+          : {}),
         ...(unwritable.length > 0 ? { unwritable } : {}),
         // Left out of `objects`, and written none of: the question that
         // leaves their parent out says them, as its refusal does.
@@ -1564,7 +1608,8 @@ export function mutingSyncWriteGate(
   return {
     gate: {
       measure: (counted) => gate.measure(counted),
-      hold: async (counted) => {
+      hold: async (toWrite) => {
+        const counted = withPersonAccountsUpdated(toWrite);
         const objects = counted.objects
           .filter((object) => object.rows > 0)
           .map((object) => object.objectApiName);
@@ -1576,10 +1621,10 @@ export function mutingSyncWriteGate(
             mute = await plan(automation);
             muted = mute.muted;
           } catch (err: unknown) {
-            return { check: await gate.measure(counted), answer: refusedBy(err) };
+            return { check: await gate.measure(toWrite), answer: refusedBy(err) };
           }
         }
-        const answer = await gate.hold(counted);
+        const answer = await gate.hold(toWrite);
         if (answer.answer.go && mute?.prepared && !held) {
           try {
             held = await mute.prepared.acquire(runId);

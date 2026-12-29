@@ -2121,7 +2121,11 @@
         "ruledRows_one": "Jusqu'à {{requests}} de ces requêtes est pour un enregistrement qu'une règle de doublons de l'org cible refuse : il repart seul, le seul appel qui nomme l'enregistrement que la règle a reconnu.",
         "ruledRows_other": "Jusqu'à {{requests}} de ces requêtes sont pour les enregistrements qu'une règle de doublons de l'org cible refuse : chacun repart seul, le seul appel qui nomme l'enregistrement que la règle a reconnu.",
         "lockResends": "Les lignes que l'org cible refuse pour un verrou d'enregistrement repartent seules, jusqu'à 3 fois chacune : jusqu'à 3 requêtes de plus pour 200 d'entre elles, que cette estimation ne peut compter avant l'écriture."
-      }
+      },
+      "personAccountsUpdated_one": "Parmi eux, {{count}} peut être un compte personnel que l'exécution met à jour avec ce que porte son contact et que sa propre écriture ne porte pas.",
+      "personAccountsUpdated_other": "Parmi eux, jusqu'à {{count}} peuvent être des comptes personnels que l'exécution met à jour avec ce que porte leur contact et que leur propre écriture ne porte pas.",
+      "personContactsLinked_one": "Non compté : {{count}} contact que la plateforme écrit elle-même avec son compte personnel : l'exécution le lie et ne l'envoie pas.",
+      "personContactsLinked_other": "Non comptés : {{count}} contacts que la plateforme écrit elle-même avec leur compte personnel : l'exécution lie chacun et ne l'envoie pas."
     },
     "runControls": {
       "cancelSimulation": "Arrêter la simulation",
@@ -2313,7 +2317,15 @@
       "withoutFields_one": "{{count}} enregistrement réécrit sans les champs que l'org cible a refusés :",
       "withoutFields_other": "{{count}} enregistrements réécrits sans les champs que l'org cible a refusés :",
       "withoutField_one": "{{field}}, retiré de {{count}} enregistrement : {{refusedBy}}.",
-      "withoutField_other": "{{field}}, retiré de {{count}} enregistrements : {{refusedBy}}."
+      "withoutField_other": "{{field}}, retiré de {{count}} enregistrements : {{refusedBy}}.",
+      "personContacts_one": "{{count}} contact écrit par la plateforme avec son compte personnel, non envoyé : lié à celui que l'org cible a avec ce compte. Comptes ayant reçu les champs de leur contact qui leur manquaient : {{given}}.",
+      "personContacts_other": "{{count}} contacts écrits par la plateforme avec leur compte personnel, non envoyés : chacun lié à celui que l'org cible a avec ce compte. Comptes ayant reçu les champs de leur contact qui leur manquaient : {{given}}.",
+      "personContactsKept_one": "{{count}} de ces comptes était dans l'org cible avant l'exécution et garde ses champs : une insertion n'écrase aucun enregistrement.",
+      "personContactsKept_other": "{{count}} de ces comptes étaient dans l'org cible avant l'exécution et gardent leurs champs : une insertion n'écrase aucun enregistrement.",
+      "personContactsLeft_one": "{{count}} contact d'un compte personnel laissé tel quel : la plateforme le supprime avec son compte, jamais seul.",
+      "personContactsLeft_other": "{{count}} contacts de comptes personnels laissés tels quels : la plateforme les supprime avec leur compte, jamais seuls.",
+      "personContactsWithout_one": "{{count}} de ces comptes a reçu les autres champs sans {{fields}}, que l'org cible n'a pas accepté.",
+      "personContactsWithout_other": "{{count}} de ces comptes ont reçu les autres champs sans {{fields}}, que l'org cible n'a pas accepté."
     },
     "transformIntro": "Chaque règle change un seul champ de {{object}}, dans chaque enregistrement que la synchronisation écrit. Les champs sans règle sont écrits tels qu'ils ont été lus.",
     "transformNeedsFieldNote": "Une règle sans champ date d'avant les règles qui nomment un champ, et modifierait chaque champ de chaque enregistrement : choisissez sur sa ligne le champ qu'elle modifie. Simuler et Lancer la synchronisation restent désactivés tant que chaque règle ne nomme pas son champ.",

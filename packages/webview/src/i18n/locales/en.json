@@ -2121,7 +2121,11 @@
         "ruledRows_one": "Up to {{requests}} of these requests is for a record a duplicate rule of the target org refuses: it goes again on its own, the only call that names the record the rule matched.",
         "ruledRows_other": "Up to {{requests}} of these requests are for the records a duplicate rule of the target org refuses: each goes again on its own, the only call that names the record the rule matched.",
         "lockResends": "Rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which this estimate cannot count before the write."
-      }
+      },
+      "personAccountsUpdated_one": "Of them, {{count}} may be a person account the run updates with what its contact holds and its own write does not carry.",
+      "personAccountsUpdated_other": "Of them, up to {{count}} may be person accounts the run updates with what their contact holds and their own write does not carry.",
+      "personContactsLinked_one": "Not counted: {{count}} contact the platform writes itself with its person account: the run links it and does not send it.",
+      "personContactsLinked_other": "Not counted: {{count}} contacts the platform writes itself with their person account: the run links each and does not send it."
     },
     "runControls": {
       "cancelSimulation": "Stop the simulation",
@@ -2313,7 +2317,15 @@
       "withoutFields_one": "{{count}} record written again without the fields the target org refused it on:",
       "withoutFields_other": "{{count}} records written again without the fields the target org refused them on:",
       "withoutField_one": "{{field}}, left out of {{count}} record: {{refusedBy}}.",
-      "withoutField_other": "{{field}}, left out of {{count}} records: {{refusedBy}}."
+      "withoutField_other": "{{field}}, left out of {{count}} records: {{refusedBy}}.",
+      "personContacts_one": "{{count}} contact written by the platform with its person account, not sent: linked to the one the target org holds with that account. Accounts given the fields of their contact they lacked: {{given}}.",
+      "personContacts_other": "{{count}} contacts written by the platform with their person account, not sent: each linked to the one the target org holds with that account. Accounts given the fields of their contact they lacked: {{given}}.",
+      "personContactsKept_one": "{{count}} of those accounts was in the target org before the run, and keeps its fields: an insert writes over no record.",
+      "personContactsKept_other": "{{count}} of those accounts were in the target org before the run, and keep their fields: an insert writes over no record.",
+      "personContactsLeft_one": "{{count}} contact of a person account left as it is: the platform deletes it with its account, and never by itself.",
+      "personContactsLeft_other": "{{count}} contacts of person accounts left as they are: the platform deletes them with their account, and never by themselves.",
+      "personContactsWithout_one": "{{count}} of those accounts was given the other fields without {{fields}}, which the target org did not take.",
+      "personContactsWithout_other": "{{count}} of those accounts were given the other fields without {{fields}}, which the target org did not take."
     },
     "transformIntro": "Each rule changes one field of {{object}} in every record the run writes. Fields without a rule are written as read.",
     "transformNeedsFieldNote": "A rule without a field was made before rules named one, and would change every field of every record: pick on its row the field it changes. Simulate and Run the sync stay off until every rule names its field.",

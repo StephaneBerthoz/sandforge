@@ -86,8 +86,13 @@ describe('SyncNames', () => {
       },
     });
     const names = new SyncNames(written);
+    // The account may come after its contact: which of the two holds the name
+    // is known before any is read.
     await names.readAhead(
-      [{ config: object('Contact'), fields: async () => [FIRST, LAST] }],
+      [
+        { config: object('Contact'), fields: async () => [FIRST, LAST] },
+        { config: object('Account'), fields: async () => [] },
+      ],
       source,
       () => false,
     );
@@ -99,6 +104,25 @@ describe('SyncNames', () => {
     expect(names.report()).toEqual({
       namesInTexts: { people: 2, companies: 0, wholeTables: true, requests: 3 },
     });
+  });
+
+  it('reads the name of a person account from its contact where the run copies no account', async () => {
+    const { source } = sourceOf({
+      Contact: {
+        fields: ['Id', 'FirstName', 'LastName', 'IsPersonAccount'],
+        pages: [
+          [person(1, 'Marie', 'Dupont'), person(2, 'Paul', 'Martin', { IsPersonAccount: true })],
+        ],
+      },
+    });
+    const names = new SyncNames(written);
+    await names.readAhead(
+      [{ config: object('Contact'), fields: async () => [FIRST, LAST] }],
+      source,
+      () => false,
+    );
+
+    expect(names.report().namesInTexts).toMatchObject({ people: 2 });
   });
 
   it('keeps no more names than its bound, asks for one more, and says it met it', async () => {

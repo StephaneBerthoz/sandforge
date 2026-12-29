@@ -228,6 +228,9 @@ export class SyncNames {
   /** The fields the source shows of an object, by their name in lower case, once asked. */
   private readonly shown = new Map<string, Shown>();
 
+  /** Whether the run copies accounts, a person account's name being then its account's. */
+  private copiesAccounts = false;
+
   /** Reads the records the texts' rows point at: set by {@link readAhead}. */
   private parents: ParentsOfTexts | undefined;
 
@@ -286,10 +289,13 @@ export class SyncNames {
     };
     for (const source of sources) {
       const id = String(source['Id'] ?? '');
-      // The contact the platform makes of a person account: the account is the person.
-      if (id === '' || (config.objectApiName === 'Contact' && source['IsPersonAccount'] === true)) {
-        continue;
-      }
+      // The contact the platform makes of a person account: the account is the
+      // person, unless the run copies none, and this is where its name is read.
+      const ofItsAccount =
+        this.copiesAccounts &&
+        config.objectApiName === 'Contact' &&
+        source['IsPersonAccount'] === true;
+      if (id === '' || ofItsAccount) continue;
       if (person) {
         const { first, last, middle, others = [] } = person;
         const held = {
@@ -342,6 +348,7 @@ export class SyncNames {
     stopped: () => boolean,
   ): Promise<void> {
     this.requests = 0;
+    this.copiesAccounts = objects.some(({ config }) => config.objectApiName === 'Account');
     const counted: SyncNamesSource = {
       describe: (name) => (this.count(), source.describe(assertSoqlIdentifier(name))),
       query: (soql) => (this.count(), source.query(soql)),

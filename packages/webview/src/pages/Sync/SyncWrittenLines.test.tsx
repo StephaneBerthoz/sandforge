@@ -203,6 +203,51 @@ describe('SyncWrittenLines', () => {
     expect(screen.queryByTestId('lines-directRelationsWithout')).toBeNull();
   });
 
+  it('says the contacts the platform wrote with their person account, what their accounts were given and what they keep', () => {
+    const result = {
+      personContacts: {
+        records: 70,
+        given: 3,
+        kept: 2,
+        refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: A level needs a date',
+        without: { records: 1, fields: ['Mentor__pc'] },
+      },
+    };
+    render(<SyncWrittenLines result={result} testId="lines" />);
+
+    expect(hasWrittenLines(result)).toBe(true);
+    expect(linkedOf({ ...result, linkedToExisting: { records: 1 } })).toBe(71);
+    expect(screen.getByTestId('lines-personContacts').textContent).toBe(
+      '70 contacts written by the platform with their person account, not sent: each linked to ' +
+        'the one the target org holds with that account. Accounts given the fields of their ' +
+        "contact they lacked: 3. The target's words: " +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: A level needs a date',
+    );
+    expect(screen.getByTestId('lines-personContactsWithout').textContent).toBe(
+      '1 of those accounts was given the other fields without Mentor__pc, which the target org ' +
+        'did not take.',
+    );
+    expect(screen.getByTestId('lines-personContactsKept').textContent).toBe(
+      '2 of those accounts were in the target org before the run, and keep their fields: an ' +
+        'insert writes over no record.',
+    );
+  });
+
+  it('says of a delete the contacts of person accounts left to go with their account', () => {
+    render(
+      <SyncWrittenLines
+        result={{ operation: 'delete', personContacts: { records: 1, given: 0 } }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.getByTestId('lines-personContacts').textContent).toBe(
+      '1 contact of a person account left as it is: the platform deletes it with its account, ' +
+        'and never by itself.',
+    );
+    expect(screen.queryByTestId('lines-personContactsKept')).toBeNull();
+  });
+
   it('says the records sent again for a lock and what they came to, which only the log said', () => {
     const result = { sentAgainForALock: { rows: 150, written: 150, stillLocked: 0 } };
     render(<SyncWrittenLines result={result} testId="lines" />);

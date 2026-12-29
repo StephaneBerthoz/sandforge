@@ -39,6 +39,7 @@ import type { OperationOutcome } from './DataSync.js';
 import { neutralizeSyncRows } from './syncContactPoints.js';
 import type { SyncRunLinks, WrittenContact } from './syncRowPreparation.js';
 import { createOnlyFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
+import { personContactsCheckLines, personContactsLines } from './personContacts.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 
 /** The lookup of a contact, and of a relation, at its account. */
@@ -444,11 +445,13 @@ export function directRelationsLines(said: SyncObjectResult['directRelations']):
 
 /**
  * The lines the command prints of the records a run linked to those the
- * platform makes itself: the contact role it wrote with an opportunity, and
- * the relations it made of the contacts with their accounts.
+ * platform makes itself: the contact role it wrote with an opportunity, the
+ * relations it made of the contacts with their accounts, and the contacts it
+ * wrote with person accounts.
  */
 export function linkedToThePlatformLines(
-  result: Pick<SyncObjectResult, 'writtenByThePlatform' | 'directRelations'>,
+  result: Pick<SyncObjectResult, 'writtenByThePlatform' | 'directRelations' | 'personContacts'> &
+    Partial<Pick<SyncObjectResult, 'operation'>>,
 ): string[] {
   const roles = result.writtenByThePlatform;
   return [
@@ -463,6 +466,7 @@ export function linkedToThePlatformLines(
         ]
       : []),
     ...directRelationsLines(result.directRelations),
+    ...personContactsLines(result),
   ];
 }
 
@@ -471,13 +475,18 @@ export function linkedOfTheResult(
   result: Partial<
     Pick<
       SyncObjectResult,
-      'writtenByThePlatform' | 'directRelations' | 'linkedToExisting' | 'linkedToCreated'
+      | 'writtenByThePlatform'
+      | 'directRelations'
+      | 'personContacts'
+      | 'linkedToExisting'
+      | 'linkedToCreated'
     >
   >,
 ): number {
   return [
     result.writtenByThePlatform,
     result.directRelations,
+    result.personContacts,
     result.linkedToExisting,
     result.linkedToCreated,
   ].reduce((sum, linked) => sum + (linked?.records ?? 0), 0);
@@ -485,7 +494,10 @@ export function linkedOfTheResult(
 
 /** The lines the command prints of them under what a run's gate counted. */
 export function directRelationsCheckLines(
-  check: Pick<SyncWriteCheck, 'relationsLinked' | 'relationsByThePlatform'>,
+  check: Pick<
+    SyncWriteCheck,
+    'relationsLinked' | 'relationsByThePlatform' | 'personContactsLinked' | 'personAccountsUpdated'
+  >,
 ): string[] {
   const { relationsLinked = 0, relationsByThePlatform = 0 } = check;
   return [
@@ -503,6 +515,7 @@ export function directRelationsCheckLines(
             'links each and does not send it',
         ]
       : []),
+    ...personContactsCheckLines(check),
   ];
 }
 

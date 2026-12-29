@@ -20,6 +20,7 @@ type WrittenResult = Pick<
   | 'linkedToCreated'
   | 'writtenByThePlatform'
   | 'directRelations'
+  | 'personContacts'
   | 'lookupsLeftOut'
   | 'lookupsSetAfter'
   | 'lookupsFromEarlierRuns'
@@ -28,7 +29,8 @@ type WrittenResult = Pick<
   | 'encryptedUnread'
   | 'recordTypeGiven'
   | 'sentAgainForALock'
->;
+> &
+  Partial<Pick<SyncObjectResult, 'operation'>>;
 
 /** Props for {@link SyncWrittenLines}. */
 export interface SyncWrittenLinesProps {
@@ -72,6 +74,7 @@ export function hasWrittenLines(result: WrittenResult): boolean {
     result.linkedToCreated !== undefined ||
     result.writtenByThePlatform !== undefined ||
     result.directRelations !== undefined ||
+    result.personContacts !== undefined ||
     (result.lookupsLeftOut?.length ?? 0) > 0 ||
     result.lookupsSetAfter !== undefined ||
     result.lookupsFromEarlierRuns !== undefined ||
@@ -86,21 +89,27 @@ export function hasWrittenLines(result: WrittenResult): boolean {
  * Of an object's records its result counts skipped, those the run linked
  * rather than wrote: refused as a duplicate of a record the target holds, one
  * this run created included, or
- * the contact roles the platform wrote with their opportunity, or the
- * relations it made of a contact with its account. Counted apart from what it
- * skipped, as the lines under the counts say them.
+ * the contact roles the platform wrote with their opportunity, the relations
+ * it made of a contact with its account, or the contacts it wrote with person
+ * accounts. Counted apart from what it skipped, as the lines under the counts
+ * say them.
  */
 export function linkedOf(
   result: Pick<
     SyncObjectResult,
-    'linkedToExisting' | 'linkedToCreated' | 'writtenByThePlatform' | 'directRelations'
+    | 'linkedToExisting'
+    | 'linkedToCreated'
+    | 'writtenByThePlatform'
+    | 'directRelations'
+    | 'personContacts'
   >,
 ): number {
   return (
     (result.linkedToExisting?.records ?? 0) +
     (result.linkedToCreated?.records ?? 0) +
     (result.writtenByThePlatform?.records ?? 0) +
-    (result.directRelations?.records ?? 0)
+    (result.directRelations?.records ?? 0) +
+    (result.personContacts?.records ?? 0)
   );
 }
 
@@ -131,6 +140,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
   const toCreated = result.linkedToCreated;
   const byThePlatform = result.writtenByThePlatform;
   const relations = result.directRelations;
+  const persons = result.personContacts;
   const setAfter = result.lookupsSetAfter;
   const owed = result.lookupsFromEarlierRuns;
   const without = result.writtenWithoutFields;
@@ -214,6 +224,27 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
             count: relations.kept.records,
             fields: relations.kept.fields.join(', '),
           })}
+        </li>
+      )}
+      {persons && (
+        <li data-testid={`${testId}-personContacts`}>
+          {result.operation === 'delete'
+            ? t('sync.written.personContactsLeft', { count: persons.records })
+            : t('sync.written.personContacts', { count: persons.records, given: persons.given })}
+          {words(persons.refusal)}
+        </li>
+      )}
+      {persons?.without && (
+        <li data-testid={`${testId}-personContactsWithout`}>
+          {t('sync.written.personContactsWithout', {
+            count: persons.without.records,
+            fields: persons.without.fields.join(', '),
+          })}
+        </li>
+      )}
+      {(persons?.kept ?? 0) > 0 && (
+        <li data-testid={`${testId}-personContactsKept`}>
+          {t('sync.written.personContactsKept', { count: persons?.kept ?? 0 })}
         </li>
       )}
       {(result.lookupsLeftOut ?? []).map(({ records, fields, reason, refusal }, at) => (
