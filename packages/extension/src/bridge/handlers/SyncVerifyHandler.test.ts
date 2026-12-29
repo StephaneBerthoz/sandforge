@@ -445,6 +445,26 @@ describe('SyncVerifyHandler — sync:verify', () => {
     expect(verifierCalls).toHaveLength(0);
   });
 
+  it('counts apart, of what such a run deleted, what no removal brings back', async () => {
+    const recorder = creations.recorder({
+      runId: 'run-deletes',
+      configId: 'cfg-1',
+      configName: 'Contacts',
+      sourceOrgId: SOURCE,
+      targetOrgId: TARGET,
+    });
+    recorder.deleted?.('Contact', [fakeId('003', 7), fakeId('003', 8), fakeId('003', 9)]);
+    recorder.notComingBack?.('Contact', [fakeId('003', 7)]);
+    await recorder.end({ status: 'success' });
+
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-deletes' }));
+
+    expect(errors()[0]?.payload.message).toContain(
+      'it deleted 3 record(s) as the source had deleted them, which its removal brings back from ' +
+        'the recycle bin, but for 1 deleted before a record they hang from or name. There is',
+    );
+  });
+
   it('says a verification that failed, retryable, and records it as failed', async () => {
     verifierAnswer = undefined as unknown as SyncRunVerification;
     vi.spyOn(SyncConfigStore.prototype, 'load').mockImplementation(() => {

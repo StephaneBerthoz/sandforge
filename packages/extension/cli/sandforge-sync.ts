@@ -131,6 +131,7 @@ import {
 } from './syncLinkedLines.js';
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
+import { bringBackCounts, bringBackLines } from './removal/bringBackLines.js';
 import { previewRemoval } from './removal/previewRemoval.js';
 import { removalStoppedLine } from './removal/removalStopped.js';
 import { earlierRunsBeside, notToldApartLines, writtenAgainLines } from './removal/runsBeside.js';
@@ -637,7 +638,10 @@ Remove what a run created:
                          changed since the run stays as it is unless
                          --include-changed. First of all, what a delta run
                          deleted as the source had is brought back from the
-                         target's recycle bin, while it is there. A run
+                         target's recycle bin, while it is there, but for
+                         what went before a record it hangs from or names,
+                         deleted too, which Salesforce brings back no more:
+                         counted apart. A run
                          another process still writes is refused, exit 1.
                          From its file, a run killed,
                          stopped or ended by an error is taken back too: a
@@ -656,8 +660,9 @@ Remove what a run created:
                          settle at your word, nothing of the run taken back.
   --preview              say what the removal would do, and do nothing: what it
                          brings back from the recycle bin, at most — which of
-                         those left the bin is not read —, what the run wrote
-                         over that it gives back, and what of it it leaves as
+                         those left the bin is not read —, what the run
+                         deleted that Salesforce brings back no more, what it
+                         wrote over that it gives back, and what it leaves as
                          someone changed it,
                          per object the records it would delete, keep as
                          changed since and who changed them, keep for records
@@ -3356,6 +3361,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
   const pauses = kept.pauses();
   const overwritten = kept.overwritten();
   const deleted = kept.deletions();
+  const lost = kept.broughtBackNoMore();
   // The org's own id, so --remove takes the run back from it and no other,
   // whatever alias names it then.
   const targetOrgId =
@@ -3459,8 +3465,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
             // What it wrote over, by id, and the backup its values went to.
             ...(overwritten.length > 0 ? { overwritten } : {}),
             // What it deleted as the source had, by id: what --remove brings
-            // back from the recycle bin.
+            // back from the recycle bin, and which of those it no longer can.
             ...(deleted.length > 0 ? { deleted } : {}),
+            ...(lost.length > 0 ? { notComingBack: lost } : {}),
           },
           elapsedMs,
         },
@@ -3699,6 +3706,14 @@ export function parseRemoveArgs(argv: string[]): RemoveArgs {
 /** A Salesforce id, as every id a summary names is: they end up in deletes. */
 const ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
 
+/** Records of the target a summary names per object, those its run deleted. */
+const deletedIdsSchema = z.array(
+  z.object({
+    objectApiName: z.string().regex(API_NAME_RE),
+    ids: z.array(z.string().regex(ID)),
+  }),
+);
+
 /** The summary a run printed with `--json`, as `--remove` reads it: external input. */
 const runSummarySchema = z
   .object({
@@ -3745,14 +3760,8 @@ const runSummarySchema = z
             }),
           )
           .optional(),
-        deleted: z
-          .array(
-            z.object({
-              objectApiName: z.string().regex(API_NAME_RE),
-              ids: z.array(z.string().regex(ID)),
-            }),
-          )
-          .optional(),
+        deleted: deletedIdsSchema.optional(),
+        notComingBack: deletedIdsSchema.optional(),
       })
       .optional(),
   })
@@ -3819,6 +3828,7 @@ export function runOfSummary(summary: RunSummary, removal?: SyncRunRemovalState)
     ...((created?.deleted ?? []).some((object) => object.ids.length > 0)
       ? { deleted: (created?.deleted ?? []).filter((object) => object.ids.length > 0) }
       : {}),
+    ...(created?.notComingBack ? { notComingBack: created.notComingBack } : {}),
     ...(removal ? { removal } : {}),
   };
 }
@@ -4421,11 +4431,11 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     say(`  values from before kept until ${kept.keptUntil}, at the default retention`);
   }
   const bringBack = syncUndeletePlan(run);
-  for (const { objectApiName, ids } of bringBack) {
-    say(
-      `  ${objectApiName}: ${ids.length} the run deleted, as the source had, to bring back ` +
-        'from the recycle bin',
-    );
+  for (const line of bringBackLines(
+    bringBackCounts(bringBack),
+    (n) => `${n} the run deleted, as the source had, to bring back from the recycle bin`,
+  )) {
+    say(line);
   }
   for (const { objectApiName, ids } of plan) say(`  ${objectApiName}: ${ids.length} to remove`);
   if (plan.length === 0 && back.length === 0 && bringBack.length === 0) {

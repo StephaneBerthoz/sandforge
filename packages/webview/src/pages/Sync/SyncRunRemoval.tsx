@@ -709,6 +709,10 @@ function confirmLabelOf(
   const total = (objects: ReadonlyArray<{ count: number }>): number =>
     objects.reduce((sum, object) => sum + object.count, 0);
   const back = total(putBack) + total(bringBack);
+  // Of records none of which may come back, no count to bring back.
+  if (back === 0 && removing.length === 0 && bringBack.length > 0 && !sweep) {
+    return t('runRemoval.sync.removeDeleted');
+  }
   if (back === 0) return removalConfirmLabel(t, removing, sweep);
   const count = total(removing) + back;
   const options = { count, formatted: formatNumber(count) };
@@ -1002,6 +1006,17 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
           })}
         </p>
       )}
+      {(kept.deletedNotComingBack ?? 0) > 0 && (
+        <p
+          className="text-[11px] text-text-primary"
+          data-testid="sync-removal-deleted-not-coming-back"
+        >
+          {t('runRemoval.sync.deletedNotComingBack', {
+            count: kept.deletedNotComingBack ?? 0,
+            formatted: formatNumber(kept.deletedNotComingBack ?? 0),
+          })}
+        </p>
+      )}
       {kept.notKeptEncrypted && kept.notKeptEncrypted.length > 0 && (
         <p className="text-[11px] text-text-primary" data-testid="sync-removal-not-kept-encrypted">
           {kept.encryptedUnread === undefined
@@ -1158,19 +1173,34 @@ export const SyncRunRemoval: React.FC<SyncRunRemovalProps> = ({ runId, testId, r
               </p>
             )}
             <ul className="flex flex-col gap-0.5" data-testid="sync-removal-bring-back">
-              {bringBack.map((object) => (
-                <li
-                  key={object.objectApiName}
-                  data-testid={`sync-removal-bring-back-${object.objectApiName}`}
-                  className="font-mono"
-                >
-                  {t('runRemoval.sync.bringBack', {
-                    count: object.count,
-                    formatted: formatNumber(object.count),
-                    object: object.objectApiName,
-                  })}
-                </li>
-              ))}
+              {bringBack.flatMap(({ objectApiName: object, count, notComingBack = 0 }) => [
+                count > 0 && (
+                  <li
+                    key={object}
+                    data-testid={`sync-removal-bring-back-${object}`}
+                    className="font-mono"
+                  >
+                    {t('runRemoval.sync.bringBack', {
+                      count,
+                      formatted: formatNumber(count),
+                      object,
+                    })}
+                  </li>
+                ),
+                notComingBack > 0 && (
+                  <li
+                    key={`${object}-lost`}
+                    data-testid={`sync-removal-not-coming-back-${object}`}
+                    className="font-mono"
+                  >
+                    {t('runRemoval.sync.notComingBack', {
+                      count: notComingBack,
+                      formatted: formatNumber(notComingBack),
+                      object,
+                    })}
+                  </li>
+                ),
+              ])}
             </ul>
           </>
         )}

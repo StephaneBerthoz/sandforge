@@ -9,7 +9,11 @@ import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { verifiedOrg, type SourceOrg } from '../../modules/forge/RunVerifier.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import type { SyncHistoryStore } from '../../modules/sync/SyncHistoryStore.js';
-import { deletedCount, type SyncRunCreations } from '../../modules/sync/SyncRunCreations.js';
+import {
+  deletedCount,
+  notComingBackCount,
+  type SyncRunCreations,
+} from '../../modules/sync/SyncRunCreations.js';
 import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
 import {
   SyncRunVerifier,
@@ -91,10 +95,14 @@ export class SyncVerifyHandler implements DomainHandler {
     // back, though none had run: the command line tells the two apart.
     if (run.created.length === 0 && (run.overwritten ?? []).length === 0) {
       const deleted = deletedCount(run);
+      const lost = notComingBackCount(run);
       refuse(
         deleted > 0
           ? `The run created and wrote over no record: it deleted ${deleted} record(s) as the ` +
-              'source had deleted them, which its removal brings back from the recycle bin. ' +
+              'source had deleted them, which its removal brings back from the recycle bin' +
+              (lost > 0
+                ? `, but for ${lost} deleted before a record they hang from or name. `
+                : '. ') +
               'There is nothing of it to verify.'
           : 'The run wrote no record: there is nothing of it to verify.',
         'NOTHING_TO_VERIFY',

@@ -41,6 +41,11 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
    */
   deletions(): Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * Of {@link deletions}, those Salesforce brings back no more, each once, as
+   * the run's file reads them back (`SyncRunKept.notComingBack`).
+   */
+  broughtBackNoMore(): Array<{ objectApiName: string; ids: string[] }>;
+  /**
    * How many of its calls the org answered, or broke once they were out: a
    * call that may have written, whatever its answer said.
    */
@@ -52,6 +57,20 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
   const overwrites = new OverwritesRead();
   /** What it deleted, per object, by the first fifteen characters of each id. */
   const deletedByObject = new Map<string, Map<string, string>>();
+  /** Of those, the ones Salesforce brings back no more, kept the same way. */
+  const lostByObject = new Map<string, Map<string, string>>();
+  /** Keep `ids` in `among`, each once. */
+  const keepOnce = (
+    among: Map<string, Map<string, string>>,
+    objectApiName: string,
+    ids: readonly string[],
+  ): void => {
+    const ofObject = among.get(objectApiName) ?? new Map<string, string>();
+    for (const id of ids) if (!ofObject.has(id.slice(0, 15))) ofObject.set(id.slice(0, 15), id);
+    among.set(objectApiName, ofObject);
+  };
+  const read = (among: Map<string, Map<string, string>>) =>
+    [...among].map(([objectApiName, ids]) => ({ objectApiName, ids: [...ids.values()] }));
   /** The ids kept so far, by their first fifteen characters, as a run's file reads them back. */
   const seen = new Set<string>();
   let last: string | undefined;
@@ -159,10 +178,11 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     // A write of the run, dated as the run's file dates it.
     deleted: (objectApiName, ids) => {
       if (ids.length === 0) return;
-      const ofObject = deletedByObject.get(objectApiName) ?? new Map<string, string>();
-      for (const id of ids) if (!ofObject.has(id.slice(0, 15))) ofObject.set(id.slice(0, 15), id);
-      deletedByObject.set(objectApiName, ofObject);
+      keepOnce(deletedByObject, objectApiName, ids);
       calling(ids.length);
+    },
+    notComingBack: (objectApiName, ids) => {
+      if (ids.length > 0) keepOnce(lostByObject, objectApiName, ids);
     },
     overwrittenCount: () => overwrites.count,
     createdOfNoRow: () => createdOfNoRow,
@@ -173,11 +193,8 @@ export function memoryCreations(runId: string): SyncCreationRecorder & {
     lastWriteAt: () => lastWrite,
     pauses: () => pausesKept(times, { lastWrittenAt: last, lastWriteAt: lastWrite }),
     overwritten: () => overwrites.read(),
-    deletions: () =>
-      [...deletedByObject].map(([objectApiName, ids]) => ({
-        objectApiName,
-        ids: [...ids.values()],
-      })),
+    deletions: () => read(deletedByObject),
+    broughtBackNoMore: () => read(lostByObject),
     callsSettled: () => settled,
     callsBroken: () => broke,
   };
@@ -263,6 +280,11 @@ export function bothRecorders(
     deleted: (objectApiName, ids, held) => {
       summary.deleted?.(objectApiName, ids);
       file.deleted?.(objectApiName, ids, held);
+    },
+    // Of those, the ones --remove brings back no more: said apart from either.
+    notComingBack: (objectApiName, ids) => {
+      summary.notComingBack?.(objectApiName, ids);
+      file.notComingBack?.(objectApiName, ids);
     },
     // Which source record each record written came from: in the run's file,
     // which --verify reads them from.

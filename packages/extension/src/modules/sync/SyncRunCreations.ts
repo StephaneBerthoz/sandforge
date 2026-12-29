@@ -1630,19 +1630,47 @@ export function deletedCount(run: Pick<SyncRunKept, 'deleted'>): number {
   return (run.deleted ?? []).reduce((sum, object) => sum + object.ids.length, 0);
 }
 
+/** Of the records a run deleted, how many Salesforce brings back no more ({@link SyncRunKept.notComingBack}). */
+export function notComingBackCount(run: Pick<SyncRunKept, 'notComingBack'>): number {
+  return (run.notComingBack ?? []).reduce((sum, object) => sum + object.ids.length, 0);
+}
+
+/** The records of one object a removal asks the org to bring back from the recycle bin. */
+export interface SyncUndeleteObject {
+  objectApiName: string;
+  ids: string[];
+  /**
+   * Of {@link ids}, how many the org is expected to bring back no more
+   * ({@link SyncRunKept.notComingBack}): asked for all the same, its answer
+   * being the one that counts. Absent when none.
+   */
+  notComingBack?: number;
+}
+
 /**
  * What a removal of a run brings back from the recycle bin, per object in
  * the order the run first deleted some: the records it deleted, less what
  * earlier removals brought back or found gone for good.
  */
 export function syncUndeletePlan(
-  run: Pick<SyncRunKept, 'deleted' | 'removal'>,
-): Array<{ objectApiName: string; ids: string[] }> {
+  run: Pick<SyncRunKept, 'deleted' | 'notComingBack' | 'removal'>,
+): SyncUndeleteObject[] {
   const left = run.removal?.undeleteLeft;
   const keys = left ? new Set(left.map((id) => id.slice(0, 15))) : undefined;
+  const lost = new Set(
+    (run.notComingBack ?? []).flatMap((object) => object.ids.map((id) => id.slice(0, 15))),
+  );
   return (run.deleted ?? []).flatMap((object) => {
     const ids = keys ? object.ids.filter((id) => keys.has(id.slice(0, 15))) : [...object.ids];
-    return ids.length > 0 ? [{ objectApiName: object.objectApiName, ids }] : [];
+    if (ids.length === 0) return [];
+    const notComingBack = ids.filter((id) => lost.has(id.slice(0, 15))).length;
+    return [
+      {
+        objectApiName: object.objectApiName,
+        ids,
+        ...(notComingBack > 0 ? { notComingBack } : {}),
+      },
+    ];
   });
 }
 

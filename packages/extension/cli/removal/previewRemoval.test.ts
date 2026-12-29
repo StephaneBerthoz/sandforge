@@ -50,6 +50,29 @@ describe('removalPreviewLines', () => {
     ]);
   });
 
+  it('counts apart what the run deleted that Salesforce brings back no more', () => {
+    const lines = removalPreviewLines(
+      {
+        ...SYNC_PREVIEW,
+        bringBack: [
+          { objectApiName: 'Case', upTo: 0, notComingBack: 2 },
+          { objectApiName: 'Contact', upTo: 3, notComingBack: 1 },
+        ],
+      },
+      [],
+      [],
+      false,
+    );
+
+    expect(lines.slice(1, 4)).toEqual([
+      '  Case: 2 the run deleted that Salesforce brings back no more, deleted before a record ' +
+        'they hang from or name',
+      '  Contact: up to 3 the run deleted to bring back from the bin',
+      '  Contact: 1 the run deleted that Salesforce brings back no more, deleted before a ' +
+        'record they hang from or name',
+    ]);
+  });
+
   it('says of what it gives back who changed what stays, and who it reads as the automation', () => {
     const lines = removalPreviewLines(
       {

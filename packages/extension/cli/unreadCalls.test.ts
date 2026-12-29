@@ -375,6 +375,35 @@ describe('the word alone, where the removal it rides on is refused', () => {
     expect(end.lines.join('\n')).toContain(
       '2 record(s) the run deleted stay in the recycle bin of PROD',
     );
+    expect(end.lines.join('\n')).not.toContain('brings back no more');
+  });
+
+  it('counts apart, of the records to bring back by hand, those Salesforce brings back no more', () => {
+    const end = wordAloneEnd('PROD', {
+      created: [],
+      end: { at: '2026-10-14T08:00:06.000Z', status: 'partial' },
+      deleted: [{ objectApiName: 'Contact', ids: [fakeId('003', 9), fakeId('003', 10)] }],
+      notComingBack: [{ objectApiName: 'Contact', ids: [fakeId('003', 9)] }],
+    } as unknown as SyncRunKept);
+
+    expect(end.status).toBe('partial');
+    expect(end.lines.join('\n')).toContain(
+      '1 record(s) the run deleted stay in the recycle bin of PROD',
+    );
+    const lost =
+      '  1 record(s) the run deleted that Salesforce brings back no more, deleted before a ' +
+      'record they hang from or name';
+    expect(end.lines).toContain(lost);
+
+    // Nothing of those is left to do by hand.
+    const alone = wordAloneEnd('PROD', {
+      created: [],
+      end: { at: '2026-10-14T08:00:06.000Z', status: 'partial' },
+      deleted: [{ objectApiName: 'Contact', ids: [fakeId('003', 9)] }],
+      notComingBack: [{ objectApiName: 'Contact', ids: [fakeId('003', 9)] }],
+    } as unknown as SyncRunKept);
+    expect(alone.lines).toContain(lost);
+    expect(alone.status).toBe('success');
   });
 
   it('ends partial, naming them, while a call of the run stays named; success once none does', () => {

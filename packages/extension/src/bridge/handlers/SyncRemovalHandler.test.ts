@@ -1171,6 +1171,37 @@ describe('SyncRemovalHandler', () => {
       expect(errors()[0]?.payload.code).toBe('ALREADY_REMOVED');
     });
 
+    it('counts apart those the org brings back no more, deleted before a record they hang from', async () => {
+      const recorder = creations.recorder({
+        runId: 'run-lost',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: TARGET,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      });
+      recorder.deleted?.('Contact', [C1, C2]);
+      recorder.notComingBack?.('Contact', [C1]);
+      recorder.deleted?.('Case', [fakeId('500', 23)]);
+      recorder.notComingBack?.('Case', [fakeId('500', 23)]);
+      await recorder.end({ status: 'success' });
+
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-lost' }));
+
+      expect(info()).toMatchObject({
+        deleted: 3,
+        deletedNotComingBack: 2,
+        bringBack: [
+          { objectApiName: 'Contact', count: 1, notComingBack: 1 },
+          { objectApiName: 'Case', count: 0, notComingBack: 1 },
+        ],
+      });
+      vi.mocked(deps.broker.postToWebview).mockClear();
+      await handler.handle(buildMsg('sync:removal:info', { runId: 'run-deleted' }));
+      expect(info()).not.toHaveProperty('deletedNotComingBack');
+      expect(info()?.bringBack).toEqual([{ objectApiName: 'Contact', count: 2 }]);
+    });
+
     it('lists a removal that could not bring everything back as partial in Live Operations', async () => {
       const tracker = new LiveOperationTracker();
       handler.setLiveOperationTracker(tracker);

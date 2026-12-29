@@ -1595,6 +1595,56 @@ describe('SyncRunRemoval', () => {
       );
     });
 
+    it('counts apart those that do not come back, deleted before a record they hang from', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...DELETED,
+          deleted: 5,
+          deletedNotComingBack: 3,
+          bringBack: [
+            { objectApiName: 'Contact', count: 2, notComingBack: 1 },
+            { objectApiName: 'Case', count: 0, notComingBack: 2 },
+          ],
+        },
+      });
+
+      expect(screen.getByTestId('sync-removal-deleted-not-coming-back').textContent).toBe(
+        'Not coming back: 3 of them, deleted before a record they hang from or name, which the ' +
+          'run deleted too',
+      );
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      expect(screen.getByTestId('sync-removal-bring-back-Contact').textContent).toBe(
+        'Contact: 2 records to be brought back from the recycle bin',
+      );
+      expect(screen.getByTestId('sync-removal-not-coming-back-Contact').textContent).toBe(
+        'Contact: 1 not coming back, deleted before a record it hangs from or names',
+      );
+      expect(screen.queryByTestId('sync-removal-bring-back-Case')).toBeNull();
+      expect(screen.getByTestId('sync-removal-not-coming-back-Case').textContent).toBe(
+        'Case: 2 not coming back, deleted before a record they hang from or name',
+      );
+      // Only those that may come back are counted by the button.
+      expect(screen.getByRole('button', { name: 'Bring back 2 records' })).toBeTruthy();
+    });
+
+    it('names no count to bring back where none comes back', () => {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', {
+        info: {
+          ...DELETED,
+          deletedNotComingBack: 2,
+          bringBack: [{ objectApiName: 'Case', count: 0, notComingBack: 2 }],
+        },
+      });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+
+      const dialog = screen.getByRole('dialog');
+      expect(
+        within(dialog).getByRole('button', { name: 'Bring back what this run deleted' }),
+      ).toBeTruthy();
+    });
+
     it('shows what the removal brought back, and what stays deleted with why', () => {
       render(<SyncRunRemoval runId="run-1" />);
       answer('sync:removal:info', 'sync:removal:info:response', { info: DELETED });

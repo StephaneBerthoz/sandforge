@@ -45,6 +45,7 @@ import {
   type SyncRunKept,
 } from '../src/modules/sync/SyncRunCreations.js';
 import { wordGoesAlone } from '../src/modules/sync/wordAlone.js';
+import { BROUGHT_BACK_NO_MORE, bringBackCounts } from './removal/bringBackLines.js';
 import type { RunRefusal } from './runRefused.js';
 import { ACCEPT_UNREAD_JOB } from './jobLines.js';
 import { acceptedJobArgsOf, refuseJobsNotNamed, type AcceptedJobArgs } from './unreadJobs.js';
@@ -409,7 +410,15 @@ export function wordAloneEnd(
   target: string,
   run: Pick<
     SyncRunKept,
-    'end' | 'inFlight' | 'brokenCalls' | 'jobs' | 'created' | 'overwritten' | 'deleted' | 'removal'
+    | 'end'
+    | 'inFlight'
+    | 'brokenCalls'
+    | 'jobs'
+    | 'created'
+    | 'overwritten'
+    | 'deleted'
+    | 'notComingBack'
+    | 'removal'
   >,
   args: AcceptedArgs = {},
 ): { lines: string[]; status: 'success' | 'partial' } {
@@ -418,7 +427,9 @@ export function wordAloneEnd(
   const count = (objects: ReadonlyArray<{ ids: readonly string[] }>): number =>
     objects.reduce((sum, object) => sum + object.ids.length, 0);
   const back = count(syncRestorePlan(run));
-  const bringBack = count(syncUndeletePlan(run));
+  const deleted = bringBackCounts(syncUndeletePlan(run));
+  const bringBack = deleted.reduce((sum, { upTo }) => sum + upTo, 0);
+  const lost = deleted.reduce((sum, { notComingBack = 0 }) => sum + notComingBack, 0);
   const goneByCallWord = (args.acceptUnreadCalls?.length ?? 0) > 0 && jobs.length === 0;
   const created = goneByCallWord ? 0 : count(syncRemovalPlan(run));
   const named = [
@@ -458,6 +469,8 @@ export function wordAloneEnd(
         `taken back; ${ACCEPT_UNREAD_CALL} settles at your word the call(s) it names, and ` +
         `${ACCEPT_UNREAD_JOB} the job(s)${named.join('')}`,
       ...left,
+      // Said, and no reason to end partial: nothing brings them back, by hand either.
+      ...(lost > 0 ? [`  ${lost} record(s) ${BROUGHT_BACK_NO_MORE}`] : []),
     ],
     status: open.length + jobs.length + left.length > 0 ? 'partial' : 'success',
   };

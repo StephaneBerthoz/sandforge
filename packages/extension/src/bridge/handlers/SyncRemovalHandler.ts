@@ -75,6 +75,7 @@ import {
   SYNC_FILE_OBJECTS,
   syncRemovalPlan,
   syncRestorePlan,
+  notComingBackCount,
   syncUndeletePlan,
   writtenAgainBy,
   type SyncRunCreations,
@@ -363,6 +364,7 @@ export class SyncRemovalHandler implements DomainHandler {
     const kept = this.keptBack(back);
     const overwritten = overwrittenCount(run);
     const deleted = deletedCount(run);
+    const lost = notComingBackCount(run);
     const bringBack = syncUndeletePlan(run);
     const info: SyncRunRemovalInfo = {
       runId: run.runId,
@@ -423,6 +425,7 @@ export class SyncRemovalHandler implements DomainHandler {
         : {}),
       ...(kept.notKept > 0 ? { putBackNotKept: kept.notKept } : {}),
       ...(deleted > 0 ? { deleted } : {}),
+      ...(lost > 0 ? { deletedNotComingBack: lost } : {}),
       ...(run.unkept
         ? {
             notKeptEncrypted: run.unkept.flatMap(({ objectApiName, fields }) =>
@@ -433,9 +436,10 @@ export class SyncRemovalHandler implements DomainHandler {
         : {}),
       ...(bringBack.length > 0
         ? {
-            bringBack: bringBack.map(({ objectApiName, ids }) => ({
+            bringBack: bringBack.map(({ objectApiName, ids, notComingBack = 0 }) => ({
               objectApiName,
-              count: ids.length,
+              count: ids.length - notComingBack,
+              ...(notComingBack > 0 ? { notComingBack } : {}),
             })),
           }
         : {}),

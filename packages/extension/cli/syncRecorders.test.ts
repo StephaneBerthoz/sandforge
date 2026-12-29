@@ -130,6 +130,7 @@ function refusingFile(): SyncCreationRecorder {
 
 describe('bothRecorders, of a delete', () => {
   const ACCOUNT = '001000000000001AAA';
+  const CONTACT = '003000000000001AAA';
 
   it("waits for the line of the run's file that names its records, and counts the call in the summary once answered or broken", async () => {
     const summary = memoryCreations('run-1');
@@ -158,6 +159,26 @@ describe('bothRecorders, of a delete', () => {
     expect(told).toEqual([`toDelete ${ACCOUNT}`, `answered ${ACCOUNT}`]);
     expect(summary.callsSettled()).toBe(2);
     expect(summary.callsBroken()).toBe(1);
+  });
+
+  it("tells the summary and the run's file which of the deleted the org brings back no more, each once", () => {
+    const summary = memoryCreations('run-1');
+    const file: string[] = [];
+    const both = bothRecorders(summary, {
+      ...memoryCreations('run-1'),
+      notComingBack: (object, ids) => void file.push(`${object} ${ids.join(',')}`),
+    });
+    expect(summary.broughtBackNoMore()).toEqual([]);
+
+    both.deleted?.('Contact', [CONTACT]);
+    both.notComingBack?.('Contact', [CONTACT]);
+    both.notComingBack?.('Contact', [CONTACT]);
+    both.notComingBack?.('Account', []);
+
+    expect(file[0]).toBe(`Contact ${CONTACT}`);
+    expect(summary.broughtBackNoMore()).toEqual([{ objectApiName: 'Contact', ids: [CONTACT] }]);
+    // Still among what it deleted, which its removal asks the org for.
+    expect(summary.deletions()).toEqual([{ objectApiName: 'Contact', ids: [CONTACT] }]);
   });
 });
 

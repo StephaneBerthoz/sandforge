@@ -15,6 +15,7 @@ import {
   createdCount,
   deletedCount,
   earlierRunsOf,
+  notComingBackCount,
   overwrittenCount,
   readRunFile,
   settled,
@@ -1434,6 +1435,33 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     await other.deleting?.('Account', [G2]);
     await other.flush();
     expect(await store.get('run-2')).not.toHaveProperty('notComingBack');
+  });
+
+  it('counts apart, of what a removal still asks the org for, those it brings back no more', async () => {
+    const { deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const [lost, back, lostToo] = [fakeId('003', 51), fakeId('003', 52), fakeId('003', 53)];
+    recorder.deleted?.('Contact', [lost, back, lostToo]);
+    recorder.notComingBack?.('Contact', [lost, lostToo]);
+    recorder.deleted?.('Account', [G1]);
+    await recorder.end({ status: 'success' });
+
+    const run = await store.get('run-1');
+    if (!run) throw new Error('kept no run');
+    // Each is asked for all the same: the org's answer is the one that counts.
+    expect(syncUndeletePlan(run)).toEqual([
+      { objectApiName: 'Contact', ids: [lost, back, lostToo], notComingBack: 2 },
+      { objectApiName: 'Account', ids: [G1] },
+    ]);
+    expect(notComingBackCount(run)).toBe(2);
+
+    // One the org said was gone for good is no longer asked for, nor counted.
+    await store.updateRemoval('run-1', () => ({ undeleteLeft: [lostToo, back, G1] }));
+    expect(syncUndeletePlan((await store.get('run-1')) ?? run)).toEqual([
+      { objectApiName: 'Contact', ids: [back, lostToo], notComingBack: 1 },
+      { objectApiName: 'Account', ids: [G1] },
+    ]);
   });
 
   it('keeps named the records of a call it never read the answer of, killed or broken once out', async () => {

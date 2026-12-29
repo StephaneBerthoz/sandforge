@@ -392,6 +392,7 @@ describe('what the command takes back, and from where', () => {
     );
     if (!('summary' in read)) throw new Error('refused');
     expect(runOfSummary(read.summary).deleted).toEqual([{ objectApiName: 'Contact', ids: [C1] }]);
+    expect(runOfSummary(read.summary)).not.toHaveProperty('notComingBack');
     // An id that is not one never reaches an undelete.
     expect(
       readRunSummary(

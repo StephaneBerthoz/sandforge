@@ -775,6 +775,11 @@ export interface SyncRunRemovalInfo {
   /** Records of the target it deleted: see {@link SyncRunCreated.deleted}. Absent when none. */
   deleted?: number;
   /**
+   * Of {@link deleted}, those no removal brings back, deleted before a record
+   * they hang from or name that the run deleted too. Absent when none.
+   */
+  deletedNotComingBack?: number;
+  /**
    * The classic encrypted fields, `Object.Field`, it wrote to records the
    * target held whose values from before were not kept: the run's user read
    * them masked. A removal leaves them as the run wrote them. Absent when none.
@@ -787,9 +792,11 @@ export interface SyncRunRemovalInfo {
   encryptedUnread?: string;
   /**
    * What a removal brings back from the recycle bin now, per object: the
-   * records it deleted that no removal has brought back. Absent when none.
+   * records it deleted that no removal has brought back, `count` those that
+   * may come back and `notComingBack` those that do not, absent when none.
+   * Absent when none was left deleted.
    */
-  bringBack?: Array<{ objectApiName: string; count: number }>;
+  bringBack?: Array<{ objectApiName: string; count: number; notComingBack?: number }>;
   /** What the removals of it did, once one took some. */
   removed?: ForgeUndoMark;
   /**

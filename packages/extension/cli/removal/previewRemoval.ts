@@ -63,6 +63,8 @@ import {
   PREVIEW_UNREAD,
   previewObjectLines,
 } from './previewWords.js';
+import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations.js';
+import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
@@ -120,9 +122,9 @@ export interface RunRemovalPreview {
   /**
    * Of a Sync run, what its removal brings back from the recycle bin of the
    * records it deleted, as the source had: per object, the most it would,
-   * fewer if some left the bin since.
+   * fewer if some left the bin since, and how many it cannot.
    */
-  bringBack?: Array<{ objectApiName: string; upTo: number }>;
+  bringBack?: BringBackCounts[];
 }
 
 /** What a removal would give back of one object: `upTo`, the records it sets out to, then what becomes of each. */
@@ -224,9 +226,12 @@ export function removalPreviewLines(
 ): string[] {
   const lines = ['preview: what a removal would do; nothing was written'];
   // Given back and brought back first, as the removal writes them before it deletes.
-  for (const o of preview.bringBack ?? []) {
-    lines.push(`  ${o.objectApiName}: up to ${o.upTo} the run deleted to bring back from the bin`);
-  }
+  lines.push(
+    ...bringBackLines(
+      preview.bringBack ?? [],
+      (upTo) => `up to ${upTo} the run deleted to bring back from the bin`,
+    ),
+  );
   const givenBack = preview.giveBack?.objects ?? [];
   for (const o of givenBack) lines.push(...giveBackLines(o, includeChanged, preview.userNames));
   if ((preview.giveBack?.notKept ?? 0) > 0) {
@@ -283,7 +288,7 @@ export interface PreviewBack {
   /** Records the run wrote over whose values from before are no longer kept. */
   notKept: number;
   keptUntil?: string;
-  bringBack: ReadonlyArray<{ objectApiName: string; ids: readonly string[] }>;
+  bringBack: readonly SyncUndeleteObject[];
   /** Why the backup store could not be read, said as a note. */
   unread?: string;
 }
@@ -335,7 +340,7 @@ function backOf(
           },
         }
       : {}),
-    ...(back.bringBack.length > 0 ? { bringBack: upTo(back.bringBack) } : {}),
+    ...(back.bringBack.length > 0 ? { bringBack: bringBackCounts(back.bringBack) } : {}),
   };
 }
 

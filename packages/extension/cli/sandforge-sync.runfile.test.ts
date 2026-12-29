@@ -428,6 +428,44 @@ describe('the file a run of sandforge-sync keeps', () => {
     });
   });
 
+  it('prints which of what it deleted Salesforce brings back no more, which --remove and its preview count apart from the summary alone', async () => {
+    engine.run = async (deps, config) => {
+      deps.creations?.deleted?.('Contact', [C1, C2]);
+      deps.creations?.notComingBack?.('Contact', [C1]);
+      return answered(config);
+    };
+
+    await run();
+
+    const printed = JSON.parse(stdout) as { created: { notComingBack?: unknown } };
+    expect(printed.created.notComingBack).toEqual([{ objectApiName: 'Contact', ids: [C1] }]);
+    const kept = readRunFile(readFileSync(join(runsDir(), runFiles()[0]), 'utf8'));
+    expect(kept?.notComingBack).toEqual([{ objectApiName: 'Contact', ids: [C1] }]);
+
+    const summaryPath = join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', 'delta-run.json');
+    writeFileSync(summaryPath, stdout);
+    rmSync(runsDir(), { recursive: true, force: true });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    org.add('Contact', { Id: C2 }, at);
+    org.trash('Contact', C2);
+    stdout = '';
+
+    await main(argv('--remove', summaryPath, '--target', 'TGT', '--preview', '--json'));
+    expect(JSON.parse(stdout)).toMatchObject({
+      preview: { bringBack: [{ objectApiName: 'Contact', upTo: 1, notComingBack: 1 }] },
+    });
+    stdout = '';
+
+    // Partial: the org said the one was gone for good.
+    await expect(main(argv('--remove', summaryPath, '--target', 'TGT'))).rejects.toThrow('exit 3');
+    expect(stdout).toContain(
+      '  Contact: 1 the run deleted, as the source had, to bring back from the recycle bin\n' +
+        '  Contact: 1 the run deleted that Salesforce brings back no more, deleted before a ' +
+        'record they hang from or name\n',
+    );
+    expect(org.all('Contact').map((row) => row.Id)).toEqual([C2]);
+  });
+
   it('prints the run file its --remove lines name as the shell reads it back whole, a folder with a space included', async () => {
     // Printed bare, a run file under a folder with a space in its name was
     // two words for the shell the line was pasted in: --remove read the first.
