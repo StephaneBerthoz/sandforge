@@ -169,9 +169,10 @@ import {
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
 import { fieldsToRestore, rowToRestore } from '../../modules/dataops/restoreFields.js';
-import { ValuesNotPutBack, type RowAnswer } from '../../modules/dataops/putBackWithout.js';
+import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
-import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
@@ -4369,6 +4370,7 @@ export class DataOpsHandler implements DomainHandler {
       );
       /** Per object, the records left as they are, changed since the Sync run. */
       const keptChanged: Array<{ objectApiName: string; count: number }> = [];
+      const writes = new RestoreWrites({ conn, since, watch: duplicatesWatch });
       const orgRows = {
         query: async (soql: string, options?: { scanAll?: boolean }) => {
           const answer = await conn.query<Record<string, unknown>>(soql, options);
@@ -4413,7 +4415,7 @@ export class DataOpsHandler implements DomainHandler {
           }
           const changed = await changedSinceRun(orgRows, safeObj, ids, since.runEnd, since.of);
           if (changed.size > 0) {
-            keptChanged.push({ objectApiName: safeObj, count: changed.size });
+            addKept(keptChanged, safeObj, changed.size);
             batches = withoutRecords(batches, changed);
           }
         }
@@ -4526,42 +4528,15 @@ export class DataOpsHandler implements DomainHandler {
           if (toWrite.length === 0) continue;
           await putBack.before(safeObj, rowsPutBack(toWrite, differs));
           await forCheckpoints.beforeWrite(safeObj);
-          const watch = duplicatesWatch;
-          const sendRows = async (rows: Array<Record<string, unknown>>): Promise<RowAnswer[]> => {
-            watch.beforeWrite(safeObj);
-            let results: RowAnswer | RowAnswer[];
-            try {
-              results = (await conn
-                .sobject(safeObj)
-                .upsert(rows as Array<Record<string, unknown> & { Id: string }>, 'Id', {
-                  headers: recordWriteHeaders(),
-                })) as RowAnswer | RowAnswer[];
-            } catch (err: unknown) {
-              // No answer came: the org may have put back any row of it, and a
-              // duplicate rule reported it.
-              if (whatTheWriteLeft(err) === 'may-have-written') {
-                watch.wrote(
-                  safeObj,
-                  rows.map((row) => row.Id),
-                );
-              }
-              throw err;
-            }
-            const arr = Array.isArray(results) ? results : [results];
-            watch.wrote(
-              safeObj,
-              arr.flatMap((r, at) => (r.success ? [rows[at]?.Id] : [])),
-            );
-            return arr;
-          };
           // A row refused for a value it held goes back without it; one refused
           // for anything else is counted, with what the org said of it.
           const wrote = await notTaken.write(safeObj, toWrite, {
-            send: sendRows,
+            send: (rows) => writes.send(safeObj, rows),
             differs,
             compare: (rows) => rowsToRestore(orgRows, safeObj, rows),
           });
-          const { saved, refused } = wrote;
+          const { saved } = wrote;
+          const refused = writes.takeLeft(safeObj, wrote.refused, keptChanged);
           successCount += saved.length;
           failureCount += refused.length;
           shortCount += wrote.short;

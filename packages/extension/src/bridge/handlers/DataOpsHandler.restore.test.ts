@@ -11,8 +11,13 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import {
+  CHANGED_SINCE_REFUSAL,
+  type WriteCondition,
+} from '../../core/common/updateUnlessChanged.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { conditionSent } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import {
@@ -180,7 +185,7 @@ class RestoreOrg {
       : (value ?? null);
   }
 
-  private async write(of: RestoreObject, batch: Row[]) {
+  private async write(of: RestoreObject, batch: Row[], condition?: WriteCondition) {
     if (this.down) throw new Error('ECONNRESET');
     this.sent.push({ object: of.name, rows: batch.map((row) => ({ ...row })) });
     const answers = batch.map((sent) => {
@@ -199,6 +204,9 @@ class RestoreOrg {
       if (!row) {
         const message = 'entity is deleted';
         return { success: false, errors: [{ statusCode: 'ENTITY_IS_DELETED', message }] };
+      }
+      if (condition && Date.parse(String(row.LastModifiedDate)) > condition.unmodifiedSince) {
+        return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL }] };
       }
       Object.assign(row, sent);
       this.automation(row);
@@ -230,6 +238,8 @@ class RestoreOrg {
       }),
       sobject: (name: string) => ({
         upsert: (batch: Row[]) => this.write(this.object(name), batch),
+        update: (batch: Row[], options?: { headers?: Record<string, string> }) =>
+          this.write(this.object(name), batch, conditionSent(options)),
       }),
       soap: {
         getServerTimestamp: async () => ({ timestamp: new Date().toISOString() }),
@@ -1075,8 +1085,9 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       const { org, tasks } = await backedUp();
       const kept = deps.configStore.get<Record<string, unknown>>('backup:bk-1');
       deps.configStore.set('backup:bk-1', { ...kept, origin: 'sync', runId: 'run-1' }, 'backups');
-      const ago = (minutes: number): string =>
-        new Date(Date.now() - minutes * 60_000).toISOString();
+      // To the second, as the org dates a record.
+      const now = Math.floor(Date.now() / 1_000) * 1_000;
+      const ago = (minutes: number): string => new Date(now - minutes * 60_000).toISOString();
       const [user, colleague] = ['005000000000001AAA', '005000000000002AAA'];
       const overwritesOpen = [
         { objectApiName: 'Task', ids: tasks.map(({ Id }) => Id), at: ago(30) },

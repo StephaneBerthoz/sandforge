@@ -10,8 +10,10 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { forgetRefusedSessions, noteRefusedSession } from '../../core/connection/refusedSession.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { CHANGED_SINCE_REFUSAL } from '../../core/common/updateUnlessChanged.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { conditionSent } from '../../test/memoryRemovalOrg.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 
@@ -1199,7 +1201,7 @@ describe('DataOpsHandler backup record storage', () => {
   });
 
   describe('a restore', () => {
-    /** A connection a restore writes through: the recycle bin, and the upsert. */
+    /** A connection a restore writes through: the recycle bin, the upsert, and a Sync run's update. */
     function restoringOrg(deletedIds: string[] = []) {
       const order: string[] = [];
       const upsert = vi.fn(async (batch: Array<Record<string, unknown>>) => {
@@ -1224,7 +1226,7 @@ describe('DataOpsHandler backup record storage', () => {
       vi.mocked(getJsforceConnection).mockResolvedValue({
         query,
         describe: vi.fn().mockResolvedValue(contactDescribe),
-        sobject: vi.fn(() => ({ upsert })),
+        sobject: vi.fn(() => ({ upsert, update: upsert })),
         soap: { undelete },
       } as never);
       return { order, upsert };
@@ -1626,13 +1628,21 @@ describe('DataOpsHandler backup record storage', () => {
         const RUN_LAST_WRITE = '2026-10-20T10:00:00.000Z';
         const BEFORE = '2026-10-20T09:59:00.000+0000';
         const AFTER = '2026-10-20T11:30:00.000+0000';
+        const RUN_USER = '005000000000001AAA';
+        /** The user the restore writes as. */
+        const RESTORING = '005000000000002AAA';
+        const COLLEAGUE = '005000000000003AAA';
 
         /**
          * The org the run wrote to: each contact with the run's name and when
          * it was last modified, those deleted since in its recycle bin, and a
          * clock in step with this machine's.
          */
-        function orgSinceTheRun(rows: Record<string, string>, deletedIds: string[] = []) {
+        function orgSinceTheRun(
+          rows: Record<string, string>,
+          deletedIds: string[] = [],
+          users: Record<string, string> = {},
+        ) {
           // What the org holds of each name, the restore's writes included:
           // a restore reads again what it wrote.
           const names = new Map(Object.keys(rows).map((id) => [id, 'Written by the run']));
@@ -1641,6 +1651,25 @@ describe('DataOpsHandler backup record storage', () => {
               names.set(String(r.Id), String(r.Name));
               return { success: true, id: r.Id };
             }),
+          );
+          /** What someone does in the org as the next update is on its way. */
+          const meanwhile: Array<() => void> = [];
+          const update = vi.fn(
+            async (
+              batch: Array<Record<string, unknown>>,
+              options?: { headers?: Record<string, string> },
+            ) => {
+              meanwhile.shift()?.();
+              const held = conditionSent(options);
+              return batch.map((r) => {
+                const id = String(r.Id);
+                if (held && Date.parse(rows[id]) > held.unmodifiedSince) {
+                  return { success: false, errors: [{ ...CHANGED_SINCE_REFUSAL, fields: [] }] };
+                }
+                names.set(id, String(r.Name));
+                return { success: true, id };
+              });
+            },
           );
           const undelete = vi.fn(async (ids: string[]) => ids.map((id) => ({ id, success: true })));
           const query = vi.fn(async (soql: string) => {
@@ -1655,19 +1684,21 @@ describe('DataOpsHandler backup record storage', () => {
                 Id,
                 Name: names.get(Id),
                 LastModifiedDate,
+                LastModifiedById: users[Id] ?? RUN_USER,
               }));
             return { records, totalSize: records.length, done: true };
           });
           vi.mocked(getJsforceConnection).mockResolvedValue({
             query,
             describe: vi.fn().mockResolvedValue(contactDescribe),
-            sobject: vi.fn(() => ({ upsert })),
+            identity: async () => ({ user_id: RESTORING }),
+            sobject: vi.fn(() => ({ upsert, update })),
             soap: {
               undelete,
               getServerTimestamp: vi.fn(async () => ({ timestamp: new Date().toISOString() })),
             },
           } as never);
-          return { upsert, undelete };
+          return { upsert, update, undelete, meanwhile, names };
         }
 
         /** The run the backup is of, as the Sync runs kept on this machine hold it; none when `kept` is false. */
@@ -1691,13 +1722,14 @@ describe('DataOpsHandler backup record storage', () => {
           const harness = createHarness();
           await keptByTheRun(harness);
           runsKeep(harness);
-          const { upsert } = orgSinceTheRun({ [C1]: AFTER, [C2]: BEFORE });
+          const { upsert, update } = orgSinceTheRun({ [C1]: AFTER, [C2]: BEFORE });
 
           await harness.handler.handle(rollbackMsg(BACKUP));
 
-          expect(upsert.mock.calls.map(([batch]) => batch)).toEqual([
+          expect(update.mock.calls.map(([batch]) => batch)).toEqual([
             [{ Id: C2, Name: 'Before 2' }],
           ]);
+          expect(upsert).not.toHaveBeenCalled();
           const answer = answerOf(harness);
           expect(answer).toMatchObject({
             status: 'partial',
@@ -1719,14 +1751,14 @@ describe('DataOpsHandler backup record storage', () => {
           const harness = createHarness();
           await keptByTheRun(harness);
           runsKeep(harness, true, [{ at: RUN_LAST_WRITE, ahead: 3 * 60_000 }]);
-          const { upsert } = orgSinceTheRun({
+          const { update } = orgSinceTheRun({
             [C1]: '2026-10-20T10:03:00.000+0000',
             [C2]: AFTER,
           });
 
           await harness.handler.handle(rollbackMsg(BACKUP));
 
-          expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual([
+          expect(update.mock.calls.flatMap(([batch]) => batch)).toEqual([
             { Id: C1, Name: 'Before 1' },
           ]);
           expect(answerOf(harness)).toMatchObject({ keptChanged: { total: 1 } });
@@ -1755,16 +1787,64 @@ describe('DataOpsHandler backup record storage', () => {
           expect(answerOf(harness)).not.toHaveProperty('keptChanged');
         });
 
+        it('leaves as a colleague made it, and lists, a record they change as its update is on its way', async () => {
+          const harness = createHarness();
+          await keptByTheRun(harness);
+          runsKeep(harness);
+          const rows = { [C1]: BEFORE, [C2]: BEFORE };
+          const users: Record<string, string> = {};
+          const { update, meanwhile, names } = orgSinceTheRun(rows, [], users);
+          meanwhile.push(() => {
+            rows[C1] = AFTER;
+            users[C1] = COLLEAGUE;
+            names.set(C1, 'Theirs');
+          });
+
+          await harness.handler.handle(rollbackMsg(BACKUP));
+
+          expect([names.get(C1), names.get(C2)]).toEqual(['Theirs', 'Before 2']);
+          expect(update).toHaveBeenCalledTimes(1);
+          expect(answerOf(harness)).toMatchObject({
+            status: 'partial',
+            totalRestored: 1,
+            totalFailed: 0,
+            keptChanged: { total: 1, objects: [{ objectApiName: 'Contact', count: 1 }] },
+          });
+        });
+
+        it('gives back a record its own writes had the org date anew, a roll-up say, its update sent again', async () => {
+          const harness = createHarness();
+          await keptByTheRun(harness);
+          runsKeep(harness);
+          const rows = { [C1]: BEFORE, [C2]: BEFORE };
+          const users: Record<string, string> = {};
+          const { update, meanwhile, names } = orgSinceTheRun(rows, [], users);
+          meanwhile.push(() => {
+            rows[C1] = AFTER;
+            users[C1] = RESTORING;
+          });
+
+          await harness.handler.handle(rollbackMsg(BACKUP));
+
+          expect([names.get(C1), names.get(C2)]).toEqual(['Before 1', 'Before 2']);
+          expect(update.mock.calls.map(([batch]) => batch.map(({ Id }) => Id))).toEqual([
+            [C1, C2],
+            [C1],
+          ]);
+          expect(answerOf(harness)).toMatchObject({ status: 'success', totalRestored: 2 });
+          expect(answerOf(harness)).not.toHaveProperty('keptChanged');
+        });
+
         it('leaves in the recycle bin a record deleted since the run, rather than bring it back', async () => {
           const harness = createHarness();
           await keptByTheRun(harness);
           runsKeep(harness);
-          const { upsert, undelete } = orgSinceTheRun({ [C1]: BEFORE }, [C2]);
+          const { update, undelete } = orgSinceTheRun({ [C1]: BEFORE }, [C2]);
 
           await harness.handler.handle(rollbackMsg(BACKUP));
 
           expect(undelete).not.toHaveBeenCalled();
-          expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual([
+          expect(update.mock.calls.flatMap(([batch]) => batch)).toEqual([
             { Id: C1, Name: 'Before 1' },
           ]);
           expect(answerOf(harness)).toMatchObject({ keptChanged: { total: 1 } });
@@ -1774,11 +1854,12 @@ describe('DataOpsHandler backup record storage', () => {
           const harness = createHarness();
           await keptByTheRun(harness);
           runsKeep(harness, false);
-          const { upsert } = orgSinceTheRun({ [C1]: BEFORE, [C2]: BEFORE });
+          const { upsert, update } = orgSinceTheRun({ [C1]: BEFORE, [C2]: BEFORE });
 
           await harness.handler.handle(rollbackMsg(BACKUP));
 
           expect(upsert).not.toHaveBeenCalled();
+          expect(update).not.toHaveBeenCalled();
           expect(answerOf(harness)).toMatchObject({
             keptChanged: { total: 2, runNotKept: true },
           });
