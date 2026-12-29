@@ -622,12 +622,14 @@ export class MaskingCheckpointStore {
     checkpoint: MaskingCheckpoint | undefined,
     alive: (mark: MaskingWritingMark) => boolean,
   ): void {
-    if (checkpoint) this.save(checkpoint);
-    else this.clear(orgId, templateId);
-    const { marks, unreadRuns } = this.writingMarks(orgId, templateId);
-    const dead = marks.filter((mark) => !alive(mark)).map((mark) => mark.runId);
-    this.keepSettled(orgId, templateId, runId, [...dead, ...unreadRuns]);
-    this.forgetMarks(orgId, templateId, alive);
+    asOneChange(this.configStore, () => {
+      if (checkpoint) this.save(checkpoint);
+      else this.clear(orgId, templateId);
+      const { marks, unreadRuns } = this.writingMarks(orgId, templateId);
+      const dead = marks.filter((mark) => !alive(mark)).map((mark) => mark.runId);
+      this.keepSettled(orgId, templateId, runId, [...dead, ...unreadRuns]);
+      this.forgetMarks(orgId, templateId, alive);
+    });
   }
 
   /**

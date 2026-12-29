@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { AnonymizationTemplateRule } from '@sandforge/shared';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
@@ -538,6 +538,33 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
       runId: 'run-1',
       superseded: ['run-3', 'run-2'],
     });
+  });
+
+  it('makes a place again in one turn of the store, so that no other command reads it half made', () => {
+    config.set('anonymization:writing:org-1:tpl-1:run-1', mark('run-1'), 'checkpoints');
+    const store = new MaskingCheckpointStore(config);
+    const change = config.exclusively.bind(config);
+    let turns = 0;
+    let within = false;
+    vi.spyOn(config, 'exclusively').mockImplementation((made) => {
+      if (within) return change(made);
+      turns++;
+      within = true;
+      try {
+        return change(made);
+      } finally {
+        within = false;
+      }
+    });
+
+    store.remake(
+      { orgId: 'org-1', templateId: 'tpl-1', runId: 'run-1' },
+      checkpoint({ rebuilt: true }),
+      () => false,
+    );
+
+    expect(turns).toBe(1);
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
   });
 
   it('says of a checkpoint made again that it was, and nothing of one a run kept', async () => {
