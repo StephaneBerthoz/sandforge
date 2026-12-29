@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { CopiesHolding, LocalCopiesFound, LocalCopy } from '@sandforge/shared';
 import en from '../../i18n/locales/en.json';
@@ -23,6 +23,7 @@ interface Mutation {
   loading: boolean;
   error: string | null;
   errorCode: string | null;
+  requestId?: string;
 }
 
 /** The deletions of the backups and of the checkpoints, by channel. */
@@ -332,5 +333,27 @@ describe('LocalCopiesBefore', () => {
     expect(found.refetch).toHaveBeenCalled();
     // What a terminal deletes is still said.
     expect(screen.getByTestId('dsr-backups-terminal')).toBeDefined();
+  });
+
+  it('reads the inventory again once Backups or Checkpoints deleted a copy, not twice for its own delete', () => {
+    found.data = EVERY_STORE;
+    found.refetch.mockClear();
+    mutations['backup:delete'] = { ...idle(), loading: true, requestId: 'asked-here' };
+    render(<LocalCopiesBefore orgId="org-1" after="erasure" holding={JANE} testId="dsr-backups" />);
+    const deleted = (type: string, correlationId: string): void => {
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { id: 'm-1', type, timestamp: 1, correlationId, payload: { deleted: ['bk-1'] } },
+          }),
+        );
+      });
+    };
+    deleted('backup:delete:result', 'asked-here');
+    expect(found.refetch).not.toHaveBeenCalled();
+    deleted('backup:delete:result', 'asked-on-backups');
+    expect(found.refetch).toHaveBeenCalledTimes(1);
+    deleted('checkpoint:delete:response', 'asked-on-checkpoints');
+    expect(found.refetch).toHaveBeenCalledTimes(2);
   });
 });

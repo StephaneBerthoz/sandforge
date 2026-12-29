@@ -1741,6 +1741,7 @@ describe('DataOpsPage', () => {
       };
       useOrgStore.setState({ orgs: mockOrgs, selectedOrgId: 'org-1' });
       const { rerender } = render(<DataOpsPage />);
+      fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tpl-1' } });
       mockCoverageRefetch.mockClear();
 
       // A run that stopped short leaves a checkpoint, and one that finished forgets it.

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '../../i18n';
 import type { SubjectRequestLogEntry } from '@sandforge/shared';
 import { SubjectRequestLog } from './SubjectRequestLog';
@@ -129,6 +129,16 @@ describe('SubjectRequestLog', () => {
       entries: [{ events: expect.any(Array) }],
     });
     expect(extensions).toEqual(['json']);
+  });
+
+  it('reads the log again on return from another window, whose requests it holds too', () => {
+    render(<SubjectRequestLog orgId="org-1" version={0} />);
+    expect(logState.refetch).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(logState.refetch).toHaveBeenCalledTimes(1);
   });
 
   it('says when no request has been handled on the org', () => {

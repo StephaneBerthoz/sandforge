@@ -71,6 +71,7 @@ import {
   type DataOpsAutomationAccord,
 } from './DataOpsAutomation';
 import { useKeptPanels } from './useKeptPanels';
+import { useReadAgain } from './useReadAgain';
 import { formatNumber } from '../../utils/formatters';
 import { readMaskingStopped } from '../../utils/maskingStopped';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
@@ -530,11 +531,12 @@ export const DataOpsPage: React.FC = () => {
     },
   );
 
+  const coverageShown = !!currentOrg && !!selectedTemplateId && activeTab === 'anonymize';
   /**
    * Bridge query: for the selected template, each object's rows in the org
    * against those its latest backup holds — what a restore can bring back,
-   * said before Apply masks every row. Asked again whenever the tab opens, so
-   * a backup taken meanwhile is counted.
+   * said before Apply masks every row. Asked again whenever the tab opens, and
+   * once an act changed what it says (`useReadAgain`).
    */
   const coverageQuery = useBridgeQuery<DataOpsAnonymizeCoverageResponse['payload']>(
     'dataops:anonymize:coverage',
@@ -544,7 +546,7 @@ export const DataOpsPage: React.FC = () => {
     {
       responseType: 'dataops:anonymize:coverage:response',
       errorType: 'dataops:error',
-      skip: !currentOrg || !selectedTemplateId || activeTab !== 'anonymize',
+      skip: !coverageShown,
       dropOnChange: true,
     },
   );
@@ -602,14 +604,30 @@ export const DataOpsPage: React.FC = () => {
   const backupSliced = pastOneBackup(backupObjects, backups, coverageOfPicked);
   const [backupInSlices, setBackupInSlices] = useState(false);
 
-  // A run that stopped short leaves a checkpoint to resume, and one that
-  // finished forgets it: the coverage answer says which, so it is asked again
-  // once a run ends, however it ends.
-  const refetchCoverage = useLatestRef(() => coverageQuery.refetch());
-  const anonymizeEnded = anonymizeMutation.data ?? anonymizeMutation.error;
-  useEffect(() => {
-    if (anonymizeEnded) refetchCoverage.current();
-  }, [anonymizeEnded, refetchCoverage]);
+  const readCoverage = (): void => {
+    if (coverageShown) coverageQuery.refetch();
+  };
+  const refetchCoverage = useLatestRef(readCoverage);
+  const backupsSaid = useMemo(
+    () => (backupsQuery.data ? JSON.stringify(backupsQuery.data) : undefined),
+    [backupsQuery.data],
+  );
+  // However an act ends, what it took or kept part of is listed, what stopped
+  // short is there to resume, and what a restore can give back is counted.
+  useReadAgain({
+    list: () => {
+      if (currentOrg) backupsQuery.refetch();
+    },
+    counts: readCoverage,
+    listed: backupsSaid,
+    own: [
+      backupMutation,
+      rollbackMutation,
+      anonymizeMutation,
+      abandonMutation,
+      deleteBackupsMutation,
+    ],
+  });
   // The org ended its session under the last read: it is read again once the
   // org is connected again.
   const readable = useRef({ orgId: currentOrg?.id, connected: true });
@@ -620,20 +638,10 @@ export const DataOpsPage: React.FC = () => {
     readable.current = { orgId: currentOrg?.id, connected };
     if (again) refetchCoverage.current();
   }, [currentOrg?.id, currentOrg?.status, refetchCoverage]);
-  // A set given up is no longer open: Apply is offered again, and the set,
-  // listed in Backups, says so.
-  const abandonEnded = abandonMutation.data ?? abandonMutation.error;
-  const refetchAfterAbandon = useLatestRef(() => {
-    coverageQuery.refetch();
-    backupsQuery.refetch();
-  });
-  useEffect(() => {
-    if (abandonEnded) refetchAfterAbandon.current();
-  }, [abandonEnded, refetchAfterAbandon]);
 
-  // The snapshot a run took before it masked is a backup of the org: listed
-  // once the run ends, so Backups offers to restore it. So is the set of a
-  // run in slices, each slice's backup in it.
+  // The snapshot a run took before it masked is a backup of the org, which
+  // Backups offers to restore. So is the set of a run in slices, each slice's
+  // backup in it.
   const anonymizeAnswer = anonymizeMutation.data;
   const anonymizeSnapshot = useMemo(() => readSnapshot(anonymizeAnswer), [anonymizeAnswer]);
   const anonymizeSlices = useMemo(() => readSliceRun(anonymizeAnswer), [anonymizeAnswer]);
@@ -676,11 +684,6 @@ export const DataOpsPage: React.FC = () => {
     anonymizeMutation.loading && !maskedHere
       ? orgs.find((candidate) => candidate.id === maskedOrgId)
       : undefined;
-  const refetchBackupsOnSnapshot = useLatestRef(() => backupsQuery.refetch());
-  useEffect(() => {
-    if (anonymizeSnapshot || anonymizeSlices) refetchBackupsOnSnapshot.current();
-  }, [anonymizeSnapshot, anonymizeSlices, refetchBackupsOnSnapshot]);
-
   // A run in slices can take hours, the tab left meanwhile: its end is said
   // where any tab shows it, in the interface language — every slice gone
   // through, slices left for Resume, records the org refused, or records
@@ -748,15 +751,6 @@ export const DataOpsPage: React.FC = () => {
   useEffect(() => {
     if (anonymizeSlices) announceSliceRun.current(anonymizeSlices);
   }, [anonymizeSlices, announceSliceRun]);
-
-  // A backup that ends, however it ends, is listed: one that stopped at the
-  // cap, or whose read failed part-way, says so in the list, and the list was
-  // only asked for when the page opened.
-  const refetchBackups = useLatestRef(() => backupsQuery.refetch());
-  const backupEnded = backupMutation.data ?? backupMutation.error;
-  useEffect(() => {
-    if (backupEnded) refetchBackups.current();
-  }, [backupEnded, refetchBackups]);
 
   // A preview shows an org's own records: it does not stay on screen under
   // the name of the next org picked.
@@ -1034,12 +1028,11 @@ export const DataOpsPage: React.FC = () => {
     });
   };
 
-  /** Once deleted, the list is asked for again and the deletion said. */
+  /** Once deleted, the deletion is said. */
   useEffect(() => {
     const outcome = deleteBackupsMutation.data;
     if (!outcome) return;
     if (outcome.deleted.includes(openedBackupId)) setOpenedBackupId('');
-    refetchBackups.current();
     addNotification({
       level: 'success',
       title: t('dataops.title'),
@@ -1047,29 +1040,19 @@ export const DataOpsPage: React.FC = () => {
       autoDismissMs: 4000,
     });
     deleteBackupsMutation.reset();
-  }, [deleteBackupsMutation, openedBackupId, refetchBackups, addNotification, t]);
+  }, [deleteBackupsMutation, openedBackupId, addNotification, t]);
 
   // A restore refused for an erasure made since its backup, which the list
-  // read before did not know of: the list is read again, and the question is
-  // asked again on what the refusal says was erased, with the box it names.
+  // read before did not know of: the question is asked again on what the
+  // refusal says was erased, with the box it names.
   const rollbackFailed = rollbackMutation.error;
   const afterRestoreFailed = useLatestRef(() => {
-    backupsQuery.refetch();
     const { errorCode, errorPayload } = rollbackMutation;
     setRestoreRefused(restoreRefusedOf(restoreAsked.current, errorCode, errorPayload));
   });
   useEffect(() => {
     if (rollbackFailed) afterRestoreFailed.current();
   }, [rollbackFailed, afterRestoreFailed]);
-  // And once an erasure ends: each backup kept before it says so in its question.
-  useMessageListener('dataops:dsr:erase:response', () => refetchBackups.current());
-
-  // Deleted from what an erasure or a verified masking offers, a backup stayed
-  // listed here, Restore beside it, until the page was opened again. The
-  // page's own deletion is asked again above.
-  useMessageListener<BackupDeleteResult>('backup:delete:result', (message) => {
-    if (message.correlationId !== deleteBackupsMutation.requestId) refetchBackups.current();
-  });
 
   const handleSaveTemplate = (draft: AnonymizationTemplateDraft) => {
     setError(null);

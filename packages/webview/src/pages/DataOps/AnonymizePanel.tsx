@@ -750,6 +750,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const { t } = useTranslation();
   // Apply and Resume both write over the org's records, behind the same typed confirmation.
   const [confirming, setConfirming] = useState<'apply' | 'resume' | null>(null);
+  /** The template whose Resume was being asked about when its run was found ended, elsewhere. */
+  const [resumeOverOf, setResumeOverOf] = useState<string | null>(null);
   /**
    * Whether Apply masks in slices the objects holding more rows than one
    * backup does: asked each time, never ticked for the user — a run in
@@ -817,6 +819,17 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
     coverage && selectedTemplate && coverage.templateId === selectedTemplate.id ? coverage : null;
   const stoppedHere = stopped && stopped.templateId === selectedTemplate?.id ? stopped : undefined;
   const checkpoint = stoppedHere ? stoppedHere.resume : selectedCoverage?.checkpoint;
+  // Read again under the question of Resume, the run may have nothing left to
+  // resume, ended by another window: confirmed all the same, the question
+  // masked every record anew. It closes, and the tab says why.
+  const resumeIsOver = confirming === 'resume' && !checkpoint;
+  const askedTemplateId = selectedTemplate?.id ?? null;
+  useEffect(() => {
+    if (!resumeIsOver) return;
+    setConfirming(null);
+    setAccord(NO_ACCORD);
+    setResumeOverOf(askedTemplateId);
+  }, [resumeIsOver, askedTemplateId]);
   const lost = selectedCoverage ? unrestorable(selectedCoverage) : [];
   /**
    * The run in slices of this template left open on the org: a new Apply is
@@ -1058,6 +1071,18 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     )}
                   </span>
                 )}
+                {resumeOverOf === selectedTemplate.id &&
+                  !checkpoint &&
+                  selectedCoverage?.resumeRefused === undefined &&
+                  !isApplying && (
+                    <span
+                      role="alert"
+                      className="text-xs text-text-primary"
+                      data-testid="resume-over"
+                    >
+                      {t('dataops.resumeRefused', { reason: t('dataops.noResume.over') })}
+                    </span>
+                  )}
                 {/* Said where Apply is: it waits on the run left open, which
                     Resume carries on and Abandon gives up. */}
                 {openSet && (
@@ -1117,7 +1142,10 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                     <Button
                       variant="primary"
                       size="sm"
-                      onClick={() => setConfirming('apply')}
+                      onClick={() => {
+                        setResumeOverOf(null);
+                        setConfirming('apply');
+                      }}
                       loading={isApplying}
                       // Its confirmation names the org and asks for its name.
                       // A run in slices left open holds it, and says why

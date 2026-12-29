@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { SubjectRequestEvent, SubjectRequestLogEntry } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useFileSave } from '../../hooks/useFileSave';
+import { usePanelReturn } from '../../hooks/usePanelReturn';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { dateTimeFormat, formatNumber } from '../../utils/formatters';
@@ -45,6 +46,8 @@ export const SubjectRequestLog: React.FC<SubjectRequestLogProps> = ({ orgId, ver
   useEffect(() => {
     if (version > 0) refetch();
   }, [version, refetch]);
+  // A request another VS Code window handled is in the same log.
+  usePanelReturn(refetch);
 
   const entries = (logQuery.data?.entries ?? []).filter((e) => e.orgId === orgId);
   const number = (n: number): string => formatNumber(n);

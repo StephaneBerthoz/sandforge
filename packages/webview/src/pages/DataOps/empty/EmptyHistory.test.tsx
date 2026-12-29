@@ -120,4 +120,16 @@ describe('EmptyHistory', () => {
     end('operation:failed');
     expect(query.refetch).toHaveBeenCalledTimes(2);
   });
+
+  it('reads it again on return from another window, which may have undone the last emptying', () => {
+    query.data = { entries: [] };
+    render(
+      <EmptyHistory orgId="org-1" orgName="dev" readAgainOn={null} onUndo={vi.fn()} busy={false} />,
+    );
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(query.refetch).toHaveBeenCalledTimes(1);
+  });
 });

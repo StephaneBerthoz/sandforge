@@ -9,6 +9,7 @@ import {
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useLatestRef } from '../../../hooks/useLatestRef';
 import { useMessageListener } from '../../../hooks/useMessageBus';
+import { usePanelReturn } from '../../../hooks/usePanelReturn';
 import { Button } from '../../../components/ui/Button';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { dateTimeFormat, formatNumber, formatStoredDate } from '../../../utils/formatters';
@@ -71,6 +72,8 @@ export const EmptyHistory: React.FC<EmptyHistoryProps> = ({
   // was running then missing from it.
   useMessageListener<OperationCompleted>('operation:completed', () => readAgain.current());
   useMessageListener<OperationFailed>('operation:failed', () => readAgain.current());
+  // Undo stayed offered on an emptying another VS Code window had undone.
+  usePanelReturn(() => readAgain.current());
   const history = useMemo(() => emptyHistoryOf(audit.data?.entries ?? []), [audit.data]);
   const undoable = undoableRun(history);
   const when = (entry: EmptyHistoryEntry): string =>

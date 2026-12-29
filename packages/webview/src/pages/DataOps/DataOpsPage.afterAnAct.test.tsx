@@ -70,6 +70,8 @@ const set = () => ({
 /** What the coverage answers of the latest backup, and of the run that left records. */
 let backedUp: number;
 let checkpoint: Record<string, unknown> | undefined;
+/** Backups listed beside the first. */
+let taken: string[];
 
 const NOTHING_RUNS = {
   act: 'restore',
@@ -94,7 +96,13 @@ const ANSWERS: Record<string, (asked: SentMessage) => [string, unknown]> = {
     'dataops:anonymization-templates:response',
     { templates: [TEMPLATE] },
   ],
-  'backup:list': () => ['backup:list:result', { backups: [backup()], sets: [set()] }],
+  'backup:list': () => [
+    'backup:list:result',
+    {
+      backups: [backup(), ...taken.map((operationId) => ({ ...backup(), operationId }))],
+      sets: [set()],
+    },
+  ],
   'backup:objects': () => ['backup:objects:response', { objects: ['Contact'] }],
   'dataops:automation': () => ['dataops:automation:response', NOTHING_RUNS],
   'dataops:anonymize:coverage': (asked) => [
@@ -145,6 +153,7 @@ beforeEach(() => {
   erasedSince = undefined;
   backedUp = 5;
   checkpoint = undefined;
+  taken = [];
   useOrgStore.setState({
     orgs: [sandboxOrg('org-1', 'uat'), sandboxOrg('org-2', 'dev')],
     selectedOrgId: 'org-1',
@@ -396,5 +405,183 @@ describe('DataOpsPage once a masking had records refused', () => {
     expect(screen.getByTestId('anonymize-ended')).not.toHaveTextContent('refused');
     expect(screen.getByTestId('anonymize-errors-Contact')).toHaveTextContent('5 × ');
     expect(screen.queryByTestId(/^masking-verify/)).toBeNull();
+  });
+});
+
+describe('DataOpsPage once an act made what it read false', () => {
+  /** The Masking tab on the template, its latest backup holding none of the five contacts. */
+  async function openCoverage(): Promise<void> {
+    backedUp = 0;
+    await openPage();
+    fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tpl-1' } });
+    await answerAll();
+    expect(inBackup()).toBe('0');
+  }
+  /** What the card "What a restore can give back" says the latest backup holds. */
+  const inBackup = () =>
+    screen.getByTestId('restore-coverage-Contact').querySelectorAll('td')[1].textContent;
+  /** How many times the org was asked for its counts since the last call. */
+  let counted = 0;
+  const countsAsked = (): number => {
+    const all = host.sent('dataops:anonymize:coverage').length;
+    const since = all - counted;
+    counted = all;
+    return since;
+  };
+  beforeEach(() => {
+    counted = 0;
+  });
+  /** Restore the first backup, and come back to the Masking tab while it goes. */
+  async function restoreThenMasking(): Promise<string> {
+    fireEvent.click(screen.getByTestId('page-tab-backup'));
+    await answerAll();
+    fireEvent.click(screen.getByTestId('restore-btn-op-1'));
+    await answerAll();
+    fireEvent.click(screen.getByTestId('danger-confirm-btn'));
+    fireEvent.click(screen.getByTestId('page-tab-anonymize'));
+    await answerAll();
+    return host.sent('dataops:rollback').at(-1)?.id ?? '';
+  }
+  const lists = () => host.sent('backup:list').length;
+
+  it('says what the backup taken from the tab holds, the org counted once more', async () => {
+    await openCoverage();
+    countsAsked();
+    fireEvent.click(screen.getByTestId('create-backup-btn'));
+    const { id } = host.sent('backup:execute')[0];
+    backedUp = 5;
+    taken = [id];
+    // Told to every page as the run ends, then answered to the one that asked.
+    host.post('operation:completed', { operationId: id, result: {} });
+    host.answerLast('backup:execute', 'dataops:backup:response', { operationId: id });
+    await answerAll();
+    expect(inBackup()).toBe('5');
+    expect(countsAsked()).toBe(1);
+  });
+
+  it('says that a backup deleted from another part of the page is gone', async () => {
+    await openCoverage();
+    backedUp = 5;
+    host.post('operation:completed', { operationId: 'schedule-1', result: {} });
+    await answerAll();
+    expect(inBackup()).toBe('5');
+    backedUp = 0;
+    host.post('backup:delete:result', { orgId: 'org-1', deleted: ['op-1'] }, 'asked-elsewhere');
+    await answerAll();
+    expect(inBackup()).toBe('0');
+  });
+
+  it.each([
+    ['ended', 'dataops:rollback:response', { status: 'success', totalRestored: 5, errors: [] }],
+    ['refused', 'dataops:error', { message: 'Refused', code: 'OTHER', retryable: false }],
+  ])('reads the list and the counts again once a restore %s', async (_how, type, payload) => {
+    await openCoverage();
+    const id = await restoreThenMasking();
+    countsAsked();
+    const listed = lists();
+    backedUp = 5;
+    host.post('operation:completed', { operationId: id, result: {} });
+    host.answerLast('dataops:rollback', type, payload);
+    await answerAll();
+    expect(inBackup()).toBe('5');
+    expect(countsAsked()).toBe(1);
+    expect(lists()).toBe(listed + 1);
+  });
+
+  it('reads them again once an erasure ends', async () => {
+    await openCoverage();
+    const listed = lists();
+    backedUp = 4;
+    host.post('dataops:dsr:erase:response', { orgId: 'org-1' }, 'erasure-1');
+    await answerAll();
+    expect(inBackup()).toBe('4');
+    expect(lists()).toBe(listed + 1);
+  });
+
+  it('asks the org nothing for a tab that shows no count', async () => {
+    await openCoverage();
+    fireEvent.click(screen.getByTestId('page-tab-backup'));
+    await answerAll();
+    countsAsked();
+    const listed = lists();
+    host.post('operation:failed', { operationId: 'schedule-1', error: 'x', retryable: false });
+    await answerAll();
+    expect(lists()).toBe(listed + 1);
+    expect(countsAsked()).toBe(0);
+  });
+
+  it('waits to be shown again to read what ended while it was hidden, once for all of it', async () => {
+    await openCoverage();
+    countsAsked();
+    backedUp = 5;
+    host.post('panel:visibility', { visible: false });
+    host.post('operation:completed', { operationId: 'schedule-1', result: {} });
+    host.post('operation:completed', { operationId: 'schedule-2', result: {} });
+    await answerAll();
+    expect(countsAsked()).toBe(0);
+    host.post('panel:visibility', { visible: true });
+    await answerAll();
+    expect(inBackup()).toBe('5');
+    expect(countsAsked()).toBe(1);
+  });
+
+  it.each([
+    [
+      'the panel',
+      () => {
+        host.post('panel:visibility', { visible: false });
+        host.post('panel:visibility', { visible: true });
+      },
+    ],
+    [
+      'the window',
+      () =>
+        act(() => {
+          window.dispatchEvent(new Event('blur'));
+          window.dispatchEvent(new Event('focus'));
+        }),
+    ],
+  ])(
+    'sees on return to %s what another VS Code window did, and asks the org only then',
+    async (_what, comeBack) => {
+      await openCoverage();
+      countsAsked();
+      const listed = lists();
+      comeBack();
+      await answerAll();
+      expect(lists()).toBe(listed + 1);
+      expect(countsAsked()).toBe(0);
+
+      backedUp = 5;
+      taken = ['op-of-another-window'];
+      comeBack();
+      await answerAll();
+      expect(inBackup()).toBe('5');
+      expect(countsAsked()).toBe(1);
+    },
+  );
+
+  it('closes the question of a run that ended elsewhere meanwhile, says so, and masks nothing', async () => {
+    checkpoint = {
+      id: 'run-1',
+      savedAt: LATER,
+      objects: [{ objectApiName: 'Contact', done: false, toReadBack: 0, toRetry: 0 }],
+    };
+    await openCoverage();
+    fireEvent.click(screen.getByTestId('resume-btn'));
+    await answerAll();
+    fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'uat' } });
+    checkpoint = undefined;
+    host.post('operation:completed', { operationId: 'another-run', result: {} });
+    await answerAll();
+    expect(screen.queryByTestId('danger-confirm-btn')).toBeNull();
+    expect(screen.queryByTestId('resume-btn')).toBeNull();
+    expect(screen.getByTestId('resume-over')).toHaveTextContent(
+      'Resume is not offered for the last run of this template. The run has finished since',
+    );
+    expect(host.sent('dataops:anonymize')).toHaveLength(0);
+    // Said until another run is asked about: that one is not the run it speaks of.
+    fireEvent.click(screen.getByTestId('apply-btn'));
+    expect(screen.queryByTestId('resume-over')).toBeNull();
   });
 });

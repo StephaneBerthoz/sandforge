@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { orgDisplayName } from '@sandforge/shared';
 import type {
   BackupDeleteResult,
+  BaseMessage,
   CheckpointDeleteResponse,
   CopiesHolding,
   LocalCopiesFound,
@@ -11,6 +12,7 @@ import type {
 } from '@sandforge/shared';
 import { useBridgeQuery } from '../../hooks/useBridgeQuery';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
+import { useMessageListener } from '../../hooks/useMessageBus';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
@@ -113,6 +115,16 @@ export const LocalCopiesBefore: React.FC<LocalCopiesBeforeProps> = ({
   useEffect(() => {
     if (settled) refetch.current();
   }, [settled]);
+  // Deleted from Backups or from Checkpoints, a copy stayed named here, Delete beside it.
+  const deletedElsewhere = (message: BaseMessage, own: string | null): void => {
+    if (message.correlationId !== own) refetch.current();
+  };
+  useMessageListener<BaseMessage>('backup:delete:result', (message) =>
+    deletedElsewhere(message, backups.requestId),
+  );
+  useMessageListener<BaseMessage>('checkpoint:delete:response', (message) =>
+    deletedElsewhere(message, checkpoints.requestId),
+  );
 
   // One with none of its records left holds nothing to delete or to bring back
   // here. Of the Backups tab, they can be on another host: said apart, as
