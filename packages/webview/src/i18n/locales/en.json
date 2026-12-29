@@ -4768,6 +4768,8 @@
       "loadedAt": "Loaded at",
       "contactPoints": "Emails and phones",
       "contactPointFields": "Email and phone fields",
+      "contactPointOtherForm": "Emails and phones written in another form",
+      "contactPointWithoutField": "Emails and phones left out, each form refused",
       "contactPointValues": "Email and phone values",
       "deliverability": "Email deliverability",
       "confirmed": "Confirmed",

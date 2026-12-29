@@ -34,6 +34,7 @@ import {
 import { clearDescribeCache } from '../../core/connection/describeCache.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { buildFrozenManifest } from '../../modules/frozendataset/index.js';
 import type { CometdTransport } from '../../modules/realtime/cometdTransport.js';
@@ -317,45 +318,83 @@ describe('a record a rule refuses for its address with its error at the top of t
     wentInWithoutItsAddress();
   });
 
-  it('goes in without it by a load of a frozen dataset', async () => {
-    const datasetDir = path.join(dir, 'dataset');
-    fs.mkdirSync(path.join(datasetDir, 'data'), { recursive: true });
-    const on = '2026-09-01T00:00:00.000Z';
-    fs.writeFileSync(
-      path.join(datasetDir, 'manifest.json'),
-      JSON.stringify(
-        buildFrozenManifest({
-          version: '1.0.0',
-          source: { orgId: '00D000000000002AAA', decisionDate: '2026-09-01' },
-          saltFingerprint: 'abcdef012345',
-          rulesVersion: '1.0.0',
-          volumetry: { budgetMax: 100, measured: {}, measuredAt: on },
-          nonReidentification: { passed: true, checks: [], author: 'qa', checkedAt: on },
-          author: 'qa',
+  describe('loaded from a frozen dataset', () => {
+    /** Loads the contacts of `addresses`, unreachable as a dataset holds them, by the panel. */
+    async function loaded(...addresses: string[]): Promise<void> {
+      const datasetDir = path.join(dir, 'dataset');
+      fs.mkdirSync(path.join(datasetDir, 'data'), { recursive: true });
+      const on = '2026-09-01T00:00:00.000Z';
+      fs.writeFileSync(
+        path.join(datasetDir, 'manifest.json'),
+        JSON.stringify(
+          buildFrozenManifest({
+            version: '1.0.0',
+            source: { orgId: '00D000000000002AAA', decisionDate: '2026-09-01' },
+            saltFingerprint: 'abcdef012345',
+            rulesVersion: '1.0.0',
+            volumetry: { budgetMax: 100, measured: {}, measuredAt: on },
+            nonReidentification: { passed: true, checks: [], author: 'qa', checkedAt: on },
+            author: 'qa',
+          }),
+        ),
+      );
+      fs.writeFileSync(
+        path.join(datasetDir, 'data', 'Contact.json'),
+        JSON.stringify({
+          objectApiName: 'Contact',
+          records: addresses.map((Email, i) => ({
+            referenceId: `C${i}`,
+            fields: { LastName: `Doe ${i}`, Email: `${Email}.invalid` },
+          })),
         }),
-      ),
-    );
-    fs.writeFileSync(
-      path.join(datasetDir, 'data', 'Contact.json'),
-      JSON.stringify({
-        objectApiName: 'Contact',
-        records: [
-          { referenceId: 'C1', fields: { LastName: 'Doe', Email: `${JANE.Email}.invalid` } },
-        ],
-      }),
-    );
-    deps.configStore.set(
-      'frozen:config',
-      { rootObject: 'Contact', axes: [], edgeCases: [], sasDir: dir },
-      'frozen',
-    );
-    const handler = new FrozenDatasetHandler(deps);
-    handler.setTargetAutomation(QUIET);
+      );
+      deps.configStore.set(
+        'frozen:config',
+        { rootObject: 'Contact', axes: [], edgeCases: [], sasDir: dir },
+        'frozen',
+      );
+      const handler = new FrozenDatasetHandler(deps);
+      handler.setTargetAutomation(QUIET);
 
-    await handler.handle(request('frozen:load', { targetOrgId: 'tgt-org' }));
+      await handler.handle(request('frozen:load', { targetOrgId: 'tgt-org' }));
 
-    expect(posted('frozen:load:error')).toBeUndefined();
-    wentInWithoutItsAddress();
+      expect(posted('frozen:load:error')).toBeUndefined();
+    }
+
+    const entry = () => new AuditTrailStore(deps.configStore).list().entries[0];
+
+    it('goes in without it', async () => {
+      await loaded(JANE.Email);
+
+      wentInWithoutItsAddress();
+    });
+
+    it('is counted short of a field in the audit trail when it went without it, and not when it holds another form', async () => {
+      target = new RuledContactsOrg([], (email) => email !== 'jane@acme.com.test');
+
+      await loaded(JANE.Email, 'john@acme.com');
+
+      expect(target.contacts.map((row) => row['Email'])).toEqual(['jane@acme.com.test', undefined]);
+      expect(entry()).toMatchObject({
+        action: 'frozen_load',
+        objects: [{ objectApiName: 'Contact', created: 2, writtenWithoutFields: 1 }],
+        details: { contactPointOtherForm: 1, contactPointWithoutField: 1 },
+      });
+    });
+
+    it('is not counted short of a field at all when each holds another form of its address', async () => {
+      target = new RuledContactsOrg([], (email) => !email.endsWith('.test'));
+
+      await loaded(JANE.Email);
+
+      const [contacts] = entry()?.objects ?? [];
+      expect(contacts).toMatchObject({ created: 1 });
+      expect(contacts).not.toHaveProperty('writtenWithoutFields');
+      expect(entry()?.details).toMatchObject({
+        contactPointOtherForm: 1,
+        contactPointWithoutField: 0,
+      });
+    });
   });
 
   describe('masked in place', () => {

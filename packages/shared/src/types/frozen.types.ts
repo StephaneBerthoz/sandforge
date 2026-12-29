@@ -752,6 +752,11 @@ export interface FrozenRefusedField extends ForgeRefusedField {
    * another layout.
    */
   otherForm?: true;
+  /**
+   * Set when the records went without an address or a number the dataset
+   * holds unreachable, each other form of it refused too.
+   */
+  contactPoint?: true;
 }
 
 /**
@@ -764,6 +769,11 @@ export interface FrozenRefusedField extends ForgeRefusedField {
 export interface FrozenWrittenWithoutFields {
   /** Records written so. */
   rows: number;
+  /**
+   * Of them, those that hold every field of the dataset, an address or a
+   * number in another form: short of nothing. Absent when there is none.
+   */
+  otherFormOnly?: number;
   /** Each field they went without, with the refusal that named it. */
   fields: FrozenRefusedField[];
 }

@@ -184,7 +184,11 @@ export async function recordsSentAgain(
       continue;
     }
     const next = { ...without(payload, step.leftOut), ...step.forms };
-    const leftOut = step.leftOut.map((field) => leftOutOrReplaced(field, payload, picklistRuleFor));
+    const leftOut = step.leftOut.map((field): FieldRefused =>
+      isOther(field)
+        ? leftOutOrReplaced(field, payload, picklistRuleFor)
+        : { ...field, contactPoint: true },
+    );
     for (const { field, replacedWith } of leftOut) {
       if (replacedWith !== undefined) next[field] = replacedWith;
     }

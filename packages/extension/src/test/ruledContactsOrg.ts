@@ -1,6 +1,6 @@
 /**
  * An org of contacts whose validation rule refuses each one saved with an
- * email address, whatever its form, its error at the top of the page: a save
+ * email address, whatever its form unless told otherwise, its error at the top of the page: a save
  * answers the rule's words on no field, and the Tooling API alone says which
  * rule they are of and that its formula reads `Email`
  * (`validationRulesOrg.ts`). What a write into it comes to is then told by how
@@ -77,7 +77,14 @@ export class RuledContactsOrg {
   /** The contacts it holds: those it was made with, then those it took. */
   readonly contacts: Row[];
 
-  constructor(contacts: readonly Row[] = []) {
+  /**
+   * @param contacts - Those it holds before anything is sent.
+   * @param refuses - The addresses its rule refuses: every one when absent.
+   */
+  constructor(
+    contacts: readonly Row[] = [],
+    private readonly refuses: (email: string) => boolean = () => true,
+  ) {
     this.contacts = contacts.map((row) => ({ ...row }));
   }
 
@@ -139,7 +146,8 @@ export class RuledContactsOrg {
   ): Row {
     this.sent.push({ ...row });
     const held = key === undefined ? undefined : this.contacts.find((c) => c[key] === row[key]);
-    if ((row['Email'] ?? '') !== '') {
+    const email = String(row['Email'] ?? '');
+    if (email !== '' && this.refuses(email)) {
       return { success: false, errors: [ValidationRulesOrg.refusal(RULE_MESSAGE)] };
     }
     if (unwritable) return { success: false, errors: [unwritable] };

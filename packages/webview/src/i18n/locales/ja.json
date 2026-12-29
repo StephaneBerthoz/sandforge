@@ -4319,6 +4319,8 @@
       "loadedAt": "読み込み日時",
       "contactPoints": "メールと電話番号",
       "contactPointFields": "メールと電話の項目",
+      "contactPointOtherForm": "別の形式で書き込んだメールと電話番号",
+      "contactPointWithoutField": "どの形式も拒否され、省いたメールと電話番号",
       "contactPointValues": "メールと電話の値",
       "deliverability": "メールの到達性",
       "confirmed": "承認",

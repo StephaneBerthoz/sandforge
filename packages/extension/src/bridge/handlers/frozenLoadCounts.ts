@@ -25,9 +25,10 @@ export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
     counts.created += object.inserted;
     counts.failed += object.failed.length + object.skippedDuplicates.length;
     if (object.notInserted) counts.notSent = (counts.notSent ?? 0) + object.notInserted;
-    if (object.writtenWithoutFields) {
-      counts.writtenWithoutFields =
-        (counts.writtenWithoutFields ?? 0) + object.writtenWithoutFields.rows;
+    // One that holds another form of its address or its number lacks nothing.
+    const { rows = 0, otherFormOnly = 0 } = object.writtenWithoutFields ?? {};
+    if (rows > otherFormOnly) {
+      counts.writtenWithoutFields = (counts.writtenWithoutFields ?? 0) + rows - otherFormOnly;
     }
   }
   for (const placeholder of report.placeholders) {
@@ -43,6 +44,26 @@ export function frozenAuditObjects(report: Loaded): AuditObjectCounts[] {
     countsOf(failure.objectApiName).failed += 1;
   }
   return [...byObject.values()];
+}
+
+/**
+ * What became of the addresses and numbers the target refused as the dataset
+ * holds them, every field together, under the names a clone's entry gives them
+ * (`contactPointsAudit`): held in another form that reaches no one, and left
+ * out once each form was refused. Nothing of a load it refused none of.
+ */
+export function frozenContactPointsAudit({
+  perObject,
+}: Pick<Loaded, 'perObject'>):
+  | { contactPointOtherForm: number; contactPointWithoutField: number }
+  | Record<string, never> {
+  const fields = perObject.flatMap((object) => object.writtenWithoutFields?.fields ?? []);
+  const rowsOf = (refused: typeof fields): number => refused.reduce((sum, f) => sum + f.rows, 0);
+  const contactPointOtherForm = rowsOf(fields.filter((f) => f.otherForm));
+  const contactPointWithoutField = rowsOf(fields.filter((f) => f.contactPoint));
+  return contactPointOtherForm + contactPointWithoutField > 0
+    ? { contactPointOtherForm, contactPointWithoutField }
+    : {};
 }
 
 /** The records a load went through: those above, and those it found in the target and kept. */

@@ -155,6 +155,8 @@ export type FieldToLeaveOut = Omit<ForgeRefusedField, 'rows' | 'refusedBy'> & {
  */
 export interface WrittenWithoutFields<F extends ForgeRefusedField = ForgeRefusedField> {
   rows: number;
+  /** Of them, those that lack none: each field refused is in another form that reaches no one. */
+  otherFormOnly?: number;
   fields: F[];
 }
 
@@ -277,6 +279,7 @@ export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherFor
 ): WrittenWithoutFields<F> {
   const sum = into ?? { rows: 0, fields: [] };
   sum.rows += from.rows;
+  if (from.otherFormOnly) sum.otherFormOnly = (sum.otherFormOnly ?? 0) + from.otherFormOnly;
   for (const field of from.fields) {
     const known = sum.fields.find(
       (f) =>

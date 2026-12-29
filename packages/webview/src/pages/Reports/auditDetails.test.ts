@@ -83,6 +83,13 @@ describe('auditDetailLines', () => {
     ]);
   });
 
+  it('says how many emails and phones a run wrote in another form, and how many it left out', () => {
+    expect(said({ contactPointOtherForm: 2, contactPointWithoutField: 1 })).toEqual([
+      'Emails and phones written in another form: 2',
+      'Emails and phones left out, each form refused: 1',
+    ]);
+  });
+
   it('keeps an unset flag readable, since a set one says its name alone', () => {
     expect(said({ sweep: false })).toEqual(['Sweep: false']);
   });

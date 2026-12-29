@@ -4768,6 +4768,8 @@
       "loadedAt": "Chargé le",
       "contactPoints": "E-mails et téléphones",
       "contactPointFields": "Champs e-mail et téléphone",
+      "contactPointOtherForm": "E-mails et téléphones écrits sous une autre forme",
+      "contactPointWithoutField": "E-mails et téléphones omis, chaque forme refusée",
       "contactPointValues": "Valeurs e-mail et téléphone",
       "deliverability": "Délivrabilité des e-mails",
       "confirmed": "Confirmé",

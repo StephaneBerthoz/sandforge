@@ -4768,6 +4768,8 @@
       "loadedAt": "Geladen am",
       "contactPoints": "E-Mails und Telefonnummern",
       "contactPointFields": "Felder für E-Mail und Telefon",
+      "contactPointOtherForm": "E-Mails und Telefonnummern in anderer Form geschrieben",
+      "contactPointWithoutField": "E-Mails und Telefonnummern weggelassen, jede Form abgelehnt",
       "contactPointValues": "Werte für E-Mail und Telefon",
       "deliverability": "E-Mail-Zustellbarkeit",
       "confirmed": "Bestätigt",

@@ -5516,6 +5516,7 @@ export class FrozenDatasetLoader {
           inserted(referenceId, answer.id, payload);
           result.writtenWithoutFields = addWrittenWithoutFields(result.writtenWithoutFields, {
             rows: 1,
+            ...(row.fields.every(({ otherForm }) => otherForm) ? { otherFormOnly: 1 } : {}),
             fields: row.fields.map((field) => ({ ...field, rows: 1 })),
           });
           for (const { field, replacedWith, otherForm } of row.fields) {

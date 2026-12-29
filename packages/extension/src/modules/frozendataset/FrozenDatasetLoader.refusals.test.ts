@@ -510,6 +510,7 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
         failed: [],
         writtenWithoutFields: {
           rows: 1,
+          otherFormOnly: 1,
           fields: [
             {
               field: 'Contact_Email__c',
@@ -549,6 +550,9 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
         { field: 'Tier__c', refusedBy: 'restricted-picklist' },
         { field: 'Contact_Email__c', refusedBy: 'validation-rule', otherForm: true },
       ]);
+      // It lacks its tier, and no address or number.
+      expect(account?.writtenWithoutFields).not.toHaveProperty('otherFormOnly');
+      expect(account?.writtenWithoutFields?.fields[0]).not.toHaveProperty('contactPoint');
     });
 
     it('writes it in each layout of its number a rule on the field refuses, then without it', async () => {
@@ -568,6 +572,8 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
       expect(account).toMatchObject({ inserted: 2, failed: [] });
       expect(account?.writtenWithoutFields?.fields).toHaveLength(1);
       expect(account?.writtenWithoutFields?.fields[0]).not.toHaveProperty('otherForm');
+      expect(account?.writtenWithoutFields).toMatchObject({ fields: [{ contactPoint: true }] });
+      expect(account?.writtenWithoutFields).not.toHaveProperty('otherFormOnly');
     });
 
     it('sends it once for a rule that reads neither, and says so', async () => {

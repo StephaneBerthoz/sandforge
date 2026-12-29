@@ -408,11 +408,18 @@ describe('addWrittenWithoutFields', () => {
     const formed = { ...refused, otherForm: true as const };
 
     const sum = addWrittenWithoutFields(
-      addWrittenWithoutFields({ rows: 1, fields: [formed] }, { rows: 1, fields: [refused] }),
-      { rows: 1, fields: [formed] },
+      addWrittenWithoutFields(
+        { rows: 1, otherFormOnly: 1, fields: [formed] },
+        { rows: 1, fields: [refused] },
+      ),
+      { rows: 1, otherFormOnly: 1, fields: [formed] },
     );
 
-    expect(sum).toEqual({ rows: 3, fields: [{ ...formed, rows: 2 }, refused] });
+    expect(sum).toEqual({
+      rows: 3,
+      otherFormOnly: 2,
+      fields: [{ ...formed, rows: 2 }, refused],
+    });
     expect(writtenWithoutFieldsNote(sum)).toBe(
       ', 2 written with another form of Email that reaches no one: a validation rule of the ' +
         'target refused it, FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address, 1 written ' +

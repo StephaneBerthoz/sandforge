@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frozenAuditObjects, loadedRecords } from './frozenLoadCounts.js';
+import { frozenAuditObjects, frozenContactPointsAudit, loadedRecords } from './frozenLoadCounts.js';
 
 type Loaded = Parameters<typeof loadedRecords>[0];
 
@@ -27,6 +27,65 @@ describe('frozenAuditObjects', () => {
       expect.objectContaining({ objectApiName: 'Contact', created: 0, failed: 1, notSent: 4 }),
       expect.objectContaining({ objectApiName: 'Case', deleted: 1 }),
     ]);
+  });
+});
+
+/** A load whose contacts were refused for an address, a phone and a picklist. */
+const refusedOn = (rows: number, otherFormOnly?: number): Loaded =>
+  ({
+    ...LOADED,
+    perObject: [
+      {
+        objectApiName: 'Contact',
+        inserted: 9,
+        reused: 0,
+        skippedDuplicates: [],
+        failed: [],
+        writtenWithoutFields: {
+          rows,
+          ...(otherFormOnly ? { otherFormOnly } : {}),
+          fields: [
+            {
+              field: 'Email',
+              reason: 'No',
+              refusedBy: 'validation-rule',
+              rows: 4,
+              otherForm: true,
+            },
+            {
+              field: 'Phone',
+              reason: 'No',
+              refusedBy: 'validation-rule',
+              rows: 2,
+              otherForm: true,
+            },
+            {
+              field: 'Phone',
+              reason: 'No',
+              refusedBy: 'validation-rule',
+              rows: 1,
+              contactPoint: true,
+            },
+            { field: 'Tier__c', reason: 'No', refusedBy: 'restricted-picklist', rows: 1 },
+          ],
+        },
+      },
+    ],
+  }) as unknown as Loaded;
+
+describe('the records a load wrote again without a field, or with another form of it', () => {
+  it('counts short of a field those that lack one, and none that holds them all', () => {
+    expect(frozenAuditObjects(refusedOn(6, 4))[0]).toMatchObject({ writtenWithoutFields: 2 });
+    expect(frozenAuditObjects(refusedOn(6, 6))[0]).not.toHaveProperty('writtenWithoutFields');
+    expect(frozenAuditObjects(refusedOn(6))[0]).toMatchObject({ writtenWithoutFields: 6 });
+  });
+
+  it('counts the emails and phones held under another form and those left out, as a clone’s entry does', () => {
+    expect(frozenContactPointsAudit(refusedOn(6, 4))).toEqual({
+      contactPointOtherForm: 6,
+      contactPointWithoutField: 1,
+    });
+    expect(frozenContactPointsAudit(LOADED)).toEqual({});
   });
 });
 

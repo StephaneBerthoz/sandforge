@@ -5,7 +5,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type {
   AuditAction,
-  AuditObjectCounts,
   AuditOutcome,
   CheckpointReplayAnnex,
   CheckpointReplayChangedSince,
@@ -227,7 +226,7 @@ import {
 import { logger } from '../../logger.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
-import { frozenAuditObjects, loadedRecords } from './frozenLoadCounts.js';
+import { frozenAuditObjects, frozenContactPointsAudit, loadedRecords } from './frozenLoadCounts.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import { organizationRead } from '../../core/precheck/orgKindLive.js';
@@ -4308,7 +4307,7 @@ export class FrozenDatasetHandler implements DomainHandler {
     let writers: LoadWriters | undefined;
     const recordLoad = (
       outcome: AuditOutcome,
-      objects?: AuditObjectCounts[],
+      written?: LoadWritten,
       carried?: Record<string, number>,
       code?: string,
     ): void => {
@@ -4344,6 +4343,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         ...(marked ? { sas: sasMark, startedAt, ...(lastWriteAt ? { lastWriteAt } : {}) } : {}),
         ...emailsSaid,
         ...replaySaid,
+        ...(written ? frozenContactPointsAudit(written) : {}),
       };
       recordWriteRun(this.deps, {
         ...audited,
@@ -4351,7 +4351,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         orgId: parsed.targetOrgId,
         outcome,
         guard: guardDecision,
-        objects,
+        objects: written && frozenAuditObjects(written),
         source: { origin: replay ? 'checkpoint' : 'dataset', label: datasetLabel },
         carried,
         ...(code ? { code } : {}),
@@ -4794,7 +4794,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const outcome = frozenOutcome(report);
       recordLoad(
         verification !== undefined && outcome === 'success' ? 'partial' : outcome,
-        frozenAuditObjects(report),
+        report,
         await frozenCarried(dataset, mappingStore),
       );
 
@@ -4914,7 +4914,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         const outcome = cancelledFrozenOutcome(err.written);
         recordLoad(
           outcome,
-          frozenAuditObjects(err.written),
+          err.written,
           undefined,
           outcome === 'stopped' ? 'LOAD_CANCELLED' : undefined,
         );
@@ -4974,7 +4974,7 @@ export class FrozenDatasetHandler implements DomainHandler {
       const wroteNothing = failed === undefined && !reported && !batchLetThrough;
       recordLoad(
         stopped || wroteNothing ? 'stopped' : 'failure',
-        failed ? frozenAuditObjects(failed.written) : undefined,
+        failed?.written,
         undefined,
         // The code of a journal the disk refused is what tells the page why the load stopped.
         refusedFirst?.code ??
