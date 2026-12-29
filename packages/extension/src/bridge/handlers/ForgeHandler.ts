@@ -6921,11 +6921,9 @@ export class ForgeHandler implements DomainHandler {
         // A window closed during the run's first insert call left no record
         // the journal names, and the call's records in the target: kept, so
         // that the run can be taken up, and the call looked for first.
-        const named =
-          read.created.length +
-            (read.unattributed ?? []).length +
-            (read.relationsFilled ?? []).length >
-          0;
+        const named = [read.created, read.unattributed, read.relationsFilled].some(
+          (rows) => (rows ?? []).length > 0,
+        );
         if (named || journal.callsInFlight(read.journalId) > 0) {
           // A part that took the run up may link to what an earlier part
           // created: the journal read whole says which.
