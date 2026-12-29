@@ -17,11 +17,19 @@
  * the preview read the org, by its `CreatedDate`, to the second before: the
  * rewind's rule — a run never does more than its user confirmed, and a busy
  * org never keeps one going. What was made since is left, and counted once
- * the passes are through (`madeSince`). An object whose records have no
- * `CreatedDate` is read whole, and said so. A pass that still reads more
+ * the passes are through (`madeSince`). A pass that still reads more
  * records than the preview counted of its object — records brought back from
  * the recycle bin since — stops the run there: the org changed beyond what
  * was confirmed (`ORG_CHANGED`).
+ *
+ * **An object with no creation date** is read by the stamp of its last change
+ * (`emptyDating.ts`), and what was changed since is left with what was made
+ * since. Its ids are read, and what they leave counted, before the first
+ * delete: the run's own deletes may move that stamp — a lookup the org
+ * empties, a flow that fires — and a pass that read at its turn would leave
+ * records for a change nobody made. One nothing dates is left out by the
+ * preview; a run confirmed by an earlier version leaves its records and says
+ * why.
  *
  * **Drafts first.** An activated order refuses its own delete, and its
  * account's: the delete core sets the passes' own back to Draft before its
@@ -78,6 +86,13 @@ import {
   type TableToRead,
 } from '../../../core/removal/tableIds.js';
 import { IdSpool, RecordKeySet } from '../../checkpoint/spooledRunRecords.js';
+import {
+  changeColumnOf,
+  columnsFrom,
+  refusedFor,
+  UNDATED,
+  type DatingColumn,
+} from './emptyDating.js';
 import { deletedRowsOf } from './emptyRelations.js';
 import type { EmptyJournal } from './emptyJournal.js';
 
@@ -129,18 +144,19 @@ interface ReadPass {
   spool: IdSpool;
   count: number;
   sinceRead: boolean;
+  datedBy: DatingColumn;
+  /** Read by its change stamp, the records it left. */
+  madeSince?: number;
 }
 
-/** The second before `at`, as a SOQL date-time: what was made in the preview's second is left too. */
-export function madeBeforeCondition(at: string): string {
+/**
+ * The second before `at`, as a SOQL date-time: what was made in the preview's
+ * second is left too. By a change stamp, what was changed in it as well.
+ */
+export function madeBeforeCondition(at: string, datedBy: DatingColumn = 'CreatedDate'): string {
   const ms = Math.floor(Date.parse(at) / 1000) * 1000;
   if (!Number.isFinite(ms)) throw new RangeError(`Not a date-time: ${at}`);
-  return `CreatedDate < ${new Date(ms).toISOString().replace('.000Z', 'Z')}`;
-}
-
-/** Whether the org refused a read for a `CreatedDate` the object does not have. */
-function noCreatedDate(err: unknown): boolean {
-  return /CreatedDate/.test(extractErrorMessage(err));
+  return `${datedBy} < ${new Date(ms).toISOString().replace('.000Z', 'Z')}`;
 }
 
 /** `conditions` joined, each in parentheses; nothing for none. */
@@ -229,7 +245,6 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
   const stopped = (): boolean => signal.aborted;
   let changed: DataOpsEmptyRefusal | undefined;
   let deletedAny = false;
-  const since = madeBeforeCondition(head.readAt);
   const confirmed = new Map(head.passes.map((pass) => [pass.objectApiName, pass]));
   /**
    * The condition a pass reads its records by, as its preview settled it —
@@ -260,11 +275,16 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       0,
     );
 
-  /** Read the ids of `table` into `dir`, without `since` when the object has no `CreatedDate`. */
+  /**
+   * Read the ids of `table` into `dir`, by the first column from `datedBy` on
+   * the org has: a preview says which, a journal of an earlier version does
+   * not. `undated` when it has none of them, and no id was read.
+   */
   const spool = async (
     dir: string,
     table: TableToRead & { own?: string },
-  ): Promise<{ spool: IdSpool; sinceRead: boolean } | undefined> => {
+    datedBy: DatingColumn = 'CreatedDate',
+  ): Promise<{ spool: IdSpool; datedBy: DatingColumn } | 'undated' | undefined> => {
     const read = async (filter: string | undefined): Promise<IdSpool | undefined> => {
       const done = await spoolTableIds(
         org.ids,
@@ -274,19 +294,40 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
       );
       return done.stopped ? undefined : done.spool;
     };
+    for (const column of columnsFrom(datedBy)) {
+      const before = madeBeforeCondition(head.readAt, column);
+      try {
+        const ids = await read(joined([table.filter, table.own, before]));
+        return ids ? { spool: ids, datedBy: column } : undefined;
+      } catch (err: unknown) {
+        if (!refusedFor(err, column)) throw err;
+      }
+    }
+    return 'undated';
+  };
+
+  /** Of `objectApiName`'s records, those `datedBy` says came after the preview; nothing when the org would not say. */
+  const cameSince = async (
+    objectApiName: string,
+    datedBy: DatingColumn,
+  ): Promise<number | undefined> => {
+    const after = madeBeforeCondition(head.readAt, datedBy).replace(' < ', ' >= ');
     try {
-      const read1 = await read(joined([table.filter, table.own, since]));
-      return read1 ? { spool: read1, sinceRead: true } : undefined;
-    } catch (err: unknown) {
-      if (!noCreatedDate(err)) throw err;
-      notes.push(
-        `${table.objectApiName} has no CreatedDate: its records were read whole, those made ` +
-          'after the simulation among them.',
+      const answer = await org.deletion.query(
+        `SELECT COUNT() FROM ${assertSoqlIdentifier(objectApiName)} WHERE ${joined([rowsOf(objectApiName), after])}`,
       );
-      const read2 = await read(joined([table.filter, table.own]));
-      return read2 ? { spool: read2, sinceRead: false } : undefined;
+      return answer.totalSize;
+    } catch (err: unknown) {
+      notes.push(
+        `Whether ${objectApiName} records were made after the simulation could not be read: ` +
+          extractErrorMessage(err),
+      );
+      return undefined;
     }
   };
+
+  /** The passes whose object nothing dates: none of their records is read or sent. */
+  const undated = new Set<string>();
 
   /** A pass's ids, read once: from its spool when an earlier attempt read them, else from the org now. */
   const readPass = (objectApiName: string): Promise<ReadPass | undefined> => {
@@ -302,12 +343,19 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
           spool: await IdSpool.open(dir, EMPTYING),
           count: before.count,
           sinceRead: before.sinceRead,
+          datedBy: before.datedBy ?? 'CreatedDate',
+          ...(before.madeSince !== undefined ? { madeSince: before.madeSince } : {}),
         };
       }
       if (stopped()) return undefined;
       const own = rowsOf(objectApiName);
-      const read = await spool(dir, { objectApiName, ...(own !== undefined ? { own } : {}) });
-      if (!read) return undefined;
+      const read = await spool(
+        dir,
+        { objectApiName, ...(own !== undefined ? { own } : {}) },
+        confirmed.get(objectApiName)?.datedBy,
+      );
+      if (read === 'undated') undated.add(objectApiName);
+      if (!read || read === 'undated') return undefined;
       const count = read.spool.count;
       const counted = confirmed.get(objectApiName)?.records;
       if (counted !== undefined && count > counted) {
@@ -322,9 +370,20 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
         internal.abort();
         return undefined;
       }
-      await journal.spooled({ objectApiName, place, count, sinceRead: read.sinceRead });
+      const byChange = changeColumnOf(read.datedBy);
+      const left =
+        byChange.datedBy === undefined ? undefined : await cameSince(objectApiName, read.datedBy);
+      const madeSince = left === undefined ? {} : { madeSince: left };
+      await journal.spooled({
+        objectApiName,
+        place,
+        count,
+        sinceRead: true,
+        ...byChange,
+        ...madeSince,
+      });
       readCounts.set(objectApiName, count);
-      return { spool: read.spool, count, sinceRead: read.sinceRead };
+      return { spool: read.spool, count, sinceRead: true, datedBy: read.datedBy, ...madeSince };
     })();
     reads.set(objectApiName, reading);
     return reading;
@@ -388,6 +447,11 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     }
   };
 
+  // Read by their change stamp before anything of the run changes a record.
+  for (const pass of head.passes) {
+    if (pass.datedBy !== undefined && !stopped()) await readPass(pass.objectApiName);
+  }
+
   // The records going along that are past Draft, set back first.
   const draftedAlong: Drafted[] = [];
   for (const [at, along] of head.toDraftAlong.entries()) {
@@ -396,6 +460,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     const dir = journal.idsDirOf(head.passes.length + at, along.objectApiName);
     const read = await spool(dir, { objectApiName: along.objectApiName, filter: along.condition });
     if (!read) break;
+    if (read === 'undated') continue;
     const { drafted } = await backToDraft(
       org.deletion,
       [{ objectApiName: along.objectApiName }],
@@ -441,14 +506,17 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
 
   const readOf = new Map<string, ReadPass | undefined>();
   for (const [name, reading] of reads) readOf.set(name, await reading.catch(() => undefined));
-  const passes = outcome.objects.map((object) =>
-    passResultOf(
+  const passes = outcome.objects.map((object) => {
+    const pass = passResultOf(
       object,
       readOf.get(object.objectApiName),
       confirmed.get(object.objectApiName)?.records,
       outcome.cancelled,
-    ),
-  );
+    );
+    return undated.has(object.objectApiName) && !outcome.cancelled
+      ? { ...pass, refused: pass.planned, reasons: [UNDATED] }
+      : pass;
+  });
 
   // What was made after the preview, which the reads left: counted once the
   // passes are through, so that a table left holding them is said so.
@@ -456,19 +524,12 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     for (const pass of passes) {
       const read = readOf.get(pass.objectApiName);
       if (!read?.sinceRead) continue;
-      const own = rowsOf(pass.objectApiName);
-      const after = since.replace('CreatedDate <', 'CreatedDate >=');
-      try {
-        const answer = await org.deletion.query(
-          `SELECT COUNT() FROM ${assertSoqlIdentifier(pass.objectApiName)} WHERE ${joined([own, after])}`,
-        );
-        if (answer.totalSize > 0) pass.madeSince = answer.totalSize;
-      } catch (err: unknown) {
-        notes.push(
-          `Whether ${pass.objectApiName} records were made after the simulation could not be read: ` +
-            extractErrorMessage(err),
-        );
-      }
+      const byChange = changeColumnOf(read.datedBy);
+      const left =
+        byChange.datedBy === undefined
+          ? await cameSince(pass.objectApiName, read.datedBy)
+          : read.madeSince;
+      Object.assign(pass, byChange, left ? { madeSince: left } : {});
     }
   }
 

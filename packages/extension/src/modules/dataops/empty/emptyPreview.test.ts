@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assetsOrg, salesOrg } from '../../../test/emptyFixtureOrg';
+import { assetsOrg, EmptyFixtureOrg, salesOrg } from '../../../test/emptyFixtureOrg';
 import { previewEmpty, type EmptyPreviewInput } from './emptyPreview';
 
 const TOOLING = ['ApexClass'];
@@ -172,6 +172,43 @@ describe('previewEmpty, objects picked', () => {
     // 4 accounts, less the 2 their cases keep, with everything under them;
     // along: the person account's contact and its relation to it.
     expect(result.total).toEqual({ records: 4, objects: 3, uncounted: [] });
+  });
+});
+
+describe('previewEmpty, objects with no creation date', () => {
+  it('says which change stamp reads their records, prices every id its pass reads first, and counts nothing of one nothing dates', async () => {
+    const org = new EmptyFixtureOrg([
+      {
+        name: 'Site__c',
+        children: [{ childSObject: 'Badge__c', field: 'Site__c', cascadeDelete: true }],
+        rows: [{ Id: 'S1' }],
+      },
+      {
+        name: 'Badge__c',
+        dates: ['SystemModstamp'],
+        fields: [{ name: 'Site__c', referenceTo: ['Site__c'], relationshipName: 'Site__r' }],
+        rows: [{ Id: 'B1', Site__c: 'S1' }, { Id: 'B2' }],
+      },
+      { name: 'Undated__c', dates: [], rows: [{ Id: 'U1' }] },
+    ]);
+    const { result } = await preview(
+      { mode: 'objects', objects: ['Site__c', 'Badge__c', 'Undated__c'] },
+      {},
+      org,
+    );
+
+    expect(result.passes).toEqual([
+      { objectApiName: 'Site__c', records: { records: 1 }, sent: { records: 1 } },
+      {
+        objectApiName: 'Badge__c',
+        records: { records: 2 },
+        sent: { records: 1 },
+        datedBy: 'SystemModstamp',
+      },
+    ]);
+    expect(result.cost.passes.map((pass) => pass.records)).toEqual([1, 2]);
+    expect(result.leftOut).toEqual([{ objectApiName: 'Undated__c', reason: 'undated' }]);
+    expect(org.sent.some(({ soql }) => soql.includes('Undated__c'))).toBe(false);
   });
 });
 

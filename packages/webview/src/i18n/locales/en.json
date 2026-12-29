@@ -11308,6 +11308,7 @@
       "notDeletable": "You may not query or delete its records",
       "notDescribed": "The org would not describe it",
       "noRecycleBin": "No recycle bin: its records would be gone for good, beyond any Undo",
+      "undated": "Nothing dates its records: those made since the simulation could not be told apart and left",
       "notForGood": "A file is never deleted for good"
     },
     "options": {
@@ -11372,6 +11373,7 @@
       "archived": "of them {{records}} archived",
       "kept": "{{records}} kept: the standard price book",
       "blocked": "{{records}} kept by what blocks them: they stay",
+      "datedByChange": "Its records have no creation date: those changed after the count are left too",
       "along": "Records of other objects that go along with them",
       "alongLine": "{{records}} {{object}}, by {{via}}",
       "alongBlocking": "{{records}} more of them block the delete and stay.",
@@ -11475,6 +11477,8 @@
       },
       "madeSince_one": "{{formatted}} record made since the simulation is left as it is",
       "madeSince_other": "{{formatted}} records made since the simulation are left as they are",
+      "changedSince_one": "{{formatted}} record made or changed since the simulation is left as it is",
+      "changedSince_other": "{{formatted}} records made or changed since the simulation are left as they are",
       "removedRuns_one": "The journal of the org's earlier emptying was let go: Undo reaches this one alone.",
       "removedRuns_other": "The journals of the org's earlier emptyings were let go: Undo reaches this one alone.",
       "undo": "Undo…",

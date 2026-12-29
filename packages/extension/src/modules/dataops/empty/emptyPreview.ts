@@ -17,6 +17,7 @@
 import { CONCURRENT_DESCRIBE_LIMIT } from '../../forge/orgConcurrency.js';
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
 import type { GlobalObject } from '../../checkpoint/checkpointScope.js';
+import type { DataOpsEmptyChangeColumn } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import type { DeleteMode } from '../../../core/removal/deleteRecords.js';
 import { setBackToDraftOf } from '../../../core/removal/recordsToDraft.js';
@@ -29,6 +30,7 @@ import {
   type EmptyCounts,
 } from './emptyCounts.js';
 import { deletedForGood, EMPTY_FIXED_READS, emptyCostOf, type EmptyCost } from './emptyCost.js';
+import { changeColumnOf, datedByOf } from './emptyDating.js';
 import { emptyOrderOf, type BeforeParent, type OrderConstraint } from './emptyOrder.js';
 import {
   affectedBy,
@@ -85,6 +87,8 @@ export interface EmptyPreviewPass {
   sent: Counted;
   archived?: Counted;
   kept?: Counted;
+  /** Set where its records have no creation date: the change stamp its pass reads them by (`emptyDating.ts`). */
+  datedBy?: DataOpsEmptyChangeColumn;
 }
 
 /** What an emptying would do, said before it does anything. */
@@ -230,6 +234,11 @@ export async function previewEmpty(
     undo: input.deleteMode === 'recycle',
   });
 
+  const passes = counts.objects.map((object): EmptyPreviewPass => ({
+    ...object,
+    ...changeColumnOf(datedByOf(describes.get(object.objectApiName)?.fields ?? [])),
+  }));
+
   const uncounted = [
     ...counts.objects.filter((object) => numberOf(object.records) === undefined),
     ...counts.along.filter((object) => numberOf(object.records) === undefined),
@@ -275,14 +284,17 @@ export async function previewEmpty(
 
   const cost = emptyCostOf({
     mode: input.deleteMode,
-    passes: counts.objects.map((object) => ({
+    passes: passes.map((object) => ({
       objectApiName: object.objectApiName,
       // An order's ids are read before the first delete, to set those past
-      // Draft back to it: its pass sends every one, those its account took
-      // along answered gone.
+      // Draft back to it, and so are those of an object read by its change
+      // stamp: its pass sends every one, those its account took along
+      // answered gone.
       records:
         numberOf(
-          setBackToDraftOf([object.objectApiName]).length > 0 ? object.records : object.sent,
+          object.datedBy !== undefined || setBackToDraftOf([object.objectApiName]).length > 0
+            ? object.records
+            : object.sent,
         ) ?? 0,
     })),
     toDraft: activated,
@@ -298,7 +310,7 @@ export async function previewEmpty(
   return {
     mode: scope.mode,
     deleteMode: input.deleteMode,
-    passes: counts.objects,
+    passes,
     along: counts.along,
     leftOut: settled.leftOut,
     refusals: counts.refusals,

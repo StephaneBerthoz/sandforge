@@ -1209,6 +1209,7 @@ export async function runEmptyAct(
           ...(pass.records.records !== undefined ? { records: pass.records.records } : {}),
           ...(pass.sent.records !== undefined ? { sent: pass.sent.records } : {}),
           ...(pass.rows !== undefined ? { rows: pass.rows } : {}),
+          ...(pass.datedBy !== undefined ? { datedBy: pass.datedBy } : {}),
         })),
         toDraftAlong: (going as EmptyPreview).toDraftAlong,
         beforeParent: (going as EmptyPreview).beforeParent,

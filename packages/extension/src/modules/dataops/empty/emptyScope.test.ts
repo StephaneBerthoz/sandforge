@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { salesOrg } from '../../../test/emptyFixtureOrg';
+import { EmptyFixtureOrg, salesOrg } from '../../../test/emptyFixtureOrg';
 import { wholeOrgScope } from '../../forge/wholeOrgScope';
 import { emptyDescribeSchema, type EmptyDescribe } from './emptyRelations';
 import {
@@ -292,5 +292,25 @@ describe('settleEmptyScope', () => {
 
     expect(settled.objects).toEqual([]);
     expect(reasons(settled.leftOut)).toEqual({ Lead: 'notDeletable' });
+  });
+
+  it('leaves out an object nothing dates the records of, and keeps one dated by its last change alone', async () => {
+    const dated = new EmptyFixtureOrg([
+      { name: 'Badge__c', dates: ['SystemModstamp'] },
+      { name: 'Undated__c', dates: [] },
+    ]);
+    const scope = emptyScopeOf(dated.global(), TOOLING, {
+      mode: 'objects',
+      objects: ['Badge__c', 'Undated__c'],
+    });
+    const describes = new Map<string, EmptyDescribe>();
+    for (const name of scope.objects) {
+      describes.set(name, emptyDescribeSchema.parse(await dated.describe(name)));
+    }
+
+    const settled = settleEmptyScope(scope, describes);
+
+    expect(settled.objects).toEqual(['Badge__c']);
+    expect(settled.leftOut).toEqual([{ objectApiName: 'Undated__c', reason: 'undated' }]);
   });
 });

@@ -2193,7 +2193,12 @@ A run is refused before its first delete, every refusal said at once:
 - the org changed since the simulation beyond what it showed: an object it did
   not show, more records going along, more that no undo would bring back, or
   a user who now sees less. Records of the objects emptied made since the
-  simulation are left, and counted.
+  simulation are left, and counted. An object whose records have no
+  `CreatedDate` is read by the stamp of their last change, `SystemModstamp` or
+  `LastModifiedDate`: those changed since are left and counted too, which the
+  simulation says of it. An object with none of the three is left out, with
+  why, before a record of it is counted: nothing would tell what someone made
+  since from what was confirmed.
 
 Then Production Guard is asked, a delete or a delete for good, and the run
 holds the org's lock to its end. Each object goes by REST calls of 200 under

@@ -11308,6 +11308,7 @@
       "notDeletable": "Vous ne pouvez ni lire ni supprimer ses enregistrements",
       "notDescribed": "L'org n'a pas voulu le décrire",
       "noRecycleBin": "Sans corbeille : ses enregistrements disparaîtraient définitivement, hors de portée d'Annuler",
+      "undated": "Rien ne date ses enregistrements : ceux créés depuis la simulation ne pourraient être ni reconnus ni laissés",
       "notForGood": "Un fichier n'est jamais supprimé définitivement"
     },
     "options": {
@@ -11372,6 +11373,7 @@
       "archived": "dont {{records}} archivés",
       "kept": "{{records}} gardés : le catalogue standard",
       "blocked": "{{records}} retenus par ce qui les bloque : ils restent",
+      "datedByChange": "Ses enregistrements n'ont pas de date de création : ceux modifiés après le comptage restent aussi",
       "along": "Enregistrements d'autres objets qui partent avec eux",
       "alongLine": "{{records}} {{object}}, par {{via}}",
       "alongBlocking": "{{records}} autres bloquent la suppression et restent.",
@@ -11475,6 +11477,8 @@
       },
       "madeSince_one": "{{formatted}} enregistrement créé depuis la simulation reste tel quel",
       "madeSince_other": "{{formatted}} enregistrements créés depuis la simulation restent tels quels",
+      "changedSince_one": "{{formatted}} enregistrement créé ou modifié depuis la simulation reste tel quel",
+      "changedSince_other": "{{formatted}} enregistrements créés ou modifiés depuis la simulation restent tels quels",
       "removedRuns_one": "Le journal du vidage précédent de l'org a été abandonné : Annuler n'atteint que celui-ci.",
       "removedRuns_other": "Les journaux des vidages précédents de l'org ont été abandonnés : Annuler n'atteint que celui-ci.",
       "undo": "Annuler…",

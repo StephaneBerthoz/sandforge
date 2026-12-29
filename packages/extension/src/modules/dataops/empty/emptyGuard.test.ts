@@ -237,11 +237,21 @@ describe('peopleActiveIn', () => {
   });
 
   it('names an object it could not read, and never takes it for one nobody changed', async () => {
-    const { conn } = orgAnswering(() => new Error("No such column 'LastModifiedDate'"));
+    const { conn } = orgAnswering(() => new Error('INSUFFICIENT_ACCESS: no access to Odd__c'));
     const active = await peopleActiveIn(conn as never, ['Odd__c'], [], '2026-11-12T09:00:00.000Z');
     expect(active.people).toEqual([]);
-    expect(active.unread).toEqual(["Odd__c: No such column 'LastModifiedDate'"]);
+    expect(active.unread).toEqual(['Odd__c: INSUFFICIENT_ACCESS: no access to Odd__c']);
     expect(peopleActiveRefusal('dev', active)).toBeUndefined();
+  });
+
+  it('says in its own words that an object keeps no last change', async () => {
+    const { conn } = orgAnswering(
+      () => new Error("INVALID_FIELD: No such column 'LastModifiedById' on entity 'Odd__c'."),
+    );
+    const active = await peopleActiveIn(conn as never, ['Odd__c'], [], '2026-11-12T09:00:00.000Z');
+    expect(active.unread).toEqual([
+      'Odd__c (its records keep neither who changed them last nor when)',
+    ]);
   });
 
   it('names the people for the page, one read, and shows an Id where the org gave no name', async () => {

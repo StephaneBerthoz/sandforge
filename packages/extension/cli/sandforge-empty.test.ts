@@ -28,6 +28,7 @@ import {
   previewLines,
   refusalWords,
   runIdOf,
+  runLines,
   type EmptyPreviewAnswer,
 } from './sandforge-empty.js';
 import type { DataOpsEmptyHandler } from '../src/bridge/handlers/DataOpsEmptyHandler.js';
@@ -792,6 +793,47 @@ describe('sandforge-empty: what a count leaves out, said', () => {
         'refuses an account until the accounts its contacts are related to have gone, so two ' +
         'whose contacts are related each to the other stay, unless AccountContactRelation is ' +
         'emptied too',
+    );
+  });
+
+  it('says which records with no creation date it leaves once changed, and the objects nothing dates', async () => {
+    const lines = await linesOf((preview) => ({
+      passes: preview.passes.map((pass) =>
+        pass.objectApiName === 'Account' ? { ...pass, datedBy: 'SystemModstamp' } : pass,
+      ),
+      leftOut: [{ objectApiName: 'Undated__c', reason: 'undated' }],
+    }));
+
+    expect(lines.find((line) => line.startsWith('  Account '))).toMatch(
+      /; its records have no creation date: those changed after the read are left too$/,
+    );
+    expect(lines).toContain(
+      '  Undated__c: nothing dates its records: those made since could not be told apart and left',
+    );
+  });
+
+  it('counts what a run left as made since, or as made or changed since where only a change is dated', () => {
+    const pass = { planned: 1, deleted: 1, gone: 0, refused: 0, madeSince: 2, reasons: [] };
+    const lines = runLines('DEV', {
+      runId: 'em-20261112-100000-abcd',
+      status: 'success',
+      hard: false,
+      passes: [
+        { ...pass, objectApiName: 'Account' },
+        { ...pass, objectApiName: 'Badge__c', datedBy: 'SystemModstamp' },
+      ],
+      totals: { deleted: 2, gone: 0, refused: 0, notReached: 0 },
+      undo: { offered: true },
+      notes: [],
+      startedAt: '2026-11-12T10:00:00.000Z',
+      finishedAt: '2026-11-12T10:00:01.000Z',
+    });
+
+    expect(lines.find((line) => line.startsWith('  Account '))).toMatch(
+      /deleted 1, made since and left 2$/,
+    );
+    expect(lines.find((line) => line.startsWith('  Badge__c '))).toMatch(
+      /deleted 1, made or changed since and left 2$/,
     );
   });
 

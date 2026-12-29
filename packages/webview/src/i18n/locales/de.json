@@ -11308,6 +11308,7 @@
       "notDeletable": "Sie dürfen seine Datensätze weder abfragen noch löschen",
       "notDescribed": "Die Org wollte es nicht beschreiben",
       "noRecycleBin": "Kein Papierkorb: Seine Datensätze wären endgültig weg, außerhalb jeder Rückgängig-Aktion",
+      "undated": "Nichts datiert seine Datensätze: Seit der Simulation angelegte ließen sich weder erkennen noch auslassen",
       "notForGood": "Eine Datei wird nie endgültig gelöscht"
     },
     "options": {
@@ -11372,6 +11373,7 @@
       "archived": "davon {{records}} archiviert",
       "kept": "{{records}} behalten: das Standardpreisbuch",
       "blocked": "{{records}} von dem gehalten, was sie blockiert: sie bleiben",
+      "datedByChange": "Seine Datensätze haben kein Erstellungsdatum: Nach der Zählung geänderte bleiben ebenfalls",
       "along": "Datensätze anderer Objekte, die mit ihnen gehen",
       "alongLine": "{{records}} {{object}}, über {{via}}",
       "alongBlocking": "{{records}} weitere blockieren das Löschen und bleiben.",
@@ -11475,6 +11477,8 @@
       },
       "madeSince_one": "{{formatted}} seit der Simulation angelegter Datensatz bleibt, wie er ist",
       "madeSince_other": "{{formatted}} seit der Simulation angelegte Datensätze bleiben, wie sie sind",
+      "changedSince_one": "{{formatted}} seit der Simulation angelegter oder geänderter Datensatz bleibt, wie er ist",
+      "changedSince_other": "{{formatted}} seit der Simulation angelegte oder geänderte Datensätze bleiben, wie sie sind",
       "removedRuns_one": "Das Journal des früheren Leerens der Org wurde verworfen: Rückgängig erreicht nur dieses.",
       "removedRuns_other": "Die Journale der früheren Leerungen der Org wurden verworfen: Rückgängig erreicht nur dieses.",
       "undo": "Rückgängig machen…",

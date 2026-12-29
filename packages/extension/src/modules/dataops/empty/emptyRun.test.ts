@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MemoryEmptyOrg, SALES, emptySalesSpecs } from '../../../test/memoryEmptyOrg.js';
+import { orgStamp } from '../../../test/memoryRemovalOrg.js';
 import { EmptyJournalStore, newEmptyRunId, type EmptyJournal } from './emptyJournal.js';
 import { emptyPasses, emptyStatusOf, madeBeforeCondition } from './emptyRun.js';
 
@@ -25,7 +26,7 @@ afterEach(() => {
 /** A run's journal on `org`'s clock, of `passes`, as a preview would have confirmed them. */
 async function journalOf(
   org: MemoryEmptyOrg,
-  passes: Array<{ objectApiName: string; records?: number; sent?: number }>,
+  passes: EmptyJournal['head']['passes'],
   deleteMode: 'recycle' | 'hard' = 'recycle',
   toDraftAlong: Array<{ objectApiName: string; condition?: string }> = [],
 ): Promise<EmptyJournal> {
@@ -167,19 +168,157 @@ describe('emptyPasses', () => {
     expect(org.live('Pricebook2')).toContain('01s000000000009AAA');
   });
 
-  it('reads whole, and says so, an object whose records have no CreatedDate', async () => {
-    const org = new MemoryEmptyOrg(emptySalesSpecs());
-    org.memory.missingFields.set('Contact', new Set(['CreatedDate']));
-    const journal = await journalOf(org, [{ objectApiName: 'Contact', records: 3 }]);
-    const outcome = await emptyPasses({
-      org: { deletion: org, ids: org },
-      journal,
-      resumed: false,
+  describe('an object whose records have no creation date', () => {
+    /** The live contact at `at`, changed now by someone. */
+    const changeNow = (org: MemoryEmptyOrg, at: number): string => {
+      const row = org.memory.all('Contact')[at];
+      row.SystemModstamp = orgStamp(org.nowMs);
+      return row.Id;
+    };
+
+    it('is read by the stamp of its last change, what was made or changed since left and counted', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.missingFields.set('Contact', new Set(['CreatedDate']));
+      const journal = await journalOf(org, [
+        { objectApiName: 'Contact', records: 3, datedBy: 'SystemModstamp' },
+      ]);
+      org.advance(2_000);
+      const changed = changeNow(org, 0);
+      org.addNow('Contact', { Id: '003000000000009AAA' });
+      const query = vi.spyOn(org, 'query');
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(query.mock.calls[0][0]).toBe(
+        'SELECT Id FROM Contact WHERE (SystemModstamp < 2026-11-12T10:00:00Z)',
+      );
+      expect(outcome.status).toBe('success');
+      expect(outcome.passes[0]).toMatchObject({
+        planned: 2,
+        deleted: 2,
+        madeSince: 2,
+        datedBy: 'SystemModstamp',
+      });
+      expect(org.live('Contact').sort()).toEqual([changed, '003000000000009AAA'].sort());
+      expect(outcome.notes).toEqual([]);
     });
 
-    expect(outcome.status).toBe('success');
-    expect(outcome.notes[0]).toMatch(/^Contact has no CreatedDate: its records were read whole/);
-    expect(org.live('Contact')).toEqual([]);
+    it('is read before the first delete: a record the run itself changes on its way still goes, and is not counted as changed by someone', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.missingFields.set('Contact', new Set(['CreatedDate']));
+      const journal = await journalOf(org, [
+        { objectApiName: 'Case', records: 1 },
+        { objectApiName: 'Contact', records: 3, datedBy: 'SystemModstamp' },
+      ]);
+      org.advance(2_000);
+      org.beforeDelete = (_via, objectApiName) => {
+        if (objectApiName === 'Case') changeNow(org, 0);
+      };
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(outcome.status).toBe('success');
+      expect(org.live('Contact')).toEqual([]);
+      expect(outcome.passes[1].madeSince).toBeUndefined();
+    });
+
+    it('says again, taken up, how many its first read left', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.missingFields.set('Contact', new Set(['CreatedDate']));
+      const journal = await journalOf(org, [
+        { objectApiName: 'Case', records: 1 },
+        { objectApiName: 'Contact', records: 3, datedBy: 'SystemModstamp' },
+      ]);
+      org.advance(2_000);
+      changeNow(org, 0);
+      const stop = new AbortController();
+      org.beforeDelete = () => stop.abort();
+      const first = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+        signal: stop.signal,
+      });
+      expect(first.status).toBe('cancelled');
+      await journal.ended('cancelled', first.passes, new Date());
+      // Changed between the two: its id was read, and it was confirmed.
+      org.beforeDelete = undefined;
+      changeNow(org, 1);
+
+      const second = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: true,
+      });
+
+      expect(second.passes[1]).toMatchObject({ deleted: 2, madeSince: 1 });
+      expect(org.live('Contact')).toHaveLength(1);
+    });
+
+    it('is read by the column it has when the journal of an earlier version names none, never whole', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.missingFields.set('Contact', new Set(['CreatedDate', 'SystemModstamp']));
+      const journal = await journalOf(org, [{ objectApiName: 'Contact', records: 3 }]);
+      org.advance(2_000);
+      org.addNow('Contact', { Id: '003000000000009AAA' });
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(outcome.passes[0]).toMatchObject({
+        deleted: 3,
+        madeSince: 1,
+        datedBy: 'LastModifiedDate',
+      });
+      expect(org.live('Contact')).toEqual(['003000000000009AAA']);
+    });
+
+    it('is left, and why said in words of ours, when nothing dates it', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      org.memory.missingFields.set(
+        'Contact',
+        new Set(['CreatedDate', 'SystemModstamp', 'LastModifiedDate']),
+      );
+      const journal = await journalOf(org, [
+        { objectApiName: 'Case', records: 1 },
+        { objectApiName: 'Contact', records: 3 },
+      ]);
+
+      const outcome = await emptyPasses({
+        org: { deletion: org, ids: org },
+        journal,
+        resumed: false,
+      });
+
+      expect(outcome.status).toBe('partial');
+      expect(outcome.passes[1]).toMatchObject({ deleted: 0, refused: 3 });
+      expect(outcome.passes[1].reasons.join()).toMatch(/dates its records.*none was deleted$/);
+      expect(org.live('Contact')).toHaveLength(3);
+    });
+
+    it('is not read by another column for a refusal that only quotes the statement', async () => {
+      const org = new MemoryEmptyOrg(emptySalesSpecs());
+      const journal = await journalOf(org, [{ objectApiName: 'Contact', records: 3 }]);
+      vi.spyOn(org, 'query').mockRejectedValue(
+        new Error('QUERY_TIMEOUT: Contact WHERE CreatedDate < 2026-11-12T10:00:00Z'),
+      );
+
+      await expect(
+        emptyPasses({ org: { deletion: org, ids: org }, journal, resumed: false }),
+      ).rejects.toThrow('QUERY_TIMEOUT');
+      expect(org.live('Contact')).toHaveLength(3);
+    });
   });
 
   it('stops before deleting a record of a pass that reads more than the preview counted', async () => {
@@ -279,6 +418,9 @@ describe('madeBeforeCondition and emptyStatusOf', () => {
   it('leaves out what was made in the second of the preview, and after it', () => {
     expect(madeBeforeCondition('2026-11-12T10:00:00.731Z')).toBe(
       'CreatedDate < 2026-11-12T10:00:00Z',
+    );
+    expect(madeBeforeCondition('2026-11-12T10:00:00.731Z', 'SystemModstamp')).toBe(
+      'SystemModstamp < 2026-11-12T10:00:00Z',
     );
     expect(() => madeBeforeCondition('yesterday')).toThrow(RangeError);
   });

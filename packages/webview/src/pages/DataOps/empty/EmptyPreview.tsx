@@ -63,6 +63,7 @@ export const LEFT_OUT_KEYS: Readonly<Record<DataOpsEmptyLeftOut['reason'], strin
   notDeletable: 'dataopsEmpty.reason.notDeletable',
   notDescribed: 'dataopsEmpty.reason.notDescribed',
   noRecycleBin: 'dataopsEmpty.reason.noRecycleBin',
+  undated: 'dataopsEmpty.reason.undated',
   notForGood: 'dataopsEmpty.reason.notForGood',
 };
 
@@ -462,6 +463,11 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
                           {t('dataopsEmpty.preview.blocked', {
                             records: countWords(t, pass.blocked),
                           })}
+                        </span>
+                      )}
+                      {pass.datedBy !== undefined && holdsRecords(pass.records) && (
+                        <span className="block text-text-secondary">
+                          {t('dataopsEmpty.preview.datedByChange')}
                         </span>
                       )}
                     </td>

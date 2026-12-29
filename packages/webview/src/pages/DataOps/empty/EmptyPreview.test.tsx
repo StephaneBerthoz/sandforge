@@ -274,6 +274,28 @@ describe('EmptyPreview', () => {
     expect(screen.getByTestId('empty-preview-empty')).toHaveTextContent('at least 461');
   });
 
+  it('says of an object with no creation date that its records changed since are left too, and why one nothing dates is left out', () => {
+    const answer = previewAnswer();
+    renderPreview({
+      answer: {
+        ...answer,
+        preview: {
+          ...answer.preview,
+          passes: answer.preview.passes.map((pass) =>
+            pass.objectApiName === 'Account' ? { ...pass, datedBy: 'SystemModstamp' } : pass,
+          ),
+          leftOut: [{ objectApiName: 'Undated__c', reason: 'undated' }],
+        },
+      },
+    });
+    const changed = 'Its records have no creation date: those changed after the count are left too';
+    expect(screen.getByTestId('empty-preview-pass-Account')).toHaveTextContent(changed);
+    expect(screen.getByTestId('empty-preview-pass-Contact')).not.toHaveTextContent(changed);
+    expect(screen.getByTestId('empty-preview-left-out')).toHaveTextContent(
+      'Nothing dates its records: those made since the simulation could not be told apart and left',
+    );
+  });
+
   it('says what blocks stays, what it keeps of an emptied object, and those going along that block', () => {
     const answer = previewAnswer();
     renderPreview({

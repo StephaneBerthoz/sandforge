@@ -521,6 +521,7 @@ const LEFT_OUT_WORDS: Readonly<Record<DataOpsEmptyLeftOutReason, string>> = {
   notDeletable: 'the user may not delete its records',
   notDescribed: 'the org would not describe it',
   noRecycleBin: 'its records never go to the recycle bin',
+  undated: 'nothing dates its records: those made since could not be told apart and left',
   notForGood: 'its records are never deleted for good',
 };
 
@@ -666,8 +667,11 @@ export function previewLines(target: string, answer: EmptyPreviewAnswer): string
       const blocked = pass.blocked
         ? `, ${countedWords(pass.blocked)} kept by what blocks them, which stay`
         : '';
+      const byChange = pass.datedBy
+        ? '; its records have no creation date: those changed after the read are left too'
+        : '';
       lines.push(
-        `  ${pass.objectApiName.padEnd(40)} ${countedWords(pass.records)}${sent}${archived}${kept}${blocked}`,
+        `  ${pass.objectApiName.padEnd(40)} ${countedWords(pass.records)}${sent}${archived}${kept}${blocked}${byChange}`,
       );
     }
     const empty = preview.passes.length - holding.length;
@@ -857,7 +861,11 @@ export function runLines(target: string, result: DataOpsEmptyRunResult): string[
       ...(pass.gone > 0 ? [`gone before ${count(pass.gone)}`] : []),
       ...(pass.refused > 0 ? [`refused ${count(pass.refused)}`] : []),
       ...((pass.notReached ?? 0) > 0 ? [`not reached ${count(pass.notReached ?? 0)}`] : []),
-      ...((pass.madeSince ?? 0) > 0 ? [`made since and left ${count(pass.madeSince ?? 0)}`] : []),
+      ...((pass.madeSince ?? 0) > 0
+        ? [
+            `${pass.datedBy ? 'made or changed' : 'made'} since and left ${count(pass.madeSince ?? 0)}`,
+          ]
+        : []),
     ];
     lines.push(`  ${pass.objectApiName.padEnd(40)} ${parts.join(', ')}`);
     for (const reason of pass.reasons) lines.push(`      ${reason}`);

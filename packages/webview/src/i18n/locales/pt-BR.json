@@ -11308,6 +11308,7 @@
       "notDeletable": "Você não pode consultar nem excluir seus registros",
       "notDescribed": "A org não quis descrevê-lo",
       "noRecycleBin": "Sem lixeira: seus registros sumiriam de vez, fora do alcance do Desfazer",
+      "undated": "Nada data seus registros: os criados desde a simulação não poderiam ser distinguidos nem mantidos",
       "notForGood": "Um arquivo nunca é excluído de vez"
     },
     "options": {
@@ -11372,6 +11373,7 @@
       "archived": "dos quais {{records}} arquivados",
       "kept": "{{records}} mantidos: o catálogo de preços padrão",
       "blocked": "{{records}} retidos pelo que os bloqueia: eles ficam",
+      "datedByChange": "Seus registros não têm data de criação: os alterados depois da contagem também ficam",
       "along": "Registros de outros objetos que vão junto com eles",
       "alongLine": "{{records}} {{object}}, por {{via}}",
       "alongBlocking": "Mais {{records}} bloqueiam a exclusão e ficam.",
@@ -11475,6 +11477,8 @@
       },
       "madeSince_one": "{{formatted}} registro criado desde a simulação fica como está",
       "madeSince_other": "{{formatted}} registros criados desde a simulação ficam como estão",
+      "changedSince_one": "{{formatted}} registro criado ou alterado desde a simulação fica como está",
+      "changedSince_other": "{{formatted}} registros criados ou alterados desde a simulação ficam como estão",
       "removedRuns_one": "O diário do esvaziamento anterior da org foi descartado: o Desfazer alcança só este.",
       "removedRuns_other": "Os diários dos esvaziamentos anteriores da org foram descartados: o Desfazer alcança só este.",
       "undo": "Desfazer…",

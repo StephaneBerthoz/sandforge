@@ -106,6 +106,7 @@ const objectSchema = z
 const instantSchema = z.iso.datetime({ offset: true });
 const idsSchema = z.array(idSchema).max(IDS_PER_LINE);
 const statusSchema = z.enum(['success', 'partial', 'failure', 'cancelled']);
+const changeColumnSchema = z.enum(['SystemModstamp', 'LastModifiedDate']);
 
 const headSchema = z.object({
   v: z.literal(1),
@@ -143,6 +144,12 @@ const headSchema = z.object({
        * when it sends every record it finds.
        */
       rows: z.string().max(200).optional(),
+      /**
+       * The change stamp its pass reads its records by, where they have no
+       * creation date; absent when they have one, and from a journal begun
+       * before it was kept.
+       */
+      datedBy: changeColumnSchema.optional(),
     }),
   ),
   /** Of the objects going along, those whose records past Draft are set back to Draft first. */
@@ -190,8 +197,18 @@ const spooledSchema = z.object({
   /** The pass's place, which names its folder of ids. */
   place: z.number().int().nonnegative(),
   count: z.number().int().nonnegative(),
-  /** Whether its read left out what was made after the preview: an object with no CreatedDate is read whole. */
+  /**
+   * Whether its read left out what was made after the preview: an earlier
+   * version read whole an object with no CreatedDate.
+   */
   sinceRead: z.boolean(),
+  /** The change stamp it was read by, where its records have no creation date. */
+  datedBy: changeColumnSchema.optional(),
+  /**
+   * Read by its change stamp, the records it left, counted as it was read:
+   * what the run deletes next stamps records of its own.
+   */
+  madeSince: z.number().int().nonnegative().optional(),
 });
 
 const settledSchema = z.object({
@@ -216,6 +233,7 @@ const passResultSchema = z.object({
   refused: z.number().int().nonnegative(),
   notReached: z.number().int().nonnegative().optional(),
   madeSince: z.number().int().nonnegative().optional(),
+  datedBy: changeColumnSchema.optional(),
   reasons: z.array(z.string()),
 });
 

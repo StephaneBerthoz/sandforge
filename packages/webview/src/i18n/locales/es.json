@@ -11308,6 +11308,7 @@
       "notDeletable": "No puede consultar ni eliminar sus registros",
       "notDescribed": "La org no quiso describirlo",
       "noRecycleBin": "Sin papelera: sus registros desaparecerían para siempre, fuera del alcance de Deshacer",
+      "undated": "Nada fecha sus registros: los creados desde la simulación no se podrían distinguir ni conservar",
       "notForGood": "Un archivo nunca se elimina para siempre"
     },
     "options": {
@@ -11372,6 +11373,7 @@
       "archived": "de ellos {{records}} archivados",
       "kept": "{{records}} conservados: la lista de precios estándar",
       "blocked": "{{records}} retenidos por lo que los bloquea: se quedan",
+      "datedByChange": "Sus registros no tienen fecha de creación: los modificados después del recuento también se quedan",
       "along": "Registros de otros objetos que van con ellos",
       "alongLine": "{{records}} {{object}}, por {{via}}",
       "alongBlocking": "{{records}} más bloquean la eliminación y se quedan.",
@@ -11475,6 +11477,8 @@
       },
       "madeSince_one": "{{formatted}} registro creado desde la simulación queda como está",
       "madeSince_other": "{{formatted}} registros creados desde la simulación quedan como están",
+      "changedSince_one": "{{formatted}} registro creado o modificado desde la simulación queda como está",
+      "changedSince_other": "{{formatted}} registros creados o modificados desde la simulación quedan como están",
       "removedRuns_one": "Se descartó el diario del vaciado anterior de la org: Deshacer alcanza solo este.",
       "removedRuns_other": "Se descartaron los diarios de los vaciados anteriores de la org: Deshacer alcanza solo este.",
       "undo": "Deshacer…",

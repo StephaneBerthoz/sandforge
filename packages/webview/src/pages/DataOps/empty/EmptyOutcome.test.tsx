@@ -108,6 +108,28 @@ describe('EmptyOutcome', () => {
     );
   });
 
+  it('counts together what was made and changed since of an object with no creation date', () => {
+    renderOutcome({
+      run: runResultOf({
+        passes: [
+          {
+            objectApiName: 'Badge__c',
+            planned: 4,
+            deleted: 4,
+            gone: 0,
+            refused: 0,
+            madeSince: 1,
+            datedBy: 'SystemModstamp',
+            reasons: [],
+          },
+        ],
+      }),
+    });
+    expect(screen.getByTestId('empty-result-pass-Badge__c')).toHaveTextContent(
+      '1 record made or changed since the simulation is left as it is',
+    );
+  });
+
   it('says what an undo brought back and what the bin no longer held', () => {
     renderOutcome({ kind: 'undo', undo: undoResultOf() });
     expect(screen.getByTestId('empty-outcome-title')).toHaveTextContent(

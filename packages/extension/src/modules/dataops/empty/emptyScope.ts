@@ -47,6 +47,7 @@ import {
   type GlobalObject,
 } from '../../checkpoint/checkpointScope.js';
 import { wholeOrgScope, type WholeOrgLeftOutReason } from '../../forge/wholeOrgScope.js';
+import { datedByOf } from './emptyDating.js';
 import type { EmptyDescribe } from './emptyRelations.js';
 
 /** The objects picked, or every object people work in. */
@@ -114,6 +115,8 @@ export type EmptyLeftOutReason =
   | 'notDescribed'
   /** No recycle bin: its records would be gone for good, beyond any undo. */
   | 'noRecycleBin'
+  /** Nothing dates its records: those made since the preview could not be told from those it counted. */
+  | 'undated'
   /** A file, asked to be deleted for good: only a Bulk API job does that, and none sends a file. */
   | 'notForGood';
 
@@ -313,7 +316,9 @@ export function emptyScopeOf(
  * `scope` once its objects are described: an object the org would not
  * describe is left out with its words, and so is one whose describe says the
  * user may not delete its records, or that has no recycle bin — no
- * `IsDeleted` — whose records would be gone for good, beyond any undo.
+ * `IsDeleted` — whose records would be gone for good, beyond any undo; and so
+ * is one nothing dates the records of (`emptyDating.ts`), as an emptying
+ * would take what someone made since its preview.
  *
  * @param describes - The emptied objects' describes, by name.
  * @param describeErrors - Why the org would not describe an object, in its words.
@@ -338,6 +343,8 @@ export function settleEmptyScope(
       leftOut.push({ objectApiName: name, reason: 'notDeletable' });
     } else if (!described.fields.some((field) => field.name === 'IsDeleted')) {
       leftOut.push({ objectApiName: name, reason: 'noRecycleBin' });
+    } else if (datedByOf(described.fields) === undefined) {
+      leftOut.push({ objectApiName: name, reason: 'undated' });
     } else {
       objects.push(name);
     }

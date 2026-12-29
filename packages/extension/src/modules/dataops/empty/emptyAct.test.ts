@@ -20,6 +20,7 @@ import {
 } from '../../../test/memoryEmptyOrg.js';
 import type { MaskingsTold } from '../maskingsTold.js';
 import type { FixtureObject } from '../../../test/emptyFixtureOrg.js';
+import { orgStamp } from '../../../test/memoryRemovalOrg.js';
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../../core/precheck/consultProductionGuard.js';
 import type { OrgLockOutcome } from '../../checkpoint/OrgCheckpointStore.js';
@@ -509,6 +510,42 @@ describe('a run, and its undo', () => {
     expect(undone.ran && undone.result.notes).toContain(
       'The masking in slices set-1 masks them again.',
     );
+  });
+
+  it('empties an object with no creation date by its last change, and one nothing dates not at all, said before the first delete', async () => {
+    const badge = (n: number): string => fakeId('a01', n);
+    const org = new MemoryEmptyOrg([
+      {
+        name: 'Badge__c',
+        dates: ['SystemModstamp'],
+        rows: [{ Id: badge(1) }, { Id: badge(2) }],
+      },
+      { name: 'Undated__c', dates: [], rows: [{ Id: fakeId('a02', 1) }] },
+    ]);
+    const noDates = ['CreatedDate', 'LastModifiedDate', 'LastModifiedById'];
+    org.memory.missingFields.set('Badge__c', new Set(noDates));
+    org.memory.missingFields.set('Undated__c', new Set([...noDates, 'SystemModstamp']));
+    const context = contextOf(org);
+    const kept = await previewed(context, {
+      mode: 'objects',
+      objects: ['Badge__c', 'Undated__c'],
+    });
+    expect(kept.preview.leftOut).toEqual([{ objectApiName: 'Undated__c', reason: 'undated' }]);
+    expect(JSON.stringify(kept)).not.toContain('No such column');
+
+    org.advance(5_000);
+    const [changed] = org.memory.all('Badge__c');
+    changed.SystemModstamp = orgStamp(org.nowMs);
+    org.addNow('Badge__c', { Id: badge(3) });
+    const answer = await runEmptyAct(context, { confirmed: kept, accord: {} });
+
+    if (!answer.ran) throw new Error(answer.refusal.message);
+    expect(answer.result).toMatchObject({
+      status: 'success',
+      passes: [{ objectApiName: 'Badge__c', deleted: 1, madeSince: 2, datedBy: 'SystemModstamp' }],
+    });
+    expect(org.live('Badge__c')).toEqual([badge(1), badge(3)]);
+    expect(org.live('Undated__c')).toHaveLength(1);
   });
 
   it('brings back with Undo, parents first, everything the run deleted and what went along', async () => {

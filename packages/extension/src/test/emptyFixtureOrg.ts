@@ -77,8 +77,10 @@ export interface FixtureObject {
   name: string;
   /** What the global describe says of it beside its name: a data object the user may do anything with, unless told. */
   global?: Partial<GlobalObject>;
-  /** Its fields beside `Id` and `IsDeleted`, which every object of the fixture has unless told. */
+  /** Its fields beside `Id`, `IsDeleted` and its dates, which every object of the fixture has unless told. */
   fields?: FixtureField[];
+  /** The columns that date its records: its creation and its two change stamps, unless told. */
+  dates?: readonly string[];
   /** Whether it has no recycle bin: no `IsDeleted`. */
   noRecycleBin?: boolean;
   children?: FixtureChild[];
@@ -190,6 +192,9 @@ export class EmptyFixtureOrg implements EmptyPreviewOrg {
     return [
       { name: 'Id' },
       ...(object.noRecycleBin ? [] : [{ name: 'IsDeleted' }]),
+      ...(object.dates ?? ['CreatedDate', 'SystemModstamp', 'LastModifiedDate']).map((name) => ({
+        name,
+      })),
       ...(object.fields ?? []),
     ];
   }

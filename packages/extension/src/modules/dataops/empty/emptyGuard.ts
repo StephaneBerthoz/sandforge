@@ -263,6 +263,9 @@ export interface PeopleActive {
   unread: string[];
 }
 
+/** The org's refusal of a read for a last change the object does not keep. */
+const NO_LAST_CHANGE = /no such column 'LastModified(?:ById|Date)'/i;
+
 /** What reading the people at work needs of an org. */
 export interface PeopleActiveOrg {
   query(soql: string): Promise<{ records: unknown[] }>;
@@ -274,8 +277,9 @@ export interface PeopleActiveOrg {
  * (an ISO date-time on the org's clock): one read per object, its last
  * modifier and when, two thousand rows at most. An object the org will not
  * read so is named, and counts no one: its read never passes for one that
- * found nobody. `LastModifiedDate` is the column the statement already
- * filters on: an object that answers it gives it.
+ * found nobody. One that keeps no last change is said so in our words, not
+ * in the org's of a column nobody picked. `LastModifiedDate` is the column
+ * the statement already filters on: an object that answers it gives it.
  */
 export async function peopleActiveIn(
   org: PeopleActiveOrg,
@@ -324,7 +328,12 @@ export async function peopleActiveIn(
         }
       }
     } catch (err: unknown) {
-      unread.push(`${objectApiName}: ${extractErrorMessage(err)}`);
+      const said = extractErrorMessage(err);
+      unread.push(
+        NO_LAST_CHANGE.test(said)
+          ? `${objectApiName} (its records keep neither who changed them last nor when)`
+          : `${objectApiName}: ${said}`,
+      );
     }
   }
   const keys = [...who.keys()].sort();

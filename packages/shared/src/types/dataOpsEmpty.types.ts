@@ -68,6 +68,7 @@ export type DataOpsEmptyLeftOutReason =
   | 'notDeletable'
   | 'notDescribed'
   | 'noRecycleBin'
+  | 'undated'
   | 'notForGood';
 
 /** An object an emptying leaves out, with why. */
@@ -89,6 +90,12 @@ export interface DataOpsEmptyCounted {
   atLeast?: true;
 }
 
+/**
+ * The stamp of its last change an object with no creation date is read by:
+ * its records changed since the dry run are left as those made since are.
+ */
+export type DataOpsEmptyChangeColumn = 'SystemModstamp' | 'LastModifiedDate';
+
 /** One pass of an emptying's dry run: an object emptied, in the order the run takes them. */
 export interface DataOpsEmptyPreviewPass {
   objectApiName: string;
@@ -100,6 +107,8 @@ export interface DataOpsEmptyPreviewPass {
   archived?: DataOpsEmptyCounted;
   /** Rows kept whatever is asked: the standard price book. */
   kept?: DataOpsEmptyCounted;
+  /** Set where its records have no creation date. */
+  datedBy?: DataOpsEmptyChangeColumn;
   /**
    * Of its records, those a record not emptied keeps (`DataOpsEmptyBlocker.keeps`):
    * sent, refused by the org, and left. Absent when nothing blocking it holds a record.
@@ -350,6 +359,8 @@ export interface DataOpsEmptyPassResult {
   notReached?: number;
   /** Records made after the preview was read, which the run leaves: absent when none were counted. */
   madeSince?: number;
+  /** Set where its records have no creation date: `madeSince` then counts those changed since too. */
+  datedBy?: DataOpsEmptyChangeColumn;
   /** Why records stay, in the org's words where it gave them. */
   reasons: string[];
 }

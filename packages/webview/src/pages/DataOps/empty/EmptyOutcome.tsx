@@ -286,10 +286,12 @@ const RunResult: React.FC<{
                     <span className="font-mono">{pass.objectApiName}</span>
                     {pass.madeSince !== undefined && pass.madeSince > 0 && (
                       <span className="block text-text-secondary">
-                        {t('dataopsEmpty.result.madeSince', {
-                          count: pass.madeSince,
-                          formatted: formatNumber(pass.madeSince),
-                        })}
+                        {t(
+                          pass.datedBy === undefined
+                            ? 'dataopsEmpty.result.madeSince'
+                            : 'dataopsEmpty.result.changedSince',
+                          { count: pass.madeSince, formatted: formatNumber(pass.madeSince) },
+                        )}
                       </span>
                     )}
                     {pass.reasons.map((reason) => (

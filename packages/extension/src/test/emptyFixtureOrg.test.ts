@@ -118,7 +118,12 @@ describe('EmptyFixtureOrg', () => {
       deletable: boolean;
     };
 
-    expect(gone.fields.map((field) => field.name)).toEqual(['Id']);
+    expect(gone.fields.map((field) => field.name)).toEqual([
+      'Id',
+      'CreatedDate',
+      'SystemModstamp',
+      'LastModifiedDate',
+    ]);
     expect(gone.deletable).toBe(false);
     expect(org.global().map((object) => [object.name, object.deletable])).toEqual([
       ['Kept__c', true],
