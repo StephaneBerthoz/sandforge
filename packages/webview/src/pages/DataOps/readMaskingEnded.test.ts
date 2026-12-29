@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { leftTheOrgAsItWas, readMaskingEnded, type MaskingEndedSaid } from './readMaskingEnded';
+
+/** What a run that wrote everything it read says, with what `more` changes of it. */
+const said = (more: Partial<MaskingEndedSaid>): MaskingEndedSaid => ({
+  processed: 0,
+  notMasked: 0,
+  nothingToMask: 0,
+  refused: 0,
+  wroteNothing: false,
+  refusals: [],
+  ...more,
+});
+const REFUSED = {
+  objectApiName: 'Contact',
+  records: 3,
+  groups: [
+    {
+      code: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      fields: ['Email'],
+      count: 3,
+      example: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Keep the email [Email]',
+    },
+  ],
+};
+
+describe('readMaskingEnded', () => {
+  it('reads the counts of an answer, and none of one that counts nothing', () => {
+    expect(readMaskingEnded({ recordsProcessed: 4, recordsNotMasked: 1 })).toEqual(
+      said({ processed: 4, notMasked: 1 }),
+    );
+    expect(readMaskingEnded({ recordsProcessed: 4, recordsNothingToMask: 3 })).toEqual(
+      said({ processed: 4, nothingToMask: 3 }),
+    );
+    expect(readMaskingEnded({ recordsProcessed: 4, covered: [{ objects: ['Contact'] }] })).toEqual(
+      said({ processed: 4, covered: ['Contact'] }),
+    );
+    expect(readMaskingEnded({ status: 'partial' })).toBeNull();
+    expect(readMaskingEnded(null)).toBeNull();
+  });
+
+  it('reads what the org refused and why, and leaves its count to the slices of a run in slices', () => {
+    const answer = {
+      recordsProcessed: 0,
+      recordsNotMasked: 3,
+      recordsFailed: 3,
+      wroteNothing: true,
+      refusals: [REFUSED],
+    };
+    const read = said({ notMasked: 3, refused: 3, wroteNothing: true, refusals: [REFUSED] });
+    expect(readMaskingEnded(answer)).toEqual(read);
+    expect(readMaskingEnded({ ...answer, slices: {} })).toEqual({ ...read, refused: 0 });
+  });
+});
+
+describe('leftTheOrgAsItWas', () => {
+  it('holds of a run that wrote nothing and left records, not of one that found nothing to mask', () => {
+    expect(leftTheOrgAsItWas(said({ wroteNothing: true, notMasked: 3 }))).toBe(true);
+    expect(leftTheOrgAsItWas(said({ wroteNothing: true, processed: 4, nothingToMask: 4 }))).toBe(
+      false,
+    );
+    expect(leftTheOrgAsItWas(said({ processed: 1, notMasked: 3 }))).toBe(false);
+    expect(leftTheOrgAsItWas(null)).toBe(false);
+  });
+});

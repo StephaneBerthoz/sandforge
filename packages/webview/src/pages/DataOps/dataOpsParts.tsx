@@ -5,6 +5,7 @@ import type { CompliancePanelProps } from './CompliancePanel';
 import type { CleanupPanelProps } from './CleanupPanel';
 import type { AnonymizePanelProps } from './AnonymizePanel';
 import type { EmptyPanelProps } from './empty/EmptyPanel';
+import type { RefusedReasonsProps } from './RefusedReasons';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 import { lazyPart } from '../../utils/loadOnce';
 
@@ -51,6 +52,22 @@ const LoadedAnonymizePanel = lazyPart(() =>
       default: module.AnonymizePanel,
     }),
   ),
+);
+
+// Why the org refused records of a restore: what the first paint draws none of.
+const LoadedRefusedReasons = lazyPart(() =>
+  withEnglish(() => import('./RefusedReasons'), [])().then((module) => ({
+    default: module.RefusedReasons,
+  })),
+);
+
+/** Why the org refused the records of a restore, under its result. */
+export const RestoreRefusedReasons: FC<RefusedReasonsProps> = (props) => (
+  <PartBoundary>
+    <PartSuspense fallback={null}>
+      <LoadedRefusedReasons {...props} />
+    </PartSuspense>
+  </PartBoundary>
 );
 
 /** The Masking tab: templates, their preview, and a masking run, whole or in slices. */

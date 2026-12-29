@@ -62,7 +62,7 @@ import { readMaskingObjectNotes } from './MaskingObjectNotes';
 import { readCreatedDuringRun } from './CreatedDuringRun';
 import { readLeftWithoutCopy } from './LeftWithoutCopy';
 import { valuesRefusedOf } from './RestoreValuesRefused';
-import { readMaskingEnded } from './MaskingEnded';
+import { readMaskingEnded } from './readMaskingEnded';
 import { restoreRefusedOf, type RestoreAsked, type RestoreRefused } from './restoreRefused';
 import { resumeRefusedWords } from './resumeRefusal';
 import type { ResumedScope } from './MaskingsWaiting';

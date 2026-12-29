@@ -25,7 +25,7 @@ import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters
 import { restoreShortfallWords } from '../../utils/restoreEnded';
 import { BackupNotes } from './BackupNotes';
 import { NotHere } from './NotHere';
-import { RefusedReasons } from './RefusedReasons';
+import { RestoreRefusedReasons } from './dataOpsParts';
 import { RunStopControl } from './RunStopControl';
 import { SliceSetRow } from './SliceSetRow';
 import { DeleteQuestion } from './DeleteQuestion';
@@ -667,7 +667,7 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
         </p>
       )}
       {lastRestore?.refusals && !isRestoring && (
-        <RefusedReasons refusals={lastRestore.refusals} testIdPrefix="restore" />
+        <RestoreRefusedReasons refusals={lastRestore.refusals} testIdPrefix="restore" />
       )}
       {lastRestore?.shortfall && !isRestoring && (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-shortfall">

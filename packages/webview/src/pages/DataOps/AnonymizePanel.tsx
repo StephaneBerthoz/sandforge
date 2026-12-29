@@ -40,8 +40,9 @@ import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser'
 import { MaskingObjectNotes, type MaskingObjectNotesSaid } from './MaskingObjectNotes';
 import { CreatedDuringRun, type CreatedDuringRunSaid } from './CreatedDuringRun';
 import { LeftWithoutCopy, type LeftWithoutCopyObject } from './LeftWithoutCopy';
-import { leftTheOrgAsItWas, MaskingEnded, type MaskingEndedSaid } from './MaskingEnded';
+import { MaskingEnded } from './MaskingEnded';
 import { MaskingsWaiting, type ResumedScope } from './MaskingsWaiting';
+import { leftTheOrgAsItWas, type MaskingEndedSaid } from './readMaskingEnded';
 import { MaskingNotVerifiable, MaskingVerify } from './MaskingVerify';
 import { DraftNotes, TemplateFromOrg, type TemplateDraft } from './TemplateFromOrg';
 import { TemplateGaps } from './TemplateGaps';
