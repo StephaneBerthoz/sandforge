@@ -44,7 +44,6 @@ import {
   ANONYMIZATION_ENV,
   ANONYMIZE_EVERYTHING_FLAG,
   FORGE_MAX_RECORDS_PER_OBJECT_BOUND,
-  refusalAdviceLines,
   stillRunningOf,
 } from '@sandforge/shared';
 import { elapsedSince } from './elapsedSince.js';
@@ -82,6 +81,8 @@ import {
   type StagingArgs,
 } from './stagingGate.js';
 import { realRunWords, sayDryRunVerdict } from './dryRunVerdict.js';
+import { autopilotRefusalLines, leftOutOfTheAutopilot } from './autopilotLeftOut.js';
+import { sayPartialRun } from './partialRun.js';
 import { askedHelp, missingWords, shortHelp } from './shortHelp.js';
 import {
   AutopilotOrchestrator,
@@ -249,7 +250,6 @@ import {
   planRulesReadsOver,
   planValidationRuleLines,
   readPlanValidationRules,
-  refusedByRuleLine,
 } from '../src/modules/autopilot/autopilotValidationRules.js';
 import type { AutopilotOneLineTexts, AutopilotPlanValidationRules } from '@sandforge/shared';
 import { plannedOneLineTexts } from '../src/modules/autopilot/oneLineTexts.js';
@@ -1873,9 +1873,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   );
   // A run that died, or whose every record the target refused, exited 0 as
   // one that wrote them all: it only said so on a line of its summary.
-  endWith(
-    interrupted ? stopExitCode(stoppedBy ?? 'SIGINT') : runExitCode(status, args.failOnPartial),
-  );
+  const exit = interrupted
+    ? stopExitCode(stoppedBy ?? 'SIGINT')
+    : runExitCode(status, args.failOnPartial);
+  endWith(exit);
 
   // The rules the plan named, on the objects the run wrote records of.
   const rulesOnWritten = duplicateRulesOnWritten(duplicateRules, result.objectOutcomes);
@@ -1887,6 +1888,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     if (stoppedBy === undefined) return;
     const line = interrupted ? autopilotInterruptedLine(result) : stopCutNothingLine('the run');
     process.stderr.write(`${saidLine(line)}\n`);
+  };
+  /** Say, last, what a run that went to its end left out, and why. */
+  const sayWhatIsMissing = (): void => {
+    if (interrupted) return;
+    sayPartialRun({ status, exit, leftOut: leftOutOfTheAutopilot(result, validationRules) });
   };
   if (args.json) {
     // A stopped run is `cancelled`, as Live Operations and the audit trail
@@ -1902,6 +1908,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
     sayTheStop();
+    sayWhatIsMissing();
     return;
   }
 
@@ -1926,6 +1933,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   sayTheStop();
   if (interrupted) return;
   log(`\ndone in ${elapsedMs}ms`);
+  sayWhatIsMissing();
 }
 
 /**
@@ -2472,14 +2480,7 @@ export function outcomeLines(
 ): string[] {
   const lines: string[] = [];
   const reasons = (refusals: readonly AutopilotRefusal[], objectApiName?: string): void => {
-    for (const refusal of refusals) {
-      const fields = refusal.fields.length > 0 ? ` [${refusal.fields.join(', ')}]` : '';
-      lines.push(`      ${refusal.statusCode}${fields} x${refusal.count}: ${refusal.message}`);
-      const byRule =
-        objectApiName !== undefined ? refusedByRuleLine(rules, objectApiName, refusal) : undefined;
-      if (byRule) lines.push(`        ${byRule}`);
-      for (const line of refusalAdviceLines([refusal.message])) lines.push(`        ${line}`);
-    }
+    lines.push(...autopilotRefusalLines(refusals, rules, objectApiName));
   };
   for (const [name, outcome] of Object.entries(result.objectOutcomes ?? {})) {
     // What a stop kept from the target, as the audit counts it: an object

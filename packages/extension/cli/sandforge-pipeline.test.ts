@@ -7,6 +7,7 @@ import {
   historyEntryOf,
   namedStepRefusals,
   parseArgs,
+  runEndedLine,
   runExit,
   settingOf,
   takeBackOf,
@@ -414,6 +415,19 @@ describe('runExit', () => {
     expect(runExit({ status: 'failed' }, false, undefined)).toBe(1);
     expect(runExit({ status: 'cancelled' }, false, 'SIGTERM')).toBe(143);
     expect(runExit({ status: 'cancelled' }, false, undefined)).toBe(1);
+  });
+});
+
+describe('runEndedLine', () => {
+  it('names, on exit 0, the flag that makes a run with warnings exit 3', () => {
+    const run = { status: 'completed_with_warnings' as const };
+    expect(runEndedLine(run, false, 0)).toBe(
+      'Run completed_with_warnings (exit 0; --fail-on-partial makes it exit 3).',
+    );
+    expect(runEndedLine(run, false, 3)).toBe('Run completed_with_warnings (exit 3).');
+    expect(runEndedLine({ status: 'failed', error: 'no org' }, true, 1)).toBe(
+      'Dry run failed: no org (exit 1).',
+    );
   });
 });
 

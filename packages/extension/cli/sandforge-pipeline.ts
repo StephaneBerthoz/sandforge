@@ -954,6 +954,19 @@ export function runExit(
   }
 }
 
+/** The line a run ends on: a step past which it went on failed on exit 0, and nothing said so. */
+export function runEndedLine(
+  run: Pick<PipelineRun, 'status' | 'error'>,
+  dryRun: boolean,
+  exit: number,
+): string {
+  const unsaid = run.status === 'completed_with_warnings' && exit === DONE_EXIT;
+  return (
+    `${dryRun ? 'Dry run' : 'Run'} ${run.status}${run.error ? `: ${run.error}` : ''}` +
+    ` (exit ${exit}${unsaid ? '; --fail-on-partial makes it exit 3' : ''}).`
+  );
+}
+
 /** What the run's history keeps of it, as the editor's History tab lists a run. */
 export function historyEntryOf(
   run: PipelineRun,
@@ -1575,10 +1588,7 @@ async function planOrRun(
       });
     }
     const exit = runExit(run, args.failOnPartial, stoppedBy);
-    say.line(
-      `${args.dryRun ? 'Dry run' : 'Run'} ${run.status}${run.error ? `: ${run.error}` : ''}` +
-        ` (exit ${exit}).`,
-    );
+    say.line(runEndedLine(run, args.dryRun, exit));
     // A step said as it ended is not said again; one the run refused or
     // passed over before it began is.
     for (const [index, line] of lines.entries()) {

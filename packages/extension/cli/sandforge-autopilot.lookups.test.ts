@@ -129,14 +129,19 @@ const takeIt = (record: { Id: string }): Record<string, unknown> => ({
 
 describe('sandforge-autopilot — a lookup the second pass could not fill', () => {
   let out: string[];
+  let err: string[];
 
   beforeEach(() => {
     out = [];
+    err = [];
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       out.push(String(chunk));
       return true;
     });
-    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      err.push(String(chunk));
+      return true;
+    });
     readAutomation.mockReset();
     readAutomation.mockResolvedValue(NOTHING_RUNS);
   });
@@ -183,6 +188,32 @@ describe('sandforge-autopilot — a lookup the second pass could not fill', () =
     expect(printed).toContain('\nstatus:  partial\nwritten: 3');
     expect(printed).toContain('lookups filled 0  left empty 1');
     expect(printed).toContain('INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY [Referred_By__c] x1');
+  });
+
+  it.each([[[]], [['--json']]])(
+    'says last on stderr what is missing, why, and what makes it exit 3: %j',
+    async (extra) => {
+      orgs(refuseIt);
+
+      await main(argv(...extra));
+
+      const last = err.join('').trimEnd().split('\n').slice(-4);
+      expect(last).toEqual([
+        'Partial run: no record refused, and something is missing:',
+        '  Lead: 1 written, with a lookup left empty',
+        expect.stringContaining('INSUFFICIENT_ACCESS_ON_CROSS_REFERENCE_ENTITY [Referred_By__c]'),
+        'Exit 0: the run did part of its work. --fail-on-partial makes it exit 3.',
+      ]);
+      expect(process.exitCode).toBeUndefined();
+    },
+  );
+
+  it('says nothing of the kind of a run that did all of its work', async () => {
+    orgs(takeIt);
+
+    await main(argv('--json'));
+
+    expect(err.join('')).not.toContain('Partial run');
   });
 
   it('stays a success, and exits 0 under --fail-on-partial, when the pass filled them all', async () => {
