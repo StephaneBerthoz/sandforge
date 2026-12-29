@@ -976,6 +976,34 @@ describe('removeRunRecords', () => {
     },
   );
 
+  it('lets a person account go whose contact a reload deactivated, dated with it, and keeps the one changed later than the date it left', async () => {
+    const left = '2026-09-21T08:00:30.000+0000';
+    const org = new FakeOrg();
+    org.relationships.set('Account', ACCOUNT_CHILDREN);
+    org.fields.set('Account', ['Id', 'Name', 'IsPersonAccount']);
+    for (const [n, changed] of [
+      [1, left],
+      [2, '2026-09-21T09:00:30.000+0000'],
+    ] as const) {
+      const both = { IsPersonAccount: true, LastModifiedById: USER };
+      org.add('Account', runRow(id('001', n), { ...both, LastModifiedDate: left }));
+      org.add(
+        'Contact',
+        runRow(id('003', n), { ...both, AccountId: id('001', n), LastModifiedDate: changed }),
+      );
+    }
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'Account', ids: [id('001', 1), id('001', 2)] }],
+      options({ removalStamps: { [id('001', 1)]: left, [id('001', 2)]: left } }),
+    );
+
+    expect(outcome.objects[0]).toMatchObject({ deleted: 1, keptChanged: 0, keptDependents: 1 });
+    expect(org.has('Account', id('001', 1))).toBe(false);
+    expect(org.has('Contact', id('003', 2))).toBe(true);
+  });
+
   it('asks no person flag of the contacts of an org without person accounts', async () => {
     const org = new FakeOrg();
     org.relationships.set('Account', ACCOUNT_CHILDREN);

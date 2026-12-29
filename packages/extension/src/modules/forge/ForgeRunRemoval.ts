@@ -2604,6 +2604,7 @@ export async function removeRunRecords(
         preview: previewed,
         stopped,
         inPlace,
+        stampedBefore,
         ...(options.givenBackFirst ? { givenBackFirst: options.givenBackFirst } : {}),
         ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
         ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
@@ -2686,6 +2687,7 @@ export async function removeRunRecords(
     earlierRemovals,
     includeChanged: options.includeChanged,
     stopped,
+    stampedBefore,
     ...(options.goesWithParent ? { goesWithParent: options.goesWithParent } : {}),
     ...(options.goesWithParentReadBelow ? { goesWithParentReadBelow: true } : {}),
     ...(options.alongAccepted ? { alongAccepted: options.alongAccepted } : {}),
@@ -4864,6 +4866,8 @@ interface DependentsContext {
    * of the run that stays with one, before it reads what that one hangs from.
    */
   inPlace?: ReadonlySet<string>;
+  /** By the key of each record, the date a removal before this one, or a reload, left on it: `removalStamps`. */
+  stampedBefore?: ReadonlyMap<string, number>;
   /** Given in a preview alone: see {@link RunRemovalOptions.givenBackFirst}. */
   givenBackFirst?: RunRemovalOptions['givenBackFirst'];
 }
@@ -6604,12 +6608,19 @@ class DependentsCheck {
       // Dated anew with its account as a removal deleted what hung from it:
       // the org's answer, as on the account.
       if (asRemoval(modifier, modified)) return false;
+      const account = row.AccountId;
+      // Nor dated later than what a removal, or a reload that deactivated it,
+      // left on its account: the org dates the two together.
+      const left =
+        typeof account === 'string'
+          ? this.context.stampedBefore?.get(recordKey(account))
+          : undefined;
+      if (left !== undefined && modified <= left) return false;
       // The contact of a person account a granted sweep takes, which puts the
       // contact in no class of its own (`classify`), is read as the sweep read
       // the account (`changedSince`): left alone since the run's last write or
       // since the save that made it. Read against the run's end only, the
       // contact of an account the automation made after it kept that account.
-      const account = row.AccountId;
       if (typeof account === 'string' && this.context.automationMade?.has(recordKey(account))) {
         const since = Math.max(runEnd, epochOf(row.CreatedDate)) + SAME_SAVE_MS;
         return !(modified <= since) && !includeChanged;

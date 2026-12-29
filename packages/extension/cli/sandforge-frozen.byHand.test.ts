@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -81,6 +81,7 @@ afterEach(() => {
 /** What the test reads of the report a load posted. */
 interface LoadReport {
   purge: {
+    deactivated?: Record<string, number>;
     keptUnderDeactivated?: Record<string, number>;
     othersUnderKept?: FrozenOthersUnderKept;
   };
@@ -115,6 +116,15 @@ function byHand(active: boolean): { account: string; held: () => unknown } {
 }
 
 const accounts = (): unknown[] => world.records('Account').map((account) => account['Id']);
+
+/** Make a person account of the last one loaded, with its contact, as the org writes both; read that contact. */
+function lastAsPerson(): () => unknown {
+  const account = String(accounts().at(-1));
+  world.org.edit('Account', account, { IsPersonAccount: true });
+  const id = world.makeContact({ LastName: 'Of the account', AccountId: account });
+  world.org.edit('Contact', id, { IsPersonAccount: true });
+  return () => world.records('Contact').find((contact) => contact['Id'] === id)?.['IsActive__c'];
+}
 
 describe('load --reload over a contact made by hand under an account of the load', () => {
   it('goes on over an inactive one, made since: the account stays, the contact is left as it is and counted as someone’s', async () => {
@@ -271,5 +281,66 @@ describe('load --reload over what earlier reloads left deactivated', () => {
     expect(removed.code, removed.said).toBe(0);
     expect(world.records('DuplicateRecordSet')).toEqual([]);
     expect(world.records('Contact')).toHaveLength(2);
+  });
+});
+
+describe('load --reload over the person accounts of the loads before', () => {
+  beforeEach(async () => {
+    const sas = { ...JSON.parse(readFileSync(config, 'utf8')) } as Record<string, unknown>;
+    const datasetDir = await freezeDataset(join(dir, 'people'), {
+      accounts: 1,
+      perAccount: 0,
+      mark: 'person',
+    });
+    writeFileSync(config, JSON.stringify({ ...sas, datasetDir }));
+  });
+
+  it('deactivates and counts the contact of the one it replaces, at each reload, and leaves the last load’s active', async () => {
+    await frozen(0, 'load');
+    const first = lastAsPerson();
+    const reloaded = await frozen(600, 'load', '--reload');
+    const second = lastAsPerson();
+    const after = [first(), second()];
+
+    const again = await frozen(600, 'load', '--reload');
+    const third = lastAsPerson();
+
+    expect(reloaded.code, reloaded.said).toBe(0);
+    expect(reloaded.report?.purge.deactivated).toEqual({ Contact: 1 });
+    expect(after).toEqual([false, true]);
+    // The account it deactivated the contact of was modified with it: no change of anyone's.
+    expect(again.refused).toBeUndefined();
+    expect(again.code, again.said).toBe(0);
+    expect(again.report?.purge.deactivated).toEqual({ Contact: 1 });
+    expect(again.report?.purge.othersUnderKept).toBeUndefined();
+    expect([first(), second(), third()]).toEqual([false, false, true]);
+  });
+
+  it('leaves each account to the removal of its load, which deletes it with its contact', async () => {
+    await frozen(0, 'load');
+    lastAsPerson();
+    await frozen(600, 'load', '--reload');
+    lastAsPerson();
+
+    const last = await frozen(600, 'remove');
+    const earlier = await frozen(600, 'remove');
+
+    expect(last.code, last.said).toBe(0);
+    expect(earlier.code, earlier.said).toBe(0);
+    expect(accounts()).toEqual([]);
+  });
+
+  it('keeps the account and its contact when someone brought that contact back, and is refused over them', async () => {
+    await frozen(0, 'load');
+    const first = lastAsPerson();
+    await frozen(600, 'load', '--reload');
+    const [contact] = world.records('Contact');
+    vi.setSystemTime(Date.now() + 600_000);
+    world.org.edit('Contact', String(contact['Id']), { IsActive__c: true }, '005000000000077AAA');
+
+    const refused = await frozen(600, 'load', '--reload');
+
+    expect(refused.refused?.code).toBe('REPLACE_LEAVES_RECORDS');
+    expect(first()).toBe(true);
   });
 });

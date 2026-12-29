@@ -45,9 +45,13 @@ export class OthersUnderKept {
     private readonly deactivated: DeactivatedByReloads,
   ) {}
 
-  /** Take in one record read under a record the purge keeps. */
+  /**
+   * Take in one record read under a record the purge keeps. A person
+   * account's contact a reload deactivated and that is active was brought
+   * back by someone.
+   */
   see({ objectApiName, key, active, ofItsParent }: DeclaredRecord): void {
-    if (ofItsParent) {
+    if (ofItsParent && !(active && this.deactivated.keys.has(key))) {
       this.writtenWithOne.add(key);
       this.found.delete(key);
       return;

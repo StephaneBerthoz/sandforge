@@ -313,9 +313,10 @@ export function deleteTies(
   return ties;
 }
 
-/** A record of a declared object read under one it hangs from, with its Id as the target gave it. */
-interface ReadUnder {
+/** A record of a declared object read under one it hangs from, with both Ids as the target gave them. */
+export interface ReadUnder {
   readonly id: string;
+  readonly under: { readonly objectApiName: string; readonly id: string };
   readonly record: DeclaredRecord;
 }
 
@@ -349,6 +350,7 @@ async function declaredUnder(
         const held = under.get(recordKey(points)) ?? [];
         held.push({
           id: row.Id,
+          under: { objectApiName: parent, id: points },
           record: {
             objectApiName: childSObject,
             key: recordKey(row.Id),
@@ -384,7 +386,7 @@ export async function keptUnderDeactivated(
   reads: DeactivatedHoldReads,
   residuals: Map<string, string[]>,
   declared: Readonly<Record<string, string>>,
-  see: (record: DeclaredRecord) => void = () => undefined,
+  see: (record: DeclaredRecord, read: ReadUnder) => void = () => undefined,
 ): Promise<Record<string, number>> {
   const kept: Record<string, number> = {};
   /** Take out of the purge the records of `parent` that hold something; give back their ids. */
@@ -407,7 +409,7 @@ export async function keptUnderDeactivated(
     const under = await declaredUnder(reads, parent, ids, declared);
     const held = keep(parent, under === 'unread' ? under : new Set(under.keys()));
     if (under !== 'unread') {
-      for (const read of under.values()) read.forEach(({ record }) => see(record));
+      for (const read of under.values()) read.forEach((one) => see(one.record, one));
     }
     if (held.length > 0) justKept.set(parent, held);
   }

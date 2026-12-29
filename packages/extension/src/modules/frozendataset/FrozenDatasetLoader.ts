@@ -206,6 +206,8 @@ import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
 import { deactivatedHoldReads, keptUnderDeactivated } from './undeletableHold.js';
 import { OthersUnderKept, othersUnderKeptLines } from './othersUnderKept.js';
+import { PersonContactsKept } from './personContactsKept.js';
+import { asTheirLoadLeft, keepStamps, stampsLeft } from './purgeStamps.js';
 import {
   findByKeys as findRecordsByKeys,
   keysSharedOf,
@@ -1097,6 +1099,8 @@ interface PurgePlan {
   keptUnderDeactivated?: Record<string, number>;
   /** What hangs from those and no load of the sas wrote: see {@link OthersUnderKept}. */
   othersUnderKept?: FrozenOthersUnderKept;
+  /** Of the contacts to deactivate, a person account's by id, with that account's: see {@link PersonContactsKept}. */
+  personAccounts: ReadonlyMap<string, string>;
 }
 
 /** A record of an earlier load the purge set to Draft for its delete, and the status it had. */
@@ -4249,6 +4253,7 @@ export class FrozenDatasetLoader {
       carried: [],
       leftUnrecorded: {},
       keptByThePlatform: {},
+      personAccounts: new Map(),
     };
     const namedNow = new Map<string, string>();
     for (const [key, id] of mapping) {
@@ -4370,19 +4375,28 @@ export class FrozenDatasetLoader {
     const undeletable = this.config.undeletableObjects ?? {};
     if (Object.keys(undeletable).length > 0) {
       const reads = deactivatedHoldReads(this.deps.orgAccess, orgId);
-      const known = await this.deps.mappingStore.deactivatedByReloads?.();
+      const known = (await this.deps.mappingStore.deactivatedByReloads?.()) ?? {
+        keys: new Set<string>(),
+        whole: false,
+      };
       const writtenWith = writtenWithLoads(previousLoads);
-      const others = new OthersUnderKept(
-        (key) => seen.has(key) || writtenWith.has(key),
-        known ?? { keys: new Set(), whole: false },
+      const others = new OthersUnderKept((key) => seen.has(key) || writtenWith.has(key), known);
+      const people = new PersonContactsKept(
+        (key) => writtenWith.has(key),
+        (key) => seen.has(key) || namedNow.has(key) || known.keys.has(key),
       );
       plan.keptUnderDeactivated = await keptUnderDeactivated(
         reads,
         plan.residuals,
         undeletable,
-        (record) => others.see(record),
+        (record, read) => {
+          others.see(record);
+          people.see(record, read);
+        },
       );
       plan.othersUnderKept = others.said();
+      plan.personAccounts = people.accounts;
+      for (const id of people.accounts.keys()) purgeOne(CONTACT, id);
     }
     return plan;
   }
@@ -4459,8 +4473,10 @@ export class FrozenDatasetLoader {
    * Purge what earlier loads created and this one does not reuse
    * ({@link planPurge}). Deletion runs children-before-parents (reverse
    * insertion order; objects unknown to the current graph last). Undeletable
-   * objects are deactivated instead. Each record deleted, found deleted or
-   * deactivated is noted in `settled`: no longer the earlier load's.
+   * objects are deactivated instead, the contacts of the person accounts it
+   * keeps for them with the others ({@link PersonContactsKept}). Each record
+   * deleted, found deleted or deactivated is noted in `settled`: no longer
+   * the earlier load's.
    *
    * An order past Draft is set to Draft before anything is deleted, and one
    * the purge leaves in the org — its delete refused, or not reached when a
@@ -4480,7 +4496,7 @@ export class FrozenDatasetLoader {
    */
   private async purgeResiduals(
     options: FrozenLoadOptions,
-    plan: Pick<PurgePlan, 'residuals' | 'datedBy'>,
+    plan: Pick<PurgePlan, 'residuals' | 'datedBy' | 'personAccounts'>,
     reverseOrder: string[],
     purge: PurgeReport,
     checkpoint: () => Promise<void>,
@@ -4506,10 +4522,17 @@ export class FrozenDatasetLoader {
     // org its status back. Stopped between an order set to Draft and its
     // delete, a reload left the order deactivated, and the load that created
     // it named with an order modified after it: that load's removal kept the
-    // order as changed since.
+    // order as changed since. A person account that was as its load left it
+    // is dated anew by the deactivation of its contact: kept with it too.
+    const read = this.readRecords.bind(this, options.orgId);
+    let people: string[] = [];
     const giveBack = async (): Promise<void> => {
       const left = drafted.splice(0);
       if (left.length > 0) await this.giveStatusesBack(options, left, purge);
+      const dated = people.splice(0);
+      if (dated.length === 0) return;
+      const user = await this.runningUser(options.orgId);
+      await keepStamps(this.deps.mappingStore, await stampsLeft(read, ACCOUNT, dated, user));
     };
     const stop = async (): Promise<void> => {
       if (options.signal?.aborted) await giveBack();
@@ -4532,6 +4555,10 @@ export class FrozenDatasetLoader {
         if (deactivationField !== undefined) {
           await stop();
           await this.checkGuard(options, 'update', objectApiName, ids.length);
+          if (objectApiName === CONTACT) {
+            const accounts = [...plan.personAccounts.values()];
+            people = await asTheirLoadLeft(read, ACCOUNT, accounts, plan.datedBy);
+          }
           const outcomes = await this.updateRecords(
             options.orgId,
             objectApiName,
@@ -4806,10 +4833,8 @@ export class FrozenDatasetLoader {
    * one the purge deleted is gone. One whose status cannot be given back — an
    * order whose products the purge deleted is not activated again — is listed
    * among the purge's failures, and stays at Draft. One someone else modified
-   * last is not stamped, however soon after the status went back: read by its
-   * date alone, an edit that came between the two was kept as the purge's
-   * doing, and the load's removal deleted the record it was made on. A target
-   * that does not say which user the purge writes as has none stamped.
+   * last is not stamped ({@link stampsLeft}). A target that does not say which
+   * user the purge writes as has none stamped.
    *
    * Written through `restoringWriter`, which the load's cancel does not stop,
    * and never thrown: it runs on the purge's way out, and what stopped the
@@ -4866,35 +4891,11 @@ export class FrozenDatasetLoader {
         });
       }
       const unchanged = inDraft.filter((record) => record.unchanged);
-      if (unchanged.length === 0 || user === undefined) continue;
-      try {
-        const dated = await this.readRecords(
-          options.orgId,
-          objectApiName,
-          ['LastModifiedDate', 'LastModifiedById'],
-          unchanged.map((record) => record.id),
-        );
-        for (const row of dated) {
-          if (
-            typeof row.Id === 'string' &&
-            typeof row.LastModifiedDate === 'string' &&
-            typeof row.LastModifiedById === 'string' &&
-            recordKey(row.LastModifiedById) === user
-          ) {
-            stamps[row.Id] = row.LastModifiedDate;
-          }
-        }
-      } catch {
-        // Unstamped: the load's removal reads them as changed since it, and
-        // keeps them unless asked to take those too.
-      }
+      const ids = unchanged.map((record) => record.id);
+      const read = this.readRecords.bind(this, options.orgId);
+      Object.assign(stamps, await stampsLeft(read, objectApiName, ids, user));
     }
-    if (Object.keys(stamps).length === 0) return;
-    try {
-      await this.deps.mappingStore.recordStamps(stamps);
-    } catch {
-      // As unstamped.
-    }
+    await keepStamps(this.deps.mappingStore, stamps);
   }
 
   /**

@@ -993,9 +993,19 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
       { Id: PLATFORM_CONTACT, AccountId: PERSON, IsActive__c: true, IsPersonAccount: true },
     ];
     const wrote = platformContacts({ [PERSON]: PLATFORM_CONTACT });
+    const writer = makeWriter([]);
+    const update = writer.update;
+    writer.update = vi.fn<FrozenDmlWriter['update']>(async (org, objectApiName, records) => {
+      for (const { Id, IsActive__c } of objectApiName === 'Contact' ? records : []) {
+        const held = contacts.find((contact) => contact.Id === Id);
+        if (held && typeof IsActive__c === 'boolean') held.IsActive__c = IsActive__c;
+      }
+      return update(org, objectApiName, records);
+    });
     const deps = makeDeps({
       dataset,
       describes,
+      writer,
       config: { undeletableObjects: { Contact: 'IsActive__c' }, ...options.config },
       queryImpl: async (org, soql) => {
         const read = /^SELECT (.+) FROM Contact WHERE AccountId IN \((.+)\)$/.exec(soql);
@@ -1024,6 +1034,41 @@ describe('FrozenDatasetLoader, a reload that deactivates contacts, over person a
     expect(first.purge).toMatchObject({ deleted: {}, keptUnderDeactivated: { Account: 1 } });
     expect(first.purge.othersUnderKept).toBeUndefined();
     expect(second.purge.othersUnderKept).toBeUndefined();
+  });
+
+  it.each([[false], [true]])(
+    'deactivates that contact with the others, and counts it, once (told by the contact itself: %s)',
+    async (flagged) => {
+      const { deps, reload } = await loadedPerson({ flagged });
+      const updated = vi.mocked(deps.writer.update);
+
+      const plan = await new FrozenDatasetLoader(deps).planLoad(reload);
+      const first = await new FrozenDatasetLoader(deps).load(reload);
+      await new FrozenDatasetLoader(deps).load(reload);
+
+      expect(plan.perObject.find((o) => o.objectApiName === 'Contact')).toMatchObject({
+        toPurge: 0,
+        toDeactivate: 1,
+      });
+      expect(first.purge.deactivated).toEqual({ Contact: 1 });
+      const sent = updated.mock.calls.flatMap(([, , records]) => records);
+      expect(sent.filter(({ Id }) => Id === PLATFORM_CONTACT)).toEqual([
+        { Id: PLATFORM_CONTACT, IsActive__c: false },
+      ]);
+      const { keys } = (await deps.mappingStore.deactivatedByReloads?.()) ?? {};
+      expect(keys).toContain(PLATFORM_CONTACT);
+    },
+  );
+
+  it('leaves one a reload deactivated and someone brought back, and counts it as someone’s', async () => {
+    const { deps, contacts, reload } = await loadedPerson({ flagged: true });
+    await new FrozenDatasetLoader(deps).load(reload);
+    contacts[0].IsActive__c = true;
+
+    const second = await new FrozenDatasetLoader(deps).load(reload);
+
+    expect(second.purge.othersUnderKept).toEqual({ someones: { Contact: 1 }, untold: {} });
+    expect(contacts[0].IsActive__c).toBe(true);
   });
 
   it('counts the one someone made by hand under that account beside it', async () => {
