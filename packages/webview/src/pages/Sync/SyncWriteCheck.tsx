@@ -293,6 +293,12 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   })}
                 </p>
               )}
+              {/* Nor what a delta deletes, told once the rest is written. */}
+              {check.apiRequests?.deletionsNotCounted && (
+                <p className="text-text-secondary" data-testid="sync-write-check-api-deletions">
+                  {t('sync.writeCheck.apiRequests.deletions')}
+                </p>
+              )}
               {check.emails.map((email) => (
                 <p
                   key={email.limit}

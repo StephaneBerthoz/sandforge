@@ -1202,6 +1202,44 @@ describe('what a run reads of the target, priced beside its writes', () => {
     const none = await measureSyncWrite(contacts, measures({ mutePlan: () => ({ assign: [] }) }));
     expect(none.api).not.toHaveProperty('parts');
   });
+
+  it('says that what the run sends to delete what its source deleted is not in the estimate, where it carries deletions, and in its refusal', async () => {
+    const upserts = [{ objectApiName: 'Account', operation: 'upsert' as const, rows: 10 }];
+    const left = (remaining: number) =>
+      measures({
+        // As the dates of what other runs wrote are priced: a delete configured, never one carried.
+        datesRead: (objects) => objects.filter(({ operation }) => operation === 'delete').length,
+        readStorage: async () => ({
+          maxMB: 5,
+          remainingMB: 3,
+          dailyApiRequests: { max: 15_000, remaining },
+        }),
+      });
+    const without = await measureSyncWrite(counted(upserts), left(14_000));
+    const carries = await measureSyncWrite(
+      { ...counted(upserts), carriesDeletions: true },
+      left(14_000),
+    );
+
+    expect(carries.check.apiRequests).toEqual({
+      ...without.check.apiRequests,
+      deletionsNotCounted: true,
+    });
+    expect(without.check.apiRequests).not.toHaveProperty('deletionsNotCounted');
+
+    const refusal = async (write: SyncCountedWrite) => {
+      const [stop] = syncGateStops(await measureSyncWrite(write, left(1)), {
+        policy: 'refuse',
+        org: 'TRAP',
+      });
+      return stop?.message;
+    };
+    const words = 'The requests that delete what was deleted in the source are not counted either.';
+    expect(await refusal({ ...counted(upserts), carriesDeletions: true })).toContain(
+      `which no estimate made before the write can count. ${words} Nothing was written.`,
+    );
+    expect(await refusal(counted(upserts))).not.toContain(words);
+  });
 });
 
 describe('gateSyncWrite', () => {

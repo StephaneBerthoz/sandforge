@@ -1538,6 +1538,7 @@ function countedWriteOf(
     persons?: PersonContactsCounted;
     files?: number;
     earlier?: ReadonlyMap<string, string>;
+    carriesDeletions?: boolean;
   } = {},
 ): GateInput {
   let personContactsLinked = 0;
@@ -1651,6 +1652,7 @@ function countedWriteOf(
       : {}),
     ...(describedAgain > 0 ? { describedAgain } : {}),
     ...(past.files !== undefined && past.files > 0 ? { fileRequests: past.files } : {}),
+    ...(past.carriesDeletions ? { carriesDeletions: true as const } : {}),
   };
 }
 
@@ -2111,6 +2113,7 @@ export class SyncOrchestrator {
             ),
             ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
             ...(earlier.links ? { earlier: earlier.links } : {}),
+            carriesDeletions: this.carriesDeletions(config, sortedObjects, deltaLoad),
           },
         ),
         copied,
@@ -5000,6 +5003,7 @@ export class SyncOrchestrator {
                   undefined,
                 ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
                 ...(earlier.links ? { earlier: earlier.links } : {}),
+                carriesDeletions: this.carriesDeletions(config, ordered, deltaLoad),
               },
             ),
             copied,
@@ -5970,6 +5974,19 @@ export class SyncOrchestrator {
         ...(delta ? { delta: { ...delta, ...told } } : {}),
       };
     }
+  }
+
+  /** Whether a run deletes in its target what was deleted in its source since its last one. */
+  private carriesDeletions(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    load: DeltaRun | undefined,
+  ): boolean {
+    return (
+      load !== undefined &&
+      config.propagateDeletes === true &&
+      objects.some((object) => deletionsFrom(this.planOf(config, object, load)) !== undefined)
+    );
   }
 
   /**

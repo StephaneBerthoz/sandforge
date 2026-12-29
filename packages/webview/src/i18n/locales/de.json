@@ -2224,7 +2224,8 @@
         "readsAgain_other": "Ein Lesen der Ziel-Org, das aus einem vorübergehenden Grund fehlschlägt, wird ganz erneut gesendet, bis zu {{count}}-mal mehr: seine Anfragen kommen zu dieser Schätzung hinzu.",
         "ruledRows_one": "Bis zu {{requests}} dieser Anfragen ist für einen Datensatz, den eine Duplikatregel der Ziel-Org ablehnt: Er geht allein erneut, der einzige Aufruf, der den Datensatz nennt, den die Regel gefunden hat.",
         "ruledRows_other": "Bis zu {{requests}} dieser Anfragen sind für Datensätze, die eine Duplikatregel der Ziel-Org ablehnt: Jeder geht allein erneut, der einzige Aufruf, der den Datensatz nennt, den die Regel gefunden hat.",
-        "lockResends": "Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, gehen allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die diese Schätzung vor dem Schreiben nicht zählen kann."
+        "lockResends": "Zeilen, die die Ziel-Org wegen einer Datensatzsperre ablehnt, gehen allein erneut, jede bis zu 3-mal: bis zu 3 Anfragen mehr je 200 davon, die diese Schätzung vor dem Schreiben nicht zählen kann.",
+        "deletions": "Die Anfragen, die löschen, was in der Quell-Org gelöscht wurde, kommen zu dieser Schätzung hinzu."
       },
       "personAccountsUpdated_one": "Davon kann {{count}} ein Personenaccount sein, den der Lauf um das ergänzt, was sein Kontakt enthält und sein eigenes Schreiben nicht mitführt.",
       "personAccountsUpdated_other": "Davon können bis zu {{count}} Personenaccounts sein, die der Lauf um das ergänzt, was ihr Kontakt enthält und ihr eigenes Schreiben nicht mitführt.",

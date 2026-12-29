@@ -307,6 +307,12 @@ export interface SyncCountedWrite {
    */
   deletions?: SyncDeletionsForeseen;
   /**
+   * Set of a run that deletes in the target what was deleted in its source,
+   * how much of it told only once the rest is written: the requests that take
+   * are in no estimate, which says so (`apiRequests.deletionsNotCounted`).
+   */
+  carriesDeletions?: true;
+  /**
    * The requests the run sends once its writes are through to read back the
    * record type the target gave the records it created without one: the
    * `readBack` part of its API requests, at most. Absent when there is none
@@ -915,6 +921,19 @@ export function targetReadsAgainNotCounted(readsAgain: number): string {
   );
 }
 
+/**
+ * What a refusal for the API requests says of a run that carries deletions
+ * ({@link SyncCountedWrite.carriesDeletions}): the reads of the records to
+ * delete, of what goes with them and of the relations of their contacts, and
+ * their deletes, none of which its estimate counts.
+ */
+const DELETIONS_NOT_COUNTED =
+  'The requests that delete what was deleted in the source are not counted either.';
+
+/** The same, as a line under the requests a dry run or a gate counted. */
+export const DELETIONS_NOT_COUNTED_LINE =
+  'the requests that delete what was deleted in the source are not counted above either';
+
 /** An object a bidirectional run compares with the target's records, as its read is priced. */
 export interface ComparedObject {
   objectApiName: string;
@@ -1235,6 +1254,7 @@ export async function measureSyncWrite(
                   max: api.max,
                 }),
             ...(readsAgain !== undefined ? { readsAgain } : {}),
+            ...(counted.carriesDeletions ? { deletionsNotCounted: true as const } : {}),
             ...('observeSkipped' in api && api.observeSkipped
               ? { observeSkipped: true as const }
               : {}),
@@ -1382,14 +1402,17 @@ export function syncGateStops(
   // Past the requests the target has left today, whoever answers for it: it
   // would stop part way through, its records refused with REQUEST_LIMIT_EXCEEDED.
   // The rows a lock refuses go again past what was counted: said, with their
-  // bound; so do the whole reads of the target the panel sends again.
-  const readsAgain = check.apiRequests?.readsAgain;
+  // bound; so do the whole reads of the target the panel sends again, and
+  // the deletions the run carries, told once the rest is written.
+  const { readsAgain, deletionsNotCounted } = check.apiRequests ?? {};
   const overBudget = apiBudgetRefusal(
     api,
     input.org,
-    readsAgain !== undefined
-      ? `${LOCK_RESENDS_NOT_COUNTED} ${targetReadsAgainNotCounted(readsAgain)}`
-      : LOCK_RESENDS_NOT_COUNTED,
+    [
+      LOCK_RESENDS_NOT_COUNTED,
+      ...(readsAgain !== undefined ? [targetReadsAgainNotCounted(readsAgain)] : []),
+      ...(deletionsNotCounted ? [DELETIONS_NOT_COUNTED] : []),
+    ].join(' '),
   );
   if (overBudget) stops.push({ code: API_BUDGET_EXCEEDED, message: overBudget });
   if (input.policy !== 'ask') {

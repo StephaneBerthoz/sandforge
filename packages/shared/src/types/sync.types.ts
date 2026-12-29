@@ -1882,6 +1882,14 @@ export interface SyncWriteCheck {
      */
     readsAgain?: number;
     /**
+     * Set of a run that deletes in the target what was deleted in its source
+     * (`propagateDeletes`): the requests that take -- the reads of the
+     * records, of what goes with them and of the relations of their contacts,
+     * and their deletes -- are not in `estimate`, how much there is to delete
+     * being told once the rest is written. Absent from any other run.
+     */
+    deletionsNotCounted?: true;
+    /**
      * Set when the command line's read of what the target's automation did
      * after the run would alone have taken it past what the target has
      * left: the run goes without it, and `estimate` leaves it out.

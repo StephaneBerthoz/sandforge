@@ -2224,7 +2224,8 @@
         "readsAgain_other": "A read of the target org that fails for a passing reason is sent again whole, up to {{count}} more times: its requests come on top of this estimate.",
         "ruledRows_one": "Up to {{requests}} of these requests is for a record a duplicate rule of the target org refuses: it goes again on its own, the only call that names the record the rule matched.",
         "ruledRows_other": "Up to {{requests}} of these requests are for the records a duplicate rule of the target org refuses: each goes again on its own, the only call that names the record the rule matched.",
-        "lockResends": "Rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which this estimate cannot count before the write."
+        "lockResends": "Rows the target org refuses for a record lock go again on their own, up to 3 times each: up to 3 more requests for every 200 of them, which this estimate cannot count before the write.",
+        "deletions": "The requests that delete what was deleted in the source org come on top of this estimate."
       },
       "personAccountsUpdated_one": "Of them, {{count}} may be a person account the run updates with what its contact holds and its own write does not carry.",
       "personAccountsUpdated_other": "Of them, up to {{count}} may be person accounts the run updates with what their contact holds and their own write does not carry.",

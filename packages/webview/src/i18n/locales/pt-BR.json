@@ -2224,7 +2224,8 @@
         "readsAgain_other": "Uma leitura da org de destino que falha por um motivo passageiro é enviada de novo inteira, até {{count}} vezes a mais: suas solicitações se somam a esta estimativa.",
         "ruledRows_one": "Até {{requests}} destas solicitações é para um registro que uma regra de duplicidade da org de destino recusa: ele é enviado de novo sozinho, a única chamada que diz qual registro a regra encontrou.",
         "ruledRows_other": "Até {{requests}} destas solicitações são para os registros que uma regra de duplicidade da org de destino recusa: cada um é enviado de novo sozinho, a única chamada que diz qual registro a regra encontrou.",
-        "lockResends": "As linhas que a org de destino recusa por um bloqueio de registro são enviadas de novo sozinhas, até 3 vezes cada: até 3 solicitações a mais a cada 200 delas, que esta estimativa não consegue contar antes da gravação."
+        "lockResends": "As linhas que a org de destino recusa por um bloqueio de registro são enviadas de novo sozinhas, até 3 vezes cada: até 3 solicitações a mais a cada 200 delas, que esta estimativa não consegue contar antes da gravação.",
+        "deletions": "As solicitações que excluem o que foi excluído na org de origem se somam a esta estimativa."
       },
       "personAccountsUpdated_one": "Deles, {{count}} pode ser uma conta pessoal que a execução atualiza com o que o contato tem e a própria gravação dela não leva.",
       "personAccountsUpdated_other": "Deles, até {{count}} podem ser contas pessoais que a execução atualiza com o que o contato tem e a própria gravação delas não leva.",

@@ -531,11 +531,39 @@ describe('the deletions of a delta run', () => {
       also(pair);
       await expect(pair.run()).rejects.toThrow('Nothing was written.');
       expect(pair.writes()).toEqual([]);
+      expect(holds).toMatchObject([{ carriesDeletions: true }]);
       return holds.map(({ deletions }) => deletions);
     };
 
     it('are asked about with the relation, before the first write', async () => {
       expect(await askedOf({})).toEqual([{ records: 2, notComingBack: [], relationsMadeAgain: 1 }]);
+    });
+
+    it('are said to be out of what the requests of a run and of its dry run are counted at, and of no other', async () => {
+      const said: unknown[] = [];
+      const writeGate: SyncWriteGate = {
+        asks: false,
+        measure: async (counted) => {
+          said.push(counted.carriesDeletions);
+          return { objects: [], total: 0, alreadyCopied: 0 } as unknown as SyncWriteCheck;
+        },
+        hold: async (counted) => {
+          said.push(counted.carriesDeletions);
+          return {
+            check: { objects: [], total: 0, alreadyCopied: 0 } as unknown as SyncWriteCheck,
+            answer: { go: false, code: 'SYNC_WRITE_DECLINED', message: 'Nothing was written.' },
+          };
+        },
+      };
+      const ofEach = async (more: Parameters<typeof orgs>[0]): Promise<unknown[]> => {
+        const pair = related({ ...more, writeGate });
+        await pair.simulate();
+        await expect(pair.run()).rejects.toThrow('Nothing was written.');
+        return said.splice(0);
+      };
+
+      expect(await ofEach({})).toEqual([true, true]);
+      expect(await ofEach({ run: { propagateDeletes: false } })).toEqual([undefined, undefined]);
     });
 
     it('are asked about when the relations could not be read, with why, though nothing else is lost', async () => {

@@ -1906,6 +1906,28 @@ describe('what a run says before its first write', () => {
     );
   });
 
+  it('says that the requests of the deletions a run carries are not in those it counts, and nothing of a run that carries none', () => {
+    const linesOf = (more: { deletionsNotCounted?: true }) =>
+      writeCheckLines(
+        {
+          objects: [{ objectApiName: 'Account', rows: 40 }],
+          total: 40,
+          alreadyCopied: 0,
+          storage: { verdict: 'fits', estimateMB: 0.08, maxMB: 5, remainingMB: 3 },
+          emails: [],
+          apiRequests: { verdict: 'fits', estimate: 12, remaining: 9_000, max: 15_000, ...more },
+          verdict: 'writes',
+        },
+        'TRAP',
+      );
+    const line =
+      '    the requests that delete what was deleted in the source are not counted above either';
+
+    const lines = linesOf({ deletionsNotCounted: true });
+    expect(lines.indexOf(line)).toBe(lines.findIndex((one) => one.includes('record lock')) + 1);
+    expect(linesOf({})).toEqual(lines.filter((one) => one !== line));
+  });
+
   it('says how many of the API requests are for the records a duplicate rule may refuse', () => {
     const lines = writeCheckLines(
       {

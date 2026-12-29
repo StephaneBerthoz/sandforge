@@ -522,6 +522,30 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says that what a run sends to delete the records its source deleted comes on top of the estimate, and nothing when it carries no deletion', () => {
+    const card = (more: { deletionsNotCounted?: true }) => (
+      <SyncWriteCheckCard
+        check={{
+          ...PAST_EMAILS,
+          apiRequests: {
+            verdict: 'fits',
+            estimate: 15,
+            remaining: 14_000,
+            max: 15_000,
+            ...more,
+          },
+        }}
+      />
+    );
+    const { rerender } = render(card({ deletionsNotCounted: true }));
+
+    expect(screen.getByTestId('sync-write-check-api-deletions').textContent).toBe(
+      'The requests that delete what was deleted in the source org come on top of this estimate.',
+    );
+    rerender(card({}));
+    expect(screen.queryByTestId('sync-write-check-api-deletions')).toBeNull();
+  });
+
   it('says what the gate took off what the target says it has left before it judged the records', () => {
     // The gate judged 3 MB of records against 5 MB said left as near, once
     // it had taken off what a run from this machine was still writing and

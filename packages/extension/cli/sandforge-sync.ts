@@ -397,6 +397,7 @@ import {
   readEmailDeliverability,
 } from '../src/modules/forge/targetDeliverability.js';
 import {
+  DELETIONS_NOT_COUNTED_LINE,
   gateSyncWrite,
   measureSyncWrite,
   mutingSyncWriteGate,
@@ -1832,6 +1833,7 @@ export function writeCheckLines(check: SyncWriteCheck, target: string, source?: 
     );
     // What the count cannot know before the write: the rows a lock refuses, sent again.
     lines.push(`    ${LOCK_RESENDS_NOT_COUNTED_LINE}`);
+    if (api.deletionsNotCounted) lines.push(`    ${DELETIONS_NOT_COUNTED_LINE}`);
   }
   // The objects the target takes none of, as the run writes them, and the
   // rows of the objects after them it holds back for their records.

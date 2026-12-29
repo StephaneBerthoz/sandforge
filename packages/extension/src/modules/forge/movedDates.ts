@@ -426,8 +426,11 @@ export class MovedDates {
    * have written to the org; else, a describe of each object and, per call of
    * 200 records, the reads before and after it of what it goes under, every
    * level up, and the one of its rows, no more than {@link READS_AT_MOST} in
-   * all. As many again for the records a sync deletes, of what goes with them,
-   * down to {@link ALONG_READS_AT_MOST}.
+   * all. As many again for an object whose operation is a delete, of what goes
+   * with its records, no more than {@link ALONG_READS_AT_MOST}. Those of the
+   * deletions a delta carries over are priced nowhere: how many there are is
+   * told once the rest is written, and the gate says they are not counted
+   * (`deletionsNotCounted`).
    */
   readsAtMost(objects: ReadonlyArray<{ rows: number; operation?: string }>): number {
     if (!this.keeps()) return 0;
