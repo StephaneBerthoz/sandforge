@@ -409,15 +409,15 @@ describe('--left', () => {
   });
 
   /** What a day of runs left in the org on this machine: a seed, a sync, a clone, and a Frozen load. */
-  async function aDayOfRuns(): Promise<{ seed: string; clone: string }> {
+  async function aDayOfRuns(): Promise<{ seed: string; sync: string; clone: string }> {
     const target = { targetOrgId: ORG, targetAlias: 'TGT', targetOrganizationId: ORG };
     const seed = runFile(dir, 'seed-runs', 'seed-1', target, [
       ['Contact', [fakeId('003', 1), fakeId('003', 2)]],
     ]);
-    runFile(dir, 'sync-runs', 'sync-1', target, [['Case', [fakeId('500', 1)]]]);
+    const sync = runFile(dir, 'sync-runs', 'sync-1', target, [['Case', [fakeId('500', 1)]]]);
     const clone = await cloneRan(dir, 'clone-1', ORG, [['Account', fakeId('001', 1)]]);
     frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 2) });
-    return { seed, clone };
+    return { seed, sync, clone };
   }
 
   it('lists each run left in the org with the line that takes it back, and exits 1', async () => {
@@ -438,6 +438,21 @@ describe('--left', () => {
     );
     expect(out).toContain('Left: 4 run(s), 5 record(s).');
     expect(process.exitCode).toBe(1);
+  });
+
+  it('says of the line of a sync that it deletes or gives back, and of a users run that it undoes', async () => {
+    const { sync } = await aDayOfRuns();
+    usersRun(dir, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
+
+    await main(argv('--org', 'TGT', '--left'), deps());
+
+    const said = out.split('\n').map((line) => line.trim());
+    expect(said).toContain(
+      `delete or give back: ${takeBackLine({ tool: 'sync', words: ['--remove', sync, '--target', 'TGT', '--preview'] })}`,
+    );
+    expect(said).toContain(
+      `undo: ${takeBackLine({ tool: 'users', words: ['remove', '--org', 'TGT', '--run', '1'] })}`,
+    );
   });
 
   it('says under a take-back line that ends with --preview that it only previews, and that the same line without it runs the removal', async () => {
