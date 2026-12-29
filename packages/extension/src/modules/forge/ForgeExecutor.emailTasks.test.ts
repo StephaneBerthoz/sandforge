@@ -14,12 +14,12 @@ import { EmailTarget } from '../../test/emailTarget.js';
 import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import {
   CASE,
-  EMAIL,
   KIM,
   LEE,
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
+  TYPED_HERE,
   emailOfAPerson,
   tasksHeld,
   tiedEmail,
@@ -565,29 +565,6 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     );
   });
 
-  it('leave a task a person made on the same case alone', async () => {
-    const target = new EmailTarget();
-    target.tables['Contact'].push({ Id: KIM, LastName: 'Kim', Email: 'kim@example.com' });
-    target.tables['Contact'].push({ Id: LEE, LastName: 'Lee', Email: 'lee@example.com' });
-    const theirs = {
-      Id: '00TTGT000000900AAA',
-      TaskSubtype: 'Email',
-      WhoId: KIM,
-      WhatId: null,
-      Subject: 'Email: Re: broken',
-      Status: 'Completed',
-      Description: 'Made by hand',
-      CreatedDate: '2026-01-01T00:00:00.000+0000',
-    };
-    target.tables['Task'].push({ ...theirs });
-
-    await run({ drawn: graph('Contact'), options: { referenceFallback: 'keep' }, target });
-
-    expect(target.tables['Task'].find(({ Id }) => Id === theirs.Id)).toEqual(theirs);
-    expect(target.tables['Task']).toHaveLength(3);
-    expect(EMAIL).toBeDefined();
-  });
-
   describe('beside those of an email a person sent to the same contacts', () => {
     afterEach(() => {
       vi.useRealTimers();
@@ -596,6 +573,40 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     /** The tasks of `theirs` as the target holds them now. */
     const now = (target: EmailTarget, theirs: readonly FakeRow[]): unknown[] =>
       theirs.map(({ Id }) => target.tables['Task'].find((task) => task['Id'] === Id));
+
+    it('leave the person’s as they are, sent from the cloned case as the clone runs', async () => {
+      const target = new EmailTarget();
+      const people = tiedEmail()['Contact'];
+      target.tables['Contact'].push(...people);
+      const insert = target.insert.bind(target);
+      let theirs: FakeRow[] = [];
+      // Once the case is there, and before the clone's own email is.
+      target.insert = (object, rows) => {
+        const answers = insert(object, rows);
+        if (object === 'Case') {
+          theirs = emailOfAPerson(target, {
+            to: LEE,
+            cc: KIM,
+            on: answers[0].id,
+            at: new Date(Date.now() + 5_000),
+          });
+        }
+        return answers;
+      };
+
+      const { summary } = await run({
+        drawn: graph('Contact'),
+        options: { referenceFallback: 'keep' },
+        target,
+      });
+
+      expect(now(target, theirs)).toEqual(theirs);
+      expect(tasksHeld(target)).toEqual(
+        [...AS_THE_SOURCE, `Kim: ${TYPED_HERE}`, `Lee: ${TYPED_HERE}`].sort(),
+      );
+      const listed = Object.values(summary.remapTable);
+      for (const { Id } of theirs) expect(listed).not.toContain(Id);
+    });
 
     it('go in as any others when the Retry of a task the target refused finds the person’s alone', async () => {
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-02T08:00:00Z') });
