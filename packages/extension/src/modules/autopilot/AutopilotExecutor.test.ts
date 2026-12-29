@@ -20,6 +20,7 @@ import {
   type UpdateFn,
 } from './AutopilotExecutor.js';
 import { toSaveOutcomes, type SaveOutcome } from '../../core/common/existingRecordMatch.js';
+import { fillsIn } from '../../core/engine/sameSentTwice.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { accountsOfPersonContactsSoql, type SoqlQuery } from '../../core/common/platformRecords.js';
@@ -2392,7 +2393,13 @@ describe('AutopilotExecutor — the second pass', () => {
     const insert = vi.fn<InsertFn>(async (_name, records) =>
       written(...records.map((record) => `001T_${String(record['Id'])}`)),
     );
-    const update = updateAll();
+    const updateEvery = updateAll();
+    // Read by the connection when the network breaks the call: `fillingIn`.
+    const filledIn: boolean[] = [];
+    const update = vi.fn<UpdateFn>((name, records) => {
+      filledIn.push(...records.map((record) => fillsIn(String(record['Id']))));
+      return updateEvery(name, records);
+    });
     const deps = makeDeps({
       query: sourceOf(rows),
       insert,
@@ -2404,6 +2411,7 @@ describe('AutopilotExecutor — the second pass', () => {
     await new AutopilotExecutor(deps).execute(wavesOf('Account'), [parentEdge], [], countsOf(rows));
 
     expect(vi.mocked(insert).mock.calls[0][1][0]['ParentId']).toBeNull();
+    expect(filledIn).toEqual([true]);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith('Account', [{ Id: '001T_child', ParentId: '001T_parent' }]);
   });

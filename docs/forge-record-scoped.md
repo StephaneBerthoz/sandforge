@@ -1297,6 +1297,9 @@ written any of its rows. An update leaves a record as one sent once does: it
 goes again on the waits above, after a look at the records it writes over. One
 the target holds as it was sent is taken for written; one someone changed
 meanwhile is left as it is, refused under `CHANGED_SINCE_SENT`; the others go.
+A lookup still empty of a record the clone created goes too, whatever else of
+the record changed, unless another record of the call holds what it was sent:
+the target had taken the call, and the lookup was emptied since.
 What the updates of the second pass could not set, the network gone for longer
 or a record locked through every send, is owed: the journal keeps it, the
 errors name its records and its field, and a resume or **Retry** sets it,

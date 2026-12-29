@@ -92,6 +92,25 @@ export function goesAgainByItsSender(): boolean {
   return bySender.getStore() === true;
 }
 
+/** Which records the update under way fills in: see {@link fillingIn}. */
+const filled = new AsyncLocalStorage<(id: string) => boolean>();
+
+/**
+ * Do `work`, whose updates give records the run created a value it still owes
+ * them: the lookup a second pass sets. Such a field, empty in a record changed
+ * since the update was first sent, waits for its value; of any other update,
+ * it is one somebody emptied. `created` tells the records the run created by
+ * the ids `work` sends, where it writes to others as well.
+ */
+export function fillingIn<T>(work: () => T, created: (id: string) => boolean = () => true): T {
+  return filled.run(created, work);
+}
+
+/** Whether the update under way gives the record `id`, which the run created, what it owes it. */
+export function fillsIn(id: string): boolean {
+  return filled.getStore()?.(id) ?? false;
+}
+
 /** How a call goes again. */
 export interface SendingAgain {
   /**

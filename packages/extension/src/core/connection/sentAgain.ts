@@ -26,6 +26,7 @@ import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { CHANGED_SINCE_SENT } from '../common/updateUnlessChanged.js';
 import { stoppedFromNow } from '../engine/runStop.js';
 import {
+  fillsIn,
   goesAgainByItsSender,
   RESENDS_OF_A_BROKEN_CALL,
   sendUnderWay,
@@ -208,8 +209,14 @@ async function touchedSince(
 /**
  * What became of each row of `update` since it was first sent, by its place:
  * the org took it, or someone changed its record. One not named here goes
- * again: its record is as it was, or lacks no more than what it is given, or
- * was last written by the run itself, as it created it the moment before.
+ * again: its record is as it was, or was last written by the run itself, as it
+ * created it the moment before, or lacks no more than what the run still owes
+ * it (`fillingIn`).
+ *
+ * A field empty in a changed record is one somebody emptied, but for that last
+ * case, where it was so from the start. There too when the org shows that it
+ * took the first send, by holding a value of it anywhere in the call: the
+ * empty one was set, and emptied since, or refused.
  */
 async function settledSince(
   carry: Carry,
@@ -237,18 +244,27 @@ async function settledSince(
     );
     for (const [id, record] of read?.byId ?? []) held.set(id, { ...held.get(id), ...record });
   }
-  let user: Promise<string | undefined> | undefined;
-  for (const [at, { by, justBefore }] of touched) {
+  let cameThrough = false;
+  const lacking = new Map<number, { readonly emptyOnly: boolean }>();
+  for (const at of touched.keys()) {
     const { id, values } = update.rows[at];
     const now = held.get(keyOf(id)) ?? {};
-    const differs = [...fields].filter(
-      (field) => field in values && !(field in now && heldAsSent(values[field], now[field])),
+    const given = [...fields].filter((field) => field in values);
+    const differs = given.filter(
+      (field) => !(field in now && heldAsSent(values[field], now[field])),
     );
-    if (differs.length === 0) {
-      settled.set(at, 'taken');
-      continue;
+    cameThrough ||= given.some((field) => !isEmpty(values[field]) && !differs.includes(field));
+    if (differs.length === 0) settled.set(at, 'taken');
+    else {
+      lacking.set(at, {
+        emptyOnly: differs.every((field) => field in now && isEmpty(now[field])),
+      });
     }
-    if (differs.every((field) => field in now && isEmpty(now[field]))) continue;
+  }
+  let user: Promise<string | undefined> | undefined;
+  for (const [at, { emptyOnly }] of lacking) {
+    if (emptyOnly && !cameThrough && fillsIn(update.rows[at].id)) continue;
+    const { by, justBefore } = touched.get(at) ?? {};
     if (justBefore && keyOf(by) === (await (user ??= userOf(carry, request, update.api)))) continue;
     settled.set(at, 'changed');
   }

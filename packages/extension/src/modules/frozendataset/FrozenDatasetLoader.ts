@@ -81,9 +81,10 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { directRelationsFell } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
-import { PricesOfTheRun, listPricesLeftOutClauses } from '../../core/common/orderLineListPrices.js';
+import { listPricesLeftOutClauses } from '../../core/common/orderLineListPrices.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
+import { fillingIn } from '../../core/engine/sameSentTwice.js';
 import {
   parseRecordTypeInfos,
   type RecordTypeAvailability,
@@ -163,6 +164,7 @@ import { SasPathGuard } from './SasPathGuard.js';
 import { assertLoadGuards, datasetRecordCount, LoadGuardError } from './LoadGuards.js';
 import { SchemaAligner } from './SchemaAligner.js';
 import { defaultAsListed, defaultValueWords } from './defaultValueWords.js';
+import { CreatedKeys } from './createdKeys.js';
 import { LockResentWrites } from './lockResentWrites.js';
 import {
   OPPORTUNITY_OBJECT,
@@ -995,57 +997,6 @@ const OPPORTUNITY = 'Opportunity';
 
 /** Synthetic mapping key prefix for placeholder records. */
 const PLACEHOLDER_KEY_PREFIX = 'placeholder:';
-
-/**
- * The keys of the records a load created, per object, in the order it wrote
- * them: what removing the load takes. A record it linked or reused is never
- * among them.
- */
-class CreatedKeys {
-  private readonly byObject = new Map<string, string[]>();
-  /** Objects whose records the load sent audit dates for: see `readWrittenBetween`. */
-  private readonly auditDated = new Set<string>();
-  /** The prices among them, which its orders' lines take their list price by. */
-  readonly prices = new PricesOfTheRun();
-
-  /**
-   * Note a record the load created.
-   *
-   * @param auditDates - Whether its insert carried a creation or modification
-   *   date: the target then dates the record by that one, not by the load.
-   */
-  add(objectApiName: string, key: string, auditDates = false): void {
-    const keys = this.byObject.get(objectApiName) ?? [];
-    keys.push(key);
-    this.byObject.set(objectApiName, keys);
-    if (auditDates) this.auditDated.add(objectApiName);
-  }
-
-  /** The keys of the object's records the load created. */
-  keysOf(objectApiName: string): readonly string[] {
-    return this.byObject.get(objectApiName) ?? [];
-  }
-
-  /** Whether the load sent audit dates for some record of the object. */
-  sentAuditDates(objectApiName: string): boolean {
-    return this.auditDated.has(objectApiName);
-  }
-
-  /**
-   * As the mapping keeps them: the ones `carried` from the loads before this
-   * one — records they created that this load reuses — then the ones this
-   * load wrote, one entry per object.
-   */
-  list(carried: readonly LoadCreatedRecords[] = []): LoadCreatedRecords[] {
-    const merged = new Map<string, string[]>();
-    const append = (objectApiName: string, keys: readonly string[]): void => {
-      merged.set(objectApiName, [...(merged.get(objectApiName) ?? []), ...keys]);
-    };
-    for (const { objectApiName, referenceIds } of carried) append(objectApiName, referenceIds);
-    for (const [objectApiName, keys] of this.byObject) append(objectApiName, keys);
-    return [...merged].map(([objectApiName, referenceIds]) => ({ objectApiName, referenceIds }));
-  }
-}
 
 /** Recover the object API name from a mapping key (record or placeholder). */
 function objectFromMappingKey(referenceId: string): string {
@@ -3587,7 +3538,7 @@ export class FrozenDatasetLoader {
         failedOn,
       );
     try {
-      await this.patchCycleFks(options, patches, mapping, cyclePass);
+      await this.patchCycleFks(options, patches, mapping, created, cyclePass);
     } catch (err: unknown) {
       emit(endOfPass2({ cause: err }));
       throw err;
@@ -6071,6 +6022,7 @@ export class FrozenDatasetLoader {
     options: FrozenLoadOptions,
     pendingFk: PendingFk[],
     mapping: ReadonlyMap<string, string>,
+    created: CreatedKeys,
     pass: PassSoFar<FrozenLoadReport['pass2']>,
   ): Promise<void> {
     const { unresolved } = pass.report;
@@ -6110,7 +6062,10 @@ export class FrozenDatasetLoader {
       const records = [...perObject.values()];
       if (options.signal?.aborted) continue;
       await this.checkGuard(options, 'update', objectApiName, records.length);
-      const outcomes = await this.updateRecords(options.orgId, objectApiName, records);
+      const outcomes = await fillingIn(
+        () => this.updateRecords(options.orgId, objectApiName, records),
+        created.createdIn(objectApiName, mapping),
+      );
       outcomes.forEach((outcome, i) => {
         if (outcome.success) {
           pass.report.resolved += Object.keys(records[i]).length - 1; // minus Id

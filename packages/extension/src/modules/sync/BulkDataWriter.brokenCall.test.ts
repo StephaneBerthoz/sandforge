@@ -9,14 +9,22 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Connection } from 'jsforce';
-import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter.js';
-import { nodeSyncRunCreations } from './SyncRunCreations.js';
+import { BulkDataWriter, syncWriterCalls, type BulkDataWriterDeps } from './BulkDataWriter.js';
+import { nodeSyncRunCreations, syncRestorePlan } from './SyncRunCreations.js';
+import { syncOverwriteKeeper } from './syncOverwrites.js';
 import { restCallsOpen } from './inFlightCall.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
 import { MAY_HAVE_BEEN_DONE, MAY_HAVE_BEEN_WRITTEN } from '../../core/engine/brokenCall.js';
 import { deleteBatch, deletionOrg } from '../../core/removal/deleteRecords.js';
-import { connectionTo, DroppingOrg, shortWaits, type Drop } from '../../test/droppingOrg.js';
+import {
+  changedOn,
+  connectionTo,
+  DroppingOrg,
+  LATER,
+  shortWaits,
+  type Drop,
+} from '../../test/droppingOrg.js';
 
 /** A socket error as node-fetch hands it on, with the system error's code. */
 function fetchError(code: string): Error {
@@ -155,7 +163,7 @@ describe('a run over a connection that drops', () => {
     close?.();
   });
 
-  async function writerTo(org: DroppingOrg) {
+  async function writerTo(org: DroppingOrg, calls?: BulkDataWriterDeps['calls']) {
     vi.stubGlobal('setTimeout', shortWaits());
     const to = await connectionTo(org);
     ({ close } = to);
@@ -166,6 +174,7 @@ describe('a run over a connection that drops', () => {
       retryConfig: { maxRetries: 0, initialDelay: 0, jitter: false },
       onProgress: () => undefined,
       log: () => undefined,
+      ...(calls ? { calls } : {}),
     });
     return { writer, conn: to.conn };
   }
@@ -180,6 +189,44 @@ describe('a run over a connection that drops', () => {
     expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([
       '001000000000009AAA',
       '001000000000009AAA',
+    ]);
+  });
+
+  it('leaves empty the phone a colleague emptied meanwhile, which removing the run does not give back', async () => {
+    const held = [A, B].map((Id) => ({ Id, Phone: 'before the run' }));
+    const org = new DroppingOrg(...held);
+    org.drops = ['before'];
+    org.meanwhile = (records) => void records.set(B, { Id: B, Phone: null, ...changedOn(LATER) });
+    const dir = mkdtempSync(join(tmpdir(), 'sync-emptied-'));
+    const recorder = nodeSyncRunCreations(dir).recorder({
+      runId: 'run-emptied',
+      configId: 'cfg-1',
+      configName: 'Accounts',
+      sourceOrgId: 'src-org',
+      targetOrgId: 'tgt-org',
+    });
+    const overwrites = syncOverwriteKeeper({
+      query: async () => held.map((row) => ({ ...row })),
+      backup: { id: 'sync-before-run-emptied', keep: async () => undefined },
+      recorder,
+    });
+    const { writer } = await writerTo(org, syncWriterCalls(recorder, overwrites));
+
+    const outcomes = await writer.update(
+      'Account',
+      [A, B].map((Id) => ({ Id, Phone: 'from the source' })),
+      200,
+    );
+    await recorder.end({ status: 'partial' });
+    await recorder.flush();
+    const kept = await nodeSyncRunCreations(dir).get('run-emptied');
+    rmSync(dir, { recursive: true, force: true });
+
+    expect(outcomes.map(({ success }) => success)).toEqual([true, false]);
+    expect(outcomes[1].errors[0]).toContain('CHANGED_SINCE_SENT');
+    expect([A, B].map((id) => org.records.get(id)?.['Phone'])).toEqual(['from the source', null]);
+    expect(syncRestorePlan(kept!)).toEqual([
+      { objectApiName: 'Account', backup: 'sync-before-run-emptied', ids: [A] },
     ]);
   });
 

@@ -16,6 +16,7 @@ import { RECORD_TYPE_READ_BACK_IDS } from '../../core/metadata/recordTypeGiven.j
 import type { DuplicateMatch, SaveErrorDetail } from '../../core/common/existingRecordMatch.js';
 import { neverAnswered } from '../../core/engine/brokenCall.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
+import { fillingIn } from '../../core/engine/sameSentTwice.js';
 import {
   addWrittenWithoutFields,
   refusedFields,
@@ -221,6 +222,8 @@ export interface PendingLookup {
   field: string;
   /** The source id of the record it names. */
   parent: string;
+  /** Set for a record the target held before the write, which updated it. */
+  matched?: true;
 }
 
 /** What setting lookups left out of a write came to (`DataSync.setLookups`). */
@@ -805,7 +808,11 @@ export class DataSync {
         countSyncRowsWritten(contactPoints, config.objectApiName, prepared.payloads, err.written);
       }
       noteCreatedWithoutRecordType(config, prepared.withoutRecordType, sent, target, run);
-      const waited = pendingOf([...prepared.deferred, ...prepared.deferredAcross], sent);
+      const waited = pendingOf(
+        [...prepared.deferred, ...prepared.deferredAcross],
+        sent,
+        config.operation,
+      );
       throw new WriteCancelledError(
         config.objectApiName,
         sent,
@@ -861,7 +868,7 @@ export class DataSync {
     const lookupsLeftOut = [...(owners ? [owners] : []), ...retried.lookupsLeftOut];
     const { writtenWithoutFields } = retried;
     /** The lookups at an object written after this one, of the rows written. */
-    const across = pendingOf(prepared.deferredAcross, all);
+    const across = pendingOf(prepared.deferredAcross, all, config.operation);
     /** The records the second pass left without some of their lookups, and which. */
     let unset = 0;
     let owed: PendingLookup[] = [];
@@ -869,7 +876,7 @@ export class DataSync {
     // tried again before the cancel: the run is told all of it, what was
     // dropped to write it, and that it was cancelled.
     if (retried.cancelled) {
-      const waited = [...pendingOf(prepared.deferred, all), ...across];
+      const waited = [...pendingOf(prepared.deferred, all, config.operation), ...across];
       throw new WriteCancelledError(
         config.objectApiName,
         all,
@@ -892,7 +899,7 @@ export class DataSync {
       // The lookups at rows of this write, now that those rows have copies.
       const within = await this.setLookups(
         config,
-        pendingOf(prepared.deferred, all),
+        pendingOf(prepared.deferred, all, config.operation),
         run.links,
         false,
       );
@@ -1081,7 +1088,10 @@ export class DataSync {
     const copies = new Map<string, Record<string, unknown>>();
     const read = new Map<string, Record<string, unknown>>();
     const parentRefused = new Tally();
-    for (const { id, field, parent } of pending) {
+    /** The records the target held before: an empty lookup of theirs may be one somebody emptied. */
+    const matched = new Set<string>();
+    for (const { id, field, parent, matched: held } of pending) {
+      if (held) matched.add(id);
       const copy = links.targetOf(parent);
       const into =
         copy !== undefined
@@ -1123,14 +1133,18 @@ export class DataSync {
       }
       let answered: OperationOutcome[];
       try {
-        answered = await this.executeOperation(
-          name,
-          'update',
-          sent,
-          config.batchSize,
-          undefined,
-          undefined,
-          update,
+        answered = await fillingIn(
+          () =>
+            this.executeOperation(
+              name,
+              'update',
+              sent,
+              config.batchSize,
+              undefined,
+              undefined,
+              update,
+            ),
+          (id) => !matched.has(id),
         );
       } catch (err: unknown) {
         if (!(err instanceof WriteCancelledError)) {
@@ -1892,16 +1906,17 @@ class Tally {
   }
 }
 
-/** The lookups left out of the rows a write took, by the record each row became. */
+/** The lookups left out of the rows a write of `operation` took, by the record each row became. */
 function pendingOf(
   deferred: readonly DeferredLookup[],
   outcomes: readonly OperationOutcome[],
+  operation: SyncOperation,
 ): PendingLookup[] {
   return deferred.flatMap(({ index, field, parent }) => {
     const row = outcomes[index];
-    return row?.success && typeof row.id === 'string' && row.id !== ''
-      ? [{ id: row.id, field, parent }]
-      : [];
+    if (!row?.success || typeof row.id !== 'string' || row.id === '') return [];
+    const created = row.created ?? operation === 'insert';
+    return [{ id: row.id, field, parent, ...(created ? {} : { matched: true as const }) }];
   });
 }
 

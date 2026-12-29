@@ -75,7 +75,7 @@ import { LookupPatchSet } from '../../../core/common/lookupPatches.js';
 import { whatFillsItIn } from '../../../core/common/platformRecords.js';
 import { LOOKUP_FILTER_REFUSAL } from '../../../core/common/refusedFields.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
-import { sentSince } from '../../../core/engine/sameSentTwice.js';
+import { fillingIn, sentSince } from '../../../core/engine/sameSentTwice.js';
 import type { IdRemapper } from '../IdRemapper.js';
 import { logger } from '../../../logger.js';
 import { FORGE_BULK_MIN_ROWS } from '../ForgeBatchStrategy.js';
@@ -96,9 +96,10 @@ export interface CycleFkPatchInput {
   pendingFkUpdates: readonly PendingFkUpdate[];
   /**
    * Source→target ID mappings accumulated during the full execution: Forge's
-   * remapper, or the map a Seed clone keeps, which runs this pass too.
+   * remapper, or the map a Seed clone keeps, which runs this pass too and
+   * owes lookups on records it created alone.
    */
-  remapper: Pick<IdRemapper, 'get'>;
+  remapper: Pick<IdRemapper, 'get'> & Partial<Pick<IdRemapper, 'wasCreated'>>;
   /** Update dep — when omitted, pass 2 is skipped entirely. */
   updateRecords: ForgeExecutorDeps['updateRecords'];
   /** ID of the target Salesforce org. */
@@ -484,6 +485,8 @@ export class CycleFkPass {
   private handed = 0;
   /** What the records owing in several parts owe, gathered across them: see `sendHeld`. */
   private readonly held = new LookupPatchSet();
+  /** The updates being sent, which tell the records the run created. */
+  private sending = this.held;
   /** The run's sizes and allowance, or the pass's own when it splits nothing: see `splits`. */
   private readonly splitting: LimitSplitting;
   /** Whether an update refused for a limit is sent again smaller: only by a pass handed the run's. */
@@ -585,6 +588,7 @@ export class CycleFkPass {
       recordId: upd.newId,
       fieldName: upd.fieldName,
       value: newRefId,
+      matched: upd.sourceId !== undefined && remapper.wasCreated?.(upd.sourceId) === false,
     });
     if (!patched.taken) {
       this.unresolvedCount++;
@@ -610,6 +614,7 @@ export class CycleFkPass {
    * calls of the REST limit.
    */
   private async send(owed: LookupPatchSet): Promise<void> {
+    this.sending = owed;
     for (const [objectApiName, recordsToUpdate] of owed.updates()) {
       if (this.jobsFor(objectApiName, recordsToUpdate.length)) {
         await this.sendAsJobs(objectApiName, recordsToUpdate);
@@ -726,7 +731,8 @@ export class CycleFkPass {
         send: async (part) => {
           this.splitting.again.went();
           try {
-            return { answers: await updateRecords(targetOrgId, objectApiName, [...part]) };
+            const update = () => updateRecords(targetOrgId, objectApiName, [...part]);
+            return { answers: await fillingIn(update, this.sending.created) };
           } catch (error) {
             threw = { error };
             return { answers: [] };

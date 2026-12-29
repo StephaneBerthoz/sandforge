@@ -2,15 +2,17 @@ import type { Connection } from 'jsforce';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   changedOn,
+  COLLEAGUE,
   connectionTo,
   DroppingOrg,
   LATER,
+  RUN_USER,
   shortWaits,
   type Drop,
 } from '../../test/droppingOrg.js';
 import { whatTheWriteLeft } from '../common/thrownWrite.js';
 import { inItsOwnRun, stopsThisRun } from '../engine/runStop.js';
-import { sendUntilAnswered } from '../engine/sameSentTwice.js';
+import { fillingIn, sendUntilAnswered } from '../engine/sameSentTwice.js';
 
 const A = '001000000000001AAA';
 const B = '001000000000002AAA';
@@ -107,14 +109,92 @@ describe('an update or a delete the network breaks', () => {
     expect(org.records.get(A)?.['Name']).toBe('By hand');
   });
 
-  it('gives a value to a field still empty, another of the record changed meanwhile', async () => {
-    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
-    org.drops = ['before'];
-    org.meanwhile = (records) =>
-      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
-    const conn = await connectedTo(org);
-    await accounts(conn).update([{ Id: A, ParentId: PARENT }]);
-    expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
+  const PHONE = { Phone: '+33 1 00 00 00 01', Description: 'From the source' };
+  it.each<[Drop, string, string]>([
+    ['before', 'a colleague', COLLEAGUE],
+    ['after', 'a colleague', COLLEAGUE],
+    ['before', 'the user the run writes as', RUN_USER],
+    ['after', 'the user the run writes as', RUN_USER],
+  ])(
+    'leaves empty what someone emptied, the update dropped %s the org had it, by %s',
+    async (drop, _, user) => {
+      const org = new DroppingOrg({ Id: A, Phone: '1', Description: 'Old' }, { Id: B, Phone: '2' });
+      org.drops = [drop];
+      org.meanwhile = (records) =>
+        void records.set(A, { Id: A, Phone: null, Description: null, ...changedOn(LATER, user) });
+      const conn = await connectedTo(org);
+      const answers = await accounts(conn).update([
+        { Id: A, ...PHONE },
+        { Id: B, ...PHONE },
+      ]);
+      expect(answers).toMatchObject([
+        { success: false, errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        { success: true },
+      ]);
+      expect(org.records.get(A)).toMatchObject({ Phone: null, Description: null });
+      expect(org.records.get(B)).toMatchObject(PHONE);
+    },
+  );
+
+  describe('of a lookup its sender still owes a record it created', () => {
+    const link = (conn: Connection, ...ids: string[]) =>
+      fillingIn(() => accounts(conn).update(ids.map((Id) => ({ Id, ParentId: PARENT }))));
+
+    it('sets it when another field of the record changed meanwhile', async () => {
+      const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+      org.drops = ['before'];
+      org.meanwhile = (records) =>
+        void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
+      const conn = await connectedTo(org);
+      expect(await link(conn, A)).toMatchObject([{ success: true }]);
+      expect(org.records.get(A)).toMatchObject({ Name: 'By hand', ParentId: PARENT });
+    });
+
+    it('leaves it empty when the org took the send, and someone emptied it since', async () => {
+      const org = new DroppingOrg({ Id: A }, { Id: B });
+      org.drops = ['after'];
+      org.meanwhile = (records) =>
+        void records.set(A, { Id: A, ParentId: null, ...changedOn(LATER) });
+      const conn = await connectedTo(org);
+      // The other record of the call holds its lookup: the send came through.
+      expect(await link(conn, A, B)).toMatchObject([
+        { errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        { success: true },
+      ]);
+      expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([null, PARENT]);
+    });
+
+    it('sets it again when nothing tells that the org took the send', async () => {
+      const org = new DroppingOrg({ Id: A });
+      org.drops = ['after'];
+      org.meanwhile = (records) =>
+        void records.set(A, { Id: A, ParentId: null, ...changedOn(LATER) });
+      const conn = await connectedTo(org);
+      expect(await link(conn, A)).toMatchObject([{ success: true }]);
+      expect(org.records.get(A)?.['ParentId']).toBe(PARENT);
+    });
+
+    it('leaves the one of a record its sender did not create', async () => {
+      const org = new DroppingOrg({ Id: A }, { Id: B });
+      org.drops = ['before'];
+      org.meanwhile = (records) => {
+        for (const Id of [A, B]) records.set(Id, { Id, ParentId: null, ...changedOn(LATER) });
+      };
+      const conn = await connectedTo(org);
+      const answers = await fillingIn(
+        () =>
+          accounts(conn).update([
+            { Id: A, ParentId: PARENT },
+            { Id: B, ParentId: PARENT },
+          ]),
+        (id) => id === B,
+      );
+      expect(answers).toMatchObject([
+        { errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] },
+        { success: true },
+      ]);
+      expect([A, B].map((id) => org.records.get(id)?.['ParentId'])).toEqual([null, PARENT]);
+    });
   });
 
   it.each([

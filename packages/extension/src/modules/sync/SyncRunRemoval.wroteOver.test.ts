@@ -235,6 +235,28 @@ describe('the removal of a run whose overwritten records someone changed while i
     expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: 'After', Phone: 'Theirs' });
   });
 
+  it.each([
+    ['while the run wrote', 50, 1],
+    ['once it had ended', 300, 0],
+  ])(
+    'leaves empty the value a colleague emptied %s, the one from before with it',
+    async (_, second, during) => {
+      org.edit('Account', ACCOUNTS[0], { Description: null }, COLLEAGUE);
+      org.touch('Account', ACCOUNTS[0], sec(second));
+
+      const result = await remove();
+
+      expect(result.status).toBe('partial');
+      expect(back(result, 'Account')).toMatchObject({
+        restored: 11,
+        keptChanged: 1,
+        ...(during > 0 ? { keptChangedDuring: during } : {}),
+      });
+      expect(row('Account', ACCOUNTS[0])).toMatchObject({ Description: null });
+      expect(row('Account', ACCOUNTS[1])).toMatchObject({ Description: 'Before' });
+    },
+  );
+
   it('keeps for the next removal who had changed what, out of all the run wrote', async () => {
     changed(org, 'Contact', CONTACTS[0], 50, COLLEAGUE);
 

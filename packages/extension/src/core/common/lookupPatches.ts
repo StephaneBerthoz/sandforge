@@ -21,6 +21,8 @@ export interface LookupPatch {
   fieldName: string;
   /** Target id of the record the lookup points at. */
   value: string;
+  /** Whether the target held the record before the run, which matched it by a key. */
+  matched?: boolean;
 }
 
 /** Whether a patch was taken, and what the record owes instead when it was not. */
@@ -31,6 +33,8 @@ export type PatchTaken =
 /** The lookups owed by the records of a run, gathered into one update per record. */
 export class LookupPatchSet {
   private readonly byObject = new Map<string, Map<string, Record<string, unknown>>>();
+  /** The records the target held before the run: an empty lookup of theirs may be one somebody emptied. */
+  private readonly matched = new Set<string>();
 
   /**
    * Owe one more lookup. A record already owing the same field another value
@@ -38,6 +42,7 @@ export class LookupPatchSet {
    * for the caller to report, not to settle by the order the patches came in.
    */
   add(patch: LookupPatch): PatchTaken {
+    if (patch.matched) this.matched.add(patch.recordId);
     let records = this.byObject.get(patch.objectApiName);
     if (!records) {
       records = new Map();
@@ -51,6 +56,9 @@ export class LookupPatchSet {
     records.set(patch.recordId, updated);
     return { taken: true };
   }
+
+  /** Whether the run created the record `recordId`: see `fillingIn`. */
+  readonly created = (recordId: string): boolean => !this.matched.has(recordId);
 
   /** The updates to send, per object: `{ Id, field: value, … }` per record, in the order owed. */
   updates(): Array<[objectApiName: string, records: Array<Record<string, unknown>>]> {

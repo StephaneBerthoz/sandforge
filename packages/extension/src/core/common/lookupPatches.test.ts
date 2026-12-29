@@ -52,6 +52,15 @@ describe('LookupPatchSet', () => {
     expect(owed.updates()).toEqual([['Task', [{ Id: '00TA', WhatId: '001A' }]]]);
   });
 
+  it('tells the records the run created from those the target held', () => {
+    const owed = new LookupPatchSet();
+    const patch = { objectApiName: 'Account', fieldName: 'ParentId', value: '001P' };
+    owed.add({ ...patch, recordId: '001A' });
+    owed.add({ ...patch, recordId: '001B', matched: true });
+
+    expect(['001A', '001B'].map(owed.created)).toEqual([true, false]);
+  });
+
   it('takes the same value owed twice without calling it a conflict', () => {
     const owed = new LookupPatchSet();
     const patch = { objectApiName: 'Task', recordId: '00TA', fieldName: 'WhatId', value: '001A' };

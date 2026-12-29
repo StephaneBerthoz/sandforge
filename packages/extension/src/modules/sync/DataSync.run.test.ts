@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SyncObjectConfig } from '@sandforge/shared';
+import { fillsIn } from '../../core/engine/sameSentTwice.js';
 import { DataSync, type DataSyncDeps, type OperationOutcome } from './DataSync.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -571,6 +572,40 @@ describe('DataSync — rows of one write that name each other', () => {
       { Id: copyOf(3), ParentId: copyOf(1) },
     ]);
     expect(result).toMatchObject({ success: 3, failed: 0, errors: [] });
+  });
+
+  it('tells the lookups it sets on records it created from those of a record it matched', async () => {
+    // By the key, the child is a record the target held, the grandchild a new one.
+    const upsert = vi.fn<DataSyncDeps['upsert']>(async (_object, _field, records) =>
+      records.map((_, n) => ({ id: copyOf(n + 1), success: true, errors: [], created: n !== 1 })),
+    );
+    const filledIn: Array<[id: string, filled: boolean]> = [];
+    const update = vi.fn(async (_object: string, records: Record<string, unknown>[]) =>
+      records.map((r) => {
+        filledIn.push([r.Id as string, fillsIn(r.Id as string)]);
+        return { id: r.Id as string, success: true, errors: [] };
+      }),
+    );
+    const rows = [
+      { Id: PARENT, Name: 'Parent', ParentId: null, Key__c: '1' },
+      { Id: CHILD, Name: 'Child', ParentId: PARENT, Key__c: '2' },
+      { Id: GRANDCHILD, Name: 'Grandchild', ParentId: CHILD, Key__c: '3' },
+    ];
+
+    await new DataSync({ ...accountDeps(writesAll(), update), upsert }).sync(
+      objectConfig({
+        objectApiName: 'Account',
+        operation: 'upsert',
+        externalIdField: 'Key__c',
+      }),
+      rows,
+      { links: new SyncRunLinks(), sources: rows },
+    );
+
+    expect(filledIn).toEqual([
+      [copyOf(2), false],
+      [copyOf(3), true],
+    ]);
   });
 
   it('gives each of two accounts that name each other the copy of the other, each written once', async () => {

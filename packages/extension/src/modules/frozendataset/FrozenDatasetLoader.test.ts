@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { ProductionGuard, type OperationRequest } from '../../core/precheck/ProductionGuard.js';
 import { BulkApiExecutor } from '../../core/engine/BulkApiExecutor.js';
 import { BulkApiManager } from '../../core/engine/BulkApiManager.js';
+import { fillsIn } from '../../core/engine/sameSentTwice.js';
 import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
@@ -1377,11 +1378,24 @@ describe('FrozenDatasetLoader — insertion order', () => {
       personContactSidecar: [],
     };
     const calls: DmlCall[] = [];
-    const deps = makeDeps({ dataset, writer: makeWriter(calls) });
+    const writer = makeWriter(calls);
+    const filledIn: string[] = [];
+    const deps = makeDeps({
+      dataset,
+      writer: {
+        ...writer,
+        update: async (org, name, records) => {
+          filledIn.push(...records.map((record) => String(record['Id'])).filter(fillsIn));
+          return writer.update(org, name, records);
+        },
+      },
+    });
     const loader = new FrozenDatasetLoader(deps);
 
     const report = await loader.load(makeOptions(deps, dataset));
 
+    // The lookup it owed a record it created: `fillingIn`.
+    expect(filledIn).toEqual(['REAL-Account-1']);
     expect(calls.filter((c) => c.op === 'insert').map((c) => c.objectApiName)).toEqual([
       'Account',
       'Contact',

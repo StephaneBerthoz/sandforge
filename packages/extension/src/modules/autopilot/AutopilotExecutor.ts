@@ -197,6 +197,7 @@ import {
   waitUnlessStopped,
   withStillLockedNote,
 } from '../../core/engine/lockedRows.js';
+import { fillingIn } from '../../core/engine/sameSentTwice.js';
 
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -2415,11 +2416,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           break;
         }
         const part = records.slice(i, i + this.batchSize);
-        const results = await this.updateSendingLocksAgain(
-          update,
-          objectApiName,
-          part,
-          'lookup update(s)',
+        const results = await fillingIn(() =>
+          this.updateSendingLocksAgain(update, objectApiName, part, 'lookup update(s)'),
         );
         part.forEach((patch, index) => {
           const outcome = results[index];
