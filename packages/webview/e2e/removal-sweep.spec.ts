@@ -11,7 +11,7 @@ import { hostColours, vscodeTheme } from '../src/styles/testing/vscodeThemes';
  * page: Forge's, Sync's, Seed's and Frozen's. Each says on its button what it
  * does and how much; once the sweep is ticked, what it takes with no more
  * asked, how the extension classed what it found, the two ticks that take what
- * it keeps — the second refused in the extension's words — and what stays and
+ * it keeps — the second refused, its reason in the page's words — and what stays and
  * why. A removal that left records for what the automation made names it and
  * proposes the sweep. Scanned with axe under VS Code's two default themes,
  * painted as the host paints a webview.
@@ -44,10 +44,14 @@ async function paintHostTheme(page: Page, theme: Theme): Promise<void> {
   );
 }
 
-/** Why the extension refuses what is tied to nothing, in its words. */
+/** Why the extension refuses what is tied to nothing: its codes, and the page's words for them. */
+const UNTIED_REFUSED = {
+  refusal: 'said by the extension, for its log',
+  refusalReasons: [{ code: 'otherRuns', runs: 1 }, { code: 'otherMachines' }],
+};
 const UNTIED_REFUSAL =
-  'Another run of this machine wrote to the target in this run’s window: what is tied to ' +
-  'nothing of this run may be theirs, and is left. The runs of another machine, or of a CI, in ' +
+  "Another run of this machine wrote to the target in this run's window: what is tied to " +
+  'nothing of this run may be its, and is left. The runs of another machine, or of a CI, in ' +
   'the same window are not seen.';
 
 /** What a sweep told the run's ties lists: every class, and what it could not look at. */
@@ -77,7 +81,7 @@ const LISTING = {
 };
 
 /** The same, what is tied to nothing refused. */
-const REFUSED_LISTING = { ...LISTING, untied: { ...LISTING.untied, refusal: UNTIED_REFUSAL } };
+const REFUSED_LISTING = { ...LISTING, untied: { ...LISTING.untied, ...UNTIED_REFUSED } };
 
 /** A sweep that ties nothing to the run, and found a task tied to nothing of it. */
 const UNTIED_ONLY_LISTING = {
@@ -445,7 +449,7 @@ for (const theme of THEMES) {
         });
       });
 
-      test('refuses what is tied to nothing in the extension’s words, and passes axe', async ({
+      test('refuses what is tied to nothing in the page’s words, and passes axe', async ({
         page,
       }) => {
         const bridge = await confirmation.open(page, theme);
@@ -589,7 +593,7 @@ for (const theme of THEMES) {
                     class: 'untied',
                     objects: [{ objectApiName: 'Task', count: 30 }],
                     option: '--sweep-untied',
-                    refusal: UNTIED_REFUSAL,
+                    ...UNTIED_REFUSED,
                   },
                 ],
               },

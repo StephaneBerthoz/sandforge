@@ -23,6 +23,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MuteEntryList } from '../../components/ui/AutomationMuteBox';
 import { RedatedByAutomationLine } from '../../components/ui/RedatedByAutomationLine';
 import { removalHeldParts } from './removalHeldParts';
+import { sweepListErrorWords } from './sweepListErrorWords';
 
 /** How long the read may take: the target's automation, then one read per object. */
 const READ_TIMEOUT_MS = 150_000;
@@ -859,7 +860,10 @@ export const ForgeRemovalSweep: React.FC<ForgeRemovalSweepProps> = ({
   if (read.error) {
     body = (
       <p data-testid="forge-sweep-error" className="text-status-warning">
-        {t('runRemoval.sweep.error', { org, reason: read.error })}
+        {t('runRemoval.sweep.error', {
+          org,
+          reason: sweepListErrorWords(t, { ...read, error: read.error }),
+        })}
       </p>
     );
   } else if (!listing) {

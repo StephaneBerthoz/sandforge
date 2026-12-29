@@ -1096,10 +1096,33 @@ export interface ForgeUndoSweepResponse extends BaseMessage {
   payload: { forgeId: string; listing: ForgeSweepListing };
 }
 
-/** `forge:undo-sweep:error`. Extension -> WebView (emitted via sendHandlerError). */
+/**
+ * Which run still writes the journal of a run, as a refusal names it: one of
+ * this window that takes it up, one started from a terminal or a window — or
+ * the removal of what it wrote (`removes`) —, or none that can be told, the
+ * lock that would say it not read (`said`).
+ */
+export type ForgeRunWriting =
+  | { by: 'thisWindow' }
+  | {
+      by: 'commandLine' | 'editor';
+      removes?: true;
+      /** When it took the journal, an ISO date. */
+      since: string;
+      pid: number;
+      host: string;
+      /** The lock's file: deleted when no SandForge run is under way on `host`. */
+      lockFile?: string;
+    }
+  | { by: 'unread'; folder: string; said: string };
+
+/**
+ * `forge:undo-sweep:error`. Extension -> WebView (emitted via
+ * sendHandlerError). `writing` names the run at work, under `RUN_WRITING`.
+ */
 export interface ForgeUndoSweepErrorMessage extends BaseMessage {
   type: 'forge:undo-sweep:error';
-  payload: { message: string; code: string; retryable: boolean };
+  payload: { message: string; code: string; retryable: boolean; writing?: ForgeRunWriting };
 }
 
 /** `forge:automation:error`. Extension -> WebView (emitted via sendHandlerError). */

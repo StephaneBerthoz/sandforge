@@ -413,6 +413,22 @@ describe('a sweep asked with the removal of a Sync run', () => {
     rmSync(storage, { recursive: true, force: true });
   });
 
+  it('says a list the org took too long to answer as one out of time', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const asked = vi.mocked(getJsforceConnection).mockReturnValue(new Promise(() => {}));
+      asked.mockClear();
+      const listed = handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-sync' }));
+      await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(120_000);
+      await listed;
+
+      expect(errors('sync:remove:sweep:error').map((e) => e.payload.code)).toEqual(['TIMEOUT']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('lists the task the flow opened during the run, in the window its records were dated, read only', async () => {
     await handler.handle(buildMsg('sync:remove:sweep', { runId: 'run-sync' }));
 
@@ -1022,6 +1038,11 @@ describe('a sweep asked with the removal of a Sync run', () => {
         'sync:remove:sweep:response',
       );
       expect(response.payload.listing.untied?.refusal).toMatch(/^Another run of this machine/);
+      // By their codes, for the page to say it in its language.
+      expect(response.payload.listing.untied?.refusalReasons).toEqual([
+        { code: 'otherRuns', runs: 1 },
+        { code: 'otherMachines' },
+      ]);
 
       await handler.handle(
         buildMsg('sync:remove', { runId: 'run-cases', sweep: true, sweepUntied: true }),

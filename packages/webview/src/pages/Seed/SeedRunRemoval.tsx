@@ -40,6 +40,7 @@ import {
   useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
+import { sweepListErrorWords } from '../Forge/sweepListErrorWords';
 import {
   ProductionCall,
   RUN_REMOVAL_AUTOMATION_TIMEOUT_MS,
@@ -146,7 +147,10 @@ const SeedRemovalSweep: React.FC<{
   if (read.error) {
     body = (
       <p data-testid="seed-sweep-error" className="text-status-warning">
-        {t('runRemoval.sweep.error', { org, reason: read.error })}
+        {t('runRemoval.sweep.error', {
+          org,
+          reason: sweepListErrorWords(t, { ...read, error: read.error }),
+        })}
       </p>
     );
   } else if (!listing) {

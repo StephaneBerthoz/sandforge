@@ -25,7 +25,7 @@ vi.mock('../../hooks/useVSCodeApi', () => ({
   getVscodeApi: () => stableApi,
 }));
 
-import { FrozenLoadRemoval } from './FrozenLoadRemoval';
+import { FrozenLoadRemoval, FrozenReloadSweep } from './FrozenLoadRemoval';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useAppStore } from '../../stores/useAppStore';
 import { developerOrg } from '../Checkpoint/testing/checkpointFixtures';
@@ -769,6 +769,72 @@ describe('FrozenLoadRemoval', () => {
       sweep: true,
       sweepUntied: true,
     });
+  });
+
+  it('says in the page’s language why what is tied to nothing, or the whole list, is refused', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<FrozenLoadRemoval records={LOADED} onAnswered={vi.fn()} />);
+      fireEvent.click(screen.getByTestId('frozen-removal-remove'));
+      fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
+      answer('frozen:remove:sweep', 'frozen:remove:sweep:response', {
+        loadedAt: LOADED.loadedAt,
+        listing: {
+          ...TOLD_LISTING,
+          untied: {
+            ...TOLD_LISTING.untied,
+            refusal: 'Another run of this machine wrote.',
+            refusalReasons: [{ code: 'otherRuns', runs: 1 }, { code: 'otherMachines' }],
+          },
+        },
+      });
+      const refused = screen.getByTestId('forge-sweep-untied-refused').textContent;
+      expect(refused).toContain('une autre exécution de cette machine a écrit dans la cible');
+      expect(refused).not.toContain('Another run');
+
+      // Read again, the list is refused whole.
+      fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
+      fireEvent.click(screen.getByTestId('frozen-removal-sweep-toggle'));
+      answer('frozen:remove:sweep', 'frozen:remove:sweep:error', {
+        message: 'No load into this org was recorded in this sas: there is nothing to sweep.',
+        code: 'NO_LOAD',
+        retryable: false,
+      });
+      expect(screen.getByTestId('frozen-sweep-error').textContent).toContain(
+        fr.frozen.refusal.noLoad.explanation,
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
+  });
+
+  it('says what a sweep asked with a reload cannot list, another load recorded since', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(
+        <FrozenReloadSweep
+          orgId={LOADED.orgId}
+          loadedAt={LOADED.loadedAt}
+          org="DEV"
+          ticks={{}}
+          onTicksChange={vi.fn()}
+          onListings={vi.fn()}
+        />,
+      );
+      answer('frozen:remove:sweep', 'frozen:remove:sweep:error', {
+        message: 'Another load was recorded since this one was shown.',
+        code: 'LOAD_CHANGED',
+        retryable: false,
+      });
+
+      expect(screen.getByTestId('frozen-reload-sweep-error').textContent).toContain(
+        fr.frozen.load.reloadConfirm.loadChanged,
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('keeps what is tied to nothing, with the extension’s words, when taking it is refused', () => {

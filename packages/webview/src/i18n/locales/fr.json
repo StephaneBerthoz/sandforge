@@ -8438,7 +8438,8 @@
         "sweepOf": "Pour le chargement du {{date}}",
         "heldReading": "En attente de ce que prend le balayage, et de ce que {{org}} exécute quand il le supprime : le rechargement se confirme une fois les deux lus.",
         "heldUnread": "Ce que prendrait le balayage n'a pas pu être lu, ni ce que {{org}} exécute quand il le supprime : un rechargement avec ce balayage ne peut pas être confirmé.",
-        "includeChanged": "Prendre aussi ce que le balayage trouve modifié depuis le chargement qu'il balaie, et ce qui y a été ajouté depuis"
+        "includeChanged": "Prendre aussi ce que le balayage trouve modifié depuis le chargement qu'il balaie, et ce qui y a été ajouté depuis",
+        "loadChanged": "Un autre chargement a été enregistré depuis l'affichage de celui-ci. Rouvrez cette page pour voir ce qu'un rechargement remplace maintenant."
       },
       "acceptEmails": "Charger même si {{org}} délivre les e-mails que ses automatisations envoient quand le chargement écrit, ou ne dit pas s'ils partent",
       "acceptAutomation": "Charger même si {{org}} exécute des automatisations à l'entrée des enregistrements"
@@ -9169,6 +9170,17 @@
       "leftTick": "Une case sous la liste du balayage les prend.",
       "left_one": "La dernière liste du balayage montre {{formatted}} enregistrement dans {{org}} qu'aucun retrait n'a pris. Retirez-le en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
       "left_other": "La dernière liste du balayage montre {{formatted}} enregistrements dans {{org}} qu'aucun retrait n'a pris. Retirez-les en cochant « Balayer d'abord » : la liste est relue avant que vous confirmiez.",
+      "listRefused": {
+        "notInHistory": "l'historique de Forge ne contient plus cette exécution : ce que l'automatisation de la cible a créé ne se distingue pas de ce que l'exécution a écrit. Retirez ses enregistrements sans le balayage.",
+        "timedOut": "l'org a mis trop de temps à répondre. Décochez le balayage puis cochez-le de nouveau pour relancer la lecture.",
+        "writingHere": "une exécution de cette fenêtre écrit encore, qui reprend celle-ci là où elle s'était arrêtée : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge.",
+        "writingCommandLine": "l'exécution écrit encore, lancée d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la par Ctrl-C dans son terminal.",
+        "writingEditor": "l'exécution écrit encore, lancée dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'elle sera terminée, ou arrêtez-la dans la page Forge où elle tourne.",
+        "removingCommandLine": "un retrait de cette exécution est en cours, lancé d'une ligne de commande le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'il sera terminé, ou arrêtez-le par Ctrl-C dans son terminal.",
+        "removingEditor": "un retrait de cette exécution est en cours, lancé dans VS Code le {{since}} (processus {{pid}} sur {{host}}) : lisez le balayage une fois qu'il sera terminé.",
+        "lockLeft": "Si aucune exécution de SandForge n'est en cours sur {{host}}, ni dans un terminal, ni dans une fenêtre VS Code, ni dans un serveur MCP, supprimez {{file}}.",
+        "lockUnread": "impossible de savoir si une exécution écrit encore : son verrou, dans {{folder}}, n'a pas pu être lu ({{said}}). Réessayez quand ce dossier sera lisible."
+      },
       "callStays": {
         "notRead": "Le balayage n'a rien lu dans {{org}}.",
         "refused": "Le balayage a été refusé, comme le dit son résultat : rien n'a cherché ce que l'appel a écrit.",

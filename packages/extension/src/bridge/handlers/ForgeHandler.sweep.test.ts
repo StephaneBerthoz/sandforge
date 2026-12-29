@@ -548,6 +548,11 @@ describe('a sweep asked with a removal', () => {
 
     await handler.handle(buildMsg('forge:undo-sweep:request', { forgeId: 'forge-1' }));
     expect(listed()?.untied?.refusal).toMatch(/^Another run of this machine wrote to the target/);
+    // By their codes, for the page to say it in its language.
+    expect(listed()?.untied?.refusalReasons).toEqual([
+      { code: 'otherRuns', runs: 1 },
+      { code: 'otherMachines' },
+    ]);
     expect(listed()?.found.find((found) => found.objectApiName === 'Task')?.classes).toMatchObject({
       untied: 1,
     });

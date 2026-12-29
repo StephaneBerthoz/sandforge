@@ -8438,7 +8438,8 @@
         "sweepOf": "For the load of {{date}}",
         "heldReading": "Waiting for what the sweep deletes, and for what {{org}} runs as it deletes it: the reload can be confirmed once both are read.",
         "heldUnread": "What the sweep would delete could not be read, nor what {{org}} runs as it deletes it: a reload with this sweep cannot be confirmed.",
-        "includeChanged": "Also delete what the sweep finds changed since the load it sweeps, and what was added to it since"
+        "includeChanged": "Also delete what the sweep finds changed since the load it sweeps, and what was added to it since",
+        "loadChanged": "Another load was recorded since this one was shown. Open this page again to see what a reload replaces now."
       },
       "acceptEmails": "Load even though {{org}} delivers the emails its automation sends as the load writes, or would not say whether it does",
       "acceptAutomation": "Load although {{org}} runs automation as the records go in"
@@ -9169,6 +9170,17 @@
       "leftTick": "A tick under the sweep's list deletes them too.",
       "left_one": "The last list of the sweep shows {{formatted}} record in {{org}} that no removal has deleted. Delete it with “Sweep first” ticked: the list is read again before you confirm.",
       "left_other": "The last list of the sweep shows {{formatted}} records in {{org}} that no removal has deleted. Delete them with “Sweep first” ticked: the list is read again before you confirm.",
+      "listRefused": {
+        "notInHistory": "Forge's history no longer holds this run: what the target's automation made cannot be told from what the run wrote. Remove its records without the sweep.",
+        "timedOut": "the org took too long to answer. Untick the sweep and tick it again to read it once more.",
+        "writingHere": "a run of this window still writes, taking this one up where it stopped: read the sweep once it has ended, or stop it on the Forge page.",
+        "writingCommandLine": "the run still writes, started from a command line on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it with Ctrl-C in its terminal.",
+        "writingEditor": "the run still writes, started in VS Code on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it on the Forge page that runs it.",
+        "removingCommandLine": "a removal of this run is under way, started from a command line on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended, or stop it with Ctrl-C in its terminal.",
+        "removingEditor": "a removal of this run is under way, started in VS Code on {{since}} (process {{pid}} on {{host}}): read the sweep once it has ended.",
+        "lockLeft": "If no SandForge run is under way on {{host}}, in a terminal, a VS Code window or an MCP server, delete {{file}}.",
+        "lockUnread": "whether a run still writes cannot be told, its lock in {{folder}} could not be read ({{said}}). Try again once that folder can be read."
+      },
       "callStays": {
         "notRead": "The sweep read nothing in {{org}}.",
         "refused": "The sweep was refused, as its result says: nothing looked for what the call wrote.",

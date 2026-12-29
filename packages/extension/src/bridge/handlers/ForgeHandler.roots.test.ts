@@ -847,6 +847,23 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(holder.mock.calls[0]?.[0]).toContain('forge-run-kept');
     });
 
+    it('names the run at work to the page that asks what a sweep would take, for it to say it', async () => {
+      const forgeId = await ranOnce();
+      handler.setJournalLocks({ holder: () => CLI_RUN, take: () => ({ busy: CLI_RUN }) });
+
+      await send('forge:undo-sweep:request', { forgeId });
+
+      expect(lastError('forge:undo-sweep:error')).toMatchObject({
+        code: 'RUN_WRITING',
+        writing: {
+          by: 'commandLine',
+          since: '2026-11-14T14:02:00.000Z',
+          pid: 4242,
+          host: 'elsewhere',
+        },
+      });
+    });
+
     it('refuses the removal when the lock cannot be read: whether a run writes the journal is not known', async () => {
       const forgeId = await ranOnce();
       handler.setJournalLocks({

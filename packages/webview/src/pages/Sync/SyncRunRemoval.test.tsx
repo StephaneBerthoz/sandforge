@@ -1150,6 +1150,45 @@ describe('SyncRunRemoval', () => {
     });
   });
 
+  it('says in the page’s language why what is tied to nothing, or the whole list, is refused', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<SyncRunRemoval runId="run-1" />);
+      answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });
+      fireEvent.click(screen.getByTestId('sync-removal-remove'));
+      fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+      answer('sync:remove:sweep', 'sync:remove:sweep:response', {
+        runId: 'run-1',
+        listing: {
+          ...TOLD_LISTING,
+          untied: {
+            ...TOLD_LISTING.untied,
+            refusal: 'Another run of this machine wrote.',
+            refusalReasons: [{ code: 'otherRuns', runs: 1 }, { code: 'otherMachines' }],
+          },
+        },
+      });
+      const refused = screen.getByTestId('forge-sweep-untied-refused').textContent;
+      expect(refused).toContain('une autre exécution de cette machine a écrit dans la cible');
+      expect(refused).not.toContain('Another run');
+
+      // Read again, the list is refused whole.
+      fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+      fireEvent.click(screen.getByTestId('sync-removal-sweep-toggle'));
+      answer('sync:remove:sweep', 'sync:remove:sweep:error', {
+        message: 'The org the run wrote to is no longer connected.',
+        code: 'ORG_GONE',
+        retryable: false,
+      });
+      expect(screen.getByTestId('sync-sweep-error').textContent).toContain(
+        fr.runRemoval.sync.refusedOrgGone,
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
+  });
+
   it('keeps what is tied to nothing, with the extension’s words, when taking it is refused', () => {
     render(<SyncRunRemoval runId="run-1" />);
     answer('sync:removal:info', 'sync:removal:info:response', { info: KEPT });

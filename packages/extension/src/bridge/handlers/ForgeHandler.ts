@@ -421,6 +421,7 @@ import {
   type ForgeRunResumeHead,
 } from '../../modules/forge/ForgeRunJournal.js';
 import type { JournalDatesTarget } from '../../modules/forge/journalDates.js';
+import { journalBusyOf, type JournalBusy } from '../../modules/forge/journalBusy.js';
 import { laterPartsReader } from '../../modules/forge/laterPartsOfRun.js';
 import type { ForgeRunStore, StoredRoots } from '../../modules/forge/ForgeRunStore.js';
 import { CallsOut } from '../../modules/sync/callsOut.js';
@@ -6283,7 +6284,7 @@ export class ForgeHandler implements DomainHandler {
     if (journalId) {
       const busy = this.journalBusy(journalId, 'remove');
       if (busy) {
-        refuse(busy, RUN_WRITING);
+        refuse(busy.said, RUN_WRITING);
         return;
       }
       if (this.removing.has(forgeId)) {
@@ -6994,7 +6995,7 @@ export class ForgeHandler implements DomainHandler {
       return { refused: 'This run is being taken up already.', targetOrgId };
     }
     const busy = this.journalBusy(entry.journalId, 'resume');
-    if (busy) return { refused: busy, targetOrgId };
+    if (busy) return { refused: busy.said, targetOrgId };
     const end = await journal.lastEnd(entry.journalId);
     if (!end || end.forgeId !== entry.forgeId || !RESUMABLE_ENDS.has(end.status)) {
       return {
@@ -8978,30 +8979,10 @@ export class ForgeHandler implements DomainHandler {
    * name the run at work and how to stop it. A lock that cannot be read
    * refuses too: what writes the journal is not known.
    */
-  private journalBusy(journalId: string, act: 'remove' | 'resume'): string | undefined {
-    const then =
-      act === 'remove'
-        ? 'A removal now would delete under it what it goes on writing; delete its records once it has ended.'
-        : 'Taken up now, two runs would write the same journal; resume it once it has ended.';
-    if (this.journalsRunning.has(journalId)) {
-      return `A run of this window still writes this run's journal — a part that resumes it. ${then} Stop it on the Forge page, or let it end. Nothing was read or written.`;
-    }
-    const journal = this.runJournal;
-    if (!journal) return undefined;
-    let holder: ForgeRunLockHolder | undefined;
-    try {
-      holder = this.journalLocks.holder(journal.pathOf(journalId));
-    } catch (err: unknown) {
-      return (
-        `The lock of this run's journal, in ${dirname(journal.pathOf(journalId))}, could not be ` +
-        `read (${extractErrorMessage(err)}): whether a run still writes it is not known. Try ` +
-        'again once the folder can be read. Nothing was read or written.'
-      );
-    }
-    if (!holder) return undefined;
-    return (
-      `${capitalized(forgeRunWritingWords(holder))}. ${then} ` +
-      `${capitalized(forgeRunStopWords(holder))}. Nothing was read or written.`
+  private journalBusy(journalId: string, act: 'remove' | 'resume'): JournalBusy | undefined {
+    const here = this.journalsRunning.has(journalId);
+    return journalBusyOf(act, here, this.runJournal?.pathOf(journalId), (path) =>
+      this.journalLocks.holder(path),
     );
   }
 
@@ -9055,14 +9036,14 @@ export class ForgeHandler implements DomainHandler {
   private async handleUndoSweep(msg: InboundRequest): Promise<void> {
     const parsed = parsePayload(undoSweepPayloadSchema, msg, 'forge:undo-sweep:error', this.deps);
     if (!parsed) return;
-    const refuse = (message: string, code: string): void =>
+    const refuse = (message: string, code: string, extraPayload?: Record<string, unknown>): void =>
       sendHandlerError(
         this.deps,
         'forge:undo-sweep',
         'forge:undo-sweep:error',
         msg,
         new Error(message),
-        { code },
+        { code, ...(extraPayload ? { extraPayload } : {}) },
       );
     const entry = this.loadHistory().find((e) => e.forgeId === parsed.forgeId);
     if (!entry) {
@@ -9073,7 +9054,7 @@ export class ForgeHandler implements DomainHandler {
     // removal would find: refused as the removal is.
     const busy = entry.journalId ? this.journalBusy(entry.journalId, 'remove') : undefined;
     if (busy) {
-      refuse(busy, RUN_WRITING);
+      refuse(busy.said, RUN_WRITING, { writing: busy.writing });
       return;
     }
     const targetOrgId = entry.targetOrgId;
@@ -9852,7 +9833,7 @@ export class ForgeHandler implements DomainHandler {
     // The objects of a run still writing are not those its removal would take.
     const busy = entry.journalId ? this.journalBusy(entry.journalId, 'remove') : undefined;
     if (busy) {
-      refuse(new Error(busy), RUN_WRITING);
+      refuse(new Error(busy.said), RUN_WRITING);
       return;
     }
     const targetOrgId = entry.targetOrgId;

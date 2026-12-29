@@ -1587,6 +1587,12 @@ describe('a sweep asked with the removal of a Frozen load', () => {
       expect(response?.payload.listing.untied?.refusal ?? '').toMatch(
         /Another run of this machine wrote to the target/,
       );
+      // By their codes, for the page to say it in its language.
+      expect(response?.payload.listing.untied?.refusalReasons).toEqual([
+        { code: 'handWork', objects: [{ objectApiName: 'Asset', count: 1 }] },
+        { code: 'otherRuns', runs: 1 },
+        { code: 'otherMachines' },
+      ]);
     });
   });
 

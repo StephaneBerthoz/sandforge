@@ -1070,7 +1070,7 @@ export class SyncRemovalHandler implements DomainHandler {
       );
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'sync:remove:sweep', 'sync:remove:sweep:error', msg, err, {
-        code: 'SWEEP_ERROR',
+        code: err instanceof TimeoutError ? 'TIMEOUT' : 'SWEEP_ERROR',
         retryable: true,
       });
     }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Eraser, Square, Trash2 } from 'lucide-react';
 import type {
@@ -348,6 +349,20 @@ export const FrozenRemovalAutomation: React.FC<FrozenRemovalAutomationProps> = (
   );
 };
 
+/**
+ * Why what a sweep of a load would take could not be listed, in the page's
+ * language, or nothing for what is not SandForge's to say.
+ */
+function sweepErrorWords(
+  t: TFunction,
+  read: { errorCode: string | null; errorPayload?: Record<string, unknown> | null },
+  org: string,
+  run: FrozenRun,
+): string | undefined {
+  const code = read.errorCode ?? undefined;
+  return frozenErrorWords({ ...read.errorPayload, code }, t, () => org, run);
+}
+
 /** Props for {@link FrozenRemovalSweep}. */
 interface FrozenRemovalSweepProps {
   /** The org the load wrote to, registered. */
@@ -416,7 +431,10 @@ const FrozenRemovalSweep: React.FC<FrozenRemovalSweepProps> = ({
   if (read.error) {
     body = (
       <p data-testid="frozen-sweep-error" className="text-status-warning">
-        {t('frozen.removal.sweepError', { org, reason: read.error })}
+        {t('frozen.removal.sweepError', {
+          org,
+          reason: sweepErrorWords(t, read, org, replay ? 'replay' : 'load') ?? read.error,
+        })}
       </p>
     );
   } else if (!listing) {
@@ -525,7 +543,13 @@ export const FrozenReloadSweep: React.FC<FrozenReloadSweepProps> = ({
   if (read.error) {
     body = (
       <p data-testid="frozen-reload-sweep-error" className="text-status-warning">
-        {t('frozen.removal.sweepError', { org, reason: read.error })}
+        {t('frozen.removal.sweepError', {
+          org,
+          reason:
+            read.errorCode === 'LOAD_CHANGED'
+              ? t('frozen.load.reloadConfirm.loadChanged')
+              : (sweepErrorWords(t, read, org, 'load') ?? read.error),
+        })}
       </p>
     );
   } else if (!loads) {

@@ -8438,7 +8438,8 @@
         "sweepOf": "Para la carga del {{date}}",
         "heldReading": "Esperando lo que toma el barrido, y lo que {{org}} ejecuta cuando lo elimina: la recarga se confirma una vez leídas ambas cosas.",
         "heldUnread": "No se pudo leer lo que tomaría el barrido, ni lo que {{org}} ejecuta cuando lo elimina: no se puede confirmar una recarga con este barrido.",
-        "includeChanged": "Tomar también lo que el barrido encuentra modificado desde la carga que barre, y lo que se le añadió desde entonces"
+        "includeChanged": "Tomar también lo que el barrido encuentra modificado desde la carga que barre, y lo que se le añadió desde entonces",
+        "loadChanged": "Se registró otra carga desde que se mostró esta. Vuelva a abrir esta página para ver qué reemplaza ahora una recarga."
       },
       "acceptEmails": "Cargar aunque {{org}} entregue los correos que envían sus automatizaciones cuando la carga escribe, o no diga si los entrega",
       "acceptAutomation": "Cargar aunque {{org}} ejecute automatizaciones al entrar los registros"
@@ -9169,6 +9170,17 @@
       "leftTick": "Una casilla bajo la lista del barrido los toma.",
       "left_one": "La última lista del barrido muestra {{formatted}} registro en {{org}} que ninguna eliminación se ha llevado. Quítelo con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
       "left_other": "La última lista del barrido muestra {{formatted}} registros en {{org}} que ninguna eliminación se ha llevado. Quítelos con «Barrer primero» marcado: la lista se vuelve a leer antes de que confirme.",
+      "listRefused": {
+        "notInHistory": "el historial de Forge ya no contiene esta ejecución: lo que creó la automatización del destino no se distingue de lo que escribió la ejecución. Quite sus registros sin el barrido.",
+        "timedOut": "la org tardó demasiado en responder. Desmarque el barrido y vuelva a marcarlo para leerlo de nuevo.",
+        "writingHere": "una ejecución de esta ventana todavía escribe, y retoma esta donde se detuvo: lea el barrido cuando haya terminado, o deténgala en la página de Forge.",
+        "writingCommandLine": "la ejecución todavía escribe, iniciada desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgala con Ctrl-C en su terminal.",
+        "writingEditor": "la ejecución todavía escribe, iniciada en VS Code el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgala en la página de Forge que la ejecuta.",
+        "removingCommandLine": "hay en curso un retiro de esta ejecución, iniciado desde una línea de comandos el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado, o deténgalo con Ctrl-C en su terminal.",
+        "removingEditor": "hay en curso un retiro de esta ejecución, iniciado en VS Code el {{since}} (proceso {{pid}} en {{host}}): lea el barrido cuando haya terminado.",
+        "lockLeft": "Si no hay ninguna ejecución de SandForge en curso en {{host}}, ni en un terminal, ni en una ventana de VS Code, ni en un servidor MCP, elimine {{file}}.",
+        "lockUnread": "no se sabe si una ejecución todavía escribe: no se pudo leer su bloqueo, en {{folder}} ({{said}}). Vuelva a intentarlo cuando esa carpeta se pueda leer."
+      },
       "callStays": {
         "notRead": "El barrido no leyó nada en {{org}}.",
         "refused": "El barrido fue rechazado, como indica su resultado: nada buscó lo que escribió la llamada.",

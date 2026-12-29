@@ -867,7 +867,7 @@ export class SeedRemovalHandler implements DomainHandler {
       );
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'seed:remove:sweep', 'seed:remove:sweep:error', msg, err, {
-        code: 'SWEEP_ERROR',
+        code: err instanceof TimeoutError ? 'TIMEOUT' : 'SWEEP_ERROR',
         retryable: true,
       });
     }

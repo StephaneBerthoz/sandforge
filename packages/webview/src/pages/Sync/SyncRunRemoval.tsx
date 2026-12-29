@@ -57,6 +57,7 @@ import {
   useSweepLeft,
   type SweepTicks,
 } from '../Forge/ForgeRemovalSweep';
+import { sweepListErrorWords } from '../Forge/sweepListErrorWords';
 import {
   DELETE_WHEN_KEYS,
   REMOVAL_STEPS_WORDS,
@@ -546,7 +547,10 @@ const SyncRemovalSweep: React.FC<{
   if (read.error) {
     body = (
       <p data-testid="sync-sweep-error" className="text-status-warning">
-        {t('runRemoval.sweep.error', { org, reason: read.error })}
+        {t('runRemoval.sweep.error', {
+          org,
+          reason: sweepListErrorWords(t, { ...read, error: read.error }),
+        })}
       </p>
     );
   } else if (!listing) {

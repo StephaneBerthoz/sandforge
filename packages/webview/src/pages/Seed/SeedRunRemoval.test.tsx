@@ -8,7 +8,8 @@ import type {
   SeedRemovalResult,
   SeedRunRemovalInfo,
 } from '@sandforge/shared';
-import '../../i18n';
+import i18n from '../../i18n';
+import fr from '../../i18n/locales/fr.json';
 
 const mockPostMessage = vi.fn();
 
@@ -535,6 +536,45 @@ describe('SeedRunRemoval', () => {
     expect(screen.getByTestId('forge-sweep-untied-refused').textContent).toContain(
       'Hand work, likely, in the same span.',
     );
+  });
+
+  it('says in the page’s language why what is tied to nothing, or the whole list, is refused', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
+    await i18n.changeLanguage('fr');
+    try {
+      render(<SeedRunRemoval runId="op-1" />);
+      answer('seed:removal:info', 'seed:removal:info:response', { info: KEPT });
+      fireEvent.click(screen.getByTestId('seed-removal-remove'));
+      fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+      answer('seed:remove:sweep', 'seed:remove:sweep:response', {
+        runId: 'op-1',
+        listing: {
+          ...TOLD_LISTING,
+          untied: {
+            ...TOLD_LISTING.untied,
+            refusal: 'Another run of this machine wrote.',
+            refusalReasons: [{ code: 'otherRuns', runs: 1 }, { code: 'otherMachines' }],
+          },
+        },
+      });
+      const refused = screen.getByTestId('forge-sweep-untied-refused').textContent;
+      expect(refused).toContain('une autre exécution de cette machine a écrit dans la cible');
+      expect(refused).not.toContain('Another run');
+
+      // Read again, the list is refused whole.
+      fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+      fireEvent.click(screen.getByTestId('seed-removal-sweep-toggle'));
+      answer('seed:remove:sweep', 'seed:remove:sweep:error', {
+        message: 'Nothing this run created is kept: there is nothing to sweep after.',
+        code: 'NOT_KEPT',
+        retryable: false,
+      });
+      expect(screen.getByTestId('seed-sweep-error').textContent).toContain(
+        fr.runRemoval.sync.notKept,
+      );
+    } finally {
+      await act(() => i18n.changeLanguage('en'));
+    }
   });
 
   it('proposes the sweep after a removal that left records for what the automation made', () => {

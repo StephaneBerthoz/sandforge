@@ -8438,7 +8438,8 @@
         "sweepOf": "Para o carregamento de {{date}}",
         "heldReading": "Aguardando o que a varredura leva, e o que {{org}} executa quando ela o exclui: a recarga pode ser confirmada depois que ambos forem lidos.",
         "heldUnread": "Não foi possível ler o que a varredura levaria, nem o que {{org}} executa quando ela o exclui: uma recarga com esta varredura não pode ser confirmada.",
-        "includeChanged": "Levar também o que a varredura encontra alterado desde a carga que ela varre, e o que foi adicionado a isso desde então"
+        "includeChanged": "Levar também o que a varredura encontra alterado desde a carga que ela varre, e o que foi adicionado a isso desde então",
+        "loadChanged": "Outra carga foi registrada desde que esta foi mostrada. Abra esta página de novo para ver o que uma recarga substitui agora."
       },
       "acceptEmails": "Carregar mesmo que {{org}} entregue os e-mails que suas automações enviam quando a carga grava, ou não diga se os entrega",
       "acceptAutomation": "Carregar mesmo que {{org}} execute automações na entrada dos registros"
@@ -9169,6 +9170,17 @@
       "leftTick": "Uma caixa sob a lista da varredura os inclui.",
       "left_one": "A última lista da varredura mostra {{formatted}} registro em {{org}} que nenhuma remoção levou. Remova-o com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
       "left_other": "A última lista da varredura mostra {{formatted}} registros em {{org}} que nenhuma remoção levou. Remova-os com “Varrer primeiro” marcado: a lista é lida de novo antes de você confirmar.",
+      "listRefused": {
+        "notInHistory": "o histórico do Forge não contém mais esta execução: o que a automação do destino criou não se distingue do que a execução gravou. Remova os registros dela sem a varredura.",
+        "timedOut": "a org demorou demais para responder. Desmarque a varredura e marque-a de novo para ler outra vez.",
+        "writingHere": "uma execução desta janela ainda grava, retomando esta de onde parou: leia a varredura quando ela terminar, ou pare-a na página do Forge.",
+        "writingCommandLine": "a execução ainda grava, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
+        "writingEditor": "a execução ainda grava, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a na página do Forge que a executa.",
+        "removingCommandLine": "há uma remoção desta execução em andamento, iniciada de uma linha de comando em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar, ou pare-a com Ctrl-C no terminal dela.",
+        "removingEditor": "há uma remoção desta execução em andamento, iniciada no VS Code em {{since}} (processo {{pid}} em {{host}}): leia a varredura quando ela terminar.",
+        "lockLeft": "Se não há nenhuma execução do SandForge em andamento em {{host}}, nem em um terminal, nem em uma janela do VS Code, nem em um servidor MCP, exclua {{file}}.",
+        "lockUnread": "não se sabe se uma execução ainda grava: não foi possível ler o bloqueio dela, em {{folder}} ({{said}}). Tente de novo quando essa pasta puder ser lida."
+      },
       "callStays": {
         "notRead": "A varredura não leu nada em {{org}}.",
         "refused": "A varredura foi recusada, como diz o resultado dela: nada procurou o que a chamada gravou.",
