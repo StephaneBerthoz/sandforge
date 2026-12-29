@@ -35,12 +35,9 @@ import {
   type ContactOfTheRun,
   type DirectRelation,
   type DirectRelationsSaid,
-  type RelationAnswer,
   type RelationFields,
   type RelationRow,
 } from '../../../core/common/directRelations.js';
-import type { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
-import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   ACCOUNT_CONTACT_RELATION,
   CONTACT_FIELD,
@@ -50,9 +47,7 @@ import type { ForgeExecutorDeps } from '../ForgeExecutor.js';
 import type { PrivateContacts } from '../privateContacts.js';
 import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import type { CleanedRecord } from './RecordCleaner.js';
-
-/** The relations one update sends: the most a call of the REST API takes. */
-export const RELATIONS_PER_UPDATE = 200;
+import { RelationUpdates, type RelationUpdatesThrough } from './RelationUpdates.js';
 
 /**
  * The relations of contacts the target held whose fields given are kept in
@@ -62,6 +57,9 @@ export const RELATIONS_FILLED_KEPT = 50_000;
 
 /** Why a relation keeps its own value of a field. */
 const KEEPS_ITS_OWN = 'only what it held empty is given to a relation the run did not just make';
+
+/** Why a relation the target's answer leaves out is said not updated. */
+const NO_ANSWER = 'No result returned for the relation update';
 
 /** What a write of relations hands over: see `WriteNodeInput`. */
 export interface RelationsToLink {
@@ -100,6 +98,7 @@ export type SimulatedContact =
 
 /** The relations a run links to the platform's, summed: see the module's header. */
 export class DirectRelations {
+  private readonly updates: RelationUpdates;
   private sum: DirectRelationsSaid = { records: 0, given: 0 };
   /** Of a simulation: the fields an update would give, and to how many relations. */
   private readonly would = { records: 0, fields: new Set<string>() };
@@ -119,9 +118,11 @@ export class DirectRelations {
     private readonly deps: Partial<
       Pick<ForgeExecutorDeps, 'queryRecords' | 'updateRecords' | 'describeFields'>
     >,
-    /** Where the run counts the calls it sends again, which its price does not foresee. */
-    private readonly again?: Pick<CallsSentAgain, 'count'>,
-  ) {}
+    /** What its updates go through, the run's own. */
+    through?: RelationUpdatesThrough,
+  ) {
+    this.updates = new RelationUpdates(through);
+  }
 
   /** Take what the runs this one retries left of their relations: see `RunRetried.relationsGivenShort`. */
   goOnFrom(retried: { relationsGivenShort?: readonly ForgeRelationWrites[] } | undefined): void {
@@ -193,9 +194,9 @@ export class DirectRelations {
       fixedFields,
       ...(onGiven ? { wrote: ({ at }, sent) => onGiven(at, sent) } : {}),
       beforeUpdate: (sent) => {
+        for (const record of sent) waiting.add(String(record['Id']));
         // Told once, as they first go.
         if (++rounds > 1) return;
-        for (const record of sent) waiting.add(String(record['Id']));
         const filled = sent.flatMap((record): ForgeRelationFilled[] => {
           const id = String(record['Id']);
           const held = heldBefore.get(id);
@@ -217,29 +218,21 @@ export class DirectRelations {
         );
       },
       update: async (sent) => {
-        const answers: RelationAnswer[] = [];
-        for (let from = 0; from < sent.length; from += RELATIONS_PER_UPDATE) {
-          const call = sent.slice(from, from + RELATIONS_PER_UPDATE);
-          if (stopped?.() === true) {
-            throw new RelationsUpdateStopped(
-              'the run was cancelled before it was updated',
-              answers,
-            );
-          }
-          if (rounds > 1) this.again?.count('fields');
-          try {
-            answers.push(...(await updateRecords(targetOrgId, ACCOUNT_CONTACT_RELATION, call)));
-          } catch (err: unknown) {
-            throw new RelationsUpdateStopped(extractErrorMessage(err), answers);
-          }
-          if (rounds > 1) {
-            call.forEach(({ Id }, at) => {
-              if (answers[from + at]?.success === true) short.push(String(Id));
-            });
-          }
-          for (const record of call) waiting.delete(String(record['Id']));
+        const { answers, stoppedBy } = await this.updates.send(updateRecords, targetOrgId, sent, {
+          ...(rounds > 1 ? { why: 'fields' as const } : {}),
+          stopped: () => stopped?.() === true,
+        });
+        sent.forEach(({ Id }, at) => {
+          const answer = answers[at];
+          if (rounds > 1 && answer?.success) short.push(String(Id));
+          // Of an update a stop cut short, one refused may still be taken: it was to go again.
+          if (answer?.success || (answer && stoppedBy === undefined)) waiting.delete(String(Id));
+        });
+        const came = answers.filter((answer) => answer !== undefined);
+        if (stoppedBy !== undefined || came.length < sent.length) {
+          throw new RelationsUpdateStopped(stoppedBy ?? NO_ANSWER, answers);
         }
-        return answers;
+        return came;
       },
     });
     const writes = await relationWritesOf(query, short);

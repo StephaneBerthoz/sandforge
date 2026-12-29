@@ -107,7 +107,7 @@ import {
 } from './ForgeBatchStrategy.js';
 import { RUN_CANCELLED } from './forgeAudit.js';
 import { countedFileRequests } from './stages/FileCopier.js';
-import { RELATIONS_PER_UPDATE } from './stages/DirectRelations.js';
+import { RELATIONS_PER_UPDATE } from './stages/RelationUpdates.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';

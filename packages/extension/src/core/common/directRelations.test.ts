@@ -211,6 +211,29 @@ describe('what an update is to give', () => {
     expect(said.without).toMatchObject({ records: 1, fields: ['IsActive'] });
   });
 
+  it.each([
+    ['a record it could not lock', 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'],
+    [
+      'a limit its automation met',
+      'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: T: System.LimitException: Too many SOQL queries: 101',
+    ],
+  ])('is not sent without IsActive when the target refused it for %s', async (_, words) => {
+    const sent: unknown[] = [];
+
+    const said = await giveRelationsTheirFields({
+      rows,
+      found,
+      fields: ['IsActive', 'Roles'],
+      update: async (records) => {
+        sent.push(...records.map((record) => Object.keys(record).sort()));
+        return records.map(() => ({ success: false, errors: [words] }));
+      },
+    });
+
+    expect(sent).toEqual([['Id', 'IsActive', 'Roles']]);
+    expect(said).toEqual({ records: 1, given: 0, refusal: `${RELATION}: ${words}` });
+  });
+
   it('counts what a stop left written, and says it as a refusal', async () => {
     const said = await giveRelationsTheirFields({
       rows,

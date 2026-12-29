@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
 import { runAnonymization } from './ForgeAnonymizer.js';
@@ -154,7 +154,7 @@ function twoOrgs(
     /** The describes of both orgs, when not `FIELDS`. */
     fields?: Record<string, FieldInfo[]>;
     /** The words the target refuses an update of a relation with, and the fields it names. */
-    refuse?: (sent: Row) => { words: string; fields: string[] } | undefined;
+    refuse?: (sent: Row) => { words: string; fields: string[]; code?: string } | undefined;
   } = {},
 ) {
   const tables = options.source ?? source();
@@ -235,7 +235,11 @@ function twoOrgs(
             success: false,
             errors: [refusal.words],
             errorDetails: [
-              { statusCode: 'CUSTOM', message: refusal.words, fields: refusal.fields },
+              {
+                statusCode: refusal.code ?? 'CUSTOM',
+                message: refusal.words,
+                fields: refusal.fields,
+              },
             ],
           };
         }
@@ -509,6 +513,56 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
 
     expect(orgs.relationOf('Buyer')).toMatchObject({ Roles: 'Evaluator' });
     expect(again.summary.directRelations?.kept).toEqual({ records: 1, fields: ['Roles'] });
+  });
+});
+
+describe('ForgeExecutor, a relation the target could not lock a record for', () => {
+  const LOCKED = 'UNABLE_TO_LOCK_ROW: unable to obtain exclusive access to this record';
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** A clone of the relation of one contact, whose update the target refuses for a lock `times` times. */
+  async function lockedFor(times: number) {
+    const tables = source();
+    tables[RELATION] = tables[RELATION]
+      .filter(({ ContactId }) => ContactId === LEFT)
+      .map((relation) => ({ ...relation, Roles: 'Evaluator' }));
+    let left = times;
+    const orgs = twoOrgs({
+      source: tables,
+      refuse: () =>
+        left-- > 0 ? { words: LOCKED, fields: [], code: 'UNABLE_TO_LOCK_ROW' } : undefined,
+    });
+    const cloned = orgs.clone();
+    await vi.runAllTimersAsync();
+    return { ...orgs, ...(await cloned) };
+  }
+
+  it('is sent again whole, and ends with every field of the source’s', async () => {
+    const orgs = await lockedFor(1);
+
+    expect(orgs.relationOf('Left')).toMatchObject({ Roles: 'Evaluator', IsActive: false });
+    expect(orgs.updated[RELATION]).toHaveLength(2);
+    expect(orgs.updated[RELATION][1]).toEqual(orgs.updated[RELATION][0]);
+    expect(orgs.summary.directRelations).toEqual({ records: 1, given: 1 });
+    expect(finishedRunStatus(orgs.summary)).toBe('success');
+    expect(orgs.summary.sentAgainForALock).toEqual([
+      { objectApiName: RELATION, write: 'update', rows: 1, written: 1, stillLocked: 0, tries: 1 },
+    ]);
+  });
+
+  it('keeps none of them once refused so to the end, and is said refused for the lock', async () => {
+    const orgs = await lockedFor(Number.POSITIVE_INFINITY);
+
+    // Once, then three times again: never without a field, which the lock did not refuse.
+    expect(orgs.updated[RELATION]).toHaveLength(4);
+    for (const sent of orgs.updated[RELATION]) expect(sent).toMatchObject({ IsActive: false });
+    expect(orgs.relationOf('Left')).toMatchObject({ Roles: null, IsActive: true });
+    expect(orgs.summary.directRelations).toMatchObject({ records: 1, given: 0 });
+    expect(orgs.summary.directRelations?.refusal).toContain('UNABLE_TO_LOCK_ROW');
+    expect(orgs.summary.directRelations?.refusal).toContain('sent again 3 times');
+    expect(orgs.summary.directRelations).not.toHaveProperty('without');
+    expect(finishedRunStatus(orgs.summary)).toBe('partial');
   });
 });
 

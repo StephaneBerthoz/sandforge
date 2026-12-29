@@ -24,8 +24,9 @@
  * but with the contact it goes with, and gives back what the update wrote.
  */
 
-import type { ForgeRelationWrites, SyncObjectResult } from '@sandforge/shared';
+import { limitCauseOf, type ForgeRelationWrites, type SyncObjectResult } from '@sandforge/shared';
 import { WriteCancelledError } from '../../modules/sync/WriteCancelledError.js';
+import { refusedForALock } from '../engine/lockedRows.js';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { ACCOUNT_CONTACT_RELATION, CONTACT_FIELD } from './platformRecords.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from './soqlValidator.js';
@@ -108,13 +109,14 @@ export interface RelationAnswer {
 
 /**
  * An update of relations that did not go to its end — a stop between two of
- * its calls, or a call whose answer was lost —, with the answers of the calls
- * before it: they are the first `written.length` relations.
+ * its calls, or a call whose answer was lost —, with the answers that came,
+ * each in the place of its relation: none for one that never went, or that
+ * the lost answer was of.
  */
 export class RelationsUpdateStopped extends Error {
   constructor(
     message: string,
-    readonly written: readonly RelationAnswer[],
+    readonly written: ReadonlyArray<RelationAnswer | undefined>,
   ) {
     super(message);
     this.name = 'RelationsUpdateStopped';
@@ -426,25 +428,34 @@ export function relationsGiven(
 const SET_AT_CREATION =
   'the platform created the relation, and no update sets a field of its creation';
 
-/** Whether a contact is still at the account: the field sent of a direct relation the target may not take. */
+/** Whether a contact is still at the account. */
 const IS_ACTIVE = 'IsActive';
+
+/**
+ * Whether what the target refused an update for is none of its fields: a
+ * record it could not lock, or a limit its automation met. Written without
+ * one, the relation would lose a field the target takes.
+ */
+function refusedForNoField({ errors, errorDetails }: RelationAnswer): boolean {
+  const coded = errorDetails?.length === errors.length ? errorDetails : undefined;
+  return refusedForALock(errors, coded) || limitCauseOf([...errors]) !== undefined;
+}
 
 /**
  * The fields to send an update again without, once the target refused it:
  * those its answer names, and where it names none the record carries,
- * `IsActive` — no real org was seen to make the direct relation of a contact
- * inactive, and a role beside it was lost with it. None when nothing would be
- * left to send.
+ * `IsActive`. A real org takes a direct relation made inactive; one whose own
+ * automation refuses it, in words that name no field, would refuse the role
+ * beside it too. None when the refusal is of no field
+ * ({@link refusedForNoField}), or nothing would be left to send.
  */
-function refusedOf(
-  record: Readonly<Record<string, unknown>>,
-  answer: Pick<RelationAnswer, 'errorDetails'>,
-): string[] {
+function refusedOf(record: Readonly<Record<string, unknown>>, answer: RelationAnswer): string[] {
   const sent = Object.keys(record).filter((field) => field !== 'Id');
   const named = new Set(
     (answer.errorDetails ?? []).flatMap(({ fields }) => fields.map((field) => field.toLowerCase())),
   );
   const refused = sent.filter((field) => named.has(field.toLowerCase()));
+  if (refused.length === 0 && refusedForNoField(answer)) return [];
   const out = refused.length > 0 ? refused : sent.filter((field) => field === IS_ACTIVE);
   return out.length < sent.length ? out : [];
 }
@@ -489,7 +500,10 @@ export async function giveRelationsTheirFields(input: {
   const without = { records: 0, fields: new Set<string>(), refusal: '' };
   type Sent = { record: Record<string, unknown>; out: string[]; words?: string };
   /** What the answers leave to send again, each without what it was refused on. */
-  const settle = (sent: readonly Sent[], answers: readonly RelationAnswer[]): Sent[] =>
+  const settle = (
+    sent: readonly Sent[],
+    answers: ReadonlyArray<RelationAnswer | undefined>,
+  ): Sent[] =>
     sent.flatMap(({ record, out, words }, at): Sent[] => {
       const answer = answers[at];
       if (!answer) return [];

@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   DirectRelations,
   forgeDirectRelationsWords,
-  RELATIONS_PER_UPDATE,
   type RelationsToLink,
 } from './DirectRelations.js';
-import { CallsSentAgain } from '../../../core/common/callsSentAgain.js';
+import { RELATIONS_PER_UPDATE } from './RelationUpdates.js';
+import { limitSplitting } from '../../../core/common/governorLimit.js';
 import type { FieldInfo, ForgeExecutorDeps } from '../ForgeExecutor.js';
 
 const RELATION = 'AccountContactRelation';
@@ -77,7 +77,7 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
 
   it('counts among the calls sent again those without the field the target refused', async () => {
     const { deps, input, calls } = target(2);
-    const again = new CallsSentAgain();
+    const splitting = limitSplitting();
     const relations = new DirectRelations(
       {
         ...deps,
@@ -95,7 +95,7 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
               : answer,
           ),
       },
-      again,
+      { splitting },
     );
 
     await relations.link({
@@ -104,7 +104,7 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
     });
 
     expect(calls).toHaveLength(2);
-    expect(again.list()).toEqual([{ why: 'fields', calls: 1 }]);
+    expect(splitting.again.list()).toEqual([{ why: 'fields', calls: 1 }]);
   });
 
   it('leaves out, once cancelled, those it has not given yet, for the part that takes the run up', async () => {
@@ -121,6 +121,39 @@ describe('DirectRelations, what a clone gives the relations it links', () => {
       records: RELATIONS_PER_UPDATE,
       given: RELATIONS_PER_UPDATE,
     });
+  });
+
+  it('leaves to the part that takes the run up those refused on a field, cancelled before they went without it', async () => {
+    const { deps, input } = target(2);
+    let calls = 0;
+    const relations = new DirectRelations({
+      ...deps,
+      updateRecords: async (_org, _object, rows) => {
+        calls++;
+        return rows.map((row, at) => ({
+          id: String(row['Id']),
+          success: at === 0,
+          errors: at === 0 ? [] : ['bad value'],
+          ...(at === 0
+            ? {}
+            : {
+                errorDetails: [
+                  { statusCode: 'INVALID_FIELD', message: 'bad value', fields: ['Roles'] },
+                ],
+              }),
+        }));
+      },
+    });
+
+    const linked = await relations.link({
+      ...input,
+      records: input.records.map((record) => ({ ...record, IsActive: false })),
+      stopped: () => calls > 0,
+    });
+
+    expect(calls).toBe(1);
+    expect([...linked.keys()]).toEqual([0]);
+    expect(relations.summary().directRelations).toEqual({ records: 1, given: 1 });
   });
 
   it('says of an update whose answer was lost that the relations are left as they are, with its words', async () => {
