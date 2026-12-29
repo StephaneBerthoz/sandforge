@@ -190,7 +190,7 @@ export function linkedToThePlatformLines(
     ...(tasks
       ? [
           `${tasks.records} record(s) linked to the task the platform wrote for their email, not ` +
-            `written; ${tasks.given} given the source's fields. Removing the run takes ` +
+            `written; ${tasks.given} given the source's fields. Removing the run deletes ` +
             `${tasks.records === 1 ? 'it' : 'them'} with the rest.`,
         ]
       : []),

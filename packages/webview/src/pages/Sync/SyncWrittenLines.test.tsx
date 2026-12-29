@@ -188,7 +188,7 @@ describe('SyncWrittenLines', () => {
     expect(linkedOf(result)).toBe(2);
     expect(screen.getByTestId('lines-byThePlatform').textContent).toBe(
       '2 tasks linked to the ones the platform wrote for their emails, not written; given the ' +
-        "source's fields: 2. Removing the run takes them with the rest.",
+        "source's fields: 2. Removing the run deletes them with the rest.",
     );
     expect(screen.getByTestId('lines-linkedWithout').textContent).toContain('Status');
   });

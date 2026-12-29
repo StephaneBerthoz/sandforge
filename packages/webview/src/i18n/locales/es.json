@@ -2376,8 +2376,8 @@
     "written": {
       "byThePlatform_one": "{{count}} rol de contacto vinculado al que la plataforma escribió con su oportunidad, para el contacto con el que entró, no escrito; con los campos del origen que le faltaban: {{given}}.",
       "byThePlatform_other": "{{count}} roles de contacto vinculados a los que la plataforma escribió con su oportunidad, para el contacto con el que entró cada una, no escritos; con los campos del origen que les faltaban: {{given}}.",
-      "tasksByThePlatform_one": "{{count}} tarea vinculada a la que la plataforma escribió para su correo, no escrita; con los campos del origen: {{given}}. Retirar la ejecución se la lleva con el resto.",
-      "tasksByThePlatform_other": "{{count}} tareas vinculadas a las que la plataforma escribió para sus correos, no escritas; con los campos del origen: {{given}}. Retirar la ejecución se las lleva con el resto.",
+      "tasksByThePlatform_one": "{{count}} tarea vinculada a la que la plataforma escribió para su correo, no escrita; con los campos del origen: {{given}}. Retirar la ejecución la elimina con el resto.",
+      "tasksByThePlatform_other": "{{count}} tareas vinculadas a las que la plataforma escribió para sus correos, no escritas; con los campos del origen: {{given}}. Retirar la ejecución las elimina con el resto.",
       "conflicts_one": "{{count}} registro escrito tenía otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflicts_other": "{{count}} registros escritos tenían otros valores en el destino: «{{strategy}}» decidió cuál queda. Con un valor del destino conservado: {{kept}}. Campos que difieren: {{fields}}.",
       "conflictsAfterAnonymization": "El objeto se lee completo porque cambió su anonimización: algunos de estos registros pueden diferir solo por eso, y un valor que el destino conserva queda entonces como estaba, quizá con datos personales. Para reemplazarlo, ejecute la configuración completa con «{{strategy}}».",

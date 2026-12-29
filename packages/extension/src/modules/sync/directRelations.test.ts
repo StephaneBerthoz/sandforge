@@ -420,7 +420,7 @@ describe('what a run and a simulation say of them', () => {
       }),
     ).toEqual([
       '2 record(s) linked to the task the platform wrote for their email, not written; 1 given ' +
-        "the source's fields. Removing the run takes them with the rest.",
+        "the source's fields. Removing the run deletes them with the rest.",
       expect.stringMatching(/^1 linked without Status: .*INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST/),
     ]);
   });
