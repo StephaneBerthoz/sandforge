@@ -178,6 +178,7 @@ import {
   previewObjectLines,
 } from '../removal/previewWords.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
+import { removalStoppedLine } from '../removal/removalStopped.js';
 import {
   callWritesOf,
   recordedAhead,
@@ -2317,6 +2318,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     ]));
   }
   output(status, objects, org.id, removals && !failure ? removalsFile : undefined, sweep);
+  const cut = removalStoppedLine('clone', { status, objects }, argv.slice(2));
+  if (cut !== undefined) process.stderr.write(`${saidLine(cut)}\n`);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
 

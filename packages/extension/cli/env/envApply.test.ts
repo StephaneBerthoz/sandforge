@@ -974,6 +974,65 @@ describe('a stopped apply', () => {
     expect(outcome.exitCode).toBe(130);
     expect(outcome.result.skipped?.map((s) => s.resource)).toEqual(['accounts', 'contacts']);
   });
+
+  it('a stop once the last step ended cuts nothing: every resource applied, exit 0, and it says so', async () => {
+    let stop: ((signal: 'SIGTERM') => void) | undefined;
+    const outcome = await apply(
+      resolvedOf(),
+      {},
+      {
+        onStop: (hear) => {
+          stop = hear;
+          return () => undefined;
+        },
+        orgNow: async () => {
+          if (world.records('Contact').length === 2) stop?.('SIGTERM');
+          return new Date().toISOString();
+        },
+      },
+    );
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.result.status).toBe('success');
+    expect(outcome.result.skipped).toBeUndefined();
+    const state = await store.read(ORG_ID, 'case-flow');
+    expect(Object.values(state?.resources ?? {}).map((each) => each.status)).toEqual([
+      'applied',
+      'applied',
+      'applied',
+    ]);
+    expect(said.at(-1)).toBe(
+      'the stop cut nothing of the apply short: it ends as it would have without it',
+    );
+  });
+
+  it('a stop that kept the last step from its verification ends on its code: what it wrote was not read back', async () => {
+    let stop: ((signal: 'SIGTERM') => void) | undefined;
+    const outcome = await apply(
+      resolvedOf(),
+      {},
+      {
+        onStop: (hear) => {
+          stop = hear;
+          return () => undefined;
+        },
+        runner: async (script, args, signal, more) => {
+          if (!args.includes('--verify') || world.records('Contact').length === 0) {
+            return world.runner(script, args, signal, more);
+          }
+          stop?.('SIGTERM');
+          return { code: 130, stdout: '', stderr: '' };
+        },
+      },
+    );
+
+    expect(outcome.exitCode).toBe(143);
+    expect(outcome.result.steps.at(-1)).toMatchObject({
+      resource: 'contacts',
+      status: 'applied',
+      reason: 'not verified: its verification ended 130 without an answer',
+    });
+  });
 });
 
 describe('replacing', () => {

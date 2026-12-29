@@ -3776,7 +3776,9 @@ describe('AutopilotExecutor — a run stopped part way', () => {
         controller.signal,
       );
 
-      expect(result.stopped).toBe(true);
+      // Its one record in, the stop kept nothing from the run: no stopped run.
+      expect(result.stopped).toBeUndefined();
+      expect(result.completedObjects).toEqual(['Account']);
       expect(result.objectOutcomes?.['Account']).not.toHaveProperty('lookupsLeftEmpty');
     });
 

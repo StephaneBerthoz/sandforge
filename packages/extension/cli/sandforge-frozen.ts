@@ -243,7 +243,13 @@ import {
   newSasInRepositoryRefusal,
   sasInRepositoryRefusal,
 } from './frozenRefusals.js';
-import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  onStopSignal,
+  sayInterrupted,
+  stopCutNothingLine,
+  stopExitCode,
+  type StopSignal,
+} from './stopSignals.js';
 import {
   DONE_EXIT,
   dryRunExit,
@@ -642,7 +648,8 @@ of the load, its sweep did not take all it was asked to, or it leaves open a cal
 a Bulk API job no answer came for, which it names with what settles it — of the load,
 or, with no load left to remove, of any load of the sas into the target; 4 verify's
 verdict is UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a
-SIGTERM, 129 a SIGHUP. A load is judged by its own report, which ends partial on a verification
+SIGTERM, 129 a SIGHUP; one that comes once the step is through cuts nothing, and
+it ends with the code of its work. A load is judged by its own report, which ends partial on a verification
 FAILED or PARTIAL; one UNSTABLE is said, and the verify step gives it a code.
 `;
 
@@ -3539,10 +3546,11 @@ export async function runFrozen(
     await emit(true);
     return;
   }
-  if (interrupted) {
+  // A step that had answered was through: a stop that came as the command
+  // recorded what it wrote kept nothing from it, and it ends as it is.
+  if (interrupted && !frozenWentThrough(args.step, posted)) {
     await emit(undefined, stopExitCode(interrupted));
-    // A load said what it wrote by what it posted once sent, and whether it
-    // was through by its report: a stop as it was recorded came after it.
+    // A load said what it wrote by what it posted once sent.
     const step = args.preview
       ? 'preview'
       : args.step === 'load' && args.dryRun
@@ -3555,9 +3563,8 @@ export async function runFrozen(
         : args.step === 'remove'
           ? removing
           : true;
-    const through = posted.some((m) => m.type === 'frozen:load:response');
     process.stderr.write(
-      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : saidLine(frozenInterruptedLine(step, wrote, words, through))}\n`,
+      `${stoppedTaking ? CHECKPOINT_STOPPED_WORDS : saidLine(frozenInterruptedLine(step, wrote, words))}\n`,
     );
     process.exitCode = stopExitCode(interrupted);
     return;
@@ -3571,6 +3578,12 @@ export async function runFrozen(
   endWith(dryRunExit(args.preview ? wouldRefuseIt : refusals, failed ? FAILED_EXIT : ended));
   if (args.json) await emit();
   else log(`done in ${elapsedSince(t0)}ms`);
+  if (interrupted) {
+    const what = { load: words.run, remove: 'removal', verify: 'verification' }[
+      args.step as string
+    ];
+    process.stderr.write(`${saidLine(stopCutNothingLine(`the ${what ?? args.step}`))}\n`);
+  }
   if (loadVerdict !== undefined) sayDryRunVerdict(loadVerdict, log);
 
   /**
@@ -4913,6 +4926,25 @@ export function frozenLoadWrote(posted: readonly Posted[]): boolean {
   return frozenLoadLeft(posted) !== 'nothing';
 }
 
+/** What each step that writes or judges answers once it is through. */
+const ANSWERED_BY: Readonly<Record<string, string>> = {
+  load: 'frozen:load:response',
+  verify: 'frozen:verify:result',
+  remove: 'frozen:remove:response',
+};
+
+/**
+ * Whether a step answered that it was through, by what it posted: a load by
+ * its report, which its verification is part of, a verification by its
+ * verdict, a removal by its result, unless that says a stop cut it. Exported
+ * so it can be tested.
+ */
+export function frozenWentThrough(step: string, posted: readonly Posted[]): boolean {
+  const answer = posted.filter((message) => message.type === ANSWERED_BY[step]).at(-1);
+  if (answer === undefined) return false;
+  return (answer.payload?.result as { status?: unknown } | undefined)?.status !== 'cancelled';
+}
+
 /**
  * What a load left in its target, as {@link frozenLoadWrote} reads it:
  * records, `perhaps` those of a call no answer came for and no other, or
@@ -4994,15 +5026,11 @@ export function stoppedAtItsQuestionLine(step: string, words: FrozenWords = DATA
  *   nothing, its sas as it was; `perhaps` when no answer came for a call of
  *   its own, and no other record of it is known. Of a removal, whether its
  *   question was answered, from where it deletes.
- * @param through - Of a load, whether it was through, its report given: the
- *   stop came as the command recorded it, and it said the load "stopped
- *   before it was through".
  */
 export function frozenInterruptedLine(
   step: string,
   wrote: boolean | 'perhaps' = true,
   words: FrozenWords = DATASET_WORDS,
-  through = false,
 ): string {
   // The sas of a load; the folder of the checkpoint's replays, of a replay.
   const kept = words === DATASET_WORDS ? 'the sas' : 'the folder of its replays';
@@ -5012,13 +5040,6 @@ export function frozenInterruptedLine(
       `those of a call no answer came back for: the next ${words.run} is refused until that call ` +
       'is settled, and says how'
     );
-  }
-  if (step === 'load' && through) {
-    return wrote
-      ? `interrupted once the ${words.run} was through: what it wrote is recorded in ${kept} and ` +
-          `the audit trail, and ${words.remove} takes it back`
-      : `interrupted once the ${words.run} was through: it created or purged no record, and ` +
-          `${words.remove} has nothing of this ${words.run} to take back`;
   }
   // A dry run only reads: it said what a load's stop says, the sas and `remove` among it.
   if (step === 'dry run') {

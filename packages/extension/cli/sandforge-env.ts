@@ -569,7 +569,8 @@ output: a resource not applied whole, or whose records cannot be read; audit wit
 or a frozen load's verification found records still changing; reset and destroy --rewind: someone
 changed records during it: look at those it names, then run it again — when all it said is that
 some were maybe written over, it finds nothing left to rewind, and a destroy ends there); 130, 143,
-129 Ctrl-C, SIGTERM or SIGHUP stopped it — run it again: it takes up from the state.
+129 Ctrl-C, SIGTERM or SIGHUP stopped it — run it again: it takes up from the state. One that
+comes once the verb has nothing left to do cuts nothing: it ends with the code of its work.
 `;
 
 // ─── The command line ────────────────────────────────────────────────────────

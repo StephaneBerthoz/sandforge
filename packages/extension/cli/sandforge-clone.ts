@@ -74,7 +74,7 @@ import {
 import { elapsedSince } from './elapsedSince.js';
 import { confirm } from './prompt.js';
 import { dryRunExit, FAILED_EXIT, runExitCode } from './exitCodes.js';
-import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
 import {
   dropJournal,
   interruptedLine,
@@ -87,6 +87,7 @@ import {
   targetLostLine,
   uncertainRetryAt,
 } from './cloneTakeUp.js';
+import { codeOfAStoppedClone, sayCloneStop } from './cloneStop.js';
 import { valuesOfSummary, verifyValuesOfRun } from './cloneValues.js';
 import { auditOutcomeOf } from '../src/modules/dataops/maskingVerification.js';
 import { cloneMaskingAuditDetails } from '../src/modules/forge/forgeMaskingVerify.js';
@@ -6442,9 +6443,12 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // A SIGTERM — Jenkins aborting a build, a `timeout` step — or a SIGHUP stops
   // it the same way: the summary and the journal say what it created.
   let interrupted: StopSignal | undefined;
+  /** The stop that came by the time its last write was through, once it is: a later one cuts nothing. */
+  let cutBy: { signal?: StopSignal } | undefined;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    sayInterrupted('the clone stops after the call under way, and says what it created', signal);
+    sayCloneStop(signal, cutBy !== undefined);
+    if (cutBy) return;
     stops.stop(undefined, {
       discovery: () => undefined,
       run: () => {
@@ -8440,6 +8444,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
           for (const line of muteLines(mutedAutomation, args.target)) say(line);
         }
       });
+    cutBy = { signal: interrupted };
     summary = withRecordTypeCalls(executed);
     for (const line of zeros.flush()) say(line);
     if (args.dryRun) dryRunRefusals.push(...filesDryRunRefusals(summary, say));
@@ -8580,8 +8585,6 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       );
     }
     throw err;
-  } finally {
-    interrupts.release?.();
   }
 
   // Rows never sent, and drafts, are left to a run that takes this one up:
@@ -8719,7 +8722,16 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
   // it did part of its work, unless --fail-on-partial, which makes it 3. A
   // clone of the whole org the target refused part of ends 3 unasked: a copy
   // of an org that left records out is no copy of it.
-  const ran = runExitCode(status, args.failOnPartial || wholeOrg);
+  const ran = codeOfAStoppedClone(
+    {
+      signal: interrupted,
+      afterwards: cutBy.signal === undefined,
+      leftSome: left.length > 0,
+      summaryPath: args.summary,
+    },
+    runExitCode(status, args.failOnPartial || wholeOrg),
+    say,
+  );
   const code = args.dryRun ? dryRunExit(dryRunRefusals, ran) : ran;
   if (code !== 0) process.exit(code);
 }

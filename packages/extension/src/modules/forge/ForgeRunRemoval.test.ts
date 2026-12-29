@@ -1202,6 +1202,34 @@ describe('removeRunRecords', () => {
     ]);
   });
 
+  it.each([
+    ['took every record: it is a removal done', [], false],
+    ['left one the org refused, its second try not made: it is one stopped', [id('003', 2)], true],
+  ])('stopped as its last delete was under way, %s', async (_what, refused, cancelled) => {
+    const org = new FakeOrg();
+    const contacts = [id('003', 1), id('003', 2)];
+    org.add('Contact', ...contacts.map((c) => runRow(c)));
+    for (const contact of refused) {
+      org.refusals.set(contact, { statusCode: 'DELETE_FAILED', message: 'Not today.' });
+    }
+    const stop = new AbortController();
+    org.onDelete = () => stop.abort();
+
+    const outcome = await removeRunRecords(
+      org,
+      [{ objectApiName: 'Contact', ids: contacts }],
+      options({ signal: stop.signal }),
+    );
+
+    expect(outcome.cancelled).toBe(cancelled);
+    expect(removalStatus(outcome.objects, outcome.cancelled)).toBe(
+      cancelled ? 'cancelled' : 'success',
+    );
+    expect(outcome.objects).toEqual([
+      expect.objectContaining({ deleted: 2 - refused.length, refused: refused.length }),
+    ]);
+  });
+
   describe('a clone whose root the run wrote first', () => {
     const ACCOUNT = id('001', 1);
     const BOOK = id('01s', 1);

@@ -73,6 +73,7 @@ import {
   previewRefusals,
   main,
   maskingInterruptedLine,
+  verificationNotMadeLine,
   missingFieldLine,
   notInSnapshotLines,
   notWritableLine,
@@ -1306,6 +1307,100 @@ describe('sandforge-dataops', () => {
           '(a second signal ends it at once)\n',
       );
       expect(stderr).not.toContain('Ctrl-C again');
+    });
+
+    it('stopped as its last page goes in, looks for no record created while it went, and exits 143', async () => {
+      // Every contact it read masked, one a user created meanwhile may keep
+      // its values: the stop cut the count of those, and the run with it.
+      orgIs('Developer Edition');
+      const rows = contactsOf(3, 3);
+      const { update } = orgOf(rows);
+      const answers = update.getMockImplementation()!;
+      update.mockImplementationOnce(async (batch) => {
+        process.emit('SIGTERM');
+        return answers(batch);
+      });
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+
+      const code = await run(...line, '--template', 'tpl-gdpr-standard', '--yes');
+
+      expect(code).toBe(143);
+      expect(rows.filter((r) => String(r.Email).startsWith('person'))).toEqual([]);
+      expect(stdout).toContain('could not check whether records were created in Contact');
+      expect(stderr).toContain(maskingInterruptedLine());
+      expect(stderr).not.toContain('the stop cut nothing');
+    });
+
+    it('ends as its work did when the stop comes once it looked at every record, unless a verification was asked: 0, then 143 and the line that makes it', async () => {
+      // A masking that was through ended on 143, and a pipeline masked again.
+      const line = ['anonymize', '--org', 'ORG', '--object', 'Contact'];
+      const how = ['--template', 'tpl-gdpr-standard', '--yes'];
+      for (const verify of [[], ['--verify']]) {
+        orgIs('Developer Edition');
+        orgOf(contactsOf(3, 3));
+        stdout = '';
+        stderr = '';
+        process.exitCode = undefined;
+        let stopped = false;
+        vi.mocked(process.stdout.write).mockImplementation((chunk: string | Uint8Array) => {
+          stdout += String(chunk);
+          if (!stopped && String(chunk).includes('masked 3')) {
+            stopped = true;
+            process.emit('SIGTERM');
+          }
+          return true;
+        });
+
+        const code = await run(...line, ...how, ...verify);
+
+        expect(stopped).toBe(true);
+        const [, kept] = /snapshot (\S+): 3 record\(s\)/.exec(stdout) ?? [];
+        expect(kept).toBeDefined();
+        if (verify.length === 0) {
+          expect(code ?? 0).toBe(0);
+          expect(stderr).toContain(
+            'the stop cut nothing of the masking short: it ends as it would have without it',
+          );
+        } else {
+          expect(code).toBe(143);
+          expect(stderr).toContain(
+            verificationNotMadeLine(
+              `${commandOf('dataops')} verify --org ORG --backup ${kept} --store ${typedWord(store)}`,
+            ),
+          );
+          process.exitCode = undefined;
+          // The line it names makes the verification.
+          expect((await run('verify', '--org', 'ORG', '--backup', kept)) ?? 0).toBe(0);
+        }
+        expect(process.listenerCount('SIGTERM')).toBe(0);
+      }
+    });
+
+    it('ends a restore as its work did when the stop comes as its last batch goes in: exit 0', async () => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(20, 20);
+      const before = rows.map((r) => ({ ...r }));
+      const { upsert } = orgOf(rows);
+      const line = ['anonymize', '--org', 'ORG'];
+      await run(...line, '--object', 'Contact', '--template', 'tpl-gdpr-standard', '--yes');
+      const snapshotId = /snapshot (\S+): 20 record\(s\)/.exec(stdout)?.[1];
+      upsert.mockImplementationOnce(async (batch: Array<Record<string, unknown>>) => {
+        process.emit('SIGTERM');
+        return batch.map((sent) => {
+          Object.assign(rows.find((r) => r.Id === sent.Id) ?? {}, sent);
+          return { success: true, id: sent.Id };
+        });
+      });
+
+      const code = await run(...line, '--restore', snapshotId!, '--yes');
+
+      expect(code ?? 0).toBe(0);
+      expect(rows).toEqual(before);
+      expect(stderr).toContain(
+        'the stop cut nothing of the restore short: it ends as it would have without it',
+      );
+      expect(stderr).not.toContain('stopped before it was through');
+      expect(process.listenerCount('SIGTERM')).toBe(0);
     });
 
     it('stops a restore at Ctrl-C before its next batch, says what it restored, and the same line puts back the rest', async () => {

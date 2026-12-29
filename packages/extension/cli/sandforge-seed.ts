@@ -127,9 +127,18 @@ import {
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { refuseTwoValues, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { changedRuleLines } from './removal/keptWords.js';
+import { removalStoppedLine } from './removal/removalStopped.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes, relayedBy, relayedByAnEnvironment } from './relayWords.js';
-import { onStopSignal, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  heardUntilOver,
+  onStopSignal,
+  sayInterrupted,
+  stopCutNothingLine,
+  stopExitCode,
+  workOverWords,
+  type StopSignal,
+} from './stopSignals.js';
 import { elapsedSince } from './elapsedSince.js';
 import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
@@ -787,7 +796,9 @@ or did not take all it was asked to (a --sweep-untied refused included), or
 the run was partial and --fail-on-partial was given, or --verify found the run
 partial; 4 --verify found no two readings that agreed; 130 a Ctrl-C
 stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP:
-its file keeps what it created.
+its file keeps what it created. A stop that comes once its last record is in
+cuts nothing: it says so, and ends with the code of its work. A removal one
+stops exits 3, and says last what is left and the line that takes it.
 `;
 
 /** Everything the command line settled. */
@@ -1983,6 +1994,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     if (argv.slice(2).includes('--help') || argv.slice(2).includes('-h')) parseArgs(argv);
     return testFileMain(argv, testFileTarget, journalDirOf());
   }
+  await heardUntilOver((hold) => seedMain(argv, hold));
+}
+
+/** One seed, `hold` given what lets its stop signals go once it is over. */
+async function seedMain(argv: string[], hold: (release: () => void) => void): Promise<void> {
   const t0 = Date.now();
   const args = parseArgs(argv);
   // The scenario is read before any org is reached: a pack that does not
@@ -2650,8 +2666,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // job cancelled or timed out — or a SIGHUP stops it the same way.
   const stop = new AbortController();
   let stoppedBy: StopSignal | undefined;
+  /** Whether its last write is through: a stop has nothing left to keep from it. */
+  let over = false;
   const interrupt = (signal: StopSignal): void => {
     stoppedBy = signal;
+    if (over) return sayInterrupted(workOverWords('the seed'), signal);
     process.stderr.write(
       '\ninterrupted: the seed stops before its next call to the org, and says what it wrote\n',
     );
@@ -2824,7 +2843,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       `run file: ${runFilePath} (--remove ${typedWord(runFilePath)} takes back what the run creates)`,
     );
   }
-  const releaseStop = args.dryRun ? () => undefined : onStopSignal(interrupt);
+  if (!args.dryRun) hold(onStopSignal(interrupt));
   let result: Awaited<ReturnType<typeof orchestrator.execute>>;
   /** What could not be written to the run's file, said once the run has ended. */
   let unkept: string | undefined;
@@ -2913,6 +2932,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
         for (const line of muteLines(mutedAutomation, args.target)) log(line);
       }
     });
+    over = true;
     if (mutedAutomation && !args.dryRun) result = { ...result, mutedAutomation };
     await settleCheckpoint();
   } catch (err: unknown) {
@@ -2949,8 +2969,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       );
     }
     throw err;
-  } finally {
-    releaseStop();
   }
   await kept
     ?.end({
@@ -2998,8 +3016,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       ? await readAgentCatalog(toolingQueryAll(toolingOf(conn))).catch(() => undefined)
       : undefined;
   const elapsedMs = elapsedSince(t0);
-  // Said last, after the summary that names what it wrote: the run stopped.
-  const interrupted = stop.signal.aborted;
+  // Said last, after the summary that names what it wrote: the run stopped. A
+  // stop that came as its last record went in kept none from it: the seed is
+  // done, and ends as it is. Ended on the signal's code, an environment took
+  // it back, and ran it again. One that lost a record stays stopped: the stop
+  // may be what kept it from going again.
+  const interrupted =
+    stop.signal.aborted && (result.cancelled === true || result.status !== 'success');
   endWith(
     interrupted
       ? stopExitCode(stoppedBy ?? 'SIGINT')
@@ -3030,7 +3053,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           ...(mutedAutomation ? { muted: mutedAutomation } : {}),
           sent: requestsSent,
           gate: storage.api,
-          interrupted,
+          interrupted: stoppedBy !== undefined,
         })
       : undefined;
   // What it created, for the next storage gate of the target to take off
@@ -3081,6 +3104,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
           refusals: wouldBeRefused,
         })
       : undefined;
+
+  /** Say, last, what a stop kept from the seed, or that it kept nothing. */
+  const sayTheStop = (): void => {
+    if (stoppedBy === undefined) return;
+    const line = interrupted ? seedInterruptedLine(keptInFile) : stopCutNothingLine('the seed');
+    process.stderr.write(`${saidLine(line)}\n`);
+  };
 
   if (args.json) {
     process.stdout.write(
@@ -3153,7 +3183,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) {
       process.stderr.write(`${saidLine(line)}\n`);
     }
-    if (interrupted) process.stderr.write(`${saidLine(seedInterruptedLine(keptInFile))}\n`);
+    sayTheStop();
     if (verdict) sayDryRunVerdict(verdict, log);
     return;
   }
@@ -3181,10 +3211,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
   }
   for (const line of orgReactionSaid(orgReaction, 'seed', keptInFile, args.target)) log(line);
-  if (interrupted) {
-    process.stderr.write(`${saidLine(seedInterruptedLine(keptInFile))}\n`);
-    return;
-  }
+  sayTheStop();
+  if (interrupted) return;
   log(`\ndone in ${elapsedMs}ms`);
   if (verdict) sayDryRunVerdict(verdict, log);
 }
@@ -4084,6 +4112,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     (await automationNames(removalTarget, sweep?.objects ?? [], outcome.result.userNames))
       .userNames,
   );
+  const cut = removalStoppedLine('seed', { status, objects }, argv.slice(2));
+  if (cut !== undefined) process.stderr.write(`${saidLine(cut)}\n`);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
 

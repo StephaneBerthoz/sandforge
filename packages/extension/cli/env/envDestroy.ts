@@ -69,7 +69,7 @@ import type {
   EnvStepResult,
 } from '@sandforge/shared';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
-import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
+import { onStopSignal, type StopSignal } from '../stopSignals.js';
 import { checkpointsOfState, deleteEnvCheckpoint, withCheckpoint } from './envCheckpoints.js';
 import type { EnvFileResolved } from './envFile.js';
 import {
@@ -89,6 +89,7 @@ import {
   type EnvStepDeps,
 } from './envApply.js';
 import { EnvStateError } from './envState.js';
+import { verbExit, wentThrough } from './envStop.js';
 import { envRunsKept } from './envRecover.js';
 import { commandOf } from '../invocation.js';
 
@@ -253,8 +254,11 @@ export async function destroyEnvironment(
     let wrote = false;
     let stoppedCode: number | undefined;
     let stoppedAt: number | undefined;
+    /** Whether the signal this destroy heard left something of it undone (`envStop.ts`). */
+    let cut = false;
     for (const [index, resource] of order.entries()) {
       if (stoppedBy !== undefined || stoppedCode !== undefined) {
+        cut = true;
         stoppedAt ??= index;
         break;
       }
@@ -291,6 +295,7 @@ export async function destroyEnvironment(
         break;
       }
       codes.push(ended.code);
+      cut ||= stoppedBy !== undefined && !wentThrough(ended.code);
       // Refused or failed: the resources it depended on would keep their
       // records for it.
       if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) {
@@ -330,20 +335,19 @@ export async function destroyEnvironment(
           stop.signal,
         );
         checkpoints.push(deleted);
+        cut ||= stoppedBy !== undefined && deleted.exitCode !== DONE_EXIT;
         if (deleted.exitCode === DONE_EXIT) {
           current = await deps.store.update(current, (s) => withCheckpoint(s, step, undefined));
         }
       }
     }
-    const exitCode =
-      stoppedBy !== undefined
-        ? stopExitCode(stoppedBy)
-        : stoppedCode !== undefined
-          ? stoppedCode
-          : (() => {
-              const worst = worstExit(codes);
-              return worst === FAILED_EXIT && wrote ? PARTIAL_EXIT : worst;
-            })();
+    const worst = worstExit(codes);
+    const exitCode = verbExit(
+      { by: stoppedBy, code: stoppedCode, cut },
+      worst === FAILED_EXIT && wrote ? PARTIAL_EXIT : worst,
+      'the destroy',
+      deps.say,
+    );
     const result: EnvRunResult = {
       plan,
       steps,

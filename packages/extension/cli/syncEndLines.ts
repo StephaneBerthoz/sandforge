@@ -1,0 +1,42 @@
+/**
+ * What a Sync run says last of what it left in its target: the records it
+ * wrote over and the ones it created, each with what gives it back.
+ */
+
+import { typedWord } from './invocation.js';
+
+/** What a run wrote, for its last lines. */
+export interface SyncEnd {
+  /** The target, by the alias the line named. */
+  target: string;
+  /** Records and files it created. */
+  created: number;
+  /** Records it wrote over. */
+  over: number;
+  /** Where the values from before of what it wrote over are kept. */
+  backups: string;
+  /** The run's file, when it keeps the run. */
+  keptInFile: string | undefined;
+}
+
+/** The lines: none for a run that wrote nothing. */
+export function syncEndLines(end: SyncEnd): string[] {
+  const { target, created, over, backups, keptInFile } = end;
+  const lines: string[] = [];
+  if (over > 0) {
+    lines.push(
+      `\nwrote over ${over} record(s) of ${target}, their values from before kept in ${backups}: ` +
+        `--remove ${keptInFile !== undefined ? typedWord(keptInFile) : 'with the --json summary'} ` +
+        'gives them back',
+    );
+  }
+  if (created > 0) {
+    lines.push(
+      `\ncreated ${created} record(s) and file(s) in ${target}: ` +
+        (keptInFile !== undefined
+          ? `--remove ${typedWord(keptInFile)} takes them back`
+          : 'run with --json and save the summary to a file, and --remove takes them back from it'),
+    );
+  }
+  return lines;
+}

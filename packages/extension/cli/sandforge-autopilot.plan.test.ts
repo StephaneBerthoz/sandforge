@@ -821,6 +821,28 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
     expect(process.exitCode).toBe(3);
   });
 
+  it('ends as its work did when the stop comes as its last records go in: exit 0', async () => {
+    // Every record in, it ended on 143, and named no object it had cut short.
+    const { create } = orgs(150);
+    create.mockImplementationOnce(async (records: unknown[]) => {
+      process.emit('SIGTERM');
+      return records.map((_, i) => ({ id: `new-${i}`, success: true, errors: [] }));
+    });
+
+    await main(argv('--object', 'Lead', '--json'));
+
+    expect(create).toHaveBeenCalledTimes(1);
+    const printed = JSON.parse(out.join('')) as Record<string, unknown>;
+    expect(printed).not.toHaveProperty('interrupted');
+    expect(printed['result']).toMatchObject({ status: 'success', totalSuccess: 30 });
+    expect(printed['result']).not.toHaveProperty('stopped');
+    expect(err.join('')).toContain(
+      'the stop cut nothing of the run short: it ends as it would have without it\n',
+    );
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(process.listenerCount('SIGTERM')).toBe(0);
+  });
+
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {
     const { create } = orgs(150);
     create.mockImplementationOnce(async (records: unknown[]) => {

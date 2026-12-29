@@ -440,6 +440,35 @@ describe('sandforge-clone --summary', () => {
     ]);
   });
 
+  it('ends as its work did when the stop comes once its last write is through: exit 0, and nothing interrupted', async () => {
+    const once = vi.spyOn(process, 'once');
+    const listening = process.listenerCount('SIGTERM');
+    const heard: number[] = [];
+    vi.mocked(console.log).mockImplementation((line: unknown) => {
+      printed.push(String(line));
+      if (!String(line).startsWith('status:')) return;
+      // Still heard as the summary is printed: a signal then ended the process.
+      heard.push(process.listenerCount('SIGTERM') - listening);
+      const stop = once.mock.calls.find(([event]) => event === 'SIGTERM')?.[1];
+      (stop as () => void)();
+    });
+    withOrgs();
+    const path = join(dir, 'clone-summary.json');
+
+    expect(await run(argv('--summary', path))).toBeUndefined();
+
+    expect(heard).toEqual([2]);
+    expect(stderr).toContain('interrupted: the clone is over, and the command ends once it has');
+    const kept = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    expect(kept.interrupted).toBeUndefined();
+    expect(createdIn(kept)).toEqual(['Account', 'Contact']);
+    expect(printed).toContain('status:  success');
+    expect(printed).toContain(
+      'the stop cut nothing of the clone short: it ends as it would have without it',
+    );
+    expect(process.listenerCount('SIGTERM')).toBe(listening);
+  });
+
   it('stops on a SIGTERM, as Jenkins sends on abort or timeout, as on Ctrl-C, and exits 143', async () => {
     // Killed outright, the clone printed no summary, and the journal alone
     // said what it had created.

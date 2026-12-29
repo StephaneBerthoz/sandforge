@@ -54,7 +54,15 @@ import { refuseOneOrgTwice } from './oneOrgTwice.js';
 import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { lineRunMode } from './anonymizationSetting.js';
-import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  heardUntilOver,
+  onStopSignal,
+  sayInterrupted,
+  stopCutNothingLine,
+  stopExitCode,
+  workOverWords,
+  type StopSignal,
+} from './stopSignals.js';
 import { dryRunExit, endWith, runExitCode } from './exitCodes.js';
 import {
   refusedLine,
@@ -400,7 +408,9 @@ refused, among them emails not accepted (EMAILS_NOT_ACCEPTED) and a checkpoint
 asked first refused or not taken, or a dry run says it would be, or it died or produced only failures -- a run
 that died prints no summary, and what it wrote before it died stays; 2 a bad
 command line; 3 the run was partial and --fail-on-partial was given; 130 Ctrl-C
-stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP.
+stopped the run, 143 a SIGTERM (a CI job cancelled or timed out), 129 a SIGHUP;
+one that comes once its last record is in cuts nothing, and the run ends with
+the code of its work.
 `;
 
 /** What `--help` prints. */
@@ -698,6 +708,11 @@ export function everyPage(conn: Connection): (soql: string) => Promise<Record<st
 
 /** Run one autopilot from the given command line; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
+  await heardUntilOver((hold) => autopilotMain(argv, hold));
+}
+
+/** One autopilot, `hold` given what lets its stop signals go once it is over. */
+async function autopilotMain(argv: string[], hold: (release: () => void) => void): Promise<void> {
   const t0 = Date.now();
   const args = parseArgs(argv);
   // On stderr with --json, where stdout carries the summary alone: dropped
@@ -1596,12 +1611,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // CI job cancelled or timed out — or a SIGHUP stops it the same way.
   const stop = new AbortController();
   let stoppedBy: StopSignal | undefined;
+  /** Whether its last write is through: a stop has nothing left to keep from it. */
+  let over = false;
   const interrupt = (signal: StopSignal): void => {
     stoppedBy = signal;
+    if (over) return sayInterrupted(workOverWords('the run'), signal);
     sayInterrupted('the run stops after the call under way, and says what it wrote', signal);
     stop.abort();
   };
-  const releaseStop = onStopSignal(interrupt);
+  hold(onStopSignal(interrupt));
   let result: ExecutionResult;
   /** What the run muted of the target's automation, once it ended. */
   let mutedAutomation: MutedAutomation | undefined;
@@ -1685,8 +1703,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       .finally(async () => {
         if (held) mutedAutomation = await held.release();
       });
+    over = true;
   } finally {
-    releaseStop();
     // What it created, however it ended, for the next storage gate of the
     // target to take off what `/limits` says until Salesforce counts it.
     if (typedTarget) {
@@ -1718,7 +1736,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   }
   for (const line of mutedAutomation ? muteLines(mutedAutomation, args.target) : []) log(line);
   const elapsedMs = elapsedSince(t0);
-  const interrupted = stop.signal.aborted;
+  // A stop that came as its last write went in kept nothing from the run.
+  const interrupted = stop.signal.aborted && result.stopped === true;
   const status = autopilotRunStatus(result);
   // Its entry in this machine's audit trail, which Reports and Home read.
   if (typedTarget) {
@@ -1752,6 +1771,12 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // What became of its emails and phones: neutralized, or kept but for those
   // the framework replaced, which the result alone does not say.
   const contactPoints = contactPointsOfRun(result, rules);
+  /** Say, last, what a stop kept from the run, or that it kept nothing. */
+  const sayTheStop = (): void => {
+    if (stoppedBy === undefined) return;
+    const line = interrupted ? autopilotInterruptedLine(result) : stopCutNothingLine('the run');
+    process.stderr.write(`${saidLine(line)}\n`);
+  };
   if (args.json) {
     // A stopped run is `cancelled`, as Live Operations and the audit trail
     // name it, and as Sync's and a seed's summaries say it beside their
@@ -1765,7 +1790,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     process.stdout.write(
       `${JSON.stringify({ tool: 'sandforge-autopilot', source: args.source, target: args.target, anonymizationMode: modeOfCompliance(args.compliance), result: ended, created: Object.fromEntries(created), ...(mutedAutomation ? { mutedAutomation } : {}), ...(checkpointInfo ? { checkpoint: checkpointInfo } : {}), ...(fit ? { fit: autopilotFitJson(fit) } : {}), ...(validationRules ? { validationRules } : {}), ...(requiredInTarget ? { requiredInTarget } : {}), ...(rulesOnWritten ? { duplicateRules: rulesOnWritten } : {}), ...(changeEvents ? { changeEvents } : {}), elapsedMs, ...(interrupted ? { interrupted: true } : {}) }, null, 2)}\n`,
     );
-    if (interrupted) process.stderr.write(`${saidLine(autopilotInterruptedLine(result))}\n`);
+    sayTheStop();
     return;
   }
 
@@ -1785,10 +1810,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   for (const line of namesInTextsLines(result.namesInTexts, false)) log(line);
   for (const line of outcomeLines(result, validationRules)) log(line);
   for (const line of duplicateRuleLines(rulesOnWritten, args.target, 'run')) log(`  ${line}`);
-  if (interrupted) {
-    process.stderr.write(`${saidLine(autopilotInterruptedLine(result))}\n`);
-    return;
-  }
+  sayTheStop();
+  if (interrupted) return;
   log(`\ndone in ${elapsedMs}ms`);
 }
 

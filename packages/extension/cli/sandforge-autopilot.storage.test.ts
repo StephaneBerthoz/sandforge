@@ -159,7 +159,7 @@ describe('sandforge-autopilot — what a run is still writing, for the storage g
       if (!stopped) process.emit('SIGINT');
       stopped = true;
     });
-    await main(argv('--object', 'Lead', '--json'));
+    await main(argv('--object', 'Lead', '--object', 'Obj004__c', '--json'));
 
     expect(
       trail()

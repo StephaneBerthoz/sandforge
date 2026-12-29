@@ -34,6 +34,7 @@ import {
   commandLineOtherRuns,
   failsTheStep,
   frozenStepExit,
+  frozenWentThrough,
   main,
   messageLines,
   notSweptLines,
@@ -506,6 +507,19 @@ describe('the exit code of a step', () => {
     expect(frozenStepExit('verify', [verdict('failed')])).toBe(1);
     expect(frozenStepExit('verify', [verdict('partial')])).toBe(3);
     expect(frozenStepExit('verify', [verdict('unstable')])).toBe(4);
+  });
+
+  it('tells a step a stop came to and that went through by what it answered', () => {
+    const answered = (type: string, payload: Record<string, unknown> = {}) => [{ type, payload }];
+    expect(frozenWentThrough('load', answered('frozen:load:response'))).toBe(true);
+    expect(frozenWentThrough('verify', answered('frozen:verify:result'))).toBe(true);
+    // Stopped, a load answers an error, and a removal says it was cancelled.
+    expect(frozenWentThrough('load', answered('frozen:load:error'))).toBe(false);
+    const removed = (status: string) => answered('frozen:remove:response', { result: { status } });
+    expect(frozenWentThrough('remove', removed('partial'))).toBe(true);
+    expect(frozenWentThrough('remove', removed('cancelled'))).toBe(false);
+    // A step that only reads has nothing it went through.
+    expect(frozenWentThrough('status', answered('frozen:status:response'))).toBe(false);
   });
 
   it('gives a load that completed with errors 3, judged by its own report', () => {

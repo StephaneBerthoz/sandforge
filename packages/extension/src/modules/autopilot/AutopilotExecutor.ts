@@ -503,8 +503,9 @@ export interface ExecutionResult {
   /** Objects that were skipped */
   skippedObjects: string[];
   /**
-   * Set when the run was stopped (its signal aborted): it wrote no batch
-   * after the one in flight, and none of the passes that follow the waves.
+   * Set when the run was stopped (its signal aborted) before it was through:
+   * it wrote no batch after the one in flight, and none of the passes that
+   * follow the waves. Absent when the stop kept nothing from it.
    */
   stopped?: boolean;
   /**
@@ -2060,10 +2061,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             ...(totalRecords > 0 ? { notSent: totalRecords } : {}),
           };
         }
-        result.stopped = true;
-        result.stoppedObjects = stoppedObjects;
-        this.countEmailsTheStopHeld(result, stoppedObjects, objectOutcomes);
-        this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
+        this.sayTheStop(result, stoppedObjects, objectOutcomes);
         // What is still owed at a record the run refused or did not write is
         // no doing of the stop: said as a run that ends says it.
         await this.sayLookupsLeftOwed(edges, lookups);
@@ -2100,10 +2098,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       // Stopped during the passes after the waves: every object was reached,
       // and the updates after the stop were not sent.
       if (this.stopped()) {
-        result.stopped = true;
-        result.stoppedObjects = stoppedObjects;
-        this.countEmailsTheStopHeld(result, stoppedObjects, objectOutcomes);
-        this.countWhatTheStopLeft(stoppedObjects, objectOutcomes);
+        this.sayTheStop(result, stoppedObjects, objectOutcomes);
       }
 
       this.reportAnonymized(result);
@@ -4341,6 +4336,28 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const place = order.indexOf(EMAIL_MESSAGE);
     const after = stoppedObjects.findIndex((name) => order.indexOf(name) > place);
     stoppedObjects.splice(after < 0 ? stoppedObjects.length : after, 0, EMAIL_MESSAGE);
+  }
+
+  /**
+   * Say on the result what the stop kept from the run: the objects it cut
+   * short or never reached, the emails that waited, what it left undone in
+   * the records it wrote. One that came as the last write went in kept
+   * nothing, and the run is no stopped run: every record of it was written,
+   * and it said it had been cut short. A run that lost a record stays a
+   * stopped one: the stop may be what kept it from going again, by itself or
+   * in a smaller call.
+   */
+  private sayTheStop(
+    result: ExecutionResult,
+    stoppedObjects: string[],
+    outcomes: Record<string, ObjectOutcome>,
+  ): void {
+    this.countEmailsTheStopHeld(result, stoppedObjects, outcomes);
+    this.countWhatTheStopLeft(stoppedObjects, outcomes);
+    const lost = result.totalFailure > 0 || this.lostAnInsert;
+    if (stoppedObjects.length === 0 && this.leftByStop.size === 0 && !lost) return;
+    result.stopped = true;
+    result.stoppedObjects = stoppedObjects;
   }
 
   /**

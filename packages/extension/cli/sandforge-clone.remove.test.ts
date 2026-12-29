@@ -91,6 +91,7 @@ import {
   typeOrg,
 } from './sandforge-clone';
 import { forgeRemovalAnswerSchema } from './env/kinds/forge.js';
+import { commandOf, typedWord } from './invocation.js';
 
 /** Thrown in place of `process.exit` so a test can read the code it was given. */
 class ExitCalled extends Error {
@@ -1419,12 +1420,20 @@ describe('sandforge-clone --remove', () => {
         expect(options.signal?.aborted).toBe(false);
         (interrupt as () => void)();
         expect(options.signal?.aborted).toBe(true);
-        return { ...TOOK_ALL, objects: [objectResult('Contact', 2)], cancelled: true };
+        const objects = [objectResult('Contact', 2, { deleted: 0, notReached: 2 })];
+        return { ...TOOK_ALL, objects, cancelled: true };
       });
+      const summary = file(runSummary());
 
-      expect(await run(['--remove', file(runSummary()), '--target', 'TGT'])).toBe(3);
+      expect(await run(['--remove', summary, '--target', 'TGT'])).toBe(3);
 
       expect(printed).toContain('removal: CANCELLED');
+      // What is left, and the line that takes it, as the last thing said.
+      expect(stderr.join('').trimEnd().split('\n').at(-1)).toBe(
+        'interrupted: the removal stopped before it was through, with 2 record(s) left to remove ' +
+          `(Contact 2); the same line takes it up: ${commandOf('clone')} --remove ` +
+          `${typedWord(summary)} --target TGT`,
+      );
       expect(process.listenerCount('SIGINT')).toBe(listening);
     });
   });

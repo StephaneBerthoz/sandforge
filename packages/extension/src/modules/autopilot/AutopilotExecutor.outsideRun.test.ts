@@ -672,7 +672,8 @@ describe('AutopilotExecutor — a lookup the second pass cannot set', () => {
       stop.signal,
     );
 
-    expect(result.stopped).toBe(true);
+    // Every record in, and nothing left to send: the stop cut nothing.
+    expect(result.stopped).toBeUndefined();
     expect(result.objectOutcomes?.['Opportunity']).not.toHaveProperty('lookupsLeftEmpty');
     expect(result.lookups?.['Opportunity']?.refusals).toEqual([
       expect.objectContaining({ statusCode: PARENT_WRITTEN_AFTER, count: 1 }),

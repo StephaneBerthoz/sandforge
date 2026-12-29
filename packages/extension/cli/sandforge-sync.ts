@@ -127,6 +127,7 @@ import {
 import { typeDryRunTarget } from './dryRunTarget.js';
 import { statusLeavingRunOpen } from '../src/modules/sync/removalLeftOpen.js';
 import { previewRemoval } from './removal/previewRemoval.js';
+import { removalStoppedLine } from './removal/removalStopped.js';
 import { earlierRunsBeside, notToldApartLines } from './removal/runsBeside.js';
 import {
   subjectOfRunFile,
@@ -236,9 +237,18 @@ import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation
 import { undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
 import { ownOptionWords, relayTakes } from './relayWords.js';
-import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  onStopSignal,
+  sayInterrupted,
+  stopExitCode,
+  type StopSignal,
+  heardUntilOver,
+  stopCutNothingLine,
+  workOverWords,
+} from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, runExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
+import { syncEndLines } from './syncEndLines.js';
 import {
   OTHER_ORG,
   RUN_WRITING,
@@ -852,7 +862,9 @@ included), or the run was partial — records refused, or an object read up to
 --max-records-per-object, a dry run's read among them — and --fail-on-partial
 was given, or --verify found the run partial; 4 --verify found no two readings
 that agreed; 130 a Ctrl-C stopped the run, 143 a SIGTERM (a CI job cancelled or
-timed out), 129 a SIGHUP: its file keeps what it created.
+timed out), 129 a SIGHUP: its file keeps what it created. A stop that comes once its
+last record is in cuts nothing: it ends with the code of its work. A removal one stops
+exits 3, and says last what is left and the line that takes it.
 `;
 
 /** One object to sync, as the command line describes it. */
@@ -2408,6 +2420,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     const { syncVerifyMain } = await import('./syncVerify.js');
     return syncVerifyMain(argv);
   }
+  await heardUntilOver((hold) => syncMain(argv, hold));
+}
+
+/** One sync, `hold` given what lets its stop signals go once it is over. */
+async function syncMain(argv: string[], hold: (release: () => void) => void): Promise<void> {
   const t0 = Date.now();
   const args = parseArgs(argv);
   const log = (line: string): void => {
@@ -3335,15 +3352,15 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // and the file, without its end, reads as a run stopped part way. A SIGTERM
   // — a CI job cancelled or timed out — or a SIGHUP stops it the same way.
   let interrupted: StopSignal | undefined;
+  /** Whether its last write is through: a stop has nothing left to keep from it. */
+  let over = false;
   const interrupt = (signal: StopSignal): void => {
     interrupted = signal;
-    sayInterrupted(
-      'the run stops before its next call, and its file keeps what it created',
-      signal,
-    );
-    controller.abort();
+    const stops = 'the run stops before its next call, and its file keeps what it created';
+    sayInterrupted(over ? workOverWords('the run') : stops, signal);
+    if (!over) controller.abort();
   };
-  const releaseStop = onStopSignal(interrupt);
+  hold(onStopSignal(interrupt));
   /**
    * Keep the checkpoint the run took first once it sent a write, whatever
    * became of it after; delete it when it sent none. Once, as the run ends.
@@ -3369,6 +3386,7 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     result = await orchestrator.execute(config).finally(async () => {
       mutedAutomation = await muting?.release();
     });
+    over = true;
     if (mutedAutomation) result = { ...result, mutedAutomation };
     fileStop = runFileStopOf(result, {
       unkept: await runFile?.flush(),
@@ -3438,8 +3456,6 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       for (const line of stopped ? [err.message] : [refused, ...also].map(refusedLine)) log(line);
     }
     process.exit(stopped ? stopExitCode(interrupted ?? 'SIGINT') : 1);
-  } finally {
-    releaseStop();
   }
   await runFile?.end(ending);
   noteWritten();
@@ -3470,6 +3486,10 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   // and the run partial.
   sayReadCuts();
   const ended = statusWithReadCuts(result.status, [...readCuts.values()]);
+  // A stop that came as its last write went in kept nothing from a run that lost no record.
+  const cutShort = result.cancelled === true || ended !== 'success';
+  const cut = controller.signal.aborted && cutShort ? interrupted : undefined;
+  const exit = cut ? stopExitCode(cut) : runExitCode(ended, args.failOnPartial);
   // What the target's automation did because of a run that created or wrote
   // over a record, read once its last write is through, its mute given back
   // and its checkpoint settled: said after its summary, kept in its entry and
@@ -3565,8 +3585,8 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       )}\n`,
     );
     for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) say(line);
-    if (interrupted) process.exit(stopExitCode(interrupted));
-    endWith(runExitCode(ended, args.failOnPartial));
+    if (interrupted && !cut) say(stopCutNothingLine('the run'));
+    endWith(exit);
     return;
   }
 
@@ -3641,28 +3661,22 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   const owed = textsOwedSaid(objects as Parameters<typeof textsOwedSaid>[0]);
   if (owed !== undefined) log(`  ${owed}`);
   const count = created.reduce((sum, object) => sum + object.ids.length, 0);
-  const over = overwritten.reduce((sum, object) => sum + object.ids.length, 0);
-  if (over > 0) {
-    log(
-      `\nwrote over ${over} record(s) of ${args.target}, their values from before kept in ` +
-        `${join(backupDir, 'backups')}: --remove ${keptInFile !== undefined ? typedWord(keptInFile) : 'with the --json summary'} ` +
-        'gives them back',
-    );
-  }
-  if (count > 0) {
-    log(
-      `\ncreated ${count} record(s) and file(s) in ${args.target}: ` +
-        (keptInFile !== undefined
-          ? `--remove ${typedWord(keptInFile)} takes them back`
-          : 'run with --json and save the summary to a file, and --remove takes them back from it'),
-    );
-  }
+  const wroteOver = overwritten.reduce((sum, object) => sum + object.ids.length, 0);
+  const backups = join(backupDir, 'backups');
+  for (const line of syncEndLines({
+    target: args.target,
+    created: count,
+    over: wroteOver,
+    backups,
+    keptInFile,
+  }))
+    log(line);
   for (const line of orgReactionSaid(orgReaction, 'sync', keptInFile, args.target)) log(line);
   log(`\ndone in ${elapsedMs}ms`);
-  if (interrupted) process.exit(stopExitCode(interrupted));
+  if (interrupted && !cut) say(stopCutNothingLine('the run'));
   // A run whose every record the target refused exited 0, as one that wrote
   // them all; and one that read part of an object, as one that read it whole.
-  endWith(runExitCode(ended, args.failOnPartial));
+  endWith(exit);
 }
 
 // ─── --remove ────────────────────────────────────────────────────────────────
@@ -4856,6 +4870,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
     (await automationNames(removalTarget, sweep?.objects ?? [], outcome.result.userNames))
       .userNames,
   );
+  const cut = removalStoppedLine('sync', { ...outcome.result, status, objects }, argv.slice(2));
+  if (cut !== undefined) process.stderr.write(`${saidLine(cut)}\n`);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
 }
 

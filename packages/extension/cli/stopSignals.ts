@@ -82,6 +82,46 @@ export function sayInterrupted(what: string, signal: StopSignal): void {
 }
 
 /**
+ * What a command says as it ends of a stop that cut nothing: it came once the
+ * last of the work was under way, or done. The command ends with the code of
+ * that work: ended on the signal's, a run that had written every record read
+ * as one stopped part way, and a pipeline that ran it again wrote it twice.
+ *
+ * @param what - The work, as a line names it: `the seed`.
+ */
+export function stopCutNothingLine(what: string): string {
+  return `the stop cut nothing of ${what} short: it ends as it would have without it`;
+}
+
+/**
+ * What a command says as a stop comes once its last write is through: there
+ * is nothing left to stop, and the command ends once it has said what it wrote.
+ */
+export function workOverWords(what: string): string {
+  return `${what} is over, and the command ends once it has said what it wrote`;
+}
+
+/**
+ * Run a command that hears its stops ({@link onStopSignal}) until it is over,
+ * whatever ends it. Let go of as the last write went through, a signal that
+ * came as the command read what the target's automation had done, or printed
+ * its summary, ended the process with neither, on the signal's code, for a
+ * run that was done.
+ *
+ * @param run - The command, told how to hand over what lets its signals go.
+ */
+export async function heardUntilOver(
+  run: (hold: (release: () => void) => void) => Promise<void>,
+): Promise<void> {
+  const held: Array<() => void> = [];
+  try {
+    await run((release) => held.push(release));
+  } finally {
+    for (const release of held) release();
+  }
+}
+
+/**
  * What a parent that started the run with an IPC channel sends to stop it as
  * Ctrl-C does. Windows has no signals: Node ends a child it is asked to
  * SIGINT at once, before it says what it wrote, so the MCP server stops a

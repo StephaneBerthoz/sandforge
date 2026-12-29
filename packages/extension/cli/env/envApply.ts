@@ -155,6 +155,7 @@ import {
   withOrgHost,
   type EnvStore,
 } from './envState.js';
+import { verbExit, wentThrough } from './envStop.js';
 import { StepAnswerError, reasonLineOf, type EnvRunCount } from './kinds/common.js';
 import {
   FORGE_SCRIPT,
@@ -698,7 +699,10 @@ export async function removeResource(
     const putBack = answer !== undefined && 'undone' in answer ? answer.undone : 0;
     wrote ||=
       answer !== undefined ? deleted + putBack > 0 : ran.code !== FAILED_EXIT && ran.code !== 2;
-    const stopped = isStopCode(ran.code);
+    // A script stopped as it removes ends 3, as one that left records, its
+    // answer saying which: read by its code alone, the verb it was stopped
+    // under took the resource for one the org had refused part of.
+    const stopped = isStopCode(ran.code) || answer?.result.status === 'cancelled';
     const ok = ran.code === DONE_EXIT || ran.code === PARTIAL_EXIT;
     const status: EnvResourceStatus = stopped
       ? 'destroying'
@@ -730,14 +734,15 @@ export async function removeResource(
       // What it kept, it keeps for the runs before it too: none is asked again.
       break;
     }
-    if (!ok) {
+    if (!ok || stopped) {
       if (!stopped)
         current = await deps.store.update(current, (s) =>
           stepEnded(s, { resource: ask.resource, status: before.status }),
         );
       // A line the script refused ends 2, which no apply or destroy ranks:
       // counted as it came, an apply stopped at a refused removal ended 0.
-      return { whole: false, code: stopped ? ran.code : FAILED_EXIT, wrote, steps, state: current };
+      const code = isStopCode(ran.code) ? ran.code : stopped ? stopExitCode('SIGINT') : FAILED_EXIT;
+      return { whole: false, code, wrote, steps, state: current };
     }
   }
   current = await deps.store.update(current, (s) =>
@@ -2034,6 +2039,8 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     const notWhole = new Map<string, string>();
     let wrote = false;
     let stoppedCode: number | undefined;
+    /** Whether the signal this apply heard left something of it undone (`envStop.ts`). */
+    let cut = false;
     /**
      * The step a failure stopped the apply at, in words. The resources after
      * it went unnamed, while one its dependency kept from running was named:
@@ -2101,6 +2108,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
       for (const step of steps) {
         began += 1;
         if (stoppedCode !== undefined || stoppedBy !== undefined) {
+          cut = true;
           skipped.push({ resource: step.resource, why: 'the apply was stopped before it' });
           continue;
         }
@@ -2157,6 +2165,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
             continue;
           }
           codes.push(ended.code);
+          cut ||= stoppedBy !== undefined && !wentThrough(ended.code);
           if (ended.code !== DONE_EXIT && ended.code !== PARTIAL_EXIT) stopAt(step);
           // The state holds one kind of a resource's runs: another kind runs
           // once every run of the one before is taken back.
@@ -2317,6 +2326,9 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
           continue;
         }
         codes.push(ended.counts);
+        // The verification of what it wrote is the apply's too: the stop left it unread.
+        const unread = outcome.verified !== undefined && 'unread' in outcome.verified;
+        cut ||= stoppedBy !== undefined && (unread || !wentThrough(outcome.code));
         if (ended.status !== 'applied') {
           notWhole.set(step.resource, ended.status);
         }
@@ -2329,6 +2341,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
       const why = `the apply stopped on an error: ${err instanceof Error ? err.message : String(err)}`;
       deps.say(why);
       codes.push(FAILED_EXIT);
+      cut ||= stoppedBy !== undefined;
       for (const step of steps.slice(began)) skipped.push({ resource: step.resource, why });
     }
 
@@ -2336,18 +2349,25 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     // applied once this one wrote: a reset to it would take back what this
     // one wrote, and leave the state naming it.
     const stale = current.checkpoints?.after;
-    if (wrote && stale !== undefined && stoppedBy === undefined) {
+    const late = stoppedBy !== undefined && !cut && stoppedCode === undefined;
+    if (wrote && stale !== undefined && (stoppedBy === undefined || late)) {
       const deleted = await deleteEnvCheckpoint(
         deps,
         { org, checkpoint: stale, why: 'taken before this apply wrote' },
-        stop.signal,
+        // A stop that cut no step does not keep an apply done from naming it no more.
+        late ? new AbortController().signal : stop.signal,
       );
       checkpoints.push(deleted);
       current = await deps.store.update(current, (s) => withCheckpoint(s, 'after', undefined));
     }
-    const whole =
-      stoppedBy === undefined && stoppedCode === undefined && worstExit(codes) === DONE_EXIT;
-    if (afterTake !== undefined && whole) {
+    const whole = !cut && stoppedCode === undefined && worstExit(codes) === DONE_EXIT;
+    if (afterTake !== undefined && whole && stoppedBy !== undefined) {
+      cut = true;
+      deps.say(
+        `the checkpoint once applied, '${afterTake.name}', was not taken: the stop came before ` +
+          'it. reset has nothing to rewind to until an apply takes it, which the next one does',
+      );
+    } else if (afterTake !== undefined && whole) {
       const taken = await takeEnvCheckpoint(
         deps,
         {
@@ -2379,15 +2399,13 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
     const left = personalDataLeft(results);
     if (left.length > 0) codes.push(PARTIAL_EXIT);
 
-    const exitCode =
-      stoppedBy !== undefined
-        ? stopExitCode(stoppedBy)
-        : stoppedCode !== undefined
-          ? stoppedCode
-          : (() => {
-              const worst = worstExit(codes);
-              return worst === FAILED_EXIT && wrote ? PARTIAL_EXIT : worst;
-            })();
+    const worst = worstExit(codes);
+    const exitCode = verbExit(
+      { by: stoppedBy, code: stoppedCode, cut },
+      worst === FAILED_EXIT && wrote ? PARTIAL_EXIT : worst,
+      'the apply',
+      deps.say,
+    );
     return {
       result: {
         plan,

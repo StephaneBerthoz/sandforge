@@ -532,6 +532,43 @@ describe('a seed from the command line', () => {
     expect(added.map((e) => [e.outcome, e.details['code']])).toEqual([['cancelled', undefined]]);
   });
 
+  it.each([
+    ['as its last record goes in', true],
+    ['as its summary is printed', false],
+  ])('ends as its work did when the stop comes %s: exit 0', async (_, writing) => {
+    // It ended on 143 with every record in: a pipeline, or an environment,
+    // took it for a seed cut short, and seeded again.
+    const org = fakeOrg(() => {
+      if (writing && org.restCalls.length === 1) process.emit('SIGTERM');
+    });
+    const heard: number[] = [];
+    vi.mocked(process.stdout.write).mockImplementation((chunk) => {
+      heard.push(process.listenerCount('SIGTERM'));
+      if (!writing) process.emit('SIGTERM');
+      stdout.push(String(chunk));
+      return true;
+    });
+
+    await main(argv(100, '--batch-size', '50', '--json'));
+
+    expect(org.restCalls).toEqual([50, 50]);
+    const summary = JSON.parse(stdout.join('')) as Record<string, unknown>;
+    expect(summary).not.toHaveProperty('interrupted');
+    expect(summary['result']).toMatchObject({ status: 'success' });
+    // Heard until it was over: once let go of, a signal ended it with no summary.
+    expect(heard.at(0)).toBeGreaterThan(0);
+    expect(stderr.join('')).toContain(
+      writing
+        ? 'interrupted: the seed stops before its next call to the org, and says what it wrote'
+        : 'interrupted: the seed is over, and the command ends once it has said what it wrote',
+    );
+    expect(stderr.join('')).toContain(
+      'the stop cut nothing of the seed short: it ends as it would have without it\n',
+    );
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(process.listenerCount('SIGTERM')).toBe(0);
+  });
+
   it('stops at a SIGTERM, as Jenkins sends on abort or timeout, as at Ctrl-C, and exits 143', async () => {
     const org = fakeOrg(() => {
       if (org.restCalls.length === 0) process.emit('SIGTERM');

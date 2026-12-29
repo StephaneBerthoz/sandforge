@@ -1273,7 +1273,10 @@ Exit codes:
      refused included)
   130  Ctrl-C stopped the clone: the summary says what it created by then
   143  a SIGTERM stopped it — a CI job cancelled or timed out —, 129 a SIGHUP:
-       as Ctrl-C does, the summary and the journal say what it created
+       as Ctrl-C does, the summary and the journal say what it created.
+       One that comes once the clone wrote all it had to cuts nothing: the
+       clone says so, and ends with the code of its work. A removal one stops
+       exits 3, and says last what is left and the line that takes it
 `;
 
 /** The flag each ForgeConfig field is read from, to name it in an error. */

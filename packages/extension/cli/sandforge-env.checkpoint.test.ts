@@ -293,6 +293,46 @@ describe('checkpoint.after, and reset', () => {
     expect(checkpointsKept()).toEqual([second]);
   });
 
+  it('stopped once its last step ended, takes no checkpoint, names none from before what it wrote, and the next apply takes it', async () => {
+    await run(line('apply', '--yes'));
+    const first = (await stateNow())?.checkpoints?.after;
+    const edited = file({ after: 'baseline' }) as {
+      resources: { accounts: { objects: Array<{ count: number }> } };
+    };
+    const [accounts] = edited.resources.accounts.objects;
+    if (accounts) accounts.count = 3;
+    writeFile(edited);
+    let stop: ((signal: 'SIGTERM') => void) | undefined;
+    const stopping: CommandRunner = async (script, args, signal, more) => {
+      const ran = await runner(script, args, signal, more);
+      if (args.includes('--verify')) stop?.('SIGTERM');
+      return ran;
+    };
+
+    const stopped = await run(line('apply', '--yes', '--json'), {
+      runner: stopping,
+      onStop: (hear) => {
+        stop = hear as (signal: 'SIGTERM') => void;
+        return () => undefined;
+      },
+    });
+
+    // Every step is through; the checkpoint once applied is what the stop kept from it.
+    expect(stopped.code, stopped.said).toBe(143);
+    expect(world.records('Account')).toHaveLength(3);
+    expect(stopped.said).toContain(
+      "the checkpoint once applied, 'baseline', was not taken: the stop came before it",
+    );
+    // The one from before what this apply wrote would have a reset take it back.
+    expect((await stateNow())?.checkpoints?.after).toBeUndefined();
+    expect(checkpointsKept()).not.toContain(first);
+
+    const again = await run(line('apply', '--yes', '--json'));
+    expect(again.code, again.said).toBe(0);
+    expect((await stateNow())?.checkpoints?.after).toMatch(/^ck-/);
+    expect(world.records('Account')).toHaveLength(3);
+  });
+
   it('compares the whole org with the checkpoint after the last apply: a record outside the environment makes --fail-on-drift exit 3', async () => {
     await run(line('apply', '--yes'));
     const quiet = await run(line('plan', '--fail-on-drift', '--json'));

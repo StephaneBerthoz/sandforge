@@ -8,6 +8,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { confirm } from './prompt.js';
 import {
+  heardUntilOver,
   onStopSignal,
   RELAY_WINDOW_MS,
   sayInterrupted,
@@ -15,7 +16,9 @@ import {
   STOP_CHANNEL_VARIABLE,
   STOP_MESSAGE,
   STOP_SIGNALS,
+  stopCutNothingLine,
   stopExitCode,
+  workOverWords,
 } from './stopSignals.js';
 
 describe('the signals that stop a run', () => {
@@ -75,6 +78,36 @@ describe('the signals that stop a run', () => {
     release();
 
     expect(STOP_SIGNALS.map((signal) => process.listenerCount(signal))).toEqual(before);
+  });
+
+  it.each(['ended', 'threw'])('hears them until the command is over, one that %s', async (how) => {
+    // Let go of as the last write went through, a signal that came as the
+    // command printed its summary ended the process with none.
+    const before = process.listenerCount('SIGTERM');
+    const stop = vi.fn();
+    const heard: number[] = [];
+
+    const over = heardUntilOver(async (hold) => {
+      hold(onStopSignal(stop));
+      await Promise.resolve();
+      heard.push(process.listenerCount('SIGTERM') - before);
+      process.emit('SIGTERM');
+      if (how === 'threw') throw new Error('refused');
+    });
+
+    await (how === 'threw' ? expect(over).rejects.toThrow('refused') : over);
+    expect(heard).toEqual([2]);
+    expect(stop).toHaveBeenCalledExactlyOnceWith('SIGTERM');
+    expect(process.listenerCount('SIGTERM')).toBe(before);
+  });
+
+  it('says of a stop come once the work was over that it cut nothing', () => {
+    expect(workOverWords('the seed')).toBe(
+      'the seed is over, and the command ends once it has said what it wrote',
+    );
+    expect(stopCutNothingLine('the seed')).toBe(
+      'the stop cut nothing of the seed short: it ends as it would have without it',
+    );
   });
 
   it('lets them go once the run is over, nothing heard', () => {

@@ -1314,6 +1314,11 @@ function withNotReached(
   return objects;
 }
 
+/** Whether a removal went through an object: none of its records left to a delete, a first or a second one. */
+function wentWhole(object: ForgeUndoObjectResult): boolean {
+  return (object.notReached ?? 0) + object.refused + object.keptDependents === 0;
+}
+
 /** Of an object's result, what nothing but records the target's automation likely made held. */
 export type AutomationHeld = Pick<
   ForgeUndoObjectResult,
@@ -2510,11 +2515,16 @@ export async function removeRunRecords(
     });
   /** The records set to Draft for their delete, with the status each had. */
   let drafted: Drafted[] = [];
+  /** Whether what a sweep deletes once the run's records are gone was, or there is none. */
+  let lastSwept = options.afterRemoval === undefined;
   // Every way out once a status may have been changed: what the removal leaves
   // in the org gets its status back first; then, once it has written, what it
   // left on the run's records is read, and when it ran is said, for the next
   // removal.
-  const outcome = async (cancelled: boolean): Promise<RunRemovalOutcome> => {
+  const outcome = async (
+    stoppedShort: boolean,
+    amongDeletes = false,
+  ): Promise<RunRemovalOutcome> => {
     await putBackStatuses(session, drafted, {
       note: (objectApiName, reason, failed) => {
         let removal = removalOf(objectApiName);
@@ -2556,6 +2566,11 @@ export async function removeRunRecords(
       removal.limitNotes = deleteLimitNotes(removal.result.objectApiName, splitting);
     }
     const settled = removals.map((removal) => removal.settle());
+    const objects = stoppedShort ? withNotReached(settled, order, copiesOf) : settled;
+    // A stop that came as the last of its deletes was under way kept nothing
+    // from it: said cancelled, a removal that had taken every record of the
+    // run ended 3, as one that left some.
+    const cancelled = stoppedShort && !(amongDeletes && lastSwept && objects.every(wentWhole));
     if (underKept.size > 0) {
       const under = new Set([...underKept.values()].flatMap((from) => [...from.keys()]));
       const went = new Set<string>();
@@ -2572,7 +2587,7 @@ export async function removeRunRecords(
     }
     return {
       ...(undeletable.length > 0 ? { undeletable } : {}),
-      objects: cancelled ? withNotReached(settled, order, copiesOf) : settled,
+      objects,
       cancelled,
       gone,
       left: () => recordsWhere(handed, handed.objects, (_object, _id, taken) => !taken),
@@ -2623,7 +2638,7 @@ export async function removeRunRecords(
   }
   let settled = 0;
   for (const { objectApiName, count } of order) {
-    if (stopped()) return outcome(true);
+    if (stopped()) return outcome(true, true);
     const removal = new ObjectRemoval(objectApiName, count, copiesOf(objectApiName));
     removals.push(removal);
     reachedObjects.add(objectApiName);
@@ -2701,7 +2716,7 @@ export async function removeRunRecords(
     };
     let at = 0;
     for await (const page of records.pages(objectApiName)) {
-      if (stopped()) return outcome(true);
+      if (stopped()) return outcome(true, true);
       const gatheredBefore = candidates.length;
       for (const id of page) {
         const key = recordKey(id);
@@ -2730,11 +2745,11 @@ export async function removeRunRecords(
       removal.sayNotVisible(snapshot.binError);
       settled += page.length - (candidates.length - gatheredBefore);
       if (gathers && candidates.length < BULK_DELETE_JOB_RECORDS) continue;
-      if (await sendGathered()) return outcome(true);
+      if (await sendGathered()) return outcome(true, true);
     }
     if (gathers && candidates.length > 0) {
-      if (stopped()) return outcome(true);
-      if (await sendGathered()) return outcome(true);
+      if (stopped()) return outcome(true, true);
+      if (await sendGathered()) return outcome(true, true);
     }
   }
 
@@ -2775,7 +2790,7 @@ export async function removeRunRecords(
     },
     deleted: (removal) => removal.result.deleted,
   });
-  if (stoppedRetrying) return outcome(true);
+  if (stoppedRetrying) return outcome(true, true);
 
   // The last part of a granted sweep, once every record of the run that will
   // go has gone, its second try included: what one of them pointed at through
@@ -2783,12 +2798,13 @@ export async function removeRunRecords(
   // the run named was refused — DELETE_FAILED, "associated with the following
   // cases" — and deleting the Case first, then the Asset, took both.
   if (options.afterRemoval) {
-    if (stopped()) return outcome(true);
+    if (stopped()) return outcome(true, true);
     if (await options.afterRemoval(splitting)) wrote = true;
+    lastSwept = true;
   }
 
   for (const removal of removals) {
-    if (stopped()) return outcome(true);
+    if (stopped()) return outcome(true, true);
     await settleTakenAlong(session, removal, snapshots.get(removal.result.objectApiName));
   }
   return outcome(false);

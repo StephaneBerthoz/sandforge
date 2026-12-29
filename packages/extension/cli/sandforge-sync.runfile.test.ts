@@ -498,7 +498,9 @@ describe('the file a run of sandforge-sync keeps', () => {
       return answered(config, { status: 'partial', cancelled: true });
     };
 
-    await expect(run()).rejects.toThrow('exit 130');
+    await run();
+    expect(process.exitCode).toBe(130);
+    process.exitCode = undefined;
 
     const [name] = runFiles();
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end).toMatchObject({
@@ -517,7 +519,9 @@ describe('the file a run of sandforge-sync keeps', () => {
       return answered(config, { status: 'partial', cancelled: true });
     };
 
-    await expect(run()).rejects.toThrow('exit 143');
+    await run();
+    expect(process.exitCode).toBe(143);
+    process.exitCode = undefined;
 
     const [name] = runFiles();
     expect(readRunFile(readFileSync(join(runsDir(), name), 'utf8'))?.end).toMatchObject({
@@ -531,6 +535,40 @@ describe('the file a run of sandforge-sync keeps', () => {
     expect(stderr).not.toContain('Ctrl-C again');
     expect(process.listenerCount('SIGTERM')).toBe(0);
     expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+
+  it.each([
+    ['as its last write went in', true],
+    ['as its summary is printed', false],
+  ])('ends as its work did when the stop comes %s: exit 0, its file ended', async (_, writing) => {
+    // Every record in, it ended on 143, and a pipeline that ran it again wrote them twice.
+    engine.run = async (deps, config) => {
+      deps.creations?.note('Account', [A1]);
+      if (writing) process.emit('SIGTERM');
+      return answered(config);
+    };
+    const print = vi.mocked(process.stdout.write).getMockImplementation();
+    vi.mocked(process.stdout.write).mockImplementation((...given) => {
+      if (!writing && process.listenerCount('SIGTERM') > 0) process.emit('SIGTERM');
+      return print?.(...given) ?? true;
+    });
+
+    await run();
+
+    expect(process.exitCode).toBeUndefined();
+    const [name] = runFiles();
+    const { end } = readRunFile(readFileSync(join(runsDir(), name), 'utf8')) ?? {};
+    expect(end).toMatchObject({ status: 'success' });
+    expect(end).not.toHaveProperty('cancelled');
+    expect(stderr).toContain(
+      writing
+        ? 'interrupted: the run stops before its next call'
+        : 'interrupted: the run is over, and the command ends once it has said what it wrote',
+    );
+    expect(stderr).toContain(
+      'the stop cut nothing of the run short: it ends as it would have without it',
+    );
+    expect(process.listenerCount('SIGTERM')).toBe(0);
   });
 
   it('writes nothing to a production org: refused before its run file is begun, and exits 1', async () => {

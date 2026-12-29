@@ -48,7 +48,7 @@ import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js
 import { ERASED_LIFTED_BY } from '../../src/modules/checkpoint/dataChangeMarks.js';
 import { stagingWords } from '../../src/modules/checkpoint/stagingQuestion.js';
 import { commandOf, typedWord } from '../invocation.js';
-import { onStopSignal, stopExitCode, type StopSignal } from '../stopSignals.js';
+import { onStopSignal, stopCutNothingLine, stopExitCode, type StopSignal } from '../stopSignals.js';
 import { isStopCode, removeResource, usersStepLines, type EnvStepDeps } from './envApply.js';
 import {
   CHECKPOINT_SCRIPT,
@@ -76,6 +76,7 @@ import { refusedLine } from '../runRefused.js';
 import { acquireEnvLock } from './envLock.js';
 import { liveResources } from './envPlan.js';
 import { EnvStateError } from './envState.js';
+import { wentThrough } from './envStop.js';
 
 /** What a rewind of the environment is given. */
 export interface EnvRewindInput {
@@ -632,8 +633,14 @@ export async function rewindEnvironment(
       { relayLine: rewindRelayLine },
     );
     const ran = rewindRanOf(run);
-    let exitCode = stoppedBy !== undefined ? stopExitCode(stoppedBy) : ran.exitCode;
-    let status: EnvRewindResult['status'] = stoppedBy !== undefined ? 'cancelled' : ran.status;
+    // A rewind that went through is no rewind the stop cut: ended on the
+    // signal's code, a destroy that had put the org back kept its environment
+    // as applied, and a reset a CI job had done read as stopped part way.
+    let cut = stoppedBy !== undefined && (!wentThrough(ran.exitCode) || ran.status === 'cancelled');
+    const ended = (work: number): number =>
+      stoppedBy !== undefined && cut ? stopExitCode(stoppedBy) : work;
+    let exitCode = ended(ran.exitCode);
+    let status: EnvRewindResult['status'] = cut ? 'cancelled' : ran.status;
 
     // The org is back before the first apply: nothing of the environment is
     // left in it, and its checkpoints hold the org's values in clear.
@@ -647,12 +654,8 @@ export async function rewindEnvironment(
       if (usersEnd.code !== DONE_EXIT) {
         // The rewind wrote: a removal refused or failed after it leaves the
         // destroy partial, and the next destroy takes the users back.
-        exitCode =
-          stoppedBy !== undefined
-            ? stopExitCode(stoppedBy)
-            : isStopCode(usersEnd.code)
-              ? usersEnd.code
-              : PARTIAL_EXIT;
+        cut = stoppedBy !== undefined && !wentThrough(usersEnd.code);
+        exitCode = ended(isStopCode(usersEnd.code) ? usersEnd.code : PARTIAL_EXIT);
         status = isStopCode(exitCode) ? 'cancelled' : 'partial';
       }
     }
@@ -668,10 +671,14 @@ export async function rewindEnvironment(
           stop.signal,
         );
         deleted.push(gone);
+        cut ||= stoppedBy !== undefined && gone.exitCode !== DONE_EXIT;
         if (gone.exitCode === DONE_EXIT) {
           current = await deps.store.update(current, (s) => withCheckpoint(s, step, undefined));
         }
       }
+      // Records all back, its checkpoints left on this machine: the next destroy deletes them.
+      exitCode = ended(exitCode);
+      if (cut) status = 'cancelled';
       const withUsers = steps.length > 0 ? ', each user put back as it was' : '';
       deps.say(
         `every record of ${env} is taken back from ${target.alias}, with what anyone changed ` +
@@ -685,6 +692,9 @@ export async function rewindEnvironment(
         `${env} is rewound on ${target.alias}, but its users are not all put back: the state ` +
           `keeps them, and ${destroy} takes them back`,
       );
+    }
+    if (stoppedBy !== undefined && !cut) {
+      deps.say(stopCutNothingLine(verb === 'reset' ? 'the reset' : 'the destroy'));
     }
     const undo = rewindUndoOf(
       {

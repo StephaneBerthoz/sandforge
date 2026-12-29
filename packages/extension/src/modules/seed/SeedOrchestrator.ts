@@ -573,11 +573,13 @@ export class SeedOrchestrator {
     const short =
       failed ||
       [knowledge.publish, knowledge.links].some((step) => (step?.notDone.length ?? 0) > 0);
-    const stopped = this.deps.signal?.aborted === true;
+    // Each step names what a stop kept from it: with nothing named, a stop
+    // that came as the last article was linked cut nothing.
+    const stopped = short && this.deps.signal?.aborted === true;
     return {
       ...result,
       knowledge,
-      ...((short || stopped) && result.status === 'success' ? { status: 'partial' as const } : {}),
+      ...(short && result.status === 'success' ? { status: 'partial' as const } : {}),
       ...(stopped ? { cancelled: true } : {}),
     };
   }

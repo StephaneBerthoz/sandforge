@@ -791,4 +791,56 @@ describe('a rewind of the environment', () => {
     expect(outcome.exitCode).toBe(143);
     expect(outcome.result.status).toBe('cancelled');
   });
+
+  /** A runner that answers a rewind as done, a stop heard while it ended; each other command by `other`. */
+  const doneUnderAStop = (other: CommandRunner = async () => answered(0, {})) => {
+    let stop: ((signal: 'SIGTERM') => void) | undefined;
+    const lines: string[] = [];
+    const runner: CommandRunner = async (script, args, signal) => {
+      lines.push(String(args[0]));
+      if (args[0] !== 'rewind') return other(script, args, signal);
+      stop?.('SIGTERM');
+      return answered(0, rewound('success'));
+    };
+    const over: Partial<EnvStepDeps> = {
+      onStop: (listen) => {
+        stop = listen as (signal: 'SIGTERM') => void;
+        return () => undefined;
+      },
+    };
+    return { runner, over, lines };
+  };
+
+  it('ends as the rewind did when the stop came as it was through: a reset done is no reset stopped', async () => {
+    const state = await written();
+    const { runner, over } = doneUnderAStop();
+    const said: string[] = [];
+
+    const outcome = await rewindEnvironment(
+      depsOf(runner, { ...over, say: (line) => said.push(line) }),
+      input('reset', state),
+    );
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.result.status).toBe('success');
+    expect(said).toContain(
+      'the stop cut nothing of the reset short: it ends as it would have without it',
+    );
+  });
+
+  it('keeps the environment destroyed once its org is rewound, the stop come meanwhile, and ends on its code while a checkpoint is left to delete', async () => {
+    const state = await written();
+    const deletes = async (): Promise<CommandRun> => ({ code: 130, stdout: '', stderr: '' });
+    const { runner, over, lines } = doneUnderAStop(deletes);
+
+    const outcome = await rewindEnvironment(depsOf(runner, over), input('destroy', state));
+
+    expect(lines).toEqual(['rewind', 'delete', 'delete']);
+    expect(outcome.exitCode).toBe(143);
+    expect(outcome.result.status).toBe('cancelled');
+    const kept = await store.read(ORG_ID, 'pool');
+    expect(kept?.resources['accounts']?.status).toBe('destroyed');
+    // Still named: the next destroy deletes them.
+    expect(kept?.checkpoints).toEqual({ before: BEFORE, after: AFTER });
+  });
 });

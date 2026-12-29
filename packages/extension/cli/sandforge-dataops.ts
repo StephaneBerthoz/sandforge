@@ -51,7 +51,14 @@ import { loadOrg } from './sfSession.js';
 import { SF_ALIAS_RE, refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { anonymizationSettingRefusal, lineRunMode } from './anonymizationSetting.js';
 import { confirm } from './prompt.js';
-import { onStopSignal, sayInterrupted, stopExitCode, type StopSignal } from './stopSignals.js';
+import {
+  onStopSignal,
+  sayInterrupted,
+  stopExitCode,
+  type StopSignal,
+  heardUntilOver,
+  stopCutNothingLine,
+} from './stopSignals.js';
 import { dryRunExit, endWith, FAILED_EXIT, PARTIAL_EXIT, restoreExitCode } from './exitCodes.js';
 import { lostSessionFirst } from './lostSession.js';
 import {
@@ -454,7 +461,9 @@ with its snapshot what it left, or the
 restore left values as they are (rows the org refused, a
 snapshot that holds part of the records, or records of a Sync run's snapshot
 changed since the run, held back without --include-changed); 130 Ctrl-C
-stopped the run, 143 a SIGTERM, 129 a SIGHUP.
+stopped the run, 143 a SIGTERM, 129 a SIGHUP; one that comes once every record
+was looked at cuts nothing, and the run ends with the code of its work, unless
+--verify was still to make: the line that makes it is then said.
 
 templates lists what --template names: the templates that ship, then those
 saved in the store, with their rules and objects. --export <id> writes one to
@@ -1606,6 +1615,19 @@ export function maskingInterruptedLine(setId?: string): string {
         'masks only what it left';
 }
 
+/**
+ * What a masking run says last when a stop came as it was through, and kept
+ * its `--verify` from it. Exported so it can be tested.
+ *
+ * @param line - The line that makes the verification.
+ */
+export function verificationNotMadeLine(line: string): string {
+  return (
+    'interrupted: the masking went through, and the verification --verify asks for was not ' +
+    `made: ${line}`
+  );
+}
+
 /** The checkpoint a coverage offers to resume, and what the resume does by object. */
 type ResumeOffered = NonNullable<CoveredLastRun['checkpoint']>;
 
@@ -1754,6 +1776,11 @@ function withoutOriginals(posted: readonly Posted[]): Posted[] {
 
 /** Run one DataOps masking operation; exported so its parsing can be tested. */
 export async function main(argv: string[] = process.argv): Promise<void> {
+  await heardUntilOver((hold) => dataopsMain(argv, hold));
+}
+
+/** One line of the command, `hold` given what lets its stop signals go once it is over. */
+async function dataopsMain(argv: string[], hold: (release: () => void) => void): Promise<void> {
   // Its own line, read by its own flags; --help prints the one help of both.
   if (argv[2] === 'verify' && !argv.includes('--help') && !argv.includes('-h')) {
     await verifyMain(argv);
@@ -2065,21 +2092,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       sayInterrupted('the restore stops before its next batch, and says what it restored', signal);
       for (const operation of registry.getRunning()) registry.abort(operation.operationId);
     };
-    const releaseStop = onStopSignal(interruptRestore);
-    let answer: Posted;
-    try {
-      answer = await send('dataops:rollback', {
-        orgId: args.org,
-        operationId: restoreId,
-        ...(args.rewriteAll ? { rewriteAll: true } : {}),
-        ...(args.includeChanged ? { includeChanged: true } : {}),
-        ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
-        ...(args.acceptErased ? { acceptErased: true } : {}),
-        ...args.accord,
-      });
-    } finally {
-      releaseStop();
-    }
+    hold(onStopSignal(interruptRestore));
+    const answer = await send('dataops:rollback', {
+      orgId: args.org,
+      operationId: restoreId,
+      ...(args.rewriteAll ? { rewriteAll: true } : {}),
+      ...(args.includeChanged ? { includeChanged: true } : {}),
+      ...(args.restoreSlices ? { slices: args.restoreSlices } : {}),
+      ...(args.acceptErased ? { acceptErased: true } : {}),
+      ...args.accord,
+    });
     emit('restore');
     if (failed(answer)) {
       fail(reason(answer));
@@ -2097,7 +2119,9 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     }
     log(String(answer.payload?.message ?? ''));
     for (const line of restoredSliceLines(answer.payload ?? {})) log(line);
-    if (restoreInterrupted) {
+    if (restoreInterrupted && answer.payload?.cancelled !== true) {
+      process.stderr.write(`${saidLine(stopCutNothingLine('the restore'))}\n`);
+    } else if (restoreInterrupted) {
       process.stderr.write(`${saidLine(restoreInterruptedLine(restoreLine(restoreId)))}\n`);
       process.exitCode = stopExitCode(restoreInterrupted);
       return;
@@ -2582,31 +2606,44 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     for (const operation of registry.getRunning()) registry.abort(operation.operationId);
   };
   const releaseStop = onStopSignal(interrupt);
+  hold(releaseStop);
   /** In slices: a run asked so, or the resume of a set, which carries its slices on. */
   const inSlices = args.slices || resumesSet;
-  let answer: Posted;
-  try {
-    answer = await send('dataops:anonymize', {
-      ...scope,
-      ...(args.mode === 'resume' ? { resumeFrom: checkpoint!.id } : { snapshot: true }),
-      ...(inSlices ? { slices: true } : {}),
-      ...(inSlices && args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
-      ...(args.purgeHistory ? { purgeHistory: true } : {}),
-      ...args.accord,
-    });
-  } finally {
-    releaseStop();
-  }
+  const answer = await send('dataops:anonymize', {
+    ...scope,
+    ...(args.mode === 'resume' ? { resumeFrom: checkpoint!.id } : { snapshot: true }),
+    ...(inSlices ? { slices: true } : {}),
+    ...(inSlices && args.maxRequests !== undefined ? { maxRequests: args.maxRequests } : {}),
+    ...(args.purgeHistory ? { purgeHistory: true } : {}),
+    ...args.accord,
+  });
   // With --verify, what the panel would receive is said once the verification is in, with it.
   if (!args.verify) emit(args.mode);
   for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
   const set = answer.payload?.slices as SliceSetResult | undefined;
-  if (interrupted) {
+  // A stop that came once the masking had looked at every record, those
+  // created while it went among them, cut none of it: the run ends as it is.
+  // Its verification, asked and not begun, is cut.
+  const cut =
+    failed(answer) || answer.payload?.cancelled === true || answer.payload?.status !== 'success';
+  /** What the run kept the values it masked under; a resume's, under the id of the run it resumes. */
+  const backupId =
+    (answer.payload?.snapshot as { operationId: string } | undefined)?.operationId ??
+    set?.setId ??
+    (args.mode === 'resume' ? `${checkpoint!.id}-snapshot` : undefined);
+  if (interrupted && (cut || args.verify)) {
     if (args.verify) emit(args.mode);
-    process.stderr.write(`${saidLine(maskingInterruptedLine(set?.setId))}\n`);
+    const line = cut
+      ? maskingInterruptedLine(set?.setId)
+      : verificationNotMadeLine(
+          `${commandOf('dataops')} verify --org ${args.org} --backup ${backupId ?? '<snapshot>'} ` +
+            `--store ${typedWord(args.storeDir)}`,
+        );
+    process.stderr.write(`${saidLine(line)}\n`);
     process.exitCode = stopExitCode(interrupted);
     return;
   }
+  if (interrupted) process.stderr.write(`${saidLine(stopCutNothingLine('the masking'))}\n`);
   if (failed(answer)) {
     if (args.verify) emit(args.mode);
     process.exitCode = FAILED_EXIT;
@@ -2615,17 +2652,13 @@ export async function main(argv: string[] = process.argv): Promise<void> {
   /** What --verify comes to, once the run ended: its own exit code stands when it has one. */
   let verified = 0;
   if (args.verify) {
-    const snapshot = answer.payload?.snapshot as { operationId: string } | undefined;
-    // A resume takes no snapshot: the run it resumes kept the values, under its own id.
-    const backupId =
-      snapshot?.operationId ??
-      set?.setId ??
-      (args.mode === 'resume' ? `${checkpoint!.id}-snapshot` : undefined);
     if (backupId === undefined) {
       process.stderr.write('--verify: the run kept no values to verify it against.\n');
       verified = FAILED_EXIT;
       emit(args.mode);
     } else {
+      // The verification hears no stop: a signal ends it at once, the masking said.
+      releaseStop();
       // Against the values the run kept, in the store it kept them in.
       const verifier = new DataOpsVerifyHandler(handlerDeps);
       verifier.setBackupRecordStore(kept.records);

@@ -587,7 +587,7 @@ describe('sandforge-frozen load --checkpoint-first', () => {
     expect(process.exitCode).toBe(130);
   });
 
-  it('stopped once the load wrote, keeps it among the loads into the target and settles its checkpoint before it ends, and exits 130', async () => {
+  it('stopped once the load wrote, keeps it among the loads into the target and settles its checkpoint before it ends, and exits as the load did', async () => {
     // It ended at once, between the load's last write and its record: the
     // load was missing from the index another sas's sweep reads, and its
     // checkpoint stayed open.
@@ -626,9 +626,12 @@ describe('sandforge-frozen load --checkpoint-first', () => {
       'interrupted: the load is over, and the command ends once what it wrote is recorded ' +
         '(Ctrl-C again ends it at once)\n',
     );
-    expect(said).toContain(frozenInterruptedLine('load', true, undefined, true));
+    // It ended on 130, the load through: a pipeline read it as cut, and ran it again.
+    expect(said).toContain('the stop cut nothing of the load short: it ends as it would have');
     expect(said).not.toContain('stopped before it was through');
-    expect(process.exitCode).toBe(130);
+    // The code this load has with no stop: its verification finds no contract here.
+    expect(printed.join('')).toContain('[VERIFY_ERROR]');
+    expect(process.exitCode).toBe(1);
   });
 
   it('says on a dry run what it would hold and cost, from the objects the plan writes, and takes nothing', async () => {

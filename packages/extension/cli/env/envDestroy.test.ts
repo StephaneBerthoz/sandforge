@@ -17,7 +17,7 @@ vi.mock('../../src/modules/forge/ForgeRunRemoval.js', async (original) => ({
   removalOrg: vi.fn(),
 }));
 
-import type { CommandRunner } from '../scriptRunner.js';
+import type { CommandRun, CommandRunner } from '../scriptRunner.js';
 import { EnvWorld, dryRunsIn, previewsIn } from '../testing/envWorld.js';
 import { applyPlan, removeResource, type EnvStepDeps } from './envApply.js';
 import { destroyEnvironment, destroyOrder, takenBackLine } from './envDestroy.js';
@@ -499,6 +499,62 @@ describe('destroy', () => {
     expect(again.exitCode).toBe(0);
     expect(world.records('Account')).toEqual([]);
     expect(await statusesKept()).toEqual({ accounts: 'destroyed', contacts: 'destroyed' });
+  });
+
+  /** A runner that stops the destroy as the removal of `resource` ends, and gives its answer through `as`. */
+  const stoppedAfter = (
+    resource: string,
+    as: (ran: CommandRun) => CommandRun = (ran) => ran,
+  ): Partial<EnvStepDeps> => {
+    let stop: ((signal: 'SIGTERM') => void) | undefined;
+    return {
+      runner: async (script, args, signal) => {
+        const ran = await world.runner(script, args, signal);
+        const removes =
+          args.includes('--remove') &&
+          args.join(' ').replace(/\\/g, '/').includes(`runs/${resource}/`);
+        if (!removes) return ran;
+        stop?.('SIGTERM');
+        return as(ran);
+      },
+      onStop: (hear) => {
+        stop = hear;
+        return () => undefined;
+      },
+    };
+  };
+
+  it('ends as its work did when the stop comes as its last resource went: everything taken back, exit 0', async () => {
+    await applied();
+
+    const outcome = await destroy(resolvedOf(), {}, stoppedAfter('accounts'));
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.result.status).toBe('success');
+    expect(outcome.result.skipped).toBeUndefined();
+    expect(world.records('Account')).toEqual([]);
+    expect(await statusesKept()).toEqual({ accounts: 'destroyed', contacts: 'destroyed' });
+    expect(said.at(-1)).toBe(
+      'the stop cut nothing of the destroy short: it ends as it would have without it',
+    );
+  });
+
+  it('takes a removal the stop cut, which ends 3 as one that left records, for stopped: exit 143, destroying', async () => {
+    await applied();
+    const cut = (ran: CommandRun): CommandRun => {
+      const answer = JSON.parse(ran.stdout) as { result: { status: string } };
+      answer.result.status = 'cancelled';
+      return { ...ran, code: 3, stdout: JSON.stringify(answer) };
+    };
+
+    const outcome = await destroy(resolvedOf(), {}, stoppedAfter('accounts', cut));
+
+    expect(outcome.exitCode).toBe(143);
+    expect(outcome.result.status).toBe('cancelled');
+    expect((await statusesKept())['accounts']).toBe('destroying');
+    // The removal's own code, as it ended.
+    expect(outcome.result.steps.at(-1)).toMatchObject({ resource: 'accounts', exitCode: 3 });
+    expect((await destroy()).exitCode).toBe(0);
   });
 
   it('with no state and no run of it kept, reaches nothing, says what it cannot know, exit 0', async () => {

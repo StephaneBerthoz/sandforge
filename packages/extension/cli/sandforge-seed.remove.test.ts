@@ -77,6 +77,7 @@ import { leavesSome, readOrgInventory } from '../src/modules/audit/orgInventory.
 import { main, parseRemoveArgs, readRunSummary, runOfSummary } from './sandforge-seed.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { refusedSummary } from './runRefused.js';
+import { typedWord } from './invocation.js';
 
 /** A fake id: the object's prefix and a counter, the length of a real one. */
 const fakeId = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
@@ -359,6 +360,46 @@ describe('sandforge-seed --remove', () => {
     await main(argv('--remove', file, '--target', 'TGT', '--json'));
     expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success', planned: 0 } });
     expect(makeConn).not.toHaveBeenCalled();
+  });
+
+  it('stopped part way, exits 3 and says on its last line how many records are left and the line that takes them, which does', async () => {
+    const exit = stubExit();
+    org.beforeDelete = () => {
+      org.beforeDelete = undefined;
+      process.emit('SIGTERM');
+    };
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json')).catch(() => undefined);
+
+    expect(exit.code()).toBe(3);
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'cancelled' } });
+    expect(org.all('Contact')).toEqual([]);
+    expect(org.all('Account')).toHaveLength(2);
+    expect(exit.stderr().trimEnd().split('\n').at(-1)).toBe(
+      'interrupted: the removal stopped before it was through, with 2 record(s) left to remove ' +
+        '(Account 2); the same line takes it up: pnpm exec tsx ' +
+        `packages/extension/cli/sandforge-seed.ts --remove ${typedWord(file)} --target TGT --json`,
+    );
+    expect(process.listenerCount('SIGTERM')).toBe(0);
+
+    stdout = '';
+    await main(argv('--remove', file, '--target', 'TGT', '--json'));
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
+    expect(org.all('Account')).toEqual([]);
+  });
+
+  it('stopped as its last delete is under way, removed everything: a success, no line of what is left', async () => {
+    const exit = stubExit();
+    org.beforeDelete = () => {
+      if (org.deletes.length === 1) process.emit('SIGTERM');
+    };
+
+    await main(argv('--remove', file, '--target', 'TGT', '--json'));
+
+    expect(exit.code()).toBeUndefined();
+    expect(JSON.parse(stdout)).toMatchObject({ result: { status: 'success' } });
+    expect(org.all('Account')).toEqual([]);
+    expect(exit.stderr()).not.toContain('interrupted');
   });
 
   it('keeps what a removal from a summary saved elsewhere did beside the run file it names: this machine lists nothing left', async () => {
