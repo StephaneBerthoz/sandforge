@@ -448,6 +448,14 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.permissionDenied.explanation', 'errors.permissionDenied.action'],
   },
+  // A Sync's own refusal of a record whose key names a parent the target
+  // lacks: without an entry the panel offered to look the code up in the
+  // Salesforce help.
+  MATCH_KEY_PARENT_NOT_FOUND: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.matchKeyParentNotFound.explanation', 'errors.matchKeyParentNotFound.action'],
+  },
   // A record Autopilot held back because a record it names was refused in
   // the same run: the parent's refusal is the one to fix.
   PARENT_REFUSED: {

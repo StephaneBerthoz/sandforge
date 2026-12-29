@@ -10177,6 +10177,10 @@
       "explanation": "Ihrem Benutzer in der Org fehlt eine Berechtigung, die dieser Schreibvorgang braucht, auf dem Objekt oder auf Feldern, die er schreibt; die Meldung nennt sie.",
       "action": "Bitten Sie einen Administrator, sie in Ihrem Profil oder einem Berechtigungssatz zu gewähren, oder lassen Sie diese Felder aus dem Lauf aus."
     },
+    "matchKeyParentNotFound": {
+      "explanation": "Ein Feld des Schlüssels dieses Datensatzes nennt einen Datensatz, den das Ziel nicht hat. Ohne ihn erstellt, würde dieser von keinem späteren Lauf gefunden, und jeder würde ihn erneut erstellen.",
+      "action": "Kopieren Sie den Datensatz, den dieses Feld nennt, im selben Lauf, oder nehmen Sie das Feld aus dem Schlüssel, und starten Sie dann erneut."
+    },
     "parentRefused": {
       "explanation": "Ein Datensatz, auf den dieser verweist, wurde im selben Lauf abgelehnt, daher wurde dieser zurückgehalten, statt ohne ihn geschrieben zu werden.",
       "action": "Beheben Sie, was diesen Datensatz abgelehnt hat — der Grund steht bei seinem Objekt —, und starten Sie dann erneut.",

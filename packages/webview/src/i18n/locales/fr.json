@@ -10177,6 +10177,10 @@
       "explanation": "Votre utilisateur dans l'org n'a pas une autorisation que cette écriture demande, sur l'objet ou sur des champs qu'elle écrit ; le message les nomme.",
       "action": "Demandez à un administrateur de l'accorder dans votre profil ou un ensemble d'autorisations, ou laissez ces champs hors de l'exécution."
     },
+    "matchKeyParentNotFound": {
+      "explanation": "Un champ de la clé de cet enregistrement désigne un enregistrement absent de la cible. Créé sans lui, celui-ci ne serait retrouvé par aucune exécution suivante, et chacune le créerait de nouveau.",
+      "action": "Copiez dans la même exécution l'enregistrement que ce champ désigne, ou retirez ce champ de la clé, puis relancez."
+    },
     "parentRefused": {
       "explanation": "Un enregistrement vers lequel celui-ci pointe a été refusé dans la même exécution : celui-ci a été retenu plutôt qu'écrit sans lui.",
       "action": "Corrigez ce qui a refusé cet enregistrement — sa raison figure avec son objet — puis relancez.",

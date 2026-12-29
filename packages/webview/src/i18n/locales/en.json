@@ -10177,6 +10177,10 @@
       "explanation": "Your user in the org lacks a permission this write needs, on the object or on fields it writes; the message names them.",
       "action": "Ask an administrator to grant it in your profile or a permission set, or leave those fields out of the run."
     },
+    "matchKeyParentNotFound": {
+      "explanation": "A field of this record's key names a record the target does not hold. Created without it, this record would not be found by any later run, and each would create it again.",
+      "action": "Copy the record that field names in the same run, or take the field out of the key, then run again."
+    },
     "parentRefused": {
       "explanation": "A record this one points to was refused in the same run, so this one was held back rather than written without it.",
       "action": "Fix what refused that record — its reason is listed with its object — then run again.",

@@ -926,6 +926,20 @@ describe('translateError in every other module', () => {
     expect(said('true')?.docUrl).toBeUndefined();
   });
 
+  it('says of a key that names a parent the target lacks how to have it there, with no search of the Salesforce help', () => {
+    const hint = translateError(
+      'MATCH_KEY_PARENT_NOT_FOUND: its key (AccountId, LastName) names by AccountId a Account record ' +
+        'the target does not hold. Not written.',
+    );
+    expect(hint).toMatchObject({
+      code: 'MATCH_KEY_PARENT_NOT_FOUND',
+      explanationKey: 'errors.matchKeyParentNotFound.explanation',
+      actionKey: 'errors.matchKeyParentNotFound.action',
+      severity: 'warning',
+    });
+    expect(hint?.docUrl).toBeUndefined();
+  });
+
   it('says a lookup left empty at a record outside what the run read as a warning of its own, with no search of the Salesforce help', () => {
     // Without an entry, the panel showed it as an error and offered to look
     // the code up in the Salesforce help, which has never heard of it.

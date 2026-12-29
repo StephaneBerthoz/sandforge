@@ -10177,6 +10177,10 @@
       "explanation": "A su usuario en la org le falta un permiso que necesita esta escritura, en el objeto o en campos que escribe; el mensaje los nombra.",
       "action": "Pida a un administrador que se lo conceda en su perfil o en un conjunto de permisos, o deje esos campos fuera de la ejecución."
     },
+    "matchKeyParentNotFound": {
+      "explanation": "Un campo de la clave de este registro nombra un registro que el destino no tiene. Creado sin él, ninguna ejecución posterior encontraría este registro, y cada una volvería a crearlo.",
+      "action": "Copie en la misma ejecución el registro que nombra ese campo, o quite ese campo de la clave, y vuelva a ejecutar."
+    },
     "parentRefused": {
       "explanation": "Un registro al que apunta este se rechazó en la misma ejecución, así que este se retuvo en lugar de escribirse sin él.",
       "action": "Corrija lo que rechazó ese registro — su motivo aparece junto a su objeto — y vuelva a ejecutar.",
