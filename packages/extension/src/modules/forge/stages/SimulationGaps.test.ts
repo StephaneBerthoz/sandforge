@@ -357,6 +357,32 @@ describe('rowGapsOf', () => {
     expect(gaps).toEqual([]);
   });
 
+  it('holds the person accounts alone to a field only they hold, and not a company taken for one', () => {
+    const fields = [
+      field('Name', { type: 'string', nillable: false }),
+      field('Birth_Date__pc', { type: 'date', nillable: false }),
+    ];
+    const rows = [
+      // A company's account, of an org with person accounts and of one without.
+      rowOf({ Name: 'Acme', IsPersonAccount: false }),
+      rowOf({ Name: 'Globex' }),
+      // A person account, whose name the platform computes.
+      { ...rowOf({ LastName: 'Doe' }), source: { IsPersonAccount: true } },
+      // One the target takes as a business account, by its name.
+      { ...rowOf({ Name: 'Jane Roe' }), source: { IsPersonAccount: true } },
+    ];
+
+    expect(check(rows, fields, {}, 'Account')).toEqual([
+      expect.objectContaining({
+        kind: 'required_field_missing',
+        field: 'Birth_Date__pc',
+        rows: 1,
+      }),
+    ]);
+    // The same name on another object is a field as any other.
+    expect(check(rows, [fields[1]!], {}, 'Case')[0]).toMatchObject({ rows: 4 });
+  });
+
   it('finds a text longer than its field, saying the lengths alone', () => {
     const gaps = check(
       [

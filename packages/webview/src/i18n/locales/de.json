@@ -6343,6 +6343,10 @@
           "true": "Jede Zeile wird mit dem Datensatz verknüpft, den das Ziel enthält, ohne etwas hineinzuschreiben",
           "false": "Keine Zeile wird mit dem Datensatz des Ziels verknüpft"
         },
+        "personAccountsOnly": {
+          "true": "Nur Personenkonten werden ohne dieses Feld abgelehnt: Ein Geschäftskonto wird ohne es angelegt, und ein Standardwert, den Sie ihm geben, geht nur an Personenkonten",
+          "false": "Jede Zeile wird ohne dieses Feld abgelehnt"
+        },
         "nameReplaced": {
           "true": "Eine Zeile wird mit dem Datensatz, der ihre für Fiktion reservierte, wie gelesen geschriebene Nummer enthält, nur verknüpft, wenn dieser den gelesenen Namen trägt. Der Lauf ersetzt die Namen: Eine Kopie, die ein früherer Lauf unter einem anderen Namen angelegt hat, lässt sich nicht von einer fremden Person unterscheiden, und das Ziel lehnt die Zeile ab, samt allem, was daran hängt",
           "false": "Der Lauf schreibt die Namen wie gelesen"

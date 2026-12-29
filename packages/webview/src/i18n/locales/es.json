@@ -6343,6 +6343,10 @@
           "true": "Cada fila se vincula al registro que tiene el destino, sin escribir nada en él",
           "false": "Ninguna fila se vincula al registro que tiene el destino"
         },
+        "personAccountsOnly": {
+          "true": "Solo se rechazan sin este campo las cuentas personales: una cuenta de empresa se crea sin él, y un valor predeterminado que le dé va solo a las cuentas personales",
+          "false": "Toda fila se rechaza sin este campo"
+        },
         "nameReplaced": {
           "true": "Una fila solo se vincula al registro que tiene su número, reservado a la ficción y escrito tal como se leyó, si ese registro lleva el nombre leído. La ejecución reemplaza los nombres: una copia que una ejecución anterior hizo con otro nombre no se distingue de una persona ajena, y el destino rechaza la fila, con lo que depende de ella",
           "false": "La ejecución escribe los nombres tal como se leyeron"

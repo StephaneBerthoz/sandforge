@@ -149,6 +149,8 @@ interface FakeOrgs {
    */
   modifyAllData?: boolean;
   limits?: unknown;
+  /** The ids of the source's person accounts, as `IsPersonAccount` tells them. */
+  personAccounts?: readonly string[];
   held?: Array<Record<string, unknown>>;
   /** The custom permissions of the target, as `CustomPermission` lists them. */
   customPermissions?: Array<Record<string, unknown>>;
@@ -174,7 +176,8 @@ interface FakeOrgs {
       | 'held'
       | 'permissionSets'
       | 'entities'
-      | 'modifyAllData',
+      | 'modifyAllData'
+      | 'personAccounts',
       Error
     >
   > & { describe?: ReadonlySet<string> };
@@ -216,6 +219,12 @@ function fakeDeps(orgs: FakeOrgs = {}) {
               ? []
               : [{ PermissionsModifyAllData: orgs.modifyAllData }],
           );
+        }
+        if (soql.includes(' FROM Account WHERE IsPersonAccount = true')) {
+          if (refuse.personAccounts) throw refuse.personAccounts;
+          const root = /AND Id = '(\w+)'/.exec(soql)?.[1];
+          const ids = (orgs.personAccounts ?? []).filter((id) => root === undefined || id === root);
+          return page(ids.slice(0, 1).map((Id) => ({ Id })));
         }
         if (/FROM (CustomPermission|SetupEntityAccess|ObjectPermissions) /.test(soql)) {
           if (refuse.permissionSets) throw refuse.permissionSets;
@@ -1574,6 +1583,91 @@ describe('TargetGapReader — fields only the target requires', () => {
       ['Formula__c', 'notCreateableInSource'],
       ['Region__c', 'excluded'],
     ]);
+  });
+
+  describe('a field a person account alone holds', () => {
+    const PERSON = '001000000000001AAA';
+    const COMPANY = '001000000000002AAA';
+    /** A target that requires a birth date of a contact, which it shows on an account too. */
+    const orgs = (more: Partial<FakeOrgs> = {}): FakeOrgs => ({
+      targetFields: {
+        Account: [
+          field('Name'),
+          field('Region__c', { nillable: false }),
+          field('Birth_Date__pc', { nillable: false, type: 'date' }),
+        ],
+      },
+      sourceFields: { Account: [field('Name'), field('IsPersonAccount', { createable: false })] },
+      personAccounts: [PERSON],
+      ...more,
+    });
+    const required = (read: ForgeTargetGaps) =>
+      ofKind(read, 'required_field_missing').map((gap) => [
+        gap.field,
+        gap.severity,
+        gap.detail?.personAccountsOnly,
+      ]);
+
+    it('is said to block no account of a source without person accounts, and asks it nothing', async () => {
+      const read = await readGaps(
+        [node('Account')],
+        orgs({ sourceFields: { Account: [field('Name')] } }),
+      );
+
+      expect(required(read)).toEqual([['Region__c', 'blocking', undefined]]);
+      expect(read.asked.some((label) => label.includes('IsPersonAccount'))).toBe(false);
+    });
+
+    it('is said of the person accounts alone where the run copies the whole table', async () => {
+      const read = await readGaps([node('Account')], orgs());
+
+      expect(required(read)).toEqual([
+        ['Birth_Date__pc', 'blocking', true],
+        ['Region__c', 'blocking', undefined],
+      ]);
+      expect(read.asked.filter((label) => label.includes('IsPersonAccount'))).toEqual([
+        `query ${SOURCE} SELECT Id FROM Account WHERE IsPersonAccount = true LIMIT 1`,
+      ]);
+      expect(gapLines(read, 'the target').join('\n')).toContain(
+        "BLOCKING: required field Birth_Date__pc (date): only the target requires it, and the run does not write it (the source has no such field): every person account is refused unless it is given a value, and a company's account goes in without it",
+      );
+    });
+
+    it('is not said of a source that holds none yet', async () => {
+      const read = await readGaps([node('Account')], orgs({ personAccounts: [] }));
+      expect(required(read)).toEqual([['Region__c', 'blocking', undefined]]);
+    });
+
+    it('holds a clone of one person account, and only warns a clone of a company, whose other accounts may be persons', async () => {
+      const record = (recordId: string): GapRunScope => ({ inputMode: 'record', recordId });
+
+      expect(required(await readGaps([node('Account')], orgs(), record(PERSON)))[0]).toEqual([
+        'Birth_Date__pc',
+        'blocking',
+        true,
+      ]);
+      expect(required(await readGaps([node('Account')], orgs(), record(COMPANY)))).toContainEqual([
+        'Birth_Date__pc',
+        'warning',
+        true,
+      ]);
+    });
+
+    it('only warns a clone of records of another object, which may write no account at all', async () => {
+      const read = await readGaps([node('Contact'), node('Account')], orgs(), {
+        inputMode: 'record',
+        recordId: '003000000000001AAA',
+      });
+      expect(required(read)).toContainEqual(['Birth_Date__pc', 'warning', true]);
+    });
+
+    it('is kept as a warning where the source could not be asked', async () => {
+      const read = await readGaps(
+        [node('Account')],
+        orgs({ refuse: { personAccounts: new Error('INSUFFICIENT_ACCESS') } }),
+      );
+      expect(required(read)).toContainEqual(['Birth_Date__pc', 'warning', true]);
+    });
   });
 
   it('matches the fields of both orgs whatever their case', async () => {

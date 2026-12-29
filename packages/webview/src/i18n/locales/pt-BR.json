@@ -6343,6 +6343,10 @@
           "true": "Cada linha é vinculada ao registro que o destino tem, sem gravar nada nele",
           "false": "Nenhuma linha é vinculada ao registro que o destino tem"
         },
+        "personAccountsOnly": {
+          "true": "Só as contas pessoais são recusadas sem este campo: uma conta empresarial é criada sem ele, e um valor padrão que você der a ele vai apenas para as contas pessoais",
+          "false": "Toda linha é recusada sem este campo"
+        },
         "nameReplaced": {
           "true": "Uma linha só é vinculada ao registro que tem o número dela, reservado à ficção e gravado como foi lido, se esse registro trouxer o nome lido. A execução substitui os nomes: uma cópia que uma execução anterior fez com outro nome não se distingue de uma pessoa estranha, e o destino recusa a linha, com o que depende dela",
           "false": "A execução grava os nomes como foram lidos"

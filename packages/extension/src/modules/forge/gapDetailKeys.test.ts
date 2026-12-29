@@ -20,6 +20,7 @@ const READERS = [
   'ForgeExecutor.ts',
   'privateContacts.ts',
   'uniquePersonalFields.ts',
+  'personAccountGaps.ts',
   join('stages', 'SimulationGaps.ts'),
   join('rehearsal', 'rehearsalGaps.ts'),
 ];

@@ -18,7 +18,7 @@ import type {
 import { forgeGapId, ignoredGapEntry, mergeGaps } from '@sandforge/shared';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { allowsControllingValue } from '../describeBounds.js';
-import { isPersonAccountRow } from '../../../core/common/platformRecords.js';
+import { accountKindOf, leftOutForAccountKind } from '../../../core/common/platformRecords.js';
 import type { PicklistChange, PicklistField } from './RecordTypePicklists.js';
 import { CURRENCY_FIELD } from '../../../core/common/recordCurrencies.js';
 import {
@@ -346,22 +346,17 @@ function requiredInTarget(field: FieldInfo): boolean {
 }
 
 /**
- * Whether a person account leaves a required field to the platform: its name,
- * computed from its first and last names.
- */
-function filledForPersons(
-  objectApiName: string,
-  field: string,
-  source: Readonly<Record<string, unknown>>,
-): boolean {
-  return objectApiName === 'Account' && field === 'Name' && isPersonAccountRow(source);
-}
-
-/**
  * The fields the target requires at insert that a row leaves empty, as a run
  * sends it: what a `required_field_missing` gap counts, and what a simulation
  * counts the row refused for (`ForgeExecutor.simulateWrite`), as the target
  * refuses it — `REQUIRED_FIELD_MISSING`.
+ *
+ * An account is held to the fields of its kind alone (`leftOutForAccountKind`):
+ * a person account leaves its name to the platform, which computes it, and a
+ * company's holds no field of a person — one the target requires of its
+ * contacts, shown on an account as `__pc`, counted every company's account
+ * refused, which the run then created. A person account sent with its name is
+ * one the target takes as a business account.
  *
  * @param fields - The target's describe of the object.
  */
@@ -371,11 +366,12 @@ export function requiredLeftEmpty(
   source: Readonly<Record<string, unknown>>,
   fields: readonly FieldInfo[],
 ): FieldInfo[] {
+  const kind = accountKindOf(source, !isEmpty(payload['Name']));
   return fields.filter(
     (field) =>
       requiredInTarget(field) &&
       isEmpty(payload[field.name]) &&
-      !filledForPersons(objectApiName, field.name, source),
+      !leftOutForAccountKind(objectApiName, field.name, kind),
   );
 }
 

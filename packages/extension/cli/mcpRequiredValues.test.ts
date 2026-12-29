@@ -16,6 +16,24 @@ const gap = (objectApiName: string, field: string, answeredBy?: string) => ({
 });
 
 describe('what the answer of a clone says of a field only its target requires', () => {
+  it('says a field only a person account holds refuses the person accounts alone', () => {
+    const answer = {
+      dryRun: true,
+      writePlan: { objects: [{ objectApiName: 'Account', rows: 3 }] },
+      targetGaps: {
+        gaps: [{ ...gap('Account', 'Birth_Date__pc'), detail: { personAccountsOnly: true } }],
+      },
+    };
+
+    expect(
+      requiredFieldWords({ tool: 'clone_records', target: 'SB', dryRun: true }, answer)[0],
+    ).toBe(
+      'Account.Birth_Date__pc is a field SB requires that the clone does not write: a real run ' +
+        "sees every person account refused, unless defaultValues gives it a value; a company's " +
+        'account goes in without it.',
+    );
+  });
+
   const call = { tool: 'clone_records', target: 'SB', dryRun: true };
   const planned = {
     dryRun: true,

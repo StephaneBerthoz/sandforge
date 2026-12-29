@@ -222,6 +222,34 @@ describe('RunDecisions.applyToRow', () => {
     ]);
   });
 
+  it('gives a field only a person account holds its default on the person accounts alone', () => {
+    const decisions = new RunDecisions({
+      defaultValues: [
+        { object: 'Account', field: 'Birth_Date__pc', value: '1990-01-01' },
+        { object: 'Account', field: 'Region__c', value: 'North' },
+      ],
+    });
+    const tally = new DecisionTally();
+    const given = (['person', 'business', 'personAsBusiness'] as const).map((kind) => {
+      const row: Record<string, unknown> = {};
+      decisions.applyToRow('Account', row, undefined, tally, undefined, kind);
+      return row;
+    });
+
+    expect(given).toEqual([
+      { Birth_Date__pc: '1990-01-01', Region__c: 'North' },
+      { Region__c: 'North' },
+      { Region__c: 'North' },
+    ]);
+    expect(tally.list()).toContainEqual({
+      kind: 'set_default',
+      objectApiName: 'Account',
+      field: 'Birth_Date__pc',
+      to: '1990-01-01',
+      rows: 1,
+    });
+  });
+
   it('changes nothing of an object no decision names', () => {
     const decisions = new RunDecisions({
       defaultValues: [{ object: 'Case', field: 'Region__c', value: 'North' }],

@@ -33,6 +33,7 @@ import type {
 } from '@sandforge/shared';
 import { forgeGapParts } from '@sandforge/shared';
 import { MASTER_RECORD_TYPE_NAME } from './RecordTypePicklists.js';
+import { leftOutForAccountKind, type AccountKind } from '../../../core/common/platformRecords.js';
 import { withinLength } from '../../dataops/textRedaction.js';
 import type { RecordTypeMapping } from '../../sync/RecordTypeMapper.js';
 import {
@@ -355,6 +356,9 @@ export class RunDecisions {
    *   goes in with, when the run knows it.
    * @param tally - Where each row changed is counted.
    * @param targetTypes - As for {@link holdsBack}.
+   * @param kind - The kind an account goes in as: a field its kind cannot hold
+   *   is given no default. Sent with one, a company's account was refused for
+   *   a default meant for the person accounts.
    */
   applyToRow(
     objectApiName: string,
@@ -362,6 +366,7 @@ export class RunDecisions {
     recordType: string | undefined,
     tally: DecisionTally,
     targetTypes?: readonly RecordTypeNameParts[],
+    kind?: AccountKind,
   ): void {
     for (const mapping of this.picklists.get(objectApiName) ?? []) {
       if (!holdsForRecordType(mapping.recordType, recordType, targetTypes)) continue;
@@ -385,6 +390,7 @@ export class RunDecisions {
     }
     for (const { field, value } of this.defaults.get(objectApiName) ?? []) {
       if (!isEmpty(row[field])) continue;
+      if (kind !== undefined && leftOutForAccountKind(objectApiName, field, kind)) continue;
       row[field] = value;
       tally.add({ kind: 'set_default', objectApiName, field, to: String(value) });
     }

@@ -6343,6 +6343,10 @@
           "true": "Chaque ligne est rattachée à l'enregistrement que détient la cible, sans rien y écrire",
           "false": "Aucune ligne n'est rattachée à l'enregistrement que détient la cible"
         },
+        "personAccountsOnly": {
+          "true": "Seuls les comptes personnels sont refusés sans ce champ : un compte professionnel est créé sans lui, et une valeur par défaut que vous lui donnez ne va qu'aux comptes personnels",
+          "false": "Toute ligne est refusée sans ce champ"
+        },
         "nameReplaced": {
           "true": "Une ligne n'est rattachée à l'enregistrement qui détient son numéro, réservé à la fiction et écrit tel que lu, que si cet enregistrement porte le nom lu. Le run remplace les noms : la copie qu'un run précédent a faite sous un autre nom ne se distingue pas d'un inconnu, et la cible refuse la ligne, avec ce qui en dépend",
           "false": "Le run écrit les noms tels que lus"

@@ -1216,6 +1216,51 @@ describe('ForgeExecutor, person accounts', () => {
     });
   });
 
+  describe('a target that requires a field of contacts, which it shows on an account too', () => {
+    /** The orgs of {@link orgsWithPersonAccounts}, the target alone requiring the field. */
+    const orgs = () => {
+      const made = orgsWithPersonAccounts();
+      made.deps.describeFields.mockImplementation(async (org, object) => [
+        ...(FIELDS[object] ?? [idField]),
+        ...(org === 'tgt' && object === 'Account'
+          ? [{ ...text('Birth_Date__pc'), type: 'date', nillable: false, defaultedOnCreate: false }]
+          : []),
+      ]);
+      return made;
+    };
+    const ACCOUNTS = graphOf([node('Account', 0)], []);
+
+    it("counts the person account refused on a dry run, and the company's inserted", async () => {
+      const { executor, inserted } = orgs();
+
+      const summary = await executor.execute(ACCOUNTS, 'src', 'tgt', () => undefined, {
+        dryRun: true,
+      });
+
+      expect(inserted).toEqual([]);
+      expect([summary.wouldInsertCount, summary.failedCount]).toEqual([1, 1]);
+      expect(summary.gaps?.filter((gap) => gap.kind === 'required_field_missing')).toEqual([
+        expect.objectContaining({ objectApiName: 'Account', field: 'Birth_Date__pc', rows: 1 }),
+      ]);
+    });
+
+    it("gives the default chosen for it to the person account, and sends the company's without it", async () => {
+      const { executor, inserted } = orgs();
+
+      await executor.execute(ACCOUNTS, 'src', 'tgt', () => undefined, {
+        decisions: {
+          defaultValues: [{ object: 'Account', field: 'Birth_Date__pc', value: '1990-01-01' }],
+        },
+      });
+
+      const sent = inserted.flatMap(({ rows }) => rows);
+      expect(sent.map((row) => [row['Name'] ?? row['LastName'], row['Birth_Date__pc']])).toEqual([
+        ['Doe', '1990-01-01'],
+        ['Acme', undefined],
+      ]);
+    });
+  });
+
   it('says on a dry run that the contact of a person account would be written by the platform, not inserted', async () => {
     const { executor, inserted } = orgsWithPersonAccounts();
     const events: ForgeProgressEvent[] = [];

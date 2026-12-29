@@ -23,6 +23,7 @@ import {
   accountKindOf,
   leftOutForAccountKind,
   lookupsThePlatformFills,
+  type AccountKind,
 } from '../../../core/common/platformRecords.js';
 import {
   checkRowPicklists,
@@ -453,8 +454,13 @@ export interface CleanNodeRecordsInput {
    * row in place.
    *
    * @param recordTypeId - The row's `RecordTypeId` as it was read.
+   * @param kind - The kind an account goes in as.
    */
-  decide?: (row: Record<string, unknown>, recordTypeId: string | undefined) => void;
+  decide?: (
+    row: Record<string, unknown>,
+    recordTypeId: string | undefined,
+    kind: AccountKind,
+  ) => void;
   /**
    * Both orgs' currencies, read once a run: a row in a currency the target
    * does not hold active goes in another, its amounts converted
@@ -951,7 +957,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     const recordTypeId = cleaned['RecordTypeId'];
     // What the user decided of the row's values comes first: a value mapped
     // to one the target still refuses is checked as any other.
-    decide?.(cleaned, typeof recordTypeId === 'string' ? recordTypeId : undefined);
+    decide?.(cleaned, typeof recordTypeId === 'string' ? recordTypeId : undefined, kind);
     // Two fields the describe calls createable that the platform accepts
     // one of. Nothing in the metadata says so, so this is the only place
     // that can know it. Left out before the amounts are converted: the

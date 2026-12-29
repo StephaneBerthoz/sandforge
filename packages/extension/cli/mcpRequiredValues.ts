@@ -64,6 +64,10 @@ const answerSchema = z.object({
             objectApiName: z.string(),
             field: z.string(),
             answeredBy: z.string().optional(),
+            detail: z
+              .object({ personAccountsOnly: z.boolean().optional() })
+              .optional()
+              .catch(undefined),
           })
           .nullable()
           .catch(null),
@@ -92,7 +96,8 @@ export function objectsTheCloneWrites(answer: unknown): Set<string> {
  * which the clone does not write and no decision of its gives a value
  * (`targetGaps`, `required_field_missing` with no `answeredBy`): every record
  * of their object refused by a real run, and the `defaultValues` that give
- * them one, to ask the person for.
+ * them one, to ask the person for. Of a field only a person account holds,
+ * every person account (`personAccountsOnly`).
  *
  * Of the objects the clone writes alone ({@link objectsTheCloneWrites}): the
  * gaps are read of every object of the graph, those it reaches and writes
@@ -121,7 +126,13 @@ export function requiredFieldWords(
     gap?.kind === 'required_field_missing' &&
     gap.answeredBy === undefined &&
     written.has(gap.objectApiName)
-      ? [{ object: gap.objectApiName, field: gap.field }]
+      ? [
+          {
+            object: gap.objectApiName,
+            field: gap.field,
+            personsOnly: gap.detail?.personAccountsOnly === true,
+          },
+        ]
       : [],
   );
   const given = call.defaultValues ?? [];
@@ -136,9 +147,10 @@ export function requiredFieldWords(
   const defaultValues = unanswered.map(({ object, field }) => ({ object, field, value: '…' }));
   return [
     ...unanswered.map(
-      ({ object, field }) =>
+      ({ object, field, personsOnly }) =>
         `${object}.${field} is a field ${call.target} requires that the clone does not write: a ` +
-        `real run sees every record of ${object} refused, unless defaultValues gives it a value.`,
+        `real run sees every ${personsOnly ? 'person account' : `record of ${object}`} refused, ` +
+        `unless defaultValues gives it a value${personsOnly ? "; a company's account goes in without it" : ''}.`,
     ),
     `Ask the person using you for ${unanswered.length === 1 ? 'the value' : 'each value'}, then ` +
       `call ${call.tool} again${call.kept === true ? '' : ', its dry run first,'} with ` +

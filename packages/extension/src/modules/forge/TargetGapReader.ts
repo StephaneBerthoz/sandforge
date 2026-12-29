@@ -100,6 +100,8 @@ import { contactPointOf } from '../../core/precheck/PIIDetector.js';
 import { contactPointRuleWords } from './stages/contactPointForms.js';
 import { ROWS_SENT_ALONE } from '../../core/common/rowsSentAlone.js';
 import { objectsARuleMayBlock } from './ruledRows.js';
+import { gapsHeldToPersonAccounts } from './personAccountGaps.js';
+import { ACCOUNT } from '../../core/common/platformRecords.js';
 
 /**
  * The most validation rule formulas a read reads one request each, when it is
@@ -1206,6 +1208,28 @@ export class TargetGapReader {
           )
         : undefined;
 
+    // A field only a person account holds is asked of the source, one request
+    // at most: a company's account goes in without it.
+    const fieldGapsOf = new Map<string, ForgeGap[]>();
+    for (const [objectApiName, target] of targetFields) {
+      const source = sourceFields.get(objectApiName);
+      if (!source || closedInTarget.has(objectApiName)) continue;
+      const found = fieldGaps(objectApiName, target, source, scope);
+      fieldGapsOf.set(
+        objectApiName,
+        objectApiName !== ACCOUNT
+          ? found
+          : await gapsHeldToPersonAccounts(found, {
+              source,
+              scope,
+              ask: async (soql) => {
+                requests++;
+                return (await this.deps.query(sourceOrgId, soql)).records.length > 0;
+              },
+            }),
+      );
+    }
+
     const gaps: ForgeGap[] = [
       ...rules.map((rule) =>
         validationGap(
@@ -1237,9 +1261,7 @@ export class TargetGapReader {
             ),
           ];
         }
-        const target = targetFields.get(objectApiName);
-        const source = sourceFields.get(objectApiName);
-        return target && source ? fieldGaps(objectApiName, target, source, scope) : [];
+        return fieldGapsOf.get(objectApiName) ?? [];
       }),
     ];
     this.ruled.set(targetOrgId, objectsARuleMayBlock(gaps));
@@ -1732,7 +1754,10 @@ function gapWords(gap: ForgeGap, lifted = false, upsertKeys: readonly string[] =
       return (
         `required field ${gap.field ?? ''} (${text(detail.type)}): only the target requires it, ` +
         `and the run does not write it (${NOT_WRITTEN_WORDS[text(detail.reason)] ?? text(detail.reason)}): ` +
-        'every row is refused unless it is given a value'
+        (detail.personAccountsOnly === true
+          ? "every person account is refused unless it is given a value, and a company's account " +
+            'goes in without it'
+          : 'every row is refused unless it is given a value')
       );
     case 'validation_rule': {
       const on = gap.field ? ` on ${gap.field}` : '';

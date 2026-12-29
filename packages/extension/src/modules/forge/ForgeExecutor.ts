@@ -19868,13 +19868,14 @@ export class ForgeExecutor {
         targetFields,
         // The user's decisions on the row's values, for the record type it
         // goes in with in the target.
-        decide: (row, recordTypeId) =>
+        decide: (row, recordTypeId, kind) =>
           config.decisions.applyToRow(
             node.objectApiName,
             row,
             targetRecordTypeOf(config, recordTypeId),
             state.decisionsApplied,
             targetTypes,
+            kind,
           ),
         ...(currencies || parentCurrencies
           ? { currencyFields: currencyFieldsOf(targetFields ?? []) }
