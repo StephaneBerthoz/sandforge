@@ -164,6 +164,24 @@ const headSchema = z.object({
       reason: z.enum(['restricted', 'customPrices']),
     }),
   ),
+  /**
+   * That the relations of contacts to other accounts go before the accounts
+   * the org refuses for them, and what else keeps accounts, which keep theirs
+   * (`relatedAccounts.ts`): absent where the org has none, and from a journal
+   * begun before they did, whose preview did not say it.
+   */
+  relationsFirst: z
+    .object({
+      heldBy: z.array(
+        z.object({
+          objectApiName: objectSchema,
+          field: objectSchema,
+          parent: objectSchema,
+          rows: z.string().max(200).optional(),
+        }),
+      ),
+    })
+    .optional(),
   /** That the journal keeps the status of each record set back to Draft: absent from one begun before it did. */
   keepsStatuses: z.literal(true).optional(),
   /**

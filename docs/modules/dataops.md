@@ -2203,16 +2203,19 @@ sandbox instead ([below](#from-the-command-line)).
   a record what blocks keeps, which stays as it is —, the standard
   price book is kept, a direct relation of a contact to its account goes with
   its contact, and a person account's contact with its account, never sent
-  on its own. Where contacts going along with the accounts emptied are related
-  to other accounts too, it counts those relations: Salesforce refuses an
-  account until the accounts its contacts are related to have gone, so two
-  accounts whose contacts are related each to the other stay, unless
-  `AccountContactRelation` -- or the contacts -- are emptied with them;
+  on its own. Where contacts going with the accounts emptied are related to
+  other accounts too, it counts those relations: Salesforce refuses an
+  account while one of its contacts holds one, so the run deletes them first,
+  once the org refused an account for them, and sends that account again. An
+  account another record keeps — a case, an opportunity closed won — stays,
+  and so do its contacts and all their relations;
 - what no undo would bring back: records Salesforce requires to go before a
   record they name, such as an opportunity before the price book its lookup
   restricts, an entitlement before its account, or a custom price, which
-  goes with its book before its product when both are emptied; and what an
-  object whose records Salesforce does not bring back sends by its own pass.
+  goes with its book before its product when both are emptied; the relation of
+  a contact to another account, when its contact and that account both go; and
+  what an object whose records Salesforce does not bring back sends by its own
+  pass.
   A record lost under two lookups is counted once. The run is refused until
   that is accepted;
 - the API requests and Bulk API batches it takes against what the org has

@@ -302,6 +302,11 @@ export async function previewEmpty(
     reads,
     draftReads: toDraftAlong.filter((along) => along.condition !== undefined).length,
     refused: counts.blockers.map((blocker) => numberOf(blocker.records) ?? 0),
+    related: counts.refusals.reduce(
+      (total, { code, records }) =>
+        code === 'relatedToOtherAccounts' ? total + (numberOf(records) ?? 0) : total,
+      0,
+    ),
     ...(input.apiBudget ? { apiBudget: input.apiBudget } : {}),
     ...(input.bulkBatches ? { bulkBatches: input.bulkBatches } : {}),
     ...(input.dataStorageMB === undefined ? {} : { dataStorageMB: input.dataStorageMB }),

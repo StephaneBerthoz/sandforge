@@ -11584,7 +11584,7 @@
         "activatedOrderLeft": "{{records}} {{object}} au-delà de Brouillon, laissés tels quels : ce qui bloque garde trop d'enregistrements pour distinguer ceux qui en dépendent, aucun n'est donc remis en Brouillon, et ce dont chacun dépend est refusé",
         "standardPriceBook": "{{records}} {{object}} dans le catalogue standard : jamais supprimés",
         "directContactRelation": "{{records}} {{object}} directs : supprimés avec leur contact, jamais seuls",
-        "relatedToOtherAccounts": "{{records}} {{object}} indirects : un compte est refusé tant que les comptes auxquels ses contacts sont reliés ne sont pas partis ; deux comptes dont les contacts sont reliés l'un à l'autre restent donc, sauf si {{object}} est vidé aussi",
+        "relatedToOtherAccounts": "{{records}} {{object}} de contacts vers d'autres comptes : supprimés d'abord, car Salesforce refuse de supprimer un compte tant qu'un de ses contacts est relié à un autre",
         "personAccountContact": "{{records}} {{object}} de comptes personnels : laissés, car chacun ne part qu'avec son compte"
       },
       "blockersTitle": "Ce qui bloque le vidage",

@@ -53,7 +53,7 @@ describe('EmptyPreview', () => {
     );
   });
 
-  it('names what to empty too where the relations of contacts keep their accounts', () => {
+  it('says the relations of contacts to other accounts go before the accounts they would keep', () => {
     const answer = previewAnswer();
     renderPreview({
       answer: {
@@ -71,9 +71,8 @@ describe('EmptyPreview', () => {
       },
     });
     expect(screen.getByTestId('empty-preview-likely-relatedToOtherAccounts')).toHaveTextContent(
-      '3 indirect AccountContactRelation: an account is refused until the accounts its contacts ' +
-        'are related to have gone, so two whose contacts are related each to the other stay, ' +
-        'unless AccountContactRelation is emptied too',
+      '3 AccountContactRelation of contacts to other accounts: deleted first, as Salesforce ' +
+        'refuses an account while one of its contacts is related to another',
     );
   });
 

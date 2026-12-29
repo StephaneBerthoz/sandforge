@@ -16,6 +16,7 @@
  */
 
 import { limitSplitting, type LimitSplitting } from '../common/governorLimit.js';
+import { ACCOUNT } from '../common/platformRecords.js';
 import { readRecordsById } from '../../modules/dataops/RecordRemoval.js';
 import {
   BULK_DELETE_JOB_RECORDS,
@@ -33,6 +34,7 @@ import {
   type DeletionOrg,
 } from './deleteRecords.js';
 import { backToDraft, namedDraftNote, putBackStatuses, type Drafted } from './recordsToDraft.js';
+import { readyRelatedAccounts, type AccountHolder } from './relatedAccounts.js';
 
 /** Reasons kept per object: an org repeats the same few. */
 const REASON_LIMIT = 5;
@@ -66,6 +68,15 @@ export interface DeletePassOptions {
   toDraft?: boolean;
   /** Told of the records about to be set to Draft, before the org is asked: see {@link backToDraft}. */
   onDrafting?: (records: readonly Drafted[]) => Promise<void>;
+  /**
+   * Set where the org relates contacts to several accounts and the pass may
+   * delete those relations first, once the org refused an account for one of
+   * its contacts', and then send that account again: at the end of the
+   * accounts' turn, before their contacts go by a pass of their own, which no
+   * undelete would bring back once their account has gone too (F41).
+   * `heldBy` names what else keeps accounts, which keep their relations.
+   */
+  relationsFirst?: { heldBy: readonly AccountHolder[] };
   /** Told how many records are settled, after each delete. */
   onProgress?: (settled: number, total: number, objectApiName: string) => void;
   /**
@@ -127,6 +138,15 @@ interface PassRefusal {
   again: boolean;
 }
 
+/** What is said of the relations deleted before the accounts they kept. */
+function relationsFirstNote(relations: number, mode: DeleteMode): string {
+  return (
+    `${relations} relation(s) of contacts to other accounts were deleted first: Salesforce ` +
+    'refuses an account while one of its contacts is related to another.' +
+    (mode === 'recycle' ? ' Undo does not bring them back.' : '')
+  );
+}
+
 /** Where a pass stands with one object's records. */
 class PassLedger {
   deleted = 0;
@@ -178,6 +198,11 @@ class PassLedger {
   /** The first round's: every refused record worth a second try. */
   toSendAgain(): string[] {
     return [...this.refused].filter(([, refusal]) => refusal.again).map(([id]) => id);
+  }
+
+  /** The ones refused for records hanging from them, by id, with the org's words. */
+  heldWords(): Map<string, string> {
+    return new Map(this.heldByDependents().map((id) => [id, this.refused.get(id)?.reason ?? '']));
   }
 
   /** The later rounds': the ones refused for records hanging from them. */
@@ -339,6 +364,23 @@ export async function deletePass(
     if (candidates.length > 0) {
       if (stopped()) return end(true);
       const ended = await sendGathered();
+      if (ended.stopped) return end(true, ended.hardRefused);
+    }
+    if (options.relationsFirst !== undefined && objectApiName === ACCOUNT) {
+      let relations = 0;
+      const { again, stopped: cut } = await readyRelatedAccounts(org, ledger.heldWords(), {
+        heldBy: options.relationsFirst.heldBy,
+        mode,
+        stopped,
+        splitting,
+        onDeleted: (deleted) => {
+          relations += deleted;
+        },
+        say: (reason) => ledger.note(reason),
+      });
+      if (relations > 0) ledger.note(relationsFirstNote(relations, mode));
+      if (cut) return end(true);
+      const ended = await send(ledger, again);
       if (ended.stopped) return end(true, ended.hardRefused);
     }
   }

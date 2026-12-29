@@ -285,7 +285,7 @@ describe('a run, and its undo', () => {
     expect(org.live('Contact')).toEqual([]);
   });
 
-  it('says which relations keep accounts related both ways, leaves those alone, and empties them with the relations as its preview says', async () => {
+  it('empties accounts whose contacts are related each to the other’s, their relations deleted first, once what no undo brings back is accepted', async () => {
     // Four accounts, one contact under each: the first two related each to
     // the other's account, the third's to the fourth, whose own is to none.
     const account = (n: number): string => fakeId('001', n);
@@ -346,22 +346,42 @@ describe('a run, and its undo', () => {
         records: { records: 3 },
       },
     ]);
-    const answer = await runEmptyAct(contextOf(org), { confirmed: kept, accord: {} });
+    expect(kept.preview.undoLost).toEqual([
+      {
+        objectApiName: 'AccountContactRelation',
+        field: 'AccountId',
+        parent: 'Account',
+        reason: 'restricted',
+        records: { records: 3 },
+      },
+    ]);
+    const refused = await runEmptyAct(contextOf(org), { confirmed: kept, accord: {} });
+    expect(refused.ran).toBe(false);
+    expect(!refused.ran && refused.refusal.code).toBe('NO_UNDO');
+    expect(org.live('Account')).toHaveLength(4);
 
-    // The third went once the fourth had; the first two wait for each other.
-    expect(answer.ran && answer.result.status).toBe('partial');
-    expect(org.live('Account')).toEqual([account(1), account(2)]);
-    expect(answer.ran && answer.result.passes[0].reasons.join()).toContain(
-      'related to other accounts',
-    );
-    expect(org.sent.map(({ objectApiName }) => objectApiName)).not.toContain(
-      'AccountContactRelation',
-    );
+    const context = contextOf(org);
+    const answer = await runEmptyAct(context, { confirmed: kept, accord: {}, acceptNoUndo: true });
 
-    // The ways out the preview's words and the page name.
+    expect(answer.ran && answer.result.status).toBe('success');
+    expect(org.live('Account')).toEqual([]);
+    expect(org.live('Contact')).toEqual([]);
+    expect(answer.ran && answer.result.passes[0].reasons).toEqual([
+      expect.stringMatching(/^2 relation\(s\) of contacts to other accounts were deleted first: /),
+    ]);
+
+    // Its Undo brings the contacts back with their accounts, and names the
+    // relations it does not.
+    if (!answer.ran) throw new Error('the emptying did not run');
+    const undone = await undoEmptyAct(context, { runId: answer.result.runId, accord: {} });
+    expect(undone.ran && undone.result.previewedLost).toEqual([
+      expect.objectContaining({ objectApiName: 'AccountContactRelation' }),
+    ]);
+    expect(org.live('Contact')).toHaveLength(4);
+
     for (const [more, said] of [
-      ['AccountContactRelation', ['directContactRelation']],
-      ['Contact', []],
+      ['AccountContactRelation', ['directContactRelation', 'relatedToOtherAccounts']],
+      ['Contact', ['relatedToOtherAccounts']],
     ] as const) {
       const again = new MemoryEmptyOrg(specs());
       const context = contextOf(again, { store: new EmptyJournalStore(join(root, more)) });
@@ -374,6 +394,69 @@ describe('a run, and its undo', () => {
         expect(again.live(object)).toEqual([]);
       }
     }
+  });
+
+  it('keeps with an account a case keeps the relation of its contact to another account, whichever the org names first', async () => {
+    const [kept, gone] = [fakeId('001', 1), fakeId('001', 2)];
+    const relation = fakeId('07k', 1);
+    const org = new MemoryEmptyOrg([
+      {
+        name: 'Account',
+        fields: [{ name: 'Name' }],
+        children: [
+          { childSObject: 'Contact', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'AccountContactRelation', field: 'AccountId', cascadeDelete: true },
+          { childSObject: 'Case', field: 'AccountId', restrictedDelete: true },
+        ],
+        rows: [kept, gone].map((Id) => ({ Id, Name: Id })),
+      },
+      {
+        name: 'Contact',
+        fields: [
+          { name: 'LastName' },
+          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+        ],
+        children: [
+          { childSObject: 'AccountContactRelation', field: 'ContactId', cascadeDelete: true },
+        ],
+        rows: [kept, gone].map((AccountId, at) => ({
+          Id: fakeId('003', at + 1),
+          LastName: `Contact ${at + 1}`,
+          AccountId,
+        })),
+      },
+      {
+        name: 'AccountContactRelation',
+        fields: [
+          { name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' },
+          { name: 'ContactId', referenceTo: ['Contact'], relationshipName: 'Contact' },
+          { name: 'IsDirect' },
+        ],
+        rows: [
+          { Id: relation, ContactId: fakeId('003', 1), AccountId: gone, IsDirect: false },
+          { Id: fakeId('07k', 2), ContactId: fakeId('003', 2), AccountId: kept, IsDirect: false },
+        ],
+      },
+      {
+        name: 'Case',
+        fields: [{ name: 'AccountId', referenceTo: ['Account'], relationshipName: 'Account' }],
+        rows: [{ Id: fakeId('500', 1), AccountId: kept }],
+      },
+    ]);
+    const context = contextOf(org);
+    const asked = await previewed(context, { mode: 'objects', objects: ['Account'] });
+    expect(asked.preview.undoLost.map(({ records }) => records)).toEqual([{ records: 1 }]);
+
+    const answer = await runEmptyAct(context, { confirmed: asked, accord: {}, acceptNoUndo: true });
+
+    expect(answer.ran && answer.result.status).toBe('partial');
+    expect(org.live('Account')).toEqual([kept]);
+    expect(org.live('Contact')).toEqual([fakeId('003', 1)]);
+    // The other's relation alone was sent.
+    const relationsSent = org.sent
+      .filter(({ objectApiName }) => objectApiName === 'AccountContactRelation')
+      .flatMap(({ ids }) => ids);
+    expect(relationsSent).toEqual([fakeId('07k', 2)]);
   });
 
   it('sets an activated order back to Draft first, and deletes it', async () => {

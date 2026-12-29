@@ -534,9 +534,8 @@ const LIKELY_WORDS: Readonly<Record<DataOpsEmptyLikelyRefusalCode, string>> = {
   standardPriceBook: 'the standard price book: kept, never deleted',
   directContactRelation: 'direct relation(s) of a contact to its account: they go with the contact',
   relatedToOtherAccounts:
-    'relation(s) of contacts to other accounts: Salesforce refuses an account until the ' +
-    'accounts its contacts are related to have gone, so two whose contacts are related each ' +
-    'to the other stay, unless AccountContactRelation is emptied too',
+    'relation(s) of contacts to other accounts: deleted first, as Salesforce refuses an account ' +
+    'while one of its contacts is related to another',
   personAccountContact: 'person account contact(s): left, as each goes only with its account',
 };
 

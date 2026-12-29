@@ -11584,7 +11584,7 @@
         "activatedOrderLeft": "{{records}} {{object}} além de Rascunho, deixados como estão: o que bloqueia mantém registros demais para distinguir os que dependem deles, então nenhum volta para Rascunho, e a exclusão daquilo de que cada um depende é recusada",
         "standardPriceBook": "{{records}} {{object}} no catálogo de preços padrão: nunca excluídos",
         "directContactRelation": "{{records}} {{object}} diretos: excluídos com o seu contato, nunca sozinhos",
-        "relatedToOtherAccounts": "{{records}} {{object}} indiretos: uma conta é recusada até que as contas às quais seus contatos estão relacionados sejam excluídas; por isso duas contas cujos contatos estão relacionados uma à outra ficam, a menos que {{object}} também seja esvaziado",
+        "relatedToOtherAccounts": "{{records}} {{object}} de contatos com outras contas: excluídos primeiro, pois o Salesforce recusa excluir uma conta enquanto um de seus contatos estiver relacionado a outra",
         "personAccountContact": "{{records}} {{object}} de contas pessoais: ficam, pois cada um só sai com a sua conta"
       },
       "blockersTitle": "O que bloqueia o esvaziamento",

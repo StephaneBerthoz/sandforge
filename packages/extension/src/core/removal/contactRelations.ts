@@ -22,7 +22,7 @@ import { extractErrorMessage } from '../common/extractErrorMessage.js';
 import type { LimitSplitting } from '../common/governorLimit.js';
 import { ACCOUNT_CONTACT_RELATION, CONTACT } from '../common/platformRecords.js';
 import { idLists } from '../../modules/dataops/RecordRemoval.js';
-import { sendDeletes, type DeletionOrg } from './deleteRecords.js';
+import { sendDeletes, type DeleteMode, type DeletionOrg } from './deleteRecords.js';
 
 /** A relation of a contact to another account than its own. */
 export interface HoldingRelation {
@@ -42,7 +42,7 @@ type RelationsOrg = Pick<DeletionOrg, 'destroy' | 'query' | 'bulkDestroy' | 'bul
 const ROWS_PER_READ = 2_000;
 
 /** Every row of `select … where`, one read after the other by id; undefined once stopped. */
-async function everyRow(
+export async function everyRow(
   org: Pick<DeletionOrg, 'query'>,
   select: string,
   where: string,
@@ -133,6 +133,16 @@ const REFUSED_FOR_RELATIONS = /related to other accounts/i;
 const REFUSED_FOR_ANOTHER = /\byour attempt to delete\b/i;
 
 /**
+ * Whether an account may have been refused for a relation of one of its
+ * contacts: the words say so, or do not say, in English, that another record
+ * holds it. In another language only its contacts tell: see
+ * {@link refusedForRelations}.
+ */
+export function mayBeForRelations(refusal: string): boolean {
+  return REFUSED_FOR_RELATIONS.test(refusal) || !REFUSED_FOR_ANOTHER.test(refusal);
+}
+
+/**
  * Whether the org refused an account for one of `relations`, all of its
  * contacts: it says so, or, to a user of another language, names one of those
  * contacts by its last name. An opportunity may bear that name too, which the
@@ -159,6 +169,8 @@ const keyOf = (id: string): string => id.slice(0, 15);
 export interface FreeHooks {
   stopped: () => boolean;
   splitting: LimitSplitting;
+  /** To the recycle bin when absent, or for good. */
+  mode?: DeleteMode;
   /** Whether a relation to the account `id` is left, to go with that account. */
   left?: (id: string) => boolean;
   /** Told of the relations of each delete the org took, once it answered. */
@@ -211,6 +223,7 @@ export async function freeAccounts(
   const { stopped } = await sendDeletes(org, ACCOUNT_CONTACT_RELATION, [...relations.keys()], {
     stopped: hooks.stopped,
     splitting: hooks.splitting,
+    ...(hooks.mode ? { mode: hooks.mode } : {}),
     settle: (sent, outcomes) => {
       const gone: HoldingRelation[] = [];
       sent.forEach((id, at) => {

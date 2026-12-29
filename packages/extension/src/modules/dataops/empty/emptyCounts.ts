@@ -193,9 +193,9 @@ export type EmptyRefusalCode =
   /** Direct relations of contacts to their accounts, which go only with their contacts. */
   | 'directContactRelation'
   /**
-   * Relations of the contacts going along with the accounts emptied to other
-   * accounts: the org refuses an account while one of its contacts holds one,
-   * and two accounts whose contacts are related each to the other stay.
+   * Relations to other accounts of the contacts going with the accounts
+   * emptied: the org refuses an account while one of its contacts holds one,
+   * and the run deletes them first (`relatedAccounts.ts`).
    */
   | 'relatedToOtherAccounts'
   /** Person accounts' contacts, which go only with their accounts. */
@@ -923,20 +923,31 @@ export async function countEmpty(
         ]);
       }
     }
-    // An account the org refuses for such a relation goes in a later round,
-    // once the account it leads to has gone. Emptied too, the contacts or the
-    // relations go by their own pass, and hold none.
+    // The relations that hold an account go first, once the org refused it
+    // for them, whatever else is emptied. None comes back: Salesforce undeletes
+    // no relation whose contact and account both went, seen live.
     if (
       mayGo(ACCOUNT) &&
       affected.emptied.has(ACCOUNT) &&
-      affected.along.includes(CONTACT) &&
-      affected.along.includes(ACCOUNT_CONTACT_RELATION)
+      (affected.emptied.has(ACCOUNT_CONTACT_RELATION) ||
+        affected.along.includes(ACCOUNT_CONTACT_RELATION))
     ) {
       const goes = namesDeleted(ACCOUNT_CONTACT_RELATION, CONTACT_FIELD, CONTACT);
-      refusal('relatedToOtherAccounts', ACCOUNT_CONTACT_RELATION, [
+      const conditions = [
         { soql: 'IsDirect = false', exact: goes !== undefined },
         ...(goes ? [goes] : []),
-      ]);
+      ];
+      refusal('relatedToOtherAccounts', ACCOUNT_CONTACT_RELATION, conditions);
+      if (options.undo) {
+        rest.undoLost.push({
+          objectApiName: ACCOUNT_CONTACT_RELATION,
+          field: 'AccountId',
+          parent: ACCOUNT,
+          reason: 'restricted',
+          key: round.ask(ACCOUNT_CONTACT_RELATION, conditions),
+          conditions,
+        });
+      }
     }
     const contact = describes.get(CONTACT);
     if (

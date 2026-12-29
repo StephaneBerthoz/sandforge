@@ -165,6 +165,8 @@ describe('countEmpty, the whole org', () => {
       // come back with its book; the two standard ones went with their
       // products and came back with them.
       ['PricebookEntry.Product2Id → Product2 (restricted)', 1],
+      // The relation of a contact to another account goes before its account.
+      ['AccountContactRelation.AccountId → Account (restricted)', 1],
     ]);
   });
 
@@ -183,6 +185,11 @@ describe('countEmpty, the whole org', () => {
     expect(counts.refusals).toEqual([
       { code: 'activatedOrder', objectApiName: 'Order', records: { records: 1 } },
       { code: 'standardPriceBook', objectApiName: 'Pricebook2', records: { records: 1 } },
+      {
+        code: 'relatedToOtherAccounts',
+        objectApiName: 'AccountContactRelation',
+        records: { records: 1 },
+      },
     ]);
   });
 
@@ -372,17 +379,22 @@ describe('countEmpty, objects picked', () => {
     ]);
   });
 
-  it('counts the relations of contacts to other accounts that may keep the accounts emptied, unless their contacts or they are emptied too', async () => {
-    const accounts = await counted(noCases(), ['Account']);
+  it('counts the relations of contacts to other accounts that go before the accounts emptied, whatever else is, among what no undo brings back', async () => {
+    for (const more of [[], ['Contact'], ['AccountContactRelation']]) {
+      const accounts = await counted(noCases(), ['Account', ...more]);
 
-    expect(accounts.refusals).toContainEqual({
-      code: 'relatedToOtherAccounts',
-      objectApiName: 'AccountContactRelation',
-      records: { records: 1 },
-    });
-    for (const more of ['Contact', 'AccountContactRelation']) {
-      const both = await counted(noCases(), ['Account', more]);
-      expect(both.refusals.map(({ code }) => code)).not.toContain('relatedToOtherAccounts');
+      expect(accounts.refusals).toContainEqual({
+        code: 'relatedToOtherAccounts',
+        objectApiName: 'AccountContactRelation',
+        records: { records: 1 },
+      });
+      expect(accounts.undoLost).toContainEqual({
+        objectApiName: 'AccountContactRelation',
+        field: 'AccountId',
+        parent: 'Account',
+        reason: 'restricted',
+        records: { records: 1 },
+      });
     }
     // Contacts emptied without their accounts take their relations along.
     const contacts = await counted(noCases(), ['Contact']);
@@ -724,8 +736,8 @@ describe('countEmpty, what no undo brings back, together', () => {
 
     expect(orderProducts.map((lost) => n(lost.records))).toEqual([1, 1]);
     // Read live, 22 said lost for 16 records.
-    expect(counts.undoLostRecords).toEqual({ records: 13 });
-    expect(pairs).toBe(17);
+    expect(counts.undoLostRecords).toEqual({ records: 14 });
+    expect(pairs).toBe(18);
   });
 
   it('counts an opportunity closed won lost before its account and before its price book once, at least', async () => {

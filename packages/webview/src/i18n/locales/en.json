@@ -11584,7 +11584,7 @@
         "activatedOrderLeft": "{{records}} {{object}} past Draft, left as they are: what blocks keeps too many records to tell those under them apart, so none is set back to Draft, and what each hangs from is refused",
         "standardPriceBook": "{{records}} {{object}} in the standard price book: never deleted",
         "directContactRelation": "{{records}} direct {{object}}: deleted with their contact, never on their own",
-        "relatedToOtherAccounts": "{{records}} indirect {{object}}: an account is refused until the accounts its contacts are related to have gone, so two whose contacts are related each to the other stay, unless {{object}} is emptied too",
+        "relatedToOtherAccounts": "{{records}} {{object}} of contacts to other accounts: deleted first, as Salesforce refuses an account while one of its contacts is related to another",
         "personAccountContact": "{{records}} {{object}} of person accounts: left, as each goes only with its account"
       },
       "blockersTitle": "What blocks the emptying",

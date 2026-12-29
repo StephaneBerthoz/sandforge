@@ -166,6 +166,8 @@ export interface EmptyCostInput {
   draftReads?: number;
   /** Per object of records the org will refuse at first, how many: sent again, then read back. */
   refused?: readonly number[];
+  /** The relations of contacts to other accounts deleted before their accounts: see {@link relatedCost}. */
+  related?: number;
 }
 
 /** What an emptying costs, and how it stands against what the org has left. */
@@ -274,6 +276,18 @@ function refusedCost(records: number): Cost {
 }
 
 /**
+ * What `relations` of contacts to other accounts cost, at most one account
+ * each: the accounts refused for them read against what else keeps them, their
+ * contacts and those relations read, the relations deleted, and the accounts
+ * sent again, 200 a statement or a call.
+ */
+function relatedCost(relations: number): Cost {
+  if (relations <= 0) return { apiRequests: 0, seconds: 0 };
+  const batches = Math.ceil(relations / RECORDS_PER_CALL);
+  return sum([calls(3 * batches, SECONDS_PER_PAGE), calls(2 * batches, SECONDS_PER_WRITE)]);
+}
+
+/**
  * The share of the requests the estimate adds for what the org's answers
  * make vary: a job's state read more often than its pace says, a record the
  * org could not lock sent again, a call a limit cut in halves, the
@@ -334,6 +348,7 @@ export function emptyCostOf(input: EmptyCostInput): EmptyCost {
     calls(input.draftReads ?? 0, SECONDS_PER_PAGE),
     ...passes.map(deletesCost),
     ...(input.refused ?? []).map(refusedCost),
+    relatedCost(input.related ?? 0),
   ]);
   const total = withReads(passCost, Math.max(0, input.reads), input.readings ?? 2);
   const bulkBatches = passes.reduce(

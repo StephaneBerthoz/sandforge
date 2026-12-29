@@ -11584,7 +11584,7 @@
         "activatedOrderLeft": "{{records}} {{object}} über Entwurf hinaus, unverändert gelassen: was blockiert, hält zu viele Datensätze, um die darunter zu unterscheiden, daher wird keiner auf Entwurf zurückgesetzt, und das Löschen dessen, woran jeder hängt, wird verweigert",
         "standardPriceBook": "{{records}} {{object}} im Standardpreisbuch: nie gelöscht",
         "directContactRelation": "{{records}} direkte {{object}}: mit ihrem Kontakt gelöscht, nie allein",
-        "relatedToOtherAccounts": "{{records}} indirekte {{object}}: Ein Account wird abgelehnt, bis die Accounts gelöscht sind, mit denen seine Kontakte verknüpft sind; zwei Accounts, deren Kontakte gegenseitig verknüpft sind, bleiben daher, außer {{object}} wird ebenfalls geleert",
+        "relatedToOtherAccounts": "{{records}} {{object}} von Kontakten zu anderen Accounts: werden zuerst gelöscht, da Salesforce einen Account ablehnt, solange einer seiner Kontakte mit einem anderen verknüpft ist",
         "personAccountContact": "{{records}} {{object}} von Personenaccounts: bleiben, da jeder nur mit seinem Account gelöscht wird"
       },
       "blockersTitle": "Was das Leeren blockiert",

@@ -136,6 +136,21 @@ describe('emptyCostOf', () => {
     ).toBe(2 * 1 + 2 * 2);
   });
 
+  it('prices the relations of contacts deleted before their accounts: what keeps those, their contacts and the relations read, the relations deleted and the accounts sent again', () => {
+    const base = {
+      mode: 'recycle' as const,
+      passes: [{ objectApiName: 'Account', records: 300 }],
+      toDraft: 0,
+      deleted: 300,
+      reads: 0,
+    };
+
+    expect(
+      emptyCostOf({ ...base, related: 201 }).requests.passes - emptyCostOf(base).requests.passes,
+    ).toBe(5 * 2);
+    expect(emptyCostOf({ ...base, related: 0 })).toEqual(emptyCostOf(base));
+  });
+
   it('deleting for good costs a job, its wait and a batch per object, and puts nothing in the recycle bin', () => {
     const passes = [
       { objectApiName: 'Account', records: 4 },

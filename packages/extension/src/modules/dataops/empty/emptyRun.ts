@@ -480,6 +480,7 @@ export async function emptyPasses(deps: EmptyRunDeps): Promise<EmptyRunOutcome> 
     ...(deps.wait ? { wait: deps.wait } : {}),
     onSettled: journalOf,
     onDrafting: drafting,
+    ...(head.relationsFirst ? { relationsFirst: head.relationsFirst } : {}),
     onProgress: (done, _planned, objectApiName) => {
       const of = Math.max(done, toSettle());
       deps.onProgress?.({

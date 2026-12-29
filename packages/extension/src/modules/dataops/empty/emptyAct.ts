@@ -63,8 +63,10 @@ import type {
 import { removalStepsWrites, stillRunningOf } from '@sandforge/shared';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { limitSplitting, splitAllowanceAnswerOf } from '../../../core/common/governorLimit.js';
+import { ACCOUNT, CONTACT } from '../../../core/common/platformRecords.js';
 import type { Connection } from 'jsforce';
 import type { DeleteMode } from '../../../core/removal/deleteRecords.js';
+import { REFUSING_CASCADES } from '../../../core/removal/refusingCascades.js';
 import type { MuteLeaseOptions, HeldMute } from '../../forge/AutomationMuteLease.js';
 import { muteLeaseRequests, muteLines } from '../../forge/AutomationMuteLease.js';
 import type { ApiBudget } from '../../forge/ForgeRunGate.js';
@@ -868,6 +870,32 @@ function journalUndoLostOf(preview: EmptyPreview): NonNullable<EmptyJournalHead[
 }
 
 /**
+ * That the run deletes the relations of contacts to other accounts before the
+ * accounts the org refuses for them, when its preview counted any, and what it
+ * counted that keeps accounts, or contacts under them: those keep theirs.
+ */
+export function relationsFirstOf(
+  preview: Pick<EmptyPreview, 'refusals' | 'blockers'>,
+): Pick<EmptyJournalHead, 'relationsFirst'> {
+  if (!preview.refusals.some((refusal) => refusal.code === 'relatedToOtherAccounts')) return {};
+  const heldBy = preview.blockers
+    .filter(({ parent }) => parent === ACCOUNT || parent === CONTACT)
+    .map(({ objectApiName, field, parent }) => {
+      const rows = REFUSING_CASCADES.find(
+        (entry) =>
+          entry.child === objectApiName && entry.field === field && entry.parent === parent,
+      )?.rows;
+      return {
+        objectApiName,
+        field,
+        parent,
+        ...(rows ? { rows: `${rows.field} = ${String(rows.value)}` } : {}),
+      };
+    });
+  return { relationsFirst: { heldBy } };
+}
+
+/**
  * What is left of each pass of a run to take up, as its journal says: of a
  * pass whose ids were read, its spool less what was answered deleted or
  * gone; of one not reached, what its preview said it sends.
@@ -1217,6 +1245,7 @@ export async function runEmptyAct(
         toDraftAlong: (going as EmptyPreview).toDraftAlong,
         beforeParent: (going as EmptyPreview).beforeParent,
         ...(deleteMode === 'recycle' ? { undoLost: journalUndoLostOf(going as EmptyPreview) } : {}),
+        ...relationsFirstOf(going as EmptyPreview),
       }));
 
     const allowance =

@@ -4,6 +4,7 @@ import { MemoryRemovalOrg, relatedElsewhereWords } from '../../test/memoryRemova
 import { limitSplitting } from '../common/governorLimit.js';
 import {
   freeAccounts,
+  mayBeForRelations,
   refusedForRelations,
   relationsToOthers,
   type FreeHooks,
@@ -218,4 +219,17 @@ it('keeps an account of another key out of what it frees', async () => {
   );
 
   expect(outcome.freed).toEqual([NINE]);
+});
+
+describe('mayBeForRelations', () => {
+  it('leaves out an account refused, in English, for another record, and keeps one refused in another language', () => {
+    expect(mayBeForRelations(WORDS)).toBe(true);
+    expect(
+      mayBeForRelations(
+        'DELETE_FAILED: Your attempt to delete One could not be completed because it is ' +
+          'associated with the following cases.: 00001000',
+      ),
+    ).toBe(false);
+    expect(mayBeForRelations('DELETE_FAILED: Impossible de supprimer ce compte : One')).toBe(true);
+  });
 });

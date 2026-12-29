@@ -208,6 +208,57 @@ describe('deletePass, to the recycle bin', () => {
     expect(await org.comesBack(CONTACTS[0])).toBe('Entity is not in the recycle bin');
   });
 
+  it('deletes first the relations that keep two accounts whose contacts are related each to the other, so that both go with their contacts and an undelete brings the contacts back', async () => {
+    const related = (): { org: EmptiedOrg; accounts: string[]; contacts: string[] } => {
+      const org = new EmptiedOrg();
+      const accounts = [fakeId('001', 1), fakeId('001', 2)];
+      const contacts = [fakeId('003', 1), fakeId('003', 2)];
+      accounts.forEach((Id, at) => {
+        org.add('Account', { Id });
+        org.add('Contact', { Id: contacts[at], LastName: `Contact ${at}`, AccountId: Id });
+        org.add('AccountContactRelation', {
+          Id: fakeId('07k', at + 1),
+          ContactId: contacts[at],
+          AccountId: accounts[1 - at],
+          IsDirect: false,
+        });
+      });
+      return { org, accounts, contacts };
+    };
+
+    // Told nothing of relations, neither account goes with its contact: the
+    // contacts go alone, and come back with no undelete once theirs has gone.
+    const before = related();
+    await deletePass(before.org, pass(['Account', before.accounts], ['Contact', before.contacts]), {
+      mode: 'recycle',
+    });
+    expect(await before.org.comesBack(before.accounts[0])).toBe(true);
+    expect(before.org.all('Contact')).toEqual([]);
+
+    const { org, accounts, contacts } = related();
+    const outcome = await deletePass(org, pass(['Account', accounts], ['Contact', contacts]), {
+      mode: 'recycle',
+      relationsFirst: { heldBy: [] },
+    });
+
+    expect(outcome.objects).toEqual([
+      {
+        objectApiName: 'Account',
+        planned: 2,
+        deleted: 2,
+        gone: 0,
+        refused: 0,
+        reasons: [
+          '2 relation(s) of contacts to other accounts were deleted first: Salesforce refuses an ' +
+            'account while one of its contacts is related to another. Undo does not bring them back.',
+        ],
+      },
+      { objectApiName: 'Contact', planned: 2, deleted: 0, gone: 2, refused: 0, reasons: [] },
+    ]);
+    expect(await org.comesBack(accounts[0])).toBe(true);
+    expect(org.all('Contact').map((row) => row.Id)).toEqual([contacts[0]]);
+  });
+
   it('sets an activated order back to Draft before anything is deleted, then deletes it and its account (P8)', async () => {
     const org = new EmptiedOrg();
     const order = fakeId('801', 1);
