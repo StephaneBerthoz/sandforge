@@ -371,7 +371,8 @@ export function isAWordInLowerCase(first: string): boolean {
  * @param after - The word after it, likewise.
  */
 export function staysAWord(first: string, before: string, after: string): boolean {
-  if (ALSO_A_VERB.has(first) || WITH_A_CAPITAL.has(first) || SAID_OF_A_THING.has(first)) return true;
+  if (ALSO_A_VERB.has(first) || WITH_A_CAPITAL.has(first) || SAID_OF_A_THING.has(first))
+    return true;
   if (A_WORD_IN_ANY_SENTENCE.has(first) && !NO_WORD_HERE.has(first)) return true;
   // "La pierre", "une rose": a language that gives a noun no capital.
   const aThing = PAIRS.some((pairs) => pairs.capital !== true && pairs.first.has(first));

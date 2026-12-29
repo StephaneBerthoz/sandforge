@@ -830,7 +830,9 @@ export class RunNames {
         eachLast(looked, read, last, (name, end) => {
           const kept = person(looked, `${first}|${name}`, about, between);
           if (!kept || !isName(at, length, at, end, kept)) return;
-          take(end, kept, first, () => composed(kept.first, read.between(last - 1), kept.last, kept));
+          take(end, kept, first, () =>
+            composed(kept.first, read.between(last - 1), kept.last, kept),
+          );
         });
       }
     }
@@ -855,7 +857,9 @@ export class RunNames {
         ) {
           end += middle.length;
         }
-        take(end, kept, first ?? '', () => composed(kept.last, read.between(from - 1), kept.first, kept));
+        take(end, kept, first ?? '', () =>
+          composed(kept.last, read.between(from - 1), kept.first, kept),
+        );
       }
     });
     return best;

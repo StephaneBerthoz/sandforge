@@ -229,10 +229,7 @@ export class KeptPeople {
     const wrote = typeof read.before === 'string';
     const before = wrote ? withoutAddresses(read.before as string) : '';
     const held = wrote
-      ? new Set([
-          ...this.people.foundIn(before, record),
-          ...this.people.doubtsIn(before, record),
-        ])
+      ? new Set([...this.people.foundIn(before, record), ...this.people.doubtsIn(before, record)])
       : new Set<string>();
     return {
       since: [...found].filter((key) => !held.has(key)),

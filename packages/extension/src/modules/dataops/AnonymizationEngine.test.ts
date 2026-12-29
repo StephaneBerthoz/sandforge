@@ -720,7 +720,10 @@ describe('AnonymizationEngine — redact, in a text', () => {
   ])(
     'writes its made-up name over %s %s in its own description, however it is typed: %s',
     (FirstName, LastName, Description, expected) => {
-      const [masked] = engine().anonymize([{ ...contact, FirstName, LastName, Description }], rules);
+      const [masked] = engine().anonymize(
+        [{ ...contact, FirstName, LastName, Description }],
+        rules,
+      );
       expect(masked.Description).toBe(
         expected
           .replace('{first}', String(masked.FirstName))

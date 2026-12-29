@@ -352,7 +352,9 @@ describe('a first name that is a verb as well', () => {
     expect(read('Will', 'Price', 'vu avec will price, puis will Price')).toBe(
       'vu avec Alex Ashbury, puis Alex Ashbury',
     );
-    expect(read('Will', 'Close', 'The call will close at five')).toBe('The call will close at five');
+    expect(read('Will', 'Close', 'The call will close at five')).toBe(
+      'The call will close at five',
+    );
   });
 
   it.each([

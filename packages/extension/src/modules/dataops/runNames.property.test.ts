@@ -125,7 +125,10 @@ describe('RunNames, property-based', () => {
   it('finds a first name that is a word as well before any last name, in every hand, whoever the text is about', async () => {
     await fc.assert(
       fc.property(
-        fc.record<Person>({ first: fc.constantFrom(...WORDS_TOO), last: fc.constantFrom(...FAMILY) }),
+        fc.record<Person>({
+          first: fc.constantFrom(...WORDS_TOO),
+          last: fc.constantFrom(...FAMILY),
+        }),
         fc.constantFrom(...HANDS),
         fc.constantFrom(...AROUND_THEM),
         fc.boolean(),
