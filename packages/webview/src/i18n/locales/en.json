@@ -6287,6 +6287,12 @@
       "title": "Execution notes",
       "hint": "None of these is a failed record or a skipped object: each says what the run did differently, or could not check — a lookup left empty because its record is not in the clone, records the platform writes itself, a check of the target org that could not be made. The totals and the audit trail count none of them as a failure."
     },
+    "refusedEarlier": {
+      "title": "Refused by an earlier part of this run",
+      "hint": "The run was resumed: these records were refused or held back before it stopped, and this part did not send them again. They are not in the target org, and none of the totals here counts them. The results of the earlier part said why.",
+      "records_one": "{{formatted}} record",
+      "records_other": "{{formatted}} records"
+    },
     "review": {
       "discoveryCost_one": "Discovery sent {{count}} API request, before any row was read: {{source}} to {{sourceOrg}}, {{target}} to {{targetOrg}}.",
       "discoveryCost_other": "Discovery sent {{count}} API requests, before any row was read: {{source}} to {{sourceOrg}}, {{target}} to {{targetOrg}}.",

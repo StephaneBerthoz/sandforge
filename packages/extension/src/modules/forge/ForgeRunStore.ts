@@ -120,10 +120,29 @@ export interface StoredMapping {
   earlier: boolean;
 }
 
+/** The rows a read counted as failed: how many, and the codes the target refused them with. */
+export interface RowsLost {
+  rows: number;
+  codes: string[];
+}
+
+/** The rows lost a checkpoint line names, or nothing when it does not read as such. */
+function rowsLostOf(value: unknown): RowsLost | undefined {
+  const { rows, codes } = (value ?? {}) as Record<string, unknown>;
+  if (typeof rows !== 'number' || !Number.isInteger(rows) || rows <= 0) return undefined;
+  const named = Array.isArray(codes) ? codes : [];
+  return {
+    rows,
+    codes: named.filter((code) => /^[A-Z][A-Z0-9_]*$/.test(String(code))).map(String),
+  };
+}
+
 /** Where the read of an object read page by page stood once a page was written. */
 export interface StoredCheckpoint {
   lastId: string;
   read: number;
+  /** Of the rows read, those every part up to there counted as failed; absent for none. */
+  lost?: RowsLost;
   /** Set once the object was read to its end. */
   done?: true;
 }
@@ -1925,15 +1944,17 @@ export class ForgeRunStore {
       } else if ('at' in parsed) {
         const at = (parsed as { at: unknown }).at;
         if (typeof at !== 'object' || at === null) continue;
-        const { object, pass, lastId, read, done } = at as Record<string, unknown>;
+        const { object, pass, lastId, read, lost, done } = at as Record<string, unknown>;
         if (typeof object !== 'string' || typeof lastId !== 'string' || typeof read !== 'number') {
           continue;
         }
         // A line of a pass whose name is not one is no checkpoint of it.
         if (pass !== undefined && (typeof pass !== 'string' || !PASS_NAME.test(pass))) continue;
+        const before = rowsLostOf(lost);
         this.checkpointsByObject.set(checkpointKey(object, pass), {
           lastId,
           read,
+          ...(before ? { lost: before } : {}),
           ...(done === true ? { done } : {}),
         });
         // Only the read at the object's turn says which of its records an

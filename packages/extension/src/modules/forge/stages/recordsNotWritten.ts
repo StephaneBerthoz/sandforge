@@ -12,6 +12,7 @@
 import { PRICEBOOK_ENTRY_PRODUCT_FIELD, isRequiredLookup } from '@sandforge/shared';
 
 import type { FieldInfo } from '../ForgeExecutor.js';
+import { REFUSED_EARLIER } from './refusedEarlier.js';
 
 /** The reasons kept: past them, a row held back names its parent's object alone. */
 const REASONS_KEPT = 10_000;
@@ -46,8 +47,14 @@ export class RecordsNotWritten {
   /**
    * @param reasonsOnly - Keep no record without a reason: a clone of the whole
    *   org, which looks the parents of its rows up in the source, reads why here.
+   * @param leftEarlier - Whether an earlier part of a run taken up read a record
+   *   of an object and did not write it.
    */
-  constructor(private readonly reasonsOnly: boolean) {}
+  constructor(
+    private readonly reasonsOnly: boolean,
+    private readonly leftEarlier: (objectApiName: string, sourceId: string) => boolean = () =>
+      false,
+  ) {}
 
   /** Note a record that did not go in, and why when it is known. */
   noteOne(sourceId: string, why?: string): void {
@@ -80,8 +87,15 @@ export class RecordsNotWritten {
     }
   }
 
-  has(sourceId: string): boolean {
-    return this.why.has(sourceId);
+  has(objectApiName: string, sourceId: string): boolean {
+    return this.why.has(sourceId) || this.leftEarlier(objectApiName, sourceId);
+  }
+
+  /** What kept a record out, when it is known. */
+  private whyOf(objectApiName: string, sourceId: string): string | undefined {
+    const why = this.why.get(sourceId);
+    if (why !== undefined || this.why.has(sourceId)) return why;
+    return this.leftEarlier(objectApiName, sourceId) ? REFUSED_EARLIER : undefined;
   }
 
   /**
@@ -98,7 +112,7 @@ export class RecordsNotWritten {
       // One held back for another reason than a record of the run says its own.
       const itsOwn = entry.reason ?? entry.notInTarget ?? entry.recordType;
       const parent = itsOwn === undefined ? idIn(rows[index], entry.field) : undefined;
-      const why = parent === undefined ? undefined : this.why.get(parent);
+      const why = parent === undefined ? undefined : this.whyOf(entry.parentObject, parent);
       const parentRefused =
         why === undefined ? undefined : `${entry.parentObject} ${parent}: ${why}`;
       explained.set(index, parentRefused === undefined ? entry : { ...entry, parentRefused });
@@ -156,10 +170,10 @@ export function rowsThatNeedOne(input: {
   input.rows.forEach((row, index) => {
     const product = idIn(row, PRICEBOOK_ENTRY_PRODUCT_FIELD);
     const priced = product !== undefined && inTarget(product);
-    const lost = lookups.find(({ field, failed, ofAPrice }) => {
+    const lost = lookups.find(({ field, parent, failed, ofAPrice }) => {
       const id = idIn(row, field);
       if (id === undefined || inTarget(id)) return false;
-      return failed || (notWritten.has(id) && !(ofAPrice && priced));
+      return failed || (notWritten.has(parent, id) && !(ofAPrice && priced));
     });
     if (lost) held.set(index, { field: lost.field, parentObject: lost.parent });
   });

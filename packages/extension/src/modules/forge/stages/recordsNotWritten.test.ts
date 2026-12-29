@@ -52,7 +52,7 @@ describe('RecordsNotWritten', () => {
       ]),
     );
 
-    expect([PRODUCT, PRICE, LINE].map((sourceId) => notWritten.has(sourceId))).toEqual([
+    expect([PRODUCT, PRICE, LINE].map((id) => notWritten.has('Product2', id))).toEqual([
       true,
       false,
       true,
@@ -86,13 +86,32 @@ describe('RecordsNotWritten', () => {
     expect(notWritten.explain(PRICES, new Map([[0, held]])).get(0)).toBe(held);
   });
 
+  it('knows of the records an earlier part of the run left out, and says so', () => {
+    const notWritten = new RecordsNotWritten(
+      true,
+      (object, sourceId) => object === 'Product2' && sourceId === PRODUCT,
+    );
+    const held = { field: 'Product2Id', parentObject: 'Product2' };
+
+    expect([notWritten.has('Product2', PRODUCT), notWritten.has('Product2', PRICE)]).toEqual([
+      true,
+      false,
+    ]);
+    expect(notWritten.explain(PRICES, new Map([[0, held]])).get(0)?.parentRefused).toBe(
+      `Product2 ${PRODUCT}: refused or held back by an earlier part of this run`,
+    );
+  });
+
   it('keeps for a clone of the whole org the records it knows a reason of alone', () => {
     const notWritten = new RecordsNotWritten(true);
 
     notWritten.note([{ Id: PRICE }]);
     notWritten.noteOne(PRODUCT, REFUSED);
 
-    expect([notWritten.has(PRICE), notWritten.has(PRODUCT)]).toEqual([false, true]);
+    expect([notWritten.has('PricebookEntry', PRICE), notWritten.has('Product2', PRODUCT)]).toEqual([
+      false,
+      true,
+    ]);
   });
 });
 

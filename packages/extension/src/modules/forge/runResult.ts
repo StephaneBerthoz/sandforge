@@ -40,7 +40,8 @@ export type ForgeRunStatus = ForgeExecutionResult['status'];
  * are in, and not as the source has them. A draft the user's own exclusions
  * leave is their choice, and its report bears no mark. So did one that could
  * not read the names it reads its texts for, though every record is in: a text
- * may still name someone it anonymized.
+ * may still name someone it anonymized. So did a run taken up whose parts before
+ * lost rows: it never sends them again, and ended a success that left them out.
  */
 export function finishedRunStatus(
   summary: Pick<
@@ -57,6 +58,7 @@ export function finishedRunStatus(
     (error) => error.objectApiName === SECOND_PASS && error.failedCount > 0,
   );
   const leftDrafts = errors.some((error) => error.leftDraft === true && error.failedCount > 0);
+  const refusedEarlier = errors.some((error) => error.refusedEarlier !== undefined);
   if (
     summary.failedCount === 0 &&
     summary.failedReads.length === 0 &&
@@ -66,7 +68,9 @@ export function finishedRunStatus(
   ) {
     // A relation left without a field of the source's the target refused is a
     // record the clone did not copy whole.
-    return summary.namesInTexts?.unread?.length || directRelationsFell(summary.directRelations)
+    return refusedEarlier ||
+      summary.namesInTexts?.unread?.length ||
+      directRelationsFell(summary.directRelations)
       ? 'partial'
       : 'success';
   }

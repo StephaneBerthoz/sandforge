@@ -75,6 +75,7 @@ import { estimatedApiCallsOf } from './forgeApiCalls';
 import { ForgeResultsRemoval } from './ForgeResultsRemoval';
 import { ForgeResultsVerify } from './ForgeResultsVerify';
 import { articlesReportLines, ForgeArticlesResult } from './ForgeArticlesResult';
+import { ForgeRefusedEarlier } from './ForgeRefusedEarlier';
 import { ForgeSentAgainForALock, sentAgainReportLines } from './ForgeSentAgainForALock';
 import { ForgeDirectRelations } from './ForgeDirectRelations';
 import { directRelationsReportLines } from './forgeDirectRelationsReport';
@@ -415,6 +416,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
       notes: reports.filter(isRunNote),
     };
   }, [result?.errors]);
+  // Records an earlier part of the run lost are said on their own, above the notes.
+  const notesShown = useMemo(() => notes.filter((note) => !note.refusedEarlier), [notes]);
 
   /**
    * Per object, the rows the run read to clone it; null for a result recorded
@@ -569,8 +572,11 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
    * each is a failure the run reported, and a run whose only casualties they
    * were was offered no retry. A simulation wrote nothing to retry against,
    * and once a removal took the run's records, the extension refuses one.
+   * What an earlier part of the run lost is written by a retry too, which
+   * links to what every part of it wrote.
    */
-  const retryWanted = retryable || failures.length > 0;
+  const retryWanted =
+    retryable || failures.length > 0 || notes.some((note) => note.refusedEarlier !== undefined);
 
   /*
    * The graph the history keeps of a clone of the whole org has no relations
@@ -1190,6 +1196,8 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                 {readFailedNote}
               </div>
             )}
+            {/* Nor does any count hold what an earlier part of the run lost. */}
+            <ForgeRefusedEarlier reports={notes} />
             {/* A read stopped by a bound is not a failure and would otherwise
                 leave the page showing an unqualified success for a partial clone. */}
             {result?.truncatedObjects && result.truncatedObjects.length > 0 && (
@@ -2006,7 +2014,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
 
         {/* The notes, which count no failure: what the run did differently,
             or could not check. */}
-        {notes.length > 0 && <ForgeNotesPanel notes={notes} />}
+        {notesShown.length > 0 && <ForgeNotesPanel notes={notesShown} />}
 
         {/* The files of the cloned records, for a run asked to copy them: what
             it copied, and every file it left out with why. */}

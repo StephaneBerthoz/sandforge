@@ -6287,6 +6287,12 @@
       "title": "Ausführungshinweise",
       "hint": "Keiner dieser Hinweise ist ein fehlgeschlagener Datensatz oder ein übersprungenes Objekt: Jeder sagt, was der Lauf anders gemacht hat oder nicht prüfen konnte — eine Nachschlagebeziehung, die leer blieb, weil ihr Datensatz nicht im Klon ist, Datensätze, die die Plattform selbst schreibt, eine Prüfung der Ziel-Org, die nicht möglich war. Die Summen und das Audit-Protokoll zählen keinen davon als Fehler."
     },
+    "refusedEarlier": {
+      "title": "Von einem früheren Teil dieses Laufs abgelehnt",
+      "hint": "Der Lauf wurde fortgesetzt: Diese Datensätze wurden abgelehnt oder zurückgehalten, bevor er stoppte, und dieser Teil hat sie nicht erneut gesendet. Sie sind nicht in der Ziel-Org, und keine der Summen hier zählt sie. Die Ergebnisse des früheren Teils nannten den Grund.",
+      "records_one": "{{formatted}} Datensatz",
+      "records_other": "{{formatted}} Datensätze"
+    },
     "review": {
       "discoveryCost_one": "Die Ermittlung hat {{count}} API-Anfrage gesendet, bevor eine Zeile gelesen wurde: {{source}} an {{sourceOrg}}, {{target}} an {{targetOrg}}.",
       "discoveryCost_other": "Die Ermittlung hat {{count}} API-Anfragen gesendet, bevor eine Zeile gelesen wurde: {{source}} an {{sourceOrg}}, {{target}} an {{targetOrg}}.",

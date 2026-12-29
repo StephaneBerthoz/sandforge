@@ -1618,6 +1618,15 @@ export interface ForgeExecutionError {
    * `failedCount`. Absent when the pass left none so.
    */
   lookupsOwed?: ForgeLookupsOwed[];
+  /**
+   * Set on the report of the rows of an object that the earlier parts of a run
+   * taken up counted as failed and this part does not send again: how many, and
+   * the status codes the target refused them with. `failedCount` is 0, as this
+   * part's count holds none of them; the run ends `partial` all the same. Why
+   * each was refused is in the summary of the part that sent it. Absent from
+   * every other report.
+   */
+  refusedEarlier?: { rows: number; codes: string[] };
 }
 
 /** The lookups of one field a run could not set and still owes. */

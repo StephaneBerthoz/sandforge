@@ -143,6 +143,7 @@ import {
   rowsThatNeedOne,
   withParentRefused,
 } from './stages/recordsNotWritten.js';
+import { leftByAnEarlierPart, lostSince, refusedEarlierReports } from './stages/refusedEarlier.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
@@ -430,7 +431,12 @@ import {
   viewsEncryptedDataOnce,
   type MaskedFieldsOf,
 } from '../sync/encryptedFields.js';
-import { checkpointKey, type ForgeRunStore, type StoredOwedLookup } from './ForgeRunStore.js';
+import {
+  checkpointKey,
+  type ForgeRunStore,
+  type RowsLost,
+  type StoredOwedLookup,
+} from './ForgeRunStore.js';
 import type { RunRetried } from './runRetried.js';
 import { EmailTasks, type TasksInTheTarget } from './stages/EmailTasks.js';
 import {
@@ -1110,6 +1116,8 @@ export interface ForgeStreamCheckpoint {
   lastId: string;
   /** The rows of the object the run had read, against the cap on each object. */
   read: number;
+  /** Of those, the ones it counted as failed: none is sent again. Absent for none. */
+  lost?: RowsLost;
 }
 
 /** One page of an object written, as {@link ForgeStreamOptions.onPage} is told it. */
@@ -1788,6 +1796,8 @@ export interface ExecutionObjectError {
   leftDraftAsAsked?: boolean;
   /** The lookups the second pass still owes: see `ForgeExecutionError.lookupsOwed`. */
   lookupsOwed?: ForgeLookupsOwed[];
+  /** The rows the earlier parts of the run lost: see `ForgeExecutionError.refusedEarlier`. */
+  refusedEarlier?: RowsLost;
 }
 
 /**
@@ -2277,6 +2287,8 @@ interface NodeCursor {
   readonly resumeAfter?: string;
   /** The id of the last row read. */
   lastId?: string;
+  /** The rows it lost so far, a run this one resumes included: see `lostSince`. */
+  readonly lost: ReturnType<typeof lostSince>;
   /** Whether a read of one of its pages failed. */
   failed?: boolean;
   /** Whether a call of one of its pages threw, rows of it never sent: its checkpoint stays before them. */
@@ -5997,7 +6009,17 @@ export class ForgeExecutor {
       smallerCallsSaid: new Map<string, number>(),
       failedObjects: new Set<string>(),
       failedInPart: new Set<string>(),
-      notWritten: new RecordsNotWritten(config.stream?.everything === true),
+      notWritten: new RecordsNotWritten(
+        config.stream?.everything === true,
+        leftByAnEarlierPart({
+          resumeAfter: config.stream?.resumeAfter,
+          // An email that waited for its task goes in with the second pass of them.
+          turnOver: (object) =>
+            state.turnsEnded.has(object) && (object !== EMAIL_MESSAGE || state.taskTurnOver),
+          wasRead: (id) => state.idsRead.has(id),
+          inTarget: (id) => state.remapper.get(id) !== undefined,
+        }),
+      ),
       heldInTheOrg: new Map<string, 'held' | ParentNotWritten>(),
       leftAside: new Map<string, Map<string, ParentNotWritten & { count: number }>>(),
       turnsEnded: new Set<string>(),
@@ -10398,6 +10420,7 @@ export class ForgeExecutor {
       taken: 0,
       read: resumed?.read ?? 0,
       ...(resumed ? { resumeAfter: resumed.lastId, lastId: resumed.lastId } : {}),
+      lost: lostSince(state, object, resumed),
       carry: emptyPageCarry(),
       ...(pass ? { pass } : {}),
     };
@@ -10466,7 +10489,7 @@ export class ForgeExecutor {
     if (state.store && cursor.ended && !cursor.failed && !cursor.cutShort && cursor.lastId) {
       state.store.checkpoint(
         object,
-        { lastId: cursor.lastId, read: cursor.read, done: true },
+        { lastId: cursor.lastId, read: cursor.read, ...cursor.lost(), done: true },
         pass?.name,
       );
     }
@@ -10978,7 +11001,7 @@ export class ForgeExecutor {
       state.shortOfRows.settle();
       state.store.checkpoint(
         node.objectApiName,
-        { lastId: cursor.lastId, read: cursor.read },
+        { lastId: cursor.lastId, read: cursor.read, ...cursor.lost() },
         cursor.pass?.name,
       );
     }
@@ -10997,7 +11020,7 @@ export class ForgeExecutor {
       objectApiName: node.objectApiName,
       // Where a pass stands is no checkpoint of the object's read.
       ...(cursor.lastId !== undefined && !cursor.pass && !cursor.cutShort
-        ? { checkpoint: { lastId: cursor.lastId, read: cursor.read } }
+        ? { checkpoint: { lastId: cursor.lastId, read: cursor.read, ...cursor.lost() } }
         : {}),
       created,
     });
@@ -12245,6 +12268,7 @@ export class ForgeExecutor {
       // holding theirs inactive, and the objects a limit of the target's
       // automation refused a call of, node after node.
       errors: [
+        ...refusedEarlierReports(state.config.stream?.resumeAfter),
         ...state.errors,
         ...heldForExclusionsReports(state),
         ...leftToThePlatformReports(state),
@@ -12683,6 +12707,7 @@ export class ForgeExecutor {
       const statement =
         `SELECT ${columns} FROM ${kind.object} WHERE ` +
         [kind.where, `${kind.size} <= ${maxFileBytes}`].filter(Boolean).join(' AND ');
+      const lost = lostSince(state, counted, resumed);
       let read = resumed?.read ?? 0;
       let lastId = resumed && SALESFORCE_ID.test(resumed.lastId) ? resumed.lastId : undefined;
       for (let ended = false; !ended;) {
@@ -12747,7 +12772,7 @@ export class ForgeExecutor {
         if (lastId !== undefined && state.cutShort.size === 0) {
           state.store?.checkpoint(
             counted,
-            { lastId, read, ...(ended ? { done: true as const } : {}) },
+            { lastId, read, ...lost(), ...(ended ? { done: true as const } : {}) },
             FILES_PASS,
           );
         }

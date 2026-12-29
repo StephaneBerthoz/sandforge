@@ -283,6 +283,29 @@ describe('ForgeRunStore', () => {
       );
     });
 
+    it('keeps with where a read stood the rows it lost, and reads none from a line that names none', () => {
+      const file = memoryRunFile();
+      const store = ForgeRunStore.open(file);
+      const lost = { rows: 2, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] };
+      store.checkpoint('Account', { lastId: src('001', 9), read: 10, lost, done: true });
+      const read = (text: string) =>
+        ForgeRunStore.open(memoryRunFile(text)).checkpoints().get('Account');
+
+      expect(read(file.text())).toEqual({ lastId: src('001', 9), read: 10, lost, done: true });
+      // A journal cut by hand, or kept by a version that names none.
+      for (const other of ['"many"', '{"rows":0,"codes":[]}', '{"rows":-1}', 'null']) {
+        expect(read(file.text().replace(JSON.stringify(lost), other))).toEqual({
+          lastId: src('001', 9),
+          read: 10,
+          done: true,
+        });
+      }
+      // Codes alone: a line that holds a sentence gives none of it.
+      expect(
+        read(file.text().replace('"FIELD_CUSTOM_VALIDATION_EXCEPTION"', '"No: some value",7')),
+      ).toMatchObject({ lost: { rows: 2, codes: [] } });
+    });
+
     it('refuses a pass whose name is not one, and reads no checkpoint of such a line', () => {
       const { store, file } = freshStore();
       expect(() =>

@@ -683,7 +683,10 @@ on in it as a part of its own: each object read after its checkpoint
 (`resumeAfter`), or, from a record, its scope read again, a row an earlier
 part registered linked to and never written again, the lookups and statuses
 the earlier parts still owed given with this part's own, and none of what
-they wrote counted as this part's. The extension keeps the journal of every
+they wrote counted as this part's. The rows they lost of an object read after
+its checkpoint are kept there too (`lost`: how many, and the target's status
+codes, never its words): this part reports them (`refusedEarlier`), fails none
+of them, ends `partial`, and holds back a row that needs one of them. The extension keeps the journal of every
 run that writes, and of one that stopped offers it to be taken up where it
 stopped from the run's results, **History** and Live Operations
 (`forge:resume-run`): refused when the org it wrote to is no longer that org,

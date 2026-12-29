@@ -53,6 +53,24 @@ describe('finishedRunStatus', () => {
     expect(finishedRunStatus(summary())).toBe('success');
   });
 
+  it('calls a run taken up partial when a part before it lost rows it does not send again', () => {
+    const earlier = {
+      objectApiName: 'OrderItem',
+      stage: 'scope' as const,
+      failedCount: 0,
+      attemptedCount: 0,
+      samples: [],
+    };
+
+    expect(
+      finishedRunStatus(
+        summary({ errors: [{ ...earlier, refusedEarlier: { rows: 1, codes: [] } }] }),
+      ),
+    ).toBe('partial');
+    // The same report without the rows is a note, and costs a run nothing.
+    expect(finishedRunStatus(summary({ errors: [earlier] }))).toBe('success');
+  });
+
   it('calls a run that failed some records and settled others partial, however it settled them', () => {
     const failing = {
       successCount: 0,

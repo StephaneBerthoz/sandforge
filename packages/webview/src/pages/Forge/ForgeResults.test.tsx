@@ -3897,6 +3897,32 @@ describe('ForgeResults', () => {
       expect(errors.textContent).not.toContain('Written with the lookup empty');
     });
 
+    it('says the records an earlier part of a resumed run lost, and offers to retry them', () => {
+      const earlier: ForgeExecutionError = {
+        objectApiName: 'OrderItem',
+        stage: 'scope',
+        failedCount: 0,
+        attemptedCount: 0,
+        refusedEarlier: { rows: 2, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] },
+        samples: [{ recordSummary: '(2 records of an earlier part)', messages: ['in English'] }],
+      };
+      mockResult = Object.assign(makeMockResult(), {
+        status: 'partial',
+        errors: [earlier, sentOnTheirOwn],
+      });
+      render(<ForgeResults />);
+
+      expect(screen.getByTestId('forge-results-refused-earlier').textContent).toContain(
+        'OrderItem 2 records (FIELD_CUSTOM_VALIDATION_EXCEPTION)',
+      );
+      // Said once, in the panel's language, and not among the notes.
+      expect(objectsIn(screen.getByTestId('forge-notes-panel'), 'forge-notes-row')).toEqual([
+        'Contact',
+      ]);
+      expect(screen.queryByTestId('forge-errors-panel')).toBeNull();
+      expect(screen.getByTestId('forge-retry-failed')).toBeTruthy();
+    });
+
     it('says under a lookup left empty what it means and what to do, once for its note', () => {
       mockResult = Object.assign(makeMockResult(), { errors: [lookupsLeftEmpty, sentOnTheirOwn] });
       render(<ForgeResults />);

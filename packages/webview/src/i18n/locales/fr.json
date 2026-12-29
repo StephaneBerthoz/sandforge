@@ -6287,6 +6287,12 @@
       "title": "Notes d'exécution",
       "hint": "Aucune de ces notes n'est un enregistrement en échec ni un objet ignoré : chacune dit ce que l'exécution a fait autrement, ou n'a pas pu vérifier — une recherche laissée vide parce que son enregistrement n'est pas dans le clone, des enregistrements que la plateforme écrit elle-même, une vérification de l'org cible qui n'a pas pu être faite. Les totaux et le journal d'audit n'en comptent aucune comme un échec."
     },
+    "refusedEarlier": {
+      "title": "Refusés par une partie précédente de cette exécution",
+      "hint": "L'exécution a été reprise : ces enregistrements avaient été refusés ou retenus avant son arrêt, et cette partie ne les a pas renvoyés. Ils ne sont pas dans l'org cible, et aucun des totaux d'ici ne les compte. Les résultats de la partie précédente en donnaient la raison.",
+      "records_one": "{{formatted}} enregistrement",
+      "records_other": "{{formatted}} enregistrements"
+    },
     "review": {
       "discoveryCost_one": "La découverte a envoyé {{count}} requête API, avant de lire la moindre ligne : {{source}} à {{sourceOrg}}, {{target}} à {{targetOrg}}.",
       "discoveryCost_other": "La découverte a envoyé {{count}} requêtes API, avant de lire la moindre ligne : {{source}} à {{sourceOrg}}, {{target}} à {{targetOrg}}.",

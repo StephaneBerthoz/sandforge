@@ -1354,8 +1354,9 @@ describe('a run of whole tables read page by page', () => {
       pageSize: number,
       stopAfter: number,
       cutJournal: (text: string) => string = (text) => text,
+      refuse?: FakeOrgOptions['refuse'],
     ) {
-      const orgOptions: FakeOrgOptions = { abortAfterInserts: stopAfter };
+      const orgOptions: FakeOrgOptions = { abortAfterInserts: stopAfter, refuse };
       const orgs = fakeOrgs(schema, orgOptions);
       const firstFile = memoryRunFile();
       const firstStore = ForgeRunStore.open(firstFile);
@@ -1961,6 +1962,131 @@ describe('a run of whole tables read page by page', () => {
         `SELECT Id, LastName, AccountId FROM Contact WHERE Id > '${sourceId('Contact', 9)}' ORDER BY Id`,
       ]);
     });
+
+    /** The target refuses the accounts numbered `numbers`, and takes every other row. */
+    const refusing =
+      (...numbers: number[]) =>
+      (object: string, row: Row): string | undefined =>
+        object === 'Account' && numbers.includes(Number(String(row['Name']).split(' ')[1]))
+          ? 'FIELD_CUSTOM_VALIDATION_EXCEPTION: no'
+          : undefined;
+
+    it('says of the rows an earlier part lost that it did not send them again, and how many', async () => {
+      const { schema, graph } = selfLookups();
+      const whole = await runOver(schema, graph, {}, { refuse: refusing(1, 12) });
+      // Stopped once the first ten contacts went: the accounts were read to
+      // their end, two of them refused, and the contact of one held back.
+      const { orgs, first, second } = await stopAndResume(
+        schema,
+        graph,
+        10,
+        30,
+        undefined,
+        refusing(1, 12),
+      );
+      expect(orgs.written()).toEqual(whole.written());
+      expect(first?.failedCount).toBe(3);
+      // The second part counts its own losses alone: no row is failed twice.
+      expect(second.failedCount).toBe(whole.summary.failedCount - 3);
+      const earlier = second.errors.filter((error) => error.refusedEarlier !== undefined);
+      expect(earlier).toEqual([
+        expect.objectContaining({
+          objectApiName: 'Account',
+          failedCount: 0,
+          refusedEarlier: { rows: 2, codes: ['FIELD_CUSTOM_VALIDATION_EXCEPTION'] },
+        }),
+        expect.objectContaining({
+          objectApiName: 'Contact',
+          failedCount: 0,
+          refusedEarlier: { rows: 1, codes: [] },
+        }),
+      ]);
+      expect(earlier[0]?.samples[0]?.messages).toEqual([
+        '2 Account records were refused or held back by an earlier part of this run, which did ' +
+          'not write them, and this one did not send them again ' +
+          '(FIELD_CUSTOM_VALIDATION_EXCEPTION). The summary that part ended on says why.',
+      ]);
+      expect(finishedRunStatus(second)).toBe('partial');
+      // One run, or a part taken up that lost nothing before, says nothing of it.
+      expect(whole.summary.errors.some((error) => 'refusedEarlier' in error)).toBe(false);
+    });
+
+    it('ends a part that lost nothing itself as partial when a part before it lost rows', async () => {
+      const { schema, graph } = selfLookups();
+      const contacts = schema['Contact'];
+      if (!contacts) throw new Error('no contacts');
+      // Account 3 is refused, which no account names, nor any contact here.
+      const rows = contacts.rows.filter((row) => row['AccountId'] !== sourceId('Account', 3));
+      const { second } = await stopAndResume(
+        { ...schema, Contact: { ...contacts, rows } },
+        graph,
+        10,
+        30,
+        undefined,
+        refusing(3),
+      );
+      expect(second.failedCount).toBe(0);
+      expect(second.errors.map((error) => error.refusedEarlier?.rows)).toEqual([1]);
+      expect(finishedRunStatus(second)).toBe('partial');
+    });
+
+    it('counts again the rows of a page the first part had not kept its place past, and them alone', async () => {
+      const { schema, graph } = selfLookups();
+      const withoutLastCheckpoint = (text: string): string => {
+        const lines = text.split('\n');
+        const last = lines.map((line) => line.startsWith('{"at"')).lastIndexOf(true);
+        return lines.filter((_, index) => index !== last).join('\n');
+      };
+      // Accounts 1 and 12 refused, one in each of the first two pages: the
+      // journal lost the place of the second, whose rows are sent again.
+      const { second } = await stopAndResume(
+        schema,
+        graph,
+        10,
+        20,
+        withoutLastCheckpoint,
+        refusing(1, 12),
+      );
+      expect(
+        second.errors.find((error) => error.objectApiName === 'Account' && error.refusedEarlier),
+      ).toMatchObject({ refusedEarlier: { rows: 1 } });
+      expect(
+        second.errors.find((error) => error.objectApiName === 'Account' && error.failedCount > 0),
+      ).toMatchObject({ failedCount: 1 });
+    });
+
+    it.each([{}, { everything: true as const }])(
+      'holds back the rows of a parent an earlier part saw refused, and says so (%o)',
+      async (stream) => {
+        const { schema, graph } = selfLookups();
+        const orgOptions: FakeOrgOptions = { abortAfterInserts: 30, refuse: refusing(1) };
+        const orgs = fakeOrgs(schema, orgOptions);
+        const file = memoryRunFile();
+        const store = ForgeRunStore.open(file);
+        await orgs.executor
+          .execute(graph, 'src', 'tgt', () => {}, { stream: { pageSize: 10, store, ...stream } })
+          .catch(() => undefined);
+        store.close();
+        orgOptions.abortAfterInserts = undefined;
+        const calls = orgs.insertCalls.length;
+        const again = ForgeRunStore.open(memoryRunFile(file.text()));
+        const second = await orgs.executor.execute(graph, 'src', 'tgt', () => {}, {
+          stream: { pageSize: 10, store: again, ...stream },
+        });
+        again.close();
+        // Contact 24 names account 1, refused by the first part: it is not
+        // sent, where the target would have blamed an empty AccountId.
+        const sent = orgs.insertCalls.slice(calls).reduce((sum, call) => sum + call.rows, 0);
+        expect(sent).toBe(29);
+        const heldBack = second.errors.find(
+          (error) => error.objectApiName === 'Contact' && error.failedCount > 0,
+        );
+        expect(heldBack).toMatchObject({ stage: 'scope', failedCount: 1 });
+        expect(heldBack?.samples[0]?.messages).toContain(
+          `Account ${sourceId('Account', 1)}: refused or held back by an earlier part of this run`,
+        );
+      },
+    );
 
     it('fills in the lookups and gives back the statuses the first part owed, at the end of the second', async () => {
       const { schema, graph } = statuses();
