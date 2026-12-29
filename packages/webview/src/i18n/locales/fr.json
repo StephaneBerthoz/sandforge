@@ -2542,6 +2542,8 @@
       "personContactsKept_other": "{{count}} de ces comptes étaient dans l'org cible avant l'exécution et gardent leurs champs : une insertion n'écrase aucun enregistrement.",
       "personContactsLeft_one": "{{count}} contact d'un compte personnel laissé tel quel : la plateforme le supprime avec son compte, jamais seul.",
       "personContactsLeft_other": "{{count}} contacts de comptes personnels laissés tels quels : la plateforme les supprime avec leur compte, jamais seuls.",
+      "personContactsNotReached_one": "L'exécution s'est arrêtée avant que {{count}} de ces comptes reçoive les champs de son contact : la prochaine exécution les lui donne.",
+      "personContactsNotReached_other": "L'exécution s'est arrêtée avant que {{count}} de ces comptes reçoivent les champs de leur contact : la prochaine exécution les leur donne.",
       "personContactsWithout_one": "{{count}} de ces comptes a reçu les autres champs sans {{fields}}, que l'org cible n'a pas accepté.",
       "personContactsWithout_other": "{{count}} de ces comptes ont reçu les autres champs sans {{fields}}, que l'org cible n'a pas accepté."
     },

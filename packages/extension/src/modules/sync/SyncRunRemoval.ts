@@ -781,6 +781,27 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
       );
     }
   }
+  // So is what an insert gave an account of an earlier run from its contact:
+  // the next insert reads the contact again once its pair is forgotten.
+  if (input.links?.personsOf && givenBack.length > 0) {
+    const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
+    try {
+      const persons = await input.links.personsOf(run.configId, orgs, givenBack);
+      if (persons.length > 0) {
+        await input.links.forget(
+          run.configId,
+          orgs,
+          persons.map(([, contact]) => contact),
+        );
+      }
+    } catch (err: unknown) {
+      notes.push(
+        `The contacts of the person accounts this removal gave back could not be forgotten ` +
+          `(${err instanceof Error ? err.message : String(err)}): the next insert of the ` +
+          'configuration does not give the accounts what those contacts hold.',
+      );
+    }
+  }
   return {
     result,
     planned,

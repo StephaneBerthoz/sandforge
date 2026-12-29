@@ -6,6 +6,7 @@ import {
   accountUpdateOf,
   accountWrittenBy,
   accountsGiven,
+  accountsStillWithout,
   deletedWithTheirAccount,
   isContact,
   mayHoldPersonContacts,
@@ -313,6 +314,48 @@ describe('accountsGiven', () => {
     expect(rows[0].record).toMatchObject({ PersonEmail: 'ada@example.com', Notes__pc: null });
   });
 
+  it('leaves such an account the values it holds, and one that lacks nothing alone', async () => {
+    const org = new PersonAccountOrg();
+    const [grace, ...others] = ['Hopper', 'Turing'].map((LastName) =>
+      org.hold('Account', { LastName, Level__pc: 'Silver' }),
+    );
+    org.held.set(grace, { ...org.held.get(grace), object: 'Account', Level__pc: null });
+    const rows = [grace, ...others].map((accountId) => ({
+      tie: tie({ accountId, written: undefined, earlier: true }),
+      record: { Id: accountId, Level__pc: 'Gold', LastName: 'Lovelace' },
+      source: {},
+    }));
+    // One this run created goes as it is, and is not read.
+    const own = { tie: tie(), record: { Id: 'a1', Level__pc: 'Gold' }, source: {} };
+
+    const left = await accountsStillWithout([own, ...rows], org.query);
+
+    expect(left.map(({ record }) => record)).toEqual([
+      own.record,
+      { Id: grace, Level__pc: 'Gold' },
+    ]);
+    expect(org.asked).toEqual([
+      `SELECT Id, Level__pc, LastName FROM Account WHERE Id IN ('${grace}', '${others[0]}')`,
+    ]);
+    expect(await accountsStillWithout([own], undefined)).toEqual([own]);
+    await expect(accountsStillWithout(rows, undefined)).rejects.toThrow('cannot be read');
+  });
+
+  it('takes an unticked box for empty, and gives no currency by itself', async () => {
+    const row = {
+      tie: tie({ written: undefined, earlier: true }),
+      record: { Id: 'a1', Vip__pc: true, Income__pc: 5, CurrencyIsoCode: 'EUR' },
+      source: {},
+    };
+    const holding = (over: OrgRow) => async () => [
+      { Id: 'a1', Vip__pc: false, Income__pc: 9, ...over },
+    ];
+
+    const [left] = await accountsStillWithout([row], holding({}));
+    expect(left.record).toEqual({ Id: 'a1', Vip__pc: true, CurrencyIsoCode: 'EUR' });
+    expect(await accountsStillWithout([row], holding({ Vip__pc: true }))).toEqual([]);
+  });
+
   it('gives none the configuration leaves out of the account, maps elsewhere or matches it on', () => {
     const account = objectConfig('Account', {
       operation: 'upsert',
@@ -416,6 +459,15 @@ describe('what a run says of them', () => {
     expect(lines[1]).toMatch(/^1 of the accounts was in the target before/);
     expect(lines[2]).toContain('given without Level__pc');
     expect(lines[3]).toContain('FIELD_INTEGRITY_EXCEPTION: no');
+    expect(
+      personContactsLines({
+        operation: 'insert',
+        personContacts: { records: 70, given: 2, notReached: 1 },
+      })[1],
+    ).toBe(
+      '1 of the accounts was not given the fields of its contact: the run was stopped first, and ' +
+        'the next run gives them.',
+    );
     const [left] = personContactsLines({
       operation: 'delete',
       personContacts: { records: 3, given: 0 },

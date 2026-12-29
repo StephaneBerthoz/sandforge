@@ -113,6 +113,7 @@ import {
   accountUpdateOf,
   accountWrittenBy,
   accountsGiven,
+  accountsStillWithout,
   deletedWithTheirAccount,
   isContact,
   mayHoldPersonContacts,
@@ -1136,6 +1137,15 @@ export function sentAgainWithoutLookups(
   }
   return { refused, notes };
 }
+
+/** What came of giving person accounts what their contacts hold: see `SyncOrchestrator.givePersonAccounts`. */
+type PersonAccountsGave = Pick<
+  SyncPersonContacts,
+  'given' | 'notReached' | 'refusal' | 'without'
+> & {
+  /** The accounts still to give it: refused, or not reached before the run was stopped. */
+  owed: PersonAccountGiven[];
+};
 
 /** What earlier runs of a configuration wrote, as a run begins with it: see `SyncOrchestrator.earlierLinks`. */
 interface EarlierLinks {
@@ -2735,6 +2745,20 @@ export class SyncOrchestrator {
         return stopHere(sortedObjects.slice(index));
       }
       let result: SyncObjectResult = synced;
+
+      // Stopped before the accounts of the contacts it tied were given what
+      // those hold: said, and left to the next run, whatever comes after it.
+      const notGiven = result.personContacts?.notReached;
+      if (notGiven !== undefined) {
+        await push(withPlan(result));
+        return stopHere(
+          sortedObjects.slice(index + 1),
+          [
+            personAccountsNotGiven(notGiven),
+            ...(plannedFiles ? [filesNotCopied(objectConfig)] : []),
+          ].join(' '),
+        );
+      }
 
       // The files of the records it wrote, once they are in the target: each
       // goes to the copy of its record there.
@@ -5861,7 +5885,10 @@ export class SyncOrchestrator {
    *
    * `give` then gives their accounts what they hold, once the contacts the
    * run writes are in, for a lookup of theirs at one of them; and says what
-   * it came to. `simulated` says what it would, and writes nothing.
+   * it came to. The pair of a contact whose account was not given it, for a
+   * stop or a refusal, is not kept: the next insert, which leaves out the
+   * records it holds a pair of, reads that contact again and gives it.
+   * `simulated` says what it would, and writes nothing.
    */
   private async personContactsTied(
     objectConfig: SyncObjectConfig,
@@ -5903,7 +5930,29 @@ export class SyncOrchestrator {
       if (id !== undefined) run.links.holdPersonContact(id, why);
     }
     if (met.ties.length === 0) return none;
-    const pairs = met.ties.flatMap((tie): Array<{ tie: PersonContactTie; id: string }> => {
+    const inserts = objectConfig.operation === 'insert';
+    /** Whether an account is one an earlier run of the configuration wrote, not one it linked. */
+    const wroteEarlier = ({ at, accountId }: PersonContactTie): boolean => {
+      const own = prepared.sources[at]?.['AccountId'];
+      if (typeof own !== 'string' || run.earlierLinked?.has(idKeyOf(own))) return false;
+      const copy = run.links.earlierCopyOf(own);
+      return copy !== undefined && idKeyOf(copy) === idKeyOf(accountId);
+    };
+    const ties: PersonContactTie[] = [];
+    for (const tie of met.ties) {
+      if (!inserts || tie.written?.created === true || !wroteEarlier(tie)) {
+        ties.push(tie);
+        continue;
+      }
+      // That run carried what the source's user reads on the account itself:
+      // emptied in the target since, it stays so.
+      sourceFields ??= this.sourceFieldNames(ACCOUNT);
+      const fields =
+        tie.written?.fields ??
+        new Set(((await sourceFields) ?? []).filter((name) => target.creatable.has(name)));
+      ties.push({ ...tie, written: { created: true, person: true, fields }, earlier: true });
+    }
+    const pairs = ties.flatMap((tie): Array<{ tie: PersonContactTie; id: string }> => {
       const id = prepared.sourceIds[tie.at];
       return id === undefined ? [] : [{ tie, id }];
     });
@@ -5913,7 +5962,7 @@ export class SyncOrchestrator {
         run.links.noteWritten(id, tie.contactId);
         // Its files go to it as those of a record written, but where an
         // insert leaves the person the target held as it is.
-        if (objectConfig.operation !== 'insert' || tie.written?.created === true) {
+        if (!inserts || tie.written?.created === true) {
           written?.set(id, tie.contactId);
         }
       }
@@ -5924,22 +5973,31 @@ export class SyncOrchestrator {
           objectConfig.objectApiName,
           pairs.map(({ tie, id }) => [id, tie.contactId] as const),
         );
-        // Kept with its account, which the platform deletes it with: a removal
-        // of the run takes the account alone, and a later run named the
-        // contact gone with it.
-        run.keepPersons?.(
-          objectConfig.objectApiName,
-          pairs.map(({ tie, id }) => [id, tie.contactId, { account: tie.accountId }] as const),
-        );
       }
     }
+    /** Keep the pairs, but of the accounts still to give what their contact holds. */
+    const keep = (owed: readonly PersonAccountGiven[] = []): void => {
+      if (deletes) return;
+      const waiting = new Set(owed.map(({ tie }) => idKeyOf(tie.accountId)));
+      // Each with its account, which the platform deletes it with: a removal
+      // of the run takes the account alone, and a later run named the
+      // contact gone with it.
+      run.keepPersons?.(
+        objectConfig.objectApiName,
+        pairs.flatMap(({ tie, id }) =>
+          waiting.has(idKeyOf(tie.accountId))
+            ? []
+            : [[id, tie.contactId, { account: tie.accountId }] as const],
+        ),
+      );
+    };
     const { records, sources } = prepared;
     const accounts = async (): Promise<{ given: PersonAccountGiven[]; kept: number }> =>
       deletes
         ? { given: [], kept: 0 }
         : accountsGiven({
             config: objectConfig,
-            ties: met.ties,
+            ties,
             rowAt: (at) => ({ source: sources[at], record: records[at] }),
             ...(run.account ? { account: run.account } : {}),
             target,
@@ -5960,24 +6018,42 @@ export class SyncOrchestrator {
               : {}),
           });
     const said = (kept: number, given: number): SyncPersonContacts => ({
-      records: met.ties.length,
+      records: ties.length,
       given,
       ...(kept > 0 ? { kept } : {}),
     });
+    const targetRows = query
+      ? async (soql: string) => (await query(soql)) as Array<Record<string, unknown>>
+      : undefined;
     return {
-      prepared: withoutTaken(prepared, new Set(met.ties.map(({ at }) => at))),
+      prepared: withoutTaken(prepared, new Set(ties.map(({ at }) => at))),
       simulated: async () => {
-        const { given, kept } = await accounts();
+        const { given: all, kept } = await accounts();
+        // Unread, all of it at most: the run says what the target answers.
+        const given = await accountsStillWithout(all, targetRows).catch(() => all);
         const fields = new Set(given.flatMap(({ record }) => Object.keys(record)));
         fields.delete('Id');
         return { ...said(kept, given.length), fields: [...fields].sort() };
       },
       give: async () => {
-        const { given, kept } = await accounts();
-        if (given.length === 0) return said(kept, 0);
-        await this.deps.pauseGate?.whilePaused(this.deps.signal);
-        if (this.deps.signal?.aborted) return said(kept, 0);
-        const answer = await this.givePersonAccounts(objectConfig, given, target, run);
+        const { given: all, kept } = await accounts();
+        let given: PersonAccountGiven[];
+        try {
+          given = await accountsStillWithout(all, targetRows);
+        } catch (err: unknown) {
+          keep(all);
+          return { ...said(kept, 0), refusal: err instanceof Error ? err.message : String(err) };
+        }
+        if (given.length > 0) await this.deps.pauseGate?.whilePaused(this.deps.signal);
+        if (given.length > 0 && this.deps.signal?.aborted) {
+          keep(given);
+          return { ...said(kept, 0), notReached: given.length };
+        }
+        const { owed, ...answer } =
+          given.length > 0
+            ? await this.givePersonAccounts(objectConfig, given, target, run)
+            : { owed: [], given: 0 };
+        keep(owed);
         return { ...said(kept, answer.given), ...answer };
       },
     };
@@ -5996,7 +6072,7 @@ export class SyncOrchestrator {
     given: readonly PersonAccountGiven[],
     target: TargetWriteFields,
     run: RunContext,
-  ): Promise<Pick<SyncPersonContacts, 'given' | 'refusal' | 'without'>> {
+  ): Promise<PersonAccountsGave> {
     const without = { records: 0, fields: new Set<string>() };
     const rows = given.map(({ record }) => {
       const kept = { ...record };
@@ -6012,10 +6088,24 @@ export class SyncOrchestrator {
       return kept;
     });
     const sources = given.map(({ source }) => source);
+    /** What the write itself left out of the rows it wrote. */
+    const leftOut = (
+      answer: Pick<WriteCancelledError, 'lookupsLeftOut' | 'writtenWithoutFields'>,
+    ): void => {
+      for (const { records, fields } of answer.lookupsLeftOut) {
+        without.records += records;
+        for (const field of fields) without.fields.add(field);
+      }
+      if (answer.writtenWithoutFields) {
+        without.records += answer.writtenWithoutFields.rows;
+        for (const { field } of answer.writtenWithoutFields.fields) without.fields.add(field);
+      }
+    };
     const answerOf = (
       outcomes: readonly OperationOutcome[],
       refusal?: string,
-    ): Pick<SyncPersonContacts, 'given' | 'refusal' | 'without'> => {
+      stopped = false,
+    ): PersonAccountsGave => {
       run.ownWrites?.read(ACCOUNT, sources);
       run.ownWrites?.wrote(ACCOUNT, outcomes);
       run.ownWrites?.wrote(
@@ -6028,8 +6118,11 @@ export class SyncOrchestrator {
         (fell < 0
           ? undefined
           : `${given[fell].tie.accountId}: ${outcomes[fell].errors[0] ?? 'not updated'}`);
+      const notReached = stopped ? given.length - outcomes.length : 0;
       return {
+        owed: given.filter((_, at) => outcomes[at]?.success !== true),
         given: outcomes.filter((outcome) => outcome.success).length,
+        ...(notReached > 0 ? { notReached } : {}),
         ...(words !== undefined ? { refusal: words } : {}),
         ...(without.records > 0
           ? { without: { records: without.records, fields: [...without.fields].sort() } }
@@ -6042,21 +6135,15 @@ export class SyncOrchestrator {
         rows,
         await writeRunOf(run, rows, sources, ACCOUNT),
       );
-      for (const { records, fields } of answer.lookupsLeftOut) {
-        without.records += records;
-        for (const field of fields) without.fields.add(field);
-      }
-      if (answer.writtenWithoutFields) {
-        without.records += answer.writtenWithoutFields.rows;
-        for (const { field } of answer.writtenWithoutFields.fields) without.fields.add(field);
-      }
+      leftOut(answer);
       return answerOf(answer.outcomes);
     } catch (err: unknown) {
-      // A cancel, or a call that failed: what was answered before it stands.
-      return answerOf(
-        err instanceof WriteCancelledError ? err.written : [],
-        err instanceof Error ? err.message : String(err),
-      );
+      // What was answered before the run's stop stands, and the rest is no refusal.
+      if (err instanceof WriteCancelledError) {
+        leftOut(err);
+        return answerOf(err.written, undefined, true);
+      }
+      return answerOf([], err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -6620,6 +6707,14 @@ function stoppedResult(
   };
 }
 
+/** Why a run stopped before it gave person accounts what their contacts hold. */
+function personAccountsNotGiven(count: number): string {
+  return (
+    `Cancelled before ${count} person account${count === 1 ? ' was' : 's were'} given the fields ` +
+    `of ${count === 1 ? 'its' : 'their'} contact: the next run gives them.`
+  );
+}
+
 /** Why a run stopped while the files of an object's records were copied. */
 function filesNotCopied(objectConfig: SyncObjectConfig): string {
   return (
@@ -6661,6 +6756,7 @@ function determineStatus(
       owedFell(r.lookupsFromEarlierRuns) ||
       directRelationsFell(r.directRelations) ||
       r.personContacts?.refusal !== undefined ||
+      r.personContacts?.notReached !== undefined ||
       r.writtenByThePlatform?.refusal !== undefined,
   );
   if (hasFailed || namesMissing) {

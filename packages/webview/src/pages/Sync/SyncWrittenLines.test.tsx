@@ -233,6 +233,20 @@ describe('SyncWrittenLines', () => {
     );
   });
 
+  it('says the accounts a stop left without the fields of their contact', () => {
+    render(
+      <SyncWrittenLines
+        result={{ personContacts: { records: 70, given: 3, notReached: 12 } }}
+        testId="lines"
+      />,
+    );
+
+    expect(screen.getByTestId('lines-personContactsNotReached').textContent).toBe(
+      'The run stopped before 12 of those accounts were given the fields of their contact: the ' +
+        'next run gives them.',
+    );
+  });
+
   it('says of a delete the contacts of person accounts left to go with their account', () => {
     render(
       <SyncWrittenLines

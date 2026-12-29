@@ -2542,6 +2542,8 @@
       "personContactsKept_other": "{{count}} dieser Accounts waren schon vor dem Lauf in der Ziel-Org und behalten ihre Felder: Ein Einfügen überschreibt keinen Datensatz.",
       "personContactsLeft_one": "{{count}} Kontakt eines Personenaccounts unverändert gelassen: Die Plattform löscht ihn mit seinem Account, nie allein.",
       "personContactsLeft_other": "{{count}} Kontakte von Personenaccounts unverändert gelassen: Die Plattform löscht sie mit ihrem Account, nie allein.",
+      "personContactsNotReached_one": "Der Lauf wurde gestoppt, bevor {{count}} dieser Accounts die Felder seines Kontakts erhielt: Der nächste Lauf ergänzt sie.",
+      "personContactsNotReached_other": "Der Lauf wurde gestoppt, bevor {{count}} dieser Accounts die Felder ihres Kontakts erhielten: Der nächste Lauf ergänzt sie.",
       "personContactsWithout_one": "{{count}} dieser Accounts erhielt die übrigen Felder ohne {{fields}}, was die Ziel-Org nicht angenommen hat.",
       "personContactsWithout_other": "{{count}} dieser Accounts erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org nicht angenommen hat."
     },

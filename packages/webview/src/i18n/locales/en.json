@@ -2542,6 +2542,8 @@
       "personContactsKept_other": "{{count}} of those accounts were in the target org before the run, and keep their fields: an insert writes over no record.",
       "personContactsLeft_one": "{{count}} contact of a person account left as it is: the platform deletes it with its account, and never by itself.",
       "personContactsLeft_other": "{{count}} contacts of person accounts left as they are: the platform deletes them with their account, and never by themselves.",
+      "personContactsNotReached_one": "The run stopped before {{count}} of those accounts was given the fields of its contact: the next run gives them.",
+      "personContactsNotReached_other": "The run stopped before {{count}} of those accounts were given the fields of their contact: the next run gives them.",
       "personContactsWithout_one": "{{count}} of those accounts was given the other fields without {{fields}}, which the target org did not take.",
       "personContactsWithout_other": "{{count}} of those accounts were given the other fields without {{fields}}, which the target org did not take."
     },

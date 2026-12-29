@@ -242,6 +242,11 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
           })}
         </li>
       )}
+      {(persons?.notReached ?? 0) > 0 && (
+        <li className="text-status-warning" data-testid={`${testId}-personContactsNotReached`}>
+          {t('sync.written.personContactsNotReached', { count: persons?.notReached ?? 0 })}
+        </li>
+      )}
       {(persons?.kept ?? 0) > 0 && (
         <li data-testid={`${testId}-personContactsKept`}>
           {t('sync.written.personContactsKept', { count: persons?.kept ?? 0 })}

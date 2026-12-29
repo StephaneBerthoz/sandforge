@@ -778,3 +778,51 @@ describe('removeSyncRun, of two runs that wrote over the same record, newest fir
     expect(removedSecond.earlierStamped).toEqual([{ runId: 'run-1', records: 1 }]);
   });
 });
+
+describe('removeSyncRun, of a run that gave person accounts of an earlier run what their contact holds', () => {
+  it('forgets the contact of each it gives back, for the next insert to give it again', async () => {
+    const [ADAS, GRACES] = [fakeId('003', 21), fakeId('003', 22)];
+    const org = new MemoryRestoreOrg({});
+    org.add('Account', { Id: A1, Level__pc: 'Gold' }, minutesAgo(10));
+    // Someone changed the other since: the removal leaves it.
+    org.add('Account', { Id: A2, Level__pc: 'Gold' }, minutesAgo(2));
+    const links = {
+      forget: vi.fn(async () => 1),
+      personsOf: vi.fn(async (_id: string, _orgs: unknown, accounts: readonly string[]) =>
+        [
+          [fakeId('003', 1), ADAS, { account: A1 }] as const,
+          [fakeId('003', 2), GRACES, { account: A2 }] as const,
+        ].filter(([, , { account }]) => accounts.includes(account)),
+      ),
+    };
+
+    const { result } = await removeSyncRun({
+      run: {
+        ...run(),
+        lastWriteAt: minutesAgo(10),
+        created: [],
+        overwritten: [{ objectApiName: 'Account', backup: 'before', ids: [A1, A2] }],
+      },
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      backups: {
+        batches: async () => ({
+          async *[Symbol.asyncIterator]() {
+            yield [
+              { Id: A1, Level__pc: null },
+              { Id: A2, Level__pc: null },
+            ];
+          },
+        }),
+      },
+      links,
+    });
+
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 1, keptChanged: 1 }),
+    ]);
+    const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+    expect(links.forget.mock.calls).toEqual([['cfg-1', orgs, [ADAS]]]);
+  });
+});

@@ -2542,6 +2542,8 @@
       "personContactsKept_other": "{{count}} de esas cuentas ya estaban en la org de destino antes de la ejecución y conservan sus campos: una inserción no sobrescribe ningún registro.",
       "personContactsLeft_one": "{{count}} contacto de una cuenta personal dejado como está: la plataforma lo elimina con su cuenta, nunca solo.",
       "personContactsLeft_other": "{{count}} contactos de cuentas personales dejados como están: la plataforma los elimina con su cuenta, nunca solos.",
+      "personContactsNotReached_one": "La ejecución se detuvo antes de que {{count}} de esas cuentas recibiera los campos de su contacto: la próxima ejecución se los da.",
+      "personContactsNotReached_other": "La ejecución se detuvo antes de que {{count}} de esas cuentas recibieran los campos de su contacto: la próxima ejecución se los da.",
       "personContactsWithout_one": "{{count}} de esas cuentas recibió los demás campos sin {{fields}}, que la org de destino no aceptó.",
       "personContactsWithout_other": "{{count}} de esas cuentas recibieron los demás campos sin {{fields}}, que la org de destino no aceptó."
     },

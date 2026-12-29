@@ -36,6 +36,7 @@ import {
   personContactsSoql,
 } from '../../core/common/platformRecords.js';
 import { CURRENCY_FIELD } from '../../core/common/recordCurrencies.js';
+import { columnGroups } from '../../core/common/wideRead.js';
 import { personAccountFieldOf } from '../dataops/personAccountMasking.js';
 import { notSentAsRead } from './FieldMapping.js';
 import type { OperationOutcome } from './DataSync.js';
@@ -139,6 +140,13 @@ export interface PersonContactTie {
   accountId: string;
   /** What the run wrote of that account; absent for one it did not write. */
   written?: WrittenAccount;
+  /**
+   * Set where an insert finds an account an earlier run of its configuration
+   * wrote, and its contact in none of its pairs: that run was stopped, or
+   * refused, before it gave the account what its contact holds. `written` is
+   * then what that run wrote of it.
+   */
+  earlier?: true;
 }
 
 /** The contacts of person accounts among the rows of a run. */
@@ -466,8 +474,9 @@ export interface AccountsGivenInput {
  * What to give each account of what its contact holds: the fields its own
  * write did not carry, by the account's names, of those the target takes.
  * Never one the configuration leaves out of the account, maps elsewhere or
- * matches it on. An insert gives an account it created, and leaves one the
- * target held; an update and an upsert write over both.
+ * matches it on. An insert gives an account it created, or an earlier run of
+ * its configuration that did not give it ({@link accountsStillWithout}), and
+ * leaves one the target held; an update and an upsert write over both.
  *
  * Under a run that anonymizes, each value is the one the account's own rule
  * gives it; a field no rule of the account changes takes the contact's.
@@ -511,7 +520,7 @@ export function accountsGiven(input: AccountsGivenInput): {
       const field = personAccountFieldOf(name);
       if (field === undefined || !taken.has(field) || left.has(field.toLowerCase())) continue;
       if (tie.written?.fields.has(field)) continue;
-      // Of an account just created, an empty field is empty already.
+      // Of an account a run created, an empty field is empty already.
       if (created && !isFilled(value)) continue;
       fields[field] = value;
       from.set(field, name);
@@ -548,10 +557,60 @@ export function accountsGiven(input: AccountsGivenInput): {
   }
   return {
     given: given
-      .filter(({ record }) => Object.keys(record).some((f) => f !== 'Id' && f !== CURRENCY_FIELD))
+      .filter(({ record }) => holdsAField(record))
       .map(({ tie, record, source }) => ({ tie, record, source })),
     kept,
   };
+}
+
+/** Whether an update of an account carries more than its id and a currency. */
+const holdsAField = (record: Row): boolean =>
+  Object.keys(record).some((field) => field !== 'Id' && field !== CURRENCY_FIELD);
+
+/**
+ * `given`, its accounts an earlier run created given the fields the target
+ * holds empty alone: someone may have set the others since, and an insert
+ * writes over nothing. One that lacks none is left out.
+ *
+ * @throws What the target answered a read it refused.
+ */
+export async function accountsStillWithout(
+  given: readonly PersonAccountGiven[],
+  query: Query | undefined,
+): Promise<PersonAccountGiven[]> {
+  const asked = given.filter(({ tie }) => tie.earlier);
+  if (asked.length === 0) return [...given];
+  if (!query) throw new Error('the target cannot be read here');
+  const fields = new Set(asked.flatMap(({ record }) => Object.keys(record)));
+  fields.delete(CURRENCY_FIELD);
+  const held = new Map<string, Row>();
+  for (let from = 0; from < asked.length; from += PERSON_CONTACT_READS_PER_STATEMENT) {
+    const ids = asked
+      .slice(from, from + PERSON_CONTACT_READS_PER_STATEMENT)
+      .map(({ tie }) => `'${sanitizeSoqlValue(tie.accountId)}'`)
+      .join(', ');
+    for (const columns of columnGroups([...fields].map((name) => assertSoqlIdentifier(name)))) {
+      for (const row of await query(
+        `SELECT ${columns.join(', ')} FROM ${ACCOUNT} WHERE Id IN (${ids})`,
+      )) {
+        const key = idKey(row['Id']);
+        held.set(key, { ...held.get(key), ...row });
+      }
+    }
+  }
+  return given.flatMap((one) => {
+    if (!one.tie.earlier) return [one];
+    const there = held.get(idKey(one.tie.accountId));
+    // An unticked box is what the platform gives one no write carried.
+    const lacks = (field: string): boolean =>
+      there !== undefined && (!isFilled(there[field]) || there[field] === false);
+    const record = Object.fromEntries(
+      Object.entries(one.record).filter(
+        ([field]) => field === 'Id' || field === CURRENCY_FIELD || lacks(field),
+      ),
+    );
+    return holdsAField(record) ? [{ ...one, record }] : [];
+  });
 }
 
 /** The account a contact of the source is the person of, as far as the contact tells it. */
@@ -645,7 +704,7 @@ export function personContactsLines(
         'platform deletes with their account and never by themselves.',
     ];
   }
-  const { records, given, kept, refusal, without } = said;
+  const { records, given, kept, notReached, refusal, without } = said;
   return [
     `${records} record(s) written by the platform with their person account, not sent: each linked ` +
       `to the contact the target holds with it; ${given} of the accounts given the fields of ` +
@@ -655,6 +714,13 @@ export function personContactsLines(
       ? [
           `${accountsOf(without.records)} given without ${without.fields.join(', ')}, which the ` +
             'target does not take there.',
+        ]
+      : []),
+    ...(notReached
+      ? [
+          `${accountsOf(notReached)} ${notReached === 1 ? 'was' : 'were'} not given the fields of ` +
+            `${notReached === 1 ? 'its' : 'their'} contact: the run was stopped first, and the ` +
+            'next run gives them.',
         ]
       : []),
     ...(refusal !== undefined ? [`An account was not given its contact's fields: ${refusal}`] : []),

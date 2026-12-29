@@ -13,6 +13,8 @@ import {
 } from '../../test/personAccountOrg.js';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync } from './DataSync.js';
+import { PauseGate } from './PauseGate.js';
+import { WriteCancelledError } from './WriteCancelledError.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import { SyncIdMap, type SyncIdMapStore } from './SyncIdMap.js';
@@ -647,6 +649,210 @@ describe('SyncOrchestrator — what the contact of a person account holds and it
       { ContactId: target.held.get(ada)?.PersonContactId },
     ]);
     expect(run.status).toBe('partial');
+  });
+
+  /** Ada and her contact alone, her level read on her contact only: her account is given it. */
+  const adaAlone = (): Record<string, OrgRow[]> => ({
+    Account: [account()].map(({ Level__pc: _, ...row }) => row),
+    Contact: [contact()],
+    Case: [{ Id: '500000000000001AAA', Subject: 'Notes', ContactId: ADA_CONTACT }],
+  });
+  const levelOf = (target: PersonAccountOrg): unknown =>
+    target.one('Account', 'LastName', 'Lovelace').Level__pc;
+  /** A user who stops the run once the target answered which contact her account has. */
+  function stopped(target: PersonAccountOrg, when: string): Partial<SyncOrchestratorDeps> {
+    const controller = new AbortController();
+    const pauseGate = new PauseGate();
+    return {
+      signal: controller.signal,
+      pauseGate,
+      queryTargetRows: async (soql) => {
+        const rows = await target.query(soql);
+        if (soql.startsWith('SELECT Id, PersonContactId')) {
+          if (when === 'as the target answers') controller.abort();
+          else {
+            pauseGate.pause();
+            setTimeout(() => controller.abort(), 0);
+          }
+        }
+        return rows;
+      },
+    };
+  }
+  const STOPS = ['as the target answers', 'while the run is paused'];
+
+  describe.each(STOPS)('a run stopped %s before her account is given it', (when) => {
+    it.each([
+      ['the last object', ACCOUNTS_AND_CONTACTS],
+      ['an object with others after it', [...ACCOUNTS_AND_CONTACTS, objectConfig('Case', 2)]],
+    ])('says so, and the next insert gives it, her contact %s', async (_, objects) => {
+      const target = new PersonAccountOrg();
+      const idMap = keptPairs();
+
+      const first = await orchestrator(target, adaAlone(), {
+        idMap,
+        ...stopped(target, when),
+      }).execute(configOf(objects));
+
+      expect(first).toMatchObject({ status: 'partial', cancelled: true });
+      expect(first.error).toContain('before 1 person account was given');
+      expect(resultOf(first, 'Contact').personContacts).toEqual({
+        records: 1,
+        given: 0,
+        notReached: 1,
+      });
+      expect(target.all('Case')).toEqual([]);
+
+      const again = await orchestrator(target, adaAlone(), { idMap }).execute(configOf(objects));
+
+      expect(levelOf(target)).toBe('Gold');
+      expect(resultOf(again, 'Contact').personContacts).toEqual({ records: 1, given: 1 });
+      expect(target.all('Account')).toHaveLength(1);
+      expect(again.status).toBe('success');
+
+      const sent = target.sentOf('update', 'Account').length;
+      const third = await orchestrator(target, adaAlone(), { idMap }).execute(configOf(objects));
+      expect(target.sentOf('update', 'Account')).toHaveLength(sent);
+      expect(resultOf(third, 'Contact').alreadyLinked).toBe(1);
+    });
+
+    it('leaves the watermark of the contacts where it was, and the next delta gives it', async () => {
+      const target = new PersonAccountOrg();
+      const { deltaStore, deltaReads, marks } = delta();
+      const config = configOf(
+        [
+          objectConfig('Account', 0, { operation: 'upsert', externalIdField: 'Number__c' }),
+          objectConfig('Contact', 1, { operation: 'upsert', externalIdField: 'Key__c' }),
+        ],
+        { mode: 'delta' },
+      );
+
+      const first = await orchestrator(target, adaAlone(), {
+        deltaStore,
+        deltaReads,
+        ...stopped(target, when),
+      }).execute(config);
+
+      expect(first).toMatchObject({ status: 'partial', cancelled: true });
+      expect(marks()).toEqual(['Account']);
+
+      const again = await orchestrator(target, adaAlone(), { deltaStore, deltaReads }).execute(
+        config,
+      );
+      expect(levelOf(target)).toBe('Gold');
+      expect(marks()).toEqual(['Account', 'Contact']);
+      expect(again.status).toBe('success');
+    });
+  });
+
+  it('is given by the next insert to the accounts a stop left, and not again to the others', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const GRACE = { Id: '001000000000003AAA', LastName: 'Hopper', Number__c: 'A-3' };
+    const rows = adaAlone();
+    rows.Account.push({ ...rows.Account[0], ...GRACE, PersonContactId: '003000000000003AAA' });
+    rows.Contact.push(
+      contact({ Id: '003000000000003AAA', AccountId: GRACE.Id, LastName: 'Hopper', Key__c: 'K-3' }),
+    );
+    // The first of the two went before the stop.
+    const cut = Object.assign(Object.create(target) as PersonAccountOrg, {
+      update: async (object: string, records: OrgRow[]) => {
+        throw new WriteCancelledError(object, await target.update(object, records.slice(0, 1)));
+      },
+    });
+
+    const first = await orchestrator(cut, rows, { idMap }).execute(configOf(ACCOUNTS_AND_CONTACTS));
+
+    expect(resultOf(first, 'Contact').personContacts).toEqual({
+      records: 2,
+      given: 1,
+      notReached: 1,
+    });
+    expect(first).toMatchObject({ status: 'partial', cancelled: true });
+
+    await orchestrator(target, rows, { idMap }).execute(configOf(ACCOUNTS_AND_CONTACTS));
+
+    expect(target.sentOf('update', 'Account')).toEqual([
+      { Id: target.one('Account', 'LastName', 'Lovelace').Id, Level__pc: 'Gold' },
+      { Id: target.one('Account', 'LastName', 'Hopper').Id, Level__pc: 'Gold' },
+    ]);
+  });
+
+  it('is given by the next insert when the target refused it to the first', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const refusing = Object.assign(Object.create(target) as PersonAccountOrg, {
+      update: async (_object: string, records: OrgRow[]) =>
+        records.map(() => ({ success: false, errors: ['UNABLE_TO_LOCK_ROW: busy'] })),
+    });
+    const config = configOf(ACCOUNTS_AND_CONTACTS);
+    const first = await orchestrator(refusing, adaAlone(), { idMap }).execute(config);
+    expect(first.status).toBe('partial');
+
+    const dry = await orchestrator(target, adaAlone(), { idMap }).simulate(config);
+    expect(dry.objects[1].personContacts).toEqual({ records: 1, given: 1 });
+    expect(dry.objects[1].notes.join('\n')).toContain('Level__pc');
+
+    const again = await orchestrator(target, adaAlone(), { idMap }).execute(config);
+    expect(levelOf(target)).toBe('Gold');
+    expect(again.status).toBe('success');
+  });
+
+  it('is left as someone set it in the target since the run that did not give it', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const config = configOf(ACCOUNTS_AND_CONTACTS);
+    await orchestrator(target, adaAlone(), { idMap, ...stopped(target, STOPS[0]) }).execute(config);
+    await target.update('Account', [
+      { Id: target.one('Account', 'LastName', 'Lovelace').Id, Level__pc: 'Silver' },
+    ]);
+
+    const again = await orchestrator(target, adaAlone(), { idMap }).execute(config);
+
+    expect(levelOf(target)).toBe('Silver');
+    expect(resultOf(again, 'Contact').personContacts).toEqual({ records: 1, given: 0 });
+    expect(again.status).toBe('success');
+  });
+
+  it('is not given back where the account held it and someone emptied it since', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    // The accounts alone first, her level read on hers.
+    await orchestrator(target, people(), { idMap }).execute(configOf([objectConfig('Account', 0)]));
+    await target.update('Account', [
+      { Id: target.one('Account', 'LastName', 'Lovelace').Id, Level__pc: null },
+    ]);
+    const held = target.writeFields('Account').fields ?? [];
+
+    const run = await orchestrator(target, people(), {
+      idMap,
+      sourceFields: async (object) => ({ fields: object === 'Account' ? held : [] }),
+    }).execute(configOf(ACCOUNTS_AND_CONTACTS));
+
+    expect(levelOf(target)).toBeNull();
+    expect(resultOf(run, 'Contact').personContacts).toEqual({ records: 1, given: 0 });
+  });
+
+  it('is tried again by the next insert when what the account holds could not be read', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const config = configOf(ACCOUNTS_AND_CONTACTS);
+    await orchestrator(target, adaAlone(), { idMap, ...stopped(target, STOPS[0]) }).execute(config);
+
+    const unread = await orchestrator(target, adaAlone(), {
+      idMap,
+      queryTargetRows: async (soql) => {
+        if (/^SELECT Id, .*Level__pc.* FROM Account/.test(soql)) {
+          throw new Error('QUERY_TIMEOUT: too long');
+        }
+        return target.query(soql);
+      },
+    }).execute(config);
+    expect(resultOf(unread, 'Contact').personContacts?.refusal).toContain('QUERY_TIMEOUT');
+    expect(unread.status).toBe('partial');
+
+    await orchestrator(target, adaAlone(), { idMap }).execute(config);
+    expect(levelOf(target)).toBe('Gold');
   });
 
   it('goes to the account masked as the account’s, and nothing of the contact in clear', async () => {

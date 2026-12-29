@@ -287,10 +287,12 @@ export class SyncRunLinks {
    * earlier run of the configuration wrote, if either did.
    */
   targetOf(sourceId: string): string | undefined {
-    return (
-      this.standing(this.written.get(idKey(sourceId))) ??
-      this.standing(this.earlier.get(idKey(sourceId)))
-    );
+    return this.standing(this.written.get(idKey(sourceId))) ?? this.earlierCopyOf(sourceId);
+  }
+
+  /** The copy an earlier run of the configuration made of a source record, if the target keeps it. */
+  earlierCopyOf(sourceId: string): string | undefined {
+    return this.standing(this.earlier.get(idKey(sourceId)));
   }
 
   /**
@@ -298,7 +300,7 @@ export class SyncRunLinks {
    * earlier run's copy of it stands in for it.
    */
   refusedObjectOf(sourceId: string): string | undefined {
-    if (this.standing(this.earlier.get(idKey(sourceId))) !== undefined) return undefined;
+    if (this.earlierCopyOf(sourceId) !== undefined) return undefined;
     return this.refused.get(idKey(sourceId));
   }
 }

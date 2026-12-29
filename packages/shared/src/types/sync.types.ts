@@ -982,6 +982,11 @@ export interface SyncPersonContacts {
    * over no record: the target keeps the fields it holds. Absent when none.
    */
   kept?: number;
+  /**
+   * Of their accounts, those the run was stopped before it gave the fields of
+   * their contact: the next run gives them. Absent when none.
+   */
+  notReached?: number;
   /** What the target answered an update of them it refused: the run is `partial`. */
   refusal?: string;
   /** Of those given, how many went without a field, and which: a lookup at a record the target has not. */
