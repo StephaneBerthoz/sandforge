@@ -44,7 +44,7 @@ import {
 import type { BeforeRunTake } from '../checkpoint/beforeRunCheckpoint.js';
 import { beforeRunFailedWords } from '../checkpoint/beforeRunCheckpoint.js';
 import type { ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
-import type { RUN_CANCELLED } from '../forge/forgeAudit.js';
+import type { StagingStopCode } from '../checkpoint/stagingQuestion.js';
 import {
   isMuteRefusedError,
   mutePartOf,
@@ -1203,7 +1203,7 @@ export type SyncGateCode =
   | 'SYNC_WRITE_DECLINED'
   | 'SYNC_CONFIRMATION_UNAVAILABLE'
   | typeof CHECKPOINT_REFUSED
-  | typeof RUN_CANCELLED
+  | StagingStopCode
   | MuteRefusalCode;
 
 /**

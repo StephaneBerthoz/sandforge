@@ -22,9 +22,16 @@ import {
   stagingRefusal,
   stagingWords,
   type StagingAct,
+  type StagingStopCode,
 } from '../src/modules/checkpoint/stagingQuestion.js';
+import { RUN_CANCELLED } from '../src/modules/forge/forgeAudit.js';
 import { typed, type PromptStreams } from './prompt.js';
 import type { RunRefusal } from './runRefused.js';
+
+/** Why a command goes no further in a sandbox marked Staging. */
+export interface StagingStop extends RunRefusal {
+  code: StagingStopCode;
+}
 
 /** The flag that answers the question where none is asked. */
 export const ACCEPT_STAGING = '--accept-staging';
@@ -49,13 +56,18 @@ export interface StagingAsk extends StagingArgs {
   deletes: number;
   /** How many it writes besides. */
   others?: number;
+  /** Whether it deletes records nobody counted: the deletions a delta run carries. */
+  uncounted?: boolean;
   /** The command's own checkpoint store, when it is given one: the mark is read there too. */
   store?: string;
 }
 
 /** Whether the panel would ask before this in that org. */
-async function asks({ organizationId, deletes, others = 0, store }: StagingAsk): Promise<boolean> {
-  const writes = { deletes, others, adds: false, deletedObjects: [], objects: [] };
+async function asks(ask: StagingAsk): Promise<boolean> {
+  const { organizationId, deletes, others = 0, uncounted, store } = ask;
+  const writes = uncounted
+    ? undefined
+    : { deletes, others, adds: false, deletedObjects: [], objects: [] };
   return asksOnStaging(writes) && (await orgMarkedStaging(organizationId, store));
 }
 
@@ -64,9 +76,21 @@ async function asks({ organizationId, deletes, others = 0, store }: StagingAsk):
  * or a dry run says a run would be refused for. None when the panel would let
  * it through without a word, or once the line accepts it.
  */
-export async function stagingUnconfirmed(ask: StagingAsk): Promise<RunRefusal | undefined> {
+export async function stagingUnconfirmed(ask: StagingAsk): Promise<StagingStop | undefined> {
   if (ask.acceptStaging || !(await asks(ask))) return undefined;
   return stagingRefusal(ask.target, ask.act);
+}
+
+/** The terminal a question is put at, and what stops the command while it waits. */
+interface AtTerminal {
+  streams?: PromptStreams;
+  stopped?: AbortSignal;
+}
+
+/** Whether the target's alias was typed, once told why it is asked. */
+async function aliasTyped(target: string, toDo: string, at: AtTerminal): Promise<boolean> {
+  const question = `${stagingWords(target)} Type ${target} to ${toDo}:`;
+  return (await typed(question, at.streams, at.stopped)) === target;
 }
 
 /**
@@ -82,18 +106,48 @@ export async function stagingUnconfirmed(ask: StagingAsk): Promise<RunRefusal | 
 export async function stagingStop(
   ask: StagingAsk,
   toDo: string,
-  at: { streams?: PromptStreams; stopped?: AbortSignal } = {},
-): Promise<RunRefusal | undefined> {
+  at: AtTerminal = {},
+): Promise<StagingStop | undefined> {
   const refusal = await stagingUnconfirmed(ask);
   if (refusal === undefined || at.stopped?.aborted) return undefined;
   if ((at.streams?.input ?? process.stdin).isTTY !== true) return refusal;
-  const answer = await typed(
-    `${stagingWords(ask.target)} Type ${ask.target} to ${toDo}:`,
-    at.streams,
-    at.stopped,
-  );
-  if (answer === ask.target || at.stopped?.aborted) return undefined;
+  if ((await aliasTyped(ask.target, toDo, at)) || at.stopped?.aborted) return undefined;
   return { code: 'DECLINED', message: 'Nothing was deleted.' };
+}
+
+/** What a run stopped while its question waited ends on. */
+const STOPPED = {
+  code: RUN_CANCELLED,
+  message: 'The run was stopped before its first write: nothing was written.',
+} as const;
+
+/** Where a run that writes stands when it comes to its first write. */
+interface RunAt extends AtTerminal {
+  /** The JSON is a script's, which answers no question. */
+  json: boolean;
+  /** It writes nothing and asks nothing: it says what a run would be refused for. */
+  dryRun?: boolean;
+  /** Whether the run is refused already: nothing is asked of it at a terminal. */
+  refused?: boolean;
+}
+
+/**
+ * Ask it of a run that writes, the last of its gates. One refused for another
+ * reason is told this one beside it where nobody would answer the question,
+ * so that the line given again answers for both.
+ *
+ * @returns Why the run goes no further, or nothing when it may. A stop that
+ *   came while the question waited is a reason too: no checkpoint is taken
+ *   nor automation muted after it.
+ */
+export async function runStagingStop(ask: StagingAsk, at: RunAt): Promise<StagingStop | undefined> {
+  const refusal = await stagingUnconfirmed(ask);
+  const terminal = (at.streams?.input ?? process.stdin).isTTY === true;
+  if (refusal === undefined || at.json || at.dryRun || !terminal) return refusal;
+  if (at.refused) return undefined;
+  const goes = await aliasTyped(ask.target, `run the ${ask.act}`, at);
+  if (at.stopped?.aborted) return STOPPED;
+  return goes ? undefined : { code: 'DECLINED', message: 'Nothing was written.' };
 }
 
 /** A command's own question, after why it is asked when `staged` says it is. */
@@ -135,6 +189,22 @@ export function writeOverStagingHelp(act: string, elsewhere = ''): string {
                          hold real data. Without it the question of ${act}
                          says so, and --yes is refused, exit 1
                          (STAGING_UNCONFIRMED), nothing written${elsewhere}
+`;
+}
+
+/**
+ * What the help of a run that writes says of the flag, on the lines above its
+ * next option.
+ *
+ * @param more - What it asks before besides the volume, on lines of its own.
+ */
+export function runStagingHelp(more = ''): string {
+  return `  --accept-staging       write more than 10,000 records${more === '' ? ' ' : `,\n${more}\n                         `}in a sandbox marked
+                         Staging in the extension on this machine, which may
+                         hold real data. Without it the run asks for the
+                         target's alias at a terminal, and is refused with
+                         --json or elsewhere, exit 1 (STAGING_UNCONFIRMED),
+                         nothing written                   (default: off)
 `;
 }
 

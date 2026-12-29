@@ -32,6 +32,7 @@
  * Usage:
  *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
  *     --source SRC --target TGT --object Account --object Contact [--accept-emails]
+ *     [--accept-staging]
  *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
  *     --config-file <config.json> --store <dir> --source SRC --target TGT
  *   pnpm exec tsx packages/extension/cli/sandforge-sync.ts \
@@ -434,7 +435,16 @@ import {
   type CommandCheckpointAsk,
 } from './beforeRunCheckpoint.js';
 import { saidLine, saidLines, saidThrown } from './saidLine.js';
-import { ACCEPT_STAGING, REMOVAL_STAGING_HELP, removalStop } from './stagingGate.js';
+import {
+  ACCEPT_STAGING,
+  REMOVAL_STAGING_HELP,
+  removalStop,
+  runStagingHelp,
+  runStagingStop,
+  stagingArgsOf,
+  type StagingArgs,
+} from './stagingGate.js';
+import { guardedOperationOf } from '../src/modules/sync/guardedOperation.js';
 import { holdOutputWhole } from './wholeOutput.js';
 import {
   FILES_AS_IS_FLAG,
@@ -456,6 +466,11 @@ import {
   syncAnonymizationOf,
   syncAnonymizes,
 } from '../src/modules/sync/syncAnonymization.js';
+
+/** What else a sync asks before in a sandbox marked Staging, in its help. */
+const DELETIONS_STAGED =
+  '                         or a delta configuration that carries the deletions of\n' +
+  '                         the source, whatever it finds of them,';
 
 const HELP = `sandforge sync — run a Sync between two orgs, without the editor.
 
@@ -589,7 +604,7 @@ Options:
                          it is not needed. --mute-automation keeps quiet what
                          tests the org's bypass; what an Apex trigger sends is
                          read nowhere                      (default: off)
-${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
+${runStagingHelp(DELETIONS_STAGED)}${checkpointFirstHelp({ run: 'the run', simulation: '--dry-run' })}
   --help                 this text
 
 Run a saved configuration:
@@ -852,7 +867,8 @@ the removal could not be started, either was refused
 before it wrote anything — a production target among the reasons; for the
 run, more data storage than the target has left, more emails or API requests
 than it has left today, emails it delivers without --accept-emails
-(EMAILS_NOT_ACCEPTED), a checkpoint asked first refused or not taken
+(EMAILS_NOT_ACCEPTED), a sandbox marked Staging without --accept-staging
+(STAGING_UNCONFIRMED), a checkpoint asked first refused or not taken
 (CHECKPOINT_REFUSED), files it may not copy (FILES_NOT_ACCEPTED,
 FILE_STORAGE_EXCEEDED, ...), a count of its records that failed
 (SYNC_COUNT_UNREAD) — a dry run that says the run would be refused,
@@ -887,7 +903,7 @@ interface ObjectSpec {
 }
 
 /** Everything the command line settled. */
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   source: string;
   target: string;
   /**
@@ -986,6 +1002,7 @@ const RUN_FLAGS: CommandFlags = {
     '--fail-on-partial',
     '--mute-automation',
     '--accept-emails',
+    ACCEPT_STAGING,
     ANONYMIZE_EVERYTHING_FLAG,
     ...CHECKPOINT_FIRST_FLAGS.switches,
   ],
@@ -1122,6 +1139,7 @@ export function parseArgs(
       failOnPartial: has('--fail-on-partial'),
       muteAutomation: has('--mute-automation'),
       acceptEmails: has('--accept-emails'),
+      ...stagingArgsOf(args),
       ...asked,
       configFile,
       store,
@@ -1244,6 +1262,7 @@ export function parseArgs(
     failOnPartial: has('--fail-on-partial'),
     muteAutomation: has('--mute-automation'),
     acceptEmails: has('--accept-emails'),
+    ...stagingArgsOf(args),
     ...asked,
     ...(sfdmu ? { sfdmu } : {}),
   };
@@ -2771,6 +2790,24 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
    * again for the next.
    */
   let alsoRefusedAtGate: RunRefusal[] = [];
+  /**
+   * Production Guard's question of a sandbox marked Staging, on the last of
+   * the gate: a configuration that carries the source's deletions deletes
+   * there, as the panel asks of it, however few it finds.
+   */
+  const stagingOf = (check: SyncWriteCheck | undefined, refused: boolean) =>
+    runStagingStop(
+      {
+        act: 'sync',
+        target: args.target,
+        organizationId: storageOrgId ?? '',
+        deletes: 0,
+        others: check?.total ?? 0,
+        uncounted: guardedOperationOf(config) === 'delete',
+        ...(args.acceptStaging ? { acceptStaging: true } : {}),
+      },
+      { json: args.json, dryRun: args.dryRun, refused, stopped: controller.signal },
+    );
   /** A reason of the gate, in the command's words: the checkpoint's, its flag. */
   const commandWords = (stop: SyncGateStop): RunRefusal => {
     const said = inTheCommandsWords({ go: false, ...stop });
@@ -2795,7 +2832,10 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         .map(({ code, message }) => ({ code, message }));
       // Measured for a real run its mute refused: every reason of its gate
       // refuses it too.
-      if (!args.dryRun) alsoRefusedAtGate = stops.map(commandWords);
+      if (!args.dryRun) {
+        const staged = await stagingOf(measured.check, true);
+        alsoRefusedAtGate = [...stops.map(commandWords), ...(staged ? [staged] : [])];
+      }
       return measured.check;
     },
     hold: async (counted) => {
@@ -2818,6 +2858,9 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       });
       const [first, ...others] = syncGateStops(measured, { policy: 'refuse', org: args.target });
       alsoRefusedAtGate = !answer.go && first?.code === answer.code ? others.map(commandWords) : [];
+      const staged = await stagingOf(measured.check, !answer.go);
+      if (staged && answer.go) return { check: measured.check, answer: { go: false, ...staged } };
+      if (staged) alsoRefusedAtGate.push(staged);
       // Taken once the gate let the run through, the flags the answer a
       // question would have had, and before the mute's lease: refused, it
       // refuses the run with nothing assigned and nothing written.
@@ -3157,6 +3200,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
       checkpointFailed ??
       (checkpointPlanned?.refusal ? checkpointRefusedWords(checkpointPlanned.refusal) : undefined);
     const unwritable = simulation.writeCheck?.unwritable ?? [];
+    const stagingRefused = await stagingOf(simulation.writeCheck, true);
     // Each with the code a real run is refused with: the words alone, a
     // pipeline could not tell one refusal from another. In the order a real
     // run meets them, its mute then its gate's: the first is the one it is
@@ -3176,6 +3220,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
         : undefined,
       ...gateRefused,
       emailsRefused,
+      stagingRefused,
     ].filter((reason): reason is RunRefusal => reason !== undefined);
     const elapsed = elapsedSince(t0);
     // What it ends on, last on stderr under --json: what a real run would
@@ -3225,6 +3270,7 @@ async function syncMain(argv: string[], hold: (release: () => void) => void): Pr
     }
     const owed = textsOwedSaid(simulation.objects);
     if (owed !== undefined) log(`  ${owed}`);
+    if (stagingRefused) log(`  ${wouldBeRefusedLine(stagingRefused)}`);
     log(`\ndone in ${elapsed}ms`);
     if (verdict) sayDryRunVerdict(verdict, say);
     return;

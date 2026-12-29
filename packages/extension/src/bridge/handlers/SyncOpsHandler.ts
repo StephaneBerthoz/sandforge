@@ -17,7 +17,6 @@ import type {
   SyncExecutionResult,
   SyncHistoryEntry,
   SyncObjectConfig,
-  SyncOperation,
   SyncRunControlAnswer,
   SyncSimulationResult,
 } from '@sandforge/shared';
@@ -70,6 +69,7 @@ import { endedByItsFile, endStoppedRun, withTheWayOut } from './stoppedRunEnd.js
 import { RUN_FILE_UNWRITTEN, runFileStoppedWords } from '../../core/engine/callLines.js';
 import { SyncConfigStore } from '../../modules/sync/SyncConfigStore.js';
 import { articleSource } from '../../modules/sync/articleSource.js';
+import { guardedOperationOf } from '../../modules/sync/guardedOperation.js';
 import { sourceRowsOver, type SourceRowsFn } from '../../modules/sync/sourceLookups.js';
 import { textsOwedOf } from '../../modules/sync/textsOwed.js';
 import { keepOrgClock } from '../../modules/sync/clockReadings.js';
@@ -294,24 +294,12 @@ const SYNC_TYPES = new Set([
 ]);
 
 /**
- * Severity ranking used to collapse a multi-object sync into the single
- * operation the Production Guard judges. Highest wins, so one `delete` object
- * makes the whole run destructive in the guard's eyes.
- */
-const SYNC_OPERATION_SEVERITY: Record<SyncOperation, number> = {
-  insert: 0,
-  update: 1,
-  upsert: 2,
-  delete: 3,
-};
-
-/**
  * Build the Production Guard request describing a sync run on its target org.
  *
  * The guard judges one operation on one object, while a sync config carries
  * one operation per object — both are collapsed conservatively:
  * - `operation`: the most destructive operation configured (see
- *   {@link SYNC_OPERATION_SEVERITY}). This used to be hard-coded to
+ *   {@link guardedOperationOf}). This used to be hard-coded to
  *   `'upsert'`, which presented a delete-mode sync as a write and let it
  *   straight past the rule that blocks destructive operations on production.
  *   A delta run that carries the source's deletions is judged as the delete
@@ -339,18 +327,11 @@ export function syncGuardRequest(
   targetOrg: OrgTypeAndEdition | undefined,
 ): OperationRequest {
   const objects = config.objects ?? [];
-  let operation: SyncOperation = 'insert';
-  for (const object of objects) {
-    if (SYNC_OPERATION_SEVERITY[object.operation] > SYNC_OPERATION_SEVERITY[operation]) {
-      operation = object.operation;
-    }
-  }
-  if (config.mode === 'delta' && config.propagateDeletes === true) operation = 'delete';
   const objectNames = objects.map((o) => o.objectApiName);
   return {
     orgId: config.targetOrgId,
     orgTier: guardTierOf(targetOrg),
-    operation,
+    operation: guardedOperationOf(config),
     objectName: objectNames.length > 0 ? objectNames.join(', ') : 'SyncData',
     recordCount: 'unknown',
     module: 'sync',

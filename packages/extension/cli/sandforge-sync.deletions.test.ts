@@ -41,6 +41,8 @@ import { DONE_EXIT, FAILED_EXIT } from './exitCodes.js';
 import { main } from './sandforge-sync.js';
 import { loadOrg, makeConn } from './sfSession.js';
 import { runInProcess } from './testing/envWorld.js';
+import { onTerminal } from './testing/onTerminal.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { fakeId } from '../src/test/sampleSource.js';
 
 const TARGET_ID = '00D000000000002AAA';
@@ -115,9 +117,9 @@ type DeleteAnswer = { id: string; success: boolean; errors: unknown[] };
  * still holds an account of each key. A record deleted goes to its bin, which
  * an undelete takes it out of. `onDelete` is handed the ids of each call
  * before it answers; what it returns is the answer, what it throws the call
- * throws.
+ * throws. `counted` is how many accounts the source says a run has to write.
  */
-function orgs(onDelete: (ids: string[], call: number) => DeleteAnswer[] | undefined) {
+function orgs(onDelete: (ids: string[], call: number) => DeleteAnswer[] | undefined, counted = 0) {
   const held = new Map(KEYS.map((key) => [inTarget(key), key]));
   const bin = new Map<string, string>();
   const calls: string[][] = [];
@@ -141,7 +143,7 @@ function orgs(onDelete: (ids: string[], call: number) => DeleteAnswer[] | undefi
     ...shared,
     query: async (soql: string) => {
       if (soql.includes('FROM Organization')) return organization('00D000000000001AAA');
-      if (/COUNT\(\)/.test(soql)) return { records: [], totalSize: 0, done: true };
+      if (/COUNT\(\)/.test(soql)) return { records: [], totalSize: counted, done: true };
       if (soql.includes('IsDeleted = true')) {
         return page(
           KEYS.map((key, n) => ({
@@ -210,7 +212,7 @@ function orgs(onDelete: (ids: string[], call: number) => DeleteAnswer[] | undefi
 }
 
 /** The saved configuration the runs are of: accounts by their key, one a call. */
-function savedConfiguration(): string {
+function savedConfiguration(over: Record<string, unknown> = {}): string {
   const file = join(dir, 'deletions.sandforge-sync.json');
   writeFileSync(
     file,
@@ -236,18 +238,20 @@ function savedConfiguration(): string {
       ],
       conflictStrategy: 'source_wins',
       enableRollback: false,
+      ...over,
     }),
   );
   return file;
 }
 
-const syncOnce = (...more: string[]) =>
+/** A run of the configuration of `file`, its answer in lines. */
+const syncOf = (file: string, ...more: string[]) =>
   runInProcess(() =>
     main([
       'node',
       'sandforge-sync.ts',
       '--config-file',
-      savedConfiguration(),
+      file,
       '--store',
       join(dir, 'store'),
       '--source',
@@ -255,9 +259,10 @@ const syncOnce = (...more: string[]) =>
       '--target',
       'TGT',
       ...more,
-      '--json',
     ]),
   );
+
+const syncOnce = (...more: string[]) => syncOf(savedConfiguration(), ...more, '--json');
 
 /** The run the deletions are looked for from: it reads nothing, and records its watermark. */
 async function earlierRun(): Promise<void> {
@@ -275,7 +280,8 @@ function runFileRefused(): void {
 }
 
 interface Answer {
-  refused?: { code: string };
+  refused?: { code: string; message: string };
+  wouldBeRefusedCodes?: string[];
   result: {
     status: string;
     stopped?: { code: string; message: string };
@@ -391,5 +397,103 @@ describe('sandforge-sync, the deletions of a delta run in its file', () => {
 
     expect(removed.code, removed.stderr).toBe(DONE_EXIT);
     for (const key of ['K1', 'K2', 'K3']) expect(pair.held.get(inTarget(key)), key).toBe(key);
+  });
+});
+
+describe('sandforge-sync, the deletions of a delta run in a sandbox the editor marks Staging', () => {
+  const REFUSED =
+    'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a sync ' +
+    'deletes records there, or writes more than 10,000. Sync refused; give --accept-staging to ' +
+    'run it all the same. No record was written.';
+
+  /** The pair once the first run is past, the target marked since. */
+  const markedAfterTheFirst = async () => {
+    const pair = orgs(() => undefined);
+    await earlierRun();
+    await keepStagingMark(TARGET_ID, true);
+    return pair;
+  };
+
+  it('is refused with --json, and where no terminal is there to answer: nothing deleted, exit 1', async () => {
+    const pair = await markedAfterTheFirst();
+
+    const ran = await syncOnce();
+
+    expect(ran.code).toBe(FAILED_EXIT);
+    expect((JSON.parse(ran.stdout) as Answer).refused).toEqual({
+      code: 'STAGING_UNCONFIRMED',
+      message: REFUSED,
+    });
+    expect(ran.stderr).toContain(`refused (STAGING_UNCONFIRMED): ${REFUSED}`);
+    const inLines = await syncOf(savedConfiguration());
+    expect(inLines.code).toBe(FAILED_EXIT);
+    expect(inLines.stdout).toContain(`refused (STAGING_UNCONFIRMED): ${REFUSED}`);
+    expect(pair.calls).toEqual([]);
+    expect(runFiles()).toEqual([]);
+  });
+
+  it('says so on a dry run, exit 1, whose line with --accept-staging would go', async () => {
+    const pair = await markedAfterTheFirst();
+
+    const dry = await syncOnce('--dry-run');
+    expect(dry.code).toBe(FAILED_EXIT);
+    expect((JSON.parse(dry.stdout) as Answer).wouldBeRefusedCodes).toEqual(['STAGING_UNCONFIRMED']);
+    const inLines = await syncOf(savedConfiguration(), '--dry-run');
+    expect(inLines.code).toBe(FAILED_EXIT);
+    expect(inLines.stdout).toContain(`would be refused (STAGING_UNCONFIRMED): ${REFUSED}`);
+
+    expect((await syncOnce('--dry-run', '--accept-staging')).code).toBe(DONE_EXIT);
+    expect(pair.calls).toEqual([]);
+  });
+
+  it('deletes what the source deleted once the line gives --accept-staging', async () => {
+    const pair = await markedAfterTheFirst();
+
+    const ran = await syncOnce('--accept-staging');
+
+    expect(ran.code, ran.stderr).toBe(DONE_EXIT);
+    expect(pair.calls).toEqual(KEYS.map((key) => [inTarget(key)]));
+  });
+
+  it('asks for the alias at a terminal, and deletes only once it is typed', async () => {
+    const pair = await markedAfterTheFirst();
+
+    const declined = await onTerminal('no', () => syncOf(savedConfiguration()));
+    expect(declined.code).toBe(FAILED_EXIT);
+    expect(declined.stderr).toContain(
+      'TGT is a sandbox marked Staging, which may hold real data. Type TGT to run the sync:',
+    );
+    expect(declined.stdout).toContain('refused (DECLINED): Nothing was written.');
+    expect(pair.calls).toEqual([]);
+
+    const typed = await onTerminal('TGT', () => syncOf(savedConfiguration()));
+    expect(typed.code, typed.stderr).toBe(DONE_EXIT);
+    expect(pair.calls).toHaveLength(KEYS.length);
+  });
+
+  it('asks nothing of a configuration that carries no deletion, nor of a sandbox not marked', async () => {
+    orgs(() => undefined);
+    await keepStagingMark(TARGET_ID, true);
+
+    const ran = await syncOf(savedConfiguration({ propagateDeletes: false }), '--json');
+    expect(ran.code, ran.stderr).toBe(DONE_EXIT);
+
+    await keepStagingMark(TARGET_ID, false);
+    expect((await syncOnce()).code).toBe(DONE_EXIT);
+  });
+
+  it('is asked about past 10,000 records written too, and not at 10,000', async () => {
+    const writing = () => syncOf(savedConfiguration({ propagateDeletes: false }), '--json');
+    await keepStagingMark(TARGET_ID, true);
+
+    orgs(() => undefined, 10_000);
+    const upTo = await writing();
+    expect(upTo.code, upTo.stderr).toBe(DONE_EXIT);
+
+    orgs(() => undefined, 10_001);
+    const past = await writing();
+    expect(past.code).toBe(FAILED_EXIT);
+    expect((JSON.parse(past.stdout) as Answer).refused?.code).toBe('STAGING_UNCONFIRMED');
+    expect(runFiles()).toEqual([]);
   });
 });

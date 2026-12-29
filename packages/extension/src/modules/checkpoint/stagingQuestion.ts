@@ -20,6 +20,7 @@ import {
   UNCOUNTED_REWIND,
   type OperationRequest,
 } from '../../core/precheck/ProductionGuard.js';
+import type { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import { deletedOutsideOf } from './relationsOutside.js';
 import { objectsWrittenBy, previewTotals } from './rewindBounds.js';
 import type { UndoCounts } from './undoCounts.js';
@@ -182,7 +183,18 @@ const ASKED_ACTS = {
     refused: 'Destroy',
     toGoOn: 'take the environment back',
   },
+  sync: {
+    before: 'a sync deletes records there, or writes more than 10,000',
+    refused: 'Sync',
+    toGoOn: 'run it',
+  },
 } as const satisfies Record<string, AskedAct>;
+
+/**
+ * Why the command line stops a write there: nobody answered the question, the
+ * answer was no, or the command was stopped while the question waited.
+ */
+export type StagingStopCode = 'STAGING_UNCONFIRMED' | 'DECLINED' | typeof RUN_CANCELLED;
 
 /** The acts {@link stagingRefusal} words. */
 export type StagingAct = keyof typeof ASKED_ACTS;
@@ -196,7 +208,10 @@ export function stagingAsks(orgName: string, act: StagingAct): string {
  * The refusal of an act in a sandbox marked Staging that nobody answered the
  * guard's question of, as the command line lifts it.
  */
-export function stagingRefusal(orgName: string, act: StagingAct): CheckpointRefusal {
+export function stagingRefusal(
+  orgName: string,
+  act: StagingAct,
+): CheckpointRefusal & { code: 'STAGING_UNCONFIRMED' } {
   const { refused, toGoOn }: AskedAct = ASKED_ACTS[act];
   return {
     code: 'STAGING_UNCONFIRMED',

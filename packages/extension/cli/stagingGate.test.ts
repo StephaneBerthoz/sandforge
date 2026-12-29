@@ -10,6 +10,7 @@ import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import type { PromptStreams } from './prompt.js';
 import {
   removalUnconfirmed,
+  runStagingStop,
   stagingArgsOf,
   stagingStop,
   stagingUnconfirmed,
@@ -119,6 +120,76 @@ describe('what a command line asks of a sandbox marked Staging', () => {
       stagingStop(ask(), 'empty them', { streams: io, stopped: stop.signal }),
     ).resolves.toBeUndefined();
     expect(asked()).toBe('');
+  });
+});
+
+describe('a run that writes in a sandbox marked Staging', () => {
+  const writing = (): StagingAsk => ask({ act: 'sync', deletes: 0, others: 10_001 });
+  const REFUSED = { code: 'STAGING_UNCONFIRMED' };
+  beforeEach(mark);
+
+  it('is refused where nobody answers: with --json, on a dry run, without a terminal', async () => {
+    const { io, asked } = streams('UAT');
+
+    for (const at of [
+      { json: true, streams: io },
+      { json: false, dryRun: true, streams: io },
+      { json: false, streams: streams().io },
+    ]) {
+      await expect(runStagingStop(writing(), at)).resolves.toMatchObject(REFUSED);
+    }
+    expect(asked()).toBe('');
+    await expect(
+      runStagingStop({ ...writing(), others: 10_000 }, { json: true }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('is asked about for deletions nobody counted, whatever it writes besides', async () => {
+    await expect(
+      runStagingStop({ ...writing(), others: 0, uncounted: true }, { json: true }),
+    ).resolves.toMatchObject(REFUSED);
+  });
+
+  it('goes at a terminal once the alias is typed, and says nothing was written otherwise', async () => {
+    const yes = streams('UAT');
+
+    await expect(
+      runStagingStop(writing(), { json: false, streams: yes.io }),
+    ).resolves.toBeUndefined();
+    expect(yes.asked()).toBe(
+      'UAT is a sandbox marked Staging, which may hold real data. Type UAT to run the sync: ',
+    );
+    await expect(
+      runStagingStop(writing(), { json: false, streams: streams('y').io }),
+    ).resolves.toEqual({ code: 'DECLINED', message: 'Nothing was written.' });
+  });
+
+  it('refused already, is asked nothing at a terminal, and told this reason beside elsewhere', async () => {
+    const { io, asked } = streams('UAT');
+
+    await expect(
+      runStagingStop(writing(), { json: false, refused: true, streams: io }),
+    ).resolves.toBeUndefined();
+    expect(asked()).toBe('');
+    await expect(
+      runStagingStop(writing(), { json: true, refused: true, streams: io }),
+    ).resolves.toMatchObject(REFUSED);
+  });
+
+  it('goes no further once stopped while the question waited', async () => {
+    const input = Object.assign(new PassThrough(), { isTTY: true });
+    const stop = new AbortController();
+    const asking = runStagingStop(writing(), {
+      json: false,
+      streams: { input, output: new PassThrough() },
+      stopped: stop.signal,
+    });
+    setTimeout(() => stop.abort(), 5);
+
+    await expect(asking).resolves.toEqual({
+      code: 'RUN_CANCELLED',
+      message: 'The run was stopped before its first write: nothing was written.',
+    });
   });
 });
 
