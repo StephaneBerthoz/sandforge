@@ -644,7 +644,11 @@ async function forgeRun(
     );
     if (!('refusal' in summary)) {
       const earlier = readEarlierRemovals(sidecar, runKey(removalPlan(summary.summary)));
-      tookAll = 'earlier' in earlier && earlier.earlier?.removalLeft?.length === 0;
+      // One that left relations it filled as they are has them to empty still.
+      tookAll =
+        'earlier' in earlier &&
+        earlier.earlier?.removalLeft?.length === 0 &&
+        (earlier.earlier.relationsLeft ?? 0) === 0;
     }
   }
   const endedAt =

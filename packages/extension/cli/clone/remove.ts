@@ -36,6 +36,7 @@ import type {
   ForgeRemovalFilesLeft,
   ForgeRemovalSpan,
   ForgeRunObjectRecords,
+  ForgeRelationsGivenBack,
   ForgeSweepListing,
   ForgeSweepMark,
   ForgeSweepResult,
@@ -46,7 +47,6 @@ import type {
 import {
   forgeRemovalPlanLeft,
   forgeRunLinkedKept,
-  removalBypassesOf,
   sweepTakenObjects,
   isDeveloperEdition,
 } from '@sandforge/shared';
@@ -90,6 +90,7 @@ import {
   journalRemovalsAfter,
   lastRemovalOf,
   readEarlierRemovals,
+  relationsLeftAfter,
   removalsPath,
   runKey,
   type AcceptedGone,
@@ -100,11 +101,6 @@ import { nameOf } from '../invocation.js';
 import { noteRunWritten, recordWriteRun } from '../../src/modules/audit/auditTrail.js';
 import type { AuditDeps, WriteRun } from '../../src/modules/audit/auditTrail.js';
 import { auditCliRun } from '../auditTrail.js';
-import {
-  bypassesToAssign,
-  removalAutomationLines,
-  removalAutomationRefusal,
-} from '../../src/modules/forge/ForgeRunGate.js';
 import {
   isMuteRefusedError,
   muteForRun,
@@ -135,6 +131,12 @@ import {
   jobsStillWritingWords,
   removalStatusWithJobs,
 } from '../../src/modules/forge/jobsUnderway.js';
+import {
+  relationsAuditObjects,
+  relationsGivenBackWords,
+  relationsLeftOf,
+  removalStatusWithRelations,
+} from '../../src/modules/forge/relationsGivenBack.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { orgNotReachedOf } from '../../src/core/common/orgNotReached.js';
 import { auditMutedOf, type MutedAutomation } from '@sandforge/shared';
@@ -199,6 +201,12 @@ import { saidLine, saidThrown } from '../saidLine.js';
 import { ownOptionWords } from '../relayWords.js';
 import { unseenIn } from '../../src/core/metadata/readAs.js';
 import { journalCopiedFrom } from './copiedJournal.js';
+import {
+  relationsFilledOption,
+  relationsPlanLines,
+  relationsToEmpty,
+  removalAutomationOf,
+} from './relationsToEmpty.js';
 
 /** What a removal, and its preview, say of a run that created nothing. */
 const NOTHING_CREATED = 'The run created no record: there is nothing of it to remove.';
@@ -689,6 +697,8 @@ export function removalsAfter(
   outcome: Pick<RunRemovalOutcome, 'stamps' | 'span'> & {
     gone?: readonly string[];
     accepted?: AcceptedGone;
+    /** The relations it left with what the run filled, when it set out to empty some. */
+    relationsLeft?: number;
   },
   plan: readonly ForgeRunObjectRecords[] = [],
   sweep?: ForgeSweepMark,
@@ -705,12 +715,14 @@ export function removalsAfter(
     kept.join() !== (earlier?.made ?? []).join() ||
     keptLate.join() !== (earlier?.late ?? []).join();
   const last = ended ? ended.last : earlier?.lastRemoval;
+  const relations = relationsLeftAfter(earlier, outcome);
   if (
     Object.keys(outcome.stamps).length === 0 &&
     !outcome.span &&
     gone.size === 0 &&
     !sweep &&
     !findsChanged &&
+    relations.relationsLeft === earlier?.relationsLeft &&
     JSON.stringify(last) === JSON.stringify(earlier?.lastRemoval)
   ) {
     return undefined;
@@ -727,6 +739,7 @@ export function removalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...outcome.stamps },
     removalSpans: [...(earlier?.removalSpans ?? []), ...(outcome.span ? [outcome.span] : [])],
     ...(left ? { removalLeft: left } : {}),
+    ...relations,
     ...(swept ? { sweep: swept } : {}),
     ...(kept.length > 0 ? { made: kept } : {}),
     ...(keptLate.length > 0 ? { late: keptLate } : {}),
@@ -1083,6 +1096,7 @@ export function runRemovalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...taken.stamps },
     removalSpans: spansOf(earlier?.removalSpans, taken.spans),
     removalLeft: left,
+    ...relationsLeftAfter(earlier, {}),
     ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),
@@ -1106,6 +1120,8 @@ export function earlierOfTheRun(
     ...own,
     removalStamps: { ...own?.removalStamps, ...run.removalStamps },
     removalSpans: spansOf(own?.removalSpans, run.removalSpans),
+    // The journal's own removal empties the relations every part filled.
+    ...(run.relationsLeft === 0 ? { relationsLeft: 0 } : {}),
   };
 }
 
@@ -1606,6 +1622,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
    * @param removalsFile - Where what the removal left on the run's records
    *   was kept, when it was.
    * @param sweep - What the sweep did, when one ran.
+   * @param relations - What became of the relations of contacts the target
+   *   held whose empty fields the run filled, when it had some to empty.
    */
   const output = (
     status: ForgeUndoStatus,
@@ -1613,6 +1631,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     orgId?: string,
     removalsFile?: string,
     sweep?: ForgeSweepResult,
+    relations?: ForgeRelationsGivenBack,
   ) => {
     if (args.json) {
       process.stdout.write(
@@ -1642,6 +1661,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
               ...(mutedAutomation ? { mutedAutomation } : {}),
               ...(keptForParts.length > 0 ? { heldByOtherParts: keptForParts } : {}),
               ...(underway.length > 0 ? { underway } : {}),
+              ...(relations ? { relations } : {}),
             },
             ...(removalsFile ? { removalsFile } : {}),
             apiRequests: { sent: requestsSent() },
@@ -1658,10 +1678,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       return;
     }
     // A sweep alone took none of the run's records: only its own lines are said.
-    if (objects.length > 0 || !sweep) {
+    if (objects.length > 0 || relations || !sweep) {
       for (const line of removalLines(status, objects, unreachable, userNames))
         console.log(saidLine(line));
     }
+    for (const line of relationsGivenBackWords(relations)) console.log(saidLine(line));
     if (sweep) for (const line of sweepLines(sweep, userNames)) console.log(saidLine(line));
     for (const line of heldLines(objects)) console.log(saidLine(line));
     for (const line of notVisibleLines(objects, args.target)) console.log(saidLine(line));
@@ -1687,10 +1708,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   };
 
   const created = removalPlan(summary);
+  // A run that created nothing may have filled relations the target held.
+  const filledSome = relationsToEmpty(summary.result, undefined).length > 0;
   // A sweep, or its listing, looks for what the target's automation made all
   // the same: a run that only wrote over records, or lost the answer of its
   // calls, ended here as a success, and nothing said it had listed nothing.
-  if (created.length === 0 && !args.sweep && !args.sweepList) {
+  if (created.length === 0 && !filledSome && !args.sweep && !args.sweepList) {
     endWithNothing(NOTHING_CREATED);
     return;
   }
@@ -1772,10 +1795,13 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // the second removal, with --include-changed, said nothing was left.
   const setsAgain =
     args.includeChanged && created.length > 0 && summary.result.runUserId !== undefined;
+  /** The relations it empties again of what the run filled. */
+  const toEmpty = relationsToEmpty(summary.result, earlier);
   // A sweep, or its listing, still has the run's window to look in.
   if (
     plan.length === 0 &&
     leftByOtherParts.length === 0 &&
+    toEmpty.length === 0 &&
     !args.sweep &&
     !args.sweepList &&
     !setsAgain
@@ -1886,9 +1912,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   // asked about once the sweep has read what it takes, below.
   /**
    * Whether the removal takes records of the run: this part's, what another's
-   * left, or the sets its records went in, read again (`setsAgain`).
+   * left, or the sets its records went in, read again (`setsAgain`); or
+   * empties relations it filled again.
    */
-  const takesRecords = plan.length > 0 || leftByOtherParts.length > 0 || setsAgain;
+  const takesRecords =
+    plan.length > 0 || leftByOtherParts.length > 0 || setsAgain || toEmpty.length > 0;
   if (plan.length > 0 || leftByOtherParts.length > 0) {
     sayThePlan();
   } else if (setsAgain) {
@@ -1896,6 +1924,10 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       "nothing left of the run's own records to remove: the duplicate record sets the target's " +
         'rules made of them are read again, and taken changed since the run',
     );
+    for (const line of relationsPlanLines(toEmpty)) say(line);
+  } else if (toEmpty.length > 0) {
+    say('nothing left of the run to remove but what it filled');
+    for (const line of relationsPlanLines(toEmpty)) say(line);
   } else if (underway.length === 0) {
     say(created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove');
   }
@@ -2015,6 +2047,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   function sayThePlan(): void {
     for (const line of removalPlanLines(summary, plan, args)) say(line);
     for (const line of partsLeftLines(leftByOtherParts)) say(line);
+    for (const line of relationsPlanLines(toEmpty)) say(line);
     if (ownEarlier) {
       say(
         `what earlier removals of this summary left on the run's records, read from ` +
@@ -2118,20 +2151,20 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
         ...swept,
       ]),
     ];
-    const drafted = setBackToDraftOf(runObjects);
-    const read = await targetAutomationReader(conn).read(args.target, removed);
+    const itsAutomation = removalAutomationOf({
+      removed,
+      drafted: setBackToDraftOf(runObjects),
+      givesBack: toEmpty.length > 0,
+    });
+    const read = await targetAutomationReader(conn).read(args.target, itsAutomation.reads);
     say('');
-    for (const line of removalAutomationLines(read, args.target, removed, drafted)) {
-      say(line);
-    }
+    for (const line of itsAutomation.lines(read, args.target)) say(line);
     // Asked to mute, the removal plans it from what it read, and asks only
     // for what still runs; refused, it deletes nothing.
     if (args.muteAutomation) {
-      const draftedSet = new Set(drafted);
       try {
         removalMute = await muteForRun(async () => muteOrgOf(conn), read, {
-          writes: (objectApiName, write) =>
-            write === 'delete' || (write === 'update' && draftedSet.has(objectApiName)),
+          writes: itsAutomation.writes,
         });
         mutedAutomation = removalMute.muted;
         for (const line of muteLines(removalMute.muted, args.target)) say(`  ${line}`);
@@ -2140,15 +2173,12 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
         endRefused(err.refusal);
       }
     }
-    const automation = removalMute?.automation ?? read;
-    const automationStop = removalAutomationRefusal(automation, args.target, {
-      drafted,
-      // The sets that keep it quiet, which --mute-automation assigns under a
-      // lease: never a command assigning them by hand, with the user's name.
-      assign: bypassesToAssign(automation, removalBypassesOf(automation, drafted)),
+    const automationStop = itsAutomation.refusal(
+      removalMute?.automation ?? read,
+      args.target,
       // Relayed by a command that does not mute, the mute is not offered.
-      mayMute: removalMute === undefined && relayTakes('--mute-automation'),
-    });
+      removalMute === undefined && relayTakes('--mute-automation'),
+    );
     if (automationStop && !args.acceptAutomation) {
       endRefused({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
     }
@@ -2171,6 +2201,17 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
         : undefined;
     if (held) mutedAutomation = held.outcome;
     return held;
+  }
+
+  /** How the removal of the run's records ended, its sweep aside. */
+  function endedAs(removal: RunRemovalOutcome | undefined): ForgeUndoStatus {
+    return removalStatusWithJobs(
+      removalStatusWithRelations(
+        removalStatus(removal?.objects ?? [], removal?.cancelled === true),
+        removal?.relations,
+      ),
+      underway,
+    );
   }
 
   /** The removal of what is left of the run, its sweep first, recorded as it always was. */
@@ -2215,6 +2256,7 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
           // Of a run cut and taken up, its other parts, read before the first
           // write: what its deletes restamp of their records is the run's doing.
           ...(alongside.length > 0 ? { otherParts: alongside } : {}),
+          ...relationsFilledOption(toEmpty, summary.finishedAt),
           includeChanged: args.includeChanged,
           sayTakenUnderKept: true,
           readWhoChanged: true,
@@ -2247,10 +2289,11 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
     // as the panel records it: with when that one ended, by the org's clock.
     const leftBy = earlier?.removalSpans.at(-1)?.last;
     recordRemoval({
-      outcome: removalAuditOutcome({
-        status: removalStatusWithJobs(removalStatus(removal.objects, removal.cancelled), underway),
-      }),
-      objects: removalAuditObjects(removal.objects),
+      outcome: removalAuditOutcome({ status: endedAs(removal) }),
+      objects: [
+        ...removalAuditObjects(removal.objects),
+        ...relationsAuditObjects(removal.relations),
+      ],
       ...(leftBy ? { leftBy } : {}),
     });
     return removal;
@@ -2263,20 +2306,20 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
   const swept =
     sweep && sweepMarkOf(sweep, new Date().toISOString(), earlier?.sweep, parts?.counted);
   const objects = outcome?.objects ?? [];
-  const cancelled = outcome?.cancelled === true;
-  /** How the removal of the run's records ended, its sweep aside. */
-  const ended = removalStatusWithJobs(removalStatus(objects, cancelled), underway);
+  const ended = endedAs(outcome);
+  const relations = outcome?.relations;
+  const itsRelations = relations ? { relationsLeft: relationsLeftOf(relations) } : {};
   const accepted = acceptedGoneOf(objects, new Date());
   const removals = removalsAfter(
     run,
     earlier,
-    outcome ? { ...outcome, ...(accepted ? { accepted } : {}) } : { stamps: {} },
+    outcome ? { ...outcome, ...itsRelations, ...(accepted ? { accepted } : {}) } : { stamps: {} },
     plan,
     swept,
     parts?.made ?? [],
     parts?.late ?? [],
     parts?.gone ?? [],
-    outcome ? { last: lastRemovalOf(ended, objects) } : undefined,
+    outcome ? { last: lastRemovalOf(ended, objects, relations) } : undefined,
   );
   // The journal's own removal asks for every part of the run, as one.
   if (removals && inParts && !ofTheRun) {
@@ -2324,7 +2367,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       stamps: outcome.stamps,
       ...(outcome.span ? { span: outcome.span } : {}),
       gone: outcome.gone,
-      lastRemoval: lastRemovalOf(ended, objects),
+      lastRemoval: lastRemovalOf(ended, objects, relations),
+      ...itsRelations,
       ...(accepted ? { accepted } : {}),
       ...(inParts ? { parts: inParts.parts.map((part) => part.part) } : {}),
     });
@@ -2348,7 +2392,8 @@ async function removeUnderItsLock(argv: string[], held: Array<{ release(): void 
       ...(sweep?.objects ?? []),
     ]));
   }
-  output(status, objects, org.id, removals && !failure ? removalsFile : undefined, sweep);
+  const keptIn = removals && !failure ? removalsFile : undefined;
+  output(status, objects, org.id, keptIn, sweep, relations);
   const cut = removalStoppedLine('clone', { status, objects }, argv.slice(2));
   if (cut !== undefined) process.stderr.write(`${saidLine(cut)}\n`);
   if (status !== 'success') process.exit(RECORDS_LEFT_EXIT);
@@ -2384,6 +2429,12 @@ export interface CloneRemovalPreview {
    * ends partial, and one run once they have ended takes what they wrote.
    */
   underway?: ForgeJobUnderway[];
+  /**
+   * The relations of contacts the target held whose empty fields the run
+   * filled, which a removal empties again: what it would do of them. None is
+   * deleted, and `planned` does not count them.
+   */
+  relations?: ForgeRelationsGivenBack;
 }
 
 /** What `--remove --preview --json` prints: one JSON document, alone on stdout. Exported so it can be tested. */
@@ -2621,7 +2672,8 @@ async function previewRemoval(
   const nothingToTake = (words: string): string[] => (underway.length > 0 ? [] : [words]);
   notes.push(...stillWriting);
   const created = removalPlan(summary);
-  if (created.length === 0 && !args.sweep) {
+  const filledSome = relationsToEmpty(summary.result, undefined).length > 0;
+  if (created.length === 0 && !filledSome && !args.sweep) {
     notes.push(...nothingToTake(NOTHING_CREATED));
     answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, [], undefined, false);
     return;
@@ -2690,8 +2742,12 @@ async function previewRemoval(
   // removal does (`setsAgain`).
   const setsAgain =
     args.includeChanged && created.length > 0 && summary.result.runUserId !== undefined;
+  const toEmpty = relationsToEmpty(summary.result, earlier);
+  /** Whether a removal has records of the run to take, or relations it filled to empty again. */
+  const takesRecords =
+    plan.length > 0 || leftByOtherParts.length > 0 || setsAgain || toEmpty.length > 0;
   // A sweep still has the run's window to look in.
-  if (plan.length === 0 && leftByOtherParts.length === 0 && !args.sweep && !setsAgain) {
+  if (!takesRecords && !args.sweep) {
     notes.push(...nothingToTake('nothing left of the run to remove'));
     answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, [], undefined, false);
     return;
@@ -2760,22 +2816,24 @@ async function previewRemoval(
       ...swept,
     ]),
   ];
-  const drafted = setBackToDraftOf(runObjects);
-  const automation = await targetAutomationReader(conn).read(args.target, removed);
-  say('');
-  for (const line of removalAutomationLines(automation, args.target, removed, drafted)) {
-    say(line);
-  }
-  const automationStop = removalAutomationRefusal(automation, args.target, {
-    drafted,
-    assign: bypassesToAssign(automation, removalBypassesOf(automation, drafted)),
-    mayMute: !args.muteAutomation && relayTakes('--mute-automation'),
+  const itsAutomation = removalAutomationOf({
+    removed,
+    drafted: setBackToDraftOf(runObjects),
+    givesBack: toEmpty.length > 0,
   });
+  const automation = await targetAutomationReader(conn).read(args.target, itsAutomation.reads);
+  say('');
+  for (const line of itsAutomation.lines(automation, args.target)) say(line);
+  const automationStop = itsAutomation.refusal(
+    automation,
+    args.target,
+    !args.muteAutomation && relayTakes('--mute-automation'),
+  );
   if (automationStop && !args.acceptAutomation) {
     refusals.push({ code: 'AUTOMATION_NOT_ACCEPTED', message: automationStop });
   }
   // Nothing of the run left, the sweep goes alone.
-  if (plan.length === 0 && leftByOtherParts.length === 0 && !setsAgain) {
+  if (!takesRecords) {
     notes.push(
       ...nothingToTake(
         created.length === 0 ? NOTHING_CREATED : 'nothing left of the run to remove',
@@ -2784,7 +2842,7 @@ async function previewRemoval(
     answer({ planned: 0, objects: [], userNames: {}, ...itsJobs }, refusals, org.id);
     return;
   }
-  if (plan.length === 0 && leftByOtherParts.length === 0) {
+  if (plan.length === 0 && leftByOtherParts.length === 0 && setsAgain) {
     notes.push(
       "nothing left of the run's own records to remove: the duplicate record sets the target's " +
         'rules made of them are read again, and taken changed since the run',
@@ -2834,6 +2892,7 @@ async function previewRemoval(
         // rules made of them — is said as the removal would take it.
         ...(summary.result.runUserId ? { runUserId: summary.result.runUserId } : {}),
         ...(wouldTake ? { automationMade: wouldTake } : {}),
+        ...relationsFilledOption(toEmpty, summary.finishedAt),
         includeChanged: args.includeChanged,
         previewOnly: true,
         previewHeld: true,
@@ -2864,6 +2923,9 @@ async function previewRemoval(
     });
   }
   notes.push(...heldByAutomationNotes(preview.objects, { sweep: args.sweep }));
+  notes.push(
+    ...relationsGivenBackWords(outcome.relations, 'preview').map((line) => line.trimStart()),
+  );
   // As the removal says it with its plan: run for real, the removal said
   // what stays, and the preview read first to know what it takes did not.
   const withPlan = plan.length > 0 || leftByOtherParts.length > 0;
@@ -2876,6 +2938,7 @@ async function previewRemoval(
       userNames: preview.userNames,
       ...(withPlan ? { alreadyHeld: heldRecordsStaying(summary) } : {}),
       ...itsJobs,
+      ...(outcome.relations ? { relations: outcome.relations } : {}),
     },
     refusals,
     org.id,

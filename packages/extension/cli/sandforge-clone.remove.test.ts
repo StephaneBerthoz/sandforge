@@ -1877,6 +1877,199 @@ describe('sandforge-clone --remove', () => {
     });
   });
 
+  describe('the fields the run filled of relations of contacts the target held', () => {
+    const FILLED = [
+      { id: '07k000000000001AAA', fields: ['Roles', 'StartDate'] },
+      { id: '07k000000000002AAA', fields: ['Roles'] },
+    ];
+    /** A run that linked four relations, and gave two of them what they held empty. */
+    const filling = (result: Record<string, unknown> = {}) =>
+      runSummary(
+        {},
+        {
+          directRelations: { records: 4, given: 4, filled: { records: 2, relations: FILLED } },
+          ...result,
+        },
+      );
+    /** The same, which created nothing: its records were all there, and linked. */
+    const onlyFilling = () =>
+      filling({
+        remapTable: { [HELD]: TGT('001', 2) },
+        existingSourceIds: [HELD],
+        updatedSourceIds: [],
+        withTheirRecordSourceIds: [],
+        createdByObject: [],
+      });
+    /** What the removal says of them, given back but for what `overrides` says. */
+    const givenBack = (overrides: Record<string, unknown> = {}) => ({
+      planned: 2,
+      givenBack: 2,
+      alreadyEmpty: 0,
+      keptChanged: 0,
+      refused: 0,
+      reasons: [],
+      ...overrides,
+    });
+    /** A flow of the target as a relation is updated. */
+    const firingOnTheUpdate = () => {
+      targetFlows = [
+        {
+          ApiName: 'Relation_Changed',
+          Label: 'Relation changed',
+          TriggerType: 'RecordAfterSave',
+          RecordTriggerType: 'Update',
+          TriggerObjectOrEvent: { QualifiedApiName: 'AccountContactRelation' },
+          ActiveVersionId: '301000000000009AAA',
+        },
+      ];
+    };
+    const PLANNED =
+      '  2 relation(s) of contacts the target held, whose empty fields the run filled, are ' +
+      'emptied of them again; none is deleted';
+
+    it('has them emptied again, deletes none, and says so with its plan and its result', async () => {
+      vi.mocked(removeRunRecords).mockResolvedValue({ ...TOOK_ALL, relations: givenBack() });
+
+      expect(await run(['--remove', file(filling()), '--target', 'TGT'])).toBeUndefined();
+
+      expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual(PLAN);
+      expect(removalOptions().relationsFilled).toEqual({
+        relations: FILLED,
+        recordedAt: new Date('2026-10-01T10:00:06.000Z'),
+      });
+      expect(printed).toContain(PLANNED);
+      expect(printed).toContain(
+        '  AccountContactRelation: 2 given back empty, of 2 relation(s) of contacts the target ' +
+          'held whose empty fields the run had filled',
+      );
+      expect(printed).toContain('removal: SUCCESS');
+    });
+
+    it('ends partial, exit 3, where some were changed since the run or refused, and takes them up again, played again', async () => {
+      const summary = file(filling());
+      const left = givenBack({ givenBack: 0, keptChanged: 1, refused: 1, reasons: ['NO: no'] });
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        ...TOOK_ALL,
+        gone: PLAN.flatMap(({ ids }) => ids),
+        relations: left,
+      });
+
+      expect(await run(['--remove', summary, '--target', 'TGT', '--json'])).toBe(3);
+
+      const said: unknown = JSON.parse(stdout.join(''));
+      expect(said).toMatchObject({ result: { status: 'partial', relations: left } });
+      expect(forgeRemovalAnswerSchema.safeParse(said).success).toBe(true);
+
+      vi.mocked(removeRunRecords).mockClear();
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        ...TOOK_ALL,
+        objects: [],
+        relations: givenBack({ alreadyEmpty: 1, givenBack: 1 }),
+      });
+      expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
+      expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([]);
+      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(printed).toContain('nothing left of the run to remove but what it filled');
+
+      // Given back, every one: a third removal has nothing left to take.
+      vi.mocked(removeRunRecords).mockClear();
+      printed.length = 0;
+      expect(await run(['--remove', summary, '--target', 'TGT'])).toBeUndefined();
+      expect(removeRunRecords).not.toHaveBeenCalled();
+      expect(printed).toContain('nothing left of the run to remove');
+    });
+
+    it('takes back a run that created nothing and filled some, which is no run that did nothing', async () => {
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        ...TOOK_ALL,
+        objects: [],
+        relations: givenBack(),
+      });
+
+      expect(await run(['--remove', file(onlyFilling()), '--target', 'TGT'])).toBeUndefined();
+
+      expect(vi.mocked(removeRunRecords).mock.calls[0][1]).toEqual([]);
+      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+      expect(printed).toContain(PLANNED);
+      expect(printed.join('\n')).not.toContain('created no record');
+    });
+
+    it('asks about what the target runs as they are updated, and mutes nothing more than before for a run that filled none', async () => {
+      firingOnTheUpdate();
+
+      expect(await run(['--remove', file(filling()), '--target', 'TGT'])).toBe(1);
+
+      expect(printed).toContain(
+        '  AccountContactRelation: given back its values from before the run: flow "Relation changed"',
+      );
+      expect(stderr.join('')).toContain(
+        'refused (AUTOMATION_NOT_ACCEPTED): TGT runs automation as this removal gives the records ' +
+          'the run wrote over their values from before it: AccountContactRelation: flow "Relation changed".',
+      );
+      expect(removeRunRecords).not.toHaveBeenCalled();
+
+      expect(await run(['--remove', file(runSummary()), '--target', 'TGT'])).toBeUndefined();
+      expect(removalOptions()).not.toHaveProperty('relationsFilled');
+    });
+
+    it('says in its preview what a removal would give back, and what it would be refused for', async () => {
+      firingOnTheUpdate();
+      vi.mocked(removeRunRecords).mockResolvedValue({
+        objects: [],
+        cancelled: false,
+        gone: [],
+        stamps: {},
+        left: noneLeft,
+        relations: givenBack({ givenBack: 1, keptChanged: 1 }),
+        preview: { objects: [], userNames: {} },
+      });
+
+      await run(['--remove', file(onlyFilling()), '--target', 'TGT', '--preview', '--json']);
+      process.exitCode = undefined;
+
+      expect(removalOptions()).toMatchObject({
+        previewOnly: true,
+        relationsFilled: { relations: FILLED },
+      });
+      const said = JSON.parse(stdout.join('')) as {
+        preview: Record<string, unknown>;
+        notes: string[];
+        refusalCodes: string[];
+      };
+      expect(said.preview['relations']).toEqual(givenBack({ givenBack: 1, keptChanged: 1 }));
+      expect(said.refusalCodes).toEqual(['AUTOMATION_NOT_ACCEPTED']);
+      expect(said.notes).toContain(
+        'AccountContactRelation: 1 to give back empty, 1 kept, changed since the run, of 2 ' +
+          'relation(s) of contacts the target held whose empty fields the run had filled',
+      );
+      expect(said.notes.join('\n')).not.toContain('created no record');
+    });
+
+    it('reads them from the journal of a run that ended before its summary, or whose summary names some of them', async () => {
+      const disk = memoryRunFile(
+        `${JSON.stringify({ run: { journalId: 'j', targetOrgId: TARGET_ORG, startedAt: '2026-10-01T10:00:00.000Z' } })}\n`,
+      );
+      const store = ForgeRunStore.open(disk);
+      store.beginPart(new Date('2026-10-01T10:00:00.000Z'));
+      store.setMapping('created', ACCOUNT, TGT('001', 1), 'Account');
+      store.filled(FILLED);
+      store.flush();
+      const journal = file(disk.text(), 'run.ndjson');
+
+      expect(await run(['--remove', journal, '--target', 'TGT'])).toBeUndefined();
+      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+
+      vi.mocked(removeRunRecords).mockClear();
+      const summary = filling({
+        directRelations: { records: 4, given: 4, filled: { records: 2, relations: [FILLED[0]] } },
+      });
+      const named = file({ ...summary, journal, part: 0 }, 'saved-elsewhere.json');
+      rmSync(removalsPath(journal), { force: true });
+      expect(await run(['--remove', named, '--target', 'TGT'])).toBeUndefined();
+      expect(removalOptions().relationsFilled?.relations).toEqual(FILLED);
+    });
+  });
+
   describe('what a removal keeps for the next one', () => {
     /** The removals file beside a summary, as JSON. */
     const removalsOf = (summaryPath: string): unknown =>

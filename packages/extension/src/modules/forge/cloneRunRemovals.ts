@@ -91,6 +91,12 @@ const runRemovalsSchema = z.object({
     }),
   ),
   removalLeft: z.array(summaryIdSchema).optional(),
+  /**
+   * Of the relations of contacts the target held whose empty fields the run
+   * filled, those its last removal left filled (`relationsGivenBack.ts`): none
+   * once every one was given back. Absent, no removal set out to empty them.
+   */
+  relationsLeft: z.number().int().nonnegative().optional().catch(undefined),
   /** What the sweeps run with its removals took (`ForgeSweepMark`). */
   sweep: z
     .object({
@@ -170,6 +176,7 @@ export type EarlierRemovals = Pick<
   | 'removalStamps'
   | 'removalSpans'
   | 'removalLeft'
+  | 'relationsLeft'
   | 'sweep'
   | 'made'
   | 'late'
@@ -201,6 +208,15 @@ export function acceptedGoneKept(
   return all.length > 0 ? { acceptedGone: all } : {};
 }
 
+/** The relations left filled once a removal ran: those it left, or, asked for none, as it found them. */
+export function relationsLeftAfter(
+  earlier: Pick<EarlierRemovals, 'relationsLeft'> | undefined,
+  taken: { relationsLeft?: number },
+): Pick<RunRemovals, 'relationsLeft'> {
+  const left = taken.relationsLeft ?? earlier?.relationsLeft;
+  return left !== undefined ? { relationsLeft: left } : {};
+}
+
 /** What a removal with `--include-changed` does, as its plan says it and the line that takes a run back. */
 export const INCLUDE_CHANGED_WORDS =
   'records changed since the run go too, and what was added to them since';
@@ -213,8 +229,12 @@ export const INCLUDE_CHANGED_WORDS =
 export function lastRemovalOf(
   status: 'success' | 'partial' | 'failure' | 'cancelled',
   objects: ReadonlyArray<{ keptChanged: number }>,
+  relations?: { keptChanged: number },
 ): RunRemovals['lastRemoval'] {
-  const keptChanged = objects.reduce((sum, object) => sum + Math.max(0, object.keptChanged), 0);
+  const keptChanged = [...objects, ...(relations ? [relations] : [])].reduce(
+    (sum, object) => sum + Math.max(0, object.keptChanged),
+    0,
+  );
   return status !== 'success' && keptChanged > 0 ? { status, keptChanged } : undefined;
 }
 
@@ -261,6 +281,7 @@ export function readEarlierRemovals(
     removalStamps,
     removalSpans,
     removalLeft,
+    relationsLeft,
     sweep,
     made,
     late,
@@ -273,6 +294,7 @@ export function readEarlierRemovals(
       removalStamps,
       removalSpans,
       ...(removalLeft ? { removalLeft } : {}),
+      ...(relationsLeft !== undefined ? { relationsLeft } : {}),
       ...(sweep ? { sweep } : {}),
       ...(made ? { made } : {}),
       ...(late ? { late } : {}),
@@ -318,13 +340,17 @@ export function journalRemovalsAfter(
     accepted?: AcceptedGone;
     /** Of a run cut and taken up, the parts it was asked for. */
     parts?: readonly number[];
+    /** The relations it left with what the run filled, when it set out to empty some. */
+    relationsLeft?: number;
   },
 ): RunRemovals | undefined {
   const earlier = journal.earlier;
+  const relations = relationsLeftAfter(earlier, taken);
   if (
     Object.keys(taken.stamps).length === 0 &&
     !taken.span &&
     taken.gone.length === 0 &&
+    relations.relationsLeft === earlier?.relationsLeft &&
     JSON.stringify(taken.lastRemoval) === JSON.stringify(earlier?.lastRemoval)
   ) {
     return undefined;
@@ -340,6 +366,7 @@ export function journalRemovalsAfter(
     removalStamps: { ...earlier?.removalStamps, ...taken.stamps },
     removalSpans: spansOf(earlier?.removalSpans, taken.span ? [taken.span] : []),
     removalLeft: left,
+    ...relations,
     ...(earlier?.sweep ? { sweep: earlier.sweep } : {}),
     ...(earlier?.made ? { made: earlier.made } : {}),
     ...(earlier?.late ? { late: earlier.late } : {}),

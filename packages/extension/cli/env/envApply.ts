@@ -168,6 +168,7 @@ import {
   verificationShortOf,
 } from './kinds/forge.js';
 import { forgeFieldLines } from './kinds/forgeFieldsLeftOut.js';
+import { relationsWritten, withRelationsGivenBack } from './kinds/forgeRelations.js';
 import {
   frozenRunCount,
   frozenSasOf,
@@ -281,7 +282,7 @@ function stepRefusalOf(
 
 /** A removal's answer, per object, as a step names it. */
 function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
-  return removalObjectsOf(answer).map((object) => {
+  const objects = removalObjectsOf(answer).map((object) => {
     const redated = object.keptRedated ?? 0;
     const during = object.keptChangedDuring ?? 0;
     const changed = object.keptChanged - redated - during;
@@ -316,6 +317,7 @@ function removalObjects(answer: EnvRemovalAnswer | undefined): EnvStepObject[] {
       ...(reasons.length > 0 ? { reason: reasons.join('; ').slice(0, 2_000) } : {}),
     };
   });
+  return withRelationsGivenBack(objects, answer);
 }
 
 /** What a run wrote, per object, as a step names it. */
@@ -700,7 +702,9 @@ export async function removeResource(
     // A user put back as he was, frozen or deactivated again, is a write too.
     const putBack = answer !== undefined && 'undone' in answer ? answer.undone : 0;
     wrote ||=
-      answer !== undefined ? deleted + putBack > 0 : ran.code !== FAILED_EXIT && ran.code !== 2;
+      answer !== undefined
+        ? deleted + putBack + relationsWritten(answer) > 0
+        : ran.code !== FAILED_EXIT && ran.code !== 2;
     // A script stopped as it removes ends 3, as one that left records, its
     // answer saying which: read by its code alone, the verb it was stopped
     // under took the resource for one the org had refused part of.

@@ -884,9 +884,16 @@ describe('state recover: a forge resource', () => {
     const after = await recovered();
     expect(after.resources['cloned']).toMatchObject({ status: 'destroyed', takenBack: [1] });
 
+    // A removal that left relations it had filled as they are has them to empty still.
+    const sidecar = join(folder('clone-flow'), 'runs', 'cloned', '1.summary.removals.json');
+    const kept = JSON.parse(readFileSync(sidecar, 'utf8')) as Record<string, unknown>;
+    writeFileSync(sidecar, JSON.stringify({ ...kept, relationsLeft: 1 }));
+    await lose('clone-flow');
+    expect((await recovered()).resources['cloned']).toMatchObject({ takenBack: [] });
+
     // Control: the sidecar gone, nothing proves the removal.
     rmSync(join(folder('clone-flow'), 'state.json'));
-    rmSync(join(folder('clone-flow'), 'runs', 'cloned', '1.summary.removals.json'));
+    rmSync(sidecar);
     const unproved = await recovered();
     expect(unproved.resources['cloned']).toMatchObject({ status: 'applied', takenBack: [] });
   });

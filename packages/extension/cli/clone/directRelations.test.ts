@@ -12,7 +12,7 @@ const FILLED: ForgeDirectRelations = {
 
 describe('what a clone prints of the relations it linked to those the platform makes', () => {
   it('says how many it gave their fields, what the target refused and what each kept', () => {
-    expect(directRelationsText(FILLED)).toEqual([
+    expect(directRelationsText({ directRelations: FILLED })).toEqual([
       '',
       'AccountContactRelation:',
       '  6 record(s) linked to the relation the platform makes of their contact with its account, ' +
@@ -26,9 +26,7 @@ describe('what a clone prints of the relations it linked to those the platform m
   it('says of a dry run what an update would give them', () => {
     expect(
       directRelationsText({
-        records: 4,
-        given: 0,
-        wouldGive: { records: 1, fields: ['Roles'] },
+        directRelations: { records: 4, given: 0, wouldGive: { records: 1, fields: ['Roles'] } },
       }),
     ).toEqual([
       '',
@@ -39,8 +37,8 @@ describe('what a clone prints of the relations it linked to those the platform m
   });
 
   it('says nothing where no relation lacked anything', () => {
-    expect(directRelationsText(undefined)).toEqual([]);
-    expect(directRelationsText({ records: 4, given: 0 })).toEqual([]);
+    expect(directRelationsText({})).toEqual([]);
+    expect(directRelationsText({ directRelations: { records: 4, given: 0 } })).toEqual([]);
   });
 
   it('keeps the ids of those it filled in the summary, but for a run whose ids are in its journal', () => {

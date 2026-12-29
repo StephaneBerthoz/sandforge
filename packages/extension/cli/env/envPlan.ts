@@ -113,6 +113,7 @@ import {
   type EnvPreviewAnswer,
 } from './envKinds.js';
 import type { EnvDryRunCount } from './kinds/common.js';
+import { relationsPreviewNotes } from './kinds/forgeRelations.js';
 import {
   DATAOPS_SCRIPT,
   MASK_STATUS_WHY,
@@ -1665,6 +1666,9 @@ export function destructionPlan(
           ? `what the org holds of it could not be read (${held.failed.join('; ')}): run destroy again`
           : undefined;
     const codes = refused.length > 0 ? removalRefusalCodesOf(held) : [];
+    const notes = relationsPreviewNotes(
+      (input.previews?.[name] ?? []).flatMap((run) => ('preview' in run ? [run.preview] : [])),
+    );
     return {
       resource: name,
       kind: kept?.kind ?? 'seed',
@@ -1676,6 +1680,7 @@ export function destructionPlan(
       objects: heldObjects(held),
       ...(refusal !== undefined ? { refusal } : {}),
       ...(codes.length > 0 ? { refusalCodes: codes } : {}),
+      ...(notes.length > 0 ? { notes } : {}),
     };
   });
   const blocked = actions.filter((action) => action.action === 'blocked');

@@ -7,6 +7,7 @@ import { nodeRunJournal } from './ForgeRunJournal.js';
 import {
   journalRemovalPlan,
   journalRemovalsAfter,
+  lastRemovalOf,
   readEarlierRemovals,
   removalsPath,
   runKey,
@@ -191,6 +192,38 @@ describe('journalRemovalsAfter', () => {
       removalSpans: [...earlier.removalSpans, SPAN],
       removalLeft: [fakeId('001', 1)],
       made: [fakeId('00T', 1)],
+    });
+  });
+
+  it('keeps how many relations of contacts the target held are left with what the run filled, until a removal leaves none', () => {
+    const after = (earlier: { relationsLeft?: number } | undefined, relationsLeft?: number) =>
+      journalRemovalsAfter(
+        {
+          key: 'the-run',
+          created: CREATED,
+          ...(earlier
+            ? { earlier: { removalStamps: {}, removalSpans: [], removalLeft: [], ...earlier } }
+            : {}),
+        },
+        {
+          stamps: {},
+          gone: [],
+          lastRemoval: undefined,
+          ...(relationsLeft !== undefined ? { relationsLeft } : {}),
+        },
+      );
+
+    expect(after(undefined, 2)?.relationsLeft).toBe(2);
+    expect(after({ relationsLeft: 2 }, 0)?.relationsLeft).toBe(0);
+    // A removal that set out to empty none leaves what the last one said.
+    expect(after({ relationsLeft: 2 })).toBeUndefined();
+    const kept = after(undefined, 2);
+    expect(readEarlierRemovals(JSON.stringify(kept), 'the-run')).toMatchObject({
+      earlier: { relationsLeft: 2 },
+    });
+    expect(lastRemovalOf('partial', [{ keptChanged: 1 }], { keptChanged: 2 })).toEqual({
+      status: 'partial',
+      keptChanged: 3,
     });
   });
 

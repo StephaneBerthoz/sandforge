@@ -105,6 +105,7 @@ import {
   type EnvSweepAsk,
 } from './common.js';
 import { forgeFieldNotes, forgeFieldsLeftOut } from './forgeFieldsLeftOut.js';
+import { forgeRelationsSchema } from './forgeRelations.js';
 
 /** The script a `forge` resource runs. */
 export const FORGE_SCRIPT = 'sandforge-clone' satisfies RunnableScript;
@@ -1123,6 +1124,8 @@ export const forgeRemovalAnswerSchema = z.object({
     planned: countSchema,
     objects: z.array(removalObjectSchema),
     sweep: z.object({ status: z.string() }).loose().optional(),
+    // What the removal emptied again of relations of contacts the org held; one that does not read is left unsaid.
+    relations: forgeRelationsSchema.optional().catch(undefined),
   }),
   elapsedMs: countSchema,
 });
@@ -1135,7 +1138,9 @@ export const forgePreviewAnswerSchema = z.object({
   summary: z.string().min(1),
   target: z.string().min(1),
   includeChanged: z.boolean(),
-  preview: removalPreviewSchema,
+  preview: removalPreviewSchema.extend({
+    relations: forgeRelationsSchema.optional().catch(undefined),
+  }),
   refusals: z.array(z.string()),
   /** The code of each refusal, in their order. */
   refusalCodes: z.array(z.string()).optional(),

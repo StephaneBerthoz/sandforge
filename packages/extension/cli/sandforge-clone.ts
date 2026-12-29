@@ -2154,8 +2154,7 @@ export function summaryLines(
     }
   }
   lines.push(...sentAgainForALockLines(summary.sentAgainForALock));
-  lines.push(...directRelationsText(summary.directRelations));
-  lines.push(...articleLines(summary.articles, dryRun));
+  lines.push(...directRelationsText(summary), ...articleLines(summary.articles, dryRun));
   if (summary.owners) lines.push('', ...ownerLines(summary.owners, dryRun));
   if (summary.contactPoints) lines.push('', ...contactPointLines(summary.contactPoints, dryRun));
   // A call whose answer never came back may have written its rows: the target

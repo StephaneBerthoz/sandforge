@@ -248,6 +248,24 @@ const runSummarySchema = z.object({
       }),
     ),
     withTheirRecordSourceIds: z.array(summaryIdSchema).optional(),
+    // The relations of contacts the target held whose empty fields the run
+    // filled, which its removal empties again. One that does not read refuses
+    // the removal of none of its records.
+    directRelations: z
+      .object({
+        filled: z
+          .object({
+            relations: z.array(
+              z.object({
+                id: summaryIdSchema,
+                fields: z.array(z.string().regex(API_NAME_RE, 'not an API name')),
+              }),
+            ),
+          })
+          .optional(),
+      })
+      .optional()
+      .catch(undefined),
     // The records a Bulk API job of the run wrote that no row was matched to,
     // by target id, as its journal keeps them: the run's, which its removal
     // takes with the rest of their object.
@@ -355,6 +373,7 @@ export async function runSummaryOfFile(
           : {}),
         ...(kept.unattributed ? { unattributed: kept.unattributed } : {}),
         ...namedByTheSummaryAlone(kept, read.summary.result, () => journals.sourceIdsAt(journal!)),
+        ...filledOf(kept),
       },
     },
   };
@@ -459,6 +478,15 @@ export function journalGoneWords(target: string, objects: readonly string[] = []
   );
 }
 
+/** The relations whose empty fields a run filled, as its journal names every one of them. */
+function filledOf(
+  read: Pick<ForgeRunJournalRead, 'relationsFilled'>,
+): Pick<RunSummary['result'], 'directRelations'> {
+  return read.relationsFilled
+    ? { directRelations: { filled: { relations: read.relationsFilled } } }
+    : {};
+}
+
 /** The summary of every part of the run the journal at `filePath` keeps: see `runSummaryOfFile`. */
 async function runSummaryOfJournal(
   filePath: string,
@@ -540,6 +568,7 @@ async function runSummaryOfJournal(
       // for the run is told by it, as from a summary.
       ...(read.runUserId ? { runUserId: read.runUserId } : {}),
       ...(read.unattributed ? { unattributed: read.unattributed } : {}),
+      ...filledOf(read),
     },
   });
   if (!parsed.success) {

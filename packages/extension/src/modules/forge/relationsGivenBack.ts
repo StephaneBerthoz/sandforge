@@ -12,6 +12,7 @@
  */
 
 import type {
+  AuditObjectCounts,
   ForgeRelationFilled,
   ForgeRelationsGivenBack,
   ForgeUndoStatus,
@@ -24,6 +25,7 @@ import {
   writeResultSchema,
   type DeletionOrg,
 } from '../../core/removal/deleteRecords.js';
+import { emptyCounts } from '../audit/auditTrail.js';
 import { readRecordsById, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 
 /** The words of the org kept of a removal's refusals. */
@@ -177,6 +179,21 @@ export function removalStatusWithRelations(
   said: ForgeRelationsGivenBack | undefined,
 ): ForgeUndoStatus {
   return status === 'success' && said && relationsLeftOf(said) > 0 ? 'partial' : status;
+}
+
+/** What a removal gave back and what the org refused of them, for the audit trail. */
+export function relationsAuditObjects(
+  said: ForgeRelationsGivenBack | undefined,
+): AuditObjectCounts[] {
+  if (!said || said.givenBack + said.refused + (said.notReached ?? 0) === 0) return [];
+  return [
+    {
+      ...emptyCounts(ACCOUNT_CONTACT_RELATION),
+      updated: said.givenBack,
+      failed: said.refused,
+      ...((said.notReached ?? 0) > 0 ? { notSent: said.notReached } : {}),
+    },
+  ];
 }
 
 /** What the command line says a removal did with them, or, in a preview, would do. */
