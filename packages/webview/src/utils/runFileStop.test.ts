@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import i18n from '../i18n';
+import fr from '../i18n/locales/fr.json';
 import { runFileStopWords } from './runFileStop';
 
 const FULL =
@@ -24,6 +25,7 @@ describe('runFileStopWords', () => {
   });
 
   it('says it in the language of the page, the file named when the disk names it', async () => {
+    i18n.addResourceBundle('fr', 'translation', fr, true, true);
     await i18n.changeLanguage('fr');
 
     const words = runFileStopWords(
