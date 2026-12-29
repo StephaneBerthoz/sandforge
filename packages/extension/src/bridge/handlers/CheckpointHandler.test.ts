@@ -2494,6 +2494,7 @@ describe('CheckpointHandler — the rewind and its undo', () => {
           message: expect.stringMatching(
             /^The masking in slices set-1 is still open, and \d+ of the records it had handled hold their values again: Resume, on the Masking tab, masks them/,
           ) as unknown,
+          code: 'MASKING_SET_MASKS_AGAIN',
         }),
       ]);
       expect(set().objects[0]?.slices[0]?.putBack).toBeGreaterThan(0);
@@ -2558,6 +2559,8 @@ describe('CheckpointHandler — the rewind and its undo', () => {
                 message: expect.stringMatching(
                   /^The masking in slices set-1 is still open, and 1 of the records .+: Resume, on the Masking tab, masks them/,
                 ) as unknown,
+                code: 'MASKING_SET_MASKS_AGAIN',
+                params: { set: 'set-1', count: 1, formatted: 1 },
               }),
             ]
           : [],

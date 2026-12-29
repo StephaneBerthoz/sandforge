@@ -61,7 +61,7 @@ import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js'
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
-import { maskingsSaid, type MaskingsTold } from '../../modules/dataops/maskingsTold.js';
+import { type MaskingsTold, maskingsNotified } from '../../modules/dataops/maskingsTold.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import { datesIn, type MovedDates } from '../../modules/forge/movedDates.js';
 import {
@@ -1775,10 +1775,9 @@ export class SyncRemovalHandler implements DomainHandler {
     } finally {
       settle(runError);
       // Said of a removal stopped part way too: what it gave back is in clear.
-      for (const said of maskingsSaid(maskings, 'page', false)) {
-        sendNotification(this.deps, 'warning', 'Deletion of a run’s records', said, {
-          autoDismissMs: null,
-        });
+      for (const { message, ...words } of maskingsNotified(maskings, 'page')) {
+        const options = { autoDismissMs: null, ...words };
+        sendNotification(this.deps, 'warning', 'Deletion of a run’s records', message, options);
       }
     }
   }

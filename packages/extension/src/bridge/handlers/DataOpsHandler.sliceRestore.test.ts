@@ -1268,6 +1268,70 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(org.journal.some((c) => c.kind === 'upsert')).toBe(false);
   });
 
+  /** Backs contacts up in slices of 1,000, `at` met as the second is read; its notification and answer. */
+  async function backedUpUntil(at: () => void): Promise<[unknown, unknown]> {
+    const org = orgOf(contactsOf(2500));
+    let met = false;
+    vi.mocked(getJsforceConnection).mockResolvedValue({
+      ...org.connection,
+      query: async (soql: string, options?: unknown) => {
+        if (!met && soql.includes(idOf(1000))) {
+          met = true;
+          at();
+        }
+        return (org.connection.query as (s: string, o?: unknown) => Promise<unknown>)(
+          soql,
+          options,
+        );
+      },
+    } as never);
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+    return [last('notification')?.payload, last('dataops:backup:response')?.payload];
+  }
+
+  it('says a backup in slices its user stopped keeps what it had read, with what the panel words it by', async () => {
+    const [notified, answer] = await backedUpUntil(() => registry.abort('bk-1'));
+
+    expect(answer).toMatchObject({ status: 'partial', totalRecords: 1000, partial: true });
+    expect(notified).toMatchObject({
+      level: 'warning',
+      title: 'Backup',
+      message:
+        'The backup in slices was cancelled. Set bk-1 holds 1000 record(s) in 1 slice(s), listed ' +
+        'as partial.',
+      code: 'BACKUP_CANCELLED',
+      params: { count: 1000, formatted: 1000, slices: 1 },
+    });
+  });
+
+  it('says why a backup in slices the org refused stopped, and never that it was to mask', async () => {
+    const [notified] = await backedUpUntil(() => {
+      throw new Error('INSUFFICIENT_ACCESS: no read');
+    });
+
+    expect(notified).toMatchObject({
+      message:
+        'The next slice of Contact was not taken (INSUFFICIENT_ACCESS: no read): the backup ' +
+        'stopped there. Set bk-1 holds 1000 record(s) in 1 slice(s), listed as partial.',
+      code: 'BACKUP_SLICE_NOT_TAKEN',
+      params: { object: 'Contact', said: 'INSUFFICIENT_ACCESS: no read', count: 1000, slices: 1 },
+    });
+  });
+
+  it('says a backup in slices stopped at a slice the org never reads in time, and the setting that makes them smaller', async () => {
+    orgOf(contactsOf(1500), { timeoutAbove: 100 });
+
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+
+    expect(last('notification')?.payload).toMatchObject({
+      message: expect.stringMatching(
+        /^The org would not read a slice of Contact in time, even halved 3 times \(.+\): the backup stopped there\. Lower sandforge\.backup\.maxRecordsPerObject to take smaller slices\. Set bk-1 holds 0 record/,
+      ) as unknown,
+      code: 'BACKUP_READ_TOO_HEAVY',
+      params: { object: 'Contact', halved: 3, count: 0, slices: 0 },
+    });
+  });
+
   it('says of each slice of a set how many of its records came back from the recycle bin', async () => {
     const org = orgOf(contactsOf(2500));
     await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');

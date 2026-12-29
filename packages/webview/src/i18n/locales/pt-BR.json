@@ -348,6 +348,27 @@
       "lockLeft": "Se não há nenhuma execução do SandForge em andamento em {{host}}, nem em um terminal, nem em uma janela do VS Code, nem em um servidor MCP, exclua {{file}}.",
       "lockUnread": "não se sabe se uma execução ainda grava: não foi possível ler o bloqueio dela, em {{folder}} ({{said}}). Tente de novo quando essa pasta puder ser lida."
     },
+    "backupToasts": {
+      "title": "Backup",
+      "cancelled_one": "Você parou o backup antes do fim. O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registro, partes feitas: {{slices}}.",
+      "cancelled_other": "Você parou o backup antes do fim. O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registros, partes feitas: {{slices}}.",
+      "tooManyRows_one": "O backup parou: {{object}} contém mais linhas do que {{most}} partes de {{size}}. O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registro, partes feitas: {{slices}}. Aumente sandforge.backup.maxRecordsPerObject para fazer partes maiores.",
+      "tooManyRows_other": "O backup parou: {{object}} contém mais linhas do que {{most}} partes de {{size}}. O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registros, partes feitas: {{slices}}. Aumente sandforge.backup.maxRecordsPerObject para fazer partes maiores.",
+      "tooHeavy_one": "O backup parou: a org não leu a tempo uma parte de {{object}}, nem reduzida à metade {{halved}} vezes ({{said}}). O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registro, partes feitas: {{slices}}. Reduza sandforge.backup.maxRecordsPerObject para fazer partes menores.",
+      "tooHeavy_other": "O backup parou: a org não leu a tempo uma parte de {{object}}, nem reduzida à metade {{halved}} vezes ({{said}}). O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registros, partes feitas: {{slices}}. Reduza sandforge.backup.maxRecordsPerObject para fazer partes menores.",
+      "notTaken_one": "O backup parou: a parte seguinte de {{object}} não foi feita ({{said}}). O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registro, partes feitas: {{slices}}.",
+      "notTaken_other": "O backup parou: a parte seguinte de {{object}} não foi feita ({{said}}). O que ele tinha lido foi mantido, listado como parcial: {{formatted}} registros, partes feitas: {{slices}}."
+    },
+    "stoppedMasking": {
+      "title": "Mascaramento parado",
+      "startsOver": "Um mascaramento tinha parado no meio destes registros, e o ponto em que parou foi esquecido: execute-o de novo, e ele mascara todos os registros.",
+      "masksAgain_one": "O mascaramento em partes {{set}} ainda está aberto, e {{formatted}} dos registros que ele tinha tratado contém de novo seus valores. Na aba Mascaramento do DataOps, “Retomar” o mascara de novo, e “Abandonar a execução” o deixa como está agora.",
+      "masksAgain_other": "O mascaramento em partes {{set}} ainda está aberto, e {{formatted}} dos registros que ele tinha tratado contêm de novo seus valores. Na aba Mascaramento do DataOps, “Retomar” os mascara de novo, e “Abandonar a execução” os deixa como estão agora.",
+      "readsAgain_one": "O mascaramento em partes {{set}}, limitado por um filtro, ainda está aberto, e {{formatted}} registro que ele deve reler contém seus valores. Na aba Mascaramento do DataOps, “Retomar” o relê com o filtro e o mascara se o filtro ainda o escolher, e “Abandonar a execução” o deixa como está agora.",
+      "readsAgain_other": "O mascaramento em partes {{set}}, limitado por um filtro, ainda está aberto, e {{formatted}} registros que ele deve reler contêm seus valores. Na aba Mascaramento do DataOps, “Retomar” os relê com o filtro e mascara os que ele ainda escolher, e “Abandonar a execução” os deixa como estão agora.",
+      "neverRead_one": "{{formatted}} registro de {{object}} voltou da lixeira sem que o mascaramento em partes {{set}}, limitado por um filtro, o tivesse lido: sua retomada o deixa como está. Quando esse mascaramento terminar, uma nova execução com o mesmo filtro o mascara se o filtro o escolher.",
+      "neverRead_other": "{{formatted}} registros de {{object}} voltaram da lixeira sem que o mascaramento em partes {{set}}, limitado por um filtro, os tivesse lido: sua retomada os deixa como estão. Quando esse mascaramento terminar, uma nova execução com o mesmo filtro mascara os que o filtro escolher."
+    },
     "saveRefused": {
       "denied": "Nada foi salvo: seu usuário não pode gravar {{path}}. Salve de novo em uma pasta sua, por exemplo a sua pasta pessoal.",
       "full": "Nada foi salvo: o disco não tem mais espaço para {{path}}. Libere espaço nele ou salve de novo em outro disco.",

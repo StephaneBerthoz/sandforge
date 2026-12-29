@@ -5,6 +5,7 @@ import {
   DUPLICATE_ITEMS_READ,
   addDuplicates,
   duplicateRulesOn,
+  duplicatesNotice,
   maskingDuplicatesSentence,
   readMaskingDuplicates,
   watchDuplicates,
@@ -404,6 +405,29 @@ describe('maskingDuplicatesSentence', () => {
       'The duplicate rules of TGT on Contact ("Standard Contact Duplicate Rule") wrote nothing ' +
         'for the records it overwrote. Read in 2 request(s), without waiting.',
     );
+  });
+});
+
+describe('duplicatesNotice', () => {
+  const RULES = [{ objectApiName: 'Contact', rules: ['Standard Contact Duplicate Rule'] }];
+
+  it('names what the rules wrote by a code the panel words, the sets before the items', () => {
+    expect(duplicatesNotice({ rules: RULES, sets: 1200, items: 2400 })).toEqual({
+      code: 'DUPLICATE_SETS_WRITTEN',
+      params: { count: 1200, formatted: 1200 },
+    });
+    expect(duplicatesNotice({ rules: RULES, sets: 0, items: 2 })).toEqual({
+      code: 'DUPLICATE_ITEMS_WRITTEN',
+      params: { count: 2, formatted: 2 },
+    });
+    expect(duplicatesNotice({ rules: RULES, sets: 0, items: 0, unread: 'no access' })).toEqual({
+      code: 'DUPLICATES_UNREAD',
+    });
+  });
+
+  it('says nothing when they wrote nothing', () => {
+    expect(duplicatesNotice({ rules: RULES, sets: 0, items: 0 })).toEqual({});
+    expect(duplicatesNotice(undefined)).toEqual({});
   });
 });
 

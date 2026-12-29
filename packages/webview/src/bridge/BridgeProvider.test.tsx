@@ -228,6 +228,85 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('words what a backup in slices, a rewind and an erasure notify in the language of the page', async () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    const said = (code: string, params: Record<string, string | number> = {}) => {
+      fireMessage({
+        id: `n-${code}`,
+        type: 'notification',
+        timestamp: Date.now(),
+        payload: {
+          level: 'warning',
+          title: 'Backup',
+          message: 'The host’s English.',
+          code,
+          params,
+        },
+      });
+      const { title, message } = useNotificationStore.getState().notifications[0];
+      return [title, message];
+    };
+
+    const switched = changeLanguageLazy('fr');
+    await act(async () => {
+      await answerCapturedLocaleRequests(mockPostMessage);
+      expect(await switched).toBe(true);
+    });
+    const held = { count: 12000, formatted: 12000, slices: 3 };
+    expect(said('BACKUP_CANCELLED', held)).toEqual([
+      'Sauvegarde',
+      `Vous avez arrêté la sauvegarde avant la fin. Ce qu'elle avait lu est gardé, listé comme ` +
+        `partiel : ${(12000).toLocaleString('fr')} enregistrements, tranches prises : 3.`,
+    ]);
+    expect(
+      said('BACKUP_READ_TOO_HEAVY', {
+        object: 'Task',
+        halved: 3,
+        said: 'QUERY_TIMEOUT',
+        count: 1,
+        formatted: 1,
+        slices: 1,
+      })[1],
+    ).toMatch(
+      /^La sauvegarde s'est arrêtée : .+ une tranche de Task, .+ 3 fois \(QUERY_TIMEOUT\)\. .+ 1 enregistrement, .+ Baissez sandforge\.backup\.maxRecordsPerObject/,
+    );
+    expect(
+      said('BACKUP_SLICE_NOT_TAKEN', { object: 'Task', said: 'ENOSPC', ...held })[1],
+    ).toContain("la tranche suivante de Task n'a pas été prise (ENOSPC)");
+    expect(
+      said('BACKUP_TOO_MANY_ROWS', { object: 'Task', most: 2000, size: 100, ...held })[1],
+    ).toContain('Augmentez sandforge.backup.maxRecordsPerObject');
+    expect(said('MASKING_SET_MASKS_AGAIN', { set: 'set-1', count: 1, formatted: 1 })).toEqual([
+      'Masquage arrêté',
+      expect.stringContaining('« Reprendre » le masque de nouveau'),
+    ]);
+    expect(said('MASKING_SET_READS_AGAIN', { set: 'set-1', count: 2, formatted: 2 })[1]).toContain(
+      "2 enregistrements qu'il doit relire",
+    );
+    expect(
+      said('MASKING_SET_NEVER_READ', {
+        set: 'set-1',
+        object: 'Contact',
+        count: 2,
+        formatted: 2,
+      })[1],
+    ).toMatch(/^2 enregistrements Contact sont revenus de la corbeille/);
+    expect(said('MASKING_STARTS_OVER')[1]).toContain('relancez-le');
+    expect(said('DUPLICATE_SETS_WRITTEN', { count: 1, formatted: 1 })[0]).toBe('DataOps');
+    expect(said('DUPLICATE_ITEMS_WRITTEN', { count: 2, formatted: 2 })[1]).toContain(
+      'règles de doublons',
+    );
+    expect(said('DUPLICATES_UNREAD')[1]).toContain("n'a pas pu être lu");
+
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
+  });
+
   it('words the notification of a masking that left records by what it did, not by the host’s English', () => {
     render(
       <BridgeProvider>

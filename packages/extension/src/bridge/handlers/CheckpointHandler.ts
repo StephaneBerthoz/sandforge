@@ -101,7 +101,7 @@ import {
 } from '../../modules/audit/auditTrail.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
 import {
-  maskingsSaid,
+  maskingsNotified,
   tellingMaskings,
   type MaskingsTold,
 } from '../../modules/dataops/maskingsTold.js';
@@ -3497,8 +3497,8 @@ export class CheckpointHandler implements DomainHandler {
     voice?: 'page',
     title: string = MASKINGS_OF_A_REWIND,
   ): void {
-    for (const said of maskingsSaid(maskings, voice, false)) {
-      sendNotification(this.deps, 'warning', title, said, { autoDismissMs: null });
+    for (const { message, ...words } of maskingsNotified(maskings, voice)) {
+      sendNotification(this.deps, 'warning', title, message, { autoDismissMs: null, ...words });
     }
   }
 

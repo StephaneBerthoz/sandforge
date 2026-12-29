@@ -348,6 +348,27 @@
       "lockLeft": "Wenn auf {{host}} kein SandForge-Durchlauf läuft, weder in einem Terminal noch in einem VS-Code-Fenster noch in einem MCP-Server, löschen Sie {{file}}.",
       "lockUnread": "Ob noch ein Durchlauf schreibt, ist nicht bekannt: Seine Sperre in {{folder}} konnte nicht gelesen werden ({{said}}). Versuchen Sie es erneut, sobald der Ordner lesbar ist."
     },
+    "backupToasts": {
+      "title": "Sicherung",
+      "cancelled_one": "Sie haben die Sicherung vor ihrem Ende gestoppt. Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensatz, erstellte Abschnitte: {{slices}}.",
+      "cancelled_other": "Sie haben die Sicherung vor ihrem Ende gestoppt. Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensätze, erstellte Abschnitte: {{slices}}.",
+      "tooManyRows_one": "Die Sicherung hat gestoppt: {{object}} enthält mehr Zeilen als {{most}} Abschnitte zu {{size}}. Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensatz, erstellte Abschnitte: {{slices}}. Erhöhen Sie sandforge.backup.maxRecordsPerObject, um größere Abschnitte zu erstellen.",
+      "tooManyRows_other": "Die Sicherung hat gestoppt: {{object}} enthält mehr Zeilen als {{most}} Abschnitte zu {{size}}. Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensätze, erstellte Abschnitte: {{slices}}. Erhöhen Sie sandforge.backup.maxRecordsPerObject, um größere Abschnitte zu erstellen.",
+      "tooHeavy_one": "Die Sicherung hat gestoppt: Die Org hat einen Abschnitt von {{object}} nicht rechtzeitig gelesen, auch {{halved}}-mal halbiert nicht ({{said}}). Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensatz, erstellte Abschnitte: {{slices}}. Verringern Sie sandforge.backup.maxRecordsPerObject, um kleinere Abschnitte zu erstellen.",
+      "tooHeavy_other": "Die Sicherung hat gestoppt: Die Org hat einen Abschnitt von {{object}} nicht rechtzeitig gelesen, auch {{halved}}-mal halbiert nicht ({{said}}). Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensätze, erstellte Abschnitte: {{slices}}. Verringern Sie sandforge.backup.maxRecordsPerObject, um kleinere Abschnitte zu erstellen.",
+      "notTaken_one": "Die Sicherung hat gestoppt: Der nächste Abschnitt von {{object}} wurde nicht erstellt ({{said}}). Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensatz, erstellte Abschnitte: {{slices}}.",
+      "notTaken_other": "Die Sicherung hat gestoppt: Der nächste Abschnitt von {{object}} wurde nicht erstellt ({{said}}). Was sie gelesen hatte, bleibt erhalten und ist als unvollständig aufgeführt: {{formatted}} Datensätze, erstellte Abschnitte: {{slices}}."
+    },
+    "stoppedMasking": {
+      "title": "Gestoppte Maskierung",
+      "startsOver": "Eine Maskierung war bei diesen Datensätzen mittendrin stehen geblieben, und die Stelle ist vergessen: Führen Sie sie erneut aus, und sie maskiert alle Datensätze.",
+      "masksAgain_one": "Die Maskierung in Abschnitten {{set}} ist noch offen, und {{formatted}} der bearbeiteten Datensätze enthält wieder seine Werte. Auf der Registerkarte „Maskierung“ von DataOps maskiert „Fortsetzen“ ihn erneut, und „Den Lauf aufgeben“ lässt ihn, wie er jetzt ist.",
+      "masksAgain_other": "Die Maskierung in Abschnitten {{set}} ist noch offen, und {{formatted}} der bearbeiteten Datensätze enthalten wieder ihre Werte. Auf der Registerkarte „Maskierung“ von DataOps maskiert „Fortsetzen“ sie erneut, und „Den Lauf aufgeben“ lässt sie, wie sie jetzt sind.",
+      "readsAgain_one": "Die Maskierung in Abschnitten {{set}}, auf einen Filter beschränkt, ist noch offen, und {{formatted}} Datensatz, den sie erneut lesen soll, enthält seine Werte. Auf der Registerkarte „Maskierung“ von DataOps liest „Fortsetzen“ ihn erneut mit dem Filter und maskiert ihn, wenn der Filter ihn noch auswählt, und „Den Lauf aufgeben“ lässt ihn, wie er jetzt ist.",
+      "readsAgain_other": "Die Maskierung in Abschnitten {{set}}, auf einen Filter beschränkt, ist noch offen, und {{formatted}} Datensätze, die sie erneut lesen soll, enthalten ihre Werte. Auf der Registerkarte „Maskierung“ von DataOps liest „Fortsetzen“ sie erneut mit dem Filter und maskiert die, die er noch auswählt, und „Den Lauf aufgeben“ lässt sie, wie sie jetzt sind.",
+      "neverRead_one": "{{formatted}} Datensatz von {{object}} kam aus dem Papierkorb zurück, den die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt ihn, wie er ist. Ist diese Maskierung fertig, maskiert ihn ein neuer Lauf mit demselben Filter, wenn der Filter ihn auswählt.",
+      "neverRead_other": "{{formatted}} Datensätze von {{object}} kamen aus dem Papierkorb zurück, die die auf einen Filter beschränkte Maskierung in Abschnitten {{set}} nie gelesen hat: Ihre Fortsetzung lässt sie, wie sie sind. Ist diese Maskierung fertig, maskiert ein neuer Lauf mit demselben Filter die, die der Filter auswählt."
+    },
     "saveRefused": {
       "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
       "full": "Es wurde nichts gespeichert: Auf dem Datenträger ist kein Platz mehr für {{path}}. Geben Sie dort Speicherplatz frei, oder speichern Sie erneut auf einem anderen Datenträger.",

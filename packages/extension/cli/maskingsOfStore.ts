@@ -139,6 +139,7 @@ export function maskingsOfStore(
         return told.touched;
       },
       lines,
+      notices: () => told.notices(),
       sentence: () => told.sentence(undefined, true),
     };
   } catch (err: unknown) {

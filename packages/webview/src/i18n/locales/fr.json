@@ -348,6 +348,27 @@
       "lockLeft": "Si aucune exécution de SandForge n'est en cours sur {{host}}, ni dans un terminal, ni dans une fenêtre VS Code, ni dans un serveur MCP, supprimez {{file}}.",
       "lockUnread": "impossible de savoir si une exécution écrit encore : son verrou, dans {{folder}}, n'a pas pu être lu ({{said}}). Réessayez quand ce dossier sera lisible."
     },
+    "backupToasts": {
+      "title": "Sauvegarde",
+      "cancelled_one": "Vous avez arrêté la sauvegarde avant la fin. Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrement, tranches prises : {{slices}}.",
+      "cancelled_other": "Vous avez arrêté la sauvegarde avant la fin. Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrements, tranches prises : {{slices}}.",
+      "tooManyRows_one": "La sauvegarde s'est arrêtée : {{object}} contient plus de lignes que {{most}} tranches de {{size}}. Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrement, tranches prises : {{slices}}. Augmentez sandforge.backup.maxRecordsPerObject pour prendre des tranches plus grandes.",
+      "tooManyRows_other": "La sauvegarde s'est arrêtée : {{object}} contient plus de lignes que {{most}} tranches de {{size}}. Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrements, tranches prises : {{slices}}. Augmentez sandforge.backup.maxRecordsPerObject pour prendre des tranches plus grandes.",
+      "tooHeavy_one": "La sauvegarde s'est arrêtée : l'org n'a pas lu à temps une tranche de {{object}}, même réduite de moitié {{halved}} fois ({{said}}). Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrement, tranches prises : {{slices}}. Baissez sandforge.backup.maxRecordsPerObject pour prendre des tranches plus petites.",
+      "tooHeavy_other": "La sauvegarde s'est arrêtée : l'org n'a pas lu à temps une tranche de {{object}}, même réduite de moitié {{halved}} fois ({{said}}). Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrements, tranches prises : {{slices}}. Baissez sandforge.backup.maxRecordsPerObject pour prendre des tranches plus petites.",
+      "notTaken_one": "La sauvegarde s'est arrêtée : la tranche suivante de {{object}} n'a pas été prise ({{said}}). Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrement, tranches prises : {{slices}}.",
+      "notTaken_other": "La sauvegarde s'est arrêtée : la tranche suivante de {{object}} n'a pas été prise ({{said}}). Ce qu'elle avait lu est gardé, listé comme partiel : {{formatted}} enregistrements, tranches prises : {{slices}}."
+    },
+    "stoppedMasking": {
+      "title": "Masquage arrêté",
+      "startsOver": "Un masquage s'était arrêté en cours de route sur ces enregistrements, et l'endroit où il s'était arrêté est oublié : relancez-le, et il masque tous les enregistrements.",
+      "masksAgain_one": "Le masquage en tranches {{set}} est encore ouvert, et {{formatted}} des enregistrements qu'il avait traités contient de nouveau ses valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » le masque de nouveau, et « Abandonner l'exécution » le laisse tel qu'il est maintenant.",
+      "masksAgain_other": "Le masquage en tranches {{set}} est encore ouvert, et {{formatted}} des enregistrements qu'il avait traités contiennent de nouveau leurs valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » les masque de nouveau, et « Abandonner l'exécution » les laisse tels qu'ils sont maintenant.",
+      "readsAgain_one": "Le masquage en tranches {{set}}, limité par un filtre, est encore ouvert, et {{formatted}} enregistrement qu'il doit relire contient ses valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » le relit avec le filtre et le masque si le filtre le retient encore, et « Abandonner l'exécution » le laisse tel qu'il est maintenant.",
+      "readsAgain_other": "Le masquage en tranches {{set}}, limité par un filtre, est encore ouvert, et {{formatted}} enregistrements qu'il doit relire contiennent leurs valeurs. Dans l'onglet Masquage de DataOps, « Reprendre » les relit avec le filtre et masque ceux qu'il retient encore, et « Abandonner l'exécution » les laisse tels qu'ils sont maintenant.",
+      "neverRead_one": "{{formatted}} enregistrement {{object}} est revenu de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, l'ait jamais lu : sa reprise le laisse tel quel. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre le masque si le filtre le retient.",
+      "neverRead_other": "{{formatted}} enregistrements {{object}} sont revenus de la corbeille sans que le masquage en tranches {{set}}, limité par un filtre, les ait jamais lus : sa reprise les laisse tels quels. Une fois ce masquage terminé, une nouvelle exécution avec le même filtre masque ceux que le filtre retient."
+    },
     "saveRefused": {
       "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",
       "full": "Rien n'a été enregistré : le disque n'a plus de place pour {{path}}. Libérez de l'espace, ou enregistrez de nouveau sur un autre disque.",

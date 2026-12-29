@@ -294,6 +294,25 @@ export function duplicatesLeft(duplicates: MaskingDuplicatesWritten | undefined)
   );
 }
 
+/**
+ * What the panel words a notification by that says what the duplicate rules
+ * wrote and nothing else: the sets, the items of theirs in others', or that
+ * they could not be read. Empty when they left nothing.
+ */
+export function duplicatesNotice(duplicates: MaskingDuplicatesWritten | undefined): {
+  code?: string;
+  params?: Record<string, number>;
+} {
+  if (duplicates === undefined || !duplicatesLeft(duplicates)) return {};
+  if (duplicates.unread !== undefined) return { code: 'DUPLICATES_UNREAD' };
+  const { sets, items } = duplicates;
+  const count = sets > 0 ? sets : items;
+  return {
+    code: sets > 0 ? 'DUPLICATE_SETS_WRITTEN' : 'DUPLICATE_ITEMS_WRITTEN',
+    params: { count, formatted: count },
+  };
+}
+
 /** `"A"`, `"A", "B"`. */
 function quoted(names: readonly string[]): string {
   return names.map((name) => `"${name}"`).join(', ');

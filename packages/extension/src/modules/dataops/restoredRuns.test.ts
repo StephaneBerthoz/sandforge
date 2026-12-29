@@ -601,6 +601,11 @@ describe('a masking run that stopped, once its records are put back', () => {
           "the run's filter and masks those it still chooses, and Abandon leaves them as they " +
           'are now',
       ]);
+      // The same, line for line, as the panel words them in the interface language.
+      expect(restore.notices()).toEqual([
+        { code: 'MASKING_SET_MASKS_AGAIN', params: { set: 'set-1', count: 1, formatted: 1 } },
+        { code: 'MASKING_SET_READS_AGAIN', params: { set: 'set-1', count: 2, formatted: 2 } },
+      ]);
     });
 
     it('of a run held to a filter whose resume may leave the one record put back, touches it all the same', async () => {
@@ -745,6 +750,13 @@ describe('a masking run that stopped, once its records are put back', () => {
         '2 Contact records came back from the recycle bin that the masking in slices set-1, held ' +
           'to a filter, never read: its resume leaves them as they are, and once it is done, a ' +
           'new run with the same filter masks those the filter keeps',
+      ]);
+      expect(restore.notices()).toEqual([
+        expect.objectContaining({ code: 'MASKING_SET_MASKS_AGAIN' }),
+        {
+          code: 'MASKING_SET_NEVER_READ',
+          params: { set: 'set-1', object: 'Contact', count: 2, formatted: 2 },
+        },
       ]);
     });
   });

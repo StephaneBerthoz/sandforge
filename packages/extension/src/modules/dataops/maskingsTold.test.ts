@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   everyMaskingTold,
+  maskingsNotified,
   maskingsSaid,
   tellingMaskings,
   type MaskingsTold,
@@ -23,6 +24,7 @@ function store(calls: string[], name: string, lines: string[] = []): MaskingsTol
     rehearsed: () => [],
     touched: lines.length > 0,
     lines: () => lines,
+    notices: () => lines.map((line) => ({ code: line.toUpperCase(), params: { store: 1 } })),
     sentence: () => lines.map((line) => `; ${line}`).join(''),
   };
 }
@@ -52,11 +54,17 @@ describe('the maskings of several stores', () => {
       'A run starts over.',
       'A set masks them again.',
     ]);
+    // Each sentence goes with the code the panel words it by, said once as well.
+    expect(maskingsNotified(told, 'page')).toEqual([
+      { message: 'A run starts over.', code: 'A RUN STARTS OVER', params: { store: 1 } },
+      { message: 'A set masks them again.', code: 'A SET MASKS THEM AGAIN', params: { store: 1 } },
+    ]);
   });
 
   it('are none when no store is given', () => {
     expect(everyMaskingTold([undefined, undefined])).toBeUndefined();
     expect(maskingsSaid(undefined, 'page', false)).toEqual([]);
+    expect(maskingsNotified(undefined, 'page')).toEqual([]);
   });
 });
 

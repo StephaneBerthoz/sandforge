@@ -775,6 +775,8 @@ describe('DataOpsComplianceHandler', () => {
           'duplicate record set(s) and 2 item(s) during the erasure, for records it overwrote: ' +
           'kept, as they name records that stay.',
       ),
+      code: 'DUPLICATE_SETS_WRITTEN',
+      params: { count: 1, formatted: 1 },
     });
   });
 

@@ -48,6 +48,12 @@ export const RUN_FORGOTTEN =
   'where a masking of these records had stopped is forgotten: run it again, and it masks ' +
   'every record';
 
+/** What became of a masking left stopped, as the code the panel words it by and what its words hold. */
+export interface MaskingNotice {
+  code: string;
+  params: Record<string, string | number>;
+}
+
 /** How many characters of an Id say its object. */
 const KEY_PREFIX = 3;
 
@@ -380,6 +386,26 @@ export class RunsPutBack {
       );
     });
     return [...(this.forgotten ? [RUN_FORGOTTEN] : []), ...sets, ...readAgain, ...left];
+  }
+
+  /** The same, line for line, as the panel words them. */
+  notices(): MaskingNotice[] {
+    const counted = (count: number) => ({ count, formatted: count });
+    return [
+      ...(this.forgotten ? [{ code: 'MASKING_STARTS_OVER', params: {} }] : []),
+      ...[...this.toMaskAgain].map(([set, count]) => ({
+        code: 'MASKING_SET_MASKS_AGAIN',
+        params: { set, ...counted(count) },
+      })),
+      ...[...this.toReadAgain].map(([set, count]) => ({
+        code: 'MASKING_SET_READS_AGAIN',
+        params: { set, ...counted(count) },
+      })),
+      ...[...this.neverRead.values()].map(({ setId, object, ids }) => ({
+        code: 'MASKING_SET_NEVER_READ',
+        params: { set: setId, object, ...counted(ids.size) },
+      })),
+    ];
   }
 
   /**

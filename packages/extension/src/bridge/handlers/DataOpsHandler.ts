@@ -177,6 +177,7 @@ import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
+import * as backupStops from '../../modules/dataops/slices/backupStopped.js';
 import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
 import {
   maskingAnswerOf,
@@ -2216,21 +2217,19 @@ export class DataOpsHandler implements DomainHandler {
         sets.save(set);
       };
       keep();
-      /** Why the backup stopped before every object was in slices, if it did. */
-      let stopped: string | undefined;
-      let cancelled = false;
+      /** Why the backup ended before every object was in slices, if it did. */
+      let ended: backupStops.BackupStop | undefined;
       objects: for (const entry of set.objects) {
         failure.objectName = entry.objectApiName;
         for (;;) {
+          const object = entry.objectApiName;
           if (stop.signal.aborted) {
-            cancelled = true;
+            ended = { why: 'cancelled' };
             break objects;
           }
           const regular = entry.slices.filter((sl) => !sl.late);
           if (regular.length >= MAX_SLICES_PER_SET) {
-            stopped =
-              `${entry.objectApiName} holds more rows than ${MAX_SLICES_PER_SET} slices of ` +
-              `${set.size} do: the backup stopped there.`;
+            ended = { why: 'tooManyRows', object, most: MAX_SLICES_PER_SET, size: set.size };
             break objects;
           }
           const index = nextSliceIndex(set);
@@ -2261,8 +2260,7 @@ export class DataOpsHandler implements DomainHandler {
           if ('failed' in taken) {
             entry.slices = entry.slices.filter((sl) => sl !== slice);
             keep();
-            if (taken.cancelled) cancelled = true;
-            else stopped = this.words.notTaken(entry.objectApiName, taken);
+            ended = backupStops.backupStopAt(object, taken);
             break objects;
           }
           if (taken.lastId === undefined) {
@@ -2299,7 +2297,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       const totalRecords = objects.reduce((sum, o) => sum + o.recordCount, 0);
       const partial = set.state !== 'done';
-      if (cancelled) {
+      if (ended?.why === 'cancelled') {
         this.deps.infraServices?.backgroundRegistry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true, totalRecords });
         live.cancel({ records: totalRecords });
@@ -2315,7 +2313,9 @@ export class DataOpsHandler implements DomainHandler {
         if (partial) live.partial({ records: totalRecords });
         else live.complete({ records: totalRecords });
       }
-      if (stopped) this.deps.log(`[WARN] backup ${operationId}: ${stopped}`);
+      if (ended && ended.why !== 'cancelled') {
+        this.deps.log(`[WARN] backup ${operationId}: ${backupStops.backupStopSentence(ended)}.`);
+      }
       const response = buildResponse(this.deps, msg, 'dataops:backup:response', {
         operationId,
         status: partial ? 'partial' : 'completed',
@@ -2328,14 +2328,10 @@ export class DataOpsHandler implements DomainHandler {
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} slices=${slicesOf(set).length}`);
-      if (stopped || cancelled) {
-        sendNotification(
-          this.deps,
-          'warning',
-          'Backup',
-          `${cancelled ? 'The backup in slices was cancelled' : stopped}: set ${set.setId} holds ` +
-            `${totalRecords} record(s) in ${slicesOf(set).length} slice(s), listed as partial.`,
-        );
+      if (ended) {
+        const kept = { setId: set.setId, records: totalRecords, slices: slicesOf(set).length };
+        const { message, ...words } = backupStops.backupStopNotified(ended, kept);
+        sendNotification(this.deps, 'warning', 'Backup', message, words);
       }
     } catch (err: unknown) {
       failed = err;
@@ -8021,12 +8017,8 @@ export class DataOpsHandler implements DomainHandler {
 
   private handleAnonymizationTemplates(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
-    const asked = validatePayload(
-      anonymizationTemplatesPayloadSchema,
-      msg,
-      'dataops:error',
-      this.deps,
-    );
+    const schema = anonymizationTemplatesPayloadSchema;
+    const asked = validatePayload(schema, msg, 'dataops:error', this.deps);
     if (asked === null) return;
     const templates = this.listedTemplates();
     const listed = templates.map(({ id }) => id);

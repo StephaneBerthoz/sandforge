@@ -60,6 +60,25 @@ const DROP_REASON_KEYS: Readonly<Record<string, string>> = {
  */
 const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?: string }>> = {
   AUTOPILOT_NOT_READY: { message: 'common.refusal.autopilotNotReady' },
+  BACKUP_CANCELLED: {
+    message: 'common.backupToasts.cancelled',
+    title: 'common.backupToasts.title',
+  },
+  BACKUP_READ_TOO_HEAVY: {
+    message: 'common.backupToasts.tooHeavy',
+    title: 'common.backupToasts.title',
+  },
+  BACKUP_SLICE_NOT_TAKEN: {
+    message: 'common.backupToasts.notTaken',
+    title: 'common.backupToasts.title',
+  },
+  BACKUP_TOO_MANY_ROWS: {
+    message: 'common.backupToasts.tooManyRows',
+    title: 'common.backupToasts.title',
+  },
+  DUPLICATE_ITEMS_WRITTEN: { message: 'common.masking.duplicateItems', title: 'nav.dataops' },
+  DUPLICATE_SETS_WRITTEN: { message: 'common.masking.duplicateSets', title: 'nav.dataops' },
+  DUPLICATES_UNREAD: { message: 'common.masking.duplicatesUnread', title: 'nav.dataops' },
   FROZEN_SALT_CREATED: {
     message: 'common.frozenSalt.created',
     title: 'common.frozenSalt.createdTitle',
@@ -71,6 +90,23 @@ const NOTIFICATION_CODE_KEYS: Readonly<Record<string, { message?: string; title?
   HOME_IN_REPOSITORY: {
     message: 'common.homeInGit.message',
     title: 'common.homeInGit.title',
+  },
+  // What a rewind, its undo or the removal of a Sync run told a masking left stopped.
+  MASKING_SET_MASKS_AGAIN: {
+    message: 'common.stoppedMasking.masksAgain',
+    title: 'common.stoppedMasking.title',
+  },
+  MASKING_SET_NEVER_READ: {
+    message: 'common.stoppedMasking.neverRead',
+    title: 'common.stoppedMasking.title',
+  },
+  MASKING_SET_READS_AGAIN: {
+    message: 'common.stoppedMasking.readsAgain',
+    title: 'common.stoppedMasking.title',
+  },
+  MASKING_STARTS_OVER: {
+    message: 'common.stoppedMasking.startsOver',
+    title: 'common.stoppedMasking.title',
   },
   NO_CLI_ORGS: { message: 'common.noCliOrgs.message', title: 'common.noCliOrgs.title' },
   ORG_CONNECTED: {

@@ -348,6 +348,27 @@
       "lockLeft": "If no SandForge run is under way on {{host}}, in a terminal, a VS Code window or an MCP server, delete {{file}}.",
       "lockUnread": "whether a run still writes cannot be told, its lock in {{folder}} could not be read ({{said}}). Try again once that folder can be read."
     },
+    "backupToasts": {
+      "title": "Backup",
+      "cancelled_one": "You stopped the backup before its end. What it had read is kept, listed as partial: {{formatted}} record, slices taken: {{slices}}.",
+      "cancelled_other": "You stopped the backup before its end. What it had read is kept, listed as partial: {{formatted}} records, slices taken: {{slices}}.",
+      "tooManyRows_one": "The backup stopped: {{object}} holds more rows than {{most}} slices of {{size}} do. What it had read is kept, listed as partial: {{formatted}} record, slices taken: {{slices}}. Raise sandforge.backup.maxRecordsPerObject to take larger slices.",
+      "tooManyRows_other": "The backup stopped: {{object}} holds more rows than {{most}} slices of {{size}} do. What it had read is kept, listed as partial: {{formatted}} records, slices taken: {{slices}}. Raise sandforge.backup.maxRecordsPerObject to take larger slices.",
+      "tooHeavy_one": "The backup stopped: the org would not read a slice of {{object}} in time, even halved {{halved}} times ({{said}}). What it had read is kept, listed as partial: {{formatted}} record, slices taken: {{slices}}. Lower sandforge.backup.maxRecordsPerObject to take smaller slices.",
+      "tooHeavy_other": "The backup stopped: the org would not read a slice of {{object}} in time, even halved {{halved}} times ({{said}}). What it had read is kept, listed as partial: {{formatted}} records, slices taken: {{slices}}. Lower sandforge.backup.maxRecordsPerObject to take smaller slices.",
+      "notTaken_one": "The backup stopped: the next slice of {{object}} was not taken ({{said}}). What it had read is kept, listed as partial: {{formatted}} record, slices taken: {{slices}}.",
+      "notTaken_other": "The backup stopped: the next slice of {{object}} was not taken ({{said}}). What it had read is kept, listed as partial: {{formatted}} records, slices taken: {{slices}}."
+    },
+    "stoppedMasking": {
+      "title": "Stopped masking",
+      "startsOver": "A masking had stopped part way through these records, and where it had stopped is forgotten: run it again, and it masks every record.",
+      "masksAgain_one": "The masking in slices {{set}} is still open, and {{formatted}} of the records it had handled holds its values again. On the Masking tab of DataOps, “Resume” masks it again, and “Abandon the run” leaves it as it is now.",
+      "masksAgain_other": "The masking in slices {{set}} is still open, and {{formatted}} of the records it had handled hold their values again. On the Masking tab of DataOps, “Resume” masks them again, and “Abandon the run” leaves them as they are now.",
+      "readsAgain_one": "The masking in slices {{set}}, held to a filter, is still open, and {{formatted}} record it is to read again holds its values. On the Masking tab of DataOps, “Resume” reads it again with the filter and masks it if the filter still chooses it, and “Abandon the run” leaves it as it is now.",
+      "readsAgain_other": "The masking in slices {{set}}, held to a filter, is still open, and {{formatted}} records it is to read again hold their values. On the Masking tab of DataOps, “Resume” reads them again with the filter and masks those it still chooses, and “Abandon the run” leaves them as they are now.",
+      "neverRead_one": "{{formatted}} {{object}} record came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves it as it is. Once that masking is done, a new run with the same filter masks it if the filter keeps it.",
+      "neverRead_other": "{{formatted}} {{object}} records came back from the recycle bin that the masking in slices {{set}}, held to a filter, never read: its resume leaves them as they are. Once that masking is done, a new run with the same filter masks those the filter keeps."
+    },
     "saveRefused": {
       "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",
       "full": "Nothing was saved: the disk has no room left for {{path}}. Free some space on it, or save it again on another disk.",

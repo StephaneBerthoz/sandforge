@@ -22,6 +22,7 @@ import {
   DUPLICATES_SETTLE_MS,
   duplicateRulesOn,
   duplicatesLeft,
+  duplicatesNotice,
   maskingDuplicatesSentence,
   watchDuplicates,
   type DuplicatesWatch,
@@ -865,7 +866,8 @@ export class DataOpsComplianceHandler implements DomainHandler {
       // for what it overwrote, kept, or that they could not be read, are said
       // as a masking's are, in a notification.
       if (duplicatesLeft(duplicates)) {
-        sendNotification(this.deps, 'warning', 'Erase', duplicatesSaid());
+        const words = duplicatesNotice(duplicates);
+        sendNotification(this.deps, 'warning', 'Erase', duplicatesSaid(), words);
       }
     } catch (err: unknown) {
       sendHandlerError(this.deps, 'dataops:dsr:erase', 'dataops:error', msg, err);

@@ -348,6 +348,27 @@
       "lockLeft": "Si no hay ninguna ejecución de SandForge en curso en {{host}}, ni en un terminal, ni en una ventana de VS Code, ni en un servidor MCP, elimine {{file}}.",
       "lockUnread": "no se sabe si una ejecución todavía escribe: no se pudo leer su bloqueo, en {{folder}} ({{said}}). Vuelva a intentarlo cuando esa carpeta se pueda leer."
     },
+    "backupToasts": {
+      "title": "Respaldo",
+      "cancelled_one": "Detuvo el respaldo antes del final. Lo que había leído se conserva, listado como parcial: {{formatted}} registro, tramos tomados: {{slices}}.",
+      "cancelled_other": "Detuvo el respaldo antes del final. Lo que había leído se conserva, listado como parcial: {{formatted}} registros, tramos tomados: {{slices}}.",
+      "tooManyRows_one": "El respaldo se detuvo: {{object}} contiene más filas que {{most}} tramos de {{size}}. Lo que había leído se conserva, listado como parcial: {{formatted}} registro, tramos tomados: {{slices}}. Aumente sandforge.backup.maxRecordsPerObject para tomar tramos más grandes.",
+      "tooManyRows_other": "El respaldo se detuvo: {{object}} contiene más filas que {{most}} tramos de {{size}}. Lo que había leído se conserva, listado como parcial: {{formatted}} registros, tramos tomados: {{slices}}. Aumente sandforge.backup.maxRecordsPerObject para tomar tramos más grandes.",
+      "tooHeavy_one": "El respaldo se detuvo: la org no leyó a tiempo un tramo de {{object}}, ni reducido a la mitad {{halved}} veces ({{said}}). Lo que había leído se conserva, listado como parcial: {{formatted}} registro, tramos tomados: {{slices}}. Reduzca sandforge.backup.maxRecordsPerObject para tomar tramos más pequeños.",
+      "tooHeavy_other": "El respaldo se detuvo: la org no leyó a tiempo un tramo de {{object}}, ni reducido a la mitad {{halved}} veces ({{said}}). Lo que había leído se conserva, listado como parcial: {{formatted}} registros, tramos tomados: {{slices}}. Reduzca sandforge.backup.maxRecordsPerObject para tomar tramos más pequeños.",
+      "notTaken_one": "El respaldo se detuvo: no se tomó el tramo siguiente de {{object}} ({{said}}). Lo que había leído se conserva, listado como parcial: {{formatted}} registro, tramos tomados: {{slices}}.",
+      "notTaken_other": "El respaldo se detuvo: no se tomó el tramo siguiente de {{object}} ({{said}}). Lo que había leído se conserva, listado como parcial: {{formatted}} registros, tramos tomados: {{slices}}."
+    },
+    "stoppedMasking": {
+      "title": "Enmascaramiento detenido",
+      "startsOver": "Un enmascaramiento se había detenido a mitad de estos registros, y ya no se recuerda dónde: ejecútelo de nuevo, y enmascara todos los registros.",
+      "masksAgain_one": "El enmascaramiento en tramos {{set}} sigue abierto, y {{formatted}} de los registros que había tratado vuelve a contener sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» lo enmascara de nuevo, y «Abandonar la ejecución» lo deja como está ahora.",
+      "masksAgain_other": "El enmascaramiento en tramos {{set}} sigue abierto, y {{formatted}} de los registros que había tratado vuelven a contener sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» los enmascara de nuevo, y «Abandonar la ejecución» los deja como están ahora.",
+      "readsAgain_one": "El enmascaramiento en tramos {{set}}, limitado por un filtro, sigue abierto, y {{formatted}} registro que debe volver a leer contiene sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» lo vuelve a leer con el filtro y lo enmascara si el filtro aún lo elige, y «Abandonar la ejecución» lo deja como está ahora.",
+      "readsAgain_other": "El enmascaramiento en tramos {{set}}, limitado por un filtro, sigue abierto, y {{formatted}} registros que debe volver a leer contienen sus valores. En la pestaña Enmascaramiento de DataOps, «Reanudar» los vuelve a leer con el filtro y enmascara los que aún elige, y «Abandonar la ejecución» los deja como están ahora.",
+      "neverRead_one": "{{formatted}} registro de {{object}} volvió de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, lo hubiera leído: su reanudación lo deja como está. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro lo enmascara si el filtro lo elige.",
+      "neverRead_other": "{{formatted}} registros de {{object}} volvieron de la papelera de reciclaje sin que el enmascaramiento en tramos {{set}}, limitado por un filtro, los hubiera leído: su reanudación los deja como están. Cuando ese enmascaramiento termine, una nueva ejecución con el mismo filtro enmascara los que el filtro elige."
+    },
     "saveRefused": {
       "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",
       "full": "No se guardó nada: el disco no tiene más espacio para {{path}}. Libere espacio en él o guarde de nuevo en otro disco.",

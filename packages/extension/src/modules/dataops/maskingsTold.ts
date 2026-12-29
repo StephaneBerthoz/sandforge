@@ -11,7 +11,7 @@
 
 import type { MaskedAside } from '../checkpoint/dataChangeMarks.js';
 import type { DataOpsVoice } from './dataOpsAutomation.js';
-import { tellingRuns, type RunsPutBack } from './restoredRuns.js';
+import { tellingRuns, type MaskingNotice, type RunsPutBack } from './restoredRuns.js';
 
 /** The maskings left stopped an act tells: a window's, those of a store of the command line, or both. */
 export type MaskingsTold = Pick<
@@ -25,6 +25,7 @@ export type MaskingsTold = Pick<
   | 'touched'
   | 'sentence'
   | 'lines'
+  | 'notices'
 >;
 
 /** The maskings of several stores, told as one. */
@@ -52,6 +53,11 @@ export function everyMaskingTold(
       return all.some((store) => store.touched);
     },
     lines,
+    notices: () => [
+      ...new Map(
+        all.flatMap((store) => store.notices()).map((notice) => [JSON.stringify(notice), notice]),
+      ).values(),
+    ],
     sentence: (voice, onCommandLine) =>
       lines(voice, onCommandLine)
         .map((line) => `; ${line}`)
@@ -99,4 +105,13 @@ export function maskingsSaid(
   return (maskings?.lines(voice, onCommandLine) ?? []).map(
     (line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}.`,
   );
+}
+
+/** The same for a notification of the window: each sentence, and what the panel words it by. */
+export function maskingsNotified(
+  maskings: MaskingsTold | undefined,
+  voice: DataOpsVoice | undefined,
+): Array<MaskingNotice & { message: string }> {
+  const said = maskingsSaid(maskings, voice, false);
+  return (maskings?.notices() ?? []).map((notice, at) => ({ message: said[at] ?? '', ...notice }));
 }

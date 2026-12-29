@@ -938,6 +938,8 @@ describe('SyncRemovalHandler', () => {
             'The masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
             'their values again: Resume, on the Masking tab, masks them, and Abandon leaves them ' +
             'as they are now.',
+          code: 'MASKING_SET_MASKS_AGAIN',
+          params: { set: 'set-1', count: 1, formatted: 1 },
         }),
       ]);
     });
