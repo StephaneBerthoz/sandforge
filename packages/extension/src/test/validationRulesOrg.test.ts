@@ -28,4 +28,14 @@ describe('ValidationRulesOrg', () => {
       { Metadata: null },
     ]);
   });
+
+  it('refuses a row in the words of the rule, their quotes, ampersands and angle brackets as entities', () => {
+    expect(
+      ValidationRulesOrg.refusal(`No "fake" domain & no <other>, it's said`, ['Email']),
+    ).toEqual({
+      statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      message: "No &quot;fake&quot; domain &amp; no &lt;other&gt;, it's said",
+      fields: ['Email'],
+    });
+  });
 });

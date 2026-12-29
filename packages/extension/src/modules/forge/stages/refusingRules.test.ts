@@ -127,10 +127,12 @@ describe('RefusingRules', () => {
 
   it('knows a rule by its words whatever the lines and entities either comes with', async () => {
     const org = new ValidationRulesOrg([{ ...RULE, message: 'An address\r\n  must be "real" ' }]);
-    const said = 'An address must be &quot;real&quot;';
-    const rules = await rulesFor(org, row([at(said)]));
+    // As the org gives it in a refusal: `An address must be &quot;real&quot;`.
+    const refusal = at('An address must be "real"');
+    const rules = await rulesFor(org, row([refusal]));
 
-    expect(rules.of('emailmessage', said)?.reads).toEqual(['ToAddress']);
+    expect(refusal.message).toContain('&quot;real&quot;');
+    expect(rules.of('emailmessage', refusal.message)?.reads).toEqual(['ToAddress']);
   });
 
   it('gives the fields of both when two rules carry the same words, and none when one could not be read', async () => {

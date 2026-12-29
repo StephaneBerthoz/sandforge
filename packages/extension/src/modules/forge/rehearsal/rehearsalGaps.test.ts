@@ -10,6 +10,7 @@ import {
 } from './rehearsalGaps.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { collisionGapOf } from '../uniquePersonalFields.js';
+import { ValidationRulesOrg } from '../../../test/validationRulesOrg.js';
 
 function refused(
   objectApiName: string,
@@ -213,6 +214,38 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
       [{ ...rule, reads: ['Email'] }],
     );
     expect(both.map((gap) => gap.severity)).toEqual(['blocking', 'warning']);
+  });
+
+  it.each([
+    ['quotes', 'No "fake" domain'],
+    ['an ampersand', 'Neither fake & nor made up'],
+    ['angle brackets', 'Not an <address> of ours'],
+    ['an apostrophe', "This address isn't ours"],
+    ['two lines', 'No "fake" domain:\r\nsee the page of addresses'],
+  ])('know the rule a refusal is of by a message that holds %s', (_, message) => {
+    const refusal = ValidationRulesOrg.refusal(message);
+    const [gap] = rehearsalGaps(
+      [refused('Contact', { LastName: 'Doe', Email: 'jane@acme.com.invalid' }, [refusal])],
+      new Map(),
+      new Map(),
+      [{ objectApiName: 'Contact', name: 'No_Invalid', message, reads: ['Email'] }],
+    );
+
+    // Said refused, blocking, it had the emails of a clone left out of a run that writes them.
+    expect(gap).toMatchObject({
+      severity: 'warning',
+      defaultDecision: 'ignore',
+      detail: { rule: 'No_Invalid', readsUnreachable: ['Email'] },
+    });
+    // Another rule's words, however near, name no rule.
+    const [other] = rehearsalGaps(
+      [refused('Contact', { LastName: 'Doe', Email: 'jane@acme.com.invalid' }, [refusal])],
+      new Map(),
+      new Map(),
+      [{ objectApiName: 'Contact', name: 'Other', message: `${message}!`, reads: ['Email'] }],
+    );
+    expect(other.severity).toBe('blocking');
+    expect(other.detail).not.toHaveProperty('rule');
   });
 
   it('take a required field refusal as a required field gap per field, with the id the simulation gives it', () => {

@@ -24,6 +24,20 @@ export interface OrgRule {
   readonly namespace?: string;
 }
 
+/**
+ * A rule's message as an org gives it in a refusal, by REST and by the Bulk API
+ * alike: `"`, `&`, `<` and `>` as entities, an apostrophe and a line break as
+ * they are. Read on a real org, whose Tooling API gives the same message as its
+ * author wrote it.
+ */
+export function asARefusalSaysIt(message: string): string {
+  return message
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 /** An error of a save, as the platform gives it. */
 export interface RuleRefusal {
   readonly statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
@@ -40,11 +54,11 @@ export class ValidationRulesOrg {
 
   constructor(private readonly rules: readonly OrgRule[]) {}
 
-  /** What a refusal by `message` answers: on `fields`, or at the top of the page. */
+  /** What a refusal by `message` answers, in the org's words: on `fields`, or at the top of the page. */
   static refusal(message: string, fields: readonly string[] = []): RuleRefusal {
     return {
       statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
-      message,
+      message: asARefusalSaysIt(message),
       fields: [...fields],
     };
   }

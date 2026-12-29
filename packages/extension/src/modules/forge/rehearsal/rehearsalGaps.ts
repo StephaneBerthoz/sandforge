@@ -24,6 +24,7 @@ import {
   nextFormOf,
   type UnreachableField,
 } from '../stages/contactPointForms.js';
+import { wordsOfARule } from '../stages/refusingRules.js';
 import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -172,20 +173,21 @@ function readsOf(gap: ForgeGap): string[] {
 
 /**
  * The rules of the target a validation refusal may be of: those of the row's
- * object whose message is the refusal's, and whose field, when both name one,
- * is the refusal's.
+ * object whose message is the refusal's, compared as the run compares them,
+ * and whose field, when both name one, is the refusal's.
  */
 function rulesOfRefusal(
   objectApiName: string,
   error: SaveErrorDetail,
   rules: readonly TargetValidationRule[],
 ): TargetValidationRule[] {
-  if (error.statusCode !== VALIDATION_RULE_REFUSAL || error.message.trim() === '') return [];
+  const words = wordsOfARule(error.message);
+  if (error.statusCode !== VALIDATION_RULE_REFUSAL || words === '') return [];
   const field = error.fields[0]?.toLowerCase();
   return rules.filter(
     (rule) =>
       rule.objectApiName.toLowerCase() === objectApiName.toLowerCase() &&
-      rule.message.trim() === error.message.trim() &&
+      wordsOfARule(rule.message) === words &&
       (rule.field === undefined || field === undefined || rule.field.toLowerCase() === field),
   );
 }

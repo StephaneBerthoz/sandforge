@@ -12,6 +12,7 @@ import { ForgeRehearser, targetRecordTypesOf, type ForgeRehearserDeps } from './
 import { RehearsalCancelledError } from './rehearse.js';
 import { selectRows, type FakeRow } from '../../../test/fakeSoql.js';
 import { TeamSellingOrg } from '../../../test/teamSellingOrg.js';
+import { ValidationRulesOrg } from '../../../test/validationRulesOrg.js';
 
 type Composite = ForgeRehearserDeps['composite'];
 
@@ -332,64 +333,65 @@ describe('a rehearsal of a run, through the run’s own executor', () => {
     });
   });
 
-  it("names the target's validation rule a refusal is of, which Review says lifted when the ticked mute lifts it", async () => {
-    const run = reads();
-    vi.mocked(run.queryRecords).mockImplementation(async (org, soql) => {
-      if (org !== 'src') return [];
-      if (/FROM Account\b/.test(soql)) return [{ Id: ACCOUNT_ID, Name: 'Acme' }];
-      return [];
-    });
-    const composite = vi.fn<Composite>(async () => ({
-      compositeResponse: [
-        {
-          body: [
-            {
-              success: false,
-              errors: [
-                {
-                  statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',
-                  message: 'A name is required.',
-                  fields: ['Name'],
-                },
-              ],
-            },
-          ],
-          httpStatusCode: 200,
-        },
-        HALTED,
-      ],
-    }));
-    const validationRules = vi.fn(async () => [
-      {
-        objectApiName: 'Account',
-        name: 'Name_Required',
-        message: 'A name is required.',
-        field: 'Name',
-      },
-    ]);
-
-    const result = await new ForgeRehearser({
-      reads: run,
-      discoveryService: { personalFields: vi.fn(() => []) } as unknown as GraphDiscoveryService,
-      composite,
-      apiPath: async () => '/services/data/v66.0',
-      validationRules,
-    }).rehearse(GRAPH, CONFIG, { confirm: async () => {} });
-
-    expect(validationRules).toHaveBeenCalledWith('tgt', ['Account']);
-    expect(result.gaps[0].detail?.['rule']).toBe('Name_Required');
-    expect(
-      gapLiftedBy(result.gaps[0], [
+  it.each([
+    'A name is required.',
+    // Its words come back from the org with entities in place of some characters.
+    'A "real" name is required: <first> & <last>.',
+  ])(
+    "names the target's validation rule a refusal is of, which Review says lifted when the ticked mute lifts it: %s",
+    async (message) => {
+      const run = reads();
+      vi.mocked(run.queryRecords).mockImplementation(async (org, soql) => {
+        if (org !== 'src') return [];
+        if (/FROM Account\b/.test(soql)) return [{ Id: ACCOUNT_ID, Name: 'Acme' }];
+        return [];
+      });
+      const composite = vi.fn<Composite>(async () => ({
+        compositeResponse: [
+          {
+            body: [
+              {
+                success: false,
+                errors: [ValidationRulesOrg.refusal(message, ['Name'])],
+              },
+            ],
+            httpStatusCode: 200,
+          },
+          HALTED,
+        ],
+      }));
+      const validationRules = vi.fn(async () => [
         {
           objectApiName: 'Account',
-          kind: 'validationRule',
           name: 'Name_Required',
-          permission: 'Bypass_VR',
-          permissionSet: 'Data_Load',
+          message,
+          field: 'Name',
         },
-      ]),
-    ).toMatchObject({ permissionSet: 'Data_Load' });
-  });
+      ]);
+
+      const result = await new ForgeRehearser({
+        reads: run,
+        discoveryService: { personalFields: vi.fn(() => []) } as unknown as GraphDiscoveryService,
+        composite,
+        apiPath: async () => '/services/data/v66.0',
+        validationRules,
+      }).rehearse(GRAPH, CONFIG, { confirm: async () => {} });
+
+      expect(validationRules).toHaveBeenCalledWith('tgt', ['Account']);
+      expect(result.gaps[0].detail?.['rule']).toBe('Name_Required');
+      expect(
+        gapLiftedBy(result.gaps[0], [
+          {
+            objectApiName: 'Account',
+            kind: 'validationRule',
+            name: 'Name_Required',
+            permission: 'Bypass_VR',
+            permissionSet: 'Data_Load',
+          },
+        ]),
+      ).toMatchObject({ permissionSet: 'Data_Load' });
+    },
+  );
 
   it.each([
     ['jane@acme.com', 'warning', ['Main_Email__c']],
