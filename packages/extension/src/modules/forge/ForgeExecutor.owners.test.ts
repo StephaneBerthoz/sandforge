@@ -367,7 +367,11 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
     }));
   }
 
-  async function cloneTheTeam(owners: 'same' | 'me', source: Record<string, FakeRow[]> = SOURCE) {
+  async function cloneTheTeam(
+    owners: 'same' | 'me',
+    source: Record<string, FakeRow[]> = SOURCE,
+    dryRun = false,
+  ) {
     const sent: Record<string, Record<string, unknown>[]> = {};
     const users: FakeRow[] = [
       { Id: RUNNING_USER, Username: 'me@example.com', IsActive: true, UserType: 'Standard' },
@@ -403,6 +407,7 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
       rootRecordId: CASE,
       rootObjectApiName: 'Case',
       owners,
+      dryRun,
     });
     return { summary, members: (sent['CaseTeamMember'] ?? []).map((row) => row['MemberId']) };
   }
@@ -432,13 +437,30 @@ describe('ForgeExecutor, a lookup that can name a user or a record the run copie
           {
             recordSummary: 'MemberId → User (1 record)',
             messages: [
-              'Not written: MemberId may not be left empty, and names a user the target has ' +
-                'nobody for. Give the target an active user of the same username, then retry the run.',
+              expect.stringContaining(
+                'Not written: MemberId may not be left empty, and names a user the target has ' +
+                  'nobody for. Give the target an active user of the same username.',
+              ),
             ],
           },
         ],
       }),
     ]);
+  });
+
+  it('holds the same member back in a simulation, which writes nothing', async () => {
+    const gone = '005SRC000000009AAA';
+    const source = {
+      ...SOURCE,
+      CaseTeamMember: teamOf(CONTACT, gone, SOURCE_REP),
+      User: [...SOURCE['User'], { Id: gone, Username: 'gone@example.com' }],
+    };
+    const { summary, members } = await cloneTheTeam('same', source, true);
+
+    expect(members).toEqual([]);
+    // The contact, the case and the two members the target takes.
+    expect(summary).toMatchObject({ successCount: 0, wouldInsertCount: 4, failedCount: 1 });
+    expect(summary.errors[0].samples[0].recordSummary).toBe('MemberId → User (1 record)');
   });
 
   it('brings no member who is a user under me', async () => {

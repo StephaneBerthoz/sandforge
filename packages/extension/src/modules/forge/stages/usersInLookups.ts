@@ -127,8 +127,10 @@ export async function rowsOfNobodyThere(run: RowsNamingUsers): Promise<Map<numbe
     for (const id of nobody) if (sameUsers.userId(id) !== undefined) nobody.delete(id);
   }
   if (nobody.size === 0) return held;
+  // The command line has no retry of a run whose records were refused.
   const wayOut = sameUsers
-    ? 'Give the target an active user of the same username, then retry the run.'
+    ? 'Give the target an active user of the same username. In VS Code, Retry failed then writes ' +
+      'it. From the command line, take the run back with --remove, then run it again.'
     : 'A run that keeps the owners (--owners same) finds it by username, when the target has an ' +
       'active user of the same one.';
   records.forEach((row, index) => {
