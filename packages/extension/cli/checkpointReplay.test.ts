@@ -1872,6 +1872,16 @@ describe('replayWords', () => {
     );
     expect(
       said(
+        'JOB_UNDERWAY',
+        'Bulk API job 750000000000001AAA, of 900 Contact row(s), has not ended in the org: ' +
+          'remove the load again once it has, which takes what it wrote. Nothing was deleted.',
+      ),
+    ).toBe(
+      'Bulk API job 750000000000001AAA, of 900 Contact row(s), has not ended in the org: ' +
+        'remove the replay again once it has, which takes what it wrote. Nothing was deleted.',
+    );
+    expect(
+      said(
         'TARGET_REFRESHED',
         'The target org was refreshed after the last load: the records that load wrote are ' +
           'gone. Load the dataset again, then verify.',
