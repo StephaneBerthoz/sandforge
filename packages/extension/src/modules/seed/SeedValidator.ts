@@ -27,17 +27,23 @@ export interface ValidationResult {
 export interface ValidationError {
   field: string;
   message: string;
+  /** Which entry of the object `field` names it is of, from 1, where the template gives several. */
+  entry?: number;
 }
 
 /**
  * A refusal as a run's result says it. A result is read away from the template:
- * a message that names neither the object nor the field gets them in front.
+ * a message that names neither the object nor the field gets them in front,
+ * and so does one of an object given more than once, with which entry it is.
  */
-export function refusalText({ field, message }: ValidationError): string {
+export function refusalText({ field, message, entry }: ValidationError): string {
   const at = /^objects\[([^\]]+)\](?:\.fieldRules\[([^\]]+)\]|\.(rows\[\d+\]))?/.exec(field);
   if (!at) return message;
   const [, object, rule, row] = at;
   const inside = rule ?? row;
+  if (entry !== undefined) {
+    return `${object} (entry ${entry})${inside === undefined ? '' : `.${inside}`}: ${message}`;
+  }
   if (message.includes(object) && (rule === undefined || message.includes(rule))) return message;
   return `${inside === undefined ? object : `${object}.${inside}`}: ${message}`;
 }
@@ -118,9 +124,28 @@ function validateObjects(
     return;
   }
 
-  for (const obj of template.objects) {
-    validateObjectConfig(obj, errors, warnings, relationFor(obj.objectApiName, template.relations));
+  for (const [at, obj] of template.objects.entries()) {
+    const entry = entryOf(template, at);
+    const found: { errors: ValidationError[]; warnings: ValidationError[] } = {
+      errors: [],
+      warnings: [],
+    };
+    validateObjectConfig(
+      obj,
+      found.errors,
+      found.warnings,
+      relationFor(obj.objectApiName, template.relations),
+    );
+    for (const error of found.errors) errors.push({ ...error, ...entry });
+    for (const warning of found.warnings) warnings.push({ ...warning, ...entry });
   }
+}
+
+/** Which entry of its object the one at `at` is, from 1; nothing for an object given once. */
+function entryOf(template: SeedTemplate, at: number): Pick<ValidationError, 'entry'> {
+  const { objectApiName } = template.objects[at];
+  const same = template.objects.filter((o) => o.objectApiName === objectApiName);
+  return same.length > 1 ? { entry: same.indexOf(template.objects[at]) + 1 } : {};
 }
 
 /** Validate a single object configuration */
@@ -285,7 +310,12 @@ function validateKeyedRows(template: SeedTemplate, errors: ValidationError[]): v
   );
   if (!shaped) return;
   for (const issue of seedKeyedRowsIssues(template)) {
-    errors.push({ field: where(issue.path), message: issue.message });
+    const [part, at] = issue.path;
+    errors.push({
+      field: where(issue.path),
+      message: issue.message,
+      ...(part === 'objects' ? entryOf(template, Number(at)) : {}),
+    });
   }
 }
 
@@ -558,7 +588,7 @@ function isUsableDistribution(distribution: SeedRelation['distribution']): boole
 function validateReferenceTargets(template: SeedTemplate, errors: ValidationError[]): void {
   const objectNames = new Set(template.objects.map((o) => o.objectApiName));
 
-  for (const obj of template.objects) {
+  for (const [at, obj] of template.objects.entries()) {
     const relation = relationFor(obj.objectApiName, template.relations);
     for (const rule of obj.fieldRules) {
       if (relation && rule.fieldApiName === relation.lookupField) continue;
@@ -568,6 +598,7 @@ function validateReferenceTargets(template: SeedTemplate, errors: ValidationErro
           errors.push({
             field: `objects[${obj.objectApiName}].fieldRules[${rule.fieldApiName}]`,
             message: `Reference target "${rule.config.referenceObject}" is not in the template`,
+            ...entryOf(template, at),
           });
         }
       }

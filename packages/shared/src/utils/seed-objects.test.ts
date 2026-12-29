@@ -100,7 +100,9 @@ describe('a number shared out', () => {
   it('gives each its part, one at least while there are enough', () => {
     expect(seedSharesOf(10, [6, 4])).toEqual([6, 4]);
     expect(seedSharesOf(4, [4, 3])).toEqual([2, 2]);
+    expect(seedSharesOf(20, [3, 1])).toEqual([15, 5]);
     expect(seedSharesOf(11, [500, 1])).toEqual([10, 1]);
+    expect(seedSharesOf(5, [100, 1, 1])).toEqual([3, 1, 1]);
     expect(seedSharesOf(1, [4, 3])).toEqual([1, 0]);
     expect(seedSharesOf(0, [4, 3])).toEqual([0, 0]);
   });

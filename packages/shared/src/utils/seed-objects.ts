@@ -53,17 +53,20 @@ export function seedObjectNames(
 export function seedSharesOf(total: number, weights: readonly number[]): number[] {
   const n = weights.length;
   if (total <= n) return weights.map((_, i) => (i < total ? 1 : 0));
-  const left = total - n;
-  const over = weights.map((weight) => Math.max(0, weight - 1));
-  const sum = over.reduce((a, b) => a + b, 0);
-  const exact = sum > 0 ? over.map((weight) => (left * weight) / sum) : over.map(() => left / n);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const exact = weights.map((weight) => (sum > 0 ? (total * weight) / sum : total / n));
   const shares = exact.map(Math.floor);
-  const short = left - shares.reduce((a, b) => a + b, 0);
+  const short = total - shares.reduce((a, b) => a + b, 0);
   const byRemainder = exact
     .map((share, i) => ({ i, remainder: share - Math.floor(share) }))
     .sort((a, b) => b.remainder - a.remainder || a.i - b.i);
   for (const { i } of byRemainder.slice(0, short)) shares[i]++;
-  return shares.map((share) => share + 1);
+  // One of the largest share to each that came to none.
+  while (shares.includes(0)) {
+    shares[shares.indexOf(Math.max(...shares))]--;
+    shares[shares.indexOf(0)]++;
+  }
+  return shares;
 }
 
 /**

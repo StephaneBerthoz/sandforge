@@ -131,15 +131,29 @@ export function templateForAccountKinds(
       ),
     });
   }
-  if (personEntries.size === 0) return { template: { ...template, objects }, personObjects: [] };
-  // Accounts of both kinds, each in an entry of its own: `personObjects` names
-  // the object, so the business one says it is not of them.
-  const written = objects.map((object, i) =>
-    object.objectApiName === ACCOUNT && !personEntries.has(i)
+  return {
+    template: { ...template, objects: withAccountKinds(objects, personEntries) },
+    personObjects: personEntries.size > 0 ? [ACCOUNT] : [],
+  };
+}
+
+/**
+ * The entries of a template, those of business accounts saying so where
+ * others are of person accounts: a run is told the objects it writes as
+ * person accounts by name, and Account may be given once for each kind.
+ *
+ * @param persons - The entries written as person accounts, by their place.
+ */
+export function withAccountKinds(
+  objects: SeedTemplate['objects'],
+  persons: ReadonlySet<number>,
+): SeedTemplate['objects'] {
+  if (persons.size === 0) return objects;
+  return objects.map((object, at) =>
+    object.objectApiName === ACCOUNT && !persons.has(at)
       ? { ...object, accountKind: 'business' as const }
       : object,
   );
-  return { template: { ...template, objects: written }, personObjects: [ACCOUNT] };
 }
 
 /**

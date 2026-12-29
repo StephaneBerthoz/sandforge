@@ -992,6 +992,125 @@ describe('--record-type with --template-file', () => {
   });
 });
 
+describe('an object given twice', () => {
+  const ASSET_TYPES = [
+    { recordTypeId: '012000000000010AAA', developerName: 'Hardware', available: true },
+    { recordTypeId: '012000000000011AAA', developerName: 'Software', available: true },
+  ];
+  const line = (...more: string[]): string[] => [
+    ...['node', 'sandforge-seed.ts', '--target', 'TGT', '--seed', '7', '--locale', 'en_US'],
+    ...more,
+  ];
+  const summary = () =>
+    JSON.parse(stdout.join('')) as {
+      wouldCreate?: number;
+      storage?: { bytes: number };
+      result: { status: string; objectResults: Array<Record<string, unknown>> };
+    };
+
+  it('is written twice from the line, each with its own count and record type, and counted once', async () => {
+    const { sent } = fakeOrg([], ASSET_TYPES);
+    const asked = [
+      ...['--object', 'Asset:3', '--object', 'Asset:2'],
+      ...['--record-type', 'Asset:1=Hardware', '--record-type', 'Asset:2=Software'],
+    ];
+
+    await main(line(...asked, '--dry-run', '--json'));
+    expect(sent).toEqual([]);
+    expect(summary()).toMatchObject({ wouldCreate: 5, storage: { bytes: 5 * 2048 } });
+    expect(stderr.join('')).toContain('(1 object(s))');
+    stdout.length = 0;
+
+    await main(line(...asked, '--json'));
+    expect(sent.flatMap((call) => call.records.map((record) => record.RecordTypeId))).toEqual([
+      ...Array<string>(3).fill('012000000000010AAA'),
+      ...Array<string>(2).fill('012000000000011AAA'),
+    ]);
+    expect(summary().result).toMatchObject({
+      status: 'success',
+      objectResults: [{ objectApiName: 'Asset', recordsCreated: 5, recordsFailed: 0 }],
+    });
+  });
+
+  it('is written twice from a template file, the persons of one entry and the companies of the other', async () => {
+    const { sent } = fakeOrg([PERSON_TYPE]);
+    const file = join(dir, 'accounts.json');
+    const account = (fieldRules: unknown[]) => ({
+      objectApiName: 'Account',
+      recordCount: 1,
+      fieldRules,
+      excludedFields: [],
+      insertOrder: 0,
+    });
+    const given = (fieldApiName: string, staticValue: string) => ({
+      fieldApiName,
+      ruleType: 'static',
+      config: { staticValue },
+    });
+    writeFileSync(
+      file,
+      JSON.stringify(
+        templateJson({
+          objects: [
+            account([given('LastName', 'Doe'), given('RecordTypeId', PERSON_TYPE)]),
+            account([given('Name', 'Acme')]),
+          ],
+        }),
+      ),
+    );
+
+    await main(line('--template-file', file, '--json'));
+
+    const [person, company] = sent.flatMap((call) => call.records);
+    expect(person).toMatchObject({ LastName: 'Doe', RecordTypeId: PERSON_TYPE });
+    expect(person).not.toHaveProperty('Name');
+    expect(company).toMatchObject({ Name: 'Acme' });
+    expect(company).not.toHaveProperty('LastName');
+  });
+
+  it.each([
+    [
+      ['--object', 'Asset:3', '--record-type', 'Asset:2=Hardware'],
+      '--record-type Asset:2: the line gives Asset once: name one of them by its place, from ' +
+        'Asset:1, or Asset for every one.',
+    ],
+    [
+      [
+        ...['--object', 'Account:1', '--object', 'Asset:3', '--object', 'Asset:3'],
+        ...['--relation', 'Asset.AccountId=Account', '--per-parent', '1'],
+      ],
+      '--relation Asset.AccountId gives 1 record(s) in all, and Asset is given 2 times: raise ' +
+        'what each parent receives, or give it once.',
+    ],
+  ])('refuses %j before any org is reached', async (asked, refusal) => {
+    fakeOrg([], ASSET_TYPES);
+    vi.mocked(makeConn).mockClear();
+    const code = stubExit();
+
+    await expect(main(line(...asked))).rejects.toThrow('exit 2');
+
+    expect(code()).toBe(2);
+    expect(stderr.join('')).toContain(refusal);
+    expect(makeConn).not.toHaveBeenCalled();
+  });
+
+  it('shares what a relation gives its child between both, over the parents of both', () => {
+    const asked = (...objects: string[]) =>
+      parseArgs(
+        line(
+          ...objects.flatMap((object) => ['--object', object]),
+          ...['--relation', 'Asset.AccountId=Account', '--per-parent', '2'],
+        ),
+      ).objects;
+    expect(asked('Account:4', 'Account:6', 'Asset:3', 'Asset:1')).toEqual([
+      { objectApiName: 'Account', recordCount: 4 },
+      { objectApiName: 'Account', recordCount: 6 },
+      { objectApiName: 'Asset', recordCount: 15 },
+      { objectApiName: 'Asset', recordCount: 5 },
+    ]);
+  });
+});
+
 describe('--run-id', () => {
   const RUN_ID = 'env-case-flow-accounts-1-6f1c2b0a-3d4e-4f50-8a6b-7c8d9e0f1a2b';
 

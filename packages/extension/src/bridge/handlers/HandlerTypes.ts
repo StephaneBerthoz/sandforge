@@ -829,7 +829,9 @@ export function objectsFailureContext(
   const sizes = new Set(objects.map((o) => o.batchSize));
   const [batchSize] = sizes;
   return {
-    ...(objects.length > 0 ? { objectName: objects.map((o) => o.objectApiName).join(', ') } : {}),
+    ...(objects.length > 0
+      ? { objectName: [...new Set(objects.map((o) => o.objectApiName))].join(', ') }
+      : {}),
     ...(sizes.size === 1 && batchSize !== undefined ? { batchSize } : {}),
   };
 }

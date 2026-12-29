@@ -971,6 +971,17 @@ describe('refusalText', () => {
     ).toBe('Case.rows[2]: A row is named by a key');
   });
 
+  it('says which entry of an object given more than once a refusal is of', () => {
+    const [account] = createValidTemplate().objects;
+    const { errors } = new SeedValidator().validate(
+      createValidTemplate({ objects: [account, { ...account, recordCount: 0 }] }),
+    );
+    expect(errors).toEqual([
+      { field: 'objects[Account].recordCount', message: 'Record count must be positive', entry: 2 },
+    ]);
+    expect(errors.map(refusalText)).toEqual(['Account (entry 2): Record count must be positive']);
+  });
+
   it('leaves a message that says where, or is about no object, as it is', () => {
     for (const [field, message] of [
       ['name', 'Template name is required'],

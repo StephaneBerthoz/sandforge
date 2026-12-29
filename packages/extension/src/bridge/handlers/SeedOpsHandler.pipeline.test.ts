@@ -850,6 +850,22 @@ describe('SeedOpsHandler.seedForPipeline', () => {
       expect(rowsWritten()).toBe(0);
     });
 
+    it('counts once an object the template gives twice, with the records of both entries', async () => {
+      const [account] = accounts(1_200).objects;
+      saved({ ...accounts(1_200), objects: [account, { ...account, recordCount: 300 }] });
+      const gates = await preview({ templateId: 'tpl-accounts', answer: { approved: true } });
+
+      expect(gates).toMatchObject({ records: 1_500, objects: 1 });
+      expect(read).toHaveBeenCalledWith('org-dev', ['Account']);
+
+      // Alike in storage to one entry of them all: a task under each account does not fit.
+      read.mockImplementation(async (_orgId, objects) => automationOf(objects, false, true));
+      const twice = await refusalOf(
+        preview({ templateId: 'tpl-accounts', answer: { approved: true } }),
+      );
+      expect(twice).toMatchObject({ code: 'SEED_STORAGE_EXCEEDED' });
+    });
+
     it('passes a seed whose org will not say its storage once an Approval before it approved', async () => {
       limits = { DailyApiRequests: { Max: 15_000, Remaining: 15_000 } };
 

@@ -428,6 +428,28 @@ describe('checking the file', () => {
     ]);
   });
 
+  it('gives each entry of an object listed twice its own record types, and says which one is refused', () => {
+    const contacts = (more: Record<string, unknown>) => {
+      const document = file();
+      const listed = (
+        (document.resources as Record<string, unknown>).contacts as {
+          objects: Array<Record<string, unknown>>;
+        }
+      ).objects;
+      listed.push({ ...listed[0], count: 10, ...more });
+      return document;
+    };
+
+    const { runs } = checked(contacts({ recordTypes: ['Partner'] }));
+    expect(runs['contacts']).toMatchObject({
+      recordTypes: { 'Contact:1': ['Customer', 'Partner'], 'Contact:2': ['Partner'] },
+    });
+    expect(refusedWith(contacts({ fields: undefined }))).toEqual([
+      'resources.contacts.objects[1]: Contact asks for 10 record(s) and names no field to fill: ' +
+        'add at least one field rule',
+    ]);
+  });
+
   it('refuses what a seed run would refuse after writing the objects before it, where the file wrote it', () => {
     const noValues = fileWith(['resources', 'accounts', 'objects', 0, 'fields', 1, 'config'], {});
     const noFields = fileWith(['resources', 'accounts', 'objects', 0, 'fields'], undefined);

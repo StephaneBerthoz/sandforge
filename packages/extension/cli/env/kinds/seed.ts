@@ -37,6 +37,7 @@ import {
   readSeedTemplateFile,
   SEED_RELATION_LIMITS,
   seedDependencies,
+  seedObjectRecords,
   type EnvDocumentPath,
   type EnvSeedDraw,
   type EnvSeedParents,
@@ -47,12 +48,13 @@ import {
 } from '@sandforge/shared';
 import { seedTemplatePayloadSchema } from '../../../src/bridge/validatePayload.js';
 import { LOCALE_DATA } from '../../../src/modules/seed/LocaleData.js';
-import { SeedValidator } from '../../../src/modules/seed/SeedValidator.js';
+import { SeedValidator, type ValidationError } from '../../../src/modules/seed/SeedValidator.js';
 import {
   OF_AN_ENVIRONMENT,
   templateContactPointsNote,
 } from '../../../src/modules/seed/templateContactPoints.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { recordTypesByEntry } from '../../seedRecordTypeArgs.js';
 import { verificationShortOf } from './forge.js';
 import {
   codesSaidIn,
@@ -245,10 +247,11 @@ function seedRunOf(
     if (resource.keepContactPoints) template.keepContactPoints = true;
     else delete template.keepContactPoints;
   }
-  const recordTypes = Object.fromEntries(
-    (resource.objects ?? [])
-      .filter((object) => object.recordTypes !== undefined)
-      .map((object) => [object.object, [...new Set(object.recordTypes)]]),
+  const recordTypes = recordTypesByEntry(
+    (resource.objects ?? []).map(({ object, recordTypes: given }) => ({
+      objectApiName: object,
+      ...(given !== undefined ? { recordTypes: given } : {}),
+    })),
   );
   return {
     run: {
@@ -373,8 +376,8 @@ function checkSeedRun(
     };
   }
   const validation = new SeedValidator().validate(checking);
-  const said = ({ field, message }: { field: string; message: string }): EnvFileRefusal =>
-    refusalAt(validatorPathOf(base, resource, checking, field), message);
+  const said = (error: ValidationError): EnvFileRefusal =>
+    refusalAt(validatorPathOf(base, resource, checking, error), error.message);
   // The seed's command line draws in the locales it has data for, and
   // refuses any other before it reads the org: met at the plan's dry run, it
   // is met here instead.
@@ -427,12 +430,15 @@ function validatorPathOf(
   base: EnvDocumentPath,
   resource: EnvSeedResource,
   template: SeedTemplate,
-  field: string,
+  { field, entry = 1 }: Pick<ValidationError, 'field' | 'entry'>,
 ): EnvDocumentPath {
   if (resource.template !== undefined) return [...base, 'template'];
   const object = /^objects\[([^\]]+)\](?:\.fieldRules\[([^\]]+)\])?/.exec(field);
   if (object !== null) {
-    const index = template.objects.findIndex((o) => o.objectApiName === object[1]);
+    let place = 0;
+    const index = template.objects.findIndex(
+      (o) => o.objectApiName === object[1] && ++place === entry,
+    );
     if (index < 0) return base;
     const rule = object[2];
     const ruleIndex =
@@ -494,7 +500,7 @@ export function seedWritten(run: EnvSeedRun): Record<string, unknown> {
 
 /** The objects a seed resource writes, with the file's count of each: what `validate` lists. */
 export function seedObjectsOf(run: EnvSeedRun): Array<{ object: string; count: number }> {
-  return run.template.objects.map((object) => ({
+  return seedObjectRecords(run.template.objects).map((object) => ({
     object: object.objectApiName,
     count: object.recordCount,
   }));
@@ -530,7 +536,7 @@ export function seedDrawnCounts(run: EnvSeedRun): Map<string, number> {
     }
   }
   return new Map(
-    template.objects
+    seedObjectRecords(template.objects)
       .filter((object) => drawn.has(object.objectApiName))
       .map((object) => [object.objectApiName, object.recordCount]),
   );
@@ -555,7 +561,7 @@ export interface SeedRunLine {
   seed?: number;
   /** The locale the faker draws in; the org's own when absent. */
   locale?: string;
-  /** Record types by object, by DeveloperName: `EnvSeedRun.recordTypes`. */
+  /** Record types by object, or by one entry of it (`Account:2`), by DeveloperName: `EnvSeedRun.recordTypes`. */
   recordTypes?: Readonly<Record<string, readonly string[]>>;
   /** The fit the file asks: `EnvSeedRun.fit`. */
   fit?: { withinMB?: number };

@@ -32,6 +32,8 @@ import {
   type MutedAutomation,
   orgDisplayName,
   readSeedTemplateFile,
+  seedObjectNames,
+  seedObjectRecords,
 } from '@sandforge/shared';
 import {
   isMuteRefusedError,
@@ -1410,7 +1412,7 @@ export class SeedOpsHandler implements DomainHandler {
         description: t.description,
         tags: t.tags,
         updatedAt: t.updatedAt,
-        objectCount: t.objects.length,
+        objectCount: seedObjectNames(t.objects).length,
         totalRecords: t.objects.reduce((sum, o) => sum + o.recordCount, 0),
       }));
       const response = buildResponse(this.deps, msg, 'seed:template:list:response', {
@@ -1913,10 +1915,9 @@ export class SeedOpsHandler implements DomainHandler {
 
     const org = this.deps.orgManager.getOrg(payload.orgId);
     const orgName = orgDisplayName(org, payload.orgId);
-    const written = kinds.template.objects.map((o) => ({
-      objectApiName: o.objectApiName,
-      recordCount: o.recordCount,
-    }));
+    // An object the template gives more than once is read, held and asked
+    // about once, with the records of all its entries.
+    const written = seedObjectRecords(kinds.template.objects);
     // What the org runs as the records are created, read once and first: the
     // mute is planned from it, the emails counted from it, and the room its
     // flows take under the records from what of it still runs, before the
@@ -2208,7 +2209,7 @@ export class SeedOpsHandler implements DomainHandler {
       return {
         preview: {
           records: taken.objects.reduce((total, o) => total + o.recordCount, 0),
-          objects: taken.objects.length,
+          objects: seedObjectNames(taken.objects).length,
           storage: storage.check,
           apiRequests: storage.api,
           automation: seedAutomationLines(automation, orgName),
@@ -2301,7 +2302,7 @@ export class SeedOpsHandler implements DomainHandler {
         module: 'seed',
         org: orgName,
         orgTier: guardTierOf(org),
-        objects: kinds.template.objects
+        objects: written
           .map((o) => ({ objectApiName: o.objectApiName, rows: o.recordCount }))
           .sort((a, b) => b.rows - a.rows),
         total: plannedRecords,
