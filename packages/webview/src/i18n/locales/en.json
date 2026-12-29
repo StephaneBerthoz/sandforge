@@ -1416,6 +1416,7 @@
       "historyNote": "The seeds this extension kept, newest first: those whose records are still in their org can be removed, also after the window was reloaded. A seed whose records are still in its org stays listed until it is removed; of the seeds removed, the 20 latest are listed.",
       "historyRun_one": "{{date}} · {{org}} · {{formatted}} record created",
       "historyRun_other": "{{date}} · {{org}} · {{formatted}} records created",
+      "historyObjectsMore": "{{objects}} and {{formatted}} more",
       "historyRemovable": "can be removed",
       "historyRemoved": "removed on {{date}}",
       "historyPartlyRemoved": "partly removed on {{date}}: what is left can be removed",

@@ -126,6 +126,41 @@ describe('SeedRunHistory', () => {
     useOrgStore.setState({ orgs: [DEV] });
   });
 
+  it('names on each line the objects the run wrote: the one a CSV import went to, and the first of many', () => {
+    render(<SeedRunHistory />);
+    const run = (runId: string, over: Partial<SeedRunRemovalInfo>): SeedRunRemovalInfo => ({
+      ...RUNS[0],
+      runId,
+      ...over,
+    });
+    answer('seed:removal:list', 'seed:removal:list:response', {
+      runs: [
+        run('op-csv', { origin: 'csv', objects: ['Case'] }),
+        run('op-many', { objects: ['Account', 'Contact', 'Opportunity', 'Case', 'Task'] }),
+        // Stopped on its first call: what it wrote to is the call's object.
+        run('op-cut', {
+          origin: 'csv',
+          created: 0,
+          objects: [],
+          left: [],
+          unfinished: true,
+          inFlight: { objectApiName: 'Lead', rows: 200, at: '2026-10-18T08:00:30.000Z' },
+        }),
+        // Listed before the objects were told.
+        run('op-old', {}),
+      ],
+    });
+
+    const named = (runId: string) =>
+      screen.queryByTestId(`seed-run-history-objects-${runId}`)?.textContent;
+    expect(named('op-csv')).toBe('Case');
+    expect(named('op-many')).toBe('Account, Contact, Opportunity and 2 more');
+    expect(named('op-cut')).toBe('Lead');
+    expect(named('op-old')).toBeUndefined();
+    const line = screen.getByTestId('seed-run-history-op-csv').textContent ?? '';
+    expect(line).toMatch(/^CSV Upload.*Case.*DEV-SANDBOX · 5 records created/);
+  });
+
   it('names on a run’s line the checkpoint it took, and what a rewind takes that its removal kept', () => {
     render(<SeedRunHistory />);
     answer('seed:removal:list', 'seed:removal:list:response', {

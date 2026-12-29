@@ -1416,6 +1416,7 @@
       "historyNote": "Los seeds que conservó esta extensión, los más recientes primero: los que aún tienen registros en su org se pueden quitar, también después de recargar la ventana. Un seed cuyos registros siguen en su org permanece en la lista hasta que se quita; de los seeds quitados, se listan los 20 más recientes.",
       "historyRun_one": "{{date}} · {{org}} · {{formatted}} registro creado",
       "historyRun_other": "{{date}} · {{org}} · {{formatted}} registros creados",
+      "historyObjectsMore": "{{objects}} y {{formatted}} más",
       "historyRemovable": "se puede quitar",
       "historyRemoved": "quitado el {{date}}",
       "historyPartlyRemoved": "quitado en parte el {{date}}: lo que queda se puede quitar",

@@ -1416,6 +1416,7 @@
       "historyNote": "Die Seeds, die diese Erweiterung aufbewahrt hat, die neuesten zuerst: Seeds, deren Datensätze noch in ihrer Org sind, können entfernt werden, auch nachdem das Fenster neu geladen wurde. Ein Seed, dessen Datensätze noch in seiner Org sind, bleibt aufgeführt, bis er entfernt wird; von den entfernten Seeds werden die 20 neuesten aufgeführt.",
       "historyRun_one": "{{date}} · {{org}} · {{formatted}} Datensatz erstellt",
       "historyRun_other": "{{date}} · {{org}} · {{formatted}} Datensätze erstellt",
+      "historyObjectsMore": "{{objects}} und {{formatted}} weitere",
       "historyRemovable": "kann entfernt werden",
       "historyRemoved": "entfernt am {{date}}",
       "historyPartlyRemoved": "teilweise entfernt am {{date}}: der Rest kann entfernt werden",

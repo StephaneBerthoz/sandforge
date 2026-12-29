@@ -1314,6 +1314,7 @@
       "historyTitle": "履歴",
       "historyNote": "この拡張機能が保持しているシード (新しい順)。レコードがまだ組織に残っているシードは、ウィンドウを再読み込みした後でも削除できます。レコードが組織に残っているシードは、削除されるまで表示されます。削除済みのシードは新しい順に 20 件まで表示されます。",
       "historyRun_other": "{{date}} · {{org}} · 作成したレコード: {{formatted}} 件",
+      "historyObjectsMore": "{{objects}} ほか {{formatted}} 件",
       "historyRemovable": "削除できます",
       "historyRemoved": "{{date}} に削除済み",
       "historyPartlyRemoved": "{{date}} に一部削除済み: 残りは削除できます",

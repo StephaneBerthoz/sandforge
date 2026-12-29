@@ -1416,6 +1416,7 @@
       "historyNote": "Les seeds que l'extension a conservés, les plus récents d'abord : ceux dont les enregistrements sont encore dans leur org peuvent être retirés, y compris après un rechargement de la fenêtre. Un seed dont les enregistrements sont encore dans son org reste listé jusqu'à son retrait ; des seeds retirés, les 20 plus récents sont listés.",
       "historyRun_one": "{{date}} · {{org}} · {{formatted}} enregistrement créé",
       "historyRun_other": "{{date}} · {{org}} · {{formatted}} enregistrements créés",
+      "historyObjectsMore": "{{objects}} et {{formatted}} de plus",
       "historyRemovable": "peut être retiré",
       "historyRemoved": "retiré le {{date}}",
       "historyPartlyRemoved": "retiré en partie le {{date}} : le reste peut être retiré",

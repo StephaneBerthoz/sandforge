@@ -57,6 +57,27 @@ function handWorkSaid(t: TFunction, run: SeedRunRemovalInfo): string | undefined
   return callHandWorkSaid(t, call, run.startedAt);
 }
 
+/** The objects a line names, at most. */
+const OBJECTS_NAMED = 3;
+
+/**
+ * The objects a run wrote, the first few when there are many: the line said
+ * when, where and how many records, and six CSV imports read the same. A run
+ * stopped on its first call names the object of that call. Undefined where
+ * nothing tells them.
+ */
+function objectsSaid(t: TFunction, run: SeedRunRemovalInfo): string | undefined {
+  const named = run.objects?.length ? run.objects : [run.inFlight?.objectApiName ?? ''];
+  const first = named.slice(0, OBJECTS_NAMED).join(', ');
+  if (first === '') return undefined;
+  return named.length <= OBJECTS_NAMED
+    ? first
+    : t('seed.removal.historyObjectsMore', {
+        objects: first,
+        formatted: formatNumber(named.length - OBJECTS_NAMED),
+      });
+}
+
 /** What a run's line says of its removal: whether it can still be taken back. */
 function removalState(t: TFunction, run: SeedRunRemovalInfo): string {
   const removedOn = run.removed
@@ -133,6 +154,7 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                 formatStoredDate(run.endedAt, 'yyyy-MM-dd HH:mm') ?? t('common.dateUnknown');
               const shown = open === run.runId;
               const handWork = handWorkSaid(t, run);
+              const objects = objectsSaid(t, run);
               // A rewind that deleted what the run created left the line
               // offering a removal that found it all gone, unexplained.
               const mark = markOf({
@@ -163,6 +185,14 @@ export const SeedRunHistory: React.FC<SeedRunHistoryProps> = ({ onOpenChange }) 
                         data-testid={`seed-run-history-origin-${run.runId}`}
                       >
                         {t(ORIGIN_LABELS[run.origin])}
+                      </span>
+                    )}
+                    {objects !== undefined && (
+                      <span
+                        className="text-text-primary"
+                        data-testid={`seed-run-history-objects-${run.runId}`}
+                      >
+                        {objects}
                       </span>
                     )}
                     <span className="text-text-primary">
