@@ -266,7 +266,7 @@ import {
 } from './stages/DraftStatuses.js';
 import { leftOwedIn, lookupsNotSetSince, lostUpdatesIn } from './stages/LookupsLeftOwed.js';
 import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
-import { oweLookupsOfRowsWrittenBefore } from './stages/LookupsOwedAgain.js';
+import { oweLookupsOfRowsWrittenBefore, owedToThePass } from './stages/LookupsOwedAgain.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -19231,10 +19231,7 @@ export class ForgeExecutor {
           creatable: targetCreatableSet,
           owesUntold: (sourceId) => state.store?.owesUntold(sourceId) === true,
           filledInByNone: (owed) => this.withoutSyncedQuotes(state, [owed]).length === 0,
-          owe: (owed) => {
-            if (state.secondPassInStore && state.store) state.store.owe(owed, true);
-            else state.owedToRowsWrittenBefore.push(owed);
-          },
+          owe: owedToThePass(state),
           errors: state.errors,
         });
         await oweStatusesWrittenBefore(

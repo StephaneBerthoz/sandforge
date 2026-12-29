@@ -4,6 +4,7 @@
  */
 import type { ForgeGraph } from '@sandforge/shared';
 import type { ExecutionObjectError, ForgeExecutorDeps } from '../ForgeExecutor.js';
+import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { ForgeStageConfig } from './ForgeStageConfig.js';
 import { ownValueReplaced } from './mappedNames.js';
@@ -29,6 +30,27 @@ export interface LookupsOwedAgain {
   filledInByNone: (owed: PendingFkUpdate) => boolean;
   owe: (owed: PendingFkUpdate) => void;
   errors: ExecutionObjectError[];
+}
+
+/** Where a run keeps the lookups it owes its second pass. */
+export interface OwingToThePass {
+  readonly store?: Pick<ForgeRunStore, 'leftOwed' | 'owe'>;
+  /** Whether the pass goes through its journal. */
+  readonly secondPassInStore: boolean;
+  /** Those of rows an earlier part wrote, held in memory. */
+  readonly owedToRowsWrittenBefore: PendingFkUpdate[];
+}
+
+/**
+ * Takes a lookup a row an earlier part wrote holds empty, to be looked at again
+ * as the pass begins: someone may set it while the run writes the rest.
+ */
+export function owedToThePass(run: OwingToThePass): (owed: PendingFkUpdate) => void {
+  return (owed) => {
+    run.store?.leftOwed(owed.newId, owed.fieldName);
+    if (run.secondPassInStore && run.store) run.store.owe(owed, true);
+    else run.owedToRowsWrittenBefore.push({ ...owed, leftOwed: true });
+  };
 }
 
 /**

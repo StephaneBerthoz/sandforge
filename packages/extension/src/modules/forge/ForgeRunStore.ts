@@ -1311,7 +1311,8 @@ export class ForgeRunStore {
    * Keep that the update of the lookup `fieldName` of the record `recordId`
    * was sent and set nothing the run knows of: its answer was lost, or the
    * record stayed locked. It stays owed, and the part that takes the run up
-   * looks at it in the target before it sets it: someone may have by then.
+   * looks at it in the target before it sets it: someone may have by then. So
+   * is one a retry read empty before it wrote the rest of its records.
    */
   leftOwed(recordId: string, fieldName: string): void {
     const line = JSON.stringify([LEFT_OWED_TAG, recordId, fieldName]);

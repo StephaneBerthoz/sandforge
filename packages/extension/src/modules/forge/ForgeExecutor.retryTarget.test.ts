@@ -289,6 +289,31 @@ describe('ForgeExecutor, a lookup between two records the run retried wrote', ()
     expect(finishedRunStatus(second)).toBe('success');
   });
 
+  it.each([
+    ['from memory', () => ({})],
+    ['from its journal', () => ({ stream: { store: ForgeRunStore.open(memoryRunFile()) } })],
+  ])(
+    'is left as it is when someone fills it in between the reading and the pass, %s',
+    async (_, more) => {
+      const { org, run, first } = await secondPassCut('refused');
+      const report = reportOf(org);
+      const query = org.deps.queryRecords;
+      org.deps.queryRecords = async (at, soql) => {
+        const rows = (await query(at, soql)).map((row) => ({ ...row }));
+        if (at === 'tgt' && report && soql.includes('ReportsToId')) {
+          report['ReportsToId'] ??= '003T00000000HANAAA';
+        }
+        return rows;
+      };
+
+      const second = await run({ ...retryOf(first), ...more() });
+
+      expect(org.sent).toEqual([]);
+      expect(report?.['ReportsToId']).toBe('003T00000000HANAAA');
+      expect(finishedRunStatus(second)).toBe('success');
+    },
+  );
+
   it('is not asked for of a run whose second pass filled in every one', async () => {
     const org = reportAndBoss();
     const { run } = clones(org, contactGraph);
