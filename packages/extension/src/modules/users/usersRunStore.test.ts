@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { SasPathGuard, findRepoRoot } from '../frozendataset/SasPathGuard.js';
 import { ACME } from './usersOrg.fixtures.js';
 import { UsersRunStore, defaultUsersStoreRoot, type UsersRunRecord } from './usersRunStore.js';
@@ -126,7 +127,7 @@ describe('the runs of an org', () => {
     expect(readdirSync(join(store.fileOf(ACME.organizationId, 1), '..'))).toEqual(['run-1.json']);
 
     const next = await store.begin(ACME.organizationId, running());
-    const other = { pid: 4242, startedAt: '2026-11-20T08:00:00.000Z' };
+    const other = { pid: ANOTHER_PID, startedAt: '2026-11-20T08:00:00.000Z' };
     const at = (alive: boolean) => ({
       self: other,
       checks: {

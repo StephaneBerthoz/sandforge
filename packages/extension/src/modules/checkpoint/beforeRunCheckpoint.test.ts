@@ -13,6 +13,7 @@ import {
   type StillRunningEntry,
 } from '@sandforge/shared';
 
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   BEFORE_RUN_DELETED_WORDS,
   WRITE_PATH_STEPS,
@@ -849,14 +850,17 @@ describe('the checkpoint a take before a run kept', () => {
     // The org's lock held meanwhile by a rewind: it is kept, and said so.
     const locked = storeOf({
       outcome: 'busy',
-      holder: { operation: 'rewind', pid: 4242, host: 'build-1' } as never,
+      holder: { operation: 'rewind', pid: ANOTHER_PID, host: 'build-1' } as never,
     });
     const kept = await beforeRunOutcomeOf(locked, scope, {
       checkpoint: checkpointOf(['Case'], [{ objectApiName: 'Account', reason: ACTIVITIES }]),
       estimate: { records: 2, apiRequests: 9, apiRequestsLeft: 14_000, seconds: 1, bytes: 100 },
     });
     expect(kept.taken === false && 'refusal' in kept && kept.refusal.message).toMatch(
-      /It is kept all the same, as a rewind is writing \(process 4242 on build-1\): delete it from the Checkpoints page once that has ended\. Nothing was written\.$/,
+      new RegExp(
+        `It is kept all the same, as a rewind is writing \\(process ${ANOTHER_PID} on build-1\\): ` +
+          'delete it from the Checkpoints page once that has ended\\. Nothing was written\\.$',
+      ),
     );
   });
 });
@@ -890,7 +894,7 @@ describe('settleBeforeRun', () => {
   it('keeps one a take, a rewind or an undo of its org holds the lock over, saying why', async () => {
     const store = storeOf({
       outcome: 'busy',
-      holder: { operation: 'rewind', pid: 4242, host: 'build-1', startedAt: '' } as never,
+      holder: { operation: 'rewind', pid: ANOTHER_PID, host: 'build-1', startedAt: '' } as never,
     });
 
     const settled = await settleBeforeRun(store, taken, false);
@@ -898,7 +902,7 @@ describe('settleBeforeRun', () => {
     expect(settled.info).toBe(taken);
     expect(settled.notDeleted).toBe(
       "The checkpoint 'Before Sync run 2026-10-22 14:05 UTC' taken before the run is kept, " +
-        'though the run wrote nothing: a rewind is writing (process 4242 on build-1). Delete it ' +
+        `though the run wrote nothing: a rewind is writing (process ${ANOTHER_PID} on build-1). Delete it ` +
         'from the Checkpoints page once that has ended.',
     );
   });

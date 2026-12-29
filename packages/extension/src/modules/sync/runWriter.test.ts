@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { processRunning, THIS_HOST, WRITER_QUIET_MS, writtenElsewhere } from './runWriter';
 
 const NOW = Date.parse('2026-10-22T12:00:00.000Z');
@@ -15,7 +16,7 @@ const run = (
   ...extra,
 });
 
-const OTHER = { pid: 4242, hostStartedAt: new Date(NOW - 2 * 60 * 60_000).toISOString() };
+const OTHER = { pid: ANOTHER_PID, hostStartedAt: new Date(NOW - 2 * 60 * 60_000).toISOString() };
 const SELF = { pid: 1717, startedAt: new Date(NOW - 30 * 60_000).toISOString() };
 const checks = (alive: boolean) => ({
   isAlive: () => alive,

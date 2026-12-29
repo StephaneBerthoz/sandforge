@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import type { Connection } from 'jsforce';
 import type { BulkApiExecutor } from '../../core/engine/BulkApiExecutor';
 import type { BulkApiManager } from '../../core/engine/BulkApiManager';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { BulkDataWriter, syncWriterCalls } from './BulkDataWriter';
 import {
   IDS_PER_LINE,
@@ -117,7 +118,9 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
   });
 
   it('names in its first line the process writing the run, which every window reads back', async () => {
-    const { deps } = memoryDisk({ host: { pid: 4242, startedAt: '2026-10-14T07:00:00.000Z' } });
+    const { deps } = memoryDisk({
+      host: { pid: ANOTHER_PID, startedAt: '2026-10-14T07:00:00.000Z' },
+    });
     const store = new SyncRunCreations(deps);
     const recorder = store.recorder(start('run-1'));
 
@@ -125,7 +128,7 @@ describe('SyncRunCreations — what a run created, kept as it writes it', () => 
     await recorder.flush();
 
     expect((await store.get('run-1'))?.writer).toEqual({
-      pid: 4242,
+      pid: ANOTHER_PID,
       hostStartedAt: '2026-10-14T07:00:00.000Z',
     });
   });

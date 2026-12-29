@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvTargets } from '@sandforge/shared';
+import { ANOTHER_PID } from '../../src/test/otherProcesses.js';
 import { commandOf } from '../invocation.js';
 import {
   checkpointActRefusal,
@@ -614,14 +615,14 @@ describe('the env lock and a checkpoint act under way', () => {
         env: 'case-flow',
         alias: 'pool-1',
         host: 'ci-runner',
-        pid: 4242,
+        pid: ANOTHER_PID,
         hostStartedAt: '2026-10-25T10:00:00.000Z',
         acquiredAt: '2026-10-25T11:00:00.000Z',
       }),
     ).toEqual({
       code: 'LOCKED',
       message: expect.stringContaining(
-        'an apply of case-flow to pool-1 is under way on this machine (process 4242 on ' +
+        `an apply of case-flow to pool-1 is under way on this machine (process ${ANOTHER_PID} on ` +
           'ci-runner, since 2026-10-25T11:00:00.000Z)',
       ),
       exit: 1,

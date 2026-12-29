@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('child_process', () => ({ exec: vi.fn(), execFile: vi.fn() }));
 
 import { exec, execFile } from 'child_process';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { askSf, execAsync, readThroughFiles, resetSfReading } from './sfRun.js';
 
 /**
@@ -41,9 +42,9 @@ describe('a run of sf on Windows, past its limit', () => {
     rmSync(temp, { recursive: true, force: true });
   });
 
-  /** A run whose shell, process 4242, ends as `running` settles. */
+  /** A run whose shell, another process, ends as `running` settles. */
   function shellThat(running: Promise<unknown>): ReturnType<typeof vi.fn> {
-    const started = vi.fn(() => Object.assign(running, { child: { pid: 4242 } }));
+    const started = vi.fn(() => Object.assign(running, { child: { pid: ANOTHER_PID } }));
     Object.assign(exec, { [promisify.custom]: started });
     return started;
   }
@@ -59,7 +60,7 @@ describe('a run of sf on Windows, past its limit', () => {
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(vi.mocked(execFile).mock.calls.map((call) => call[1])).toEqual([
-      ['/pid', '4242', '/T', '/F'],
+      ['/pid', String(ANOTHER_PID), '/T', '/F'],
     ]);
     shellEnds(Object.assign(new Error('Command failed'), { code: 1 }));
     await vi.advanceTimersByTimeAsync(0);
@@ -85,7 +86,7 @@ describe('a run of sf on Windows, past its limit', () => {
   });
 
   describe('read through its pipes', () => {
-    /** Ends the shell, process 4242, as `exec` calls back. */
+    /** Ends the shell, another process, as `exec` calls back. */
     let shellEnds: (error: Error | null, stdout: string, stderr: string) => void;
 
     beforeEach(() => {
@@ -93,7 +94,7 @@ describe('a run of sf on Windows, past its limit', () => {
       vi.mocked(exec).mockReset();
       vi.mocked(exec).mockImplementation(((...args: unknown[]) => {
         shellEnds = args.at(-1) as typeof shellEnds;
-        return { pid: 4242 };
+        return { pid: ANOTHER_PID };
       }) as never);
     });
 
@@ -107,7 +108,7 @@ describe('a run of sf on Windows, past its limit', () => {
       await vi.advanceTimersByTimeAsync(1_000);
 
       expect(vi.mocked(execFile).mock.calls.map((call) => call[1])).toEqual([
-        ['/pid', '4242', '/T', '/F'],
+        ['/pid', String(ANOTHER_PID), '/T', '/F'],
       ]);
       // Stopped, the shell ends on an exit code of its own, which is no answer of sf.
       shellEnds(Object.assign(new Error('Command failed'), { code: 1, killed: false }), '', '');
@@ -144,7 +145,7 @@ describe('a run of sf on Windows, past its limit', () => {
     expect(started.mock.calls[0]?.[1]).not.toHaveProperty('timeout');
     await vi.advanceTimersByTimeAsync(30_000);
     expect(vi.mocked(execFile).mock.calls.map((call) => call[1])).toEqual([
-      ['/pid', '4242', '/T', '/F'],
+      ['/pid', String(ANOTHER_PID), '/T', '/F'],
     ]);
     killed[0]?.();
 

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { SfdxBridge } from './SfdxBridge';
 import type { BrowserLoginRun } from './sfBrowserLogin';
 import { NoSfTokenError } from './ConnectionHelper';
@@ -100,7 +101,7 @@ function scriptCli(runs: FakeRun[]): SeenCall[] {
       },
     });
     call.stdinStream = stdin;
-    return { pid: 4242, stdin };
+    return { pid: ANOTHER_PID, stdin };
   };
   vi.mocked(execFile).mockImplementation(((
     file: string,
@@ -192,7 +193,7 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.loginJwt', () => {
   it('starts sf without the variables of VS Code, colours off', async () => {
     const saved = { ...process.env };
     process.env.ELECTRON_RUN_AS_NODE = '1';
-    process.env.VSCODE_PID = '4242';
+    process.env.VSCODE_PID = String(ANOTHER_PID);
     try {
       const calls = scriptCli([{ stdout: loginOutput(SIGNED_IN) }]);
 
@@ -361,7 +362,7 @@ describe('SfdxBridge.loginJwt on Windows', () => {
 
       expect(calls[1]).toMatchObject({
         file: expect.stringMatching(/taskkill\.exe$/),
-        args: ['/pid', '4242', '/T', '/F'],
+        args: ['/pid', String(ANOTHER_PID), '/T', '/F'],
       });
       // taskkill says it is done: nothing more is waited for.
       await vi.advanceTimersByTimeAsync(1);
@@ -885,7 +886,10 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
       seen.push(args);
       const run = byUser[args[3] ?? ''] ?? {};
       setImmediate(() => callback(run.error ?? null, run.stdout ?? '', run.stderr ?? ''));
-      return { pid: 4242, stdin: Object.assign(new EventEmitter(), { end: () => undefined }) };
+      return {
+        pid: ANOTHER_PID,
+        stdin: Object.assign(new EventEmitter(), { end: () => undefined }),
+      };
     }) as never);
     return seen;
   }
@@ -1218,7 +1222,10 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
         },
         (users.length - index) * 3,
       );
-      return { pid: 4242, stdin: Object.assign(new EventEmitter(), { end: () => undefined }) };
+      return {
+        pid: ANOTHER_PID,
+        stdin: Object.assign(new EventEmitter(), { end: () => undefined }),
+      };
     }) as never);
 
     const found = await new SfdxBridge(readToken, aSandbox).findOrgs(users);

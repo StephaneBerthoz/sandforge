@@ -14,6 +14,7 @@ import {
 } from '../../core/connection/ConnectionHelper.js';
 import { proxiedConnection } from '../../core/connection/proxiedConnection.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { MonitorOpsHandler } from './MonitorOpsHandler.js';
 
@@ -50,7 +51,7 @@ vi.mock('child_process', async (original) => {
       (stdout) => done(null, stdout, ''),
       (err: Error) => done(err, '', ''),
     );
-    return { pid: 4242 };
+    return { pid: ANOTHER_PID };
   };
   // POSIX: `execFile`, its words apart. Windows: `exec`, the command line
   // split back into its words.

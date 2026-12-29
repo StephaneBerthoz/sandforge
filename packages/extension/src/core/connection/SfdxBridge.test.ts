@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { SfdxBridge } from './SfdxBridge';
 import type { CliTokenReader, SfdxImportResult, SfdxUnreadableOrg } from './SfdxBridge';
 import type { HeldSessionAsk } from './heldSession';
@@ -808,7 +809,7 @@ describe('SfdxBridge', () => {
 
     it('is the host environment without its VS Code variables, colours off', async () => {
       process.env.ELECTRON_RUN_AS_NODE = '1';
-      process.env.VSCODE_PID = '4242';
+      process.env.VSCODE_PID = String(ANOTHER_PID);
       process.env.HTTPS_PROXY = 'http://proxy.example:8080';
       const seen = scriptSf({ pipe: { stdout: makeSfOrgListOutput([]), stderr: '' } });
 
@@ -1020,7 +1021,7 @@ describe('SfdxBridge', () => {
             ? { instanceUrl: UAT.instanceUrl, accessToken: REDACTED }
             : { accessToken: '00D000000000001AAA!live-session' };
           queueMicrotask(() => done(null, JSON.stringify({ status: 0, result }), ''));
-          return { pid: 4242 };
+          return { pid: ANOTHER_PID };
         }) as never);
 
         const [imported] = await new SfdxBridge().listOrgs();

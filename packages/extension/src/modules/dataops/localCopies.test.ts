@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import type { CheckpointListEntry, OrgCheckpoint, SalesforceOrg } from '@sandforge/shared';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { fingerprintOf } from '../checkpoint/checkpointFingerprint.js';
 import {
   defaultCheckpointLocksDir,
@@ -138,7 +139,7 @@ function checkpointOf(patch: Partial<OrgCheckpoint> = {}): OrgCheckpoint {
     bytes: 1024,
     expiresAt: null,
     status: 'ready',
-    takenOn: { host: 'workstation', pid: 4242 },
+    takenOn: { host: 'workstation', pid: ANOTHER_PID },
     ...patch,
   };
 }

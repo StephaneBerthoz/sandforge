@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as fc from 'fast-check';
 import type { CheckpointLeftOutObject, CheckpointObject, OrgCheckpoint } from '@sandforge/shared';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   BackupRecordStore,
   nodeBackupFiles,
@@ -490,6 +491,6 @@ function checkpointOf(checkpointId: string): OrgCheckpoint {
     bytes: 0,
     expiresAt: '2026-11-21T14:06:23.000Z',
     status: 'ready',
-    takenOn: { host: 'workstation', pid: 4242 },
+    takenOn: { host: 'workstation', pid: ANOTHER_PID },
   };
 }

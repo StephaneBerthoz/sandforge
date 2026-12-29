@@ -18,6 +18,7 @@ import type { CheckpointArchiveHeader, OrgCheckpoint, RewindDiff } from '@sandfo
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { MemoryFileOrg, fileId } from '../../test/memoryFileOrg.js';
 import { MEMORY_ORG_USER, type MemoryOrgRequest } from '../../test/memoryRemovalOrg.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   AUTOMATED_PROCESS,
   LONG_AGO,
@@ -319,7 +320,7 @@ async function imported(
     key,
     alias: 'TEAM-SB',
     keepDays: 30,
-    takenOn: { host: 'teammate-laptop', pid: 4242 },
+    takenOn: { host: 'teammate-laptop', pid: ANOTHER_PID },
     now: new Date(PREVIEWED),
     ...(extra.freeBytes ? { freeBytes: extra.freeBytes } : {}),
   });
@@ -566,7 +567,7 @@ describe('a checkpoint exported to a file and imported on another machine', () =
     const { checkpoint } = done;
     expect(checkpoint.lastRewind).toBeUndefined();
     expect(checkpoint.org.alias).toBe('TEAM-SB');
-    expect(checkpoint.takenOn).toEqual({ host: 'teammate-laptop', pid: 4242 });
+    expect(checkpoint.takenOn).toEqual({ host: 'teammate-laptop', pid: ANOTHER_PID });
     expect(checkpoint.expiresAt).toBe(new Date(PREVIEWED + 30 * 24 * 60 * 60_000).toISOString());
     expect(checkpoint.importedFrom).toEqual({
       at: new Date(PREVIEWED).toISOString(),

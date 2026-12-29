@@ -11,6 +11,7 @@ import {
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as z from 'zod';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { linkedLockKind, lockHolderShape, type LockFileHead, type LockSelf } from './linkedLock';
 
 /** Whether the system gives files permission bits the lock can rely on. */
@@ -22,7 +23,7 @@ const BOOTED = NOW - 3 * 60 * 60_000;
 /** Another process of this machine, started two hours before {@link NOW}. */
 const OTHER: LockSelf = {
   host: hostname(),
-  pid: 4242,
+  pid: ANOTHER_PID,
   startedAt: new Date(NOW - 2 * 60 * 60_000).toISOString(),
 };
 
@@ -93,9 +94,9 @@ describe('a linked lock', () => {
     ).toBe(true);
 
     expect(LOCKS.acquire(file, purpose('destroy'), { checks: checks(true) })).toEqual({
-      busy: expect.objectContaining({ pid: 4242, purpose: 'apply' }),
+      busy: expect.objectContaining({ pid: ANOTHER_PID, purpose: 'apply' }),
     });
-    expect(LOCKS.holder(file, { checks: checks(true) })).toMatchObject({ pid: 4242 });
+    expect(LOCKS.holder(file, { checks: checks(true) })).toMatchObject({ pid: ANOTHER_PID });
   });
 
   it('takes over the lock of a process that is gone, or that started before the machine did', () => {

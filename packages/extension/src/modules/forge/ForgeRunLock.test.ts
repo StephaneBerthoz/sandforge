@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { A_THIRD_PID, ANOTHER_PID } from '../../test/otherProcesses.js';
 import type { LockSelf } from '../checkpoint/linkedLock.js';
 import {
   forgeRunLockFileOf,
@@ -17,14 +18,14 @@ const BOOTED = NOW - 3 * 60 * 60_000;
 /** A clone from the command line on this machine, started half an hour before {@link NOW}. */
 const CLONE: LockSelf = {
   host: hostname(),
-  pid: 4242,
+  pid: ANOTHER_PID,
   startedAt: new Date(NOW - 30 * 60_000).toISOString(),
 };
 
 /** A clone in an editor window of this machine. */
 const WINDOW: LockSelf = {
   host: hostname(),
-  pid: 5151,
+  pid: A_THIRD_PID,
   startedAt: new Date(NOW - 2 * 60 * 60_000).toISOString(),
 };
 

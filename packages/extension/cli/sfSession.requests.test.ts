@@ -51,7 +51,7 @@ const sf = vi.hoisted(() => {
     ) => {
       const stdout = answerOf(args.join(' '));
       queueMicrotask(() => done(null, stdout, ''));
-      return { pid: 4242 };
+      return { pid: ANOTHER_PID };
     },
     exec: (
       command: string,
@@ -60,7 +60,7 @@ const sf = vi.hoisted(() => {
     ) => {
       const stdout = answerOf(command);
       queueMicrotask(() => done(null, stdout, ''));
-      return { pid: 4242 };
+      return { pid: ANOTHER_PID };
     },
   };
   return { ran, module };
@@ -69,6 +69,7 @@ vi.mock('child_process', () => sf.module);
 
 import { CONNECTING_REQUESTS } from '../src/modules/dataops/empty/emptyCost.js';
 import { RequestTally, tallied } from '../src/core/connection/requestTally.js';
+import { ANOTHER_PID } from '../src/test/otherProcesses.js';
 import { createPanelHost } from './panelHost.js';
 import { countRequests, loadOrg, makeConn } from './sfSession.js';
 

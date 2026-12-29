@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   earlierRunOpenOf,
   earlierRunOpenRefusal,
@@ -326,7 +327,7 @@ describe('earlierRunsOpen', () => {
   });
 
   it('reads as being written, not stopped, a run under way here or in another process alive', () => {
-    const writer = { pid: 4242, hostStartedAt: new Date(Date.now() - 60_000).toISOString() };
+    const writer = { pid: ANOTHER_PID, hostStartedAt: new Date(Date.now() - 60_000).toISOString() };
     const alive = run({
       runId: 'alive',
       inFlight: call,

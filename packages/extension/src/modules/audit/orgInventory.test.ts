@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditLogEntry, ForgeExecutionResult } from '@sandforge/shared';
 
+import { A_THIRD_PID, ANOTHER_PID } from '../../test/otherProcesses.js';
 import { organizationKey } from '../checkpoint/OrgCheckpointStore.js';
 import { nodeRunJournal } from '../forge/ForgeRunJournal.js';
 import { lockForgeRun } from '../forge/ForgeRunLock.js';
@@ -394,7 +395,7 @@ describe('readOrgInventory: Seed and Sync runs', () => {
       {
         ...head,
         configStore: join(dir, 'running'),
-        writer: { pid: 4242, hostStartedAt: '2026-12-04T11:00:00.000Z' },
+        writer: { pid: ANOTHER_PID, hostStartedAt: '2026-12-04T11:00:00.000Z' },
       },
       [['Account', [fakeId('001', 2)]]],
       {
@@ -404,7 +405,7 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     );
 
     const { rows, unread } = await read({
-      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+      checks: { isAlive: (pid) => pid === ANOTHER_PID, bootedAt: () => 0, now: () => NOW },
     });
 
     expect(rows.map((row) => [row.runId, row.state])).toEqual([['running', 'running']]);
@@ -424,7 +425,7 @@ describe('readOrgInventory: Seed and Sync runs', () => {
   });
 
   it('never offers the removal of a run a process at work is writing, and says one a closed window left unfinished', async () => {
-    const writer = { pid: 4242, hostStartedAt: '2026-12-04T11:00:00.000Z' };
+    const writer = { pid: ANOTHER_PID, hostStartedAt: '2026-12-04T11:00:00.000Z' };
     runFile(
       journal,
       'seed-runs',
@@ -448,7 +449,7 @@ describe('readOrgInventory: Seed and Sync runs', () => {
     );
 
     const { rows } = await read({
-      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+      checks: { isAlive: (pid) => pid === ANOTHER_PID, bootedAt: () => 0, now: () => NOW },
     });
 
     expect(rows.find((row) => row.runId === 'running')).toMatchObject({
@@ -1316,8 +1317,8 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     // have stopped as it wrote, with the line that takes it back.
     const held = [{ id: fakeId('0Pa', 1), what: 'permissionSet' as const }];
     for (const [run, pid] of [
-      [1, 4242],
-      [2, 5151],
+      [1, ANOTHER_PID],
+      [2, A_THIRD_PID],
     ] as const) {
       usersRun(journal, ORG, run, held, { status: 'running', endedAt: undefined });
       writeFileSync(
@@ -1334,7 +1335,7 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
     }
 
     const { rows } = await read({
-      checks: { isAlive: (pid) => pid === 4242, bootedAt: () => 0, now: () => NOW },
+      checks: { isAlive: (pid) => pid === ANOTHER_PID, bootedAt: () => 0, now: () => NOW },
     });
 
     expect(rows.find((row) => row.runId === 'run-1')).toMatchObject({
@@ -1561,7 +1562,7 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
 
   it('lists the assignments a mute made and no release took back, and says a lease that holds as muting now', async () => {
     muteJournal(leases, ORG, [
-      { runId: 'dead-run', pid: 5151, live: false, created: [fakeId('0Pa', 1)] },
+      { runId: 'dead-run', pid: A_THIRD_PID, live: false, created: [fakeId('0Pa', 1)] },
       { runId: 'live-run', pid: 4343, live: true, created: [fakeId('0Pa', 2)] },
       { runId: 'nothing', pid: 5152, live: false, created: [] },
     ]);
@@ -1583,7 +1584,7 @@ describe('readOrgInventory: Frozen loads, users, environments, mutes', () => {
 
   it('lists a dead lease that names only a set it was assigning, its count unknown, and no lease at work that assigned nothing', async () => {
     muteJournal(leases, ORG, [
-      { runId: 'killed-assigning', pid: 5151, live: false, created: [] },
+      { runId: 'killed-assigning', pid: A_THIRD_PID, live: false, created: [] },
       { runId: 'assigning-now', pid: 4343, live: true, created: [] },
     ]);
     // As a run killed between its question to the org and its answer leaves
@@ -1979,7 +1980,7 @@ describe('readOrgInventory: reads, and writes nothing', () => {
     frozenLoad(sas, ORG, { 'ref-1': fakeId('001', 5) });
     usersRun(journal, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
     muteJournal(leases, ORG, [
-      { runId: 'dead', pid: 5151, live: false, created: [fakeId('0Pa', 2)] },
+      { runId: 'dead', pid: A_THIRD_PID, live: false, created: [fakeId('0Pa', 2)] },
     ]);
     writeFileSync(join(leases, `${ORG.slice(0, 15)}-${'005000000000002'}.json`), '{ not json');
     // Folders an earlier version left open, which the stores' own listings shut.

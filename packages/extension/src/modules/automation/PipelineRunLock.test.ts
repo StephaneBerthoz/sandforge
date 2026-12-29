@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir, hostname, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import type { LockSelf } from '../checkpoint/linkedLock.js';
 import {
   acquirePipelineRunLock,
@@ -22,7 +23,7 @@ const BOOTED = NOW - 3 * 60 * 60_000;
 /** A command line run of this machine, started an hour before {@link NOW}. */
 const CRON_RUN: LockSelf = {
   host: hostname(),
-  pid: 4242,
+  pid: ANOTHER_PID,
   startedAt: new Date(NOW - 60 * 60_000).toISOString(),
 };
 
@@ -88,11 +89,11 @@ describe('the run lock of a pipeline', () => {
       pipelineId: PIPELINE,
       ranFrom: 'commandLine',
       triggeredBy: 'schedule',
-      pid: 4242,
+      pid: ANOTHER_PID,
     });
     expect(pipelineRunningRefusal(editor.busy, 'Nightly reset')).toBe(
       'Pipeline "Nightly reset" is already running on this machine: a run from the command line ' +
-        `(sandforge pipeline run) started at ${editor.busy.acquiredAt} (process 4242 on ${hostname()}) ` +
+        `(sandforge pipeline run) started at ${editor.busy.acquiredAt} (process ${ANOTHER_PID} on ${hostname()}) ` +
         'has not ended. A pipeline runs once at a time: run it again once that run ends.',
     );
   });
@@ -115,7 +116,7 @@ describe('the run lock of a pipeline', () => {
     );
 
     if (!('lock' in editor)) throw new Error('the lock of a process gone was not taken over');
-    expect(editor.tookOver).toMatchObject({ pid: 4242, ranFrom: 'commandLine' });
+    expect(editor.tookOver).toMatchObject({ pid: ANOTHER_PID, ranFrom: 'commandLine' });
     expect(pipelineLockTakenOverLine(editor.tookOver!)).toContain(
       'was left by a run from the command line (sandforge pipeline run)',
     );

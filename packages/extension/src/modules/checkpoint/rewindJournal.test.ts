@@ -17,6 +17,7 @@ import type { OrgCheckpoint } from '@sandforge/shared';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { runRecordsOf, type RunRemovalOutcome } from '../forge/ForgeRunRemoval.js';
 import { restoreOverwrites } from '../sync/SyncRunRestore.js';
 import {
@@ -1391,7 +1392,7 @@ describe('the journals of earlier rewinds', () => {
       bytes: 1024,
       expiresAt: null,
       status: 'ready',
-      takenOn: { host: 'workstation', pid: 4242 },
+      takenOn: { host: 'workstation', pid: ANOTHER_PID },
       ...(lastRewind ? { lastRewind } : {}),
     };
   }

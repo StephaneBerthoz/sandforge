@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { formatPinoLine } from './formatPinoLine.js';
 import { TelemetryAdapter } from './TelemetryAdapter.js';
 
 const TIME = Date.UTC(2026, 8, 15, 10, 30, 0, 123);
 
 function pinoChunk(fields: Record<string, unknown>): string {
-  return `${JSON.stringify({ pid: 4242, hostname: 'host', name: 'sandforge', ...fields })}\n`;
+  return `${JSON.stringify({ pid: ANOTHER_PID, hostname: 'host', name: 'sandforge', ...fields })}\n`;
 }
 
 describe('formatPinoLine', () => {
@@ -37,7 +38,7 @@ describe('formatPinoLine', () => {
       '[2026-09-15T10:30:00.123Z] [INFO] done {"event":"secret_migration","count":2}',
     );
     expect(line).not.toContain('hostname');
-    expect(line).not.toContain('4242');
+    expect(line).not.toContain(String(ANOTHER_PID));
   });
 
   it('falls back to the raw line when the chunk is not a pino record', () => {

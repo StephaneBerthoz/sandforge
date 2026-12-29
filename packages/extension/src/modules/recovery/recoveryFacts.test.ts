@@ -13,6 +13,7 @@ import {
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { AuditTrailStore } from '../audit/auditTrail.js';
 import { saveInventory } from '../audit/auditStore.js';
 import { fingerprintOf } from '../checkpoint/checkpointFingerprint.js';
@@ -126,7 +127,7 @@ function checkpointOf(
     bytes: 1024,
     expiresAt,
     status: 'ready',
-    takenOn: { host: 'workstation', pid: 4242 },
+    takenOn: { host: 'workstation', pid: ANOTHER_PID },
   };
 }
 

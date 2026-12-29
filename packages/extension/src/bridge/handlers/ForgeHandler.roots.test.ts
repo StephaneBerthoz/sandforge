@@ -17,6 +17,7 @@ import type {
   ForgeRootsPreview,
   ForgeTargetAutomation,
 } from '@sandforge/shared';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { ForgeHandler, type ForgeJournalLocks } from './ForgeHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { ForgeOrchestrator } from '../../modules/forge/ForgeOrchestrator.js';
@@ -735,7 +736,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
   describe('the lock of a run’s journal, which a run of another process holds while it writes it', () => {
     /** A run of the command line holding a journal's lock. */
     const CLI_RUN: ForgeRunLockHolder = {
-      pid: 4242,
+      pid: ANOTHER_PID,
       host: 'elsewhere',
       hostStartedAt: '2026-11-14T08:00:00.000Z',
       acquiredAt: '2026-11-14T14:02:00.000Z',
@@ -828,7 +829,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(refusal['code']).toBe('RUN_WRITING');
       expect(String(refusal['message'])).toBe(
         'The run forge-run-kept still writes this journal: started from the command line to TGT ' +
-          'at 2026-11-14T14:02:00.000Z (process 4242 on elsewhere). A removal now would delete ' +
+          `at 2026-11-14T14:02:00.000Z (process ${ANOTHER_PID} on elsewhere). A removal now would delete ` +
           'under it what it goes on writing; delete its records once it has ended. Stop it with ' +
           'Ctrl-C in the terminal it runs in, or let it end. Nothing was read or written.',
       );
@@ -907,7 +908,7 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       expect(refusal['code']).toBe('RESUME_UNAVAILABLE');
       expect(String(refusal['message'])).toContain(
         'The run forge-run-kept still writes this journal: started in VS Code at ' +
-          '2026-11-14T14:02:00.000Z (process 4242 on elsewhere). Taken up now, two runs would ' +
+          `2026-11-14T14:02:00.000Z (process ${ANOTHER_PID} on elsewhere). Taken up now, two runs would ` +
           'write the same journal; resume it once it has ended. Stop it on the Forge page that ' +
           'runs it, or let it end.',
       );
@@ -919,7 +920,9 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       const taken = lockForgeRun(
         journal.pathOf(journalId),
         { journalId, ranFrom: 'commandLine', target: 'TGT' },
-        { self: { host: 'another-machine', pid: 4242, startedAt: new Date().toISOString() } },
+        {
+          self: { host: 'another-machine', pid: ANOTHER_PID, startedAt: new Date().toISOString() },
+        },
       );
       if (!('lock' in taken)) throw new Error('The lock was held already.');
       return taken.lock;
@@ -995,7 +998,9 @@ describe('a clone from the records a query chooses, from the Forge panel', () =>
       const taken = lockForgeRun(
         journal.pathOf('forge-run-cli'),
         { journalId: 'forge-run-cli', ranFrom: 'commandLine', target: 'TGT', removes: true },
-        { self: { host: 'another-machine', pid: 4242, startedAt: new Date().toISOString() } },
+        {
+          self: { host: 'another-machine', pid: ANOTHER_PID, startedAt: new Date().toISOString() },
+        },
       );
       if (!('lock' in taken)) throw new Error('The lock was held already.');
 

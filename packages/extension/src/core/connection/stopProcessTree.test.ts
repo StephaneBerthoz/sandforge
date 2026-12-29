@@ -1,5 +1,6 @@
 import type { execFile, execFileSync } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   processTreeStopped,
   stopProcessTree,
@@ -11,11 +12,11 @@ describe('stopProcessTree', () => {
   it("runs the system's own taskkill, never one of the folder the command runs in", () => {
     const run = vi.fn();
 
-    stopProcessTree(4242, run as unknown as typeof execFile);
+    stopProcessTree(ANOTHER_PID, run as unknown as typeof execFile);
 
     expect(run).toHaveBeenCalledWith(
       taskkillPath(),
-      ['/pid', '4242', '/T', '/F'],
+      ['/pid', String(ANOTHER_PID), '/T', '/F'],
       { windowsHide: true },
       expect.any(Function),
     );
@@ -25,7 +26,7 @@ describe('stopProcessTree', () => {
     const run = vi.fn();
     const stopped = vi.fn();
 
-    stopProcessTree(4242, run as unknown as typeof execFile, stopped);
+    stopProcessTree(ANOTHER_PID, run as unknown as typeof execFile, stopped);
     expect(stopped).not.toHaveBeenCalled();
     (run.mock.calls[0]?.[3] as (err: Error) => void)(new Error('not found'));
 
@@ -39,7 +40,7 @@ describe('stopProcessTree', () => {
       const quick = vi.fn();
       const hung = vi.fn();
 
-      void processTreeStopped(4242, run as unknown as typeof execFile).then(quick);
+      void processTreeStopped(ANOTHER_PID, run as unknown as typeof execFile).then(quick);
       void processTreeStopped(4343, run as unknown as typeof execFile).then(hung);
       (run.mock.calls[0]?.[3] as () => void)();
       await vi.advanceTimersByTimeAsync(1_999);
@@ -59,11 +60,11 @@ describe('stopProcessTree', () => {
       throw new Error('not found');
     });
 
-    stopProcessTreeNow(4242, run as unknown as typeof execFileSync);
+    stopProcessTreeNow(ANOTHER_PID, run as unknown as typeof execFileSync);
 
     expect(run).toHaveBeenCalledWith(
       taskkillPath(),
-      ['/pid', '4242', '/T', '/F'],
+      ['/pid', String(ANOTHER_PID), '/T', '/F'],
       expect.objectContaining({ windowsHide: true, timeout: 5_000 }),
     );
   });

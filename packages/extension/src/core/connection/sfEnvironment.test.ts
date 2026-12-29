@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   countSfInstalls,
   describeSfVariables,
@@ -30,7 +31,7 @@ const mockExec = vi.mocked(exec);
 const HOST_ENV: NodeJS.ProcessEnv = {
   ELECTRON_RUN_AS_NODE: '1',
   ELECTRON_NO_ATTACH_CONSOLE: '1',
-  VSCODE_PID: '4242',
+  VSCODE_PID: String(ANOTHER_PID),
   VSCODE_IPC_HOOK: '\\\\.\\pipe\\vscode-ipc',
   VSCODE_NLS_CONFIG: '{}',
   VSCODE_PORTABLE: 'D:\\code-data',

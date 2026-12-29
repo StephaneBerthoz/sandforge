@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   expiredScratchWords,
   getJsforceConnection,
@@ -72,7 +73,7 @@ function routeStartsThroughMocks(): void {
       .then(() => mockShellCall(command, options) as Promise<{ stdout: string; stderr: string }>)
       .then((result) => callback(null, result.stdout, result.stderr))
       .catch((err: unknown) => callback(err as Error, '', ''));
-    return { pid: 4242 };
+    return { pid: ANOTHER_PID };
   }) as never);
   mockExecFile.mockImplementation(((
     file: string,
@@ -88,7 +89,7 @@ function routeStartsThroughMocks(): void {
       )
       .then((result) => callback(null, result.stdout, result.stderr))
       .catch((err: unknown) => callback(err as Error, '', ''));
-    return { pid: 4242 };
+    return { pid: ANOTHER_PID };
   }) as never);
 }
 
@@ -1130,7 +1131,7 @@ describe('ConnectionHelper', () => {
         // The shell exits but sf's own child keeps the pipe open: exec never
         // calls back, and a promise over it never settles either.
         mockExec.mockImplementation((() =>
-          Object.assign(new Promise<never>(() => undefined), { pid: 4242 })) as never);
+          Object.assign(new Promise<never>(() => undefined), { pid: ANOTHER_PID })) as never);
 
         let outcome: unknown = 'pending';
         void getJsforceConnection('org-1', orgRegistry, orgManager).then(
@@ -1159,7 +1160,7 @@ describe('ConnectionHelper', () => {
         expect(mockExec).toHaveBeenCalledTimes(1);
         expect(mockExecFile).toHaveBeenCalledWith(
           expect.stringMatching(/\\System32\\taskkill\.exe$/),
-          ['/pid', '4242', '/T', '/F'],
+          ['/pid', String(ANOTHER_PID), '/T', '/F'],
           expect.anything(),
           expect.any(Function),
         );
@@ -1693,7 +1694,7 @@ describe('ConnectionHelper', () => {
 
     beforeEach(() => {
       process.env.ELECTRON_RUN_AS_NODE = '1';
-      process.env.VSCODE_PID = '4242';
+      process.env.VSCODE_PID = String(ANOTHER_PID);
     });
 
     afterEach(() => {

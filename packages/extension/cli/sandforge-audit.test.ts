@@ -7,6 +7,7 @@ import { tallyInForce } from '../src/core/connection/requestTally.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { muteOrgOf } from '../src/modules/forge/AutomationMuteLease.js';
 
+import { ANOTHER_PID } from '../src/test/otherProcesses.js';
 import {
   countsLine,
   main,
@@ -754,7 +755,7 @@ describe('--left', () => {
     await aDayOfRuns();
     usersRun(dir, ORG, 1, [{ id: fakeId('0Pa', 1), what: 'permissionSet' }]);
     muteJournal(leases, ORG, [
-      { runId: 'muted-run', pid: 5151, live: false, created: [fakeId('0Pa', 2)] },
+      { runId: 'muted-run', pid: ANOTHER_PID, live: false, created: [fakeId('0Pa', 2)] },
     ]);
 
     await main(argv('--org', 'qa@example.com.test', '--left', '--json'), deps());
@@ -1005,7 +1006,7 @@ describe('--left --release-mute', () => {
     journalOf([
       {
         runId: 'killed-run',
-        pid: 5151,
+        pid: ANOTHER_PID,
         created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
       },
       {
@@ -1099,7 +1100,7 @@ describe('--left --release-mute', () => {
     journalOf([
       {
         runId: 'killed-run',
-        pid: 5151,
+        pid: ANOTHER_PID,
         created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
       },
     ]);
@@ -1172,7 +1173,7 @@ describe('--left --release-mute', () => {
 
   it('exits 3 when the org would not look up the set a killed run was assigning, and keeps its lease', async () => {
     const found = org.assign(SET_FLOW);
-    journalOf([{ runId: 'killed-run', pid: 5151, created: [], assigning: [SET_FLOW] }]);
+    journalOf([{ runId: 'killed-run', pid: ANOTHER_PID, created: [], assigning: [SET_FLOW] }]);
     const lease = muteOrgOf(org.connection);
 
     await main(
@@ -1268,7 +1269,7 @@ describe('--left --release-mute', () => {
     journalOf([
       {
         runId: 'killed-run',
-        pid: 5151,
+        pid: ANOTHER_PID,
         created: [{ id: killed, setId: SET_FLOW, set: 'PS_BypassFlow' }],
       },
     ]);
@@ -1286,7 +1287,7 @@ describe('--left --release-mute', () => {
     // Skipped, a lease that named no assignment made was never listed, its
     // user holding the bypass.
     org.assign(SET_FLOW);
-    journalOf([{ runId: 'killed-run', pid: 5151, created: [], assigning: [SET_FLOW] }]);
+    journalOf([{ runId: 'killed-run', pid: ANOTHER_PID, created: [], assigning: [SET_FLOW] }]);
 
     await main(argv('--org', 'TGT', '--left'), deps());
 

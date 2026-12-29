@@ -32,6 +32,7 @@ import {
 import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { CHECKPOINT_STOPPED_WORDS } from '../src/modules/forge/ForgeRunGate.js';
 import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
+import { ANOTHER_PID } from '../src/test/otherProcesses.js';
 import {
   checkpointEstimateLines,
   checkpointFirstArgs,
@@ -207,7 +208,7 @@ describe('checkpointFirstArgs', () => {
 
 describe('commandRunWriting', () => {
   /** This process, as a run's file names its writer. */
-  const SELF = { pid: 4242, startedAt: '2026-11-01T08:00:00.000Z' };
+  const SELF = { pid: ANOTHER_PID, startedAt: '2026-11-01T08:00:00.000Z' };
 
   /** A run's file with no end, writing to the org, by `writer`. */
   function run(

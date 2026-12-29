@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CheckpointReplayAnnex, OrgCheckpoint } from '@sandforge/shared';
 
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   FIELDS,
   ORG_ID,
@@ -161,7 +162,7 @@ async function importedInto(
     key,
     alias: 'TEAM-SB',
     keepDays: 30,
-    takenOn: { host: 'teammate-laptop', pid: 4242 },
+    takenOn: { host: 'teammate-laptop', pid: ANOTHER_PID },
     now: new Date(PREVIEWED),
   });
 }

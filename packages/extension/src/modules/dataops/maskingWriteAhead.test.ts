@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import {
   MAX_CHECKPOINT_REFUSED,
   MaskingCheckpointStore,
@@ -466,7 +467,7 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
 
   it('leaves a journal another process alive writes, and adopts it once that process is gone', () => {
     const progress = contactProgress();
-    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    const other = journalsOf({ self: { pid: ANOTHER_PID, startedAt: SELF.startedAt } });
     begin(other, progress)?.sent(progress, batchOf(1, 2));
     let alive = true;
     const reader = journalsOf({ checks: { isAlive: () => alive } });
@@ -475,7 +476,7 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
     expect(checkpoints.load('org-1', 'tpl-1', FINGERPRINT)).toBeUndefined();
     expect(said.at(-1)).toBe(
       '[INFO] dataops:anonymize: masking run run-1 of tpl-1 on org-1 is still written by ' +
-        'process 4242, alive: where it stopped is read from its journal once that process is ' +
+        `process ${ANOTHER_PID}, alive: where it stopped is read from its journal once that process is ` +
         'gone, or after a day without a write.',
     );
     // Nor is it written over by a run of this process.
@@ -825,11 +826,11 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('refuses for a note that does not read while its run noted, for the other programs of the machine, that it goes on', () => {
     config.set(noteKey('run-7'), { runId: 7 }, 'anonymizationCheckpoints');
-    const others = [{ runId: 'run-7', startedAt: '2026-12-13T10:00:00.000Z', pid: 4242 }];
+    const others = [{ runId: 'run-7', startedAt: '2026-12-13T10:00:00.000Z', pid: ANOTHER_PID }];
 
     expect(journalsOf({ writtenByOthers: () => others }).reading('org-1', 'tpl-1').refusal).toBe(
       'No resume carries on the last masking run of tpl-1 on org-1 while it goes on: run run-7 ' +
-        'began writing at 2026-12-13T10:00:00.000Z, in process 4242, alive. Its end says where ' +
+        `began writing at 2026-12-13T10:00:00.000Z, in process ${ANOTHER_PID}, alive. Its end says where ` +
         'it stopped. The resume masked nothing.',
     );
     expect(config.has(noteKey('run-7'))).toBe(true);
@@ -944,7 +945,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
   it('says a run goes on, by its note, while the system will not open the journal it writes', () => {
     twoPages();
     noted('run-1', {
-      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt },
       startedAt: new Date().toISOString(),
     });
     shutJournal('place');
@@ -954,7 +955,9 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
       'tpl-1',
     );
 
-    expect(refusal).toMatch(/while it goes on: run run-1 began writing at \S+, in process 4242/);
+    expect(refusal).toMatch(
+      new RegExp(`while it goes on: run run-1 began writing at \\S+, in process ${ANOTHER_PID}`),
+    );
     expect(left).toBeUndefined();
   });
 
@@ -988,13 +991,13 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('refuses a journal that does not read while a process alive writes it', () => {
     const progress = contactProgress();
-    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    const other = journalsOf({ self: { pid: ANOTHER_PID, startedAt: SELF.startedAt } });
     begin(other, progress)?.sent(progress, batchOf(1, 2));
     writeFileSync(journalFile(), `${readFileSync(journalFile(), 'utf8')}cut\n`);
 
     expect(journalsOf({ checks: { isAlive: () => true } }).reading('org-1', 'tpl-1').refusal).toBe(
       'No resume carries on the last masking run of tpl-1 on org-1 while it goes on: run run-1 ' +
-        'is still written by process 4242, alive. Its end says where it stopped, or its journal ' +
+        `is still written by process ${ANOTHER_PID}, alive. Its end says where it stopped, or its journal ` +
         'once that process is gone. The resume masked nothing.',
     );
     expect(existsSync(journalFile())).toBe(true);
@@ -1002,23 +1005,27 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('refuses, naming the process, while a process alive writes the journal or noted that it writes', () => {
     const progress = contactProgress();
-    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    const other = journalsOf({ self: { pid: ANOTHER_PID, startedAt: SELF.startedAt } });
     begin(other, progress)?.sent(progress, batchOf(1, 2));
     const reader = journalsOf({ checks: { isAlive: () => true }, apply: () => 'the line' });
 
     expect(reader.reading('org-1', 'tpl-1').refusal).toBe(
       'No resume carries on the last masking run of tpl-1 on org-1 while it goes on: run run-1 ' +
-        'is still written by process 4242, alive. Its end says where it stopped, or its journal ' +
+        `is still written by process ${ANOTHER_PID}, alive. Its end says where it stopped, or its journal ` +
         'once that process is gone. The resume masked nothing.',
     );
 
     rmSync(journalFile());
     noted('run-2', {
-      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt },
       startedAt: new Date().toISOString(),
     });
     expect(reader.reading('org-1', 'tpl-1').refusal).toMatch(
-      /^No resume carries on the last masking run of tpl-1 on org-1 while it goes on: run run-2 began writing at \S+, in process 4242, alive\. Its end says where it stopped\. The resume masked nothing\.$/,
+      new RegExp(
+        '^No resume carries on the last masking run of tpl-1 on org-1 while it goes on: run run-2 ' +
+          `began writing at \\S+, in process ${ANOTHER_PID}, alive\\. Its end says where it stopped\\. ` +
+          'The resume masked nothing\\.$',
+      ),
     );
   });
 
@@ -1117,7 +1124,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
   it('gives up the last run that stopped: its checkpoint, its journal and the notes of the runs dead go', () => {
     const progress = contactProgress();
     begin(journalsOf(), progress)?.sent(progress, batchOf(1, 2));
-    noted('run-1', { writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    noted('run-1', { writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt } });
     const journals = journalsOf({ checks: { isAlive: () => false } });
     expect(journals.stopped('org-1', 'tpl-1')).toMatchObject({ stopped: { runId: 'run-1' } });
 
@@ -1139,7 +1146,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
     expect(config.getKeysByPrefix('anonymization:writing')).toEqual([]);
 
     noted('run-8', {
-      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt },
       startedAt: new Date().toISOString(),
     });
     expect(journals.giveUp('org-1', 'tpl-1')).toEqual({ goesOn: 'run-8' });
@@ -1161,7 +1168,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('says of a run whose journal is gone that it stopped after it was last known to run, never that it stopped as it began', () => {
     const startedAt = '2026-12-13T10:00:00.000Z';
-    noted('run-1', { writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    noted('run-1', { writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt } });
     const journals = journalsOf({ checks: { isAlive: () => false } });
     expect(journals.stopped('org-1', 'tpl-1')).toEqual({
       stopped: { runId: 'run-1', after: startedAt },
@@ -1170,7 +1177,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('says a place made again from the note of its run stopped after that note, not at it', () => {
     const run = { fingerprint: FINGERPRINT, objects: ['Contact'], snapshot: false };
-    noted('run-1', { run, writer: { pid: 4242, hostStartedAt: SELF.startedAt } });
+    noted('run-1', { run, writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt } });
     const journals = journalsOf({ checks: { isAlive: () => false } });
     expect(journals.reading('org-1', 'tpl-1').refusal).toBeUndefined();
     expect(journals.stopped('org-1', 'tpl-1')).toEqual({
@@ -1223,7 +1230,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('gives up no run that another process still writes, its note not reading', () => {
     config.set(noteKey('run-7'), { runId: 7 }, 'anonymizationCheckpoints');
-    const others = [{ runId: 'run-7', startedAt: '2026-12-13T10:00:00.000Z', pid: 4242 }];
+    const others = [{ runId: 'run-7', startedAt: '2026-12-13T10:00:00.000Z', pid: ANOTHER_PID }];
     const journals = journalsOf({ writtenByOthers: () => others });
 
     expect(journals.giveUp('org-1', 'tpl-1')).toEqual({ goesOn: 'run-7' });
@@ -1300,7 +1307,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
   it('removes the journal of a run that died writing, once a whole run took its place', () => {
     const progress = contactProgress();
-    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    const other = journalsOf({ self: { pid: ANOTHER_PID, startedAt: SELF.startedAt } });
     const journal = begin(other, progress);
     other.firstWrite(runOf('run-1'), journal).before();
     journal?.sent(progress, batchOf(1, 2));
@@ -1323,7 +1330,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
     const progress = contactProgress();
     // Run 1 writes its journal in a process alive.
     let alive = true;
-    const other = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } });
+    const other = journalsOf({ self: { pid: ANOTHER_PID, startedAt: SELF.startedAt } });
     const journal = begin(other, progress);
     other.firstWrite(runOf('run-1'), journal).before();
     journal?.sent(progress, batchOf(1, 2));
@@ -1432,10 +1439,10 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
   it('takes, for a run of every record, the place of the runs already dead as it writes first, and of none alive', () => {
     noted('run-0', { journal: 'none' });
     noted('run-9', {
-      writer: { pid: 4242, hostStartedAt: SELF.startedAt },
+      writer: { pid: ANOTHER_PID, hostStartedAt: SELF.startedAt },
       startedAt: new Date().toISOString(),
     });
-    const journals = journalsOf({ checks: { isAlive: (pid) => pid === 4242 } });
+    const journals = journalsOf({ checks: { isAlive: (pid) => pid === ANOTHER_PID } });
     const progress = contactProgress();
     const journal = begin(journals, progress);
     journals.firstWrite(runOf('run-1'), journal).before();
@@ -1443,7 +1450,7 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
     journal?.sent(progress, batchOf(1, 2));
 
     // Killed: its journal is adopted, and takes the place of the run already dead.
-    const read = journalsOf({ checks: { isAlive: (pid) => pid === 4242 } }).reading(
+    const read = journalsOf({ checks: { isAlive: (pid) => pid === ANOTHER_PID } }).reading(
       'org-1',
       'tpl-1',
     );
@@ -1513,10 +1520,9 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
     const run = { runId: 'run-1', orgId: 'org-1', templateId: 'tpl-1' };
     vi.useFakeTimers({ now: began, toFake: ['Date'] });
     try {
-      const writing = journalsOf({ self: { pid: 4242, startedAt: SELF.startedAt } }).firstWrite(
-        run,
-        undefined,
-      );
+      const writing = journalsOf({
+        self: { pid: ANOTHER_PID, startedAt: SELF.startedAt },
+      }).firstWrite(run, undefined);
       writing.before();
       const first = checkpoints.markOf('org-1', 'tpl-1', 'run-1');
       vi.setSystemTime(began + 10 * 60_000);
@@ -1528,7 +1534,9 @@ describe.each(KEPT_BY)('what a resume reads before it carries a run on, kept by 
 
       vi.setSystemTime(began + 30 * hour);
       const reader = journalsOf({ checks: { isAlive: () => true, bootedAt: () => began } });
-      expect(reader.reading('org-1', 'tpl-1').refusal).toContain('in process 4242, alive');
+      expect(reader.reading('org-1', 'tpl-1').refusal).toContain(
+        `in process ${ANOTHER_PID}, alive`,
+      );
       // Nor does a run of every record take its place while it writes.
       reader.firstWrite({ ...run, runId: 'run-2' }, undefined).before();
       expect(checkpoints.markOf('org-1', 'tpl-1', 'run-2')).not.toHaveProperty('replaces');

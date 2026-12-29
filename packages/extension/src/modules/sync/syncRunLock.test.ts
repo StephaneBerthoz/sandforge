@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SyncConfig } from '@sandforge/shared';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import type { LockSelf } from '../checkpoint/linkedLock.js';
 import {
   runGoingOnLine,
@@ -18,7 +19,7 @@ const NOW = Date.parse('2026-11-20T02:00:00.000Z');
 /** Another process of this machine, started an hour before {@link NOW}. */
 const OTHER: LockSelf = {
   host: hostname(),
-  pid: 4242,
+  pid: ANOTHER_PID,
   startedAt: new Date(NOW - 60 * 60_000).toISOString(),
 };
 
@@ -106,7 +107,7 @@ describe('the run lock of a saved configuration', () => {
     expect(second).toEqual({
       refusal:
         '"Contacts to QA" is already running into this org: a run from the command line ' +
-        `started at 2026-11-20T02:00:00.000Z (process 4242 on ${hostname()}) ` +
+        `started at 2026-11-20T02:00:00.000Z (process ${ANOTHER_PID} on ${hostname()}) ` +
         'has not ended, and both would create the same records. Nothing was written. ' +
         'Run this one again once that run ends, or cancel that run first: with Ctrl+C where it runs.',
     });

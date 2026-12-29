@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'no
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { noteRunWritten } from '../audit/auditTrail';
 import { storageWrittenDirOf } from '../forge/storageWritten';
 import { MaskingNoted, maskingUnderWay, maskingsElsewhere } from './maskingElsewhere';
@@ -106,10 +107,10 @@ describe('the maskings of an org under way in other programs of this machine', (
   });
 
   it('says what each voice can do about it', () => {
-    const run = { runId: 'run-7', startedAt: at(0).toISOString(), pid: 4242 };
+    const run = { runId: 'run-7', startedAt: at(0).toISOString(), pid: ANOTHER_PID };
     const said = maskingUnderWay([{ ...run, side: 'extension' }], 'uat');
     expect(said).toContain('Another masking of uat is under way: run run-7');
-    expect(said).toContain('by a VS Code window of this machine (process 4242)');
+    expect(said).toContain(`by a VS Code window of this machine (process ${ANOTHER_PID})`);
     expect(said).toContain('Nothing was written.');
     expect(said).toContain('add --accept-other-masking');
 

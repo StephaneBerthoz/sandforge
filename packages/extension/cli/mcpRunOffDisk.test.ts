@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { ANOTHER_PID } from '../src/test/otherProcesses.js';
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
 import type { RunOnDisk } from './mcpRuns.js';
 
@@ -44,7 +45,7 @@ const read = async (run: RunOnDisk, stop = false) => {
 
 describe('a run another server handed back', () => {
   it('is one that server still runs: said so, stopped there, its calls for once it has ended', async () => {
-    const run = onDisk({ heldBy: { pid: 4242 } });
+    const run = onDisk({ heldBy: { pid: ANOTHER_PID } });
 
     const status = await read(run);
     const stop = await read(run, true);
@@ -56,7 +57,10 @@ describe('a run another server handed back', () => {
     expect(status.text.indexOf('Once it has ended, and not before:')).toBeLessThan(
       status.text.indexOf('resume: true'),
     );
-    expect(status.structuredContent.run).toMatchObject({ state: 'elsewhere', process: 4242 });
+    expect(status.structuredContent.run).toMatchObject({
+      state: 'elsewhere',
+      process: ANOTHER_PID,
+    });
     expect(stop.isError).toBe(true);
     expect(stop.text).toContain('Nothing was stopped');
     expect(stop.structuredContent.refusal).toMatchObject({ code: 'RUN_ELSEWHERE' });

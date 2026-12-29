@@ -20,6 +20,7 @@ import {
   rewindIdSchema,
   type OrgCheckpoint,
 } from '@sandforge/shared';
+import { ANOTHER_PID } from '../../test/otherProcesses.js';
 import { fingerprintOf } from './checkpointFingerprint';
 import {
   CheckpointStoreError,
@@ -107,7 +108,7 @@ function checkpointOf(patch: Partial<OrgCheckpoint> = {}): OrgCheckpoint {
     bytes: 1024,
     expiresAt: iso(NOW.getTime() + 29 * DAY),
     status: 'ready',
-    takenOn: { host: 'workstation', pid: 4242 },
+    takenOn: { host: 'workstation', pid: ANOTHER_PID },
     ...patch,
   };
 }
@@ -315,7 +316,7 @@ describe('writing a checkpoint', () => {
   it('never reads the file a write left beside it when its process died', async () => {
     const store = storeIn();
     const folder = await kept(store);
-    writeFileSync(`${folder.checkpointFile}.4242-abcd1234.tmp`, '{"version":1,"name":');
+    writeFileSync(`${folder.checkpointFile}.${ANOTHER_PID}-abcd1234.tmp`, '{"version":1,"name":');
 
     const [entry] = await store.list({ now: NOW });
 
@@ -891,7 +892,7 @@ describe('the lock of an org', () => {
   /** Another process of this machine, started two hours before {@link NOW}. */
   const OTHER: OrgLockSelf = {
     host: hostname(),
-    pid: 4242,
+    pid: ANOTHER_PID,
     startedAt: iso(NOW.getTime() - 2 * 60 * 60_000),
   };
   const checks = (alive: boolean) => ({
@@ -995,7 +996,7 @@ describe('the lock of an org', () => {
     expect(here.lock(ORG, 'rewind')).toEqual({
       busy: {
         host: hostname(),
-        pid: 4242,
+        pid: ANOTHER_PID,
         hostStartedAt: OTHER.startedAt,
         acquiredAt: NOW.toISOString(),
         operation: 'undo',
@@ -1110,7 +1111,7 @@ describe('what an export carries, and an import writes back', () => {
       'previews/pv-20261022-141030-c3d4/Account.live.ndjson',
       'rewinds/rw-20261022-141102-e5f6/journal.ndjson',
       'files/taking/documents.0.ndjson',
-      'checkpoint.json.4242-0a1b2c3d.tmp',
+      `checkpoint.json.${ANOTHER_PID}-0a1b2c3d.tmp`,
       'notes.txt',
     ]) {
       put(path);

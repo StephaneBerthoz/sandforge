@@ -4,6 +4,7 @@ import { homedir, hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { acquireOrgLock } from '../../src/modules/checkpoint/OrgCheckpointStore.js';
 import type { LockSelf } from '../../src/modules/checkpoint/linkedLock.js';
+import { ANOTHER_PID } from '../../src/test/otherProcesses.js';
 import {
   acquireEnvLock,
   checkpointLockRefusal,
@@ -25,7 +26,7 @@ const BOOTED = NOW - 3 * 60 * 60_000;
 /** Another process of this machine, started two hours before {@link NOW}. */
 const OTHER: LockSelf = {
   host: hostname(),
-  pid: 4242,
+  pid: ANOTHER_PID,
   startedAt: new Date(NOW - 2 * 60 * 60_000).toISOString(),
 };
 
@@ -106,7 +107,7 @@ describe('the environment lock of an org', () => {
 
     expect(
       acquireEnvLock(dir, ORG, { operation: 'apply', env: 'case-flow' }, { checks: checks(true) }),
-    ).toEqual({ busy: expect.objectContaining({ pid: 4242, operation: 'apply' }) });
+    ).toEqual({ busy: expect.objectContaining({ pid: ANOTHER_PID, operation: 'apply' }) });
 
     // The process was killed with its lock held: nothing is under way any more.
     expect(envLockHolder(dir, ORG, { checks: checks(false) })).toBeUndefined();
@@ -148,7 +149,7 @@ describe('what the locks say', () => {
   it('names the operation, the environment, the org and the process under way', () => {
     const holder = {
       host: 'runner-1',
-      pid: 4242,
+      pid: ANOTHER_PID,
       hostStartedAt: '2026-10-25T10:00:00.000Z',
       acquiredAt: '2026-10-25T11:00:00.000Z',
       operation: 'apply' as const,
@@ -157,7 +158,7 @@ describe('what the locks say', () => {
     };
 
     expect(envLockLine(holder)).toBe(
-      'an apply of case-flow to pool-1 is under way on this machine (process 4242 on runner-1, since 2026-10-25T11:00:00.000Z)',
+      `an apply of case-flow to pool-1 is under way on this machine (process ${ANOTHER_PID} on runner-1, since 2026-10-25T11:00:00.000Z)`,
     );
     expect(envLockLine({ ...holder, operation: 'destroy', alias: undefined })).toMatch(
       /^a destroy of case-flow is under way/,
