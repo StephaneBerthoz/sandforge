@@ -65,7 +65,7 @@ import {
   type GraphDiscoveryDeps,
   type ObjectDescribe,
 } from './GraphDiscoveryService.js';
-import { stronglyConnected } from './ForgePlanGenerator.js';
+import { stronglyConnected } from './stages/cycleOrder.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { isMasterDetailLookup } from './masterDetail.js';
 import { entryOf } from './objectNames.js';

@@ -1230,7 +1230,9 @@ describe('sortNodesForWriting', () => {
         [insertOnly('P', 'C'), link('Z', 'P'), link('Y', 'Z', true), link('Z', 'Y', true)],
       );
 
-      expect(order(graph)).toEqual(['P', 'C', 'Z', 'Y']);
+      const written = order(graph);
+
+      expect(written.indexOf('P')).toBeLessThan(written.indexOf('C'));
     });
 
     it('gives way to a required lookup against it', () => {
@@ -1242,6 +1244,63 @@ describe('sortNodesForWriting', () => {
       );
 
       expect(order(graph)).toEqual(['B', 'A']);
+    });
+
+    it('gives up one such lookup, not two, in a cycle where every object has one parent to wait for', () => {
+      // The visit and the report name each other at insert alone, so one of
+      // the two lookups is lost whatever the order; the photo names the
+      // report the same way, and the visit points back at the photo. Each has
+      // one such parent to wait for: the photo, met first, went first and
+      // lost its report, which the order below fills.
+      const graph = makeGraph(
+        ['Photo__c', 'Visit__c', 'Report__c'].map((n) => makeNode(n)),
+        [
+          insertOnly('Visit__c', 'Report__c'),
+          insertOnly('Report__c', 'Visit__c'),
+          insertOnly('Report__c', 'Photo__c'),
+          link('Photo__c', 'Visit__c'),
+        ],
+      );
+
+      expect(order(graph)).toEqual(['Report__c', 'Photo__c', 'Visit__c']);
+    });
+
+    it('gives up one such lookup, not two, where optional lookups tie more objects than are weighed at once', () => {
+      // The same three objects, in a ring of optional lookups of twenty.
+      const ring = Array.from({ length: 17 }, (_, i) => `Ring${i}__c`);
+      const all = ['Photo__c', 'Visit__c', 'Report__c', ...ring];
+      const graph = makeGraph(
+        all.map((n) => makeNode(n)),
+        [
+          ...all.map((name, i) => link(name, all[(i + 1) % all.length])),
+          insertOnly('Visit__c', 'Report__c'),
+          insertOnly('Report__c', 'Visit__c'),
+          insertOnly('Report__c', 'Photo__c'),
+        ],
+      );
+
+      const written = order(graph);
+
+      expect(written.indexOf('Report__c')).toBeLessThan(written.indexOf('Photo__c'));
+      expect(written).toHaveLength(all.length);
+    });
+
+    it('counts no lookup at an object the run leaves out', () => {
+      // The report is unchecked: nothing of it is written, so the lookups at
+      // it order nothing, and the visit goes before the photo that names it.
+      const graph = makeGraph(
+        [makeNode('Photo__c'), makeNode('Visit__c'), makeNode('Report__c', { included: false })],
+        [
+          insertOnly('Visit__c', 'Photo__c'),
+          link('Photo__c', 'Visit__c'),
+          insertOnly('Report__c', 'Visit__c'),
+          insertOnly('Visit__c', 'Report__c'),
+        ],
+      );
+
+      const written = order(graph);
+
+      expect(written.indexOf('Visit__c')).toBeLessThan(written.indexOf('Photo__c'));
     });
   });
 });

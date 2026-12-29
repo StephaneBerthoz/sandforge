@@ -34,6 +34,7 @@ import {
   type ScopedSoqlBuilder,
 } from '../ScopedSoqlBuilder.js';
 import { lookupsBroughtById } from './ParentsBrought.js';
+import { costOfOrder, withCyclesWeighed, type WeighedLookup } from './cycleOrder.js';
 
 /** The product every price, option and line of the catalog names. */
 export const PRODUCT_OBJECT = 'Product2';
@@ -345,8 +346,7 @@ export function withWhatTheFieldsSayOfEdges(
  * without, and went first.
  *
  * So the order is settled on the required edges alone, which in practice do
- * not form cycles, and the optional ones only break ties. A graph with no
- * required edges sorts exactly as before.
+ * not form cycles, and the optional ones only break ties.
  *
  * Breaking ties is what they did not do. Each object was ranked by its place
  * in the order of the required edges, a place no two objects share, so the
@@ -372,6 +372,14 @@ export function withWhatTheFieldsSayOfEdges(
  * cycle of such lookups one of them is written before its record whatever
  * the order — the second pass says it is left empty.
  *
+ * Counting the parents still to write picks the next object, not the order:
+ * in a cycle, the object with one parent to wait for can be the one whose
+ * wait costs a lookup only an insert sets, where another first would have
+ * cost none. So the cycles are weighed again (`cycleOrder.ts`), first by
+ * their required and insert-only lookups alone — a cycle of a few objects,
+ * even inside a large one of optional lookups — then by every lookup, and
+ * another order is taken only where it leaves fewer behind.
+ *
  * @param orderEdges - Orders the graph does not hold as lookups, kept like
  *   required edges: the catalog's, see {@link catalogWriteEdges}.
  */
@@ -382,6 +390,61 @@ export function sortNodesForWriting(
   const ordering = graph.edges.filter(ordersTheWrite);
   const requiredEdges = [...ordering.filter((e) => e.required === true), ...orderEdges];
   const insertOnlyEdges = ordering.filter((e) => e.insertOnly === true && e.required !== true);
+  const namesInOrder = (required: ForgeGraphEdge[], insertOnly: ForgeGraphEdge[]): string[] =>
+    sortedByParentsLeft(graph, ordering, required, insertOnly).map((n) => n.objectApiName);
+
+  // Between two objects the run writes: one left out is written in no order.
+  const included = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
+  const weighed = (
+    edges: readonly ForgeGraphEdge[],
+    left: WeighedLookup['left'],
+  ): WeighedLookup[] =>
+    edges
+      .filter((e) => included.has(e.sourceObject) && included.has(e.targetObject))
+      .map((e) => ({ parent: e.sourceObject, child: e.targetObject, left }));
+  const setAtInsert = [
+    ...weighed(requiredEdges, 'required'),
+    ...weighed(insertOnlyEdges, 'insertOnly'),
+  ];
+  const lookups = [
+    ...setAtInsert,
+    ...weighed(
+      ordering.filter((e) => e.required !== true && e.insertOnly !== true),
+      'filled',
+    ),
+  ];
+  const cheaper = (order: string[], than: string[], by: readonly WeighedLookup[]): boolean =>
+    costOfOrder(order, by) < costOfOrder(than, by);
+
+  let order = namesInOrder(requiredEdges, insertOnlyEdges);
+  const atInsert = withCyclesWeighed(order, setAtInsert);
+  if (cheaper(atInsert, order, setAtInsert)) {
+    const at = new Map(atInsert.map((name, index) => [name, index]));
+    const honored = insertOnlyEdges.filter(
+      (e) => (at.get(e.sourceObject) ?? 0) < (at.get(e.targetObject) ?? 0),
+    );
+    const again = namesInOrder([...requiredEdges, ...honored], []);
+    if (cheaper(again, order, lookups)) order = again;
+  }
+  const throughout = withCyclesWeighed(order, lookups);
+  if (cheaper(throughout, order, lookups)) order = throughout;
+  const byName = new Map(graph.nodes.map((n) => [n.objectApiName, n]));
+  return order.flatMap((name) => byName.get(name) ?? []);
+}
+
+/**
+ * The nodes in the order {@link sortNodesForWriting} starts from: the
+ * required edges kept, and the next object written the one with the fewest
+ * parents still to write.
+ *
+ * @param ordering - Every edge that orders the write, the two lists below among them.
+ */
+function sortedByParentsLeft(
+  graph: ForgeGraph,
+  ordering: readonly ForgeGraphEdge[],
+  requiredEdges: readonly ForgeGraphEdge[],
+  insertOnlyEdges: readonly ForgeGraphEdge[],
+): ForgeGraphNode[] {
   if (requiredEdges.length === 0 && insertOnlyEdges.length === 0) {
     return topologicalSort(graph, ordering);
   }

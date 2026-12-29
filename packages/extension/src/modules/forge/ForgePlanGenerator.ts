@@ -15,6 +15,7 @@ import type {
 import { ForgeBatchStrategy as BatchStrategy } from './ForgeBatchStrategy.js';
 import { resolveWriteBatching } from './stages/BatchWriter.js';
 import { ordersTheWrite, sortNodesForWriting } from './stages/ScopeResolver.js';
+import { stronglyConnected } from './stages/cycleOrder.js';
 import { contactRelationWriteEdgesOfTheGraph } from '../../core/common/platformRecords.js';
 
 /**
@@ -280,97 +281,6 @@ function cyclesOf(graph: ForgeGraph): { edges: ForgeGraphEdge[]; components: str
       ordersTheWrite(e),
   );
   return { edges, components: stronglyConnected(included, edges) };
-}
-
-/**
- * The strongly connected components of `names` under `edges` (Tarjan), an
- * object alone in its own when it is in no cycle, each found after every
- * component it points at.
- *
- * Iterative: the recursive form blew the call stack at >10K-node depth on
- * forged graphs (nodes are bounded server-side now, but this is
- * defense-in-depth — 50 is the realistic cap, but the algorithm shouldn't be
- * one-edge-away from RangeError on any input). An explicit "frame" array
- * simulates the recursion: each frame remembers (node v, edge iterator index
- * i); on the way down child frames are pushed, on the way up lowLink is
- * propagated and components are emitted. Equivalent to the recursive form,
- * O(V+E). A clone of the whole org levels its nodes by it too
- * (`WholeOrgDiscovery`), up to two thousand objects deep in the worst case.
- */
-export function stronglyConnected(
-  names: readonly string[],
-  edges: readonly ForgeGraphEdge[],
-): string[][] {
-  const adj = new Map<string, string[]>();
-  for (const name of names) adj.set(name, []);
-  for (const edge of edges) adj.get(edge.sourceObject)?.push(edge.targetObject);
-
-  let index = 0;
-  const nodeIndex = new Map<string, number>();
-  const lowLink = new Map<string, number>();
-  const onStack = new Set<string>();
-  const stack: string[] = [];
-  const components: string[][] = [];
-
-  interface Frame {
-    v: string;
-    neighbors: string[];
-    i: number;
-  }
-
-  const strongConnect = (root: string): void => {
-    const callStack: Frame[] = [];
-    nodeIndex.set(root, index);
-    lowLink.set(root, index);
-    index++;
-    stack.push(root);
-    onStack.add(root);
-    callStack.push({ v: root, neighbors: adj.get(root) ?? [], i: 0 });
-
-    while (callStack.length > 0) {
-      const frame = callStack[callStack.length - 1];
-      if (frame.i < frame.neighbors.length) {
-        const w = frame.neighbors[frame.i++];
-        if (!nodeIndex.has(w)) {
-          // Recurse: push child frame, continue loop.
-          nodeIndex.set(w, index);
-          lowLink.set(w, index);
-          index++;
-          stack.push(w);
-          onStack.add(w);
-          callStack.push({ v: w, neighbors: adj.get(w) ?? [], i: 0 });
-        } else if (onStack.has(w)) {
-          lowLink.set(frame.v, Math.min(lowLink.get(frame.v)!, nodeIndex.get(w)!));
-        }
-        continue;
-      }
-      // All neighbors visited — pop this frame.
-      const v = frame.v;
-      callStack.pop();
-      // Propagate lowLink to parent frame (matches the recursive
-      // `lowLink[v] = min(lowLink[v], lowLink[w])` after recursion).
-      const parent = callStack[callStack.length - 1];
-      if (parent) {
-        lowLink.set(parent.v, Math.min(lowLink.get(parent.v)!, lowLink.get(v)!));
-      }
-      // Emit the component rooted at v.
-      if (lowLink.get(v) === nodeIndex.get(v)) {
-        const component: string[] = [];
-        let w: string;
-        do {
-          w = stack.pop()!;
-          onStack.delete(w);
-          component.push(w);
-        } while (w !== v);
-        components.push(component);
-      }
-    }
-  };
-
-  for (const name of names) {
-    if (!nodeIndex.has(name)) strongConnect(name);
-  }
-  return components;
 }
 
 /** A lookup as the plan names it: the child's, at the parent. */
