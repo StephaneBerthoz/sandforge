@@ -15,6 +15,8 @@ import type { CheckpointRefusal } from '@sandforge/shared';
 import { LONGEST_CALL_MS } from '../../core/common/callStillRunning.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { everyRowOf } from '../../core/removal/everyRowOf.js';
+import { DEPENDENTS_READ_LIMIT } from '../forge/everyDependent.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import {
   readUnansweredCalls,
@@ -145,9 +147,6 @@ export async function landedLate(
   };
 }
 
-/** Records one query of {@link madeUnnamed} reads at most: a call makes 200. */
-const MADE_READ = 1_000;
-
 /** Of what it may have made, the records a note names. */
 const NAMED = 5;
 
@@ -199,16 +198,16 @@ async function leftBy(
   const until = second(sentAt + LONGEST_CALL_MS);
   const between = `${from} and ${until}`;
   try {
-    const { records } = await org.query(
+    // To the last: the rewind may have made thousands in those minutes, which
+    // its journal names, and the ones it does not name come after them.
+    const rows = await everyRowOf(
+      (soql) => org.query(soql),
       `SELECT Id FROM ${assertSoqlIdentifier(objectApiName)} ` +
         `WHERE CreatedById IN (${users.map((id) => `'${id}'`).join(', ')}) ` +
         `AND CreatedDate >= ${from} AND CreatedDate <= ${until} ` +
-        `ORDER BY CreatedDate LIMIT ${MADE_READ}`,
+        `LIMIT ${DEPENDENTS_READ_LIMIT}`,
     );
-    const ids = records.flatMap((row) => {
-      const { Id } = row as { Id?: unknown };
-      return typeof Id === 'string' && !named(Id) ? [Id] : [];
-    });
+    const ids = rows.flatMap(({ Id }) => (typeof Id === 'string' && !named(Id) ? [Id] : []));
     if (ids.length === 0) return [];
     const more = ids.length > NAMED ? `, and ${ids.length - NAMED} more` : '';
     return [

@@ -204,7 +204,7 @@ describe('madeUnnamed', () => {
     expect(query).toHaveBeenCalledWith(
       `SELECT Id FROM Account WHERE CreatedById IN ('${USER}') ` +
         'AND CreatedDate >= 2026-10-22T15:01:30Z AND CreatedDate <= 2026-10-22T15:11:30Z ' +
-        'ORDER BY CreatedDate LIMIT 1000',
+        'LIMIT 2000',
     );
     expect(notes).toEqual([
       'The rewind got no answer for 2 Account record(s) it was making again, and no undo knows ' +
@@ -213,6 +213,35 @@ describe('madeUnnamed', () => {
         'those no one made by hand.',
     ]);
   });
+
+  it.each([1_000, 1_999, 2_000, 4_000])(
+    'names the one record no line names after %i the journal does, made in the same ten minutes',
+    async (count) => {
+      await killedDuring((org) => org.create('Account', [{}]));
+      const idAt = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
+      const made = Array.from({ length: count + 1 }, (_, n) => idAt(n));
+      const asks: string[] = [];
+      // As the org answers: by id, from after the one asked, a LIMIT of them.
+      const query = async (soql: string): Promise<{ records: unknown[] }> => {
+        asks.push(soql);
+        const after = / AND Id > '(\w+)'/.exec(soql)?.[1] ?? '';
+        const limit = Number(/ LIMIT (\d+)$/.exec(soql)?.[1]);
+        const page = made.filter((id) => id > after).slice(0, limit);
+        return { records: page.map((Id) => ({ Id })) };
+      };
+
+      const notes = await madeUnnamed(
+        asked(11 * 60_000, { query }),
+        (id) => id !== made.at(-1) && made.includes(id),
+      );
+
+      expect(notes).toEqual([
+        expect.stringContaining(`1 its user made in DEV-ED between 2026-10-22T15:01:30Z`),
+      ]);
+      expect(notes[0]).toContain(`(${idAt(count)}) stay there.`);
+      expect(asks.length).toBeLessThanOrEqual(2 + Math.floor((count + 1) / 2_000));
+    },
+  );
 
   it('says nothing when the org holds none, and says so when it cannot be read', async () => {
     await killedDuring((org) => org.create('Account', [{}]));
