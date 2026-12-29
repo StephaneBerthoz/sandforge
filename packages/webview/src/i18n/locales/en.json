@@ -13275,6 +13275,7 @@
       "object": "{{object}}: {{reason}}",
       "record": "{{object}} {{record}}: {{reason}}",
       "drafts": "{{object}}: {{reason}} Set to Draft, with the status each had: {{records}}.",
+      "ended": "{{said}}.",
       "statusesToGiveBack_one": "{{object}}: {{formatted}} record set back to Draft for the delete gets its status back once this undo is through: run it again.",
       "statusesToGiveBack_other": "{{object}}: {{formatted}} records set back to Draft for the delete get their status back once this undo is through: run it again.",
       "statusesGivenBack_one": "{{object}}: {{formatted}} record set back to Draft for the delete has the status it had before it again.",

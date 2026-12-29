@@ -13275,6 +13275,7 @@
       "object": "{{object}}: {{reason}}",
       "record": "{{object}} {{record}}: {{reason}}",
       "drafts": "{{object}}: {{reason}} Auf Entwurf gesetzt, mit dem Status, den jeder hatte: {{records}}.",
+      "ended": "{{said}}.",
       "statusesToGiveBack_one": "{{object}}: {{formatted}} Datensatz, der für das Löschen auf Entwurf zurückgesetzt wurde, erhält seinen Status zurück, sobald dieses Rückgängig durch ist: Führen Sie es erneut aus.",
       "statusesToGiveBack_other": "{{object}}: {{formatted}} Datensätze, die für das Löschen auf Entwurf zurückgesetzt wurden, erhalten ihren Status zurück, sobald dieses Rückgängig durch ist: Führen Sie es erneut aus.",
       "statusesGivenBack_one": "{{object}}: {{formatted}} Datensatz, der für das Löschen auf Entwurf zurückgesetzt wurde, hat wieder den Status, den er davor hatte.",

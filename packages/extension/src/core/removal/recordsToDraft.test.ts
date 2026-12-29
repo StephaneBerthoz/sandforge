@@ -187,6 +187,13 @@ describe('putBackStatuses', () => {
     expect(namedDraftNote('Order', 'Not read back.', undefined, drafted.slice(0, 2))).toBe(
       `Order: Not read back. Set to Draft, with the status each had: ${ORDERS[0]} (Activated), ${ORDERS[1]} (Activated).`,
     );
+    // What the org answered ends a reason without a full stop: the list still starts a sentence.
+    const unread =
+      'Status set to Draft for the delete, and not read back to be restored: ECONNRESET';
+    expect(namedDraftNote('Order', unread, undefined, drafted.slice(0, 1))).toBe(
+      `Order: ${unread}. Set to Draft, with the status each had: ${ORDERS[0]} (Activated).`,
+    );
+    expect(namedDraftNote('Order', unread, undefined, [])).toBe(`Order: ${unread}`);
 
     expect(org.all('Order').map((row) => row.Status)).toEqual(['Activated', 'Draft', 'Draft']);
     expect(notes).toEqual([

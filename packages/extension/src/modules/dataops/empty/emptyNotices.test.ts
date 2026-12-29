@@ -103,7 +103,7 @@ describe('what an emptying says beside its counts', () => {
     expect(saidOfDrafts('Order', unread, undefined, drafted)).toEqual({
       code: 'EMPTY_DRAFTS_SAID',
       params: { object: 'Order', records, reason: unread },
-      message: `Order: ${unread} Set to Draft, with the status each had: ${records}.`,
+      message: `Order: ${unread}. Set to Draft, with the status each had: ${records}.`,
     });
     // With none to name, it says no list of them.
     expect(saidOfDrafts('Order', unread, undefined, [])).toEqual({

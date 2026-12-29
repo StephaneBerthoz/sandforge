@@ -116,6 +116,39 @@ describe('emptyNotesWords', () => {
     ]);
   });
 
+  it.each([
+    [
+      'en',
+      `Order: Status set to Draft for the delete, and not read back to be restored: ECONNRESET. Set to Draft, with the status each had: ${ORDER} (Activated).`,
+    ],
+    [
+      'fr',
+      `Order : Statut passé à Draft pour la suppression, et pas relu pour être rétabli : ECONNRESET. Remis en Brouillon, avec le statut que chacun avait : ${ORDER} (Activated).`,
+    ],
+    [
+      'ja',
+      `Order: 削除のために状況を Draft にしましたが、元に戻すための読み直しができませんでした: ECONNRESET。 ドラフトにしたレコードと、それぞれの元の状況: ${ORDER} (Activated)。`,
+    ],
+  ])('ends the reason in %s before it names the records set to Draft', async (language, said) => {
+    await i18n.changeLanguage(language);
+    const drafts = (why: string): string[] =>
+      emptyNotesWords(
+        [
+          notice('EMPTY_DRAFTS_SAID', {
+            object: 'Order',
+            records: `${ORDER} (Activated)`,
+            reason: `Status set to Draft for the delete, and not read back to be restored: ${why}`,
+          }),
+        ],
+        t,
+      );
+    expect(drafts('ECONNRESET')).toEqual([said]);
+    // One the org ended itself takes no second one.
+    expect(drafts('The org gave no answer.')).toEqual([
+      said.replace(/ECONNRESET[.。]/u, 'The org gave no answer.'),
+    ]);
+  });
+
   it('says a masking left stopped as the notifications do, and a change that stopped the run as a refusal', async () => {
     await i18n.changeLanguage('fr');
     expect(

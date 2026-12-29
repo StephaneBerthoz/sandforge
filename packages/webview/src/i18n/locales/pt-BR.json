@@ -13275,6 +13275,7 @@
       "object": "{{object}}: {{reason}}",
       "record": "{{object}} {{record}}: {{reason}}",
       "drafts": "{{object}}: {{reason}} Postos em Rascunho, com o status que cada um tinha: {{records}}.",
+      "ended": "{{said}}.",
       "statusesToGiveBack_one": "{{object}}: {{formatted}} registro devolvido a Rascunho para a exclusão recupera o status quando este desfazer chegar ao fim: execute-o de novo.",
       "statusesToGiveBack_other": "{{object}}: {{formatted}} registros devolvidos a Rascunho para a exclusão recuperam o status quando este desfazer chegar ao fim: execute-o de novo.",
       "statusesGivenBack_one": "{{object}}: {{formatted}} registro devolvido a Rascunho para a exclusão tem de novo o status que tinha antes dela.",

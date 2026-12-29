@@ -13275,6 +13275,7 @@
       "object": "{{object}} : {{reason}}",
       "record": "{{object}} {{record}} : {{reason}}",
       "drafts": "{{object}} : {{reason}} Remis en Brouillon, avec le statut que chacun avait : {{records}}.",
+      "ended": "{{said}}.",
       "statusesToGiveBack_one": "{{object}} : {{formatted}} enregistrement remis en Brouillon pour la suppression retrouve son statut une fois cette annulation menée à son terme : relancez-la.",
       "statusesToGiveBack_other": "{{object}} : {{formatted}} enregistrements remis en Brouillon pour la suppression retrouvent leur statut une fois cette annulation menée à son terme : relancez-la.",
       "statusesGivenBack_one": "{{object}} : {{formatted}} enregistrement remis en Brouillon pour la suppression a retrouvé le statut qu'il avait avant elle.",

@@ -13275,6 +13275,7 @@
       "object": "{{object}}: {{reason}}",
       "record": "{{object}} {{record}}: {{reason}}",
       "drafts": "{{object}}: {{reason}} Puestos en Borrador, con el estado que tenía cada uno: {{records}}.",
+      "ended": "{{said}}.",
       "statusesToGiveBack_one": "{{object}}: {{formatted}} registro devuelto a Borrador para eliminarlo recupera su estado cuando este deshacer llegue al final: ejecútelo de nuevo.",
       "statusesToGiveBack_other": "{{object}}: {{formatted}} registros devueltos a Borrador para eliminarlos recuperan su estado cuando este deshacer llegue al final: ejecútelo de nuevo.",
       "statusesGivenBack_one": "{{object}}: {{formatted}} registro devuelto a Borrador para eliminarlo tiene otra vez el estado que tenía antes.",

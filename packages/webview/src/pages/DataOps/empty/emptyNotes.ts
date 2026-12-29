@@ -40,6 +40,10 @@ export function hardUnreadWords(said: string, t: Translate): string {
     : t('dataopsEmpty.options.hardUnread', { reason: said });
 }
 
+/** `said` as a sentence another follows: with the full stop it may lack, ending on what the org answered. */
+const ended = (said: string, t: Translate): string =>
+  /[.!?。！？]$/u.test(said) ? said : t('dataopsEmpty.note.ended', { said });
+
 /**
  * What an emptying or its undo notes, each in the interface language by its
  * code; the extension's sentence of one no code here says.
@@ -48,9 +52,11 @@ export function emptyNotesWords(notices: readonly RunNotice[] = [], t: Translate
   return notices.flatMap(({ code, params, message }) => {
     const key = EMPTY_NOTICE_KEYS[code];
     if (key !== undefined) {
-      const reason =
-        typeof params?.reason === 'string' ? { reason: emptyReasonText(params.reason, t) } : {};
-      return [t(key, { ...writtenParams(params), ...reason })];
+      const written = writtenParams(params);
+      if (typeof params?.reason !== 'string') return [t(key, written)];
+      const said = emptyReasonText(params.reason, t);
+      const reason = code === 'EMPTY_DRAFTS_SAID' ? ended(said, t) : said;
+      return [t(key, { ...written, reason })];
     }
     // What another run has a notification for: the duplicate rules, a masking left stopped.
     const [shared] = noticesWords([{ code, params: params ?? {} }], t);

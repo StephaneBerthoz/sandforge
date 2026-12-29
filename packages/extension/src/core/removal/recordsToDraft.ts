@@ -203,9 +203,10 @@ export function namedDraftNote(
   const each = drafted
     .filter((one) => one.objectApiName === objectApiName)
     .map((one) => `${one.id} (${one.status})`);
-  return each.length > 0
-    ? `${objectApiName}: ${reason} Set to Draft, with the status each had: ${each.join(', ')}.`
-    : `${objectApiName}: ${reason}`;
+  if (each.length === 0) return `${objectApiName}: ${reason}`;
+  // A reason that ends on what the org answered may have no full stop of its own.
+  const ended = /[.!?]$/u.test(reason) ? reason : `${reason}.`;
+  return `${objectApiName}: ${ended} Set to Draft, with the status each had: ${each.join(', ')}.`;
 }
 
 /**

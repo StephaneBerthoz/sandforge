@@ -12149,6 +12149,7 @@
       "object": "{{object}}: {{reason}}",
       "record": "{{object}} {{record}}: {{reason}}",
       "drafts": "{{object}}: {{reason}} ドラフトにしたレコードと、それぞれの元の状況: {{records}}。",
+      "ended": "{{said}}。",
       "statusesToGiveBack_other": "{{object}}: 削除のためにドラフトに戻した {{formatted}} 件のレコードは、元に戻す操作が最後まで終わると元の状況に戻ります。もう一度実行してください。",
       "statusesGivenBack_other": "{{object}}: 削除のためにドラフトに戻した {{formatted}} 件のレコードは、削除前の状況に戻りました。",
       "draftsUnread": "{{object}}: 戻したレコードがドラフトかどうかを読み取れませんでした ({{reason}})。空にする操作を実行した SandForge のバージョンは、ドラフトより先に進んだレコードを、元の状況を保存せずに削除のためドラフトに戻していました。以前有効だったレコードが、今はドラフトになっている可能性があります。",
