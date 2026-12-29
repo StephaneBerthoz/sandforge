@@ -838,6 +838,13 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
       );
     }
   }
+  const { unread = [] } = answer.peopleActive;
+  if (unread.length > 0) {
+    lines.push(
+      `who changed records in the last hour could not be read for: ${unread.join('; ')} — their ` +
+        'work, if any, goes with the emptying and is not counted here',
+    );
+  }
   return lines;
 }
 

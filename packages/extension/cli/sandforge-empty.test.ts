@@ -739,6 +739,7 @@ describe('sandforge-empty: what a count leaves out, said', () => {
   /** A dry run of the accounts, its preview as `preview` says beside it. */
   const linesOf = async (
     preview: (answer: EmptyPreviewAnswer['preview']) => Partial<EmptyPreviewAnswer['preview']>,
+    more: Partial<EmptyPreviewAnswer> = {},
   ): Promise<string[]> => {
     const h = harness();
     const { stdout } = await h.run(
@@ -753,6 +754,7 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     return previewLines('DEV', {
       ...answer,
       refusals: [],
+      ...more,
       preview: { ...answer.preview, ...preview(answer.preview) },
     });
   };
@@ -794,6 +796,20 @@ describe('sandforge-empty: what a count leaves out, said', () => {
         'whose contacts are related each to the other stay, unless AccountContactRelation is ' +
         'emptied too',
     );
+  });
+
+  it('names the objects it could not read who changed records of, rather than let none stand for all', async () => {
+    const kept = 'Badge__c (its records keep neither who changed them last nor when)';
+    const lines = await linesOf(() => ({}), {
+      peopleActive: { people: 0, unread: [kept, 'Case: REQUEST_LIMIT_EXCEEDED'] },
+    });
+
+    expect(lines.map((line) => line.trim())).toContain(
+      `who changed records in the last hour could not be read for: ${kept}; Case: ` +
+        'REQUEST_LIMIT_EXCEEDED — their work, if any, goes with the emptying and is not counted here',
+    );
+    const read = await linesOf(() => ({}));
+    expect(read.join('\n')).not.toContain('could not be read for');
   });
 
   it('says which records with no creation date it leaves once changed, and the objects nothing dates', async () => {

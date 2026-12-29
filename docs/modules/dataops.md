@@ -2288,7 +2288,8 @@ before any org is reached. With `--yes` it reads the org as its dry run does,
 says it all, and empties only when nothing refuses it. `--hard-delete` deletes
 for good, `--accept-no-undo` accepts what no undo would bring back,
 `--accept-people-active` lets go the work of the people the dry run counts
-at work in the last hour, each by user Id with their last change,
+at work in the last hour, each by user Id with their last change, the objects
+it could not read that of named beside them,
 `--unrestorable` empties with the org the objects Salesforce does not bring
 back from the recycle bin, and `--checkpoint-first` takes a checkpoint first.
 With `--json`, `apiRequests` gives `estimate`, what the dry run priced — for
