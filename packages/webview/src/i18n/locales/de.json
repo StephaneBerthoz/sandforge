@@ -11510,7 +11510,9 @@
       "rewindMasked": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Das Zurücksetzen würde die Werte von vor der Maskierung zurückschreiben.",
       "rewindAgain": "Nichts wurde geschrieben. Wählen Sie „Erneut zurücksetzen“: Die Vorschau öffnet sich mit der neuen Liste, die Sie akzeptieren können oder nicht.",
       "undoAgain": "Nichts wurde geschrieben. Wählen Sie „Dieses Zurücksetzen rückgängig machen“: Die Bestätigung öffnet sich mit der neuen Liste, die Sie akzeptieren können oder nicht.",
-      "maskedAfterPreview": "DataOps hat auf diesem Rechner {{fields}} maskiert, nachdem die Vorschau gelesen wurde (zuletzt am {{at}}): Die Vorschau sagt nicht, was das Zurücksetzen davon belassen würde."
+      "maskedAfterPreview": "DataOps hat auf diesem Rechner {{fields}} maskiert, nachdem die Vorschau gelesen wurde (zuletzt am {{at}}): Die Vorschau sagt nicht, was das Zurücksetzen davon belassen würde.",
+      "maskedUnticked": "Dieses Häkchen wurde entfernt: Was DataOps maskiert hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren.",
+      "erasedUnticked": "Dieses Häkchen wurde entfernt: Was DataOps gelöscht hat, hat sich geändert, seit Sie es gesetzt haben. Lesen Sie die Liste erneut und setzen Sie es wieder, wenn Sie sie weiterhin akzeptieren."
     }
   },
   "recovery": {

@@ -11510,7 +11510,9 @@
       "rewindMasked": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière rendrait les valeurs d'avant le masquage.",
       "rewindAgain": "Rien n'a été écrit. Choisissez « Revenir à ce point de nouveau » : l'aperçu s'ouvre avec la nouvelle liste, à accepter ou non.",
       "undoAgain": "Rien n'a été écrit. Choisissez « Annuler ce retour arrière » : la confirmation s'ouvre avec la nouvelle liste, à accepter ou non.",
-      "maskedAfterPreview": "DataOps a masqué sur cette machine {{fields}} après la lecture de l'aperçu (dernière fois le {{at}}) : l'aperçu ne dit pas ce que le retour arrière en laisserait."
+      "maskedAfterPreview": "DataOps a masqué sur cette machine {{fields}} après la lecture de l'aperçu (dernière fois le {{at}}) : l'aperçu ne dit pas ce que le retour arrière en laisserait.",
+      "maskedUnticked": "Cette case a été décochée : ce que DataOps a masqué a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours.",
+      "erasedUnticked": "Cette case a été décochée : ce que DataOps a effacé a changé depuis que vous l'avez cochée. Relisez la liste, puis cochez-la si vous l'acceptez toujours."
     }
   },
   "recovery": {

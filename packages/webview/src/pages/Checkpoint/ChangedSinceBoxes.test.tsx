@@ -5,6 +5,7 @@ import '../../i18n';
 import {
   ChangedSinceBoxes,
   NOTHING_ACCEPTED,
+  outdatedAcceptances,
   sinceAccepted,
   sinceWaits,
 } from './ChangedSinceBoxes';
@@ -51,6 +52,8 @@ describe('the boxes of what DataOps masked or erased since', () => {
       'erased from Case and Contact',
     );
     expect(screen.getByLabelText('accept the values')).toBeChecked();
+    // Ticked for this list, or never ticked: nothing unticked either.
+    expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByLabelText('accept the person'));
     expect(onAccepted).toHaveBeenCalledWith({ unmask, erased });
     fireEvent.click(screen.getByLabelText('accept the values'));
@@ -81,6 +84,15 @@ describe('the boxes of what DataOps masked or erased since', () => {
 
     expect(screen.getByLabelText('accept the values')).not.toBeChecked();
     expect(screen.getByLabelText('accept the person')).not.toBeChecked();
+    // Each says why: unticked without a word, the box looked never ticked.
+    expect(screen.getByTestId('run-unmask-unticked')).toHaveTextContent(
+      'This box was unticked: what DataOps masked has changed since you ticked it.',
+    );
+    expect(screen.getByTestId('run-erased-unticked')).toHaveTextContent(
+      'This box was unticked: what DataOps erased has changed since you ticked it.',
+    );
+    expect(outdatedAcceptances(since, accepted)).toEqual(accepted);
+    expect(outdatedAcceptances(since, { unmask: later, erased: later })).toEqual({});
     expect(sinceWaits(since, accepted)).toBe(true);
     expect(sinceAccepted(since, accepted)).toEqual({});
     expect(sinceAccepted(since, { unmask: later, erased: later })).toEqual({

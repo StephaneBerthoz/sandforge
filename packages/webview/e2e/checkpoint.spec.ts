@@ -1274,6 +1274,30 @@ for (const theme of THEMES) {
       await expectReadable(page, theme, '[data-testid="checkpoint-preview-erased-since"]');
     });
 
+    test('says why the box of the masked fields is unticked once a masking ended after its list', async ({
+      page,
+    }) => {
+      const checkpoint = readyCheckpoint({ checkpointId: 'ck-remasked' });
+      const host = await openCheckpoints(page, theme, [listEntry(checkpoint)]);
+      await page.getByTestId('checkpoint-rewind-ck-remasked').click();
+      const plain = plainPreview('ck-remasked', 'pv-listed');
+      const answerMasked = (previewId: string, at: string, ...fields: string[]) =>
+        host.answer('checkpoint:preview', {
+          ...plain,
+          diff: { ...plain.diff, previewId, maskedSince: { fields, at } },
+        });
+      await answerMasked('pv-listed', daysFromNow(-2), 'Contact.Email');
+      const box = page.getByTestId('checkpoint-preview-accept-unmask');
+      await box.check();
+      await answerMasked('pv-remasked', daysFromNow(-1), 'Contact.Email', 'Contact.Phone');
+
+      await expect(box).not.toBeChecked();
+      await expect(page.getByTestId('checkpoint-preview-unmask-unticked')).toContainText(
+        'what DataOps masked has changed since you ticked it',
+      );
+      await expectReadable(page, theme, '[data-testid="checkpoint-preview-masked-since"]');
+    });
+
     test('says an org holds its checkpoint’s state, gives the keyboard back to Rewind… on Back, and says a preview with nothing a rewind could write, after one that could not be read', async ({
       page,
     }) => {

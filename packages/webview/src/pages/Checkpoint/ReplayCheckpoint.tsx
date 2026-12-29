@@ -38,7 +38,12 @@ import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
 import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
 import { frozenErrorWords } from '../Frozen/frozenErrorWords';
 import { recordsHeld } from './checkpointFacts';
-import { NOTHING_ACCEPTED, sinceAccepted, sinceWaits } from './ChangedSinceBoxes';
+import {
+  NOTHING_ACCEPTED,
+  outdatedAcceptances,
+  sinceAccepted,
+  sinceWaits,
+} from './ChangedSinceBoxes';
 import { CheckpointsLink } from './CheckpointsLink';
 import { ReplayChangedSince, replaySinceLines } from './ReplayChangedSince';
 import {
@@ -190,6 +195,9 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
   // the last answer before it is sent, so an answer is the latest's.
   const previewed = preview.data;
   const askedRef = useRef<{ key: string; targetOrgId: string }>({ key: '', targetOrgId: '' });
+  // What the simulation whose boxes were ticked was asked: of another replay,
+  // the list differs for what was asked, not for what DataOps did since.
+  const tickedFor = useRef<string | null>(null);
   useEffect(() => {
     if (previewed) {
       setSimulated({
@@ -197,8 +205,12 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
         plan: previewed.plan,
         ...(previewed.replay ? { replay: previewed.replay } : {}),
       });
-      // Each simulation asks again: DataOps may have masked other fields since.
-      setAcceptsSince(NOTHING_ACCEPTED);
+      // Each simulation asks again: DataOps may have masked other fields since,
+      // and a box ticked for the same replay then says it is why it is unticked.
+      const same = askedRef.current.key === tickedFor.current;
+      setAcceptsSince((before) =>
+        same ? outdatedAcceptances(previewed.replay?.changedSince ?? {}, before) : NOTHING_ACCEPTED,
+      );
     }
   }, [previewed]);
   // Refused for what DataOps masked or erased after the simulation, whose list
@@ -712,7 +724,10 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
           <ReplayChangedSince
             since={current.replay?.changedSince}
             accepted={acceptsSince}
-            onAccepted={setAcceptsSince}
+            onAccepted={(accepted) => {
+              tickedFor.current = askKey;
+              setAcceptsSince(accepted);
+            }}
             target={targetName}
           />
           {current.replay &&

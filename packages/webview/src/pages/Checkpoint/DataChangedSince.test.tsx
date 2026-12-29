@@ -141,11 +141,15 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
     fireEvent.click(screen.getByTestId('checkpoint-preview-accept-unmask'));
     // Still ticked as the org is read: the list on screen is the one it was ticked under.
     expect(screen.getByTestId('checkpoint-preview-accept-unmask')).toBeChecked();
+    expect(screen.queryByTestId('checkpoint-preview-unmask-unticked')).toBeNull();
 
     const longer = { fields: ['Contact.Email', 'Lead.Email'], at: '2026-10-21T09:45:00.000Z' };
     answerPreview({ diff: previewDiff({ previewId: 'pv-2', maskedSince: longer }) });
 
     expect(screen.getByTestId('checkpoint-preview-accept-unmask')).not.toBeChecked();
+    expect(screen.getByTestId('checkpoint-preview-unmask-unticked')).toHaveTextContent(
+      'This box was unticked: what DataOps masked has changed since you ticked it.',
+    );
     expect(screen.getByTestId('checkpoint-preview-masked-since').textContent).toContain(
       'the rewind leaves these fields masked',
     );
@@ -163,6 +167,7 @@ describe('a rewind preview after DataOps masked or erased since the checkpoint',
       diff: previewDiff({ previewId: 'pv-3', maskedSince: { ...longer, givenBack: true } }),
     });
     expect(screen.getByTestId('checkpoint-preview-accept-unmask')).toBeChecked();
+    expect(screen.queryByTestId('checkpoint-preview-unmask-unticked')).toBeNull();
     confirmRewind();
     expect(onRewind.mock.calls[1]?.[0]).toMatchObject({
       previewId: 'pv-3',
@@ -306,6 +311,7 @@ describe('DataChangedSince', () => {
       <DataChangedSince
         offer
         unmask={false}
+        unmaskOutdated={false}
         onUnmask={vi.fn()}
         erasedBoxId="erased"
         erased={false}

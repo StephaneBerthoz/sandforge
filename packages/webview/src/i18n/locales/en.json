@@ -11510,7 +11510,9 @@
       "rewindMasked": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind would give back the values from before the masking.",
       "rewindAgain": "Nothing was written. Choose “Rewind again”: the preview opens with the new list, for you to accept or not.",
       "undoAgain": "Nothing was written. Choose “Undo this rewind”: the confirmation opens with the new list, for you to accept or not.",
-      "maskedAfterPreview": "DataOps on this machine masked {{fields}} after the preview was read (last on {{at}}): the preview does not say what the rewind would leave of them."
+      "maskedAfterPreview": "DataOps on this machine masked {{fields}} after the preview was read (last on {{at}}): the preview does not say what the rewind would leave of them.",
+      "maskedUnticked": "This box was unticked: what DataOps masked has changed since you ticked it. Read the list again, then tick it if you still accept it.",
+      "erasedUnticked": "This box was unticked: what DataOps erased has changed since you ticked it. Read the list again, then tick it if you still accept it."
     }
   },
   "recovery": {

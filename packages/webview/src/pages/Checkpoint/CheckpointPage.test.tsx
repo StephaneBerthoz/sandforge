@@ -745,6 +745,9 @@ describe('CheckpointPage', () => {
       answerList(listed('2026-10-22T15:00:00.000Z', 'Contact.Email', 'Contact.Phone'));
 
       expect(screen.getByTestId('checkpoint-undo-accept-unmask')).not.toBeChecked();
+      expect(screen.getByTestId('checkpoint-undo-unmask-unticked')).toHaveTextContent(
+        'what DataOps masked has changed since you ticked it',
+      );
       expect(screen.getByTestId('danger-held')).toBeInTheDocument();
       confirmTyped();
       expect(host.current?.sent('checkpoint:undo')).toEqual([]);

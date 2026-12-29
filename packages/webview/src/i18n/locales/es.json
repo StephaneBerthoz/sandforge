@@ -11510,7 +11510,9 @@
       "rewindMasked": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso devolvería los valores de antes del enmascaramiento.",
       "rewindAgain": "No se escribió nada. Elija «Retroceder de nuevo»: la vista previa se abre con la lista nueva, para que la acepte o no.",
       "undoAgain": "No se escribió nada. Elija «Deshacer este retroceso»: la confirmación se abre con la lista nueva, para que la acepte o no.",
-      "maskedAfterPreview": "DataOps enmascaró en este equipo {{fields}} después de leer la vista previa (la última vez el {{at}}): la vista previa no dice qué dejaría de ellos el retroceso."
+      "maskedAfterPreview": "DataOps enmascaró en este equipo {{fields}} después de leer la vista previa (la última vez el {{at}}): la vista previa no dice qué dejaría de ellos el retroceso.",
+      "maskedUnticked": "Esta casilla se desmarcó: lo que DataOps enmascaró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta.",
+      "erasedUnticked": "Esta casilla se desmarcó: lo que DataOps borró cambió desde que la marcó. Vuelva a leer la lista y márquela si todavía la acepta."
     }
   },
   "recovery": {

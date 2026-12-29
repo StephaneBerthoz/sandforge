@@ -36,6 +36,40 @@ function ticked(at: string | undefined, acceptedAt: string | undefined): boolean
   return at !== undefined && at === acceptedAt;
 }
 
+/** Whether the box about what ended `at` was ticked for another list, and is unticked for it. */
+function untickedSince(at: string | undefined, acceptedAt: string | undefined): boolean {
+  return at !== undefined && acceptedAt !== undefined && at !== acceptedAt;
+}
+
+/**
+ * Of what was accepted, what `since`, read again, no longer stands for: its
+ * box is unticked, and says why. The rest is asked again.
+ */
+export function outdatedAcceptances(
+  since: ChangedSince,
+  accepted: SinceAcceptances,
+): SinceAcceptances {
+  return {
+    ...(untickedSince(since.maskedSince?.at, accepted.unmask) ? { unmask: accepted.unmask } : {}),
+    ...(untickedSince(erasedAt(since), accepted.erased) ? { erased: accepted.erased } : {}),
+  };
+}
+
+/** Why a box the person ticked is no longer: a masking or an erasure ended since. */
+export const BoxUnticked: React.FC<{ of: 'masked' | 'erased'; testId: string }> = ({
+  of,
+  testId,
+}) => {
+  const { t } = useTranslation();
+  return (
+    <p role="status" className="text-status-warning" data-testid={testId}>
+      {of === 'masked'
+        ? t('checkpoint.changedSince.maskedUnticked')
+        : t('checkpoint.changedSince.erasedUnticked')}
+    </p>
+  );
+};
+
 /** Whether a box the undo or the replay is refused without is still unticked. */
 export function sinceWaits(since: ChangedSince, accepted: SinceAcceptances): boolean {
   const masked = since.maskedSince?.at;
@@ -142,6 +176,9 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
             />
             <span>{words.acceptUnmask}</span>
           </label>
+          {untickedSince(maskedSince.at, accepted.unmask) && (
+            <BoxUnticked of="masked" testId={`${testId}-unmask-unticked`} />
+          )}
         </div>
       )}
       {personErasedAt !== undefined && (
@@ -169,6 +206,9 @@ export const ChangedSinceBoxes: React.FC<ChangedSinceBoxesProps> = ({
             />
             <span>{words.acceptErased}</span>
           </label>
+          {untickedSince(personErasedAt, accepted.erased) && (
+            <BoxUnticked of="erased" testId={`${testId}-erased-unticked`} />
+          )}
         </div>
       )}
     </>

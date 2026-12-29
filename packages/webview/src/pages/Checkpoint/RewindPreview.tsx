@@ -718,6 +718,15 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
   }
   const tick = (box: keyof Ticked, value: boolean): void =>
     setTouched((was) => ({ ...was, [box]: value }));
+  // The masked values are given back on a list the person read. Another, read
+  // since, gives them back only when the yes stands for it too: the extension,
+  // which knows what ended when, says so, and the box says why it is unticked.
+  const unmaskOutdated =
+    unmask !== null &&
+    unmask !== false &&
+    unmask.previewId !== diff.previewId &&
+    diff.maskedSince !== undefined &&
+    diff.maskedSince.givenBack !== true;
 
   // The objects left unticked in the Rewind column: none, a rewind of every
   // object, which asks for no plan.
@@ -1250,6 +1259,7 @@ const PreviewBody: React.FC<PreviewBodyProps> = ({
           unmask !== false &&
           (diff.maskedSince?.givenBack === true || unmask?.previewId === diff.previewId)
         }
+        unmaskOutdated={unmaskOutdated}
         onUnmask={(on) =>
           onUnmask(
             on && diff.maskedSince

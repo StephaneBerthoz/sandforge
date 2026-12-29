@@ -11510,7 +11510,9 @@
       "rewindMasked": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso devolveria os valores de antes do mascaramento.",
       "rewindAgain": "Nada foi gravado. Escolha “Retroceder de novo”: a prévia abre com a nova lista, para você aceitar ou não.",
       "undoAgain": "Nada foi gravado. Escolha “Desfazer este retrocesso”: a confirmação abre com a nova lista, para você aceitar ou não.",
-      "maskedAfterPreview": "O DataOps mascarou nesta máquina {{fields}} depois que a prévia foi lida (a última vez em {{at}}): a prévia não diz o que o retrocesso deixaria deles."
+      "maskedAfterPreview": "O DataOps mascarou nesta máquina {{fields}} depois que a prévia foi lida (a última vez em {{at}}): a prévia não diz o que o retrocesso deixaria deles.",
+      "maskedUnticked": "Esta caixa foi desmarcada: o que o DataOps mascarou mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita.",
+      "erasedUnticked": "Esta caixa foi desmarcada: o que o DataOps excluiu mudou desde que você a marcou. Leia a lista de novo e marque-a se ainda a aceita."
     }
   },
   "recovery": {

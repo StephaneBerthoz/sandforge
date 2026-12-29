@@ -611,6 +611,7 @@ describe('ReplayCheckpoint', () => {
     ).not.toContain('acceptUnmask');
     answerPlan(answered);
     expect(screen.getByTestId('checkpoint-replay-accept-unmask')).not.toBeChecked();
+    expect(screen.queryByTestId('checkpoint-replay-unmask-unticked')).toBeNull();
     fireEvent.click(screen.getByTestId('checkpoint-replay-accept-unmask'));
     fireEvent.click(screen.getByTestId('checkpoint-replay-accept-erased'));
 
@@ -661,6 +662,44 @@ describe('ReplayCheckpoint', () => {
     fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
     answerPlan();
     expect(screen.getByTestId('checkpoint-replay-plan')).toBeInTheDocument();
+  });
+
+  it('says a masking that ended after the simulation accepted came after its list, and beside its box why it is unticked', () => {
+    const answeredWith = (at: string, ...fields: string[]) => {
+      const answered = planAnswer();
+      answered.replay.changedSince = {
+        maskedSince: { fields, at },
+        refusal: { code: 'REWIND_PREDATES_ERASURE', message: 'refused' },
+      };
+      return answered;
+    };
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan(answeredWith('2026-10-22T14:09:00.000Z', 'Contact.Email'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-accept-unmask'));
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    act(() =>
+      host.current?.answer('frozen:load', 'frozen:load:error', {
+        code: 'REWIND_PREDATES_ERASURE',
+        message: 'host words',
+        retryable: false,
+        params: { target: 'DEV-SB', fields: 'Contact.Phone', maskedAfterList: 1 },
+      }),
+    );
+    expect(screen.getByTestId('checkpoint-replay-error').textContent).toContain(
+      'the values from before the masking. That came after the list you accepted, which says nothing of it. Nothing was written.',
+    );
+
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    answerPlan(answeredWith('2026-10-22T15:00:00.000Z', 'Contact.Email', 'Contact.Phone'));
+    const box = screen.getByTestId('checkpoint-replay-accept-unmask');
+    expect(box).not.toBeChecked();
+    expect(screen.getByTestId('checkpoint-replay-unmask-unticked')).toHaveTextContent(
+      'what DataOps masked has changed since you ticked it',
+    );
+    fireEvent.click(box);
+    expect(box).toBeChecked();
+    expect(screen.queryByTestId('checkpoint-replay-unmask-unticked')).toBeNull();
   });
 
   it('says under the error of a replay that failed what it had written per object before it', () => {

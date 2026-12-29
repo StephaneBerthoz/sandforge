@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { lastMaskedAt, type RewindErasedSince, type RewindMaskedSince } from '@sandforge/shared';
 import { dateTimeFormat, formatStoredDate } from '../../utils/formatters';
 import { listWords } from '../../utils/listWords';
+import { BoxUnticked } from './ChangedSinceBoxes';
 
 /** Props for {@link DataChangedSince}. */
 export interface DataChangedSinceProps {
@@ -15,6 +16,8 @@ export interface DataChangedSinceProps {
   offer: boolean;
   /** Whether the rewind is to give the masked values back: the preview is read again so. */
   unmask: boolean;
+  /** Its box was ticked for a list a masking ended after: unticked, it says why. */
+  unmaskOutdated: boolean;
   onUnmask: (unmask: boolean) => void;
   /** The box that lets a rewind through after an erasure: its id, for the line under Rewind. */
   erasedBoxId: string;
@@ -41,6 +44,7 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
   erasedSince,
   offer,
   unmask,
+  unmaskOutdated,
   onUnmask,
   erasedBoxId,
   erased,
@@ -117,6 +121,9 @@ export const DataChangedSince: React.FC<DataChangedSinceProps> = ({
               />
               <span>{t('checkpoint.preview.maskedSince.accept')}</span>
             </label>
+          )}
+          {offer && unmaskOutdated && (
+            <BoxUnticked of="masked" testId="checkpoint-preview-unmask-unticked" />
           )}
         </section>
       )}
