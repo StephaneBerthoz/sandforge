@@ -349,6 +349,49 @@ describe('the handoff note', () => {
     );
   });
 
+  it('says what got no answer may be held by the org, never refused, and what was not sent for it', () => {
+    const run = apply();
+    const steps = run.steps.map((step): EnvStepResult =>
+      step.resource !== 'testers'
+        ? step
+        : {
+            ...step,
+            answer: {
+              ...USERS,
+              users: [
+                {
+                  ...USERS.users[1]!,
+                  done: [],
+                  alreadyGone: undefined,
+                  refused: [
+                    {
+                      change: {
+                        what: 'permissionSetLicense',
+                        name: 'ReportBuilderPsl',
+                        to: 'added',
+                      },
+                      code: 'REQUEST_FAILED',
+                      message: 'SAID-BY-THE-ORG: socket hang up',
+                      unanswered: true,
+                    },
+                    {
+                      change: { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+                      code: 'NOT_SENT',
+                      message: 'not sent',
+                    },
+                  ],
+                },
+              ],
+            } satisfies UsersApplyAnswer,
+          },
+    );
+
+    expect(handoffNoteOf(input({ run: { ...run, steps } }))).toContain(
+      '- `paul.qa@acme.com.uat`: permission set license `ReportBuilderPsl`, no answer came back ' +
+        '(REQUEST_FAILED): the org may have done it; permission set `Report_Builder` not sent.',
+    );
+  });
+
   it('says per user what was done, and lists apart each address awaiting its owner, with its 72 hours', () => {
     const note = handoffNoteOf(input());
     expect(note).toContain(

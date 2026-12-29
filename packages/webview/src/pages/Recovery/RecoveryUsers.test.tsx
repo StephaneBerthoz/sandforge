@@ -317,6 +317,112 @@ describe('RecoveryUsers', () => {
     expect(screen.getByTestId('recovery-users-simulate')).toBeEnabled();
   });
 
+  /** Ten permission sets given by a call no answer came back for. */
+  const TEN_UNANSWERED = Array.from({ length: 10 }, (_, i) => ({
+    change: { what: 'permissionSet' as const, name: `Kit_${i + 1}`, to: 'added' as const },
+    code: 'REQUEST_FAILED',
+    message: 'socket hang up',
+    unanswered: true as const,
+  }));
+
+  it('says what a call cut once out may have written, never that nothing was written nor that the org refused it', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0]!;
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          status: 'partial',
+          emailsToPeople: 0,
+          users: [{ ...ana, done: [], address: 'invalid', refused: TEN_UNANSWERED }],
+          stopped: {
+            cause: 'org',
+            reason: 'getaddrinfo ENOTFOUND',
+            left: [{ what: 'group', count: 10 }],
+          },
+        }),
+      }),
+    );
+
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent('Run 1 stopped part way: UAT stopped answering.');
+    expect(screen.getByTestId('recovery-users-maybe-written')).toHaveTextContent(
+      'May have been written in UAT, no answer came back: permission sets (10).',
+    );
+    expect(result).not.toHaveTextContent('Nothing was written');
+    expect(result).not.toHaveTextContent('nothing changed');
+    expect(result).not.toHaveTextContent('refused');
+    expect(screen.getByTestId('recovery-users-result-user')).toHaveTextContent(
+      'permission set Kit_1 given: no answer came back from UAT, it may have been done',
+    );
+    expect(screen.getByTestId('recovery-users-left')).toHaveTextContent(
+      'Not written: groups and queues (10).',
+    );
+    expect(result).toHaveTextContent('the next run takes over from run 1 and writes what is left');
+    expect(result).toHaveTextContent(
+      'To take back what it wrote or may have written, run this in a terminal',
+    );
+    expect(screen.getByTestId('recovery-users-take-back')).toHaveTextContent(
+      'npx sandforge users remove --org UAT --run 1',
+    );
+  });
+
+  it('says the same of a run that went on to its end after that call, and names a set not sent for it', () => {
+    open();
+    simulateAna();
+    fireEvent.click(screen.getByTestId('recovery-users-acceptUserEmails').querySelector('input')!);
+    fireEvent.click(screen.getByTestId('recovery-users-apply'));
+    const ana = appliedAna().users[0]!;
+    act(() =>
+      host.current?.answer('recovery:users:apply', 'recovery:users:apply:response', {
+        orgId: 'org-uat',
+        applied: appliedAna({
+          status: 'partial',
+          emailsToPeople: 0,
+          users: [
+            {
+              ...ana,
+              done: [{ what: 'frozen', from: true, to: false }],
+              address: 'invalid',
+              refused: [
+                {
+                  change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+                  code: 'REQUEST_FAILED',
+                  message: 'socket hang up',
+                  unanswered: true,
+                },
+                {
+                  change: { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+                  code: 'NOT_SENT',
+                  message: 'not sent',
+                },
+              ],
+            },
+          ],
+        }),
+      }),
+    );
+
+    const result = screen.getByTestId('recovery-users-result');
+    expect(result).toHaveTextContent(
+      'Run 1 ended partial: no answer came back from UAT for what is named under each user, ' +
+        'which it may have done.',
+    );
+    expect(result).not.toHaveTextContent('refused');
+    // It came to its end: nothing is said of a stop.
+    expect(result).not.toHaveTextContent('before it stopped');
+    expect(screen.getByTestId('recovery-users-maybe-written')).toHaveTextContent(
+      'permission set licenses (1)',
+    );
+    expect(screen.getByTestId('recovery-users-result-user')).toHaveTextContent(
+      'permission set Report_Builder given: not sent, the call that gives its license got no answer',
+    );
+    expect(screen.getByTestId('recovery-users-take-back')).toBeInTheDocument();
+  });
+
   it('gives no line to take back a run that stopped before it wrote', () => {
     open();
     simulateAna();

@@ -176,7 +176,7 @@ describe('the writes', () => {
     ]);
   });
 
-  it('says a row the org answered nothing for as refused, never as written', async () => {
+  it('says a row the org answered nothing for as one it may have written, never as written', async () => {
     const port = usersOrgOf({
       ...usersTestOrg(acmeSetup()).connection,
       sobject: () => ({
@@ -187,7 +187,11 @@ describe('the writes', () => {
     const answered = await port.create('PermissionSetAssignment', [{ a: 1 }, { a: 2 }]);
 
     expect(answered[0].success).toBe(true);
-    expect(answered[1]).toMatchObject({ success: false, errors: [{ code: 'NO_ANSWER' }] });
+    expect(answered[1]).toMatchObject({
+      success: false,
+      errors: [{ code: 'NO_ANSWER' }],
+      broke: true,
+    });
   });
 });
 

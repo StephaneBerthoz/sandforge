@@ -260,7 +260,8 @@ exit 3: an access the org dates from another time, a call it may still be at.
 A run whose org stops answering part way, its session ended among others, or
 whose file the disk refuses, stops there, exit 3: it says what it wrote and what
 it did not (stopped with --json). --replaces <n> goes on with it, remove --run
-<n> takes back what it wrote.
+<n> takes back what it wrote. What a call whose answer never came back may have
+written is said apart, never refused (unanswered with --json): remove reads it.
 
 Exit codes:
   0  plan: a run would go; apply: every user set up, an address awaiting its
@@ -809,7 +810,22 @@ function countedByKind(changes: readonly UsersChange[]): string {
   return [...counts].map(([what, count]) => `${count} ${KIND_NAMES[what]}`).join(', ');
 }
 
-/** What a run stopped before its end says: why, what it wrote, what it did not come to, and the way on. */
+/** The changes whose call was out when its answer was lost: the org may hold them. */
+function unansweredOf(users: UsersApplyAnswer['users']): UsersChange[] {
+  return users.flatMap((user) =>
+    (user.refused ?? []).filter((row) => row.unanswered).map((row) => row.change),
+  );
+}
+
+/** What a change that did not go through says: refused, never answered for, or not sent. */
+function notDoneWords(row: NonNullable<UsersApplyAnswer['users'][number]['refused']>[number]) {
+  const change = changeWords(row.change);
+  if (row.unanswered) return `no answer to ${change}: ${row.code} ${row.message}`;
+  if (row.code === 'NOT_SENT') return `${change}, ${row.message}`;
+  return `refused ${change}: ${row.code} ${row.message}`;
+}
+
+/** What a run stopped before its end says: why, what it wrote or may have, what it did not come to, and the way on. */
 function stoppedLines(answer: UsersApplyAnswer): string[] {
   const { stopped } = answer;
   if (stopped === undefined) return [];
@@ -822,10 +838,12 @@ function stoppedLines(answer: UsersApplyAnswer): string[] {
     return [`nothing was left to send, but ${why}: its file may not say how the run ended`];
   }
   const wrote = countedByKind(answer.users.flatMap((user) => user.done));
+  const maybe = countedByKind(unansweredOf(answer.users));
   const left = stopped.left.map(({ what, count }) => `${count} ${KIND_NAMES[what]}`).join(', ');
   return [
     `stopped before its end: ${why}`,
-    `  written: ${wrote === '' ? 'nothing' : wrote}`,
+    ...(wrote !== '' || maybe === '' ? [`  written: ${wrote === '' ? 'nothing' : wrote}`] : []),
+    ...(maybe !== '' ? [`  may have been written, no answer came back: ${maybe}`] : []),
     `  not written: ${left}`,
     `gone on with by: the same line with --replaces ${answer.run}, which writes what is left`,
   ];
@@ -845,9 +863,7 @@ function applyLines(answer: UsersApplyAnswer, alias: string): string[] {
     }
     for (const gone of user.alreadyGone ?? []) lines.push(`  ${user.username}: ${goneWords(gone)}`);
     for (const refused of user.refused ?? []) {
-      lines.push(
-        `  ${user.username}: refused ${changeWords(refused.change)}: ${refused.code} ${refused.message}`,
-      );
+      lines.push(`  ${user.username}: ${notDoneWords(refused)}`);
     }
     if (
       user.done.length === 0 &&

@@ -514,13 +514,23 @@ export const usersAppliedUserSchema = z
      */
     alreadyGone: z.array(usersChangeSchema).max(USERS_MAX_CHANGES).optional(),
     address: usersAddressSchema.optional(),
-    /** What the org refused of the user, in its code and its words: the run is partial. */
+    /**
+     * What the org refused of the user, in its code and its words, or never
+     * answered: the run is partial. `NOT_SENT` is a permission set the run
+     * did not send, the call that gave its license having got no answer.
+     */
     refused: z
       .array(
         z.strictObject({
           change: usersChangeSchema,
           code: z.string().min(1).max(64),
           message: z.string().min(1).max(4_000),
+          /**
+           * The call was out and its answer never came back: no refusal, and
+           * the org may hold the change. A run that names this one plans from
+           * what the org holds, and a removal reads it before it writes.
+           */
+          unanswered: z.literal(true).optional(),
         }),
       )
       .max(USERS_MAX_CHANGES)
@@ -603,8 +613,8 @@ export const usersApplyAnswerSchema = z.strictObject({
   notReadBack: z.string().min(1).max(4_000).optional(),
   /**
    * What stopped the run before its end. What it did before is under each
-   * user, as the org answered it: the run is partial, a failure when it had
-   * written nothing. A run that names it (`--replaces <n>`) writes what is
+   * user, as the org answered it, and what it may have done, `unanswered`:
+   * the run is partial, a failure when it had written nothing. A run that names it (`--replaces <n>`) writes what is
    * left; `remove --run <n>` takes back what it wrote.
    */
   stopped: usersStoppedSchema.optional(),

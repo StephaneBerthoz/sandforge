@@ -11420,6 +11420,7 @@
       "result": {
         "success": "Execução {{run}}: os usuários estão configurados como pedido.",
         "partial": "A execução {{run}} terminou parcial: o que {{alias}} recusou aparece sob cada usuário.",
+        "partialUnanswered": "A execução {{run}} terminou parcial: {{alias}} não respondeu sobre o que aparece sob cada usuário, e talvez o tenha feito.",
         "writtenNotRead": "A execução {{run}} gravou o que foi pedido, mas os usuários de {{alias}} não puderam ser lidos de novo depois dela: cada mudança aparece como a org respondeu. Simule novamente para ler o estado dos usuários.",
         "notReadBack": "Os usuários não puderam ser lidos de novo depois da execução: cada mudança aparece como a org respondeu. Simule novamente para ler o estado deles.",
         "failure": "A execução {{run}} foi recusada antes de gravar qualquer coisa.",
@@ -11427,6 +11428,8 @@
         "emails_one": "A Salesforce enviou a {{formatted}} pessoa o link que confirma o endereço.",
         "emails_other": "A Salesforce enviou a {{formatted}} pessoas o link que confirma o endereço delas.",
         "refusedChange": "{{change}}: recusado ({{code}})",
+        "unansweredChange": "{{change}}: sem resposta de {{alias}}, talvez já esteja feito",
+        "notSentChange": "{{change}}: não enviado, a chamada que concede a licença ficou sem resposta",
         "alreadyGone": "{{change}}: já feito, {{alias}} não o tinha mais",
         "stopped": {
           "session": "A execução {{run}} parou no meio do caminho: a sessão de {{alias}} terminou. Reconecte {{alias}} na página Organizações.",
@@ -11437,8 +11440,10 @@
         },
         "written": "Gravado em {{alias}} antes de parar: {{kinds}}.",
         "writtenNothing": "Nada foi gravado em {{alias}} antes de parar.",
+        "maybeWritten": "Talvez gravado em {{alias}}, sem que a resposta chegasse: {{kinds}}.",
         "left": "Não gravado: {{kinds}}.",
         "goOn": "Para continuar, simule novamente e depois aplique: a próxima execução assume a partir da execução {{run}} e grava o que falta.",
+        "takeBackMaybe": "Para desfazer o que ela gravou ou talvez tenha gravado, execute isto em um terminal, que primeiro lê {{alias}} e pergunta antes de gravar:",
         "takeBack": "Para desfazer o que ela gravou, execute isto em um terminal, que pergunta antes de gravar:"
       },
       "save": "Salvar a lista para a próxima atualização",

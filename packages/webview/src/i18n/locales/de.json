@@ -11420,6 +11420,7 @@
       "result": {
         "success": "Lauf {{run}}: Die Benutzer sind wie verlangt eingerichtet.",
         "partial": "Lauf {{run}} endete teilweise: Was {{alias}} abgelehnt hat, steht unter jedem Benutzer.",
+        "partialUnanswered": "Lauf {{run}} endete teilweise: Für das, was unter jedem Benutzer steht, kam keine Antwort von {{alias}}; es ist vielleicht erledigt.",
         "writtenNotRead": "Lauf {{run}} hat das Verlangte geschrieben, aber die Benutzer von {{alias}} konnten danach nicht erneut gelesen werden: Jede Änderung steht so da, wie die Org sie beantwortet hat. Simulieren Sie erneut, um den Stand der Benutzer zu lesen.",
         "notReadBack": "Die Benutzer konnten nach dem Lauf nicht erneut gelesen werden: Jede Änderung steht so da, wie die Org sie beantwortet hat. Simulieren Sie erneut, um ihren Stand zu lesen.",
         "failure": "Lauf {{run}} wurde abgelehnt, bevor er etwas geschrieben hat.",
@@ -11427,6 +11428,8 @@
         "emails_one": "Salesforce hat {{formatted}} Person den Link gesendet, der die Adresse bestätigt.",
         "emails_other": "Salesforce hat {{formatted}} Personen den Link gesendet, der ihre Adresse bestätigt.",
         "refusedChange": "{{change}}: abgelehnt ({{code}})",
+        "unansweredChange": "{{change}}: keine Antwort von {{alias}}, vielleicht erledigt",
+        "notSentChange": "{{change}}: nicht gesendet, der Aufruf für die zugehörige Lizenz blieb ohne Antwort",
         "alreadyGone": "{{change}}: bereits erledigt, {{alias}} hatte es nicht mehr",
         "stopped": {
           "session": "Lauf {{run}} hat unterwegs angehalten: Die Sitzung von {{alias}} ist beendet. Verbinden Sie {{alias}} auf der Seite Organisationen neu.",
@@ -11437,8 +11440,10 @@
         },
         "written": "Vor dem Anhalten in {{alias}} geschrieben: {{kinds}}.",
         "writtenNothing": "Vor dem Anhalten wurde in {{alias}} nichts geschrieben.",
+        "maybeWritten": "Vielleicht in {{alias}} geschrieben, ohne dass eine Antwort zurückkam: {{kinds}}.",
         "left": "Nicht geschrieben: {{kinds}}.",
         "goOn": "Um fortzufahren, simulieren Sie erneut und übernehmen Sie dann: Der nächste Lauf setzt Lauf {{run}} fort und schreibt den Rest.",
+        "takeBackMaybe": "Um zurückzunehmen, was er geschrieben oder vielleicht geschrieben hat, führen Sie dies in einem Terminal aus; es liest zuerst {{alias}} und fragt vor dem Schreiben:",
         "takeBack": "Um zurückzunehmen, was er geschrieben hat, führen Sie dies in einem Terminal aus; es fragt vor dem Schreiben:"
       },
       "save": "Liste für die nächste Aktualisierung speichern",

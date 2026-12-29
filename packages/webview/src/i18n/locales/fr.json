@@ -11420,6 +11420,7 @@
       "result": {
         "success": "Exécution {{run}} : les utilisateurs sont remis comme demandé.",
         "partial": "L'exécution {{run}} s'est terminée partielle : ce que {{alias}} a refusé est nommé sous chaque utilisateur.",
+        "partialUnanswered": "L'exécution {{run}} s'est terminée partielle : {{alias}} n'a pas répondu pour ce qui est nommé sous chaque utilisateur, qu'elle a peut-être fait.",
         "writtenNotRead": "L'exécution {{run}} a écrit ce qui était demandé, mais les utilisateurs de {{alias}} n'ont pas pu être relus ensuite : chaque changement est affiché tel que l'org y a répondu. Simulez de nouveau pour lire où en sont les utilisateurs.",
         "notReadBack": "Les utilisateurs n'ont pas pu être relus après l'exécution : chaque changement est affiché tel que l'org y a répondu. Simulez de nouveau pour lire où ils en sont.",
         "failure": "L'exécution {{run}} a été refusée avant d'écrire quoi que ce soit.",
@@ -11427,6 +11428,8 @@
         "emails_one": "Salesforce a envoyé à {{formatted}} personne le lien qui confirme l'adresse.",
         "emails_other": "Salesforce a envoyé à {{formatted}} personnes le lien qui confirme leur adresse.",
         "refusedChange": "{{change}} : refusé ({{code}})",
+        "unansweredChange": "{{change}} : aucune réponse de {{alias}}, c'est peut-être fait",
+        "notSentChange": "{{change}} : non envoyé, l'appel qui donne sa licence est resté sans réponse",
         "alreadyGone": "{{change}} : déjà fait, {{alias}} ne l'avait plus",
         "stopped": {
           "session": "L'exécution {{run}} s'est arrêtée en route : la session de {{alias}} a pris fin. Reconnectez {{alias}} dans la page Organisations.",
@@ -11437,8 +11440,10 @@
         },
         "written": "Écrit dans {{alias}} avant l'arrêt : {{kinds}}.",
         "writtenNothing": "Rien n'a été écrit dans {{alias}} avant l'arrêt.",
+        "maybeWritten": "Peut-être écrit dans {{alias}}, sans réponse revenue : {{kinds}}.",
         "left": "Non écrit : {{kinds}}.",
         "goOn": "Pour continuer, simulez de nouveau, puis appliquez : l'exécution suivante reprend la suite de l'exécution {{run}} et écrit ce qui reste.",
+        "takeBackMaybe": "Pour reprendre ce qu'elle a écrit ou peut-être écrit, lancez ceci dans un terminal, qui lit d'abord {{alias}} et demande avant d'écrire :",
         "takeBack": "Pour reprendre ce qu'elle a écrit, lancez ceci dans un terminal, qui demande avant d'écrire :"
       },
       "save": "Enregistrer la liste pour le prochain rafraîchissement",

@@ -571,15 +571,37 @@ export function usersDriftWhy(resource: string, drift: string, refused?: string)
   );
 }
 
+/** A change of a user that did not go through: refused, never answered for, or not sent. */
+type NotDone = NonNullable<UsersApplyAnswer['users'][number]['refused']>[number];
+
+/** Whether the org refused the change: neither one it never answered for nor one not sent for that. */
+export function isRefusal(row: NotDone): boolean {
+  return row.unanswered !== true && row.code !== 'NOT_SENT';
+}
+
+/** The users of a run with a change of the sort `test` tells. */
+export function usersOfRows(answer: UsersApplyAnswer, test: (row: NotDone) => boolean): number {
+  return answer.users.filter((user) => (user.refused ?? []).some(test)).length;
+}
+
+/** A change that did not go through, with why. */
+function notDoneWords(row: NotDone): string {
+  const change = changeWords(row.change);
+  if (row.unanswered) return `${change}: no answer came back, ${row.code}: ${row.message}`;
+  return isRefusal(row)
+    ? `${change} refused, ${row.code}: ${row.message}`
+    : `${change}: ${row.message}`;
+}
+
 /**
  * What a users run did, read as every kind's run is: no `User` created —
  * the users are set up, never made —, those the org refused a change of,
- * each named with the org's code and words, and the assignments, the
+ * each named with the org's code and words, those a change of whose got no
+ * answer named apart and counted as no refusal, and the assignments, the
  * permission set licenses and the memberships it created, which a removal
  * deletes by id. A run refused before its first write says why.
  */
 export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
-  const refusedUsers = answer.users.filter((user) => (user.refused ?? []).length > 0);
   const assignments = answer.users.reduce(
     (sum, user) => sum + user.created.permissionSetAssignments.length,
     0,
@@ -593,12 +615,9 @@ export function usersRunCount(answer: UsersApplyAnswer): EnvRunCount {
     {
       object: 'User',
       created: 0,
-      refused: refusedUsers.length,
-      errors: refusedUsers.flatMap((user) =>
-        (user.refused ?? []).map(
-          (each) =>
-            `${user.username}: ${changeWords(each.change)} refused, ${each.code}: ${each.message}`,
-        ),
+      refused: usersOfRows(answer, isRefusal),
+      errors: answer.users.flatMap((user) =>
+        (user.refused ?? []).map((each) => `${user.username}: ${notDoneWords(each)}`),
       ),
     },
     ...(assignments > 0

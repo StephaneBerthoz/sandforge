@@ -202,12 +202,20 @@ export type UsersHeldAccess = z.infer<typeof heldAccessSchema>;
 export type UsersOpenCall = z.infer<typeof openCallSchema>;
 export type UsersRunRecord = z.infer<typeof usersRunRecordSchema>;
 
-/** What a run file keeps of a refusal of the org: its code, never its words. */
-function keptWordsOf(code: string): string {
-  return `refused with ${code}; the org’s words are not kept, as they may name the person`;
+/** What a run file keeps of a refusal of the org, or of a call it never answered: its code, never its words. */
+function keptWordsOf(code: string, unanswered: boolean | undefined): string {
+  return (
+    `${unanswered ? 'no answer came back,' : 'refused with'} ${code}; the org’s words are not ` +
+    'kept, as they may name the person'
+  );
 }
 
-/** A record as its file keeps it: the org's words of each refusal left out. */
+/**
+ * A record as its file keeps it: the org's words of each refusal left out.
+ * `unanswered` is said by those kept words alone: the version of SandForge a
+ * terminal still runs would take back no run whose file has a key it does not
+ * know.
+ */
 function journaledOf(record: UsersRunRecord): UsersRunRecord {
   return {
     ...record,
@@ -218,9 +226,9 @@ function journaledOf(record: UsersRunRecord): UsersRunRecord {
             ...user,
             applied: {
               ...user.applied,
-              refused: user.applied.refused.map((refused) => ({
+              refused: user.applied.refused.map(({ unanswered, ...refused }) => ({
                 ...refused,
-                message: keptWordsOf(refused.code),
+                message: keptWordsOf(refused.code, unanswered),
               })),
             },
           },

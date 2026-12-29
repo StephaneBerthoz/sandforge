@@ -212,6 +212,8 @@ import {
   USERS_SCRIPT,
   changeWords,
   readUsersApply,
+  isRefusal,
+  usersOfRows,
   usersRunCount,
   usersRunNumberOf,
   type UsersRemovalAnswer,
@@ -2469,8 +2471,12 @@ export function usersStepLines(step: EnvStepResult): string[] {
     const lines: string[] = [];
     if (answer.success) {
       const setUp = answer.data.users.filter((user) => user.done.length > 0).length;
-      const refused = answer.data.users.filter((user) => (user.refused ?? []).length > 0).length;
-      lines.push(`${head}  User ${setUp} set up${refused > 0 ? `, ${refused} refused` : ''}`);
+      const refused = usersOfRows(answer.data, isRefusal);
+      const unanswered = usersOfRows(answer.data, (row) => row.unanswered === true);
+      lines.push(
+        `${head}  User ${setUp} set up${refused > 0 ? `, ${refused} refused` : ''}` +
+          (unanswered > 0 ? `, ${unanswered} left without an answer` : ''),
+      );
       if (answer.data.notReadBack !== undefined) {
         lines.push(
           `      ${step.resource}: its users were not read again once written ` +
@@ -2481,7 +2487,11 @@ export function usersStepLines(step: EnvStepResult): string[] {
         const left = answer.data.stopped.left.reduce((sum, { count }) => sum + count, 0);
         lines.push(
           `      ${step.resource}: its run stopped before its end (${answer.data.stopped.reason}), ` +
-            (left > 0 ? `${left} change(s) not written: apply again writes them` : 'all written'),
+            (left > 0
+              ? `${left} change(s) not written: apply again writes them`
+              : unanswered > 0
+                ? 'nothing left to send'
+                : 'all written'),
         );
       }
       for (const user of answer.data.users) {

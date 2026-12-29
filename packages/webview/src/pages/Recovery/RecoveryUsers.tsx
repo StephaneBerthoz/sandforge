@@ -26,6 +26,7 @@ import {
   usernameKey,
   usersConfigOf,
   usersEndKeysOf,
+  usersNotDoneKeyOf,
   usersRefusalKeyOf,
   usersWrittenOf,
   type UsersAcceptances,
@@ -262,8 +263,9 @@ const PlanView: React.FC<{
 
 /**
  * What a run that did not come to its end wrote and what it did not, per
- * kind, then the two ways on: another run, which takes over from it, or the
- * line that takes back what it wrote.
+ * kind, what a call no answer came back for may have written, then the two
+ * ways on: another run, which takes over from it, or the line that takes back
+ * what it wrote.
  */
 const CutShort: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: string }> = ({
   applied,
@@ -274,7 +276,7 @@ const CutShort: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: stri
   const org = useOrgStore((s) => s.orgs.find((one) => one.id === orgId));
   const counted = usersWrittenOf(applied);
   if (counted === undefined) return null;
-  const { written, left } = counted;
+  const { cut, written, maybe, left } = counted;
   // The command asks before it writes, on an org it names by its alias.
   const takeBack = commandLineOf([
     'npx',
@@ -292,22 +294,33 @@ const CutShort: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: stri
       .join(', ');
   return (
     <div className="flex flex-col gap-1 text-xs text-text-primary">
-      <p data-testid="recovery-users-written">
-        {written.length > 0
-          ? t('recovery.users.result.written', { alias, kinds: words(written) })
-          : t('recovery.users.result.writtenNothing', { alias })}
-      </p>
+      {cut && (written.length > 0 || maybe.length === 0) && (
+        <p data-testid="recovery-users-written">
+          {written.length > 0
+            ? t('recovery.users.result.written', { alias, kinds: words(written) })
+            : t('recovery.users.result.writtenNothing', { alias })}
+        </p>
+      )}
+      {maybe.length > 0 && (
+        <p data-testid="recovery-users-maybe-written">
+          {t('recovery.users.result.maybeWritten', { alias, kinds: words(maybe) })}
+        </p>
+      )}
       {left.length > 0 && (
         <p data-testid="recovery-users-left">
           {t('recovery.users.result.left', { kinds: words(left) })}
         </p>
       )}
-      {(left.length > 0 || applied.status === 'cancelled') && (
+      {(left.length > 0 || maybe.length > 0 || applied.status === 'cancelled') && (
         <p>{t('recovery.users.result.goOn', { run: applied.run })}</p>
       )}
-      {written.length > 0 && (
+      {(written.length > 0 || maybe.length > 0) && (
         <>
-          <p>{t('recovery.users.result.takeBack')}</p>
+          <p>
+            {maybe.length > 0
+              ? t('recovery.users.result.takeBackMaybe', { alias })
+              : t('recovery.users.result.takeBack')}
+          </p>
           <code
             className="break-all rounded-sm bg-surface-1 px-2 py-1 font-mono"
             data-testid="recovery-users-take-back"
@@ -349,7 +362,9 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: st
             <span className="font-semibold">{user.username}</span>:{' '}
             {user.done.length > 0
               ? user.done.map((change) => changeWords(change, t)).join(' · ')
-              : (user.alreadyGone ?? []).length === 0 && t('recovery.users.nothingChanged')}
+              : (user.alreadyGone ?? []).length === 0 &&
+                !(user.refused ?? []).some((row) => row.unanswered) &&
+                t('recovery.users.nothingChanged')}
             {(user.alreadyGone ?? []).map((gone, index) => (
               <span key={index} className="block">
                 {t('recovery.users.result.alreadyGone', {
@@ -365,10 +380,14 @@ const ResultView: React.FC<{ applied: UsersApplyAnswer; orgId: string; alias: st
               </>
             )}
             {(user.refused ?? []).map((refused, index) => (
-              <span key={index} className="block text-status-error">
-                {t('recovery.users.result.refusedChange', {
+              <span
+                key={index}
+                className={`block ${refused.unanswered ? 'text-status-warning' : 'text-status-error'}`}
+              >
+                {t(usersNotDoneKeyOf(refused), {
                   change: changeWords(refused.change, t),
                   code: refused.code,
+                  alias,
                 })}
               </span>
             ))}

@@ -621,6 +621,111 @@ describe('a run stopped part way', () => {
     );
   });
 
+  /** The org, a call it did whose answer never came back, and every read after it failing. */
+  const cutOnceOut = (org: UsersTestOrg, object: string, method: 'create' | 'destroy') => {
+    let out = false;
+    const { query, sobject } = org.connection;
+    return {
+      ...org,
+      connection: {
+        ...org.connection,
+        query: ((soql: string) =>
+          out
+            ? Promise.reject(new Error('getaddrinfo ENOTFOUND acme--uat.sandbox.my.salesforce.com'))
+            : query(soql)) as unknown as typeof query,
+        sobject: ((name: string) => {
+          const real = sobject(name) as unknown as Record<
+            string,
+            (...sent: unknown[]) => Promise<unknown>
+          >;
+          if (name !== object) return real;
+          return {
+            ...real,
+            [method]: async (...sent: unknown[]) => {
+              await real[method]?.(...sent);
+              out = true;
+              throw new Error('socket hang up');
+            },
+          };
+        }) as unknown as typeof sobject,
+      },
+    };
+  };
+
+  it('tells what a call gave whose answer never came back from what the org refused, never that nothing was written', async () => {
+    const org = usersTestOrg(setup());
+    const { outcome, store } = runOf(cutOnceOut(org, 'PermissionSetAssignment', 'create'), {
+      users,
+    });
+    const done = await outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(usersApplyAnswerSchema.parse(done.answer)).toEqual(done.answer);
+    // The org holds the ten, which the answer could not say.
+    expect(org.assignments.filter((one) => one.assigneeId === ACME.users.jane)).toHaveLength(10);
+    expect(done.answer).toMatchObject({
+      status: 'partial',
+      stopped: { cause: 'org', left: [{ what: 'group', count: 10 }] },
+    });
+    const [jane] = done.answer.users;
+    expect(jane.done).toEqual([]);
+    expect(jane.refused).toHaveLength(10);
+    expect(jane.refused?.every((row) => row.unanswered === true)).toBe(true);
+    // Its file names the call, which a removal reads in the org.
+    expect((await store.read(ACME.organizationId, 1))?.openCalls?.[0]?.gives).toHaveLength(10);
+  });
+
+  it('ends partial, not a failure, when the one call it sent took accesses back and its answer never came back', async () => {
+    const org = usersTestOrg(setup());
+    const store = storeOf();
+    const first = await runOf(org, { users }, store).outcome;
+    if (first.kind !== 'applied') throw new Error('refused');
+    const previous = await store.read(ACME.organizationId, 1);
+
+    const done = await runOf(
+      cutOnceOut(org, 'PermissionSetAssignment', 'destroy'),
+      {
+        users: [{ username: 'jane.qa@acme.com', permissionSets: [], groups: ['QA_Team'] }],
+        previous,
+      },
+      store,
+    ).outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(org.assignments.filter((one) => one.assigneeId === ACME.users.jane)).toEqual([]);
+    expect(done.answer.status).toBe('partial');
+    expect(done.answer.users[0].refused?.filter((row) => row.unanswered)).toHaveLength(10);
+    // Said in the words its file keeps, never by a key an earlier version refuses the file for.
+    const file = readFileSync(store.fileOf(ACME.organizationId, 2), 'utf8');
+    expect(file).toContain('no answer came back, REQUEST_FAILED; ');
+    expect(file).not.toContain('unanswered');
+  });
+
+  it('says a set not sent, never refused, when the call that gave its license got no answer', async () => {
+    const org = usersTestOrg(acmeLicensedSetup());
+    const { outcome } = runOf(cutOnceOut(org, 'PermissionSetLicenseAssign', 'create'), {
+      users: [{ username: 'jane.qa@acme.com', permissionSets: ['Report_Builder'] }],
+    });
+    const done = await outcome;
+
+    if (done.kind !== 'applied') throw new Error('refused');
+    expect(org.writes.map((write) => write.object)).toEqual(['PermissionSetLicenseAssign']);
+    expect(done.answer.users[0].refused).toEqual([
+      {
+        change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+        code: 'REQUEST_FAILED',
+        message: expect.stringContaining('its answer never came back') as unknown,
+        unanswered: true,
+      },
+      {
+        change: { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+        code: 'NOT_SENT',
+        message:
+          'not sent: it needs the permission set license ReportBuilderPsl, whose call got no answer',
+      },
+    ]);
+  });
+
   it('answers what it gave when its file takes no more, and sends nothing after', async () => {
     const org = usersTestOrg(setup());
     const store = storeOf();

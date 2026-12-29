@@ -11420,6 +11420,7 @@
       "result": {
         "success": "Run {{run}}: the users are set up as asked.",
         "partial": "Run {{run}} ended partial: what {{alias}} refused is named under each user.",
+        "partialUnanswered": "Run {{run}} ended partial: no answer came back from {{alias}} for what is named under each user, which it may have done.",
         "writtenNotRead": "Run {{run}} wrote what was asked, but the users of {{alias}} could not be read again after it: each change is shown as the org answered it. Simulate again to read where the users stand.",
         "notReadBack": "The users could not be read again after the run: each change is shown as the org answered it. Simulate again to read where they stand.",
         "failure": "Run {{run}} was refused before it wrote anything.",
@@ -11427,6 +11428,8 @@
         "emails_one": "Salesforce emailed {{formatted}} person the link that confirms the address.",
         "emails_other": "Salesforce emailed {{formatted}} people the link that confirms their address.",
         "refusedChange": "{{change}}: refused ({{code}})",
+        "unansweredChange": "{{change}}: no answer came back from {{alias}}, it may have been done",
+        "notSentChange": "{{change}}: not sent, the call that gives its license got no answer",
         "alreadyGone": "{{change}}: done already, {{alias}} no longer held it",
         "stopped": {
           "session": "Run {{run}} stopped part way: the session of {{alias}} ended. Reconnect {{alias}} on the Organizations page.",
@@ -11437,8 +11440,10 @@
         },
         "written": "Written in {{alias}} before it stopped: {{kinds}}.",
         "writtenNothing": "Nothing was written in {{alias}} before it stopped.",
+        "maybeWritten": "May have been written in {{alias}}, no answer came back: {{kinds}}.",
         "left": "Not written: {{kinds}}.",
         "goOn": "To go on, simulate again, then apply: the next run takes over from run {{run}} and writes what is left.",
+        "takeBackMaybe": "To take back what it wrote or may have written, run this in a terminal, which reads {{alias}} first and asks before it writes:",
         "takeBack": "To take back what it wrote, run this in a terminal, which asks before it writes:"
       },
       "save": "Save the list for the next refresh",

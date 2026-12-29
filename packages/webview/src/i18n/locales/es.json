@@ -11420,6 +11420,7 @@
       "result": {
         "success": "Ejecución {{run}}: los usuarios están configurados como se pidió.",
         "partial": "La ejecución {{run}} terminó parcial: lo que {{alias}} rechazó aparece bajo cada usuario.",
+        "partialUnanswered": "La ejecución {{run}} terminó parcial: {{alias}} no respondió sobre lo que aparece bajo cada usuario, y quizá lo hizo.",
         "writtenNotRead": "La ejecución {{run}} escribió lo que se pidió, pero los usuarios de {{alias}} no se pudieron volver a leer después: cada cambio aparece como lo respondió la org. Vuelva a simular para leer el estado de los usuarios.",
         "notReadBack": "Los usuarios no se pudieron volver a leer después de la ejecución: cada cambio aparece como lo respondió la org. Vuelva a simular para leer su estado.",
         "failure": "La ejecución {{run}} se rechazó antes de escribir nada.",
@@ -11427,6 +11428,8 @@
         "emails_one": "Salesforce envió a {{formatted}} persona el enlace que confirma la dirección.",
         "emails_other": "Salesforce envió a {{formatted}} personas el enlace que confirma su dirección.",
         "refusedChange": "{{change}}: rechazado ({{code}})",
+        "unansweredChange": "{{change}}: sin respuesta de {{alias}}, quizá esté hecho",
+        "notSentChange": "{{change}}: no enviado, la llamada que asigna su licencia no obtuvo respuesta",
         "alreadyGone": "{{change}}: ya hecho, {{alias}} ya no lo tenía",
         "stopped": {
           "session": "La ejecución {{run}} se detuvo a medio camino: la sesión de {{alias}} terminó. Vuelva a conectar {{alias}} en la página Organizaciones.",
@@ -11437,8 +11440,10 @@
         },
         "written": "Escrito en {{alias}} antes de detenerse: {{kinds}}.",
         "writtenNothing": "No se escribió nada en {{alias}} antes de detenerse.",
+        "maybeWritten": "Quizá escrito en {{alias}}, sin que llegara respuesta: {{kinds}}.",
         "left": "Sin escribir: {{kinds}}.",
         "goOn": "Para continuar, vuelva a simular y luego aplique: la siguiente ejecución toma el relevo de la ejecución {{run}} y escribe lo que falta.",
+        "takeBackMaybe": "Para deshacer lo que escribió o quizá escribió, ejecute esto en una terminal, que primero lee {{alias}} y pregunta antes de escribir:",
         "takeBack": "Para deshacer lo que escribió, ejecute esto en una terminal, que pregunta antes de escribir:"
       },
       "save": "Guardar la lista para la próxima actualización",

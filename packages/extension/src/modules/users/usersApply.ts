@@ -28,12 +28,14 @@
  * gave ten permission sets said nothing of them. What the org refuses at a write
  * — a license taken since the plan, a deactivation it will not do — is no
  * blocking: the user is named with the org's code and words, the others go
- * on, and the run ends partial. An assignment the org calls a duplicate was
+ * on, and the run ends partial. A write whose answer never came back is named
+ * the same, `unanswered`: the org may hold it. An assignment the org calls a duplicate was
  * there before the write: found, never refused, never created. A read the org
  * drops between two steps, its session ended among them, or a disk that takes
- * no more of the run's file, stops the run there: it answers what it wrote,
- * what it never came to and why it stopped (`stopped`), partial, or a failure
- * when it had written nothing, and its file ends with what it holds.
+ * no more of the run's file, stops the run there: it answers what it wrote or
+ * may have written, what it never came to and why it stopped (`stopped`),
+ * partial, or a failure when it had written nothing, and its file ends with
+ * what it holds.
  *
  * An address asked back awaits its owner: Salesforce mails a link to it and
  * keeps the old one until the link is clicked. The run says `awaiting`,
@@ -163,14 +165,18 @@ function joined(name: string): (change: UsersChange) => boolean {
   return (change) => change.what === 'group' && change.name === name && change.to === 'added';
 }
 
-/** The first error of a row the org refused. */
+/** The first error of a row the org refused, or never answered: `unanswered` then, as it may hold it. */
 function errorOf(answer: UsersSaveResult | undefined, usernames: readonly string[]) {
   const error = answer?.errors[0];
   return {
     code: error?.code ?? 'NO_ANSWER',
     message: wordsWithoutAddresses(error?.message ?? 'the org answered nothing for it', usernames),
+    ...(answer?.broke === true ? { unanswered: true as const } : {}),
   };
 }
+
+/** The code of a permission set not sent: the call that gave its license got no answer. */
+const NOT_SENT = 'NOT_SENT';
 
 /** The code of a delete whose record is gone already. */
 const GONE = 'ENTITY_IS_DELETED';
@@ -367,8 +373,8 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     store.write(record).catch((err: unknown) => {
       throw new RunFileUnwrittenError(err);
     });
-  /** Per user, the permission set licenses the org refused, by their first 15 characters: the sets needing them are not sent. */
-  const seatsRefused = new Map<Working, Map<string, { code: string; name: string }>>();
+  /** Per user, the permission set licenses the org refused or never answered, by their first 15 characters: the sets needing them are not sent. */
+  const seatsRefused = new Map<Working, Map<string, { code: string; why: string }>>();
 
   /**
    * Send a call once the run's file names what it is about to do, row by row
@@ -516,8 +522,13 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
           } else {
             const refused = { change, ...errorOf(answer, usernames) };
             one.refused.push(refused);
-            const of = seatsRefused.get(one) ?? new Map<string, { code: string; name: string }>();
-            of.set(idKey(seat.licenseId), { code: refused.code, name: seat.name });
+            const of = seatsRefused.get(one) ?? new Map<string, { code: string; why: string }>();
+            of.set(
+              idKey(seat.licenseId),
+              refused.unanswered
+                ? { code: NOT_SENT, why: `${seat.name}, whose call got no answer` }
+                : { code: refused.code, why: `${seat.name}, which the org refused` },
+            );
             seatsRefused.set(one, of);
           }
         });
@@ -529,14 +540,15 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
               ? seatsRefused.get(one)?.get(idKey(assign.licenseId))
               : undefined;
           if (seat === undefined) return [{ one, assign }];
-          // The org refuses a set to a user without its license: not sent, named with why.
+          // The org refuses a set to a user without its license, and nobody knows
+          // whether one never answered for has it: not sent, named with why.
           one.refused.push({
             change: changeOf(
               one.planned,
               (c) => c.what === assign.what && c.name === assign.name && c.to === 'added',
             ),
             code: seat.code,
-            message: `not sent: it needs the permission set license ${seat.name}, which the org refused`,
+            message: `not sent: it needs the permission set license ${seat.why}`,
           });
           return [];
         }),
@@ -775,8 +787,11 @@ export async function applyUsers(input: UsersApplyInput): Promise<UsersApplyOutc
     // Answered, never thrown: the error alone said the run did not go through,
     // of one that had given accesses, and named no run to take them back by.
     stopped = stoppedOf(err, leftToDo());
-    const wrote = working.some((one) => one.done.length > 0);
-    status = wrote || openCalls.length > openBefore.length ? 'partial' : 'failure';
+    // A failure wrote nothing: never one whose call may have been done.
+    const wrote = working.some(
+      (one) => one.done.length > 0 || one.refused.some((refused) => refused.unanswered),
+    );
+    status = wrote ? 'partial' : 'failure';
   }
 
   // A read that fails once the writes are done leaves them done: said, the

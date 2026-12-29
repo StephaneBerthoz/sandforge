@@ -458,6 +458,44 @@ describe('what the script answers', () => {
         ],
       },
     ]);
+    // No answer is no refusal: said apart, what needed it not sent, and counted as neither.
+    const cut = applied({
+      status: 'partial',
+      users: [
+        {
+          ...applied().users[0]!,
+          done: [],
+          created: { permissionSetAssignments: [], groupMembers: [] },
+          refused: [
+            {
+              change: { what: 'permissionSetLicense', name: 'ReportBuilderPsl', to: 'added' },
+              code: 'REQUEST_FAILED',
+              message: 'socket hang up',
+              unanswered: true,
+            },
+            {
+              change: { what: 'permissionSet', name: 'Report_Builder', to: 'added' },
+              code: 'NOT_SENT',
+              message:
+                'not sent: it needs the permission set license ReportBuilderPsl, whose call got no answer',
+            },
+          ],
+        },
+      ],
+    });
+    expect(usersRunCount(cut).objects).toEqual([
+      {
+        object: 'User',
+        created: 0,
+        refused: 0,
+        errors: [
+          'jane.qa@acme.com.uat: permission set license ReportBuilderPsl added: no answer came ' +
+            'back, REQUEST_FAILED: socket hang up',
+          'jane.qa@acme.com.uat: permission set Report_Builder added: not sent: it needs the ' +
+            'permission set license ReportBuilderPsl, whose call got no answer',
+        ],
+      },
+    ]);
     // Refused before its first write: why, in the script's words.
     expect(
       usersRunCount(

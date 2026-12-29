@@ -154,6 +154,8 @@ function reach(
   const conn = {
     ...org.connection,
     identity,
+    // Read at each call, as the query below, so that a test can cut one.
+    sobject: ((name: string) => org.connection.sobject(name)) as typeof org.connection.sobject,
     query: (soql: string) => {
       if (/FROM Organization\b/.test(soql)) {
         organization.push(soql);
@@ -921,6 +923,53 @@ describe('a run', () => {
     const [entry] = diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
     expect(entry).toMatchObject({ action: 'users_apply', outcome: 'partial', details: { run: 1 } });
     expect(entry?.objects?.length).toBeGreaterThan(0);
+  });
+
+  it('says what a call cut once out may have written, never that nothing was written nor that the org refused it', async () => {
+    const { org } = reach(acmeSetup());
+    const { query, sobject } = org.connection;
+    let out = false;
+    org.connection.query = ((soql: string) =>
+      out ? Promise.reject(new Error('getaddrinfo ENOTFOUND')) : query(soql)) as typeof query;
+    // The org gives the sets, its answer never comes back, and no read passes after it.
+    org.connection.sobject = ((name: string) => {
+      const real = sobject(name) as unknown as Record<
+        string,
+        (...sent: unknown[]) => Promise<unknown>
+      >;
+      if (name !== 'PermissionSetAssignment') return real;
+      return {
+        ...real,
+        create: async (...sent: unknown[]) => {
+          await real['create']?.(...sent);
+          out = true;
+          throw new Error('socket hang up');
+        },
+      };
+    }) as unknown as typeof sobject;
+    const config = configFile({
+      users: [{ username: 'jane.qa@acme.com', permissionSets: ['QA_Tools'], groups: ['QA_Team'] }],
+    });
+
+    expect(await run('apply', '--org', 'uat', '--config', config, '--yes', '--json')).toBe(3);
+
+    expect(org.assignments).toHaveLength(1);
+    const json = answer();
+    expect(usersApplyAnswerSchema.parse(json)).toEqual(json);
+    expect(json).toMatchObject({
+      status: 'partial',
+      users: [{ refused: [{ code: 'REQUEST_FAILED', unanswered: true }] }],
+    });
+    expect(stderr).toMatch(
+      /^ {2}jane\.qa@acme\.com\.uat: no answer to permission set QA_Tools added: REQUEST_FAILED/m,
+    );
+    expect(stderr).not.toContain('refused');
+    expect(stderr).not.toContain('written: nothing');
+    expect(stderr).toMatch(
+      /^ {2}may have been written, no answer came back: 1 permission set\(s\)$/m,
+    );
+    expect(stderr).toMatch(/^ {2}not written: 1 group\(s\) or queue\(s\)$/m);
+    expect(stderr).toMatch(/^taken back by: .* remove --org uat --run 1 --yes$/m);
   });
 
   it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {

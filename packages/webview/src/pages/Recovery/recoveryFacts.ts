@@ -451,15 +451,41 @@ const USERS_STOPPED_KEYS: Record<UsersStopped['cause'], string> = {
   runFile: 'recovery.users.result.stopped.runFile',
 };
 
+/** A change of a user that did not go through: refused, never answered for, or not sent. */
+export type UsersNotDone = NonNullable<UsersApplyAnswer['users'][number]['refused']>[number];
+
+/**
+ * The sentence of a change that did not go through. The org refused neither
+ * one it never answered for, which it may have done, nor one not sent since
+ * the call that gives its license got no answer.
+ */
+export function usersNotDoneKeyOf(row: UsersNotDone): string {
+  if (row.unanswered) return 'recovery.users.result.unansweredChange';
+  return row.code === 'NOT_SENT'
+    ? 'recovery.users.result.notSentChange'
+    : 'recovery.users.result.refusedChange';
+}
+
+/** The changes of a run that did not go through, of every user. */
+function notDoneOf(applied: UsersApplyAnswer): UsersNotDone[] {
+  return applied.users.flatMap((user) => user.refused ?? []);
+}
+
 /**
  * What a run ended by, in the page's words: what stopped it, or its status;
  * then that its users could not be read again, when they could not. A run
- * partial for that alone had nothing refused, and is never said to name a
- * refusal.
+ * partial for that alone, or for a call never answered, had nothing refused,
+ * and is never said to name a refusal.
  */
 export function usersEndKeysOf(applied: UsersApplyAnswer): string[] {
-  const status = USERS_END_KEYS[applied.status];
-  const refused = applied.users.some((user) => (user.refused ?? []).length > 0);
+  const notDone = notDoneOf(applied);
+  const refused = notDone.some(
+    (row) => usersNotDoneKeyOf(row) === 'recovery.users.result.refusedChange',
+  );
+  const status =
+    applied.status === 'partial' && !refused && notDone.length > 0
+      ? 'recovery.users.result.partialUnanswered'
+      : USERS_END_KEYS[applied.status];
   const { stopped } = applied;
   if (stopped !== undefined) {
     return [
@@ -471,7 +497,7 @@ export function usersEndKeysOf(applied: UsersApplyAnswer): string[] {
     ];
   }
   if (applied.notReadBack === undefined) return [status];
-  return applied.status === 'partial' && !refused
+  return applied.status === 'partial' && notDone.length === 0
     ? ['recovery.users.result.writtenNotRead']
     : [status, 'recovery.users.result.notReadBack'];
 }
@@ -479,20 +505,37 @@ export function usersEndKeysOf(applied: UsersApplyAnswer): string[] {
 /** Changes counted per kind, in the order a run writes them. */
 export type UsersKindCounts = UsersStopped['left'];
 
-/**
- * What a run that did not come to its end wrote, per kind, and what it never
- * came to; undefined for one that did, whose users say it all.
- */
-export function usersWrittenOf(
-  applied: UsersApplyAnswer,
-): { written: UsersKindCounts; left: UsersKindCounts } | undefined {
-  if (applied.stopped === undefined && applied.status !== 'cancelled') return undefined;
+/** Changes counted per kind, in the order they come. */
+function countedByKind(changes: readonly UsersChange[]): UsersKindCounts {
   const counts = new Map<UsersChange['what'], number>();
-  for (const { what } of applied.users.flatMap((user) => user.done)) {
-    counts.set(what, (counts.get(what) ?? 0) + 1);
-  }
+  for (const { what } of changes) counts.set(what, (counts.get(what) ?? 0) + 1);
+  return [...counts].map(([what, count]) => ({ what, count }));
+}
+
+/**
+ * What a run that did not come to its end (`cut`), or had a call no answer
+ * came back for, wrote per kind, what it may have written, and what it never
+ * came to; undefined for any other, whose users say it all.
+ */
+export function usersWrittenOf(applied: UsersApplyAnswer):
+  | {
+      cut: boolean;
+      written: UsersKindCounts;
+      maybe: UsersKindCounts;
+      left: UsersKindCounts;
+    }
+  | undefined {
+  const cut = applied.stopped !== undefined || applied.status === 'cancelled';
+  const maybe = countedByKind(
+    notDoneOf(applied)
+      .filter((row) => row.unanswered)
+      .map((row) => row.change),
+  );
+  if (!cut && maybe.length === 0) return undefined;
   return {
-    written: [...counts].map(([what, count]) => ({ what, count })),
+    cut,
+    written: countedByKind(applied.users.flatMap((user) => user.done)),
+    maybe,
     left: applied.stopped?.left ?? [],
   };
 }

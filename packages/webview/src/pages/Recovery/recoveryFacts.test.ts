@@ -26,10 +26,18 @@ import {
   userRowsOf,
   usernameKey,
   usersConfigOf,
+  usersEndKeysOf,
   usersRefusalKeyOf,
+  usersWrittenOf,
   type LineWords,
 } from './recoveryFacts';
-import { auditOf, planOfAna, refreshedStatus, usersList } from './testing/recoveryFixtures';
+import {
+  appliedAna,
+  auditOf,
+  planOfAna,
+  refreshedStatus,
+  usersList,
+} from './testing/recoveryFixtures';
 
 /** The value at a dotted key of the English catalogue. */
 function english(key: string): unknown {
@@ -312,5 +320,44 @@ describe('the users', () => {
     });
 
     expect(wordless).toEqual([]);
+  });
+});
+
+describe('how a run of the users ended', () => {
+  const ana = appliedAna().users[0]!;
+  const sets = { what: 'permissionSet', name: 'Kit_1', to: 'added' } as const;
+  const refused = { change: sets, code: 'NO', message: 'no' };
+  const unanswered = { ...refused, code: 'REQUEST_FAILED', unanswered: true as const };
+  const ended = (rows: Array<typeof refused>, over: Parameters<typeof appliedAna>[0] = {}) =>
+    appliedAna({ status: 'partial', users: [{ ...ana, done: [], refused: rows }], ...over });
+  const RESULT = 'recovery.users.result';
+
+  it('names a refusal only when the org refused something', () => {
+    expect(usersEndKeysOf(ended([refused]))).toEqual([`${RESULT}.partial`]);
+    expect(usersEndKeysOf(ended([refused, unanswered]))).toEqual([`${RESULT}.partial`]);
+    expect(usersEndKeysOf(ended([unanswered]))).toEqual([`${RESULT}.partialUnanswered`]);
+    const stopped = { cause: 'org' as const, reason: 'gone', left: [{ what: 'group', count: 1 }] };
+    expect(
+      usersEndKeysOf(ended([unanswered], { stopped } as Parameters<typeof appliedAna>[0])),
+    ).toEqual([`${RESULT}.stopped.org`]);
+  });
+
+  it('never says a run wrote what was asked when a call of it got no answer', () => {
+    const notReadBack = 'socket hang up';
+    expect(usersEndKeysOf(ended([], { notReadBack }))).toEqual([`${RESULT}.writtenNotRead`]);
+    expect(usersEndKeysOf(ended([unanswered], { notReadBack }))).toEqual([
+      `${RESULT}.partialUnanswered`,
+      `${RESULT}.notReadBack`,
+    ]);
+  });
+
+  it('counts what may have been written apart, of a run that came to its end too', () => {
+    expect(usersWrittenOf(ended([refused]))).toBeUndefined();
+    expect(usersWrittenOf(ended([refused, unanswered]))).toEqual({
+      cut: false,
+      written: [],
+      maybe: [{ what: 'permissionSet', count: 1 }],
+      left: [],
+    });
   });
 });

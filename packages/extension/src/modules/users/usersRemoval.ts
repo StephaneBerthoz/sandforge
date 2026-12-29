@@ -51,6 +51,7 @@ import {
   type UsersAccessObject,
   type UsersOrg,
   type UsersOrgError,
+  type UsersSaveResult,
 } from './usersOrg.js';
 import { noRightRefusal, type UsersOrgSummary, type UsersStanding } from './usersPlan.js';
 import {
@@ -404,13 +405,19 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
   const refusedOf = (
     one: Removing,
     change: UsersChange,
-    error: { code: string; message: string } | undefined,
+    answer: UsersSaveResult | undefined,
+    error = answer?.errors[0],
   ) => {
     const code = error?.code ?? 'NO_ANSWER';
+    const words = wordsWithoutAddresses(
+      error?.message ?? 'the org answered nothing for it',
+      usernames,
+    );
     one.refused.push({
       change,
       code,
-      why: `the org refused it: ${code} ${wordsWithoutAddresses(error?.message ?? 'the org answered nothing for it', usernames)}`,
+      // A call whose answer never came back was refused by nobody, and may be done.
+      why: `${answer?.broke === true ? '' : 'the org refused it: '}${code} ${words}`,
     });
   };
 
@@ -429,14 +436,19 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       object,
       rows.map(({ access }) => access.id),
     );
-    const unsure: Array<{ one: Removing; access: UsersHeldAccess; error: UsersOrgError }> = [];
+    const unsure: Array<{
+      one: Removing;
+      access: UsersHeldAccess;
+      answer: UsersSaveResult;
+      error: UsersOrgError;
+    }> = [];
     rows.forEach(({ one, access }, at) => {
       const answer = answers[at];
       const gone = answer?.errors.find((error) => error.code === goneIf);
       if (answer?.success === true) one.undone.push(removedOf(access));
-      else if (gone !== undefined) unsure.push({ one, access, error: gone });
+      else if (answer && gone) unsure.push({ one, access, answer, error: gone });
       else if (!answer?.errors.some((error) => error.code === 'ENTITY_IS_DELETED')) {
-        refusedOf(one, removedOf(access), answer?.errors[0]);
+        refusedOf(one, removedOf(access), answer);
       }
     });
     if (unsure.length === 0) return;
@@ -445,10 +457,10 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
       object,
       unsure.map(({ access }) => access.id),
     ).catch(() => undefined);
-    for (const { one, access, error } of unsure) {
+    for (const { one, access, answer, error } of unsure) {
       if (still !== undefined && !still.has(idKey(access.id))) {
         one.alreadyGone.push(removedOf(access));
-      } else refusedOf(one, removedOf(access), error);
+      } else refusedOf(one, removedOf(access), answer, error);
     }
   };
   /**
@@ -488,7 +500,7 @@ export async function removeUsersRun(input: UsersRemoveInput): Promise<UsersRemo
     rows.forEach(({ one, change }, at) => {
       const answer = answers[at];
       if (answer?.success === true) one.undone.push(change);
-      else refusedOf(one, change, answer?.errors[0]);
+      else refusedOf(one, change, answer);
     });
   };
 

@@ -404,6 +404,38 @@ describe('a removal', () => {
     expect(again.users[1].undone).toContainEqual({ what: 'active', from: true, to: false });
   });
 
+  it('never says refused what a call took back whose answer never came back, and finds it gone the next time', async () => {
+    const { org, store } = await applied();
+    const { sobject } = org.connection;
+    const cut = ((name: string) => {
+      const real = sobject(name) as unknown as {
+        destroy: (...sent: unknown[]) => Promise<unknown>;
+      };
+      if (name !== 'PermissionSetAssignment') return real;
+      return {
+        ...real,
+        destroy: async (...sent: unknown[]) => {
+          await real.destroy(...sent);
+          throw new Error('socket hang up');
+        },
+      };
+    }) as unknown as typeof sobject;
+
+    const answer = await remove({ ...org, connection: { ...org.connection, sobject: cut } }, store);
+
+    expect(org.assignments).toEqual([]);
+    expect(answer.status).toBe('partial');
+    expect(answer.users[0].kept).toEqual([
+      {
+        change: { what: 'permissionSet', name: 'QA_Tools', to: 'removed' },
+        why:
+          'REQUEST_FAILED socket hang up — the call was out and its answer never came back: the ' +
+          'org may have done it all the same, which a removal of the run reads',
+      },
+    ]);
+    expect((await remove(org, store)).status).toBe('success');
+  });
+
   it('keeps the user connected rather than lock it out', async () => {
     const setup = acmeSetup();
     const org = usersTestOrg({

@@ -53,7 +53,7 @@ export interface UsersSaveResult {
   id?: string;
   success: boolean;
   errors: UsersOrgError[];
-  /** Set when the call broke once it was out: the org may have done it all the same. */
+  /** Set when no answer came for it, the call out: the org may have done it all the same. */
   broke?: true;
 }
 
@@ -161,6 +161,7 @@ function savedOf(answer: unknown): UsersSaveResult {
     return {
       success: false,
       errors: [{ code: 'NO_ANSWER', message: 'the org answered nothing for it', fields: [] }],
+      broke: true,
     };
   }
   const errors = (row.errors ?? []).map((error) => ({

@@ -191,9 +191,12 @@ function accessLines(input: HandoffInput): string[] {
       const done = user.done.map(changeWords);
       // What the org no longer held when the run came to take it back.
       const gone = (user.alreadyGone ?? []).map((one) => `${changeWords(one)} (gone already)`);
-      const refused = (user.refused ?? []).map(
-        (one) => `${changeWords(one.change)} refused (${one.code})`,
-      );
+      const refused = (user.refused ?? []).map((one) => {
+        const words = changeWords(one.change);
+        if (one.unanswered)
+          return `${words}, no answer came back (${one.code}): the org may have done it`;
+        return one.code === 'NOT_SENT' ? `${words} not sent` : `${words} refused (${one.code})`;
+      });
       const words = [...done, ...gone, ...refused];
       lines.push(
         `- ${code(user.username)}: ${words.length > 0 ? words.join('; ') : 'as the file says already'}.`,
