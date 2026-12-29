@@ -638,6 +638,22 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     ]);
   });
 
+  it('names what fires as the clone gives the relations the platform makes their fields', () => {
+    expect(
+      runQuestionDetail({
+        ...automation,
+        fired: [],
+        bypass: [],
+        firedOnUpdate: [
+          { objectApiName: 'AccountContactRelation', kind: 'flow', name: 'Tell owner' },
+        ],
+        updateSteps: ['relations'],
+      }).split('\n')[0],
+    ).toBe(
+      "DEV runs automation as this clone updates records it inserted (the relation of a contact with its own account given the source's fields it lacks):",
+    );
+  });
+
   it('names what fires as the clone publishes the Knowledge articles it wrote', () => {
     expect(
       runQuestionDetail({

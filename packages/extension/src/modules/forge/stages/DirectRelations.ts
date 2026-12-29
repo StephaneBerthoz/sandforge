@@ -28,6 +28,7 @@ import {
   type DirectRelation,
   type DirectRelationsSaid,
   type RelationAnswer,
+  type RelationFields,
   type RelationRow,
 } from '../../../core/common/directRelations.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
@@ -99,6 +100,8 @@ export class DirectRelations {
   /** What of it an object's line said already. */
   private said: DirectRelationsSaid = { records: 0, given: 0 };
   private wouldSaid = 0;
+  /** The target's fields of a relation, described once a run. */
+  private fields?: RelationFields;
 
   constructor(
     private readonly deps: Partial<
@@ -107,15 +110,17 @@ export class DirectRelations {
   ) {}
 
   /** The fields the target takes of a relation, as its describe says; nothing when it would not say. */
-  private async fieldsOfTheTarget(targetOrgId: string) {
+  private async fieldsOfTheTarget(targetOrgId: string): Promise<RelationFields | null> {
+    if (this.fields) return this.fields;
     const described = await this.deps
       .describeFields?.(targetOrgId, ACCOUNT_CONTACT_RELATION)
       .catch(() => undefined);
     if (!described) return null;
-    return {
+    this.fields = {
       creatable: new Set(described.filter((f) => f.createable).map((f) => f.name)),
       updatable: new Set(described.filter((f) => f.updateable !== false).map((f) => f.name)),
     };
+    return this.fields;
   }
 
   /**

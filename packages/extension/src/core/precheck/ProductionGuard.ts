@@ -116,6 +116,8 @@ export interface FiredOnInsert {
  *   its items can go under it, and is given its status back last;
  * - `invitees`: an event's invitee the platform wrote for its who is given the
  *   answer the source holds;
+ * - `relations`: the direct relation the platform made of a contact with its
+ *   account is given the role, the inactivity and the fields the source holds;
  * - `publications`: a Knowledge article, which the platform creates as a
  *   draft, is published when the source holds it published;
  * - `retry`: a retry fills in the lookups the run it retries left empty at the
@@ -127,6 +129,7 @@ export type RunUpdateStep =
   | 'lookups'
   | 'statuses'
   | 'invitees'
+  | 'relations'
   | 'publications'
   | 'retry'
   | 'upsert';

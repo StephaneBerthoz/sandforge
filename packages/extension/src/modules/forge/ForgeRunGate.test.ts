@@ -1673,6 +1673,15 @@ describe('the objects a run updates after inserting them', () => {
     ).toEqual([{ objectApiName: 'EventRelation', steps: ['invitees'] }]);
   });
 
+  it("counts the relations of contacts with accounts, that with its own account given the source's fields", () => {
+    expect(
+      objectsUpdatedAfterInsert({
+        nodes: [graphNode('Account'), graphNode('Contact'), graphNode('AccountContactRelation')],
+        edges: [lookup('Account', 'Contact')],
+      }),
+    ).toEqual([{ objectApiName: 'AccountContactRelation', steps: ['relations'] }]);
+  });
+
   it('counts the Knowledge articles, published once they went in as drafts', () => {
     expect(
       objectsUpdatedAfterInsert({
@@ -2615,6 +2624,26 @@ describe('the named parts of a run’s API requests', () => {
     expect(forgeRequestPartsOf({ plan, updatedAfterInsert: ['Knowledge__kav'] })).toEqual({
       run: 2 + 2 + 2 + 250,
     });
+  });
+
+  it('counts, of the relations of contacts with accounts, the reads of those the platform made and the updates that give them their fields', () => {
+    const of = (more: Parameters<typeof writePlanOf>[0][number]): number =>
+      forgeRequestPartsOf({
+        plan: writePlanOf([{ objectApiName: 'Contact', rows: rows(400) }, more]),
+        updatedAfterInsert: ['AccountContactRelation'],
+      }).run;
+
+    // Two calls of contacts and two of relations; any of the relations may be
+    // a direct one: two reads of two hundred contacts, two updates.
+    expect(of({ objectApiName: 'AccountContactRelation', rows: rows(400) })).toBe(2 + 2 + 2 + 2);
+    // The direct ones counted apart are read, and they alone are updated.
+    expect(
+      of({
+        objectApiName: 'AccountContactRelation',
+        rows: rows(400),
+        leftOut: { byThePlatform: 200 },
+      }),
+    ).toBe(2 + 2 + 3 + 1);
   });
 
   it('names the rows sent again on their own among the parts, and never refuses a run for them alone', () => {

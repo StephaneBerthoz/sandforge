@@ -154,6 +154,7 @@
   "a lookup filled in once its record exists": "a lookup filled in once its record exists",
   "an order or a contract given back its status after it went in as a draft": "an order or a contract given back its status after it went in as a draft",
   "an invitee of an event given its answer": "an invitee of an event given its answer",
+  "the relation of a contact with its own account given the source's fields it lacks": "the relation of a contact with its own account given the source's fields it lacks",
   "a lookup the run it retries left empty filled in": "a lookup the run it retries left empty filled in",
   "a record the target holds written over": "a record the target holds written over",
   "{0} is the smallest permission set of {1} that holds {2} ({3} hold it too). Assigned to the user the clone writes as, it keeps quiet what {2} excludes:": "{0} is the smallest permission set of {1} that holds {2} ({3} hold it too). Assigned to the user the clone writes as, it keeps quiet what {2} excludes:",

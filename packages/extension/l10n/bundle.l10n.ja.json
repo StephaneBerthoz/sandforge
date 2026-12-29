@@ -154,6 +154,7 @@
   "a lookup filled in once its record exists": "参照先のレコードが書き込まれた後に入力される参照",
   "an order or a contract given back its status after it went in as a draft": "ドラフトとして挿入された後にステータスを戻される注文または契約",
   "an invitee of an event given its answer": "回答を戻される行動の招待者",
+  "the relation of a contact with its own account given the source's fields it lacks": "取引先責任者とその取引先とのリレーションに、不足しているソースの項目を設定する更新",
   "a lookup the run it retries left empty filled in": "再試行した実行が空のままにした参照の入力",
   "a record the target holds written over": "ターゲットに既にあるレコードの上書き",
   "{0} is the smallest permission set of {1} that holds {2} ({3} hold it too). Assigned to the user the clone writes as, it keeps quiet what {2} excludes:": "{0} は、{1} で {2} を含む最小の権限セットです ({3} にも含まれています)。このクローンが書き込みに使うユーザーに割り当てると、{2} が除外するものは起動しなくなります:",

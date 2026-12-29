@@ -74,6 +74,7 @@ import {
 } from '../checkpoint/beforeRunCheckpoint.js';
 import {
   ACCOUNT,
+  ACCOUNT_CONTACT_RELATION,
   CONTACT,
   EMAIL_MESSAGE,
   FLAGS_THE_PLATFORM_LEAVES,
@@ -81,6 +82,7 @@ import {
   isPersonAccountRow,
   writtenWithWords,
 } from '../../core/common/platformRecords.js';
+import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import type {
   AutomationConfirmation,
   BypassToAssign,
@@ -105,6 +107,7 @@ import {
 } from './ForgeBatchStrategy.js';
 import { RUN_CANCELLED } from './forgeAudit.js';
 import { countedFileRequests } from './stages/FileCopier.js';
+import { RELATIONS_PER_UPDATE } from './stages/DirectRelations.js';
 import { ordersTheWrite } from './stages/ScopeResolver.js';
 import { NO_ASSIGN_RIGHT } from './AutomationMuteLease.js';
 import { AUTOMATION_READ_MOST, objectsTheRunWrites } from './TargetAutomationReader.js';
@@ -1276,6 +1279,26 @@ export const WHOLE_ORG_TARGET_READS_PER_OBJECT = 5;
 export const WHOLE_ORG_SOURCE_READS_PER_OBJECT = 3;
 
 /**
+ * What linking the direct relations of contacts sends the target, at most:
+ * the read of those it holds of the contacts named, and the update that gives
+ * each the source's fields it lacks. The platform writes the direct ones,
+ * which a count of the plan tells apart where it knows them; where it does
+ * not, any of the relations may be one.
+ */
+function relationsRequests(plan: Pick<WritePlan, 'objects' | 'leftOut'>): number {
+  const rowsOf = (objects: ReadonlyArray<{ objectApiName: string; rows: number }> = []): number =>
+    objects
+      .filter(({ objectApiName }) => objectApiName === ACCOUNT_CONTACT_RELATION)
+      .reduce((sum, { rows }) => sum + rows, 0);
+  const sent = rowsOf(plan.objects);
+  const direct = rowsOf(plan.leftOut?.byThePlatform);
+  return (
+    Math.ceil((sent + direct) / RELATION_READS_PER_STATEMENT) +
+    Math.ceil((direct > 0 ? direct : sent) / RELATIONS_PER_UPDATE)
+  );
+}
+
+/**
  * The parts of the API requests a Forge run takes of its target once its
  * write gate lets the rows through:
  *
@@ -1368,8 +1391,12 @@ export function forgeRequestPartsOf(input: {
       .filter(([name]) => !input.plan.objects.some((o) => o.objectApiName === name))
       .map(([objectApiName, rows]) => ({ objectApiName, rows })),
   ];
+  // The relations of contacts are counted on their own: `relationsRequests`.
   const updates = input.plan.objects
-    .filter(({ objectApiName }) => updated.has(objectApiName))
+    .filter(
+      ({ objectApiName }) =>
+        updated.has(objectApiName) && objectApiName !== ACCOUNT_CONTACT_RELATION,
+    )
     .map(({ objectApiName, rows }) => ({ objectApiName, rows }));
   const { bulk } = input;
   const duplicates = requestsForRuledRows(writes, input.mayBlock);
@@ -1404,6 +1431,7 @@ export function forgeRequestPartsOf(input: {
       publications +
       (input.plan.objects.some((object) => object.currencies) ? CURRENCY_REQUESTS_MOST : 0) +
       reads +
+      relationsRequests(input.plan) +
       dates +
       Math.max(0, input.sentBefore ?? 0),
     ...checkpointPartOf(input.checkpoint),
@@ -3883,6 +3911,7 @@ const UPDATE_STEPS: readonly RunUpdateStep[] = [
   'lookups',
   'statuses',
   'invitees',
+  'relations',
   'publications',
   'retry',
   'upsert',
@@ -3905,6 +3934,8 @@ const UPDATE_STEPS: readonly RunUpdateStep[] = [
  *   insert sets, nor one no write sets.
  * - `statuses`: the orders and contracts the run writes.
  * - `invitees`: the invitees of events the run writes.
+ * - `relations`: the relations of contacts with accounts the run writes, those
+ *   with the contact's own account being linked and given what they lack.
  * - `publications`: the Knowledge articles the run writes.
  * - `retry`: on a retry, every object holding a lookup at another the run
  *   writes: the run it retries may have left that lookup empty.
@@ -3962,6 +3993,7 @@ export function objectsUpdatedAfterInsert(
   }
   for (const object of Object.keys(STATUS_LIFECYCLES)) add(object, 'statuses');
   for (const object of Object.keys(FLAGS_THE_PLATFORM_LEAVES)) add(object, 'invitees');
+  add(ACCOUNT_CONTACT_RELATION, 'relations');
   for (const object of written) if (ARTICLE_OBJECT.test(object)) add(object, 'publications');
   if (options.retry === true) {
     for (const { sourceObject, targetObject } of updatable) {
@@ -4547,6 +4579,7 @@ const UPDATE_STEP_WORDS: Readonly<Record<RunUpdateStep, string>> = {
   lookups: 'a lookup filled in once its record exists',
   statuses: 'an order or a contract given back its status after it went in as a draft',
   invitees: "an event's invitee given its answer",
+  relations: "the relation of a contact with its own account given the source's fields it lacks",
   publications:
     'a Knowledge article the source holds published, published once it went in as a draft',
   retry: 'a lookup the run it retries left empty filled in',

@@ -287,6 +287,10 @@ function updateStepWords(step: RunUpdateStep): string {
       );
     case 'invitees':
       return vscode.l10n.t('an invitee of an event given its answer');
+    case 'relations':
+      return vscode.l10n.t(
+        "the relation of a contact with its own account given the source's fields it lacks",
+      );
     case 'publications':
       return vscode.l10n.t(
         'a Knowledge article the source holds published, published once it went in as a draft',
