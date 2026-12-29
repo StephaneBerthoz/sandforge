@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   autopilotCreated,
   changedRows,
+  cloneDryRunReading,
   COMPARE_TYPES,
   compareArgs,
   compareReading,
@@ -557,4 +558,80 @@ test('the canary compares its two orgs, and prints none of what the command says
   assert.match(step, /record\(\s*'compare'/);
   assert.doesNotMatch(step, /why\(|stderr/);
   assert.match(canary, /\n {2}guarded\('compare', compareOrgs\);\n/);
+});
+
+/** What the dry run of the clone prints, its run refused for `codes`. */
+const dryClone = (codes, over = {}) => ({
+  graph: { nodes: 71 },
+  targetAutomation: {
+    bypassGrants: [
+      { permission: 'Trap_Bypass_Flow', permissionSets: [{ name: 'Trap_Bypass' }] },
+      { permission: 'Other_Bypass', permissionSets: [] },
+    ],
+  },
+  wouldBeRefused: codes.map(() => 'words of the org'),
+  wouldBeRefusedCodes: codes,
+  ...over,
+});
+/** What the trap org's flows refuse a clone for that neither accepts them nor holds the bypass. */
+const WITHOUT_BYPASS = ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED', 'EMAILS_EXCEEDED'];
+const BYPASS = { permission: 'Trap_Bypass_Flow', set: 'Trap_Bypass' };
+
+test('holds a dry run of the clone that names the bypass, refused on exit 1 for what the clone after it answers', () => {
+  const reading = cloneDryRunReading(dryClone(WITHOUT_BYPASS), 1, BYPASS);
+
+  assert.equal(reading.ok, true);
+  assert.deepEqual(reading.counts, { nodes: 71 });
+  assert.equal(
+    reading.detail,
+    '71 object(s) reached, names the Trap_Bypass bypass; as it stands a run would be refused: ' +
+      'AUTOMATION_NOT_ACCEPTED, EMAILS_NOT_ACCEPTED, EMAILS_EXCEEDED',
+  );
+  // An org that delivers no email refuses for the automation alone.
+  assert.equal(cloneDryRunReading(dryClone(['AUTOMATION_NOT_ACCEPTED']), 1, BYPASS).ok, true);
+});
+
+test('fails a dry run of the clone refused for anything the clone after it does not answer', () => {
+  const reading = cloneDryRunReading(dryClone([...WITHOUT_BYPASS, 'STORAGE_EXCEEDED']), 1, BYPASS);
+
+  assert.equal(reading.ok, false);
+  assert.match(reading.detail, /; the clone would be too: STORAGE_EXCEEDED$/);
+});
+
+test('fails a dry run of the clone whose exit does not say its run would be refused, or that names no refusal, no bypass or no object', () => {
+  for (const [doc, status] of [
+    [dryClone(WITHOUT_BYPASS), 0],
+    [dryClone([]), 0],
+    [dryClone([]), 1],
+    [dryClone(['EMAILS_EXCEEDED']), 1],
+    [dryClone(WITHOUT_BYPASS, { graph: { nodes: 0 } }), 1],
+    [dryClone(WITHOUT_BYPASS, { targetAutomation: { bypassGrants: [] } }), 1],
+  ]) {
+    assert.equal(cloneDryRunReading(doc, status, BYPASS).ok, false, `${status} ${doc.graph.nodes}`);
+  }
+  assert.match(cloneDryRunReading(dryClone(WITHOUT_BYPASS), 0, BYPASS).detail, /; exit 0, not 1$/);
+  assert.match(
+    cloneDryRunReading(
+      dryClone(WITHOUT_BYPASS, { targetAutomation: { bypassGrants: [] } }),
+      1,
+      BYPASS,
+    ).detail,
+    /does NOT name the Trap_Bypass bypass/,
+  );
+});
+
+test('says nothing of a dry run of the clone that printed no answer, or was refused before it read the clone', () => {
+  assert.deepEqual(cloneDryRunReading(undefined, 1, BYPASS), { ok: false });
+  assert.deepEqual(
+    cloneDryRunReading({ refused: { code: 'ORG_UNKNOWN', message: 'words' } }, 1, BYPASS),
+    { ok: false },
+  );
+});
+
+test('the canary plays the dry run of its clone out of the bypass it is there to name, given no flag that lifts a refusal', () => {
+  const canary = readFileSync(new URL('./canary.mjs', import.meta.url), 'utf8');
+  const step = /\nfunction forge\(\) \{\n([\s\S]+?)\n\}\n/.exec(canary)?.[1] ?? '';
+  assert.match(step, /tsx\('forge-dry', CLONE_CLI, \[\.\.\.cloneBase\(root\), '--dry-run'\]\)/);
+  assert.match(step, /cloneDryRunReading\(/);
+  assert.ok(step.indexOf("'forge-dry'") < step.indexOf('withBypass('));
 });

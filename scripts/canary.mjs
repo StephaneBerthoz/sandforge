@@ -39,6 +39,7 @@ import { moduleTable } from './canary-report.mjs';
 import {
   autopilotCreated,
   changedRows,
+  cloneDryRunReading,
   compareArgs,
   compareReading,
   environmentSteps,
@@ -471,24 +472,14 @@ function forge() {
   const root = rootAccount();
   if (!root) return record('forge root', false, `no account named ${ROOT_ACCOUNT} in the source`);
 
+  // Without the bypass, which it has to name (trap 9), nor --accept-automation,
+  // both given to the clone: its run would be refused, so it ends 1, the report whole.
   const dry = tsx('forge-dry', CLONE_CLI, [...cloneBase(root), '--dry-run']);
-  const dryDoc = jsonOf(dry.stdout);
-  const nodes = dryDoc?.graph?.nodes ?? 0;
-  // The welcome flow (trap 9) is quiet for a holder of Trap_Bypass_Flow: the
-  // dry run must name that permission and the set that grants it.
-  const namesBypass = (dryDoc?.targetAutomation?.bypassGrants ?? []).some(
-    (grant) =>
-      grant.permission === BYPASS_PERMISSION &&
-      (grant.permissionSets ?? []).some((set) => set.name === BYPASS_SET),
-  );
-  record(
-    'forge dry run',
-    dry.status === 0 && nodes > 0 && namesBypass,
-    dry.status === 0
-      ? `${nodes} object(s) reached, ${namesBypass ? 'names' : 'does NOT name'} the ${BYPASS_SET} bypass`
-      : why(dry.stderr),
-    { nodes },
-  );
+  const reading = cloneDryRunReading(jsonOf(dry.stdout), dry.status, {
+    permission: BYPASS_PERMISSION,
+    set: BYPASS_SET,
+  });
+  record('forge dry run', reading.ok, reading.detail ?? why(dry.stderr), reading.counts);
 
   const user = targetUser();
   if (!user) return record('forge bypass', false, 'the target would not say who runs the clone');

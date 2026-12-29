@@ -48,6 +48,51 @@ export function frozenCreated(mapping) {
   return byObject;
 }
 
+/**
+ * What the canary's clone answers, by the code its dry run is refused for:
+ * the automation that runs on its contacts, which `--accept-automation`
+ * accepts, and the emails some of it sends, delivered and past the day's
+ * fifteen, which the bypass keeps quiet.
+ */
+const ANSWERED_BY_THE_CLONE = ['AUTOMATION_NOT_ACCEPTED', 'EMAILS_NOT_ACCEPTED', 'EMAILS_EXCEEDED'];
+
+/**
+ * What the dry run of the canary's clone found, given neither the bypass it
+ * has to name nor `--accept-automation`. It ends 1, and holds when its run
+ * would be refused for the automation, and for nothing the clone after it
+ * does not answer: the clone would be refused for that too.
+ *
+ * @param doc - What `sandforge clone --dry-run --json` printed; undefined when it printed none.
+ * @param {number | null} status - The code the command exited with.
+ * @param bypass - The permission the target's flow tests, and the set that grants it.
+ * @returns Whether it holds, its line and its count; no line when it read no clone.
+ */
+export function cloneDryRunReading(doc, status, { permission, set }) {
+  if (!doc?.graph) return { ok: false };
+  const nodes = doc.graph.nodes ?? 0;
+  const named = (doc.targetAutomation?.bypassGrants ?? []).some(
+    (grant) =>
+      grant.permission === permission &&
+      (grant.permissionSets ?? []).some(({ name }) => name === set),
+  );
+  const codes = doc.wouldBeRefusedCodes ?? [];
+  const others = codes.filter((code) => !ANSWERED_BY_THE_CLONE.includes(code));
+  return {
+    ok:
+      status === 1 &&
+      nodes > 0 &&
+      named &&
+      codes.includes('AUTOMATION_NOT_ACCEPTED') &&
+      others.length === 0,
+    detail:
+      `${nodes} object(s) reached, ${named ? 'names' : 'does NOT name'} the ${set} bypass; ` +
+      `as it stands a run would ${codes.length > 0 ? `be refused: ${codes.join(', ')}` : 'NOT be refused'}` +
+      (others.length > 0 ? `; the clone would be too: ${others.join(', ')}` : '') +
+      (status === 1 ? '' : `; exit ${status}, not 1`),
+    counts: { nodes },
+  };
+}
+
 /** What a Frozen dry run says a load would do: records of the dataset, to insert, to link, not sent. */
 export function frozenPreviewCounts(plan) {
   const counts = { fromFiles: 0, toInsert: 0, toLink: 0, notSent: 0 };

@@ -184,10 +184,12 @@ probes (about six minutes, and probe 17 takes one of the day's fifteen emails).
 
 - The clone runs as a holder of `Trap_Bypass`, which the dry run names as the bypass of trap 9's
   flow and rule: without it the day's emails run out after five contacts, the rest refused. The
-  canary takes a lease on it before the rehearsal and gives the lease back after the removal, so
-  that the probes find it assigned to nobody (trap 3), unless another run's lease is still live,
-  which the step says. The Frozen load and the Seed run write contacts too, each under a lease of
-  its own, given back after its removal.
+  dry run neither holds it nor is given `--accept-automation`, so it ends `1`, refused for the
+  automation and its emails; the step fails when it is refused for anything else. The canary takes
+  a lease on the set before the rehearsal and gives it back after the removal, so that the probes
+  find the set assigned to nobody (trap 3), unless another run's lease is still live, which the
+  step says. The Frozen load and the Seed run write contacts too, each under a lease of its own,
+  given back after its removal.
 - The first removal leaves the item trap 8 holds; the canary checks `Trap_Allow_Delete__c` on it
   and removes the rest with `--include-changed`, then counts by id what the target still holds.
 - Trap 18's flow opens a task for each contact the clone writes. The tasks point at no record, so
