@@ -1,6 +1,8 @@
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -31,18 +33,27 @@ const account = (n: number): string => `001${String(n).padStart(12, '0')}AAA`;
 const dir = mkdtempSync(join(tmpdir(), 'sandforge-undo-memory-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** What the process holds now: its heap, and the buffers outside it. */
+/** Collects what nothing holds any more: V8 gives it to whom asks with this flag. */
+setFlagsFromString('--expose-gc');
+const collect = runInNewContext('gc') as () => void;
+
+/**
+ * What the process holds now: its heap, and the buffers outside it. Collected
+ * first: what waits to be collected went past 200 MB one run in ten, by how
+ * much the modules loaded beside it weigh, and held nothing.
+ */
 function held(): number {
+  collect();
   const { heapUsed, arrayBuffers } = process.memoryUsage();
   return heapUsed + arrayBuffers;
 }
 
-/** The most held while `run` runs, sampled every few milliseconds. */
+/** The most held while `run` runs, sampled several times a second. */
 async function peakWhile<T>(run: () => Promise<T>): Promise<{ result: T; peak: number }> {
   let peak = held();
   const sampling = setInterval(() => {
     peak = Math.max(peak, held());
-  }, 5);
+  }, 100);
   try {
     const result = await run();
     peak = Math.max(peak, held());
@@ -137,7 +148,7 @@ describeShipped('the undo of a rewind of a million records', () => {
       // A million ids held as strings, in the journal's lines and the plans'
       // maps, took some 700 MB; kept on disk, the plans hold a few sets of
       // keys of some 25 bytes a record.
-      expect(planned.peak - before).toBeLessThan(200 * 1024 * 1024);
+      expect(planned.peak - before).toBeLessThan(75 * 1024 * 1024);
 
       const org = binOrg();
       const undone = await peakWhile(() =>
@@ -158,7 +169,7 @@ describeShipped('the undo of a rewind of a million records', () => {
       expect(undone.result.undeleted).toEqual([
         expect.objectContaining({ objectApiName: 'Account', planned: RECORDS, undeleted: RECORDS }),
       ]);
-      expect(undone.peak - before).toBeLessThan(250 * 1024 * 1024);
+      expect(undone.peak - before).toBeLessThan(75 * 1024 * 1024);
     } finally {
       lock.release();
     }
