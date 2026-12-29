@@ -1482,14 +1482,16 @@ them as they are, and is not told.
   own store, and not those run with another `--store`. Give up a masking the
   act did not tell, where it was run, then run it again: its resume would
   leave these records unmasked
-- **One that cannot be told stops the act.** While the system will not open
-  the journal of a masking of whole objects left stopped, or where that masking
-  stopped cannot be kept, no record its rules may mask is put back: its resume
-  could read past it and leave it unmasked. The message names the file and why.
-  Close what holds it, give yourself the right to read it, or free room on the
-  disk, then start the act again; what it had put back before is kept. Deleting
-  the file lets the act go too: the masking's resume then starts from the last
-  place the rest of what this machine holds proves, or masks every record again
+- **One that cannot be told holds the records back.** While the system will
+  not open the journal of a masking of whole objects left stopped, or where
+  that masking stopped cannot be kept, no record its rules may mask is put
+  back: its resume could read past it and leave it unmasked. A restore of
+  DataOps ends there; the other acts count those records as refused, with why,
+  and go on with the rest. The message names the file. Close what holds it,
+  give yourself the right to read it, or free room on the disk, then run the
+  act again. Deleting the file lets the records go too: the masking's resume
+  then starts from the last place the rest of what this machine holds proves,
+  or masks every record again
 - **Brought back with its parent.** A record the recycle bin gives back
   because the record it hangs from came back is told by a rewind and by its
   undo, and by a restore whose backup holds it, in a slice left out too. What
