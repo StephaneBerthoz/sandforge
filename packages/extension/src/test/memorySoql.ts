@@ -13,6 +13,7 @@
  *   milliseconds (`< …:04.500Z` counts what `< …:04Z` counts) and honours
  *   its offset, so `SystemModstamp < T` and `>= T` split the recycle bin
  *   exactly, as they did on a scratch org's 5,446 deleted records;
+ * - `YESTERDAY`, the one relative date it reads, is the start of that day;
  * - `!=` keeps the rows whose field is empty, `<` and `>` never do;
  * - ascending order puts empty values first, descending last.
  *
@@ -67,6 +68,7 @@ type Literal =
 const ID_SHAPE = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 24 * 60 * 60_000;
 const NUMBER = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const IDENTIFIER = /^[A-Za-z_]\w*$/;
 const COLUMN = /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?$/;
@@ -248,6 +250,10 @@ export function parseSoql(soql: string): SoqlStatement {
     if (DATE_TIME.test(token))
       return { kind: 'dateTime', ms: Math.floor(Date.parse(token) / 1000) * 1000 };
     if (DATE.test(token)) return { kind: 'date', value: token };
+    // The start of the day before, of an org whose session is in UTC.
+    if (word === 'yesterday') {
+      return { kind: 'dateTime', ms: (Math.floor(Date.now() / DAY_MS) - 1) * DAY_MS };
+    }
     if (NUMBER.test(token)) return { kind: 'number', value: Number(token) };
     throw new Error(`Not a value the fake org reads: ${token}: ${soql}`);
   };

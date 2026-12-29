@@ -234,6 +234,8 @@ export interface ReadOfOthers {
   user: string;
   /** When the read of the records before the write began, on this machine's clock. */
   readFrom: number;
+  /** Read at each of these times beside what others changed: what is known since `since`, on this machine's clock. */
+  alongside?(since: number, others: ChangedByOthers): Promise<void>;
 }
 
 /**
@@ -256,6 +258,7 @@ export async function changesOfOthersWhile(
   while (!(await settledWithin(sent, READ_AGAIN_EVERY_MS))) {
     const from = Date.now();
     await readChangesOfOthers(org, before, others);
+    await org.alongside?.(lastReadFrom, others);
     unlessLate();
     lastReadFrom = from;
   }

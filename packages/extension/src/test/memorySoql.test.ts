@@ -72,6 +72,17 @@ describe('parseSoql and selectFrom', () => {
     ]);
   });
 
+  it('reads YESTERDAY as the start of the day before', () => {
+    const now = new Date().toISOString();
+    const rows = [
+      { Id: A1, SystemModstamp: now },
+      { Id: A2, SystemModstamp: '2026-10-20T18:59:04.000Z' },
+    ];
+    const since = parseSoql('SELECT Id FROM Account WHERE SystemModstamp >= YESTERDAY');
+
+    expect(selectFrom(rows, since)).toEqual([rows[0]]);
+  });
+
   it('keeps empty values under != and leaves them out of < and >', () => {
     expect(ids("SELECT Id FROM Account WHERE Name != 'Acme'")).toEqual([A2, A3]);
     expect(ids('SELECT Id FROM Account WHERE Rating > 0')).toEqual([A1, A3]);

@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 import { MOVED_DATES_FOLDER, MovedDates, READS_AT_MOST, datesIn } from './movedDates';
@@ -45,10 +45,14 @@ const line = (n: number, opportunity = OPPORTUNITY): Record<string, unknown> => 
 });
 
 beforeEach(() => {
-  org = new MemoryRestoreOrg({
-    Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }],
-    Opportunity: [{ childSObject: 'OpportunityLineItem', field: 'OpportunityId' }],
-  });
+  org = new MemoryRestoreOrg(
+    {
+      Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }],
+      Opportunity: [{ childSObject: 'OpportunityLineItem', field: 'OpportunityId' }],
+    },
+    // Its clock is this machine's, moved with it by a test.
+    { now: () => Date.now() },
+  );
   org.changeSchema('OpportunityLineItem', [lookup('OpportunityId', 'Opportunity')]);
   org.changeSchema('Contact', [
     lookup('AccountId', 'Account'),
@@ -62,6 +66,8 @@ beforeEach(() => {
   org.datesAbove.set('OpportunityLineItem', ['OpportunityId']);
   noteStorageWritten(ORG, { Account: 1, Opportunity: 1 }, { over: [] });
 });
+
+afterEach(() => void vi.useRealTimers());
 
 /** The dates the org says of an opportunity, read as a removal does. */
 async function dateRead(id = OPPORTUNITY, dates = datesIn(ORG)): Promise<unknown> {
@@ -139,6 +145,112 @@ describe('a run that writes under the records of another', () => {
   });
 });
 
+describe('a write of three minutes, the records it goes under changed meanwhile', () => {
+  const byHand = (id = OPPORTUNITY) => org.edit('Opportunity', id, { Name: 'Theirs' });
+  type Acts = ReadonlyArray<readonly [second: number, act: () => unknown]>;
+
+  /** What a write lasting three minutes answers, its rows written at `second`, while `acts` go on beside it. */
+  const lasting = (second: number, write: () => Promise<unknown>, acts: Acts) => () =>
+    new Promise((answer) => {
+      let answered: unknown;
+      for (const [at, act] of [...acts, [second, () => (answered = write())] as const]) {
+        setTimeout(act, at * 1000);
+      }
+      setTimeout(() => answer(answered), 180_000);
+    });
+  const through = async (write: Promise<unknown>): Promise<unknown> => {
+    await vi.advanceTimersByTimeAsync(181_000);
+    return write;
+  };
+  /** Lines made by a job, `second` seconds after it began. */
+  const job = (second: number, acts: Acts, rows = [line(1)]) => {
+    vi.useFakeTimers({ now: Date.now() });
+    const insert = lasting(second, () => org.create('OpportunityLineItem', rows), acts);
+    const writer = datesIn(ORG, 'mine').writing(org, { insert } as {
+      insert: (...sent: unknown[]) => Promise<unknown>;
+    });
+    return through(writer.insert('OpportunityLineItem', rows));
+  };
+
+  it('keeps the date of the row under each, and of no other', async () => {
+    const other = fakeId('006', 2);
+    org.add('Opportunity', { Id: other, LastModifiedById: MEMORY_ORG_USER }, WRITTEN);
+    await job(100, [[40, () => byHand(other)]], [line(1), line(2, other)]);
+
+    expect(kept()).toEqual([expect.objectContaining({ id: OPPORTUNITY, was: WRITTEN })]);
+  });
+
+  it.each([
+    ['before the row that dates it', 100, 40, true],
+    ['after the row that dates it', 40, 100, true],
+    ['before a row that dates nothing', 100, 40, false],
+    ['after a row that dates nothing', 40, 100, false],
+  ])('keeps none of one its own login edits %s', async (_when, second, edited, dates) => {
+    if (!dates) org.datesAbove.clear();
+    await job(second, [[edited, byHand]]);
+
+    expect(org.all('OpportunityLineItem')).toHaveLength(2);
+    expect(kept()).toEqual([]);
+  });
+
+  it('reads every record its login dated meanwhile, two thousand at a time', async () => {
+    const last = fakeId('006', 9_999);
+    org.add('Opportunity', { Id: last, LastModifiedById: MEMORY_ORG_USER }, WRITTEN);
+    const many = Array.from({ length: 2_000 }, (_, n) => fakeId('006', n + 10));
+    const others = () => {
+      for (const Id of many) org.add('Opportunity', { Id, LastModifiedById: MEMORY_ORG_USER });
+      byHand(last);
+    };
+    await job(100, [[40, others]], [line(1), line(2, last)]);
+
+    expect(kept().map(({ id }) => id)).toEqual([OPPORTUNITY]);
+  });
+
+  it.each([
+    ['keeps the date a delete gave it', 100, [], 1],
+    ['keeps none of one its own login edits after the delete', 40, [[100, byHand]], 0],
+  ] as ReadonlyArray<[string, number, Acts, number]>)('%s', async (_what, second, acts, lines) => {
+    vi.useFakeTimers({ now: Date.now() });
+    const destroy = org.destroy.bind(org);
+    const ids = [fakeId('00k', 1)];
+    vi.spyOn(org, 'destroy').mockImplementation(
+      lasting(second, () => destroy('OpportunityLineItem', ids), acts) as typeof destroy,
+    );
+    await through(datesIn(ORG, 'mine').watching(org).destroy('OpportunityLineItem', ids));
+
+    expect(org.all('OpportunityLineItem')).toEqual([]);
+    expect(kept()).toHaveLength(lines);
+  });
+
+  it('keeps none of one edited by hand where every row was refused', async () => {
+    org.refuseCreate = () => ({ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'No' });
+    await job(40, [[40, byHand]]);
+
+    expect(org.all('OpportunityLineItem')).toHaveLength(1);
+    expect(kept()).toEqual([]);
+  });
+});
+
+describe('a link of a file to a record, which keeps no date but its stamp and is read by no id', () => {
+  it('is found by the record it dated', async () => {
+    org.add('ContentDocument', { Id: FILE }, WRITTEN);
+    org.changeSchema('ContentDocumentLink', [lookup('LinkedEntityId', 'Opportunity')]);
+    org.datesAbove.set('ContentDocumentLink', ['LinkedEntityId']);
+    const query = org.query.bind(org);
+    vi.spyOn(org, 'query').mockImplementation(async (soql, ...rest) => {
+      if (/FROM ContentDocumentLink WHERE Id\b/.test(soql)) throw new Error('MALFORMED_QUERY');
+      return query(soql, ...rest);
+    });
+    await datesIn(ORG, 'mine')
+      .writing(org, org)
+      .create('ContentDocumentLink', [
+        { ContentDocumentId: FILE, LinkedEntityId: OPPORTUNITY, ShareType: 'V' },
+      ]);
+
+    expect(kept()).toEqual([expect.objectContaining({ id: OPPORTUNITY, was: WRITTEN })]);
+  });
+});
+
 describe('what it costs', () => {
   const sentBy = async (write: () => Promise<unknown>): Promise<number> => {
     const before = org.requests;
@@ -191,6 +303,7 @@ describe('what it costs', () => {
   it(`stays under ${READS_AT_MOST} requests, the writes made all the same`, async () => {
     // An org of thirty thousand opportunities, each dated anew by its line.
     const dated = new Map<string, string>();
+    const under = new Map<string, unknown>();
     let asked = 0;
     const wide = {
       query: async (soql: string) => {
@@ -203,6 +316,7 @@ describe('what it costs', () => {
             Id,
             LastModifiedDate: dated.get(Id) ?? WRITTEN,
             LastModifiedById,
+            OpportunityId: under.get(Id),
           })),
         };
       },
@@ -214,8 +328,12 @@ describe('what it costs', () => {
     };
     const create = vi.fn(async (_object: string, rows: Array<Record<string, unknown>>) => {
       const now = new Date().toISOString();
-      for (const { OpportunityId } of rows) dated.set(String(OpportunityId), now);
-      return rows.map((_, n) => ({ id: fakeId('00k', n), success: true, errors: [] }));
+      return rows.map(({ OpportunityId }) => {
+        const id = fakeId('00k', under.size + 1);
+        under.set(id, OpportunityId);
+        for (const one of [id, String(OpportunityId)]) dated.set(one, now);
+        return { id, success: true, errors: [] };
+      });
     });
     const writer = datesIn(ORG, 'mine').writing(wide, { create });
     for (let from = 0; from < 30_000; from += 200) {

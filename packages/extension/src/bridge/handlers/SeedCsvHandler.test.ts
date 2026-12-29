@@ -413,8 +413,9 @@ describe('SeedCsvHandler', () => {
       const alone = await priced();
       noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
 
-      // A describe, and what each call of 200 goes under, before and after it, three levels up.
-      expect(await priced()).toBe(alone + 1 + 3 * 6);
+      // A describe, and, for each call of 200, what it goes under, before and
+      // after it, three levels up, and its rows.
+      expect(await priced()).toBe(alone + 1 + 3 * 7);
     });
 
     it('counts the API requests of the rows it sends alone, not of one left out for a number it cannot read', async () => {

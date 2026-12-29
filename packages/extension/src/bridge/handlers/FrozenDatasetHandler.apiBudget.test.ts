@@ -834,9 +834,9 @@ describe('frozen:load, the daily API requests its target has left', () => {
     const alone = await priced();
     noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
 
-    // Of the accounts and of the contact, a describe, and what their one call
-    // goes under, before and after it, three levels up.
-    expect(await priced()).toBe((alone ?? 0) + 2 * (1 + 6));
+    // Of the accounts and of the contact, a describe, what their one call goes
+    // under, before and after it, three levels up, and its rows.
+    expect(await priced()).toBe((alone ?? 0) + 2 * (1 + 7));
   });
 
   it('counts the lease of its mute: a load that fits without it is refused with it', async () => {

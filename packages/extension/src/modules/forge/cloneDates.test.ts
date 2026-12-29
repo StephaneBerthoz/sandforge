@@ -39,7 +39,8 @@ function targetOf(over: Partial<DatedTarget> = {}) {
     queryRecords: async (_orgId, soql) => {
       asked.push(soql);
       const ids = [...soql.matchAll(/'(\w{18})'/g)].map(([, id]) => id);
-      return ids.map((Id) => ({ Id, LastModifiedDate: at, LastModifiedById: USER }));
+      const row = { CreatedDate: at, LastModifiedDate: at, LastModifiedById: USER };
+      return ids.map((Id) => ({ Id, ...row, AccountId: ACCOUNT }));
     },
     describeFields: async (_orgId, objectApiName) => [
       { name: 'Name', isReference: false },
@@ -129,8 +130,8 @@ describe('the dates a clone moves on the records of other runs', () => {
     expect(dates.readsAtMost(objects)).toBe(0);
 
     dates.begin(target, ORG);
-    // A describe an object, then a call of 200 read at three levels, before and after.
-    expect(dates.readsAtMost(objects)).toBe(1 + 6 + 1 + 3 * 6);
+    // A describe an object, then of a call of 200: three levels, before and after, and its rows.
+    expect(dates.readsAtMost(objects)).toBe(1 + 7 + 1 + 3 * 7);
     expect(dates.readsAtMost([{ rows: [], counted: { rows: 1_000_000 } }])).toBe(READS_AT_MOST);
 
     dates.begin(target, OTHER);

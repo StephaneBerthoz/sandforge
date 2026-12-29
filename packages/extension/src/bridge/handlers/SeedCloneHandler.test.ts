@@ -2776,13 +2776,14 @@ describe('SeedCloneHandler', () => {
           ),
         );
 
-        // Beside its other requests, the contact's describe, and what each
-        // 200 of them go under, before and after the write, three levels up.
+        // Beside its other requests, the contact's describe, and, for each 200
+        // of them, what they go under, before and after the write, three levels
+        // up, and their rows.
         expect(posted(deps, 'operation:failed')).toEqual([
           expect.objectContaining({
             payload: expect.objectContaining({
               error: expect.stringContaining(
-                `The run takes about ${14 + 5 + 4 + (1 + 2 * 6)} API requests`,
+                `The run takes about ${14 + 5 + 4 + (1 + 2 * 7)} API requests`,
               ),
             }),
           }),

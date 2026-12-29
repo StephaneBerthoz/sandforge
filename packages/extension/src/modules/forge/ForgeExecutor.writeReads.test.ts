@@ -317,9 +317,9 @@ describe('the requests a clone sends its target besides its rows', () => {
 
     noteStorageWritten(DATED_ORG, { Account: 1 }, { over: [] });
     const besideAnother = await run(false, withDates());
-    // A describe of each object, and its calls of 200 read before and after, three levels up.
+    // A describe of each object, and its calls of 200: three levels up, before and after, and their rows.
     expect(besideAnother.boundary.writeReads).toBe(
-      (alone.boundary.writeReads ?? 0) + 3 * 1 + 6 * (1 + 2 + 1),
+      (alone.boundary.writeReads ?? 0) + 3 * 1 + 7 * (1 + 2 + 1),
     );
     expect((await run(true, withDates())).priced).toEqual(besideAnother.priced);
     expect(asked.mock.calls).toEqual([['tgt'], ['tgt'], ['tgt']]);

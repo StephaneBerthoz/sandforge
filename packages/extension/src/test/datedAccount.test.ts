@@ -36,6 +36,25 @@ describe('an org whose account every write dates anew', () => {
     expect(await dateOf(files)).toEqual(now);
   });
 
+  it('says the rows written were saved as it was dated, under it', async () => {
+    const org = withDatedAccount({ sobject: () => ({ create: async () => [] }) });
+    const { query, sobject } = org as unknown as {
+      query: (soql: string) => Promise<{ records: unknown[] }>;
+      sobject: () => { create: () => Promise<unknown> };
+    };
+    await sobject().create();
+
+    const rows = 'SELECT Id, CreatedDate, LastModifiedDate, AccountId FROM Contact WHERE Id IN';
+    expect((await query(`${rows} ('003000000000001AAA')`)).records).toEqual([
+      {
+        Id: '003000000000001AAA',
+        CreatedDate: DATED_LINE.now,
+        LastModifiedDate: DATED_LINE.now,
+        AccountId: DATED_ACCOUNT,
+      },
+    ]);
+  });
+
   it('is one another run wrote to, with no date kept yet', () => {
     withDatedAccount({});
     expect(othersNotedIn(DATED_ORG, 'mine').objects.has('Account')).toBe(true);

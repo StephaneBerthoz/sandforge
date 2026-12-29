@@ -28,6 +28,21 @@ export const DATED_LINE = {
   nowBy: RUNS_AS,
 };
 
+/** The read back of the rows a write made, by their ids. */
+const ROWS_WRITTEN = /^SELECT Id, CreatedDate, LastModifiedDate, (\w+) FROM \w+ WHERE Id IN \(/;
+
+/** Those rows, each under the account and saved as it was dated. */
+function rowsUnder(soql: string, at: string) {
+  const [, lookup] = ROWS_WRITTEN.exec(soql) ?? [];
+  const records = [...soql.matchAll(/'(\w+)'/g)].map(([, Id]) => ({
+    Id,
+    CreatedDate: at,
+    LastModifiedDate: at,
+    [lookup]: DATED_ACCOUNT,
+  }));
+  return { done: true, totalSize: records.length, records };
+}
+
 type Call = (...args: never[]) => unknown;
 
 /** A connection a test fakes, as far as it goes. */
@@ -61,8 +76,10 @@ export function withDatedAccount<C extends object>(connection: C): C {
               { Id: DATED_ACCOUNT, LastModifiedDate: at, LastModifiedById: RUNS_AS },
             ].filter(({ Id }) => soql.includes(Id)),
           })
-        : ((query as ((soql: string) => unknown) | undefined)?.(soql) ??
-          Promise.resolve({ done: true, totalSize: 0, records: [] }))) as Call,
+        : ROWS_WRITTEN.test(soql)
+          ? Promise.resolve(rowsUnder(soql, at))
+          : ((query as ((soql: string) => unknown) | undefined)?.(soql) ??
+            Promise.resolve({ done: true, totalSize: 0, records: [] }))) as Call,
     soap: { getUserInfo: async () => ({ userId: RUNS_AS }) },
     sobject: (objectApiName: string) =>
       Object.fromEntries(

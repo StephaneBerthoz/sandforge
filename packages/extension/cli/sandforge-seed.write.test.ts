@@ -966,8 +966,9 @@ describe('a seed from the command line', () => {
     const alone = await priced('--dry-run');
     noteStorageWritten('00D000000000002AAA', { Account: 1 }, { over: [] });
 
-    // A describe, and what one call of 150 assets goes under, before and after it, three levels up.
-    expect(await priced('--dry-run')).toBe(alone + 1 + 6);
+    // A describe, and, of one call of 150 assets, what it goes under, before and
+    // after it, three levels up, and its rows.
+    expect(await priced('--dry-run')).toBe(alone + 1 + 7);
     expect(around).not.toHaveBeenCalled();
     await priced();
     expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual([

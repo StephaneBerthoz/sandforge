@@ -4,7 +4,7 @@
  * the first removal dates anew of the other run's records is no change since
  * that run, and what a person changes of them, before or after it, still is.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_ORG_USER, type MemoryChild } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
 import { noteRunBegun, noteRunWritten } from '../audit/auditTrail';
@@ -94,6 +94,8 @@ interface Run {
   kind: Kind;
   /** The second it began, of the earlier run's. */
   from: number;
+  /** The seconds it wrote for: a minute, unless told. */
+  lasted?: number;
   created: Records;
 }
 
@@ -131,12 +133,12 @@ const planOf = ({ created }: Run) => {
 
 /** Take a run back, as its removal does, and say what is left of its records, by object. */
 async function takenBack(run: Run, includeChanged = false): Promise<Record<string, number>> {
-  const { id, kind, from } = run;
+  const { id, kind, from, lasted = 60 } = run;
   const target: RemovalOrg = datesIn(ORG, id).watching(org);
   if (kind === 'clone' || kind === 'load') {
     await removeRunRecords(target, planOf(run), {
       runStartedAt: new Date(sec(from)),
-      runEndedAt: new Date(sec(from + 60)),
+      runEndedAt: new Date(sec(from + lasted)),
       includeChanged,
       sayTakenUnderKept: true,
       runUserId: MEMORY_ORG_USER,
@@ -150,9 +152,9 @@ async function takenBack(run: Run, includeChanged = false): Promise<Record<strin
       targetOrgId: ORG,
       startedAt: sec(from),
       firstWrittenAt: sec(from + 2),
-      lastWriteAt: sec(from + 60),
-      lastWrittenAt: sec(from + 60),
-      end: { at: sec(from + 61), status: 'success' },
+      lastWriteAt: sec(from + lasted),
+      lastWrittenAt: sec(from + lasted),
+      end: { at: sec(from + lasted + 1), status: 'success' },
       created: planOf(run),
       ...(kept.has(id) ? { removal: kept.get(id) } : {}),
     };
@@ -226,8 +228,11 @@ const PAIRS: ReadonlyArray<readonly [later: Kind, earlier: Kind]> = [
 ];
 const ROLE_OF = 'a contact role, that dates its opportunity and the account that sums it';
 
+/** The org's clock is this machine's, moved with it by a test. */
+const CLOCK = { now: () => Date.now() };
+
 beforeEach(() => {
-  org = new MemoryRestoreOrg(RELATIONSHIPS);
+  org = new MemoryRestoreOrg(RELATIONSHIPS, CLOCK);
   kept = new Map();
   for (const [objectApiName, fields] of Object.entries(DATED)) {
     org.datesAbove.set(objectApiName, fields);
@@ -251,6 +256,8 @@ beforeEach(() => {
     org.add('User', { Id, UserType: 'Standard', Name });
   }
 });
+
+afterEach(() => void vi.useRealTimers());
 
 describe('two runs tied in one org, the later taken back first', () => {
   describe.each(Object.entries(TIED))('by %s', (_tie, { earlier, later }) => {
@@ -375,6 +382,70 @@ describe('a run that writes lines under the opportunity of another, which the or
     };
     expect(await takenBack(after)).toEqual({});
     expect(await takenBack(before)).toEqual({});
+  });
+});
+
+describe('a job of three minutes under the account of another run, which someone edits meanwhile', () => {
+  /**
+   * The later run's job, `under` the account its rows: they go in `at` seconds
+   * after it began, and `edited`, if told, is when the account is by hand.
+   */
+  const job = async (objectApiName: string, at: number, edited?: number, by = MEMORY_ORG_USER) => {
+    const from = (Date.now() - BEGAN) / 1000;
+    noteRunBegun({ action: 'sync_execute', orgId: ORG, operationId: 'later' }, 0, new Date());
+    vi.useFakeTimers({ now: Date.now() });
+    const later = (second: number, act: () => void) => setTimeout(act, second * 1000);
+    const insert = (_object: string, rows: Array<Record<string, unknown>>): Promise<unknown> =>
+      new Promise((answer) => {
+        let made: Promise<unknown> | undefined;
+        later(at, () => (made = org.create(objectApiName, rows)));
+        if (edited !== undefined) {
+          later(edited, () => org.edit('Account', ACCOUNT, { Phone: '+33 1 00' }, by));
+        }
+        later(180, () => answer(made));
+      });
+    const written = datesIn(ORG, 'later')
+      .writing(org, { insert })
+      .insert(objectApiName, [{ AccountId: ACCOUNT }]);
+    await vi.advanceTimersByTimeAsync(181_000);
+    await written;
+    vi.useFakeTimers({ now: Date.now() + 60_000, toFake: ['Date'] });
+    const created = org.all(objectApiName).map(({ Id }) => [objectApiName, String(Id)] as const);
+    return { id: 'later', kind: 'sync', from, lasted: 180, created } as const satisfies Run;
+  };
+  let before: Run;
+
+  beforeEach(() => {
+    before = wrote('earlier', 'clone', 0, [['Account', ACCOUNT]]);
+  });
+
+  it('takes both back whole when nobody did', async () => {
+    const after = await job('Opportunity', 90);
+
+    expect(await takenBack(after)).toEqual({});
+    expect(await takenBack(before)).toEqual({});
+  });
+
+  it.each([
+    ['a write that dates no account, before its rows', 'Contact', 90, 20],
+    ['a write that dates no account, after its rows', 'Contact', 40, 100],
+    ['a write that dates it, before its rows', 'Opportunity', 90, 20],
+    ['a write that dates it, after its rows', 'Opportunity', 40, 100],
+  ])(
+    'keeps the account edited by the login the run writes as: %s',
+    async (_, object, at, edited) => {
+      const after = await job(object, at, edited);
+
+      expect(await takenBack(after)).toEqual({});
+      expect(await takenBack(before)).toEqual({ Account: 1 });
+    },
+  );
+
+  it('keeps the account a colleague edited before its rows went in', async () => {
+    const after = await job('Opportunity', 90, 20, COLLEAGUE);
+
+    expect(await takenBack(after)).toEqual({});
+    expect(await takenBack(before)).toEqual({ Account: 1 });
   });
 });
 

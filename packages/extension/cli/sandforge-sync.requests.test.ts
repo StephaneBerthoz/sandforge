@@ -499,8 +499,9 @@ describe('sandforge-sync --json, its API requests', () => {
     const alone = await priced('--dry-run');
     noteStorageWritten('00D000000000002AAA', { Account: 1 }, { over: [] });
 
-    // A describe, and what one call of 150 accounts goes under, before and after it, three levels up.
-    expect(await priced('--dry-run')).toBe((alone ?? 0) + 1 + 6);
+    // A describe, what one call of 150 accounts goes under, before and after it, three levels up,
+    // and when they were saved.
+    expect(await priced('--dry-run')).toBe((alone ?? 0) + 1 + 7);
     expect(around).not.toHaveBeenCalled();
     await priced();
     expect(around.mock.calls.map(([, { objectApiName, does }]) => [objectApiName, does])).toEqual([
