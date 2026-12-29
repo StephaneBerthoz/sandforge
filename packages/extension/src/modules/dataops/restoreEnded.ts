@@ -6,6 +6,7 @@ import type {
   RestoreNotice,
   RestoreShortObject,
 } from '@sandforge/shared';
+import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 
 /** The counts of a restore, as its answer carries them. */
 type RestoreTotals = Required<
@@ -38,11 +39,27 @@ export interface RestoreEnding {
 const noticesLeft = (notices: RestoreEnding['notices']): RestoreNotice[] =>
   notices.flatMap(({ code, params = {} }) => (code === undefined ? [] : [{ code, params }]));
 
-/** What the error of a restore that broke part way says, by `said`, what broke it, and by code. */
-export const restoreBrokenOf = (
-  said: string,
+/**
+ * The error that broke a restore, or an erasure, part way, with what it had
+ * told or written before: as it came when it had nothing to say.
+ *
+ * @param sentences - What it has to say, as the log has it; an empty one for nothing.
+ * @param notices - The same by code, for the page, which has what broke it apart.
+ */
+export function brokenPartWay(
+  err: unknown,
+  sentences: readonly string[],
   notices: RestoreEnding['notices'],
-): RestoreBroken => ({ said, notices: noticesLeft(notices) });
+): { error: unknown; restoreBroken?: RestoreBroken } {
+  const told = sentences.filter((sentence) => sentence !== '').join(' ');
+  if (told === '') return { error: err };
+  const said = extractErrorMessage(err);
+  return {
+    // Its cause says whose session ended, for the page to offer Reconnect.
+    error: new Error(`${said.replace(/\.?$/, '.')} ${told}`, { cause: err }),
+    restoreBroken: { said, notices: noticesLeft(notices) },
+  };
+}
 
 /**
  * What the notification of a restore says, for the panel to say it in the

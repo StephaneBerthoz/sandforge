@@ -32,7 +32,7 @@ export interface RestoreLeftMasked {
   after: { objectApiName: string; slices: number[] };
 }
 
-/** What a restore says beside its own words, by the code of the notification that says it alone. */
+/** What a restore, or an erasure, says beside its own words, by the code of the notification that says it alone. */
 export interface RestoreNotice {
   code: string;
   params: Record<string, string | number>;
@@ -49,8 +49,8 @@ export interface RunNotice {
 }
 
 /**
- * What a restore that broke part way says, for its page to word it: the
- * `message` of its error says both, in English.
+ * What a restore, or an erasure, that broke part way says, for its page to
+ * word it: the `message` of its error says both, in English.
  */
 export interface RestoreBroken {
   /** What broke it, as it was said. */

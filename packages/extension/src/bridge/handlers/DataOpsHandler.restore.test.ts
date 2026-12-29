@@ -737,6 +737,25 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(last('notification')?.message).toContain(RUN_FORGOTTEN);
     });
 
+    it('are said to be masked by the next run too by a restore that broke once they were back', async () => {
+      const org = await backedUp(['Account']);
+      maskingPastTheContacts();
+      org.delete('Account', ACCOUNT_ID);
+      (org.object('Account').bin[0] as Row).Name = 'changed since';
+      org.afterUndelete = () => (org.down = true);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.object('Contact').rows).toHaveLength(4);
+      expect(last('dataops:error')).toMatchObject({
+        message: expect.stringMatching(/ECONNRESET\. Where a masking of these records had stopped/),
+        restoreBroken: {
+          said: expect.stringMatching(/ECONNRESET$/),
+          notices: [{ code: 'MASKING_STARTS_OVER', params: {} }],
+        },
+      });
+    });
+
     it('are said not looked for, with what to run then, when the org would not say what comes along', async () => {
       const org = await backedUp(['Account']);
       maskingPastTheContacts();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { restoreBrokenOf, restoreEndedOf } from './restoreEnded.js';
+import { brokenPartWay, restoreEndedOf } from './restoreEnded.js';
 
 const TOTALS = { totalRestored: 3, totalBroughtBack: 1, totalFailed: 2, totalUnchanged: 4 };
 const NONE = {
@@ -111,12 +111,21 @@ describe('restoreEndedOf', () => {
   });
 });
 
-describe('restoreBrokenOf', () => {
-  it('sets what broke the restore apart from what it told before, by code', () => {
-    // The duplicate rules left nothing: no code.
-    expect(restoreBrokenOf('socket hang up', [STARTS_OVER, {}])).toEqual({
-      said: 'socket hang up',
-      notices: [STARTS_OVER],
+describe('brokenPartWay', () => {
+  it('says what it has to say after what broke it in the log, and apart, by code, for the page', () => {
+    const ended = new Error('Session of uat expired');
+    const broken = brokenPartWay(ended, ['A masking starts over.', ''], [STARTS_OVER, {}]);
+
+    expect(broken).toEqual({
+      error: new Error('Session of uat expired. A masking starts over.'),
+      restoreBroken: { said: 'Session of uat expired', notices: [STARTS_OVER] },
     });
+    // Whose session ended is read from the cause: the page then offers Reconnect.
+    expect((broken.error as Error).cause).toBe(ended);
+  });
+
+  it('leaves the error as it came when it has nothing to say', () => {
+    const err = new Error('socket hang up');
+    expect(brokenPartWay(err, ['', ''], [{}])).toEqual({ error: err });
   });
 });

@@ -173,6 +173,7 @@ import { ValuesNotPutBack } from '../../modules/dataops/putBackWithout.js';
 import { runsPutBackOf } from '../../modules/dataops/maskingsAhead.js';
 import type { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
 import { addKept, RestoreWrites } from '../../modules/dataops/restoreWrites.js';
+import { maskingsSaid } from '../../modules/dataops/maskingsTold.js';
 import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
@@ -333,7 +334,7 @@ import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
 import { giveUpMasking } from './giveUpMasking.js';
-import { restoreEndedOf, restoreBrokenOf } from '../../modules/dataops/restoreEnded.js';
+import { brokenPartWay, restoreEndedOf } from '../../modules/dataops/restoreEnded.js';
 import { RowRefusals, wroteNothing } from '../../modules/dataops/rowRefusals.js';
 import {
   NOTHING_TO_RESUME,
@@ -3836,6 +3837,8 @@ export class DataOpsHandler implements DomainHandler {
     let duplicatesWatch: DuplicatesWatch | undefined;
     /** What it tells the maskings left stopped of the records it brings back. */
     let comingBack: RestoreTelling | undefined;
+    /** The maskings of the org that stopped part way, told of each record before it is put back. */
+    const putBack = this.runsPutBack(payload.orgId);
 
     try {
       if (this.dmlTracker.isDuplicate(rollbackOpId)) {
@@ -4258,8 +4261,6 @@ export class DataOpsHandler implements DomainHandler {
         backupMeta.origin === 'sync' && payload.includeChanged !== true
           ? await changesSince(ofRun, conn)
           : undefined;
-      /** The maskings of the org that stopped part way, told of each record before it is put back. */
-      const putBack = this.runsPutBack(payload.orgId);
       comingBack = tellingRestore(
         putBack,
         conn,
@@ -4743,36 +4744,24 @@ export class DataOpsHandler implements DomainHandler {
       // What the duplicate rules wrote for the records it put back before it
       // failed, read as a restore that ended reads it.
       const duplicates = await duplicatesWatch?.read();
-      const duplicatesSaid = [
-        ...(comingBack?.notes() ?? []),
-        maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
-      ]
-        .filter((said) => said)
-        .join(' ');
-      sayBroughtBack();
-      const said = extractErrorMessage(err);
-      // Dual channel, single display (see handleBackup).
-      sendHandlerError(
-        this.deps,
-        'dataops:rollback',
-        'dataops:error',
-        msg,
-        duplicatesSaid ? new Error(`${said.replace(/\.?$/, '.')} ${duplicatesSaid}`) : err,
-        {
-          code: guardRefusalCode(err),
-          extraPayload: {
-            ...(duplicates ? { duplicates } : {}),
-            ...(duplicatesSaid
-              ? {
-                  restoreBroken: restoreBrokenOf(said, [
-                    ...(comingBack?.notices() ?? []),
-                    duplicatesNotice(duplicates),
-                  ]),
-                }
-              : {}),
-          },
-        },
+      const { error, restoreBroken } = brokenPartWay(
+        err,
+        [
+          ...(comingBack?.notes() ?? []),
+          ...maskingsSaid(putBack, dataOpsVoiceOf(payload), this.onCommandLine),
+          maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
+        ],
+        [...(comingBack?.notices() ?? []), ...putBack.notices(), duplicatesNotice(duplicates)],
       );
+      sayBroughtBack();
+      // Dual channel, single display (see handleBackup).
+      sendHandlerError(this.deps, 'dataops:rollback', 'dataops:error', msg, error, {
+        code: guardRefusalCode(err),
+        extraPayload: {
+          ...(duplicates ? { duplicates } : {}),
+          ...(restoreBroken ? { restoreBroken } : {}),
+        },
+      });
       sendOperationFailed(this.deps, rollbackOpId, extractErrorMessage(err), true, {
         context: failure,
       });

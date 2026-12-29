@@ -27,6 +27,7 @@ import {
   watchDuplicates,
   type DuplicatesWatch,
 } from '../../modules/dataops/maskingDuplicates.js';
+import { brokenPartWay } from '../../modules/dataops/restoreEnded.js';
 import {
   alsoRefusedPayload,
   dataOpsAutomationOrgOf,
@@ -833,18 +834,19 @@ export class DataOpsComplianceHandler implements DomainHandler {
         // Stopped half way: logged with what it had written, and said as the
         // failure, or the cancel, it is, with what its duplicate rules wrote
         // for what it had overwritten.
-        const said = duplicatesSaid();
-        sendHandlerError(
-          this.deps,
-          'dataops:dsr:erase',
-          'dataops:error',
-          msg,
-          new Error(said ? `${result.error} ${said}` : result.error),
-          {
-            ...(result.cancelled ? { code: RUN_CANCELLED } : {}),
-            extraPayload: { ...muteSaid(), ...(duplicates ? { duplicates } : {}) },
-          },
+        const { error, restoreBroken } = brokenPartWay(
+          result.error,
+          [duplicatesSaid()],
+          [duplicatesNotice(duplicates)],
         );
+        sendHandlerError(this.deps, 'dataops:dsr:erase', 'dataops:error', msg, error, {
+          ...(result.cancelled ? { code: RUN_CANCELLED } : {}),
+          extraPayload: {
+            ...muteSaid(),
+            ...(duplicates ? { duplicates } : {}),
+            ...(restoreBroken ? { restoreBroken } : {}),
+          },
+        });
         return;
       }
       const response = buildResponse(this.deps, msg, 'dataops:dsr:erase:response', {
