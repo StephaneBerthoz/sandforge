@@ -1702,6 +1702,9 @@ describe('SeedCloneHandler', () => {
         objects = ['Contact', 'Opportunity', 'OpportunityContactRole'],
         /** Roles of its contact someone else makes under the deal's copy, answered first. */
         alsoMade: ReadonlyArray<{ Id: string; Role: string; CreatedDate: string }> = [],
+        /** What the source's role holds besides, in fields of the target's types. */
+        role: { holds: Record<string, unknown>; fields: unknown[] } = { holds: {}, fields: [] },
+        options: Record<string, unknown> = {},
       ) {
         const reference = (name: string, ...referenceTo: string[]) => ({
           name,
@@ -1726,6 +1729,7 @@ describe('SeedCloneHandler', () => {
                     reference('ContactId', 'Contact'),
                     { name: 'Role', type: 'picklist' },
                     { name: 'IsPrimary', type: 'boolean' },
+                    ...role.fields,
                   ]
                 : name === 'Opportunity'
                   ? [
@@ -1751,6 +1755,7 @@ describe('SeedCloneHandler', () => {
                     ContactId: BUYER,
                     Role: 'Decision Maker',
                     IsPrimary: true,
+                    ...role.holds,
                   },
                 ],
         );
@@ -1794,12 +1799,16 @@ describe('SeedCloneHandler', () => {
         await handler.handle(
           buildMsg(
             'seed:clone:execute',
-            clonePayload({ objects: objects.map((objectApiName) => ({ objectApiName })) }),
+            clonePayload({
+              objects: objects.map((objectApiName) => ({ objectApiName })),
+              ...options,
+            }),
           ),
         );
 
         const [response] = posted(deps, 'seed:clone:execute:response');
         return {
+          contactPoints: (response.payload as { contactPoints?: unknown }).contactPoints,
           roles,
           inserted: writer.insert.mock.calls
             .filter((c) => c[0] === 'OpportunityContactRole')
@@ -1830,6 +1839,57 @@ describe('SeedCloneHandler', () => {
         expect(updated).toEqual([{ Id: PLATFORM_ROLE, Role: 'Decision Maker' }]);
         expect(result).toMatchObject({ insertedCount: 0, linkedCount: 1, writtenByThePlatform: 1 });
         expect(result?.idMappings).toContainEqual({ sourceId: ROLE, targetId: PLATFORM_ROLE });
+      });
+
+      /** The email address and the phone number the source's role holds, in custom fields. */
+      const REACHABLE = {
+        holds: { Reach_Email__c: 'jane@acme.com', Reach_Phone__c: '+1 415 555 0100' },
+        fields: [
+          { name: 'Reach_Email__c', type: 'email', length: 80 },
+          { name: 'Reach_Phone__c', type: 'phone', length: 40 },
+        ],
+      };
+
+      it("gives the platform's role the email and the phone number of the source's made unreachable, and counts them", async () => {
+        const { inserted, updated, contactPoints } = await cloneTheDeal(undefined, [], REACHABLE);
+
+        expect(inserted).toEqual([]);
+        expect(updated).toEqual([
+          {
+            Id: PLATFORM_ROLE,
+            Role: 'Decision Maker',
+            Reach_Email__c: 'jane@acme.com.invalid',
+            Reach_Phone__c: expect.stringMatching(/^\+3 363 998 \d{4}$/),
+          },
+        ]);
+        expect(contactPoints).toEqual({
+          neutralized: true,
+          fields: [
+            {
+              objectApiName: 'OpportunityContactRole',
+              field: 'Reach_Email__c',
+              kind: 'email',
+              values: 1,
+            },
+            {
+              objectApiName: 'OpportunityContactRole',
+              field: 'Reach_Phone__c',
+              kind: 'phone',
+              values: 1,
+            },
+          ],
+          values: 2,
+        });
+      });
+
+      it("gives the platform's role both as the source holds them when the run keeps them", async () => {
+        const { updated } = await cloneTheDeal(undefined, [], REACHABLE, {
+          keepContactPoints: true,
+        });
+
+        expect(updated).toEqual([
+          { Id: PLATFORM_ROLE, Role: 'Decision Maker', ...REACHABLE.holds },
+        ]);
       });
 
       it("links the source's role to the platform's, never to one of the buyer made under the copy after it, which the target answers first", async () => {

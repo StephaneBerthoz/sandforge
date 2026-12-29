@@ -1850,6 +1850,21 @@ export class SeedCloneHandler implements DomainHandler {
       };
 
       /**
+       * What every row goes through before the target is sent any of it, an
+       * insert's or the fields given to a role the platform wrote: without
+       * the encrypted fields read masked and the users the target lacks, its
+       * email addresses and phone numbers made unreachable.
+       */
+      const makeReadyToGo = async (
+        objectApiName: string,
+        rows: Record<string, unknown>[],
+      ): Promise<void> => {
+        await withoutMaskedFields(objectApiName, rows);
+        await withoutUsersTheTargetLacks(objectApiName, rows);
+        makeUnreachable(objectApiName, rows);
+      };
+
+      /**
        * Write rows of an object: its outcomes, one per row, and whether a
        * cancel stopped the write. An aborted upload wrote none of them, a REST
        * write stopped between two batches wrote the records before, which
@@ -1865,16 +1880,13 @@ export class SeedCloneHandler implements DomainHandler {
         writeRecords: Record<string, unknown>[],
         sourceRecords: readonly Record<string, unknown>[],
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
-        await withoutMaskedFields(objectApiName, writeRecords);
-        await withoutUsersTheTargetLacks(objectApiName, writeRecords);
+        await makeReadyToGo(objectApiName, writeRecords);
         await currencies.convert(
           objectApiName,
           describeMap.get(objectApiName),
           writeRecords,
           sourceRecords,
         );
-        // Whatever else held a row back or linked it before.
-        makeUnreachable(objectApiName, writeRecords);
         if (writeRecords.length > 0) wrote = true;
         const { outcomes, stoppedBy } = await insertCopies({
           objectApiName,
@@ -2100,10 +2112,15 @@ export class SeedCloneHandler implements DomainHandler {
        */
       const giveTheRolesTheirFields = async (
         linkedRows: ReadonlyArray<readonly [Record<string, unknown>, string]>,
-        linkedWrites: readonly Record<string, unknown>[],
+        linkedWrites: Record<string, unknown>[],
       ): Promise<void> => {
         const describe = describeMap.get(OPPORTUNITY_CONTACT_ROLE);
+        // Linked, they left the rows `write` makes ready: given as read, an
+        // address of the source went into the target on the platform's role.
+        await makeReadyToGo(OPPORTUNITY_CONTACT_ROLE, linkedWrites);
         const updates: Array<Record<string, unknown> & { Id: string }> = [];
+        /** The row each update gives the fields of, counted once the target takes it. */
+        const rowOf: Record<string, unknown>[] = [];
         linkedRows.forEach(([row, id], i) => {
           const held = platformRoles.get(String(row['Id'])) ?? {};
           const lacks = Object.entries(linkedWrites[i] ?? {}).filter(
@@ -2113,7 +2130,9 @@ export class SeedCloneHandler implements DomainHandler {
               value !== undefined &&
               String(held[field] ?? '') !== String(value),
           );
-          if (lacks.length > 0) updates.push({ Id: id, ...Object.fromEntries(lacks) });
+          if (lacks.length === 0) return;
+          updates.push({ Id: id, ...Object.fromEntries(lacks) });
+          rowOf.push(linkedWrites[i]);
         });
         if (updates.length === 0 || cancelled || abortController.signal.aborted) return;
         let answers: Awaited<ReturnType<BulkDataWriter['update']>>;
@@ -2125,6 +2144,11 @@ export class SeedCloneHandler implements DomainHandler {
           cancelled = true;
           answers = updateErr.written;
         }
+        updates.forEach((sent, i) => {
+          if (answers[i]?.success) {
+            contactPoints?.wrote(OPPORTUNITY_CONTACT_ROLE, rowOf[i], { sent });
+          }
+        });
         const refused = updates.flatMap((update, i) =>
           answers[i]?.success ? [] : [`${update.Id}: ${answers[i]?.errors[0] ?? 'not updated'}`],
         );
