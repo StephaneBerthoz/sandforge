@@ -416,7 +416,8 @@ export function attestationMarkdown(verification: MaskingVerification): string {
     if (object.notKept !== undefined && object.notKept > 0) {
       lines.push(
         `${object.notKept} record(s) of ${object.objectApiName} are not in the snapshot: the ` +
-          'run left them as they were, not masked.',
+          'run left them as they were, not masked. Another run masks them, and the verification ' +
+          'of its own snapshot says so: this one stays incomplete.',
         '',
       );
     }

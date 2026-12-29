@@ -70,7 +70,7 @@ describe('the lines of a verification', () => {
 
     expect(lines).toContain(
       '    not masked by this run: 3 record(s) the snapshot holds no copy of, left as they were; ' +
-        'another run of it masks them',
+        'another run of it masks them: verify the snapshot of that run, as this one stays incomplete',
     );
     expect(lines.at(-1)).toBe(
       'Incomplete: no value was found left, but records were not read, no copy of them was kept, ' +

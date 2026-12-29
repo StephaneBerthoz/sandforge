@@ -68,7 +68,8 @@ export function verificationLines(verification: MaskingVerification): string[] {
     if (object.notKept !== undefined && object.notKept > 0) {
       lines.push(
         `    not masked by this run: ${object.notKept} record(s) the snapshot holds no copy of, ` +
-          'left as they were; another run of it masks them',
+          'left as they were; another run of it masks them: verify the snapshot of that run, ' +
+          'as this one stays incomplete',
       );
     }
     for (const field of object.fields.filter((f) => f.left > 0)) {

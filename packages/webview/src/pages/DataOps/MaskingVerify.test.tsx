@@ -193,7 +193,8 @@ describe('MaskingVerify', () => {
     expect(screen.queryByTestId('masking-verify-left-unsaid')).toBeNull();
     expect(screen.getByTestId('masking-verify-not-kept-Contact').textContent).toBe(
       'Contact: this run did not mask 2 records. Its backup holds no copy of them, so they were ' +
-        'left as they were. Another run masks them.',
+        "left as they were. Another run masks them: verify that run's own backup, as this one " +
+        'stays incomplete.',
     );
     expect(screen.queryByTestId('masking-verify-not-kept-Lead')).toBeNull();
   });

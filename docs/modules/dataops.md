@@ -1538,7 +1538,8 @@ those values. It writes nothing.
   before 1.95.0; and the objects whose records created during the run were not
   counted (`slices.lateNotCounted`); of a snapshot, per
   object, the records its run left as they were because it holds no copy of
-  them (`notKept`): this run did not mask them, and another does; and, of a
+  them (`notKept`): this run did not mask them, and another does. Verify the
+  backup of that other run then, as this one stays incomplete; and, of a
   snapshot too, that its run did not say every one of those (`leftUnsaid`): it
   was stopped before its end, could not look for the records created while it
   went, or could not update the snapshot. Resumed to its end, the run says them;

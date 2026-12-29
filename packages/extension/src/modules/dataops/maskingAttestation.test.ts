@@ -176,7 +176,9 @@ describe('the attestation of a masking', () => {
         'them was kept, or the run did not say all it left.',
     );
     expect(markdown).toContain(
-      '3 record(s) of Contact are not in the snapshot: the run left them as they were, not masked.',
+      '3 record(s) of Contact are not in the snapshot: the run left them as they were, not ' +
+        'masked. Another run masks them, and the verification of its own snapshot says so: this ' +
+        'one stays incomplete.',
     );
     for (const said of [text, markdown]) {
       expect(said).not.toContain('No value left');
