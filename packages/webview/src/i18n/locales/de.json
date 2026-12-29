@@ -9932,6 +9932,14 @@
       "explanation": "Der Datensatz ist gesperrt, meist durch einen Genehmigungsprozess, und nur ein Administrator oder der Genehmigende kann ihn bearbeiten.",
       "action": "Rufen Sie die Genehmigung in der Org zurück oder schließen Sie sie ab, oder verbinden Sie die Org mit einem Benutzer, der gesperrte Datensätze bearbeiten darf, und starten Sie dann erneut."
     },
+    "activatedOrder": {
+      "explanation": "Der Auftrag ist aktiviert, und keine Genehmigung hält ihn fest: Bis er wieder im Entwurf ist, löscht Salesforce ihn nicht und fügt ihm keine Produkte hinzu oder entfernt welche.",
+      "action": "Der Hinweis zum Auftrag sagt, warum er nicht auf Entwurf zurückgesetzt wurde, wenn die Org einen Grund genannt hat. Beheben Sie ihn, oder setzen Sie den Auftrag in der Org auf Entwurf zurück, und starten Sie dann erneut."
+    },
+    "activatedContract": {
+      "explanation": "Der Vertrag ist aktiviert, und keine Genehmigung hält ihn fest: Er behält, was er enthält, und geht nie auf Entwurf zurück.",
+      "action": "Um ihn zu entfernen, löschen Sie den Vertrag so, wie er ist, mit einem Benutzer, der aktivierte Verträge löschen darf: Was er enthält, geht mit. Der Hinweis zum Vertrag sagt, falls es einen gibt, was geblieben ist."
+    },
     "apiDisabledForOrg": {
       "explanation": "Diese Org erlaubt keinen API-Zugriff: Ihre Edition hat keine API, etwa Professional oder Essentials ohne das API-Add-on.",
       "action": "Verbinden Sie eine Org, deren Edition die API enthält — eine Developer Edition, eine Sandbox, Enterprise oder Unlimited —, oder bitten Sie Salesforce, die API für diese Org zu aktivieren."

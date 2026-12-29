@@ -240,6 +240,7 @@ import {
   keptForThoseThatStay,
   keptLines,
 } from './removal/keptWords.js';
+import { reasonLines } from './removal/reasonLines.js';
 import { namedIn, redatedByAutomationLines } from './removal/redatedByAutomation.js';
 import { undeletedLines } from './removal/undeletedLines.js';
 import { automationNames } from '../src/modules/forge/changedWhileWriting.js';
@@ -3880,7 +3881,7 @@ export function removalSummaryLines(
       `  ${o.objectApiName}: ${counts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...keptLines(o, namedIn(userNames), 'went'),
       ...tookAlongLines(o),
-      ...o.reasons.map((reason) => `      ${reason}`),
+      ...reasonLines(o.reasons),
     ]),
   ];
 }

@@ -141,6 +141,7 @@ import {
   previewObjectLines,
 } from './removal/previewWords.js';
 import { givenBackHere } from './removal/givenBackHere.js';
+import { reasonLines } from './removal/reasonLines.js';
 import { namedIn } from './removal/redatedByAutomation.js';
 import { lostSessionFirst } from './lostSession.js';
 import { relayTakes, relayedBy, startedByTheServer } from './relayWords.js';
@@ -2661,7 +2662,7 @@ export function messageLines(
           // What went with them that the load never wrote: made by hand since,
           // or with its records, by the target's automation as it wrote.
           ...tookAlongLines(o, along),
-          ...o.reasons.map((reason) => `      ${reason}`),
+          ...reasonLines(o.reasons),
           ...(o.filesLeft && o.filesLeft.count > 0
             ? [`      ${filesLeftLine(o.filesLeft, words)}`]
             : []),

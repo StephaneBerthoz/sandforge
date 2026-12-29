@@ -7,6 +7,7 @@ import {
   helpSearchUrlOf,
   isCataloguedErrorCode,
   panelWordingOf,
+  activatedRecordHints,
   translateError,
 } from './error-hints.js';
 
@@ -704,6 +705,40 @@ describe('translateError in every other module', () => {
       }
     },
   );
+
+  it.each([
+    [
+      'ENTITY_IS_LOCKED: Unable to modify activated Order: cannot delete Order, or add or remove Order Products',
+      'errors.activatedOrder',
+    ],
+    [
+      'DELETE_FAILED: unable to modify activated order:  cannot delete order, or add or remove order products',
+      'errors.activatedOrder',
+    ],
+    [
+      'FIELD_INTEGRITY_EXCEPTION: unable to modify activated or superseded order',
+      'errors.activatedOrder',
+    ],
+    ['ENTITY_IS_LOCKED: Unable to modify activated Contract', 'errors.activatedContract'],
+  ])('tells a record activated from one an approval locks: %s', (raw, keys) => {
+    for (const hint of [translateError(raw), forge(raw)]) {
+      expect(hint).toMatchObject({
+        code: 'ENTITY_IS_LOCKED',
+        explanationKey: `${keys}.explanation`,
+        actionKey: `${keys}.action`,
+        docKind: 'search',
+      });
+    }
+    expect(activatedRecordHints([raw, 'ENTITY_IS_LOCKED: locked for editing', raw])).toEqual([
+      translateError(raw),
+    ]);
+  });
+
+  it('keeps the approval for a lock that names no activated record', () => {
+    const raw = 'ENTITY_IS_LOCKED: the entity is locked for editing';
+    expect(translateError(raw)?.explanationKey).toBe('errors.entityLocked.explanation');
+    expect(activatedRecordHints([raw])).toEqual([]);
+  });
 
   it('falls back to the shared action for a code a seed has no wording of its own for', () => {
     const result = translateError('ENTITY_IS_LOCKED: entity is locked', { module: 'seed' });

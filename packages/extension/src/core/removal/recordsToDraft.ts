@@ -23,6 +23,8 @@ export interface Drafted {
   draft: string;
   /** The status it had, and gets back if it stays in the org. */
   status: string;
+  /** Why the org did not set it to Draft, in its words; absent when it did. */
+  refused?: string;
 }
 
 /** The records of some objects, a page of ids at a time, as a delete is handed them. */
@@ -52,8 +54,10 @@ export function setBackToDraftOf(objects: readonly string[]): string[] {
  * "unable to modify activated order" — and a clone now writes orders back as
  * the source held them, activated ones included. The Frozen purge learnt it
  * first. Only a record meant to be deleted is touched: one kept — changed
- * since a run, or held for a record that stays (`held`) — is left as it is. A
- * refusal here shows again, with its reason, as the delete that follows.
+ * since a run, or held for a record that stays (`held`) — is left as it is.
+ * The delete that follows a refusal here says the order is activated, never
+ * why it still is: the reason is kept with the record, and
+ * {@link putBackStatuses} says it once the record stays.
  *
  * Which records stay is only known once the deletes are through — an item the
  * org refuses holds its order — so each record set to Draft is handed back
@@ -114,19 +118,43 @@ export async function backToDraft(
         }
         // Kept before the call: an update the org applied without answering is
         // put back all the same.
-        drafted.push(...batch);
-        try {
-          await org.update(
-            objectApiName,
-            batch.map(({ id }) => ({ Id: id, Status: draft })),
-          );
-        } catch {
-          // Shown again by the delete.
-        }
+        const sent: Drafted[] = batch;
+        drafted.push(...sent);
+        const updated = await updateAnswers(
+          org,
+          objectApiName,
+          sent.map(({ id }) => ({ Id: id, Status: draft })),
+        );
+        sent.forEach((record, index) => {
+          const why = refusalOf(updated[index]);
+          if (why !== undefined) record.refused = why;
+        });
       }
     }
   }
   return { drafted, cancelled: false };
+}
+
+/** What the org answered an update of `rows`, row by row: one that threw refused them all. */
+async function updateAnswers(
+  org: Pick<DeletionOrg, 'update'>,
+  objectApiName: string,
+  rows: Array<Record<string, unknown>>,
+): Promise<unknown[]> {
+  try {
+    const answer: unknown = await org.update(objectApiName, rows);
+    return Array.isArray(answer) ? answer : [answer];
+  } catch (err: unknown) {
+    return rows.map(() => ({ success: false, errors: [extractErrorMessage(err)] }));
+  }
+}
+
+/** Why the org refused a row, in its words; undefined of one it took. */
+function refusalOf(answer: unknown): string | undefined {
+  const row = writeResultSchema.safeParse(answer);
+  if (row.success && row.data.success) return undefined;
+  const errors = row.success ? (row.data.errors ?? []) : [];
+  return errors.length > 0 ? describeError(errors[0]) : 'The org gave no reason.';
 }
 
 /** How {@link putBackStatuses} says what it did. */
@@ -168,7 +196,9 @@ export function namedDraftNote(
  * Set to Draft before any delete, an order was then held by an item the org
  * refused, or refused itself, or the removal was cancelled before its turn:
  * it stayed in the org deactivated, and nothing said so. A record set to
- * Draft that someone changed since is left as they left it.
+ * Draft that someone changed since is left as they left it. One the org never
+ * set to Draft, a validation rule in the way, stays activated: why is said
+ * too, as its delete's refusal does not say it.
  */
 export async function putBackStatuses(
   org: Pick<DeletionOrg, 'query' | 'update'>,
@@ -191,25 +221,33 @@ export async function putBackStatuses(
       );
       continue;
     }
+    const recordOf = (row: Record<string, unknown>): Drafted | undefined =>
+      typeof row.Id === 'string' ? byKey.get(row.Id.slice(0, 15)) : undefined;
+    for (const row of rows) {
+      const record = recordOf(row);
+      if (record?.refused === undefined || row.Status !== record.status) continue;
+      hooks.note(
+        objectApiName,
+        `Not set back to ${record.draft} for the delete, and still ${record.status}: the org ` +
+          `refused it — ${record.refused}`,
+        false,
+        record,
+      );
+    }
     const inDraft = rows.flatMap((row) => {
-      const record = typeof row.Id === 'string' ? byKey.get(row.Id.slice(0, 15)) : undefined;
+      const record = recordOf(row);
       return record && row.Status === record.draft ? [record] : [];
     });
     for (let at = 0; at < inDraft.length; at += RECORDS_PER_CALL) {
       const batch = inDraft.slice(at, at + RECORDS_PER_CALL);
-      let answer: unknown;
-      try {
-        answer = await org.update(
-          objectApiName,
-          batch.map(({ id, status }) => ({ Id: id, Status: status })),
-        );
-      } catch (err: unknown) {
-        answer = batch.map(() => ({ success: false, errors: [extractErrorMessage(err)] }));
-      }
-      const answered = Array.isArray(answer) ? answer : [answer];
+      const answered = await updateAnswers(
+        org,
+        objectApiName,
+        batch.map(({ id, status }) => ({ Id: id, Status: status })),
+      );
       batch.forEach(({ draft, status }, index) => {
-        const row = writeResultSchema.safeParse(answered[index]);
-        if (row.success && row.data.success) {
+        const reason = refusalOf(answered[index]);
+        if (reason === undefined) {
           hooks.note(
             objectApiName,
             `Status set to ${draft} for the delete, then back to ${status}.`,
@@ -218,8 +256,6 @@ export async function putBackStatuses(
           );
           return;
         }
-        const errors = row.success ? (row.data.errors ?? []) : [];
-        const reason = errors.length > 0 ? describeError(errors[0]) : 'The org gave no reason.';
         hooks.note(
           objectApiName,
           `Status set to ${draft} for the delete, and left there: the org refused ${status} back — ${reason}`,

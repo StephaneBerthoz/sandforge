@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { journalDirOf } from '../journalDir.js';
 import { ownOptionWords, relayTakes, relayedBy } from '../relayWords.js';
 import { heldLines } from './keptWords.js';
+import { reasonLines } from './reasonLines.js';
 import { idsOf, runPartName, type RunPart } from '../cloneRunParts.js';
 import type {
   ForgeLastModified,
@@ -1348,7 +1349,7 @@ export function sweepLines(
       return [
         `  ${object.objectApiName}: ${counts || 'nothing'} of ${object.found}`,
         ...redatedByAutomationLines(object.redatedByAutomation, namedIn(userNames)),
-        ...object.reasons.map((reason) => `      ${reason}`),
+        ...reasonLines(object.reasons),
       ];
     }),
     ...sweepLeftLines(result.left ?? []),

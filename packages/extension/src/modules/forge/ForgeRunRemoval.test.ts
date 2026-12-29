@@ -1975,6 +1975,21 @@ describe('removeRunRecords', () => {
       expect(statusOf(org)).toBe('Live');
     });
 
+    it('says why an order the org would not set to Draft stays activated, which its refusal never does', async () => {
+      const org = activatedOrder();
+      org.refuseUpdate = (_object, record) => (record.Status === 'Open' ? REFUSED : undefined);
+
+      const outcome = await removeRunRecords(org, PLAN, options());
+
+      const order = outcome.objects.find((object) => object.objectApiName === 'Order');
+      expect(order).toMatchObject({ deleted: 0 });
+      expect(order?.reasons).toContain(
+        'Not set back to Open for the delete, and still Live: the org refused it — ' +
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: A validation rule refused it.',
+      );
+      expect(statusOf(org)).toBe('Live');
+    });
+
     it('sets no status once cancelled, even while it reads the statuses', async () => {
       const org = activatedOrder();
       const stop = new AbortController();

@@ -23,7 +23,12 @@
  */
 
 import { GOVERNOR_LIMIT, NOT_A_BATCH_LIMIT } from './governor-limit.js';
-import { CURRENCY_NOT_ACTIVE, PERSON_CONTACT_SENT } from './refusal-advice.js';
+import {
+  ACTIVATED_CONTRACT,
+  ACTIVATED_ORDER,
+  CURRENCY_NOT_ACTIVE,
+  PERSON_CONTACT_SENT,
+} from './refusal-advice.js';
 
 /** How much an error costs the run, which tints its hint. */
 export type ErrorHintSeverity = 'info' | 'warning' | 'error';
@@ -685,6 +690,26 @@ const GOVERNOR_LIMIT_ENTRY: Entry = {
  */
 export const LOCK_MET_BY_A_TRIGGER = /\bfirst error: UNABLE_TO_LOCK_ROW\b/;
 
+/** The codes the org refuses a change of an activated order or contract under. */
+const ACTIVATED_CODES = [
+  'ENTITY_IS_LOCKED',
+  'DELETE_FAILED',
+  'FIELD_INTEGRITY_EXCEPTION',
+  'FAILED_ACTIVATION',
+] as const;
+
+/** An order activated: back in Draft first, whatever the change. */
+const ACTIVATED_ORDER_ENTRY: Entry = {
+  severity: 'warning',
+  keys: ['errors.activatedOrder.explanation', 'errors.activatedOrder.action'],
+};
+
+/** A contract activated: never back in Draft, and deleted as it stands. */
+const ACTIVATED_CONTRACT_ENTRY: Entry = {
+  severity: 'warning',
+  keys: ['errors.activatedContract.explanation', 'errors.activatedContract.action'],
+};
+
 /**
  * Wordings of a code that hold for one kind of message only, tried before the
  * code's own entry.
@@ -757,6 +782,15 @@ const VARIANTS: ReadonlyArray<{
       keys: ['errors.currencyNotActive.explanation', 'errors.currencyNotActive.action'],
     },
   },
+  // An activated order, or an activated contract, refuses its change in the
+  // code of a record an approval locks, or another one according to the call.
+  // Explained as an approval, the reader was sent to recall one that never was.
+  // Said under one code, as it is one situation: the guide's row of another
+  // code is about something else.
+  ...ACTIVATED_CODES.flatMap((code) => [
+    { code, match: ACTIVATED_ORDER, says: 'ENTITY_IS_LOCKED', entry: ACTIVATED_ORDER_ENTRY },
+    { code, match: ACTIVATED_CONTRACT, says: 'ENTITY_IS_LOCKED', entry: ACTIVATED_CONTRACT_ENTRY },
+  ]),
   // Autopilot's own, on a lookup: the record it names is one the platform
   // writes itself, which no copy writes. Before the one below, which matches
   // the same message and says the object was not written.
@@ -1213,6 +1247,22 @@ function hintOfCodeIn(
   if (variant) return hintOf(variant.says, variant.entry, module);
   const entry = entryOf(code);
   return entry ? hintOf(code, entry, module) : null;
+}
+
+/**
+ * What to say under the reasons a removal gives for what it left, once each:
+ * for a record activated, whose refusal reads as a lock of an approval. The
+ * others stand in the org's words and the removal's own.
+ */
+export function activatedRecordHints(reasons: readonly string[]): ErrorHint[] {
+  return [
+    { match: ACTIVATED_ORDER, entry: ACTIVATED_ORDER_ENTRY },
+    { match: ACTIVATED_CONTRACT, entry: ACTIVATED_CONTRACT_ENTRY },
+  ].flatMap(({ match, entry }) =>
+    reasons.some((reason) => match.test(reason))
+      ? [hintOf('ENTITY_IS_LOCKED', entry, undefined)]
+      : [],
+  );
 }
 
 /** What {@link translateError} is told beside the message. */

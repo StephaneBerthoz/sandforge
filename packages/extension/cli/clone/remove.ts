@@ -188,6 +188,7 @@ import {
   previewObjectLines,
 } from '../removal/previewWords.js';
 import { givenBackHere } from '../removal/givenBackHere.js';
+import { reasonLines } from '../removal/reasonLines.js';
 import { namedIn } from '../removal/redatedByAutomation.js';
 import { removalStoppedLine } from '../removal/removalStopped.js';
 import {
@@ -629,7 +630,7 @@ export function removalLines(
       `  ${o.objectApiName}: ${removalCounts(o) || 'nothing'} of ${o.planned}${platformCopiesWords(o)}`,
       ...keptLines(o, namedIn(userNames), 'went'),
       ...tookAlongLines(o),
-      ...o.reasons.map((reason) => `      ${reason}`),
+      ...reasonLines(o.reasons),
       ...(o.filesLeft && o.filesLeft.count > 0 ? [`      ${filesLeftLine(o.filesLeft)}`] : []),
     ]),
     ...(unchecked.length > 0

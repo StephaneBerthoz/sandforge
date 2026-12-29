@@ -9932,6 +9932,14 @@
       "explanation": "L'enregistrement est verrouillé, en général par un processus d'approbation, et seul un administrateur ou l'approbateur peut le modifier.",
       "action": "Rappelez ou terminez l'approbation dans l'org, ou connectez l'org avec un utilisateur autorisé à modifier les enregistrements verrouillés, puis relancez."
     },
+    "activatedOrder": {
+      "explanation": "La commande est activée, et aucune approbation ne la retient : tant qu'elle n'est pas repassée en Brouillon, Salesforce ne la supprime pas, et n'y ajoute ni n'en retire aucun produit.",
+      "action": "La note sur la commande dit pourquoi elle n'est pas repassée en Brouillon, quand l'org en a donné la raison. Réglez ce point, ou repassez la commande en Brouillon dans l'org, puis relancez."
+    },
+    "activatedContract": {
+      "explanation": "Le contrat est activé, et aucune approbation ne le retient : il garde ce qu'il contient, et ne repasse jamais en Brouillon.",
+      "action": "Pour l'enlever, supprimez le contrat tel quel, avec un utilisateur autorisé à supprimer les contrats activés : ce qu'il contient part avec lui. La note sur le contrat, quand il y en a une, dit ce qui est resté."
+    },
     "apiDisabledForOrg": {
       "explanation": "Cette org n'autorise pas l'accès par API : son édition n'a pas d'API, comme Professional ou Essentials sans l'option API.",
       "action": "Connectez une org dont l'édition inclut l'API — une Developer Edition, une sandbox, Enterprise ou Unlimited — ou demandez à Salesforce d'activer l'API pour cette org."

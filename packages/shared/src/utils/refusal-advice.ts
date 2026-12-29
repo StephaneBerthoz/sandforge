@@ -7,7 +7,8 @@
  * a command prints the org's own, in English beside its other lines. Under
  * most codes those words are enough to go on. Under these they send the
  * reader the wrong way: an invalid cross reference that is no lost record, a
- * restricted picklist that is the org's currencies.
+ * restricted picklist that is the org's currencies, a locked record that no
+ * approval locks.
  *
  * Read by the same patterns as the panel's hints, so that both say the same
  * of one refusal.
@@ -18,6 +19,16 @@ export const PERSON_CONTACT_SENT = /\bselect a person account\b/i;
 
 /** How the org refuses a record in a currency it does not hold active. */
 export const CURRENCY_NOT_ACTIVE = /\binvalid currency code\b/i;
+
+/**
+ * How the org refuses to delete an activated order, or to add or remove its
+ * products: under ENTITY_IS_LOCKED, the code of a record an approval locks, or
+ * another one according to the call.
+ */
+export const ACTIVATED_ORDER = /\bmodify (?:an )?activated (?:or superseded )?order\b/i;
+
+/** How the org refuses a change of what an activated contract holds. */
+export const ACTIVATED_CONTRACT = /\bactivated contract\b/i;
 
 const ADVICE: ReadonlyArray<{ match: RegExp; says: string }> = [
   {
@@ -33,6 +44,21 @@ const ADVICE: ReadonlyArray<{ match: RegExp; says: string }> = [
     says:
       'the org does not hold that currency active. Activate it there: Setup > Company Settings > ' +
       'Manage Currencies, adding it first if it is not listed, then run again',
+  },
+  {
+    match: ACTIVATED_ORDER,
+    says:
+      'the order is activated, and no approval holds it: until it is back in Draft, the org ' +
+      'neither deletes it nor adds or removes its products. The note on the order says why it was ' +
+      'not set back to Draft, when the org gave a reason. Settle that, or set the order back to ' +
+      'Draft there, then run again',
+  },
+  {
+    match: ACTIVATED_CONTRACT,
+    says:
+      'the contract is activated, and no approval holds it: it keeps what it holds, and never ' +
+      'goes back to Draft. To take it out, delete it as it stands, with a user allowed to delete ' +
+      'activated contracts: what it holds goes with it',
   },
 ];
 

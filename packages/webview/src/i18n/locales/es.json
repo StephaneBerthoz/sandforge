@@ -9932,6 +9932,14 @@
       "explanation": "El registro está bloqueado, normalmente por un proceso de aprobación, y solo un administrador o el aprobador puede editarlo.",
       "action": "Recupere o termine la aprobación en la org, o conecte la org con un usuario autorizado a editar registros bloqueados, y vuelva a ejecutar."
     },
+    "activatedOrder": {
+      "explanation": "El pedido está activado, y ninguna aprobación lo retiene: hasta que vuelva a Borrador, Salesforce no lo elimina ni le agrega o quita productos.",
+      "action": "La nota sobre el pedido dice por qué no volvió a Borrador, cuando la org dio un motivo. Resuélvalo, o devuelva el pedido a Borrador en la org, y vuelva a ejecutar."
+    },
+    "activatedContract": {
+      "explanation": "El contrato está activado, y ninguna aprobación lo retiene: conserva lo que contiene y nunca vuelve a Borrador.",
+      "action": "Para quitarlo, elimine el contrato tal como está, con un usuario autorizado a eliminar contratos activados: lo que contiene se va con él. La nota sobre el contrato, cuando la hay, dice lo que quedó."
+    },
     "apiDisabledForOrg": {
       "explanation": "Esta org no permite el acceso por API: su edición no tiene API, como Professional o Essentials sin el complemento de API.",
       "action": "Conecte una org cuya edición incluya la API — una Developer Edition, un sandbox, Enterprise o Unlimited — o pida a Salesforce que active la API para esta org."

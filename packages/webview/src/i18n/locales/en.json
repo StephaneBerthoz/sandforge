@@ -9932,6 +9932,14 @@
       "explanation": "The record is locked, usually by an approval process, and only an administrator or the approver can edit it.",
       "action": "Recall or finish the approval in the org, or connect the org with a user allowed to edit locked records, then run again."
     },
+    "activatedOrder": {
+      "explanation": "The order is activated, and no approval holds it: until it is back in Draft, Salesforce neither deletes it nor adds or removes its products.",
+      "action": "The note on the order says why it was not set back to Draft, when the org gave a reason. Settle that, or set the order back to Draft in the org, then run again."
+    },
+    "activatedContract": {
+      "explanation": "The contract is activated, and no approval holds it: it keeps what it holds, and never goes back to Draft.",
+      "action": "To take it out, delete the contract as it stands, with a user allowed to delete activated contracts: what it holds goes with it. The note on the contract, when there is one, says what was left."
+    },
     "apiDisabledForOrg": {
       "explanation": "This org does not allow API access: its edition has no API, such as Professional or Essentials without the API add-on.",
       "action": "Connect an org whose edition includes the API — a Developer Edition, a sandbox, Enterprise or Unlimited — or ask Salesforce to enable the API for this org."

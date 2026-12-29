@@ -13,6 +13,7 @@ import type {
   ForgeUndoStatus,
 } from '@sandforge/shared';
 import {
+  activatedRecordHints,
   forgeRemovalPlanCountsLeft,
   forgeRunCountsCreated,
   forgeRunCountsLeft,
@@ -29,6 +30,7 @@ import { useOperationCancel } from '../../hooks/useOperationCancel';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
+import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import {
   RedatedByAutomationLine,
   type WrittenBy,
@@ -946,6 +948,9 @@ export const ForgeRunRemovalResult: React.FC<ForgeRunRemovalResultProps> = ({
                 ))}
               </ul>
             )}
+            {activatedRecordHints(object.reasons).map((hint) => (
+              <ErrorExplanation key={hint.explanationKey} hint={hint} className="ml-3 mt-0.5" />
+            ))}
             {object.filesLeft && object.filesLeft.count > 0 && (
               <p
                 data-testid={`forge-removal-files-${object.objectApiName}`}

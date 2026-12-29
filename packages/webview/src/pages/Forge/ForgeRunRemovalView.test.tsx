@@ -592,6 +592,41 @@ describe('ForgeRunRemovalResult', () => {
     );
   });
 
+  it('says under the refusal of an activated order that it is activated, and points to why', () => {
+    render(
+      <ForgeRunRemovalResult
+        org="DEV-SANDBOX"
+        result={result({
+          status: 'partial',
+          objects: [
+            outcome({
+              objectApiName: 'Order',
+              refused: 2,
+              reasons: [
+                'ENTITY_IS_LOCKED: Unable to modify activated Order: cannot delete Order, or add or remove Order Products',
+                'Not set back to Draft for the delete, and still Activated: the org refused it — ' +
+                  'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+              ],
+            }),
+            outcome({
+              objectApiName: 'Account',
+              refused: 1,
+              reasons: ['ENTITY_IS_LOCKED: the entity is locked for editing'],
+            }),
+          ],
+        })}
+      />,
+    );
+
+    const order = screen.getByTestId('forge-removal-result-Order');
+    const hints = within(order).getAllByTestId('error-hint');
+    expect(hints).toHaveLength(1);
+    expect(hints[0].textContent).toContain('The order is activated, and no approval holds it');
+    expect(hints[0].textContent).toContain('The note on the order says why');
+    const account = screen.getByTestId('forge-removal-result-Account');
+    expect(within(account).queryByTestId('error-hint')).toBeNull();
+  });
+
   it('says once which objects it could not check, whichever objects had them', () => {
     render(
       <ForgeRunRemovalResult

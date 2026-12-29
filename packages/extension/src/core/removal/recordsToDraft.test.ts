@@ -121,6 +121,37 @@ describe('backToDraft', () => {
 });
 
 describe('putBackStatuses', () => {
+  it('says why an order the org would not set to Draft is activated still, and nothing of one gone since', async () => {
+    const org = orders();
+    const rule = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: 'It stays active' };
+    org.refuseUpdate.set(ORDERS[0], rule);
+    org.refuseUpdate.set(ORDERS[1], rule);
+    const { drafted } = await backToDraft(
+      org,
+      [{ objectApiName: 'Order' }],
+      pages,
+      () => true,
+      () => false,
+      async () => new Set(),
+    );
+    const notes: Array<[string, boolean, string | undefined]> = [];
+    const note = (_object: string, reason: string, failed: boolean, record?: { id: string }) =>
+      void notes.push([reason, failed, record?.id]);
+
+    // Someone else set the second back to Draft, and to its status again: only the first is ours to say.
+    await putBackStatuses(org, [drafted[0], { ...drafted[1], status: 'Superseded' }], { note });
+
+    expect(notes).toEqual([
+      [
+        'Not set back to Draft for the delete, and still Activated: the org refused it — ' +
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: It stays active',
+        false,
+        ORDERS[0],
+      ],
+    ]);
+    expect(org.all('Order').map((row) => row.Status)).toEqual(['Activated', 'Activated', 'Draft']);
+  });
+
   it('gives a record left in Draft its status back and says so; one the org refuses stays in Draft, with why', async () => {
     const org = orders();
     const { drafted } = await backToDraft(

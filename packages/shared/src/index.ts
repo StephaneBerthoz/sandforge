@@ -261,6 +261,7 @@ export {
   FORGE_GUIDE_URL,
   LOCK_MET_BY_A_TRIGGER,
   SALESFORCE_HELP_SEARCH_URL,
+  activatedRecordHints,
   bannerHintOf,
   cataloguedErrorCodes,
   guideAnchorOf,

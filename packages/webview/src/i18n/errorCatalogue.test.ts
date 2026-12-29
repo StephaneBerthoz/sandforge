@@ -52,6 +52,8 @@ const placeholders = (value: unknown): string[] =>
 const MESSAGE_SAMPLES: readonly string[] = [
   "INVALID_CROSS_REFERENCE_KEY: Record Type ID: this ID value isn't valid for the user",
   'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account',
+  'ENTITY_IS_LOCKED: Unable to modify activated Order: cannot delete Order, or add or remove Order Products',
+  'ENTITY_IS_LOCKED: Unable to modify activated Contract',
   'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Account Currency: invalid currency code: GBP',
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: entity type cannot be inserted: Case History',
   'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY: Item_Trigger: System.LimitException: Too many SOQL queries: 101',

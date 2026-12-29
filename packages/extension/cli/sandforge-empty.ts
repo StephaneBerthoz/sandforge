@@ -71,6 +71,7 @@ import {
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { emptyVerdict } from './moduleVerdicts.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
+import { reasonLines } from './removal/reasonLines.js';
 import { relayedBy } from './relayWords.js';
 import { lostSessionFirst } from './lostSession.js';
 import { refusedJson, refusedLine, wouldBeRefusedLine } from './runRefused.js';
@@ -874,7 +875,7 @@ export function runLines(target: string, result: DataOpsEmptyRunResult): string[
         : []),
     ];
     lines.push(`  ${pass.objectApiName.padEnd(40)} ${parts.join(', ')}`);
-    for (const reason of pass.reasons) lines.push(`      ${reason}`);
+    lines.push(...reasonLines(pass.reasons));
   }
   const still = result.passes.length - moved.length;
   if (still > 0) {
