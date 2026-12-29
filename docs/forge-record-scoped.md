@@ -93,7 +93,8 @@ lines held back sell — is held back with them, not read when they were held
 back before the catalog's read, not written when after; and an order past
 Draft left with no item the run writes stays a draft, said so instead of
 refused its status. An object unchecked on the Forge
-page is excluded the same way (the node carries `leftOutByUser`), and Review
+page is excluded the same way (the node carries `leftOutByUser`), for that
+record's graph and not the next one's, and Review
 says before the run what it costs, as far as the graph can tell before a row is
 read; the objects discovery left out itself — its empty tables, and those it
 could not describe or count — are only skipped.

@@ -9,9 +9,10 @@ Forge needs two orgs: one that holds the records, and one to fill. With a single
 ## How to
 
 1. Pick the Target Org; the Source Org is already the org selected in the side panel.
-2. Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.
-3. Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.
-4. Click Execute Forge; the first line of the results then says what it copied and what failed.
+2. Paste a Source Org Record ID, a SOQL query, or pick ALL for the whole org; click Discover Graph.
+3. Untick an object to leave it out of this graph alone; the form lists the choices that stay.
+4. Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.
+5. Click Execute Forge; the first line of the results then says what it copied and what failed.
 
 **Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Delete the records this run created is in History.
 
@@ -62,8 +63,7 @@ The main Forge journey, end to end — from a real record to a populated sandbox
 4. Click "Discover Graph"
      → Forge walks the relationship graph from your root record
        (Account → Contacts, Opportunities, Cases…)
-     → or "Clone directly", under "Other ways to start", to clone as soon as
-       discovery answers, with no stop on the graph or on Review (see below)
+     → or "Clone directly", to clone as soon as discovery answers (see below)
 5. Click "Continue to Review", check the plan, then "Simulate" to see first
    what the run would write and what the target would refuse (see below),
    then "Execute Forge"
@@ -101,7 +101,7 @@ hints: no total and no audit entry counts it as a failure.
 **Clone directly**, under **Other ways to start** below **Discover Graph**, runs the discovery and, once it answers, the clone of what it found, without stopping on the graph or on the Review screen: it lands on the execution screen, which says the review was skipped. The run is sent as **Execute Forge** sends it when nothing was changed on Review:
 
 - the objects discovery included, but those a template or a past run put back in the form leaves out, and, with **Anonymize PII** on, the personal fields it selected on each — narrowed to the preset a template or an earlier Review in the panel kept, then to the fields a template kept, if any — each anonymized with the method set for its category. The source org is asked how it classifies the fields first, as on Review, and those it classifies are anonymized too;
-- the decisions a template or a past run brought ([Gaps](forge-reference.md#gaps-and-their-decisions));
+- the decisions a template or a past run brought ([Gaps](forge-reference.md#gaps-and-their-decisions)), and what you chose on Review of the same record: the form lists them above **Discover Graph** before the run ([what goes with the next record](forge-reference.md#what-goes-with-the-next-record));
 - the email addresses and phone numbers neutralized, unless **Keep emails and phone numbers as they are** is on;
 - no file: copying the files is an option of the Review screen;
 - no simulation: **Simulate**, on the Review screen, runs one first ([below](#simulate-a-run)).

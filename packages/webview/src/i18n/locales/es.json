@@ -5284,9 +5284,10 @@
     "tipLabel": "Consejo:",
     "forge": {
       "step1": "Elija la Org de destino; la Org de origen ya es la org seleccionada en el panel lateral.",
-      "step2": "Pegue un ID de registro o una consulta en la pestaña SOQL, o elija ALL para copiar toda la org, y haga clic en Descubrir grafo.",
-      "step3": "Haga clic en Continuar a la revisión; con Anonimizar todo, Datos personales cuenta también las empresas y los textos.",
-      "step4": "Haga clic en Ejecutar Forge; la primera línea de los resultados dice después qué se copió y qué falló.",
+      "step2": "Pegue un ID de registro de la Org de origen o una consulta en la pestaña SOQL, o elija ALL para copiar toda la org, y haga clic en Descubrir grafo.",
+      "step3": "Desmarque un objeto para dejarlo fuera solo de este grafo; el formulario enumera las elecciones que siguen vigentes.",
+      "step4": "Haga clic en Continuar a la revisión; con Anonimizar todo, Datos personales cuenta también las empresas y los textos.",
+      "step5": "Haga clic en Ejecutar Forge; la primera línea de los resultados dice después qué se copió y qué falló.",
       "tip": "Simular no escribe nada; Ensayar escribe una muestra y la revierte; Eliminar los registros que creó esta ejecución, en Historial, los borra."
     },
     "seed": {

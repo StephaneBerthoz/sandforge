@@ -73,9 +73,10 @@ describe('MODULE_HOW_TO', () => {
         [said('howTo.dataops.step1'), said('dataops.verify.button')],
         [said('howTo.dataops.tip'), said('dataops.templateLibrary.fromOrg.open')],
         [said('howTo.dataops.tip'), said('dataops.automatic.name')],
-        [said('howTo.forge.step3'), said('forgeRun.reviewAndExecute')],
-        [said('howTo.forge.step3'), said('forgeRun.review.anonymizationTab')],
-        [said('howTo.forge.step3'), everything],
+        [said('howTo.forge.step2'), said('forge.discoverGraph')],
+        [said('howTo.forge.step4'), said('forgeRun.reviewAndExecute')],
+        [said('howTo.forge.step4'), said('forgeRun.review.anonymizationTab')],
+        [said('howTo.forge.step4'), everything],
         [said('howTo.autopilot.step3'), said('autopilot.step4.title')],
         [said('howTo.autopilot.step3'), said('autopilot.step3.everyPersonalField')],
       ];

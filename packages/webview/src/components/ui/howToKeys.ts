@@ -6,7 +6,13 @@
  */
 export const MODULE_HOW_TO = {
   forge: {
-    steps: ['howTo.forge.step1', 'howTo.forge.step2', 'howTo.forge.step3', 'howTo.forge.step4'],
+    steps: [
+      'howTo.forge.step1',
+      'howTo.forge.step2',
+      'howTo.forge.step3',
+      'howTo.forge.step4',
+      'howTo.forge.step5',
+    ],
     tip: 'howTo.forge.tip',
   },
   seed: {

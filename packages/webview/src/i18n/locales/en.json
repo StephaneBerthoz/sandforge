@@ -5284,9 +5284,10 @@
     "tipLabel": "Tip:",
     "forge": {
       "step1": "Pick the Target Org; the Source Org is already the org selected in the side panel.",
-      "step2": "Paste a Record ID, a query on the SOQL tab, or pick ALL to copy the whole org; click Discover Graph.",
-      "step3": "Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.",
-      "step4": "Click Execute Forge; the first line of the results then says what it copied and what failed.",
+      "step2": "Paste a Source Org Record ID, a SOQL query, or pick ALL for the whole org; click Discover Graph.",
+      "step3": "Untick an object to leave it out of this graph alone; the form lists the choices that stay.",
+      "step4": "Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.",
+      "step5": "Click Execute Forge; the first line of the results then says what it copied and what failed.",
       "tip": "Simulate writes nothing; Rehearse writes a sample and rolls it back; Delete the records this run created is in History."
     },
     "seed": {
