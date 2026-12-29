@@ -30,7 +30,8 @@ const HOLDERS: ReadonlyArray<readonly [objectApiName: string, suffix: string]> =
 
 const STREET = '41 Pelham Row';
 const CITY = 'Portland';
-const POSTAL = '97035';
+/** Starts with a zero, as none a masking makes up does: one it could draw came back once in ninety thousand. */
+const POSTAL = '04101';
 
 /** The record, its address under the names its object gives it. */
 const personOf = (suffix: string, n = 1): Record<string, unknown> => ({
@@ -40,7 +41,7 @@ const personOf = (suffix: string, n = 1): Record<string, unknown> => ({
   [`Home__Street${suffix}`]: STREET,
   [`Home__City${suffix}`]: CITY,
   [`Home__PostalCode${suffix}`]: POSTAL,
-  Description: `Out on Fridays. She can be found at ${STREET}, ${CITY} OR ${POSTAL}.`,
+  Description: `Out on Fridays. She can be found at ${STREET}, ${CITY} ME ${POSTAL}.`,
 });
 
 /** The fields of that record, as its describe gives them. */

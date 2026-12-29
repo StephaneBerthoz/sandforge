@@ -178,7 +178,8 @@ describe('the Apex test class of a record of an org', () => {
       });
       expect(result.valuesAsRead).not.toContain(`Case.${name}`);
     }
-    expect(result.cls).not.toMatch(/612345678|9021984|Garnier|1984/);
+    // The year as the class writes a date: an address made up may end on its four digits.
+    expect(result.cls).not.toMatch(/612345678|9021984|Garnier|\(1984,/);
   });
 
   it('writes 0 for such a number the record cannot go without, and keeps such a list value to be read', async () => {
@@ -229,14 +230,15 @@ describe('the Apex test class of a record of an org', () => {
     );
     expect(result.cls).toContain("Website__c = 'https://example.invalid'");
     expect(result.cls).toContain('Birth_Date__c = Date.newInstance(1970, 1, 1)');
-    expect(result.cls).not.toMatch(/garnier|1984/i);
+    expect(result.cls).not.toMatch(/garnier|\(1984,/i);
   });
 
   /** The parts of a custom address of a person, under the suffix the object holds them by. */
   const homeUnder = (suffix: '__s' | '__ps'): Array<[FieldInfo, unknown]> => [
     [field(`Home__Street${suffix}`, { type: 'textarea' }), '4 quai Perrache'],
     [field(`Home__City${suffix}`), 'Villeurbanne'],
-    [field(`Home__PostalCode${suffix}`), '69100'],
+    // Starts with a zero, as none a masking makes up does: one drawn again would read as held.
+    [field(`Home__PostalCode${suffix}`), '01100'],
     [field(`Home__State${suffix}`), 'Rhône'],
     [field(`Home__Country${suffix}`), 'Belgique'],
     [field(`Home__Latitude${suffix}`, { type: 'double' }), 45.7719],
@@ -292,7 +294,7 @@ describe('the Apex test class of a record of an org', () => {
 
       const result = written(await classOf(reads, { graph }));
 
-      expect(result.cls).not.toMatch(/Perrache|Villeurbanne|69100|Rhône|Belgique|45\.77|4\.89/);
+      expect(result.cls).not.toMatch(/Perrache|Villeurbanne|01100|Rhône|Belgique|45\.77|4\.89/);
       expect(result.cls).not.toMatch(/fake_/i);
       // Its state, its country and its coordinates are left out, and said to be.
       const leftOut = result.leftOut.filter((f) => f.field.startsWith('Home__'));

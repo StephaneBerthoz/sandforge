@@ -271,7 +271,8 @@ describe('ForgeAnonymizer', () => {
 
   describe('anonymize', () => {
     it('anonymizes each field with the method of its category, the default where none is given', () => {
-      const [row] = anonymizer.anonymize({
+      // Under a key of its own: the four digits drawn are one time in ten thousand those it had.
+      const [row] = new ForgeAnonymizer(undefined, 'run key').anonymize({
         objectApiName: 'Contact',
         records: [{ Email: 'one@source.com', Phone: '0102030405', LastName: 'Source' }],
         sourceIds: ['003000000000001'],
