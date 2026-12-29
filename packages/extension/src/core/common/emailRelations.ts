@@ -51,6 +51,15 @@ const idKey = (value: unknown): string => String(value ?? '').slice(0, 15);
 const text = (value: unknown): string =>
   typeof value === 'string' ? value.trim().toLowerCase() : '';
 
+/** The endings a run makes an address unreachable with: the second, when a rule of the target refuses the first. */
+const UNREACHABLE_ENDING = /\.(?:invalid|test)$/;
+
+/** An address a run made unreachable without its ending; nothing of any other. */
+const unreachableAddress = (value: unknown): string | undefined => {
+  const address = text(value);
+  return UNREACHABLE_ENDING.test(address) ? address.replace(UNREACHABLE_ENDING, '') : undefined;
+};
+
 /** The objects a relation can tie an email to, by the first characters of their ids. */
 const TIED_OBJECTS: Readonly<Record<string, string>> = {
   '003': 'Contact',
@@ -160,7 +169,8 @@ export function readsOfRelations(
  * emails: which it already ties to the same record, by the index of the
  * payload, linked to rather than sent; and, of the others, the address each
  * goes with. That is the one the target's email holds a relation of, which
- * the platform then ties. Any other is taken out of the payload, the platform
+ * the platform then ties, under the ending the email's went in with when a rule
+ * of the target refused the first. Any other is taken out of the payload, the platform
  * giving the relation its record's own: an email already sent takes no
  * address it does not carry, and one an anonymization wrote otherwise in the
  * email's list of recipients is such a one.
@@ -180,6 +190,8 @@ export async function settleEmailRelations(
   ];
   const tied = new Map<string, string>();
   const byAddress = new Set<string>();
+  /** The addresses held that reach nobody, by what they are but for their ending. */
+  const unreachable = new Map<string, string>();
   const place = (row: Readonly<Record<string, unknown>>, of: string): string =>
     [idKey(row[EMAIL]), text(row['RelationType']), of].join('|');
   for (let i = 0; i < emails.length; i += ID_CHUNK) {
@@ -194,14 +206,21 @@ export async function settleEmailRelations(
     for (const row of rows) {
       if (typeof row['Id'] !== 'string') continue;
       if (text(row[TIED_TO]) !== '') tied.set(place(row, idKey(row[TIED_TO])), row['Id']);
-      else byAddress.add(place(row, text(row[ADDRESS])));
+      else {
+        byAddress.add(place(row, text(row[ADDRESS])));
+        const address = unreachableAddress(row[ADDRESS]);
+        if (address !== undefined) unreachable.set(place(row, address), String(row[ADDRESS]));
+      }
     }
   }
   payloads.forEach((row, index) => {
     const id = tied.get(place(row, idKey(row[TIED_TO])));
     if (id !== undefined) found.set(index, id);
     else if (row[ADDRESS] !== undefined && !byAddress.has(place(row, text(row[ADDRESS])))) {
-      delete row[ADDRESS];
+      const address = unreachableAddress(row[ADDRESS]);
+      const held = address === undefined ? undefined : unreachable.get(place(row, address));
+      if (held === undefined) delete row[ADDRESS];
+      else row[ADDRESS] = held;
     }
   });
   return found;

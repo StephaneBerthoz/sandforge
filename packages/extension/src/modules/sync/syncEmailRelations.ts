@@ -111,6 +111,7 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
     if (contactPoints && target?.fields) {
       neutralizeSyncRows(contactPoints, EMAIL_RELATION, target.fields, sent);
     }
+    const asSent = sent.map((row) => row[ADDRESS]);
     try {
       const held = await settleEmailRelations(
         query,
@@ -126,9 +127,10 @@ export async function tieEmailRelations<P extends PreparedRows>(input: {
         linked.set(sourceId, id);
       }
       for (const at of places) {
-        if (ADDRESS in sent[at] || !(ADDRESS in records[at])) continue;
+        if (sent[at][ADDRESS] === asSent[at] || !(ADDRESS in records[at])) continue;
         records[at] = { ...records[at] };
-        delete records[at][ADDRESS];
+        if (ADDRESS in sent[at]) records[at][ADDRESS] = sent[at][ADDRESS];
+        else delete records[at][ADDRESS];
       }
       if (linked.size > 0) said = { linked: linked.size };
     } catch (err: unknown) {

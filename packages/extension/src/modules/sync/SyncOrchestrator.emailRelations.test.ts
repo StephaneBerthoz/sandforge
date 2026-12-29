@@ -6,7 +6,7 @@ import { ConflictResolver } from './ConflictResolver.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
-import { EmailTarget, type Inserted } from '../../test/emailTarget.js';
+import { EmailTarget, type Inserted, RefusingInvalid } from '../../test/emailTarget.js';
 import { selectRows } from '../../test/fakeSoql.js';
 
 const CASE = '500000000000001AAA';
@@ -191,6 +191,20 @@ describe('SyncOrchestrator — the relations of an email', () => {
     const [sent] = target.sent['EmailMessageRelation'];
     expect(sent['RelationAddress']).toMatch(/\.invalid$/);
     expect(target.tables['EmailMessage'][0]['ToAddress']).toBe(sent['RelationAddress']);
+  });
+
+  it('sends it under the ending the email’s went in with, a rule of the target having refused the first', async () => {
+    const target = new RefusingInvalid();
+
+    const result = await orchestrator(target).execute(CONFIG);
+
+    const [sent] = target.sent['EmailMessageRelation'];
+    expect(sent['RelationAddress']).toMatch(/\.test$/);
+    expect(target.tables['EmailMessage'][0]['ToAddress']).toBe(sent['RelationAddress']);
+    // The platform's own relation is the one tied.
+    expect(target.tied()).toHaveLength(1);
+    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    expect(result.totalFailed).toBe(0);
   });
 
   it('ties it to a contact outside the run the target holds under the same id', async () => {

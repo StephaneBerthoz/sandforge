@@ -60,6 +60,35 @@ describe('settleEmailRelations', () => {
     expect(cc).not.toHaveProperty('RelationAddress');
   });
 
+  it('gives a relation the form its address went in under, the target having refused the first for the email', async () => {
+    const byAddress = (type: string, address: string) => ({
+      Id: `0CZ${type}`,
+      EmailMessageId: EMAIL,
+      RelationId: null,
+      RelationType: type,
+      RelationAddress: address,
+    });
+    const other = relation({ RelationAddress: 'kim@example.com.invalid' });
+    const exact = relation({
+      RelationType: 'CcAddress',
+      RelationAddress: 'kim@example.com.invalid',
+    });
+    const reachable = relation({ RelationType: 'BccAddress', RelationAddress: 'kim@example.com' });
+    const query = target(
+      byAddress('ToAddress', 'Kim@example.com.test'),
+      byAddress('CcAddress', 'kim@example.com.test'),
+      byAddress('CcAddress', 'kim@example.com.invalid'),
+      byAddress('BccAddress', 'kim@example.com.test'),
+    );
+
+    await settleEmailRelations(query, [other, exact, reachable]);
+
+    expect(other['RelationAddress']).toBe('Kim@example.com.test');
+    expect(exact['RelationAddress']).toBe('kim@example.com.invalid');
+    // An address somebody holds is no form of one that reaches nobody.
+    expect(reachable).not.toHaveProperty('RelationAddress');
+  });
+
   it('finds the relation the target ties to the same record, by either length of its id', async () => {
     const query = target({
       Id: '0CZ1',

@@ -17,6 +17,7 @@ export interface Inserted {
   id: string;
   success: boolean;
   errors: string[];
+  errorDetails?: Array<{ statusCode: string; message: string; fields: string[] }>;
 }
 
 /** The fields of an email that hold addresses, and the kind of relation each makes. */
@@ -78,7 +79,7 @@ export class EmailTarget {
       .sort();
   }
 
-  private add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
+  protected add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
     const id = this.idFor(objectApiName);
     const record: FakeRow = { Id: id };
     for (const [field, value] of Object.entries(row)) {
@@ -141,5 +142,23 @@ export class EmailTarget {
   private idFor(objectApiName: string): string {
     this.issued++;
     return `${PREFIXES[objectApiName] ?? 'a00'}TGT${String(this.issued).padStart(9, '0')}AAA`;
+  }
+}
+
+/**
+ * {@link EmailTarget} with a validation rule on emails that wants an address
+ * to end in two to four letters: `.invalid` is refused, `.test` goes in.
+ */
+export class RefusingInvalid extends EmailTarget {
+  protected override add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
+    const field = ADDRESSES.find((each) => /\.invalid\b/i.test(String(row[each] ?? '')));
+    if (objectApiName !== 'EmailMessage' || !field) return super.add(objectApiName, row);
+    const [statusCode, message] = ['FIELD_CUSTOM_VALIDATION_EXCEPTION', 'Not an address'];
+    return {
+      id: '',
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields: [field] }],
+    };
   }
 }

@@ -9,7 +9,7 @@ import type {
   ForgeWriteBoundary,
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { EmailTarget } from '../../test/emailTarget.js';
+import { EmailTarget, RefusingInvalid } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -201,6 +201,23 @@ describe('the relations of an email a clone writes', () => {
     expect(target.tables['EmailMessageRelation']).toHaveLength(3);
     expect(summary.failedCount).toBe(0);
     expect(line).toContain('2 succeeded, 0 failed, 2 email relations left out');
+  });
+
+  it('ties the relation of an address a rule of the target had go in under another ending', async () => {
+    const target = new RefusingInvalid();
+
+    const { summary } = await run({ target });
+
+    const [kim, lee] = target.tables['Contact'].map((row) => row['Id']);
+    expect(target.tables['EmailMessage'][0]['ToAddress']).toBe('kim@example.com.test');
+    expect(target.sent['EmailMessageRelation'][0]).toMatchObject({
+      RelationId: kim,
+      RelationAddress: 'kim@example.com.test',
+    });
+    expect(target.tied()).toEqual([`CcAddress ${lee}`, `ToAddress ${kim}`]);
+    // The same three as when the first ending goes in.
+    expect(target.tables['EmailMessageRelation']).toHaveLength(3);
+    expect(summary.failedCount).toBe(0);
   });
 
   it('says which it cannot tie, the target holding no record of the contact, and fails nothing', async () => {
