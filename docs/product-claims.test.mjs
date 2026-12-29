@@ -5826,6 +5826,7 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
     'docs/forge-reference.md',
     '## Copy a sample of the whole org',
   ).replace(/\s+/g, ' ');
+  const defaults = read('packages', 'shared', 'src', 'constants', 'forge-sample.ts');
   const schema = read('packages', 'shared', 'src', 'schemas', 'forge.schema.ts');
   const reader = read(...SAMPLE_SRC, 'sampleReader.ts');
   const fit = read(...SAMPLE_SRC, 'sampleFit.ts');
@@ -5839,7 +5840,7 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
     /the newest by their creation date; of an object whose creation date the org does not sort by, those with the greatest ids, and the simulation names it/,
   );
   assert.match(
-    schema,
+    defaults,
     /children: 100,/,
     'the default cap on children changed — re-point this gate',
   );
@@ -5947,7 +5948,7 @@ test('the Forge reference says what a sample keeps, how it is drawn and what it 
     sample,
     /_Spread over the org_, the default: each root is ranked by a SHA-256 hash of its id and a seed/,
   );
-  assert.match(schema, /draw: 'uniform',/, 'the default draw changed — re-point this gate');
+  assert.match(defaults, /draw: 'uniform',/, 'the default draw changed — re-point this gate');
   assert.match(
     read(...SAMPLE_SRC, 'sampleRank.ts'),
     /createHash\('sha256'\)\s*\.update\(`\$\{seed\}:\$\{idKey\(id\)\}`\)/,
@@ -6158,7 +6159,7 @@ test('the Forge reference and the exit codes say every --fit flag, the JSON and 
     /`--fit-floor <n>` the roots kept of each object whatever the share \(1 unless given\)/,
   );
   assert.match(
-    read('packages', 'shared', 'src', 'schemas', 'forge.schema.ts'),
+    read('packages', 'shared', 'src', 'constants', 'forge-sample.ts'),
     /seed: 1,[\s\S]*children: 100,\s*floor: 1,/,
   );
   assert.match(line, /`--max-total`, 10,000 records unless given, bounds the sample too/);
