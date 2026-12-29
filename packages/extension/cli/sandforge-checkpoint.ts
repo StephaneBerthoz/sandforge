@@ -429,7 +429,8 @@ replay:
   --owner-map <file.json>        {"<user Id there>": "<user Id here>"}: who owns the records of
                                  each user of the checkpoint's org, an active user of the other org
   --link <Object=Field[,Field]>  link to the records of an object the other org holds with the
-                                 same values of these fields, rather than create them; repeat
+                                 same values of these fields as the checkpoint, masked or made
+                                 unreachable by the replay or not, rather than create them; repeat
   --custom-settings              set up the custom settings the checkpoint holds too; a row the
                                  other org has already is kept, never written over
   --mask                         mask personal data as a Forge clone does: the fields the detector
@@ -441,10 +442,11 @@ replay:
   --anonymize-everything         mask, and account and company names, an assistant's name, a name
                                  in a field such as Spouse_Name__c, websites, the rest of most
                                  addresses and a birthdate under a name such as DOB__c too, and
-                                 in the long texts the full names of the replay's other people;
-                                 a one-line text is not read; SANDFORGE_ANONYMIZATION=everything
-                                 does the same, and a value other than everything and standard is
-                                 refused, exit 2
+                                 in the texts the full names of the replay's other people; an
+                                 External ID or a field the other org holds unique is a key: as
+                                 read, and named when it holds personal data;
+                                 SANDFORGE_ANONYMIZATION=everything does the same, and a value
+                                 other than everything and standard is refused, exit 2
   --no-real-data                 declare that a sandbox's checkpoint taken before SandForge 1.81,
                                  which does not say which sandbox, holds no real data: replayed
                                  unmasked, the declaration kept in the audit trail

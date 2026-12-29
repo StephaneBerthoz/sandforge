@@ -76,6 +76,7 @@ import {
   type ReplayEntry,
 } from '../src/modules/checkpoint/replay/replayStore.js';
 import { formatMB, storageCountedWords } from '../src/modules/forge/ForgeRunGate.js';
+import { heldInReplayKeysLines } from '../src/modules/dataops/keysHolding.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { EVERYTHING_ADDS } from './anonymizationWords.js';
 import { lineRunMode } from './anonymizationSetting.js';
@@ -719,6 +720,13 @@ export function replayMaskingLines(
         `replaced: ${someOf(masked.redactedFreeText ?? [])}`,
     );
   }
+  if ((masked.shortTexts ?? []).length > 0) {
+    lines.push(
+      'read for the personal data they hold, which is replaced where it stands, texts of one ' +
+        `line: ${someOf(masked.shortTexts ?? [])}`,
+    );
+  }
+  lines.push(...heldInReplayKeysLines(masked.heldInKeys, info.target.name));
   if ((masked.unmaskedFreeText ?? []).length > 0) {
     lines.push(
       `not masked, free text the masking does not read: ${someOf(masked.unmaskedFreeText ?? [])}`,

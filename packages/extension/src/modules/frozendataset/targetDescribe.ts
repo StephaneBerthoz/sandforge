@@ -34,6 +34,7 @@ function fieldOf(f: FieldDescribe): TargetFieldDescribe {
     updateable: f.updateable !== false,
     // What tells a default to give each record a value of its own.
     unique: f.unique === true,
+    ...(f.externalId === true ? { externalId: true as const } : {}),
     nameField: f.nameField === true,
     ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
     ...checkboxLabelOf(f),

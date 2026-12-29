@@ -800,12 +800,12 @@ describe('docs/mcp.md', () => {
     for (const script of ['sandforge-env', 'sandforge-pipeline']) {
       expect(source('packages/extension/cli/scriptRunner.ts')).toContain(`  '${script}',\n`);
     }
-    // The replay, whose texts are not treated as a clone's are.
+    // The replay, which redacts the long texts in the mode standard too.
     expect(left).toContain(
       '`checkpoint_replay` takes `anonymizeEverything: true` as the clones do',
     );
     expect(source('packages/extension/cli/anonymizationWords.ts')).toContain(
-      'A replay reads the long texts alone',
+      'The long texts are redacted.',
     );
   });
 

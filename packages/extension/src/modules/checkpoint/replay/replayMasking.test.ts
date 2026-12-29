@@ -130,6 +130,40 @@ describe('what a replay masks of an object', () => {
     expect(standard.optOuts).toEqual([]);
   });
 
+  it('reads in the mode everything the texts of one line no rule names, the keys of the other org apart, and none in standard', () => {
+    const fields = [
+      field('LastName', 'string'),
+      field('Badge__c', 'string', { length: 40 }),
+      field('Topic__c', 'combobox'),
+      field('Legacy_Id__c', 'string', { length: 40, externalId: true }),
+      field('Crm_Key__c', 'string', { unique: true }),
+      field('Level__c', 'picklist'),
+      field('Computed__c', 'string', { createable: false, updateable: false }),
+    ];
+    const plan = replayMaskingOf('Contact', fields, new Map(), 'everything', new PIIDetector());
+
+    expect(plan.fields.map(({ name }) => name)).toEqual(['LastName']);
+    expect(plan.texts).toEqual([
+      { name: 'Badge__c', type: 'string', length: 40 },
+      { name: 'Topic__c', type: 'combobox' },
+    ]);
+    expect(plan.keys).toEqual([
+      { name: 'Legacy_Id__c', type: 'string', length: 40 },
+      { name: 'Crm_Key__c', type: 'string' },
+    ]);
+
+    // One the org classifies is masked whole, as any other field it classifies.
+    const classified = new Map([
+      ['legacy_id__c', { complianceGroups: ['GDPR'], classification: 'PII' as const }],
+    ]);
+    const ruled = replayMaskingOf('Contact', fields, classified, 'everything', new PIIDetector());
+    expect(ruled.fields.map(({ name }) => name)).toEqual(['LastName', 'Legacy_Id__c']);
+    expect(ruled.keys.map(({ name }) => name)).toEqual(['Crm_Key__c']);
+
+    const standard = replayMaskingOf('Contact', fields, new Map(), 'standard', new PIIDetector());
+    expect([standard.texts, standard.keys]).toEqual([[], []]);
+  });
+
   it('says which of the fields it masks the other org requires', () => {
     const plan = replayMaskingOf(
       'Contact',

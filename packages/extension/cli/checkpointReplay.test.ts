@@ -82,6 +82,7 @@ import {
   replayFlagsOf,
   replayRefusalOf,
   replayWords,
+  replayMaskingLines,
 } from './checkpointReplay.js';
 import { stagingHeard } from './env/envStaging.js';
 import { readReplayDryRun, readReplayPreview, replayDryRunCount } from './env/kinds/replay.js';
@@ -604,6 +605,28 @@ describe('sandforge checkpoint replay --dry-run', () => {
     );
     // The checkpoint's own org was never reached: only the other org's session was loaded.
     expect(vi.mocked(loadOrg).mock.calls).toEqual([['DEV2']]);
+  });
+
+  it('names the texts of one line it reads and the keys it writes as read that hold personal data', () => {
+    const lines = replayMaskingLines({
+      choices: { mask: true, anonymizationMode: 'everything' },
+      target: { name: 'DEV2' },
+      summary: {
+        masked: {
+          fields: [],
+          shortTexts: ['Contact.Badge__c', 'Task.Subject'],
+          heldInKeys: { Contact: { Legacy_Id__c: 2 } },
+        },
+      },
+    } as unknown as Parameters<typeof replayMaskingLines>[0]);
+
+    expect(lines).toContain(
+      'read for the personal data they hold, which is replaced where it stands, texts of one ' +
+        'line: Contact.Badge__c, Task.Subject',
+    );
+    expect(lines.at(-1)).toMatch(
+      /^written as read though personal data was found in it: Contact\.Legacy_Id__c \(2 record\(s\)\): an External ID, or a field DEV2 holds unique, /,
+    );
   });
 
   it('says of a masked replay where it read the org’s classification, and in which mode it masks', async () => {

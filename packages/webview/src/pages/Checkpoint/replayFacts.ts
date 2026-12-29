@@ -316,6 +316,25 @@ function maskingLines(info: FrozenReplayInfo, target: string, t: Translate): Rep
       }),
     });
   }
+  if ((masked.shortTexts ?? []).length > 0) {
+    lines.push({
+      id: 'short-texts',
+      text: t('checkpoint.replay.plan.shortTexts', {
+        fields: (masked.shortTexts ?? []).join(', '),
+      }),
+    });
+  }
+  // A key the other org finds records by goes as read, and is named when it says who.
+  const keys = Object.entries(masked.heldInKeys ?? {}).flatMap(([object, fields]) =>
+    Object.entries(fields).map(([field, n]) => `${object}.${field} (${formatNumber(n)})`),
+  );
+  if (keys.length > 0) {
+    lines.push({
+      id: 'held-in-keys',
+      text: t('checkpoint.replay.plan.heldInKeys', { fields: keys.join(', '), target }),
+      warn: true,
+    });
+  }
   // A name the replay does not read is looked for in no text, which may still say it.
   const { hiddenNames } = masked;
   if (hiddenNames !== undefined && hiddenNames.checkpoint.length > 0) {

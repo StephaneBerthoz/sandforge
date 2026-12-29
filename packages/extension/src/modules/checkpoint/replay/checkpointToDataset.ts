@@ -38,8 +38,10 @@
  *      then personal data masked when asked, as Forge masks it: what the
  *      detector names and the org classifies — as the take kept its
  *      classification, or as the other org holds it —, what the mode
- *      `everything` adds, and the free text redacted where it stands
- *      (`replayMasking.ts`).
+ *      `everything` adds, the texts of one line it reads among them, and the
+ *      free text redacted where it stands (`replayMasking.ts`). What a link
+ *      looks a record up by stays the checkpoint's value
+ *      (`replayKeysAsHeld.ts`).
  *
  * What does not go across as it was is said in the summary
  * (`CheckpointReplaySummary`): a success hides nothing.
@@ -87,11 +89,13 @@ import { qualifiedRecordTypeName } from '../../../core/metadata/recordTypeNames.
 import { PIIDetector } from '../../../core/precheck/PIIDetector.js';
 import type { OrgClassificationRead } from '../../../core/precheck/readOrgClassification.js';
 import { hiddenNamesAmong } from '../../dataops/hiddenNames.js';
+import { KeysHolding } from '../../dataops/keysHolding.js';
 import type { FieldInfo } from '../../forge/ForgeExecutor.js';
 import { ForgeAnonymizer } from '../../forge/ForgeAnonymizer.js';
 import { isNotFound } from '../../forge/ForgeMetadataDiff.js';
 import { ContactPointNeutralizer } from '../../forge/stages/ContactPointNeutralizer.js';
 import { inactiveOwnersAnswer } from '../../forge/stages/TargetHolds.js';
+import type { KeyAsHeld } from '../../frozendataset/keyedLookup.js';
 import type {
   TargetFieldDescribe,
   TargetObjectDescribe,
@@ -113,7 +117,8 @@ import {
   classificationSummaryOf,
   replayClassificationOf,
 } from './replayClassification.js';
-import { replayMaskingOf } from './replayMasking.js';
+import { KeysAsHeld } from './replayKeysAsHeld.js';
+import { replayMaskingOf, type ReplayMasking } from './replayMasking.js';
 import { replayNamesOf, type ReplayNamed } from './replayNames.js';
 import { peopleOfAReplay, type ReplayPeople } from './replayPeople.js';
 import {
@@ -869,6 +874,13 @@ export interface ReplayConversion {
   summary: CheckpointReplaySummary;
   /** `--link Object=Field`: the load's identity keys, which link a record the other org holds by them. */
   identityKeys: Record<string, string[]>;
+  /**
+   * By key, what the checkpoint holds of the identity keys of a record the
+   * replay writes otherwise — an address made unreachable, a name masked —:
+   * the other org holds the record under that value. Beside the dataset,
+   * which holds what the replay writes alone.
+   */
+  linkedAsHeld: ReadonlyMap<string, KeyAsHeld>;
   /** By key, the Id of each record of the checkpoint the other org holds under it: linked, never written. */
   linkedById: ReadonlyMap<string, string>;
   /** Each file left where it was, named: the summary counts them, this says which. */
@@ -883,6 +895,8 @@ export interface ReplayConversionInput extends ReplaySource {
   targetName: string;
   /** Of a replay that masks everything, the people its records point at. */
   people?: ReplayPeople;
+  /** The identity keys its configuration names (`--replay-config`), which the links stand before. */
+  identityKeys?: Readonly<Record<string, readonly string[]>>;
   /** The key the contact points and the masked values are drawn with; random unless a test names one. */
   salt?: string;
 }
@@ -1408,8 +1422,26 @@ export async function checkpointToDataset(
   const hiddenNames = { checkpoint: [] as string[], target: [] as string[] };
   /** The checkboxes that say what a person chose, replayed as they are held. */
   const optOuts: string[] = [];
+  /** The texts of one line it reads in the mode everything, and the keys that hold a person. */
+  const shortTexts: string[] = [];
+  const keysRead = new KeysHolding();
+  /** What a record is linked by: the fields a link or the configuration names. */
+  const identityKeys: Record<string, string[]> = {
+    ...Object.fromEntries(
+      Object.entries(input.identityKeys ?? {}).map(([object, fields]) => [object, [...fields]]),
+    ),
+    ...Object.fromEntries(choices.link.map((link) => [link.objectApiName, [...link.fields]])),
+  };
+  const keysHeld = new KeysAsHeld(identityKeys);
   /** The objects it masks, with the records as the checkpoint holds them: what a text may name. */
-  const toMask: Array<ReplayNamed & { list: FrozenRecord[]; redact: string[] }> = [];
+  const toMask: Array<
+    ReplayNamed & {
+      list: FrozenRecord[];
+      redact: string[];
+      texts: ReplayMasking['texts'];
+      keys: ReplayMasking['keys'];
+    }
+  > = [];
   for (const [objectApiName, list] of records) {
     const describe = target.describes.get(objectApiName);
     if (describe === undefined) continue;
@@ -1433,6 +1465,7 @@ export async function checkpointToDataset(
     const asRead = anonymizer
       ? list.map(({ referenceId, fields }) => ({ referenceId, fields: { ...fields } }))
       : [];
+    keysHeld.note(objectApiName, list);
     if (choices.contactPoints === 'neutralized') {
       const neutralize = neutralizer.forObject(objectApiName, infos);
       if (neutralize) for (const record of list) neutralize(record.fields);
@@ -1461,6 +1494,7 @@ export async function checkpointToDataset(
             ...(length !== undefined ? { length } : {}),
             // Held unique, a masked field takes a pseudonym per value (`replayMasking.ts`).
             ...(field.unique === true ? { unique: true } : {}),
+            ...(field.externalId === true ? { externalId: true } : {}),
             nillable: field.nillable,
             ...(field.compoundFieldName ? { compoundFieldName: field.compoundFieldName } : {}),
             ...(field.label ? { label: field.label } : {}),
@@ -1478,15 +1512,18 @@ export async function checkpointToDataset(
     for (const name of plan.redacted) redacted.push(`${objectApiName}.${name}`);
     for (const name of plan.optOuts) optOuts.push(`${objectApiName}.${name}`);
     const redact = mode === 'everything' ? [] : plan.redacted;
-    if (plan.fields.length === 0 && redact.length === 0) continue;
-    toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact });
+    const { texts, keys } = plan;
+    for (const { name } of texts) shortTexts.push(`${objectApiName}.${name}`);
+    if (plan.fields.length + redact.length + texts.length + keys.length === 0) continue;
+    keysHeld.masks(objectApiName, [...plan.fields, ...texts]);
+    toMask.push({ objectApiName, fields: plan.fields, records: asRead, list, redact, texts, keys });
   }
   const namesOf =
     anonymizer && mode === 'everything'
       ? replayNamesOf(anonymizer, toMask, input.people)
       : undefined;
   for (const object of toMask) {
-    const { objectApiName, fields, records: asRead, list, redact } = object;
+    const { objectApiName, fields, records: asRead, list, redact, texts, keys } = object;
     const names = namesOf?.(object);
     const anonymized = anonymizer?.anonymize({
       objectApiName,
@@ -1497,6 +1534,8 @@ export async function checkpointToDataset(
       methods: {},
       ...(mode === 'everything' ? { everything: true } : {}),
       ...(redact.length > 0 ? { redact } : {}),
+      ...(texts.length > 0 ? { texts } : {}),
+      ...(keys.length > 0 ? { keys: keysRead.of(objectApiName, keys) } : {}),
       ...(names ? { names } : {}),
       // A picklist the other org requires takes the first value of its list.
       choiceOf: (_row, name) =>
@@ -1590,6 +1629,8 @@ export async function checkpointToDataset(
               ? { peopleNamedByTarget: input.people.namedThere.map((each) => ({ ...each })) }
               : {}),
             ...(optOuts.length > 0 ? { optOuts: optOuts.sort() } : {}),
+            ...(shortTexts.length > 0 ? { shortTexts: shortTexts.sort() } : {}),
+            ...keysRead.report(),
           }
         : {}),
     },
@@ -1601,9 +1642,8 @@ export async function checkpointToDataset(
     conversion: {
       dataset,
       summary,
-      identityKeys: Object.fromEntries(
-        choices.link.map((link) => [link.objectApiName, [...link.fields]]),
-      ),
+      identityKeys,
+      linkedAsHeld: keysHeld.changedIn(objects),
       linkedById,
       filesLeft: survey.filesLeft,
     },
@@ -1627,6 +1667,7 @@ function compare(a: string, b: string): number {
 export type ReplayConvertInput = ReplaySource &
   Omit<ReplayTargetRead, 'source' | 'survey'> & {
     targetName: string;
+    identityKeys?: ReplayConversionInput['identityKeys'];
     salt?: string;
   };
 
@@ -1652,6 +1693,7 @@ export async function convertCheckpoint(
     target,
     targetName: input.targetName,
     ...(people ? { people } : {}),
+    ...(input.identityKeys !== undefined ? { identityKeys: input.identityKeys } : {}),
     ...(input.salt !== undefined ? { salt: input.salt } : {}),
   });
   const requests = target.requests + (people?.requests ?? 0);

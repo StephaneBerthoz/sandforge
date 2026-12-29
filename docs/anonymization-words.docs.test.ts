@@ -646,7 +646,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
         "name after a title such as Mrs), the name of someone whose record the run does not read, a user's " +
         'among them where it keeps the same owners, a ' +
         'postal address, a date and most links; in a one-line text, an IP address and a phone ' +
-        'number written as digits in a row; and any field SandForge does not recognize',
+        'number written as digits in a row; an External ID or a unique field no rule names, named ' +
+        'when personal data is found in it; and any field SandForge does not recognize',
     );
   });
 });
