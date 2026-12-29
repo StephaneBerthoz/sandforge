@@ -53,6 +53,7 @@ import {
 } from '@sandforge/shared';
 import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import {
+  LINKS_PER_CALL,
   copyFiles,
   fileRequestsOf,
   lookupFailure,
@@ -1265,7 +1266,7 @@ export interface FileCopyOrg {
   pages: PagedQuerySource<Record<string, unknown>>;
   /** Its REST requests, a file's content read and written. */
   transport: FileTransport;
-  /** Create records of an object in one call: the links of a copied document. */
+  /** Create records of an object in one call, of {@link LINKS_PER_CALL} at most: the links of a copied document. */
   create: (objectApiName: string, records: Record<string, unknown>[]) => Promise<unknown>;
   /** Update records of an object in one call: who sees a copied document where it is published. */
   update: (objectApiName: string, records: Record<string, unknown>[]) => Promise<unknown>;
@@ -1287,10 +1288,27 @@ export function orgFileCopyDeps(orgs: Readonly<Record<string, FileCopyOrg>>): Fi
       readFileBodyOverRest(org(orgId).transport, objectApiName, id),
     insertFile: (orgId, objectApiName, record) =>
       insertFileOverRest(org(orgId).transport, objectApiName, record),
-    insertRecords: async (orgId, objectApiName, records): Promise<InsertResult[]> =>
-      toSaveOutcomes(await org(orgId).create(objectApiName, records), objectApiName).map(
-        (outcome) => ({ id: outcome.id, success: outcome.success, errors: outcome.errors }),
-      ),
+    // The org refuses a call of more records than 200, whole: a file on 260
+    // records was linked to none but the one it was published on.
+    insertRecords: async (orgId, objectApiName, records): Promise<InsertResult[]> => {
+      const results: InsertResult[] = [];
+      for (let at = 0; at < records.length; at += LINKS_PER_CALL) {
+        const batch = records.slice(at, at + LINKS_PER_CALL);
+        try {
+          const answer = toSaveOutcomes(
+            await org(orgId).create(objectApiName, batch),
+            objectApiName,
+          );
+          results.push(...answer.map(({ id, success, errors }) => ({ id, success, errors })));
+        } catch (err: unknown) {
+          if (at === 0) throw err;
+          // What the calls before it wrote is in the org, and said so.
+          const errors = [extractErrorMessage(err)];
+          return [...results, ...records.slice(at).map(() => ({ id: '', success: false, errors }))];
+        }
+      }
+      return results;
+    },
     updateRecords: async (orgId, objectApiName, records) =>
       toSaveOutcomes(await org(orgId).update(objectApiName, records), objectApiName).map(
         (outcome) => ({ id: outcome.id, success: outcome.success, errors: outcome.errors }),

@@ -711,7 +711,7 @@ export function fileFingerprint(
 }
 
 /** The links to records one call writes, as a call writes any record. */
-const LINKS_PER_CALL = 200;
+export const LINKS_PER_CALL = 200;
 
 /**
  * The calls {@link copyFiles} sends the target for a Salesforce File it holds

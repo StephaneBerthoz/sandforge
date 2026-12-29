@@ -406,6 +406,48 @@ describe('orgFileCopyDeps', () => {
     expect(source.pages.queryMore).toHaveBeenCalledWith('/next');
   });
 
+  it('writes the links of a file on more than 200 records in calls of 200, the most the org takes', async () => {
+    const calls: number[] = [];
+    const create = async (_object: string, records: Record<string, unknown>[]) => {
+      calls.push(records.length);
+      if (records.length > 200) {
+        throw new Error('EXCEEDED_MAX_SIZE_REQUEST: record count must be between 1 and 200');
+      }
+      return records.map((_, n) => ({ id: fakeId('06A', n), success: true, errors: [] }));
+    };
+    const deps = orgFileCopyDeps({ tgt: org({ create }) });
+    const links = Array.from({ length: 260 }, () => ({}));
+
+    const results = await deps.insertRecords('tgt', 'ContentDocumentLink', links);
+
+    expect(calls).toEqual([200, 60]);
+    expect(results).toHaveLength(260);
+    expect(results.every(({ success }) => success)).toBe(true);
+  });
+
+  it('says of the links after a call the org did not take why, and of those before it that they are written', async () => {
+    const create = vi
+      .fn<FileCopyOrg['create']>()
+      .mockImplementationOnce(async (_object, records) =>
+        records.map((_, n) => ({ id: fakeId('06A', n), success: true, errors: [] })),
+      )
+      .mockRejectedValue(new Error('read ECONNRESET'));
+    const deps = orgFileCopyDeps({ tgt: org({ create }) });
+    const links = Array.from({ length: 401 }, () => ({}));
+
+    const results = await deps.insertRecords('tgt', 'ContentDocumentLink', links);
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(results.filter(({ success }) => success)).toHaveLength(200);
+    expect(results.slice(200)).toEqual(
+      Array.from({ length: 201 }, () => ({ id: '', success: false, errors: ['read ECONNRESET'] })),
+    );
+    // Nothing written: the call's own failure, as it was.
+    await expect(deps.insertRecords('tgt', 'ContentDocumentLink', links)).rejects.toThrow(
+      'ECONNRESET',
+    );
+  });
+
   it('writes links in one call and says which the org took', async () => {
     const target = org();
     const deps = orgFileCopyDeps({ src: org(), tgt: target });
