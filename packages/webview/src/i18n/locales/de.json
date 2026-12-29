@@ -279,6 +279,35 @@
       "readCutAtMost_one": "{{object}}: Das Lesen der Quelle endete bei {{count}} Datensatz, dem Höchsten, das ein Lauf von einem Objekt hält, daher kopiert diese Synchronisierung einen Teil des Objekts, nicht das ganze. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt.",
       "readCutAtMost_other": "{{object}}: Das Lesen der Quelle endete bei {{count}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält, daher kopiert diese Synchronisierung einen Teil des Objekts, nicht das ganze. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf. Um stattdessen eine Stichprobe der Quelle zu kopieren, die in das Ziel passt, verwenden Sie Forge mit der Tiefe ALL und Datensätze pro Objekt auf Eine Stichprobe, die in das Ziel passt."
     },
+    "masking": {
+      "stopped": {
+        "network": "Die Maskierung von {{org}} hat gestoppt: Die Org war nicht erreichbar ({{said}}).",
+        "proxy": "Die Maskierung von {{org}} hat gestoppt: Der Proxy dieses Rechners hat den Aufruf abgelehnt ({{said}}).",
+        "session": "Die Maskierung von {{org}} hat gestoppt: Die Sitzung mit der Org ist abgelaufen.",
+        "refused": "Die Maskierung von {{org}} hat gestoppt: {{said}}."
+      },
+      "ended": {
+        "cancelled": "Sie haben die Maskierung von {{org}} vor dem Ende gestoppt.",
+        "apiLimit": "Die Maskierung von {{org}} hat vor dem Ende gestoppt: Die Org hat ihre API-Anfragen des Tages fast aufgebraucht.",
+        "ended": "Maskierung von {{org}} beendet."
+      },
+      "masked_one": "{{formatted}} Datensatz maskiert.",
+      "masked_other": "{{formatted}} Datensätze maskiert.",
+      "nothingToMask_one": "{{formatted}} hatte nichts zu maskieren.",
+      "nothingToMask_other": "{{formatted}} hatten nichts zu maskieren.",
+      "left_one": "{{formatted}} behält seine ursprünglichen Werte ({{objects}}).",
+      "left_other": "{{formatted}} behalten ihre ursprünglichen Werte ({{objects}}).",
+      "butForAField_one": "{{formatted}} davon ist bis auf ein Feld maskiert.",
+      "butForAField_other": "{{formatted}} davon sind bis auf ein Feld maskiert.",
+      "duplicatesUnread": "Was die Duplikatsregeln der Org währenddessen geschrieben haben, konnte nicht gelesen werden: Es bleibt dort.",
+      "duplicateSets_one": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Satz doppelter Datensätze geschrieben: Er bleibt dort.",
+      "duplicateSets_other": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Sätze doppelter Datensätze geschrieben: Sie bleiben dort.",
+      "duplicateItems_one": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Element zu Sätzen doppelter Datensätze hinzugefügt: Es bleibt dort.",
+      "duplicateItems_other": "Die Duplikatsregeln der Org haben währenddessen {{formatted}} Elemente zu Sätzen doppelter Datensätze hinzugefügt: Sie bleiben dort.",
+      "refusal": "Antwort der Org zu {{object}}: {{said}}.",
+      "resume": "Fortsetzen maskiert nur, was übrig ist.",
+      "reconnectThenResume": "Verbinden Sie die Org auf der Seite Organisationen erneut: Fortsetzen maskiert dann nur, was übrig ist."
+    },
     "saveRefused": {
       "denied": "Es wurde nichts gespeichert: Ihr Benutzer darf {{path}} nicht schreiben. Speichern Sie erneut in einem eigenen Ordner, zum Beispiel in Ihrem Home-Verzeichnis.",
       "full": "Es wurde nichts gespeichert: Auf dem Datenträger ist kein Platz mehr für {{path}}. Geben Sie dort Speicherplatz frei, oder speichern Sie erneut auf einem anderen Datenträger.",
@@ -3182,7 +3211,9 @@
       "processed_one": "Maskierung von {{org}} beendet: {{formatted}} Datensatz verarbeitet.",
       "processed_other": "Maskierung von {{org}} beendet: {{formatted}} Datensätze verarbeitet.",
       "notMasked_one": "{{formatted}} behält seine ursprünglichen Werte.",
-      "notMasked_other": "{{formatted}} behalten ihre ursprünglichen Werte."
+      "notMasked_other": "{{formatted}} behalten ihre ursprünglichen Werte.",
+      "nothingToMask_one": "{{formatted}} davon hatte nichts zu maskieren.",
+      "nothingToMask_other": "{{formatted}} davon hatten nichts zu maskieren."
     },
     "resumeAnonymization": "Dort fortsetzen, wo er stoppte",
     "resumeHint": "Der Lauf vom {{date}} hat vor dem Ende gestoppt. Fortsetzen maskiert nur, was er übrig ließ; Anwenden maskiert jeden Datensatz erneut.",

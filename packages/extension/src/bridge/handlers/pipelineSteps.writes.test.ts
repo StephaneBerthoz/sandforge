@@ -437,34 +437,39 @@ describe('the Anonymize step', () => {
     });
   });
 
-  it('counts as masked none of the records that held nothing to mask, and says how many did', async () => {
-    const masking = (over: Partial<MaskingResult>) =>
-      executorWith(
-        runners({
-          anonymize: vi.fn(async () => ({
-            operationId: 'op',
-            result: maskingResult({
-              objects: [
-                {
-                  objectApiName: 'Contact',
-                  total: 6,
-                  processed: 6,
-                  failed: 0,
-                  notMasked: 0,
-                  nothingToMask: 4,
-                },
-              ],
-              ...over,
-            }),
-          })),
-        }),
-      ).execute(step('anonymize', MASK), context());
-
-    expect((await masking({})).summary).toContain(
-      'Masked 2 records in dev, every row of Contact, 4 with nothing to mask; ',
+  it('counts the rows that held nothing to mask apart from those it masked', async () => {
+    const objects = [
+      {
+        objectApiName: 'Contact',
+        total: 6,
+        processed: 6,
+        failed: 0,
+        notMasked: 0,
+        nothingToMask: 1,
+      },
+    ];
+    const anonymize = vi.fn(async () => ({
+      operationId: 'op',
+      result: maskingResult({ objects }),
+    }));
+    const execute = () =>
+      executorWith(runners({ anonymize })).execute(
+        step('anonymize', { ...MASK, object: 'Contact' }),
+        context([approval(true)]),
+      );
+    const result = await execute();
+    expect(result.summary).toContain(
+      'Masked 5 records in dev, every Contact row (1 more held nothing to mask); the snapshot',
     );
-    expect((await masking({ cancelled: true, recordsNotMasked: 1 })).error).toContain(
-      'it masked 2 records in dev before the stop, and 1 still hold their values',
+    expect(result.output).toMatchObject({ recordsProcessed: 6, recordsNothingToMask: 1 });
+
+    anonymize.mockResolvedValue({
+      operationId: 'op',
+      result: maskingResult({ objects, cancelled: true, recordsNotMasked: 2 }),
+    });
+    const cancelled = await execute().catch((err: unknown) => String(err));
+    expect(typeof cancelled === 'string' ? cancelled : JSON.stringify(cancelled)).toContain(
+      'it masked 5 records in dev (1 more held nothing to mask) before the stop, and 2 still',
     );
   });
 

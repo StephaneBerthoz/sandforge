@@ -279,6 +279,35 @@
       "readCutAtMost_one": "{{object}} : la lecture de la source s'est arrêtée à {{count}} enregistrement, le plus qu'une exécution tienne d'un objet, et cette synchronisation copie une partie de l'objet, pas l'objet entier. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution. Pour copier plutôt un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible.",
       "readCutAtMost_other": "{{object}} : la lecture de la source s'est arrêtée à {{count}} enregistrements, le plus qu'une exécution tienne d'un objet, et cette synchronisation copie une partie de l'objet, pas l'objet entier. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution. Pour copier plutôt un échantillon de la source qui tient dans la cible, utilisez Forge avec la profondeur ALL et Enregistrements / objet réglé sur Un échantillon qui tient dans la cible."
     },
+    "masking": {
+      "stopped": {
+        "network": "Le masquage de {{org}} s'est arrêté : l'org n'a pas pu être jointe ({{said}}).",
+        "proxy": "Le masquage de {{org}} s'est arrêté : le proxy de cette machine a refusé l'appel ({{said}}).",
+        "session": "Le masquage de {{org}} s'est arrêté : la session avec l'org a expiré.",
+        "refused": "Le masquage de {{org}} s'est arrêté : {{said}}."
+      },
+      "ended": {
+        "cancelled": "Vous avez arrêté le masquage de {{org}} avant la fin.",
+        "apiLimit": "Le masquage de {{org}} s'est arrêté avant la fin : l'org a presque épuisé ses requêtes API du jour.",
+        "ended": "Masquage de {{org}} terminé."
+      },
+      "masked_one": "{{formatted}} enregistrement masqué.",
+      "masked_other": "{{formatted}} enregistrements masqués.",
+      "nothingToMask_one": "{{formatted}} n'avait rien à masquer.",
+      "nothingToMask_other": "{{formatted}} n'avaient rien à masquer.",
+      "left_one": "{{formatted}} garde ses valeurs d'origine ({{objects}}).",
+      "left_other": "{{formatted}} gardent leurs valeurs d'origine ({{objects}}).",
+      "butForAField_one": "{{formatted}} d'entre eux est masqué sauf un champ.",
+      "butForAField_other": "{{formatted}} d'entre eux sont masqués sauf un champ.",
+      "duplicatesUnread": "Ce que les règles de doublons de l'org ont écrit pendant ce temps n'a pas pu être lu : cela y reste.",
+      "duplicateSets_one": "Les règles de doublons de l'org ont écrit {{formatted}} ensemble d'enregistrements en double pendant ce temps : il y reste.",
+      "duplicateSets_other": "Les règles de doublons de l'org ont écrit {{formatted}} ensembles d'enregistrements en double pendant ce temps : ils y restent.",
+      "duplicateItems_one": "Les règles de doublons de l'org ont ajouté {{formatted}} élément à des ensembles d'enregistrements en double pendant ce temps : il y reste.",
+      "duplicateItems_other": "Les règles de doublons de l'org ont ajouté {{formatted}} éléments à des ensembles d'enregistrements en double pendant ce temps : ils y restent.",
+      "refusal": "Réponse de l'org pour {{object}} : {{said}}.",
+      "resume": "Reprendre ne masque que ce qui reste.",
+      "reconnectThenResume": "Reconnectez l'org depuis la page Organisations : Reprendre ne masque ensuite que ce qui reste."
+    },
     "saveRefused": {
       "denied": "Rien n'a été enregistré : votre utilisateur ne peut pas écrire {{path}}. Enregistrez de nouveau dans un dossier à vous, votre dossier personnel par exemple.",
       "full": "Rien n'a été enregistré : le disque n'a plus de place pour {{path}}. Libérez de l'espace, ou enregistrez de nouveau sur un autre disque.",
@@ -3182,7 +3211,9 @@
       "processed_one": "Masquage de {{org}} terminé : {{formatted}} enregistrement traité.",
       "processed_other": "Masquage de {{org}} terminé : {{formatted}} enregistrements traités.",
       "notMasked_one": "{{formatted}} garde ses valeurs d'origine.",
-      "notMasked_other": "{{formatted}} gardent leurs valeurs d'origine."
+      "notMasked_other": "{{formatted}} gardent leurs valeurs d'origine.",
+      "nothingToMask_one": "{{formatted}} d'entre eux n'avait rien à masquer.",
+      "nothingToMask_other": "{{formatted}} d'entre eux n'avaient rien à masquer."
     },
     "resumeAnonymization": "Reprendre là où il s’est arrêté",
     "resumeHint": "L’exécution du {{date}} s’est arrêtée avant la fin. Reprendre ne masque que ce qu’elle a laissé ; Appliquer masque de nouveau chaque enregistrement.",

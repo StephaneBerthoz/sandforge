@@ -1504,6 +1504,108 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(run.last('dataops:error')?.payload.code).toBe('UNKNOWN');
     });
 
+    it('says for the page why a masking stopped, what it did and what carries it on, and opens the next page on its template', async () => {
+      saveContactPoints();
+      const org = contactsOrg(600);
+      // Read with the first records: it holds nothing the template masks.
+      Object.assign(org.rows[0], { Email: null, Phone: null });
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      const inner = org.connection.sobject;
+      let calls = 0;
+      org.connection.sobject = () => ({
+        update: async (batch) => {
+          calls += 1;
+          if (calls === 1) return inner().update(batch);
+          // As the client throws it when a proxy answers for the org.
+          throw orgError(
+            'ERROR_HTTP_401',
+            '[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]',
+          );
+        },
+      });
+      const run = processOver();
+      await run.send('dataops:anonymize', POINTS, 'run-1');
+
+      const masked = org.updates[0].length;
+      const said = run.last('dataops:error')?.payload;
+      expect(said).toMatchObject({
+        recordsProcessed: masked + 1,
+        recordsNothingToMask: 1,
+        recordsNotMasked: 599 - masked,
+        maskingStopped: {
+          org: 'ORG',
+          cause: 'session',
+          masked,
+          nothingToMask: 1,
+          left: [{ objectApiName: 'Contact', records: 599 - masked }],
+          resume: { id: 'run-1', savedAt: expect.any(String) },
+        },
+      });
+      expect(String(said?.message)).toBe(
+        `INVALID_SESSION_ID: Session expired or invalid — ${masked} masked (1 more held nothing ` +
+          `to mask) before it stopped; ${599 - masked} still hold their original values ` +
+          `(Contact ${599 - masked}).`,
+      );
+
+      const next = processOver();
+      await next.send('dataops:anonymization-templates', { orgId: 'org-1' });
+      const listed = next.last('dataops:anonymization-templates:response')?.payload;
+      expect(listed?.stoppedShort).toEqual({ orgId: 'org-1', templateId: 'tpl-contact-points' });
+      const offered = await offeredBy(next, POINTS, 'coverage');
+      expect(offered?.id).toBe('run-1');
+
+      // Carried on to its end, it is offered no more; another org has none.
+      org.connection.sobject = inner;
+      await next.send('dataops:anonymize', { ...POINTS, resumeFrom: 'run-1' }, 'run-2');
+      for (const orgId of ['org-1', 'org-2']) {
+        await next.send('dataops:anonymization-templates', { orgId });
+        expect(next.last('dataops:anonymization-templates:response')?.payload).not.toHaveProperty(
+          'stoppedShort',
+        );
+      }
+    });
+
+    it('opens the next page on the template of a masking its window was closed on', async () => {
+      const org = contactsOrg(600, 2);
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      void processOver().send('dataops:anonymize', MASK, 'run-1');
+      await org.hung;
+
+      const next = processOver();
+      await next.send('dataops:anonymization-templates', { orgId: 'org-1' });
+      expect(next.last('dataops:anonymization-templates:response')?.payload.stoppedShort).toEqual({
+        orgId: 'org-1',
+        templateId: MASK.templateId,
+      });
+    });
+
+    it('tells the notification of a masking that left records what it did, for the panel to say', async () => {
+      saveContactPoints();
+      const org = contactsOrg(300);
+      Object.assign(org.rows[0], { Email: null, Phone: null });
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      org.refuse((n) => n === 10);
+      const run = processOver();
+      await run.send('dataops:anonymize', POINTS, 'run-1');
+
+      expect(run.last('notification')?.payload).toMatchObject({
+        level: 'warning',
+        maskingEnded: {
+          why: 'ended',
+          org: 'ORG',
+          masked: 298,
+          nothingToMask: 1,
+          left: [{ objectApiName: 'Contact', records: 1 }],
+          refusal: { objectApiName: 'Contact', said: expect.any(String) },
+        },
+      });
+      expect(run.last('dataops:anonymize:response')?.payload).toMatchObject({
+        recordsProcessed: 299,
+        recordsNothingToMask: 1,
+        message: expect.stringContaining('298 masked (1 more held nothing to mask), 1 rejected'),
+      });
+    });
+
     it('leaves the run before resumable when the run after it sent no call', async () => {
       saveContactPoints();
       const org = contactsOrg(1000);

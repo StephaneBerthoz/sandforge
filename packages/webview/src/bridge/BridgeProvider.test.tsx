@@ -228,6 +228,39 @@ describe('BridgeProvider', () => {
     });
   });
 
+  it('words the notification of a masking that left records by what it did, not by the host’s English', () => {
+    render(
+      <BridgeProvider>
+        <div />
+      </BridgeProvider>,
+    );
+    fireMessage({
+      id: 'n-masking',
+      type: 'notification',
+      timestamp: Date.now(),
+      payload: {
+        level: 'warning',
+        title: 'Anonymize',
+        message: 'Anonymization partial: 298 masked, 1 rejected by the org — e.g. Name is required',
+        maskingEnded: {
+          why: 'ended',
+          org: 'uat',
+          masked: 298,
+          nothingToMask: 1,
+          left: [{ objectApiName: 'Contact', records: 1 }],
+          refusal: { objectApiName: 'Contact', said: 'Name is required' },
+        },
+      },
+    });
+    expect(useNotificationStore.getState().notifications[0]).toMatchObject({
+      level: 'warning',
+      title: 'DataOps',
+      message:
+        'The masking of uat ended. 298 records masked. 1 held nothing to mask. 1 keeps its ' +
+        'original values (Contact 1). The org said, of Contact: Name is required.',
+    });
+  });
+
   it('words the note that the first extraction made the Frozen dataset salt in the language of the page', () => {
     render(
       <BridgeProvider>

@@ -1,0 +1,243 @@
+import { describe, expect, it } from 'vitest';
+import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
+
+import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
+import {
+  maskingEndedShortOf,
+  maskingResultCounts,
+  maskingStoppedOf,
+  maskingStoppedSentence,
+  whyRecordsLeft,
+} from './maskingStopped.js';
+import type { MaskingTally } from './maskingTally.js';
+
+const LEADS: MaskingTally = {
+  objectApiName: 'Lead',
+  total: 831,
+  masked: 200,
+  nothingToMask: 1,
+  refused: 0,
+  unanswered: 200,
+  done: false,
+};
+const DONE: MaskingTally = {
+  ...LEADS,
+  objectApiName: 'Contact',
+  total: 3,
+  masked: 3,
+  nothingToMask: 0,
+  unanswered: 0,
+  done: true,
+};
+
+/** Nine records: two masked whole, one masked but for a field, two refused, four not reached. */
+const KEPT: MaskingTally = {
+  ...LEADS,
+  objectApiName: 'Contact',
+  total: 9,
+  masked: 3,
+  nothingToMask: 0,
+  refused: 2,
+  unanswered: 0,
+  values: { fields: [], keep: 1, keepIds: ['003000000000001AAA'] },
+};
+
+const STOPPED_AT: MaskingCheckpoint = {
+  id: 'run-1',
+  orgId: 'org-1',
+  templateId: 'tpl-1',
+  fingerprint: 'f'.repeat(64),
+  savedAt: '2026-12-28T10:00:00.000Z',
+  objects: [{ objectApiName: 'Lead', done: false, refused: [] }],
+};
+
+/** An error as the client throws it, its code beside its message. */
+const refusedBy = (errorCode: string, message: string): Error =>
+  Object.assign(new Error(message), { errorCode });
+
+describe('maskingStoppedOf', () => {
+  it('says why a masking stopped, what it did object by object, and what carries it on', () => {
+    expect(
+      maskingStoppedOf(
+        refusedBy(
+          'ERROR_HTTP_401',
+          '[{"message":"Session expired or invalid","errorCode":"INVALID_SESSION_ID"}]',
+        ),
+        [LEADS, DONE],
+        { org: 'DevSandbox', stoppedAt: STOPPED_AT },
+      ),
+    ).toEqual({
+      cause: 'session',
+      org: 'DevSandbox',
+      masked: 203,
+      nothingToMask: 1,
+      left: [{ objectApiName: 'Lead', records: 630 }],
+      resume: { id: 'run-1', savedAt: '2026-12-28T10:00:00.000Z' },
+    });
+  });
+
+  it('says of the run Resume carries on that it masks in slices, or that its place was made again', () => {
+    const resumeOf = (more: Partial<MaskingCheckpoint>) =>
+      maskingStoppedOf(new Error('socket hang up'), [LEADS], {
+        org: 'DevSandbox',
+        stoppedAt: { ...STOPPED_AT, ...more },
+      }).resume;
+    const { id, savedAt } = STOPPED_AT;
+    expect(resumeOf({ setId: 'set-1' })).toEqual({ id, savedAt, slices: true });
+    expect(resumeOf({ rebuilt: true })).toEqual({ id, savedAt, rebuilt: true });
+  });
+
+  it('says with the resume the records the org would refuse again, and those it does not mask again', () => {
+    const [lead] = STOPPED_AT.objects;
+    const keepsAValue = { records: 3, fields: [] };
+    const stoppedAt = {
+      ...STOPPED_AT,
+      objects: [
+        { ...lead, refusedToStay: 2, keepsAValue },
+        { ...lead, objectApiName: 'Contact' },
+      ],
+    };
+    const { resume } = maskingStoppedOf(new Error('socket hang up'), [LEADS], {
+      org: 'DevSandbox',
+      stoppedAt,
+    });
+    expect(resume).toEqual({
+      id: STOPPED_AT.id,
+      savedAt: STOPPED_AT.savedAt,
+      objects: [{ objectApiName: 'Lead', refusedToStay: 2, keepAValue: 3 }],
+    });
+  });
+
+  it('counts a record masked but for a field among those left, and says how many they are', () => {
+    expect(
+      maskingStoppedOf(new Error('socket hang up'), [KEPT], { org: 'DevSandbox' }),
+    ).toMatchObject({
+      masked: 2,
+      left: [{ objectApiName: 'Contact', records: 7 }],
+      butForAField: 1,
+    });
+    expect(
+      maskingStoppedOf(new Error('socket hang up'), [LEADS], { org: 'DevSandbox' }),
+    ).not.toHaveProperty('butForAField');
+  });
+
+  it('says that the org would not tell its duplicate items, and offers no resume of a run none was kept of', () => {
+    const stopped = maskingStoppedOf(refusedBy('UNABLE_TO_LOCK_ROW', 'unable to obtain'), [LEADS], {
+      org: 'DevSandbox',
+      duplicatesUnread: true,
+    });
+    expect(stopped).toMatchObject({ cause: 'refused', duplicatesUnread: true });
+    expect(stopped).not.toHaveProperty('resume');
+  });
+});
+
+describe('maskingStoppedSentence', () => {
+  it('counts for the command line the records masked apart from those that held nothing to mask', () => {
+    expect(maskingStoppedSentence('INVALID_SESSION_ID: Session expired or invalid', [LEADS])).toBe(
+      'INVALID_SESSION_ID: Session expired or invalid — 200 masked (1 more held nothing to mask) ' +
+        'before it stopped; 630 still hold their original values (Lead 630).',
+    );
+  });
+});
+
+describe('maskingEndedShortOf', () => {
+  const RESULT: DataOpsAnonymizeResponse['payload'] = {
+    templateId: 'tpl-1',
+    status: 'partial',
+    message: 'Anonymization partial.',
+    recordsProcessed: 301,
+    recordsFailed: 2,
+    recordsNotMasked: 2,
+    objects: [],
+    errors: [{ objectApiName: 'Lead', message: 'Company is required' }],
+  };
+
+  /** A resume that read back a hundred records of a call whose answer was lost, and wrote two hundred. */
+  const RESUMED: MaskingTally[] = [
+    {
+      ...LEADS,
+      total: 303,
+      masked: 200,
+      nothingToMask: 101,
+      readBack: 100,
+      alreadyMasked: 100,
+      refused: 2,
+      unanswered: 0,
+      done: true,
+    },
+    { ...DONE, total: 0, masked: 0 },
+  ];
+
+  it('counts what this run wrote: not the records with nothing to mask, nor those a resume found masked', () => {
+    expect(maskingEndedShortOf(RESULT, RESUMED, 'DevSandbox')).toEqual({
+      why: 'ended',
+      org: 'DevSandbox',
+      masked: 200,
+      nothingToMask: 1,
+      left: [{ objectApiName: 'Lead', records: 2 }],
+      refusal: { objectApiName: 'Lead', said: 'Company is required' },
+    });
+  });
+
+  it('says apart the records it masked but for a field, one of those it read back among them', () => {
+    const [lead] = RESUMED;
+    const values = { fields: [], keep: 3, keepIds: [], keepBefore: 1, keepReadBack: 1 };
+    expect(maskingEndedShortOf(RESULT, [{ ...lead, values }], 'DevSandbox')).toMatchObject({
+      masked: 199,
+      nothingToMask: 1,
+      left: [{ objectApiName: 'Lead', records: 5 }],
+      butForAField: 3,
+    });
+  });
+
+  it('says a Stop, a limit reached, and what the duplicate rules wrote meanwhile', () => {
+    const ended = (more: Partial<typeof RESULT>) =>
+      maskingEndedShortOf({ ...RESULT, errors: [], ...more }, RESUMED, 'DevSandbox');
+    expect(ended({ cancelled: true })).toMatchObject({ why: 'cancelled' });
+    expect(ended({ stoppedAtApiLimit: true })).toMatchObject({ why: 'apiLimit' });
+    expect(ended({ duplicates: { rules: [], sets: 2, items: 5 } })).toMatchObject({
+      duplicateSets: 2,
+    });
+    expect(ended({ duplicates: { rules: [], sets: 0, items: 5 } })).toMatchObject({
+      duplicateItems: 5,
+    });
+    expect(
+      ended({ duplicates: { rules: [], sets: 0, items: 0, unread: 'timeout' } }),
+    ).toMatchObject({
+      duplicatesUnread: true,
+    });
+  });
+});
+
+describe('a masking that ended by itself', () => {
+  const LIMIT = { apiUsage: 14_250, apiLimit: 15_000, usagePercent: 95 };
+  const REFUSED: MaskingTally = { ...DONE, objectApiName: 'Contact', total: 5, refused: 2 };
+
+  it('gives the log the reason records were left', () => {
+    const why = (
+      tallies: MaskingTally[],
+      how: Partial<Parameters<typeof whyRecordsLeft>[1]> = {},
+    ) => whyRecordsLeft(tallies, { status: 'partial', cancelled: false, ...how });
+    expect(why([REFUSED], { cancelled: true })).toBe('cancelled');
+    expect(why([REFUSED], { limit: LIMIT })).toBe("stopped at 95% of the org's API requests");
+    expect(why([REFUSED])).toBe('refused by the org');
+    expect(why([LEADS])).toBe('not reached');
+    expect(why([{ ...DONE, total: 5, notInSnapshot: 2 }])).toBe('left without a copy');
+    expect(why([{ ...KEPT, total: 3, refused: 0, done: true }])).toBe(
+      'masked but for a value the org took no other of',
+    );
+  });
+
+  it('gives its result the counts of the run and of each object, with those a resume found masked', () => {
+    expect(
+      maskingResultCounts([{ ...DONE, nothingToMask: 2, total: 5, readBack: 2, alreadyMasked: 1 }]),
+    ).toMatchObject({
+      recordsProcessed: 5,
+      recordsFailed: 0,
+      recordsNotMasked: 0,
+      recordsNothingToMask: 1,
+      alreadyMasked: 1,
+      objects: [{ objectApiName: 'Contact', processed: 5, nothingToMask: 1, alreadyMasked: 1 }],
+    });
+  });
+});

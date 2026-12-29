@@ -13,6 +13,7 @@ import { formatNumber } from '../utils/formatters';
 import { listWords } from '../utils/listWords';
 import { maskingRefusalWords } from '../utils/maskingRefusal';
 import { saveRefusedWords } from '../utils/saveRefused';
+import { maskingStoppedWords } from '../utils/maskingStopped';
 import { muteRefusalWords } from '../utils/muteRefusal';
 import { panelRefusalWords } from '../utils/runCheckpoint';
 import { storageCountedWords } from '../utils/storageCounted';
@@ -253,6 +254,9 @@ function guardRefusal(
   // the fields and the objects the host named, and what to do about them.
   const masking = maskingRefusalWords(code, payload, (key, options) => i18n.t(key, options));
   if (masking !== undefined) return masking;
+  // One an error stopped part way: what it did, what is left and Resume.
+  const stopped = maskingStoppedWords(payload, (key, options) => i18n.t(key, options));
+  if (stopped !== undefined) return stopped;
   // Autopilot asked before its module reached the host: the host's line is English.
   if (code === 'AUTOPILOT_NOT_READY') return i18n.t('common.refusal.autopilotNotReady');
   // An Autopilot run its write gate stopped before the first write: with the

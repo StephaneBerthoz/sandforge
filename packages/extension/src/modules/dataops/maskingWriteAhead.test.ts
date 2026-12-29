@@ -322,6 +322,16 @@ describe.each(KEPT_BY)('a journal no process writes any more, adopted, kept by $
     expect(journals.adopted('org-1', 'tpl-1').load('org-1', 'tpl-1', FINGERPRINT)?.left).toBe(600);
   });
 
+  it('is of the template its org is opened on again, when that template is listed', () => {
+    const progress = contactProgress();
+    begin(journalsOf(), progress)?.sent(progress, batchOf(1, 200));
+
+    const found = (orgId: string, listed: string[]) => journalsOf().stoppedShortOn(orgId, listed);
+    expect(found('org-1', ['tpl-9'])).toBeUndefined();
+    expect(found('org-2', ['tpl-1'])).toBeUndefined();
+    expect(found('org-1', ['tpl-9', 'tpl-1'])).toEqual({ orgId: 'org-1', templateId: 'tpl-1' });
+  });
+
   it('says whether its run kept the values first, so its resume holds to its snapshot, and nothing of one that did not say', () => {
     const run = (runId: string, templateId: string) =>
       ({

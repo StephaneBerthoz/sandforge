@@ -2,6 +2,7 @@
 export * from './types/common.types.js';
 export * from './types/org.types.js';
 export * from './types/errors.types.js';
+export * from './types/callFailure.types.js';
 export * from './types/grappe.types.js';
 export * from './types/seed.types.js';
 export * from './types/clone.types.js';
@@ -16,6 +17,7 @@ export * from './types/maskingTemplates.types.js';
 export * from './types/dataOpsEmpty.types.js';
 export * from './types/maskingHistory.types.js';
 export * from './types/maskingsAhead.types.js';
+export * from './types/maskingStopped.types.js';
 export * from './types/maskingVerification.types.js';
 export * from './types/maskingWaiting.types.js';
 export * from './types/localCopies.types.js';

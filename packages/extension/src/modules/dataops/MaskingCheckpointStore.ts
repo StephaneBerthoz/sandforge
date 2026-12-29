@@ -857,6 +857,21 @@ export class MaskingCheckpointStore {
   }
 
   /**
+   * The templates one of whose runs stopped before its end on the org and can
+   * be carried on, whatever its objects and its filter, the last stopped
+   * first: a run still writing is not among them.
+   */
+  stoppedShortOn(orgId: string): string[] {
+    return this.templatesOf(orgId)
+      .flatMap((templateId) => {
+        const kept = this.stopped(orgId, templateId);
+        return kept ? [{ templateId, savedAt: kept.savedAt }] : [];
+      })
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt))
+      .map(({ templateId }) => templateId);
+  }
+
+  /**
    * Forget where the last run of a template stopped once records of
    * `objectApiName` it is done with are put back: a resume would read on past
    * them, and leave them in clear. Records it has still to read, or to try

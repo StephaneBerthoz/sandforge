@@ -83,6 +83,28 @@ export function extractErrorCode(
 function readAggregatedApiErrors(err: unknown): string | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
   const { data } = err as { data?: unknown };
+  return errorLines(data);
+}
+
+/**
+ * The errors of an answer jsforce could not read as one, whose body it gives
+ * whole as the message, under `ERROR_HTTP_401`: the JSON Salesforce wrote,
+ * which came as it is on the page and in a notification.
+ *
+ * @returns The same lines, or undefined when `message` is no such JSON.
+ */
+function readErrorsInBody(message: string): string | undefined {
+  if (!/^[[{]/.test(message) || !message.includes('"errorCode"')) return undefined;
+  try {
+    const body: unknown = JSON.parse(message);
+    return errorLines(Array.isArray(body) ? body : [body]);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `CODE: message` for each error of `data`, joined; undefined when none says anything. */
+function errorLines(data: unknown): string | undefined {
   if (!Array.isArray(data)) return undefined;
 
   const lines: string[] = [];
@@ -155,6 +177,8 @@ function errorText(err: unknown): string {
 
   const raw = readRawMessage(err);
   const message = raw.trim();
+  const inBody = readErrorsInBody(message);
+  if (inBody !== undefined) return inBody;
   const code = readErrorCode(err);
 
   if (code === undefined) return message.length === 0 ? 'Unknown error' : raw;

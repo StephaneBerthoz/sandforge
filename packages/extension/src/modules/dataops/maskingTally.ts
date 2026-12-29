@@ -164,11 +164,27 @@ function doneWith(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, t) => sum + t.masked + t.nothingToMask, 0);
 }
 
-/** What a run masked itself: not the rows it read back, which held what the call before had sent. */
-function maskedNow(tallies: readonly MaskingTally[]): number {
+/**
+ * Rows that held nothing to mask: read, and not written. Not those a resume
+ * read back holding what a call had sent, which are counted apart.
+ */
+function heldNothing(tally: MaskingTally): number {
+  return Math.max(0, tally.nothingToMask - (tally.alreadyMasked ?? 0));
+}
+
+/**
+ * What a run masked itself: not the rows it read back, which held what the
+ * call before had sent, nor those that held nothing to mask.
+ */
+export function maskedNow(tallies: readonly MaskingTally[]): number {
   const before = (t: MaskingTally): number =>
     (t.alreadyMasked ?? 0) - (t.values?.keepReadBack ?? 0);
-  return tallies.reduce((sum, t) => sum + processed(t) - before(t), 0);
+  return tallies.reduce((sum, t) => sum + processed(t) - before(t) - heldNothing(t), 0);
+}
+
+/** Of the rows left over every object, those masked but for a field, by the runs before a resume too. */
+export function keptAValue(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, t) => sum + keepAValue(t), 0);
 }
 
 /** Of the rows a run wrote, those that hold a value of theirs still, the rest of each masked. */
@@ -176,14 +192,21 @@ function maskedButForAField(tallies: readonly MaskingTally[]): number {
   return tallies.reduce((sum, t) => sum + keptOfThoseCounted(t) - (t.values?.keepReadBack ?? 0), 0);
 }
 
-/** What a run masked, in words: `2 masked and 1 masked but for a field`. */
+/**
+ * What a run masked, in words, and apart what held nothing to mask: `2 masked
+ * and 1 masked but for a field (3 more held nothing to mask)`. Counted
+ * together, a run that wrote 200 records said 201 masked.
+ */
 export function maskedWords(tallies: readonly MaskingTally[]): string {
   const all = maskedNow(tallies);
   const but = maskedButForAField(tallies);
-  return [
-    ...(all > 0 || but === 0 ? [`${all} masked`] : []),
-    ...(but > 0 ? [`${but} masked but for a field`] : []),
-  ].join(' and ');
+  const { recordsNothingToMask: nothing } = maskingTotals(tallies);
+  return (
+    [
+      ...(all > 0 || but === 0 ? [`${all} masked`] : []),
+      ...(but > 0 ? [`${but} masked but for a field`] : []),
+    ].join(' and ') + (nothing ? ` (${nothing} more held nothing to mask)` : '')
+  );
 }
 
 /** What a run says first as it ends: what it masked, what stopped it, and what it left. */
@@ -198,7 +221,8 @@ export function ranSentence(
   },
 ): string {
   const { status, cancelled, limit, resumable } = run;
-  const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
+  const totals = maskingTotals(tallies);
+  const { recordsProcessed, recordsFailed, recordsNotMasked } = totals;
   const masked = maskedWords(tallies);
   const stillHeld =
     recordsNotMasked > 0
@@ -214,9 +238,12 @@ export function ranSentence(
   }
   const but = maskedButForAField(tallies);
   if (recordsFailed === 0) {
+    const nothing = totals.recordsNothingToMask;
     return (
       `Anonymization ${status === 'success' ? 'completed' : status}: ` +
-      `${recordsProcessed} records processed${but > 0 ? ` and ${but} masked but for a field` : ''}.`
+      `${recordsProcessed} records processed` +
+      (nothing ? `, ${nothing} of them with nothing to mask${but > 0 ? ',' : ''}` : '') +
+      `${but > 0 ? ` and ${but} masked but for a field` : ''}.`
     );
   }
   return (
@@ -249,7 +276,9 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
   recordsFailed: number;
   recordsNotMasked: number;
   recordsNotInSnapshot?: number;
+  recordsNothingToMask?: number;
 } {
+  const nothing = tallies.reduce((sum, t) => sum + heldNothing(t), 0);
   const totals = tallies.reduce(
     (sum, t) => ({
       recordsProcessed: sum.recordsProcessed + processed(t),
@@ -258,7 +287,11 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
     }),
     { recordsProcessed: 0, recordsFailed: 0, recordsNotMasked: 0 },
   );
-  return { ...totals, ...notInSnapshotOf(tallies) };
+  return {
+    ...totals,
+    ...notInSnapshotOf(tallies),
+    ...(nothing > 0 ? { recordsNothingToMask: nothing } : {}),
+  };
 }
 
 /**
@@ -318,17 +351,15 @@ function withoutItsIds({ keptIds: _, ...said }: ValueInstead): MaskedValueInstea
   return said;
 }
 
-/** The rows that held nothing to mask: not those a resume read back, which held their mask. */
-const heldNothing = (t: MaskingTally): number => t.nothingToMask - (t.alreadyMasked ?? 0);
-
 /**
  * Per object, what the result of a masking run says: the rows counted, the
- * rows done with — masked, or holding nothing to mask — the rows the org
- * refused, and the rows still holding their original values, with those left
- * for want of a copy, or created while a run that keeps none went, named, and
- * how many of these the user it writes as created. Those its snapshot holds
- * that had left the org, or the filter, by the time it read them are in none
- * of these, and are said apart: with them, the counts come to the rows counted.
+ * rows done with — masked, or holding nothing to mask, those counted apart
+ * too — the rows the org refused, and the rows still holding their original
+ * values, with those left for want of a copy, or created while a run that
+ * keeps none went, named, and how many of these the user it writes as created.
+ * Those its snapshot holds that had left the org, or the filter, by the time
+ * it read them are in none of these, and are said apart: with them, the counts
+ * come to the rows counted.
  */
 export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   objectApiName: string;

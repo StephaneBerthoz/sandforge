@@ -4,6 +4,7 @@ import { m } from 'framer-motion';
 import { AUTO_PERSONAL_TEMPLATE_ID, isDevelopmentOrg, orgDisplayName } from '@sandforge/shared';
 import type {
   AnonymizationTemplateImportResponse,
+  AnonymizationTemplatesResponse,
   BackupDeleteResult,
   BackupExportResult,
   BackupObjectsResponse,
@@ -66,6 +67,7 @@ import {
 } from './DataOpsAutomation';
 import { useKeptPanels } from './useKeptPanels';
 import { formatNumber } from '../../utils/formatters';
+import { readMaskingStopped } from '../../utils/maskingStopped';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 
 /** The erasures a restore's question accepted, as they are sent: those of the list shown, by its date. */
@@ -470,10 +472,13 @@ export const DataOpsPage: React.FC = () => {
    * Typed on what the host sends, `ListedAnonymizationTemplate`: it was typed
    * on the domain `AnonymizationTemplate`, whose rules carry `fieldApiName`
    * and `method`, and the rules on screen named no field.
+   *
+   * Asked with the org shown, it names the template whose masking stopped
+   * short on it.
    */
-  const templatesQuery = useBridgeQuery<{ templates: ListedAnonymizationTemplate[] }>(
+  const templatesQuery = useBridgeQuery<AnonymizationTemplatesResponse['payload']>(
     'dataops:anonymization-templates',
-    undefined,
+    currentOrg ? { orgId: currentOrg.id } : undefined,
     { responseType: 'dataops:anonymization-templates:response' },
   );
   const listed = templatesQuery.data?.templates;
@@ -482,6 +487,12 @@ export const DataOpsPage: React.FC = () => {
   // picked since takes them off the tab.
   const maskAsked =
     landing.mask && landing.mask.orgId === currentOrg?.id ? landing.mask : undefined;
+  // The template of a masking that stopped short on the org, until another is
+  // picked: a page opened again once its session was renewed said nothing of
+  // that run, nor offered Resume, before the template was picked again.
+  const stoppedShort = templatesQuery.data?.stoppedShort;
+  const stoppedTemplateId =
+    stoppedShort && stoppedShort.orgId === currentOrg?.id ? stoppedShort.templateId : undefined;
   // In the mode `everything`, the automatic template, Recognized personal
   // fields, until another is picked.
   const everythingByDefault = useAnonymizationModeStore((st) => st.setting === 'everything');
@@ -489,9 +500,10 @@ export const DataOpsPage: React.FC = () => {
     pickedTemplateId ??
     (maskAsked
       ? (templateFor(templates, maskAsked.objects) ?? '')
-      : everythingByDefault && templates.some((tpl) => tpl.id === AUTO_PERSONAL_TEMPLATE_ID)
-        ? AUTO_PERSONAL_TEMPLATE_ID
-        : '');
+      : (stoppedTemplateId ??
+        (everythingByDefault && templates.some((tpl) => tpl.id === AUTO_PERSONAL_TEMPLATE_ID)
+          ? AUTO_PERSONAL_TEMPLATE_ID
+          : '')));
 
   /**
    * Bridge query: the objects Create Backup reads in the org — those a masking
@@ -590,6 +602,16 @@ export const DataOpsPage: React.FC = () => {
   useEffect(() => {
     if (anonymizeEnded) refetchCoverage.current();
   }, [anonymizeEnded, refetchCoverage]);
+  // The org ended its session under the last read: it is read again once the
+  // org is connected again.
+  const readable = useRef({ orgId: currentOrg?.id, connected: true });
+  useEffect(() => {
+    const connected = currentOrg?.status === 'connected';
+    const again =
+      connected && !readable.current.connected && readable.current.orgId === currentOrg?.id;
+    readable.current = { orgId: currentOrg?.id, connected };
+    if (again) refetchCoverage.current();
+  }, [currentOrg?.id, currentOrg?.status, refetchCoverage]);
   // A set given up is no longer open: Apply is offered again, and the set,
   // listed in Backups, says so.
   const abandonEnded = abandonMutation.data ?? abandonMutation.error;
@@ -619,11 +641,24 @@ export const DataOpsPage: React.FC = () => {
    * org offered to delete the backups and the checkpoints of the second.
    */
   const [maskedOrgId, setMaskedOrgId] = useState<string | null>(null);
+  /** The template of that masking. */
+  const [maskedTemplateId, setMaskedTemplateId] = useState<string | null>(null);
   const [abandonedOrgId, setAbandonedOrgId] = useState<string | null>(null);
   const [restoredOrgId, setRestoredOrgId] = useState<string | null>(null);
   const askedHere = (askedOn: string | null): boolean =>
     askedOn === null || askedOn === currentOrg?.id;
   const maskedHere = askedHere(maskedOrgId);
+  /**
+   * What an error stopped the last masking of this org at, while the coverage
+   * that says where it got is still to come, or could not be read: Resume is
+   * offered from it.
+   */
+  const stoppedRun = useMemo(
+    () => readMaskingStopped(anonymizeMutation.errorPayload),
+    [anonymizeMutation.errorPayload],
+  );
+  const stoppedHere =
+    maskedHere && (coverageQuery.loading || coverageQuery.error !== null) ? stoppedRun : undefined;
   /** What Verify the masking reads once the last run ended. Absent before a run ends. */
   const verifyFrom = anonymizeAnswer && maskedHere ? readValuesKept(anonymizeAnswer) : undefined;
   const abandonedHere = sliceRunShown === 'abandon' && askedHere(abandonedOrgId);
@@ -1074,6 +1109,7 @@ export const DataOpsPage: React.FC = () => {
     previewMutation.reset();
     setSliceRunShown('run');
     setMaskedOrgId(currentOrg.id);
+    setMaskedTemplateId(templateId);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -1108,6 +1144,7 @@ export const DataOpsPage: React.FC = () => {
     setSliceRunShown('run');
     setSelectedTemplateId(templateId);
     setMaskedOrgId(currentOrg.id);
+    setMaskedTemplateId(templateId);
     anonymizeMutation.mutate({
       orgId: currentOrg.id,
       templateId,
@@ -1321,6 +1358,9 @@ export const DataOpsPage: React.FC = () => {
                 : {})}
               historyRun={maskedHere ? readHistoryRun(anonymizeMutation.data) : null}
               ended={maskedHere ? maskingEnded : null}
+              {...(stoppedHere && maskedTemplateId !== null
+                ? { stopped: { ...stoppedHere, templateId: maskedTemplateId } }
+                : {})}
               {...(maskAsked && orgName
                 ? {
                     asked: (

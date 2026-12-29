@@ -1040,6 +1040,10 @@ export const dataOpsBackupObjectsPayloadSchema = z.object({
   orgId: orgIdSchema,
   templateId: z.string().min(1).max(200).optional(),
 });
+/** `dataops:anonymization-templates`: the org whose stopped masking the answer names, when one is shown. */
+export const anonymizationTemplatesPayloadSchema = z
+  .object({ orgId: orgIdSchema.optional() })
+  .optional();
 export const dataOpsBackupExportPayloadSchema = z.object({
   orgId: orgIdSchema,
   operationId: z.string().min(1).max(200),

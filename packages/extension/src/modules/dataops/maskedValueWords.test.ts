@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 import type { MaskedValueAhead, MaskedValueInstead } from '@sandforge/shared';
 
 import type { MaskingTally } from './maskingTally.js';
 import {
   maskedValuesSentence,
+  methodName,
   noteGivenApart,
   noteValues,
   refusedAgainSentence,
@@ -40,6 +44,19 @@ const said = (more: Partial<MaskedValueInstead>): string =>
   maskedValuesSentence([
     tally({ values: { fields: [value(more)], keep: more.kept ?? 0, keepIds: [] } }),
   ]);
+
+describe('the name of a masking method in a sentence', () => {
+  it('is the one the page gives it', () => {
+    const page = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../../webview/src/i18n/locales/en.json'), 'utf8'),
+    ) as { dataops: { ruleTypes: Record<string, string> } };
+    const methods = Object.keys(page.dataops.ruleTypes) as MaskedValueAhead['method'][];
+    expect(methods).toContain('preserve_format');
+    expect(Object.fromEntries(methods.map((method) => [method, methodName(method)]))).toEqual(
+      page.dataops.ruleTypes,
+    );
+  });
+});
 
 describe('what a masking says of the values it could not write as its rules do', () => {
   it('names the field, why, how many records, and the method that field takes', () => {

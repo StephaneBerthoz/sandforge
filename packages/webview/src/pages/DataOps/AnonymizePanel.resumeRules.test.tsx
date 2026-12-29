@@ -106,6 +106,28 @@ describe('the records a resume tries again', () => {
       'It masked 1 record but for a field the org takes no other value in: Resume does not mask it again, and names it as it ends.',
     );
   });
+
+  it('says both of a run that just stopped, before the org is read again', () => {
+    shown({
+      coverage: null,
+      stopped: {
+        templateId: AUTOMATIC.id,
+        org: 'dev1',
+        cause: 'network',
+        masked: 200,
+        nothingToMask: 0,
+        left: [{ objectApiName: 'Contact', records: 5 }],
+        resume: {
+          ...COVERAGE.checkpoint,
+          objects: [{ objectApiName: 'Contact', refusedToStay: 2, keepAValue: 1 }],
+        },
+      },
+    });
+
+    const hint = screen.getByTestId('resume-hint');
+    expect(hint).toHaveTextContent('The org refused 2 of the records it left');
+    expect(hint).toHaveTextContent('It masked 1 record but for a field');
+  });
 });
 
 describe('the rules a resume of the automatic template masks with', () => {

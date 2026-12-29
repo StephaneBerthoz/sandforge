@@ -4,12 +4,14 @@ import type {
   CompareReadFailure,
   MetadataComponentType,
   NotComparedReason,
+  WhyCallFailed,
 } from '@sandforge/shared';
 import type { DiffEngine } from './DiffEngine';
 import type { ContentReader, ReadContent } from './ContentReader';
 import { DEFAULT_READ_BUDGET, type ReadBudget } from './readBudget';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { readFailureSaid, whyNotRead, type WhyNotRead } from './readFailure.js';
+import { whyCallFailed } from '../../core/common/whyCallFailed.js';
+import { readFailureSaid } from './readFailure.js';
 import { logger } from '../../logger.js';
 
 /**
@@ -127,7 +129,7 @@ interface TypeContent {
   target: ReadContent;
   unread: Set<string>;
   /** Why a read failed, by the name it was for and the org it was sent to (`failureKey`). */
-  failed: Map<string, WhyNotRead>;
+  failed: Map<string, WhyCallFailed>;
 }
 
 type OrgSide = 'source' | 'target';
@@ -301,7 +303,7 @@ export class MetadataCompare {
     componentType: MetadataComponentType,
     batch: string[],
     signal: AbortSignal | undefined,
-    failed: (name: string, why: WhyNotRead) => void,
+    failed: (name: string, why: WhyCallFailed) => void,
   ): Promise<ReadContent> {
     try {
       return await this.reader.read(orgId, componentType, batch);
@@ -310,7 +312,7 @@ export class MetadataCompare {
       logger.warn(
         `[compare] reading ${batch.length} ${componentType} failed: ${extractErrorMessage(err)}`,
       );
-      const why = whyNotRead(err);
+      const why = whyCallFailed(err);
       for (const name of batch) failed(name, why);
       return new Map();
     }

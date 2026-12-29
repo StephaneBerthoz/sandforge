@@ -98,6 +98,31 @@ describe('extractErrorMessage', () => {
     });
   });
 
+  it('reads the errors Salesforce wrote in an answer jsforce gives whole as its message', () => {
+    const body = [
+      { errorCode: 'INVALID_SESSION_ID', message: 'Session expired or invalid' },
+      { errorCode: 'UNKNOWN_EXCEPTION', message: 'try again' },
+    ];
+    const answered = (message: string): Error =>
+      Object.assign(new Error(message), { name: 'ERROR_HTTP_401', errorCode: 'ERROR_HTTP_401' });
+    expect(extractErrorMessage(answered(JSON.stringify(body.slice(0, 1))))).toBe(
+      'INVALID_SESSION_ID: Session expired or invalid',
+    );
+    expect(extractErrorMessage(answered(JSON.stringify(body[0])))).toBe(
+      'INVALID_SESSION_ID: Session expired or invalid',
+    );
+    expect(extractErrorMessage(answered(JSON.stringify(body)))).toBe(
+      'INVALID_SESSION_ID: Session expired or invalid | UNKNOWN_EXCEPTION: try again',
+    );
+    // Cut short, or another JSON: as it came.
+    expect(extractErrorMessage(answered('[{"errorCode":"INVALID_SES'))).toBe(
+      'ERROR_HTTP_401: [{"errorCode":"INVALID_SES',
+    );
+    expect(extractErrorMessage(answered('{"error":"busy"}'))).toBe(
+      'ERROR_HTTP_401: {"error":"busy"}',
+    );
+  });
+
   describe('MULTIPLE_API_ERRORS (jsforce parks the real errors on `data`)', () => {
     function multipleApiErrors(data: unknown): Error {
       return Object.assign(

@@ -279,6 +279,35 @@
       "readCutAtMost_one": "{{object}}: the read of the source stopped at {{count}} record, the most a run holds of an object, so this sync copies part of the object, not the whole. To copy the rest, read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge, with Depth ALL and Records per object set to A sample that fits the target.",
       "readCutAtMost_other": "{{object}}: the read of the source stopped at {{count}} records, the most a run holds of an object, so this sync copies part of the object, not the whole. To copy the rest, read it in slices with a filter on CreatedDate, one range per run. To copy a sample of the source that fits the target instead, use Forge, with Depth ALL and Records per object set to A sample that fits the target."
     },
+    "masking": {
+      "stopped": {
+        "network": "The masking of {{org}} stopped: the org could not be reached ({{said}}).",
+        "proxy": "The masking of {{org}} stopped: the proxy of this machine refused the call ({{said}}).",
+        "session": "The masking of {{org}} stopped: the session with the org has expired.",
+        "refused": "The masking of {{org}} stopped: {{said}}."
+      },
+      "ended": {
+        "cancelled": "You stopped the masking of {{org}} before its end.",
+        "apiLimit": "The masking of {{org}} stopped before its end: the org has used nearly all its API requests of the day.",
+        "ended": "The masking of {{org}} ended."
+      },
+      "masked_one": "{{formatted}} record masked.",
+      "masked_other": "{{formatted}} records masked.",
+      "nothingToMask_one": "{{formatted}} held nothing to mask.",
+      "nothingToMask_other": "{{formatted}} held nothing to mask.",
+      "left_one": "{{formatted}} keeps its original values ({{objects}}).",
+      "left_other": "{{formatted}} keep their original values ({{objects}}).",
+      "butForAField_one": "{{formatted}} of them is masked but for a field.",
+      "butForAField_other": "{{formatted}} of them are masked but for a field.",
+      "duplicatesUnread": "What the org's duplicate rules wrote meanwhile could not be read: it stays.",
+      "duplicateSets_one": "The org's duplicate rules wrote {{formatted}} duplicate record set meanwhile: it stays.",
+      "duplicateSets_other": "The org's duplicate rules wrote {{formatted}} duplicate record sets meanwhile: they stay.",
+      "duplicateItems_one": "The org's duplicate rules added {{formatted}} item to duplicate record sets meanwhile: it stays.",
+      "duplicateItems_other": "The org's duplicate rules added {{formatted}} items to duplicate record sets meanwhile: they stay.",
+      "refusal": "The org said, of {{object}}: {{said}}.",
+      "resume": "Resume masks only what is left.",
+      "reconnectThenResume": "Reconnect the org on the Organizations page: Resume then masks only what is left."
+    },
     "saveRefused": {
       "denied": "Nothing was saved: your user may not write {{path}}. Save it again in a folder of yours, your home folder for example.",
       "full": "Nothing was saved: the disk has no room left for {{path}}. Free some space on it, or save it again on another disk.",
@@ -3182,7 +3211,9 @@
       "processed_one": "Masking of {{org}} ended: {{formatted}} record processed.",
       "processed_other": "Masking of {{org}} ended: {{formatted}} records processed.",
       "notMasked_one": "{{formatted}} keeps its original values.",
-      "notMasked_other": "{{formatted}} keep their original values."
+      "notMasked_other": "{{formatted}} keep their original values.",
+      "nothingToMask_one": "{{formatted}} of them held nothing to mask.",
+      "nothingToMask_other": "{{formatted}} of them held nothing to mask."
     },
     "resumeAnonymization": "Resume where it stopped",
     "resumeHint": "The run of {{date}} stopped before the end. Resume masks only what it left; Apply masks every record again.",

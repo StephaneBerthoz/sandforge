@@ -286,6 +286,16 @@ const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }
   },
   {
     page: join('docs', 'upgrading.md'),
+    phrase: 'INVALID_SESSION_ID: Session expired or invalid',
+    by: 'Salesforce',
+  },
+  {
+    page: join('docs', 'upgrading.md'),
+    phrase: 'request to <alias> failed, reason: socket hang up',
+    by: 'the network library, the address of the org replaced by its alias',
+  },
+  {
+    page: join('docs', 'upgrading.md'),
     phrase: 'Every personal field (automatic)',
     by: 'SandForge 1.94, before the words changed',
   },

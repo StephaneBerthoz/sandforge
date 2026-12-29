@@ -279,6 +279,35 @@
       "readCutAtMost_one": "{{object}}: la lectura del origen se detuvo en {{count}} registro, lo máximo que una ejecución guarda de un objeto, así que esta sincronización copia una parte del objeto, no el objeto entero. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino.",
       "readCutAtMost_other": "{{object}}: la lectura del origen se detuvo en {{count}} registros, lo máximo que una ejecución guarda de un objeto, así que esta sincronización copia una parte del objeto, no el objeto entero. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución. Para copiar en su lugar una muestra del origen que quepa en el destino, use Forge con la profundidad ALL y Registros por objeto en Una muestra que quepa en el destino."
     },
+    "masking": {
+      "stopped": {
+        "network": "El enmascaramiento de {{org}} se detuvo: no se pudo contactar con la org ({{said}}).",
+        "proxy": "El enmascaramiento de {{org}} se detuvo: el proxy de este equipo rechazó la llamada ({{said}}).",
+        "session": "El enmascaramiento de {{org}} se detuvo: la sesión con la org ha caducado.",
+        "refused": "El enmascaramiento de {{org}} se detuvo: {{said}}."
+      },
+      "ended": {
+        "cancelled": "Usted detuvo el enmascaramiento de {{org}} antes del final.",
+        "apiLimit": "El enmascaramiento de {{org}} se detuvo antes del final: la org ha usado casi todas sus solicitudes de API del día.",
+        "ended": "Enmascaramiento de {{org}} terminado."
+      },
+      "masked_one": "{{formatted}} registro enmascarado.",
+      "masked_other": "{{formatted}} registros enmascarados.",
+      "nothingToMask_one": "{{formatted}} no tenía nada que enmascarar.",
+      "nothingToMask_other": "{{formatted}} no tenían nada que enmascarar.",
+      "left_one": "{{formatted}} conserva sus valores originales ({{objects}}).",
+      "left_other": "{{formatted}} conservan sus valores originales ({{objects}}).",
+      "butForAField_one": "{{formatted}} de ellos está enmascarado salvo un campo.",
+      "butForAField_other": "{{formatted}} de ellos están enmascarados salvo un campo.",
+      "duplicatesUnread": "No se pudo leer lo que escribieron entretanto las reglas de duplicados de la org: queda en ella.",
+      "duplicateSets_one": "Las reglas de duplicados de la org escribieron entretanto {{formatted}} conjunto de registros duplicados: queda en ella.",
+      "duplicateSets_other": "Las reglas de duplicados de la org escribieron entretanto {{formatted}} conjuntos de registros duplicados: quedan en ella.",
+      "duplicateItems_one": "Las reglas de duplicados de la org añadieron entretanto {{formatted}} elemento a conjuntos de registros duplicados: queda en ella.",
+      "duplicateItems_other": "Las reglas de duplicados de la org añadieron entretanto {{formatted}} elementos a conjuntos de registros duplicados: quedan en ella.",
+      "refusal": "Respuesta de la org para {{object}}: {{said}}.",
+      "resume": "Reanudar enmascara solo lo que queda.",
+      "reconnectThenResume": "Vuelva a conectar la org en la página Organizaciones: Reanudar enmascara entonces solo lo que queda."
+    },
     "saveRefused": {
       "denied": "No se guardó nada: su usuario no puede escribir {{path}}. Guarde de nuevo en una carpeta suya, por ejemplo su carpeta personal.",
       "full": "No se guardó nada: el disco no tiene más espacio para {{path}}. Libere espacio en él o guarde de nuevo en otro disco.",
@@ -3182,7 +3211,9 @@
       "processed_one": "Enmascaramiento de {{org}} terminado: {{formatted}} registro procesado.",
       "processed_other": "Enmascaramiento de {{org}} terminado: {{formatted}} registros procesados.",
       "notMasked_one": "{{formatted}} conserva sus valores originales.",
-      "notMasked_other": "{{formatted}} conservan sus valores originales."
+      "notMasked_other": "{{formatted}} conservan sus valores originales.",
+      "nothingToMask_one": "{{formatted}} de ellos no tenía nada que enmascarar.",
+      "nothingToMask_other": "{{formatted}} de ellos no tenían nada que enmascarar."
     },
     "resumeAnonymization": "Reanudar donde se detuvo",
     "resumeHint": "La ejecución del {{date}} se detuvo antes del final. Reanudar enmascara solo lo que dejó; Aplicar vuelve a enmascarar cada registro.",

@@ -610,10 +610,16 @@ mask:
   the run makes no further call; an error; records the org refuses. The run
   then ends partial -- failed when it masked nothing -- and says, per object,
   how many records still hold their original values: in its result, in the
-  message the page shows, in the audit trail (Reports: refused records as
+  message the page and its notification show, in the interface's language, in
+  the audit trail (Reports: refused records as
   failed, records never reached as not sent; a run you cancelled as
   cancelled, or as stopped under `RUN_CANCELLED` when it had masked nothing
-  and the org had refused nothing) and in the output log.
+  and the org had refused nothing) and in the output log. The records it
+  masked are counted apart from those that held nothing to mask, which it read
+  and did not write (`recordsNothingToMask` in its `--json`, and
+  `nothingToMask` per object). When an error stopped it, the page says why --
+  the org out of reach, a proxy, a session that ended, or the org's own words
+  -- and offers **Resume where it stopped** at once.
 - **A phone or an email the org refuses.** A format rule of the org -- a phone
   written `+33 X XX XX XX XX`, an address that ends in two to four letters --
   can refuse what the template writes, `********6789` or a made-up address,
@@ -703,7 +709,8 @@ mask:
 - **Resume where it stopped.** A run that stopped before the end keeps, on
   this machine, where it got: per object, whether it was read to the end, the
   last record it handled, and the records the org refused. The Masking tab
-  then offers **Resume where it stopped** beside Apply: the resume first tries
+  opens on the template of that run until you pick another, and offers
+  **Resume where it stopped** beside Apply: the resume first tries
   the refused records again, by `Id`, then reads each object on from where the
   run stopped, so no record the first run masked is masked again. The records
   of a write whose answer never came are read back first: those holding what

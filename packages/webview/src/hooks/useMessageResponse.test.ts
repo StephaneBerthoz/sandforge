@@ -701,6 +701,41 @@ describe('useMessageResponse', () => {
       expect(result.current.error).toBe(message);
     });
 
+    it('says a masking stopped part way by what it did, not by the line written for the command line', () => {
+      const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
+      act(() => {
+        result.current.setLoading(true);
+        result.current.listen('req-1');
+      });
+      act(() => {
+        simulateResponse(
+          'org:error',
+          {
+            message:
+              'ERROR_HTTP_502: … — 200 masked (1 more held nothing to mask) before it stopped; ' +
+              '400 still hold their original values (Contact 400).',
+            code: 'UNKNOWN',
+            maskingStopped: {
+              org: 'uat',
+              cause: 'network',
+              said: 'socket hang up',
+              masked: 200,
+              nothingToMask: 1,
+              left: [{ objectApiName: 'Contact', records: 400 }],
+              resume: { id: 'run-1', savedAt: '2026-12-28T10:00:00.000Z' },
+            },
+          },
+          'req-1',
+        );
+      });
+
+      expect(result.current.error).toBe(
+        'The masking of uat stopped: the org could not be reached (socket hang up). 200 records ' +
+          'masked. 1 held nothing to mask. 400 keep their original values (Contact 400). Resume ' +
+          'masks only what is left.',
+      );
+    });
+
     it('says an import that found no org in the CLI by the catalogue, with no terminal command', () => {
       const { result } = renderHook(() => useMessageResponse<unknown>(optionsWithError));
       act(() => {

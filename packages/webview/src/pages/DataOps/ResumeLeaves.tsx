@@ -2,10 +2,12 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DataOpsAnonymizeCoverageResponse } from '@sandforge/shared';
 
+type Checkpoint = NonNullable<DataOpsAnonymizeCoverageResponse['payload']['checkpoint']>;
+
 /** Props of {@link ResumeLeaves}. */
 export interface ResumeLeavesProps {
   /** The run a resume would carry on, as the host offers it; none when it offers none. */
-  checkpoint: DataOpsAnonymizeCoverageResponse['payload']['checkpoint'];
+  checkpoint: Pick<Checkpoint, 'id' | 'recognizedSince' | 'recognizedSinceUnread'> | undefined;
   testId: string;
 }
 

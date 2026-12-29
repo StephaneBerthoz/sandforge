@@ -9,6 +9,8 @@ export interface MaskingEndedSaid {
   processed: number;
   /** The records that keep their values: refused, not reached, or left for want of a copy. */
   notMasked: number;
+  /** Of those gone through, the records that held nothing to mask. */
+  nothingToMask: number;
   /**
    * The objects of the maskings that had stopped and whose records it masked
    * too, one list a masking: those are given up. Absent when there are none.
@@ -28,11 +30,12 @@ function readCovered(value: unknown): string[] {
 export function readMaskingEnded(answer: Record<string, unknown> | null): MaskingEndedSaid | null {
   const processed = answer?.recordsProcessed;
   if (typeof processed !== 'number') return null;
-  const notMasked = answer?.recordsNotMasked;
+  const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
   const covered = readCovered(answer?.covered);
   return {
     processed,
-    notMasked: typeof notMasked === 'number' ? notMasked : 0,
+    notMasked: count(answer?.recordsNotMasked),
+    nothingToMask: count(answer?.recordsNothingToMask),
     ...(covered.length > 0 ? { covered } : {}),
   };
 }
@@ -65,6 +68,11 @@ export const MaskingEnded: React.FC<MaskingEndedProps> = ({ said, org }) => {
         formatted: formatNumber(said.processed),
         org,
       })}
+      {said.nothingToMask > 0 &&
+        ` ${t('dataops.maskingEnded.nothingToMask', {
+          count: said.nothingToMask,
+          formatted: formatNumber(said.nothingToMask),
+        })}`}
       {said.notMasked > 0 &&
         ` ${t('dataops.maskingEnded.notMasked', {
           count: said.notMasked,

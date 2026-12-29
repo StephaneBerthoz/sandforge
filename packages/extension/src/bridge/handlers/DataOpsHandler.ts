@@ -121,6 +121,7 @@ import {
   dataOpsAutomationPayloadSchema,
   dataOpsAnonymizeCoveragePayloadSchema,
   dataOpsAnonymizePreviewPayloadSchema,
+  anonymizationTemplatesPayloadSchema,
   anonymizationTemplateSavePayloadSchema,
   anonymizationTemplateDeletePayloadSchema,
 } from '../validatePayload.js';
@@ -256,10 +257,8 @@ import {
 import { noteRefused, withRefusedToStay } from '../../modules/dataops/refusedToStay.js';
 import {
   leftByObject,
-  maskedWords,
   maskingAuditCounts,
   maskingAuditOutcome,
-  maskingResultObjects,
   maskingStatus,
   maskingTotals,
   notInSnapshotOf,
@@ -268,6 +267,7 @@ import {
   stillToMask,
   type MaskingTally,
 } from '../../modules/dataops/maskingTally.js';
+import * as endings from '../../modules/dataops/maskingStopped.js';
 import {
   HeldBySnapshot,
   leftNotKeptSentence,
@@ -1014,8 +1014,8 @@ interface MaskingReplies {
   origin: string;
   /** Told why the run was refused, stopped or failed: the page's `dataops:error`. */
   refused(err: unknown, options: { code?: string; extraPayload?: Record<string, unknown> }): void;
-  /** Given the run's result once it ended: the page's `dataops:anonymize:response`. */
-  ended(result: MaskingResult): void;
+  /** Given the run's result once it ended, with its counts if it ran: the page's `dataops:anonymize:response`. */
+  ended(result: MaskingResult, tallies?: readonly MaskingTally[]): void;
   /** The pipeline a pipeline's run is a step of, which Live Operations names. */
   pipeline?: { name: string };
   /**
@@ -5287,7 +5287,7 @@ export class DataOpsHandler implements DomainHandler {
     // asked: the page's confirmation, or the command line's flags.
     const voice = dataOpsVoiceOf(parsed);
     await this.mask(parsed, msg.id, {
-      ...this.pageMaskingReplies(msg),
+      ...this.pageMaskingReplies(msg, parsed.orgId),
       accord: {
         acceptAutomation: parsed.acceptAutomation === true,
         acceptEmails: parsed.acceptEmails === true,
@@ -5299,12 +5299,12 @@ export class DataOpsHandler implements DomainHandler {
   }
 
   /** Where a masking run of the DataOps page answers: the channels the page listens on. */
-  private pageMaskingReplies(msg: InboundRequest): Omit<MaskingReplies, 'accord'> {
+  private pageMaskingReplies(msg: InboundRequest, orgId: string): Omit<MaskingReplies, 'accord'> {
     return {
       origin: msg.type,
       refused: (err, options) =>
         sendHandlerError(this.deps, 'dataops:anonymize', 'dataops:error', msg, err, options),
-      ended: (result) => {
+      ended: (result, tallies = []) => {
         const response = buildResponse(this.deps, msg, 'dataops:anonymize:response', result);
         this.deps.broker.postToWebview(response);
         this.deps.log(`[TX] ${response.type} id=${response.id} status=${result.status}`);
@@ -5317,6 +5317,7 @@ export class DataOpsHandler implements DomainHandler {
             result.status === 'failure' ? 'error' : 'warning',
             'Anonymize',
             `${result.message}${result.errors[0] ? ` — e.g. ${result.errors[0].message}` : ''}`,
+            { maskingEnded: endings.maskingEndedShortOf(result, tallies, this.orgNameOf(orgId)) },
           );
         }
       },
@@ -5673,13 +5674,13 @@ export class DataOpsHandler implements DomainHandler {
               : options,
           );
       },
-      ended: (result) => {
+      ended: (result, ...counts) => {
         if (!answersAtEnd()) {
-          asked.ended(result);
+          asked.ended(result, ...counts);
           return;
         }
         deferred.answer ??= (released) =>
-          asked.ended(released ? { ...result, mutedAutomation: released } : result);
+          asked.ended(released ? { ...result, mutedAutomation: released } : result, ...counts);
       },
     };
     // Follows the object in progress (see handleBackup).
@@ -5872,16 +5873,14 @@ export class DataOpsHandler implements DomainHandler {
     ): void => {
       runError = err;
       const reason = extractErrorMessage(err);
-      const totals = maskingTotals(tallies);
-      const left = counted && totals.recordsNotMasked > 0;
+      const left = counted && maskingTotals(tallies).recordsNotMasked > 0;
       // What its duplicate rules wrote for what it masked before it stopped,
       // said as a finished run says it: a failure said nothing of the sets
       // they wrote.
-      const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
-      // Rows read back that held what the call had sent are done, not masked by this run.
-      const readBack = resumes.alreadyMaskedOf(tallies);
+      const org = this.orgNameOf(payload.orgId);
+      const duplicatesSaid = maskingDuplicatesSentence(duplicates, org);
       const extraPayload = {
-        ...(counted ? { ...totals, ...readBack, objects: maskingResultObjects(tallies) } : {}),
+        ...(counted ? endings.maskingResultCounts(tallies) : {}),
         ...(snapshot ? { snapshot } : {}),
         ...(duplicates ? { duplicates } : {}),
         ...historySaid(),
@@ -5890,16 +5889,16 @@ export class DataOpsHandler implements DomainHandler {
           : {}),
       };
       const told =
-        (left
-          ? `${reason} — ${maskedWords(tallies)} before it stopped; ` +
-            `${totals.recordsNotMasked} still hold their original values ` +
-            `(${leftByObject(tallies)}).`
-          : reason) + resumes.alreadyMaskedSentence(tallies);
+        (left ? endings.maskingStoppedSentence(reason, tallies) : reason) +
+        resumes.alreadyMaskedSentence(tallies);
+      // And the same for the page to say in its own language.
+      const ran = { org, duplicatesUnread: duplicates?.unread !== undefined, stoppedAt };
+      const inWords = left ? { maskingStopped: endings.maskingStoppedOf(err, tallies, ran) } : {};
       replies.refused(
         told !== reason || duplicatesSaid
           ? new Error(duplicatesSaid ? `${told} ${duplicatesSaid}` : told)
           : err,
-        { code: stopCode(err), extraPayload },
+        { code: stopCode(err), extraPayload: { ...extraPayload, ...inWords } },
       );
       sendOperationFailed(this.deps, operationId, reason, retryable, {
         context: failure,
@@ -5908,6 +5907,8 @@ export class DataOpsHandler implements DomainHandler {
       live?.fail(reason);
     };
 
+    /** Where a resume carries this run on from, once {@link settleCheckpoint} kept it. */
+    let stoppedAt: MaskingCheckpoint | undefined;
     /**
      * Keep where the run got when it left rows holding their original values,
      * so that Resume masks only those; forget it once nothing is left. A run
@@ -5954,7 +5955,8 @@ export class DataOpsHandler implements DomainHandler {
           journal?.end();
           checkpoints.unmark(payload.orgId, payload.templateId);
           const kept = this.journals.adopted(payload.orgId, payload.templateId);
-          return kept.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
+          stoppedAt = kept.load(payload.orgId, payload.templateId, fingerprint);
+          return stoppedAt !== undefined;
         }
         const objects = withRefusedToStay(work);
         if (refusedCount(objects) > MAX_CHECKPOINT_REFUSED) {
@@ -5967,7 +5969,7 @@ export class DataOpsHandler implements DomainHandler {
           journal?.end();
           return false;
         }
-        checkpoints.save({
+        const at: MaskingCheckpoint = {
           id: carriesOn ?? operationId,
           orgId: payload.orgId,
           templateId: payload.templateId,
@@ -5981,8 +5983,10 @@ export class DataOpsHandler implements DomainHandler {
           ...(sliceSet ? { setId: sliceSet.setId } : { snapshot: copies !== undefined }),
           ...historyKept(),
           ...rulesKept(),
-        });
+        };
+        checkpoints.save(at);
         journal?.end();
+        stoppedAt = at;
         return true;
       } catch (err: unknown) {
         journal?.release();
@@ -6051,6 +6055,20 @@ export class DataOpsHandler implements DomainHandler {
         context: failure,
         authored: true,
       });
+    };
+
+    /** Of a run that threw once it had begun, keep where it got for a resume, once. */
+    const settleWhereItGot = (): void => {
+      if (!begun || checkpointSettled) return;
+      try {
+        keepSlicePosition();
+      } catch (err: unknown) {
+        this.deps.log(
+          `[WARN] dataops:anonymize ${operationId}: its set of slices was not kept: ` +
+            extractErrorMessage(err),
+        );
+      }
+      settleCheckpoint();
     };
 
     try {
@@ -7809,7 +7827,7 @@ export class DataOpsHandler implements DomainHandler {
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       // The org's day stopped nothing of a run whose last request reached the line.
       const limitHit = stillToMask(tallies) > 0 || unkept ? usageAtStop() : undefined;
-      const left = leftByObject(tallies);
+      const ranTo: endings.MaskingRanTo = { status, cancelled, limit: limitHit };
       unrecorded = false;
       const historyEnd = purge?.result();
       const historyCounts: Record<string, number> = historyEnd
@@ -7849,20 +7867,9 @@ export class DataOpsHandler implements DomainHandler {
       if (!sliceSet && rowsToResume(tallies) > 0) await nameFoundEmpty();
       const resumable = settleCheckpoint();
       if (recordsNotMasked > 0) {
-        const why = cancelled
-          ? 'cancelled'
-          : limitHit
-            ? `stopped at ${limitHit.usagePercent}% of the org's API requests`
-            : recordsFailed > 0
-              ? 'refused by the org'
-              : rowsToResume(tallies) > 0
-                ? 'not reached'
-                : tallies.some((t) => t.values?.keep)
-                  ? 'masked but for a value the org took no other of'
-                  : 'left without a copy';
         this.deps.log(
-          `[WARN] dataops:anonymize ${operationId} ${why}: ${recordsNotMasked} record(s) ` +
-            `not masked — ${left}`,
+          `[WARN] dataops:anonymize ${operationId} ${endings.whyRecordsLeft(tallies, ranTo)}: ` +
+            `${recordsNotMasked} record(s) not masked — ${leftByObject(tallies)}`,
         );
       }
       await giveBack();
@@ -7894,7 +7901,7 @@ export class DataOpsHandler implements DomainHandler {
         else live?.complete(went());
       }
 
-      const ranMessage = ranSentence(tallies, { status, cancelled, limit: limitHit, resumable });
+      const ranMessage = ranSentence(tallies, { ...ranTo, resumable });
       const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
@@ -7932,22 +7939,17 @@ export class DataOpsHandler implements DomainHandler {
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
         (historyWords ? ` ${historyWords}` : '') +
         othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
-      replies.ended({
+      const result: MaskingResult = {
         templateId: payload.templateId,
         ...others,
         anonymizationMode: automatic ? 'everything' : 'standard',
         ...(automatic ? { automatic } : {}),
         ...since,
         status,
-        recordsProcessed,
-        recordsFailed,
-        recordsNotMasked,
-        ...notInSnapshotOf(tallies),
+        ...endings.maskingResultCounts(tallies),
         ...(leftNotKept !== undefined ? { leftNotKept: true } : {}),
         ...(told ? {} : { lateNotCounted }),
         ...(namesNotRead.length > 0 ? { namesNotRead } : {}),
-        ...resumes.alreadyMaskedOf(tallies),
-        objects: maskingResultObjects(tallies),
         message,
         errors: maskErrors,
         ...(cancelled ? { cancelled: true } : {}),
@@ -7966,7 +7968,8 @@ export class DataOpsHandler implements DomainHandler {
             }
           : {}),
         ...historySaid(),
-      });
+      };
+      replies.ended(result, tallies);
     } catch (err: unknown) {
       // An error the org answered while a cancel was pending is still the
       // run's failure: only the loop, stopping at the cancel, says a run was
@@ -7976,6 +7979,8 @@ export class DataOpsHandler implements DomainHandler {
       await giveBack();
       if (!begun && requests.cut) return refuseTooLow();
       const duplicates = await duplicatesOfRun().catch(() => undefined);
+      // Before the answer, which names the run Resume carries on.
+      settleWhereItGot();
       failRun(err, true, duplicates);
     } finally {
       const released = await giveBack();
@@ -7990,18 +7995,7 @@ export class DataOpsHandler implements DomainHandler {
           objects: counted ? maskingAuditCounts(tallies) : [],
         });
       }
-      // And where it got is kept for a resume, as for a run that ended on its own.
-      if (begun && !checkpointSettled) {
-        try {
-          keepSlicePosition();
-        } catch (err: unknown) {
-          this.deps.log(
-            `[WARN] dataops:anonymize ${operationId}: its set of slices was not kept: ` +
-              extractErrorMessage(err),
-          );
-        }
-        settleCheckpoint();
-      }
+      settleWhereItGot();
       if (holdsLock) {
         this.activeOrgOperations.delete(`backup:${payload.orgId}`);
         this.sliceRunsOn.delete(payload.orgId);
@@ -8022,9 +8016,19 @@ export class DataOpsHandler implements DomainHandler {
 
   private handleAnonymizationTemplates(msg: InboundRequest): void {
     this.deps.log(`[RX] ${msg.type} id=${msg.id}`);
+    const asked = validatePayload(
+      anonymizationTemplatesPayloadSchema,
+      msg,
+      'dataops:error',
+      this.deps,
+    );
+    if (asked === null) return;
     const templates = this.listedTemplates();
+    const listed = templates.map(({ id }) => id);
+    const stoppedShort = asked?.orgId && this.journals.stoppedShortOn(asked.orgId, listed);
     const response = buildResponse(this.deps, msg, 'dataops:anonymization-templates:response', {
       templates,
+      ...(stoppedShort ? { stoppedShort } : {}),
     });
     this.deps.broker.postToWebview(response);
     this.deps.log(`[TX] dataops:anonymization-templates:response`);

@@ -155,6 +155,32 @@ describe('MaskingCheckpointStore', () => {
     expect(checkpoints.load('org-1', 'tpl-1', checkpoint().fingerprint)?.id).toBe('run-2');
   });
 
+  it('names the templates whose masking of an org can be carried on, the last stopped first', () => {
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual([]);
+    checkpoints.save(checkpoint());
+    checkpoints.save(checkpoint({ templateId: 'tpl-2', savedAt: '2026-10-09T11:00:00.000Z' }));
+    checkpoints.save(checkpoint({ orgId: 'org-2', templateId: 'tpl-3' }));
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-2', 'tpl-1']);
+
+    checkpoints.clear('org-1', 'tpl-2');
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-1']);
+  });
+
+  it('names a template by the last of its maskings that stopped, whatever their objects and filters', () => {
+    const under = (where: string, savedAt: string, templateId = 'tpl-1'): MaskingCheckpoint =>
+      checkpoint({
+        templateId,
+        savedAt,
+        asked: askedOfMasking({ objects: ['Contact'], where }, ['Contact']),
+      });
+    checkpoints.save(under("LastName = 'A'", '2026-10-09T09:00:00.000Z'));
+    checkpoints.save(under("LastName = 'A'", '2026-10-09T10:00:00.000Z', 'tpl-2'));
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-2', 'tpl-1']);
+
+    checkpoints.save(under("LastName = 'B'", '2026-10-09T11:00:00.000Z'));
+    expect(checkpoints.stoppedShortOn('org-1')).toEqual(['tpl-1', 'tpl-2']);
+  });
+
   it('forgets a checkpoint once cleared', () => {
     checkpoints.save(checkpoint());
     checkpoints.clear('org-1', 'tpl-1');

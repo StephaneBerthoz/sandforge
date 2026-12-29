@@ -279,6 +279,35 @@
       "readCutAtMost_one": "{{object}}: a leitura da origem parou em {{count}} registro, o máximo que uma execução mantém de um objeto, então esta sincronização copia uma parte do objeto, não o objeto inteiro. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino.",
       "readCutAtMost_other": "{{object}}: a leitura da origem parou em {{count}} registros, o máximo que uma execução mantém de um objeto, então esta sincronização copia uma parte do objeto, não o objeto inteiro. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução. Para copiar em vez disso uma amostra da origem que caiba no destino, use o Forge com a profundidade ALL e Registros por objeto em Uma amostra que caiba no destino."
     },
+    "masking": {
+      "stopped": {
+        "network": "O mascaramento de {{org}} parou: não foi possível alcançar a org ({{said}}).",
+        "proxy": "O mascaramento de {{org}} parou: o proxy desta máquina recusou a chamada ({{said}}).",
+        "session": "O mascaramento de {{org}} parou: a sessão com a org expirou.",
+        "refused": "O mascaramento de {{org}} parou: {{said}}."
+      },
+      "ended": {
+        "cancelled": "Você interrompeu o mascaramento de {{org}} antes do fim.",
+        "apiLimit": "O mascaramento de {{org}} parou antes do fim: a org já usou quase todas as solicitações de API do dia.",
+        "ended": "Mascaramento de {{org}} encerrado."
+      },
+      "masked_one": "{{formatted}} registro mascarado.",
+      "masked_other": "{{formatted}} registros mascarados.",
+      "nothingToMask_one": "{{formatted}} não tinha nada a mascarar.",
+      "nothingToMask_other": "{{formatted}} não tinham nada a mascarar.",
+      "left_one": "{{formatted}} mantém seus valores originais ({{objects}}).",
+      "left_other": "{{formatted}} mantêm seus valores originais ({{objects}}).",
+      "butForAField_one": "{{formatted}} deles está mascarado exceto um campo.",
+      "butForAField_other": "{{formatted}} deles estão mascarados exceto um campo.",
+      "duplicatesUnread": "Não foi possível ler o que as regras de duplicidade da org gravaram nesse meio-tempo: permanece nela.",
+      "duplicateSets_one": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjunto de registros duplicados: ele permanece nela.",
+      "duplicateSets_other": "As regras de duplicidade da org gravaram nesse meio-tempo {{formatted}} conjuntos de registros duplicados: eles permanecem nela.",
+      "duplicateItems_one": "As regras de duplicidade da org adicionaram nesse meio-tempo {{formatted}} item a conjuntos de registros duplicados: ele permanece nela.",
+      "duplicateItems_other": "As regras de duplicidade da org adicionaram nesse meio-tempo {{formatted}} itens a conjuntos de registros duplicados: eles permanecem nela.",
+      "refusal": "Resposta da org para {{object}}: {{said}}.",
+      "resume": "Retomar mascara apenas o que resta.",
+      "reconnectThenResume": "Reconecte a org na página Organizações: Retomar então mascara apenas o que resta."
+    },
     "saveRefused": {
       "denied": "Nada foi salvo: seu usuário não pode gravar {{path}}. Salve de novo em uma pasta sua, por exemplo a sua pasta pessoal.",
       "full": "Nada foi salvo: o disco não tem mais espaço para {{path}}. Libere espaço nele ou salve de novo em outro disco.",
@@ -3182,7 +3211,9 @@
       "processed_one": "Mascaramento de {{org}} encerrado: {{formatted}} registro processado.",
       "processed_other": "Mascaramento de {{org}} encerrado: {{formatted}} registros processados.",
       "notMasked_one": "{{formatted}} mantém seus valores originais.",
-      "notMasked_other": "{{formatted}} mantêm seus valores originais."
+      "notMasked_other": "{{formatted}} mantêm seus valores originais.",
+      "nothingToMask_one": "{{formatted}} deles não tinha nada a mascarar.",
+      "nothingToMask_other": "{{formatted}} deles não tinham nada a mascarar."
     },
     "resumeAnonymization": "Retomar de onde parou",
     "resumeHint": "A execução de {{date}} parou antes do fim. Retomar mascara apenas o que ela deixou; Aplicar mascara de novo cada registro.",

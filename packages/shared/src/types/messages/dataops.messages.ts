@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { SaveRefused } from './file.messages.js';
 import type { ReadAs } from '../common.types.js';
+import type { MaskingStopped } from '../maskingStopped.types.js';
 import type { MaskingWaiting } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
@@ -232,6 +233,8 @@ export interface BackupDeleteResult extends BaseMessage {
 /** Anonymization templates */
 export interface AnonymizationTemplatesRequest extends BaseMessage {
   type: 'dataops:anonymization-templates';
+  /** The org shown: the answer then names the template of a masking that stopped short on it. */
+  payload?: { orgId?: string };
 }
 
 /** One rule of a masking template as the host lists it: the `Object.Field` it masks, and how. */
@@ -265,7 +268,15 @@ export interface ListedAnonymizationTemplate {
 /** Response containing available anonymization templates with their rules */
 export interface AnonymizationTemplatesResponse extends BaseMessage {
   type: 'dataops:anonymization-templates:response';
-  payload: { templates: ListedAnonymizationTemplate[] };
+  payload: {
+    templates: ListedAnonymizationTemplate[];
+    /**
+     * Of the org asked about, the template whose masking stopped before its
+     * end last, one of those listed: a page opened since says so and offers
+     * Resume. Absent when none did.
+     */
+    stoppedShort?: { orgId: string; templateId: string };
+  };
 }
 
 /**
@@ -1102,6 +1113,11 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
      */
     recordsNotInSnapshot?: number;
     /**
+     * Of `recordsProcessed`, the records that held nothing to mask: read, and
+     * not written. Absent when none did, those `alreadyMasked` counts apart.
+     */
+    recordsNothingToMask?: number;
+    /**
      * Set when the store took no more as the run ended: what it left as it was
      * could not be kept with its snapshot, whose verification says incomplete.
      * The run ends partial for it, even with every record masked.
@@ -1588,5 +1604,7 @@ export interface DataOpsErrorResponse extends BaseMessage {
     alsoRefused?: DataOpsAutomationRefusal[];
     /** A write that muted and stopped: what its mute assigned, kept quiet and took back. */
     mutedAutomation?: MutedAutomation;
+    /** A masking that failed part way, for the page to say in its own language. */
+    maskingStopped?: MaskingStopped;
   };
 }

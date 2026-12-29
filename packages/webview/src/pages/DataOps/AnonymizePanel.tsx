@@ -10,6 +10,7 @@ import type {
   DataOpsAnonymizePreviewResponse,
   ListedAnonymizationTemplate,
   MaskingHistoryRun,
+  MaskingStopped,
   SliceSetResult,
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
@@ -182,6 +183,11 @@ export interface AnonymizePanelProps {
   historyRun?: MaskingHistoryRun | null;
   /** How the last masking of this org ended; null before one. */
   ended?: MaskingEndedSaid | null;
+  /**
+   * What an error stopped the last masking of a template at, while `coverage`
+   * does not say it yet: Resume is offered from it.
+   */
+  stopped?: MaskingStopped & { templateId: string };
   /**
    * What Verify the masking reads after the last run: the snapshot or the
    * set of slices that kept its values, or null when it kept none. Absent
@@ -727,6 +733,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   snapshotRefusedUnread,
   historyRun,
   ended = null,
+  stopped,
   verifyFrom,
   asked,
   backup,
@@ -799,7 +806,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   // An answer for another template is not this one's.
   const selectedCoverage =
     coverage && selectedTemplate && coverage.templateId === selectedTemplate.id ? coverage : null;
-  const checkpoint = selectedCoverage?.checkpoint;
+  const stoppedHere = stopped && stopped.templateId === selectedTemplate?.id ? stopped : undefined;
+  const checkpoint = stoppedHere ? stoppedHere.resume : selectedCoverage?.checkpoint;
   const lost = selectedCoverage ? unrestorable(selectedCoverage) : [];
   /**
    * The run in slices of this template left open on the org: a new Apply is
@@ -807,6 +815,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
    * it is resumed or given up.
    */
   const openSet = selectedCoverage?.sliceSet?.state === 'open' ? selectedCoverage.sliceSet : null;
+  /** Whether Resume carries on a run in slices. */
+  const resumesSlices = openSet !== null || stoppedHere?.resume?.slices === true;
   /** The objects past what one backup holds, which a run keeping the values masks in slices. */
   const sliced = slicedObjects(selectedCoverage?.objects);
   const slicesPlan = selectedCoverage?.plan;
@@ -827,8 +837,12 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const refusal = selectedPreview ? refusedFor(selectedPreview) : undefined;
   /** The rules the org gives the automatic template, as Preview or the coverage read them last. */
   const drawn = readLast(selectedPreview?.automatic, selectedCoverage?.automatic);
-  /** The rules a resume of it masks with instead: those its run began with. */
-  const keptRules = checkpoint?.automatic;
+  /**
+   * The rules a resume of it masks with instead: those its run began with.
+   * Until the coverage says them of a run that just stopped, those read before it.
+   */
+  const keptRules =
+    selectedCoverage?.checkpoint?.automatic ?? (stoppedHere !== undefined ? drawn : undefined);
   const resumeCount = (of: 'refusedToStay' | 'keepAValue'): number =>
     (checkpoint?.objects ?? []).reduce((sum, object) => sum + (object[of] ?? 0), 0);
   /** Of the records a resume would try again, those the org would refuse again. */
@@ -1288,7 +1302,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 if (resumeFrom !== undefined) {
                   // A run in slices resumes its set: its next slice is backed
                   // up before it is masked, as the run's were.
-                  if (openSet) onResume?.(selectedTemplate.id, resumeFrom, given, { slices: true });
+                  if (resumesSlices)
+                    onResume?.(selectedTemplate.id, resumeFrom, given, { slices: true });
                   else if (given) onResume?.(selectedTemplate.id, resumeFrom, given);
                   else onResume?.(selectedTemplate.id, resumeFrom);
                 } else {
@@ -1392,7 +1407,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 <ResumeLeaves checkpoint={checkpoint} testId="confirm-resume-leaves" />
               )}
               {/* A resume of a run in slices holds the org as the run did. */}
-              {confirming === 'resume' && openSet && (
+              {confirming === 'resume' && resumesSlices && (
                 <p className="text-xs text-text-secondary" data-testid="confirm-slices-lock">
                   {t('dataops.slices.confirm.lock', { org: orgName })}
                 </p>
@@ -1415,10 +1430,13 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                   orgId={orgId}
                   org={orgName}
                   act="masking"
-                  objects={(selectedCoverage?.objects ?? []).map((o) => ({
-                    objectApiName: o.objectApiName,
-                    records: o.count ?? 0,
-                  }))}
+                  objects={
+                    stoppedHere?.left ??
+                    (selectedCoverage?.objects ?? []).map((o) => ({
+                      objectApiName: o.objectApiName,
+                      records: o.count ?? 0,
+                    }))
+                  }
                   accord={accord}
                   onAccordChange={setAccord}
                   onHeld={setAutomationHeld}

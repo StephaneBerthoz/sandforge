@@ -4,6 +4,7 @@ import type {
   NotificationAction,
   PayloadOf,
   NotificationMessage,
+  MaskingEndedShort,
   OrgFailureFacts,
   GrappeConfig,
   OperationProgress,
@@ -430,6 +431,8 @@ export interface NotificationOptions {
   params?: Record<string, string | number>;
   /** Why an import or a sign-in failed, for the panel to say it in place of the message. */
   facts?: OrgFailureFacts;
+  /** What a masking that left something did, for the panel to say it in place of the message. */
+  maskingEnded?: MaskingEndedShort;
 }
 
 /**
@@ -465,6 +468,7 @@ export function sendNotification(
       ...(options.actions ? { actions: options.actions } : {}),
       ...(options.code ? { code: options.code } : {}),
       ...(options.params ? { params: options.params } : {}),
+      ...(options.maskingEnded ? { maskingEnded: options.maskingEnded } : {}),
       ...options.facts,
     },
   };

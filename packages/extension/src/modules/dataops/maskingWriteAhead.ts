@@ -793,6 +793,20 @@ export class MaskingJournals {
   }
 
   /**
+   * Of `templateIds`, the one whose masking of the org stopped before its end
+   * last and can be carried on: one a window was closed on is found by its journal.
+   */
+  stoppedShortOn(
+    orgId: string,
+    templateIds: readonly string[],
+  ): { orgId: string; templateId: string } | undefined {
+    const checkpoints = this.deps.checkpoints();
+    for (const id of templateIds) this.reading(orgId, id);
+    const templateId = checkpoints.stoppedShortOn(orgId).find((id) => templateIds.includes(id));
+    return templateId === undefined ? undefined : { orgId, templateId };
+  }
+
+  /**
    * The journals an earlier version wrote that do not read: by their run, or
    * by their file when nothing says it. Which objects they are of is not
    * known: a run of every record takes their place for its own line, and

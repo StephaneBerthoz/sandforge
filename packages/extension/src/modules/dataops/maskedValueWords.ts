@@ -25,7 +25,7 @@ const METHOD_NAMES: Readonly<Partial<Record<AnonymizationMethod, string>>> = {
   shuffle: 'Shuffle',
   truncate: 'Truncate',
   constant: 'Constant',
-  preserve_format: 'Preserve Format',
+  preserve_format: 'Preserve format',
   redact: 'Redact',
 };
 

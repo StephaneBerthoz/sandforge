@@ -1,7 +1,7 @@
 /**
- * Why a type was not read in one of the two orgs of a comparison: told apart
- * here for the page to say it in its own language, and said in English for the
- * command line and the log.
+ * Why a type was not read in one of the two orgs of a comparison, said in
+ * English for the command line and the log; the page says it in its own
+ * language from what tells the reasons apart (`whyCallFailed.ts`).
  *
  * It was the error as it came: a session that had ended, or "request to
  * https://<the host of the org>/services/Soap/m/68.0 failed, reason: socket
@@ -9,23 +9,6 @@
  */
 
 import type { CompareReadFailure } from '@sandforge/shared';
-import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { isAuthError } from '../../core/common/isAuthError.js';
-import { networkFailureOf } from '../../core/common/isNetworkError.js';
-import { proxyRefusalOf } from '../../core/common/orgNotReached.js';
-
-/** Why one read failed, the type and the org apart. */
-export type WhyNotRead = Pick<CompareReadFailure, 'cause' | 'said'>;
-
-/** What the error of a read says of why it failed. */
-export function whyNotRead(err: unknown): WhyNotRead {
-  const refused = proxyRefusalOf(err);
-  if (refused !== undefined) return { cause: 'proxy', said: `HTTP ${refused}` };
-  const network = networkFailureOf(err);
-  if (network !== undefined) return { cause: 'network', said: network };
-  if (isAuthError(err)) return { cause: 'session' };
-  return { cause: 'refused', said: extractErrorMessage(err) };
-}
 
 /** `PermissionSet in the target: <why>`, a line of the command line's. */
 export function readFailureSaid(failure: CompareReadFailure): string {

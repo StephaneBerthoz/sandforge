@@ -1031,7 +1031,7 @@ function shown(value: unknown): string {
 /**
  * The lines a run's answer comes to, as the panel shows it: the message its
  * notification carries, then each object's records — counted, masked, refused,
- * still holding their original values — the first refusal, and the snapshot
+ * still holding their original values, holding nothing to mask — the first refusal, and the snapshot
  * with the line that puts it back. Exported so it can be tested.
  */
 export function resultLines(

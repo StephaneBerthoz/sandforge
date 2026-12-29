@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import {
   leftByObject,
+  maskedNow,
   maskedWords,
   maskingAuditCounts,
   maskingAuditOutcome,
@@ -44,6 +45,7 @@ describe('the tally of a masking run', () => {
       recordsProcessed: 4,
       recordsFailed: 2,
       recordsNotMasked: 6,
+      recordsNothingToMask: 1,
     });
     expect(leftByObject([stopped, tallyOf('Lead', { total: 1, masked: 1 })])).toBe('Contact 6');
     expect(maskingResultObjects([stopped])).toEqual([
@@ -72,6 +74,58 @@ describe('the tally of a masking run', () => {
     expect(maskingResultObjects([tallyOf('Lead', { total: 1, masked: 1 })])).toEqual([
       { objectApiName: 'Lead', total: 1, processed: 1, failed: 0, notMasked: 0 },
     ]);
+  });
+
+  it('counts the rows it masked apart from those that held nothing to mask', () => {
+    const contact = tallyOf('Contact', { total: 201, masked: 200, nothingToMask: 1 });
+    expect(maskedNow([contact, tallyOf('Lead', { total: 2, masked: 2 })])).toBe(202);
+    expect(maskedWords([contact])).toBe('200 masked (1 more held nothing to mask)');
+    expect(maskedWords([tallyOf('Contact', { total: 2, masked: 2 })])).toBe('2 masked');
+
+    // Those a resume read back holding what a call had sent held something: they are not among them.
+    const resumed = tallyOf('Contact', {
+      total: 201,
+      nothingToMask: 201,
+      readBack: 200,
+      alreadyMasked: 200,
+    });
+    expect(maskedWords([resumed])).toBe('0 masked (1 more held nothing to mask)');
+    expect(maskingTotals([resumed])).toMatchObject({ recordsNothingToMask: 1 });
+  });
+
+  it('says how many held nothing to mask in the sentence a run ends with, however it ended', () => {
+    const lead = tallyOf('Lead', {
+      total: 831,
+      masked: 200,
+      nothingToMask: 1,
+      unanswered: 200,
+      done: false,
+    });
+    const limit = { apiUsage: 14_250, apiLimit: 15_000, usagePercent: 95 };
+    const left = '630 still hold their original values (Lead 630)';
+
+    expect(ranSentence([lead], { status: 'partial', cancelled: true })).toBe(
+      `Anonymization cancelled: 200 masked (1 more held nothing to mask) before the cancel — ${left}.`,
+    );
+    expect(ranSentence([lead], { status: 'partial', limit, resumable: true })).toBe(
+      "Anonymization stopped at 95% of the org's daily API requests (14250 of 15000): 200 masked " +
+        `(1 more held nothing to mask) — ${left}. Resume it once the org has requests to spare.`,
+    );
+    expect(ranSentence([lead], { status: 'partial', limit })).toContain(
+      'Run it again once the org has requests to spare.',
+    );
+    const contact = tallyOf('Contact', { total: 4, masked: 3, nothingToMask: 1 });
+    expect(ranSentence([contact], { status: 'success' })).toBe(
+      'Anonymization completed: 4 records processed, 1 of them with nothing to mask.',
+    );
+    const values = { fields: [], keep: 1, keepIds: [] };
+    expect(ranSentence([{ ...contact, values }], { status: 'partial' })).toBe(
+      'Anonymization partial: 3 records processed, 1 of them with nothing to mask, and 1 masked ' +
+        'but for a field.',
+    );
+    expect(maskedWords([{ ...contact, values }])).toBe(
+      '2 masked and 1 masked but for a field (1 more held nothing to mask)',
+    );
   });
 
   it('says apart the rows of its snapshot that had left the filter, so that its counts come to the rows counted', () => {
