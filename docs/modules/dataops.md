@@ -2632,7 +2632,11 @@ record left the org refuses again ends **partial**, each refusal named in the
 org's words, and is closed: what stays stays, and Undo still brings back what
 it deleted. The journals are kept in
 `empty/` under the folder `SANDFORGE_JOURNAL_DIR` names (`~/.sandforge` by
-default), where the panel and the command line both read them.
+default), where the panel and the command line both read them. Without its
+journal there, an emptying is not undone from this machine: one that another
+machine ran is undone on that machine, and otherwise what it deleted is
+restored from the org's recycle bin, in Salesforce, which keeps it for 15 days
+at most.
 
 #### From the command line
 

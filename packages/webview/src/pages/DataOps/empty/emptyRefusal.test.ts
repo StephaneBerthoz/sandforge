@@ -91,6 +91,19 @@ describe('what an emptying is refused for, in the interface language', () => {
     );
   });
 
+  it('sends an undo whose journal is gone to the recycle bin too, not to another machine alone', async () => {
+    const message =
+      'The journal of this emptying is not on this machine. Nothing was brought back.';
+    expect(shown({ code: 'EMPTY_UNDO_REFUSED', message })).toMatch(
+      /If another machine emptied the org, undo it there\. Otherwise, .* recycle bin .* 15 days at most/,
+    );
+
+    await i18n.changeLanguage('fr');
+    const said = shown({ code: 'EMPTY_UNDO_REFUSED', message });
+    expect(said).toMatch(/Si une autre machine .* Sinon, la corbeille .* 15 jours au plus/);
+    expect(said).toContain(fr.dataopsEmpty.refused.nothingBack);
+  });
+
   it('leaves what it does not know to the page', () => {
     expect(emptyRefusedWords({ code: 'DISK', message: 'The disk is full.' }, t)).toBe(undefined);
   });

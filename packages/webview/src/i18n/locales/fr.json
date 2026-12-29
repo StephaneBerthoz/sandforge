@@ -13088,7 +13088,7 @@
       "undoneAlready": "Ce vidage a déjà été annulé.",
       "journalEmpty": "Le journal de ce vidage ne nomme rien de ce qu'il devait faire.",
       "journalLine": "La ligne {{at}} du journal de ce vidage ne se lit pas : le journal n'est pas utilisé.",
-      "journalGone": "Le journal de ce vidage n'est pas sur cette machine : annulez-le depuis la machine qui a vidé l'org.",
+      "journalGone": "Le journal de ce vidage n'est pas sur cette machine : il ne peut pas être annulé d'ici. Si une autre machine a vidé l'org, annulez-le depuis celle-là. Sinon, la corbeille de l'org contient peut-être encore ce qui a été supprimé, qu'elle garde 15 jours au plus : restaurez-le depuis la corbeille, dans Salesforce.",
       "checkpoint": "Le point de contrôle à prendre d'abord a été refusé. {{reason}}"
     },
     "confirm": {

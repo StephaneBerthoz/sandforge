@@ -13079,7 +13079,7 @@
       "simulationStopped": "Die Simulation wurde gestoppt, bevor alle Zählungen vorlagen: Simulieren Sie erneut.",
       "simulationGone": "Die Simulation, auf der dieses Leeren bestätigt wurde, wird auf diesem Rechner nicht mehr aufbewahrt: Eine Simulation wird einen Tag aufbewahrt. Simulieren Sie erneut, und leeren Sie dann.",
       "nothingToTakeUp": "Dies ist nicht das letzte unterwegs gestoppte Leeren von {{name}}: Es gibt nichts davon fortzusetzen.",
-      "noCheckpoints": "Von hier aus kann kein Prüfpunkt erstellt werden: Haken Sie den Prüfpunkt ab, und leeren Sie dann.",
+      "noCheckpoints": "Von hier aus kann kein Prüfpunkt erstellt werden: Entfernen Sie das Häkchen beim Prüfpunkt, und leeren Sie dann.",
       "guardRefused": "Production Guard hat das Leeren abgelehnt: {{why}}.",
       "guardDeclined": "Sie haben das Leeren abgelehnt, als Production Guard nachgefragt hat.",
       "stoppedAtCheckpoint": "Das Leeren wurde gestoppt, während sein Prüfpunkt erstellt wurde.",
@@ -13088,7 +13088,7 @@
       "undoneAlready": "Dieses Leeren wurde bereits rückgängig gemacht.",
       "journalEmpty": "Das Journal dieses Leerens nennt nichts, was es tun sollte.",
       "journalLine": "Zeile {{at}} des Journals dieses Leerens ist nicht lesbar: Das Journal wird nicht verwendet.",
-      "journalGone": "Das Journal dieses Leerens ist nicht auf diesem Rechner: Machen Sie es von dem Rechner aus rückgängig, der die Org geleert hat.",
+      "journalGone": "Das Journal dieses Leerens ist nicht auf diesem Rechner, daher lässt es sich von hier aus nicht rückgängig machen. Hat ein anderer Rechner die Org geleert, machen Sie es dort rückgängig. Andernfalls enthält der Papierkorb der Org vielleicht noch, was gelöscht wurde, er behält es höchstens 15 Tage: Stellen Sie es in Salesforce aus dem Papierkorb wieder her.",
       "checkpoint": "Der zuerst zu erstellende Prüfpunkt wurde abgelehnt. {{reason}}"
     },
     "confirm": {

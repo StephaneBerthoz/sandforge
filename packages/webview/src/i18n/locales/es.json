@@ -13088,7 +13088,7 @@
       "undoneAlready": "Este vaciado ya se deshizo.",
       "journalEmpty": "El diario de este vaciado no nombra nada de lo que debía hacer.",
       "journalLine": "La línea {{at}} del diario de este vaciado no se puede leer: el diario no se usa.",
-      "journalGone": "El diario de este vaciado no está en este equipo: deshágalo desde el equipo que vació la org.",
+      "journalGone": "El diario de este vaciado no está en este equipo, así que no se puede deshacer desde aquí. Si otro equipo vació la org, deshágalo desde ese. Si no, la papelera de la org quizá conserve aún lo eliminado, que guarda 15 días como máximo: restáurelo desde la papelera, en Salesforce.",
       "checkpoint": "Se rechazó el punto de control que había que tomar primero. {{reason}}"
     },
     "confirm": {

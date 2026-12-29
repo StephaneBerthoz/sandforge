@@ -13088,7 +13088,7 @@
       "undoneAlready": "This emptying was undone already.",
       "journalEmpty": "The journal of this emptying names nothing it was to do.",
       "journalLine": "Line {{at}} of the journal of this emptying does not read: the journal is not used.",
-      "journalGone": "The journal of this emptying is not on this machine: undo it from the machine that emptied the org.",
+      "journalGone": "The journal of this emptying is not on this machine, so it cannot be undone from here. If another machine emptied the org, undo it there. Otherwise, the org's recycle bin may still hold what was deleted, which it keeps for 15 days at most: restore it from there, in Salesforce.",
       "checkpoint": "The checkpoint to take first was refused. {{reason}}"
     },
     "confirm": {

@@ -13088,7 +13088,7 @@
       "undoneAlready": "Este esvaziamento já foi desfeito.",
       "journalEmpty": "O diário deste esvaziamento não nomeia nada do que ele devia fazer.",
       "journalLine": "A linha {{at}} do diário deste esvaziamento não pode ser lida: o diário não é usado.",
-      "journalGone": "O diário deste esvaziamento não está nesta máquina: desfaça-o da máquina que esvaziou a org.",
+      "journalGone": "O diário deste esvaziamento não está nesta máquina, então ele não pode ser desfeito daqui. Se outra máquina esvaziou a org, desfaça-o por lá. Caso contrário, a lixeira da org talvez ainda guarde o que foi excluído, que ela mantém por 15 dias no máximo: restaure-o pela lixeira, no Salesforce.",
       "checkpoint": "O ponto de verificação a tirar primeiro foi recusado. {{reason}}"
     },
     "confirm": {
