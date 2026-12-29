@@ -158,7 +158,7 @@ export class ChangesUnderWrites {
       unreadObjects.add(objectApiName);
       notes.push(
         `The field history of the ${objectApiName} records given back could not be read (${why}): ` +
-          'a change someone made in the moment before the rewind wrote over it would not be named.',
+          'an update the org let through over a change someone had just made would not be named.',
       );
     };
     const notRead = (objects: ReadonlySet<string>, words: (named: string) => string): void => {
@@ -178,8 +178,8 @@ export class ChangesUnderWrites {
       this.updatedBefore,
       (named) =>
         'This rewind takes up one stopped part way, and reads the field history of its own ' +
-        'updates alone: a change someone made in the second before one of the earlier updates ' +
-        `of ${named} records`,
+        `updates alone: an earlier update of ${named} records the org let through over a change ` +
+        'someone had just made',
     );
     try {
       const found = await Promise.all(
@@ -253,7 +253,7 @@ export class ChangesUnderWrites {
         this.updated,
         (named) =>
           `The rewind was stopped before it read the field history of the ${named} records it ` +
-          'had updated: a change someone made in the second before an update',
+          'had updated: an update the org let through over a change someone had just made',
       );
       return { over: [], unread: [...unreadObjects], notes };
     }

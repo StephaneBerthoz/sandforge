@@ -488,11 +488,11 @@ describe('parseArgs', () => {
       '--fail-on-change, the org differs',
       'undo: records someone changed before it wrote them, kept as they made them; with',
       '4 unstable (rewind: someone else changed records during it: left as they made them, or, in the\nsecond before an update, maybe written over and named; undo: someone else changed records it had\ngiven back, before it read them again)',
-      // What is left as someone made it, and the second in which it is not.
+      // What is left as someone made it, up to its write, and what a delete does not hold to.
       'before each update, of 200 records at most, the org is asked again who last changed them',
-      'A change made between that read and the update, a second or so, is written over',
-      'unless it is stopped part way: it then does not read that history, and\nsays so',
-      'Elsewhere, and of an undo, nothing tells it',
+      'the org refuses, alone, a record changed since, which is\nread again and judged the same way',
+      'A delete takes no such time',
+      'unless\nit is stopped part way: it then does not read that history, and says so',
       '130, 143, 129 Ctrl-C, SIGTERM or SIGHUP stopped it — run\nrewind again: it takes up from what still differs',
       // What a checkpoint holds of files, and what it answers of them.
       'A checkpoint holds the files attached to its records, Salesforce Files and classic attachments:',
@@ -2213,8 +2213,8 @@ describe('rewindLines, undoLines and resultJson', () => {
         'the recycle bin, deleting again the 2 record(s) it made again — of them, 1 order(s) set ' +
         'back to Draft first if past it, the one way Salesforce deletes one: an update, which ' +
         "what runs on an order's update fires on; what anyone changed since the rewind, or " +
-        'someone else while it was still writing, stays, but for a change made in the second ' +
-        'before an update, written over and not named: ask people to stop first',
+        'someone else while it was still writing, stays, but for a change made just before its ' +
+        'record is deleted, which goes with it',
     );
     expect(
       undoLine('DEV-SB', checkpoint, 'rw-1', '2026-11-06T17:00:00.000Z', {

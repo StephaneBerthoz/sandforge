@@ -1943,8 +1943,8 @@ export interface RewindErasedSince {
 /**
  * How a rewind or an undo ended. `partial`: records still differ from the
  * checkpoint among the fields it compares; `unstable`: another user changed
- * records during it, left as they made them, or changed one in the moment
- * before the rewind wrote it (`RewindResult.writtenOver`).
+ * records during it, left as they made them, or the org let an update through
+ * over a change of theirs (`RewindResult.writtenOver`).
  */
 export type RewindStatus = 'success' | 'partial' | 'failure' | 'unstable' | 'cancelled';
 
@@ -2150,9 +2150,10 @@ export interface RewindResult {
   residual: RewindResidual[];
   /**
    * A rewind's alone: what another user changed in the moment before it wrote
-   * the record, which it may have written over: its status is `unstable`.
-   * Told by the field history the org keeps, so a change of a field without
-   * one is not among them. Absent when there is none.
+   * the record, which it may have written over: its status is `unstable`. The
+   * org is asked to refuse such an update: this checks that it did, by the
+   * field history it keeps, so a change of a field without one is not among
+   * them. Absent when there is none.
    */
   writtenOver?: RewindWrittenOver[];
   /**

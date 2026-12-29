@@ -10931,7 +10931,7 @@
       "answeredBefore": "This rewind takes up one that stopped part way: what was accepted when that one began is ticked already.",
       "cost": "About {{time}} · about {{requests}} API requests of the {{left}} left today",
       "journal": "Before it writes, Rewind keeps what it changes, so you can undo it until {{date}}, sooner if the recycle bin fills.",
-      "meanwhile": "What someone changes in {{org}} while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where {{org}} keeps the field history of the field.",
+      "meanwhile": "What someone changes in a record of {{org}} while this rewind gives values back is left as they made it: each record is checked again right before it is written, and {{org}} refuses the write of one changed in between.",
       "nothing": "{{org}} is as it was at “{{name}}” among the objects and fields it holds: nothing to rewind.",
       "nothingCompared": "{{org}} is as it was at “{{name}}” among the objects and fields compared: nothing to rewind.",
       "nothingToWrite": "Nothing to rewind: what still differs is named below, and a rewind cannot put it back.",
@@ -11074,7 +11074,7 @@
       "unstable": "Someone kept writing to {{org}} during the rewind: {{people}}, left as they made them. Rewind again once they have stopped.",
       "unstableUnnamed": "Someone kept writing to {{org}} during the rewind: what they changed is left as they made it. Rewind again once they have stopped.",
       "unstableWrittenOver": "Someone changed records of {{org}} just as the rewind wrote them: what they changed may have been written over, as listed below.",
-      "historyUnread": "The field history of the {{objects}} records the rewind updated was not read, or not for all of them: a change someone made in the second before an update would not be named here. Where such a change must not be lost, look for it in the field history of these records in {{org}}.",
+      "historyUnread": "The field history of the {{objects}} records the rewind updated was not read, or not for all of them. {{org}} is asked to refuse an update over a change someone just made; one it let through would not be named here. Where such a change must not be lost, look for it in the field history of these records in {{org}}.",
       "writtenOver": {
         "title": "Maybe written over",
         "line_one": "{{object}}: {{formatted}} record changed by {{user}} in the second before the rewind wrote it ({{ids}})",
@@ -11229,7 +11229,7 @@
     "undo": {
       "open": "Undo this rewind",
       "title": "Undo the last rewind of {{org}}?",
-      "description": "Brings back from the recycle bin what the rewind deleted, gives what it wrote over its values from before, sends back to the recycle bin what it brought back, and deletes again what it made again, an order past Draft set back to Draft first, the one way Salesforce deletes one. What anyone changed in {{org}} since the rewind, or someone else while it was still writing, stays as it is: each record given its values back is checked again right before it is written. A change made in the second between the two is written over, and nothing names it: ask people to stop first. What was changed as the rewind wrote by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the org's automation and undone with the rest, the result naming that user: to keep one of those records, change any field of it before undoing.",
+      "description": "Brings back from the recycle bin what the rewind deleted, gives what it wrote over its values from before, sends back to the recycle bin what it brought back, and deletes again what it made again, an order past Draft set back to Draft first, the one way Salesforce deletes one. What anyone changed in {{org}} since the rewind, or someone else while it was still writing, stays as it is: each record given its values back is checked again right before it is written, and {{org}} refuses the write of one changed in between. What was changed as the rewind wrote by a user who changed nearly all it wrote, or nearly all of one object as it wrote it, is read as the org's automation and undone with the rest, the result naming that user: to keep one of those records, change any field of it before undoing.",
       "margin": "A change made less than 10 seconds after the rewind's last write, by the user it wrote as, is taken for the rewind's own and undone with it. To keep it, change the record again before undoing.",
       "acceptAutomation": "Undo even though {{org}} runs automation as records are updated, deleted or brought back",
       "acceptEmails": "Undo even though {{org}} delivers every email its automation sends as the undo writes, or would not say whether it does",

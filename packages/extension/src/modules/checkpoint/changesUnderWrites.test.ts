@@ -174,7 +174,7 @@ describe('ChangesUnderWrites', () => {
     expect(unread).toEqual(['Account']);
     expect(notes).toEqual([
       expect.stringMatching(
-        /^The field history of the Account records given back could not be read \(.*not supported.*\): a change someone made in the moment before the rewind wrote over it would not be named\.$/,
+        /^The field history of the Account records given back could not be read \(.*not supported.*\): an update the org let through over a change someone had just made would not be named\.$/,
       ),
     ]);
   });
@@ -205,9 +205,9 @@ describe('ChangesUnderWrites', () => {
     expect(unread).toEqual(['Account']);
     expect(notes).toEqual([
       'The rewind was stopped before it read the field history of the Account records it had ' +
-        'updated: a change someone made in the second before an update would not be named. ' +
-        'Where such a change must not be lost, look for it in the field history Salesforce ' +
-        'keeps of these records.',
+        'updated: an update the org let through over a change someone had just made would not be ' +
+        'named. Where such a change must not be lost, look for it in the field history ' +
+        'Salesforce keeps of these records.',
     ]);
   });
 
@@ -235,9 +235,9 @@ describe('ChangesUnderWrites', () => {
     expect(unread).toEqual(['Account']);
     expect(notes).toEqual([
       'This rewind takes up one stopped part way, and reads the field history of its own ' +
-        'updates alone: a change someone made in the second before one of the earlier updates ' +
-        'of Account records would not be named. Where such a change must not be lost, look for ' +
-        'it in the field history Salesforce keeps of these records.',
+        'updates alone: an earlier update of Account records the org let through over a change ' +
+        'someone had just made would not be named. Where such a change must not be lost, look ' +
+        'for it in the field history Salesforce keeps of these records.',
     ]);
   });
 });

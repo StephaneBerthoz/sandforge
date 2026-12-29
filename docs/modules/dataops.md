@@ -230,7 +230,9 @@ Restore data from a previously saved backup:
   still writing, by someone else, or by hand in a pause of a Real-Time session —
   or deleted since is left as it is, and counted per object with the result, unless **Also
   restore the records changed or deleted since the run** is ticked in the
-  restore's question. `sandforge backup --restore` and `sandforge dataops anonymize
+  restore's question. A record someone changes while the restore runs is left
+  and counted with them: the org refuses its write, alone, once it is dated
+  later than the restore's last read of it. `sandforge backup --restore` and `sandforge dataops anonymize
   --restore` leave them as they are too, and end on exit code 3, unless
   `--include-changed` is given, as the run's own `sandforge sync --remove
   --include-changed` gives them back. Its delete question says that removing
@@ -476,6 +478,13 @@ mask:
   made-up value, and a record none of whose named fields holds anything is not
   written at all. A text Redact found nothing to replace in is not written
   either
+- **What someone writes while it runs.** A text to redact that someone rewrites
+  between the run's read of it and its write is not lost: the org refuses that
+  write, and the run reads the text again and redacts what it says now, in
+  slices, and resumed, too. It takes one request for the org's clock, and, for
+  the rows someone changed, a read and an update more of each call. Every other
+  method replaces the value whatever the field holds: one typed in that moment
+  is masked with the rest, as asked
 - **Keep the values first.** Apply's confirmation offers **Keep the values
   first, so Restore can put them back**, ticked unless you untick it, as the
   command line always does: before its first write, the run takes a backup of

@@ -801,7 +801,7 @@ describe('RewindResult', () => {
   it('says the field history a stopped rewind did not read, and where to look for a change it may have written over', () => {
     renderResult(rewindResult({ status: 'cancelled', historyUnread: ['Account', 'Contact'] }));
     expect(screen.getByTestId('checkpoint-result-history-unread').textContent).toBe(
-      'The field history of the Account and Contact records the rewind updated was not read, or not for all of them: a change someone made in the second before an update would not be named here. Where such a change must not be lost, look for it in the field history of these records in DEV-SB.',
+      'The field history of the Account and Contact records the rewind updated was not read, or not for all of them. DEV-SB is asked to refuse an update over a change someone just made; one it let through would not be named here. Where such a change must not be lost, look for it in the field history of these records in DEV-SB.',
     );
     cleanup();
     renderResult(rewindResult({ status: 'cancelled' }));

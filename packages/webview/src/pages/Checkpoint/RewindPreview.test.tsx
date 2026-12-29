@@ -1749,7 +1749,7 @@ describe('RewindPreview', () => {
       }),
     });
     expect(screen.getByTestId('checkpoint-preview-meanwhile').textContent).toBe(
-      'What someone changes in DEV-SB while this rewind gives values back is left as they made it: each record is checked again right before it is written. A change made in the second between the two is written over, and named only where DEV-SB keeps the field history of the field.',
+      'What someone changes in a record of DEV-SB while this rewind gives values back is left as they made it: each record is checked again right before it is written, and DEV-SB refuses the write of one changed in between.',
     );
   });
 
