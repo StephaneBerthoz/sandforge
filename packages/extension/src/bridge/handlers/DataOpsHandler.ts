@@ -4662,10 +4662,15 @@ export class DataOpsHandler implements DomainHandler {
       const whole = back && (notHeld.allHeld() || { readMasked: notHeld.notReadBack() });
       const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
       const notLookedFor = comingBack.notes();
+      const ofTheRules = maskingDuplicatesSentence(
+        duplicates,
+        this.orgNameOf(payload.orgId),
+        'restore',
+      );
       const duplicatesSaid = [
         ...notLookedFor,
         leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
-        maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
+        ofTheRules,
         ...(since?.notes ?? []),
       ]
         .filter((said) => said)
@@ -4740,7 +4745,13 @@ export class DataOpsHandler implements DomainHandler {
               totals,
               cancelled,
               refusals.said().errors,
-              [...putBack.lines(dataOpsVoiceOf(payload), this.onCommandLine), duplicatesSaid],
+              [
+                ...putBack.lines(dataOpsVoiceOf(payload), this.onCommandLine),
+                leaves ?? '',
+                ofTheRules,
+                ...(since?.notes ?? []),
+              ],
+              (left?.fields.length ?? 0) > 0,
             ),
           },
         );

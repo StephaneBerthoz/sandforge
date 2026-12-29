@@ -320,6 +320,7 @@
       "unchanged_other": "{{formatted}} hatten bereits die Werte der Sicherung.",
       "refused_one": "Die Org hat {{formatted}} abgelehnt; er bleibt unverändert.",
       "refused_other": "Die Org hat {{formatted}} abgelehnt; sie bleiben unverändert.",
+      "maskingCounts": "Die Maskierung, für die die Sicherung erstellt wurde, zählt noch: Ein Zurücksetzen, eine Rücknahme und eine Wiedergabe fragen weiterhin danach.",
       "more": "Der Tab „Sicherungen“ von DataOps sagt, was unverändert blieb und warum."
     },
     "rowNote": {

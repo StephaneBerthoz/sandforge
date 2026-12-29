@@ -14,7 +14,8 @@ describe('restoreEndedOf', () => {
           { objectApiName: 'Contact', message: 'REQUIRED_FIELD_MISSING: Name is required' },
           { objectApiName: 'Contact', message: 'another' },
         ],
-        ['the masking in slices set-1 is still open', '', 'The masking of run m1 is lifted.'],
+        ['the masking in slices set-1 is still open', '', 'The rules of uat wrote nothing.'],
+        true,
       ),
     ).toEqual({
       org: 'uat',
@@ -23,7 +24,8 @@ describe('restoreEndedOf', () => {
       unchanged: 4,
       failed: 2,
       refusal: { objectApiName: 'Contact', said: 'REQUIRED_FIELD_MISSING: Name is required' },
-      rest: ['The masking in slices set-1 is still open.', 'The masking of run m1 is lifted.'],
+      maskingCounts: true,
+      rest: ['The masking in slices set-1 is still open.', 'The rules of uat wrote nothing.'],
     });
   });
 
@@ -31,5 +33,6 @@ describe('restoreEndedOf', () => {
     const said = restoreEndedOf('uat', { ...TOTALS, totalFailed: 0 }, true, [], []);
     expect(said).toMatchObject({ cancelled: true, failed: 0, rest: [] });
     expect(said).not.toHaveProperty('refusal');
+    expect(said).not.toHaveProperty('maskingCounts');
   });
 });

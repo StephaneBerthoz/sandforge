@@ -320,6 +320,7 @@
       "unchanged_other": "{{formatted}} já tinham os valores do backup.",
       "refused_one": "A org recusou {{formatted}}, que fica como está.",
       "refused_other": "A org recusou {{formatted}}, que ficam como estão.",
+      "maskingCounts": "O mascaramento para o qual o backup foi feito ainda conta: um retrocesso, um desfazer e uma reprodução ainda perguntam sobre ele.",
       "more": "A aba Backups do DataOps diz o que ficou como estava e por quê."
     },
     "rowNote": {

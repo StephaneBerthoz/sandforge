@@ -10,7 +10,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
  * What only the extension says of it follows, in its own words.
  */
 export function restoreEndedWords(ended: RestoreEndedShort, t: Translate): string {
-  const { org, written, broughtBack, unchanged, failed, refusal, rest } = ended;
+  const { org, written, broughtBack, unchanged, failed, refusal, maskingCounts, rest } = ended;
   const counted = (count: number) => ({ count, formatted: formatNumber(count) });
   return [
     t(ended.cancelled ? 'common.restoreEnded.cancelled' : 'common.restoreEnded.ended', { org }),
@@ -26,6 +26,7 @@ export function restoreEndedWords(ended: RestoreEndedShort, t: Translate): strin
           }),
         ]
       : []),
+    ...(maskingCounts ? [t('common.restoreEnded.maskingCounts')] : []),
     t('common.restoreEnded.more'),
     ...rest,
   ].join(' ');

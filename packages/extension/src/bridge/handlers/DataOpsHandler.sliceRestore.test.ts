@@ -692,7 +692,11 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(answer()?.maskingCounts).toMatchObject({ slicesBefore: true });
       expect(answer()?.maskingCounts).not.toHaveProperty('leftOut');
       expect(String(answer()?.message)).not.toContain('typed@example.com');
-      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      // The panel says it in the language of the interface: no sentence of the log beside it.
+      expect(last('notification')?.payload).toMatchObject({
+        level: 'warning',
+        restoreEnded: { maskingCounts: true, rest: [] },
+      });
       expect(await masked()).toContain('Contact.Email');
 
       await restore('rb-3', { rewriteAll: true });

@@ -320,6 +320,7 @@
       "unchanged_other": "{{formatted}} avaient déjà les valeurs de la sauvegarde.",
       "refused_one": "L'org en a refusé {{formatted}}, qui reste tel quel.",
       "refused_other": "L'org en a refusé {{formatted}}, qui restent tels quels.",
+      "maskingCounts": "Le masquage pour lequel la sauvegarde a été prise compte encore : un retour arrière, une annulation et un rejeu posent toujours la question.",
       "more": "L'onglet Sauvegardes de DataOps dit ce qui est resté tel quel, et pourquoi."
     },
     "rowNote": {

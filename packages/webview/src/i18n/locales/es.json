@@ -320,6 +320,7 @@
       "unchanged_other": "{{formatted}} ya tenían los valores del respaldo.",
       "refused_one": "La org rechazó {{formatted}}, que queda como está.",
       "refused_other": "La org rechazó {{formatted}}, que quedan como están.",
+      "maskingCounts": "El enmascaramiento para el que se hizo el respaldo sigue contando: un retroceso, una anulación y una reproducción siguen preguntando por él.",
       "more": "La pestaña Respaldos de DataOps dice qué quedó como estaba y por qué."
     },
     "rowNote": {

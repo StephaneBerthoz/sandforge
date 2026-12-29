@@ -1059,15 +1059,19 @@ export function resultLines(
   const errors = (payload.errors as Array<{ objectApiName: string; message: string }>) ?? [];
   if (errors[0]) lines.push(`  e.g. ${errors[0].objectApiName}: ${errors[0].message}`);
   const snapshot = payload.snapshot as { operationId: string; totalRecords: number } | undefined;
+  // Refused every record, the run wrote none: a restore would find them as they are.
+  const nothingToPutBack = payload.wroteNothing === true;
   if (snapshot) {
     lines.push(
       `snapshot ${snapshot.operationId}: ${snapshot.totalRecords} record(s) as they were before ` +
-        'the run. To put their values back:',
-      `  ${restoreLine(snapshot.operationId)}`,
+        (nothingToPutBack
+          ? 'the run, and as they still are: it wrote none of them.'
+          : 'the run. To put their values back:'),
+      ...(nothingToPutBack ? [] : [`  ${restoreLine(snapshot.operationId)}`]),
     );
   }
   const set = payload.slices as SliceSetResult | undefined;
-  if (set) lines.push(...sliceSetLines(set, restoreLine));
+  if (set) lines.push(...sliceSetLines(set, nothingToPutBack ? undefined : restoreLine));
   const history = payload.history as MaskingHistoryRun | undefined;
   for (const o of history?.purge === true ? history.objects : []) {
     lines.push(
@@ -1204,7 +1208,7 @@ export function historyRefusedLine(
  * deleted since its snapshot —, and the line that puts their values back,
  * the set named. Exported so it can be tested.
  */
-export function sliceSetLines(set: SliceSetResult, restoreLine: (id: string) => string): string[] {
+export function sliceSetLines(set: SliceSetResult, restoreLine?: (id: string) => string): string[] {
   const slices = set.objects.flatMap((o) => o.slices).sort((a, b) => a.index - b.index);
   const lines = [
     `set ${set.setId} (${set.state}): ${slicesReachedWords(slicesReachedOf(slices))}; up to ` +
@@ -1225,7 +1229,7 @@ export function sliceSetLines(set: SliceSetResult, restoreLine: (id: string) => 
         'its last: no snapshot holds them, and they keep their values',
     );
   }
-  if (slices.some((s) => s.state !== 'pending')) {
+  if (restoreLine && slices.some((s) => s.state !== 'pending')) {
     lines.push(
       'To put back the values its slices hold, every slice in one line:',
       `  ${restoreLine(set.setId)}`,

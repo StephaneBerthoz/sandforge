@@ -320,6 +320,7 @@
       "unchanged_other": "{{formatted}} already held the backup's values.",
       "refused_one": "The org refused {{formatted}}, which stays as it is.",
       "refused_other": "The org refused {{formatted}}, which stay as they are.",
+      "maskingCounts": "The masking its backup was taken for still counts: a rewind, an undo and a replay still ask about it.",
       "more": "The Backups tab of DataOps says what is left as it was, and why."
     },
     "rowNote": {

@@ -30,20 +30,24 @@ describe('restoreEndedWords', () => {
         unchanged: 1,
         failed: 3,
         refusal: { objectApiName: 'Contact', said: 'Name is required.' },
-        rest: ['The masking of run m1 is lifted.'],
+        maskingCounts: true,
+        rest: ['The duplicate rules of uat wrote nothing.'],
       }),
     ).toBe(
       'The restore of uat ended. 1,200 records written back. 2 brought back from the recycle ' +
         "bin. 1 already held the backup's values. The org refused 3, which stay as they are. " +
-        'The org said, of Contact: Name is required. The Backups tab of DataOps says what is ' +
-        'left as it was, and why. The masking of run m1 is lifted.',
+        'The org said, of Contact: Name is required. The masking its backup was taken for still ' +
+        'counts: a rewind, an undo and a replay still ask about it. The Backups tab of DataOps ' +
+        'says what is left as it was, and why. The duplicate rules of uat wrote nothing.',
     );
   });
 
   it('says that you stopped it, in the interface language', async () => {
     await i18n.changeLanguage('fr');
     const said = words({ ...ENDED, written: 1, cancelled: true });
-    expect(said).toContain('Vous avez arrêté la restauration de uat avant la fin : la même restauration remet le reste.');
+    expect(said).toContain(
+      'Vous avez arrêté la restauration de uat avant la fin : la même restauration remet le reste.',
+    );
     expect(said).toContain('1 enregistrement réécrit.');
     expect(said).not.toContain('corbeille');
   });

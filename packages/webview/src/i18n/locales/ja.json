@@ -295,6 +295,7 @@
       "broughtBack_other": "{{formatted}} 件をごみ箱から戻しました。",
       "unchanged_other": "{{formatted}} 件はすでにバックアップの値でした。",
       "refused_other": "組織が {{formatted}} 件を拒否し、これらはそのままです。",
+      "maskingCounts": "このバックアップを取得したマスキングはまだ有効として扱われます。巻き戻し、取り消し、リプレイは引き続き確認を求めます。",
       "more": "そのまま残ったものとその理由は、DataOps の [バックアップ] タブに表示されます。"
     },
     "rowNote": {

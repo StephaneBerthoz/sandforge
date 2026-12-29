@@ -17,10 +17,12 @@ export interface RestoreEndedShort {
   failed: number;
   /** The first refusal, in the org's words. */
   refusal?: { objectApiName: string; said: string };
+  /** The masking the backup was taken for still counts, its page says why. */
+  maskingCounts?: true;
   /**
-   * What nothing else says of it, a sentence each, written for the log: a
-   * masking lifted or that still counts, a run whose records hold their values
-   * again, what the duplicate rules wrote.
+   * What nothing else says of it, a sentence each, written for the log: a run
+   * whose records hold their values again, slices another one is to follow,
+   * what the duplicate rules wrote.
    */
   rest: string[];
 }

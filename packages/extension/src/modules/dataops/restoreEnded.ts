@@ -15,6 +15,7 @@ type RestoreTotals = Required<
  *
  * @param errors - The first refusals, in the org's words.
  * @param rest - What the page has nowhere else, each a sentence or empty.
+ * @param maskingCounts - Whether the masking the backup is of still counts.
  */
 export function restoreEndedOf(
   org: string,
@@ -22,6 +23,7 @@ export function restoreEndedOf(
   cancelled: boolean,
   errors: ReadonlyArray<{ objectApiName: string; message: string }>,
   rest: readonly string[],
+  maskingCounts = false,
 ): RestoreEndedShort {
   const [refusal] = errors;
   return {
@@ -34,6 +36,7 @@ export function restoreEndedOf(
     ...(refusal
       ? { refusal: { objectApiName: refusal.objectApiName, said: refusal.message } }
       : {}),
+    ...(maskingCounts ? { maskingCounts: true as const } : {}),
     rest: rest.filter((said) => said !== '').map(asSentence),
   };
 }

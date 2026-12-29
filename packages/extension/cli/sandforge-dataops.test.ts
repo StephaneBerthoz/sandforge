@@ -2724,6 +2724,35 @@ describe('sandforge-dataops', () => {
       ]);
     });
 
+    it('gives no line that restores a run the org refused whole, which wrote nothing', () => {
+      const refused = {
+        message: 'Anonymization failure: 0 masked, 5 rejected by the org',
+        objects: [{ objectApiName: 'Contact', total: 5, processed: 0, failed: 5, notMasked: 5 }],
+        wroteNothing: true,
+      };
+      const restore = (id: string): string => `restore ${id}`;
+      const kept = { operationId: 'op-snapshot', totalRecords: 5 };
+      expect(resultLines({ ...refused, snapshot: kept }, restore).at(-1)).toBe(
+        'snapshot op-snapshot: 5 record(s) as they were before the run, and as they still are: ' +
+          'it wrote none of them.',
+      );
+      const slice = { index: 1, objectApiName: 'Contact', snapshotId: 'set-1-s1', state: 'masked' };
+      const slices = {
+        setId: 'set-1',
+        state: 'open',
+        size: 200,
+        requestsSpent: 3,
+        lateRecords: 0,
+        objects: [
+          { objectApiName: 'Contact', slices: [{ ...slice, rows: 5, masked: 0, refused: 5 }] },
+        ],
+      };
+      expect(resultLines({ ...refused, slices }, restore).join(' ')).not.toContain('restore set-1');
+      expect(resultLines({ ...refused, wroteNothing: undefined, slices }, restore)).toContain(
+        '  restore set-1',
+      );
+    });
+
     it('names in a dry run a field the org lacks, and a run a resume would carry on', () => {
       const lines = dryRunLines(
         {
