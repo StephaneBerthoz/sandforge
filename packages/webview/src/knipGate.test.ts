@@ -16,7 +16,7 @@ import { describe, it, expect } from 'vitest';
  *
  * The two halves of the fix live in files that cannot see each other, so both
  * are pinned here against the real sources:
- *   1. every entry vite builds is an entry knip knows about;
+ *   1. every entry vite builds is one knip finds, by reading vite.config.ts;
  *   2. knip.yml lets knip's exit code reach the job.
  */
 
@@ -27,43 +27,55 @@ function readRepoFile(relativePath: string): string {
 }
 
 interface KnipConfig {
-  workspaces: Record<string, { entry?: string[]; project?: string[] }>;
+  workspaces: Record<string, { entry?: string[]; project?: string[]; vite?: unknown }>;
   ignore?: string[];
+  vite?: unknown;
 }
 
 const knipConfig = JSON.parse(readRepoFile('knip.json')) as KnipConfig;
 const viteConfig = readRepoFile('packages/webview/vite.config.ts');
 const knipWorkflow = readRepoFile('.github/workflows/knip.yml');
 
-/**
- * Knip's built-in entry patterns for a workspace. Declaring one of these in
- * knip.json is redundant and knip emits a configuration hint for it, so the
- * webview entry array legitimately omits `src/main.tsx` — the check below has
- * to accept the defaults as much as the explicit list.
- */
-const KNIP_DEFAULT_ENTRY = /^src\/(index|main|cli)\.[cm]?[jt]sx?$/;
-
-/** Every `src/…` module vite.config.ts hands to rollup as a build entry. */
-function viteBuildEntries(): string[] {
-  return Array.from(viteConfig.matchAll(/'(src\/[^']+\.tsx?)'/g)).map((m) => m[1]);
+/** Every `src/…` module a stretch of vite.config.ts names. */
+function modulesNamedIn(source: string): string[] {
+  return Array.from(source.matchAll(/'(src\/[^']+\.tsx?)'/g)).map((m) => m[1]);
 }
+
+/** The modules it hands to rollup as build entries, which knip reads there. */
+const viteBuildEntries = modulesNamedIn(
+  /\bentry: path\.resolve\(([^)]*)\)/.exec(viteConfig)?.[1] ?? '',
+);
 
 describe('knip dead-code gate', () => {
   const webviewEntry = knipConfig.workspaces['packages/webview'].entry ?? [];
 
-  it('knows about every module vite builds into a shipped bundle', () => {
-    const entries = viteBuildEntries();
-
+  it('finds every module vite builds into a shipped bundle, read from vite.config.ts by knip itself', () => {
     // Guard the guard: a rewritten vite.config.ts that no longer states its
     // entries as literals would silently make this test assert nothing.
-    expect(entries).toContain('src/main.sidepanel.tsx');
-    expect(entries).toContain('src/main.tsx');
+    expect(viteBuildEntries).toEqual(['src/main.sidepanel.tsx', 'src/main.tsx']);
 
-    for (const entry of entries) {
+    // What makes knip read it: the file under vite's own name, vite among the
+    // package's dependencies, and nothing that turns that reading off.
+    const { devDependencies } = JSON.parse(readRepoFile('packages/webview/package.json')) as {
+      devDependencies: Record<string, string>;
+    };
+    expect(devDependencies).toHaveProperty('vite');
+    expect(knipConfig.vite).toBeUndefined();
+    expect(knipConfig.workspaces['packages/webview'].vite).toBeUndefined();
+
+    // Listed as well, an entry knip finds is one it says is redundant.
+    expect(webviewEntry.filter((entry) => viteBuildEntries.includes(entry))).toEqual([]);
+  });
+
+  it('is told of every other module vite.config.ts names, which knip does not read there', () => {
+    const others = modulesNamedIn(viteConfig).filter((name) => !viteBuildEntries.includes(name));
+
+    expect(others).not.toEqual([]);
+    for (const name of others) {
       expect(
-        webviewEntry.includes(entry) || KNIP_DEFAULT_ENTRY.test(entry),
-        `${entry} is a vite build entry but knip.json does not list it — knip will report it as an unused file`,
-      ).toBe(true);
+        webviewEntry,
+        `vite.config.ts names ${name} and knip.json does not list it: knip will report it as an unused file`,
+      ).toContain(name);
     }
   });
 
