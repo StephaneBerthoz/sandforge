@@ -73,6 +73,7 @@ import { SasPathGuard } from './SasPathGuard.js';
 import { SAS_FILE_WRITE, makeSasFolder } from './sasFolder.js';
 import { renderQueryTemplate } from './queryTemplates.js';
 import { ArchivedActivityReads } from './archivedActivityReads.js';
+import { leaveOutUntiedRelations, tiesAnEmail } from './datasetEmailRelations.js';
 import type { ExtractedDataset, ExtractedRecord, RecordTypeMapEntry } from './types.js';
 
 /**
@@ -595,6 +596,7 @@ export class FrozenDatasetExtractor {
       leftToThePlatform,
       leftOut,
     );
+    leaveOutUntiedRelations(recordsByObject, leftToThePlatform);
     await leaveWhatHangsFromThePlatform(recordsByObject, describe, leftToThePlatform);
 
     const standardPricebookSourceId = await this.addStandardPrices(
@@ -960,7 +962,8 @@ export class FrozenDatasetExtractor {
    * model, optional as that lookup is: a book prices a product once per model
    * it is sold under, and a price loaded without its model is the product's
    * other price over again. Forge follows the same lookups
-   * (`followsToItsParent`).
+   * (`followsToItsParent`). So does the relation of an email its contact or
+   * its lead, read after them and tied to nobody without: see `tiesAnEmail`.
    *
    * The parents are looked for among the objects the extraction reads, and
    * in the catalog whatever the graph holds: a line whose price, product or
@@ -1002,7 +1005,9 @@ export class FrozenDatasetExtractor {
       const missing = new Map<string, Set<string>>();
       for (const [objectApiName, bucket] of recordsByObject) {
         const followed = (await describe(objectApiName)).filter(
-          (f) => f.type === 'reference' && followsToItsParent(objectApiName, f),
+          (f) =>
+            f.type === 'reference' &&
+            (followsToItsParent(objectApiName, f) || tiesAnEmail(objectApiName, f.name)),
         );
         for (const row of bucket.values()) {
           for (const field of followed) {

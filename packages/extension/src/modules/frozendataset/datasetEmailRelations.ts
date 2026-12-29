@@ -1,0 +1,84 @@
+/**
+ * The relations of the emails of a frozen dataset: which it keeps, tied to a
+ * record it holds, and which a load sends, tied to the copy of that record.
+ * See `core/common/emailRelations.ts` for what the platform makes of them.
+ */
+
+import { EMAIL_RELATION, TIED_TO, emailRelationUntied } from '../../core/common/emailRelations.js';
+import type { RowsLeftToThePlatform } from '../../core/common/platformRecords.js';
+
+/** Where a relation taken out is noted, and counted for what is said of it. */
+type LeftOut = Pick<RowsLeftToThePlatform, 'leaveOutAs'>;
+
+/** A record of a dataset, by the reference its file gives it. */
+interface DatasetRecord {
+  readonly referenceId: string;
+  readonly fields: Record<string, unknown>;
+}
+
+const holds = (value: unknown): value is string => typeof value === 'string' && value !== '';
+
+/**
+ * Whether a lookup is the one that ties an email's relation to its contact,
+ * its lead or its user: the record it names is read with the relation, as a
+ * parent it could not go in without is. Left empty, the relation is refused.
+ */
+export function tiesAnEmail(objectApiName: string, field: string): boolean {
+  return objectApiName === EMAIL_RELATION && field === TIED_TO;
+}
+
+/**
+ * Take out of the rows read the relations of emails tied to a record the
+ * dataset does not hold: a user, whom no dataset holds, or a contact out of
+ * its objects. A load could tie them to nobody.
+ */
+export function leaveOutUntiedRelations(
+  recordsByObject: ReadonlyMap<string, Map<string, Record<string, unknown>>>,
+  leftToThePlatform: LeftOut,
+): void {
+  const relations = recordsByObject.get(EMAIL_RELATION);
+  if (relations === undefined) return;
+  for (const [id, row] of relations) {
+    const named = row[TIED_TO];
+    if (holds(named) && [...recordsByObject.values()].some((bucket) => bucket.has(named))) continue;
+    relations.delete(id);
+    leftToThePlatform.leaveOutAs(EMAIL_RELATION, id, emailRelationUntied('dataset'));
+  }
+}
+
+/**
+ * Whether a record is a relation tied to somebody whose type the dataset does
+ * not carry, noted as left out when it is. The target takes none without which
+ * address of the email it is of, and a type given to all of them alike would
+ * make a sender of whoever the email went to.
+ */
+export function leaveOutUntypedRelation(
+  objectApiName: string,
+  { referenceId, fields }: DatasetRecord,
+  leftToThePlatform: LeftOut,
+): boolean {
+  if (objectApiName !== EMAIL_RELATION) return false;
+  if (!holds(fields[TIED_TO]) || holds(fields['RelationType'])) return false;
+  leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, emailRelationUntied('type'));
+  return true;
+}
+
+/**
+ * The rows of an object a load sends: of the relations of emails, those whose
+ * contact or lead the load has in the target. A relation goes in with whom it
+ * names or not at all, so one whose contact was refused waits for no second
+ * pass: it is noted as left to the platform.
+ */
+export function relationsToSend<T extends DatasetRecord>(
+  objectApiName: string,
+  rows: readonly T[],
+  inTarget: ReadonlyMap<string, string>,
+  leftToThePlatform: LeftOut,
+): T[] {
+  if (objectApiName !== EMAIL_RELATION) return [...rows];
+  return rows.filter(({ referenceId, fields }) => {
+    if (inTarget.has(String(fields[TIED_TO]))) return true;
+    leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, emailRelationUntied('target'));
+    return false;
+  });
+}

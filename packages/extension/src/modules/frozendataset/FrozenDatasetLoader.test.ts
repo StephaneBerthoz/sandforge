@@ -8189,6 +8189,126 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
     });
   });
 
+  describe('tied to a contact', () => {
+    /** The email's three relations: the second to a contact of the dataset, `with` more in it. */
+    function tiedDataset(withFields: Record<string, unknown> = {}): FrozenDataset {
+      const dataset = emailDataset(true);
+      dataset.objects.unshift({
+        objectApiName: 'Contact',
+        records: [{ referenceId: ref('Contact'), fields: { LastName: 'Kim' } }],
+      });
+      const relations = dataset.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
+      Object.assign(relations?.records[1].fields ?? {}, {
+        RelationId: ref('Contact'),
+        RelationAddress: 'someone@example.com',
+        ...withFields,
+      });
+      return dataset;
+    }
+
+    /** A load of `dataset` whose target holds these relations of the email it wrote. */
+    async function loadOf(
+      dataset: FrozenDataset,
+      held: Array<Record<string, unknown>> = [],
+      writer: (calls: DmlCall[]) => FrozenDmlWriter = (calls) => platformWriter(calls, []),
+    ) {
+      const calls: DmlCall[] = [];
+      const deps = makeDeps({
+        dataset,
+        writer: writer(calls),
+        queryImpl: async (_org, soql) =>
+          soql.includes(' FROM EmailMessageRelation ')
+            ? held.map((row) => ({
+                Id: '0CZPLATFORM',
+                EmailMessageId: soql.match(/'(REAL-EmailMessage-\d+)'/)?.[1],
+                ...row,
+              }))
+            : [],
+      });
+      const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+      return { calls, report, sent: insertedOf(calls, 'EmailMessageRelation') };
+    }
+
+    it('sends the relation to the contact after the email and its task, and leaves the others', async () => {
+      const { calls, report, sent } = await loadOf(tiedDataset(), [
+        { RelationType: 'ToAddress', RelationAddress: 'someone@example.com', RelationId: null },
+      ]);
+
+      expect(sent).toEqual([
+        {
+          EmailMessageId: expect.stringContaining('REAL-EmailMessage'),
+          RelationType: 'ToAddress',
+          RelationId: expect.stringContaining('REAL-Contact'),
+          RelationAddress: 'someone@example.com',
+        },
+      ]);
+      const order = calls.filter((c) => c.op === 'insert').map((c) => c.objectApiName);
+      expect(order.indexOf('EmailMessageRelation')).toBeGreaterThan(
+        order.lastIndexOf('EmailMessage'),
+      );
+      expect(
+        report.perObject.find((o) => o.objectApiName === 'EmailMessageRelation'),
+      ).toMatchObject({ fromFiles: 3, inserted: 1, failed: [] });
+      expect(report.leftToThePlatform).toContainEqual({
+        objectApiName: 'EmailMessageRelation',
+        count: 2,
+        note: "2 email relations left out: the platform writes them itself, from the email's addresses",
+      });
+      expect(report.status).toBe('completed');
+    });
+
+    it("sends it without an address the target's email does not hold", async () => {
+      const { sent } = await loadOf(tiedDataset(), [
+        { RelationType: 'ToAddress', RelationAddress: 'other@example.com', RelationId: null },
+      ]);
+
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).not.toHaveProperty('RelationAddress');
+    });
+
+    it('leaves to the platform, and says so, a relation whose contact did not go in', async () => {
+      const { report, sent } = await loadOf(tiedDataset(), [], (calls) => {
+        const writer = platformWriter(calls, []);
+        const insert = writer.insert;
+        writer.insert = vi.fn(async (org, objectApiName, records) =>
+          objectApiName === 'Contact'
+            ? records.map(() => ({ id: '', success: false, errors: ['REQUIRED: no'] }))
+            : insert(org, objectApiName, records),
+        );
+        return writer;
+      });
+
+      expect(sent).toEqual([]);
+      expect(
+        report.perObject.find((o) => o.objectApiName === 'EmailMessageRelation'),
+      ).toMatchObject({ inserted: 0, failed: [] });
+      expect(report.leftToThePlatform).toContainEqual({
+        objectApiName: 'EmailMessageRelation',
+        count: 1,
+        note:
+          '1 email relation tied to nobody: the target does not hold the contact, lead or user ' +
+          "named, and the platform writes it, from the email's addresses",
+      });
+      const contract = readCountingContract(new SasPathGuard(repoRoot), report.contractPath);
+      expect(contract.objects['EmailMessageRelation']).toMatchObject({ fromFiles: 3, excluded: 3 });
+    });
+
+    it('leaves out one whose type the rules cleared, and says which rule to keep', async () => {
+      const { report, sent } = await loadOf(tiedDataset({ RelationType: '' }));
+
+      expect(sent).toEqual([]);
+      expect(report.leftToThePlatform).toContainEqual({
+        objectApiName: 'EmailMessageRelation',
+        count: 1,
+        note:
+          '1 email relation tied to nobody: the dataset does not carry its type, and the platform ' +
+          "writes it, from the email's addresses — extract the dataset again, with rules that keep " +
+          'EmailMessageRelation.RelationType',
+      });
+      expect(report.status).toBe('completed');
+    });
+  });
+
   it("links a relation to the task's who the platform wrote with the task, and inserts one to another contact", async () => {
     const dataset = emailDataset();
     dataset.objects.unshift({

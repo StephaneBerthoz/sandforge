@@ -19560,6 +19560,10 @@ export class ForgeExecutor {
         toWrite,
         (field) => effectiveCreatableSet.has(field) || fieldRename[field] !== undefined,
       );
+      const sentAsNamed = (field: string): boolean =>
+        effectiveCreatableSet.has(field) &&
+        !excludedFields.has(field) &&
+        fieldRename[field] === undefined;
       // What the record type each row goes in with allows of the object's
       // restricted picklists, read once a run per record type. One that could
       // not be read is said once, and its rows are checked as before, against
@@ -19569,10 +19573,7 @@ export class ForgeExecutor {
             objectApiName: node.objectApiName,
             rows: toWrite,
             fields: targetPicklistFields,
-            written: (field) =>
-              effectiveCreatableSet.has(field) &&
-              !excludedFields.has(field) &&
-              fieldRename[field] === undefined,
+            written: sentAsNamed,
             recordTypeMappings: config.recordTypeMappings,
             withoutRecordTypes:
               targetFields !== undefined && !targetFields.some((f) => f.name === 'RecordTypeId'),
@@ -19583,10 +19584,7 @@ export class ForgeExecutor {
       }
       // Whether the write sends a record type at all: excluded or renamed, the
       // field is the user's way of leaving it to the target.
-      const recordTypeWritten =
-        effectiveCreatableSet.has('RecordTypeId') &&
-        !excludedFields.has('RecordTypeId') &&
-        fieldRename['RecordTypeId'] === undefined;
+      const recordTypeWritten = sentAsNamed('RecordTypeId');
       // A person account goes in as one only where the target takes it so: one
       // without person accounts, or a business record type there, takes it as
       // a business account, which needs its name.
@@ -19601,15 +19599,7 @@ export class ForgeExecutor {
       // `parentCurrenciesFor`.
       const currencies = followsItsParentsCurrency(node.objectApiName)
         ? undefined
-        : await this.currenciesFor(
-            state,
-            targetFields,
-            toWrite,
-            (field) =>
-              effectiveCreatableSet.has(field) &&
-              !excludedFields.has(field) &&
-              fieldRename[field] === undefined,
-          );
+        : await this.currenciesFor(state, targetFields, toWrite, sentAsNamed);
       // Rows whose currency is their parent's, which the target will not take
       // one of their own for: when a parent went in another currency, their
       // amounts go with it.
@@ -19741,7 +19731,7 @@ export class ForgeExecutor {
       // An email's relation goes tied to a record the target holds, or not at all.
       await leaveUntied(node.objectApiName, cleanedRecords, state, {
         query: (soql) => this.deps.queryRecords(targetOrgId, soql),
-        carries: (field) => effectiveCreatableSet.has(field) && !excludedFields.has(field),
+        carries: sentAsNamed,
       });
       countOwners(state.ownersSent, cleanedRecords);
       // The picklist values and the currencies this write does not send as

@@ -226,12 +226,17 @@ export interface LeftToThePlatform {
    * from. None for a row the platform writes itself.
    */
   readonly through?: string;
-  /**
-   * Set when the row names a record the target does not hold, and the
-   * platform writes it without: {@link EMAIL_RELATION_UNTIED}.
-   */
-  readonly untied?: true;
+  /** Set when the row names a record and goes without it, by what is missing: {@link Untied}. */
+  readonly untied?: Untied;
 }
+
+/**
+ * Why a relation of an email that names a contact, a lead or a user is left
+ * to the platform, which writes it tied to nobody: the target does not hold
+ * whom it names, a frozen dataset does not, or a frozen dataset does not carry
+ * which address of the email it is of.
+ */
+export type Untied = 'target' | 'dataset' | 'type';
 
 /** How many rows of one object a copy left to the platform, for one reason. */
 export interface RowsLeftOut {
@@ -379,9 +384,18 @@ export function leftToThePlatformNote(count: number, why: LeftToThePlatform): st
   }
   const from = why.rows.from ? `, from ${why.rows.from}` : '';
   if (why.untied) {
+    const [its, them] = count === 1 ? ['its', 'it'] : ['their', 'them'];
+    const missing =
+      why.untied === 'type'
+        ? `the dataset does not carry ${its} type`
+        : `the ${why.untied} does not hold the contact, lead or user named`;
+    const again =
+      why.untied === 'type'
+        ? ' — extract the dataset again, with rules that keep EmailMessageRelation.RelationType'
+        : '';
     return (
-      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} tied to nobody: the target does not hold ` +
-      `the contact, lead or user named, and the platform writes them${from}`
+      `${count} ${why.rows.noun}${count === 1 ? '' : 's'} tied to nobody: ${missing}, ` +
+      `and the platform writes ${them}${from}${again}`
     );
   }
   return `${count} ${why.rows.noun}${count === 1 ? '' : 's'} left out: the platform writes them itself${from}`;

@@ -304,7 +304,9 @@ const WEEK_DAYS = [
  * itself: a load that cannot read it cannot tell a tracked change, which the
  * platform refuses from a copy, from a post. Cleared by default, the tracked
  * change of a real dataset went out untyped, and the target refused it for
- * its missing body. A rule the file declares still wins.
+ * its missing body. A rule the file declares still wins. So does the type of
+ * an email's relation say which address of the email it is of: its sender, or
+ * one it went to. The target ties no contact to an email without it.
  *
  * The hours an org's business hours and a field service territory's operating
  * hours keep are the org's settings, no one's data, and the platform refuses
@@ -321,6 +323,7 @@ const WEEK_DAYS = [
  */
 const KEPT_WITHOUT_A_RULE: ReadonlySet<string> = new Set([
   'FeedItem.Type',
+  'EmailMessageRelation.RelationType',
   'Pricebook2.IsActive',
   'PricebookEntry.IsActive',
   'Product2.IsActive',

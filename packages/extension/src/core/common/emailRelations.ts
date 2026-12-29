@@ -10,7 +10,7 @@
  * that address to it rather than add a second.
  */
 
-import type { LeftToThePlatform, SoqlQuery } from './platformRecords.js';
+import type { LeftToThePlatform, SoqlQuery, Untied } from './platformRecords.js';
 import { sanitizeSoqlValue } from './soqlValidator.js';
 
 /** The object of an email's relations. */
@@ -32,14 +32,17 @@ const ID_CHUNK = 200;
 const SALESFORCE_ID = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
 
 /**
- * The relation of an email whose contact, lead or user the target does not
- * hold: it goes as those by address alone, which the platform writes, and is
- * said apart, as the email shows on no record there.
+ * The relation of an email that cannot be tied to the contact, the lead or the
+ * user it names, for what is missing: it is left with those by address alone,
+ * which the platform writes, and said apart, as the email shows on no record.
  */
-export const EMAIL_RELATION_UNTIED: LeftToThePlatform = {
+export const emailRelationUntied = (untied: Untied): LeftToThePlatform => ({
   rows: { field: TIED_TO, empty: true, noun: 'email relation', from: "the email's addresses" },
-  untied: true,
-};
+  untied,
+});
+
+/** {@link emailRelationUntied} for a record the target does not hold. */
+export const EMAIL_RELATION_UNTIED: LeftToThePlatform = emailRelationUntied('target');
 
 /** An id as it compares, whichever of its two lengths a row holds. */
 const idKey = (value: unknown): string => String(value ?? '').slice(0, 15);

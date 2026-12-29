@@ -144,6 +144,13 @@ describe('resolveGenerator', () => {
     expect(resolveGenerator(file, 'Task', 'Type')).toBe('clear');
   });
 
+  it('keeps which address of an email its relation is of, and clears the address', () => {
+    const file = parsePseudonymRules({ rulesVersion: '1.0.0', rules: {} });
+
+    expect(resolveGenerator(file, 'EmailMessageRelation', 'RelationType')).toBe('keep');
+    expect(resolveGenerator(file, 'EmailMessageRelation', 'RelationAddress')).toBe('clear');
+  });
+
   it("lets a declared rule on a feed item's type win", () => {
     const file = parsePseudonymRules({
       rulesVersion: '1.0.0',

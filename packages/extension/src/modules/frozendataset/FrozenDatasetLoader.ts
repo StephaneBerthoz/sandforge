@@ -173,6 +173,7 @@ import {
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
 import { writtenWithLoads } from './loadRecords.js';
+import { leaveOutUntypedRelation, relationsToSend } from './datasetEmailRelations.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
@@ -1838,7 +1839,9 @@ export class FrozenDatasetLoader {
                   ? refIndex.get(r.fields.RelationId)
                   : undefined,
               ),
-            ) && !untypedFeedItems.leaveOut(objectData.objectApiName, r.referenceId, r.fields),
+            ) &&
+            !leaveOutUntypedRelation(objectData.objectApiName, r, leftToThePlatform) &&
+            !untypedFeedItems.leaveOut(objectData.objectApiName, r.referenceId, r.fields),
         ),
       })),
     };
@@ -3163,10 +3166,11 @@ export class FrozenDatasetLoader {
         );
       }
       if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
+        rows = relationsToSend(objectApiName, aligned, mapping, leftToThePlatform);
         flagsNotKept = await this.matchActivityRelations(
           options,
           objectApiName,
-          aligned,
+          rows,
           mapping,
           reused,
           fixedAtInsert.get(objectApiName) ?? new Set(),
@@ -5734,7 +5738,9 @@ export class FrozenDatasetLoader {
    * Link each task or event relation the target already holds — the ones the
    * platform wrote for its activity's who as it took the activity — to the
    * one it holds. See `existingActivityRelations`; a relation to the
-   * activity's what never comes this far (`PLATFORM_WRITTEN_ROWS`).
+   * activity's what never comes this far (`PLATFORM_WRITTEN_ROWS`). So does
+   * an email's relation it ties already, and the others lose an address the
+   * email there does not hold.
    *
    * The relation the platform wrote for an event's who is no invitee, and
    * holds no answer: one the event also invited gets the flag back, and its
@@ -5756,14 +5762,20 @@ export class FrozenDatasetLoader {
     const activity = ACTIVITY_OF_RELATION[objectApiName];
     const idOf = (value: unknown): string | undefined =>
       typeof value === 'string' ? mapping.get(value) : undefined;
+    const sent = aligned.map(({ fields }): Record<string, unknown> => ({
+      ...fields,
+      [activity]: idOf(fields[activity]),
+      RelationId: idOf(fields.RelationId),
+    }));
     const held = await existingActivityRelations(
       (soql) => this.deps.orgAccess.query(orgId, soql),
       objectApiName,
-      aligned.map((r) => ({
-        [activity]: idOf(r.fields[activity]),
-        RelationId: idOf(r.fields.RelationId),
-      })),
+      sent,
     );
+    // The address of an email's relation goes only where the target takes it.
+    sent.forEach((row, i) => {
+      if (!('RelationAddress' in row)) delete aligned[i].fields.RelationAddress;
+    });
     for (const [index, id] of held) {
       mapping.set(aligned[index].referenceId, id);
       reused.add(aligned[index].referenceId);

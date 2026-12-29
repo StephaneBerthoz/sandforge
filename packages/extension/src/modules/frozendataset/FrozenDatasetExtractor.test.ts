@@ -16,6 +16,7 @@ import { DeterministicPseudonymizer } from './DeterministicPseudonymizer.js';
 import { FrozenDatasetAnonymizer } from './FrozenDatasetAnonymizer.js';
 import { parsePseudonymRules } from './rulesFile.js';
 import { to18 } from '../../core/common/salesforceId.js';
+import { leftToThePlatformNote } from '../../core/common/platformRecords.js';
 import type { ExtractedDataset } from './types.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 
@@ -2814,5 +2815,69 @@ describe('FrozenDatasetExtractor — an email, its task and their relations', ()
       ['TaskRelation', 'what relation', 1],
       ['EmailMessageRelation', 'email relation', 2],
     ]);
+  });
+
+  describe('tied to a record', () => {
+    const KIM = to18('003A00000000kim');
+    const LEE = to18('003A00000000lee');
+    const USER = to18('005A00000000usr');
+    const tied = (): Record<string, FakeRow[]> => ({
+      ...tables(),
+      Contact: [{ Id: KIM }, { Id: LEE }],
+      EmailMessageRelation: [
+        { Id: FROM, EmailMessageId: EMAIL, RelationType: 'FromAddress', RelationId: USER },
+        { Id: TO, EmailMessageId: EMAIL, RelationType: 'ToAddress', RelationId: KIM },
+        { Id: to18('0CZA00000000ccc'), EmailMessageId: EMAIL, RelationType: 'CcAddress' },
+      ],
+    });
+    const tiedFields = (): Record<string, ScopableField[]> => ({
+      ...fields,
+      Contact: [id],
+      EmailMessageRelation: [
+        ...fields.EmailMessageRelation,
+        lookup('RelationId', ['Contact', 'Lead', 'User']),
+      ],
+    });
+    /** Contacts read before the emails, so none is in scope by a relation as they are read. */
+    const extracted = (withContacts: boolean) =>
+      extractorOver(tied(), tiedFields()).extract({
+        ...makeOptions(makeTmpDir(), []),
+        rootObject: 'Opportunity',
+        rootRecordIds: [OPPORTUNITY],
+        graph: graphOf(
+          [
+            makeNode('Opportunity', 0),
+            ...(withContacts ? [makeNode('Contact', 1)] : []),
+            makeNode('EmailMessage', 1),
+            makeNode('EmailMessageRelation', 2),
+          ],
+          [
+            edge('Opportunity', 'EmailMessage', 'Emails'),
+            edge('EmailMessage', 'EmailMessageRelation', 'EmailMessageRelations'),
+          ],
+        ),
+      });
+    const leftOf = (dataset: ExtractedDataset) =>
+      dataset.leftToThePlatform?.map(({ why, count }) => leftToThePlatformNote(count, why));
+
+    it('keeps the relation, and the contact it names with it', async () => {
+      const dataset = await extracted(true);
+
+      expect(sourceIdsOf(dataset, 'EmailMessageRelation')).toEqual([TO]);
+      // The one a relation names, and no other.
+      expect(sourceIdsOf(dataset, 'Contact')).toEqual([KIM]);
+      expect(leftOf(dataset)).toEqual([
+        "1 email relation left out: the platform writes them itself, from the email's addresses",
+        '1 email relation tied to nobody: the dataset does not hold the contact, lead or user ' +
+          "named, and the platform writes it, from the email's addresses",
+      ]);
+    });
+
+    it('leaves it to the platform, and says so, when the dataset goes without the contacts', async () => {
+      const dataset = await extracted(false);
+
+      expect(sourceIdsOf(dataset, 'EmailMessageRelation')).toEqual([]);
+      expect(leftOf(dataset)?.[1]).toContain('2 email relations tied to nobody: the dataset');
+    });
   });
 });
