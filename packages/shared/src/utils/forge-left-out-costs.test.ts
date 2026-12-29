@@ -59,12 +59,36 @@ describe('leftOutCosts', () => {
     ]);
   });
 
-  it('costs nothing for a lookup the records may leave empty', () => {
-    const nodes = [node('Account'), unchecked('Campaign'), node('Opportunity')];
+  // A case came back without its contact, and nothing had said it before the run.
+  it('says which object arrives without the records of one left out that it may do without', () => {
+    const nodes = [node('Account'), unchecked('Contact'), node('Case')];
     expect(
       leftOutCosts({
         nodes,
-        edges: [edge('Account', 'Opportunity', false), edge('Campaign', 'Opportunity', false)],
+        edges: [edge('Account', 'Case', false), edge('Contact', 'Case', false)],
+      }),
+    ).toEqual([{ leftOut: 'Contact', object: 'Case', kind: 'optional' }]);
+  });
+
+  it('says the gravest cost alone of two objects joined by several lookups', () => {
+    const nodes = [unchecked('Account'), node('Contract')];
+    expect(
+      leftOutCosts({
+        nodes,
+        edges: [edge('Account', 'Contract', false), edge('Account', 'Contract', true)],
+      }),
+    ).toEqual([{ leftOut: 'Account', object: 'Contract', kind: 'lookup' }]);
+  });
+
+  it('costs nothing for a lookup no write sets, nor for an empty table', () => {
+    const nodes = [unchecked('Contact'), node('Account'), node('Case', { recordCount: 0 })];
+    expect(
+      leftOutCosts({
+        nodes,
+        edges: [
+          { ...edge('Contact', 'Account', false), settable: false },
+          edge('Contact', 'Case', false),
+        ],
       }),
     ).toEqual([]);
   });

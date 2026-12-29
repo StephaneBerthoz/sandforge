@@ -5,7 +5,7 @@ import {
 } from '../constants/standard-pricebook.js';
 import { STATUS_NEEDS_CHILDREN } from '../constants/status-children.js';
 import type { ForgeGraph } from '../types/forge.types.js';
-import { leftOutByTheUser } from './forge-graph-nodes.js';
+import { countedEmpty, leftOutByTheUser } from './forge-graph-nodes.js';
 
 /** What leaving an object out of a Forge run costs an object the run writes. */
 export interface ForgeLeftOutCost {
@@ -18,11 +18,13 @@ export interface ForgeLeftOutCost {
    * they may not be written without are not written, save those whose record
    * the target already holds; `status`, its records past Draft are written as
    * drafts and stay drafts, the platform giving them their status only with
-   * `leftOut` records under them; `sellingModel`, its prices sold under a
+   * `leftOut` records under them; `optional`, its records that name a `leftOut`
+   * record they may be written without arrive without it, save where the
+   * target already holds it; `sellingModel`, its prices sold under a
    * selling model are not written, each needing its product's `leftOut` for
    * that model.
    */
-  kind: 'lookup' | 'status' | 'sellingModel';
+  kind: 'lookup' | 'optional' | 'status' | 'sellingModel';
 }
 
 /**
@@ -43,15 +45,25 @@ export function leftOutCosts(graph: Pick<ForgeGraph, 'nodes' | 'edges'>): ForgeL
   const leftOut = new Set(graph.nodes.filter(leftOutByTheUser).map((n) => n.objectApiName));
   if (leftOut.size === 0) return [];
   const written = new Set(graph.nodes.filter((n) => n.included).map((n) => n.objectApiName));
+  const empty = new Set(graph.nodes.filter(countedEmpty).map((n) => n.objectApiName));
   const costs: ForgeLeftOutCost[] = [];
-  for (const edge of graph.edges) {
-    if (
-      edge.required === true &&
-      leftOut.has(edge.sourceObject) &&
-      written.has(edge.targetObject)
-    ) {
-      costs.push({ leftOut: edge.sourceObject, object: edge.targetObject, kind: 'lookup' });
-    }
+  // One pair of objects may be joined by several lookups: the gravest is said, once.
+  const said = new Set<string>();
+  const byGravity = [...graph.edges].sort(
+    (a, b) => Number(b.required === true) - Number(a.required === true),
+  );
+  for (const edge of byGravity) {
+    const { sourceObject: parent, targetObject: child } = edge;
+    if (!leftOut.has(parent) || !written.has(child) || said.has(`${parent}|${child}`)) continue;
+    // A lookup no write sets is the platform's to fill, and an empty table
+    // holds no record that arrives without its parent.
+    if (edge.required !== true && (edge.settable === false || empty.has(child))) continue;
+    said.add(`${parent}|${child}`);
+    costs.push({
+      leftOut: parent,
+      object: child,
+      kind: edge.required === true ? 'lookup' : 'optional',
+    });
   }
   for (const [parent, child] of Object.entries(STATUS_NEEDS_CHILDREN)) {
     if (written.has(parent) && leftOut.has(child.object)) {

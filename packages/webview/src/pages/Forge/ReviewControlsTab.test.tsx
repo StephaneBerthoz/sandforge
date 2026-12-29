@@ -363,6 +363,16 @@ describe('ReviewControlsTab', () => {
     expect(screen.getByTestId('controls-users-error').textContent).toContain('INVALID_SESSION_ID');
   });
 
+  it('lists the objects left out, which its row counts, and puts one back', () => {
+    act(() => useForgeStore.getState().toggleNodeIncluded('Contact'));
+    expect(config().excludedObjects).toEqual(['Contact']);
+
+    fireEvent.click(screen.getByTestId('forge-left-out-undo-Contact'));
+
+    expect(screen.queryByTestId('forge-left-out-by-you')).toBeNull();
+    expect(config()).not.toHaveProperty('excludedObjects');
+  });
+
   describe('what the run does before its first write', () => {
     beforeEach(() => {
       act(() =>

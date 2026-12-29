@@ -19,6 +19,7 @@ import {
 } from '../../utils/forgeRunControls';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { ReviewOwnersChoice } from './ReviewOwnersChoice';
+import { LeftOutByYou } from './LeftOutByYou';
 import { RECORD_LIMIT_PRESETS } from './useForgeForm';
 import { uiLocale } from '../../utils/formatters';
 
@@ -99,6 +100,7 @@ export const ReviewControlsTab: React.FC = () => {
   return (
     <div data-testid="review-controls-tab" className="flex flex-col gap-4 text-xs">
       <p className="text-text-secondary">{t('forgeRun.controls.hint')}</p>
+      <LeftOutByYou undo />
       <section aria-labelledby={`${objectId}-title`} className="flex flex-col gap-2">
         <h3 id={`${objectId}-title`} className="font-semibold text-text-primary">
           {t('forgeRun.controls.objectTitle')}

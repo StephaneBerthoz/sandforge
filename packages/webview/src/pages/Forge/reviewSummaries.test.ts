@@ -534,8 +534,9 @@ describe('the line of each row', () => {
         objectSoqlFilters: { Contact: "LastName = 'A'" },
         fieldMappings: { Case: { Subject: 'Title__c' } },
         ownerMappings: { '005AAA': '005BBB' },
+        excludedObjects: ['Task', 'Event'],
       }),
-    ).toBe(5);
+    ).toBe(7);
     expect(t('forgeRun.review.row.controls.set', { count: 1 })).toBe('1 setting on this run.');
   });
 });

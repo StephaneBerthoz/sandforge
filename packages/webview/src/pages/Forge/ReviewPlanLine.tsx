@@ -47,8 +47,8 @@ export interface ReviewPlanLineProps {
 }
 
 /**
- * What the Plan row says of the run: every object of the graph in one of four
- * buckets (clone, map, skip excluded, skip empty), the totals, and what to
+ * What the Plan row says of the run: every object of the graph in one of five
+ * buckets (clone, map, left out by you, skip excluded, skip empty), the totals, and what to
  * know before Execute. Text only, as it sits inside the row's button.
  */
 export const ReviewPlanLine: React.FC<ReviewPlanLineProps> = ({
@@ -115,6 +115,14 @@ export const ReviewPlanLine: React.FC<ReviewPlanLineProps> = ({
             value={buckets.mappedObjects.length}
             objects={buckets.mappedObjects}
             testId="forge-preview-map"
+          />
+        )}
+        {buckets.leftOutByYou.length > 0 && (
+          <LinePart
+            label={t('forgeRun.preview.leftOutByYou')}
+            value={buckets.leftOutByYou.length}
+            objects={buckets.leftOutByYou}
+            testId="forge-preview-left-out-by-you"
           />
         )}
         {buckets.skippedExcluded.length > 0 && (

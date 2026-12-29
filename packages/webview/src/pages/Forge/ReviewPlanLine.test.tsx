@@ -110,7 +110,7 @@ describe('ReviewPlanLine', () => {
     },
   );
 
-  it('counts the empty tables discovery left out as empty, and only what the user left out as excluded', () => {
+  it('counts the empty tables discovery left out as empty, and only what the user left out as theirs', () => {
     // With "Skip empty objects" on, discovery leaves every empty table out,
     // and each was counted as excluded: a clone of one opportunity read
     // hundreds of objects "Skipped (excluded)" that nobody had unchecked, and
@@ -124,7 +124,8 @@ describe('ReviewPlanLine', () => {
       node('Contact', { recordCount: 8, included: false, leftOutByUser: true }),
     ]);
 
-    expect(tile('forge-preview-skipped-excluded')).toBe('Skipped (excluded) 1 Contact');
+    expect(tile('forge-preview-left-out-by-you')).toBe('Left out by you 1 Contact');
+    expect(screen.queryByTestId('forge-preview-skipped-excluded')).toBeNull();
     expect(tile('forge-preview-skipped-empty')).toBe('Skipped (empty) 3 Quote, Case, Contract');
     expect(tile('forge-preview-clone')).toBe(
       'Will clone 2 objects · 42 records Opportunity, OpportunityLineItem',
@@ -139,11 +140,11 @@ describe('ReviewPlanLine', () => {
       node('Quote', { recordCount: 0, included: false, leftOutByUser: true }),
     ]);
 
-    expect(tile('forge-preview-skipped-excluded')).toBe('Skipped (excluded) 1 Quote');
+    expect(tile('forge-preview-left-out-by-you')).toBe('Left out by you 1 Quote');
     expect(screen.queryByTestId('forge-preview-skipped-empty')).toBeNull();
   });
 
-  it('keeps an object discovery could not count among the excluded, never among the empty tables', () => {
+  it('keeps an object discovery could not count among the excluded, never among the empty tables nor the user’s', () => {
     // Its count failed, so it may hold records: the run cannot read it either.
     renderCard([
       node('Opportunity', { level: 0 }),
@@ -157,6 +158,7 @@ describe('ReviewPlanLine', () => {
     ]);
 
     expect(tile('forge-preview-skipped-excluded')).toBe('Skipped (excluded) 1 Invoice__c');
+    expect(screen.queryByTestId('forge-preview-left-out-by-you')).toBeNull();
     expect(tile('forge-preview-skipped-empty')).toBe('Skipped (empty) 1 Quote');
   });
 

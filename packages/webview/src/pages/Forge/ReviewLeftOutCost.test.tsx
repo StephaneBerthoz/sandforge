@@ -104,6 +104,24 @@ describe('ReviewLeftOutCost', () => {
     expect(screen.queryByTestId('forge-left-out-cost')).toBeNull();
   });
 
+  it('names together the objects that arrive without the one left out', () => {
+    const contact = { included: false, leftOutByUser: true };
+    render(
+      <ReviewLeftOutCost
+        graph={{
+          nodes: [node('Contact', contact), node('Order'), node('Case')],
+          edges: [
+            { ...edge('Contact', 'Order'), required: false },
+            { ...edge('Contact', 'Case'), required: false },
+          ],
+        }}
+      />,
+    );
+    expect(lines()).toEqual([
+      'Case, Order: records arrive without their Contact, unless the target already holds it.',
+    ]);
+  });
+
   it('says nothing of an object discovery left out', () => {
     useForgeStore.getState().setGraph({
       ...GRAPH,

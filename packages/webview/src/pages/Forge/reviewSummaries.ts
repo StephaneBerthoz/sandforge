@@ -27,6 +27,9 @@ export interface ForgeRunBuckets {
   /** Whether an object to clone has a count nobody took, so the records it holds are not known. */
   cloneRecordsUnknown: boolean;
   mappedObjects: string[];
+  /** The objects a person left out, on the graph, in Gaps or by a template. */
+  leftOutByYou: string[];
+  /** Those discovery left out for another reason than an empty table. */
   skippedExcluded: string[];
   skippedOutOfScope: string[];
 }
@@ -35,6 +38,7 @@ export interface ForgeRunBuckets {
 export function forgeRunBuckets(graph: ForgeGraph): ForgeRunBuckets {
   const cloneObjects: string[] = [];
   const mappedObjects: string[] = [];
+  const leftOutByYou: string[] = [];
   const skippedExcluded: string[] = [];
   const skippedOutOfScope: string[] = [];
   let cloneRecords = 0;
@@ -48,6 +52,10 @@ export function forgeRunBuckets(graph: ForgeGraph): ForgeRunBuckets {
     // An empty table discovery left out ("Skip empty objects") is empty, not
     // excluded: counted as excluded, the tables of a clone read as hundreds of
     // objects nobody had unchecked.
+    if (node.leftOutByUser === true) {
+      leftOutByYou.push(node.objectApiName);
+      continue;
+    }
     if (!node.included) {
       (leftOutAsEmptyTable(node) ? skippedOutOfScope : skippedExcluded).push(node.objectApiName);
       continue;
@@ -72,6 +80,7 @@ export function forgeRunBuckets(graph: ForgeGraph): ForgeRunBuckets {
     cloneRecords,
     cloneRecordsUnknown,
     mappedObjects,
+    leftOutByYou,
     skippedExcluded,
     skippedOutOfScope,
   };
@@ -458,6 +467,7 @@ export function controlsSet(
     | 'fieldMappings'
     | 'maxRecordsPerObject'
     | 'ownerMappings'
+    | 'excludedObjects'
   > | null,
 ): number {
   if (!config) return 0;
@@ -467,6 +477,7 @@ export function controlsSet(
     entries(config.objectSoqlFilters) +
     entries(config.fieldMappings) +
     entries(config.ownerMappings) +
+    (config.excludedObjects?.length ?? 0) +
     (config.maxRecordsPerObject === undefined ? 0 : 1)
   );
 }

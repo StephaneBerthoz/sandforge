@@ -7,9 +7,27 @@ import type { ForgeGraph, ForgeLeftOutCost } from '@sandforge/shared';
 /** The sentence each cost is said in. */
 const COST_KEYS: Record<ForgeLeftOutCost['kind'], string> = {
   lookup: 'forgeRun.preview.leftOutLookup',
+  optional: 'forgeRun.preview.leftOutOptional',
   status: 'forgeRun.preview.leftOutStatus',
   sellingModel: 'forgeRun.preview.leftOutSellingModel',
 };
+
+/**
+ * `costs` with the objects that arrive without the same one named together: a
+ * contact left out is the parent of ten objects of a graph, each on its line.
+ */
+function optionalTogether(costs: readonly ForgeLeftOutCost[]): ForgeLeftOutCost[] {
+  const together = new Map<string, ForgeLeftOutCost>();
+  for (const cost of costs) {
+    const key = [cost.kind, cost.leftOut, ...(cost.kind === 'optional' ? [] : [cost.object])];
+    const before = together.get(key.join('|'));
+    together.set(
+      key.join('|'),
+      before ? { ...before, object: `${before.object}, ${cost.object}` } : cost,
+    );
+  }
+  return [...together.values()];
+}
 
 /** Props for {@link ReviewLeftOutCost}. */
 export interface ReviewLeftOutCostProps {
@@ -19,8 +37,8 @@ export interface ReviewLeftOutCostProps {
 
 /**
  * What the objects the user left out cost the run, before it starts: the
- * objects whose records it cannot write without them, and the records it
- * leaves drafts.
+ * objects whose records it cannot write without them, those whose records
+ * arrive without them, and the records it leaves drafts.
  *
  * An object unchecked on the Forge page said nothing of it: the run sent the
  * records that could not be written without it, and the target refused each.
@@ -30,7 +48,7 @@ export interface ReviewLeftOutCostProps {
  */
 export const ReviewLeftOutCost: React.FC<ReviewLeftOutCostProps> = ({ graph }) => {
   const { t } = useTranslation();
-  const costs = useMemo(() => leftOutCosts(graph), [graph]);
+  const costs = useMemo(() => optionalTogether(leftOutCosts(graph)), [graph]);
   if (costs.length === 0) return null;
   return (
     <div
