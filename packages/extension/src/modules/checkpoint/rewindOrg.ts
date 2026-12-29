@@ -335,7 +335,12 @@ import {
   withMaskedAside,
   type MaskedAside,
 } from './dataChangeMarks.js';
-import { changedBeforeWriting, whoseChange, type ChangedBefore } from './changedBeforeWriting.js';
+import {
+  changedBeforeWriting,
+  changedSinceShown,
+  whoseChange,
+  type ChangedBefore,
+} from './changedBeforeWriting.js';
 import { deletedSpoolOf, liveSpoolOf, readStreams, spooledRows } from './orgStreams.js';
 import { outsideAlongOf } from './outsideAlong.js';
 import { ORG_ACCESS, actAccessOf, type ActAccess } from './rewindAccess.js';
@@ -2065,7 +2070,7 @@ class Rewind {
   private readonly comesBack = new RecordKeySet();
   /** Tr, in milliseconds, less the second the org dates to: what it dates no later was made before Tr. */
   private before = Number.NaN;
-  /** What was changed before its first write, asked just before it: never its own doing. */
+  /** What was changed before its first write, asked again just before it: never its own doing. */
   private early: ChangedBefore | undefined;
   /**
    * The duplicate record sets its preview named, by key: those the org's
@@ -2267,10 +2272,14 @@ class Rewind {
       tr = reused ? reused.readAt : await this.org.serverTime();
       this.before = Date.parse(tr) - ORG_DATE_GRAIN_MS;
       if (!Number.isFinite(this.before)) throw new Error(`Not a date: ${tr}`);
-      fresh = reused
-        ? { diff: reused, dir: previewDirOf(folder, this.request.previewId) }
-        : await this.diff(tr);
-      first = await this.plan(1, previewDirOf(folder, this.request.previewId), fresh, tr);
+      const shownDir = previewDirOf(folder, this.request.previewId);
+      fresh = reused ? { diff: reused, dir: shownDir } : await this.diff(tr);
+      // Read again since the preview: what was confirmed and changed again
+      // meanwhile is no longer what was confirmed, and is left.
+      if (!reused) {
+        this.early = await changedSinceShown(this.request, fresh.dir, ACTED);
+      }
+      first = await this.plan(1, shownDir, fresh, tr);
       // A set's items hang from the records it reports, outside every
       // checkpoint: without --accept-outside, those records stay, and so does
       // the set. Taken for planned, a set its preview named was counted among
@@ -2590,7 +2599,7 @@ class Rewind {
     const writing = writes(planned.plan);
     let first = planned;
     if (writing) {
-      const acted = { classes: ACTED, records: planned.acted };
+      const acted = { classes: ACTED, records: planned.acted, shown: this.early?.shown };
       const { reader } = this.kept;
       try {
         this.early = await changedBeforeWriting(reader, this.request, fresh, acted, this.signal);

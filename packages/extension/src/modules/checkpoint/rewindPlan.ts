@@ -268,8 +268,9 @@ const STILL_TO_DO = 1 << 15;
  * stopped before its second: created since, or in the recycle bin at the
  * checkpoint and brought back since. One confirmed to be brought back, which
  * comes back with the values it had when deleted and is given its checkpoint
- * values then, found back already — someone undeleted it since the preview —
- * is given them all the same.
+ * values then, found back already — by the first pass, or by a rewind stopped
+ * before it gave them — is given them all the same. One someone brought back
+ * since the preview is left (`changedBeforeWriting.ts`).
  */
 const CONFIRMED_AS: Readonly<Record<ActedClass, number>> = {
   createdSince: CLASS_FLAG.createdSince | CLASS_FLAG.comesBackWithParent | CLASS_FLAG.carrier,

@@ -19,8 +19,14 @@ import {
   clock,
   contact,
 } from '../../test/rewindTestOrg.js';
-import { ChangedBefore, changedBeforeWriting, whoseChange } from './changedBeforeWriting.js';
+import {
+  ChangedBefore,
+  changedBeforeWriting,
+  changedSinceShown,
+  whoseChange,
+} from './changedBeforeWriting.js';
 import { compositeReader } from './compositeQueries.js';
+import { previewDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
 import { deletedSpoolOf, liveSpoolOf } from './orgStreams.js';
 import { classFileOf } from './rewindDiff.js';
 import { RecordKeySet } from './spooledRunRecords.js';
@@ -29,6 +35,7 @@ const OWNERS: ReadonlySet<string> = new Set([MEMORY_ORG_USER.slice(0, 15)]);
 /** When the read the rewind acts on began, on the org's clock. */
 const READ_AT = new Date(PREVIEWED).toISOString();
 const SAID_BY_READ = { since: 'preview' };
+const PREVIEW = 'pv-20261022-140712-a1b2';
 
 let dir: string;
 let org: RewindTestOrg;
@@ -56,7 +63,7 @@ async function asked(
     acted?: string[];
     unread?: string[];
   } = {},
-  options: { asPreviewed?: boolean; signal?: AbortSignal } = {},
+  options: { asPreviewed?: boolean; signal?: AbortSignal; shown?: ChangedBefore['shown'] } = {},
 ): Promise<ChangedBefore | undefined> {
   mkdirSync(dir, { recursive: true });
   if (kept.live) writeFileSync(liveSpoolOf(dir, 'Account'), lines(kept.live));
@@ -82,7 +89,11 @@ async function asked(
       },
       dir,
     },
-    { classes: ['giveBack', 'createdSince'], records: new Map([['Account', acted]]) },
+    {
+      classes: ['giveBack', 'createdSince'],
+      records: new Map([['Account', acted]]),
+      ...(options.shown ? { shown: options.shown } : {}),
+    },
     options.signal,
   );
 }
@@ -175,6 +186,65 @@ describe('changedBeforeWriting', () => {
     stop.abort();
 
     expect(await asked({}, { signal: stop.signal })).toBeUndefined();
+  });
+});
+
+describe('changedSinceShown', () => {
+  /** The rows two reads of accounts kept, the first with those confirmed of it. */
+  const between = async (
+    shown: { live?: unknown[]; deleted?: unknown[]; confirmed: string[] },
+    fresh: unknown[],
+  ): Promise<ChangedBefore> => {
+    const folder = { previewsDir: join(dir, 'previews') } as CheckpointFolder;
+    const previewDir = previewDirOf(folder, PREVIEW);
+    const freshDir = join(dir, 'fresh');
+    mkdirSync(previewDir, { recursive: true });
+    mkdirSync(freshDir);
+    writeFileSync(liveSpoolOf(previewDir, 'Account'), lines(shown.live ?? []));
+    writeFileSync(deletedSpoolOf(previewDir, 'Account'), lines(shown.deleted ?? []));
+    writeFileSync(
+      classFileOf(previewDir, 'Account', 'giveBack'),
+      lines(shown.confirmed.map((Id) => ({ Id }))),
+    );
+    writeFileSync(liveSpoolOf(freshDir, 'Account'), lines(fresh));
+    const objects = ['Account', 'Contact'].map((objectApiName) => ({ objectApiName }));
+    return changedSinceShown({ checkpoint: { objects }, folder, previewId: PREVIEW }, freshDir, [
+      'giveBack',
+      'createdSince',
+    ]);
+  };
+  const at = (n: number, seconds: number, by = COLLEAGUE): Record<string, string> => ({
+    Id: account(n),
+    LastModifiedDate: orgStamp(PREVIEWED + seconds * 1_000),
+    LastModifiedById: by,
+  });
+
+  it('holds the records confirmed that changed again between the two reads, by anyone, and no other', async () => {
+    const changed = await between(
+      { live: [at(1, -60), at(2, -60), at(3, -60)], confirmed: [account(1), account(2)] },
+      [at(1, -60), at(2, 10, MEMORY_ORG_USER), at(3, 10)],
+    );
+
+    expect([1, 2, 3].map((n) => changed.has('Account', account(n)))).toEqual([false, true, false]);
+    // Left by the first pass, and never taken for its own by the second.
+    expect(changed.mayHold('Account', account(2))).toBe(true);
+    expect(changed.said(account(2), OWNERS)).toEqual(SAID_BY_READ);
+    expect(changed.found).toBe(false);
+  });
+
+  it('holds a record confirmed in the recycle bin that someone brought back since', async () => {
+    const changed = await between({ deleted: [at(1, -60)], confirmed: [account(1)] }, [at(1, -60)]);
+
+    expect(changed.has('Account', account(1))).toBe(true);
+  });
+
+  it('is still left once the org was asked again before the first write', async () => {
+    const shown = await between({ live: [at(1, -60)], confirmed: [account(1)] }, [at(1, 10)]);
+
+    const changed = await asked({}, { asPreviewed: false, shown: shown.shown });
+
+    expect(changed?.has('Account', account(1))).toBe(true);
+    expect(changed?.has('Account', account(2))).toBe(false);
   });
 });
 

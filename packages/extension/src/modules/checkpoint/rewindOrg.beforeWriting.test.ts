@@ -254,6 +254,33 @@ describe.each([
     expect(result.status).toBe(reuses ? 'partial' : 'unstable');
   });
 
+  it('gives back and deletes the rest of what was confirmed, and leaves a record confirmed that its own user changed again', async () => {
+    const t = await oneRenamed();
+    t.org.edit('Account', account(2), { Industry: 'Retail' }, COLLEAGUE);
+    for (const n of [8, 9]) {
+      t.org.add('Account', { Id: account(n), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    }
+    const diff = await previewed(t);
+    whileAsked(() => {
+      t.org.edit('Account', account(2), { Name: 'Worked on' }, MEMORY_ORG_USER);
+      t.org.edit('Account', account(9), { Name: 'Worked on' }, MEMORY_ORG_USER);
+    });
+
+    const result = await rewind(t, diff);
+
+    expect(row(t, 'Account', account(1)).Name).toBe('Account one');
+    expect(row(t, 'Account', account(2))).toMatchObject({ Name: 'Worked on', Industry: 'Retail' });
+    expect(liveIds(t.org, 'Account')).toEqual([1, 2, 3, 9].map(account));
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual([
+      expect.objectContaining({
+        reason: 'changedSincePreview',
+        count: 2,
+        ids: expect.arrayContaining([account(2), account(9)]) as unknown,
+      }),
+    ]);
+  });
+
   it('is undone to the org as its answer found it, what it left included', async () => {
     const t = await oneRenamed();
     const diff = await previewed(t);
@@ -313,33 +340,6 @@ describe('a rewind from the preview as read, of records changed again since', ()
         count: 3,
         ids: [account(1), account(2), account(3)],
       },
-    ]);
-  });
-
-  it('gives back and deletes the rest of what was confirmed, and leaves a record confirmed that its own user changed again', async () => {
-    const t = await oneRenamed();
-    t.org.edit('Account', account(2), { Industry: 'Retail' }, COLLEAGUE);
-    for (const n of [8, 9]) {
-      t.org.add('Account', { Id: account(n), Name: 'Made since', LastModifiedById: COLLEAGUE });
-    }
-    const diff = await previewed(t);
-    whileAsked(() => {
-      t.org.edit('Account', account(2), { Name: 'Worked on' }, MEMORY_ORG_USER);
-      t.org.edit('Account', account(9), { Name: 'Worked on' }, MEMORY_ORG_USER);
-    });
-
-    const { result } = await rewind(t, diff);
-
-    expect(row(t, 'Account', account(1)).Name).toBe('Account one');
-    expect(row(t, 'Account', account(2))).toMatchObject({ Name: 'Worked on', Industry: 'Retail' });
-    expect(liveIds(t.org, 'Account')).toEqual([1, 2, 3, 9].map(account));
-    expect(result.status).toBe('partial');
-    expect(result.residual).toEqual([
-      expect.objectContaining({
-        reason: 'changedSincePreview',
-        count: 2,
-        ids: expect.arrayContaining([account(2), account(9)]) as unknown,
-      }),
     ]);
   });
 
@@ -575,6 +575,115 @@ describe('a rewind that reads the org again', () => {
         count: 1,
         ids: [account(1)],
       },
+    ]);
+  });
+
+  it('leaves a record confirmed a colleague changed again before the answer, and names it as changed since the preview', async () => {
+    const t = await oneRenamed();
+    t.org.edit('Account', account(2), { Industry: 'Retail' }, COLLEAGUE);
+    const diff = await previewed(t);
+    whileAsked(() => t.org.edit('Account', account(1), { Name: 'Worked on' }, COLLEAGUE));
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(row(t, 'Account', account(1)).Name).toBe('Worked on');
+    expect(row(t, 'Account', account(2)).Industry).toBe('Energy');
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual([
+      { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [account(1)] },
+    ]);
+  });
+
+  it('leaves as it is a record to bring back that someone brought back and worked on before the answer', async () => {
+    const t = await oneRenamed();
+    t.org.trash('Contact', contact(3), COLLEAGUE);
+    const diff = await previewed(t);
+    clock.now = PREVIEWED + 20_000;
+    await t.org.undelete([contact(3)]);
+    t.org.edit('Contact', contact(3), { LastName: 'Worked on' }, COLLEAGUE);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(row(t, 'Contact', contact(3)).LastName).toBe('Worked on');
+    expect(row(t, 'Account', account(1)).Name).toBe('Account one');
+    expect(result.residual).toEqual([
+      { objectApiName: 'Contact', reason: 'changedSincePreview', count: 1, ids: [contact(3)] },
+    ]);
+  });
+
+  it('has nothing to write when all it was to rewind changed before the answer, and lists it', async () => {
+    const t = await oneRenamed();
+    t.org.add('Account', { Id: account(9), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    const diff = await previewed(t);
+    whileAsked(() => {
+      for (const n of [1, 9]) {
+        t.org.edit('Account', account(n), { Name: 'Worked on' }, MEMORY_ORG_USER);
+      }
+    });
+    const answered = stateOf(t.org);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(stateOf(t.org)).toEqual(answered);
+    expect(result.status).toBe('partial');
+    expect(result.residual).toEqual([
+      expect.objectContaining({
+        reason: 'changedSincePreview',
+        count: 2,
+        ids: expect.arrayContaining([account(1), account(9)]) as unknown,
+      }),
+    ]);
+  });
+
+  /** A rewind of a renamed account and one made since, stopped once the first was given back, `ago` before now. */
+  const stoppedOnceGivenBack = async (t: Taken, diff: RewindDiff, ago: number): Promise<void> => {
+    const stop = new AbortController();
+    inAnswer(t, () => stop.abort());
+    const result = resultOf(
+      await rewound(t, diff.previewId, {
+        deps: { signal: stop.signal, now: () => new Date(Date.now() - ago) },
+      }),
+    );
+    expect(result.status).toBe('cancelled');
+    expect(row(t, 'Account', account(1)).Name).toBe('Account one');
+  };
+
+  it('taken up on the preview it was stopped on, finishes what it began, and leaves what someone else changed since', async () => {
+    const t = await oneRenamed();
+    for (const n of [8, 9]) {
+      t.org.add('Account', { Id: account(n), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    }
+    const diff = await previewed(t);
+    await stoppedOnceGivenBack(t, diff, 0);
+    // The automation of the org answers the give-back, and a colleague works on another.
+    t.org.edit('Account', account(1), { Industry: 'Set by a flow' }, MEMORY_ORG_USER);
+    t.org.edit('Account', account(9), { Name: 'Worked on' }, COLLEAGUE);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(row(t, 'Account', account(1)).Industry).toBe('Energy');
+    expect(liveIds(t.org, 'Account')).toEqual([1, 2, 3, 9].map(account));
+    expect(result.residual).toEqual([
+      { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [account(9)] },
+    ]);
+  });
+
+  it('taken up on a preview made after the stop, leaves what its own user changed since that preview', async () => {
+    const t = await oneRenamed();
+    for (const n of [8, 9]) {
+      t.org.add('Account', { Id: account(n), Name: 'Made since', LastModifiedById: COLLEAGUE });
+    }
+    await stoppedOnceGivenBack(t, await previewed(t), 60_000);
+    clock.now += 60_000;
+    const diff = await previewed(t);
+    clock.now += 20_000;
+    t.org.edit('Account', account(9), { Name: 'Worked on' }, MEMORY_ORG_USER);
+
+    const result = resultOf(await rewound(t, diff.previewId));
+
+    expect(liveIds(t.org, 'Account')).toEqual([1, 2, 3, 9].map(account));
+    expect(result.residual).toEqual([
+      { objectApiName: 'Account', reason: 'changedSincePreview', count: 1, ids: [account(9)] },
     ]);
   });
 });

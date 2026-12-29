@@ -17,6 +17,11 @@
  * - The records that read found differing and the first pass leaves, nobody
  *   having confirmed them: the second pass never takes them for the rewind's
  *   own, though its automation dates them since.
+ *
+ * A rewind that reads the org again once it was confirmed, as the panel's
+ * does, finds there what was changed since its preview: a record confirmed
+ * and changed again is told by its date in the two reads, and is left too
+ * ({@link changedSinceShown}).
  */
 
 import { randomBytes } from 'node:crypto';
@@ -32,7 +37,9 @@ import {
   spoolReads,
   type SpooledRead,
 } from './orgStreams.js';
+import { CheckpointStoreError, previewDirOf, type CheckpointFolder } from './OrgCheckpointStore.js';
 import { classFileOf, type RewindClass } from './rewindDiff.js';
+import { readRewindJournal, takenUpNext } from './rewindJournal.js';
 import { RecordKeySet } from './spooledRunRecords.js';
 
 /** How a record is said to have changed before the first write. */
@@ -56,11 +63,14 @@ export class ChangedBefore {
    *   them is cannot be told.
    * @param asPreviewed - Whether that read is the preview itself: a change
    *   since is one made since the preview.
+   * @param shown - The records confirmed as the preview showed them and
+   *   changed again before that read, which are among those left.
    */
   constructor(
     private readonly left: Pick<RecordKeySet, 'has'>,
     private readonly unread: ReadonlySet<string>,
     private readonly asPreviewed: boolean,
+    readonly shown?: Pick<RecordKeySet, 'has'>,
   ) {}
 
   /**
@@ -95,11 +105,12 @@ export class ChangedBefore {
 
   /**
    * Whether no pass acts on the record: it was changed since the read the
-   * rewind acts on, or it is of an object whose changes could not be read,
-   * where nothing tells that it was not.
+   * rewind acts on, or between its preview and that read, or it is of an
+   * object whose changes could not be read, where nothing tells that it was
+   * not.
    */
   has(objectApiName: string, id: string): boolean {
-    return this.since.has(id) || this.failed.has(objectApiName);
+    return this.since.has(id) || this.shown?.has(id) === true || this.failed.has(objectApiName);
   }
 
   /** Whether the record was deleted since that read: nothing hangs from its parent by it any more. */
@@ -208,6 +219,95 @@ async function readBefore(file: string, wanted: RecordKeySet): Promise<Map<strin
   return held;
 }
 
+/** Whose changes, and since when, are those of a rewind stopped part way. */
+interface StoppedRewind {
+  since: number;
+  users: ReadonlySet<string>;
+}
+
+/**
+ * The rewind of a checkpoint that stopped part way after the preview
+ * `previewId` was made, and that this one takes up on that same preview: what
+ * its users changed since it began is the rewind's own doing, to finish.
+ * Undefined when there is none: a preview made after the stop shows what it did.
+ */
+async function stoppedAfterPreview(
+  folder: CheckpointFolder,
+  last: OrgCheckpoint['lastRewind'],
+  previewId: string,
+): Promise<StoppedRewind | undefined> {
+  if (last === undefined || !takenUpNext(last, undefined)) return undefined;
+  try {
+    const { head, lastWriteAt } = await readRewindJournal(folder, last.rewindId);
+    // Both by this machine's clock, the preview's id to the second.
+    const wrote = lastWriteAt?.replace(/[-:]/g, '').replace('T', '-') ?? '';
+    if (wrote < previewId.slice('pv-'.length)) return undefined;
+    const users = [head.userId, head.automatedProcessUserId ?? head.userId];
+    return {
+      since: Date.parse(soqlInstant(head.startedAt)),
+      users: new Set(users.map((id) => id.slice(0, 15))),
+    };
+  } catch (err: unknown) {
+    // Lost or damaged, its journal is said as the rewind opens it.
+    if (err instanceof CheckpointStoreError) return undefined;
+    throw err;
+  }
+}
+
+/**
+ * What a rewind that reads the org again leaves of what was confirmed on its
+ * preview: the records changed again between the two reads, whoever did it.
+ * They are no longer as they were shown, and the values someone gave them
+ * since were written over, or the record deleted, without a word. Told by the
+ * date of their last change in each read, both on disk: no request more.
+ *
+ * One live now that the preview found in the recycle bin was brought back
+ * since. One deleted since is not confirmed as such, and is left already.
+ * What a rewind stopped part way on the same preview did is not left: this
+ * one finishes it.
+ *
+ * @param request - The rewind's: its checkpoint, and the preview confirmed.
+ * @param freshDir - The folder of the read the rewind acts on.
+ * @param classes - The classes of records a pass acts on.
+ */
+export async function changedSinceShown(
+  request: {
+    checkpoint: Pick<OrgCheckpoint, 'lastRewind'> & {
+      objects: readonly { objectApiName: string }[];
+    };
+    folder: CheckpointFolder;
+    previewId: string;
+  },
+  freshDir: string,
+  classes: readonly RewindClass[],
+): Promise<ChangedBefore> {
+  const { checkpoint, folder, previewId } = request;
+  const previewDir = previewDirOf(folder, previewId);
+  const stopped = await stoppedAfterPreview(folder, checkpoint.lastRewind, previewId);
+  const changed = new RecordKeySet();
+  for (const { objectApiName } of checkpoint.objects) {
+    const confirmed = new RecordKeySet();
+    for (const cls of classes) {
+      for await (const { Id } of rowsOf(classFileOf(previewDir, objectApiName, cls))) {
+        if (typeof Id === 'string') confirmed.add(Id);
+      }
+    }
+    if (confirmed.size === 0) continue;
+    const shown = await readBefore(liveSpoolOf(previewDir, objectApiName), confirmed);
+    for await (const row of rowsOf(liveSpoolOf(freshDir, objectApiName))) {
+      if (typeof row.Id !== 'string' || !confirmed.has(row.Id)) continue;
+      const [before, now] = [shown.get(row.Id.slice(0, 15)), changedAt(row)];
+      if (before !== undefined && now <= before) continue;
+      const by = typeof row.LastModifiedById === 'string' ? row.LastModifiedById : '';
+      const itsOwn =
+        stopped !== undefined &&
+        (now >= stopped.since ? stopped.users.has(by.slice(0, 15)) : before === undefined);
+      if (!itsOwn) changed.add(row.Id);
+    }
+  }
+  return new ChangedBefore(changed, new Set(), false, changed);
+}
+
 /**
  * Ask the org what changed since the read a rewind acts on: see the module's
  * comment.
@@ -220,8 +320,9 @@ async function readBefore(file: string, wanted: RecordKeySet): Promise<Map<strin
  *   preview as read.
  * @param read - The read the rewind acts on, and its folder, which holds what
  *   it found of each object: what is read here is kept there too.
- * @param acted - The classes of records a pass acts on, and per object the
- *   records its first pass does.
+ * @param acted - The classes of records a pass acts on, per object the
+ *   records its first pass does, and those confirmed it leaves
+ *   ({@link changedSinceShown}).
  * @returns What was changed; undefined when it was stopped.
  */
 export async function changedBeforeWriting(
@@ -231,6 +332,7 @@ export async function changedBeforeWriting(
   acted: {
     classes: readonly RewindClass[];
     records: ReadonlyMap<string, Pick<RecordKeySet, 'has'>>;
+    shown?: ChangedBefore['shown'];
   },
   signal?: AbortSignal,
 ): Promise<ChangedBefore | undefined> {
@@ -248,7 +350,7 @@ export async function changedBeforeWriting(
       }
     }
   }
-  const changed = new ChangedBefore(left, unread, asPreviewed);
+  const changed = new ChangedBefore(left, unread, asPreviewed, acted.shown);
   try {
     const from = Date.parse(soqlInstant(readAt));
     const moved: string[] = [];
