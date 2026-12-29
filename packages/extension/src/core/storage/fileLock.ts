@@ -38,6 +38,13 @@ export const FILE_HOLD_STALE_MS = 10_000;
 /** How long a change waits for its turn, whoever holds. */
 export const FILE_HOLD_WAIT_MS = 60_000;
 
+/**
+ * How long, on Windows, a folder refuses every new name before it is taken
+ * for one that takes no file: a program that looks at each file as it is made
+ * refuses one for less.
+ */
+const FOLDER_REFUSES_MS = 250;
+
 /** The longest pause between two tries, in milliseconds. */
 const LONGEST_PAUSE_MS = 25;
 
@@ -153,6 +160,8 @@ class Turn implements FileHold {
   /** The hold in the way as it was first read, and when: the same one past a time holds nothing. */
   private inTheWay: { raw: string; since: number } | undefined;
   private tries = 0;
+  /** Since when the folder refuses every name asked of it; undefined once it took one. */
+  private folderRefusesSince: number | undefined;
   /** False when no file could be made beside: the change goes without a hold. */
   private held = false;
 
@@ -175,14 +184,37 @@ class Turn implements FileHold {
       return true;
     } catch (err: unknown) {
       const code = codeOf(err);
-      // Windows refuses a name whose file is being removed, in these words.
-      const removing =
-        process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY');
+      // Windows refuses a name whose file is being removed in the words it
+      // refuses any name of a folder that takes none: waited for as a hold,
+      // the second blamed another command, a minute later.
+      const removing = process.platform === 'win32' && refusedOnWindows(code) && !this.noFileHere();
       if (code !== 'EEXIST' && !removing) return true;
     }
     this.takeOver();
     if (Date.now() - this.asked > (this.options.waitMs ?? FILE_HOLD_WAIT_MS)) this.refuse();
     return false;
+  }
+
+  /** Whether the folder takes no file at all, with no hold in it: another name, asked now and again, is refused too. */
+  private noFileHere(): boolean {
+    if (read(this.lock) !== undefined || this.takesAnother()) {
+      this.folderRefusesSince = undefined;
+      return false;
+    }
+    this.folderRefusesSince ??= Date.now();
+    return Date.now() - this.folderRefusesSince >= FOLDER_REFUSES_MS;
+  }
+
+  /** Whether a file under a name nobody else asks for can be made beside; it is removed at once. */
+  private takesAnother(): boolean {
+    const other = `${this.lock}.${this.token}`;
+    try {
+      writeFileSync(other, '', { encoding: 'utf8', mode: OWNER_ONLY_FILE_MODE, flag: 'wx' });
+    } catch (err: unknown) {
+      if (codeOf(err) !== 'EEXIST') return false;
+    }
+    removed(other);
+    return true;
   }
 
   /** Milliseconds before the next try: longer as they go, and never the same for two processes. */
@@ -310,12 +342,16 @@ export function putInPlace(from: string, to: string): void {
       renameSync(from, to);
       return;
     } catch (err: unknown) {
-      const code = codeOf(err);
-      const open = code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
-      if (process.platform !== 'win32' || !open || attempt >= 50) throw err;
+      const open = process.platform === 'win32' && refusedOnWindows(codeOf(err));
+      if (!open || attempt >= 50) throw err;
       sleep(20);
     }
   }
+}
+
+/** Whether a code is one Windows refuses a file with that another program has open, or that is not the user's to write. */
+function refusedOnWindows(code: string | undefined): boolean {
+  return code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
 }
 
 function sleep(ms: number): void {

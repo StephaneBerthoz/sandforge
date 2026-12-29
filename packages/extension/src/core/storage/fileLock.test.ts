@@ -10,9 +10,33 @@ import {
 } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FILE_HELD, putInPlace, withFileHeld, withFileHeldAsync } from './fileLock.js';
+
+/** The names a folder refuses to make a file under, and how: none, as a folder of one's own. */
+const folder = vi.hoisted(() => ({
+  refuses: undefined as ((name: string) => string | undefined) | undefined,
+}));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    writeFileSync: (...given: Parameters<typeof fs.writeFileSync>): void => {
+      const code = folder.refuses?.(String(given[0]));
+      if (code !== undefined) {
+        throw Object.assign(
+          new Error(`${code}: operation not permitted, open '${String(given[0])}'`),
+          {
+            code,
+          },
+        );
+      }
+      fs.writeFileSync(...given);
+    },
+  };
+});
 
 let dir: string;
 let file: string;
@@ -140,6 +164,58 @@ describe('withFileHeld', () => {
     } finally {
       chmodSync(dir, 0o700);
     }
+  });
+});
+
+/*
+ * Windows says a folder that takes no new file in the words it says of a name
+ * whose file is being removed, on any computer these tests run on.
+ */
+describe('a file refused on Windows', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
+
+  beforeEach(() => Object.defineProperty(process, 'platform', { ...platform, value: 'win32' }));
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform);
+    folder.refuses = undefined;
+  });
+
+  /** A change that writes the file, as a store does. */
+  const change = (): void => writeFileSync(file, 'changed');
+
+  it.each(['EPERM', 'EACCES', 'EBUSY'])(
+    'says at once what refuses the change where the folder takes no new file (%s), and blames no other command',
+    async (code) => {
+      folder.refuses = () => code;
+      const options = { waitMs: 3_000 };
+      const began = Date.now();
+
+      expect(() => withFileHeld(file, change, options)).toThrow(
+        expect.objectContaining({ code }) as Error,
+      );
+      await expect(withFileHeldAsync(file, async () => change(), options)).rejects.toMatchObject({
+        code,
+      });
+      // A change that writes nothing goes through, as elsewhere.
+      expect(withFileHeld(file, () => 'nothing to write', options)).toBe('nothing to write');
+      expect(Date.now() - began).toBeLessThan(3_000);
+      expect(readdirSync(dir)).toEqual([]);
+    },
+  );
+
+  it('waits for the name of a hold being removed, however long that takes, and holds the file then', async () => {
+    let refused = 0;
+    const until = Date.now() + 600;
+    folder.refuses = (name) => {
+      if (!name.endsWith('.lock') || Date.now() > until) return undefined;
+      refused += 1;
+      return 'EPERM';
+    };
+
+    const heldThen = withFileHeld(file, () => existsSync(`${file}.lock`));
+    expect(refused).toBeGreaterThan(1);
+    expect(heldThen).toBe(true);
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
 
