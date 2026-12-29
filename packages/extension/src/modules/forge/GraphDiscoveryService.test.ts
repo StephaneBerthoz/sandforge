@@ -2425,6 +2425,21 @@ describe('GraphDiscoveryService', () => {
       expect(graph.examined).toBe(8);
     });
 
+    it('says the cap of a graph that meets it with the last object it may examine', async () => {
+      const children = [...empties.slice(0, 6), 'Item0__c', 'Item1__c'];
+      vi.mocked(deps.describeObject).mockImplementation(describing({ Account: children }));
+      vi.mocked(deps.queryCount).mockImplementation(
+        counting({ Account: 1, Item0__c: 5, Item1__c: 5 }),
+      );
+
+      const graph = await service.discover(createConfig(), { maxNodes: 2 });
+
+      // Eight looked at, four per place, two of them holding rows: both limits at once.
+      expect(graph.nodes).toHaveLength(8);
+      expect(graph.truncated).toBe(true);
+      expect(graph).not.toHaveProperty('examined');
+    });
+
     it('names no other limit when the cap is the one it met, empty tables beside it', async () => {
       const full = Array.from({ length: 6 }, (_, i) => `Item${i}__c`);
       vi.mocked(deps.describeObject).mockImplementation(
