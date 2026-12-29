@@ -11,17 +11,24 @@
  *
  * This machine keeps enough to tell: each time a run, a snapshot or a set of
  * slices names an org by its alias and by its Organization Id at once, it
- * says what that alias named then. The last one before the run holds, an
- * alias naming its org until it is seen to name another; the first one after
+ * says what that alias named then. One before the run holds, an alias naming
+ * its org until it is seen to name another; so does one within the hour after
  * it, when none came before. A restore only takes a snapshot of the org that
  * answers it, so the snapshot itself is one of these, until it is deleted.
  * Where one before and one soon after name two orgs, the alias changed hands
  * about then: either may be the run's.
  *
- * That tells where to list a run. It does not prove that it wrote nowhere
- * else: when an alias was given to another org is seen by nothing here. A
- * sweep, which deletes on the answer, leaves a run out only when its alias
- * named one same other org before it and after it ({@link mayBeOfOrg}).
+ * What the alias named later, or names now in a window, tells no more than
+ * where to look: a scratch org made again bears the name of the one a run of
+ * last summer wrote to. Such a run stays under its alias, beside the org it is
+ * only thought to be of (`likelyOrgId`): listed with that org and said so,
+ * never counted as one that wrote to it. A username is one org's alone, and
+ * tells it whenever it is seen.
+ *
+ * None of it proves that a run wrote nowhere else: when an alias was given to
+ * another org is seen by nothing here. A sweep, which deletes on the answer,
+ * leaves a run out only when its alias named one same other org before it and
+ * after it ({@link mayBeOfOrg}).
  *
  * Nothing here is written: the entries stay as they are on disk.
  */
@@ -39,6 +46,15 @@ export interface AliasSeen {
   organizationId: string;
   /** In epoch milliseconds. */
   at: number;
+  /** Seen in what a window holds as it asks, not beside a run: it says nothing of an earlier one. */
+  now?: true;
+}
+
+/** The org the run of an entry filed under a name is listed with. */
+export interface OrgOfRun {
+  organizationId: string;
+  /** Whether it is only thought to be that one, from what the name named at another time. */
+  deduced: boolean;
 }
 
 /**
@@ -124,7 +140,7 @@ export function aliasesSeen(entries: readonly OrgOfEntry[], journalDir: string):
 
 /**
  * What the orgs a window holds are named by at this moment, by an alias or a
- * username: what tells the org of an alias no run and no snapshot names.
+ * username: what a name no run and no snapshot names is looked for by.
  */
 export function namedNow(
   orgs: ReadonlyArray<{ alias?: string; username?: string; orgId?: string }>,
@@ -134,7 +150,7 @@ export function namedNow(
     orgId !== undefined && isOrganizationId(orgId)
       ? [alias, username]
           .filter((name): name is string => name !== undefined && name !== '')
-          .map((name) => ({ alias: name, organizationId: orgId, at }))
+          .map((name) => ({ alias: name, organizationId: orgId, at, now: true as const }))
       : [],
   );
 }
@@ -168,36 +184,50 @@ function seenAround(
 }
 
 /**
- * The orgs the run of an entry that {@link namesNoOrgId} is listed under: one
- * when it is told, two when its alias changed hands about then, none when
- * nothing tells it.
+ * The org the run of an entry that {@link namesNoOrgId} is listed with: told,
+ * by what its name was seen to name before it, or beside it; only deduced,
+ * when its alias was given to another org since, or was seen later alone; none
+ * when its alias changed hands about then, or when nothing says what it named.
  */
-export function orgsOfRun(entry: OrgOfEntry, seen: readonly AliasSeen[]): string[] {
+export function orgOfRun(entry: OrgOfEntry, seen: readonly AliasSeen[]): OrgOfRun | undefined {
   const said = orgSaidBy(entry);
-  if (said !== undefined) return [said];
+  if (said !== undefined) return { organizationId: said, deduced: false };
   const { before, after } = seenAround(entry, seen);
-  if (before === undefined) return after === undefined ? [] : [after.organizationId];
-  if (
-    after !== undefined &&
-    after.at - Date.parse(entry.timestamp) <= SOON_AFTER_MS &&
-    !sameAuditOrg(before.organizationId, after.organizationId)
-  ) {
-    return [before.organizationId, after.organizationId];
+  const nearest = before ?? after;
+  if (nearest === undefined) return undefined;
+  const { organizationId } = nearest;
+  // No two orgs of Salesforce have one username.
+  if (!isOwnAlias(entry.orgId, undefined)) return { organizationId, deduced: false };
+  if (after === undefined) return { organizationId, deduced: false };
+  const soon = after.at - Date.parse(entry.timestamp) <= SOON_AFTER_MS;
+  if (before === undefined) return { organizationId, deduced: after.now === true || !soon };
+  if (sameAuditOrg(before.organizationId, after.organizationId)) {
+    return { organizationId, deduced: false };
   }
-  return [before.organizationId];
+  return soon ? undefined : { organizationId, deduced: true };
 }
 
 /**
- * An entry under its org's Organization Id, its alias kept beside, when it
- * names its org by an alias and the org is told; as it is otherwise.
+ * An entry that names its org by an alias, as it is listed: under its org's
+ * Organization Id, the alias kept beside, when the org is told; under its
+ * alias, the org it may be of beside, when that is only deduced; as it is on
+ * disk when nothing says.
  */
 export function underItsOrg(entry: AuditLogEntry, seen: readonly AliasSeen[]): AuditLogEntry {
   if (entry.orgId === undefined || !namesNoOrgId(entry)) return entry;
-  const [org, other] = orgsOfRun(entry, seen);
-  if (org === undefined || other !== undefined) return entry;
+  // Said anew each time: what was deduced from less is no evidence.
+  const filed = { ...entry };
+  delete filed.likelyOrgId;
+  const org = orgOfRun(filed, seen);
+  if (org === undefined) return filed;
+  if (org.deduced) return { ...filed, likelyOrgId: org.organizationId };
   // Named by a username, it is named by its id alone: a username is a person's login.
-  const alias = entry.orgAlias ?? (isOwnAlias(entry.orgId, undefined) ? entry.orgId : undefined);
-  return { ...entry, orgId: org, ...(alias !== undefined ? { orgAlias: alias } : {}) };
+  const alias = filed.orgAlias ?? (isOwnAlias(entry.orgId, undefined) ? entry.orgId : undefined);
+  return {
+    ...filed,
+    orgId: org.organizationId,
+    ...(alias !== undefined ? { orgAlias: alias } : {}),
+  };
 }
 
 /**

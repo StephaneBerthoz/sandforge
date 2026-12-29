@@ -136,6 +136,19 @@ describe('namesOrg', () => {
     expect(namesOrg(entry(), OTHER)).toBe(false);
     expect(namesOrg(entry(), 'SRC')).toBe(false);
   });
+
+  it('matches a run filed under an alias alone by the org that alias has named since, its line saying so', () => {
+    const filed = entry({ orgId: 'TGT', likelyOrgId: OTHER });
+    expect(namesOrg(filed, OTHER)).toBe(true);
+    expect(namesOrg(filed, 'TGT')).toBe(true);
+    expect(namesOrg(filed, TARGET)).toBe(false);
+    expect(runLine(filed)).toMatch(
+      new RegExp(
+        ` TGT   .* · filed under its alias alone, which has named ${OTHER}, maybe not then$`,
+      ),
+    );
+    expect(runLine(entry())).not.toContain('alias');
+  });
 });
 
 describe('runLine', () => {

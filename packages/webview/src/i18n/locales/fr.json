@@ -5094,6 +5094,7 @@
     "filterByOrg": "Filtrer par org",
     "allOrgs": "Toutes les orgs",
     "intoOrg": "vers {{org}}",
+    "orgDeduced": "Le run n'a gardé que l'alias : {{org}} est déduit de ce que cet alias a désigné à un autre moment, et le run a pu écrire dans une autre org.",
     "fromOrg": "depuis {{org}}",
     "leftBy": "reprend là où la suppression du {{date}} s'était arrêtée",
     "orgReaction": {

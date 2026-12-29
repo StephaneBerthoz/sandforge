@@ -188,6 +188,28 @@ describe('AuditTrailViewer', () => {
     ]);
   });
 
+  it('says of a run filed under an alias alone which org it is thought to be of, and offers it with that org', () => {
+    const filed: AuditLogEntry = {
+      ...forgeRun,
+      id: 'aud-alias',
+      orgId: 'uat',
+      orgAlias: 'uat',
+      likelyOrgId: '00D000000000003AAA',
+    };
+    render(<AuditTrailViewer entries={[forgeRun, filed]} />);
+
+    expect(screen.getByTestId('audit-aud-alias').textContent).toContain('into uat');
+    expect(screen.getByTestId('audit-org-deduced-aud-alias').textContent).toBe(
+      'The run kept only the alias: 00D000000000003AAA is deduced from what that alias has ' +
+        'named at another time, and the run may have written to another org.',
+    );
+    expect(screen.queryByTestId('audit-org-deduced-aud-forge')).toBeNull();
+    const filter = screen.getByTestId('org-filter');
+    fireEvent.change(filter, { target: { value: '00D000000000003AAA' } });
+    expect(screen.queryByTestId('audit-aud-forge')).toBeNull();
+    expect(screen.getByTestId('audit-aud-alias')).toBeDefined();
+  });
+
   it('should show entry details', () => {
     render(<AuditTrailViewer entries={entries} />);
     expect(screen.getByText('Records: 500')).toBeDefined();

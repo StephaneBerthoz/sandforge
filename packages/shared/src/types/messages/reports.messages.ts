@@ -63,7 +63,8 @@ export interface ReportsListResponse extends BaseMessage {
  * those of every id they are filed under, a refreshed sandbox's new
  * Organization Id among them. `writesOnly` keeps the runs that wrote to their
  * org alone: no verification, rehearsal, take of a checkpoint or run stopped
- * before it wrote.
+ * before it wrote, nor one only thought to be of the org asked for
+ * (`likelyOrgId`).
  */
 export interface ReportsAuditRequest extends BaseMessage {
   type: 'reports:audit';

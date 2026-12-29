@@ -67,6 +67,9 @@ const HEADER = [
   // Where the run was started: panel, cli, mcp or pipeline. Last, so the
   // columns a sheet already reads keep their places.
   'Started from',
+  // Of a run filed under an alias alone, the org that alias has named at
+  // another time: the two columns of the target keep what the run recorded.
+  'Target org id (deduced)',
   // The hours of the file: the page writes them at the reader's clock.
   'Time zone',
 ];
@@ -148,6 +151,7 @@ function row(entry: AuditLogEntry): Array<string | number | undefined> {
     entry.leftBy,
     detailsCell(entry.details),
     entry.surface,
+    entry.likelyOrgId,
     'UTC',
   ];
 }

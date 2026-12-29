@@ -111,24 +111,77 @@ describe('machineTrail', () => {
       expect(trail.list({ orgId: TARGET }).entries.map((e) => e.id)).toEqual(['panel', 'cli']);
     });
 
-    it('is listed under the org the window has under that name when no run says it', () => {
+    it('stays under its alias when only the window says what that names, listed with that org and never counted as its own', () => {
       const dir = folder();
       appendDiskAuditEntry(dir, filed, 'cli');
+      const trail = machineTrail(openStore(), {
+        folder: dir,
+        log: () => undefined,
+        orgs: () => [{ alias: 'uat', username: 'someone@uat.example.com', orgId: TARGET }],
+      });
+
+      // Offered once, and found under the org that bears the name.
+      expect(trail.list().facets.orgs).toEqual([{ orgId: TARGET, orgAlias: 'uat' }]);
+      const listed = trail.list({ orgId: TARGET }).entries;
+      expect(listed).toEqual([
+        expect.objectContaining({ id: 'cli', orgId: 'uat', orgAlias: 'uat', likelyOrgId: TARGET }),
+      ]);
+      // Neither Home nor the launcher says that org was written to.
+      expect(trail.list({ orgId: TARGET, writesOnly: true }).total).toBe(0);
+      expect(trail.list({ writesOnly: true }).total).toBe(1);
+      expect(lastRunOf(trail, [TARGET])).toBeUndefined();
+    });
+
+    it('says of a scratch org made again under its name that the restore into the one before it may be another’s', () => {
+      const store = openStore();
+      const dir = folder();
+      // Restored in July into the org "dev" named then, of which nothing is left here.
+      appendDiskAuditEntry(
+        dir,
+        entry({
+          id: 'july',
+          action: 'backup_restore',
+          module: 'dataops',
+          orgId: 'dev',
+          orgAlias: 'dev',
+          timestamp: '2026-07-01T10:00:00.000Z',
+        }),
+        'cli',
+      );
+      // Its first seed, months later, into the one that bears the name since.
+      new AuditTrailStore(store).append(entry({ id: 'first', orgAlias: 'dev' }));
+      const trail = machineTrail(store, {
+        folder: dir,
+        log: () => undefined,
+        orgs: () => [{ alias: 'dev', orgId: TARGET }],
+      });
+
+      expect(trail.entries().find(({ id }) => id === 'july')).toMatchObject({
+        orgId: 'dev',
+        orgAlias: 'dev',
+        likelyOrgId: TARGET,
+      });
+      expect(trail.list({ orgId: TARGET, writesOnly: true }).entries.map((e) => e.id)).toEqual([
+        'first',
+      ]);
+    });
+
+    it('is told by the window when it was filed under a username, which is one org’s alone', () => {
+      const dir = folder();
       appendDiskAuditEntry(
         dir,
         entry({ id: 'by-username', orgId: 'someone@uat.example.com' }),
         'cli',
       );
       const window = [{ alias: 'uat', username: 'someone@uat.example.com', orgId: TARGET }];
-
       const trail = machineTrail(openStore(), {
         folder: dir,
         log: () => undefined,
         orgs: () => window,
       });
 
-      expect(trail.list().facets.orgs).toEqual([{ orgId: TARGET, orgAlias: 'uat' }]);
-      expect(trail.list({ orgId: TARGET }).total).toBe(2);
+      expect(trail.list({ orgId: TARGET }).entries[0]).not.toHaveProperty('likelyOrgId');
+      expect(lastRunOf(trail, [TARGET])?.id).toBe('by-username');
       window.splice(0);
       expect(trail.list({ orgId: TARGET }).total).toBe(0);
     });
@@ -154,6 +207,8 @@ describe('machineTrail', () => {
 
       expect(trail.list({ orgId: OTHER }).entries.map((e) => e.id)).toEqual(['cli', 'before']);
       expect(trail.list({ orgId: TARGET }).total).toBe(0);
+      // When the alias changed hands, nothing says: it is not counted as either's.
+      expect(lastRunOf(trail, [OTHER])?.id).toBe('before');
     });
   });
 

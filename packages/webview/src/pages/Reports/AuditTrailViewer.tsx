@@ -126,11 +126,15 @@ const COUNT_COLUMNS = [
 /** The kinds of automation an entry counts as firing on insert, in the order a line names them. */
 const FIRED_KINDS = ['flow', 'trigger', 'process', 'workflowRule'] as const;
 
+/** The org an entry is listed with: its own, or the one its alias has named at another time. */
+const listedOrg = (entry: AuditLogEntry): string | undefined => entry.likelyOrgId ?? entry.orgId;
+
 /** Modules and orgs read off the entries themselves, for a caller that gives none. */
 function facetsOf(entries: readonly AuditLogEntry[]): AuditFacets {
   const orgs = new Map<string, string | undefined>();
   for (const entry of entries) {
-    if (entry.orgId !== undefined && !orgs.has(entry.orgId)) orgs.set(entry.orgId, entry.orgAlias);
+    const orgId = listedOrg(entry);
+    if (orgId !== undefined && !orgs.has(orgId)) orgs.set(orgId, entry.orgAlias);
   }
   return {
     modules: [...new Set(entries.map((e) => e.module))],
@@ -188,7 +192,7 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
       // The host already filtered module and org when it took the filter.
       if (!onFilterChange) {
         if (activeFilter.module && e.module !== activeFilter.module) return false;
-        if (activeFilter.orgId && e.orgId !== activeFilter.orgId) return false;
+        if (activeFilter.orgId && listedOrg(e) !== activeFilter.orgId) return false;
       }
       return true;
     });
@@ -502,6 +506,17 @@ export const AuditTrailViewer: React.FC<AuditTrailViewerProps> = ({
                       {source && source !== target && (
                         <div className="mt-1 text-[10px] text-[var(--sf-text-secondary)]">
                           {t('reports.fromOrg', { org: source })}
+                        </div>
+                      )}
+                      {/* Filed under an alias alone, by an earlier version:
+                          a scratch org made again bears the name of the one
+                          before it, which the run may have written to. */}
+                      {entry.likelyOrgId && (
+                        <div
+                          data-testid={`audit-org-deduced-${entry.id}`}
+                          className="mt-1 text-[10px] text-[var(--sf-text-secondary)]"
+                        >
+                          {t('reports.orgDeduced', { org: entry.likelyOrgId })}
                         </div>
                       )}
                       {/* A removal of what an earlier one left counts those

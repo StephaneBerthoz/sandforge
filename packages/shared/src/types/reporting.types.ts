@@ -272,6 +272,14 @@ export interface AuditLogEntry {
    * alias can be renamed, the id cannot.
    */
   orgAlias?: string;
+  /**
+   * Set as the trail is listed, never kept: of a run an earlier version filed
+   * under an alias alone (`orgId` is that alias), the Organization Id the
+   * alias has named at another time. The run may have written to that org, or
+   * to another one that bore the alias before it: listed with its runs, and
+   * said so, never counted among them.
+   */
+  likelyOrgId?: string;
   /** The org the records were read from, when they came from one. */
   sourceOrgId?: string;
   sourceOrgAlias?: string;

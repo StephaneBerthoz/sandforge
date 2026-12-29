@@ -11,9 +11,12 @@
  * store keeps no more of its own.
  *
  * A run an earlier version filed under an alias of its org is listed under
- * the Organization Id the panel's runs, or the window's orgs, say it named
+ * the Organization Id the panel's runs say it named then
  * (`runsUnderAlias.ts`): read from the disk alone, an alias only the panel had
  * seen stayed an org of its own, and the trail's filter offered one org twice.
+ * What a window names by that alias now is not what it named then: the run
+ * keeps its alias, is listed with that org as one it may have written to, and
+ * is neither counted nor named as a run that wrote to it.
  *
  * Another machine's runs — a teammate's, a CI job's — are on that machine's
  * disk, and are not here: what this lists is this machine's.

@@ -62,7 +62,9 @@ export interface AuditQuery {
   since?: string;
   /**
    * Only the runs that wrote to their org ({@link wroteToOrg}): what Home and
-   * the launcher count and name under "Runs that wrote to".
+   * the launcher count and name under "Runs that wrote to". Of an org asked
+   * for, those told to be its own: one filed under an alias, and only thought
+   * to be of that org (`likelyOrgId`), is not said to have written to it.
    */
   writesOnly?: boolean;
   offset?: number;
@@ -142,7 +144,9 @@ export function pageOf(newestFirst: readonly AuditLogEntry[], query: AuditQuery 
   const matching = newestFirst.filter(
     (entry) =>
       (query.module === undefined || entry.module === query.module) &&
-      (orgKeys === undefined || isOfOrg(entry.orgId, orgKeys)) &&
+      (orgKeys === undefined ||
+        isOfOrg(entry.orgId, orgKeys) ||
+        (query.writesOnly !== true && isOfOrg(entry.likelyOrgId, orgKeys))) &&
       (since === undefined || Number.isNaN(since) || Date.parse(entry.timestamp) >= since) &&
       (query.writesOnly !== true || wroteToOrg(entry)),
   );
@@ -156,15 +160,20 @@ export function pageOf(newestFirst: readonly AuditLogEntry[], query: AuditQuery 
   };
 }
 
-/** Modules and orgs of the trail, an org under the alias it was last recorded with. */
+/**
+ * Modules and orgs of the trail, an org under the alias it was last recorded
+ * with. A run only thought to be of an org is offered with that org's: its
+ * alias is no org apart.
+ */
 function facetsOf(newestFirst: readonly AuditLogEntry[]): AuditFacets {
   const modules = new Set<string>();
   const orgs = new Map<string, string | undefined>();
   for (const entry of newestFirst) {
     modules.add(entry.module);
-    if (entry.orgId === undefined) continue;
+    const orgId = entry.likelyOrgId ?? entry.orgId;
+    if (orgId === undefined) continue;
     // A run asked for by a username names no alias: an older one that does names the org.
-    orgs.set(entry.orgId, orgs.get(entry.orgId) ?? entry.orgAlias);
+    orgs.set(orgId, orgs.get(orgId) ?? entry.orgAlias);
   }
   return {
     modules: [...modules].sort(),

@@ -332,12 +332,15 @@ const ORG_ID = /^00D[A-Za-z0-9]{12}(?:[A-Za-z0-9]{3})?$/;
 
 /**
  * Whether an entry is of the org a line names: by the alias the entry named
- * it with, or by its own id, its fifteen first letters enough.
+ * it with, or by its own id, its fifteen first letters enough. One filed under
+ * an alias alone is also of the org that alias has named at another time, and
+ * its line says so ({@link runLine}).
  */
 export function namesOrg(entry: AuditLogEntry, org: string): boolean {
   if (entry.orgAlias === org) return true;
   return (
-    ORG_ID.test(org) && entry.orgId !== undefined && entry.orgId.slice(0, 15) === org.slice(0, 15)
+    ORG_ID.test(org) &&
+    [entry.orgId, entry.likelyOrgId].some((id) => id?.slice(0, 15) === org.slice(0, 15))
   );
 }
 
@@ -387,7 +390,8 @@ function recordCountsLine(entry: AuditLogEntry): string {
 
 /**
  * The line of one run: when, from where, what, how it ended, the org and its
- * counts, and what the target did after it when its entry keeps that.
+ * counts, what the target did after it when its entry keeps that, and that its
+ * org is deduced when it was filed under an alias alone.
  */
 export function runLine(entry: AuditLogEntry): string {
   const when = entry.timestamp.slice(0, 19).replace('T', ' ');
@@ -399,7 +403,10 @@ export function runLine(entry: AuditLogEntry): string {
     `${entry.outcome ?? 'unknown'}${code}`.padEnd(10),
     entry.orgAlias ?? entry.orgId ?? '-',
     // What the target did after a command-line run, as its entry keeps it.
-    `  ${countsLine(entry)}${orgReactionAuditWords(entry.orgReaction)}`,
+    `  ${countsLine(entry)}${orgReactionAuditWords(entry.orgReaction)}` +
+      (entry.likelyOrgId !== undefined
+        ? ` · filed under its alias alone, which has named ${entry.likelyOrgId}, maybe not then`
+        : ''),
   ].join(' ');
 }
 

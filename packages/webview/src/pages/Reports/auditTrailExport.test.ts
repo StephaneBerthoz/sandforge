@@ -77,10 +77,29 @@ describe('auditTrailCsv', () => {
       hostile,
     ]).split('\n');
 
-    expect(cells(header).slice(-2)).toEqual(['Started from', 'Time zone']);
-    expect(cells(header).at(-3)).toBe('Details');
-    expect(cells(fromCli).slice(-2)).toEqual(['cli', 'UTC']);
-    expect(cells(unsaid).slice(-2)).toEqual(['', 'UTC']);
+    expect(cells(header).slice(-4)).toEqual([
+      'Details',
+      'Started from',
+      'Target org id (deduced)',
+      'Time zone',
+    ]);
+    expect(cells(fromCli).slice(-3)).toEqual(['cli', '', 'UTC']);
+    expect(cells(unsaid).slice(-3)).toEqual(['', '', 'UTC']);
+  });
+
+  it('keeps the alias a run was filed under alone, and says the org deduced from it in a column of its own', () => {
+    const filed = { ...forgeRun, orgId: 'uat', orgAlias: 'uat', likelyOrgId: '00D000000000003AAA' };
+    const [header, line] = auditTrailCsv([filed]).split('\n');
+    const byColumn = Object.fromEntries(cells(header).map((name, i) => [name, cells(line)[i]]));
+
+    expect(byColumn).toMatchObject({
+      'Target org': 'uat',
+      'Target org id': 'uat',
+      'Target org id (deduced)': '00D000000000003AAA',
+    });
+    expect(JSON.parse(auditTrailJson([filed], {}, '2026-10-06T10:00:00.000Z')).entries).toEqual([
+      filed,
+    ]);
   });
 
   it('says how the run was set up, a column each, and what it did per object', () => {

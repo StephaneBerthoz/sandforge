@@ -5094,6 +5094,7 @@
     "filterByOrg": "Filtrar por org",
     "allOrgs": "Todas as orgs",
     "intoOrg": "para {{org}}",
+    "orgDeduced": "A execução guardou apenas o alias: {{org}} é deduzido do que esse alias designou em outro momento, e a execução pode ter gravado em outra org.",
     "fromOrg": "de {{org}}",
     "leftBy": "retoma de onde a remoção de {{date}} parou",
     "orgReaction": {

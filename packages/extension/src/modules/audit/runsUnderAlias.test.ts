@@ -8,7 +8,8 @@ import {
   aliasesSeen,
   mayBeOfOrg,
   namesNoOrgId,
-  orgsOfRun,
+  namedNow,
+  orgOfRun,
   underItsOrg,
   type AliasSeen,
 } from './runsUnderAlias.js';
@@ -39,38 +40,65 @@ const seen = (organizationId: string, time: string, alias = 'UAT'): AliasSeen =>
   at: at(time),
 });
 
-describe('orgsOfRun', () => {
-  it('takes the org the alias was last seen to name before the run, an alias given to another org since', () => {
-    expect(orgsOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(NOW, '11T10:00')])).toEqual([
-      BEFORE,
-    ]);
+describe('orgOfRun', () => {
+  const told = (organizationId: string) => ({ organizationId, deduced: false });
+  const deduced = (organizationId: string) => ({ organizationId, deduced: true });
+
+  it('tells the org the alias was last seen to name before the run, when it named no other since', () => {
+    expect(orgOfRun(restore(), [seen(NOW, '09T10:00')])).toEqual(told(NOW));
+    expect(orgOfRun(restore(), [seen(NOW, '09T10:00'), seen(NOW, '20T10:00')])).toEqual(told(NOW));
     // Of several before it, the last.
-    expect(orgsOfRun(restore(), [seen(NOW, '09T10:00'), seen(BEFORE, '01T10:00')])).toEqual([NOW]);
+    expect(orgOfRun(restore(), [seen(NOW, '09T10:00'), seen(BEFORE, '01T10:00')])).toEqual(
+      told(NOW),
+    );
   });
 
-  it('takes the first it was seen to name after the run, when it was not seen before', () => {
-    expect(orgsOfRun(restore(), [seen(BEFORE, '28T10:00'), seen(NOW, '11T10:00')])).toEqual([NOW]);
+  it('only deduces it when the alias was given to another org since: when, nothing says', () => {
+    expect(orgOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(NOW, '11T10:00')])).toEqual(
+      deduced(BEFORE),
+    );
   });
 
-  it('takes both when the alias was seen to name another within the hour after the run', () => {
-    expect(orgsOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(NOW, '10T10:40')])).toEqual([
-      BEFORE,
-      NOW,
-    ]);
-    expect(orgsOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(BEFORE, '10T10:40')])).toEqual([
-      BEFORE,
-    ]);
+  it('only deduces it from what the alias was first seen to name after the run, past the hour', () => {
+    expect(orgOfRun(restore(), [seen(BEFORE, '28T10:00'), seen(NOW, '11T10:00')])).toEqual(
+      deduced(NOW),
+    );
+    // A run that ended beside it says it.
+    expect(orgOfRun(restore(), [seen(NOW, '10T10:40')])).toEqual(told(NOW));
   });
 
-  it('takes none when no run and no snapshot says what the alias named', () => {
-    expect(orgsOfRun(restore(), [])).toEqual([]);
-    expect(orgsOfRun(restore(), [seen(NOW, '09T10:00', 'PREPROD')])).toEqual([]);
+  it('tells nothing from what a window names now, a username aside, which is one org’s alone', () => {
+    const window = [{ alias: 'UAT', username: 'user@example.com', orgId: NOW }];
+    // Ten minutes after the run, or years: the alias may have been given to it since.
+    for (const time of ['10T10:10', '28T10:00']) {
+      expect(orgOfRun(restore(), namedNow(window, at(time)))).toEqual(deduced(NOW));
+      expect(
+        orgOfRun(
+          restore({ orgId: 'user@example.com', orgAlias: undefined }),
+          namedNow(window, at(time)),
+        ),
+      ).toEqual(told(NOW));
+    }
+  });
+
+  it('gives none when the alias was seen to name another within the hour after the run', () => {
+    expect(orgOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(NOW, '10T10:40')])).toBeUndefined();
+    expect(orgOfRun(restore(), [seen(BEFORE, '09T10:00'), seen(BEFORE, '10T10:40')])).toEqual(
+      told(BEFORE),
+    );
+  });
+
+  it('gives none when no run and no snapshot says what the alias named', () => {
+    expect(orgOfRun(restore(), [])).toBeUndefined();
+    expect(orgOfRun(restore(), [seen(NOW, '09T10:00', 'PREPROD')])).toBeUndefined();
   });
 
   it('takes the org a masking says answered it, and the one an org named by a username is shown as', () => {
     const others = [seen(BEFORE, '09T10:00')];
-    expect(orgsOfRun(restore({ details: { organizationId: NOW } }), others)).toEqual([NOW]);
-    expect(orgsOfRun(restore({ orgId: 'user@example.com', orgAlias: NOW }), others)).toEqual([NOW]);
+    expect(orgOfRun(restore({ details: { organizationId: NOW } }), others)).toEqual(told(NOW));
+    expect(orgOfRun(restore({ orgId: 'user@example.com', orgAlias: NOW }), others)).toEqual(
+      told(NOW),
+    );
   });
 });
 
@@ -157,6 +185,14 @@ describe('underItsOrg', () => {
     expect(namesNoOrgId(filed)).toBe(false);
   });
 
+  it('leaves under its alias a run whose org is only deduced, and says which it may be', () => {
+    const given = underItsOrg(restore(), [seen(NOW, '20T10:00')]);
+    expect(given).toEqual({ ...restore(), likelyOrgId: NOW });
+    // Told again from what more is known, and never from what was deduced before.
+    expect(underItsOrg(given, [seen(BEFORE, '09T10:00')])).toEqual(restore({ orgId: BEFORE }));
+    expect(underItsOrg(given, [])).toEqual(restore());
+  });
+
   it('names no org by a username', () => {
     const entry = restore({
       orgId: 'user@example.com',
@@ -183,7 +219,7 @@ describe('mayBeOfOrg', () => {
     expect(mayBeOfOrg(restore(), [NOW], since)).toBe(true);
     expect(mayBeOfOrg(restore(), [BEFORE], since)).toBe(true);
     // Listed under one all the same: the last its alias named before it.
-    expect(orgsOfRun(restore(), since)).toEqual([BEFORE]);
+    expect(orgOfRun(restore(), since)?.organizationId).toBe(BEFORE);
   });
 
   it('counts a run whose alias was seen on one side of it alone, to name another org', () => {

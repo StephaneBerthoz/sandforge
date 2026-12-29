@@ -270,7 +270,7 @@ describe('a run an earlier version filed under an alias of its org', () => {
     }
   };
 
-  it('is listed under the org its alias named then, and counts for the one it was given to since too', () => {
+  it('is listed with the org its alias named then, as a deduction, and counts for the one it was given to since too', () => {
     const dir = folder();
     sighted(dir, [
       ['then', BEFORE, '2026-12-09T10:00:00.000Z'],
@@ -280,7 +280,10 @@ describe('a run an earlier version filed under an alias of its org', () => {
     const trail = diskAuditTrail(dir, () => undefined);
 
     // When it was given to the other, between the two runs, nothing says.
-    expect(trail.read().find(({ id }) => id === 'between')?.orgId).toBe(BEFORE);
+    expect(trail.read().find(({ id }) => id === 'between')).toMatchObject({
+      orgId: 'UAT',
+      likelyOrgId: BEFORE,
+    });
     expect(trail.ofOrg([NOW], 'UAT').map(({ id }) => id)).toEqual(['between', 'since']);
     expect(trail.ofOrg([BEFORE]).map(({ id }) => id)).toEqual(['then', 'between']);
   });
@@ -306,6 +309,7 @@ describe('a run an earlier version filed under an alias of its org', () => {
 
     expect(trail.ofOrg([NOW], 'UAT').map(({ id }) => id)).toEqual(['untold']);
     expect(trail.ofOrg([BEFORE], 'PREPROD').map(({ id }) => id)).toEqual(['untold']);
-    expect(trail.read()[0].orgId).toBe('UAT');
+    expect(trail.read()[0]).toMatchObject({ orgId: 'UAT' });
+    expect(trail.read()[0]).not.toHaveProperty('likelyOrgId');
   });
 });

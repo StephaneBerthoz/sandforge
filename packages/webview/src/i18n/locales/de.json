@@ -5094,6 +5094,7 @@
     "filterByOrg": "Nach Org filtern",
     "allOrgs": "Alle Orgs",
     "intoOrg": "nach {{org}}",
+    "orgDeduced": "Der Lauf hat nur den Alias festgehalten: {{org}} ist daraus abgeleitet, was dieser Alias zu einem anderen Zeitpunkt benannt hat, und der Lauf hat möglicherweise in eine andere Org geschrieben.",
     "fromOrg": "aus {{org}}",
     "leftBy": "macht dort weiter, wo die Entfernung vom {{date}} aufgehört hat",
     "orgReaction": {
