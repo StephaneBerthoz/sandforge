@@ -4,6 +4,7 @@ import {
   opensASentence,
   saysAfterACivility,
   saysInTheirText,
+  saysTheirWord,
   type LastNameThere,
 } from './lastNameAlone.js';
 
@@ -74,5 +75,35 @@ describe('saysAfterACivility', () => {
       expect(saysAfterACivility(there(text, last), true), text).toBe(theirs);
       expect(saysAfterACivility(there(text, last), false), text).toBe(others);
     }
+  });
+});
+
+describe('saysTheirWord', () => {
+  const says = (text: string, last: string): boolean => {
+    const { start, end } = there(text, last);
+    return saysTheirWord(text, start, end);
+  };
+
+  it.each([
+    ['Le marchand de fleurs', 'marchand'],
+    ['Paid for a long call', 'long'],
+    ['El rey de la casa', 'rey'],
+    ['Le guide de la tour Eiffel', 'de la tour'],
+  ])('is the word after its article, or a part of another name: %s', (text, last) => {
+    expect(says(text, last)).toBe(true);
+  });
+
+  it.each([
+    // The person, or no telling: each would be read in the copy.
+    ['Le Marchand de fleurs', 'Marchand'],
+    ['Vu marchand hier à Paris', 'marchand'],
+    ['Rappeler marchand demain, Paris', 'marchand'],
+    ['Close the long file, Tor', 'long'],
+    ['Le lindqvist', 'lindqvist'],
+    ['Vu avec de la tour hier, Paris', 'de la tour'],
+    ['sale in the summer', 'summer'],
+    ['Le young-durand', 'young-durand'],
+  ])('leaves in doubt what may be them: %s', (text, last) => {
+    expect(says(text, last)).toBe(false);
   });
 });

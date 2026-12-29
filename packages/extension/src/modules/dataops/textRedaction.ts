@@ -55,7 +55,8 @@ import { namesACode } from './codeWords.js';
 import { shortNamesIn } from './companyShortNames.js';
 import { isTypedByASender } from './everyPersonalField.js';
 import { BESIDE_REACH, saysTheWord } from './firstNameAlone.js';
-import { isFirstNameField } from './firstNameFields.js';
+import { isFirstNameField, isLastNameField } from './firstNameFields.js';
+import { saysTheirWord } from './lastNameAlone.js';
 import { addressesIn } from './webAddresses.js';
 import { WordsAsWritten, withoutAccents } from './wordsAsWritten.js';
 
@@ -117,7 +118,7 @@ export interface KnownValue {
    * The API name of the field it came from, where the caller knows it: a
    * short text looks for a first name beside the record's other names, or
    * where it names the person alone (`redactShortText`). A long text looks for every value alone,
-   * and leaves one that a first name's field held where it is the word it also is (`saysTheWord`).
+   * and leaves one that a first or a last name's field held where it is the word it also is (`saysAWordOf`).
    */
   field?: string;
   /**
@@ -452,14 +453,17 @@ interface Found {
   starts?: readonly number[];
 }
 
+/** Whether a value says the word it also is and not the person, where it stands in a text. */
+type SaysAWord = (text: string, start: number, end: number) => boolean;
+
 /** The record's values, ready to be looked for. */
 interface Known {
   /** By the address lowercased. */
   emails: Map<string, string>;
   /** By the last eight digits of the number, what stands before them with it ({@link phonesOf}). */
   phones: Map<string, { prefix: string; replacement: string }>;
-  /** The other values, each found as whole words under each way they are written, and whether it is a first name. */
-  words: Array<{ words: WordsAsWritten; replacement: string; first: boolean }>;
+  /** The other values, each found as whole words under each way they are written, but where it says a word. */
+  words: Array<{ words: WordsAsWritten; replacement: string; saysAWord: SaysAWord | undefined }>;
   /** What the run gave the addresses the record does not hold ({@link RedactionOptions.addressOf}). */
   addressOf: (address: string, drawn: string) => string;
   /** The names of the run's other records. */
@@ -749,12 +753,15 @@ function nameOfTheirRecord(
 }
 
 /**
- * Whether a value is a first name, by the field it says it came from: of the
- * record's values, the one left where a text says the word it also is
- * ({@link saysTheWord}). "The paris office" names the city of its record.
+ * How a value is told from the word it also is, by the field it says it came
+ * from: of the record's values, a first and a last name alone are left where a
+ * text says the word ({@link saysTheWord}, `saysTheirWord`). "The paris
+ * office" names the city of its record.
  */
-function isFirstName({ field }: KnownValue): boolean {
-  return field !== undefined && isFirstNameField(field);
+export function saysAWordOf({ field }: KnownValue): SaysAWord | undefined {
+  if (field === undefined) return undefined;
+  if (isFirstNameField(field)) return saysTheWord;
+  return isLastNameField(field) ? saysTheirWord : undefined;
 }
 
 /** The record's values sorted by how each is found in a text. */
@@ -791,7 +798,7 @@ function knownOf({
       known.phones.set(key, { prefix, replacement });
     }
     if (isLookedForAsWritten(original)) {
-      known.words.push({ words: wordsOf(original), replacement, first: isFirstName(value) });
+      known.words.push({ words: wordsOf(original), replacement, saysAWord: saysAWordOf(value) });
     }
   }
   return known;
@@ -1132,9 +1139,9 @@ function holdsValue(text: string, value: KnownValue): boolean {
   const phones = new Map(phonesOf(original).map(({ key, prefix }) => [key, prefix]));
   if (heldPhonesIn(text, phones).length > 0) return true;
   if (!isLookedForAsWritten(original)) return false;
-  const first = isFirstName(value);
+  const saysAWord = saysAWordOf(value);
   for (const { index, found } of wordsOf(original).in(text)) {
-    if (!first || !saysTheWord(text, index, index + found.length)) return true;
+    if (!saysAWord?.(text, index, index + found.length)) return true;
   }
   return false;
 }
@@ -1180,29 +1187,30 @@ export function startPast(
 
 /**
  * Where the record's own values stand in a text as words, but where a first
- * name in lower case is the word it also is, "the rose garden", "she will
- * call" ({@link saysTheWord}). Beside another of the record's values it is the
- * name whatever it says: "rose garden", of Rose Garden.
+ * or a last name in lower case is the word it also is, "the rose garden", "she
+ * will call", "le marchand de fleurs" ({@link saysAWordOf}). Beside another of
+ * the record's values it is the name whatever it says: "rose garden", of Rose
+ * Garden.
  */
 function ownWordsIn(
   text: string,
   plain: string,
   values: Known['words'],
 ): Array<{ start: number; end: number; replacement: string }> {
-  const found = values.flatMap(({ words, replacement, first }) =>
+  const found = values.flatMap(({ words, replacement, saysAWord }) =>
     words.mayStandIn(plain)
       ? [...words.in(text)].map(({ index, found: value }) => ({
           start: index,
           end: index + value.length,
           replacement,
-          first,
+          saysAWord,
         }))
       : [],
   );
   const starts = new Set(found.map(({ start }) => start));
   const ends = new Set(found.map(({ end }) => end));
-  return found.filter(({ start, end, first }) => {
-    if (!first || !saysTheWord(text, start, end)) return true;
+  return found.filter(({ start, end, saysAWord }) => {
+    if (!saysAWord?.(text, start, end)) return true;
     const gap = (part: string | undefined): number => part?.length ?? 0;
     const next = end + gap(/^\s+/.exec(text.slice(end, end + 4))?.[0]);
     const last = start - gap(/\s+$/.exec(text.slice(Math.max(0, start - 4), start))?.[0]);

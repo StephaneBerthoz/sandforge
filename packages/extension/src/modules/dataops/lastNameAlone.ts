@@ -274,6 +274,38 @@ export function saysInTheirText(there: LastNameThere): SaysThere {
   return reads === 'small' ? smallWordSays(there, beside) : wordSays(there, beside);
 }
 
+/** An article or a "this" before a thing, of the languages that put none before a last name, in lower case. */
+const ARTICLE_BEFORE =
+  /(?<![\p{L}\p{M}])(?:the|an?|this|le|la|les|une?|des|du|aux?|ces?|cet|cette|el|los|las|una|unos|unas|al|del|este|esta|os?|as|uma|do|da|dos|das|il|lo|gli)[^\S\r\n]+$/iu;
+
+/** What one calls by whose it is, in English: "the long file" may be Mr Long's, and "a long call" is not. */
+const THE = /(?<![\p{L}\p{M}])the[^\S\r\n]+$/iu;
+const A = /(?<![\p{L}\p{M}])an?[^\S\r\n]+$/iu;
+const THEIR_THING =
+  /^[^\S\r\n]+(?:accounts?|appointments?|calls?|cases?|contracts?|deals?|emails?|files?|folders?|invoices?|meetings?|messages?|orders?|parcels?|quotes?|requests?|tickets?|visits?)(?![\p{L}\p{M}])/iu;
+
+/**
+ * Whether a last name in lower case is the word it also is and no one, in a
+ * text of its person's own record, where it is replaced else wherever it
+ * stands: after its article, "le marchand de fleurs", "a long call"; or, of
+ * one with a particle, before the rest of another name, "la tour Eiffel".
+ *
+ * @param text - The text, its spaces and hyphens written as such (`withPlainSeparators`).
+ */
+export function saysTheirWord(text: string, start: number, end: number): boolean {
+  const name = text.slice(start, end);
+  if (/\p{Lu}/u.test(name)) return false;
+  const words = (name.match(/[\p{L}\p{M}]+/gu) ?? []).map(folded);
+  if (words.length === 0 || lastNameReadsAs(words) === 'name' || name.includes('-')) return false;
+  const { before, after } = besideOf({ text, start, end, words });
+  const says = saysInTheirText({ text, start, end, words });
+  // No one is "a long" of English, whatever comes after.
+  if (says === 'either' && words.length === 1) return A.test(before);
+  if (says !== 'word') return false;
+  if (words.length > 1) return CAPITAL_AFTER.test(after);
+  return ARTICLE_BEFORE.test(before) && !(THE.test(before) && THEIR_THING.test(after));
+}
+
 /** Whether a last name is a part of what is no one's: a saint, a street, a brand known by its two names. */
 function isAPartOfNoOnes(there: LastNameThere, { before, after }: Beside): boolean {
   const { text, start, end, words } = there;

@@ -825,6 +825,24 @@ describe('redactText', () => {
     );
   });
 
+  it('leaves a verb after its subject, a thing with its colour and a last name after its article', () => {
+    const read = (first: string, last: string, text: string): string => {
+      const known: KnownValue[] = [
+        { original: first, masked: 'Jordan', field: 'FirstName' },
+        { original: last, masked: 'Birch', field: 'LastName' },
+      ];
+      const redacted = redactText(text, { known, digest });
+      expect(knownValuesLeftIn(redacted, known)).toEqual([]);
+      return redacted;
+    };
+    expect(read('Hope', 'de la Tour', 'We hope to see Hope. Le guide de la tour Eiffel.')).toBe(
+      'We hope to see Jordan. Le guide de la tour Eiffel.',
+    );
+    expect(
+      read('Rose', 'Marchand', 'rose marchand aime la rose rouge. Le marchand de fleurs, Marchand'),
+    ).toBe('Jordan Birch aime la rose rouge. Le marchand de fleurs, Birch');
+  });
+
   it.each([
     // Left as read, each would keep someone's first name in the copy: nothing
     // beside it says the word and not the person.

@@ -178,6 +178,15 @@ describe('saysTheWord', () => {
     ['Entregar esta rosa roja', 'rosa'],
     ['Hay una luz verde', 'luz'],
     ['the dean called', 'dean'],
+    // What its subject does, and what "please" asks for.
+    ['Hope called. We hope to see her', 'hope'],
+    ['all is well, we hope.', 'hope'],
+    ['I mark it as paid', 'mark'],
+    ['please mark the case', 'mark'],
+    ['who drew the plan', 'drew'],
+    // Its article and its colour.
+    ['Elle aime la rose rouge', 'rose'],
+    ['Entregar la rosa roja', 'rosa'],
   ])('reads the word itself: %s', (text, first) => {
     expect(isTheWord(text, first)).toBe(true);
   });
@@ -210,6 +219,10 @@ describe('saysTheWord', () => {
     ['um rosa zu erreichen, abends anrufen', 'rosa'],
     ['an max weiterleiten', 'max'],
     ['is this mark?', 'mark'],
+    ['are you mark?', 'mark'],
+    ['please mark, call me', 'mark'],
+    ['thank you mark for this', 'mark'],
+    ['la rose a rappelé', 'rose'],
     ['can this max call me', 'max'],
     // Someone named so, whom the writer does not know.
     ['llamó una rosa preguntando por el pedido', 'rosa'],

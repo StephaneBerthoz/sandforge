@@ -77,6 +77,7 @@ import {
   ownDigitsOf,
   phonesOf,
   replacementOf,
+  saysAWordOf,
   startPast,
   redactText,
   withPlainSeparators,
@@ -364,7 +365,10 @@ function provenSpans(
   const plain = withoutAccents(text);
   for (const value of words) {
     if (!wordsIn(value).mayStandIn(plain)) continue;
-    for (const { index, found } of wordsIn(value).in(text)) add(index, found.length);
+    const saysAWord = saysAWordOf(value);
+    for (const { index, found } of wordsIn(value).in(text)) {
+      if (!saysAWord?.(text, index, index + found.length)) add(index, found.length);
+    }
   }
   // A first or a middle name beside another of the record's names, each the
   // other's among them, or where it names the person alone: a common word —

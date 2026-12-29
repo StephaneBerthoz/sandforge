@@ -284,13 +284,26 @@ export const isATitle = (first: string): boolean => A_TITLE.test(first);
 /** Titles, which call and sign as someone does: "the dean called". No other word does, and "the rose called" is hers. */
 const A_TITLE = /^(?:dean|guy|prince|duke|king|marshal|bishop|baron|major)$/;
 
-/** "This" and "a", of French, Spanish, Italian and Portuguese, before a thing and its colour: "esta rosa roja". */
-const WHICH_ONE = /^(?:une|cette|una|esta|esa|uma|essa|questa)$/;
+/**
+ * "This", "a", "the" and whose it is, of French, Spanish, Italian and
+ * Portuguese, before a thing and its colour: "esta rosa roja", "la rose rouge".
+ */
+const WHICH_ONE = /^(?:une|la|ma|ta|sa|cette|una|esta|esa|mi|tu|su|uma|essa|minha|sua|questa|mia)$/;
 const COLOUR =
   /^(?:blanche|rouge|jaune|noire|verte|bleue|blanca|roja|amarilla|negra|verde|azul|branca|vermelha|amarela|preta|roxa|bianca|rossa|gialla|nera)$/;
 
+/** What asks for a verb and is asked of no one by name without a sign between: "please mark the case". */
+const ASKED_TO = /(?<![\p{L}\p{M}])(?:please|kindly)\s+$/iu;
+
 /** "Une pierre": a man's name after a feminine word is the stone. */
 const A_STONE = /^(?:une|cette) pierre$/;
+
+/** Whether a first name that is a verb as well is one there: after its subject, or after "please" with what it is done to. */
+const isDoneThere = (before: string, after: string): boolean =>
+  WORD_NEXT.test(after)
+    ? SUBJECT_BEFORE.test(before) || ASKED_TO.test(before)
+    : // "Are you mark?" asks who it is.
+      SUBJECT_BEFORE.test(before) && !/^\s*\?/.test(after);
 
 /**
  * Whether a first name in lower case is the word it also is, by what stands
@@ -320,6 +333,8 @@ export function saysTheWord(text: string, start: number, end: number): boolean {
     const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
     return saysWillThere(text, start, first, next) || VERB_AFTER.test(after);
   }
+  // "We hope to see her", "I mark it as paid": what the subject does.
+  if (isAVerbToo(first) && isDoneThere(before, after)) return true;
   if (THING_AFTER.get(first)?.test(after)) return true;
   if (A_STONE.test(`${previous} ${first}`)) return true;
   const next = folded(WORD_AFTER.exec(after)?.[1] ?? '');
