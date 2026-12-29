@@ -83,6 +83,7 @@ import { readJobResults, type JobResultsRead } from '../../core/engine/ingestJob
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   ANSWERED_TAG,
+  CUT_OFF_TAG,
   cutPartWay,
   FEED_CALL_TAG,
   FOUND_AFTER_STOP,
@@ -694,6 +695,68 @@ function owedLinesOf(call: SentCall, row: SentRow, id: string): string[] {
       ...(insertOnly ? { insertOnly } : {}),
     }),
   );
+}
+
+/**
+ * What the journal keeps of the rows it names, read line by line: the lookups
+ * each owes, and the last row it says was written, which is the one it stops
+ * at when the disk filled up, or the process was killed, before what that row
+ * owes was written after it.
+ */
+class RowsNamed {
+  /** The rows of the open calls the run wrote, by source id: the record each became. */
+  private readonly written = new Map<string, string>();
+  /** The lookups the journal owes a row, as `<source id> <field>`. */
+  private readonly owed = new Set<string>();
+  /** The rows marked already: see `CUT_OFF_TAG`. */
+  private readonly marked = new Set<string>();
+  private last: string | undefined;
+
+  /** @param openSources - The source ids of the rows of the open calls. */
+  constructor(private readonly openSources: ReadonlySet<string>) {}
+
+  /** The row `mapping` names, on the line `text`: one linked to was not written, and owes nothing. */
+  named(text: string, mapping: { sourceId: string; targetId: string }): void {
+    if (text.startsWith('["e"')) return;
+    this.last = mapping.sourceId;
+    // Found after the stop, its line says so itself.
+    if (text.endsWith(`"${FOUND_OWING_KEPT}"]`)) this.marked.add(mapping.sourceId);
+    if (this.openSources.has(mapping.sourceId)) {
+      this.written.set(mapping.sourceId, mapping.targetId);
+    }
+  }
+
+  /** Any other line of the journal: a lookup owed, a row marked. */
+  read(text: string): void {
+    const owes = text.startsWith('["o"') || text.startsWith('["w"');
+    if (!owes && !text.startsWith(`["${CUT_OFF_TAG}"`)) return;
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(value)) return;
+    if (owes) this.owed.add(`${String(value[3])} ${String(value[4])}`);
+    else this.marked.add(String(value[1]));
+  }
+
+  /** The lines that owe the rows of `calls` the lookups the journal was cut before, and mark the row it stops at. */
+  cutOff(calls: readonly SentCall[]): string[] {
+    const lines: string[] = [];
+    for (const call of calls) {
+      for (const row of call.rows) {
+        const id = this.written.get(row.sourceId);
+        if (id === undefined) continue;
+        const owes = row.owes.filter(({ field }) => !this.owed.has(`${row.sourceId} ${field}`));
+        lines.push(...owedLinesOf(call, { ...row, owes }, id));
+        if (call.owesKept && row.sourceId === this.last && !this.marked.has(row.sourceId)) {
+          lines.push(JSON.stringify([CUT_OFF_TAG, row.sourceId]));
+        }
+      }
+    }
+    return lines;
+  }
 }
 
 /**
@@ -1337,6 +1400,7 @@ export async function reconcileInFlight(
   // them: none of them a record of a call looked for in the window, and a
   // call read again by its job matches them again.
   const unattributed = new HashedKeys();
+  const rowsNamed = new RowsNamed(openSources);
   for (const line of journalLines(file)) {
     const kept = unattributedOf(line.text);
     if (kept) {
@@ -1349,14 +1413,18 @@ export async function reconcileInFlight(
       continue;
     }
     const mapping = mappingOf(line.text);
-    if (!mapping) continue;
+    if (!mapping) {
+      rowsNamed.read(line.text);
+      continue;
+    }
+    rowsNamed.named(line.text, mapping);
     if (openSources.has(mapping.sourceId)) mapped.add(mapping.sourceId);
     if (mapping.object === '' || objects.has(mapping.object)) {
       named.add(mapping.targetId.slice(0, 15));
     }
   }
 
-  const lines: string[] = [];
+  const lines = rowsNamed.cutOff(unanswered);
   const calls = heard
     ? withHeardAnswers(unanswered, heard, { mapped, named, lines }, outcome)
     : unanswered;

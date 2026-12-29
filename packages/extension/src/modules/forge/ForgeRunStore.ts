@@ -296,6 +296,15 @@ export const WITH_THEIR_RECORD_TAG = 't';
  * `ForgeRunStore.writtenByThePlatform`.
  */
 export const BY_THE_PLATFORM_TAG = 'b';
+/**
+ * The tag of a mark on a row the journal names and may stop at: what the row
+ * owes goes after its own line, and a disk that filled up between the two, or
+ * a process killed there, left the row owing nothing. Its lookups are owed
+ * beside the mark (`reconcileInFlight`), and its status as one of a row found
+ * after the stop: see `ForgeRunStore.wasFoundAfterStop`. A version that does
+ * not know it skips the line.
+ */
+export const CUT_OFF_TAG = 'z';
 /** The tag of a mark that says how the target holds a record owed a status: see {@link HeldAs}. */
 export const HELD_AS_TAG = 'k';
 /** The tag of a line of an article's publication, sent or refused: see `ForgeRunStore.publishing`. */
@@ -1629,7 +1638,8 @@ export class ForgeRunStore {
   /**
    * Whether `sourceId` is a row a call under way when an earlier part stopped
    * had written, found in the target since: its answer never came, and
-   * nothing it owed — the lookups it went in without — was kept with it.
+   * nothing it owed — the lookups it went in without — was kept with it. Or
+   * the row the journal was cut at, before what it owed ({@link CUT_OFF_TAG}).
    */
   wasFoundAfterStop(sourceId: string): boolean {
     return this.foundAfterStop.has(sourceId);
@@ -1837,6 +1847,10 @@ export class ForgeRunStore {
         this.createdBefore.add(String(value[1]));
         for (const id of value[2]) this.createdUnattributedKeys.add(recordKeyOf(String(id)));
       }
+      return;
+    }
+    if (tag === CUT_OFF_TAG) {
+      this.foundAfterStop.add(String(value[1]));
       return;
     }
     const code = CODE_OF_TAG[tag];

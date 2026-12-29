@@ -18,7 +18,7 @@ import {
   unreachableAfter,
   type InFlightTarget,
 } from './ForgeInFlight.js';
-import { ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
+import { CUT_OFF_TAG, ForgeRunStore, memoryRunFile } from './ForgeRunStore.js';
 import { insertCallsIn } from './insertCallJournal.js';
 import { buildBulkCsv } from '../../core/engine/bulkCsv.js';
 import type { JobResultsRead } from '../../core/engine/ingestJobRead.js';
@@ -495,6 +495,63 @@ describe('the insert calls a journal names no answer of, looked for in the targe
       expect(store.owed).toBe(2);
       expect(store.wasFoundAfterStop(source(4))).toBe(true);
       expect(store.owesUntold(source(4))).toBe(false);
+    });
+
+    /*
+     * Each row's own line goes before what it owes, and the disk can fill up,
+     * or the process be killed, between the two: named by the journal, the
+     * row was looked for no more, and its lookups stayed empty with no word.
+     */
+    it.each([
+      { cut: 'before any of its lookups', kept: 0 },
+      { cut: 'between two of its lookups', kept: 1 },
+    ])(
+      'owes the row the journal stops at what it lacks, the journal cut $cut',
+      async ({ kept }) => {
+        const owed = ['ReportsToId', 'MasterRecordId'].map((field, n) =>
+          JSON.stringify(['o', 'Contact', target(4), source(4), field, REPORTS_TO, n]),
+        );
+        const text = [
+          journalOwing().trimEnd(),
+          JSON.stringify(['c', source(3), target(3), 'Contact']),
+          JSON.stringify(['c', source(4), target(4), 'Contact']),
+          ...owed.slice(0, kept),
+          '',
+        ].join('\n');
+        const file = memoryRunFile(text);
+
+        await reconcileInFlight(file, targetHolding([held(3), held(4)]));
+
+        const lines = added(text, file.text());
+        expect(lines.filter(([tag]) => tag === 'c')).toEqual([]);
+        expect(lines.filter(([tag]) => tag === 'o').map((line) => JSON.stringify(line))).toEqual(
+          owed.slice(kept),
+        );
+        const store = ForgeRunStore.open(file);
+        expect(store.owed).toBe(2);
+        // And its status, were it written as a draft: nothing says it was owed.
+        expect([3, 4].map((n) => store.wasFoundAfterStop(source(n)))).toEqual([false, true]);
+        expect(store.owesUntold(source(4))).toBe(false);
+        expect(callsInFlight(file)).toBe(0);
+      },
+    );
+
+    it('says so once of a row whose call stays open', async () => {
+      const text = [
+        journalOwing().trimEnd(),
+        JSON.stringify(['c', source(4), target(4), 'Contact']),
+        '',
+      ].join('\n');
+      const file = memoryRunFile(text);
+      // The first contact is changed since: whether it is there cannot be told.
+      const changed = targetHolding([{ ...held(3), LastName: 'Renamed' }, held(4)]);
+
+      await reconcileInFlight(file, changed);
+      const once = file.text();
+      await reconcileInFlight(file, changed);
+
+      expect(added(text, once).map(([tag]) => tag)).toEqual(['o', 'o', CUT_OFF_TAG]);
+      expect(file.text()).toBe(once);
     });
 
     it('takes a call a journal of 1.61 kept, which says nothing of what its rows went in without, as one whose rows owe what they name', async () => {
