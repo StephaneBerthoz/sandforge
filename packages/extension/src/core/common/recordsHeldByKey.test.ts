@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { SoqlQuery } from './platformRecords.js';
-import { isHeldByAKey, recordsHeldByKey } from './recordsHeldByKey.js';
+import { isHeldByAKey, recordsHeldByKey, tellsItsCurrency } from './recordsHeldByKey.js';
 
 const BOOK = '01s000000000001AAA';
 const OTHER_BOOK = '01s000000000002AAA';
@@ -132,5 +132,19 @@ describe('the objects a key finds a record of', () => {
       "SELECT Id FROM ProductSellingModel WHERE SellingModelType = 'OneTime' AND PricingTerm = null AND PricingTermUnit = null LIMIT 2",
     );
     expect(await recordsHeldByKey(query, 'Account', [{ Name: 'Acme' }])).toEqual([undefined]);
+  });
+});
+
+describe('tellsItsCurrency', () => {
+  it('knows the currency a price goes in by its own, or where the target has none', () => {
+    const one = new Set([...MULTI].filter((name) => name !== 'CurrencyIsoCode'));
+
+    expect(tellsItsCurrency({ CurrencyIsoCode: 'EUR' }, MULTI)).toBe(true);
+    expect(tellsItsCurrency({}, one)).toBe(true);
+    // The org gives it one of its own.
+    expect(tellsItsCurrency({}, MULTI)).toBe(false);
+    expect(tellsItsCurrency({ CurrencyIsoCode: '' }, MULTI)).toBe(false);
+    // Its describe not read, nothing says the target has a single one.
+    expect(tellsItsCurrency({}, undefined)).toBe(false);
   });
 });

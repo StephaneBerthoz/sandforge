@@ -44,15 +44,21 @@ const PREFIX: Readonly<Record<string, string>> = {
 
 /**
  * A target that holds a price of the product in the standard book, at
- * `heldAt` when given; and `product`, for a reload to find by its name.
+ * `heldAt` when given; and `product`, for a reload to find by its name. Of
+ * several currencies, its price is in `heldIn`, and one sent without a
+ * currency goes in in dollars.
  */
-function pricedOrg(heldAt?: number, product?: string) {
+function pricedOrg(heldAt?: number, product?: string, heldIn?: string) {
   const price = {
     Id: HELD_PRICE,
     Pricebook2Id: STANDARD,
     Product2Id: product ?? PRODUCT,
     UnitPrice: heldAt,
+    ...(heldIn === undefined ? {} : { CurrencyIsoCode: heldIn }),
   };
+  /** A price as the target holds it once sent. */
+  const priced = (row: Row): Row =>
+    heldIn === undefined ? row : { CurrencyIsoCode: 'USD', ...row };
   const held: Record<string, Row[]> = {
     PricebookEntry: heldAt === undefined ? [] : [price],
     Product2: product === undefined ? [] : [{ Id: product, Name: 'Rack' }],
@@ -60,7 +66,10 @@ function pricedOrg(heldAt?: number, product?: string) {
   let next = 0;
   const refusalOf = (object: string, row: Row): string | undefined => {
     if (object === 'PricebookEntry') {
-      return held.PricebookEntry.some((p) => p.Product2Id === row.Product2Id)
+      const { Product2Id, CurrencyIsoCode } = priced(row);
+      return held.PricebookEntry.some(
+        (p) => p.Product2Id === Product2Id && p.CurrencyIsoCode === CurrencyIsoCode,
+      )
         ? 'DUPLICATE_VALUE: This price definition already exists in this price book'
         : undefined;
     }
@@ -78,7 +87,8 @@ function pricedOrg(heldAt?: number, product?: string) {
         const refused = refusalOf(object, row);
         if (refused) return { success: false, errors: [refused] };
         const id = `${PREFIX[object]}xx${String(++next).padStart(10, '0')}AAA`;
-        (held[object] ??= []).push({ ...row, Id: id });
+        const stored = object === 'PricebookEntry' ? priced(row) : row;
+        (held[object] ??= []).push({ ...stored, Id: id });
         return { id, success: true, errors: [] };
       }),
     ),
@@ -100,7 +110,10 @@ function pricedOrg(heldAt?: number, product?: string) {
       }),
       describe: vi.fn(async (_org: string, name: string) => ({
         name,
-        fields: (FIELDS[name] ?? []).map((field) => ({
+        fields: [
+          ...(FIELDS[name] ?? []),
+          ...(name === 'PricebookEntry' && heldIn !== undefined ? ['CurrencyIsoCode'] : []),
+        ].map((field) => ({
           name: field,
           type: 'string',
           createable: true,
@@ -243,6 +256,23 @@ describe('what a reload is said to write of the prices the target holds', () => 
     // An order and its line: the product, its price and its book are the target's.
     await expect(reload(pricedOrg(77, RACK), 2)).resolves.toMatchObject({ status: 'completed' });
     await expect(reload(pricedOrg(77, RACK), 1)).rejects.toThrow(/2 record/);
+  });
+
+  it('counts to insert a price the dataset holds without a currency, the target pricing the product in another', async () => {
+    // Extracted from an org of one currency, it names none: the target takes
+    // it in dollars, beside its own in euros.
+    const org = pricedOrg(77, RACK, 'EUR');
+    const plan = await planOf(org);
+
+    const counted = Object.fromEntries(plan.perObject.map((o) => [o.objectApiName, o]));
+    expect(counted.PricebookEntry).toMatchObject({ toInsert: 1, reusedFromCatalog: 0 });
+    expect(counted.OrderItem).not.toHaveProperty('listPricesLeftOut');
+    const report = await reload(org);
+    const loaded = Object.fromEntries(report.perObject.map((o) => [o.objectApiName, o]));
+    expect(loaded.PricebookEntry).toMatchObject({ inserted: 1, reused: 0 });
+    expect(org.held.PricebookEntry.map((p) => p.CurrencyIsoCode)).toEqual(['EUR', 'USD']);
+    // A price, an order and its line.
+    await expect(reload(pricedOrg(77, RACK, 'EUR'), 2)).rejects.toThrow(/3 record/);
   });
 
   it('counts to insert the price of a product the target prices nothing of', async () => {

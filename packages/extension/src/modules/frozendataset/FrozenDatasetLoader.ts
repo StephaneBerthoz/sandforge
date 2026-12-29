@@ -1724,8 +1724,10 @@ export class FrozenDatasetLoader {
     }
     const { refIndex } = prepared;
     const query = (soql: string) => this.deps.orgAccess.query(options.orgId, soql);
-    const held = await relationsHeldOfTheLoad({ relations, mapping, reused, purged, query });
-    const priced = await pricesHeldOfTheLoad({ prices, refIndex, mapping, reused, purged, query });
+    const describe = () => this.deps.orgAccess.describe(options.orgId, PRICEBOOK_ENTRY_OBJECT);
+    const inTheTarget = { mapping, reused, purged, query };
+    const held = await relationsHeldOfTheLoad({ relations, ...inTheTarget });
+    const priced = await pricesHeldOfTheLoad({ prices, refIndex, describe, ...inTheTarget });
     if (held.size + priced.size === 0) return prepared;
     return {
       ...prepared,

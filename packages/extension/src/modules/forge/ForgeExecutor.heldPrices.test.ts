@@ -170,9 +170,11 @@ const ORDER_GRAPH: ForgeGraph = {
 
 /**
  * The target: it keeps a product's code unique and names the one it holds, and
- * keeps one price per product, price book and currency, naming none.
+ * keeps one price per product, price book and currency, naming none. A price
+ * sent without its currency goes in in dollars. The source, of `oneCurrency`,
+ * has no field for it.
  */
-function target() {
+function target(oneCurrency = false) {
   const held: Record<string, FakeRow[]> = {
     Pricebook2: [{ Id: TARGET_BOOK, Name: 'Standard Price Book', IsStandard: true }],
   };
@@ -194,12 +196,17 @@ function target() {
     }
     if (object !== 'PricebookEntry') return undefined;
     const key = ['Pricebook2Id', 'Product2Id', 'CurrencyIsoCode'];
-    return held.PricebookEntry?.some((price) => key.every((name) => price[name] === row[name]))
+    const sent = { CurrencyIsoCode: 'USD', ...row } as Record<string, unknown>;
+    return held.PricebookEntry?.some((price) => key.every((name) => price[name] === sent[name]))
       ? 'DUPLICATE_VALUE: This price definition already exists in this price book'
       : undefined;
   };
   const deps = {
-    describeFields: vi.fn(async (_org: string, object: string) => FIELDS[object] ?? [field('Id')]),
+    describeFields: vi.fn(async (org: string, object: string) =>
+      (FIELDS[object] ?? [field('Id')]).filter(
+        ({ name }) => org !== 'src' || !oneCurrency || name !== 'CurrencyIsoCode',
+      ),
+    ),
     queryRecords: vi.fn(async (org: string, soql: string) => {
       try {
         return selectRows(org === 'src' ? SOURCE : held, soql);
@@ -212,7 +219,8 @@ function target() {
         const refused = refusal(object, row);
         if (refused !== undefined) return { id: '', success: false, errors: [refused] };
         const newId = id(PREFIX[object] ?? '000', ++next);
-        (held[object] ??= []).push({ ...(row as FakeRow), Id: newId });
+        const given: FakeRow = object === 'PricebookEntry' ? { CurrencyIsoCode: 'USD' } : {};
+        (held[object] ??= []).push({ ...given, ...(row as FakeRow), Id: newId });
         return { id: newId, success: true, errors: [] };
       }),
     ),
@@ -270,8 +278,8 @@ describe('ForgeExecutor, an opportunity cloned again into the org that holds its
 
 describe('ForgeExecutor, an order cloned into an org that prices one of its products otherwise', () => {
   /** The clone of the order, into an org that holds the first product at 120 where the source sells it at 100. */
-  async function cloneOrder(dryRun = false, { heldIn = 'USD' } = {}) {
-    const { deps, held } = target();
+  async function cloneOrder(dryRun = false, { heldIn = 'USD', oneCurrency = false } = {}) {
+    const { deps, held } = target(oneCurrency);
     held.Product2 = [{ Id: id('01t', 801), Name: 'Product 1', Code__c: 'C-1' }];
     held.PricebookEntry = [
       {
@@ -325,6 +333,26 @@ describe('ForgeExecutor, an order cloned into an org that prices one of its prod
     const { summary } = await cloneOrder(true, { heldIn: 'EUR' });
 
     expect(summary.wouldInsertCount).toBe(6);
+    expect(summary.listPricesLeftOut).toBeUndefined();
+  });
+
+  it('counts to insert a price read without a currency, which the org gives another than its own', async () => {
+    // Of an org of one currency, a price names none: the org holds one of the
+    // product in euros, and takes this one in dollars.
+    const told = { heldIn: 'EUR', oneCurrency: true };
+    const { summary } = await cloneOrder(true, told);
+    const real = await cloneOrder(false, told);
+
+    expect(real.held.PricebookEntry?.map((price) => price.CurrencyIsoCode)).toEqual([
+      'EUR',
+      'USD',
+      'USD',
+    ]);
+    expect(finishedRunStatus(real.summary)).toBe('success');
+    expect(summary.wouldInsertCount).toBe(real.summary.successCount);
+    expect(summary.existingRecords ?? []).not.toContainEqual(
+      expect.objectContaining({ objectApiName: 'PricebookEntry' }),
+    );
     expect(summary.listPricesLeftOut).toBeUndefined();
   });
 });

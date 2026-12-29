@@ -8,7 +8,8 @@
  * org a dry run said 2 prices to insert of a run that wrote none. So the
  * target is asked beforehand what the run asks it once refused
  * (`recordsHeldByKey`), for the rows a simulation prepared and for those a
- * gate reads of the source.
+ * gate reads of the source. A price that names no currency, in a target of
+ * several, stays among those to create (`tellsItsCurrency`).
  */
 
 import {
@@ -24,7 +25,7 @@ import {
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
 import { replacementCurrency, type RunCurrencies } from '../../core/common/recordCurrencies.js';
-import { recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
+import { recordsHeldByKey, tellsItsCurrency } from '../../core/common/recordsHeldByKey.js';
 import type { RecordsStoodFor } from './createOnlyKept.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import { settleSyncPrices, type StandardPricebooks } from './syncPrices.js';
@@ -91,8 +92,10 @@ export class PricesHeld {
     target: Pick<TargetWriteFields, 'fields'> | null | undefined,
     stoodFor?: RecordsStoodFor,
   ): Promise<{ held: ReadonlyMap<number, string> } | { unread: string }> {
+    const fields = target?.fields && new Set(target.fields.map(({ name }) => name));
     const places = payloads.flatMap((payload, at) =>
-      [payload[PRODUCT], payload[BOOK]].every((id) => isId(id) && !this.made.has(idKey(id)))
+      [payload[PRODUCT], payload[BOOK]].every((id) => isId(id) && !this.made.has(idKey(id))) &&
+      tellsItsCurrency(payload, fields)
         ? [at]
         : [],
     );
@@ -108,7 +111,7 @@ export class PricesHeld {
         this.once,
         PRICEBOOK_ENTRY_OBJECT,
         rows.map(({ values }) => ({ ...values })),
-        target?.fields && new Set(target.fields.map(({ name }) => name)),
+        fields,
       );
       ids.forEach((id, k) => {
         if (id !== undefined) held.set(places[k], id);

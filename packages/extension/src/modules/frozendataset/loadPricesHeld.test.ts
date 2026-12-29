@@ -27,6 +27,7 @@ const given = (over: Partial<Parameters<typeof pricesHeldOfTheLoad>[0]> = {}) =>
   reused: new Set(MAPPING.keys()),
   purged: new Set<string>(),
   query: query(),
+  describe: async () => ({ fields: [{ name: 'UnitPrice' }] }),
   ...over,
 });
 
@@ -41,6 +42,24 @@ describe('pricesHeldOfTheLoad', () => {
       `SELECT Id, Product2Id FROM PricebookEntry WHERE Pricebook2Id = '${BOOK}' ` +
         `AND Product2Id IN ('${WIDGET}')`,
     ]);
+  });
+
+  it('leaves to the insert a price without a currency, in a target of several, and links the others', async () => {
+    const [widget] = PRICES;
+    const held = { Id: HELD, Pricebook2Id: BOOK, Product2Id: WIDGET, CurrencyIsoCode: 'EUR' };
+    const describe = vi.fn(async () => ({ fields: [{ name: 'CurrencyIsoCode' }] }));
+    const ask = async (fields: Record<string, unknown>) => {
+      const asked = vi.fn(async (_soql: string) => [held]);
+      const prices = [{ ...widget, fields: { ...widget.fields, ...fields } }];
+      const found = await pricesHeldOfTheLoad(given({ prices, query: asked, describe }));
+      return { linked: found.size, asked: asked.mock.calls.length };
+    };
+
+    expect(await ask({ CurrencyIsoCode: 'EUR' })).toEqual({ linked: 1, asked: 1 });
+    expect(await ask({ CurrencyIsoCode: 'USD' })).toEqual({ linked: 0, asked: 1 });
+    expect(describe).not.toHaveBeenCalled();
+    expect(await ask({})).toEqual({ linked: 0, asked: 0 });
+    expect(describe).toHaveBeenCalledTimes(1);
   });
 
   it('leaves out a price a reload deletes first, and writes again', async () => {

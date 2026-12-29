@@ -16,7 +16,7 @@ import {
   withListPricesLeftOut,
 } from '../../core/common/orderLineListPrices.js';
 import type { SoqlQuery } from '../../core/common/platformRecords.js';
-import { recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
+import { recordsHeldByKey, tellsItsCurrency } from '../../core/common/recordsHeldByKey.js';
 
 /** A record of the dataset, as the target takes it, its lookups by referenceId. */
 interface LoadRecord {
@@ -28,6 +28,8 @@ interface LoadRecord {
  * Of the prices a load would send, by referenceId, those it links to one the
  * target holds of the same product, price book, selling model and currency:
  * of a product and a book the load reuses, any other having no price there.
+ * One that names no currency, in a target of several, is not told linked
+ * (`tellsItsCurrency`).
  *
  * @param input.purged - The prices, by the first fifteen characters of their
  *   id, a reload's purge deletes first: the load writes them again.
@@ -40,9 +42,11 @@ export async function pricesHeldOfTheLoad(input: {
   reused: { has(referenceId: string): boolean };
   purged: ReadonlySet<string>;
   query: SoqlQuery;
+  /** The target's describe of its prices, read when one of the load's names no currency. */
+  describe: () => Promise<{ fields: ReadonlyArray<{ name: string }> }>;
 }): Promise<Set<string>> {
   const { prices, refIndex, mapping, reused, purged, query } = input;
-  const asked = prices.flatMap(({ referenceId, fields }) => {
+  const reusing = prices.flatMap(({ referenceId, fields }) => {
     if (reused.has(referenceId)) return [];
     const payload: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(fields)) {
@@ -53,11 +57,16 @@ export async function pricesHeldOfTheLoad(input: {
     }
     return [{ referenceId, payload }];
   });
+  const fields = reusing.every(({ payload }) => tellsItsCurrency(payload, undefined))
+    ? undefined
+    : new Set((await input.describe()).fields.map(({ name }) => name));
+  const asked = reusing.filter(({ payload }) => tellsItsCurrency(payload, fields));
   if (asked.length === 0) return new Set();
   const held = await recordsHeldByKey(
     query,
     PRICEBOOK_ENTRY_OBJECT,
     asked.map(({ payload }) => payload),
+    fields,
   );
   return new Set(
     asked.flatMap(({ referenceId }, at) => {

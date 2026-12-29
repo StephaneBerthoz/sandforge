@@ -81,19 +81,51 @@ const SOURCE_ROWS: Record<string, Array<Record<string, unknown>>> = {
   ],
 };
 
-/** The target: one product it matches, priced; every statement it is asked, kept. */
-function targetOrg(refusal?: string) {
+/** The describes of a target of several currencies. */
+const OF_SEVERAL_CURRENCIES: Record<string, TargetWriteFields> = {
+  ...DESCRIBES,
+  PricebookEntry: targetWriteFieldsOf({
+    name: 'PricebookEntry',
+    fields: [
+      lookup('Pricebook2Id', 'Pricebook2'),
+      lookup('Product2Id', 'Product2'),
+      field('UnitPrice', 'currency', { scale: 2 }),
+      field('CurrencyIsoCode', 'picklist'),
+      key,
+    ],
+  }),
+};
+
+/**
+ * The target: one product it matches, priced; every statement it is asked,
+ * kept. Of several currencies, it prices the product in `pricedIn` and gives
+ * a price sent without a currency its own, the dollar.
+ */
+function targetOrg(refusal?: string, pricedIn?: string) {
   const held: Record<string, Array<Record<string, unknown>>> = {
     Product2: [{ Id: HELD_PRODUCT, Name: 'Widget', Ref__c: 'W' }],
     PricebookEntry: [
-      { Id: HELD_PRICE, Pricebook2Id: TARGET_BOOK, Product2Id: HELD_PRODUCT, UnitPrice: 77 },
+      {
+        Id: HELD_PRICE,
+        Pricebook2Id: TARGET_BOOK,
+        Product2Id: HELD_PRODUCT,
+        UnitPrice: 77,
+        ...(pricedIn === undefined ? {} : { CurrencyIsoCode: pricedIn }),
+      },
     ],
   };
   const asked: string[] = [];
   let next = 100;
-  const create = (object: string, record: Record<string, unknown>): OperationOutcome => {
+  const create = (object: string, sent: Record<string, unknown>): OperationOutcome => {
+    const record =
+      object === 'PricebookEntry' && pricedIn !== undefined
+        ? { CurrencyIsoCode: 'USD', ...sent }
+        : sent;
     if (object === 'PricebookEntry') {
-      const same = (held[object] ?? []).find((row) => row.Product2Id === record.Product2Id);
+      const same = (held[object] ?? []).find(
+        (row) =>
+          row.Product2Id === record.Product2Id && row.CurrencyIsoCode === record.CurrencyIsoCode,
+      );
       if (same) {
         const errors = ['DUPLICATE_VALUE: This price definition already exists in this price book'];
         return { success: false, errors, existingId: String(same.Id) };
@@ -210,9 +242,10 @@ function countingGate() {
 function orchestrator(
   target: ReturnType<typeof targetOrg>,
   deps: Partial<SyncOrchestratorDeps> = {},
+  describes = DESCRIBES,
 ) {
   const unused = async (): Promise<OperationOutcome[]> => [];
-  const describeTargetFields = async (object: string) => DESCRIBES[object];
+  const describeTargetFields = async (object: string) => describes[object];
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: target.insert,
@@ -303,6 +336,55 @@ describe('SyncOrchestrator — the prices the target holds already', () => {
       success: 1,
       linkedToExisting: { records: 1 },
     });
+  });
+
+  it('counts to create a price read without a currency, in a target that prices the product in another', async () => {
+    // Read of an org of one currency, a price names none, and goes in the one
+    // the target gives it: announced linked to the price in euros, it went in
+    // in dollars beside it, past the bound the run was given.
+    const target = targetOrg(undefined, 'EUR');
+    const { counted, gate } = countingGate();
+
+    const simulation = await orchestrator(
+      targetOrg(undefined, 'EUR'),
+      { writeGate: gate },
+      OF_SEVERAL_CURRENCIES,
+    ).simulate(CONFIG);
+    const result = await orchestrator(target, { writeGate: gate }, OF_SEVERAL_CURRENCIES).execute(
+      CONFIG,
+    );
+
+    expect(result.objectResults[1]).toMatchObject({ success: 2, skipped: 0 });
+    expect(target.held.PricebookEntry.map((row) => row.CurrencyIsoCode)).toEqual([
+      'EUR',
+      'USD',
+      'USD',
+    ]);
+    expect(simulation.objects[1]).toMatchObject({ insert: 2, skipped: 0 });
+    expect(simulation.objects[1]).not.toHaveProperty('pricesLinked');
+    // The gate of the simulation, then of the run.
+    expect(counted.map((write) => rowsOf(write).PricebookEntry)).toEqual([2, 2]);
+    expect(counted.map((write) => write.pricesLinked ?? 0)).toEqual([0, 0]);
+  });
+
+  it('links a price that names its currency to the one the target holds in it, and no other', async () => {
+    const prices = SOURCE_ROWS.PricebookEntry.map((row) => ({ ...row, CurrencyIsoCode: 'EUR' }));
+    for (const [pricedIn, insert, pricesLinked] of [
+      ['EUR', 1, 1],
+      ['USD', 2, undefined],
+    ] as const) {
+      const simulation = await orchestrator(
+        targetOrg(undefined, pricedIn),
+        {
+          querySource: async (_org, { objectApiName }) =>
+            objectApiName === 'PricebookEntry' ? prices : SOURCE_ROWS[objectApiName],
+        },
+        OF_SEVERAL_CURRENCIES,
+      ).simulate(CONFIG);
+
+      expect(simulation.objects[1].insert).toBe(insert);
+      expect(simulation.objects[1].pricesLinked).toBe(pricesLinked);
+    }
   });
 
   it('asks the target nothing of the prices of products the run creates', async () => {

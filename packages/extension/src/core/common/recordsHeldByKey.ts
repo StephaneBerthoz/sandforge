@@ -40,6 +40,23 @@ function idOf(value: unknown): string {
   return typeof value === 'string' ? value.slice(0, 15) : '';
 }
 
+/**
+ * Whether the currency `price` goes in is told before it is sent: it names
+ * one, or the target's prices have none. A price read of an org of one
+ * currency names none, and an org of several gives it one nothing here reads:
+ * the price held of its product may be in another, and the org takes both. A
+ * describe that was not read tells nothing.
+ *
+ * @param targetFields - The names of the fields the target's `PricebookEntry` has.
+ */
+export function tellsItsCurrency(
+  price: Readonly<Record<string, unknown>>,
+  targetFields: ReadonlySet<string> | undefined,
+): boolean {
+  const currency = price[CURRENCY];
+  return (typeof currency === 'string' && currency !== '') || targetFields?.has(CURRENCY) === false;
+}
+
 /** Whether the target's price `held` is the one `sent` was refused for. */
 function samePrice(held: Record<string, unknown>, sent: Record<string, unknown>): boolean {
   if (idOf(held[PRODUCT]) !== idOf(sent[PRODUCT])) return false;
