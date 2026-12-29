@@ -384,6 +384,7 @@ import {
   type RewindJournalRead,
 } from './rewindJournal.js';
 import { CHECKPOINT_VALUE_NOT_TAKEN, RefusedValues } from './refusedValues.js';
+import { readerByStamp, readingByStamp } from './readByStamp.js';
 import { addMadeWithout, madeUpFor, madeWithout } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { noteRewindEnded, OrgClockWatch } from './rewindLedger.js';
@@ -2048,7 +2049,9 @@ class Rewind {
     this.org = this.clock.watched(count.org);
     this.signal = deps.signal;
     this.now = deps.now ?? (() => new Date());
-    this.kept = keepingDescribes(compositeReader(this.org, this.signal));
+    this.kept = keepingDescribes(
+      readerByStamp(compositeReader(this.org, this.signal), request.checkpoint.objects),
+    );
     this.picked = request.objects !== undefined ? new Set(request.objects) : undefined;
   }
 
@@ -4519,7 +4522,7 @@ class Rewind {
           counted?: (id: string, as: 'restored' | 'alreadyGone') => void,
         ): Promise<SyncRestoreOutcome> => {
           const outcome = await restoreOverwrites({
-            org: this.org,
+            org: readingByStamp(this.org, checkpoint.objects),
             plan: [{ objectApiName, backup: checkpoint.snapshotId, ids: [...chunk] }],
             backups: writtenBack(index.chunk(chunk), objectApiName, written, rows, this.leftFields),
             fields: { [objectApiName]: [...written] },

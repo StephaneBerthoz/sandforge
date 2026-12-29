@@ -1,0 +1,77 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  COLLEAGUE,
+  SINCE,
+  T0,
+  clock,
+  contact,
+  previewed,
+  removeTaken,
+  resultOf,
+  rewound,
+  taken,
+  undone,
+} from '../../test/rewindTestOrg.js';
+import {
+  EMAIL_OBJECTS,
+  RELATION,
+  EmailOrg,
+  anEmail,
+  email,
+  relation,
+} from '../../test/rewindEmailOrg.js';
+
+vi.mock('../../core/connection/ConnectionHelper.js', () => ({
+  getJsforceConnection: vi.fn(),
+}));
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/** Deletes a relation, which Undo may not bring back alone. */
+const NO_UNDO = { request: { acceptNoUndo: true } };
+
+beforeEach(() => {
+  clock.now = T0;
+});
+
+afterEach(() => {
+  removeTaken();
+});
+
+describe('the relations of an email, which say neither when they were last changed nor by whom', () => {
+  it('are read, given back and deleted as any other record, and so by the undo', async () => {
+    const t = await taken(anEmail, new EmailOrg(), EMAIL_OBJECTS);
+    clock.now = SINCE;
+    t.org.edit(RELATION, relation(2), { RelationId: contact(1) }, COLLEAGUE);
+    t.org.add(RELATION, {
+      Id: relation(9),
+      EmailMessageId: email(1),
+      RelationType: 'CcAddress',
+      RelationAddress: 'late@example.com',
+      RelationId: null,
+      CreatedById: COLLEAGUE,
+      LastModifiedById: COLLEAGUE,
+    });
+    const diff = await previewed(t);
+
+    const result = resultOf(await rewound(t, diff.previewId, NO_UNDO));
+
+    expect(result.unread ?? []).toEqual([]);
+    expect(result.status).toBe('success');
+    const now = (): unknown[] => t.org.all(RELATION).map((row) => [row.Id, row.RelationId]);
+    expect(now().sort()).toEqual([
+      [relation(1), contact(1)],
+      [relation(2), contact(2)],
+      [relation(3), null],
+    ]);
+
+    const undo = await undone(t, result.rewindId);
+
+    expect(undo.notes ?? []).toEqual([]);
+    expect(undo.residual).toEqual([]);
+    expect(now()).toContainEqual([relation(2), contact(1)]);
+  });
+});

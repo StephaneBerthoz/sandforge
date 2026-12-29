@@ -110,6 +110,7 @@ import { classFileOf, rewindDiff } from './rewindDiff.js';
 import { nameDuplicateSets, setsNamed } from './rewindDuplicateSets.js';
 import { maskedAfterList } from './sinceAccepted.js';
 import { spooledRows } from './orgStreams.js';
+import { readerByStamp } from './readByStamp.js';
 import { sayRequired, type RequiredAside } from './remadeRequired.js';
 import { remakingUnderway } from './remakingUnderway.js';
 import { diffOfPicked, planSelection, snapshotRowsOf } from './rewindPlan.js';
@@ -442,7 +443,10 @@ export async function previewCheckpoint(
   if (!guard.allowed) return { previewed: false, refusal: guard.refusal };
 
   const budget = await readBudget(org, orgName);
-  const kept = keepingDescribes(org, compositeReader(org, signal));
+  const kept = keepingDescribes(
+    org,
+    readerByStamp(compositeReader(org, signal), request.checkpoint.objects),
+  );
   const access = await actAccessOf({
     grants: guard.grants,
     ...(userId !== undefined ? { userId } : {}),

@@ -140,6 +140,7 @@ import {
   type SpooledUndoPlans,
 } from './rewindJournal.js';
 import { SNAPSHOT_CHUNK_IDS } from './snapshotIndex.js';
+import { readingByStamp } from './readByStamp.js';
 import { DUPLICATE_SET_OBJECT, itemsNotBack, setsLeftOf } from './rewindDuplicateSets.js';
 import { RecordKeySet, type IdSpool } from './spooledRunRecords.js';
 import { landedLate } from './undoUnderway.js';
@@ -157,7 +158,10 @@ export interface UndoRewindInput {
    * comes back from the recycle bin comes parents first, and a custom
    * setting's rows once what goes back to the bin is gone.
    */
-  objects: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'readOrder' | 'customSetting'>>;
+  objects: ReadonlyArray<
+    Pick<CheckpointObject, 'objectApiName' | 'readOrder' | 'customSetting'> &
+      Partial<Pick<CheckpointObject, 'fields'>>
+  >;
   /**
    * The org; its inserts are what the links the rewind removed are inserted
    * again through: an org that takes none has them refused, named.
@@ -886,6 +890,7 @@ async function undoFrom(
   input: UndoRewindInput,
 ): Promise<UndoRewindOutcome> {
   const { org, signal } = input;
+  const reads = readingByStamp(org, input.objects);
   // When the rewind last wrote, and how far ahead the org's clock was then, as
   // its journal says: a record the org dates later was changed since. Asked as
   // the undo runs, the org's clock is set against a machine's that may have
@@ -1077,7 +1082,7 @@ async function undoFrom(
         }
         const held = { ...stampsBefore, ...restamped };
         const call = await restoreOverwrites({
-          org,
+          org: reads,
           plan: [{ objectApiName, backup: plans.backup, ids: chunk }],
           backups: valuesBefore,
           ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),
@@ -1114,7 +1119,7 @@ async function undoFrom(
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;
       const rewindEnd = await runEndOnOrgClock(org, lastWriteAt, orgAheadMs ?? ahead);
       untouched = await unchangedSince(
-        org,
+        reads,
         plans.giveBack,
         rewindEnd,
         stampsBefore,
@@ -1415,7 +1420,7 @@ async function undoFrom(
   if (restored && status !== 'cancelled') {
     const notGiven = new RecordKeySet();
     for (const id of restored.left) notGiven.add(id);
-    residual = await stillDiffering(org, plans, valuesBefore, notGiven, givenWithout, notes);
+    residual = await stillDiffering(reads, plans, valuesBefore, notGiven, givenWithout, notes);
   }
   // The duplicate record sets it brought back, read again with their items:
   // run for real, an undo brought a set back empty, its items still deleted,

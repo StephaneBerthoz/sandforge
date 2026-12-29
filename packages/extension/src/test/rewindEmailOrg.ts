@@ -1,0 +1,268 @@
+/**
+ * The memory org of a rewind's tests (`rewindTestOrg.ts`), with emails: it
+ * writes the relations and the tasks of an email itself, as Salesforce does.
+ *
+ * As it takes an email it writes a relation to each of its addresses, and
+ * refuses a second one by address alone. An email on no case is given a task
+ * with it, and may name none. As relations tie an email to its contacts, it
+ * deletes the task the email names, and writes one a contact, the email naming
+ * the first.
+ *
+ * Lives under `src/test/`: a helper, not a suite. A test file that takes a
+ * checkpoint of it mocks what `rewindTestOrg.ts` says.
+ */
+
+import {
+  CHILDREN,
+  COLLEAGUE,
+  FIELDS,
+  STAMP_FIELDS,
+  contact,
+  id,
+  opportunity,
+  writable,
+  RewindTestOrg,
+  type Taken,
+} from './rewindTestOrg.js';
+import { MEMORY_ORG_USER } from './memoryRemovalOrg.js';
+
+export const EMAIL = 'EmailMessage';
+export const RELATION = 'EmailMessageRelation';
+export const kase = (n: number): string => id('500', n);
+export const email = (n: number): string => id('02s', n);
+export const relation = (n: number): string => id('0CZ', n);
+export const task = (n: number): string => id('00T', n);
+const lookup = (name: string, to: string[], extra: Record<string, unknown> = {}) =>
+  writable(name, 'reference', { referenceTo: to, ...extra });
+
+type Row = Record<string, unknown>;
+type Answers = Array<{ id?: string; success: boolean; errors?: unknown[] }>;
+
+/** Writes the relations and the tasks of its emails as Salesforce does. */
+export class EmailOrg extends RewindTestOrg {
+  /** The tasks it deleted itself, as it tied their email. */
+  readonly lost: string[] = [];
+  private platform = 0;
+
+  constructor() {
+    super({
+      fields: {
+        ...FIELDS,
+        Case: [...STAMP_FIELDS, writable('Subject')],
+        [EMAIL]: [
+          ...STAMP_FIELDS,
+          writable('Subject'),
+          writable('ToAddress'),
+          lookup('ParentId', ['Case'], { updateable: false }),
+          lookup('RelatedToId', ['Case', 'Opportunity']),
+          lookup('ActivityId', ['Task'], { updateable: false }),
+        ],
+        [RELATION]: [
+          ...STAMP_FIELDS.filter(({ name }) => !name.startsWith('LastModified')),
+          lookup('EmailMessageId', [EMAIL], { updateable: false }),
+          lookup('RelationId', ['Contact', 'User']),
+          writable('RelationType', 'string', { updateable: false }),
+          writable('RelationAddress', 'string', { updateable: false }),
+        ],
+        Task: [
+          ...STAMP_FIELDS,
+          writable('Subject'),
+          writable('Description', 'textarea', { filterable: false }),
+          writable('Status'),
+          writable('Notes__c'),
+          writable('TaskSubtype', 'string', { updateable: false }),
+          lookup('WhoId', ['Contact']),
+          lookup('WhatId', ['Case', 'Opportunity']),
+        ],
+      },
+      children: {
+        ...CHILDREN,
+        Case: [
+          { childSObject: 'Task', field: 'WhatId', cascadeDelete: true },
+          { childSObject: EMAIL, field: 'ParentId', cascadeDelete: true },
+        ],
+        [EMAIL]: [{ childSObject: RELATION, field: 'EmailMessageId', cascadeDelete: true }],
+      },
+    });
+    this.comesBackOnlyWithParent.add(RELATION);
+    this.refuseCreate = (objectApiName, record) => this.refused(objectApiName, record);
+  }
+
+  /** What Salesforce answers a copy it does not take. */
+  private refused(
+    objectApiName: string,
+    record: Row,
+  ): { statusCode: string; message: string } | undefined {
+    if (objectApiName === EMAIL && !onACase(record) && record.ActivityId) {
+      return {
+        statusCode: 'INSUFFICIENT_ACCESS_OR_READONLY',
+        message: 'you cannot modify this field',
+      };
+    }
+    if (objectApiName === RELATION && !record.RelationId) {
+      return { statusCode: 'INVALID_OPERATION', message: 'operation not allowed' };
+    }
+    return undefined;
+  }
+
+  override async create(objectApiName: string, records: Row[]): Promise<unknown> {
+    if (objectApiName === RELATION) return this.tie(records);
+    const answers = (await super.create(objectApiName, records)) as Answers;
+    if (objectApiName !== EMAIL) return answers;
+    answers.forEach(({ id: made }, at) => {
+      if (made === undefined) return;
+      const sent = records[at];
+      for (const address of String(sent.ToAddress ?? '').split(';')) {
+        this.write(RELATION, {
+          EmailMessageId: made,
+          RelationType: 'ToAddress',
+          RelationAddress: address.trim(),
+          RelationId: null,
+        });
+      }
+      if (!onACase(sent)) this.name(made, this.taskOf(sent, null));
+    });
+    return answers;
+  }
+
+  /** The relations sent: the one of its address is tied, and the tasks of the email written again. */
+  private async tie(records: Row[]): Promise<Answers> {
+    const kept = records.filter((record) => this.refused(RELATION, record) === undefined);
+    const held = (record: Row): Row | undefined =>
+      this.all(RELATION).find(
+        (each) =>
+          each.EmailMessageId === record.EmailMessageId &&
+          each.RelationAddress === record.RelationAddress,
+      );
+    const answers = (await super.create(
+      RELATION,
+      records.filter((record) => !held(record) || !kept.includes(record)),
+    )) as Answers;
+    const all = records.map((record): Answers[number] => {
+      const row = kept.includes(record) ? held(record) : undefined;
+      if (!row) return answers.shift() ?? { success: false };
+      this.edit(RELATION, String(row.Id), { RelationId: record.RelationId }, MEMORY_ORG_USER);
+      return { id: String(row.Id), success: true, errors: [] };
+    });
+    for (const made of new Set(kept.map((record) => String(record.EmailMessageId)))) {
+      const row = this.all(EMAIL).find((each) => each.Id === made);
+      if (!row) continue;
+      if (typeof row.ActivityId === 'string') {
+        this.lost.push(row.ActivityId);
+        this.trash('Task', row.ActivityId, MEMORY_ORG_USER);
+      }
+      const people = kept.filter((record) => record.EmailMessageId === made);
+      const [first] = people.map(({ RelationId }) => this.taskOf(row, String(RelationId)));
+      this.name(made, first);
+    }
+    return all;
+  }
+
+  private name(emailId: string, taskId: string): void {
+    this.edit(EMAIL, emailId, { ActivityId: taskId }, MEMORY_ORG_USER);
+  }
+
+  private taskOf(of: Row, who: string | null): string {
+    return this.write('Task', {
+      TaskSubtype: 'Email',
+      WhoId: who,
+      WhatId: of.ParentId ?? of.RelatedToId,
+      Subject: `Email: ${String(of.Subject)}`,
+      Description: `To: ${String(of.ToAddress)}`,
+      Status: 'Completed',
+      Notes__c: null,
+    });
+  }
+
+  private write(objectApiName: string, row: Row): string {
+    const prefix = objectApiName === 'Task' ? '00T' : '0CZ';
+    const made = `${prefix}P${String(++this.platform).padStart(11, '0')}AAA`;
+    this.add(objectApiName, {
+      ...row,
+      Id: made,
+      CreatedById: MEMORY_ORG_USER,
+      LastModifiedById: MEMORY_ORG_USER,
+    });
+    return made;
+  }
+}
+
+const onACase = (record: Row): boolean =>
+  [record.ParentId, record.RelatedToId].some((to) => String(to).startsWith('500'));
+
+/** The objects a checkpoint of the emails below holds. */
+export const EMAIL_OBJECTS = ['Contact', 'Case', 'Opportunity', 'Task', EMAIL, RELATION];
+
+/** What the email of a test is on, and whom its first addresses are of. */
+interface TheEmail {
+  /** The record it is on: the case, unless said. */
+  on?: string;
+  /** How many contacts it is tied to, each of one of its addresses: both, unless said. */
+  people?: 0 | 1 | 2;
+}
+
+/**
+ * An email to two people and to an address that is nobody's, on a case or on
+ * an opportunity, with its relations and the task of each contact it is tied
+ * to — of nobody, when it is tied to none — with what someone typed on it.
+ */
+export function anEmail(org: RewindTestOrg, { on = kase(1), people = 2 }: TheEmail = {}): void {
+  org.add('Case', { Id: kase(1), Subject: 'A request' });
+  org.add('Opportunity', { Id: opportunity(1), Name: 'Deal', AccountId: null });
+  for (const n of [1, 2]) {
+    org.add('Contact', { Id: contact(n), LastName: `Person ${n}`, AccountId: null });
+  }
+  for (const n of people === 2 ? [1, 2] : [1]) {
+    org.add('Task', {
+      Id: task(n),
+      TaskSubtype: 'Email',
+      WhoId: people === 0 ? null : contact(n),
+      WhatId: on,
+      Subject: 'Email: Your request',
+      Description: `Typed on ${n}`,
+      Status: 'Completed',
+      Notes__c: `Note ${n}`,
+    });
+  }
+  const addresses = ['one@example.com', 'two@example.com', 'desk@example.com'];
+  org.add(EMAIL, {
+    Id: email(1),
+    Subject: 'Your request',
+    ToAddress: addresses.join('; '),
+    ParentId: on.startsWith('500') ? on : null,
+    RelatedToId: on,
+    ActivityId: task(1),
+  });
+  addresses.forEach((address, at) =>
+    org.add(RELATION, {
+      Id: relation(at + 1),
+      EmailMessageId: email(1),
+      RelationType: 'ToAddress',
+      RelationAddress: address,
+      RelationId: at < people ? contact(at + 1) : null,
+    }),
+  );
+}
+
+/** Delete the records of `objects` as a colleague, then empty them from the recycle bin. */
+export function goneForGood(t: Taken, objects: readonly string[]): void {
+  const records = objects.flatMap((name) => t.org.all(name).map(({ Id }) => [name, Id] as const));
+  for (const [name, recordId] of records) {
+    if (t.org.all(name).some(({ Id }) => Id === recordId)) t.org.trash(name, recordId, COLLEAGUE);
+  }
+  for (const [, recordId] of records) t.org.purge(recordId);
+}
+
+/** The org's tasks: whom each is of, what it is on, and what was typed on it. */
+export const tasksOf = (org: RewindTestOrg): unknown[][] =>
+  org
+    .all('Task')
+    .map((row) => [row.WhoId, row.WhatId, row.Description, row.Notes__c])
+    .sort();
+
+/** The org's relations: the address of each, and whom it is tied to. */
+export const relationsOf = (org: RewindTestOrg): unknown[][] =>
+  org
+    .all(RELATION)
+    .map((row) => [row.RelationAddress, row.RelationId])
+    .sort();
