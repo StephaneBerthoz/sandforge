@@ -12,6 +12,7 @@ import type {
 import type { SforceLimitInfo } from '../../core/common/sforceLimitParser.js';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
+import { copiesNotWritten } from './invitedCopies.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
 import type { ValueInstead } from './maskedValues.js';
 import type { ReadBackCount } from './maskingResume.js';
@@ -26,6 +27,8 @@ export interface MaskingTally extends ReadBackCount {
   masked: number;
   /** Rows read none of whose masked fields held anything: done, with nothing to write. */
   nothingToMask: number;
+  /** Of those, the copies of an event in its invitees' calendars, written with the event. */
+  copies?: number;
   /** Rows the org refused to update: they keep their original values. */
   refused: number;
   /**
@@ -403,6 +406,12 @@ export function leftByObject(tallies: readonly MaskingTally[]): string {
     .join(', ');
 }
 
+/** What a run's message says of the copies of events it read and did not write; empty when none. */
+export function copiesSentence(tallies: readonly MaskingTally[]): string {
+  const copies = tallies.reduce((sum, t) => sum + (t.copies ?? 0), 0);
+  return copies === 0 ? '' : ` ${copiesNotWritten(copies)}.`;
+}
+
 /** What a result says of a field: the records that keep a value there are named whatever the field. */
 function withoutItsIds({ keptIds: _, ...said }: ValueInstead): MaskedValueInstead {
   return said;
@@ -425,6 +434,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   failed: number;
   notMasked: number;
   nothingToMask?: number;
+  copies?: number;
   alreadyMasked?: number;
   notInSnapshot?: number;
   notInSnapshotIds?: string[];
@@ -450,6 +460,7 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
     failed: t.refused,
     notMasked: notMasked(t),
     ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
+    ...(t.copies ? { copies: t.copies } : {}),
     ...(t.readBack ? { alreadyMasked: t.alreadyMasked ?? 0 } : {}),
     ...(t.notInSnapshot
       ? { notInSnapshot: t.notInSnapshot, notInSnapshotIds: t.notInSnapshotIds ?? [] }

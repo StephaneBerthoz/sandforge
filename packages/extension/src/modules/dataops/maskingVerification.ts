@@ -71,6 +71,7 @@ import {
 } from '@sandforge/shared';
 
 import { contactPointOf } from '../../core/precheck/PIIDetector.js';
+import { COPY_FLAG } from '../../core/common/calendarRows.js';
 import { ACCOUNT } from '../../core/common/platformRecords.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { RequestBoundError } from '../../core/connection/requestTally.js';
@@ -141,6 +142,7 @@ const NOT_MASKED_COLUMNS: ReadonlySet<string> = new Set([
   'id',
   'attributes',
   PERSON_ACCOUNT_FLAG.toLowerCase(),
+  COPY_FLAG.toLowerCase(),
 ]);
 
 /**

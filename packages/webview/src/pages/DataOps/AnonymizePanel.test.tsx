@@ -698,7 +698,7 @@ describe('AnonymizePanel', () => {
       ).toBeTruthy();
     });
 
-    it('says how many of the rows Salesforce archived, which a run masks with the others', () => {
+    it('says how many of the rows Salesforce archived, which a run masks with the others, and how many are copies of an event, which it does not write', () => {
       const { rerender } = render(
         <AnonymizePanel
           orgName="dev1"
@@ -711,6 +711,7 @@ describe('AnonymizePanel', () => {
                 objectApiName: 'Event',
                 count: 3000,
                 archived: 1200,
+                copies: 850,
                 backedUp: 0,
                 truncated: false,
               },
@@ -722,6 +723,10 @@ describe('AnonymizePanel', () => {
       expect(screen.getByTestId('restore-coverage-archived').textContent).toBe(
         'Records Salesforce archived are among them, and the run masks them too: Event 1,200, ' +
           'Task (Not counted).',
+      );
+      expect(screen.getByTestId('restore-coverage-copies').textContent).toBe(
+        'Copies of events in invitees’ calendars are among them, and the run does not write them: ' +
+          'Salesforce writes them with the event: Event 850.',
       );
 
       rerender(
@@ -739,6 +744,7 @@ describe('AnonymizePanel', () => {
         />,
       );
       expect(screen.queryByTestId('restore-coverage-archived')).toBeNull();
+      expect(screen.queryByTestId('restore-coverage-copies')).toBeNull();
     });
 
     it('names the fields the backup keeps and a restore leaves as the org holds them', () => {

@@ -154,6 +154,20 @@ describe('MaskingKept', () => {
     return { mark, run };
   };
 
+  it('keeps none of the flags a masking reads beside the fields it writes', async () => {
+    const { mark, run } = keeping();
+    run.reads('Event', 'Id, Subject, IsChild');
+    run.reads('Account', 'Id, Name, IsPersonAccount');
+
+    await run.beforeWrite('Event');
+    await run.beforeWrite('Account');
+
+    expect(mark.mock.calls.map(([, { fields }]) => fields as string[])).toEqual([
+      ['Event.Subject'],
+      ['Account.Name'],
+    ]);
+  });
+
   it('keeps the fields of an object before its first write alone, then what the run wrote over as it ends, with the rows of each object it read to its end', async () => {
     const { mark, run } = keeping();
     const contacts = [{ Id: '003000000000001AAA' }, { Id: '003000000000002AAA' }];

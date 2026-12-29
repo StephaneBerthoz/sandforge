@@ -428,15 +428,16 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
   const short = coverage.objects
     .filter((o) => o.truncated || (o.count !== null && o.count > o.backedUp))
     .map((o) => o.objectApiName);
+  const someOf = (figure: 'archived' | 'copies'): string[] =>
+    coverage.objects.flatMap(({ objectApiName, [figure]: some }) => {
+      if (some === null) return [`${objectApiName} (${t('dataops.coverage.notCounted')})`];
+      return (some ?? 0) > 0 ? [`${objectApiName} ${formatNumber(some ?? 0)}`] : [];
+    });
   // The tasks and events Salesforce archived, which a list of the org leaves
-  // out: the run masks them, and says so before it does.
-  const archived = coverage.objects
-    .filter((o) => o.archived === null || (o.archived ?? 0) > 0)
-    .map((o) =>
-      typeof o.archived === 'number'
-        ? `${o.objectApiName} ${formatNumber(o.archived)}`
-        : `${o.objectApiName} (${t('dataops.coverage.notCounted')})`,
-    );
+  // out: the run masks them, and says so before it does. Nor are the copies of
+  // an event in its invitees' calendars written: they are counted, and said.
+  const archived = someOf('archived');
+  const copies = someOf('copies');
   // What the backup keeps and no restore sends back: said before the run
   // masks, as the restore says it once it ends.
   const notWritable = coverage.objects.flatMap((o) =>
@@ -527,6 +528,11 @@ const RestoreCoverage: React.FC<{ coverage: AnonymizeCoverage }> = ({ coverage }
       {archived.length > 0 && (
         <span className="text-xs text-text-primary" data-testid="restore-coverage-archived">
           {t('dataops.coverage.archived', { objects: archived.join(', ') })}
+        </span>
+      )}
+      {copies.length > 0 && (
+        <span className="text-xs text-text-primary" data-testid="restore-coverage-copies">
+          {t('dataops.coverage.copies', { objects: copies.join(', ') })}
         </span>
       )}
       {short.length > 0 && (

@@ -24,7 +24,7 @@ import { historyPlanWords } from '../../bridge/handlers/anonymizePipeline.js';
 import { pipelineSeedAsked } from '../../bridge/handlers/seedPipeline.js';
 import type { PipelineSeedPreview } from '../../bridge/handlers/seedPipeline.js';
 import { dataOpsBackupPayloadSchema } from '../../bridge/validatePayload.js';
-import { archivedWords } from '../dataops/archivedActivities.js';
+import { apartWords } from '../dataops/invitedCopies.js';
 import { HISTORY_SETUP_WAY } from '../dataops/maskingHistory.js';
 import { neverChangedLine, neverChangedWays } from '../dataops/neverChangedWords.js';
 import { tiedSentence } from '../dataops/tiedWords.js';
@@ -515,9 +515,9 @@ function dryAnonymize(runners: PipelineStepRunners) {
       const masked = preview.objects
         .filter((o) => o.records > 0)
         .map((o) => {
-          const archived = archivedWords(o.archived);
+          const apart = apartWords(o);
           return (
-            `${o.records} of ${o.objectApiName}${archived ? `, ${archived}` : ''} ` +
+            `${o.records} of ${o.objectApiName}${apart ? `, ${apart}` : ''} ` +
             `(${o.fields.join(', ')})`
           );
         });

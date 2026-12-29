@@ -530,6 +530,14 @@ mask:
   anything is written. Records in the recycle bin are left as they are, and one
   the org refuses to update is counted as refused. A backup you take yourself
   holds them too (see [Backups](#backups))
+- **Copies of an event.** Salesforce keeps a copy of an event in the calendar
+  of each user it invites, writes the event's values over it, and takes no
+  other edit of one than its reminder. A run whose rules mask `Event` writes
+  the event and leaves its copies to Salesforce. The restore check, the command
+  line's dry run and a pipeline's simulation say how many there are, the result
+  counts them with the records that had nothing to mask and names them, and a
+  verification reads them too: a copy that kept its value is a value left. A
+  restore writes the events and says the copies it left the same way
 - **What a run reads and writes.** It reads the `Id` and the fields the
   template names. It writes those fields where they hold a value, and nothing
   else of the record: an empty field stays empty rather than being given a

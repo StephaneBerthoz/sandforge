@@ -10,10 +10,11 @@ import type { MaskingObjectNotesSaid } from './readMaskingObjectNotes';
  * records hold a number or an address of no one there instead, and how many
  * nothing; any other field whose value it did not take, and the method that
  * field takes; the emails no one may change, and the records the org refused
- * any change of. Then the records of the backup the run no longer found, and
- * the objects whose people it was refused, whose names may stay in the texts;
- * and those whose names other records, or their own history of activities, may
- * keep, or whose feed the org follows no more, which no masking reads.
+ * any change of. Then the copies of events it left to Salesforce, the records
+ * of the backup the run no longer found, and the objects whose people it was
+ * refused, whose names may stay in the texts; and those whose names other
+ * records, or their own history of activities, may keep, or whose feed the org
+ * follows no more, which no masking reads.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
   const { t } = useTranslation();
@@ -34,6 +35,15 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
   const leftSince = said.leftSince.map(({ object, records: left }) =>
     t('dataops.snapshot.leftSince', { count: left, formatted: formatNumber(left), object }),
   );
+  const copies =
+    said.copies > 0
+      ? [
+          t('dataops.snapshot.copies', {
+            count: said.copies,
+            formatted: formatNumber(said.copies),
+          }),
+        ]
+      : [];
   const namesNotRead =
     said.namesNotRead.length > 0
       ? [t('dataops.snapshot.namesNotRead', { objects: said.namesNotRead.join(', ') })]
@@ -55,6 +65,7 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     ...maskedValueLines(t, said.objects),
     ...neverChangedLines(t, said.objects),
     ...notAllowedLines(t, said.objects),
+    ...copies,
     ...leftSince,
     ...namesNotRead,
     ...namesElsewhere,

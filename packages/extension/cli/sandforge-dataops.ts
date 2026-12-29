@@ -74,11 +74,11 @@ import { PIPELINE_MASKING_REFUSAL } from '../src/bridge/handlers/anonymizePipeli
 import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
-import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
 import { otherObjectsWords } from '../src/modules/dataops/otherObjectsWords.js';
 import { neverChangedLine, neverChangedWays } from '../src/modules/dataops/neverChangedWords.js';
 import { tiedLines } from '../src/modules/dataops/tiedWords.js';
 import { withdrawnSentence } from '../src/modules/dataops/withdrawnMaskings.js';
+import { apartWords } from '../src/modules/dataops/invitedCopies.js';
 import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
@@ -1035,6 +1035,8 @@ interface ResultObject {
   notMasked: number;
   /** Of those done with (`processed`), those that held nothing to mask. */
   nothingToMask?: number;
+  /** Of an event, those of them that are copies in invitees' calendars, written with the event. */
+  copies?: number;
   /** Of a resume that read rows back by Id, those that already held what the call had sent. */
   alreadyMasked?: number;
   /** Those left because the snapshot of the run holds no copy of them, and their Ids. */
@@ -1126,6 +1128,7 @@ export function resultLines(
           : '') +
         (o.textsAlone ? `, ${o.textsAlone.records} of them with a text redacted` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
+        (o.copies ? `, ${o.copies} of them copies in invitees' calendars` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
         (o.leftSince ? `  gone or out of the filter since the snapshot ${o.leftSince}` : '') +
@@ -1391,6 +1394,8 @@ interface CoveredObject {
   archived?: number | null;
   /** Those the line asks for that no one may change, not among `count`. */
   neverChanged?: number;
+  /** Of an event, those of `count` that are copies in invitees' calendars; null when it would not say. */
+  copies?: number | null;
   /** How a run in slices cuts it: planned when asked, or when it holds more than a snapshot does. */
   slicePlan?: SlicePlanObject;
   /** The fields whose rule the org does not take on every record, a fixed value in a unique one among them. */
@@ -1660,8 +1665,8 @@ export function dryRunLines(
     (preview.fieldsNotFound as Array<{ objectApiName: string; fieldApiName: string }>) ?? [];
   for (const o of counted) {
     const rows = o.count === null ? 'an unknown number of' : String(o.count);
-    const archived = archivedWords(o.archived);
-    lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask${archived ? `, ${archived}` : ''}`);
+    const apart = apartWords(o);
+    lines.push(`  ${o.objectApiName}: ${rows} record(s) to mask${apart ? `, ${apart}` : ''}`);
     if (o.neverChanged) lines.push(`    ${neverChangedLine(o.neverChanged)}`);
     const sliced = inSlices !== undefined ? o.slicePlan : undefined;
     if (o.count === null) {

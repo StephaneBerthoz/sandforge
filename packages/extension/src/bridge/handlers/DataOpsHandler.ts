@@ -84,7 +84,6 @@ import {
   archivedAmong,
   archivedReadOf,
   archivedRowsOf,
-  countArchived,
   liveRowsOf,
   maskedRowsOf,
   rowsById,
@@ -161,6 +160,13 @@ import {
   recognizedSinceSentence,
   type RecognizedSince,
 } from '../../modules/dataops/recognizedSince.js';
+import {
+  CopiesLeftToTheirEvent,
+  copyFlagRead,
+  countedApart,
+  eventsThemselves,
+  followsItsEvent,
+} from '../../modules/dataops/invitedCopies.js';
 import {
   fieldsToRestore,
   restoreDenied,
@@ -264,6 +270,7 @@ import {
   withRefusedToStay,
 } from '../../modules/dataops/refusedToStay.js';
 import {
+  copiesSentence,
   leftByObject,
   maskingAuditCounts,
   maskingAuditOutcome,
@@ -1704,13 +1711,14 @@ export class DataOpsHandler implements DomainHandler {
       .map((r) => r.fieldApiName)
       .filter((field, i, list) => field !== 'Id' && list.indexOf(field) === i);
     const flag = persons && masked.length > 0 && !masked.includes(PERSON_ACCOUNT_FLAG);
+    const flags = flag ? [PERSON_ACCOUNT_FLAG] : copyFlagRead(objectApiName, masked);
     return {
       rules: all,
-      select: ['Id', ...masked, ...(flag ? [PERSON_ACCOUNT_FLAG] : [])].join(', '),
+      select: ['Id', ...masked, ...flags].join(', '),
       missing,
       rulesOf: persons
         ? (row) => rulesOfRow(objectApiName, row, all, persons.personOnly)
-        : () => all,
+        : (row) => (followsItsEvent(objectApiName, row) ? [] : all),
       lengths: new Map(
         fields.flatMap((f): Array<[string, number]> =>
           f.length !== undefined && f.length > 0 ? [[f.name, f.length]] : [],
@@ -3494,6 +3502,7 @@ export class DataOpsHandler implements DomainHandler {
       /** Rows it wrote that the org holds otherwise once read again: its automation set them. */
       const notHeld = new NotHeldTally();
       const refusals = new RowRefusals();
+      const copiesLeft = new CopiesLeftToTheirEvent();
       /** Per object, the rows read of the backup: fewer than it lists are said. */
       const rowsRead = new Map<string, number>();
       // Of a Sync run's backup, a record changed since the run is left as it is, unless asked.
@@ -3660,7 +3669,8 @@ export class DataOpsHandler implements DomainHandler {
           }
           leftAsHeld.of(obj, going);
           read += batch.length;
-          const cleaned = batch.map((r) => rowToRestore(safeObj, r, going.leftOut));
+          const own = copiesLeft.among(safeObj, batch);
+          const cleaned = own.map((r) => rowToRestore(safeObj, r, going.leftOut));
           forCheckpoints.rows(safeObj, batch, going.unsaid);
           // Only the rows the org no longer holds as the backup does, unless
           // the restore was asked to write every row back.
@@ -3867,6 +3877,7 @@ export class DataOpsHandler implements DomainHandler {
           ? `; ${totalUnchanged} already held the backup's values${leftAsHeld.inWhichFields()} ` +
             `and were not written${fromTheBin.unwrittenWords()}`
           : '') +
+        copiesLeft.sentence() +
         (totalKeptChanged > 0
           ? `; ${totalKeptChanged} changed or deleted since the Sync run were left as they are ` +
             (since?.runNotKept
@@ -4514,11 +4525,10 @@ export class DataOpsHandler implements DomainHandler {
         this.maskingRules(w.objectName, w.objectRules),
         this.maskingRules(w.objectName, w.personRules),
       );
-      const archived = await countArchived(conn, w.tally.objectApiName, w.where);
       objects.push({
         objectApiName: w.tally.objectApiName,
         records: w.tally.total,
-        ...(archived !== undefined ? { archived } : {}),
+        ...(await countedApart(conn, w.tally.objectApiName, w.where)),
         ...(w.tally.neverChanged ? { neverChanged: w.tally.neverChanged } : {}),
         fields: [...new Set(rules.map((rule) => rule.fieldApiName))].filter((f) => f !== 'Id'),
       });
@@ -6677,6 +6687,7 @@ export class DataOpsHandler implements DomainHandler {
             if (Object.keys(update).length > 1) payloads.push(update);
             else {
               tally.nothingToMask++;
+              if (followsItsEvent(safeObj, original)) tally.copies = (tally.copies ?? 0) + 1;
               // The run it resumes may have emptied it, and stopped before its history.
               if (resumed?.rebuilt) purge?.add(safeObj, [String(original.Id)]);
             }
@@ -7165,6 +7176,7 @@ export class DataOpsHandler implements DomainHandler {
           : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
+        copiesSentence(tallies) +
         contactPointsSentence(tallies) +
         maskedValuesSentence(tallies) +
         stillHoldSentence(tallies) +
@@ -7457,12 +7469,12 @@ export class DataOpsHandler implements DomainHandler {
         // it covers a run held to that filter, and no other.
         const filtered = held?.where !== undefined && held.where !== where;
         // Said before the run writes them: a query typed in the org leaves them out.
-        const archived = await countArchived(conn, objectApiName, where);
+        const apart = await countedApart(conn, objectApiName, where);
         objects.push({
           objectApiName,
           count,
           ...never,
-          ...(archived !== undefined ? { archived } : {}),
+          ...apart,
           backedUp: filtered ? 0 : (held?.recordCount ?? 0),
           truncated: !filtered && held?.truncated === true,
           ...(held?.stoppedAt && !filtered ? { stoppedAt: held.stoppedAt } : {}),
@@ -7884,7 +7896,7 @@ export class DataOpsHandler implements DomainHandler {
             select,
             PREVIEW_ROWS,
             undefined,
-            whereOfObject(parsed, template, objectName),
+            eventsThemselves(objectApiName, whereOfObject(parsed, template, objectName)),
           );
           checkApiLimits(conn.limitInfo, `dataops:anonymize:preview ${objectApiName}`);
           const holdsRows = page.records.length > 0;

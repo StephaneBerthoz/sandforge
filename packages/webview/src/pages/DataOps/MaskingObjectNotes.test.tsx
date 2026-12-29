@@ -67,6 +67,23 @@ describe('MaskingObjectNotes', () => {
     ]);
   });
 
+  it('says how many copies of events in invitees’ calendars were left to Salesforce', () => {
+    const said = (copies: number): string | null => {
+      const answer = { objects: [{ objectApiName: 'Event', nothingToMask: copies, copies }] };
+      render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+      const { textContent } = screen.getByTestId('anonymize-object-notes');
+      cleanup();
+      return textContent;
+    };
+
+    expect(said(1240)).toBe(
+      '1,240 copies of events in invitees’ calendars were not written: Salesforce writes them with the event.',
+    );
+    expect(said(1)).toBe(
+      '1 copy of an event in an invitee’s calendar was not written: Salesforce writes it with the event.',
+    );
+  });
+
   it('names the objects the org refused to say whom the masked texts are about in, with what finds and takes out the names', () => {
     const answer = { status: 'partial', namesNotRead: ['Case', 'Contact', 3], objects: [] };
 

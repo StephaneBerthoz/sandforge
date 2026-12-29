@@ -213,7 +213,7 @@ describe('captureProjection', () => {
     const flag = { ...stamp('IsChild', 'boolean'), defaultedOnCreate: true };
     const event = described('Event', [writable('Subject'), flag]);
 
-    const { fields } = await captureProjection(event, true);
+    const { fields } = await captureProjection(event, { viewsEncryptedData: true });
     const allowed = await restoreAllowList({
       objectApiName: 'Event',
       snapshotFields: fields,

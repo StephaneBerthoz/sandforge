@@ -403,6 +403,12 @@ export interface AnonymizeCoverageObject {
    * sent. Absent when there are none.
    */
   neverChanged?: number;
+  /**
+   * Of an event, how many of `count` are copies in the calendars of the users
+   * it invites, which a run reads and does not write: Salesforce writes them
+   * with the event. Null when the org did not say; absent for any other object.
+   */
+  copies?: number | null;
   /** Rows of it the latest backup holds: 0 when it holds none, or there is no backup. */
   backedUp: number;
   /** Whether the backup stopped at its cap of rows per object while the object held more. */
@@ -1252,6 +1258,8 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       notMasked: number;
       /** Of those done with, how many held nothing to mask. Absent when none did. */
       nothingToMask?: number;
+      /** Of an event, those of them that are copies in invitees' calendars, which Salesforce writes with the event. */
+      copies?: number;
       alreadyMasked?: number;
       notInSnapshot?: number;
       notInSnapshotIds?: string[];

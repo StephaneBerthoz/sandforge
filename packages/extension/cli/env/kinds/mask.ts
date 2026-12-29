@@ -85,7 +85,7 @@ import {
   PURGE_COMMENTED_POSTS,
 } from '../../maskingHistoryWords.js';
 import { masksObject, missingFieldLine, notWritableLine } from '../../sandforge-dataops.js';
-import { archivedWords } from '../../../src/modules/dataops/archivedActivities.js';
+import { apartWords } from '../../../src/modules/dataops/invitedCopies.js';
 import { HISTORY_NOT_DELETABLE } from '../../../src/modules/dataops/maskingHistory.js';
 import { attestationJson, attestationOf } from '../../../src/modules/dataops/maskingAttestation.js';
 import {
@@ -796,8 +796,8 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
           : [],
       ),
       ...coverage.data.objects.flatMap((object) => {
-        const archived = archivedWords(object.archived);
-        return archived ? [`${object.objectApiName}: ${archived}`] : [];
+        const apart = apartWords(object);
+        return apart ? [`${object.objectApiName}: ${apart}`] : [];
       }),
       // The refusal of a run with nothing else to mask says them, and what can be done.
       ...(nothingToChange === undefined
