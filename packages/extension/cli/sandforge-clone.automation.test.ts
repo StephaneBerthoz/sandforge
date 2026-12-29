@@ -1574,6 +1574,44 @@ describe('sandforge-clone target automation', () => {
       }
     });
 
+    it('announces in a dry run what its run is then priced at, the read of its user included', async () => {
+      // Live, on every clone, the dry run said 128 requests and its run 129:
+      // the run reads who it writes as before its gate, a dry run does not.
+      const priced: Array<{ estimate: number; parts?: unknown }> = [];
+      for (const dryRun of [true, false]) {
+        withOrgs(
+          fakeOrg({
+            limits: { ...STORAGE, DailyApiRequests: { Max: 15_000, Remaining: 14_000 } },
+          }),
+        );
+        // As jsforce asks who the session is: the org's root for the identity
+        // URL, once, the user kept on the connection.
+        const conn = orgs.TGT.conn as unknown as {
+          request: (request: unknown) => Promise<unknown>;
+          identity: () => Promise<unknown>;
+          userInfo?: { id: string };
+        };
+        conn.identity = async () => {
+          if (!conn.userInfo) await conn.request({ method: 'GET', url: '/services/data/v66.0' });
+          conn.userInfo = { id: '005000000000001AAA' };
+          return { user_id: conn.userInfo.id };
+        };
+        stdout = '';
+
+        const line = ['--skip-preflight', '--json', '--accept-automation'];
+        expect(await run(argv(...line, ...(dryRun ? ['--dry-run'] : [])))).toBeUndefined();
+
+        const { target } = (
+          JSON.parse(stdout) as {
+            apiRequests: { target: { estimate: number; parts?: unknown; sent: number } };
+          }
+        ).apiRequests;
+        priced.push({ estimate: target.estimate, parts: target.parts });
+        if (!dryRun) expect(target.estimate).toBeGreaterThanOrEqual(target.sent);
+      }
+      expect(priced[0]).toEqual(priced[1]);
+    });
+
     describe('when the target refuses records it has to be sent again', () => {
       const contacts = 40;
       const one = ROWS['Contact'];

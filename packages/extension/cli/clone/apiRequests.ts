@@ -11,6 +11,7 @@
 
 import type { CallsSentAgainFor, SentAgainFor } from '../../src/core/common/callsSentAgain.js';
 import { ruledRowsWords } from '../../src/core/common/rowsSentAlone.js';
+import { IDENTITY_REQUESTS } from '../../src/core/precheck/orgKindLive.js';
 import type { ApiBudgetCheck } from '../../src/modules/forge/ForgeRunGate.js';
 
 /** What may add to the requests a clone was priced at, said beside the figure. */
@@ -39,6 +40,19 @@ export function apiRequestsLine(api: ApiBudgetCheck, target: string, more = ''):
         ? ': it would leave less than a tenth of them'
         : '')
   );
+}
+
+/**
+ * The requests a run sends its target before its gate that its dry run does
+ * not: who it writes as, which a dry run has no journal to keep in. Counted by
+ * the run alone, every dry run said one request fewer than its run. None once
+ * the connection knows its user: jsforce asks the org for it once, and keeps
+ * it (`userInfo`).
+ *
+ * @param conn - The connection to the target, as the gate finds it.
+ */
+export function requestsTheDryRunSpares(dryRun: boolean, conn: { userInfo?: unknown }): number {
+  return dryRun && conn.userInfo === undefined ? IDENTITY_REQUESTS : 0;
 }
 
 /** What a run sent its target past the price its gate said. */

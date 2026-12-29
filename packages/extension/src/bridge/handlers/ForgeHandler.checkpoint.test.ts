@@ -714,7 +714,7 @@ describe('forge:execute, the checkpoint taken first', () => {
         gate: { code: 'API_BUDGET_EXCEEDED' },
       });
       expect(String(error?.payload.message)).toContain(
-        'The run takes about 75 API requests (68 of them for the checkpoint taken first), and DEV has 50 of its 15000 daily requests left',
+        'The run takes about 76 API requests (68 of them for the checkpoint taken first), and DEV has 50 of its 15000 daily requests left',
       );
     });
 
@@ -768,12 +768,12 @@ describe('forge:execute, the checkpoint taken first', () => {
       await execute({ checkpointFirst: {} });
 
       // The run's own: its rows, and what was sent the target before them —
-      // the read of its automation, its record types and its limits.
+      // the read of its automation, its record types, its limits and its user.
       expect(questions[1]?.stage === 'write' && questions[1].apiRequests).toEqual({
-        estimate: 75,
+        estimate: 76,
         remaining: 1_000,
         max: 15_000,
-        parts: { run: 7, checkpoint: 68 },
+        parts: { run: 8, checkpoint: 68 },
       });
     });
   });

@@ -360,7 +360,14 @@ function targetConn(
         records.map((record) => ({ id: record['Id'], success: true, errors: [] })),
     }),
     describeGlobal: async () => ({ sobjects: globalOf() }),
-    identity: async () => ({ user_id: RUN_USER }),
+    userInfo: undefined as { id: string } | undefined,
+    // As jsforce asks who the session is: the org's root for the identity
+    // URL, once, the user kept on the connection.
+    identity: async (): Promise<{ user_id: string }> => {
+      if (!conn.userInfo) await conn.request('/services/data/v62.0');
+      conn.userInfo = { id: RUN_USER };
+      return { user_id: RUN_USER };
+    },
     query: async (soql: string) => {
       const organization = organizationOf(soql, TARGET_ORG);
       if (organization) return organization;
@@ -1915,7 +1922,7 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
     const tight = {
       ...LIMITS,
       DataStorageMB: { Max: 200, Remaining: 100 },
-      DailyApiRequests: { Max: 20, Remaining: 24 },
+      DailyApiRequests: { Max: 20, Remaining: 25 },
     };
     withFakeOrgs({ source: sourceOf(1_000, 50), target: { limits: tight } });
 
@@ -1928,7 +1935,7 @@ describe('sandforge-clone --depth all --fit share, run whole', () => {
     expect(sample.budget.limitedBy).toBe('targetRequests');
     expect(sample.rows).toBeGreaterThan(0);
     expect(sample.rows).toBeLessThan(2_050);
-    expect(dry.wholeOrg.requests.target.estimate).toBeLessThanOrEqual(24);
+    expect(dry.wholeOrg.requests.target.estimate).toBeLessThanOrEqual(25);
     expect(dry.wouldBeRefusedCodes ?? []).toEqual([]);
     expect(stderr.join('')).toContain('limited by the daily API requests TGT has left');
 

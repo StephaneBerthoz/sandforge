@@ -97,6 +97,7 @@ import {
   cloneApiRequestsJson,
   moreIfRefused,
   requestsPastTheirPriceLines,
+  requestsTheDryRunSpares,
 } from './clone/apiRequests.js';
 import { asApexMain } from './clone/asApex.js';
 import * as chosenMasking from './clone/anonymizationChoices.js';
@@ -7273,10 +7274,13 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
    * What the command has sent each org by the time its gate prices the run,
    * as counted, the read of the deliverability apart, its own part: what the
    * price counts as sent, discovery's among it, for the price to be of the
-   * whole run as its summary's `sent` counts it.
+   * whole run as its summary's `sent` counts it; of a dry run, what its run
+   * would have sent by then too.
    */
   const sentBeforeTheGate = (): { target: number; source: number } => ({
-    target: Math.max(0, sentOf(args.target) - (emails?.ofRun.read?.requests ?? 0)),
+    target:
+      Math.max(0, sentOf(args.target) - (emails?.ofRun.read?.requests ?? 0)) +
+      requestsTheDryRunSpares(args.dryRun, targetConn),
     source: sentOf(args.source),
   });
   /**

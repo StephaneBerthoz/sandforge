@@ -337,7 +337,14 @@ function fakeOrg({
     }),
     describe$: async (name: string) => DESCRIBES[name],
     describeGlobal: async () => ({ sobjects: globalOf(withLegacy) }),
-    identity: async () => ({ user_id: RUN_USER }),
+    userInfo: undefined as { id: string } | undefined,
+    // As jsforce asks who the session is: the org's root for the identity
+    // URL, once, the user kept on the connection.
+    identity: async (): Promise<{ user_id: string }> => {
+      if (!conn.userInfo) await conn.request('/services/data/v62.0');
+      conn.userInfo = { id: RUN_USER };
+      return { user_id: RUN_USER };
+    },
     query: async (soql: string) => {
       if (soql === 'SELECT Id, IsSandbox FROM Organization LIMIT 1') {
         return page([{ Id: id, IsSandbox: sandbox }]);

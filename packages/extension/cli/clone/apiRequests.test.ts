@@ -7,6 +7,7 @@ import {
   moreIfRefused,
   requestsPastTheirPrice,
   requestsPastTheirPriceLines,
+  requestsTheDryRunSpares,
 } from './apiRequests.js';
 
 const priced = (estimate: number, duplicates?: number): ApiBudgetCheck => ({
@@ -88,5 +89,16 @@ describe('the API requests a clone sent past its price', () => {
       target: { ...priced(131), sent: 134 },
       source: { sent: 9 },
     });
+  });
+});
+
+describe('requestsTheDryRunSpares', () => {
+  it('counts for a dry run the read of its user its run sends before the gate', () => {
+    expect(requestsTheDryRunSpares(true, {})).toBe(1);
+    expect(requestsTheDryRunSpares(false, {})).toBe(0);
+  });
+
+  it('counts none once the connection knows its user, whom it asks for once', () => {
+    expect(requestsTheDryRunSpares(true, { userInfo: { id: '005000000000001AAA' } })).toBe(0);
   });
 });

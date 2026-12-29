@@ -291,6 +291,7 @@ import {
   type SweepInput,
   type SweepTies,
 } from '../../modules/forge/ForgeRunSweep.js';
+import { IDENTITY_REQUESTS } from '../../core/precheck/orgKindLive.js';
 import { readRunUser } from '../../modules/sync/runUser.js';
 import { DUPLICATE_SET_OBJECT } from '../../modules/forge/duplicateRecordSets.js';
 import {
@@ -3220,7 +3221,9 @@ export class ForgeHandler implements DomainHandler {
      * counts all it sent the target before its gate: the discovery of its
      * graph, the read of its automation, its record types and its limits read
      * for the run, and what the executor has sent it since it had the run —
-     * its describes and the records it looked for there among them. The read
+     * its describes and the records it looked for there among them. Who the
+     * run writes as is counted with them, of a simulation too, which does not
+     * read it and says what its run takes. The read
      * of whether it delivers its emails is priced on its own. Priced without
      * what the run itself sent, the gate let a run through on less than it
      * took of the day.
@@ -3230,6 +3233,7 @@ export class ForgeHandler implements DomainHandler {
       const executor =
         now === undefined || targetRequestsAtStart === undefined ? 0 : now - targetRequestsAtStart;
       return (
+        IDENTITY_REQUESTS +
         automationSent +
         (this.discoverySent.get(discoveryKey(config, graph))?.target ?? 0) +
         (lookup.target ?? 0) +
