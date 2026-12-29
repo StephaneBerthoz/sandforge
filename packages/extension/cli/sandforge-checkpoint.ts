@@ -394,8 +394,8 @@ replay:
                                  it until deleted)
   --target <alias>               the org the records go into: a sandbox, a scratch org or a
                                  Developer Edition org; never a production org nor the
-                                 checkpoint's own org, which rewind brings back. The Staging mark
-                                 the editor gives a sandbox is not seen here
+                                 checkpoint's own org, which rewind brings back. A replay does
+                                 not read the Staging mark the editor gives a sandbox
   --dry-run                      say what it would create, link, leave and refuse, and write
                                  nothing
   --objects <A,B>                replay these objects alone (default: every object it holds);

@@ -12,11 +12,11 @@
  *   and Developer Edition orgs unless it says otherwise;
  * - **a sandbox the file does not list** (`targets.sandboxes`), by its
  *   Organization Id or by its My Domain: nothing Salesforce says tells a full
- *   copy holding a client's records from a developer's sandbox, and the
- *   command lines never see Org Manager's Staging mark. A refresh changes the
- *   Id and keeps the My Domain, so a sandbox listed by its Id is refused after
- *   a refresh until someone lists it again, and one listed by its My Domain is
- *   not ({@link sandboxListing});
+ *   copy holding a client's records from a developer's sandbox, and Org
+ *   Manager's Staging mark, which a rewind reads, is on the machine that set
+ *   it alone. A refresh changes the Id and keeps the My Domain, so a sandbox
+ *   listed by its Id is refused after a refresh until someone lists it again,
+ *   and one listed by its My Domain is not ({@link sandboxListing});
  * - **a protected org** (`targets.protect`), by its Id or by its My Domain,
  *   whatever else says;
  * - **a state filed under another org**, or one that does not read: a destroy

@@ -3578,7 +3578,7 @@ export const TOOLS: readonly ServedTool[] = [
       'acceptUnmask or acceptErased. defaultValues and placeholders give what target requires ' +
       'and the checkpoint leaves empty. checkpoint_replay_remove takes a replay back. A ' +
       "production org and the checkpoint's own org are refused; the Staging mark the editor " +
-      'gives a sandbox is not seen here.',
+      'gives a sandbox is not read.',
     readOnly: false,
     destructive: true,
     args: z

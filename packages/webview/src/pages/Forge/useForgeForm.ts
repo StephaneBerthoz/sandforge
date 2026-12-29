@@ -89,8 +89,8 @@ export type ForgeTabMode = Exclude<ForgeInputMode, 'org'>;
  * Whether an org holds real people's data, as the page knows it: a production
  * org, or a sandbox marked Staging (a full copy, UAT). A clone of such an org,
  * of a record, a query or the whole of it, anonymizes its personal fields
- * unless the user unticks it. The command line knows no Staging mark: it
- * anonymizes by default a source its Organization record says is a
+ * unless the user unticks it. A clone from the command line reads no Staging
+ * mark: it anonymizes by default a source its Organization record says is a
  * production org.
  */
 export function holdsRealData(
