@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { SyncSimulationResult } from '@sandforge/shared';
+import type { SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 
 /**
  * When the Sync page loads its tabs past Sync, and Quick Sync's flow. The
@@ -36,6 +36,10 @@ vi.mock('./SyncSimulationResults', () => {
   evaluated.add('SyncSimulationResults');
   return { SyncSimulationResults: () => <div data-testid="simulated">simulated</div> };
 });
+vi.mock('./SyncRunResult', () => {
+  evaluated.add('SyncRunResult');
+  return { SyncRunResult: () => <div data-testid="run-result">run result</div> };
+});
 vi.mock('./ConflictResolutionPanel', () => {
   evaluated.add('ConflictResolutionPanel');
   return { ConflictResolutionPanel: () => <div data-testid="conflict">conflict</div> };
@@ -47,6 +51,7 @@ import {
   QuickSyncFlow,
   RealTimeSyncPanel,
   SyncHistoryPanel,
+  SyncRunResult,
   SyncSchedulePanel,
   SyncSimulationResults,
 } from './syncPanels';
@@ -124,5 +129,18 @@ describe('syncPanels', () => {
 
     expect(screen.getByTestId('loading')).toBeDefined();
     expect(await screen.findByTestId('simulated')).toBeDefined();
+  });
+
+  it('loads a run’s results only once one has ended', async () => {
+    expect(evaluated.has('SyncRunResult')).toBe(false);
+
+    render(
+      <Suspense fallback={<div data-testid="loading" />}>
+        <SyncRunResult result={{} as SyncExecutionResult} targetOrg="TGT-DEV" targetOrgId="org-2" />
+      </Suspense>,
+    );
+
+    expect(screen.getByTestId('loading')).toBeDefined();
+    expect(await screen.findByTestId('run-result')).toBeDefined();
   });
 });

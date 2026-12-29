@@ -2,7 +2,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { CopiedAsHeldNotice } from '../shared/CopiedAsHeldNotice';
 import { useAnonymizationModeStore } from '../../stores/useAnonymizationModeStore';
-import { SyncAnonymizedLine } from './SyncAnonymizedLine';
 import type {
   BaseMessage,
   MappingType,
@@ -25,7 +24,6 @@ import { SkeletonTable } from '../../components/ui/SkeletonTable';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressAnnouncer, ProgressBar } from '../../components/ui/ProgressBar';
-import { Card, CardHeader, CardBody } from '../../components/ui/Card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { OrgRibbon } from '../../components/ui/OrgRibbon';
 import { orgOptionLabel } from '../../utils/orgFormatters';
@@ -47,9 +45,11 @@ import {
   ConflictResolutionPanel,
   QuickSyncFlow,
   preloadQuickSyncFlow,
+  preloadRunResult,
   preloadSimulationResults,
   RealTimeSyncPanel,
   SyncHistoryPanel,
+  SyncRunResult,
   SyncSchedulePanel,
   SyncSimulationResults,
 } from './syncPanels';
@@ -68,30 +68,12 @@ import { Input } from '../../components/ui/Input';
 import { SyncRunControls } from './SyncRunControls';
 import { SyncPersonalFields } from './SyncPersonalFields';
 import { SyncReviewObjects } from './SyncReviewObjects';
-import { SyncAlreadyCopiedLine } from './SyncWriteCheck';
-import { SyncDeltaLine } from './SyncDeltaLine';
-import { SyncPricebookLine } from './SyncPricebookLine';
-import { SyncReadCutLine, readCutOf } from './SyncReadCutLine';
-import { SyncFilesLine, SyncFilesSummary } from './SyncFilesLine';
-import { SyncRunRemoval, SyncRunVerify } from './syncRemovalParts';
-import { syncRunWroteRecords } from './syncRunWrote';
-import { SyncObjectNotes, SyncRunOutcome, syncNotesOf } from './SyncOutcome';
 import { handleTabListKeyDown } from '../../components/ui/tabListKeys';
-import { ForgeCurrenciesResult } from '../Forge/ForgeCurrenciesResult';
-import { PriceCurrenciesResult } from '../Forge/PriceCurrenciesResult';
-import { ForgeContactPointsResult } from '../Forge/ForgeContactPointsResult';
-import { SyncMatchedOnlyLines } from './SyncMatchedOnlyLines';
-import { SyncRelatedLines } from './SyncRelatedLines';
-import { SyncWrittenLines, hasWrittenLines } from './SyncWrittenLines';
-import { stillRanOf } from '../shared/RecordTypeGivenLine';
 import { ModuleHowTo } from '../../components/ui/ModuleHowTo';
 import { AutomationMuteBox } from '../../components/ui/AutomationMuteBox';
 import { CheckpointFirstOption } from '../../components/ui/CheckpointFirstOption';
-import { MutedAutomationResult } from '../../components/ui/MutedAutomationResult';
 import { RewindBeforeRun } from '../../components/ui/RewindBeforeRun';
-import { RunReactionPart } from '../../components/ui/RunReactionPart';
 import { SyncConfigFileActions, SyncConfigImport } from './SyncConfigFiles';
-import { SyncMatchKeyLine } from './SyncMatchKeyLine';
 import { PartSuspense } from '../../components/ui/PartSuspense';
 
 /** Tab options for the Sync page. `schedules` is the Saved tab, by the id it always had. */
@@ -420,12 +402,13 @@ export const SyncPage: React.FC = () => {
     if (activeTab === 'sync' && quickSyncRun === 'none') setQuickSyncHeld(false);
   }, [activeTab, quickSyncRun]);
 
-  // Quick Sync's flow and a simulation's results come in chunks of their own:
-  // fetched once the Sync tab has painted, they are in by the time its card
-  // is clicked, or Simulate answers.
+  // Quick Sync's flow and the results of a run and of a simulation come in
+  // chunks of their own: fetched once the Sync tab has painted, they are in by
+  // the time its card is clicked, or Run or Simulate answers.
   React.useEffect(() => {
     if (activeTab !== 'sync') return;
     preloadQuickSyncFlow();
+    preloadRunResult();
     preloadSimulationResults();
     preloadNoteLines();
   }, [activeTab]);
@@ -1457,171 +1440,15 @@ export const SyncPage: React.FC = () => {
                     {t('common.noData')}
                   </p>
                 ) : (
-                  <SyncRunOutcome
-                    result={result}
-                    org={targetOrgName}
-                    testId="sync-result"
-                    next={
-                      (result.created || result.checkpoint) && (
-                        <>
-                          {/* What the run created, and its removal. */}
-                          {result.created && (
-                            <SyncRunRemoval
-                              runId={result.created.runId}
-                              testId="sync-result-removal"
-                            />
-                          )}
-                          {/* What the run wrote, read back from the target once asked:
-                              nothing of a run that only deleted. */}
-                          {result.created && syncRunWroteRecords(result.created) && (
-                            <SyncRunVerify
-                              runId={result.created.runId}
-                              testId="sync-result-verify"
-                            />
-                          )}
-                          {/* What the target's automation did because of it, once asked. */}
-                          {result.created && syncRunWroteRecords(result.created) && (
-                            <RunReactionPart
-                              module="sync"
-                              runId={result.created.runId}
-                              testId="sync-result-reaction"
-                            />
-                          )}
-                          {/* Under the removal, which takes back what the run wrote
-                              alone: the rewind takes back everything since. */}
-                          <RewindBeforeRun
-                            checkpoint={result.checkpoint}
-                            orgId={targetOrgId}
-                            beside="run"
-                            muted={result.mutedAutomation !== undefined}
-                            testId="sync-result-checkpoint"
-                          />
-                        </>
-                      )
-                    }
-                  >
-                    {/* What the run muted of the target's automation, when the
-                        box beside Run was ticked. */}
-                    <MutedAutomationResult
-                      muted={result.mutedAutomation}
-                      org={targetOrgName}
-                      testId="sync-result-muted"
-                    />
-                    {result.objectResults.some((obj) => obj.files) && (
-                      <SyncFilesSummary
-                        outcomes={result.objectResults.flatMap((obj) =>
-                          obj.files ? [obj.files] : [],
-                        )}
-                        testId="sync-result-files"
+                  <PartBoundary data-testid="sync-result-part-failed">
+                    <PartSuspense fallback={<SkeletonTable rows={4} columns={4} />}>
+                      <SyncRunResult
+                        result={result}
+                        targetOrg={targetOrgName}
+                        targetOrgId={targetOrgId}
                       />
-                    )}
-                    {/* The emails and phone numbers it wrote, said once for the
-                        run as a Forge run says them: no refusal of any object. */}
-                    {result.contactPoints && (
-                      <ForgeContactPointsResult report={result.contactPoints} />
-                    )}
-                    {/* And what it anonymized before it wrote: names and counts. */}
-                    {result.anonymization && (
-                      <SyncAnonymizedLine
-                        report={result.anonymization}
-                        testId="sync-result-anonymized"
-                      />
-                    )}
-                    {/* And the objects it matched and never wrote. */}
-                    <SyncMatchedOnlyLines
-                      matched={result.matched}
-                      testId="sync-result-matched-only"
-                    />
-                    <SyncRelatedLines related={result.related} testId="sync-result-related" />
-                    {result.objectResults.map((obj) => (
-                      <Card key={obj.objectApiName}>
-                        <CardHeader
-                          title={obj.objectApiName}
-                          subtitle={`${t(`syncParts.operations.${obj.operation}`)} — ${obj.success}/${obj.processed}`}
-                        />
-                        {(readCutOf(result, obj.objectApiName) !== undefined ||
-                          obj.delta ||
-                          obj.files ||
-                          (obj.alreadyCopied ?? 0) > 0 ||
-                          (obj.alreadyLinked ?? 0) > 0 ||
-                          obj.matchKey ||
-                          obj.standardPricebookMatched ||
-                          hasWrittenLines(obj) ||
-                          (obj.currenciesReplaced?.length ?? 0) > 0 ||
-                          (obj.pricesSettled?.length ?? 0) > 0 ||
-                          syncNotesOf(obj).length > 0) && (
-                          <CardBody>
-                            {/* Read up to the bound: the run copied part of
-                                the object, which is why it is partial. */}
-                            <SyncReadCutLine
-                              cap={readCutOf(result, obj.objectApiName)}
-                              testId={`sync-result-read-cut-${obj.objectApiName}`}
-                            />
-                            {/* No refusal: said beside the object's other lines. */}
-                            {obj.standardPricebookMatched && (
-                              <SyncPricebookLine
-                                testId={`sync-result-pricebook-${obj.objectApiName}`}
-                              />
-                            )}
-                            {obj.delta && (
-                              <SyncDeltaLine
-                                delta={obj.delta}
-                                testId={`sync-result-delta-${obj.objectApiName}`}
-                              />
-                            )}
-                            {/* What the read of its key found: updated, created, refused. */}
-                            {obj.matchKey && (
-                              <SyncMatchKeyLine
-                                matchKey={obj.matchKey}
-                                testId={`sync-result-match-key-${obj.objectApiName}`}
-                              />
-                            )}
-                            {/* Not inserted a second time: an earlier run copied them. */}
-                            {obj.alreadyCopied !== undefined && obj.alreadyCopied > 0 && (
-                              <SyncAlreadyCopiedLine
-                                count={obj.alreadyCopied}
-                                anonymizes={result.anonymization !== undefined}
-                                testId={`sync-result-copied-${obj.objectApiName}`}
-                              />
-                            )}
-                            {/* Nor those it linked to records the target held: no run copied them. */}
-                            {obj.alreadyLinked !== undefined && obj.alreadyLinked > 0 && (
-                              <SyncAlreadyCopiedLine
-                                count={obj.alreadyLinked}
-                                linked
-                                copies={obj.alreadyLinkedToCopies}
-                                testId={`sync-result-linked-${obj.objectApiName}`}
-                              />
-                            )}
-                            {obj.files && (
-                              <SyncFilesLine
-                                files={obj.files}
-                                testId={`sync-result-files-${obj.objectApiName}`}
-                              />
-                            )}
-                            {/* Linked rather than written, or written without a
-                                lookup: no refusal either. */}
-                            <SyncWrittenLines
-                              result={obj}
-                              testId={`sync-result-written-${obj.objectApiName}`}
-                              stillRan={stillRanOf(result.mutedAutomation)}
-                            />
-                            {/* No refusal either: said as the run's history says them. */}
-                            {obj.currenciesReplaced && obj.currenciesReplaced.length > 0 && (
-                              <ForgeCurrenciesResult entries={obj.currenciesReplaced} />
-                            )}
-                            {obj.pricesSettled && obj.pricesSettled.length > 0 && (
-                              <PriceCurrenciesResult entries={obj.pricesSettled} />
-                            )}
-                            <SyncObjectNotes
-                              result={obj}
-                              testId={`sync-result-notes-${obj.objectApiName}`}
-                            />
-                          </CardBody>
-                        )}
-                      </Card>
-                    ))}
-                  </SyncRunOutcome>
+                    </PartSuspense>
+                  </PartBoundary>
                 )}
                 {/* What comes next. The wizard's buttons are gone on this
                   step, and nothing else was offered: no other sync, and no

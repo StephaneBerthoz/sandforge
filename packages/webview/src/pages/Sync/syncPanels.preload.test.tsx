@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { SyncSimulationResult } from '@sandforge/shared';
+import type { SyncExecutionResult, SyncSimulationResult } from '@sandforge/shared';
 
 /**
  * Quick Sync's flow fetched ahead, in a file of its own: its stand-in notes
@@ -20,10 +20,17 @@ vi.mock('./SyncSimulationResults', () => {
   return { SyncSimulationResults: () => <div data-testid="simulated">simulated</div> };
 });
 
+vi.mock('./SyncRunResult', () => {
+  evaluated.add('SyncRunResult');
+  return { SyncRunResult: () => <div data-testid="run-result">run result</div> };
+});
+
 import {
   QuickSyncFlow,
+  SyncRunResult,
   SyncSimulationResults,
   preloadQuickSyncFlow,
+  preloadRunResult,
   preloadSimulationResults,
 } from './syncPanels';
 
@@ -70,5 +77,23 @@ describe('preloadSimulationResults', () => {
 
     expect(screen.queryByTestId('loading')).toBeNull();
     expect(screen.getByTestId('simulated')).toBeDefined();
+  });
+});
+
+describe('preloadRunResult', () => {
+  it('draws what a run did, fetched ahead, as soon as it ends, without its fallback', async () => {
+    expect(evaluated.has('SyncRunResult')).toBe(false);
+    preloadRunResult();
+    await vi.waitFor(() => expect(evaluated.has('SyncRunResult')).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    render(
+      <Suspense fallback={<div data-testid="loading" />}>
+        <SyncRunResult result={{} as SyncExecutionResult} targetOrg="TGT-DEV" targetOrgId="org-2" />
+      </Suspense>,
+    );
+
+    expect(screen.queryByTestId('loading')).toBeNull();
+    expect(screen.getByTestId('run-result')).toBeDefined();
   });
 });

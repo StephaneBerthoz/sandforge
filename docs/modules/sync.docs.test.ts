@@ -558,7 +558,7 @@ describe('docs/modules/sync.md', () => {
   it('says the panel heads a partial verification as the command line does, the key a run matched on kept with the run, and no Verify under a run that only deleted', () => {
     // Positive control: the panel draws the verdict the contact points leave
     // above the records' own, the verifier reads the key from the run's file
-    // first, both runs keep it, and neither page offers Verify under a run
+    // first, both runs keep it, and neither view offers Verify under a run
     // that wrote no record.
     expect(source('packages/webview/src/pages/Sync/SyncRunVerify.tsx')).toContain(
       'data-testid="sync-verification-verdict"',
@@ -566,7 +566,7 @@ describe('docs/modules/sync.md', () => {
     expect(SYNC_RUN_VERIFIER).toContain('run.matchFields !== undefined');
     expect(SYNC_CLI).toContain('matchFields: syncMatchFieldsOf(config.objects)');
     expect(SYNC_HANDLER).toContain('matchFields: syncMatchFieldsOf(config.objects)');
-    for (const page of ['SyncPage.tsx', 'SyncHistoryDetail.tsx']) {
+    for (const page of ['SyncRunResult.tsx', 'SyncHistoryDetail.tsx']) {
       expect(source(`packages/webview/src/pages/Sync/${page}`)).toContain(
         'syncRunWroteRecords(result.created)',
       );

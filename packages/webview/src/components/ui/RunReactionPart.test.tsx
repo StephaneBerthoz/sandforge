@@ -30,7 +30,7 @@ describe('RunReactionPart', () => {
 
   // A run's results that offer its removal offer what the org did because of it.
   it.each([
-    ['sync', 'Sync/SyncPage.tsx'],
+    ['sync', 'Sync/SyncRunResult.tsx'],
     ['sync', 'Sync/SyncHistoryDetail.tsx'],
     ['seed', 'Seed/SeedResultsStep.tsx'],
     ['seed', 'Seed/QuickSeedFlow.tsx'],

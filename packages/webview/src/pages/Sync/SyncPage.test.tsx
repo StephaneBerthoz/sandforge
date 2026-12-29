@@ -186,6 +186,8 @@ const schedulesUnreadable = vi.hoisted(() => ({ value: false }));
 const quickSyncPreloaded = vi.hoisted(() => ({ count: 0 }));
 /** A simulation's results fetched ahead, once the Sync tab has painted. */
 const simulationPreloaded = vi.hoisted(() => ({ count: 0 }));
+/** A run's results fetched ahead, once the Sync tab has painted. */
+const runResultPreloaded = vi.hoisted(() => ({ count: 0 }));
 /** The notes of a run fetched ahead, as the results of a simulation are. */
 const notesPreloaded = vi.hoisted(() => ({ count: 0 }));
 /**
@@ -218,6 +220,7 @@ vi.mock('./syncPanels', async () => {
   const { ConflictResolutionPanel } = await import('./ConflictResolutionPanel');
   const { QuickSyncFlow } = await import('./QuickSync/QuickSyncFlow');
   const { SyncSimulationResults } = await import('./SyncSimulationResults');
+  const { SyncRunResult } = await import('./SyncRunResult');
   const { useEffect, useState } = await import('react');
   const BreakingFlow = ({
     onRunChange,
@@ -243,6 +246,10 @@ vi.mock('./syncPanels', async () => {
     SyncSimulationResults,
     preloadSimulationResults: () => {
       simulationPreloaded.count++;
+    },
+    SyncRunResult,
+    preloadRunResult: () => {
+      runResultPreloaded.count++;
     },
     SyncHistoryPanel,
     RealTimeSyncPanel,
@@ -3340,10 +3347,12 @@ describe('SyncPage header while Quick Sync is open', () => {
     expect(quickSyncPreloaded.count).toBeGreaterThan(0);
   });
 
-  it('fetches what shows a simulation’s results and the notes of a run once the Sync tab has painted, for them to show as each answers', () => {
+  it('fetches what shows the results of a simulation and of a run, and its notes, once the Sync tab has painted, for them to show as each answers', () => {
     simulationPreloaded.count = 0;
+    runResultPreloaded.count = 0;
     notesPreloaded.count = 0;
     render(<SyncPage />);
+    expect(runResultPreloaded.count).toBeGreaterThan(0);
     expect(simulationPreloaded.count).toBeGreaterThan(0);
     expect(notesPreloaded.count).toBeGreaterThan(0);
   });

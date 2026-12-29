@@ -81,6 +81,27 @@ export function preloadSimulationResults(): void {
   );
 }
 
+/** What a run did, loaded once for its `lazy` and its preload alike (`loadOnce`). */
+const loadRunResult = loadOnce(() =>
+  import('./SyncRunResult').then((module) => ({ default: module.SyncRunResult })),
+);
+
+/**
+ * What a run did, which the page shows once one has ended: some 40 kB of
+ * lines on what it wrote, linked, left out and had refused, which the page
+ * parsed before it painted, past what a page may. Fetched once the Sync tab
+ * has painted ({@link preloadRunResult}). Its words are the page's.
+ */
+export const SyncRunResult = lazyOnce(loadRunResult);
+
+/** Fetch a run's results without drawing them, as {@link preloadQuickSyncFlow} does. */
+export function preloadRunResult(): void {
+  loadRunResult().then(
+    () => undefined,
+    () => undefined,
+  );
+}
+
 /** The decision on the conflict picked in that list. */
 export const ConflictResolutionPanel = lazyPart(() =>
   import('./ConflictResolutionPanel').then((module) => ({

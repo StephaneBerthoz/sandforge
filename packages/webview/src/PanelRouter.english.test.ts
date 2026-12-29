@@ -678,7 +678,8 @@ describe('the English a panel loads', () => {
    * Sync's flow among them: its three steps and their preview, 24 kB of script
    * for a flow the page never opens on (its card opens it, SyncPage's
    * `quickSyncActive` starts false). The flow is a chunk of its own, fetched
-   * when the card opens it, as the tabs past Sync are.
+   * when the card opens it, as the tabs past Sync are. What a run did, some
+   * 40 kB the page draws once one has ended, took it back past them.
    */
   it('parses before Sync paints none of the parts it never opens on', () => {
     const sync = parts.find((part) => label(part.file) === 'pages/Sync/SyncPage.tsx');
@@ -691,6 +692,14 @@ describe('the English a panel loads', () => {
       'pages/Sync/SyncHistoryPanel.tsx',
       'pages/Sync/SyncSchedulePanel.tsx',
       'pages/Sync/RealTimeSyncPanel.tsx',
+      'pages/Sync/SyncRunResult.tsx',
+      'pages/Sync/SyncOutcome.tsx',
+      'pages/Sync/SyncWrittenLines.tsx',
+      'pages/Sync/SyncAnonymizedLine.tsx',
+      'components/ui/MutedAutomationResult.tsx',
+      'components/ui/RecordErrorGroups.tsx',
+      'pages/Forge/ForgeContactPointsResult.tsx',
+      'pages/Forge/ForgeCurrenciesResult.tsx',
     ];
     expect(drawnLater.filter((file) => beforePaint.includes(file))).toEqual([]);
     // Positive control: the card that opens the flow is drawn on the first
