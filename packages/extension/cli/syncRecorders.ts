@@ -268,6 +268,8 @@ export function bothRecorders(
       if (named !== undefined) summary.writing?.(objectApiName, ids.length);
       return named;
     },
+    // The job a delete is, named in the run's file before the job is closed.
+    deleteOpened: (objectApiName, job) => file.deleteOpened?.(objectApiName, job),
     deleteAnswered: (objectApiName, notDeleted) => {
       summary.deleteAnswered?.(objectApiName, notDeleted);
       file.deleteAnswered?.(objectApiName, notDeleted);

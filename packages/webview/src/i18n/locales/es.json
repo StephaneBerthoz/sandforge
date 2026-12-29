@@ -8869,6 +8869,8 @@
       "undeleted": "{{object}}: {{undeleted}} de {{planned}} recuperados de la papelera",
       "undeletedAlreadyBack": "ya de vuelta en {{org}}: {{n}}",
       "undeletedGone": "ya no están en la papelera, perdidos para siempre: {{n}}",
+      "undeletedUnderway": "aún se están eliminando en {{org}}, dejados para la próxima retirada: {{n}}",
+      "undeletedUnderwayUntil": "aún se están eliminando en {{org}}, para recuperar con una retirada a partir de {{date}}: {{n}}",
       "restoredWithout": "devueltos salvo los campos que {{org}} ya no acepta, que conservan los valores de la ejecución: {{n}}",
       "notKeptEncrypted": "No conservados, cifrados: {{fields}}. El usuario de la ejecución no puede ver datos cifrados y leyó sus valores anteriores enmascarados: una eliminación los deja como la ejecución los escribió.",
       "notKeptEncryptedUnread": "No conservados, cifrados: {{fields}}. SandForge no pudo leer si el usuario de la ejecución puede ver datos cifrados ({{reason}}), y sus valores anteriores podían ser máscaras: una eliminación los deja como la ejecución los escribió.",

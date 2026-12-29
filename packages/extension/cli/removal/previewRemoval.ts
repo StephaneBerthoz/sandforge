@@ -42,6 +42,7 @@ import {
   type SyncRunKept,
   type SyncRunRemovalState,
 } from '../../src/modules/sync/SyncRunCreations.js';
+import { callsStillRunning } from '../../src/modules/sync/unansweredCalls.js';
 import {
   inFlightCallJson,
   inFlightCallLine,
@@ -67,6 +68,7 @@ import type { SyncUndeleteObject } from '../../src/modules/sync/SyncRunCreations
 import { bringBackCounts, bringBackLines, type BringBackCounts } from './bringBackLines.js';
 import { givenBackHere } from './givenBackHere.js';
 import { keptAsChangedWords } from './keptWords.js';
+import { deletesUnderwayNotes } from './undeletedLines.js';
 import { namedIn, redatedByAutomationLines } from './redatedByAutomation.js';
 import {
   sweepClassOptions,
@@ -480,6 +482,16 @@ export async function previewRemoval(
   const refusals: RunRefusal[] = [];
   const production = command.productionRefusal(args.target, org);
   if (production) refusals.push({ code: 'PRODUCTION_TARGET', message: production });
+  // Those the run was deleting as it stopped, and that the org may still be: a
+  // removal leaves them for the next one, and this preview counts them in.
+  if ((back?.bringBack.length ?? 0) > 0) {
+    const running = await callsStillRunning(
+      run.deletesOpen ?? [],
+      removalOrg(conn, `${command.name} --remove --preview`),
+      { ...(run.clock ? { clock: run.clock } : {}), leaveOpen: true },
+    );
+    notes.push(...deletesUnderwayNotes(running));
+  }
   // With --sweep, what it would take, found and listed as the removal's own
   // finds it before its first delete; nothing is deleted. What it takes holds
   // no record of the run back.

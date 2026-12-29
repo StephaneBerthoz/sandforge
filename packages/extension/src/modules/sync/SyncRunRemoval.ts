@@ -77,6 +77,7 @@ import {
 } from './SyncRunUndelete.js';
 import { aheadAt } from './clockReadings.js';
 import { tellingWhatComesAlong } from '../dataops/comesAlong.js';
+import { callsStillRunning } from './unansweredCalls.js';
 import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import { pausesOnOrgClock, withinAPause } from './writingTimes.js';
 import {
@@ -528,11 +529,17 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             const undeletesFrom = unchanged
               ? Date.now() + (await orgAheadOf(input.org)) - CLOCK_LEEWAY_MS
               : 0;
+            // Read before its records: what a call that ended has deleted is
+            // in the recycle bin by then.
+            const stillRunning = await callsStillRunning(run.deletesOpen ?? [], input.org, {
+              ...(run.clock ? { clock: run.clock } : {}),
+            });
             undeleted = await undeleteRunDeletions({
               org: input.org,
               plan: bringBack,
               undelete,
               settleNotInBin: true,
+              ...(stillRunning.length > 0 ? { stillRunning } : {}),
               ...(earlier.length > 0 ? { stampsFor: namedEarlier } : {}),
               ...(input.signal ? { signal: input.signal } : {}),
             });
@@ -1203,7 +1210,8 @@ function leftOver(object: SyncRestoreObjectResult): number {
 /**
  * How a removal ended once what it brought back from the recycle bin is
  * counted too: a success only when it left none of the run's deletions
- * deleted either; partial when it did anything, and left some. A
+ * deleted either; partial when it did anything, and left some, or left some
+ * the org may still be deleting, which the next removal brings back. A
  * checkpoint's rewind and its undo end by it as a Sync run's removal does.
  */
 export function withUndelete(
@@ -1219,7 +1227,7 @@ export function withUndelete(
   const did =
     deleted.some((object) => object.deleted > 0) ||
     (restored?.objects ?? []).some((object) => object.restored > 0) ||
-    undeleted.objects.some((object) => object.undeleted > 0);
+    undeleted.objects.some((object) => object.undeleted + (object.underway ?? 0) > 0);
   if (status === 'partial') return 'partial';
   return did ? 'partial' : 'failure';
 }

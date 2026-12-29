@@ -7,7 +7,7 @@ import type {
   SyncUndeleteObjectResult,
 } from '@sandforge/shared';
 import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
-import { formatNumber } from '../../utils/formatters';
+import { formatNumber, formatStoredDate } from '../../utils/formatters';
 import { RedatedByAutomationLine, type WrittenBy } from './RedatedByAutomationLine';
 
 /**
@@ -31,7 +31,9 @@ export interface RestoredResultWords {
 /**
  * The keys of what {@link UndeletedResult} says. The title takes `{{org}}`;
  * the line of an object takes `{{object}}`, `{{undeleted}}` and `{{planned}}`;
- * each count left takes `{{n}}` and `{{org}}`.
+ * each count left takes `{{n}}` and `{{org}}`, and `underwayUntil` `{{date}}`
+ * beside. The two of the records the org may still be deleting are a run's
+ * removal's: a rewind and its undo wait for such a delete before they begin.
  */
 export interface UndeletedResultWords {
   title: string;
@@ -40,6 +42,10 @@ export interface UndeletedResultWords {
   goneForGood: string;
   refused: string;
   notReached: string;
+  /** Records the org may still be deleting, left for the next removal. */
+  underway?: string;
+  /** The same, when it is known from when that removal finds them. */
+  underwayUntil?: string;
 }
 
 /** One object's line, said: what it did, what it left, and the org's reasons. */
@@ -60,6 +66,20 @@ function leftSaid(t: TFunction, org: string, counts: readonly CountSaid[]): stri
   return counts.flatMap(([count, key]) =>
     count > 0 ? [t(key, { n: formatNumber(count), org })] : [],
   );
+}
+
+/** The records the org may still be deleting, said with when to come back for them, when known. */
+function underwaySaid(
+  t: TFunction,
+  org: string,
+  { underway = 0, retryAt }: SyncUndeleteObjectResult,
+  words: UndeletedResultWords,
+): string[] {
+  if (underway === 0) return [];
+  const n = formatNumber(underway);
+  const date = formatStoredDate(retryAt, 'yyyy-MM-dd HH:mm');
+  if (date !== null && words.underwayUntil) return [t(words.underwayUntil, { n, org, date })];
+  return words.underway ? [t(words.underway, { n, org })] : [];
 }
 
 /**
@@ -196,8 +216,8 @@ export interface UndeletedResultProps {
 /**
  * What a removal or a rewind brought back from the recycle bin, per object:
  * the records back in the org, and those it left deleted, with why — back
- * already, gone for good, refused, not reached. The words are the caller's,
- * as for {@link RestoredResult}.
+ * already, gone for good, refused, not reached, still being deleted. The
+ * words are the caller's, as for {@link RestoredResult}.
  */
 export const UndeletedResult: React.FC<UndeletedResultProps> = ({
   undeleted,
@@ -218,7 +238,7 @@ export const UndeletedResult: React.FC<UndeletedResultProps> = ({
       [object.goneForGood, words.goneForGood],
       [object.refused, words.refused],
       [object.notReached ?? 0, words.notReached],
-    ]),
+    ]).concat(underwaySaid(t, org, object, words)),
     reasons: object.reasons,
   }));
   return (

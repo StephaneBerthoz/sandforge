@@ -452,6 +452,19 @@ function bothCalls(
 }
 
 /**
+ * Whether the org's answer to a delete sent again says the try before it, whose
+ * answer never came back, deleted the record or was deleting it: gone already,
+ * or held by a lock.
+ */
+function deletedByTheTryBefore(outcome: OperationOutcome | undefined): boolean {
+  const errors = outcome?.errors ?? [];
+  return (
+    errors.some((error) => /ENTITY_IS_DELETED|entity is deleted/i.test(error)) ||
+    refusedForALock(errors, outcome?.errorDetails)
+  );
+}
+
+/**
  * The calls a Sync run's writer sends, kept by the run's recorder as they go
  * (`SyncCreationRecorder`), by the panel's run and the command line's alike:
  * the command line kept none of them, and a run of it killed during a Bulk
@@ -468,9 +481,12 @@ function bothCalls(
  * or a delete creates nothing of the run's, but it is a write, dated as it
  * goes and as it answers: the sweep of the run's removal looks from its first
  * write to its last. A delete of records its removal brings back
- * (`SyncCreationRecorder.toDelete`) names them before it goes, and those the
- * org did not delete once it answered: named after the object's last call
- * alone, a full disk stopped none of the calls, and a killed run named none.
+ * (`SyncCreationRecorder.toDelete`) names them before it goes, the Bulk API
+ * job it is once the org has opened it, and those the org did not delete once
+ * it answered: named after the object's last call alone, a full disk stopped
+ * none of the calls, and a killed run named none. A delete tried again after a
+ * try whose answer never came back takes back no record the org then answers
+ * is deleted already, or locked: that first try deleted it, or was doing it.
  *
  * A record a Bulk API job wrote that no row was matched to is kept as any
  * other of the call (`UnmatchedWrites`): in the log alone, the run's removal
@@ -484,7 +500,14 @@ function bothCalls(
 export function syncWriterCalls(
   recorder: Pick<
     SyncCreationRecorder,
-    'sending' | 'answered' | 'writing' | 'broken' | 'deleting' | 'deleteAnswered' | 'deleteBroke'
+    | 'sending'
+    | 'answered'
+    | 'writing'
+    | 'broken'
+    | 'deleting'
+    | 'deleteOpened'
+    | 'deleteAnswered'
+    | 'deleteBroke'
   >,
   overwrites?: Pick<SyncOverwriteKeeper, 'before' | 'answered'>,
 ): WriterCalls {
@@ -492,6 +515,8 @@ export function syncWriterCalls(
     operation === 'insert' || operation === 'upsert';
   /** Per object, the records of the delete under way that the recorder named, in their order. */
   const deleting = new Map<string, readonly string[]>();
+  /** Of these, the ones sent again: a try before got no answer. */
+  const deletingAgain = new Set<string>();
   return {
     ...(overwrites
       ? {
@@ -510,16 +535,23 @@ export function syncWriterCalls(
       }
       const named = ids && recorder.deleting?.(objectName, ids);
       if (named === undefined) return recorder.writing?.(objectName, rows);
+      const before = deleting.get(objectName);
+      if (before?.length === ids?.length && before?.[0] === ids?.[0]) deletingAgain.add(objectName);
+      else deletingAgain.delete(objectName);
       deleting.set(objectName, ids ?? []);
       return named;
     },
-    opened: (objectName, operation, rows, jobId) =>
-      creates(operation)
-        ? recorder.sending?.(objectName, rows, {
-            job: jobId,
-            ...(operation === 'upsert' ? { upsert: true } : {}),
-          })
-        : undefined,
+    opened: (objectName, operation, rows, jobId) => {
+      if (creates(operation)) {
+        return recorder.sending?.(objectName, rows, {
+          job: jobId,
+          ...(operation === 'upsert' ? { upsert: true } : {}),
+        });
+      }
+      return operation === 'delete' && deleting.has(objectName)
+        ? recorder.deleteOpened?.(objectName, jobId)
+        : undefined;
+    },
     broken: (objectName, operation, rows) => {
       if (creates(operation)) recorder.broken?.(objectName, rows);
       // Its answer never came back: each record it names may be deleted, and stays named.
@@ -539,10 +571,16 @@ export function syncWriterCalls(
         } else recorder.answered?.(objectName, created);
       } else if (named) {
         deleting.delete(objectName);
+        const again = deletingAgain.delete(objectName);
         const gone = new Set(unmatched?.ids.map((id) => id.slice(0, 15)));
         recorder.deleteAnswered?.(
           objectName,
-          named.filter((id, at) => outcomes[at]?.success !== true && !gone.has(id.slice(0, 15))),
+          named.filter(
+            (id, at) =>
+              outcomes[at]?.success !== true &&
+              !gone.has(id.slice(0, 15)) &&
+              !(again && deletedByTheTryBefore(outcomes[at])),
+          ),
         );
       } else if (outcomes.length > 0) {
         recorder.writing?.(objectName, outcomes.length, true);

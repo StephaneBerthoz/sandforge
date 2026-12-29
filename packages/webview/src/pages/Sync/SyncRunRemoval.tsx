@@ -602,6 +602,8 @@ const UNDELETED_WORDS: UndeletedResultWords = {
   goneForGood: 'runRemoval.sync.undeletedGone',
   refused: 'runRemoval.sync.restoredRefused',
   notReached: 'runRemoval.sync.restoredNotReached',
+  underway: 'runRemoval.sync.undeletedUnderway',
+  underwayUntil: 'runRemoval.sync.undeletedUnderwayUntil',
 };
 
 /**

@@ -48,6 +48,7 @@ import {
   RECORDS_PER_CALL,
   workedObjects,
 } from '../dataops/RecordRemoval.js';
+import type { IngestJobReading } from '../../core/engine/ingestJobRead.js';
 import { jsforceBulk } from '../../core/engine/jsforceBulk.js';
 import {
   BULK_DELETE_JOB_RECORDS,
@@ -511,6 +512,11 @@ export type RemovalOrg = Pick<
    * to an earlier removal of the run ({@link RunRemovalOptions.removalSpans}).
    */
   givenBackSpans?(): Promise<readonly ForgeRemovalSpan[]>;
+  /**
+   * How a Bulk API job is read back by its id: whether one a killed run left
+   * is still running as the run is taken back. Absent, none is read.
+   */
+  ingestJobs?: IngestJobReading;
 };
 
 /** `options` with the spans `org` says of the rewinds that gave records of the run back. */
@@ -551,6 +557,7 @@ export function removalOrg(conn: Connection, context: string): RemovalOrg {
     },
     bulkDestroy: (objectApiName, ids, signal) =>
       bulkDeleteJob(jsforceBulk(conn), objectApiName, ids, signal),
+    ingestJobs: jsforceBulk(conn),
   };
 }
 

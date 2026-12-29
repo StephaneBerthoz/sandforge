@@ -1584,9 +1584,51 @@ describe('syncWriterCalls', () => {
         deleteBroke: (object, rows) => {
           said.push(`deleteBroke ${object} ${rows}`);
         },
+        deleteOpened: (object, job) => {
+          said.push(`deleteOpened ${object} ${job}`);
+          return Promise.resolve();
+        },
       }),
     };
   }
+
+  it('names the job a delete is once the org has opened it, and the job of no other delete', () => {
+    const { said, calls } = naming();
+
+    calls.sending('Account', 'delete', 1, ['001000000000001AAA']);
+    expect(calls.opened?.('Account', 'delete', 1, '750000000000002AAA')).toBeInstanceOf(Promise);
+    calls.answered('Account', 'delete', [{ success: true, errors: [] }]);
+    expect(calls.opened?.('Account', 'delete', 1, '750000000000003AAA')).toBeUndefined();
+
+    expect(said).toEqual([
+      'deleting Account 001000000000001AAA',
+      'deleteOpened Account 750000000000002AAA',
+      'deleteAnswered Account ',
+    ]);
+  });
+
+  it('takes back no record of a delete sent again that the org answers is deleted already, or locked: the try before did it', () => {
+    const { said, calls } = naming();
+    const ids = ['001000000000001AAA', '001000000000002AAA', '001000000000003AAA'];
+    const answers = [
+      { success: false, errors: ['ENTITY_IS_DELETED: entity is deleted'] },
+      { success: false, errors: ['UNABLE_TO_LOCK_ROW: unable to obtain exclusive access'] },
+      { success: false, errors: ['DELETE_FAILED: a case hangs from it'] },
+    ];
+
+    // Its first try got no answer: said again before the second.
+    calls.sending('Account', 'delete', 3, ids);
+    calls.sending('Account', 'delete', 3, ids);
+    calls.answered('Account', 'delete', answers);
+    // Sent once, the same answers are someone else's doing.
+    calls.sending('Account', 'delete', 3, ids);
+    calls.answered('Account', 'delete', answers);
+
+    expect(said.filter((line) => line.startsWith('deleteAnswered'))).toEqual([
+      `deleteAnswered Account ${ids[2]}`,
+      `deleteAnswered Account ${ids.join(',')}`,
+    ]);
+  });
 
   it('names the records of a delete before it goes, and those the org did not delete once it answered', () => {
     const { said, calls } = naming();

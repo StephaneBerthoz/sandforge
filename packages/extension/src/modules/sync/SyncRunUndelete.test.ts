@@ -115,6 +115,52 @@ describe('undeleteRunDeletions', () => {
     expect(org.all('Contact')).toEqual([]);
   });
 
+  it('takes no record for back whose delete the org may still be running, and touches none a job runs over', async () => {
+    const org = target();
+    await org.undelete([C2, C3]);
+
+    const outcome = await undeleteRunDeletions({
+      org,
+      plan: [{ objectApiName: 'Contact', ids: [C1, C2, C3, C4] }],
+      undelete: (ids) => org.undelete(ids),
+      stillRunning: [
+        {
+          call: { objectApiName: 'Contact', ids: [C1, C2], at: '2026-12-01T08:00:00Z' },
+          why: 'a call',
+          retryAt: '2026-12-01T08:10:00Z',
+        },
+        {
+          call: { objectApiName: 'Contact', ids: [C4], at: '2026-12-01T08:00:00Z', job: 'J' },
+          why: 'a job',
+        },
+      ],
+    });
+
+    // In the bin already, what the call deleted comes back; what it has not
+    // deleted yet stays to bring back, as all the job runs over does.
+    expect(outcome.objects).toEqual([
+      {
+        objectApiName: 'Contact',
+        planned: 4,
+        undeleted: 1,
+        alreadyBack: 1,
+        goneForGood: 0,
+        refused: 0,
+        underway: 2,
+        retryAt: '2026-12-01T08:10:00Z',
+        reasons: ['a job', 'a call'],
+      },
+    ]);
+    expect(outcome.left).toEqual([C4, C2]);
+    expect(undeleteLeftOver(outcome.objects[0])).toBe(2);
+    expect(
+      org
+        .all('Contact')
+        .map((row) => row.Id)
+        .sort(),
+    ).toEqual([C1, C2, C3]);
+  });
+
   describe('told to settle what the org answers is not in the recycle bin', () => {
     const A1 = fakeId('001', 1);
     const PLAN = [{ objectApiName: 'Contact', ids: [C1, C2] }];

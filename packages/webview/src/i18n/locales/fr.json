@@ -8869,6 +8869,8 @@
       "undeleted": "{{object}} : {{undeleted}} sur {{planned}} rétablis depuis la corbeille",
       "undeletedAlreadyBack": "déjà de retour dans {{org}} : {{n}}",
       "undeletedGone": "plus dans la corbeille, perdus définitivement : {{n}}",
+      "undeletedUnderway": "encore en cours de suppression dans {{org}}, laissés au prochain retrait : {{n}}",
+      "undeletedUnderwayUntil": "encore en cours de suppression dans {{org}}, à rétablir par un retrait à partir de {{date}} : {{n}}",
       "restoredWithout": "rendus sauf les champs que {{org}} n'accepte plus, qui gardent les valeurs de l'exécution : {{n}}",
       "notKeptEncrypted": "Non conservés, chiffrés : {{fields}}. L'utilisateur de l'exécution ne peut pas voir les données chiffrées et a lu leurs valeurs d'avant masquées : un retrait les laisse tels que l'exécution les a écrits.",
       "notKeptEncryptedUnread": "Non conservés, chiffrés : {{fields}}. SandForge n'a pas pu lire si l'utilisateur de l'exécution peut voir les données chiffrées ({{reason}}), et leurs valeurs d'avant étaient peut-être des masques : un retrait les laisse tels que l'exécution les a écrits.",

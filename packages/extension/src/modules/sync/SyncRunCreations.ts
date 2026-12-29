@@ -63,6 +63,7 @@ import type { ClockReading, ReadClock } from './clockReadings.js';
 import type { FieldsNotAsRead } from './notAsRead.js';
 import { SyncIdMap, type SyncLinkPair } from './SyncIdMap.js';
 import { WritingTimes, type WritingPause } from './writingTimes.js';
+import { UnansweredCalls, type UnansweredCall } from './unansweredCalls.js';
 import { THIS_HOST, type RunWriterHost } from './runWriter.js';
 import {
   RunFileLineError,
@@ -639,6 +640,17 @@ const deletingSchema = z.object({
 });
 
 /**
+ * A line once the org opened the Bulk API job a `deleting` line's call is,
+ * written, and on disk, before anything of the job is closed: the job runs on
+ * to its end whatever becomes of the run, and until a line answers it, a
+ * removal reads it by this id before it takes a record still in the org for
+ * one that came back (`callsStillRunning`).
+ */
+const deletingJobSchema = z.object({
+  deletingJob: z.object({ object: objectSchema, job: idSchema, at: dateSchema }),
+});
+
+/**
  * The answer of a call a `deleting` line named records of: the ones the org
  * did not delete, none when it deleted them all; and when.
  */
@@ -1053,6 +1065,13 @@ export interface SyncRunKept extends Omit<SyncRunHead, 'answersNameJobs' | 'name
    */
   notComingBack?: Array<{ objectApiName: string; ids: string[] }>;
   /**
+   * Of the calls that delete {@link deleted}, those no line answers — the run
+   * was killed during it, or it broke once out —, with the Bulk API job each
+   * is when the org opened one: what the org may still be deleting as the run
+   * is taken back (`callsStillRunning`). Absent when each was answered.
+   */
+  deletesOpen?: UnansweredCall[];
+  /**
    * The encrypted fields it wrote to records the target held whose values
    * from before were not kept, read masked: per object, each field once.
    * Absent when none.
@@ -1199,6 +1218,10 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const deletions = new OverwritesRead();
   /** Of those, the ones the org brings back no more, per object. */
   const notComingBack = new Map<string, string[]>();
+  /** Of its deletes, those no line answers. */
+  const openDeletes = new UnansweredCalls();
+  /** The object and the date of the answer last read, none since a delete was named. */
+  let lastAnswer = '';
   /** The encrypted fields not kept, per object. */
   const unkeptByObject = new Map<string, Set<string>>();
   /** The fields written otherwise than read, per object, by what the run did of them. */
@@ -1288,6 +1311,14 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       times.went(`delete ${object}`, at);
       noteHeld(held);
       deletions.candidates(object, '', ids);
+      openDeletes.named(object, ids, at);
+      lastAnswer = '';
+      continue;
+    }
+    const deletingJob = deletingJobSchema.safeParse(value);
+    if (deletingJob.success) {
+      const { object, job } = deletingJob.data.deletingJob;
+      openDeletes.opened(object, job);
       continue;
     }
     const deleteAnswered = deleteAnsweredSchema.safeParse(value);
@@ -1296,6 +1327,10 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
       wrote(at, false);
       times.answered(`delete ${object}`, at);
       deletions.answer(object, notDeleted);
+      // An answer longer than a line takes several, of one date.
+      const answer = `${object} ${at}`;
+      if (answer !== lastAnswer) openDeletes.answered(object);
+      lastAnswer = answer;
       continue;
     }
     const gone = notComingBackSchema.safeParse(value);
@@ -1421,6 +1456,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
   const pauses = pausesKept(times, { ...run, lastWrittenAt, lastWriteAt });
   const overwritten = overwrites.read();
   const deleted = deletions.read().map(({ objectApiName, ids }) => ({ objectApiName, ids }));
+  const deletesOpen = openDeletes.read();
   return {
     ...run,
     ...(run.runUserId === undefined && runUser !== undefined ? { runUserId: runUser } : {}),
@@ -1465,6 +1501,7 @@ export function readRunFile(text: string): Omit<SyncRunKept, 'removal'> | undefi
           notComingBack: [...notComingBack].map(([objectApiName, ids]) => ({ objectApiName, ids })),
         }
       : {}),
+    ...(deletesOpen.length > 0 ? { deletesOpen } : {}),
     ...(clock.length > 0 ? { clock } : {}),
     ...(checkpoint ? { checkpoint } : {}),
   };
@@ -1907,6 +1944,14 @@ export interface SyncCreationRecorder {
    *   is not sent. Nothing when it names none of them.
    */
   deleting?(objectApiName: string, ids: readonly string[]): CallLine;
+  /**
+   * The call {@link deleting} named records of is the Bulk API job `job`,
+   * which the org has just opened.
+   *
+   * @returns The promise of the line that names it, which the writer waits
+   *   for before it closes the job.
+   */
+  deleteOpened?(objectApiName: string, job: string): CallLine;
   /**
    * The call {@link deleting} named records of answered: `notDeleted` are
    * those it did not delete, none when it deleted them all. Never told of a
@@ -2400,6 +2445,12 @@ export class SyncRunCreations {
           });
         }
         return line;
+      },
+      deleteOpened: (objectApiName, job) => {
+        const line = deletingJobSchema.safeParse({
+          deletingJob: { object: objectApiName, job, at: new Date().toISOString() },
+        });
+        return line.success ? append(line.data) : undefined;
       },
       deleteAnswered: (objectApiName, notDeleted) => {
         const kept = notDeleted.filter((id) => deleteNamed.has(id.slice(0, 15)));

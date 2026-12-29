@@ -29,6 +29,8 @@ const SYNC_UNDELETED: UndeletedResultWords = {
   goneForGood: 'runRemoval.sync.undeletedGone',
   refused: 'runRemoval.sync.restoredRefused',
   notReached: 'runRemoval.sync.restoredNotReached',
+  underway: 'runRemoval.sync.undeletedUnderway',
+  underwayUntil: 'runRemoval.sync.undeletedUnderwayUntil',
 };
 
 /**
@@ -275,6 +277,32 @@ describe('UndeletedResult', () => {
     expect(screen.getByTestId('results-undeleted-Contact').textContent).toBe(
       'Contact: 1,000 of 1,234 brought back from the recycle bin' +
         ' · no longer in the recycle bin, gone for good: 2 · refused by DEV-SB: 1',
+    );
+  });
+
+  it('says those the org may still be deleting, with when to come back for them when it is known', () => {
+    render(
+      <UndeletedResult
+        undeleted={[
+          undeletedOf({ undeleted: 0, underway: 1234 }),
+          undeletedOf({
+            objectApiName: 'Case',
+            undeleted: 0,
+            underway: 2,
+            retryAt: new Date(2026, 11, 1, 8, 30).toISOString(),
+          }),
+        ]}
+        org="DEV-SB"
+        words={SYNC_UNDELETED}
+        testId="results-undeleted"
+      />,
+    );
+
+    expect(screen.getByTestId('results-undeleted-Contact').textContent).toContain(
+      ' · still being deleted in DEV-SB, left for the next removal: 1,234',
+    );
+    expect(screen.getByTestId('results-undeleted-Case').textContent).toContain(
+      ' · still being deleted in DEV-SB, for a removal from 2026-12-01 08:30 to bring back: 2',
     );
   });
 

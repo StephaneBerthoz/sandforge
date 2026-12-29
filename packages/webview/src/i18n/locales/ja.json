@@ -8161,6 +8161,8 @@
       "undeleted": "{{object}}: {{planned}} 件中 {{undeleted}} 件をごみ箱から復元",
       "undeletedAlreadyBack": "すでに {{org}} に戻っているもの: {{n}} 件",
       "undeletedGone": "ごみ箱にもうなく、完全に失われたもの: {{n}} 件",
+      "undeletedUnderway": "{{org}} でまだ削除中のため、次回の削除に残したもの: {{n}} 件",
+      "undeletedUnderwayUntil": "{{org}} でまだ削除中のため、{{date}} 以降の削除で復元するもの: {{n}} 件",
       "restoredWithout": "{{org}} が受け付けなくなった項目を除いて元に戻したもの (その項目は実行が書き込んだ値のまま): {{n}} 件",
       "notKeptEncrypted": "保持されていない暗号化項目: {{fields}}。実行したユーザーは暗号化されたデータを参照できず、実行前の値をマスクされた状態で読み取りました。削除しても、実行が書き込んだ値のまま残ります。",
       "notKeptEncryptedUnread": "保持されていない暗号化項目: {{fields}}。実行したユーザーが暗号化されたデータを参照できるかどうかを読み取れず（{{reason}}）、実行前の値はマスクだった可能性があります。削除しても、実行が書き込んだ値のまま残ります。",

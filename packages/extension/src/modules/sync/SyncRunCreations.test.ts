@@ -1488,6 +1488,36 @@ describe('SyncRunCreations — what a run deletes, named before each call', () =
     ]);
   });
 
+  it('says which calls no line answers, with the job each is once the org opened it', async () => {
+    const { files, deps } = memoryDisk();
+    const store = new SyncRunCreations(deps);
+    const recorder = store.recorder(start('run-1'));
+    const JOB = fakeId('750', 1);
+
+    recorder.toDelete?.('Account', [G1, G2, G3]);
+    await recorder.deleting?.('Account', [G1]);
+    await recorder.deleteOpened?.('Account', JOB);
+    expect(fileOf(files)).toContain(`{"deletingJob":{"object":"Account","job":"${JOB}"`);
+    expect((await store.get('run-1'))?.deletesOpen).toEqual([
+      { objectApiName: 'Account', ids: [G1], at: expect.any(String), job: JOB },
+    ]);
+
+    // Answered, it is open no more; the one that broke stays so, whatever answers after it.
+    recorder.deleteAnswered?.('Account', []);
+    await recorder.flush();
+    expect((await store.get('run-1'))?.deletesOpen).toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await recorder.deleting?.('Account', [G2]);
+    recorder.deleteBroke?.('Account', 1);
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    await recorder.deleting?.('Account', [G3]);
+    recorder.deleteAnswered?.('Account', []);
+    await recorder.end({ status: 'partial' });
+    expect((await store.get('run-1'))?.deletesOpen).toEqual([
+      { objectApiName: 'Account', ids: [G2], at: expect.any(String) },
+    ]);
+  });
+
   it('names none of a delete its removal does not bring back, dated as before', async () => {
     const { files, deps } = memoryDisk();
     const recorder = new SyncRunCreations(deps).recorder(start('run-1'));

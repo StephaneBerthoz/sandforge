@@ -992,11 +992,25 @@ export interface SyncUndeleteObjectResult {
   goneForGood: number;
   /** Records whose undelete the org refused. */
   refused: number;
+  /**
+   * Records the run was deleting as it stopped, or as its connection broke,
+   * and that the org may still be deleting: neither back nor lost, and left for
+   * the next removal to bring back. {@link reasons} says the call or the Bulk
+   * API job. Absent when none.
+   */
+  underway?: number;
+  /**
+   * Of {@link underway}, when the org has ended the last of those calls at
+   * the latest, ISO 8601. Absent when that cannot be told, as of a job still
+   * running.
+   */
+  retryAt?: ISODateString;
   /** Records a stop kept the removal from reaching. Absent when none. */
   notReached?: number;
   /**
-   * Why records were refused, in the org's words, a few of each, and why some
-   * of those gone for good still read as deleted.
+   * Why records were refused, in the org's words, a few of each, why some of
+   * those gone for good still read as deleted, and which call the org may
+   * still be running.
    */
   reasons: string[];
 }

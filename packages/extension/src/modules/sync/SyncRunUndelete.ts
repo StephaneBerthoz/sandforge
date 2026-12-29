@@ -12,7 +12,9 @@
  * emptied from the bin reads deleted as one still in it until the org forgets
  * it, a day later: only the answer to its undelete tells, "Entity is not in
  * the recycle bin", and the removal settles it once every undelete is through
- * ({@link SyncUndeleteInput.settleNotInBin}).
+ * ({@link SyncUndeleteInput.settleNotInBin}). And one still in the org whose
+ * delete the org may still be running is not back: it is left for the next
+ * removal ({@link SyncUndeleteInput.stillRunning}).
  *
  * The removal of the run makes it before anything else it writes
  * (`SyncRunRemoval`): a record the run wrote over may name one of them.
@@ -26,6 +28,7 @@ import { KEPT_IN_BIN_WORDS, NOT_IN_BIN } from '../../core/removal/recycleBin.js'
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import { CLOCK_LEEWAY_MS, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import { orgAheadOf, stampsWritten, writerOnce } from './SyncRunRestore.js';
+import type { CallStillRunning } from './unansweredCalls.js';
 
 /** Take records out of the recycle bin by their ids: jsforce's `conn.soap.undelete`. */
 export type UndeleteCall = (ids: string[]) => Promise<unknown>;
@@ -52,6 +55,13 @@ export interface SyncUndeleteInput {
    * again of them, and find them refused here.
    */
   settleNotInBin?: true;
+  /**
+   * The deletes of the run the org may still be running, read right before
+   * (`callsStillRunning`). What a Bulk API job still runs over is not touched;
+   * of a REST call, what is in the recycle bin comes back, and what is not is
+   * yet to be deleted. Either way it stays to bring back.
+   */
+  stillRunning?: readonly CallStillRunning[];
   /** Stops it before its next call to the org. */
   signal?: AbortSignal;
 }
@@ -59,7 +69,7 @@ export interface SyncUndeleteInput {
 /** What bringing them back did. */
 export interface SyncUndeleteOutcome {
   objects: SyncUndeleteObjectResult[];
-  /** The records still to bring back: refused, not reached. */
+  /** The records still to bring back: refused, not reached, their delete still running. */
   left: string[];
   /**
    * The records neither in the recycle bin nor in the org: no longer to bring
@@ -198,10 +208,16 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
     stampsFor && serverTime
       ? Date.now() + (await orgAheadOf({ serverTime })) - CLOCK_LEEWAY_MS
       : Number.NaN;
-  for (const { objectApiName, ids } of input.plan) {
+  /** The delete of each record the org may still be running, by its first fifteen characters. */
+  const running = new Map(
+    (input.stillRunning ?? []).flatMap((one) =>
+      one.call.ids.map((id): [string, CallStillRunning] => [recordKey(id), one]),
+    ),
+  );
+  for (const { objectApiName, ids: planned } of input.plan) {
     const result: SyncUndeleteObjectResult = {
       objectApiName,
-      planned: ids.length,
+      planned: planned.length,
       undeleted: 0,
       alreadyBack: 0,
       goneForGood: 0,
@@ -214,6 +230,21 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
         result.reasons.push(words);
       }
     };
+    /** Left for the next removal: the org may still be deleting it. */
+    const toCome = (id: string, { why, retryAt }: CallStillRunning): void => {
+      result.underway = (result.underway ?? 0) + 1;
+      if (retryAt !== undefined && !(Date.parse(retryAt) <= Date.parse(result.retryAt ?? ''))) {
+        result.retryAt = retryAt;
+      }
+      reason(why);
+      left.push(id);
+    };
+    const ids: string[] = [];
+    for (const id of planned) {
+      const one = running.get(recordKey(id));
+      if (one?.call.job !== undefined) toCome(id, one);
+      else ids.push(id);
+    }
     const object = assertSoqlIdentifier(objectApiName);
     const notInBin: string[] = [];
     for (let at = 0; at < ids.length; at += RECORDS_PER_CALL) {
@@ -247,6 +278,11 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
       const back = batch.filter((id) => inBin.has(recordKey(id)));
       for (const id of batch) {
         if (inBin.has(recordKey(id))) continue;
+        const one = running.get(recordKey(id));
+        if (one) {
+          toCome(id, one);
+          continue;
+        }
         if (present.has(recordKey(id))) {
           result.alreadyBack++;
           continue;
@@ -308,7 +344,10 @@ export async function undeleteRunDeletions(input: SyncUndeleteInput): Promise<Sy
   };
 }
 
-/** Records a removal left deleted that the run deleted: refused, gone for good, not reached. */
+/**
+ * Records a removal left deleted that the run deleted: refused, gone for
+ * good, not reached, or whose delete the org may still be running.
+ */
 export function undeleteLeftOver(object: SyncUndeleteObjectResult): number {
-  return object.refused + object.goneForGood + (object.notReached ?? 0);
+  return object.refused + object.goneForGood + (object.notReached ?? 0) + (object.underway ?? 0);
 }
