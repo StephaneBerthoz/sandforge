@@ -170,6 +170,7 @@ export {
   fileCopyRefusal,
   isFileContentField,
 } from './constants/file-copy.js';
+export { FORGE_SAMPLE_DEFAULTS } from './constants/forge-sample.js';
 export { SYNC_CONFLICT_STRATEGIES } from './constants/sync-conflict-strategies.js';
 export {
   PLATFORM_REQUIRED_FIELDS,

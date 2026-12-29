@@ -32,7 +32,7 @@ import type {
 } from '../types/forge.types.js';
 import type { AnonymizationMethod } from '../types/common.types.js';
 import { FILE_COPY_DEFAULT_MAX_MB } from '../constants/file-copy.js';
-import { FORGE_SAMPLE_DEFAULTS } from '../schemas/forge.schema.js';
+import { FORGE_SAMPLE_DEFAULTS } from '../constants/forge-sample.js';
 import {
   FORGE_MAX_TOTAL_DEFAULT,
   FORGE_RESOURCE_MAX_TOTAL,

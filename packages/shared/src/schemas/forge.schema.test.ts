@@ -9,9 +9,9 @@ import type {
   ForgeSampleParents,
   ForgeSampleWindow,
 } from '../types/forge.types.js';
+import { FORGE_SAMPLE_DEFAULTS } from '../constants/forge-sample.js';
 import {
   FORGE_LEFT_OUT_MAX,
-  FORGE_SAMPLE_DEFAULTS,
   forgeQueryScopeSchema,
   forgeSampleWindowBound,
   forgeSampleWindowSchema,
