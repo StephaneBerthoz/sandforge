@@ -2106,15 +2106,14 @@ const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED
 
 /**
  * The lines the command prints of an object's errors: its first three, and
- * each line on what the write held back — said once for every record it is
- * about, after the refusals of each record.
+ * each line on what the write held back, wherever it comes — said once for
+ * every record it is about: an empty key is refused row by row, in the same
+ * words for each.
  */
 export function objectErrorLines(errors: readonly string[]): string[] {
-  const lines = errors.slice(0, 3);
-  for (const error of errors.slice(3)) {
-    // An empty key is refused row by row, in the same words for each.
-    if (SAID_ONCE.test(error) && !lines.includes(error)) lines.push(error);
-  }
+  const unsaid = new Set(errors.filter((error) => SAID_ONCE.test(error)));
+  const said = errors.filter((error) => !SAID_ONCE.test(error) || unsaid.delete(error));
+  const lines = said.filter((error, at) => at < 3 || SAID_ONCE.test(error));
   return [...lines, ...refusalAdviceLines(errors)];
 }
 

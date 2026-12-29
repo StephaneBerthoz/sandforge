@@ -48,10 +48,14 @@ describe('what a run prints of an object', () => {
       'can be found by its key (Name). Not written. Salesforce computes the Name of a person account.';
     const refusal = 'REQUIRED_FIELD_MISSING: Required fields are missing: [Region__c]';
 
-    // Refused row by row: a run printed the line for each row past the third.
-    const lines = objectErrorLines([refusal, refusal, refusal, ...Array(180).fill(empty)]);
-
-    expect(lines).toEqual([refusal, refusal, refusal, empty]);
+    // Refused row by row: a run printed the line for each row, or for the first three.
+    expect(objectErrorLines(Array(180).fill(empty))).toEqual([empty]);
+    expect(
+      objectErrorLines([refusal, refusal, refusal, ...Array<string>(180).fill(empty)]),
+    ).toEqual([refusal, refusal, refusal, empty]);
+    // It takes the place of one line among the first, not of the refusals after it.
+    const others = ['A: one', 'B: two', 'C: three'];
+    expect(objectErrorLines([empty, empty, empty, ...others])).toEqual([empty, 'A: one', 'B: two']);
   });
 
   it('says once what to do about contacts of person accounts refused, not that a lookup is lost', () => {
