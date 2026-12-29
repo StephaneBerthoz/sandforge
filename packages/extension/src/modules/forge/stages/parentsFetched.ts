@@ -102,8 +102,10 @@ export interface ParentsOfARun {
  * Nothing is told of a run that copies none.
  *
  * Of rows in hand, a parent among them, or that the target holds already, is
- * not fetched; one its own object's write then loses is, and that object is
- * the gate's already. Of an object counted rather than read, any row may name
+ * not fetched. One its own object's write then loses is not either, and its
+ * child is held back (`rowsThatNeedOne`) — but for rows an upsert may find in
+ * the target, which go: it is tried again for them, and its object is the
+ * gate's already. Of an object counted rather than read, any row may name
  * one the run does not hold: every object its lookups name is told. So is
  * what the platform may write with such a parent: the contact of a person
  * account, and {@link PLATFORM_PAIRS}. An object whose describe cannot be read

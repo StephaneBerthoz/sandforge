@@ -268,6 +268,35 @@ describe('ForgeExecutor, an object some of whose parents the target refused', ()
   });
 });
 
+describe('ForgeExecutor, a refused parent with Auto-fetch parents on', () => {
+  /** How often the refused product was sent, and the prices that were, with and without a key to match by. */
+  const sentWith = async (options: Partial<ExecuteOptions>) => {
+    const fields = {
+      ...CATALOG,
+      PricebookEntry: [...CATALOG['PricebookEntry'], textField('Key__c', { externalId: true })],
+    };
+    const rows = catalogRows();
+    rows['PricebookEntry'] = rows['PricebookEntry'].map((row, at) => ({
+      ...row,
+      Key__c: `K${at}`,
+    }));
+    const org = shop(fields, rows);
+    await org.run({ expandOrphanParents: true, ...options });
+    return {
+      refused: org.sent('Product2', 'Name').filter((name) => name === 'Product 2').length,
+      prices: org.sent('PricebookEntry', 'UnitPrice').length,
+    };
+  };
+
+  it('does not fetch it for its children, which are held back', async () => {
+    expect(await sentWith({})).toEqual({ refused: 1, prices: 2 });
+  });
+
+  it('tries it again for rows an upsert may find in the target already, which go', async () => {
+    expect(await sentWith({ upsertMode: 'auto' })).toEqual({ refused: 2, prices: 5 });
+  });
+});
+
 describe('ForgeExecutor, a row the target may take without the parent it refused', () => {
   it('sends the prices without their product to a target that lets them go without one', async () => {
     const org = shop();
