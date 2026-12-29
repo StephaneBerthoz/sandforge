@@ -14,6 +14,7 @@
  * read refused stops nothing, and is said.
  */
 
+import { syncMatchKeyOf } from '@sandforge/shared';
 import type { PiiClassification, SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification.js';
 import { contactPointFieldsOf } from '../forge/stages/ContactPointNeutralizer.js';
@@ -75,15 +76,16 @@ function fieldsAsHeld(
   classified: ReadonlyMap<string, PiiClassification>,
 ): string[] {
   const objectConfig = withFieldsOfItsQuery(given, target);
-  const matchedOn = syncMatchedOn(objectConfig);
   const { fields, matchedAsRead, keysAsRead } = syncAnonymizedFieldsOf(
     objectConfig,
     target,
     classifiedTargetsOf(objectConfig, classified),
-    matchedOn,
+    syncMatchedOn(objectConfig),
   );
-  const matched = new Set([matchedOn].flat().map((name) => name.toLowerCase()));
-  // Written unreachable, but for one the write matches on: `syncContactPoints`.
+  // Written unreachable, but for its key, which the write leaves as read
+  // whatever it does of its records: `neutralizeSyncRows`.
+  const key = syncMatchKeyOf(objectConfig) ?? objectConfig.externalIdField ?? [];
+  const matched = new Set([key].flat().map((name) => name.toLowerCase()));
   const unreachable = new Set(
     config.keepContactPoints === true
       ? []

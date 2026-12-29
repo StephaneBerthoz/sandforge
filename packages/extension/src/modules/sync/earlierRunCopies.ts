@@ -5,7 +5,9 @@
  * people the first run had copied with their real names, and no more.
  *
  * No run keeps whether the one before it anonymized: the words say when the
- * records hold the source's data, never that they do.
+ * records hold the source's data, never that they do. One of SandForge 1.95 or
+ * earlier that did anonymize copied as read what the names an upsert may match
+ * on held of a person: an opportunity's, an asset's.
  */
 
 import type { RunAnonymizationMode, SyncConfig } from '@sandforge/shared';
@@ -18,8 +20,9 @@ function notAnonymized(alreadyCopied: number, anonymizes: boolean): string | und
   const one = alreadyCopied === 1;
   return (
     'not anonymized by this run: if that earlier run did not anonymize, ' +
-    `${one ? 'it keeps' : 'they keep'} the source's personal data; delete what that run created and run ` +
-    `this again, or mask ${one ? 'it' : 'them'} in the target with Data operations`
+    `${one ? 'it keeps' : 'they keep'} the source's personal data, and if it ran in SandForge 1.95 or ` +
+    "earlier, what a name such as an opportunity's holds of it; delete what that run created and " +
+    `run this again, or mask ${one ? 'it' : 'them'} in the target with Data operations`
   );
 }
 
