@@ -4199,6 +4199,7 @@ export type ForgeRunGateErrorCode =
   | typeof CHECKPOINT_REFUSED
   | typeof FILES_UNREAD
   | typeof FILE_STORAGE_UNREAD
+  | 'SECOND_COPY_UNCONFIRMED'
   | StagingStopCode;
 
 /**

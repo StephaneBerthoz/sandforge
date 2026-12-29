@@ -266,6 +266,13 @@ describe('sandforge-clone of whole tables', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Each test clones the same tables between the same two orgs, whose target
+    // answers with the same rows: the journals of the tests before would each
+    // be a clone already made.
+    rmSync(join(process.env['SANDFORGE_JOURNAL_DIR'] ?? '', 'forge-runs'), {
+      recursive: true,
+      force: true,
+    });
     stdout = [];
     stderr = [];
     printed = [];

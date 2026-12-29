@@ -88,9 +88,15 @@ import {
   stagingArgsOf,
   type StagingArgs,
 } from '../stagingGate.js';
+import {
+  ACCEPT_SECOND_COPY,
+  secondCopyArgsOf,
+  secondCopyHelp,
+  type SecondCopyArgs,
+} from '../secondCopyAsk.js';
 import { SF_ID_RE, API_NAME_RE, SWEEP_CLASS_FLAGS, sweepClassArgsOf } from '../removal/sweepCli.js';
 
-export interface CliArgs extends StagingArgs {
+export interface CliArgs extends StagingArgs, SecondCopyArgs {
   /**
    * The record a clone of one record starts from, the first of those named
    * of a clone of several (`roots.ids`); undefined for a clone of whole
@@ -763,7 +769,7 @@ Options:
                          out, the org still counts them against its daily
                          limits, and nothing is asked. What an Apex trigger
                          sends is read nowhere                  (default: off)
-${runStagingHelp()}  --mute-automation      mute the target's automation for the run through its
+${runStagingHelp()}${secondCopyHelp('clone')}  --mute-automation      mute the target's automation for the run through its
                          own bypass: assign the user the run writes as, for the
                          run alone, the permission sets holding the custom
                          permissions its flows, processes and workflow rules
@@ -1281,7 +1287,9 @@ Exit codes:
      --accept-automation was not given; the clone would write more than 10,000
      records in a sandbox marked Staging, or the removal is of a run there, and
      --accept-staging was not given (STAGING_UNCONFIRMED) or the question was
-     answered no (DECLINED); the target delivers the emails of
+     answered no (DECLINED); the last clone between the two orgs copied these
+     records, still in the target, and --accept-second-copy was not given
+     (SECOND_COPY_UNCONFIRMED); the target delivers the emails of
      what still runs, or would not say whether it does, and --accept-emails
      was not given (EMAILS_NOT_ACCEPTED); the checkpoint asked first was
      refused or could not be taken (CHECKPOINT_REFUSED); the run would write
@@ -1656,6 +1664,7 @@ const CLONE_FLAGS: CommandFlags = {
     '--accept-automation',
     '--accept-emails',
     ACCEPT_STAGING,
+    ACCEPT_SECOND_COPY,
     '--mute-automation',
     '--upsert',
     '--expand-orphans',
@@ -2885,6 +2894,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     acceptAutomation: has('--accept-automation'),
     acceptEmails: has('--accept-emails'),
     ...stagingArgsOf(args),
+    ...secondCopyArgsOf(args),
     muteAutomation: has('--mute-automation'),
     ...(checkpointFirst !== undefined ? { checkpointFirst } : {}),
     maxTotal,

@@ -14,7 +14,11 @@ import { idLists, isRecordId } from '../../modules/dataops/RecordRemoval.js';
 import { extractErrorMessage } from './extractErrorMessage.js';
 import type { PagedReads } from './soqlQueryHelper.js';
 
-/** The most records of one object asked of the target; past them, what the run kept is counted. */
+/**
+ * The most records of one run asked of the target, 200 a request: its objects
+ * share them, a clone of a whole org leaving a million. Past its share, the
+ * records of an object are taken as there when some of those asked are.
+ */
 export const EARLIER_COPIES_CHECKED = 10_000;
 
 /** Records of one object a run created, by their id in the target. */
@@ -54,11 +58,13 @@ export async function lastStillThere<Run>(
     const left = (await leftOf(run)).filter(({ ids }) => ids.length > 0);
     if (left.length === 0) continue;
     const found: StillThere<Run> = { run, objects: [] };
+    const share = Math.max(200, Math.floor(EARLIER_COPIES_CHECKED / left.length));
     for (const { objectApiName, ids } of left) {
-      const asked = ids.slice(0, EARLIER_COPIES_CHECKED);
+      const asked = ids.slice(0, share);
       let count: number;
       try {
-        count = (await countInTarget(objectApiName, asked)) + (ids.length - asked.length);
+        count = await countInTarget(objectApiName, asked);
+        if (count > 0) count += ids.length - asked.length;
       } catch (err: unknown) {
         // Not read is not gone: what the run kept is counted, and why is said.
         found.unread ??= extractErrorMessage(err);

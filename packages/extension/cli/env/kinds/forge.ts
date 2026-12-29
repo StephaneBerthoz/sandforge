@@ -85,6 +85,7 @@ import {
 import { anonymizationWords } from '../../anonymizationWords.js';
 import { cloneReportsSchema } from '../../clone/linksLeftEmpty.js';
 import type { RunnableScript } from '../../scriptRunner.js';
+import { ACCEPT_SECOND_COPY, secondCopyNote } from '../../secondCopyAsk.js';
 import { EVERYTHING_KEY, askedAbove, askerWords, type EverythingBy } from '../envEverything.js';
 import {
   REAL_DATA_NOT_ALLOWED,
@@ -849,7 +850,11 @@ export function forgeAnonymizeOf(run: Pick<EnvForgeRun, 'template' | 'acceptReal
   return run.acceptRealData ? { anonymize: false } : {};
 }
 
-/** What a run and its dry run are given alike: the same records, planned then written. */
+/**
+ * What a run and its dry run are given alike: the same records, planned then
+ * written. Both accept a second copy: a replace is dry-run while its own
+ * records are still there, and the plan notes those of another clone.
+ */
 function forgeRunSwitches(input: ForgeRunLine): string[] {
   if (input.wholeOrg) return wholeOrgSwitches(input, input.wholeOrg);
   if (
@@ -896,6 +901,7 @@ function forgeRunSwitches(input: ForgeRunLine): string[] {
         ? ['--no-anonymize']
         : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
+    ACCEPT_SECOND_COPY,
   ];
 }
 
@@ -931,6 +937,7 @@ function wholeOrgSwitches(
     ...(wholeOrg.owners !== undefined ? ['--owners', wholeOrg.owners] : []),
     ...(wholeOrg.fit !== undefined ? ['--fit', 'share', ...fitSwitches(wholeOrg.fit)] : []),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
+    ACCEPT_SECOND_COPY,
   ];
 }
 
@@ -1074,6 +1081,15 @@ export const forgeDryRunAnswerSchema = z.object({
   wouldBeRefused: z.array(z.string()).optional(),
   /** The code of each of `wouldBeRefused`, in their order. */
   wouldBeRefusedCodes: z.array(z.string()).optional(),
+  /** What the last clone between the two orgs left of these records; one that does not read is left unsaid. */
+  earlierCopies: z
+    .object({
+      startedAt: z.string().min(1),
+      objects: z.array(z.object({ objectApiName: z.string().min(1), count: countSchema })),
+    })
+    .loose()
+    .optional()
+    .catch(undefined),
   /** What the org to fill holds against the rows, read from its metadata: see {@link forgeTargetRefusal}. */
   targetGaps: z
     .object({
@@ -1339,6 +1355,7 @@ export function forgeDryRunCount(answer: ForgeDryRunAnswer): EnvDryRunCount {
     emails: plan.emails ?? [],
     ...(refusal !== undefined ? { refusal, ...coded } : {}),
     ...(notes.length > 0 ? { notes } : {}),
+    ...(answer.earlierCopies ? { createNotes: [secondCopyNote(answer.earlierCopies)] } : {}),
   };
 }
 

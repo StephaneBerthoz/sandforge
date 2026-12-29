@@ -42,6 +42,29 @@ describe('lastStillThere', () => {
   });
 });
 
+describe('what is asked of the target for a run of many records', () => {
+  const many = (prefix: string) =>
+    Array.from({ length: EARLIER_COPIES_CHECKED }, (_, n) => fakeId(prefix, n));
+  const wholeOrg = {
+    startedAt: 'newest',
+    left: [
+      { objectApiName: 'Account', ids: many('001') },
+      { objectApiName: 'Contact', ids: many('003') },
+    ],
+  };
+
+  it('is shared by its objects, the rest taken as there with those asked, or gone with them', async () => {
+    const count = vi.fn(async (object: string, ids: readonly string[]) =>
+      object === 'Account' ? ids.length - 1 : 0,
+    );
+
+    const found = await lastStillThere([wholeOrg], ({ left }) => left, count);
+
+    expect(count.mock.calls.map(([, ids]) => ids.length)).toEqual([5_000, 5_000]);
+    expect(found?.objects).toEqual([{ objectApiName: 'Account', count: 9_999 }]);
+  });
+});
+
 describe('earlierCopiesFound', () => {
   it('says nothing when none of the records is in the target', async () => {
     expect(
@@ -89,9 +112,5 @@ describe('countInTargetOver', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0]?.[0]).toMatch(/^SELECT COUNT\(\) FROM Task WHERE \(Id IN \(/);
     expect(query.mock.calls[0]?.[1]).toMatchObject({ scanAll: true });
-  });
-
-  it('holds a bound on what it asks of one object', () => {
-    expect(EARLIER_COPIES_CHECKED).toBe(10_000);
   });
 });

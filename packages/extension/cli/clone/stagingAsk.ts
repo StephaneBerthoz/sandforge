@@ -10,6 +10,7 @@
 
 import { RUN_CANCELLED } from '../../src/modules/forge/forgeAudit.js';
 import type { ForgeRunGateErrorCode } from '../../src/modules/forge/ForgeRunGate.js';
+import type { SecondCopyStopCode } from '../secondCopyAsk.js';
 import {
   runStagingStop,
   stagedQuestion,
@@ -43,6 +44,20 @@ export interface StagedClone {
   organizationId: string | undefined;
   /** The records it writes, at most. */
   rows: number;
+  /** What it asks of the copies an earlier clone of the same records left (`SecondClone`): asked first. */
+  again?: {
+    refusals<Refusal extends { code: string; message: string }>(
+      others: readonly Refusal[],
+      stopped: AbortSignal,
+    ): Promise<Array<Refusal | SecondCopyRefusal>>;
+  };
+}
+
+/** The refusal of a clone that would copy records an earlier one copied. */
+export interface SecondCopyRefusal {
+  code: SecondCopyStopCode;
+  message: string;
+  stop?: undefined;
 }
 
 const askOf = ({ args, organizationId, rows }: StagedClone): StagingRunAsk => ({
@@ -58,7 +73,7 @@ const askOf = ({ args, organizationId, rows }: StagedClone): StagingRunAsk => ({
  * The refusals of a clone with this one after them, or its question put when
  * there are none.
  *
- * @param others - What the gate refuses it for already.
+ * @param refusedFor - What the gate refuses it for already.
  * @param stopped - What a Ctrl-C aborts.
  * @param asksItself - Whether the clone puts a question of its own, which then
  *   says why ({@link stagedCloneQuestion}).
@@ -67,12 +82,13 @@ const askOf = ({ args, organizationId, rows }: StagedClone): StagingRunAsk => ({
 export async function withStagingRefusal<
   Refusal extends { code: ForgeRunGateErrorCode | string; message: string },
 >(
-  others: readonly Refusal[],
+  refusedFor: readonly Refusal[],
   clone: StagedClone,
   stopped: AbortSignal,
   asksItself = false,
 ): Promise<Array<Refusal | { code: ForgeRunGateErrorCode; message: string; stop?: undefined }>> {
-  if (clone.args.rehearse) return [...others];
+  if (clone.args.rehearse) return [...refusedFor];
+  const others = (await clone.again?.refusals(refusedFor, stopped)) ?? refusedFor;
   const stop = await runStagingStop(askOf(clone), {
     json: clone.args.json || clone.args.yes,
     dryRun: clone.args.dryRun,

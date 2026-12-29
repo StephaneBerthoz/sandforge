@@ -1503,7 +1503,10 @@ export function envPlan(input: EnvPlanInput): EnvPlan {
         refusal = `its own dry run says a real run would be refused: ${withoutRecordIds(own)}`;
         codes = counted.count.refusalCodes ?? [];
       }
-      dryNotes = counted.count.notes ?? [];
+      dryNotes = [
+        ...(counted.count.notes ?? []),
+        ...(draft.action === 'create' ? (counted.count.createNotes ?? []) : []),
+      ];
     } else if (RUNS.has(draft.action) && !quick) {
       refusal ??= 'it was not dry-run: plan again';
     }

@@ -191,6 +191,12 @@ const objectSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
  */
 const resumeSchema = z.object({
   sourceOrgId: z.string().min(1).max(128),
+  /**
+   * The source's own id, as Salesforce gives it, when the run knew it: what
+   * the next clone between the two orgs finds this one by, whatever name of
+   * the source it is given.
+   */
+  sourceSalesforceOrgId: idSchema.optional(),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
   /** The target's own id, as Salesforce gives it, when the run knew it. */
   targetSalesforceOrgId: idSchema.optional(),

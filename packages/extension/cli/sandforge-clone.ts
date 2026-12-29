@@ -568,6 +568,7 @@ import { linkWords, rehearsalLinks } from './clone/rehearsalLinks.js';
 import { ownerLines } from './clone/ownerLines.js';
 import { articleLines } from './clone/publishedArticles.js';
 import { keepRemapCsv } from './clone/remapCsv.js';
+import { SecondClone } from './clone/earlierClones.js';
 import { sentAgainForALockLines } from '../src/modules/forge/stages/lockedSends.js';
 import { recordNotThereStop } from '../src/modules/forge/stages/RootsRead.js';
 import { refuseOneOrgBothWays } from './clone/sameAlias.js';
@@ -7374,7 +7375,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       })),
       ...(overEmails !== undefined ? [{ code: 'EMAILS_EXCEEDED', message: overEmails }] : []),
     ];
-    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows };
+    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows, again };
     const refusals = await withStagingRefusal(found, staged, runController.signal, true);
     if (dry) {
       for (const { code, message } of refusals) say(`  ${wouldBeRefusedLine({ code, message })}`);
@@ -7459,8 +7460,15 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     }
     runAudit().confirm('volume');
   };
+  /** What the last clone between the two orgs left of the records this one inserts. */
+  const again = new SecondClone({
+    ...{ args, journalDir: storagePath, wholeOrg, graph, config: runConfig, target: targetConn },
+    sourceId: sourceOrgId ?? sourceOrg.orgId,
+    targetId: typedTarget?.id,
+    upsertKeys: keysOfUpsert,
+  });
   const beforeWrite = async (boundary: ForgeWriteBoundary): Promise<void> => {
-    for (const line of zeros.flush()) say(line);
+    for (const line of [...zeros.flush(), ...(await again.look(boundary))]) say(line);
     if (wholeOrg) return wholeOrgGate(boundary);
     for (const line of await addKeysOf(keysOfUpsert, boundary.objects, upsertRun, args)) say(line);
     const plan = writePlanOf(boundary.objects);
@@ -7614,7 +7622,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         message !== undefined ? [{ code, message }] : [],
       ),
     ];
-    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows };
+    const staged = { args, organizationId: typedTarget?.id, rows: plan.totalRows, again };
     const refusals = await withStagingRefusal(found, staged, runController.signal);
     if (boundary.dryRun) {
       for (const refusal of refusals) say(`  ${wouldBeRefusedLine(refusal)}`);
@@ -7791,6 +7799,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
     // (--checkpoint-first): kept, or deleted once it wrote nothing; of a dry
     // run, what a real run's would hold and cost.
     ...checkpointDocument(),
+    ...again.json(),
     ...(args.dryRun ? wouldBeRefusedJson(dryRunRefusals) : {}),
     elapsedMs: elapsedSince(t0, at.getTime()),
     finishedAt: at.toISOString(),
@@ -7884,6 +7893,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
       ...checkpointDocument(),
       // Its API requests: what the gate priced, and what each org was sent.
       ...apiRequestsDocument(),
+      ...again.json(),
       ...wouldBeRefusedJson(dryRunRefusals),
       elapsedMs: elapsedSince(t0),
     };
@@ -7961,6 +7971,7 @@ async function cloneMain(argv: string[], interrupts: CloneInterrupts): Promise<v
         new Date(),
         {
           sourceOrgId: args.source,
+          ...(sourceOrgId ? { sourceSalesforceOrgId: sourceOrgId } : {}),
           fingerprint,
           targetSalesforceOrgId: targetOrgId,
           ...(args.record ? { recordId: args.record } : {}),

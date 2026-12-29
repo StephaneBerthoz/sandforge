@@ -87,6 +87,7 @@ import { commandOf, nameOf, typedWord } from './invocation.js';
 import { journalDirOf } from './journalDir.js';
 import { CLONE_ORG_PLAN_RELAY, CLONE_ORG_RELAY } from './relayWords.js';
 import { attestedVerificationOf } from './mcpDataopsVerify.js';
+import { acceptSecondCopy, CLONE_ACCEPT_FLAGS, CLONE_REMOVE_WORDS } from './mcpCloneAccepts.js';
 import { ENV_ACCEPTS, envAcceptLine } from './mcpEnvAccepts.js';
 import { fileAcceptsAutomation } from './env/acceptAutomationWords.js';
 import { valuesLeftOut } from './withoutRecordValues.js';
@@ -826,12 +827,14 @@ function accordLine(args: {
   acceptEmails?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   acceptStaging?: boolean | undefined;
+  acceptSecondCopy?: boolean | undefined;
 }): string[] {
   return [
     ...(args.acceptAutomation === true ? ['--accept-automation'] : []),
     ...(args.acceptEmails === true ? ['--accept-emails'] : []),
     ...(args.muteAutomation === true ? ['--mute-automation'] : []),
     ...(args.acceptStaging === true ? ['--accept-staging'] : []),
+    ...(args.acceptSecondCopy === true ? ['--accept-second-copy'] : []),
   ];
 }
 
@@ -1401,6 +1404,7 @@ interface CloneRecordsArgs {
   anonymizeEverything?: true | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
+  acceptSecondCopy?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
 }
@@ -1708,6 +1712,7 @@ interface CloneOrgPlanArgs {
   anonymizeEverything?: true | undefined;
   acceptAutomation?: boolean | undefined;
   acceptEmails?: boolean | undefined;
+  acceptSecondCopy?: boolean | undefined;
   muteAutomation?: boolean | undefined;
   acceptStaging?: boolean | undefined;
   checkpointFirst?: { keepDays?: number | undefined; excluded?: string[] | undefined } | undefined;
@@ -1765,6 +1770,7 @@ function acceptedOf(args: CloneOrgPlanArgs): string[] {
     ...(args.acceptEmails === true ? ['acceptEmails'] : []),
     ...(args.muteAutomation === true ? ['muteAutomation'] : []),
     ...(args.acceptStaging === true ? ['acceptStaging'] : []),
+    ...(args.acceptSecondCopy === true ? ['acceptSecondCopy'] : []),
     ...(args.checkpointFirst !== undefined ? ['checkpointFirst'] : []),
   ];
 }
@@ -2569,6 +2575,7 @@ export const TOOLS: readonly ServedTool[] = [
           'in, or would not say whether it does. acceptAutomation never stands for it. Only ' +
           'once the person using you has accepted that these emails go out.',
       ),
+      acceptSecondCopy: acceptSecondCopy(),
       muteAutomation: muteFor('the clone'),
       checkpointFirst: checkpointFirst('the clone'),
       anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
@@ -2580,12 +2587,9 @@ export const TOOLS: readonly ServedTool[] = [
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says what it would write and meet',
-    flags: {
-      '--accept-automation': 'acceptAutomation',
-      '--accept-emails': 'acceptEmails',
-      '--mute-automation': 'muteAutomation',
-    },
+    flags: CLONE_ACCEPT_FLAGS,
     named: {
+      '--remove': CLONE_REMOVE_WORDS,
       '--accept-staging': NO_STAGING_WORDS,
       '--config': CONFIG_WORDS,
       '--no-anonymize': `is no parameter of any tool. ${scopedRealDataWords('--record <id>')}`,
@@ -2718,6 +2722,7 @@ export const TOOLS: readonly ServedTool[] = [
             'in, or would not say whether it does. acceptAutomation never stands for it. Only ' +
             'once the person using you has accepted that these emails go out.',
         ),
+        acceptSecondCopy: acceptSecondCopy(),
         muteAutomation: muteFor('the clone'),
         checkpointFirst: checkpointFirst('the clone'),
         anonymize: z.boolean().optional().describe(ANONYMIZE_WORDS),
@@ -2730,12 +2735,9 @@ export const TOOLS: readonly ServedTool[] = [
     writesTo: (args) => (args.dryRun ? undefined : args.target),
     writes: 'creates the records of the clone in it',
     readFirst: 'a dry run of the same clone says the records it chose and what it would write',
-    flags: {
-      '--accept-automation': 'acceptAutomation',
-      '--accept-emails': 'acceptEmails',
-      '--mute-automation': 'muteAutomation',
-    },
+    flags: CLONE_ACCEPT_FLAGS,
     named: {
+      '--remove': CLONE_REMOVE_WORDS,
       '--query': rootsQueryWords,
       '--max-roots': `is this tool's limit, or the count of its recordIds: the records a run clones, 1 to ${FORGE_ROOTS_MAX}.`,
       '--max-read-total': "is this tool's maxReadTotal.",
@@ -2912,6 +2914,7 @@ export const TOOLS: readonly ServedTool[] = [
             'never stands for it. Only once the person using you has accepted that they go out.',
         ),
         muteAutomation: muteFor('the clone'),
+        acceptSecondCopy: acceptSecondCopy(),
         acceptStaging: stagingFor('Plan a run into', PAST_10_000),
         checkpointFirst: checkpointFirst('the clone'),
       })
@@ -2939,13 +2942,9 @@ export const TOOLS: readonly ServedTool[] = [
       await sweepKept(context.journalDir, context.runs, context.now(), context.log);
       return { prepared: undefined };
     },
-    flags: {
-      '--accept-automation': 'acceptAutomation',
-      '--accept-emails': 'acceptEmails',
-      '--mute-automation': 'muteAutomation',
-      '--accept-staging': 'acceptStaging',
-    },
+    flags: { ...CLONE_ACCEPT_FLAGS, '--accept-staging': 'acceptStaging' },
     named: {
+      '--remove': CLONE_REMOVE_WORDS,
       '--max-total':
         "is this tool's maxTotal: the most records the clone may write. Give it the count the " +
         'dry run said only once the person using you has agreed to that many.',
@@ -3052,6 +3051,7 @@ export const TOOLS: readonly ServedTool[] = [
         "is no parameter of clone_org, which holds a run to the count its plan's dry run gave: " +
         'clone_org_plan again plans with the source as it is now.',
       '--accept-staging': "is clone_org_plan's acceptStaging: a plan made with it.",
+      '--accept-second-copy': "is clone_org_plan's acceptSecondCopy: a plan made with it.",
       '--config': "is the file the server writes the plan's defaultValues to for the run.",
       '--no-anonymize': `is no parameter of any tool. ${REAL_DATA_WORDS}`,
       '--anonymize-everything': `is clone_org_plan's ${EVERYTHING_PARAMETER}: a plan made with it.`,

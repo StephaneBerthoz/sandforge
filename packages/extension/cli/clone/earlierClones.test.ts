@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ForgeGraph } from '@sandforge/shared';
+import type { PagedReads } from '../../src/core/common/soqlQueryHelper.js';
+import { nodeRunJournal } from '../../src/modules/forge/ForgeRunJournal.js';
+import { clonesBetween, SecondClone, type CloneAsked, type ClonePair } from './earlierClones.js';
+
+const SOURCE = '00D000000000001AAA';
+const OTHER_SOURCE = '00D000000000003AAA';
+const TARGET = '00D000000000002AAA';
+const ACCOUNT = '001000000000001AAA';
+const COPY = '001000000009001AAA';
+
+const PAIR: ClonePair = { source: 'SRC', sourceId: SOURCE, target: 'TGT', targetId: TARGET };
+
+let dir: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'sandforge-earlier-clones-'));
+});
+
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+});
+
+/** Keep the journal of a clone of the account, as a run leaves it. */
+async function keep(
+  id: string,
+  startedAt: string,
+  {
+    source = 'SRC',
+    sourceId,
+    target = TARGET,
+  }: Partial<Record<'source' | 'sourceId' | 'target', string>> = {},
+): Promise<void> {
+  const journals = nodeRunJournal(dir);
+  await journals.begin(id, target, new Date(startedAt), {
+    sourceOrgId: source,
+    ...(sourceId === undefined ? {} : { sourceSalesforceOrgId: sourceId }),
+    fingerprint: 'a'.repeat(64),
+  });
+  const store = journals.open(id);
+  store.setMapping('created', ACCOUNT, COPY, 'Account');
+  store.close();
+}
+
+async function found(pair: ClonePair = PAIR): Promise<string[]> {
+  const starts: string[] = [];
+  for await (const { startedAt } of clonesBetween(dir, pair)) starts.push(startedAt);
+  return starts;
+}
+
+describe('clonesBetween', () => {
+  it('finds none where no clone kept a journal', async () => {
+    expect(await found()).toEqual([]);
+  });
+
+  it('gives the clones into that target from that source, the newest first, and the line that deletes each', async () => {
+    await keep('older', '2026-12-01T10:00:00.000Z');
+    await keep('newer', '2026-12-02T10:00:00.000Z');
+    await keep('elsewhere', '2026-12-03T10:00:00.000Z', { target: '00D000000000009AAA' });
+    await keep('from-another', '2026-12-04T10:00:00.000Z', { source: 'DEV' });
+
+    const clones = [];
+    for await (const clone of clonesBetween(dir, PAIR)) clones.push(clone);
+
+    expect(clones.map(({ startedAt }) => startedAt)).toEqual([
+      '2026-12-02T10:00:00.000Z',
+      '2026-12-01T10:00:00.000Z',
+    ]);
+    expect(clones[0]).toMatchObject({
+      left: [{ objectApiName: 'Account', ids: [COPY] }],
+      table: { [ACCOUNT]: COPY },
+      takeBack: expect.stringMatching(
+        /clone(?:\.ts)? --remove \S*newer\.ndjson\S* --target TGT --preview$/,
+      ),
+    });
+  });
+
+  it('knows a source by its Organization Id, whatever alias names it', async () => {
+    await keep('same-org', '2026-12-01T10:00:00.000Z', { source: 'OLD-NAME', sourceId: SOURCE });
+    // The alias now names another org than it did then.
+    await keep('same-alias', '2026-12-02T10:00:00.000Z', { sourceId: OTHER_SOURCE });
+
+    expect(await found()).toEqual(['2026-12-01T10:00:00.000Z']);
+    expect(await found({ ...PAIR, sourceId: undefined })).toEqual(['2026-12-02T10:00:00.000Z']);
+  });
+});
+
+describe('SecondClone', () => {
+  const holding = (held: number) => {
+    const query = vi.fn(async () => ({ totalSize: held, done: true, records: [] }));
+    return { query, reads: { query, queryMore: vi.fn() } as unknown as PagedReads };
+  };
+
+  const second = (target: PagedReads, args: Partial<CloneAsked['args']> = {}): SecondClone =>
+    new SecondClone({
+      args: {
+        source: 'SRC',
+        target: 'TGT',
+        json: true,
+        yes: false,
+        dryRun: false,
+        rehearse: false,
+        ...args,
+      },
+      journalDir: dir,
+      sourceId: SOURCE,
+      targetId: TARGET,
+      wholeOrg: false,
+      graph: { nodes: [{ objectApiName: 'Account', level: 0 }] } as unknown as ForgeGraph,
+      config: {},
+      upsertKeys: undefined,
+      target,
+    });
+
+  const boundary = { objects: [{ objectApiName: 'Account', rows: [{ Id: ACCOUNT }] }] };
+  const never = new AbortController().signal;
+
+  it('refuses the clone after the refusals it has already, and gives what it found', async () => {
+    await keep('before', '2026-12-01T10:00:00.000Z');
+    const again = second(holding(1).reads);
+
+    expect(await again.look(boundary)).toEqual([]);
+    const refusals = await again.refusals([{ code: 'OTHER', message: 'x' }], never);
+
+    expect(refusals.map(({ code }) => code)).toEqual(['OTHER', 'SECOND_COPY_UNCONFIRMED']);
+    expect(again.json()).toMatchObject({
+      earlierCopies: { objects: [{ objectApiName: 'Account', count: 1 }], asked: true },
+    });
+  });
+
+  it('refuses under --yes, which answers the question of the clone and not this one', async () => {
+    await keep('before', '2026-12-01T10:00:00.000Z');
+    const again = second(holding(1).reads, { json: false, yes: true });
+
+    await again.look(boundary);
+
+    expect(await again.refusals([], never)).toMatchObject([{ code: 'SECOND_COPY_UNCONFIRMED' }]);
+  });
+
+  it.each([
+    ['a rehearsal, which keeps nothing', { rehearse: true }],
+    ['a run taken up again, asked as it began', { resume: 'run.ndjson' }],
+  ])('asks nothing of %s', async (_label, args) => {
+    await keep('before', '2026-12-01T10:00:00.000Z');
+    const target = holding(1);
+    const again = second(target.reads, args);
+
+    expect(await again.look(boundary)).toEqual([]);
+    expect(await again.refusals([], never)).toEqual([]);
+    expect(target.query).not.toHaveBeenCalled();
+  });
+
+  it('says that the journals could not be read, and stops nothing for it', async () => {
+    // A file where their folder should be.
+    writeFileSync(join(dir, 'forge-runs'), '');
+    const again = second(holding(1).reads);
+
+    expect(await again.look(boundary)).toEqual([
+      expect.stringContaining('so whether one already copied these records is not known'),
+    ]);
+    expect(await again.refusals([], never)).toEqual([]);
+  });
+});

@@ -26,6 +26,9 @@ export const ACCEPT_SECOND_COPY = '--accept-second-copy';
 /** The code of the refusal of a run nobody answers for. */
 export const SECOND_COPY_UNCONFIRMED = 'SECOND_COPY_UNCONFIRMED';
 
+/** Why a run stops there: refused, declined at its question, or stopped by a Ctrl-C as it waited. */
+export type SecondCopyStopCode = typeof SECOND_COPY_UNCONFIRMED | typeof RUN_CANCELLED | 'DECLINED';
+
 /** What a line that takes {@link ACCEPT_SECOND_COPY} reads of it. Absent unless given. */
 export interface SecondCopyArgs {
   acceptSecondCopy?: true;
@@ -57,12 +60,22 @@ const dated = (iso: string): string =>
     ? iso
     : `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
+const objectsOf = ({ objects }: Pick<EarlierCopies, 'objects'>): string =>
+  objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`).join(', ');
+
+/** The same, as a plan of an environment notes it of a clone it runs beside an earlier one. */
+export function secondCopyNote(copies: Pick<EarlierCopies, 'startedAt' | 'objects'>): string {
+  return (
+    `the last clone of these records between the two orgs, started ${dated(copies.startedAt)}, ` +
+    `left copies still in the org, which are there twice then: ${objectsOf(copies)}`
+  );
+}
+
 /** What the earlier run left, and that this one makes it again. */
 function foundWords(copies: EarlierCopies, { name, source, target }: SecondCopyRun): string {
-  const objects = copies.objects.map(({ objectApiName, count }) => `${objectApiName} (${count})`);
   return (
     `The last ${name} from ${source} to ${target} that wrote these records, started ` +
-    `${dated(copies.startedAt)}, created some still in ${target}: ${objects.join(', ')}. ` +
+    `${dated(copies.startedAt)}, created some still in ${target}: ${objectsOf(copies)}. ` +
     `This one inserts them again.` +
     (copies.unread === undefined
       ? ''
@@ -109,7 +122,7 @@ export async function secondCopyStop(
   copies: EarlierCopies | undefined,
   run: SecondCopyRun,
   at: SecondCopyAt,
-): Promise<RunRefusal | undefined> {
+): Promise<(RunRefusal & { code: SecondCopyStopCode }) | undefined> {
   if (!copies?.asked || run.acceptSecondCopy) return undefined;
   const terminal = (at.streams?.input ?? process.stdin).isTTY === true;
   if (at.json || at.dryRun || !terminal) {

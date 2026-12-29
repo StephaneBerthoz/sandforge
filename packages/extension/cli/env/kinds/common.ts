@@ -203,6 +203,8 @@ export interface EnvDryRunCount {
   refusalCodes?: string[];
   /** What the script says a run would leave out, or write otherwise, without refusing it. */
   notes?: string[];
+  /** The same, of a resource created alone: a replace deletes its own records first. */
+  createNotes?: string[];
 }
 
 /**

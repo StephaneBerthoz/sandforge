@@ -709,9 +709,12 @@ describe('the lines of a forge resource', () => {
         { objectApiName: 'Contact' },
       ],
     });
+    // A replace is dry-run while its own records are still in the org.
+    expect(parseCloneArgs(['node', 'sandforge-clone.ts', ...dry]).acceptSecondCopy).toBe(true);
     expect(parseCloneArgs(['node', 'sandforge-clone.ts', ...run])).toMatchObject({
       dryRun: false,
       acceptAutomation: true,
+      acceptSecondCopy: true,
       summary: join(dir, '1.summary.json'),
       maxTotal: 4,
     });
@@ -973,6 +976,23 @@ describe('what a forge dry run counted, as the plan reads it', () => {
 
     expect(counted.objects.every((object) => object.atMost === true)).toBe(true);
     expect(counted).toMatchObject({ total: 3, created: 2 });
+  });
+
+  it('notes, for a resource created, the copies a clone of these records already left', () => {
+    const counted = forgeDryRunCount(
+      dry({
+        earlierCopies: {
+          startedAt: '2026-12-29T18:22:31.000Z',
+          objects: [{ objectApiName: 'Account', count: 1 }],
+        },
+      }),
+    );
+
+    expect(counted.notes).toBeUndefined();
+    expect(counted.createNotes).toEqual([
+      'the last clone of these records between the two orgs, started 2026-12-29 18:22 UTC, ' +
+        'left copies still in the org, which are there twice then: Account (1)',
+    ]);
   });
 
   it('refuses a dry run that never came to count, one that counts nothing, and says what a real run would meet', () => {
@@ -1392,6 +1412,8 @@ describe('a forge resource of depth: all, the whole org', () => {
       'Account.RecordTypeId',
       '--fit-strata',
       'Status',
+      // The plan says the copies an earlier clone left, and stops nothing.
+      '--accept-second-copy',
     ]);
     const windowOf = (window: NonNullable<EnvForgeFit['window']>): string[] => {
       const dry = forgeDryRunLine({
