@@ -27,6 +27,8 @@ import {
 } from '../../modules/sync/SyncRunCreations.js';
 import { nodeSeedRunCreations } from '../../modules/seed/SeedRunCreations.js';
 import { removeSyncRun } from '../../modules/sync/SyncRunRemoval.js';
+import { MOVED_DATES_FOLDER } from '../../modules/forge/movedDates.js';
+import { storageWrittenDirOf } from '../../modules/forge/storageWritten.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
@@ -843,6 +845,23 @@ describe('SyncRemovalHandler', () => {
       vi.mocked(removalOrg).mockReturnValue(target);
     });
 
+    /** The maskings left stopped on an org, as the panel reads them. */
+    const maskingRunsOf = (orgId: string): ReturnType<typeof runsPutBackOf> =>
+      runsPutBackOf({
+        orgId,
+        config: store,
+        journals: new MaskingJournals({
+          backups: () => path.join(dir, 'backups'),
+          checkpoints: () => new MaskingCheckpointStore(store),
+          log: () => undefined,
+          snapshots: () => ({ taken: [], has: () => false }),
+          setOpen: () => false,
+          writtenByOthers: () => [],
+        }),
+        templateRules: () => undefined,
+        files: new BackupRecordStore(nodeBackupFiles(dir)),
+      });
+
     it('is listed and offered with what it wrote over, though it created nothing', async () => {
       await handler.handle(buildMsg('sync:removal:info', { runId: 'run-over' }));
 
@@ -891,23 +910,7 @@ describe('SyncRemovalHandler', () => {
         // Went on after the run: the value the run kept is from before it.
         lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
       });
-      const journals = new MaskingJournals({
-        backups: () => path.join(dir, 'backups'),
-        checkpoints: () => new MaskingCheckpointStore(store),
-        log: () => undefined,
-        snapshots: () => ({ taken: [], has: () => false }),
-        setOpen: () => false,
-        writtenByOthers: () => [],
-      });
-      handler.setMaskingRuns((orgId) =>
-        runsPutBackOf({
-          orgId,
-          config: store,
-          journals,
-          templateRules: () => undefined,
-          files: new BackupRecordStore(nodeBackupFiles(dir)),
-        }),
-      );
+      handler.setMaskingRuns((orgId) => maskingRunsOf(orgId));
 
       // Its confirmation says it first, with the count, and nothing is written.
       await handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-over' }));
@@ -937,6 +940,55 @@ describe('SyncRemovalHandler', () => {
             'as they are now.',
         }),
       ]);
+    });
+
+    it('counts back in clear a record the removal of another run dated anew, which its removal gives back', async () => {
+      const ORG = '00D000000000001AAA';
+      vi.mocked(deps.orgManager.getOrg).mockReturnValue({
+        orgType: 'Sandbox',
+        alias: 'TARGET',
+        orgId: ORG,
+      } as never);
+      const recorder = creations.recorder({
+        runId: 'run-dated',
+        configId: 'cfg-1',
+        configName: 'Accounts',
+        sourceOrgId: 'org-source',
+        targetOrgId: ORG,
+        startedAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+      });
+      recorder.overwriting?.('Account', BACKUP, [HELD]);
+      recorder.overwrote?.('Account', []);
+      await recorder.end({ status: 'success' });
+      const was = new Date(Date.now() - 60_000).toISOString();
+      const now = new Date(Date.now() + 10 * 60_000).toISOString();
+      target.add('Account', { Id: HELD, Name: 'After' }, now);
+      const moved = path.join(path.dirname(storageWrittenDirOf()), MOVED_DATES_FOLDER);
+      fs.mkdirSync(moved, { recursive: true });
+      fs.writeFileSync(
+        path.join(moved, `${ORG.slice(0, 15)}.ndjson`),
+        `${JSON.stringify({ id: HELD, was, now })}\n`,
+      );
+      openMasking(store, dir, {
+        orgId: ORG,
+        objectApiName: 'Account',
+        field: 'Name',
+        lastId: fakeId('001', 9),
+        lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      });
+      handler.setMaskingRuns((orgId) => maskingRunsOf(orgId));
+
+      await handler.handle(buildMsg('sync:remove:maskings', { runId: 'run-dated' }));
+
+      const [ahead] = posted<BaseMessage & { payload: unknown }>('sync:remove:maskings:response');
+      expect(ahead?.payload).toMatchObject({
+        maskings: { inClear: [{ objectApiName: 'Account', records: 1 }] },
+      });
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-dated' }));
+      expect(answer()).toMatchObject({
+        status: 'success',
+        restored: [{ objectApiName: 'Account', planned: 1, restored: 1 }],
+      });
     });
 
     it('names no masking to its confirmation where none is left stopped, the org asked nothing, and answers a target it cannot reach in the page’s words', async () => {

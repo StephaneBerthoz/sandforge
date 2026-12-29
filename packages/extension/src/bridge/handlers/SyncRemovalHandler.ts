@@ -1155,13 +1155,16 @@ export class SyncRemovalHandler implements DomainHandler {
         run && this.deps.orgManager.getOrg(run.targetOrgId)
           ? await maskingsAheadOfRemoval(this.maskingRuns?.(run.targetOrgId), {
               run,
-              org: removalOrg(
-                await getJsforceConnection(
-                  run.targetOrgId,
-                  this.deps.orgRegistry,
-                  this.deps.orgManager,
+              // Read as the removal reads them: what another's dated anew is no change.
+              org: datesIn(run.targetOrgId, run.runId).reading(
+                removalOrg(
+                  await getJsforceConnection(
+                    run.targetOrgId,
+                    this.deps.orgRegistry,
+                    this.deps.orgManager,
+                  ),
+                  'sync:remove:maskings',
                 ),
-                'sync:remove:maskings',
               ),
               includeChanged: parsed.includeChanged === true,
               givesBack: this.keptBack(syncRestorePlan(run)).kept,

@@ -639,7 +639,10 @@ export async function previewRemoval(
   // What it gives back or brings back may have been masked since, by a
   // masking left stopped: said with the count, as the removal then does it.
   const maskings = backLeft
-    ? await command.maskings?.(org.id, removalOrg(conn, `${command.name} --remove --preview`))
+    ? await command.maskings?.(
+        org.id,
+        dates.reading(removalOrg(conn, `${command.name} --remove --preview`)),
+      )
     : undefined;
   const ahead = maskings ? { maskings } : {};
   // Nothing of the run left to delete nor to give back: the sweep goes alone,

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Connection } from 'jsforce';
 import type { SyncConfig, SyncExecutionResult } from '@sandforge/shared';
 import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.js';
 import { dataChangesOfOrg, markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { MOVED_DATES_FOLDER } from '../src/modules/forge/movedDates.js';
+import { storageWrittenDirOf } from '../src/modules/forge/storageWritten.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
 import { openMasking } from '../src/test/openMasking.js';
 import { fileConfigStore } from './fileConfigStore.js';
@@ -186,8 +188,14 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
       overwritten: [{ objectApiName: 'Account', backup, ids: [HELD] }],
     });
 
-    // The target as the run left it, a masking of before given back since, then the removal.
-    target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, new Date().toISOString());
+    // The target as the run left it, but for the date the removal of another run
+    // moved, a masking of before given back since, then the removal.
+    const [was, now] = [0, 600_000].map((ms) => new Date(Date.now() + ms).toISOString());
+    target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, now);
+    const moved = join(dirname(storageWrittenDirOf()), MOVED_DATES_FOLDER);
+    mkdirSync(moved, { recursive: true });
+    const dates = `${JSON.stringify({ id: HELD, was, now })}\n`;
+    writeFileSync(join(moved, `${ORG_ID.slice(0, 15)}.ndjson`), dates);
     // A masking sandforge dataops left open there, which had masked it since.
     const { listed } = openMasking(
       fileConfigStore(join(backupsDir(), 'snapshots.json')),

@@ -4555,7 +4555,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   const maskings = maskingsOfStore({ alias: args.target, organizationId: org.id }, say);
   const maskingsAhead = await maskingsAheadOfRemoval(maskings, {
     ...toCome({ givesBack: kept.kept, backups }),
-    org: removalOrg(conn, 'sandforge sync --remove'),
+    org: dates.reading(removalOrg(conn, 'sandforge sync --remove')),
   });
   for (const line of maskingsAheadLines(maskingsAhead, args.target)) say(line);
   if (args.sweep) {
