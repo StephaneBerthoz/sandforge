@@ -507,9 +507,9 @@ export class PrivateContacts {
   }
 
   /**
-   * Note, of a simulation, a contact copied from outside the graph
-   * (`OrphanExpander`) that goes in with its account: the platform writes its
-   * direct relation with it, as with a contact of the run.
+   * Note a contact copied from outside the graph (`OrphanExpander`) as those
+   * of the run are: in without its account, the target refuses its relations;
+   * with it, the platform writes its direct relation, which a simulation says.
    */
   noteParent(
     objectApiName: string,
@@ -517,9 +517,37 @@ export class PrivateContacts {
     sent: Readonly<Record<string, unknown>>,
     simulated: boolean,
   ): void {
-    if (!simulated || !hasAnAccount(sent)) return;
-    const none = { linkedByTheirValue: new Map(), fields: [] };
+    const none = simulated ? { linkedByTheirValue: new Map(), fields: [] } : undefined;
     this.note({ objectApiName }, [{ source: { ...source } }], [{ ...sent }], none);
+  }
+
+  /**
+   * Of `rows`, the relations whose contact the run has not written: it may
+   * bring one along for them (`OrphanExpander`), and whether that contact has
+   * an account is known only once it has. {@link heldOf} looks at them then.
+   */
+  lackingTheirContact<T extends Readonly<Record<string, unknown>>>(
+    objectApiName: string,
+    rows: readonly T[],
+    remapper: Pick<RunWrites, 'get'>,
+  ): ReadonlySet<T> {
+    if (objectApiName !== ACCOUNT_CONTACT_RELATION) return new Set();
+    return new Set(
+      rows.filter((row) => remapper.get(String(row[CONTACT_OF_A_RELATION])) === undefined),
+    );
+  }
+
+  /** {@link held} of those of `rows` that are among `relations`, by their index in `rows`. */
+  async heldOf(
+    relations: ReadonlySet<Record<string, unknown>>,
+    rows: readonly Record<string, unknown>[],
+    run: Parameters<PrivateContacts['held']>[2],
+  ): Promise<Map<number, HeldRelation>> {
+    if (relations.size === 0) return new Map();
+    const at = [...rows.keys()].filter((index) => relations.has(rows[index]));
+    const theirs = at.map((index) => rows[index]);
+    const held = await this.held(ACCOUNT_CONTACT_RELATION, theirs, run);
+    return new Map([...held].map(([index, why]) => [at[index], why]));
   }
 
   /**

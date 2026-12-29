@@ -19420,38 +19420,44 @@ export class ForgeExecutor {
       for (const [index, why] of ofPrivate) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
-      if (withoutParent.size > 0) {
+      const heldForParents: ParentNotWritten[] = [];
+      /** Hold back the rows `without` names, counted and said; whether that ends the object. */
+      const holdBack = (without: ReadonlyMap<number, ParentNotWritten>): boolean => {
+        if (without.size === 0) return false;
+        for (const why of without.values()) heldForParents.push(why);
         // Those waiting for a row never sent go in with it, by the run that
         // takes this one up: read past, it left them out and ended a success.
-        if ([...withoutParent.values()].some((why) => state.cutShort.has(why.parentObject))) {
+        if ([...without.values()].some((why) => state.cutShort.has(why.parentObject))) {
           noteCutShort(state, node.objectApiName);
         }
         // What hangs from a row held back is held back with it.
         if (config.stream?.everything === true) {
           toWrite.forEach((row, index) => {
-            if (withoutParent.has(index)) state.heldInTheOrg.set(String(row['Id']), 'held');
+            if (without.has(index)) state.heldInTheOrg.set(String(row['Id']), 'held');
           });
         }
-        toWrite = toWrite.filter((_, index) => !withoutParent.has(index));
-        state.failedCount += withoutParent.size;
+        toWrite = toWrite.filter((_, index) => !without.has(index));
+        state.failedCount += without.size;
         if (page) {
           // Reported once for all the object's pages, as the object ends.
-          page.withoutParent += withoutParent.size;
-          groupsOfParentsNotWritten(withoutParent.values(), page.withoutParentGroups);
-          carryHeld(page, heldByTheirWhy(withoutParent.values(), WITHOUT_THEIR_PARENT));
+          page.withoutParent += without.size;
+          groupsOfParentsNotWritten(without.values(), page.withoutParentGroups);
+          carryHeld(page, heldByTheirWhy(without.values(), WITHOUT_THEIR_PARENT));
         } else {
           state.errors.push({
             objectApiName: node.objectApiName,
             stage: 'scope',
-            failedCount: withoutParent.size,
+            failedCount: without.size,
             attemptedCount: 0,
-            samples: parentNotWrittenSamples(withoutParent, state.failedObjects),
+            samples: parentNotWrittenSamples(without, state.failedObjects),
           });
         }
         // Every row held back, the object failed — but for a team whose other
         // rows the target holds already, which its line says with these.
         if (toWrite.length === 0 && team.linked === 0) {
-          if (page) return;
+          if (page) return true;
+          // Its last rows held once their contact came along, others left to the platform.
+          if (state.privateContacts.leftAnyToThePlatform()) return false;
           state.failedObjects.add(node.objectApiName);
           // Ending the node, the line counts the rows an exclusion held back
           // as they were read with these; the emails waiting for their task
@@ -19462,13 +19468,15 @@ export class ForgeExecutor {
             status: 'error',
             progress: 100,
             message:
-              `${heldBackWhole(node.objectApiName, withoutParent.size, excluded)}: ` +
-              `${everyRecordHeldBack(withoutParent.values())} Objects that cannot be written ` +
+              `${heldBackWhole(node.objectApiName, heldForParents.length, excluded)}: ` +
+              `${everyRecordHeldBack(heldForParents)} Objects that cannot be written ` +
               'without it will be skipped.',
           });
-          return;
+          return true;
         }
-      }
+        return false;
+      };
+      if (holdBack(withoutParent)) return;
       // And the direct relations the platform writes with their contact: see `PrivateContacts`.
       toWrite = state.privateContacts.withoutWhatThePlatformWrites(
         toWrite,
@@ -19479,6 +19487,8 @@ export class ForgeExecutor {
       // clean stage so expanded parents land in the remapper and children
       // pick up the new target ID instead of orphan-nullifying.
       const upserts = config.upsertMode === 'auto' && this.deps.upsertRecords !== undefined;
+      const { privateContacts } = state;
+      const lacking = privateContacts.lackingTheirContact(node.objectApiName, toWrite, remapper);
       await state.orphanExpander.expandForNode({
         node,
         upserts,
@@ -19562,6 +19572,8 @@ export class ForgeExecutor {
       // A parent the expansion found to be one the platform writes itself was
       // not sent: the rows that cannot go in without it go with it.
       toWrite = this.leaveWhatHangsFromThePlatform(state, node, fieldInfos, toWrite);
+      // And a relation whose contact just came along without its account: see `PrivateContacts`.
+      if (holdBack(await privateContacts.heldOf(lacking, toWrite, state))) return;
 
       // Per-node field exclusions and renames are record-invariant —
       // resolved once per node rather than per record.
@@ -20225,7 +20237,7 @@ export class ForgeExecutor {
       // as its other notes are: a cancel's line always ends it.
       const heldBeforeTheWrite = (endsTheNode: boolean): HeldBackReason[] => [
         ...heldWithoutParentWhy(heldForTheirType),
-        ...heldByTheirWhy(withoutParent.values(), WITHOUT_THEIR_PARENT),
+        ...heldByTheirWhy(heldForParents, WITHOUT_THEIR_PARENT),
         ...withTheirAccount.notSent,
         ...(endsTheNode ? heldForExclusionsOf(state, node.objectApiName) : []),
       ];

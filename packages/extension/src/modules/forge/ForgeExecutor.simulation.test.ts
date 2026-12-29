@@ -1954,6 +1954,57 @@ describe('ForgeExecutor, a relation of a contact the run sends without its accou
     expect(lineOf(dry.events)).toContain('1 would be written by the platform with their contact');
   });
 
+  it('is held back, in the dry run as in the run, of a contact the run brought along whose own account is outside the clone', async () => {
+    // Asked before the contact was brought along, the relation was said to be
+    // inserted, and the target refused it.
+    const brought: ExecuteOptions = {
+      objectSoqlFilters: { Contact: "LastName = 'Nobody'" },
+      expandOrphanParents: true,
+    };
+    const dry = await cloneRoot(source(false), true, false, undefined, brought);
+    const real = await cloneRoot(source(false), false, false, undefined, brought);
+
+    expect(real.sent['Contact']).toEqual([{ LastName: 'Far' }]);
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+    for (const { summary, events } of [dry, real]) {
+      expect(summary.failedCount).toBe(1);
+      expect(relationErrors(summary)).toEqual([
+        expect.objectContaining({
+          stage: 'scope',
+          failedCount: 1,
+          samples: [{ recordSummary: 'ContactId → Contact (1 record)', messages: HELD }],
+        }),
+      ]);
+      expect(lineOf(events)).toContain(
+        'Held back AccountContactRelation, nothing written, 1 failed: every record is a relation',
+      );
+    }
+    expect(
+      gapOf(dry.summary, forgeGapId('private_contact', 'AccountContactRelation', 'ContactId')),
+    ).toMatchObject({ rows: 1, detail: { accountsToAdd: 1 } });
+  });
+
+  it('is held back beside the relation of another brought along with its account, which the platform writes, in a run of whole tables', async () => {
+    const brought: ExecuteOptions = {
+      objectSoqlFilters: { Account: "Name = 'Root'", Contact: "LastName = 'Nobody'" },
+      expandOrphanParents: true,
+    };
+    const dry = await cloneRoot(source(true), true, true, undefined, brought);
+    const real = await cloneRoot(source(true), false, true, undefined, brought);
+
+    expect(real.sent['AccountContactRelation'] ?? []).toEqual([]);
+    expect(real.target['AccountContactRelation']).toHaveLength(1);
+    for (const { summary, events } of [dry, real]) {
+      expect(summary.failedCount).toBe(1);
+      expect(relationErrors(summary)[0]?.samples).toEqual([
+        { recordSummary: 'ContactId → Contact (1 record)', messages: HELD },
+      ]);
+      expect(lineOf(events)).toContain(
+        ', 1 failed, 1 of them held back, their contact without an account in the target',
+      );
+    }
+  });
+
   it('is counted refused by the dry run, with why and a gap, where it said the relation would be inserted', async () => {
     // Run for real, the dry run said "Simulated AccountContactRelation: 1
     // would be inserted, 0 failed" and "gaps: none found"; the run wrote the

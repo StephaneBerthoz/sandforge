@@ -515,6 +515,56 @@ describe('PrivateContacts', () => {
     ).toBe(false);
   });
 
+  it('holds back, by their own index, the relations of contacts brought along without their account, once they are there', async () => {
+    const asked = target([{ Id: TARGET_COPY, AccountId: null }]);
+    const kept = new PrivateContacts(WITH_RELATIONS, asked, 'tgt');
+    const row = (n: number, ContactId: string) => ({
+      Id: `07k00000000000${n}AAA`,
+      AccountId: ACCOUNT_IN,
+      ContactId,
+    });
+    const rows = [row(1, NEAR), row(2, FAR), row(3, ALONE)];
+    const lacking = kept.lackingTheirContact(
+      'AccountContactRelation',
+      rows,
+      written({ [NEAR]: '003T00000000009AAA' }),
+    );
+    expect([...lacking]).toEqual([rows[1], rows[2]]);
+
+    // One made without its account, the other linked to the record the target held.
+    kept.noteParent('Contact', { Id: FAR, AccountId: ACCOUNT_OUT }, { LastName: 'Far' }, false);
+    const remapper = written(
+      { [NEAR]: '003T00000000009AAA', [FAR]: '003T00000000008AAA' },
+      { [ALONE]: TARGET_COPY },
+    );
+    const held = await kept.heldOf(lacking, rows, aRun(remapper));
+
+    expect([...held].map(([index, { reason }]) => [index, reason])).toEqual([
+      [1, outsideTheCloneReason(one(ACCOUNT_OUT))],
+      [2, heldWithoutAccountReason(one(TARGET_COPY))],
+    ]);
+    // Rows left out since keep none of the others from being told by their index.
+    const again = await kept.heldOf(lacking, rows.slice(1), aRun(remapper));
+    expect([...again.keys()]).toEqual([0, 1]);
+  });
+
+  it('asks the target nothing of rows whose contact the run had written, nor of another object', async () => {
+    const asked = target();
+    const kept = new PrivateContacts(WITH_RELATIONS, asked, 'tgt');
+    const remapper = written({}, { [FAR]: TARGET_COPY });
+    const rows = [{ Id: '07k000000000001AAA', AccountId: ACCOUNT_IN, ContactId: FAR }];
+
+    for (const object of ['AccountContactRelation', 'Case']) {
+      const lacking = kept.lackingTheirContact(
+        object,
+        rows,
+        object === 'Case' ? written({}) : remapper,
+      );
+      expect(await kept.heldOf(lacking, rows, aRun(remapper))).toEqual(new Map());
+    }
+    expect(asked.queryRecords).not.toHaveBeenCalled();
+  });
+
   it('asks the target of a contact the run linked to its record, and holds back the relation of one it holds without an account', async () => {
     // Run twice, a clone linked its contact to the copy without an account the
     // first run had left: the relation went, and the target refused it.
