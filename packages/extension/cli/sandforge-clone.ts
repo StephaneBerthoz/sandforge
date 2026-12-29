@@ -56,6 +56,8 @@ import { journalDirOf } from './journalDir.js';
 import { SfSessionError } from './sfFailure.js';
 import {
   anonymizationOfPlan,
+  anonymizedFieldsLine,
+  anonymizedFieldsOf,
   cloneAnonymizationLines,
   cloneAnonymizationOf,
   fieldsNotListedLines,
@@ -906,37 +908,6 @@ export function anonymizeLine(
       ? ', every field SandForge recognizes as personal'
       : '') +
     (why !== undefined ? `, ${why}` : '')
-  );
-}
-
-/**
- * The fields a clone anonymizes, per object it writes: those discovery named
- * personal on each node in the run's mode, the fields the source org
- * classifies among them. A dry run said "anonymize: on" and named the
- * classified fields alone, so a clone into a client's org could not show what
- * it anonymized, nor what the mode everything added.
- */
-export function anonymizedFieldsOf(graph: Pick<ForgeGraph, 'nodes'>): Record<string, string[]> {
-  const fields: Record<string, string[]> = {};
-  for (const node of graph.nodes) {
-    if (!node.included) continue;
-    const names = [...new Set(node.anonymizeFields ?? [])].sort();
-    if (names.length > 0) fields[node.objectApiName] = names;
-  }
-  return fields;
-}
-
-/** The line a clone that anonymizes says of {@link anonymizedFieldsOf}: how many, of which objects. */
-export function anonymizedFieldsLine(fields: Record<string, string[]>): string {
-  const objects = Object.entries(fields).sort(
-    ([a, x], [b, y]) => y.length - x.length || a.localeCompare(b),
-  );
-  const total = objects.reduce((sum, [, names]) => sum + names.length, 0);
-  if (total === 0)
-    return 'anonymizes no field: discovery named none personal on the objects it writes';
-  return (
-    `anonymizes ${total} field(s) of ${objects.length} object(s) it writes: ` +
-    `${objects.map(([object, names]) => `${object} ${names.length}`).join(', ')} (--json names each)`
   );
 }
 

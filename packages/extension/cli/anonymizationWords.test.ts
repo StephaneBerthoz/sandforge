@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  anonymizedFieldsLine,
+  anonymizedFieldsOf,
   anonymizationOfPlan,
   anonymizationWords,
   briefWords,
@@ -283,6 +285,29 @@ describe('anonymizationOfPlan', () => {
       optOuts: { Account: ['Refus_Contact__c'] },
     });
     expect(anonymizationOfPlan(undefined, [])).toBeUndefined();
+  });
+});
+
+describe('the fields a clone anonymizes', () => {
+  it('are named by object the clone writes, and counted, the most first', () => {
+    const node = (objectApiName: string, anonymizeFields: string[], included = true) => ({
+      objectApiName,
+      anonymizeFields,
+      included,
+    });
+    const nodes = [
+      node('Account', ['Phone']),
+      node('Contact', ['LastName', 'Email', 'Email']),
+      node('Case', []),
+      node('Lead', ['Email'], false),
+    ] as unknown as Parameters<typeof anonymizedFieldsOf>[0]['nodes'];
+    const fields = anonymizedFieldsOf({ nodes });
+
+    expect(fields).toEqual({ Account: ['Phone'], Contact: ['Email', 'LastName'] });
+    expect(anonymizedFieldsLine(fields)).toBe(
+      'anonymizes 3 field(s) of 2 object(s) it writes: Contact 2, Account 1 (--json names each)',
+    );
+    expect(anonymizedFieldsLine({})).toContain('anonymizes no field');
   });
 });
 
