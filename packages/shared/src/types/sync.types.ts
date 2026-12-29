@@ -973,6 +973,12 @@ export interface RunRemovalRefusalFacts {
    * the run the duplicate record sets the target's rules made of its records.
    */
   setsKept?: true;
+  /**
+   * How many records the other parts of a clone that went in parts still hold,
+   * with `ALREADY_REMOVED` or `NOTHING_TO_REMOVE`: each is deleted on its own
+   * line in the history.
+   */
+  otherPartsHold?: number;
   /** What the target or this machine's disk answered, as it said it. */
   reason?: string;
   /** The file of the run's journal that could not be written. */

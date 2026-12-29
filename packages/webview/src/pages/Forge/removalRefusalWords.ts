@@ -80,12 +80,24 @@ export function removalRefusalWords(
   { org, notKept, callUnswept, elsewhere }: RemovalRefusedOf,
 ): string | undefined {
   const facts = (errorPayload ?? {}) as RunRemovalRefusalFacts;
-  /** The call the run stopped during and the jobs not read back, after why nothing is left. */
+  /**
+   * The call the run stopped during, the jobs not read back and what the other
+   * parts of a clone hold, after why nothing is left.
+   */
   const stays = [
     ...(facts.call && callUnswept
       ? [t(callUnswept, { call: callNamedOf(t, facts.call), org })]
       : []),
     ...(facts.jobsUnread ?? []).map((job) => t('runRemoval.refused.jobUnread', jobNamed(job, org))),
+    ...(facts.otherPartsHold
+      ? [
+          t('runRemoval.resultOtherPartsNotRemoved', {
+            count: facts.otherPartsHold,
+            formatted: formatNumber(facts.otherPartsHold),
+            org,
+          }),
+        ]
+      : []),
   ];
   switch (errorCode) {
     case 'NOT_KEPT':

@@ -62,6 +62,19 @@ describe('removalRefusalWords, on a page in French', () => {
     expect(named).toContain('« Balayer d');
   });
 
+  it('says what the other parts of a clone still hold, and where that goes', () => {
+    const held =
+      "Ce clonage s'est fait en plusieurs parties, l'une ayant repris ou réessayé l'autre : les " +
+      'autres ont encore 3 enregistrements dans DEV. Supprimez-les depuis la partie qui les a ' +
+      "écrits, sur sa propre ligne de l'historique.";
+    expect(words('NOTHING_TO_REMOVE', { otherPartsHold: 3 })).toBe(
+      `Cette exécution n'a rien créé à supprimer. ${held}`,
+    );
+    expect(words('ALREADY_REMOVED', { removedAt: AT, otherPartsHold: 3 })).toBe(
+      `Ce que cette exécution a créé a déjà été supprimé, le ${on(AT)}. ${held}`,
+    );
+  });
+
   it('names the calls settled at the person’s word of a run nothing of which is left', () => {
     const said = words('NOTHING_TO_REMOVE', {
       accepted: [{ objectApiName: 'Contact', at: AT, settledAt: '2026-11-14T15:30:00.000Z' }],

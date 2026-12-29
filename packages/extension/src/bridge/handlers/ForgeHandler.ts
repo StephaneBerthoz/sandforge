@@ -472,7 +472,7 @@ import { withCallsFound } from '../../modules/forge/withCallsFound.js';
 import { forgeRunFingerprint, sameRunSetup } from '../../modules/forge/runFingerprint.js';
 import { ForgeStops, MAX_DISCOVERIES } from '../../modules/forge/ForgeStops.js';
 import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/neverClonedRoot.js';
-import { otherPartsHoldWords } from '../../modules/forge/otherPartsHold.js';
+import { otherPartsHold } from '../../modules/forge/otherPartsHold.js';
 import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
 import { assertRecordThere, discoveryErrorAnswer } from '../../modules/forge/recordNotThere.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
@@ -6452,7 +6452,7 @@ export class ForgeHandler implements DomainHandler {
       const setsKept = total === 0 && setsMayBeLeft(run);
       const setsAgain = setsKept && includeChanged;
       if (total === 0 && relations.length === 0 && !sweepAlone && !setsAgain) {
-        const others = otherPartsHoldWords(await this.otherPartCountsOf(forgeId, run.targetOrgId));
+        const others = otherPartsHold(await this.otherPartCountsOf(forgeId, run.targetOrgId));
         if (run.undo) {
           refuse(
             `The records this run created were already deleted, on ${run.undo.removedAt}.` +
@@ -6460,12 +6460,20 @@ export class ForgeHandler implements DomainHandler {
                 ? ' What that removal kept as changed since the run, the duplicate record sets ' +
                   "the target's rules made of them, is deleted once the records changed since are included."
                 : '') +
-              others,
+              others.words,
             'ALREADY_REMOVED',
-            { removedAt: run.undo.removedAt, ...(setsKept ? { setsKept: true } : {}) },
+            {
+              removedAt: run.undo.removedAt,
+              ...(setsKept ? { setsKept: true } : {}),
+              ...others.facts,
+            },
           );
         } else {
-          refuse(`This run created no record to delete.${others}`, 'NOTHING_TO_REMOVE');
+          refuse(
+            `This run created no record to delete.${others.words}`,
+            'NOTHING_TO_REMOVE',
+            others.facts,
+          );
         }
         return;
       }

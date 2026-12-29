@@ -568,6 +568,11 @@ describe('forge:undo of a run cut and taken up: its parts, removed from the pane
         'and the others still hold 3 record(s) in the org: delete them from the part that wrote them, on ' +
         'its own line in the history.',
     ]);
+    // Beside the words, how many: a page says it in its own language.
+    const facts = (deps.broker.postToWebview as ReturnType<typeof vi.fn>).mock.calls.map(
+      ([m]) => (m as BaseMessage & { payload: { otherPartsHold?: number } }).payload.otherPartsHold,
+    );
+    expect(facts).toContain(3);
     await remove('run-cut', at('10:08:00'));
     expect(await refused('run-resumed', at('10:10:00'))).toEqual([
       'This run created no record to delete.',
