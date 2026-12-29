@@ -7515,9 +7515,10 @@ export class DataOpsHandler implements DomainHandler {
                 objectApiName: safeObj,
                 rows,
               };
-              const headers = { ...recordWriteHeaders(), ...conditionHeaders(condition) };
               const answered = (await this.journals.calls.through(sent, () =>
-                conn.sobject(objectName).update(update, { headers }),
+                conn.sobject(objectName).update(update, {
+                  headers: { ...recordWriteHeaders(), ...conditionHeaders(condition) },
+                }),
               )) as unknown as UpdateAnswer | UpdateAnswer[];
               noteApiUsage(`dataops:anonymize update ${safeObj}`);
               return Array.isArray(answered) ? answered : [answered];

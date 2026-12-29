@@ -132,15 +132,15 @@ export class RestoreWrites {
   ): Promise<RowAnswer[]> {
     const { conn, watch } = this.input;
     const named = rows as Array<Row & { Id: string }>;
-    const headers = { ...recordWriteHeaders(), ...conditionHeaders(condition) };
+    const dated = conditionHeaders(condition);
     watch.beforeWrite(objectApiName);
     let results: RowAnswer | RowAnswer[];
     try {
       const sobject = conn.sobject(objectApiName);
       results = (
         verb === 'update'
-          ? await sobject.update(named, { headers })
-          : await sobject.upsert(named, 'Id', { headers })
+          ? await sobject.update(named, { headers: { ...recordWriteHeaders(), ...dated } })
+          : await sobject.upsert(named, 'Id', { headers: { ...recordWriteHeaders(), ...dated } })
       ) as RowAnswer | RowAnswer[];
     } catch (err: unknown) {
       // No answer came: the org may have put back any row of it, and a
