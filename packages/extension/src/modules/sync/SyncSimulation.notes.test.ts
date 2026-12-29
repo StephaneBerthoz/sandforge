@@ -168,6 +168,26 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         ).notes,
       ),
     ).toEqual(['matchKeyAmbiguous', 'matchKeyRepeated', 'matchKeyEmpty', 'matchKeyNotFound']);
+    // Of accounts, the kind that holds no value of the key, then the key that finds it.
+    const keyless = (keylessKind: 'person' | 'business') => ({
+      ...refused('MATCH_KEY_EMPTY'),
+      keylessKind,
+    });
+    expect(
+      wordsOf(
+        ...matchKeySimulatedRefusals(
+          'Account',
+          [{ name: 'Name', kind: 'text' }],
+          [keyless('person'), keyless('person'), keyless('business')],
+          'upsert',
+        ).notes,
+      ),
+    ).toMatchObject([
+      { key: 'syncNotes.matchKeyEmptyPerson', params: { count: 2, fields: 'Name' } },
+      { key: 'errors.matchKeyEmpty.person.action' },
+      { key: 'syncNotes.matchKeyEmptyBusiness', params: { count: 1, fields: 'Name' } },
+      { key: 'errors.matchKeyEmpty.business.action' },
+    ]);
   });
 
   it('knows what the target refuses by the key the write matches on', () => {

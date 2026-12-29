@@ -2757,6 +2757,10 @@
     "matchKeyRepeated_other": "{{count}} registros tienen una clave ({{fields}}) que también tiene otro registro de la ejecución: la ejecución no escribe ninguno (MATCH_KEY_REPEATED).",
     "matchKeyEmpty_one": "{{count}} registro tiene un campo vacío en su clave ({{fields}}) tal como la escribe la ejecución: no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
     "matchKeyEmpty_other": "{{count}} registros tienen un campo vacío en su clave ({{fields}}) tal como la escribe la ejecución: no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_one": "{{count}} registro es una cuenta personal, cuyo Name calcula Salesforce, y no tiene ninguno en su clave ({{fields}}): no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_other": "{{count}} registros son cuentas personales, cuyo Name calcula Salesforce, y no tienen ninguno en su clave ({{fields}}): no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_one": "{{count}} registro es una cuenta empresarial, y su clave ({{fields}}) tiene un campo que solo tiene una cuenta personal: no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_other": "{{count}} registros son cuentas empresariales, y su clave ({{fields}}) tiene un campo que solo tiene una cuenta personal: no se puede encontrar por ella ningún registro del destino (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} registro tiene una clave ({{fields}}) que no tiene ningún registro de {{object}} del destino: una actualización no crea ninguno (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} registros tienen una clave ({{fields}}) que no tiene ningún registro de {{object}} del destino: una actualización no crea ninguno (MATCH_KEY_NOT_FOUND).",
     "heldEmptyKey_one": "{{count}} registro de {{object}} retenido, no enviado: sin valor en {{field}}, por el que empareja el upsert. Rellene {{field}} en el origen, o empareje {{object}} por otros campos.",
@@ -10149,6 +10153,30 @@
     "personContactNotLookedUp": {
       "explanation": "El contacto que Salesforce escribió con su cuenta personal no se pudo buscar en la org de destino, así que se retuvieron los registros que apuntan a él.",
       "action": "Vuelva a ejecutar: suele ser pasajero. Si se repite, compruebe que su usuario puede leer Contact en la org de destino."
+    },
+    "matchKeyEmpty": {
+      "explanation": "Este registro no tiene valor en un campo de la clave por la que se empareja: no se puede encontrar por ella ningún registro del destino.",
+      "action": "Rellene ese campo en el origen, o empareje el objeto por campos que tengan todos los registros, y vuelva a ejecutar.",
+      "person": {
+        "explanation": "Este registro es una cuenta personal, cuyo Name calcula Salesforce a partir del nombre y los apellidos: la ejecución no escribe ninguno, y no se puede encontrar ningún registro del destino por una clave que lo contenga.",
+        "action": "Empareje Account por un campo de ID externo, que pueden tener los dos tipos de cuenta, o dé a las cuentas personales una configuración propia: su cláusula WHERE es IsPersonAccount = true, y se emparejan por PersonEmail, o por LastName y FirstName."
+      },
+      "business": {
+        "explanation": "Este registro es una cuenta empresarial, y su clave tiene un campo que solo tiene una cuenta personal: no se puede encontrar por ella ningún registro del destino.",
+        "action": "Empareje Account por un campo de ID externo, que pueden tener los dos tipos de cuenta, o dé a las cuentas empresariales una configuración propia: su cláusula WHERE es IsPersonAccount = false, y se emparejan por Name."
+      }
+    },
+    "matchKeyAmbiguous": {
+      "explanation": "Varios registros del destino tienen la clave de este: no se puede saber cuál actualizar, y no se sobrescribió ninguno.",
+      "action": "Añada a la clave un campo que los distinga, o corrija o combine esos registros en el destino, y vuelva a ejecutar."
+    },
+    "matchKeyRepeated": {
+      "explanation": "Otro registro de la ejecución tiene la misma clave que este: no se puede saber a cuál corresponde un registro del destino, y no se escribió ninguno de ellos.",
+      "action": "Añada a la clave un campo que los distinga, o corrija esos registros en el origen, y vuelva a ejecutar."
+    },
+    "matchKeyNotFound": {
+      "explanation": "Ningún registro del destino tiene la clave de este, y una actualización no crea ninguno.",
+      "action": "Para crearlo, elija la operación Upsert para el objeto y vuelva a ejecutar."
     },
     "personContactSent": {
       "explanation": "La cuenta que nombra este contacto es una cuenta personal en la org: Salesforce escribe él mismo el contacto de esa persona con la cuenta, y no acepta otro.",

@@ -52,7 +52,36 @@ const FEATURE_FIELDS = [
   { name: 'Level__c', type: 'string', createable: true, updateable: true, filterable: true },
 ];
 
+/** Accounts of an org with person accounts. */
+const ACCOUNT_FIELDS = [
+  { name: 'Id', type: 'id', createable: false, updateable: false, filterable: true },
+  {
+    name: 'IsPersonAccount',
+    type: 'boolean',
+    createable: false,
+    updateable: false,
+    filterable: true,
+  },
+  // What tells an org has person accounts.
+  {
+    name: 'PersonContactId',
+    type: 'reference',
+    createable: false,
+    updateable: false,
+    filterable: true,
+  },
+  ...['Name', 'LastName', 'FirstName', 'Industry'].map((name) => ({
+    name,
+    type: 'string',
+    createable: true,
+    updateable: true,
+    filterable: true,
+  })),
+  { name: 'PersonEmail', type: 'email', createable: true, updateable: true, filterable: true },
+];
+
 const FIELDS: Readonly<Record<string, typeof FEATURE_FIELDS>> = {
+  Account: ACCOUNT_FIELDS,
   Product2: PRODUCT_FIELDS,
   Feature__c: FEATURE_FIELDS,
 };
@@ -526,6 +555,63 @@ describe('an SFDMU export run as it was imported', () => {
       { created: 0, updated: 2 },
     ]);
     expect(held()).toEqual([5, 2]);
+  });
+
+  it('names the key that finds the person accounts a key made of Name finds none of, in a run and a dry run alike', async () => {
+    const business = {
+      Id: '001SR0000000001AAA',
+      IsPersonAccount: false,
+      Name: 'Acme',
+      LastName: null,
+      FirstName: null,
+      PersonEmail: null,
+      Industry: 'source v1',
+    };
+    const person = {
+      Id: '001SR0000000002AAA',
+      IsPersonAccount: true,
+      Name: 'Jane Doe',
+      LastName: 'Doe',
+      FirstName: 'Jane',
+      PersonEmail: 'jane.doe@example.com',
+      Industry: 'source v1',
+    };
+    const org = () => {
+      const target = targetOrg();
+      target.held.Account = [
+        { Id: '001TG0000000001AAA', Name: 'Acme', Industry: 'target v0' },
+        {
+          Id: '001TG0000000002AAA',
+          Name: 'Jane Doe',
+          LastName: 'Doe',
+          PersonEmail: 'jane.doe@example.com',
+          Industry: 'target v0',
+        },
+      ];
+      return target;
+    };
+    const matchedOn = (matchKey: string[]) =>
+      config([product({ objectApiName: 'Account', matchKey })]);
+    const both = { querySource: async () => [{ ...business }, { ...person }] };
+
+    const simulated = await orchestrator(org(), both).orchestrated.simulate(matchedOn(['Name']));
+    expect(simulated.objects[0]).toMatchObject({ update: 1, refused: 1, matchKey: { empty: 1 } });
+    expect(simulated.objects[0]?.notes.join(' ')).toContain('1 record(s) are person accounts');
+    expect(simulated.objects[0]?.notes.join(' ')).toContain('matched on PersonEmail');
+
+    const refused = await orchestrator(org(), both).orchestrated.execute(matchedOn(['Name']));
+    expect(refused.objectResults[0]).toMatchObject({ success: 1, failed: 1 });
+    expect(refused.objectResults[0]?.errors[0]).toContain('MATCH_KEY_EMPTY: Name is empty');
+    expect(refused.objectResults[0]?.errors[0]).toContain('IsPersonAccount = true and matched on');
+
+    // The way out it names, taken: the same person account is found by it.
+    const target = org();
+    const found = await orchestrator(target, {
+      querySource: async () => [{ ...person }],
+    }).orchestrated.execute(matchedOn(['PersonEmail']));
+    expect(found.objectResults[0]).toMatchObject({ success: 1, failed: 0 });
+    expect(found.objectResults[0]?.matchKey).toMatchObject({ found: 1, empty: 0 });
+    expect(target.held.Account?.[1]?.Industry).toBe('source v1');
   });
 
   it('tells two records of one name apart by their record type, whose id is each org’s own', async () => {

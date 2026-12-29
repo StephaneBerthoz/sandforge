@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MatchKeyReadCancelled,
   matchKeyRefusedReadMessage,
+  matchKeySimulatedRefusals,
   resolveMatchKeys,
   type MatchKeyRowOutcome,
 } from './syncMatchKeys.js';
@@ -170,6 +171,52 @@ describe('resolveMatchKeys', () => {
     expect(resolved.counts.empty).toBe(3);
     expect(target.statements).toEqual([]);
     expect(resolved.requests).toBe(0);
+  });
+
+  it('says of an account its kind leaves without the key which key finds it, and of no other', async () => {
+    const target = fakeTarget([]);
+    const resolved = await resolveMatchKeys({
+      objectApiName: 'Account',
+      fields: [
+        { name: 'Name', kind: 'text' },
+        { name: 'Tier__pc', kind: 'text' },
+      ],
+      // As the run writes them: a person account without its Name, a business
+      // account without the fields of a person, and one with a tier left empty.
+      rows: [
+        { LastName: 'Doe', Tier__pc: 'Gold' },
+        { Name: 'Acme' },
+        { Name: 'Acme', LastName: 'Doe', Tier__pc: null },
+      ],
+      query: target.query,
+    });
+
+    const messages = resolved.rows.map((row) => ('message' in row ? row.message : ''));
+    expect(messages[0]).toContain('MATCH_KEY_EMPTY: Name is empty as the run writes it');
+    expect(messages[0]).toContain('Salesforce computes the Name of a person account');
+    expect(messages[0]).toContain('IsPersonAccount = true');
+    expect(messages[0]).toContain('PersonEmail, or on LastName and FirstName');
+    expect(messages[1]).toContain('Only a person account holds that field');
+    expect(messages[1]).toContain('IsPersonAccount = false');
+    expect(messages[2]).not.toContain('IsPersonAccount');
+    // The three are one count: the outcome says how many keys were empty.
+    expect(resolved.counts.empty).toBe(3);
+
+    const simulated = matchKeySimulatedRefusals(
+      'Account',
+      [{ name: 'Name', kind: 'text' }],
+      resolved.rows,
+      'upsert',
+    );
+    expect([...simulated.refusedAt]).toEqual([0, 1, 2]);
+    expect(simulated.refusedFor.map(({ code, rows }) => [code, rows])).toEqual([
+      ['MATCH_KEY_EMPTY', 1],
+      ['MATCH_KEY_EMPTY', 1],
+      ['MATCH_KEY_EMPTY', 1],
+    ]);
+    expect(simulated.notes[0]).toContain('1 record(s) are person accounts');
+    expect(simulated.notes[1]).toContain('1 record(s) are business accounts');
+    expect(simulated.notes[2]).not.toContain('IsPersonAccount');
   });
 
   it('compares a lookup by its 18-character id, never a lower-cased 15-character one', async () => {

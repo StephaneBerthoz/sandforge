@@ -42,6 +42,18 @@ describe('what a run prints of an object', () => {
     ]);
   });
 
+  it('says once the way out of a key every person account leaves empty, however many they are', () => {
+    const empty =
+      'MATCH_KEY_EMPTY: Name is empty as the run writes it, so no Account record of the target ' +
+      'can be found by its key (Name). Not written. Salesforce computes the Name of a person account.';
+    const refusal = 'REQUIRED_FIELD_MISSING: Required fields are missing: [Region__c]';
+
+    // Refused row by row: a run printed the line for each row past the third.
+    const lines = objectErrorLines([refusal, refusal, refusal, ...Array(180).fill(empty)]);
+
+    expect(lines).toEqual([refusal, refusal, refusal, empty]);
+  });
+
   it('says once what to do about contacts of person accounts refused, not that a lookup is lost', () => {
     const refusal = 'INVALID_CROSS_REFERENCE_KEY: Cannot select a person account';
 

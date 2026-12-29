@@ -454,6 +454,22 @@ const SENTENCES: readonly Wording[] = [
       'MATCH_KEY_EMPTY, no record of the target can be found by it.',
   ),
   wording(
+    ['syncNotes.matchKeyEmptyPerson', 'errors.matchKeyEmpty.person.action'],
+    '{{count}} record(s) are person accounts, whose Name Salesforce computes, and hold none in ' +
+      'their key ({{fields}}): MATCH_KEY_EMPTY, no record of the target can be found by it. ' +
+      'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
+      'person accounts a configuration of their own, filtered by IsPersonAccount = true and ' +
+      'matched on PersonEmail, or on LastName and FirstName.',
+  ),
+  wording(
+    ['syncNotes.matchKeyEmptyBusiness', 'errors.matchKeyEmpty.business.action'],
+    '{{count}} record(s) are business accounts, and their key ({{fields}}) has a field only a ' +
+      'person account holds: MATCH_KEY_EMPTY, no record of the target can be found by it. ' +
+      'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
+      'business accounts a configuration of their own, filtered by IsPersonAccount = false and ' +
+      'matched on Name.',
+  ),
+  wording(
     'syncNotes.matchKeyNotFound',
     '{{count}} record(s) hold a key ({{fields}}) no {{object}} record of the target holds: ' +
       'MATCH_KEY_NOT_FOUND, an update creates none.',

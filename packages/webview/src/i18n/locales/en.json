@@ -2757,6 +2757,10 @@
     "matchKeyRepeated_other": "{{count}} records hold a key ({{fields}}) another record of the run holds too: the run writes none of them (MATCH_KEY_REPEATED).",
     "matchKeyEmpty_one": "{{count}} record holds an empty field in its key ({{fields}}) as the run writes it: no record of the target can be found by it (MATCH_KEY_EMPTY).",
     "matchKeyEmpty_other": "{{count}} records hold an empty field in their key ({{fields}}) as the run writes them: no record of the target can be found by it (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_one": "{{count}} record is a person account, whose Name Salesforce computes, and holds none in its key ({{fields}}): no record of the target can be found by it (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_other": "{{count}} records are person accounts, whose Name Salesforce computes, and hold none in their key ({{fields}}): no record of the target can be found by it (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_one": "{{count}} record is a business account, and its key ({{fields}}) has a field only a person account holds: no record of the target can be found by it (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_other": "{{count}} records are business accounts, and their key ({{fields}}) has a field only a person account holds: no record of the target can be found by it (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} record holds a key ({{fields}}) no {{object}} record of the target holds: an update creates none (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} records hold a key ({{fields}}) no {{object}} record of the target holds: an update creates none (MATCH_KEY_NOT_FOUND).",
     "heldEmptyKey_one": "{{count}} {{object}} record held back, not sent: no value in {{field}}, which the upsert matches on. Fill {{field}} in the source, or match {{object}} on other fields.",
@@ -10149,6 +10153,30 @@
     "personContactNotLookedUp": {
       "explanation": "The contact Salesforce wrote with its person account could not be looked up in the target org, so the records that point to it were held back.",
       "action": "Run again: it is usually transient. If it comes back, check that your user can read Contact in the target org."
+    },
+    "matchKeyEmpty": {
+      "explanation": "This record holds no value in a field of the key it is matched on, so no record of the target can be found by it.",
+      "action": "Fill that field in the source, or match the object on fields every record holds, then run again.",
+      "person": {
+        "explanation": "This record is a person account, whose Name Salesforce computes from the first and last names: the run writes none, so no record of the target can be found by a key that has it.",
+        "action": "Match Account on an External ID field, which both kinds of account can hold, or give the person accounts a configuration of their own: their WHERE clause is IsPersonAccount = true, and they are matched on PersonEmail, or on LastName and FirstName."
+      },
+      "business": {
+        "explanation": "This record is a business account, and its key has a field only a person account holds, so no record of the target can be found by it.",
+        "action": "Match Account on an External ID field, which both kinds of account can hold, or give the business accounts a configuration of their own: their WHERE clause is IsPersonAccount = false, and they are matched on Name."
+      }
+    },
+    "matchKeyAmbiguous": {
+      "explanation": "Several records of the target hold this record's key, so which one to update cannot be told: none was written over.",
+      "action": "Add a field that tells them apart to the key, or correct or merge those records in the target, then run again."
+    },
+    "matchKeyRepeated": {
+      "explanation": "Another record of the run holds this record's key, so which of them a record of the target stands for cannot be told: none of them was written.",
+      "action": "Add a field that tells them apart to the key, or correct those records in the source, then run again."
+    },
+    "matchKeyNotFound": {
+      "explanation": "No record of the target holds this record's key, and an update creates none.",
+      "action": "To create it, choose the Upsert operation for the object, then run again."
     },
     "personContactSent": {
       "explanation": "The account this contact names is a person account in the org: Salesforce writes that person's contact itself with the account, and takes no other.",

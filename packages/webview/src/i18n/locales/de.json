@@ -2757,6 +2757,10 @@
     "matchKeyRepeated_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), den auch ein anderer Datensatz des Laufs hat: Der Lauf schreibt keinen davon (MATCH_KEY_REPEATED).",
     "matchKeyEmpty_one": "{{count}} Datensatz hat ein leeres Feld in seinem Schlüssel ({{fields}}), wie der Lauf ihn schreibt: Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
     "matchKeyEmpty_other": "{{count}} Datensätze haben ein leeres Feld in ihrem Schlüssel ({{fields}}), wie der Lauf ihn schreibt: Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_one": "{{count}} Datensatz ist ein Personenaccount, dessen Name Salesforce berechnet, und hat keinen in seinem Schlüssel ({{fields}}): Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_other": "{{count}} Datensätze sind Personenaccounts, deren Name Salesforce berechnet, und haben keinen in ihrem Schlüssel ({{fields}}): Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_one": "{{count}} Datensatz ist ein Geschäftsaccount, und sein Schlüssel ({{fields}}) hat ein Feld, das nur ein Personenaccount hat: Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_other": "{{count}} Datensätze sind Geschäftsaccounts, und ihr Schlüssel ({{fields}}) hat ein Feld, das nur ein Personenaccount hat: Darüber ist kein Datensatz des Ziels zu finden (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} Datensatz hat einen Schlüssel ({{fields}}), den kein Datensatz von {{object}} im Ziel hat: Ein Update erstellt keinen (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} Datensätze haben einen Schlüssel ({{fields}}), den kein Datensatz von {{object}} im Ziel hat: Ein Update erstellt keinen (MATCH_KEY_NOT_FOUND).",
     "heldEmptyKey_one": "{{count}} Datensatz von {{object}} zurückgehalten, nicht gesendet: kein Wert in {{field}}, worüber der Upsert abgleicht. Füllen Sie {{field}} in der Quelle, oder gleichen Sie {{object}} über andere Felder ab.",
@@ -10149,6 +10153,30 @@
     "personContactNotLookedUp": {
       "explanation": "Der Kontakt, den Salesforce mit seinem Personenkonto geschrieben hat, konnte in der Ziel-Org nicht nachgeschlagen werden, daher wurden die Datensätze, die auf ihn verweisen, zurückgehalten.",
       "action": "Starten Sie erneut: Das ist meist vorübergehend. Kommt es wieder, prüfen Sie, ob Ihr Benutzer Contact in der Ziel-Org lesen kann."
+    },
+    "matchKeyEmpty": {
+      "explanation": "Dieser Datensatz hat keinen Wert in einem Feld des Schlüssels, über den er abgeglichen wird: Darüber ist kein Datensatz des Ziels zu finden.",
+      "action": "Füllen Sie dieses Feld in der Quelle, oder gleichen Sie das Objekt über Felder ab, die jeder Datensatz hat, und starten Sie dann erneut.",
+      "person": {
+        "explanation": "Dieser Datensatz ist ein Personenaccount, dessen Name Salesforce aus Vor- und Nachname berechnet: Der Lauf schreibt keinen, und über einen Schlüssel mit Name ist kein Datensatz des Ziels zu finden.",
+        "action": "Gleichen Sie Account über ein externes ID-Feld ab, das beide Arten von Accounts haben können, oder geben Sie den Personenaccounts eine eigene Konfiguration: Ihre WHERE-Klausel ist IsPersonAccount = true, und sie werden über PersonEmail oder über LastName und FirstName abgeglichen."
+      },
+      "business": {
+        "explanation": "Dieser Datensatz ist ein Geschäftsaccount, und sein Schlüssel hat ein Feld, das nur ein Personenaccount hat: Darüber ist kein Datensatz des Ziels zu finden.",
+        "action": "Gleichen Sie Account über ein externes ID-Feld ab, das beide Arten von Accounts haben können, oder geben Sie den Geschäftsaccounts eine eigene Konfiguration: Ihre WHERE-Klausel ist IsPersonAccount = false, und sie werden über Name abgeglichen."
+      }
+    },
+    "matchKeyAmbiguous": {
+      "explanation": "Mehrere Datensätze des Ziels haben den Schlüssel dieses Datensatzes: Welcher zu aktualisieren ist, lässt sich nicht sagen, und keiner wurde überschrieben.",
+      "action": "Nehmen Sie ein Feld in den Schlüssel auf, das sie unterscheidet, oder korrigieren Sie diese Datensätze im Ziel oder führen Sie sie zusammen, und starten Sie dann erneut."
+    },
+    "matchKeyRepeated": {
+      "explanation": "Ein anderer Datensatz des Laufs hat denselben Schlüssel: Welchem davon ein Datensatz des Ziels entspricht, lässt sich nicht sagen, und keiner davon wurde geschrieben.",
+      "action": "Nehmen Sie ein Feld in den Schlüssel auf, das sie unterscheidet, oder korrigieren Sie diese Datensätze in der Quelle, und starten Sie dann erneut."
+    },
+    "matchKeyNotFound": {
+      "explanation": "Kein Datensatz des Ziels hat den Schlüssel dieses Datensatzes, und ein Update erstellt keinen.",
+      "action": "Um ihn zu erstellen, wählen Sie für das Objekt die Operation Upsert und starten Sie dann erneut."
     },
     "personContactSent": {
       "explanation": "Das Konto, das dieser Kontakt nennt, ist in der Org ein Personenkonto: Salesforce schreibt den Kontakt dieser Person selbst mit dem Konto und nimmt keinen anderen an.",

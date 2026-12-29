@@ -81,6 +81,22 @@ describe('syncNoteText', () => {
     );
   });
 
+  it('names the key that finds the person accounts a key made of Name finds none of', async () => {
+    await i18n.changeLanguage('fr');
+
+    const text = said(
+      '181 record(s) are person accounts, whose Name Salesforce computes, and hold none in their ' +
+        'key (Name): MATCH_KEY_EMPTY, no record of the target can be found by it. Match Account ' +
+        'on an External ID field, which both kinds of account can hold, or give the person ' +
+        'accounts a configuration of their own, filtered by IsPersonAccount = true and matched ' +
+        'on PersonEmail, or on LastName and FirstName.',
+    );
+
+    expect(text).toMatch(/^181 enregistrements sont des comptes personnels/);
+    expect(text).toContain('IsPersonAccount = true');
+    expect(text).toContain('PersonEmail, ou sur LastName et FirstName');
+  });
+
   it('keeps the words an org answered as they came', async () => {
     await i18n.changeLanguage('fr');
 

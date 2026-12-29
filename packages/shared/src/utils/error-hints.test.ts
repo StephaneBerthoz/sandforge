@@ -877,6 +877,42 @@ describe('translateError in every other module', () => {
     }
   });
 
+  it('says the way out of a key a Sync finds no record by, with no search of the Salesforce help', () => {
+    for (const [code, name] of [
+      ['MATCH_KEY_EMPTY', 'matchKeyEmpty'],
+      ['MATCH_KEY_AMBIGUOUS', 'matchKeyAmbiguous'],
+      ['MATCH_KEY_REPEATED', 'matchKeyRepeated'],
+      ['MATCH_KEY_NOT_FOUND', 'matchKeyNotFound'],
+    ]) {
+      const hint = translateError(`${code}: its key (Name) finds none. Not written.`);
+      expect(hint).toMatchObject({
+        code,
+        explanationKey: `errors.${name}.explanation`,
+        actionKey: `errors.${name}.action`,
+        severity: 'warning',
+      });
+      expect(hint?.docUrl).toBeUndefined();
+    }
+  });
+
+  it('names another key for an account whose kind leaves its key empty: no value of the source fills it', () => {
+    const said = (filter: string) =>
+      translateError(
+        'MATCH_KEY_EMPTY: Name is empty as the run writes it, so no Account record of the target ' +
+          'can be found by its key (Name). Not written. Match Account on an External ID field, or ' +
+          `give those accounts a configuration of their own, filtered by IsPersonAccount = ${filter}.`,
+      );
+    expect(said('true')).toMatchObject({
+      code: 'MATCH_KEY_EMPTY',
+      actionKey: 'errors.matchKeyEmpty.person.action',
+    });
+    expect(said('false')).toMatchObject({
+      code: 'MATCH_KEY_EMPTY',
+      actionKey: 'errors.matchKeyEmpty.business.action',
+    });
+    expect(said('true')?.docUrl).toBeUndefined();
+  });
+
   it('says a lookup left empty at a record outside what the run read as a warning of its own, with no search of the Salesforce help', () => {
     // Without an entry, the panel showed it as an error and offered to look
     // the code up in the Salesforce help, which has never heard of it.

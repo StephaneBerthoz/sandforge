@@ -2492,6 +2492,8 @@
     "matchKeyAmbiguous_other": "{{count}} 件のレコードは、キー ({{fields}}) でターゲットの複数の {{object}} レコードに一致します。実行はどれも上書きしません (MATCH_KEY_AMBIGUOUS)。",
     "matchKeyRepeated_other": "{{count}} 件のレコードのキー ({{fields}}) は、実行の別のレコードと重複しています。実行はどれも書き込みません (MATCH_KEY_REPEATED)。",
     "matchKeyEmpty_other": "{{count}} 件のレコードは、実行が書き込む形でキー ({{fields}}) に空の項目があります。このキーではターゲットのレコードを見つけられません (MATCH_KEY_EMPTY)。",
+    "matchKeyEmptyPerson_other": "{{count}} 件のレコードは個人取引先です。その Name は Salesforce が作成するため、キー ({{fields}}) に値がありません。このキーではターゲットのレコードを見つけられません (MATCH_KEY_EMPTY)。",
+    "matchKeyEmptyBusiness_other": "{{count}} 件のレコードは法人取引先ですが、キー ({{fields}}) に個人取引先だけが持つ項目があります。このキーではターゲットのレコードを見つけられません (MATCH_KEY_EMPTY)。",
     "matchKeyNotFound_other": "{{count}} 件のレコードのキー ({{fields}}) は、ターゲットのどの {{object}} レコードにもありません。更新はレコードを作成しません (MATCH_KEY_NOT_FOUND)。",
     "heldEmptyKey_other": "{{object}} レコード {{count}} 件を保留し、送信しません。upsert が照合する {{field}} に値がありません。ソースで {{field}} を入力するか、{{object}} を別の項目で照合してください。",
     "heldParentRefused_other": "{{object}} レコード {{count}} 件を保留し、送信しません。{{field}} が参照する {{parent}} レコードはこの実行で拒否される見込みで、それなしで書き込むと {{parent}} のないレコードになります。",
@@ -9277,6 +9279,30 @@
     "personContactNotLookedUp": {
       "explanation": "Salesforce が個人取引先と一緒に書き込んだ取引先責任者をターゲット組織で検索できなかったため、それを参照するレコードを保留しました。",
       "action": "もう一度実行してください。通常は一時的なものです。繰り返す場合は、ターゲット組織でユーザーが Contact を参照できることを確認してください。"
+    },
+    "matchKeyEmpty": {
+      "explanation": "このレコードは、照合に使うキーの項目に値がないため、ターゲットのレコードを見つけられません。",
+      "action": "ソースでその項目に値を入力するか、すべてのレコードが値を持つ項目でオブジェクトを照合してから、もう一度実行してください。",
+      "person": {
+        "explanation": "このレコードは個人取引先で、その Name は Salesforce が姓と名から作成します。実行は Name を書き込まないため、Name を含むキーではターゲットのレコードを見つけられません。",
+        "action": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、個人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = true とし、PersonEmail、または LastName と FirstName で照合します。"
+      },
+      "business": {
+        "explanation": "このレコードは法人取引先ですが、キーに個人取引先だけが持つ項目があるため、ターゲットのレコードを見つけられません。",
+        "action": "どちらの種類の取引先も持てる外部 ID 項目で Account を照合するか、法人取引先を別の設定に分けてください。その設定では WHERE 句を IsPersonAccount = false とし、Name で照合します。"
+      }
+    },
+    "matchKeyAmbiguous": {
+      "explanation": "ターゲットの複数のレコードがこのレコードと同じキーを持つため、どれを更新するか判断できません。どれも上書きしていません。",
+      "action": "レコードを区別できる項目をキーに追加するか、ターゲットでそれらのレコードを修正またはマージしてから、もう一度実行してください。"
+    },
+    "matchKeyRepeated": {
+      "explanation": "実行の別のレコードがこのレコードと同じキーを持つため、ターゲットのレコードがどちらに対応するか判断できません。どれも書き込んでいません。",
+      "action": "レコードを区別できる項目をキーに追加するか、ソースでそれらのレコードを修正してから、もう一度実行してください。"
+    },
+    "matchKeyNotFound": {
+      "explanation": "このレコードのキーを持つレコードがターゲットになく、更新はレコードを作成しません。",
+      "action": "作成するには、オブジェクトの操作で Upsert を選んでから、もう一度実行してください。"
     },
     "personContactSent": {
       "explanation": "この取引先責任者が指す取引先は、組織では個人取引先です。Salesforce はその人の取引先責任者を取引先と一緒に自ら書き込み、ほかの取引先責任者を受け付けません。",

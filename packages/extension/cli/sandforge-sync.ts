@@ -508,9 +508,13 @@ Options:
                          one found by none is created, unless --operation
                          update, which creates none; a key two target
                          records or two rows hold is refused, and the fields
-                         are written as read. The run and the dry run print
-                         "matched on ..." per object, and --json gives
-                         matchKey under each object. Not with
+                         are written as read. A person account is matched on
+                         PersonEmail, or on LastName,FirstName, never on
+                         Name, which Salesforce computes: give those a line
+                         of their own, with --where
+                         "Account=IsPersonAccount = true". The run and the
+                         dry run print "matched on ..." per object, and
+                         --json gives matchKey under each object. Not with
                          --object <Object>:<Field>
   --operation <op>       insert | upsert | update       (default: insert)
                          Per-object ":<Field>" wins over this.
@@ -2107,7 +2111,10 @@ const SAID_ONCE = /^(PARENT_REFUSED|RECORD_TYPE_UNAVAILABLE|RECORD_TYPE_UNMAPPED
  */
 export function objectErrorLines(errors: readonly string[]): string[] {
   const lines = errors.slice(0, 3);
-  for (const error of errors.slice(3)) if (SAID_ONCE.test(error)) lines.push(error);
+  for (const error of errors.slice(3)) {
+    // An empty key is refused row by row, in the same words for each.
+    if (SAID_ONCE.test(error) && !lines.includes(error)) lines.push(error);
+  }
   return [...lines, ...refusalAdviceLines(errors)];
 }
 

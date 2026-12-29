@@ -2757,6 +2757,10 @@
     "matchKeyRepeated_other": "{{count}} enregistrements ont une clé ({{fields}}) qu'un autre enregistrement de l'exécution a aussi : l'exécution n'en écrit aucun (MATCH_KEY_REPEATED).",
     "matchKeyEmpty_one": "{{count}} enregistrement a un champ vide dans sa clé ({{fields}}) telle que l'exécution l'écrit : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
     "matchKeyEmpty_other": "{{count}} enregistrements ont un champ vide dans leur clé ({{fields}}) telle que l'exécution l'écrit : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_one": "{{count}} enregistrement est un compte personnel, dont Salesforce calcule le Name, et n'en a pas dans sa clé ({{fields}}) : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyPerson_other": "{{count}} enregistrements sont des comptes personnels, dont Salesforce calcule le Name, et n'en ont pas dans leur clé ({{fields}}) : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_one": "{{count}} enregistrement est un compte professionnel, et sa clé ({{fields}}) a un champ que seul un compte personnel a : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
+    "matchKeyEmptyBusiness_other": "{{count}} enregistrements sont des comptes professionnels, et leur clé ({{fields}}) a un champ que seul un compte personnel a : aucun enregistrement de la cible ne peut être retrouvé par elle (MATCH_KEY_EMPTY).",
     "matchKeyNotFound_one": "{{count}} enregistrement a une clé ({{fields}}) qu'aucun enregistrement {{object}} de la cible n'a : une mise à jour n'en crée aucun (MATCH_KEY_NOT_FOUND).",
     "matchKeyNotFound_other": "{{count}} enregistrements ont une clé ({{fields}}) qu'aucun enregistrement {{object}} de la cible n'a : une mise à jour n'en crée aucun (MATCH_KEY_NOT_FOUND).",
     "heldEmptyKey_one": "{{count}} enregistrement {{object}} retenu, non envoyé : aucune valeur dans {{field}}, sur lequel l'upsert apparie. Renseignez {{field}} dans la source, ou appariez {{object}} sur d'autres champs.",
@@ -10149,6 +10153,30 @@
     "personContactNotLookedUp": {
       "explanation": "Le contact que Salesforce a écrit avec son compte personnel n'a pas pu être retrouvé dans l'org cible : les enregistrements qui pointent vers lui ont été retenus.",
       "action": "Relancez : c'est en général passager. Si cela revient, vérifiez que votre utilisateur peut lire Contact dans l'org cible."
+    },
+    "matchKeyEmpty": {
+      "explanation": "Cet enregistrement n'a pas de valeur dans un champ de la clé sur laquelle il est apparié : aucun enregistrement de la cible ne peut être retrouvé par elle.",
+      "action": "Renseignez ce champ dans la source, ou appariez l'objet sur des champs que tous les enregistrements ont, puis relancez.",
+      "person": {
+        "explanation": "Cet enregistrement est un compte personnel, dont Salesforce calcule le Name à partir du prénom et du nom : l'exécution n'en écrit pas, et aucun enregistrement de la cible ne peut être retrouvé par une clé qui le contient.",
+        "action": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes personnels une configuration à eux : leur clause WHERE est IsPersonAccount = true, et ils sont appariés sur PersonEmail, ou sur LastName et FirstName."
+      },
+      "business": {
+        "explanation": "Cet enregistrement est un compte professionnel, et sa clé a un champ que seul un compte personnel a : aucun enregistrement de la cible ne peut être retrouvé par elle.",
+        "action": "Appariez Account sur un champ ID externe, que les deux sortes de comptes peuvent avoir, ou donnez aux comptes professionnels une configuration à eux : leur clause WHERE est IsPersonAccount = false, et ils sont appariés sur Name."
+      }
+    },
+    "matchKeyAmbiguous": {
+      "explanation": "Plusieurs enregistrements de la cible ont la clé de celui-ci : impossible de dire lequel mettre à jour, et aucun n'a été écrasé.",
+      "action": "Ajoutez à la clé un champ qui les distingue, ou corrigez ou fusionnez ces enregistrements dans la cible, puis relancez."
+    },
+    "matchKeyRepeated": {
+      "explanation": "Un autre enregistrement de l'exécution a la même clé que celui-ci : impossible de dire auquel correspond un enregistrement de la cible, et aucun n'a été écrit.",
+      "action": "Ajoutez à la clé un champ qui les distingue, ou corrigez ces enregistrements dans la source, puis relancez."
+    },
+    "matchKeyNotFound": {
+      "explanation": "Aucun enregistrement de la cible n'a la clé de celui-ci, et une mise à jour n'en crée aucun.",
+      "action": "Pour le créer, choisissez l'opération Upsert pour l'objet, puis relancez."
     },
     "personContactSent": {
       "explanation": "Le compte que désigne ce contact est un compte personnel dans l'org : Salesforce écrit lui-même le contact de cette personne avec le compte, et n'en accepte pas d'autre.",

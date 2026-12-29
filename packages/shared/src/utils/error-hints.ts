@@ -490,6 +490,29 @@ const CATALOGUE: Readonly<Record<string, Entry>> = {
     own: true,
     keys: ['errors.personContactNotLookedUp.explanation', 'errors.personContactNotLookedUp.action'],
   },
+  // The refusals of a Sync that matches an object on fields, SandForge's own:
+  // without an entry, the panel offered to look each up in the Salesforce help,
+  // which knows none of them, and named no way out.
+  MATCH_KEY_EMPTY: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.matchKeyEmpty.explanation', 'errors.matchKeyEmpty.action'],
+  },
+  MATCH_KEY_AMBIGUOUS: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.matchKeyAmbiguous.explanation', 'errors.matchKeyAmbiguous.action'],
+  },
+  MATCH_KEY_REPEATED: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.matchKeyRepeated.explanation', 'errors.matchKeyRepeated.action'],
+  },
+  MATCH_KEY_NOT_FOUND: {
+    severity: 'warning',
+    own: true,
+    keys: ['errors.matchKeyNotFound.explanation', 'errors.matchKeyNotFound.action'],
+  },
   // A connection the user can act on, worded by the host in English with a
   // CLI command once: an expired session the CLI could not renew, or an org
   // that failed several times in a row and is left alone for a moment. The
@@ -791,6 +814,29 @@ const VARIANTS: ReadonlyArray<{
     { code, match: ACTIVATED_ORDER, says: 'ENTITY_IS_LOCKED', entry: ACTIVATED_ORDER_ENTRY },
     { code, match: ACTIVATED_CONTRACT, says: 'ENTITY_IS_LOCKED', entry: ACTIVATED_CONTRACT_ENTRY },
   ]),
+  // An account whose kind holds no value of its key: nothing to fill in the
+  // source, as the code's own entry says, and another key finds it. Told by
+  // the filter the message names.
+  {
+    code: 'MATCH_KEY_EMPTY',
+    match: /\bIsPersonAccount = true\b/,
+    says: 'MATCH_KEY_EMPTY',
+    entry: {
+      severity: 'warning',
+      own: true,
+      keys: ['errors.matchKeyEmpty.person.explanation', 'errors.matchKeyEmpty.person.action'],
+    },
+  },
+  {
+    code: 'MATCH_KEY_EMPTY',
+    match: /\bIsPersonAccount = false\b/,
+    says: 'MATCH_KEY_EMPTY',
+    entry: {
+      severity: 'warning',
+      own: true,
+      keys: ['errors.matchKeyEmpty.business.explanation', 'errors.matchKeyEmpty.business.action'],
+    },
+  },
   // Autopilot's own, on a lookup: the record it names is one the platform
   // writes itself, which no copy writes. Before the one below, which matches
   // the same message and says the object was not written.

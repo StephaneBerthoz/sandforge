@@ -27,6 +27,13 @@ import {
 } from '../../core/common/soqlValidator.js';
 import { to18 } from '../../core/common/salesforceId.js';
 import { MAX_STATEMENT_URI_CHARS, uriLength } from '../../core/common/wideRead.js';
+import {
+  keyForKind,
+  keylessKindNote,
+  keylessKindReason,
+  kindWithoutField,
+  type KeylessKind,
+} from './accountKindKey.js';
 import { keyBatches } from './SyncSimulation.js';
 import type { MatchKeyField, MatchKeyKind } from './targetWriteFields.js';
 
@@ -41,7 +48,12 @@ export type MatchKeyRefusalCode =
 export type MatchKeyRowOutcome =
   | { found: string }
   | { notFound: true }
-  | { refused: MatchKeyRefusalCode; message: string };
+  | {
+      refused: MatchKeyRefusalCode;
+      message: string;
+      /** The kind of account that holds no value of the key, when that is why it is empty. */
+      keylessKind?: KeylessKind;
+    };
 
 /** The rows of each outcome, counted. */
 export interface MatchKeyCounts {
@@ -182,11 +194,14 @@ export async function resolveMatchKeys(input: {
     for (const field of fields) {
       const part = keyPartOf(field.kind, row[field.name]);
       if (part === null) {
+        const kind = kindWithoutField(objectApiName, field.name, row);
         outcomes[at] = {
           refused: 'MATCH_KEY_EMPTY',
           message:
             `MATCH_KEY_EMPTY: ${field.name} is empty as the run writes it, so no ` +
-            `${objectApiName} record of the target can be found by its key (${names}). Not written.`,
+            `${objectApiName} record of the target can be found by its key (${names}). Not written.` +
+            (kind ? ` ${keylessKindReason(kind)}. ${keyForKind(kind)}` : ''),
+          ...(kind ? { keylessKind: kind } : {}),
         };
         counts.empty++;
         return undefined;
@@ -354,7 +369,8 @@ export function matchKeySimulatedRefusals(
   operation: string,
 ): { refusedAt: Set<number>; notes: string[]; refusedFor: SyncSimulatedRefusal[] } {
   const names = fields.map((field) => field.name).join(', ');
-  const byCode = new Map<MatchKeyRefusalCode, number>();
+  /** By code, the accounts whose kind leaves the key empty apart from it: another key finds those. */
+  const byCause = new Map<MatchKeyRefusalCode | KeylessKind, number>();
   const refusedAt = new Set<number>();
   rows.forEach((row, at) => {
     const code =
@@ -365,7 +381,8 @@ export function matchKeySimulatedRefusals(
           : undefined;
     if (code === undefined) return;
     refusedAt.add(at);
-    byCode.set(code, (byCode.get(code) ?? 0) + 1);
+    const cause = ('refused' in row ? row.keylessKind : undefined) ?? code;
+    byCause.set(cause, (byCause.get(cause) ?? 0) + 1);
   });
   const said: Record<MatchKeyRefusalCode, (n: number) => string> = {
     MATCH_KEY_AMBIGUOUS: (n) =>
@@ -381,10 +398,10 @@ export function matchKeySimulatedRefusals(
       `${n} record(s) hold a key (${names}) no ${objectApiName} record of the target holds: ` +
       'MATCH_KEY_NOT_FOUND, an update creates none.',
   };
-  const refusedFor = [...byCode].map(([code, count]) => ({
-    code,
-    rows: count,
-    note: said[code](count),
-  }));
+  const refusedFor = [...byCause].map(([cause, count]) =>
+    cause === 'person' || cause === 'business'
+      ? { code: 'MATCH_KEY_EMPTY', rows: count, note: keylessKindNote(cause, count, names) }
+      : { code: cause, rows: count, note: said[cause](count) },
+  );
   return { refusedAt, notes: refusedFor.map(({ note }) => note), refusedFor };
 }
