@@ -561,7 +561,8 @@ export interface AutopilotValidationRule {
    * target, which a run writes unreachable unless it keeps them as read: read
    * off the formula, never evaluated. Refused on one, a record goes again with
    * an address under `.test` or the number in another layout of the same
-   * fictional one, then without the field. Absent when it reads none.
+   * fictional one, then without the field unless the target requires it,
+   * whatever field the rule shows its error on. Absent when it reads none.
    */
   readonly readsUnreachable?: readonly string[];
 }

@@ -385,6 +385,29 @@ describe('addWrittenWithoutFields', () => {
     // What was added from is left as it was.
     expect(from.fields[0].rows).toBe(1);
   });
+
+  it('counts apart the rows written in another form of a field and those that went without it', () => {
+    const refused = {
+      field: 'Email',
+      refusedBy: 'validation-rule' as const,
+      reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+      rows: 1,
+    };
+    const formed = { ...refused, otherForm: true as const };
+
+    const sum = addWrittenWithoutFields(
+      addWrittenWithoutFields({ rows: 1, fields: [formed] }, { rows: 1, fields: [refused] }),
+      { rows: 1, fields: [formed] },
+    );
+
+    expect(sum).toEqual({ rows: 3, fields: [{ ...formed, rows: 2 }, refused] });
+    expect(writtenWithoutFieldsNote(sum)).toBe(
+      ', 2 written with another form of Email that reaches no one: a validation rule of the ' +
+        'target refused it, FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address, 1 written ' +
+        'without Email: a validation rule of the target refused it, ' +
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+    );
+  });
 });
 
 describe('writtenWithoutFieldsNote', () => {

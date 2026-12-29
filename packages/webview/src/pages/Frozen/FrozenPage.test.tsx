@@ -1354,6 +1354,13 @@ describe('FrozenPage', () => {
                   reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
                   rows: 1,
                 },
+                {
+                  field: 'Email__c',
+                  refusedBy: 'validation-rule',
+                  reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+                  rows: 1,
+                  otherForm: true,
+                },
               ],
             },
           },
@@ -1393,6 +1400,13 @@ describe('FrozenPage', () => {
         'a validation rule refused it',
         'without the field',
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
+        '1',
+      ],
+      [
+        'Account.Email__c',
+        'a validation rule refused it',
+        'in another form that reaches no one',
+        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
         '1',
       ],
     ]);

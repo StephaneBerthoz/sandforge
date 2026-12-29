@@ -2166,6 +2166,7 @@ export function messageLines(
               reason: string;
               rows: number;
               replacedWith?: string;
+              otherForm?: true;
             }>;
           };
         }>;
@@ -2267,8 +2268,9 @@ export function messageLines(
       }
       // Refused by a validation rule on the fields it named, or by a
       // restricted picklist on their value, and written again without them —
-      // or with the value the declared picklist rule gives: in the target,
-      // each short of a value the dataset held. Each field says which refused it.
+      // with the value the declared picklist rule gives, or with another form
+      // of an address or a number: in the target, each short of a value the
+      // dataset held. Each field says which refused it.
       const withoutFields = r.perObject.filter(
         (o) => (o.writtenWithoutFields?.fields.length ?? 0) > 0,
       );
@@ -2284,13 +2286,15 @@ export function messageLines(
             reason,
             rows,
             replacedWith,
+            otherForm,
           } of writtenWithoutFields?.fields ?? []) {
             const by =
               refusedBy === 'restricted-picklist'
                 ? 'a restricted picklist refused its value'
                 : 'a validation rule refused it';
-            const instead =
-              replacedWith === undefined
+            const instead = otherForm
+              ? ' — written in another form that reaches no one'
+              : replacedWith === undefined
                 ? ''
                 : ` — written with "${replacedWith}", as its picklist rule declares`;
             lines.push(

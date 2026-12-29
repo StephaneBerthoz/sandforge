@@ -243,8 +243,8 @@ export function refusedFields(
 /**
  * Whether the target refused a row with a validation rule's code on no field:
  * a rule that puts its error on the record, or a trigger that does, with the
- * same code. Such an error names nothing the row could go without, and the
- * row is not sent again for it.
+ * same code. Such an error names nothing the row could go without: what the
+ * row holds that reaches no one is all it may go again for (`refusingRules.ts`).
  */
 export function refusedOnNoField(details: readonly SaveErrorDetail[] | undefined): boolean {
   return (details ?? []).some(
@@ -264,16 +264,20 @@ export function without(
 /**
  * `from` added to `into`, which is changed in place — or made, when there is
  * none: a field left out for the same refusal is counted once, with the rows
- * of both.
+ * of both. Written in another form in some of them (`otherForm`), it is
+ * counted apart from those that went without it.
  */
-export function addWrittenWithoutFields<F extends ForgeRefusedField>(
+export function addWrittenWithoutFields<F extends ForgeRefusedField & { otherForm?: true }>(
   into: WrittenWithoutFields<F> | undefined,
   from: WrittenWithoutFields<F>,
 ): WrittenWithoutFields<F> {
   const sum = into ?? { rows: 0, fields: [] };
   sum.rows += from.rows;
   for (const field of from.fields) {
-    const known = sum.fields.find((f) => f.field === field.field && f.reason === field.reason);
+    const known = sum.fields.find(
+      (f) =>
+        f.field === field.field && f.reason === field.reason && f.otherForm === field.otherForm,
+    );
     if (known) known.rows += field.rows;
     else sum.fields.push({ ...field });
   }
@@ -292,17 +296,21 @@ const REFUSED_IT: Readonly<Record<ForgeFieldRefusal, string>> = {
  * What a line says of the rows written without the fields the target refused
  * them on: each field, how many rows went without it, what refused it and in
  * what words — or, for one a declared rule gave another value
- * (`replacedWith`), which value they went in with. Empty when none did. A
+ * (`replacedWith`), which value they went in with, and for one written in
+ * another form that reaches no one (`otherForm`), that. Empty when none did. A
  * field recorded before a picklist's refusal was written again is a
  * validation rule's.
  */
 export function writtenWithoutFieldsNote(
-  written: WrittenWithoutFields<ForgeRefusedField & { replacedWith?: string }> | undefined,
+  written:
+    | WrittenWithoutFields<ForgeRefusedField & { replacedWith?: string; otherForm?: true }>
+    | undefined,
 ): string {
   return (written?.fields ?? [])
-    .map(({ field, refusedBy = 'validation-rule', reason, rows, replacedWith }) => {
-      const how =
-        replacedWith === undefined
+    .map(({ field, refusedBy = 'validation-rule', reason, rows, replacedWith, otherForm }) => {
+      const how = otherForm
+        ? `written with another form of ${field} that reaches no one`
+        : replacedWith === undefined
           ? `written without ${field}`
           : `written with ${field} set to "${replacedWith}"`;
       return `, ${rows} ${how}: ${REFUSED_IT[refusedBy]}, ${reason}`;

@@ -1810,8 +1810,8 @@
     "contactPointRules": {
       "title_one": "{{count}} regra de validação de {{org}} pode recusar um e-mail ou um número de telefone que esta execução grava. Ela é lida, não avaliada: a org decide na entrada de cada registro.",
       "title_other": "{{count}} regras de validação de {{org}} podem recusar um e-mail ou um número de telefone que esta execução grava. Elas são lidas, não avaliadas: a org decide na entrada de cada registro.",
-      "reads": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
-      "unread": "Não foi possível listar as regras de validação de {{org}} ({{reason}}): uma delas pode recusar um e-mail ou um número de telefone que esta execução grava. A execução então reenvia o registro em outra forma e, por fim, sem o campo."
+      "reads": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo, a menos que a org de destino o exija.",
+      "unread": "Não foi possível listar as regras de validação de {{org}} ({{reason}}): uma delas pode recusar um e-mail ou um número de telefone que esta execução grava. A execução então reenvia o registro em outra forma e, por fim, sem o campo quando a regra o indica."
     }
   },
   "sync": {
@@ -2132,7 +2132,7 @@
       "validationRules_other": "{{count}} regras de validação ativas do destino, que uma simulação não consegue avaliar: um registro que uma delas recuse é contado como gravado.",
       "validationRulesUnread": "Não foi possível listar as regras de validação do destino ({{reason}}): qualquer uma delas pode recusar um registro contado como gravado.",
       "stoppedAt": "A simulação parou em {{object}}: {{error}}. Uma execução também pararia ali.",
-      "ruleReadsUnreachable": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
+      "ruleReadsUnreachable": "Lê {{fields}}, que a execução grava inalcançável: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo, a menos que a org de destino o exija.",
       "readCut": "A leitura parou em {{cap}} registros, o limite: uma execução copia uma parte deste objeto. Para copiar o restante, aumente sandforge.sync.maxRecordsPerObject (50.000 no máximo), ou leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "readCutAtMost": "A leitura parou em {{cap}} registros, o máximo que uma execução mantém de um objeto: uma execução copia uma parte dele. Para copiar o restante, leia-o em fatias com um filtro em CreatedDate, um intervalo por execução.",
       "runNow": "Executar a sincronização agora",
@@ -6825,7 +6825,7 @@
         "allowedValues": "Valores permitidos",
         "targetRecordTypes": "Tipos de registro do destino",
         "editOn": "Edição necessária em",
-        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo)",
+        "readsUnreachable": "Lê o que a execução grava inalcançável (recusado, um registro volta com o endereço sob .test ou o telefone em outra escrita do mesmo número fictício, depois sem o campo, a menos que a org de destino o exija)",
         "accountsToAdd": "Contas a adicionar ao clone",
         "action": "Na inserção",
         "amountsConverted": "Valores convertidos",
@@ -7553,7 +7553,7 @@
       "onChangeOnly": "Deixadas de fora, pois sua fórmula só vale na alteração de um registro, o que uma inserção nunca é; a segunda passada, que preenche as pesquisas e devolve os status, pode encontrá-las: {{rules}}.",
       "heldUnread": "As permissões personalizadas do usuário com que o SandForge grava não puderam ser lidas ({{reason}}).",
       "refusedBy": "Recusado por {{rule}}, que o plano listou.",
-      "readsUnreachable": "Lê {{fields}}, que a execução grava inalcançável a menos que Neutralizar e-mails e números de telefone esteja desmarcado: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo.",
+      "readsUnreachable": "Lê {{fields}}, que a execução grava inalcançável a menos que Neutralizar e-mails e números de telefone esteja desmarcado: recusado, um registro volta com o endereço sob .test ou o número de telefone em outra escrita do mesmo número fictício, depois sem o campo, a menos que a org de destino o exija.",
       "refusedByARule": "Recusado por uma regra de validação do destino: o plano listou as que podem recusar estas inserções.",
       "refusedUnlisted": "Recusado por uma regra de validação do destino, que o plano não pôde listar."
     },
@@ -8222,11 +8222,12 @@
       },
       "writtenWithoutFields": {
         "title": "Gravados de novo sem um campo recusado pela org de destino",
-        "hint": "A org de destino recusou estes registros pelos campos que indicou: uma de suas regras de validação, ou uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica. A carga gravou cada registro de novo sem esses campos, ou com o valor que a regra de lista de opções do campo declara: o registro está na org de destino, sem o valor que o dataset tem.",
+        "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, ou uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica. A carga gravou cada registro de novo sem esses campos, com outra forma de um e-mail ou telefone que não alcança ninguém, ou com o valor que a regra de lista de opções do campo declara: o registro está na org de destino, sem o valor que o dataset tem.",
         "refusedBy": "Recusado por",
         "written": "Gravado",
         "leftOut": "sem o campo",
-        "replacedWith": "com “{{value}}”, como declara sua regra de lista de opções"
+        "replacedWith": "com “{{value}}”, como declara sua regra de lista de opções",
+        "otherForm": "em outra forma que não alcança ninguém"
       },
       "purge": {
         "title": "O que a recarga expurgou das cargas anteriores",
@@ -9394,7 +9395,7 @@
     "encryptedLeftOutUnread": "{{fields}}: campos criptografados. O SandForge não conseguiu ler se o usuário com que lê a org de origem tem a permissão View Encrypted Data ({{reason}}): deixados de fora de cada registro gravado, pois podem ser máscaras. Execute de novo quando a org responder.",
     "writtenWithoutFields": {
       "title": "Gravados sem um campo recusado pela org de destino",
-      "hint": "A org de destino recusou estes registros pelos campos que indicou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava.",
+      "hint": "A org de destino recusou estes registros pelos campos que indicou, ou pelos que lê a regra de validação que os recusou: uma de suas regras de validação, uma lista de opções restrita que não aceita o valor para o tipo de registro do registro — um tipo de registro ao qual nunca foram dados valores do campo não aceita nenhum, o que nada do que é lido antes da gravação indica —, ou o filtro de pesquisa de um campo de pesquisa que ela permite deixar vazio, que não aceita o registro indicado. O clone gravou cada registro de novo sem esses campos: o registro está na org de destino, sem o valor que a origem tem para eles. Um registro que a org de destino recusou por seu proprietário, inativo nela, foi gravado de novo sem ele: pertence ao usuário com que o clone grava.",
       "byValidationRule": "recusado por uma regra de validação",
       "byRestrictedPicklist": "valor recusado por uma lista de opções restrita",
       "byLookupFilter": "registro indicado recusado por um filtro de pesquisa",
@@ -9839,7 +9840,7 @@
       "explanation": "Uma regra de validação da org recusou o registro.",
       "action": "Mude os valores que a regra verifica, ou desative a regra na Configuração da org enquanto a execução grava, e execute de novo.",
       "forge": {
-        "explanation": "Uma regra de validação da org de destino recusou o registro. Quando a regra indica um campo ao qual o registro dá um valor, o clone grava o registro de novo sem esse campo; um registro listado aqui não pôde ser gravado assim.",
+        "explanation": "Uma regra de validação da org de destino recusou o registro. Quando a regra indica um campo ao qual o registro dá um valor, o clone grava o registro de novo sem esse campo; quando ela lê um e-mail ou um número de telefone que o clone tornou inalcançável, primeiro em outra forma que não alcança ninguém. Um registro listado aqui não pôde ser gravado assim.",
         "action": "Altere o valor no registro de origem, ou ajuste a regra na org de destino, e então tente de novo os objetos com falha."
       },
       "seed": {

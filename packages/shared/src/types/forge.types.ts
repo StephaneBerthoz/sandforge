@@ -3099,8 +3099,10 @@ export interface ForgeRelationWrites {
  * The rows of one object the target refused on fields it named — a validation
  * rule, a restricted picklist refusing their value, or the lookup filter of a
  * lookup the target lets be empty — written again without those fields and
- * taken that time. A row refused without a field named, or refused again with
- * nothing more it could go without, is a failure instead.
+ * taken that time. A validation rule that names none is read by its message,
+ * and the addresses and numbers its formula reads stand for the fields named.
+ * Any other row refused without a field named, or refused again with nothing
+ * more it could go without, is a failure instead.
  */
 export interface ForgeWrittenWithoutFields {
   /** API name of the object. */

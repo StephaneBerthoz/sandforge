@@ -99,7 +99,7 @@ describe('ValidationRulesReview', () => {
     expect(screen.getByTestId('step4-validation-rule-unreachable').textContent).toBe(
       'Reads Email, which the run writes unreachable unless Neutralize emails and phone numbers ' +
         'is unticked: refused, a record goes again with an address under .test or the phone ' +
-        'number in another layout of the same fictional number, then without the field.',
+        'number in another layout of the same fictional number, then without the field, unless the target org requires it.',
     );
   });
 

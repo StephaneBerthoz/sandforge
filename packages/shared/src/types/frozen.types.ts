@@ -736,7 +736,8 @@ export type FrozenUnresolvedLinkCause =
  * A field the target refused records of one object on at their insert — a
  * validation rule, or a restricted picklist refusing their value — and that
  * they went in without once written again: left out, or, for a picklist whose
- * declared rule replaces a rejected value, with that value instead.
+ * declared rule replaces a rejected value, with that value instead, or, for an
+ * address or a number that reaches no one, in another form of it.
  */
 export interface FrozenRefusedField extends ForgeRefusedField {
   refusedBy: ForgeFieldRefusal;
@@ -745,13 +746,20 @@ export interface FrozenRefusedField extends ForgeRefusedField {
    * the target refused. Absent when the records went without the field.
    */
   replacedWith?: string;
+  /**
+   * Set when the records hold the field in another form that reaches no one:
+   * an address under `.test`, a number of the range kept for fiction in
+   * another layout.
+   */
+  otherForm?: true;
 }
 
 /**
  * The records of one object the target refused on fields it named, that went
  * in once written again without their values: counted among the inserted. A
- * record refused without a field named, or refused again, is a failure
- * instead.
+ * validation rule that names none is read by its message, and the addresses and
+ * numbers its formula reads stand for the fields named. Any other record
+ * refused without a field named, or refused again, is a failure instead.
  */
 export interface FrozenWrittenWithoutFields {
   /** Records written so. */

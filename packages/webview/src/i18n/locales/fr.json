@@ -1810,8 +1810,8 @@
     "contactPointRules": {
       "title_one": "{{count}} règle de validation de {{org}} peut refuser un e-mail ou un numéro de téléphone que cette exécution écrit. Elle est lue, pas évaluée : l'org décide à l'arrivée de chaque enregistrement.",
       "title_other": "{{count}} règles de validation de {{org}} peuvent refuser un e-mail ou un numéro de téléphone que cette exécution écrit. Elles sont lues, pas évaluées : l'org décide à l'arrivée de chaque enregistrement.",
-      "reads": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
-      "unread": "Les règles de validation de {{org}} n'ont pas pu être listées ({{reason}}) : l'une d'elles peut refuser un e-mail ou un numéro de téléphone que cette exécution écrit. L'exécution renvoie alors l'enregistrement sous une autre forme, puis sans le champ."
+      "reads": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ, sauf si l'org cible l'exige.",
+      "unread": "Les règles de validation de {{org}} n'ont pas pu être listées ({{reason}}) : l'une d'elles peut refuser un e-mail ou un numéro de téléphone que cette exécution écrit. L'exécution renvoie alors l'enregistrement sous une autre forme, puis sans le champ quand la règle le désigne."
     }
   },
   "sync": {
@@ -2132,7 +2132,7 @@
       "validationRules_other": "{{count}} règles de validation actives de la cible, qu'une simulation ne peut pas évaluer : un enregistrement que l'une d'elles refuse est compté comme écrit.",
       "validationRulesUnread": "Les règles de validation de la cible n'ont pas pu être listées ({{reason}}) : chacune peut refuser un enregistrement compté comme écrit.",
       "stoppedAt": "La simulation s'est arrêtée sur {{object}} : {{error}}. Une exécution s'y arrêterait aussi.",
-      "ruleReadsUnreachable": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
+      "ruleReadsUnreachable": "Lit {{fields}}, que le run écrit injoignable : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ, sauf si l'org cible l'exige.",
       "readCut": "La lecture s'est arrêtée à {{cap}} enregistrements, la borne : une exécution copie une partie de cet objet. Pour copier le reste, relevez sandforge.sync.maxRecordsPerObject (50 000 au plus), ou lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution.",
       "readCutAtMost": "La lecture s'est arrêtée à {{cap}} enregistrements, le plus qu'une exécution tienne d'un objet : une exécution en copie une partie. Pour copier le reste, lisez-le par tranches avec un filtre sur CreatedDate, une plage par exécution.",
       "runNow": "Lancer la synchronisation maintenant",
@@ -6825,7 +6825,7 @@
         "allowedValues": "Valeurs autorisées",
         "targetRecordTypes": "Types d'enregistrement de la cible",
         "editOn": "Modification requise sur",
-        "readsUnreachable": "Lit ce que le run écrit injoignable (refusé, un enregistrement repart avec l'adresse sous .test ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ)",
+        "readsUnreachable": "Lit ce que le run écrit injoignable (refusé, un enregistrement repart avec l'adresse sous .test ou le téléphone dans une autre écriture du même numéro fictif, puis sans le champ, sauf si l'org cible l'exige)",
         "accountsToAdd": "Comptes à ajouter au clone",
         "action": "À l'insertion",
         "amountsConverted": "Montants convertis",
@@ -7553,7 +7553,7 @@
       "onChangeOnly": "Écartées, leur formule ne valant qu’au changement d’un enregistrement, ce qu’une insertion n’est jamais ; la seconde passe, qui remplit les recherches et rend les statuts, peut les rencontrer : {{rules}}.",
       "heldUnread": "Les autorisations personnalisées de l’utilisateur sous lequel SandForge écrit n’ont pas pu être lues ({{reason}}).",
       "refusedBy": "Refusé par {{rule}}, que le plan a listée.",
-      "readsUnreachable": "Lit {{fields}}, que le run écrit injoignable sauf si Neutraliser les e-mails et les numéros de téléphone est décoché : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ.",
+      "readsUnreachable": "Lit {{fields}}, que le run écrit injoignable sauf si Neutraliser les e-mails et les numéros de téléphone est décoché : refusé, un enregistrement repart avec l'adresse sous .test ou le numéro de téléphone dans une autre écriture du même numéro fictif, puis sans le champ, sauf si l'org cible l'exige.",
       "refusedByARule": "Refusé par une règle de validation de la cible : le plan a listé celles qui peuvent refuser ces insertions.",
       "refusedUnlisted": "Refusé par une règle de validation de la cible, que le plan n’a pas pu lister."
     },
@@ -8222,11 +8222,12 @@
       },
       "writtenWithoutFields": {
         "title": "Écrits de nouveau sans un champ refusé par l'org cible",
-        "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait : une de ses règles de validation, ou une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit. Le chargement a écrit de nouveau chaque enregistrement sans ces champs, ou avec la valeur que déclare la règle de liste de sélection du champ : l'enregistrement est dans l'org cible, sans la valeur que lui donne le jeu de données.",
+        "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, ou une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit. Le chargement a écrit de nouveau chaque enregistrement sans ces champs, avec une autre forme d'un e-mail ou d'un numéro de téléphone qui n'atteint personne, ou avec la valeur que déclare la règle de liste de sélection du champ : l'enregistrement est dans l'org cible, sans la valeur que lui donne le jeu de données.",
         "refusedBy": "Refusé par",
         "written": "Écrit",
         "leftOut": "sans le champ",
-        "replacedWith": "avec « {{value}} », comme le déclare sa règle de liste de sélection"
+        "replacedWith": "avec « {{value}} », comme le déclare sa règle de liste de sélection",
+        "otherForm": "sous une autre forme qui n'atteint personne"
       },
       "purge": {
         "title": "Ce que le rechargement a purgé des chargements précédents",
@@ -9394,7 +9395,7 @@
     "encryptedLeftOutUnread": "{{fields}} : champs chiffrés. SandForge n'a pas pu lire si l'utilisateur avec lequel il lit l'org source a l'autorisation View Encrypted Data ({{reason}}) : laissés hors de chaque enregistrement écrit, car ce sont peut-être des masques. Relancez quand l'org répondra.",
     "writtenWithoutFields": {
       "title": "Écrits sans un champ refusé par l'org cible",
-      "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait : une de ses règles de validation, une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit —, ou le filtre de recherche d'un champ de référence qu'elle permet de laisser vide, qui n'accepte pas l'enregistrement désigné. Le clone a écrit de nouveau chaque enregistrement sans ces champs : l'enregistrement est dans l'org cible, sans la valeur que la source leur donne. Un enregistrement refusé par l'org cible pour son propriétaire, inactif dans celle-ci, a été écrit de nouveau sans lui : l'utilisateur sous lequel le clone écrit en est le propriétaire.",
+      "hint": "L'org cible a refusé ces enregistrements sur les champs qu'elle désignait, ou que lit la règle de validation qui les a refusés : une de ses règles de validation, une liste de sélection restreinte qui n'accepte pas la valeur pour le type d'enregistrement de l'enregistrement — un type d'enregistrement auquel aucune valeur du champ n'a jamais été donnée n'en accepte aucune, ce que rien de ce qui est lu avant l'écriture ne dit —, ou le filtre de recherche d'un champ de référence qu'elle permet de laisser vide, qui n'accepte pas l'enregistrement désigné. Le clone a écrit de nouveau chaque enregistrement sans ces champs : l'enregistrement est dans l'org cible, sans la valeur que la source leur donne. Un enregistrement refusé par l'org cible pour son propriétaire, inactif dans celle-ci, a été écrit de nouveau sans lui : l'utilisateur sous lequel le clone écrit en est le propriétaire.",
       "byValidationRule": "refusé par une règle de validation",
       "byRestrictedPicklist": "valeur refusée par une liste de sélection restreinte",
       "byLookupFilter": "enregistrement désigné refusé par un filtre de recherche",
@@ -9839,7 +9840,7 @@
       "explanation": "Une règle de validation de l'org a refusé l'enregistrement.",
       "action": "Changez les valeurs que la règle vérifie, ou désactivez la règle dans la Configuration de l'org le temps de l'écriture, puis relancez.",
       "forge": {
-        "explanation": "Une règle de validation de l'org cible a refusé l'enregistrement. Quand la règle désigne un champ auquel l'enregistrement donne une valeur, le clone écrit de nouveau l'enregistrement sans ce champ ; un enregistrement listé ici n'a pas pu être écrit ainsi.",
+        "explanation": "Une règle de validation de l'org cible a refusé l'enregistrement. Quand la règle désigne un champ auquel l'enregistrement donne une valeur, le clone écrit de nouveau l'enregistrement sans ce champ ; quand elle lit un e-mail ou un numéro de téléphone que le clone a rendu injoignable, d'abord sous une autre forme qui n'atteint personne. Un enregistrement listé ici n'a pas pu être écrit ainsi.",
         "action": "Modifiez la valeur sur l'enregistrement source, ou ajustez la règle dans l'org cible, puis relancez les objets en échec."
       },
       "seed": {

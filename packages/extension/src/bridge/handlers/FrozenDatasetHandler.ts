@@ -4429,6 +4429,8 @@ export class FrozenDatasetHandler implements DomainHandler {
         guard: productionGuard,
         mockDetector,
         recordTypeResolver: new TargetRecordTypeIdResolver(orgAccess),
+        queryTooling: async (soql) =>
+          (await conn.tooling.query<Record<string, unknown>>(soql)).records,
         mappingStore,
         config: this.toLoadConfig(config),
         sasGuard: guard,

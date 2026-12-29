@@ -11,6 +11,7 @@ import { BulkDataWriter } from '../sync/BulkDataWriter.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { createBulkDmlWriter } from './BulkDmlWriterAdapter.js';
 import { duplicateRuleOrg } from '../../test/duplicateRuleOrg.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
 import { SasReferenceIdMappingStore } from './SasReferenceIdMappingStore.js';
 import { readCountingContract } from './CountingContract.js';
@@ -439,6 +440,138 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
           },
         ],
       },
+    });
+  });
+
+  describe('for an address or a number the dataset holds unreachable', () => {
+    const RULE = {
+      object: 'Account',
+      name: 'No_Invalid',
+      message: 'This address cannot be used',
+      formula: 'CONTAINS(Contact_Email__c, ".invalid")',
+    };
+    const ADDRESS = 'user-0a1b2c3d@example.invalid';
+    const NUMBER = '+33639981234';
+
+    /** Load two accounts, the first holding an address and a number, into an org that holds `formula`. */
+    async function load(
+      refuses: (row: Record<string, unknown>) => SaveErrorDetail | undefined,
+      { formula = RULE.formula, required = false } = {},
+    ) {
+      const org = new ValidationRulesOrg([{ ...RULE, formula }]);
+      const dataset = accounts();
+      dataset.objects[0].records[0].fields = {
+        Name: 'Anon One',
+        Contact_Email__c: ADDRESS,
+        Phone: NUMBER,
+      };
+      dataset.objects[0].records[1].fields = { Name: 'Anon Two', Contact_Email__c: ADDRESS_TAKEN };
+      const all = describes();
+      all.Account.fields.push(
+        field({ name: 'Contact_Email__c', type: 'email', nillable: !required }),
+      );
+      const sent: Sent[] = [];
+      const progress: FrozenLoadProgressEvent[] = [];
+      const deps = makeDeps({
+        dataset,
+        describes: all,
+        writer: targetWriter(sent, (objectApiName, row) => {
+          const refused = objectApiName === 'Account' ? refuses(row) : undefined;
+          return refused && [refused];
+        }),
+      });
+      const report = await new FrozenDatasetLoader({ ...deps, queryTooling: org.tooling }).load(
+        makeOptions(deps, dataset, { onProgress: (e) => progress.push(e) }),
+      );
+      return {
+        calls: callsOf(sent, 'Account'),
+        account: report.perObject.find((o) => o.objectApiName === 'Account'),
+        contact: report.perObject.find((o) => o.objectApiName === 'Contact'),
+        progress,
+        org,
+      };
+    }
+    /** The second account's, which every rule here takes. */
+    const ADDRESS_TAKEN = 'someone@example.com';
+    const unnamed = (): SaveErrorDetail => ({ ...ruleRefusal('', RULE.message), fields: [] });
+
+    it('writes it under .test, its number as it was, for a rule at the top of the page that reads the address', async () => {
+      const { calls, account, contact, progress, org } = await load((row) =>
+        String(row.Contact_Email__c).endsWith('.invalid') ? unnamed() : undefined,
+      );
+
+      expect(calls).toHaveLength(2);
+      expect(calls[1]).toEqual([
+        { Name: 'Anon One', Contact_Email__c: 'user-0a1b2c3d@example.test', Phone: NUMBER },
+      ]);
+      expect(account).toMatchObject({
+        inserted: 2,
+        failed: [],
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Contact_Email__c',
+              refusedBy: 'validation-rule',
+              reason: `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE.message}`,
+              rows: 1,
+              otherForm: true,
+            },
+          ],
+        },
+      });
+      expect(contact).toMatchObject({ inserted: 1, failed: [] });
+      expect(endsOf(progress, 'Account')[0][1]).toContain(
+        '1 written with another form of Contact_Email__c that reaches no one: a validation rule ' +
+          'of the target refused it',
+      );
+      expect(org.asked).toHaveLength(2);
+    });
+
+    it('writes it in each layout of its number a rule on the field refuses, then without it', async () => {
+      const { calls, account } = await load((row) =>
+        row.Phone === undefined
+          ? undefined
+          : row.Name === 'Anon One'
+            ? ruleRefusal('Phone')
+            : undefined,
+      );
+
+      const phones = calls.slice(1).map(([row]) => row.Phone);
+      expect(new Set(phones).size).toBe(phones.length);
+      expect(phones.slice(0, -1).every((phone) => typeof phone === 'string')).toBe(true);
+      expect(phones.at(-1)).toBeUndefined();
+      expect(phones.length).toBeGreaterThan(2);
+      expect(account).toMatchObject({ inserted: 2, failed: [] });
+      expect(account?.writtenWithoutFields?.fields).toHaveLength(1);
+      expect(account?.writtenWithoutFields?.fields[0]).not.toHaveProperty('otherForm');
+    });
+
+    it('sends it once for a rule that reads neither, and says so', async () => {
+      const { calls, account } = await load(
+        (row) => (row.Name === 'Anon One' ? unnamed() : undefined),
+        { formula: 'ISBLANK(Industry)' },
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(account?.failed[0].errors[0]).toContain(
+        'Validation rule No_Invalid of the target refused the row without naming a field, and ' +
+          'reads none of the addresses and phone numbers the run wrote unreachable in it',
+      );
+    });
+
+    it('never goes without an address the target requires, and says it was sent again', async () => {
+      const { calls, account } = await load(
+        (row) => (row.Name === 'Anon One' ? unnamed() : undefined),
+        { required: true },
+      );
+
+      expect(calls).toHaveLength(2);
+      const errors = account?.failed[0].errors.join('\n');
+      expect(errors).toContain('and the target requires Contact_Email__c.');
+      expect(errors).toContain(
+        'Sent again with another form of Contact_Email__c that reaches no one after the first refusal',
+      );
     });
   });
 

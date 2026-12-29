@@ -1810,8 +1810,8 @@
     "contactPointRules": {
       "title_one": "{{count}} Validierungsregel von {{org}} kann eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Sie wird gelesen, nicht ausgewertet: Die Org entscheidet bei jedem Datensatz.",
       "title_other": "{{count}} Validierungsregeln von {{org}} können eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Sie werden gelesen, nicht ausgewertet: Die Org entscheidet bei jedem Datensatz.",
-      "reads": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
-      "unread": "Die Validierungsregeln von {{org}} konnten nicht aufgelistet werden ({{reason}}): Eine von ihnen kann eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Der Lauf sendet den Datensatz dann in einer anderen Form erneut und zuletzt ohne das Feld."
+      "reads": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, sofern die Ziel-Org es nicht verlangt.",
+      "unread": "Die Validierungsregeln von {{org}} konnten nicht aufgelistet werden ({{reason}}): Eine von ihnen kann eine E-Mail-Adresse oder Telefonnummer ablehnen, die dieser Lauf schreibt. Der Lauf sendet den Datensatz dann in einer anderen Form erneut und zuletzt ohne das Feld, wenn die Regel es nennt."
     }
   },
   "sync": {
@@ -2132,7 +2132,7 @@
       "validationRules_other": "{{count}} aktive Validierungsregeln des Ziels, die eine Simulation nicht auswerten kann: Ein Datensatz, den eine von ihnen ablehnt, wird als geschrieben gezählt.",
       "validationRulesUnread": "Die Validierungsregeln des Ziels konnten nicht aufgelistet werden ({{reason}}): Jede von ihnen kann einen als geschrieben gezählten Datensatz ablehnen.",
       "stoppedAt": "Die Simulation hat bei {{object}} angehalten: {{error}}. Ein Lauf würde dort ebenfalls anhalten.",
-      "ruleReadsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
+      "ruleReadsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, sofern die Ziel-Org es nicht verlangt.",
       "readCut": "Das Lesen endete bei {{cap}} Datensätzen, der Grenze: Ein Lauf kopiert einen Teil dieses Objekts. Um den Rest zu kopieren, erhöhen Sie sandforge.sync.maxRecordsPerObject (höchstens 50.000) oder lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "readCutAtMost": "Das Lesen endete bei {{cap}} Datensätzen, dem Höchsten, das ein Lauf von einem Objekt hält: Ein Lauf kopiert einen Teil davon. Um den Rest zu kopieren, lesen Sie es in Abschnitten mit einem Filter auf CreatedDate, ein Bereich pro Lauf.",
       "runNow": "Synchronisierung jetzt starten",
@@ -6825,7 +6825,7 @@
         "allowedValues": "Zulässige Werte",
         "targetRecordTypes": "Datensatztypen des Ziels",
         "editOn": "Bearbeitungsrecht nötig für",
-        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld)",
+        "readsUnreachable": "Liest, was der Lauf unerreichbar schreibt (abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, sofern die Ziel-Org es nicht verlangt)",
         "accountsToAdd": "Dem Klon hinzuzufügende Accounts",
         "action": "Beim Einfügen",
         "amountsConverted": "Umgerechnete Beträge",
@@ -7553,7 +7553,7 @@
       "onChangeOnly": "Ausgelassen, da ihre Formel nur bei einer Änderung eines Datensatzes greift, was ein Einfügen nie ist; der zweite Durchgang, der Nachschlagefelder füllt und Status zurückgibt, kann auf sie treffen: {{rules}}.",
       "heldUnread": "Die benutzerdefinierten Berechtigungen des Benutzers, als der SandForge schreibt, konnten nicht gelesen werden ({{reason}}).",
       "refusedBy": "Abgelehnt von {{rule}}, die der Plan aufgelistet hat.",
-      "readsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt, es sei denn, „E-Mail-Adressen und Telefonnummern neutralisieren“ ist deaktiviert: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld.",
+      "readsUnreachable": "Liest {{fields}}, was der Lauf unerreichbar schreibt, es sei denn, „E-Mail-Adressen und Telefonnummern neutralisieren“ ist deaktiviert: abgelehnt, geht ein Datensatz erneut mit der Adresse unter .test oder der Telefonnummer in einer anderen Schreibweise derselben fiktiven Nummer, dann ohne das Feld, sofern die Ziel-Org es nicht verlangt.",
       "refusedByARule": "Abgelehnt von einer Validierungsregel des Ziels: Der Plan hat die aufgelistet, die diese Einfügungen ablehnen können.",
       "refusedUnlisted": "Abgelehnt von einer Validierungsregel des Ziels, die der Plan nicht auflisten konnte."
     },
@@ -8222,11 +8222,12 @@
       },
       "writtenWithoutFields": {
         "title": "Erneut ohne ein von der Ziel-Org abgelehntes Feld geschrieben",
-        "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt: eine ihrer Validierungsregeln oder eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — einer, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das. Der Ladevorgang hat jeden Datensatz ohne diese Felder erneut geschrieben, oder mit dem Wert, den die Auswahllistenregel des Felds festlegt: Der Datensatz ist in der Ziel-Org, ohne den Wert, den das eingefrorene Dataset für diese Felder enthält.",
+        "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln oder eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — einer, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das. Der Ladevorgang hat jeden Datensatz ohne diese Felder erneut geschrieben, mit einer anderen Form einer E-Mail-Adresse oder Telefonnummer, die niemanden erreicht, oder mit dem Wert, den die Auswahllistenregel des Felds festlegt: Der Datensatz ist in der Ziel-Org, ohne den Wert, den das eingefrorene Dataset für diese Felder enthält.",
         "refusedBy": "Abgelehnt von",
         "written": "Geschrieben",
         "leftOut": "ohne das Feld",
-        "replacedWith": "mit „{{value}}“, wie seine Auswahllistenregel festlegt"
+        "replacedWith": "mit „{{value}}“, wie seine Auswahllistenregel festlegt",
+        "otherForm": "in einer anderen Form, die niemanden erreicht"
       },
       "purge": {
         "title": "Was das Neuladen von früheren Ladevorgängen bereinigt hat",
@@ -9394,7 +9395,7 @@
     "encryptedLeftOutUnread": "{{fields}}: verschlüsselte Felder. SandForge konnte nicht lesen, ob der Benutzer, mit dem es die Quell-Org liest, die Berechtigung View Encrypted Data hat ({{reason}}): aus jedem geschriebenen Datensatz weggelassen, da es Masken sein können. Führen Sie es erneut aus, sobald die Org antwortet.",
     "writtenWithoutFields": {
       "title": "Ohne ein Feld geschrieben, das die Ziel-Org abgelehnt hat",
-      "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Suchfilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt.",
+      "hint": "Die Ziel-Org hat diese Datensätze wegen der von ihr genannten Felder abgelehnt, oder wegen der Felder, die die ablehnende Validierungsregel liest: eine ihrer Validierungsregeln, eine eingeschränkte Auswahlliste, die den Wert für den Datensatztyp des Datensatzes nicht annimmt — ein Datensatztyp, dem nie Werte des Felds zugewiesen wurden, nimmt keinen davon an, und nichts, was vor dem Schreiben gelesen wird, verrät das —, oder der Suchfilter eines Nachschlagefelds, das leer bleiben darf, der den genannten Datensatz nicht annimmt. Der Klon hat jeden Datensatz ohne diese Felder erneut geschrieben: Der Datensatz ist in der Ziel-Org, ohne den Wert, den die Quelle für diese Felder enthält. Ein Datensatz, den die Ziel-Org wegen seines dort inaktiven Inhabers abgelehnt hat, wurde ohne ihn erneut geschrieben: Er gehört dem Benutzer, unter dem der Klon schreibt.",
       "byValidationRule": "von einer Validierungsregel abgelehnt",
       "byRestrictedPicklist": "Wert von einer eingeschränkten Auswahlliste abgelehnt",
       "byLookupFilter": "genannter Datensatz von einem Suchfilter abgelehnt",
@@ -9839,7 +9840,7 @@
       "explanation": "Eine Validierungsregel der Org hat den Datensatz abgelehnt.",
       "action": "Ändern Sie die Werte, die die Regel prüft, oder deaktivieren Sie die Regel im Setup der Org, solange der Lauf schreibt, und starten Sie dann erneut.",
       "forge": {
-        "explanation": "Eine Validierungsregel der Ziel-Org hat den Datensatz abgelehnt. Nennt die Regel ein Feld, dem der Datensatz einen Wert gibt, schreibt der Klon den Datensatz ohne dieses Feld erneut; ein hier aufgeführter Datensatz konnte so nicht geschrieben werden.",
+        "explanation": "Eine Validierungsregel der Ziel-Org hat den Datensatz abgelehnt. Nennt die Regel ein Feld, dem der Datensatz einen Wert gibt, schreibt der Klon den Datensatz ohne dieses Feld erneut; liest sie eine E-Mail-Adresse oder Telefonnummer, die der Klon unerreichbar gemacht hat, zuerst in einer anderen Form, die niemanden erreicht. Ein hier aufgeführter Datensatz konnte so nicht geschrieben werden.",
         "action": "Ändern Sie den Wert im Quelldatensatz oder passen Sie die Regel in der Ziel-Org an, und wiederholen Sie dann die fehlgeschlagenen Objekte."
       },
       "seed": {

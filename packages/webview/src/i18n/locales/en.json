@@ -1810,8 +1810,8 @@
     "contactPointRules": {
       "title_one": "{{count}} validation rule of {{org}} may refuse an email or a phone number this run writes. It is read, not evaluated: the org decides as each record goes in.",
       "title_other": "{{count}} validation rules of {{org}} may refuse an email or a phone number this run writes. They are read, not evaluated: the org decides as each record goes in.",
-      "reads": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
-      "unread": "The validation rules of {{org}} could not be listed ({{reason}}): one of them may refuse an email or a phone number this run writes. The run then sends the record again in another form, and without the field at last."
+      "reads": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field, unless the target org requires it.",
+      "unread": "The validation rules of {{org}} could not be listed ({{reason}}): one of them may refuse an email or a phone number this run writes. The run then sends the record again in another form, and at last without the field when the rule names it."
     }
   },
   "sync": {
@@ -2132,7 +2132,7 @@
       "validationRules_other": "{{count}} active validation rules of the target, which a simulation cannot evaluate: a record one of them refuses is counted as written.",
       "validationRulesUnread": "The target's validation rules could not be listed ({{reason}}): any of them may refuse a record counted as written.",
       "stoppedAt": "The simulation stopped at {{object}}: {{error}}. A run would stop there too.",
-      "ruleReadsUnreachable": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
+      "ruleReadsUnreachable": "Reads {{fields}}, which the run writes unreachable: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field, unless the target org requires it.",
       "readCut": "The read stopped at {{cap}} records, the bound: a run copies part of this object. To copy the rest, raise sandforge.sync.maxRecordsPerObject (50,000 at most), or read it in slices with a filter on CreatedDate, one range per run.",
       "readCutAtMost": "The read stopped at {{cap}} records, the most a run holds of an object: a run copies part of it. To copy the rest, read it in slices with a filter on CreatedDate, one range per run.",
       "runNow": "Run the sync now",
@@ -6825,7 +6825,7 @@
         "allowedValues": "Allowed values",
         "targetRecordTypes": "Target record types",
         "editOn": "Edit needed on",
-        "readsUnreachable": "Reads what the run writes unreachable (refused, a record goes again with an address under .test or the phone in another layout of the same fictional number, then without the field)",
+        "readsUnreachable": "Reads what the run writes unreachable (refused, a record goes again with an address under .test or the phone in another layout of the same fictional number, then without the field, unless the target org requires it)",
         "accountsToAdd": "Accounts to add to the clone",
         "action": "On insert",
         "amountsConverted": "Amounts converted",
@@ -7553,7 +7553,7 @@
       "onChangeOnly": "Left out, their formula holding only on a change of a record, which an insert never is; the second pass, which fills lookups and gives statuses back, may meet them: {{rules}}.",
       "heldUnread": "The custom permissions of the user SandForge writes as could not be read ({{reason}}).",
       "refusedBy": "Refused by {{rule}}, which the plan listed.",
-      "readsUnreachable": "Reads {{fields}}, which the run writes unreachable unless Neutralize emails and phone numbers is unticked: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field.",
+      "readsUnreachable": "Reads {{fields}}, which the run writes unreachable unless Neutralize emails and phone numbers is unticked: refused, a record goes again with an address under .test or the phone number in another layout of the same fictional number, then without the field, unless the target org requires it.",
       "refusedByARule": "Refused by a validation rule of the target: the plan listed those that may refuse these inserts.",
       "refusedUnlisted": "Refused by a validation rule of the target, which the plan could not list."
     },
@@ -8222,11 +8222,12 @@
       },
       "writtenWithoutFields": {
         "title": "Written again without a field the target org refused",
-        "hint": "The target org refused these records on the fields it named: a validation rule of its own, or a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells. The load wrote each record again without those fields, or with the value the field's picklist rule declares: the record is in the target org, without the value the dataset holds.",
+        "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, or a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells. The load wrote each record again without those fields, with another form of an email or a phone number that reaches no one, or with the value the field's picklist rule declares: the record is in the target org, without the value the dataset holds.",
         "refusedBy": "Refused by",
         "written": "Written",
         "leftOut": "without the field",
-        "replacedWith": "with “{{value}}”, as its picklist rule declares"
+        "replacedWith": "with “{{value}}”, as its picklist rule declares",
+        "otherForm": "in another form that reaches no one"
       },
       "purge": {
         "title": "What the reload deleted of earlier loads",
@@ -9394,7 +9395,7 @@
     "encryptedLeftOutUnread": "{{fields}}: encrypted fields. Whether the user SandForge reads the source org as has View Encrypted Data could not be read ({{reason}}): left out of every record written, as they may be masks. Run it again once the org answers.",
     "writtenWithoutFields": {
       "title": "Written without a field the target org refused",
-      "hint": "The target org refused these records on the fields it named: a validation rule of its own, a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells — or the lookup filter of a lookup it lets be empty, which does not take the record the lookup names. The clone wrote each record again without those fields: the record is in the target org, without the value the source holds for them. A record the target refused for its owner, inactive there, was written again without it: the user the clone writes as owns it.",
+      "hint": "The target org refused these records on the fields it named, or that the validation rule refusing them reads: a validation rule of its own, a restricted picklist that does not take the value for the record's record type — one never given values of a field takes none, which nothing read before the write tells — or the lookup filter of a lookup it lets be empty, which does not take the record the lookup names. The clone wrote each record again without those fields: the record is in the target org, without the value the source holds for them. A record the target refused for its owner, inactive there, was written again without it: the user the clone writes as owns it.",
       "byValidationRule": "a validation rule refused it",
       "byRestrictedPicklist": "a restricted picklist refused its value",
       "byLookupFilter": "a lookup filter refused the record it names",
@@ -9839,7 +9840,7 @@
       "explanation": "A validation rule of the org refused the record.",
       "action": "Change the values the rule checks, or deactivate the rule in the org's Setup while the run writes, then run again.",
       "forge": {
-        "explanation": "A validation rule of the target org refused the record. When the rule names a field the record gives a value to, the clone writes the record again without that field; a record listed here could not be written that way.",
+        "explanation": "A validation rule of the target org refused the record. When the rule names a field the record gives a value to, the clone writes the record again without that field; when it reads an email or a phone number the clone made unreachable, in another form that reaches no one first. A record listed here could not be written that way.",
         "action": "Change the value on the source record, or adjust the rule in the target org, then retry the failed objects."
       },
       "seed": {

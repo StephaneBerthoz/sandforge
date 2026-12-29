@@ -576,7 +576,7 @@ describe('ReviewGapsTab', () => {
       expect(detail).toContain(
         'Reads what the run writes unreachable (refused, a record goes again with an address ' +
           'under .test or the phone in another layout of the same fictional number, then ' +
-          'without the field)Email',
+          'without the field, unless the target org requires it)Email',
       );
       expect(detail).not.toContain('readsUnreachable');
     });

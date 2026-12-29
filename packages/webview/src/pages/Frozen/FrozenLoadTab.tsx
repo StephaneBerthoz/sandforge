@@ -744,15 +744,16 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
   const failureRows = reasonRows(failureReasons(loadReport?.perObject ?? []));
 
   // The records the target refused on fields it named and took once written
-  // again without them, or with the value their picklist rule declares: per
-  // object and field, what refused it, in what words, and how many.
+  // again without them, with the value their picklist rule declares, or in
+  // another form that reaches no one: per object and field, what refused it, in what words, and how many.
   const withoutFieldRows = (loadReport?.perObject ?? []).flatMap((o) =>
     (o.writtenWithoutFields?.fields ?? []).map((f) => ({
       key: `${o.objectApiName}\u0000${f.field}\u0000${f.reason}`,
       field: `${o.objectApiName}.${f.field}`,
       refusedBy: t(REFUSED_BY_KEYS[f.refusedBy]),
-      written:
-        f.replacedWith === undefined
+      written: f.otherForm
+        ? t('frozen.report.writtenWithoutFields.otherForm')
+        : f.replacedWith === undefined
           ? t('frozen.report.writtenWithoutFields.leftOut')
           : t('frozen.report.writtenWithoutFields.replacedWith', { value: f.replacedWith }),
       reason: f.reason,

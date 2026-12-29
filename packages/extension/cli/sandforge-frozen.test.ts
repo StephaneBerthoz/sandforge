@@ -2581,6 +2581,13 @@ describe('messageLines', () => {
                     reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
                     rows: 1,
                   },
+                  {
+                    field: 'Email__c',
+                    refusedBy: 'validation-rule',
+                    reason: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
+                    rows: 1,
+                    otherForm: true,
+                  },
                 ],
               },
             },
@@ -2599,6 +2606,8 @@ describe('messageLines', () => {
         '"Silver", as its picklist rule declares — INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Gold',
       '  Account.Phone  1 record(s) — a validation rule refused it — ' +
         'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33…',
+      '  Account.Email__c  1 record(s) — a validation rule refused it — written in another form ' +
+        'that reaches no one — FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this address',
       'pass 2: 0 resolved, 0 unresolved',
     ]);
   });

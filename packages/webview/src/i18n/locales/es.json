@@ -1810,8 +1810,8 @@
     "contactPointRules": {
       "title_one": "{{count}} regla de validación de {{org}} puede rechazar un correo o un número de teléfono que escribe esta ejecución. Se lee, no se evalúa: la org decide al entrar cada registro.",
       "title_other": "{{count}} reglas de validación de {{org}} pueden rechazar un correo o un número de teléfono que escribe esta ejecución. Se leen, no se evalúan: la org decide al entrar cada registro.",
-      "reads": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo.",
-      "unread": "No se pudieron listar las reglas de validación de {{org}} ({{reason}}): una de ellas puede rechazar un correo o un número de teléfono que escribe esta ejecución. La ejecución vuelve a enviar entonces el registro con otra forma y, por último, sin el campo."
+      "reads": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo, salvo que la org de destino lo exija.",
+      "unread": "No se pudieron listar las reglas de validación de {{org}} ({{reason}}): una de ellas puede rechazar un correo o un número de teléfono que escribe esta ejecución. La ejecución vuelve a enviar entonces el registro con otra forma y, por último, sin el campo cuando la regla lo indica."
     }
   },
   "sync": {
@@ -2132,7 +2132,7 @@
       "validationRules_other": "{{count}} reglas de validación activas del destino, que una simulación no puede evaluar: un registro que una de ellas rechace se cuenta como escrito.",
       "validationRulesUnread": "No se pudieron listar las reglas de validación del destino ({{reason}}): cualquiera de ellas puede rechazar un registro contado como escrito.",
       "stoppedAt": "La simulación se detuvo en {{object}}: {{error}}. Una ejecución también se detendría ahí.",
-      "ruleReadsUnreachable": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo.",
+      "ruleReadsUnreachable": "Lee {{fields}}, que la ejecución escribe inalcanzable: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo, salvo que la org de destino lo exija.",
       "readCut": "La lectura se detuvo en {{cap}} registros, el límite: una ejecución copia una parte de este objeto. Para copiar el resto, suba sandforge.sync.maxRecordsPerObject (50.000 como máximo), o léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución.",
       "readCutAtMost": "La lectura se detuvo en {{cap}} registros, lo máximo que una ejecución guarda de un objeto: una ejecución copia una parte. Para copiar el resto, léalo por tramos con un filtro sobre CreatedDate, un rango por ejecución.",
       "runNow": "Ejecutar la sincronización ahora",
@@ -6825,7 +6825,7 @@
         "allowedValues": "Valores permitidos",
         "targetRecordTypes": "Tipos de registro del destino",
         "editOn": "Edición necesaria sobre",
-        "readsUnreachable": "Lee lo que la ejecución escribe inalcanzable (rechazado, un registro vuelve a enviarse con la dirección bajo .test o el teléfono con otra escritura del mismo número ficticio, y luego sin el campo)",
+        "readsUnreachable": "Lee lo que la ejecución escribe inalcanzable (rechazado, un registro vuelve a enviarse con la dirección bajo .test o el teléfono con otra escritura del mismo número ficticio, y luego sin el campo, salvo que la org de destino lo exija)",
         "accountsToAdd": "Cuentas que añadir al clon",
         "action": "Al insertar",
         "amountsConverted": "Importes convertidos",
@@ -7553,7 +7553,7 @@
       "onChangeOnly": "Excluidas, pues su fórmula solo se cumple al cambiar un registro, lo que una inserción nunca es; la segunda pasada, que rellena las búsquedas y devuelve los estados, puede encontrarlas: {{rules}}.",
       "heldUnread": "No se pudieron leer los permisos personalizados del usuario con el que escribe SandForge ({{reason}}).",
       "refusedBy": "Rechazado por {{rule}}, que el plan listó.",
-      "readsUnreachable": "Lee {{fields}}, que la ejecución escribe inalcanzable salvo que se desmarque Neutralizar los correos y los números de teléfono: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo.",
+      "readsUnreachable": "Lee {{fields}}, que la ejecución escribe inalcanzable salvo que se desmarque Neutralizar los correos y los números de teléfono: rechazado, un registro vuelve a enviarse con la dirección bajo .test o el número de teléfono con otra escritura del mismo número ficticio, y luego sin el campo, salvo que la org de destino lo exija.",
       "refusedByARule": "Rechazado por una regla de validación del destino: el plan listó las que pueden rechazar estas inserciones.",
       "refusedUnlisted": "Rechazado por una regla de validación del destino, que el plan no pudo listar."
     },
@@ -8222,11 +8222,12 @@
       },
       "writtenWithoutFields": {
         "title": "Escritos de nuevo sin un campo que rechazó la org de destino",
-        "hint": "La org de destino rechazó estos registros por los campos que indicó: una de sus reglas de validación, o una lista de selección restringida que no acepta el valor para el tipo de registro del registro — un tipo de registro al que nunca se le dieron valores del campo no acepta ninguno, algo que nada de lo leído antes de la escritura indica. La carga volvió a escribir cada registro sin esos campos, o con el valor que declara la regla de lista de selección del campo: el registro está en la org de destino, sin el valor que tiene el dataset.",
+        "hint": "La org de destino rechazó estos registros por los campos que indicó, o por los que lee la regla de validación que los rechazó: una de sus reglas de validación, o una lista de selección restringida que no acepta el valor para el tipo de registro del registro — un tipo de registro al que nunca se le dieron valores del campo no acepta ninguno, algo que nada de lo leído antes de la escritura indica. La carga volvió a escribir cada registro sin esos campos, con otra forma de un correo electrónico o un teléfono que no llega a nadie, o con el valor que declara la regla de lista de selección del campo: el registro está en la org de destino, sin el valor que tiene el dataset.",
         "refusedBy": "Rechazado por",
         "written": "Escrito",
         "leftOut": "sin el campo",
-        "replacedWith": "con «{{value}}», como declara su regla de lista de selección"
+        "replacedWith": "con «{{value}}», como declara su regla de lista de selección",
+        "otherForm": "en otra forma que no llega a nadie"
       },
       "purge": {
         "title": "Lo que la recarga purgó de las cargas anteriores",
@@ -9394,7 +9395,7 @@
     "encryptedLeftOutUnread": "{{fields}}: campos cifrados. SandForge no pudo leer si el usuario con el que lee la org de origen tiene el permiso View Encrypted Data ({{reason}}): se dejan fuera de cada registro escrito, ya que pueden ser máscaras. Ejecútelo de nuevo cuando la org responda.",
     "writtenWithoutFields": {
       "title": "Escritos sin un campo que rechazó la org de destino",
-      "hint": "La org de destino rechazó estos registros por los campos que indicó: una de sus reglas de validación, una lista de selección restringida que no acepta el valor para el tipo de registro del registro — un tipo de registro al que nunca se le dieron valores del campo no acepta ninguno, algo que nada de lo leído antes de la escritura indica —, o el filtro de búsqueda de un campo de búsqueda que permite dejar vacío, que no acepta el registro indicado. El clon volvió a escribir cada registro sin esos campos: el registro está en la org de destino, sin el valor que el origen tiene para ellos. Un registro que la org de destino rechazó por su propietario, inactivo en ella, se volvió a escribir sin él: pertenece al usuario con el que escribe el clon.",
+      "hint": "La org de destino rechazó estos registros por los campos que indicó, o por los que lee la regla de validación que los rechazó: una de sus reglas de validación, una lista de selección restringida que no acepta el valor para el tipo de registro del registro — un tipo de registro al que nunca se le dieron valores del campo no acepta ninguno, algo que nada de lo leído antes de la escritura indica —, o el filtro de búsqueda de un campo de búsqueda que permite dejar vacío, que no acepta el registro indicado. El clon volvió a escribir cada registro sin esos campos: el registro está en la org de destino, sin el valor que el origen tiene para ellos. Un registro que la org de destino rechazó por su propietario, inactivo en ella, se volvió a escribir sin él: pertenece al usuario con el que escribe el clon.",
       "byValidationRule": "rechazado por una regla de validación",
       "byRestrictedPicklist": "valor rechazado por una lista de selección restringida",
       "byLookupFilter": "registro indicado rechazado por un filtro de búsqueda",
@@ -9839,7 +9840,7 @@
       "explanation": "Una regla de validación de la org rechazó el registro.",
       "action": "Cambie los valores que comprueba la regla, o desactívela en la Configuración de la org mientras escribe la ejecución, y vuelva a ejecutar.",
       "forge": {
-        "explanation": "Una regla de validación de la org de destino rechazó el registro. Cuando la regla indica un campo al que el registro da un valor, el clon vuelve a escribir el registro sin ese campo; un registro que aparece aquí no se pudo escribir así.",
+        "explanation": "Una regla de validación de la org de destino rechazó el registro. Cuando la regla indica un campo al que el registro da un valor, el clon vuelve a escribir el registro sin ese campo; cuando lee un correo o un número de teléfono que el clon hizo inalcanzable, primero con otra forma que no llega a nadie. Un registro que aparece aquí no se pudo escribir así.",
         "action": "Cambie el valor en el registro de origen, o ajuste la regla en la org de destino, y luego reintente los objetos fallidos."
       },
       "seed": {

@@ -65,7 +65,6 @@ import type {
   FrozenLoadPlanInfo,
   FrozenLoadPlanObject,
   FrozenOthersUnderKept,
-  FrozenRefusedField,
   FrozenWrittenWithoutFields,
   GuardDecision,
   RecordTypeGiven,
@@ -101,9 +100,17 @@ import {
 } from '../../core/metadata/recordTypeNames.js';
 import {
   addWrittenWithoutFields,
-  refusedFields,
   writtenWithoutFieldsNote,
 } from '../../core/common/refusedFields.js';
+import { RefusingRules, type RulesQuery } from '../forge/stages/refusingRules.js';
+import { PHONE_FORMS } from '../forge/stages/contactPointForms.js';
+import {
+  errorsOfTheRefused,
+  howSentAgain,
+  recordsSentAgain,
+  type RecordRefused,
+  type RecordSentAgain,
+} from './recordsSentAgain.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -295,6 +302,11 @@ export interface FrozenDatasetLoaderDeps {
   mockDetector: CalloutMockDetector;
   /** Engine extension point — target RecordType resolution by DeveloperName. */
   recordTypeResolver: RecordTypeIdResolver;
+  /**
+   * The target's Tooling API: the validation rules that refuse a record
+   * without naming one of its fields (`RefusingRules`). Absent, none is read.
+   */
+  queryTooling?: RulesQuery;
   /** Engine extension point — referenceId→real-ID persistence (sas). */
   mappingStore: LoadMappingStore;
   config?: FrozenLoadConfig;
@@ -1219,29 +1231,6 @@ function sentAgainForALockOf(
 type WrittenWithout = Map<string, Map<string, string[]>>;
 
 /**
- * A record the target refused on fields it named, as it goes again: see
- * `FrozenDatasetLoader.sentAgain`.
- */
-interface SentAgain {
-  /** What it is sent: without the fields refused, or with the value a declared picklist rule gives one. */
-  payload: Record<string, unknown>;
-  /** Each field it goes without, or with another value, and the refusal that named it. */
-  fields: Array<Omit<FrozenRefusedField, 'rows'>>;
-}
-
-/** How a record went again, as its failure says it: `without Phone and with Tier__c set to "Silver"`. */
-function howSentAgain(fields: SentAgain['fields']): string {
-  const leftOut = fields.filter((f) => f.replacedWith === undefined).map((f) => f.field);
-  const replaced = fields
-    .filter((f) => f.replacedWith !== undefined)
-    .map((f) => `${f.field} set to "${f.replacedWith}"`);
-  return [
-    ...(leftOut.length > 0 ? [`without ${leftOut.join(', ')}`] : []),
-    ...(replaced.length > 0 ? [`with ${replaced.join(', ')}`] : []),
-  ].join(' and ');
-}
-
-/**
  * What a line says of the writes a cancel kept from the target: an object's
  * rows not inserted, or what a step of the load did not do — `done` names it:
  * the residuals not purged, the links not resolved, the statuses not applied.
@@ -1480,6 +1469,8 @@ function heldTo<R extends { referenceId: string }>(
 
 export class FrozenDatasetLoader {
   private readonly config: FrozenLoadConfig;
+  /** The validation rules of the target that refuse the load's records, read when one does. */
+  private readonly refusingRules: RefusingRules;
   private readonly sasGuard: SasPathGuard;
   /**
    * Where the load under way keeps what it creates, a batch at a time, until
@@ -1498,6 +1489,7 @@ export class FrozenDatasetLoader {
 
   constructor(private readonly deps: FrozenDatasetLoaderDeps) {
     this.config = deps.config ?? {};
+    this.refusingRules = new RefusingRules(deps.queryTooling);
     this.sasGuard = deps.sasGuard ?? new SasPathGuard();
   }
 
@@ -5283,7 +5275,10 @@ export class FrozenDatasetLoader {
    * A record the target refused on fields it named — a validation rule, or a
    * restricted picklist refusing its value — goes again once, in a call of its
    * own past Production Guard: without those fields, or with the value the
-   * declared picklist rule gives (`sentAgain`). Refused, it failed, and every
+   * declared picklist rule gives (`recordsSentAgain.ts`). An address or a
+   * number written unreachable goes first in the other forms that reach no
+   * one, a call each, the rule read by its words when it names no field.
+   * Refused, it failed, and every
    * record hanging from it failed or lost its lookup with it, though nothing
    * read before the write could have told: a record type never given values of
    * a restricted picklist takes none of them, while the UI API the alignment
@@ -5296,8 +5291,8 @@ export class FrozenDatasetLoader {
    * Forge remembers one between its batches.
    *
    * @param writtenWithout - Where the records taken without a field are noted, for the contract.
-   * @param keepOnFailure - Handed the object as counted so far when that second
-   *   write throws, or Production Guard refuses it, before the failure goes
+   * @param keepOnFailure - Handed the object as counted so far when a write after the first
+   *   throws, or Production Guard refuses it, before the failure goes
    *   on: the records the first write put in are in the target, and the line
    *   the failure ends the object on counts them as its line counts any other.
    */
@@ -5415,7 +5410,8 @@ export class FrozenDatasetLoader {
       payloads,
       ...journalCallsOf(this.journal, objectApiName, toInsert, ofNoRow),
     );
-    const refused: Array<SentAgain & { referenceId: string; errors: string[] }> = [];
+    /** The records the last write refused, none of them a duplicate. */
+    let refused: RecordRefused[] = [];
     /** The last answer of each record the writer sent again for a lock, by its key. */
     const lockSent = new Map<string, OperationOutcome>();
     outcomes.forEach((outcome, i) => {
@@ -5429,9 +5425,7 @@ export class FrozenDatasetLoader {
         result.skippedDuplicates.push({ objectApiName, referenceId, errors: outcome.errors });
         return;
       }
-      const again = this.sentAgain(objectApiName, payloads[i], outcome);
-      if (again) refused.push({ ...again, referenceId, errors: outcome.errors });
-      else result.failed.push({ objectApiName, referenceId, errors: outcome.errors });
+      refused.push({ referenceId, payload: payloads[i], outcome });
     });
     // The rows the writer had no answer for were never sent: the load's
     // cancel came while the object was written, and the writer stopped before
@@ -5458,8 +5452,8 @@ export class FrozenDatasetLoader {
     await linkHeld();
     if (refused.length === 0) return result;
 
-    /** Leave as the failures the target made them records kept from their second write, and why. */
-    const notSentAgain = (rows: typeof refused, why: string): void => {
+    /** Leave as the failures the target made them records kept from their next write, and why. */
+    const notSentAgain = (rows: readonly RecordSentAgain[], why: string): void => {
       for (const row of rows) {
         result.failed.push({
           objectApiName,
@@ -5468,106 +5462,84 @@ export class FrozenDatasetLoader {
         });
       }
     };
-    // A cancel that came during the first write keeps them from the second,
-    // which the guard is not asked about.
-    if (options.signal?.aborted) {
-      notSentAgain(refused, 'the load was cancelled first');
-      return result;
-    }
-    let answers: OperationOutcome[];
-    try {
-      await this.checkGuard(options, 'insert', objectApiName, refused.length);
-      answers = await this.deps.writer.insert(
-        options.orgId,
+    // The first round is the write without the fields refused, or with the
+    // first other form of them; each other form of a number takes one more.
+    for (let round = 0; refused.length > 0 && round <= PHONE_FORMS + 1; round++) {
+      const { again, failed } = await recordsSentAgain(refused, {
         objectApiName,
-        refused.map((row) => row.payload),
-        ...journalCallsOf(this.journal, objectApiName, refused, ofNoRow),
-      );
-    } catch (err: unknown) {
-      notSentAgain(refused, extractErrorMessage(err));
-      keepOnFailure?.(result);
-      throw err;
-    }
-    refused.forEach((row, k) => {
-      const answer = answers[k];
-      if (!answer) {
-        // The writer stopped at the cancel before the call that held it.
-        notSentAgain(
-          [row],
-          options.signal?.aborted ? 'the load was cancelled first' : 'no answer came for it',
+        rules: this.refusingRules,
+        fields: async () =>
+          (await this.deps.orgAccess.describe(options.orgId, objectApiName)).fields,
+        picklistRuleFor: (field) => this.picklistRuleFor(objectApiName, field),
+      });
+      result.failed.push(...failed.map((record) => ({ objectApiName, ...record })));
+      refused = [];
+      if (again.length === 0) break;
+      // A cancel that came during the write before keeps them from the next,
+      // which the guard is not asked about.
+      if (options.signal?.aborted) {
+        notSentAgain(again, 'the load was cancelled first');
+        break;
+      }
+      let answers: OperationOutcome[];
+      try {
+        await this.checkGuard(options, 'insert', objectApiName, again.length);
+        answers = await this.deps.writer.insert(
+          options.orgId,
+          objectApiName,
+          again.map((row) => row.payload),
+          ...journalCallsOf(this.journal, objectApiName, again, ofNoRow),
         );
-        return;
+      } catch (err: unknown) {
+        notSentAgain(again, extractErrorMessage(err));
+        keepOnFailure?.(result);
+        throw err;
       }
-      // Its last answer, when the lock held it in either write.
-      if (answer.lockResends !== undefined || lockSent.has(row.referenceId)) {
-        lockSent.set(row.referenceId, answer);
-      }
-      if (answer.success && answer.id) {
-        inserted(row.referenceId, answer.id, row.payload);
-        result.writtenWithoutFields = addWrittenWithoutFields(result.writtenWithoutFields, {
-          rows: 1,
-          fields: row.fields.map((field) => ({ ...field, rows: 1 })),
-        });
-        for (const { field, replacedWith } of row.fields) {
-          if (replacedWith !== undefined) continue;
-          const fields = writtenWithout.get(objectApiName) ?? new Map<string, string[]>();
-          fields.set(field, [...(fields.get(field) ?? []), row.referenceId]);
-          writtenWithout.set(objectApiName, fields);
+      again.forEach((row, k) => {
+        const { referenceId, payload } = row;
+        const answer = answers[k];
+        if (!answer) {
+          // The writer stopped at the cancel before the call that held it.
+          notSentAgain(
+            [row],
+            options.signal?.aborted ? 'the load was cancelled first' : 'no answer came for it',
+          );
+          return;
         }
-        return;
-      }
-      // Refused again, it says what it was first refused with too.
-      const errors = [
-        ...answer.errors,
-        `Sent again ${howSentAgain(row.fields)} after the first refusal: ${row.errors.join('; ')}`,
-      ];
-      if (isDuplicateRejection(answer.errors, duplicatePatterns)) {
-        result.skippedDuplicates.push({ objectApiName, referenceId: row.referenceId, errors });
-      } else {
-        result.failed.push({ objectApiName, referenceId: row.referenceId, errors });
-      }
-    });
+        // Its last answer, when the lock held it in any of its writes.
+        if (answer.lockResends !== undefined || lockSent.has(referenceId)) {
+          lockSent.set(referenceId, answer);
+        }
+        if (answer.success && answer.id) {
+          inserted(referenceId, answer.id, payload);
+          result.writtenWithoutFields = addWrittenWithoutFields(result.writtenWithoutFields, {
+            rows: 1,
+            fields: row.fields.map((field) => ({ ...field, rows: 1 })),
+          });
+          for (const { field, replacedWith, otherForm } of row.fields) {
+            if (replacedWith !== undefined || otherForm) continue;
+            const fields = writtenWithout.get(objectApiName) ?? new Map<string, string[]>();
+            fields.set(field, [...(fields.get(field) ?? []), referenceId]);
+            writtenWithout.set(objectApiName, fields);
+          }
+          return;
+        }
+        if (isDuplicateRejection(answer.errors, duplicatePatterns)) {
+          // It says what it was first refused with too.
+          const errors = errorsOfTheRefused({ outcome: answer, sent: row });
+          result.skippedDuplicates.push({ objectApiName, referenceId, errors });
+        } else {
+          refused.push({ referenceId, payload, outcome: answer, sent: row });
+        }
+      });
+    }
+    for (const row of refused) {
+      const errors = errorsOfTheRefused(row);
+      result.failed.push({ objectApiName, referenceId: row.referenceId, errors });
+    }
     sayLockSends();
     await linkHeld();
     return result;
-  }
-
-  /**
-   * How a record the target refused on fields it named goes again: without
-   * them, as Forge sends one (`refusedFields`). A field whose value a
-   * restricted picklist refused goes instead with the value its declared rule
-   * gives, when the rule replaces a rejected value (`picklistRuleFor`), as the
-   * alignment gives one — unless that is the value refused, or none: sent
-   * again, it would be refused again, and the field is left out. The refusal
-   * names the field, not which of its values: a multi-select one goes without
-   * them all. Nothing for a refusal that holds another error, or names no
-   * field the record gives a value to.
-   */
-  private sentAgain(
-    objectApiName: string,
-    payload: Record<string, unknown>,
-    outcome: OperationOutcome,
-  ): SentAgain | undefined {
-    const leftOut = refusedFields(outcome.errorDetails, payload, undefined);
-    if (!leftOut) return undefined;
-    const again = { ...payload };
-    const fields = leftOut.map((refused): SentAgain['fields'][number] => {
-      const rule =
-        refused.refusedBy === 'restricted-picklist'
-          ? this.picklistRuleFor(objectApiName, refused.field)
-          : undefined;
-      if (
-        rule?.action === 'replace' &&
-        rule.value !== '' &&
-        rule.value !== payload[refused.field]
-      ) {
-        again[refused.field] = rule.value;
-        return { ...refused, replacedWith: rule.value };
-      }
-      delete again[refused.field];
-      return { ...refused };
-    });
-    return { payload: again, fields };
   }
 
   /**
