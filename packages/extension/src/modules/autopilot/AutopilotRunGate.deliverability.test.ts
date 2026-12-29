@@ -133,6 +133,25 @@ describe('autopilotApiCheck', () => {
     expect((await of('Opportunity')).estimate).toBe(3);
     expect((await of('AccountContactRelation')).estimate).toBe(3 * 3);
   });
+
+  it('counts the reads and the updates of the tasks the target writes of emails', async () => {
+    const of = async (...objects: string[]) =>
+      (
+        await autopilotApiCheck(
+          {
+            objects: objects.map((objectApiName) => ({ objectApiName, rows: 200 })),
+          } as unknown as typeof plan,
+          storageOf(14_000),
+          vi.fn(),
+        )
+      ).estimate;
+
+    expect(await of('EmailMessage', 'Opportunity')).toBe(2);
+    // The task each email names and what it holds, then one update.
+    expect(await of('EmailMessage', 'Task')).toBe(2 + 3);
+    // And, of emails tied to people, those of each.
+    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(3 + 4);
+  });
 });
 
 describe('gateAutopilotWrite, on its emails and its reads back', () => {

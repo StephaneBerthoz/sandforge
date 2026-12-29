@@ -1,0 +1,195 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { ApiName, AutopilotEdge, ExecutionPlan } from '@sandforge/shared';
+import {
+  AutopilotExecutor,
+  type AutopilotExecutorDeps,
+  type InsertFn,
+  type QueryFn,
+} from './AutopilotExecutor.js';
+import { RecordIdRemapper } from './RecordIdRemapper.js';
+import type { SmartAnonymizer } from './SmartAnonymizer.js';
+import { autopilotRunStatus } from './autopilotRunStatus.js';
+import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
+import { EmailTarget } from '../../test/emailTarget.js';
+import { TASK_OF_KIM, tasksHeld, tiedEmail } from '../../test/tiedEmail.js';
+
+vi.mock('../../logger.js', () => ({
+  logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+}));
+
+/*
+ * An email on a case tied to its contacts: Salesforce deletes the task the
+ * email names as it ties it, and writes one a contact.
+ */
+
+const WAVES = ['Case', 'Contact', 'EmailMessage', 'EmailMessageRelation', 'Task'];
+
+const edge = (from: string, to: string, field: string, required = false): AutopilotEdge => ({
+  from: from as ApiName,
+  to: to as ApiName,
+  fieldApiName: field,
+  relationshipType: 'lookup',
+  required,
+});
+
+const EDGES = [
+  edge('Case', 'EmailMessage', 'ParentId'),
+  edge('Task', 'EmailMessage', 'ActivityId'),
+  edge('EmailMessage', 'EmailMessageRelation', 'EmailMessageId', true),
+  edge('Contact', 'EmailMessageRelation', 'RelationId'),
+  edge('Contact', 'Task', 'WhoId'),
+  edge('Case', 'Task', 'WhatId'),
+];
+
+function planOf(objects: string[]): ExecutionPlan {
+  return {
+    waves: objects.map((name, order) => ({ order, objects: [name as ApiName], dependsOn: [] })),
+    totalRecords: 5,
+    estimatedDurationSec: 1,
+    estimatedApiCalls: 2,
+    complianceFramework: 'none',
+    anonymizationSummary: {
+      totalPiiFields: 0,
+      totalFieldsToAnonymize: 0,
+      methodBreakdown: {
+        fake: 0,
+        mask: 0,
+        hash: 0,
+        nullify: 0,
+        redact: 0,
+        shuffle: 0,
+        truncate: 0,
+        preserve_format: 0,
+        age_band: 0,
+        generalize: 0,
+        constant: 0,
+      },
+      objectsWithPii: [],
+    },
+    cycleResolutions: [],
+  };
+}
+
+/** The copy of an email tied to two contacts, with the changes `with` makes to it. */
+async function copy(
+  given: {
+    rows?: Record<string, FakeRow[]>;
+    objects?: string[];
+    target?: EmailTarget;
+    deps?: Partial<AutopilotExecutorDeps>;
+  } = {},
+) {
+  const { rows = tiedEmail(), objects = WAVES, target = new EmailTarget() } = given;
+  const query: QueryFn = async (objectApiName, afterId, limit) => {
+    const list = rows[objectApiName] ?? [];
+    const start = afterId === undefined ? 0 : list.findIndex((row) => row['Id'] === afterId) + 1;
+    return list.slice(start, start + limit).map((row) => ({ ...row }));
+  };
+  const insert: InsertFn = async (objectApiName, records) =>
+    target.insert(
+      objectApiName,
+      records.map((record) =>
+        Object.fromEntries(
+          Object.entries(record).filter(([field, value]) => field !== 'Id' && value !== null),
+        ),
+      ),
+    );
+  const remapper = new RecordIdRemapper();
+  const deps: AutopilotExecutorDeps = {
+    query,
+    insert,
+    update: async (objectApiName, records) => target.update(objectApiName, records),
+    querySource: async (soql) => selectRows(rows, soql),
+    queryTarget: async (soql) => target.query(soql),
+    describeFieldsFixedAtInsert: async () => new Set(['TaskSubtype']),
+    anonymizer: { anonymize: (records: unknown[]) => records } as unknown as SmartAnonymizer,
+    remapper,
+    batchSize: 200,
+    ...given.deps,
+  };
+  const result = await new AutopilotExecutor(deps).execute(
+    planOf(objects),
+    EDGES,
+    [],
+    new Map(objects.map((name) => [name, rows[name].length])),
+  );
+  return { target, result, remapper };
+}
+
+const KIMS_OWN = 'Kim: In Progress, Called her back on Monday';
+const LEES_OWN = 'Lee: Completed, To: kim@example.com\nCC: lee@example.com';
+
+describe('AutopilotExecutor — the tasks of an email tied to its contacts', () => {
+  it('leaves each contact one task of the email, holding what the source’s holds', async () => {
+    // The first contact's was deleted with what a person had typed on it, and
+    // the second contact had the email twice.
+    const { target, result, remapper } = await copy();
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(target.sent['Task']).toBeUndefined();
+    expect(target.deleted).toEqual([]);
+    const theirs = remapper.getTargetId('Task' as ApiName, TASK_OF_KIM);
+    expect(target.tables['Task'].map((task) => task['Id'])).toContain(theirs);
+    expect(result.objectOutcomes?.['Task']).toMatchObject({
+      written: 0,
+      linked: 2,
+      failed: 0,
+      withTheirEmail: 2,
+    });
+    expect(result.lookups?.['EmailMessage']).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('success');
+  });
+
+  it('names what the update could not give, and is partial', async () => {
+    const { result } = await copy({ deps: { update: async () => [] } });
+
+    expect(result.objectOutcomes?.['Task']?.linkedWithout).toContainEqual({
+      field: 'Status',
+      records: 1,
+      why: 'refused',
+      refusal: 'No result returned for the record',
+    });
+    expect(autopilotRunStatus(result)).toBe('partial');
+  });
+
+  it('writes the task first of an email tied to nobody the target holds, and names it on the email', async () => {
+    const rows = tiedEmail();
+    rows['EmailMessageRelation'] = rows['EmailMessageRelation'].slice(0, 1);
+
+    const { target } = await copy({ rows });
+
+    expect(target.sent['Task']).toHaveLength(2);
+    expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+  });
+
+  it('sends the tasks of an email whose relations the target refused, and says the email has none', async () => {
+    const target = new EmailTarget();
+    const insert: InsertFn = async (objectApiName, records) =>
+      objectApiName === 'EmailMessageRelation'
+        ? records.map(() => ({ id: '', success: false, errors: ['INVALID_OPERATION: no'] }))
+        : target.insert(
+            objectApiName,
+            records.map(({ Id: _id, ...fields }) => fields),
+          );
+
+    const { result } = await copy({ target, deps: { insert } });
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(result.lookups?.['EmailMessage']).toMatchObject({ filled: 0, leftEmpty: 1 });
+    expect(autopilotRunStatus(result)).toBe('partial');
+  });
+
+  it('keeps the tasks of an email whose relations could not be read', async () => {
+    const { target } = await copy({
+      deps: {
+        querySource: async () => {
+          throw new Error('ECONNRESET');
+        },
+      },
+    });
+
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(target.deleted).toEqual([]);
+  });
+});

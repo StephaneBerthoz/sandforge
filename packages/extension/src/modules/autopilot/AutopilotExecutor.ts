@@ -130,7 +130,6 @@ import {
   lookupsThePlatformFills,
   personContactsOfAccounts,
   statusCategories,
-  tasksWrittenWithEmails,
   waitsForItsTask,
   type RowsLeftOut,
   type SoqlQuery,
@@ -138,6 +137,8 @@ import {
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
+import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
+import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
 import {
   RECORD_TYPE_UNAVAILABLE,
   parseRecordTypeCountsWithMaster,
@@ -390,6 +391,11 @@ export interface ObjectOutcome {
    * `linked`. Absent when there are none.
    */
   withTheirPersonAccount?: number;
+  /**
+   * Of the tasks linked, those of the run's emails, which the platform writes
+   * itself with the email, or as it ties it to its contacts. Absent when none.
+   */
+  withTheirEmail?: number;
   /**
    * The records the run created without a record type into a target whose
    * object has one besides Master — on Master in the source, or with a field
@@ -1221,8 +1227,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private readonly unmappedRecordTypes = new Set<string>();
   /** The records read and left to the platform, kept for the run: what hangs from them goes too. */
   private readonly leftToThePlatform = new RowsLeftToThePlatform();
-  /** The task each email read names, by the email's source id. */
-  private readonly taskOfEmail = new Map<string, string>();
+  /** The run's emails and their tasks, which Salesforce writes itself: see `emailTaskLinks.ts`. */
+  private readonly emailTasks = new EmailTaskLinks();
   /**
    * The emails on a case read and held back until the task node has had its
    * turn: each names its task, which has no id in the target before. See
@@ -1268,6 +1274,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private personTypes: Promise<ReadonlySet<string> | undefined> | undefined;
   /** The contacts of person accounts linked to the one the platform wrote with each account. */
   private personContactsLinked = 0;
+  /** The tasks of the run's emails linked to the ones the platform wrote. */
+  private tasksOfEmailsLinked = 0;
   /**
    * The records the run created without a record type, by object of the
    * target with a type besides Master: what each object's outcome says of
@@ -1984,6 +1992,9 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ...this.pricesSettledOf(objectApiName),
           ...(objectApiName === CONTACT && this.personContactsLinked > 0
             ? { withTheirPersonAccount: this.personContactsLinked }
+            : {}),
+          ...(objectApiName === TASK && this.tasksOfEmailsLinked > 0
+            ? { withTheirEmail: this.tasksOfEmailsLinked }
             : {}),
           ...(objResult.cutSinceFit > 0 ? { cutSinceFit: objResult.cutSinceFit } : {}),
           ...(objResult.threw !== undefined ? { threw: objResult.threw } : {}),
@@ -2996,7 +3007,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // An email on a case names its task, which the task node still to come
     // would leave without an id in the target: it waits for it. The others go
     // now, and the platform writes their tasks as it takes them.
-    if (objectApiName === EMAIL_MESSAGE) rows = this.holdEmailsForTheirTask(rows);
+    // Nor does one a relation is to tie to somebody: it goes in without the
+    // task it names, which the platform deletes as it ties the email.
+    const tied =
+      objectApiName === EMAIL_MESSAGE ? await this.emailsToBeTied(rows, state) : new Set<string>();
+    if (objectApiName === EMAIL_MESSAGE) rows = this.holdEmailsForTheirTask(rows, tied);
     // A person account's contact is the platform's, written with its account:
     // linked to, never sent.
     if (objectApiName === CONTACT) rows = await this.linkPersonContacts(rows, state, mappings);
@@ -3062,7 +3077,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     // this field". See `lookupsThePlatformFills`.
     const filled = new Map<number, readonly string[]>();
     payload.forEach((record, index) => {
-      const fields = lookupsThePlatformFills(objectApiName, record);
+      const fields = lookupsThePlatformFills(objectApiName, record, tied.has(String(record['Id'])));
       for (const field of fields) delete record[field];
       if (fields.length > 0) filled.set(index, fields);
     });
@@ -3129,10 +3144,17 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       );
       payload = payload.filter((_, index) => !held.has(index) && !untied.has(index));
     }
-    // The task the platform wrote with one of the run's emails is the one
-    // read from the source: linked to, never sent a second time.
+    // The task the platform wrote with one of the run's emails, or as it tied
+    // one to its contact, is the one read from the source: linked to, never
+    // sent a second time.
     if (objectApiName === TASK && queryTarget) {
-      const linked = await this.tasksWrittenWithTheirEmail(payload, queryTarget);
+      const linked = await this.linkTasksOfTheEmails(
+        payload,
+        readOf,
+        owedBySource,
+        queryTarget,
+        state,
+      );
       for (const [sourceId, id] of linked) mappings.push([sourceId, id]);
       state.linked += linked.size;
       payload = payload.filter((record) => !linked.has(String(record['Id'])));
@@ -3625,65 +3647,125 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   /**
    * The emails of a page to write now: an email on a case that names a task
    * waits for the task node's turn, while it is still to come and the run
-   * copies tasks (`waitsForItsTask`). The task each email names is noted for
-   * the task node, which links the ones the platform wrote.
+   * copies tasks (`waitsForItsTask`) — unless a relation is to tie it. The
+   * task each names is noted for the task node, which links those the platform
+   * wrote.
    */
-  private holdEmailsForTheirTask(rows: Record<string, unknown>[]): Record<string, unknown>[] {
-    for (const email of rows) {
-      const task = email['ActivityId'];
-      if (typeof email['Id'] === 'string' && typeof task === 'string' && task !== '') {
-        this.taskOfEmail.set(email['Id'], task);
-      }
-    }
+  private holdEmailsForTheirTask(
+    rows: Record<string, unknown>[],
+    tied: ReadonlySet<string>,
+  ): Record<string, unknown>[] {
     if (this.taskTurnOver || !this.planned.has(TASK)) return rows;
     const now: Record<string, unknown>[] = [];
     for (const row of rows) {
-      if (waitsForItsTask(row)) this.emailsAfterTheirTask.push(row);
+      if (!tied.has(String(row['Id'])) && waitsForItsTask(row)) this.emailsAfterTheirTask.push(row);
       else now.push(row);
     }
     return now;
   }
 
+  /** Whether the run ties its emails to the people their relations name. */
+  private get tiesEmails(): boolean {
+    return this.planned.has(EMAIL_RELATION) && !this.skippedObjects.has(EMAIL_RELATION);
+  }
+
   /**
-   * Of the tasks about to be written, those the platform wrote with an email
-   * the run wrote: the task that email names in the target, by the task's
-   * source id. The platform writes the task of an email that is not on a case
-   * as it takes the email, and refuses its id from a copy: the task read from
-   * the source is that one. A task the platform did not write — its email
-   * related to no record of the target, or not written — is not listed, and
-   * goes as any other.
+   * The emails of a page, by their source ids, that a relation of the run is
+   * to tie to a contact, a lead or a user: written, as those that waited, once
+   * the tasks are in, a tied email had its task deleted as it was tied.
    */
-  private async tasksWrittenWithTheirEmail(
+  private async emailsToBeTied(
+    rows: readonly Record<string, unknown>[],
+    state: ObjectState,
+  ): Promise<ReadonlySet<string>> {
+    this.emailTasks.read(rows);
+    if (this.taskTurnOver || !this.tiesEmails || !this.planned.has(TASK)) return new Set();
+    const { querySource, queryTarget, remapper } = this.deps;
+    const counted =
+      (query: SoqlQuery): SoqlQuery =>
+      (soql) => {
+        state.apiCallsUsed++;
+        return query(soql);
+      };
+    return this.emailTasks.tiedAmong(
+      rows.map((row) => String(row['Id'])),
+      async (emails) => {
+        if (!querySource) throw new Error('the run asks its source nothing');
+        return relationsOfEmails(counted(querySource), emails);
+      },
+      (id) => remapper.getTargetId(CONTACT, id) ?? remapper.getTargetId('Lead' as ApiName, id),
+      queryTarget && counted(queryTarget),
+    );
+  }
+
+  /**
+   * Of the tasks about to be written, those the platform wrote itself, with an
+   * email the run wrote or as a relation tied one: the target's record of
+   * each, by the task's source id, given by an update what the source's holds.
+   * A task the platform made none for is not listed, and goes as any other;
+   * the email on a case that names it, which went in without it, is owed it.
+   *
+   * @param readOf - The record read of each task: its emails and phones are
+   *   counted once its record took them.
+   * @param owed - The lookups the tasks go in without, by source id.
+   */
+  private async linkTasksOfTheEmails(
     tasks: readonly Record<string, unknown>[],
-    queryTarget: SoqlQuery,
-  ): Promise<Map<string, string>> {
-    /** The email each task was written with, in the target, by the task's source id. */
-    const emailOfTask = new Map<string, string>();
-    for (const [email, task] of this.taskOfEmail) {
-      const written = this.deps.remapper.getTargetId(EMAIL_MESSAGE as ApiName, email);
-      if (written) emailOfTask.set(task, written);
-    }
-    const asked = tasks.map((task) => String(task['Id'])).filter((id) => emailOfTask.has(id));
-    if (asked.length === 0) return new Map();
-    let found: Map<string, string>;
-    try {
-      found = await tasksWrittenWithEmails(queryTarget, [
-        ...new Set(asked.map((id) => emailOfTask.get(id) ?? '')),
-      ]);
-    } catch (err) {
+    readOf: ReadonlyMap<Record<string, unknown>, Record<string, unknown>>,
+    owed: ReadonlyMap<string, Array<UnresolvedLookup & { unsettable?: Unsettable }>>,
+    query: SoqlQuery,
+    state: ObjectState,
+  ): Promise<ReadonlyMap<string, string>> {
+    const { update, remapper } = this.deps;
+    const fixed = await this.deps.describeFieldsFixedAtInsert?.(TASK).catch(() => undefined);
+    const said = await this.emailTasks.link(
+      tasks.map((payload) => ({
+        id: String(payload['Id']),
+        source: readOf.get(payload) ?? payload,
+        payload,
+      })),
+      {
+        ties: this.tiesEmails,
+        query,
+        writtenAs: (email) => remapper.getTargetId(EMAIL_MESSAGE as ApiName, email),
+        updatable: (field) => !fixed?.has(field),
+        ...(update
+          ? {
+              update: async (records) =>
+                (await this.checkPause())
+                  ? []
+                  : untilTheStop(
+                      await this.updateSendingLocksAgain(update, TASK, records, 'task update(s)'),
+                    ),
+            }
+          : {}),
+        gave: (at, sent) =>
+          this.contactPoints?.wrote(TASK, readOf.get(tasks[at]) ?? tasks[at], { sent }),
+        stopped: () => this.stopped(),
+      },
+    );
+    if (said.unread !== undefined) {
       // Not looked up, the tasks go as read, and one may stand beside the
       // platform's.
       logger.warn('Autopilot could not look up the tasks written with its emails', {
-        error: extractErrorMessage(err),
+        error: said.unread,
       });
-      return new Map();
     }
-    const linked = new Map<string, string>();
-    for (const id of asked) {
-      const task = found.get(emailOfTask.get(id) ?? '');
-      if (task) linked.set(id, task);
+    this.tasksOfEmailsLinked += said.linked.size;
+    if (said.without.length > 0) {
+      state.linkedWithout = linkedWithoutSum(state.linkedWithout, said.without);
     }
-    return linked;
+    for (const [task, id] of said.linked) this.owe(TASK, id, owed.get(task));
+    for (const [task, email] of said.withoutTheirs) {
+      const lookups = await this.lookupsOwed(
+        EMAIL_MESSAGE,
+        [{ Id: email.source }],
+        [{ index: 0, fieldApiName: EMAIL_TASK_FIELD, sourceId: task, parents: [TASK as ApiName] }],
+        null,
+      );
+      this.owe(EMAIL_MESSAGE, email.id, lookups.get(email.source));
+    }
+    return said.linked;
   }
 
   /**

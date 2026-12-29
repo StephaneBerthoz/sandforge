@@ -36,6 +36,16 @@ describe('autopilotSourceReads', () => {
     expect(autopilotSourceReads(plan)).toBe(7);
   });
 
+  it('counts whom the emails are tied to, of a plan that copies their relations and tasks', () => {
+    const reads = (...objects: string[]) =>
+      autopilotSourceReads(
+        autopilotWritePlan(planOf(...objects), new Map(objects.map((name) => [name, 450]))),
+      );
+
+    expect(reads('EmailMessage', 'EmailMessageRelation')).toBe(6);
+    expect(reads('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(9 + 3);
+  });
+
   it('counts besides them the reads of the names, of a plan that reads its texts for them', async () => {
     const plan = autopilotWritePlan(planOf('Lead'), new Map([['Lead', 1_000]]));
     const left = async () => ({ remaining: 5, max: 15_000 });

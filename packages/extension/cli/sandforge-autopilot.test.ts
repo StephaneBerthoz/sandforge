@@ -545,6 +545,27 @@ describe('sandforge-autopilot — the run summary', () => {
     ]);
   });
 
+  it('prints the tasks of emails left to the platform, linked to and given their fields', () => {
+    const lines = outcomeLines({
+      totalSuccess: 0,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['Task'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        Task: { written: 0, linked: 2, failed: 0, refusals: [], withTheirEmail: 2 },
+      },
+    });
+
+    expect(lines).toEqual([
+      `  ${'Task'.padEnd(28)} written 0  linked 2  refused 0`,
+      '      2 task(s) of emails left to the platform, which wrote each with its email: linked to ' +
+        "it, and given the source's fields",
+    ]);
+  });
+
   it('prints a node that died before writing with the error it died with', () => {
     const lines = outcomeLines({
       totalSuccess: 0,

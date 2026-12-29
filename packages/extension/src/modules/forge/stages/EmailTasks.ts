@@ -14,21 +14,22 @@
 import {
   EMAIL_TASK_FIELD,
   TASK_SUBTYPE,
-  emailTasksOfTheTarget,
-  emailTasksShortWords,
   emailsByTask,
   emailsNaming,
   emailsToTie,
-  fieldsOfTheTask,
-  giveTasksTheirFields,
   isAWho,
   isEmailTask,
-  pairedEmailTasks,
   relationsOfEmails,
   type EmailTasksGiven,
   type TaskAnswer,
-  type TaskToPair,
 } from '../../../core/common/emailTasks.js';
+import {
+  findEmailTasks,
+  giveEmailTasks,
+  type EmailTasksFound,
+  type EmailWritten,
+  type TaskToWrite,
+} from '../../../core/common/emailTaskLinks.js';
 import { EMAIL_RELATION, TIED_TO } from '../../../core/common/emailRelations.js';
 import { USER_KEY_PREFIX } from '../../../core/common/sameOwners.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
@@ -36,14 +37,12 @@ import {
   EMAIL_MESSAGE,
   TASK,
   emailOnACase,
-  tasksWrittenWithEmails,
+  linkedWithoutNote,
   type SoqlQuery,
 } from '../../../core/common/platformRecords.js';
-import { soqlDateTimeOf } from '../../sync/SyncDelta.js';
 import type { ExecutionObjectError, FieldInfo } from '../ForgeExecutor.js';
 import type { ForgeRunStore } from '../ForgeRunStore.js';
 import type { IdRemapper } from '../IdRemapper.js';
-import { JOURNAL_LAST_WRITE_SLACK_MS } from '../journalDates.js';
 import type { RunRetried } from '../runRetried.js';
 import type { PendingFkUpdate } from './BatchWriter.js';
 import type { CleanedRecord } from './RecordCleaner.js';
@@ -106,14 +105,6 @@ export interface EmailTasksSaid {
   linked: number;
   given: number;
   errors: ExecutionObjectError[];
-}
-
-/** The tasks of a page, linked, and the emails still without one. */
-interface TasksFound {
-  /** The target's record of each task linked, by the row's index. */
-  records: Map<number, Row>;
-  /** The email on a case that names each task of the page, when the target gave it none, by the task's id. */
-  withoutTheirs: Map<string, string>;
 }
 
 const NOBODY: ReadonlySet<string> = new Set();
@@ -298,12 +289,18 @@ export class EmailTasks {
   ): Promise<EmailTasksSaid> {
     const said: EmailTasksSaid = { linked: 0, given: 0, errors: [] };
     if (cleaned.length === 0 || !writes(run, EMAIL_MESSAGE)) return said;
-    let found: TasksFound;
+    const tasks = cleaned.map((row, index): TaskToWrite => ({
+      id: idOf(row.source),
+      source: row.source,
+      payload: payloads[index] ?? {},
+      owed: new Set(row.nullifiedFks.map(({ field }) => field)),
+    }));
+    let found: EmailTasksFound;
     try {
       const naming = await this.emailsOf(run, cleaned);
       found = run.simulated
         ? this.simulated(run, cleaned, naming, target)
-        : await this.found(run, cleaned, payloads, naming, target);
+        : await this.found(run, tasks, naming, target);
     } catch (err: unknown) {
       if (!this.notLookedUp) {
         said.errors.push(
@@ -314,15 +311,15 @@ export class EmailTasks {
       return said;
     }
     const { records } = found;
-    await this.oweTheirTasks(run, cleaned, found, to);
+    await this.oweTheirTasks(cleaned, found, to);
     if (records.size === 0) return said;
     // Given their fields before they are linked: a run stopped in between
     // finds them again when it is taken up, and gives what is left.
     if (!run.simulated) {
-      const given = await this.give(cleaned, payloads, records, target, to);
-      said.given = given.given;
-      const short = emailTasksShortWords(given);
-      if (short.length > 0) said.errors.push(reported('insert', records.size, short));
+      const { given, without } = await this.give(cleaned, tasks, records, target, to);
+      said.given = given;
+      const short = linkedWithoutNote(without);
+      if (short) said.errors.push(reported('insert', records.size, [short]));
     }
     for (const [index, record] of records) {
       const row = cleaned[index];
@@ -362,20 +359,18 @@ export class EmailTasks {
    * is written, or said to be left empty where only an insert sets it.
    */
   private async oweTheirTasks(
-    run: EmailsOfTheRun,
     cleaned: readonly CleanedRecord[],
-    { records, withoutTheirs }: TasksFound,
+    { records, withoutTheirs }: EmailTasksFound,
     to: TasksLinked,
   ): Promise<void> {
     const owed = cleaned.flatMap(({ source }, index): PendingFkUpdate[] => {
       const email = records.has(index) ? undefined : withoutTheirs.get(idOf(source));
-      const newId = email === undefined ? undefined : run.remapper.get(email);
-      if (email === undefined || newId === undefined) return [];
+      if (email === undefined) return [];
       return [
         {
           objectApiName: EMAIL_MESSAGE,
-          newId,
-          sourceId: email,
+          newId: email.id,
+          sourceId: email.source,
           fieldName: EMAIL_TASK_FIELD,
           sourceRefId: idOf(source),
         },
@@ -408,111 +403,53 @@ export class EmailTasks {
     );
   }
 
-  /** What the target holds of the tasks of the page: see {@link TasksFound}. */
-  private async found(
+  /** What the target holds of the tasks of the page. */
+  private found(
     run: EmailsOfTheRun,
-    cleaned: readonly CleanedRecord[],
-    payloads: readonly Row[],
+    tasks: readonly TaskToWrite[],
     naming: ReadonlyMap<string, Readonly<Row>>,
     target: TasksInTheTarget,
-  ): Promise<TasksFound> {
+  ): Promise<EmailTasksFound> {
     const { remapper, config } = run;
-    /** The target's email that names each task, when the run or one it goes on from wrote it. */
-    const emailOf = new Map<string, string>();
-    for (const { source } of cleaned) {
-      const email = naming.get(idOf(source));
-      if (!email) continue;
-      const id = idOf(email);
-      const written = remapper.get(id);
-      if (written === undefined) continue;
-      if (remapper.wasWritten(id) || config.writtenBefore.byTheRunRetried(id)) {
-        emailOf.set(idOf(source), written);
-      }
-    }
-    const taskOf = await tasksWrittenWithEmails(this.ask.target, [...new Set(emailOf.values())]);
-    const withoutTheirs = new Map<string, string>();
-    for (const [task, written] of emailOf) {
-      const email = naming.get(task);
-      if (email && !taskOf.has(written) && emailOnACase(email)) {
-        withoutTheirs.set(task, idOf(email));
-      }
-    }
-    const ties =
-      this.ties(run) && target.fields?.some(({ name }) => name === TASK_SUBTYPE) !== false;
-    const rows = new Map<number, TaskToPair>();
-    cleaned.forEach(({ source }, index) => {
-      const theirs = taskOf.get(emailOf.get(idOf(source)) ?? '');
-      const ofAnEmail = ties && isEmailTask(source);
-      if (theirs === undefined && !ofAnEmail) return;
-      const payload = payloads[index] ?? {};
-      rows.set(index, {
-        who: payload['WhoId'],
-        what: payload['WhatId'],
-        subject: payload['Subject'],
-        ofAnEmail,
-        ...(theirs !== undefined ? { named: theirs } : {}),
-      });
+    return findEmailTasks({
+      tasks,
+      emailOf: (task) => {
+        const email = naming.get(task);
+        if (!email) return undefined;
+        const source = idOf(email);
+        const id = remapper.get(source);
+        const ofTheRun =
+          remapper.wasWritten(source) || config.writtenBefore.byTheRunRetried(source);
+        if (id === undefined || !ofTheRun) return undefined;
+        return { source, id, onACase: emailOnACase(email) };
+      },
+      ties: this.ties(run),
+      query: this.ask.target,
+      readable: (field) =>
+        target.fields === undefined ||
+        target.fields.some(({ name, queryable }) => name === field && queryable !== false),
+      began: this.began,
+      taken: (id) => this.taken.has(id.slice(0, 15)) || remapper.createdTarget(id),
     });
-    if (rows.size === 0) return { records: new Map(), withoutTheirs };
-    const readable = (field: string): boolean =>
-      target.fields === undefined ||
-      target.fields.some(({ name, queryable }) => name === field && queryable !== false);
-    const held = await emailTasksOfTheTarget(this.ask.target, {
-      whos: [...rows.values()].flatMap(({ who, ofAnEmail }) => (ofAnEmail ? [who] : [])),
-      named: [...rows.values()].flatMap(({ named }) => (named === undefined ? [] : [named])),
-      fields: [...rows.keys()]
-        .flatMap((index) => Object.keys(payloads[index] ?? {}))
-        .concat('Description', 'ActivityDate')
-        .filter(readable),
-      since: soqlDateTimeOf(
-        new Date(this.began.getTime() - JOURNAL_LAST_WRITE_SLACK_MS).toISOString(),
-      ),
-    });
-    // One its email names is there, whatever the read made of it.
-    const answered = new Set(held.map((task) => idOf(task).slice(0, 15)));
-    for (const { named } of rows.values()) {
-      if (named !== undefined && !answered.has(named.slice(0, 15))) held.push({ Id: named });
-    }
-    const records = pairedEmailTasks(
-      rows,
-      held,
-      (id) => this.taken.has(id.slice(0, 15)) || remapper.createdTarget(id),
-    );
-    return { records, withoutTheirs };
   }
 
   /** Give the target's tasks what the source's hold. */
   private give(
     cleaned: readonly CleanedRecord[],
-    payloads: readonly Row[],
+    tasks: readonly TaskToWrite[],
     records: ReadonlyMap<number, Row>,
     target: TasksInTheTarget,
     to: TasksLinked,
   ): Promise<EmailTasksGiven> {
-    const updatable = (field: string): boolean =>
-      target.updatable
-        ? target.updatable.has(field)
-        : target.fields?.find(({ name }) => name === field)?.updateable !== false;
-    const rowOf = new Map<string, CleanedRecord>();
-    const tasks = [...records].map(([index, held]) => {
-      const row = cleaned[index];
-      const id = idOf(held);
-      rowOf.set(id, row);
-      const owed = new Set(row.nullifiedFks.map(({ field }) => field));
-      return {
-        id,
-        ...fieldsOfTheTask(payloads[index] ?? {}, row.source, held, updatable, owed),
-      };
+    return giveEmailTasks(tasks, records, {
+      updatable: (field) =>
+        target.updatable
+          ? target.updatable.has(field)
+          : target.fields?.find(({ name }) => name === field)?.updateable !== false,
+      ...(to.update ? { update: to.update } : {}),
+      gave: (index, sent) => to.gave(cleaned[index], sent),
+      stopped: () => to.stopped(),
     });
-    return giveTasksTheirFields(
-      tasks,
-      to.update,
-      (id, sent) => {
-        const row = rowOf.get(id);
-        if (row) to.gave(row, sent);
-      },
-      () => to.stopped(),
-    );
   }
 
   /** The tasks a real run would find written, each under an id of the simulation. */
@@ -521,9 +458,9 @@ export class EmailTasks {
     cleaned: readonly CleanedRecord[],
     naming: ReadonlyMap<string, Readonly<Row>>,
     target: TasksInTheTarget,
-  ): TasksFound {
+  ): EmailTasksFound {
     const records = new Map<number, Row>();
-    const withoutTheirs = new Map<string, string>();
+    const withoutTheirs = new Map<string, EmailWritten>();
     const link = (index: number, key: string | undefined): void => {
       records.set(index, { Id: run.simulated?.idFor(target.keyPrefix) ?? '' });
       if (key !== undefined && (this.awaited.get(key) ?? 0) > 0) this.await(key, -1);
@@ -543,12 +480,13 @@ export class EmailTasks {
       const key = personOn(source['WhoId'], source['WhatId']);
       if ((this.awaited.get(key) ?? 0) > 0) link(index, key);
     });
-    cleaned.forEach(({ source }, index) => {
-      const email = records.has(index) ? undefined : naming.get(idOf(source));
+    cleaned.forEach(({ source: task }, index) => {
+      const email = records.has(index) ? undefined : naming.get(idOf(task));
+      if (!email || !emailOnACase(email)) return;
       // Tied to a user alone, it goes in without the task no write makes for it.
-      if (email && this.onWhat.has(idOf(email)) && emailOnACase(email)) {
-        withoutTheirs.set(idOf(source), idOf(email));
-      }
+      const source = idOf(email);
+      const id = this.onWhat.has(source) ? run.remapper.get(source) : undefined;
+      if (id !== undefined) withoutTheirs.set(idOf(task), { source, id, onACase: true });
     });
     return { records, withoutTheirs };
   }

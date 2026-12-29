@@ -15,6 +15,7 @@
  * A task Salesforce made none for goes in as any other.
  */
 
+import type { LinkedWithoutField } from '@sandforge/shared';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
 import { EMAIL_RELATION, TIED_TO, untiedRelations } from './emailRelations.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from './platformRecords.js';
@@ -352,14 +353,9 @@ export interface TaskAnswer {
 export interface EmailTasksGiven {
   /** The tasks that took an update. */
   given: number;
-  /** Fields some were left without, how many tasks, and the target's first words of it. */
-  without: Array<{ field: string; tasks: number; why: string }>;
-  /** Tasks that took no update at all, and the first reason. */
-  left?: { tasks: number; why: string };
+  /** The fields some were left without, how many tasks, and why: the first reason of each kind. */
+  without: LinkedWithoutField[];
 }
-
-/** Why a field only a creation sets is lost. */
-export const SET_AT_CREATION = 'Salesforce wrote the task, and no update sets this field';
 
 /** What {@link giveTasksTheirFields} is handed of each task: what it is given, and what it cannot be. */
 export interface TaskToGive extends TaskFields {
@@ -383,17 +379,27 @@ export async function giveTasksTheirFields(
   stopped: () => boolean = () => false,
 ): Promise<EmailTasksGiven> {
   let given = 0;
-  const without = new Map<string, { tasks: number; why: string }>();
-  const lose = (field: string, why: string): void => {
-    const known = without.get(field);
-    if (known) known.tasks++;
-    else without.set(field, { tasks: 1, why });
+  const without = new Map<string, LinkedWithoutField>();
+  const lose = (
+    fields: Iterable<string>,
+    why: LinkedWithoutField['why'],
+    refusal?: string,
+  ): void => {
+    for (const field of fields) {
+      if (field === 'Id') continue;
+      const known = without.get(`${field} ${why}`);
+      if (known) known.records++;
+      else {
+        without.set(`${field} ${why}`, {
+          field,
+          records: 1,
+          why,
+          ...(refusal !== undefined ? { refusal } : {}),
+        });
+      }
+    }
   };
-  let left: EmailTasksGiven['left'];
-  const leave = (count: number, why: string): void => {
-    left = { tasks: (left?.tasks ?? 0) + count, why: left?.why ?? why };
-  };
-  for (const { lost } of tasks) for (const field of lost) lose(field, SET_AT_CREATION);
+  for (const { lost } of tasks) lose(lost, 'fixed');
   let toSend = tasks.flatMap(({ id, given: fields }) =>
     Object.keys(fields).length > 0 ? [{ Id: id, ...fields }] : [],
   );
@@ -402,14 +408,18 @@ export async function giveTasksTheirFields(
     for (let at = 0; at < toSend.length; at += TASKS_PER_UPDATE) {
       const call = toSend.slice(at, at + TASKS_PER_UPDATE);
       if (!send || stopped()) {
-        leave(call.length, send ? 'the run was cancelled first' : 'the run sends no update');
+        for (const record of call) {
+          if (send) lose(Object.keys(record), 'stopped');
+          else lose(Object.keys(record), 'refused', 'the run sends no update');
+        }
         continue;
       }
       let answers: readonly TaskAnswer[];
       try {
         answers = await send(call.map((record) => ({ ...record })));
       } catch (err: unknown) {
-        leave(call.length, err instanceof Error ? err.message : String(err));
+        const why = err instanceof Error ? err.message : String(err);
+        for (const record of call) lose(Object.keys(record), 'refused', why);
         continue;
       }
       call.forEach((record, i) => {
@@ -417,6 +427,11 @@ export async function giveTasksTheirFields(
         if (answer?.success) {
           given++;
           told(record.Id, record);
+          return;
+        }
+        // A call cut short by a stop answers for the tasks it reached alone.
+        if (!answer && stopped()) {
+          lose(Object.keys(record), 'stopped');
           return;
         }
         const why = answer?.errors[0] ?? 'no answer came for it';
@@ -427,29 +442,13 @@ export async function giveTasksTheirFields(
           (field) => field !== 'Id' && named.has(field.toLowerCase()),
         );
         const kept = Object.entries(record).filter(([field]) => !refused.includes(field));
-        for (const field of refused) lose(field, why);
-        if (refused.length === 0) leave(1, why);
-        else if (kept.length > 1) again.push(Object.fromEntries(kept) as (typeof toSend)[number]);
+        lose(refused.length > 0 ? refused : Object.keys(record), 'refused', why);
+        if (refused.length > 0 && kept.length > 1) {
+          again.push(Object.fromEntries(kept) as (typeof toSend)[number]);
+        }
       });
     }
     toSend = again;
   }
-  return {
-    given,
-    without: [...without].map(([field, of]) => ({ field, ...of })),
-    ...(left ? { left } : {}),
-  };
-}
-
-/** What a run says of the linked tasks it could not give everything: nothing when it gave it all. */
-export function emailTasksShortWords({ without, left }: EmailTasksGiven): string[] {
-  return [
-    ...without.map(({ field, tasks, why }) => `${tasks} linked without ${field}: ${why}`),
-    ...(left
-      ? [
-          `${left.tasks} linked and left as Salesforce wrote ${left.tasks === 1 ? 'it' : 'them'}, ` +
-            `without the fields of the source's: ${left.why}`,
-        ]
-      : []),
-  ];
+  return { given, without: [...without.values()] };
 }

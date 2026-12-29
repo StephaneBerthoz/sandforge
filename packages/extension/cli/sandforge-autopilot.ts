@@ -135,6 +135,7 @@ import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/pla
 import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
+import { emailTasksPlanLines } from '../src/core/common/emailTaskLinks.js';
 import { describeSettledPrices } from '../src/modules/forge/stages/PriceCurrencies.js';
 import { sanitizeSoqlValue } from '../src/core/common/soqlValidator.js';
 import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
@@ -1060,6 +1061,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   if (!checkpoints) log(apiRequestsLine(api, args.target));
   for (const line of personAccountLines(scan.personAccounts)) log(line);
   for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
+  for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
   if (mute) for (const line of muteLines(mute.muted, args.target)) log(`  ${line}`);
   // The checkpoint asked first, scoped from the objects the plan writes and
   // what still runs as it inserts and updates them — what the mute keeps
@@ -1197,6 +1199,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       log(apiRequestsLine(api, args.target));
       for (const line of personAccountLines(scan.personAccounts)) log(line);
       for (const line of directRelationsPlanLines(writePlan.objects)) log(line);
+      for (const line of emailTasksPlanLines(writePlan.objects)) log(line);
     }
   }
   const emails = await autopilotEmails({
@@ -2446,6 +2449,13 @@ export function outcomeLines(
       lines.push(
         `      ${outcome.withTheirPersonAccount} contact(s) of person accounts left to the ` +
           'platform, which wrote each with its account: linked to it, not sent',
+      );
+    }
+    // Nor the tasks of its emails: the platform writes them again as it ties each.
+    if (outcome.withTheirEmail !== undefined && outcome.withTheirEmail > 0) {
+      lines.push(
+        `      ${outcome.withTheirEmail} task(s) of emails left to the platform, which wrote each ` +
+          "with its email: linked to it, and given the source's fields",
       );
     }
     // Nor the relations the platform makes of contacts with their accounts:

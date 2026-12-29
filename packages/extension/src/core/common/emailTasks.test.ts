@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  SET_AT_CREATION,
   emailTaskUpdates,
   emailTasksOfTheTarget,
-  emailTasksShortWords,
   emailsByTask,
   emailsNaming,
   emailsToTie,
@@ -328,7 +326,6 @@ describe('giveTasksTheirFields', () => {
     expect(send.mock.calls.map(([rows]) => rows.length)).toEqual([200, 1]);
     expect(told).toHaveBeenCalledTimes(201);
     expect(emailTaskUpdates(201)).toBe(2);
-    expect(emailTasksShortWords(given)).toEqual([]);
   });
 
   it('sends a task again without the fields refused, and names them', async () => {
@@ -346,46 +343,56 @@ describe('giveTasksTheirFields', () => {
 
     expect(given.given).toBe(1);
     expect(send).toHaveBeenLastCalledWith([{ Id: id('00T', 1), Subject: 'Hello' }]);
-    expect(emailTasksShortWords(given)).toEqual([
-      `1 linked without IsRecurrence: ${SET_AT_CREATION}`,
-      '2 linked without Status: FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so',
+    expect(given.without).toEqual([
+      { field: 'IsRecurrence', records: 1, why: 'fixed' },
+      {
+        field: 'Status',
+        records: 2,
+        why: 'refused',
+        refusal: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so',
+      },
     ]);
   });
 
-  it('says the tasks it left as Salesforce wrote them, and the first reason', async () => {
-    const one = [{ id: id('00T', 1), given: { Status: 'Open' }, lost: [] }];
-    const words = async (
+  it('names every field of the tasks it left as Salesforce wrote them, and why', async () => {
+    const one = [{ id: id('00T', 1), given: { Status: 'Open', Subject: 'Hello' }, lost: [] }];
+    const left = async (
       send: Parameters<typeof giveTasksTheirFields>[1],
-      stopped = false,
-    ): Promise<string[]> =>
-      emailTasksShortWords(
-        await giveTasksTheirFields(
-          one,
-          send,
-          () => undefined,
-          () => stopped,
-        ),
-      );
-    const left = '1 linked and left as Salesforce wrote it, without the fields of the source’s: ';
+      stopped: () => boolean = () => false,
+    ) => (await giveTasksTheirFields(one, send, () => undefined, stopped)).without;
+    const both = (why: string, refusal?: string) =>
+      ['Status', 'Subject'].map((field) => ({
+        field,
+        records: 1,
+        why,
+        ...(refusal ? { refusal } : {}),
+      }));
 
-    const said = [
-      await words(async () => [refused([])]),
-      await words(async () => []),
-      await words(async () => {
+    expect(await left(async () => [refused([])])).toEqual(
+      both('refused', 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so'),
+    );
+    expect(await left(async () => [])).toEqual(both('refused', 'no answer came for it'));
+    expect(
+      await left(async () => {
         throw new Error('ECONNRESET');
       }),
-      await words(undefined),
-      await words(async () => [taken], true),
-    ].flat();
-
-    expect(said).toEqual(
-      [
-        'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not so',
-        'no answer came for it',
-        'ECONNRESET',
-        'the run sends no update',
-        'the run was cancelled first',
-      ].map((why) => `${left.replace('’', "'")}${why}`),
-    );
+    ).toEqual(both('refused', 'ECONNRESET'));
+    expect(await left(undefined)).toEqual(both('refused', 'the run sends no update'));
+    expect(
+      await left(
+        async () => [taken],
+        () => true,
+      ),
+    ).toEqual(both('stopped'));
+    let cancelled = false;
+    expect(
+      await left(
+        async () => {
+          cancelled = true;
+          return [];
+        },
+        () => cancelled,
+      ),
+    ).toEqual(both('stopped'));
   });
 });
