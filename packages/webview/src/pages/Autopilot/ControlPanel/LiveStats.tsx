@@ -4,8 +4,14 @@ import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { formatDuration, uiLocale } from '../../../utils/formatters';
 import { ProgressBar, ProgressAnnouncer } from '../../../components/ui/ProgressBar';
 
+/** Props of {@link LiveStats}. */
+export interface LiveStatsProps {
+  /** The run ended at its stop, before its last object: never said finished. */
+  stopped?: boolean;
+}
+
 /** Live statistics dashboard cards during execution. */
-export const LiveStats: React.FC = () => {
+export const LiveStats: React.FC<LiveStatsProps> = ({ stopped = false }) => {
   const { t } = useTranslation();
   const liveStats = useAutopilotStore((s) => s.liveStats);
   const executionStatus = useAutopilotStore((s) => s.executionStatus);
@@ -81,7 +87,7 @@ export const LiveStats: React.FC = () => {
       <ProgressAnnouncer
         message={
           finished
-            ? t('a11y.runFinished', {
+            ? t(stopped ? 'a11y.runStoppedWritten' : 'a11y.runFinished', {
                 name: t('nav.autopilot'),
                 written: liveStats.recordsProcessed,
                 total: liveStats.recordsTotal,

@@ -92,7 +92,7 @@ describe('QuickSyncFlow for a screen reader', () => {
     flowState = { ...INITIAL, step: 'results', result: RESULT };
     render(<QuickSyncFlow onBack={vi.fn()} />);
     expect(screen.getByTestId('quick-sync-status').textContent).toBe(
-      'Sync complete. Written: 12 of 12.',
+      'Synced 12 records into org-2.',
     );
   });
 
@@ -104,7 +104,7 @@ describe('QuickSyncFlow for a screen reader', () => {
     };
     render(<QuickSyncFlow onBack={vi.fn()} />);
     expect(screen.getByTestId('quick-sync-status').textContent).toBe(
-      'Cancelled. Written: 5 of 12.',
+      'Stopped after syncing 5 records into org-2.',
     );
   });
 

@@ -428,7 +428,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       >
         {activeTab === 'stats' && (
           <div className="flex flex-col gap-4">
-            <LiveStats />
+            <LiveStats stopped={notWritten !== undefined} />
             {/* A line per field: in the tab, which scrolls. */}
             {contactPoints && <ForgeContactPointsResult report={contactPoints} />}
             {anonymizes && (

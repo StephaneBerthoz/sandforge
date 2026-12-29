@@ -356,7 +356,7 @@ describe('ForgeResults', () => {
     // the results, so its "complete" message was never spoken.
     render(<ForgeResults />);
     expect(screen.getByTestId('forge-results-status').textContent).toBe(
-      'Forge finished. Written: 28 of 35.',
+      screen.getByTestId('forge-results-outcome-sentence').textContent,
     );
     expect(screen.queryByTestId('forge-results-stopped')).toBeNull();
   });
@@ -374,8 +374,10 @@ describe('ForgeResults', () => {
     expect(screen.getByTestId('forge-results-stopped-message').textContent).toBe(
       'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid',
     );
+    const title = screen.getByTestId('forge-results-outcome-sentence').textContent;
+    expect(title).toMatch(/^Stopped after copying 28 records into /);
     expect(screen.getByTestId('forge-results-status').textContent).toBe(
-      'Forge stopped before its end. Written: 28 of 35.',
+      `${title} The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid`,
     );
   });
 
@@ -559,7 +561,7 @@ describe('ForgeResults', () => {
       render(<ForgeResults />);
 
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
-        'Forge finished. Written: 3 of 4.',
+        'Copied 3 of 4 records into the target org.',
       );
       const rate = kpiCard('Success Rate');
       expect(rate.textContent).toContain('Success Rate');
@@ -632,7 +634,7 @@ describe('ForgeResults', () => {
       const rate = kpiCard('Success Rate');
       expect(within(rate).getByTestId('kpi-value').textContent).toBe('0%');
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
-        'Forge finished. Written: 0 of 0.',
+        'Nothing was written to the target org.',
       );
     });
 
@@ -694,7 +696,7 @@ describe('ForgeResults', () => {
         render(<ForgeResults />);
 
         expect(screen.getByTestId('forge-results-status').textContent).toBe(
-          `Forge finished. Written: 4 of 4. ${NOTE}`,
+          `Copied 4 records into the target org. ${NOTE}`,
         );
       });
 
@@ -734,7 +736,7 @@ describe('ForgeResults', () => {
         const rate = kpiCard('Success Rate');
         expect(rate.querySelector('.text-status-success')).not.toBeNull();
         expect(screen.getByTestId('forge-results-status').textContent).toBe(
-          'Forge finished. Written: 4 of 4.',
+          'Copied 4 records into the target org.',
         );
       });
     });
@@ -748,7 +750,7 @@ describe('ForgeResults', () => {
         ['Contact', '20'],
       ]);
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
-        'Forge finished. Written: 28 of 35.',
+        'Copied 28 of 35 records into the target org.',
       );
     });
   });
@@ -1525,7 +1527,7 @@ describe('ForgeResults', () => {
 
       const said = screen.getByTestId('forge-results-status').textContent ?? '';
       expect(said).toMatch(
-        /^Forge simulation finished: nothing was written\. A real run would write 7 of \d+\.$/,
+        /^Simulation: nothing was written\. A real run would copy 7 records into /,
       );
       expect(said).not.toMatch(/Written:/);
     });
@@ -1540,7 +1542,8 @@ describe('ForgeResults', () => {
       render(<ForgeResults />);
 
       expect(screen.getByTestId('forge-results-status').textContent).toBe(
-        'Forge simulation stopped before its end: nothing was written.',
+        'Simulation: nothing was written. A real run would copy 7 records into the target org. ' +
+          'The run stopped before its end: INVALID_SESSION_ID: Session expired or invalid',
       );
     });
 
@@ -4477,6 +4480,19 @@ describe('ForgeResults', () => {
       expect(screen.getByTestId('forge-results-outcome-header').getAttribute('data-tone')).toBe(
         'failed',
       );
+    });
+
+    it('says out loud what its title says of a clone whole, the records the platform wrote and those it linked in no total', () => {
+      // Heard "Written: 5 of 7", a clone whole read as two records short.
+      mockResult = Object.assign(COPIED(), {
+        createdCount: 2,
+        linkedExistingCount: 2,
+      }) as typeof mockResult;
+      render(<ForgeResults />);
+
+      const title = screen.getByTestId('forge-results-outcome-sentence').textContent;
+      expect(title).toBe('Copied 2 records into QA-SANDBOX.');
+      expect(screen.getByTestId('forge-results-status').textContent).toBe(title);
     });
 
     it('draws as an error a partial run that wrote nothing, its account linked and its contacts refused', () => {

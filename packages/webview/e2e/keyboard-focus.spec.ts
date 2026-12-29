@@ -205,7 +205,7 @@ test.describe('Keyboard and screen reader — the one-click Seed', () => {
     // The sentence that says how the run went.
     await expect(page.getByTestId('quick-seed-result-sentence')).toBeFocused();
     await expect(page.getByTestId('quick-seed-result-status')).toHaveText(
-      /^Seed complete\. Written: 10 of \d+\.$/,
+      /^Created 10 (of \d+ )?records in /,
     );
   });
 

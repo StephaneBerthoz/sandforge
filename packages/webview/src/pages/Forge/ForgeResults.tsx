@@ -1092,6 +1092,14 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
     org: targetOrgName ?? '',
   });
 
+  /** What stopped the run before its end, under its sentence; empty when it reached it. */
+  const stoppedNote =
+    stoppedOn === null
+      ? ''
+      : stoppedByCancel
+        ? t('forgeRun.runCancelled')
+        : t('forgeRun.runStoppedOn', { message: stoppedOn });
+
   /** Whether the run offers to be taken up, retried or cloned again: said beside its refusals. */
   const retryShown = resumeOffered || (retryOffered && !!result) || wholeOrgAgainOffered;
 
@@ -1101,24 +1109,12 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           one, so the finished run is spoken from here. */}
       <ProgressAnnouncer
         message={[
-          // A run an error stopped did not finish: heard as "finished", what
-          // it had written read as the whole of it. A simulation wrote
-          // nothing: heard as "Written: 21 of 21", it read as a clone done.
-          simulation
-            ? stoppedOn === null
-              ? t('a11y.simulationFinished', {
-                  name: t('nav.forge'),
-                  written: inserted,
-                  total: plannedRecords,
-                })
-              : t('a11y.simulationStopped', { name: t('nav.forge') })
-            : t(stoppedOn === null ? 'a11y.runFinished' : 'a11y.runStoppedWritten', {
-                name: t('nav.forge'),
-                written: inserted,
-                total: plannedRecords,
-              }),
-          // "Written: N of N" is of the records read: said alone, a run short
-          // of an object it could not read was heard as complete.
+          // What the page opens on: counted apart, a clone whole was heard
+          // two records short of those the platform wrote itself.
+          sentence,
+          stoppedNote,
+          // The sentence is of the records read: said alone, a run short of
+          // an object it could not read was heard as complete.
           readFailedNote,
         ]
           .filter(Boolean)
@@ -1159,11 +1155,7 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
                   <AlertTriangle size={14} className="mt-0.5 shrink-0 text-status-error" />
                 )}
                 <div className="flex flex-1 flex-col gap-1">
-                  <p data-testid="forge-results-stopped-message">
-                    {stoppedByCancel
-                      ? t('forgeRun.runCancelled')
-                      : t('forgeRun.runStoppedOn', { message: stoppedOn })}
-                  </p>
+                  <p data-testid="forge-results-stopped-message">{stoppedNote}</p>
                   {stoppedHint && <ErrorExplanation hint={stoppedHint} />}
                 </div>
               </div>

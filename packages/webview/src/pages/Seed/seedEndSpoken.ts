@@ -1,34 +1,31 @@
 import type { TFunction } from 'i18next';
 import type { SeedExecutionResult } from '@sandforge/shared';
+import { seedOutcomeSentence } from './SeedOutcome';
 
 /**
- * How a seed ended, as a screen reader hears it: its status, the records it
- * wrote of those it set out to, and why it stopped when its own file stopped
- * it. Such a seed, which nobody cancelled, was said "Cancelled".
+ * How a seed ended, as a screen reader hears it: the sentence its results
+ * open on, and why it stopped when its own file stopped it. Told in counts of
+ * its own, one seed was heard short and read whole.
  *
  * @param planned - The records it set out to create.
+ * @param org - The org it wrote to, as the user knows it; empty when unknown.
  */
 export function seedEndSpoken(
   t: TFunction,
   result: Pick<
     SeedExecutionResult,
-    'status' | 'cancelled' | 'stoppedByFile' | 'totalRecordsCreated'
+    'cancelled' | 'stoppedByFile' | 'totalRecordsCreated' | 'totalRecordsFailed'
   >,
   planned: number,
+  org: string,
 ): string {
   const byFile = result.stoppedByFile !== undefined;
-  const said = t('a11y.runOutcome', {
-    outcome: byFile
-      ? t('home.opStatus.stopped')
-      : result.cancelled
-        ? t('home.opStatus.cancelled')
-        : result.status === 'success'
-          ? t('seed.complete')
-          : result.status === 'partial'
-            ? t('seed.partial')
-            : t('seed.failed'),
-    written: result.totalRecordsCreated,
-    total: planned,
+  const said = seedOutcomeSentence(t, {
+    stopped: byFile || result.cancelled === true,
+    created: result.totalRecordsCreated,
+    failed: result.totalRecordsFailed,
+    planned,
+    org,
   });
   return byFile ? [said, t('seed.results.stoppedByFile')].join(' ') : said;
 }

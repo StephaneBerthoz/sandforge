@@ -23,6 +23,7 @@ import { hasNotes, SeedObjectNotes } from '../SeedObjectNotes';
 import { SeedOpenRecord } from '../SeedOpenRecord';
 import { SeedRunRemoval } from '../SeedRunRemoval';
 import { seedEndSpoken } from '../seedEndSpoken';
+import { seedPlannedOf } from '../SeedOutcome';
 import { refusalsOf, SeedStoppedByFile } from '../SeedRunStop';
 import { SeedVerifyPart } from '../SeedVerifyPart';
 import { Step7Execute } from '../Step7_Execute';
@@ -98,11 +99,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
   const runInfo = result?.scenario;
 
   const outcomeSpoken = result
-    ? seedEndSpoken(
-        t,
-        result,
-        Math.max(total, result.totalRecordsCreated + result.totalRecordsFailed),
-      )
+    ? seedEndSpoken(t, result, seedPlannedOf(preparation?.objects ?? [], result), runOrgName)
     : '';
 
   return (

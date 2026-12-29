@@ -146,7 +146,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
    * The run's end, said from the results: the execution screen's announcer
    * unmounts in the pass that draws them, and its last word was a percentage.
    */
-  const outcomeSpoken = result ? seedEndSpoken(t, result, planned) : '';
+  const outcomeSpoken = result ? seedEndSpoken(t, result, planned, runOrgName) : '';
 
   return (
     <div ref={flowRef} className="flex flex-col gap-(--sf-space-3)" data-testid="quick-seed-flow">

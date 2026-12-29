@@ -746,6 +746,14 @@ describe('ControlPanel progress bars', () => {
       'Autopilot finished. Written: 25 of 100.',
     );
   });
+
+  it('never tells a screen reader a run the user stopped finished', () => {
+    mockStoreState = { ...mockStoreState, executionStatus: 'completed' };
+    render(<ControlPanel notWritten={['Contact']} />);
+    expect(screen.getByTestId('autopilot-progress-status').textContent).toBe(
+      'Autopilot stopped before its end. Written: 25 of 100.',
+    );
+  });
 });
 
 describe('ControlPanel node detail — what the node came to', () => {

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuickSyncFlow } from './useQuickSyncFlow';
+import { syncOutcomeSentence } from '../SyncOutcome';
 import { QuickSyncOrgStep } from './QuickSyncOrgStep';
 import { QuickSyncObjectStep } from './QuickSyncObjectStep';
 import { QuickSyncPreviewStep } from './QuickSyncPreviewStep';
@@ -134,17 +135,7 @@ export const QuickSyncFlow: React.FC<QuickSyncFlowProps> = ({
     state.step === 'executing'
       ? t('quickSync.executing')
       : result
-        ? t('a11y.runOutcome', {
-            outcome: result.cancelled
-              ? t('syncParts.cancelled')
-              : result.status === 'success'
-                ? t('syncParts.complete')
-                : result.status === 'partial'
-                  ? t('syncParts.partial')
-                  : t('syncParts.failed'),
-            written: result.totalSuccess,
-            total: result.totalProcessed,
-          })
+        ? syncOutcomeSentence(t, result, targetOrgName)
         : '';
 
   return (

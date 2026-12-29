@@ -1330,7 +1330,7 @@ describe('QuickSeedFlow', () => {
         'Created 50 of 150 records in dev1.',
       );
       expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
-        'Partially complete. Written: 50 of 150.',
+        'Created 50 of 150 records in dev1.',
       );
     });
 
@@ -1359,7 +1359,7 @@ describe('QuickSeedFlow', () => {
       );
       expect(screen.getByTestId('quick-seed-result-header').getAttribute('data-tone')).toBe('done');
       expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
-        'Seed complete. Written: 113 of 113.',
+        'Created 113 records in dev1.',
       );
     });
 
@@ -1425,7 +1425,7 @@ describe('QuickSeedFlow', () => {
         'Created 50 records in dev1.',
       );
       expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
-        'Seed complete. Written: 50 of 50.',
+        'Created 50 records in dev1.',
       );
     });
 
@@ -1703,7 +1703,8 @@ describe('QuickSeedFlow', () => {
 
       const status = screen.getByTestId('quick-seed-result-status');
       expect(status.getAttribute('role')).toBe('status');
-      expect(status.textContent).toBe('Seed complete. Written: 150 of 150.');
+      expect(status.textContent).toBe('Created 150 records in the org.');
+      expect(status.textContent).toBe(screen.getByTestId('quick-seed-result-sentence').textContent);
     });
 
     it('says a cancelled run stopped, with what it wrote of what it planned', () => {
@@ -1722,7 +1723,7 @@ describe('QuickSeedFlow', () => {
       render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
 
       expect(screen.getByTestId('quick-seed-result-status').textContent).toBe(
-        'Cancelled. Written: 20 of 150.',
+        'Stopped after creating 20 records in the org.',
       );
     });
 
@@ -1756,7 +1757,7 @@ describe('QuickSeedFlow', () => {
       render(<QuickSeedFlow quickSeed={quickSeed} orgs={mockOrgs} />);
 
       const spoken = screen.getByTestId('quick-seed-result-status').textContent;
-      expect(spoken).toMatch(/^Stopped\. Written: 50 of 150\./);
+      expect(spoken).toMatch(/^Stopped after creating 50 records in the org\./);
       expect(spoken).toContain('Free some disk space, or restore the right to write there.');
       expect(screen.getByTestId('quick-seed-result-sentence').textContent).toBe(
         'Stopped after creating 50 records in the org.',
