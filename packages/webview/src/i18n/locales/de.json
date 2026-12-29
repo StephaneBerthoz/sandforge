@@ -6220,6 +6220,7 @@
           "off_other": "{{count}} personenbezogene Felder gefunden, geschrieben, wie die Quelle sie enthält.",
           "texts_one": "{{count}} Textfeld enthält, was sich wie ein Name liest.",
           "texts_other": "{{count}} Textfelder enthalten, was sich wie ein Name liest.",
+          "textsReading": "Die Texte werden auf Namen geprüft…",
           "textsUnread": "Die Texte wurden nicht auf Namen geprüft.",
           "textsNotRead_one": "Die Texte von {{count}} Objekt wurden nicht auf Namen geprüft.",
           "textsNotRead_other": "Die Texte von {{count}} Objekten wurden nicht auf Namen geprüft."

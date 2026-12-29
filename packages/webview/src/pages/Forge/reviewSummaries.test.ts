@@ -346,6 +346,18 @@ describe('the line of each row', () => {
     ).not.toContain('names');
   });
 
+  it('Personal data: is not ready before the texts are read for names', () => {
+    const t = i18n.t as TFunction;
+    const said = { personalFields: 3, anonymizes: true, textsReading: true };
+    expect(anonymizationRowSaid(t, said)).toEqual({
+      summary:
+        '3 personal fields found, anonymized as the run writes them. ' +
+        'The texts are being read for names…',
+      state: 'working',
+    });
+    expect(anonymizationRowSaid(t, { ...said, anonymizes: false }).summary).not.toContain('names');
+  });
+
   it('Personal data: adds the verdict of the framework chosen, its row standing where the more pressing part stands', () => {
     const t = i18n.t as TFunction;
     const anonymized = { personalFields: 3, anonymizes: true };

@@ -242,6 +242,8 @@ export interface AnonymizationRowInput {
   anonymizes: boolean;
   /** The texts no rule replaces that hold what reads as someone's name. */
   textsLikeNames?: number;
+  /** Whether they are still being read: none found yet is not none. */
+  textsReading?: boolean;
   /** What was not read for such texts: how many objects, or all of them, the read having failed. */
   textsNotRead?: number | 'all';
 }
@@ -250,6 +252,10 @@ export interface AnonymizationRowInput {
 export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput): ReviewRowSaid {
   const fields = personalFieldsSaid(t, input);
   if (!input.anonymizes) return fields;
+  if (input.textsReading === true) {
+    const reading = t('forgeRun.review.row.anonymization.textsReading');
+    return { summary: `${fields.summary} ${reading}`, state: 'working' };
+  }
   const { textsLikeNames: texts = 0, textsNotRead: notRead = 0 } = input;
   const said = [
     ...(texts > 0 ? [t('forgeRun.review.row.anonymization.texts', { count: texts })] : []),

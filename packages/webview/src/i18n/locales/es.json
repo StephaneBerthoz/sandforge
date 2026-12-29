@@ -6220,6 +6220,7 @@
           "off_other": "{{count}} campos personales encontrados, escritos tal como los tiene el origen.",
           "texts_one": "{{count}} campo de texto contiene lo que se lee como un nombre.",
           "texts_other": "{{count}} campos de texto contienen lo que se lee como un nombre.",
+          "textsReading": "Buscando nombres en los textos…",
           "textsUnread": "No se buscaron nombres en los textos.",
           "textsNotRead_one": "No se buscaron nombres en los textos de {{count}} objeto.",
           "textsNotRead_other": "No se buscaron nombres en los textos de {{count}} objetos."

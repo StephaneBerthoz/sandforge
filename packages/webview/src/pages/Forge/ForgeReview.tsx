@@ -543,6 +543,7 @@ export const ForgeReview: React.FC = () => {
       personalFields: piiFieldCount,
       anonymizes: config?.anonymizePII === true,
       textsLikeNames: textsLikeNames.fields.length,
+      textsReading: textsLikeNames.pending,
       textsNotRead:
         textsLikeNames.error !== null
           ? 'all'

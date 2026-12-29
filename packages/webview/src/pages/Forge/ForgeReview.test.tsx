@@ -1616,8 +1616,49 @@ describe('ForgeReview', () => {
     });
   });
 
+  /**
+   * Has the run read an org of its own, whose texts are asked for once for the
+   * life of the window, and returns what answers that request.
+   */
+  function textsReadIn(sourceOrgId: string): (kind: string, payload: unknown) => void {
+    mockSendBridgeMessage.mockImplementation((type: unknown) =>
+      type === 'forge:texts-like-names:request' ? 'texts-request' : undefined,
+    );
+    mockConfig = { ...defaultConfig, sourceOrgId };
+    return (kind, payload) =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: {
+              id: `resp-${kind}`,
+              type: `forge:texts-like-names:${kind}`,
+              timestamp: Date.now(),
+              correlationId: 'texts-request',
+              payload,
+            },
+            origin: '',
+          }),
+        );
+      });
+  }
+
+  /** The texts of the run's objects read, and none that reads as a name. */
+  const NO_NAME_IN_TEXTS = {
+    rowsMost: 200,
+    objects: ['Account', 'Contact'].map((objectApiName) => ({
+      objectApiName,
+      rows: 5,
+      fields: [],
+    })),
+    requests: 2,
+    refused: [],
+    notRead: [],
+  };
+
   it('says on the Anonymization row the personal fields found, and whether they are anonymized', () => {
+    const answer = textsReadIn('org-no-name-in-texts');
     const { unmount } = render(<ForgeReview />);
+    answer('response', NO_NAME_IN_TEXTS);
     // 1 PII from Account + 2 from Contact = 3
     expect(screen.getByTestId('review-row-anonymization-summary').textContent).toBe(
       '3 personal fields found, anonymized as the run writes them.',
@@ -1634,32 +1675,14 @@ describe('ForgeReview', () => {
   });
 
   it('says on the Personal data row that the texts were not read for names, the read failed or refused', () => {
-    mockSendBridgeMessage.mockImplementation((type: unknown) =>
-      type === 'forge:texts-like-names:request' ? 'texts-request' : undefined,
-    );
-    // An org of its own: what is read of one is kept for the life of the window.
-    mockConfig = { ...defaultConfig, sourceOrgId: 'org-texts' };
-    const answer = (kind: string, payload: unknown): void =>
-      act(() => {
-        window.dispatchEvent(
-          new MessageEvent('message', {
-            data: {
-              id: `resp-${kind}`,
-              type: `forge:texts-like-names:${kind}`,
-              timestamp: Date.now(),
-              correlationId: 'texts-request',
-              payload,
-            },
-            origin: '',
-          }),
-        );
-      });
+    const answer = textsReadIn('org-texts');
     const said = (): string =>
       `${screen.getByTestId('review-row-anonymization-state').textContent}: ` +
       screen.getByTestId('review-row-anonymization-summary').textContent;
     const fields = '3 personal fields found, anonymized as the run writes them.';
 
     const { unmount } = render(<ForgeReview />);
+    expect(said()).toBe(`Working…: ${fields} The texts are being read for names…`);
     answer('error', { message: 'TIMEOUT' });
     expect(said()).toBe(`To read: ${fields} The texts were not read for names.`);
     unmount();
@@ -1726,7 +1749,9 @@ describe('ForgeReview', () => {
   it('holds anonymization and the compliance framework in one Personal data row, the framework said only once one is chosen', () => {
     // Compliance was a row of its own that said "No framework selected" beside
     // Anonymization, for a select that read None.
+    const answer = textsReadIn('org-one-personal-data-row');
     render(<ForgeReview />);
+    answer('response', NO_NAME_IN_TEXTS);
     expect(screen.queryByTestId('tab-compliance')).toBeNull();
     const summary = () => screen.getByTestId('review-row-anonymization-summary').textContent;
     expect(summary()).toBe('3 personal fields found, anonymized as the run writes them.');

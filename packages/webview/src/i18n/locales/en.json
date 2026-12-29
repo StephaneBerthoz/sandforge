@@ -6220,6 +6220,7 @@
           "off_other": "{{count}} personal fields found, written as the source holds them.",
           "texts_one": "{{count}} text field holds what reads as a name.",
           "texts_other": "{{count}} text fields hold what reads as a name.",
+          "textsReading": "The texts are being read for names…",
           "textsUnread": "The texts were not read for names.",
           "textsNotRead_one": "The texts of {{count}} object were not read for names.",
           "textsNotRead_other": "The texts of {{count}} objects were not read for names."
