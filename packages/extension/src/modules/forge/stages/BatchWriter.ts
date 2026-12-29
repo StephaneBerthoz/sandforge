@@ -724,6 +724,23 @@ function owedBy(row: RowToWrite): OwedAtInsert[] {
   }));
 }
 
+/** The lookups a record of the target, `newId`, went without, as the second pass is owed them. */
+function owedLookupsOf(
+  objectApiName: string,
+  { source, nullifiedFks }: Pick<CleanedRecord, 'source' | 'nullifiedFks'>,
+  newId: string,
+): PendingFkUpdate[] {
+  const sourceId = typeof source['Id'] === 'string' ? source['Id'] : undefined;
+  return nullifiedFks.map((nf) => ({
+    objectApiName,
+    newId,
+    sourceId,
+    fieldName: nf.field,
+    sourceRefId: nf.sourceRefId,
+    ...(nf.insertOnly ? { insertOnly: true as const } : {}),
+  }));
+}
+
 /**
  * Whether a payload names the record type it goes in with. One that does not
  * goes without the field, and the target gives it the type it gives the user
@@ -1335,6 +1352,15 @@ export class BatchWriter {
       ) {
         (tally.withTheirRecord ??= []).push(oldId);
         tally.writtenByThePlatformCount = (tally.writtenByThePlatformCount ?? 0) + 1;
+        // It stands for the row the run would have sent: a lookup at a record
+        // written after it is owed it as it would be owed that row.
+        if (node.objectApiName === ACCOUNT_CONTACT_RELATION) {
+          this.owe(
+            input,
+            tally,
+            owedLookupsOf(node.objectApiName, input.cleanedRecords[index], id),
+          );
+        }
       }
     }
     tally.linkedExistingCount += direct.size;
@@ -2547,19 +2573,7 @@ export class BatchWriter {
       }
       // Record nullified FKs so pass 2 can patch them
       // once the parent target is in the IdRemapper.
-      if (built && built.nullifiedFks.length > 0) {
-        const sourceId = typeof built.source['Id'] === 'string' ? built.source['Id'] : undefined;
-        const owed = built.nullifiedFks.map((nf): PendingFkUpdate => ({
-          objectApiName,
-          newId: result.id,
-          sourceId,
-          fieldName: nf.field,
-          sourceRefId: nf.sourceRefId,
-          ...(nf.insertOnly ? { insertOnly: true as const } : {}),
-        }));
-        if (write.oweLookups) write.oweLookups(owed);
-        else tally.pendingFkUpdates.push(...owed);
-      }
+      if (built) this.owe(write, tally, owedLookupsOf(objectApiName, built, result.id));
       // Counted the same whether the target refused the value of this row or
       // of one before it: either way the row is in, short of the value.
       const leftOut = [...before, ...leftOutOf(row)];
@@ -3308,6 +3322,17 @@ export class BatchWriter {
       (records) => update(targetOrgId, objectApiName, records),
       input.stopped,
     );
+  }
+
+  /** Hand the second pass what a record is owed: to the run as it is answered, or in the tally. */
+  private owe(
+    { oweLookups }: Pick<WriteNodeInput, 'oweLookups'>,
+    tally: BatchWriteResult,
+    owed: PendingFkUpdate[],
+  ): void {
+    if (owed.length === 0) return;
+    if (oweLookups) oweLookups(owed);
+    else tally.pendingFkUpdates.push(...owed);
   }
 
   /**

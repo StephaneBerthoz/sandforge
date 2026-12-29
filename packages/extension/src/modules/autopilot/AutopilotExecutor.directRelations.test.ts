@@ -285,6 +285,44 @@ describe('AutopilotExecutor — the relation of a contact with its own account',
     });
   });
 
+  it('gives the relation of a contact it wrote, once it is in, the record written after it that it names', async () => {
+    const VISIT = 'Visit__c' as ApiName;
+    const org = relationsOrg();
+    const base = org.deps();
+    const plan = {
+      ...PLAN,
+      waves: [...PLAN.waves, { order: 3, objects: [VISIT], dependsOn: [] }],
+    } as ExecutionPlan;
+
+    await new AutopilotExecutor(
+      org.deps({
+        query: async (name, after, limit, ...rest) => {
+          if (name === VISIT) return after === undefined ? [{ Id: 'visSrc1' }] : [];
+          const rows = (await base.query(name, after, limit, ...rest)) as Row[];
+          return name === ACR
+            ? rows.map((row) => ({
+                ...row,
+                Last_Visit__c: row['Id'] === 'acr1' ? 'visSrc1' : null,
+              }))
+            : rows;
+        },
+        describeCreateableFields: async (name) =>
+          new Set(name === ACR ? [...FIELDS, 'Last_Visit__c'] : ['AccountId', 'LastName']),
+      }),
+    ).execute(
+      plan,
+      [...EDGES, { ...edge(VISIT, ACR, 'Last_Visit__c'), required: false }],
+      [],
+      new Map([...COUNTS, [VISIT, 1]]),
+    );
+
+    expect(org.relations[0]).toMatchObject({
+      Roles: 'Decision Maker',
+      Last_Visit__c: base.remapper.getTargetId(VISIT, 'visSrc1'),
+    });
+    expect(base.remapper.getTargetId(VISIT, 'visSrc1')).toBeDefined();
+  });
+
   it('sends the relations a page read, one call of them each, and sums what became of them', async () => {
     const org = relationsOrg();
 

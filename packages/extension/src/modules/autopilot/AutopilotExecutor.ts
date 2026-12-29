@@ -105,6 +105,7 @@ import {
   CONTACT,
   EMAIL_MESSAGE,
   FLAGS_THE_PLATFORM_LEAVES,
+  CONTACT_FIELD,
   PERSON_CONTACT_FIELD,
   RowsLeftToThePlatform,
   STATUS_LIFECYCLES,
@@ -3047,8 +3048,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (objectApiName === ACCOUNT_CONTACT_RELATION && queryTarget) {
       const direct = await this.directRelations(objectApiName, payload, readOf, queryTarget);
       for (const [index, id] of direct.linked) {
-        const sourceId = payload[index]['Id'];
-        if (typeof sourceId === 'string') mappings.push([sourceId, id]);
+        const { Id: sourceId, [CONTACT_FIELD]: contact } = payload[index];
+        if (typeof sourceId !== 'string') continue;
+        mappings.push([sourceId, id]);
+        // That of a contact the run wrote stands for the record it would have
+        // sent, and is owed what that one would be.
+        if (this.contactsCreated.has(String(contact))) {
+          this.owe(objectApiName, id, owedBySource.get(sourceId));
+        }
       }
       state.linked += direct.linked.size;
       if (direct.said) {
@@ -3147,16 +3154,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         }
         // Only a record the run wrote owes a lookup: one the target already
         // held is linked to, and never written to.
-        const owed = sourceId ? owedBySource.get(sourceId) : undefined;
-        for (const lookup of outcome.id ? (owed ?? []) : []) {
-          this.owedLookups.push({
-            objectApiName,
-            recordId: outcome.id,
-            fieldApiName: lookup.fieldApiName,
-            sourceId: lookup.sourceId,
-            parents: lookup.parents,
-            ...(lookup.unsettable ? { unsettable: lookup.unsettable } : {}),
-          });
+        if (sourceId && outcome.id) {
+          this.owe(objectApiName, outcome.id, owedBySource.get(sourceId));
         }
         return;
       }
@@ -3937,6 +3936,24 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       ]);
     }
     return owed;
+  }
+
+  /** Owe a record of the target the lookups its row went without. */
+  private owe(
+    objectApiName: string,
+    recordId: string,
+    lookups: ReadonlyArray<UnresolvedLookup & { unsettable?: Unsettable }> = [],
+  ): void {
+    for (const { fieldApiName, sourceId, parents, unsettable } of lookups) {
+      this.owedLookups.push({
+        objectApiName,
+        recordId,
+        fieldApiName,
+        sourceId,
+        parents,
+        ...(unsettable ? { unsettable } : {}),
+      });
+    }
   }
 
   /** Record a refused record with why, and remember it for the records that name it. */

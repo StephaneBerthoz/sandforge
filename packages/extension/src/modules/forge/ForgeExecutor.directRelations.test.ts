@@ -186,8 +186,8 @@ function twoOrgs(
   };
   const PREFIX: Record<string, string> = { Account: '001', Contact: '003', [RELATION]: '07k' };
   const insert = (object: string, row: Row): string => {
-    const created = id(PREFIX[object], 'T', ++next);
-    target[object].push({
+    const created = id(PREFIX[object] ?? 'a0X', 'T', ++next);
+    (target[object] ??= []).push({
       ...row,
       Id: created,
       // Of a contact and its own account, the platform's alone is there.
@@ -385,6 +385,55 @@ describe('ForgeExecutor, the relation the platform makes of a contact with its o
       );
     },
   );
+
+  it('is given at the end a lookup at a record written after it, and the run says one it could not fill', async () => {
+    // Each visit names the relation it is of, so it goes after the relations,
+    // and a relation names its last visit.
+    const VISIT = 'Visit__c';
+    const fields = {
+      ...FIELDS,
+      [RELATION]: [...FIELDS[RELATION], lookup('Last_Visit__c', VISIT)],
+      [VISIT]: [field('Id'), field('Name'), lookup('Relation__c', RELATION, { nillable: false })],
+    };
+    const visit = (n: number): string => id('a0X', 'S', n);
+    const tables = source();
+    tables[RELATION] = tables[RELATION].map((relation, at) => ({
+      ...relation,
+      Last_Visit__c: at < 2 ? visit(at + 1) : null,
+    }));
+    tables[VISIT] = [1, 2].map((n) => ({
+      Id: visit(n),
+      Name: n === 1 ? 'Taken' : 'Refused',
+      Relation__c: id('07k', 'S', n),
+    }));
+    const graph: ForgeGraph = {
+      ...GRAPH,
+      nodes: [...GRAPH.nodes, node(VISIT, 3)],
+      edges: [...GRAPH.edges, edge(RELATION, VISIT, true), edge(VISIT, RELATION, false)],
+    };
+    const orgs = twoOrgs({ source: tables, fields });
+    const insert = orgs.deps.insertRecords;
+    orgs.deps.insertRecords = async (org, object, rows, ...rest) =>
+      object === VISIT
+        ? Promise.all(
+            rows.map(async (row) =>
+              row['Name'] === 'Refused'
+                ? { id: '', success: false, errors: ['CUSTOM: no'] }
+                : (await insert(org, object, [row], ...rest))[0],
+            ),
+          )
+        : insert(org, object, rows, ...rest);
+
+    const { summary } = await orgs.clone({}, graph);
+
+    const [taken] = orgs.target[VISIT];
+    expect(orgs.relationOf('Buyer')).toMatchObject({
+      Roles: 'Economic Buyer',
+      Last_Visit__c: taken['Id'],
+    });
+    expect(orgs.relationOf('Left')?.['Last_Visit__c'] ?? null).toBeNull();
+    expect(JSON.stringify(summary)).toContain('Last_Visit__c');
+  });
 
   it('is linked and left alone where the source holds nothing it lacks', async () => {
     const tables = source();
