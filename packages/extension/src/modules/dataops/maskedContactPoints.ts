@@ -25,7 +25,10 @@ import {
   saveErrorDetail,
   type SaveErrorDetail,
 } from '../../core/common/existingRecordMatch.js';
-import { ContactPointNeutralizer } from '../forge/stages/ContactPointNeutralizer.js';
+import {
+  ContactPointNeutralizer,
+  isFictionalNumber,
+} from '../forge/stages/ContactPointNeutralizer.js';
 import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointForms.js';
 import { firstNamed } from './heldBySnapshot.js';
 import type { MaskingTally } from './maskingTally.js';
@@ -405,7 +408,7 @@ export class FictionalNumbers {
   /** Nothing when none fits the field. */
   numberFor(original: string, maxLength?: number): string | undefined {
     for (const round of this.rounds) {
-      const number = round.phone(original, maxLength);
+      const number = drawnIn(round, original, maxLength);
       if (number !== null) return number;
     }
     const round = new ContactPointNeutralizer(
@@ -413,11 +416,27 @@ export class FictionalNumbers {
         .update(`fictional numbers ${this.rounds.length}`)
         .digest('hex'),
     );
-    const number = round.phone(original, maxLength);
+    const number = drawnIn(round, original, maxLength);
     if (number === null) return undefined;
     this.rounds.push(round);
     return number;
   }
+}
+
+/**
+ * A number drawn for `original`. One of the range already, as an earlier
+ * masking leaves it, comes back from the draw as it is, which would read as a
+ * record left unmasked: it is taken, then another is drawn, from the same
+ * number moved out of the range by its ninth digit from the end.
+ */
+function drawnIn(
+  round: ContactPointNeutralizer,
+  original: string,
+  maxLength?: number,
+): string | null {
+  const itself = round.phone(original, maxLength);
+  if (!isFictionalNumber(original)) return itself;
+  return round.phone(original.replace(/\d(?=(?:\D*\d){8}\D*$)/, '1'), maxLength);
 }
 
 /** Add to an object's tally what a batch came to. */

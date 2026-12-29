@@ -311,6 +311,28 @@ describe('a masked record the org refuses for its phone or its email', () => {
     expect(again.rows[0].Phone).toBe(taken[10_300].Phone);
   });
 
+  it('gives another number to a record that held one kept for fiction, as an earlier masking left it', async () => {
+    const originals = Array.from({ length: 200 }, (_, i) => ({
+      Id: contact(i),
+      Phone: ['+33 6 39 98 ', '+33 (0)6 39 98 ', '0033 6 39 98 '][i % 3] + pairs(i),
+    }));
+
+    const { rows, answers, tally } = await mask(originals, stars, ({ Phone }) =>
+      /^(\+|00)33 (\(0\))?\d( \d\d){4}$/.test(String(Phone))
+        ? undefined
+        : refusal(FRENCH_WORDS, 'Phone'),
+    );
+
+    expect(answers.every(({ success }) => success)).toBe(true);
+    for (const [at, { Phone }] of rows.entries()) {
+      expect(Phone).toMatch(/^(\+|00)33 (\(0\))?6 39 98 \d{2} \d{2}$/);
+      expect(Phone).not.toBe(originals[at].Phone);
+    }
+    expect(tally.contactPoints?.fields).toEqual([
+      { field: 'Phone', kind: 'phone', otherForm: 200, emptied: 0 },
+    ]);
+  });
+
   it('counts those taken before a call that breaks', async () => {
     const points = new MaskedContactPoints(FIELDS, MASKED, KEY);
     const tally: Pick<MaskingTally, 'contactPoints'> = {};
