@@ -17,9 +17,10 @@
  * A validation rule that names neither, its error at the top of the page or on
  * another field, is read in the org by its words (`RefusingRules`): the phones
  * and emails its formula reads are written so, and a rule that reads none of
- * them leaves the record refused. Words of no rule the run could read have
- * each of the record's phones and emails written so, emptied last: the record
- * is in the org already, and left refused would keep its real values.
+ * them leaves the record refused. Words of no rule the run could read, and a
+ * rule that reads a formula field of the record, which may read them for it,
+ * have each of the record's phones and emails written so, emptied last: the
+ * record is in the org already, and left refused would keep its real values.
  *
  * What the org takes at once is written as the template says. A refusal about
  * anything else is left as it is.
@@ -284,9 +285,10 @@ export class MaskedContactPoints {
 
   /**
    * The phones and emails of a row its refusal is about: those it names, or,
-   * of a rule that names none of them, those its formula reads; of a refusal
-   * on no field in the words of no rule read, each one the row carries. None
-   * when an error is about anything else, which no other form would cure.
+   * of a rule that names none of them, those its formula reads; of one that
+   * reads a formula field, and of a refusal on no field in the words of no
+   * rule read, each one the row carries. None when an error is about anything
+   * else, which no other form would cure.
    */
   private refusedOn(details: readonly SaveErrorDetail[], row: Row): string[] {
     const carried = this.carriedBy(row);
@@ -295,9 +297,9 @@ export class MaskedContactPoints {
     for (const { statusCode, message, fields } of details) {
       let ours = among(carried, fields);
       if (ours.length === 0 && statusCode === VALIDATION_REFUSAL) {
-        const reads = this.validation?.rules.of(this.validation.objectApiName, message)?.reads;
-        if (reads) ours = among(carried, reads);
-        else if (fields.length === 0) {
+        const rule = this.validation?.rules.of(this.validation.objectApiName, message);
+        if (rule?.reads) ours = among(carried, rule.reads);
+        else if (fields.length === 0 || rule?.partly) {
           unnamed = true;
           continue;
         }

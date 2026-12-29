@@ -6,6 +6,7 @@ import {
   type UpdateAnswer,
 } from './maskedContactPoints.js';
 import type { MaskingTally } from './maskingTally.js';
+import type { FieldOfARefusal } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 
@@ -186,14 +187,14 @@ describe('a masked record the org refuses for its phone or its email', () => {
     });
     const WORDS = 'Write it the way we do';
 
-    /** The points of a run into an org that holds one rule, of this formula. */
-    const ruled = (formula: string) => {
+    /** The points of a run into an org that holds one rule, of this formula, over these fields. */
+    const ruled = (formula: string, fields?: FieldOfARefusal[]) => {
       const org = new ValidationRulesOrg([
         { object: 'Contact', name: 'Our_Way', message: WORDS, formula },
       ]);
       const points = new MaskedContactPoints(FIELDS, MASKED, KEY, undefined, {
         objectApiName: 'Contact',
-        rules: new RefusingRules(org.reads()),
+        rules: new RefusingRules(org.reads(fields ? { fields } : {})),
       });
       return { points, org };
     };
@@ -226,6 +227,28 @@ describe('a masked record the org refuses for its phone or its email', () => {
       expect(answers[0].success).toBe(false);
       expect(tally.contactPoints).toBeUndefined();
       expect(org.asked).toHaveLength(2);
+    });
+
+    it('has every phone and email written another way, emptied last, for a rule that reads a formula field', async () => {
+      for (const shownOn of [[], ['LastName']]) {
+        const { points } = ruled('NOT(Email_Is_Fine__c)', [
+          { name: 'Email_Is_Fine__c', calculated: true },
+        ]);
+
+        const { rows, calls, answers } = await mask(
+          [row],
+          masks,
+          ({ Email }) => (Email === null ? undefined : refusal(WORDS, ...shownOn)),
+          { points },
+        );
+
+        expect(answers[0].success).toBe(true);
+        expect(rows[0]).toMatchObject({ LastName: 'Roe', Email: null });
+        expect(calls[0][0]).toMatchObject({
+          Email: 'user-1@example.com.test',
+          Phone: expect.stringMatching(/^06 39 98 /),
+        });
+      }
     });
 
     it('has every phone and email written another way on words of no rule of the org', async () => {

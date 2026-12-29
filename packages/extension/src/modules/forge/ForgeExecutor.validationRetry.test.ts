@@ -407,7 +407,8 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
   /**
    * {@link deps} for a contact with an address, whose target runs `rules` and
    * refuses, at the top of the page or on `shownOn`, a contact `refuses` finds
-   * against them. It holds the contacts of `held`.
+   * against them. It holds the contacts of `held`, and describes `formulas`
+   * among the fields of a contact.
    */
   function depsWithRules(
     rules: readonly OrgRule[],
@@ -416,7 +417,13 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
       required = false,
       shownOn = [],
       held = [],
-    }: { required?: boolean; shownOn?: readonly string[]; held?: readonly SoqlRow[] } = {},
+      formulas = [],
+    }: {
+      required?: boolean;
+      shownOn?: readonly string[];
+      held?: readonly SoqlRow[];
+      formulas?: readonly string[];
+    } = {},
   ): ReturnType<typeof deps> & { rules: ValidationRulesOrg } {
     const org = new ValidationRulesOrg(rules);
     const d = deps([]);
@@ -431,7 +438,18 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
     d.describeFields = async (at, objectName) => {
       const fields = await describeFields(at, objectName);
       return objectName === 'Contact'
-        ? [...fields, { ...contact, nillable: !required || at === 'src' }]
+        ? [
+            ...fields,
+            { ...contact, nillable: !required || at === 'src' },
+            ...formulas.map((name) => ({
+              name,
+              queryable: true,
+              createable: false,
+              isReference: false,
+              type: 'boolean',
+              calculated: true as const,
+            })),
+          ]
         : fields;
     };
     const reads = org.reads({ rows: { Contact: held } });
@@ -558,6 +576,17 @@ describe('ForgeExecutor — a row a validation rule refused without naming a fie
       'in the words of no validation rule the run could read. The run wrote Phone, Email ' +
         'unreachable in it: none of the other forms that reach no one was taken',
     );
+  });
+
+  it('writes it under .test for a rule that reads the address through a formula field', async () => {
+    const fine = { ...NO_INVALID, formula: 'NOT(Email_Is_Fine__c)' };
+    const d = depsWithRules([fine], refusesInvalid, { formulas: ['Email_Is_Fine__c'] });
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    expect(contactsOf(d)).toHaveLength(2);
+    expect(contactsOf(d)[1]).toMatchObject({ Email: 'jane@acme.com.test' });
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 0, errors: [] });
   });
 
   describe('for a contact the target already holds', () => {

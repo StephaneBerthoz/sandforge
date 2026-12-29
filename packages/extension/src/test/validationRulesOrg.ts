@@ -86,10 +86,11 @@ export class ValidationRulesOrg {
 
   /**
    * What the org answers of a refusal: its rules, the fields of an object as
-   * its describe gives them, and its records, by object.
+   * its describe gives them — unless told, the custom ones its rules read, none
+   * of them a formula — and its records, by object.
    */
   reads({
-    fields = [],
+    fields = this.customFieldsRead(),
     rows = {},
   }: {
     fields?: readonly FieldOfARefusal[];
@@ -106,6 +107,11 @@ export class ValidationRulesOrg {
         return selectFrom(rows[statement.object] ?? [], statement);
       },
     };
+  }
+
+  private customFieldsRead(): FieldOfARefusal[] {
+    const names = this.rules.flatMap(({ formula }) => formula?.match(/\b\w+__c\b/g) ?? []);
+    return [...new Set(names)].map((name) => ({ name }));
   }
 
   private idOf(index: number): string {

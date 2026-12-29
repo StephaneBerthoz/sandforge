@@ -326,6 +326,103 @@ describe('goesAgainWith', () => {
   });
 });
 
+describe('a row refused by a rule that reads a formula field', () => {
+  const FINE = 'Address_Is_Fine__c';
+  /** The describe of an org where that field is a formula, over an address and a number. */
+  const fields = [{ name: FINE, calculated: true }, { name: 'Phone__c' }];
+  const pure: OrgRule = { ...RULE, formula: `NOT(${FINE})` };
+  const mixed: OrgRule = { ...RULE, formula: `AND(NOT(ISBLANK(ToAddress)), NOT(${FINE}))` };
+  const UNDER = {
+    ...ROW,
+    ToAddress: 'jane@acme.com.test',
+    CcAddress: 'joe@acme.com.test',
+  };
+  const FORMS = [
+    { ...UNDER, Phone__c: '+33 (0)6 39 98 12 34' },
+    { ...UNDER, Phone__c: '+33(0)639981234' },
+  ];
+  const lastWithout = (gone: string): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(FORMS[1]).filter(([field]) => field !== gone));
+
+  it('has no list of what the rule reads, and names the formula field', async () => {
+    const refused = row([at(NO_INVALID)]);
+    const rules = await readFor(new ValidationRulesOrg([pure]).reads({ fields }), refused);
+
+    expect(rules.of('EmailMessage', NO_INVALID)).toEqual({
+      names: ['No_Invalid'],
+      partly: { reads: [FINE], notFollowed: [{ field: FINE, formula: true }] },
+    });
+  });
+
+  it('goes again in every other form, and never without a field', async () => {
+    const refused = row([at(NO_INVALID)]);
+    const rules = await readFor(new ValidationRulesOrg([pure]).reads({ fields }), refused);
+    const tried: FormsTried = new Map();
+
+    expect(await sends(refused, rules, tried)).toEqual(FORMS);
+    expect(readByItsWordsNote(refused, { tried, rules })).toBe(
+      'Validation rule No_Invalid of the target refused the row without naming a field. It ' +
+        'reads Address_Is_Fine__c, a formula field the run does not follow. The run wrote ' +
+        'ToAddress, CcAddress, Phone__c unreachable in it: none of the other forms that reach ' +
+        'no one was taken, and a row never goes without a field on a guess.',
+    );
+  });
+
+  it('goes without the address the rule reads itself, once no form of any was taken', async () => {
+    const refused = row([at(NO_INVALID)]);
+    const rules = await readFor(new ValidationRulesOrg([mixed]).reads({ fields }), refused);
+    const last = lastWithout('ToAddress');
+    const tried: FormsTried = new Map();
+
+    expect(await sends(refused, rules, tried)).toEqual([...FORMS, last]);
+    expect(readByItsWordsNote({ ...refused, payload: last }, { tried, rules })).toBe(
+      'Validation rule No_Invalid of the target refused the row without naming a field. It ' +
+        'reads Address_Is_Fine__c, a formula field the run does not follow. The run wrote ' +
+        'CcAddress, Phone__c, ToAddress unreachable in it: none of the other forms that reach ' +
+        'no one was taken, nor the row without ToAddress.',
+    );
+  });
+
+  it('goes again in every other form before it goes without the other field the rule shows its error on', async () => {
+    const refused = row([at(NO_INVALID, 'Subject')]);
+    const rules = await readFor(new ValidationRulesOrg([pure]).reads({ fields }), refused);
+    const last = lastWithout('Subject');
+
+    expect(await sends(refused, rules)).toEqual([...FORMS, last]);
+    const alone = { ...refused, contactPointsOnly: true as const };
+    expect(await sends(alone, rules)).toEqual(FORMS);
+  });
+
+  it('is read so for a custom field the target does not describe, and for no field that is no formula', async () => {
+    const refused = row([at(NO_INVALID)]);
+    const org = new ValidationRulesOrg([pure]);
+    const hidden = await readFor(org.reads({ fields: [] }), refused);
+    const failed = await readFor(
+      { ...org.reads(), describe: () => Promise.reject(new Error('INSUFFICIENT_ACCESS')) },
+      refused,
+    );
+    for (const rules of [hidden, failed]) {
+      expect(await sends(refused, rules)).toEqual(FORMS);
+      expect(readByItsWordsNote(refused, { rules })).toContain(
+        'It reads Address_Is_Fine__c, which the target does not describe to the user the run ' +
+          'writes as, and may be a formula field.',
+      );
+    }
+
+    const plain = await readFor(org.reads({ fields: [{ name: FINE }] }), refused);
+    expect(plain.of('EmailMessage', NO_INVALID)).toEqual({ names: ['No_Invalid'], reads: [FINE] });
+    expect(await sends(refused, plain)).toEqual([]);
+  });
+
+  it('has the target describe the object once, for the first rule that reads a field', async () => {
+    const reads = new ValidationRulesOrg([pure, { ...mixed, message: 'Another' }]).reads();
+    const describe = vi.fn(async () => fields);
+    await readFor({ ...reads, describe }, row([at(NO_INVALID)]), row([at('Another')]));
+
+    expect(describe).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a row the target may have refused as a duplicate', () => {
   const EMAIL = 'jane@acme.com.invalid';
   const HOLDER = '003000000000009AAA';

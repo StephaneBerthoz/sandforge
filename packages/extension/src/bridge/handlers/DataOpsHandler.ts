@@ -6958,6 +6958,7 @@ export class DataOpsHandler implements DomainHandler {
           noteApiUsage('dataops:anonymize validation rules');
           return records;
         },
+        describe: async (name) => (await described.describe(name)).fields,
       });
       /** Whether a cancel stopped the run before every record it was for was masked. */
       let cancelled = false;

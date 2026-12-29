@@ -16,7 +16,10 @@
  * translated into the running user's language, a formula the org keeps to
  * itself — say no field at all: the row's addresses and numbers are tried in
  * their other forms all the same, which costs a few calls and changes nothing
- * a reader misses, but it never goes without one of them on a guess.
+ * a reader misses, but it never goes without one of them on a guess. So does a
+ * rule that reads a formula field of the record: that field may read the
+ * address for it, and the run does not follow it. The row then goes without
+ * what the rule reads itself, and nothing else.
  *
  * Nor does a row go again past a duplicate check, which another form of the
  * value it matched on would get it through: a refusal that quotes a duplicate
@@ -46,13 +49,27 @@ import { ValuesHeld, type ValueAsked, type ValueHeld } from './valuesHeld.js';
 export interface RuleMet {
   /** Their API names, with the namespace of a packaged one. */
   readonly names: readonly string[];
-  /** The fields their formulas read, of all of them; absent when one was not read. */
+  /** The fields their formulas read, of all of them; absent when one was not read, or not to the end. */
   readonly reads?: readonly string[];
+  /** Set in place of `reads` when one reads a field that may read others for it. */
+  readonly partly?: {
+    /** The fields their formulas read themselves. */
+    readonly reads: readonly string[];
+    /** Of them, the formula fields, and those the target did not describe. */
+    readonly notFollowed: readonly FieldNotFollowed[];
+  };
   /**
    * Set when one of them may be a duplicate check, as a trigger may: its
    * formula was not read, or looks another record up.
    */
   readonly mayLookUp?: true;
+}
+
+/** A field a rule reads whose own formula, if it has one, the run does not read. */
+export interface FieldNotFollowed {
+  readonly field: string;
+  /** Whether the target describes it as a formula; false, it does not describe it. */
+  readonly formula: boolean;
 }
 
 /** A row the target refused, as the decision reads it. */
@@ -108,6 +125,7 @@ interface ListedRule {
   readonly words: string;
   reads?: Promise<void>;
   fields?: readonly string[];
+  notFollowed?: readonly FieldNotFollowed[];
   /** Whether its formula looks another record up. */
   looksUp?: boolean;
 }
@@ -236,7 +254,7 @@ export class RefusingRules {
     const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter((rule) =>
       words.has(rule.words),
     );
-    await Promise.all(met.map((rule) => (rule.reads ??= this.readFormula(rule))));
+    await Promise.all(met.map((rule) => (rule.reads ??= this.readFormula(objectApiName, rule))));
   }
 
   /** The rules read of an object whose message is `message`; nothing when none is. */
@@ -248,9 +266,11 @@ export class RefusingRules {
     if (met.length === 0) return undefined;
     const names = met.map((rule) => rule.name);
     if (met.some((rule) => rule.fields === undefined)) return { names, mayLookUp: true };
+    const reads = [...new Set(met.flatMap((rule) => rule.fields ?? []))];
+    const notFollowed = met.flatMap((rule) => rule.notFollowed ?? []);
     return {
       names,
-      reads: [...new Set(met.flatMap((rule) => rule.fields ?? []))],
+      ...(notFollowed.length > 0 ? { partly: { reads, notFollowed } } : { reads }),
       ...(met.some((rule) => rule.looksUp) ? { mayLookUp: true as const } : {}),
     };
   }
@@ -280,7 +300,7 @@ export class RefusingRules {
     );
   }
 
-  private async readFormula(rule: ListedRule): Promise<void> {
+  private async readFormula(objectApiName: string, rule: ListedRule): Promise<void> {
     const { tooling } = this.reads;
     if (!tooling) return;
     try {
@@ -295,11 +315,31 @@ export class RefusingRules {
           ? (metadata as { errorConditionFormula?: unknown }).errorConditionFormula
           : undefined;
       if (typeof formula !== 'string') return;
-      rule.fields = fieldsReadBy(formula);
+      const fields = fieldsReadBy(formula);
+      if (!fields) return;
+      rule.notFollowed = await this.notFollowed(objectApiName, fields);
       rule.looksUp = LOOKS_UP.test(formula);
+      rule.fields = fields;
     } catch {
       // Unread, the rule stays known by its name alone.
     }
+  }
+
+  /**
+   * Of the fields a rule reads, those that may read others for it: the ones the
+   * target describes as formulas, and the custom ones it does not describe — it
+   * leaves out a field the user the run writes as may not see.
+   */
+  private async notFollowed(
+    objectApiName: string,
+    fields: readonly string[],
+  ): Promise<FieldNotFollowed[]> {
+    const described = fields.length > 0 ? await this.fieldsOf(objectApiName) : undefined;
+    return fields.flatMap((field) => {
+      const known = described?.get(field.toLowerCase());
+      if (known ? known.calculated !== true : !/__c$/i.test(field)) return [];
+      return [{ field, formula: known !== undefined }];
+    });
   }
 }
 
@@ -337,7 +377,13 @@ function readByItsWords(detail: SaveErrorDetail, row: RefusedRow): boolean {
 /** What an error asks of the row: see {@link goesAgainWith}. */
 type Asked =
   | { readonly by: 'its-fields' }
-  | { readonly by: 'its-words'; readonly fields: readonly string[]; readonly guess: boolean }
+  | {
+      readonly by: 'its-words';
+      /** The contact points of the row to try in their other forms. */
+      readonly fields: readonly string[];
+      /** Those the row may go without, once every form is refused: the ones known to be read. */
+      readonly without: readonly string[];
+    }
   | { readonly by: 'nothing' };
 
 /** How one error of a refusal is settled: by the fields it names, by its words, or not at all. */
@@ -348,19 +394,22 @@ function askedBy(
   { tried, rules }: Pick<SendAgain, 'tried' | 'rules'>,
 ): Asked {
   if (!readByItsWords(detail, row)) return { by: 'its-fields' };
-  const reads = rules?.of(row.objectApiName, detail.message)?.reads;
-  const fields = reads ? readAmong(held, reads) : [];
+  const rule = rules?.of(row.objectApiName, detail.message);
+  const without = readAmong(held, rule?.reads ?? rule?.partly?.reads ?? []);
+  // One that reads a field not followed may read any of them.
+  const fields = rule?.partly ? held : without;
+  const byItsWords: Asked = fields.length > 0 ? { by: 'its-words', fields, without } : NOTHING;
   if (shownOn(detail, row).length > 0 && !row.contactPointsOnly) {
     // Shown on another field of the row: the forms of what the rule reads go
     // first, for they lose nothing; then the row goes without that field.
     const left = fields.some((field) => nextFormOf(field, row.payload, row.fieldOf, tried));
-    return left ? { by: 'its-words', fields, guess: false } : { by: 'its-fields' };
+    return left ? byItsWords : { by: 'its-fields' };
   }
-  if (reads) return fields.length > 0 ? { by: 'its-words', fields, guess: false } : NOTHING;
+  if (rule?.reads || rule?.partly) return byItsWords;
   // Words of no rule known, on a field the row leaves empty or does not go
   // without: that field is what the target wants something of.
   if (detail.fields.length > 0 || held.length === 0) return NOTHING;
-  return { by: 'its-words', fields: held, guess: true };
+  return { by: 'its-words', fields: held, without: [] };
 }
 
 const NOTHING: Asked = { by: 'nothing' };
@@ -392,7 +441,8 @@ export interface SendAgain {
  * another has one left; then the row goes without them, never without one the
  * target requires. A rule that reads none of them refuses the row whatever
  * form they are in, and the row is not sent again. Words of no rule known try
- * every contact point of the row so, and stop there.
+ * every contact point of the row so, and stop there; so does a rule that reads
+ * a field not followed, but for the contact points it reads itself.
  *
  * A refusal that quotes a duplicate has the row sent no more, and so has one
  * in words of no rule known of a row whose values the target holds, or could
@@ -402,6 +452,8 @@ export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | unde
   const held = unreachableHeld(row);
   const byField: SaveErrorDetail[] = [];
   const read = new Map<string, FieldToLeaveOut>();
+  /** The fields read that the row may go without, and whether an error leaves it none of its own. */
+  const spared = new Set<string>();
   let guessed = false;
   for (const detail of row.details ?? []) {
     if (quotesADuplicate(detail.message)) return undefined;
@@ -412,7 +464,8 @@ export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | unde
       byField.push(detail);
       continue;
     }
-    guessed ||= asked.guess;
+    guessed ||= asked.without.length === 0;
+    for (const field of asked.without) spared.add(field);
     for (const field of asked.fields) {
       if (read.has(field)) continue;
       read.set(field, { field, refusedBy: 'validation-rule', reason: codeAndMessage(detail) });
@@ -432,7 +485,9 @@ export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | unde
   if (goes.some(required)) return undefined;
   if (Object.keys(step.forms).length > 0) return { forms: step.forms, leftOut: goes };
   if (guessed) return undefined;
-  const leftOut = step.leftOut.filter((field) => !required(field));
+  const leftOut = step.leftOut.filter(
+    (left) => !required(left) && (byName.has(left.field) || spared.has(left.field)),
+  );
   return leftOut.length > 0 ? { forms: {}, leftOut } : undefined;
 }
 
@@ -489,9 +544,10 @@ export function readByItsWordsNote(
     .filter((detail) => readByItsWords(detail, row))
     .flatMap((detail): string[] => {
       const rule = rules.of(row.objectApiName, detail.message);
-      const read = rule?.reads ? readAmong(ours, rule.reads) : held;
+      const reads = rule?.reads ?? rule?.partly?.reads;
+      const read = rule?.reads ? readAmong(ours, rule.reads) : rule?.partly ? ours : held;
       const named = detail.fields.length > 0;
-      if (named ? !rule?.reads || read.length === 0 : !rule?.reads && read.length === 0) return [];
+      if (named ? !reads || read.length === 0 : !reads && read.length === 0) return [];
       const which = rule && `Validation rule ${rule.names.join(', ')} of the target`;
       const refused = `refused the row ${named ? `on ${detail.fields.join(', ')}` : 'without naming a field'}`;
       if (read.length === 0) {
@@ -504,20 +560,45 @@ export function readByItsWordsNote(
       const what = rule?.reads
         ? `${which} ${refused}. It reads ${fields}, which the run wrote unreachable`
         : `${
-            which
-              ? `${which} ${refused}, and its formula could not be read`
-              : `The target ${refused}, in the words of no validation rule the run could read`
+            rule?.partly
+              ? `${which} ${refused}. It reads ${notFollowedWords(rule.partly.notFollowed)}`
+              : which
+                ? `${which} ${refused}, and its formula could not be read`
+                : `The target ${refused}, in the words of no validation rule the run could read`
           }. The run wrote ${fields} unreachable in it`;
       const left = read.some((field) => nextFormOf(field, row.payload, row.fieldOf, forms));
       if (left) return [`${what}: refused for something else too, it was not sent again.`];
       const none = `${what}: none of the other forms that reach no one was taken`;
-      if (!rule?.reads) return [`${none}, and a row never goes without a field on a guess.`];
-      const required = read.filter((field) => row.fieldOf(field)?.required === true);
+      const spared = readAmong(read, reads ?? []);
+      if (spared.length === 0) return [`${none}, and a row never goes without a field on a guess.`];
+      const required = spared.filter((field) => row.fieldOf(field)?.required === true);
       if (required.length > 0) {
         return [`${none}, and the target requires ${required.join(', ')}.`];
       }
-      const without = read.every((field) => heldKeyOf(row.payload, field) === undefined);
-      return [`${none}${without ? ', nor the row without it' : ''}.`];
+      const without = spared.every((field) => heldKeyOf(row.payload, field) === undefined);
+      const it = rule?.partly ? spared.join(', ') : 'it';
+      return [`${none}${without ? `, nor the row without ${it}` : ''}.`];
     });
   return notes.length > 0 ? [...new Set(notes)].join(' ') : undefined;
+}
+
+/** The fields a rule reads that the run did not follow, as its note names them. */
+function notFollowedWords(fields: readonly FieldNotFollowed[]): string {
+  const said = (formula: boolean, one: string, several: string): string[] => {
+    const names = [...new Set(fields.filter((f) => f.formula === formula).map((f) => f.field))];
+    if (names.length === 0) return [];
+    return [`${names.join(', ')}, ${names.length > 1 ? several : one}`];
+  };
+  return [
+    ...said(
+      true,
+      'a formula field the run does not follow',
+      'formula fields the run does not follow',
+    ),
+    ...said(
+      false,
+      'which the target does not describe to the user the run writes as, and may be a formula field',
+      'which the target does not describe to the user the run writes as, and may be formula fields',
+    ),
+  ].join('; and ');
 }

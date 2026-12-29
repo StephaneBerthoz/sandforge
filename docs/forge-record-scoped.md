@@ -487,12 +487,18 @@ update or an upsert writes over left aside: when it does, the row stays
 refused, and its sample names that record. A refusal on no field is not tried
 again either when that read fails. A field no query filters on is not asked.
 
-A formula field that reads the address for the rule is not followed: the rule
-is taken for one that reads none.
+A rule may also read a formula field of the record (`NOT(Email_Is_Fine__c)`),
+which reads the address for it. The describe of the target tells such a field,
+and the run does not follow it: every address and number of the row is tried in
+its other forms, and the row then goes without those the rule reads itself,
+never without another. A custom field the target does not describe to the user
+the run writes as is taken for one. A masking writes every phone and email of
+such a record another way, then empties them.
 
-These reads are one request per object and one per rule met, and one for the
-values of the rows a call left refused, made only when such a refusal comes; the rows sent again are bounded as those of a rule that
-names its field.
+These reads are one request per object, one per rule met, the describe of the
+object when the run does not hold it, and one for the values of the rows a call
+left refused, made only when such a refusal comes; the rows sent again are
+bounded as those of a rule that names its field.
 
 ## From a query, or several records
 

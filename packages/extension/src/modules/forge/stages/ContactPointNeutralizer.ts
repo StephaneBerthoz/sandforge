@@ -198,12 +198,13 @@ export interface DescribedContactPoint {
   readonly unique?: boolean;
   readonly nillable?: boolean;
   readonly defaultedOnCreate?: boolean;
+  readonly calculated?: boolean;
 }
 
 /**
  * The fields of a describe as the neutralizer reads them: name, type, length,
  * whether an upsert may match on it, whether a new record may go without it,
- * and whether the org holds it unique, which also leaves a text of one line an
+ * whether it is a formula, which a rule that refuses a record is read by, and whether the org holds it unique, which also leaves a text of one line an
  * Autopilot run anonymizes as read.
  */
 export function contactPointFieldInfos(fields: readonly DescribedContactPoint[]): FieldInfo[] {
@@ -220,6 +221,7 @@ export function contactPointFieldInfos(fields: readonly DescribedContactPoint[])
     ...(field.defaultedOnCreate !== undefined
       ? { defaultedOnCreate: field.defaultedOnCreate }
       : {}),
+    ...(field.calculated === true ? { calculated: true as const } : {}),
   }));
 }
 
