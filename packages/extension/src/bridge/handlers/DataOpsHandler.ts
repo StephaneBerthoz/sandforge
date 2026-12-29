@@ -5462,6 +5462,18 @@ export class DataOpsHandler implements DomainHandler {
     );
   }
 
+  /** The key a set was masked with, the one kept for it or the window's; undefined when neither is. */
+  private async keyOfSet({ setId, keyCheck }: BackupSet): Promise<string | undefined> {
+    const kept = await this.runKeys?.load(setId).catch((err: unknown) => {
+      this.deps.log(
+        `[WARN] dataops:anonymize: the key of set ${setId} was not read: ${extractErrorMessage(err)}`,
+      );
+      return undefined;
+    });
+    const key = kept ?? this.maskingKey;
+    return keyCheck !== undefined && runKeyCheck(key) !== keyCheck ? undefined : key;
+  }
+
   /** Why a resume is refused when the key its set was masked with is not the one here. */
   private sliceKeyLostMessage(set: BackupSet, voice?: DataOpsVoice): string {
     const ways = this.sliceWays(voice);
@@ -6283,21 +6295,15 @@ export class DataOpsHandler implements DomainHandler {
        */
       let runKey = this.maskingKey;
       if (resumed?.setId !== undefined && openSet) {
-        const kept = await this.runKeys?.load(openSet.setId).catch((err: unknown) => {
-          this.deps.log(
-            `[WARN] dataops:anonymize: the key of set ${openSet.setId} was not read: ` +
-              extractErrorMessage(err),
-          );
-          return undefined;
-        });
-        runKey = kept ?? this.maskingKey;
-        if (openSet.keyCheck !== undefined && runKeyCheck(runKey) !== openSet.keyCheck) {
+        const kept = await this.keyOfSet(openSet);
+        if (kept === undefined) {
           refuseBeforeCount(
             SLICE_REFUSAL.keyLost,
             this.sliceKeyLostMessage(openSet, replies.voice),
           );
           return;
         }
+        runKey = kept;
         sliceSet = openSet;
         requestsBefore = openSet.requestsSpent;
       }
@@ -8225,14 +8231,17 @@ export class DataOpsHandler implements DomainHandler {
     return { ...offer, checkpoint: { ...offer.checkpoint, automatic: plan, ...since } };
   }
 
-  /** Why no resume carries a run on, for the values it kept: a snapshot, or a slice's, lost. */
+  /** Why no resume carries a run on, for what it kept: a snapshot, a slice's or its key, lost. */
   private async valuesLost(
     checkpoint: MaskingCheckpoint,
     openSet: BackupSet | undefined,
   ): Promise<ResumeRefused | undefined> {
     if (!openSet) return this.snapshotLost(checkpoint);
-    if (this.onCommandLine) return undefined;
-    const rowsOf = (name: string): SliceRows => this.sliceRowsOf(name, 'page');
+    const voice = this.onCommandLine ? undefined : 'page';
+    if ((await this.keyOfSet(openSet)) === undefined) {
+      return { code: SLICE_REFUSAL.keyLost, message: this.sliceKeyLostMessage(openSet, voice) };
+    }
+    const rowsOf = (name: string): SliceRows => this.sliceRowsOf(name, voice);
     const message = await slicesLost(openSet, checkpoint.objects, rowsOf);
     return message === undefined ? undefined : { code: SNAPSHOT_DAMAGED, message };
   }

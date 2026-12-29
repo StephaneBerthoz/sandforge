@@ -387,10 +387,12 @@ had inserted within the hour before the slice was read among them, which
 people with is kept in the store's keys/ until its set is done or given up, so a
 resume, in another process too, masks the same values the same way. While the
 set is open, a new run of the template is refused: --resume masks the rest, and
---abandon gives the set up. A --resume stops before it writes a slice whose
-backup file was lost or cut short since (SNAPSHOT_DAMAGED, exit 1): --abandon,
-then the same line without --resume, masks every record again. The run writes
-over REST, 200 records a call, and sends no Bulk API batch.
+--abandon gives the set up. A --resume is refused, and its dry run says so, once
+the backup file of a slice it has left to write was lost or cut short
+(SNAPSHOT_DAMAGED, exit 1), or the set's key is not in the store
+(SLICE_KEY_LOST, exit 1): --abandon, then the same line without --resume, masks
+every record again. The run writes over REST, 200 records a call, and sends no
+Bulk API batch.
 
 Before it writes, a run says what field history keeps of the fields it masks:
 the fields the history tracks, and the lines that already hold their values for
@@ -1286,7 +1288,9 @@ export function sliceRefusals(coverage: Record<string, unknown>, slices: boolean
       message:
         `set ${open.setId} of this template is still open on the org ` +
         `(${slicesReachedWords(open)}, last moved ${open.savedAt}), and a new run would mask its ` +
-        'rows again: the same line with --resume masks the rest, and --abandon gives it up',
+        (typeof coverage.resumeRefused === 'string'
+          ? `rows again. No resume carries it on: ${coverage.resumeRefused}`
+          : 'rows again: the same line with --resume masks the rest, and --abandon gives it up'),
     });
   }
   return refusals;

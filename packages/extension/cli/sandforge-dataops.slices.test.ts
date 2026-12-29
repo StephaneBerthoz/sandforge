@@ -434,6 +434,44 @@ describe('sandforge-dataops in slices', () => {
       expect(org.row(idOf(7))?.Email).not.toBe('person7@example.com');
     });
 
+    it('says in the dry run of a resume, and of a new run, that the backup of the slice it stopped in is gone, as the resume then does', async () => {
+      const org = new SlicedOrg(contactsOf(250));
+      org.refuse.set(idOf(7), 'Blocked by a validation rule');
+      expect(await run(org, ...line('--slices', '--yes'))).toBe(3);
+      org.refuse.clear();
+      const setId = String(sets()[0]?.setId);
+      const file = readdirSync(join(store, 'backups')).find((name) =>
+        name.startsWith(`${setId}-s0001__Contact`),
+      );
+      rmSync(join(store, 'backups', String(file)));
+      const would = (): { codes?: string[]; words: string } => {
+        const answer = JSON.parse(stdout) as {
+          wouldBeRefused?: string[];
+          wouldBeRefusedCodes?: string[];
+        };
+        return { codes: answer.wouldBeRefusedCodes, words: String(answer.wouldBeRefused) };
+      };
+
+      expect(await run(org, ...line('--slices', '--resume', '--dry-run', '--json'))).toBe(1);
+      expect(would().codes).toEqual(['SNAPSHOT_DAMAGED']);
+      expect(would().words).toContain('slice 1 of Contact');
+      expect(would().words).toContain('Give the set up (--abandon)');
+
+      // The way out it names is the one that works: a resume would be refused too.
+      await run(org, ...line('--slices', '--dry-run', '--json'));
+      expect(would().codes).toEqual(['SLICE_RUN_OPEN']);
+      expect(would().words).toContain('No resume carries it on');
+      expect(would().words).toContain('Give the set up (--abandon)');
+      expect(would().words).not.toContain('with --resume masks the rest');
+
+      const updates = org.journal.filter((call) => call.kind === 'update').length;
+      expect(await run(org, ...line('--slices', '--resume', '--yes', '--json'))).toBe(1);
+      expect((JSON.parse(stdout) as { refused?: { code?: string } }).refused?.code).toBe(
+        'SNAPSHOT_DAMAGED',
+      );
+      expect(org.journal.filter((call) => call.kind === 'update')).toHaveLength(updates);
+    });
+
     it('leaves the store as it is in a dry run, whatever its age, and says what a run would first remove, which the run then does', async () => {
       const org = new SlicedOrg(contactsOf(250));
       expect(await run(org, ...line('--slices', '--max-requests', '7', '--yes'))).toBe(3);

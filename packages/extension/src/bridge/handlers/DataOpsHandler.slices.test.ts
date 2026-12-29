@@ -820,8 +820,8 @@ describe('DataOpsHandler — masking in slices', () => {
     ] as const) {
       it(`stops before it writes any of a slice whose file ${what}, and the set given up, a new run masks every row`, async () => {
         const org = await killedAtSlice2();
-        cutTo('run-1-s0002', rows);
         const resumeFrom = await checkpointId();
+        cutTo('run-1-s0002', rows);
         timeline.length = 0;
 
         await send(
@@ -859,40 +859,47 @@ describe('DataOpsHandler — masking in slices', () => {
       });
     }
 
-    it('is not offered to resume on the page, which says why and that the set is given up; one whole is', async () => {
-      await killedAtSlice2();
-      handler = newHandler(false);
-      const coverage = async (): Promise<Record<string, unknown> | undefined> => {
-        await send(
-          'dataops:anonymize:coverage',
-          { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] },
-          'coverage',
+    it.each([
+      ['on the page', false, 'Abandon'],
+      ['on the command line', true, '--abandon'],
+    ])(
+      'is not offered to resume %s, which says why and that the set is given up; one whole is',
+      async (_where, commandLine, giveUp) => {
+        await killedAtSlice2();
+        handler = newHandler(commandLine);
+        const coverage = async (): Promise<Record<string, unknown> | undefined> => {
+          await send(
+            'dataops:anonymize:coverage',
+            { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] },
+            'coverage',
+          );
+          return last('dataops:anonymize:coverage:response')?.payload;
+        };
+        const whole = await coverage();
+        expect(whole).toMatchObject({ checkpoint: { id: 'run-1' }, sliceSet: { state: 'open' } });
+        expect(whole).not.toHaveProperty('resumeRefused');
+
+        cutTo('run-1-s0002', undefined);
+
+        const said = await coverage();
+        expect(said).not.toHaveProperty('checkpoint');
+        expect(said).toMatchObject({ sliceSet: { setId: 'run-1', state: 'open' } });
+        expect(said?.resumeRefusedCode).toBe('SNAPSHOT_DAMAGED');
+        expect(String(said?.resumeRefused)).toContain('slice 2 of Contact');
+        expect(String(said?.resumeRefused)).toContain(
+          `Give the set up (${giveUp}), which masks nothing more and keeps its slices to restore, ` +
+            'then run it again',
         );
-        return last('dataops:anonymize:coverage:response')?.payload;
-      };
-      const whole = await coverage();
-      expect(whole).toMatchObject({ checkpoint: { id: 'run-1' }, sliceSet: { state: 'open' } });
-      expect(whole).not.toHaveProperty('resumeRefused');
-
-      cutTo('run-1-s0002', undefined);
-
-      const said = await coverage();
-      expect(said).not.toHaveProperty('checkpoint');
-      expect(said).toMatchObject({ sliceSet: { setId: 'run-1', state: 'open' } });
-      expect(String(said?.resumeRefused)).toContain('slice 2 of Contact');
-      expect(String(said?.resumeRefused)).toContain(
-        'Give the set up (Abandon), which masks nothing more and keeps its slices to restore, ' +
-          'then run it again',
-      );
-    });
+      },
+    );
 
     it('writes none of the rows the org refused in a slice whose file is gone since', async () => {
       const org = orgOf(contactsOf(2500));
       org.refuse.set(idOf(7), 'Blocked by a validation rule');
       await send('dataops:anonymize', MASK);
       org.refuse.clear();
-      cutTo('run-1-s0001', undefined);
       const resumeFrom = await checkpointId();
+      cutTo('run-1-s0001', undefined);
       timeline.length = 0;
 
       await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2');
@@ -1398,9 +1405,16 @@ describe('DataOpsHandler — masking in slices', () => {
   it('refuses a resume elsewhere when the key its slices were masked with is not kept there', async () => {
     orgOf(contactsOf(2500));
     await send('dataops:anonymize', { ...MASK, maxRequests: 12 });
-    keys.held.clear();
     const second = newHandler();
     const resumeFrom = await checkpointId(second);
+    keys.held.clear();
+
+    // Said before the resume is asked for, by the panel and by a dry run.
+    const asked = { orgId: 'org-1', templateId: MASK.templateId, objects: ['Contact'] };
+    await send('dataops:anonymize:coverage', asked, 'coverage-lost', second);
+    const coverage = last('dataops:anonymize:coverage:response')?.payload;
+    expect(coverage?.checkpoint).toBeUndefined();
+    expect(coverage?.resumeRefusedCode).toBe('SLICE_KEY_LOST');
 
     await send('dataops:anonymize', { ...MASK, snapshot: undefined, resumeFrom }, 'run-2', second);
 
