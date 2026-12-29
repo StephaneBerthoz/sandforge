@@ -1676,8 +1676,9 @@ export const frozenLoadPayloadSchema = z.object({
   pilot: z.boolean().optional(),
   reload: z.boolean().optional(),
   writeEncrypted: z.boolean().optional(),
-  // The most records the load may insert: the count its preview gave.
-  maxRecords: z.number().int().positive().max(1_000_000).optional(),
+  // The most records the load may insert: the count its preview gave, none for
+  // a reload that only links.
+  maxRecords: z.number().int().nonnegative().max(1_000_000).optional(),
   // Mute the target's automation for the run, through its own bypass.
   muteAutomation: z.boolean().optional(),
   // Take a checkpoint of what the load writes before its first write.

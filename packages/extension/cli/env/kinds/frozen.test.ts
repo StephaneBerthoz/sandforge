@@ -569,14 +569,41 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
           objectApiName: 'Contact',
           fromFiles: 2,
           toInsert: 0,
-          toLink: 2,
-          notSent: 0,
+          toLink: 0,
+          notSent: 2,
           toPurge: 0,
           toDeactivate: 0,
         },
       ],
     });
-    expect(frozenDryRunCount(nothing).refusal).toContain('it would insert nothing');
+    expect(frozenDryRunCount(nothing).refusal).toBe(
+      'it would insert nothing and link nothing: the load sends no record of the dataset. Freeze ' +
+        'a dataset that holds records its configuration loads, or take the resource out of the file',
+    );
+  });
+
+  it('lets a reload that only links go, held to no record inserted, and says it writes none', () => {
+    const count = frozenDryRunCount(
+      answer({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            fromFiles: 2,
+            toInsert: 0,
+            toLink: 2,
+            notSent: 0,
+            toPurge: 0,
+            toDeactivate: 0,
+          },
+        ],
+      }),
+    );
+
+    expect(count.refusal).toBeUndefined();
+    expect(count.total).toBe(0);
+    expect(count.notes).toEqual([
+      'it would write no new record: 2 are in the org already, found by their identity keys',
+    ]);
   });
 
   it('names a verdict short of the load, object by object, and an unstable one as such', () => {

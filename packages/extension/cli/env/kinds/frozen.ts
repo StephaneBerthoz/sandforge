@@ -661,16 +661,20 @@ function frozenEmailsOf(plan: Record<string, unknown> | undefined): EnvDryRunCou
 /**
  * What a frozen dry run counted: per object the records a load would insert,
  * exactly, and in all what `--max-total` holds the run to. Its refusal is the
- * script's own words: the handler's, or the count gate's. A dry run that
- * would insert nothing is refused: a run held to no count is held to
- * nothing, and `--max-total` takes no nought. The storage is the documented
- * size of a record; the script estimates no request.
+ * script's own words: the handler's, or the count gate's. A dry run that said
+ * no count is refused, a run held to no count being held to nothing; and so is
+ * one that would neither insert nor link a record of the dataset. A reload that
+ * only links goes, held to none inserted: its records are the ones of the loads
+ * before it, which it keeps as its own. Refused, a dataset whose every object
+ * has identity keys was never loaded again. The storage is the documented size
+ * of a record; the script estimates no request.
  */
 export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
   const error = postedError(answer.posted);
   const said = [...(error !== undefined ? [error.message] : []), ...(answer.refusals ?? [])];
   const objects = answer.objects ?? [];
   const total = objects.reduce((sum, object) => sum + object.toInsert, 0);
+  const linked = objects.reduce((sum, object) => sum + object.toLink, 0);
   const plan = postedOf(answer.posted, 'frozen:load:preview:response')?.['plan'] as
     | Record<string, unknown>
     | undefined;
@@ -679,11 +683,21 @@ export function frozenDryRunCount(answer: FrozenDryRunAnswer): EnvDryRunCount {
       ? said.join(' ')
       : answer.objects === undefined
         ? 'the load never came to say what it would write, and a run held to no count is held to nothing'
-        : total === 0
-          ? 'it would insert nothing: every record of the dataset is one the org holds already, ' +
-            'linked by its identity keys, or one the load does not send'
+        : total === 0 && linked === 0
+          ? 'it would insert nothing and link nothing: the load sends no record of the dataset. ' +
+            'Freeze a dataset that holds records its configuration loads, or take the resource ' +
+            'out of the file'
           : undefined;
-  const notes = [...maskNotes(plan), ...alignmentNotes(plan)];
+  const notes = [
+    ...(refusal === undefined && total === 0
+      ? [
+          `it would write no new record: ${linked} are in the org already, found by their ` +
+            'identity keys',
+        ]
+      : []),
+    ...maskNotes(plan),
+    ...alignmentNotes(plan),
+  ];
   // The load's own codes: its error's, and each refusal's where it gave one for each.
   const refusals = answer.refusals ?? [];
   const codes =

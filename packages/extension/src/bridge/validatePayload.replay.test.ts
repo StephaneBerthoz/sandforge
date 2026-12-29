@@ -43,6 +43,12 @@ describe('the requests of a replay', () => {
     expect(asked.success).toBe(true);
   });
 
+  it('takes a load held to no record inserted, as a reload that only links is, and refuses a bound below', () => {
+    const load = { targetOrgId: 'org-target', reload: true };
+    expect(frozenLoadPayloadSchema.safeParse({ ...load, maxRecords: 0 }).success).toBe(true);
+    expect(frozenLoadPayloadSchema.safeParse({ ...load, maxRecords: -1 }).success).toBe(false);
+  });
+
   it('refuses a load of a replay without its choices, or with a key the choices do not have', () => {
     expect(
       frozenLoadPayloadSchema.safeParse({ targetOrgId: 'org-target', replay: REPLAY }).success,

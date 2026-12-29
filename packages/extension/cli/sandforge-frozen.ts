@@ -365,9 +365,9 @@ Options:
                          its apply takes back first; a reload that runs reads what is
                          still there
   --max-total <n>       with load: the most records it may insert — the count its dry
-                         run gave. A load, or a reload, that would insert more is
-                         refused before anything is written, the purge included; a dry
-                         run says it would be, exit 1
+                         run gave, 0 for a reload that only links. A load, or a
+                         reload, that would insert more is refused before anything is
+                         written, the purge included; a dry run says it would be, exit 1
   --dry-run              with load: say what the load would do — per object, what it
                          would insert, link, drop, rewrite and purge — and write nothing
   --write-encrypted      with load: write the fields the target encrypts as the dataset
@@ -955,9 +955,9 @@ export function parseArgs(argv: string[]): CliArgs {
       process.stderr.write('--max-total goes with load. Run with --help.\n');
       process.exit(2);
     }
-    if (raw === undefined || !/^\d+$/.test(raw) || maxTotal < 1 || maxTotal > MAX_TOTAL) {
+    if (raw === undefined || !/^\d+$/.test(raw) || maxTotal > MAX_TOTAL) {
       process.stderr.write(
-        `--max-total takes a whole number from 1 to ${MAX_TOTAL}, not "${raw ?? ''}".\n`,
+        `--max-total takes a whole number from 0 to ${MAX_TOTAL}, not "${raw ?? ''}".\n`,
       );
       process.exit(2);
     }

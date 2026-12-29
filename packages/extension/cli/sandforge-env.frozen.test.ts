@@ -644,6 +644,77 @@ describe('plan and apply a frozen resource', () => {
     expect(after.plan.actions[0]?.why).not.toContain('not fully checked');
   });
 
+  describe('whose objects all have identity keys', () => {
+    beforeEach(() => {
+      writeFileSync(
+        join(project, 'frozen', 'claims.frozen.json'),
+        JSON.stringify({
+          rootObject: 'Account',
+          axes: [],
+          edgeCases: [],
+          presenceKeys: { Account: 'Name' },
+          identityKeys: { Account: ['Name'], Contact: ['LastName'] },
+        }),
+      );
+    });
+
+    const ids = (object: string): unknown[] => named(object, 'claim').map((row) => row['Id']);
+
+    it('replaces it by a reload that only links, the state noting it, and destroy still takes its records back', async () => {
+      const applied = await apply();
+      expect(applied.code, applied.said).toBe(0);
+      const loaded = [...ids('Account'), ...ids('Contact')];
+      expect(loaded).toHaveLength(4);
+      const moved = join(dir, 'moved', 'claims');
+      cpSync(datasetDir, moved, { recursive: true });
+      rmSync(datasetDir, { recursive: true, force: true });
+      process.env['SANDFORGE_CLAIMS_DATASET'] = moved;
+      expect((await plan()).plan.actions[0]?.why).toContain('not fully checked');
+      const from = world.calls.length;
+
+      const again = await apply('--replace', 'claims');
+
+      expect(again.code, again.said).toBe(0);
+      expect(again.result.steps.find((step) => step.resource === 'claims')).toMatchObject({
+        phase: 'run',
+        status: 'applied',
+        exitCode: 0,
+      });
+      // Held to the count its dry run gave, none, and the records are the ones it loaded.
+      const reload = world.calls
+        .slice(from)
+        .find((call) => call.script === 'sandforge-frozen' && call.args.includes('--max-total'));
+      expect(reload?.args.join(' ')).toContain('--reload');
+      expect(reload?.args.join(' ')).toContain('--max-total 0');
+      expect([...ids('Account'), ...ids('Contact')]).toEqual(loaded);
+      const after = await plan('--fail-on-drift');
+      expect(after.code, after.said).toBe(0);
+      expect(after.plan.actions[0]).toMatchObject({ action: 'keep' });
+      expect(after.plan.actions[0]?.why).not.toContain('not fully checked');
+
+      const gone = await run(['destroy', '--org', 'TGT', '--yes', '--json']);
+      expect(gone.code, gone.said).toBe(0);
+      expect([...ids('Account'), ...ids('Contact')]).toEqual([]);
+    });
+
+    it('applies the same records frozen again under another version, once the file pins it', async () => {
+      await apply();
+      const refrozen = await freezeDataset(join(dir, 'datasets', 'claims-2'), {
+        accounts: 2,
+        perAccount: 1,
+        mark: 'claim',
+        version: '1.0.1',
+      });
+      process.env['SANDFORGE_CLAIMS_DATASET'] = refrozen;
+      writeFile(file({}, { version: '1.0.1', digest: await frozenDatasetDigest(refrozen) }));
+
+      const applied = await apply();
+
+      expect(applied.code, applied.said).toBe(0);
+      expect((await plan()).plan.actions[0]).toMatchObject({ action: 'keep' });
+    });
+  });
+
   it('replaces it when its dataset changed, in one run, a reload: the records of the load before purged, its run taken back', async () => {
     await apply();
     const before = new Set(named('Account', 'claim').map((row) => row['Id']));

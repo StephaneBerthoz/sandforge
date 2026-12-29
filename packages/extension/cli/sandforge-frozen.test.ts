@@ -342,7 +342,13 @@ describe('parseArgs', () => {
     expect(parseArgs(argv('load', '--config', 'f.json', '--target', 'TGT'))).not.toHaveProperty(
       'maxTotal',
     );
-    for (const bad of ['0', '1.5', '-3', 'many', '1000001']) {
+    // A reload that only links inserts none, and is held to it.
+    expect(
+      parseArgs(
+        argv('load', '--config', 'f.json', '--target', 'TGT', '--reload', '--max-total', '0'),
+      ),
+    ).toMatchObject({ maxTotal: 0 });
+    for (const bad of ['1.5', '-3', 'many', '1000001']) {
       expect(
         refuse('load', '--config', 'f.json', '--target', 'TGT', '--max-total', bad),
       ).toMatchObject({ code: 2, message: expect.stringContaining('--max-total takes') });
