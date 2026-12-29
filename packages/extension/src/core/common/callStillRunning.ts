@@ -16,6 +16,9 @@ export const CALL_UNDERWAY = 'CALL_UNDERWAY';
 /** How long Salesforce lets one transaction run, at most. */
 export const LONGEST_CALL_MS = 10 * 60_000;
 
+/** {@link LONGEST_CALL_MS}, as a sentence that sends someone to look for a call's records says it. */
+export const LONGEST_CALL_WORDS = 'the longest a call runs';
+
 /**
  * How long a call sent at `sentAt` may still run at `orgNow`, in
  * milliseconds, both dates by the org's clock; 0 once it has ended whatever

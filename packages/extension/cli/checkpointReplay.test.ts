@@ -5,6 +5,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -1069,6 +1070,38 @@ describe('sandforge checkpoint replay', () => {
     expect(await run(world, ...of(world, '--remove', '--yes'))).toBe(0);
     expect(held(world)).toEqual({ accounts: 0, contacts: 0 });
     expect(stdout).toContain('removal: SUCCESS');
+  });
+
+  it('settles at a word the call of a replay killed during its first, naming that word and no file to delete', async () => {
+    const world = await made();
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    const { dir } = world.replays.folderOf(SOURCE_ORG_ID, world.checkpoint.checkpointId);
+    const mapping = join(dir, `referenceid-mapping.${TARGET_ORG_ID}.json`);
+    const sentAt = '2026-12-01T10:02:00.000Z';
+    // The replay's own mapping gone, a journal names one call and nothing else.
+    const journal = mapping.replace(/\.json$/, '.load-1796119200000.ndjson');
+    writeFileSync(
+      journal,
+      [
+        { journal: { startedAt: '2026-12-01T10:00:00.000Z', pid: 2_147_483_646 } },
+        { at: sentAt, object: 'Contact', sending: 150 },
+      ]
+        .map((line) => `${JSON.stringify(line)}\n`)
+        .join(''),
+    );
+    rmSync(mapping);
+
+    expect(await run(world, ...of(world, '--remove', '--preview'))).toBe(0);
+    const word = `--accept-unread-call Contact@${sentAt}`;
+    expect(stdout + stderr).toContain(`${word} settles the call at your word, deleting nothing`);
+    expect(stdout + stderr).not.toContain('.load-1796119200000.ndjson');
+    // Until then the next replay into the org is refused for the call.
+    expect(await run(world, ...of(world, '--yes'))).toBe(1);
+
+    expect(await run(world, ...of(world, '--remove', ...word.split(' ')))).toBe(0);
+    expect(existsSync(journal)).toBe(true);
+    expect(await run(world, ...of(world, '--remove', '--preview'))).toBe(0);
+    expect(stdout + stderr).not.toContain('--accept-unread-call');
   });
 
   describe('into a sandbox the editor marks Staging', () => {

@@ -381,7 +381,7 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
     expect(stderr).not.toContain('stopped during a call');
   });
 
-  it('says the call of a load killed during its first, which no removal reads, and how to stop it being named', async () => {
+  it('says the call of a load killed during its first, which no removal reads, and the word that settles it', async () => {
     const journal = killedJournal(dir, [{ at: CALL_AT, object: 'Contact', sending: 3 }]);
 
     expect(await remove('--preview', '--json')).toBe(0);
@@ -392,12 +392,65 @@ describe('sandforge-frozen remove, of a load killed during a call', () => {
         'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
         'removal or sweep reads them\n',
     );
-    expect(stderr).toContain(`delete ${typedWord(journal)}, and no removal names the call again`);
+    const word = /(\S+ remove .*) (--accept-unread-call \S+) settles the call/.exec(stderr);
+    expect(word?.[2]).toBe(`--accept-unread-call Contact@${CALL_AT}`);
+    expect(stderr).toContain(`--config ${typedWord(configPath)} --target TGT --accept-unread-call`);
+    // Deleted at a word of the line, the file took with it what refuses the next load.
+    expect(stderr).not.toContain(typedWord(journal));
     expect(JSON.parse(stdout)).toMatchObject({
       ended: true,
       inFlightCall: CALL,
       unrecordedCalls: [CALL],
     });
+    // The way out it names goes through.
+    expect(await remove('--accept-unread-call', `Contact@${CALL_AT}`)).toBe(0);
+    expect(await remove('--preview', '--json')).toBe(0);
+    expect(JSON.parse(stdout)).not.toHaveProperty('unrecordedCalls');
+  });
+
+  describe('while the org may still be running the call', () => {
+    const SENT = new Date(Date.now() - 6_000).toISOString();
+    const RETRY = new Date(Math.ceil((Date.parse(SENT) + 600_000) / 1000) * 1000)
+      .toISOString()
+      .replace('.000Z', 'Z');
+
+    it.each([['--preview'], ['--sweep-list'], ['--yes']])(
+      'says of a load killed during its first call when to ask again, exit 3, and no file to delete: %s',
+      async (option) => {
+        // Told to look for the records at once and to delete the journal, a
+        // person found none, and the next load wrote what the org had by then.
+        const journal = killedJournal(dir, [{ at: SENT, object: 'Contact', sending: 3 }], SENT);
+
+        expect(await remove(option, '--json')).toBe(3);
+
+        expect(stderr).toContain(`ask again from ${RETRY}, in about 10 minute(s)`);
+        expect(stderr).not.toContain('look for them');
+        expect(stderr).not.toContain(typedWord(journal));
+        expect(JSON.parse(stdout)).toMatchObject({
+          unrecordedCalls: [{ objectApiName: 'Contact', rows: 3, at: SENT, retryAt: RETRY }],
+        });
+        expect(existsSync(journal)).toBe(true);
+        // Nor does the word settle it before then.
+        expect(await remove('--accept-unread-call', `Contact@${SENT}`)).toBe(1);
+      },
+    );
+
+    it.each([['--preview'], ['--sweep-list'], ['--yes']])(
+      'ends on 3 beside a load whose own calls all answered: %s',
+      async (option) => {
+        killedJournal(dir, WROTE_ACCOUNT_AND_CASE);
+        killedJournal(dir, [{ at: SENT, object: 'Contact', sending: 3 }], SENT);
+
+        expect(await remove(option, '--json')).toBe(3);
+
+        expect(stderr).toContain(`ask again from ${RETRY}`);
+        expect(JSON.parse(stdout)).toMatchObject({
+          unrecordedCalls: [{ objectApiName: 'Contact', rows: 3, at: SENT, retryAt: RETRY }],
+        });
+        // What the removal was asked to take, it took.
+        if (option === '--yes') expect(org.deletes.length).toBeGreaterThan(0);
+      },
+    );
   });
 
   it('ends partial, exit 3, a removal that finds no load to take while the call of one killed during its first is open', async () => {

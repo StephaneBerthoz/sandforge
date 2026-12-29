@@ -169,6 +169,7 @@ import {
   UNREAD_CALL_READABLE,
   acceptLoadCalls,
   anyCallOpen,
+  anyCallRunning,
   callsLeftOpenLine,
   earlierLoadOpenOf,
   earlierLoadWayOut,
@@ -543,7 +544,7 @@ ${checkpointFirstHelp({
                          call that broke once it was out, its answer never back,
                          while the load went on. Never within ten minutes of the
                          call, which the org may still be running: its line, and
-                         "retryAt" under --json, say when to ask again
+                         "retryAt" under --json, say when to ask again, exit 3
   --accept-unread-call <Object>@<date>
                          with remove: settle at your word, deleting nothing, the
                          call a load of the sas was killed during, or one that broke
@@ -573,7 +574,8 @@ ${checkpointFirstHelp({
                          would be refused for, that automation without
                          --accept-automation included. It deletes nothing, writes
                          nothing to the sas and asks nothing; it exits 1 as soon as
-                         the removal would be refused, and 0 when it would go. It
+                         the removal would be refused, 0 when it would go, and 3 while
+                         the org may still be running a call of the sas's loads. It
                          reads what hangs from the records too, as the
                          removal does, and counts apart those it would keep for
                          records that stay; not what the target's automation does
@@ -685,7 +687,9 @@ completed with errors, the verification it runs after it was FAILED or PARTIAL, 
 the sweep of a reload did not delete all it was asked to, or a removal left records
 of the load, its sweep did not delete all it was asked to, or it leaves open a call or
 a Bulk API job no answer came for, which it names with what settles it — of the load,
-or, with no load left to delete, of any load of the sas into the target; 4 verify's
+or, with no load left to delete, of any load of the sas into the target —, or the org may
+still be running a call of one of them, ten minutes at most, which remove, its --preview
+and its --sweep-list say; 4 verify's
 verdict is UNSTABLE: no two readings agreed; 130 Ctrl-C stopped the step, 143 a
 SIGTERM, 129 a SIGHUP; one that comes once the step is through cuts nothing, and
 it ends with the code of its work. A load is judged by its own report, which ends partial on a verification
@@ -3564,7 +3568,9 @@ export async function runFrozen(
    */
   let notSwept: ForgeSweepListing | undefined;
   /** The calls the loads into the target had under way as they stopped, as `remove` said them. */
-  let loadCalls: { calls: LoadCalls; readsALoad: boolean } | undefined;
+  let loadCalls: { calls: LoadCalls; readsALoad: boolean; now: number } | undefined;
+  /** Whether the org may still be running one of them: what a removal read of it is not all yet. */
+  let callRunning = false;
   /** The calls this step settled at the person's word, which no step names again. */
   const settledNow: InFlightCall[] = [];
   /** Whether a removal that found nothing to remove leaves a call or a job of the loads open. */
@@ -3580,7 +3586,9 @@ export async function runFrozen(
    * `jobsSettled`.
    */
   const callsJson = () => {
-    const said = loadCalls ? loadCallJson(loadCalls.calls, loadCalls.readsALoad, jobsSaid()) : {};
+    const said = loadCalls
+      ? loadCallJson(loadCalls.calls, loadCalls.readsALoad, jobsSaid(), loadCalls.now)
+      : {};
     return {
       ...said,
       ...(said.inFlightCall === undefined && settledNow.length > 0
@@ -3658,7 +3666,7 @@ export async function runFrozen(
     // remove: said already, and nothing more is — but on stdout with --json,
     // which printed nothing a parser could read.
     if (failed) process.exitCode = FAILED_EXIT;
-    else if (callsLeftOpen) process.exitCode = PARTIAL_EXIT;
+    else if (callsLeftOpen || callRunning) process.exitCode = PARTIAL_EXIT;
     await emit(true);
     return;
   }
@@ -3689,7 +3697,12 @@ export async function runFrozen(
   // with errors, exited 0: only an error message failed the step. A dry run
   // a load would be refused after fails it too, and so does the preview of a
   // removal that would be: by what the handler read, or for what fires.
-  const ended = sweepListRefused ? PARTIAL_EXIT : frozenStepExit(args.step, posted);
+  // Nor is a removal, its preview or its list all of it while the org may still
+  // be running a call.
+  const ended =
+    sweepListRefused || (args.step === 'remove' && callRunning)
+      ? PARTIAL_EXIT
+      : frozenStepExit(args.step, posted);
   const wouldRefuseIt = [...refusals, ...previewedRefusals(posted), ...removalRefusals];
   endWith(dryRunExit(args.preview ? wouldRefuseIt : refusals, failed ? FAILED_EXIT : ended));
   if (args.json) await emit();
@@ -4080,7 +4093,8 @@ export async function runFrozen(
     // made with the repository's alone, outside a checkout, the sas was said
     // unread and the call named nowhere.
     const calls = await loadCallsOf(() => storeOfTarget(orgId), loadedAt);
-    loadCalls = { calls, readsALoad: loadedAt !== undefined };
+    const now = Date.now();
+    loadCalls = { calls, readsALoad: loadedAt !== undefined, now };
     let ahead: number | undefined;
     /** What the listing made of the load's own calls: settled, or why each stays named. */
     const said: string[] = [];
@@ -4109,7 +4123,9 @@ export async function runFrozen(
     }
     const listed = listing ? { listing, ahead } : undefined;
     const target = args.target ?? 'the target';
-    for (const line of loadCallLines(calls, target, words.run, listed, jobsSaid())) log(line);
+    callRunning = anyCallRunning(calls, now);
+    const how = { removal: removalLine(), now };
+    for (const line of loadCallLines(calls, target, words.run, listed, jobsSaid(), how)) log(line);
     for (const line of said) log(line);
   }
 
@@ -4880,6 +4896,10 @@ export async function runFrozen(
           const own = loadCalls?.calls.own ?? [];
           if (own.length > 0 && own.every((call) => call.settled)) removed.status = 'success';
           else log(callsLeftOpenLine());
+        } else if (removed?.status === 'success' && callRunning) {
+          // The call of another load, whose rows the org may write after this.
+          callsLeftOpen = true;
+          log(callsLeftOpenLine());
         }
         // Refused before its first delete, with its code, as a refused
         // clone, seed or sync removal gives it: --json said it under

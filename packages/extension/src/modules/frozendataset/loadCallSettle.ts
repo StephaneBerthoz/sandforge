@@ -23,6 +23,7 @@ import type {
   FrozenLoadCallResult,
   FrozenRemovalResult,
 } from '@sandforge/shared';
+import { callLeftMs, endsAt, mayStillRunWords } from '../../core/common/callStillRunning.js';
 import type { RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { UnansweredRows } from '../forge/handWorkOfCalls.js';
 import type { SweepInput } from '../forge/ForgeRunSweep.js';
@@ -145,6 +146,19 @@ export async function settleLoadCall(input: LoadCallToSettle): Promise<LoadCallS
       settled: false,
       line: `  ${jobReadBackWords({ ...stopped.call, job: stopped.call.job }, removalLine)}`,
       why: { code: 'job' },
+    };
+  }
+  // Before the word each of the two below sends to: nothing is to be found of a
+  // call the org has yet to write, and the word is refused until then.
+  const now = (input.now?.() ?? new Date()).getTime();
+  const leftMs = callLeftMs(Date.parse(stopped.call.at), now);
+  if (leftMs > 0) {
+    const retryAt = endsAt(leftMs, now);
+    return {
+      settled: false,
+      line: `${named}${mayStillRunWords(retryAt, leftMs)}`,
+      why: { code: 'stillRunning', retryAt },
+      retryAt,
     };
   }
   if (mayBeAJob(stopped.call, input.bulkThreshold)) {

@@ -15,10 +15,18 @@
  *
  * A load killed during the call that would have named its first record is no
  * load a removal or a reload reads: its journal names the call alone, which
- * is said apart, with where to look and how to stop it being named.
+ * is said apart, with where to look and the word that settles it. Never with
+ * a file to delete: the journal is what refuses the next load, which would
+ * write the call's rows a second time.
  */
 
 import type { ForgeSweepListing, FrozenRemovalResult } from '@sandforge/shared';
+import {
+  LONGEST_CALL_WORDS,
+  callLeftMs,
+  endsAt,
+  mayStillRunWords,
+} from '../src/core/common/callStillRunning.js';
 import { unseenIn } from '../src/core/metadata/readAs.js';
 import {
   FROZEN_EARLIER_LOAD_OPEN,
@@ -128,6 +136,33 @@ export async function loadCallsOf(
 export function anyCallOpen(calls: LoadCalls | undefined): boolean {
   if (calls === undefined) return false;
   return calls.unread !== undefined || calls.unnamed.length + (calls.others?.length ?? 0) > 0;
+}
+
+/**
+ * How long the org may still be running a call of a load, and from when it can
+ * no longer be; undefined once it cannot, and for a Bulk API job, which is
+ * read back by its id. By this machine's clock alone, which dated the call: a
+ * load keeps no reading of the org's.
+ */
+function stillRunning(
+  call: StoppedCall['call'],
+  now: number,
+): { leftMs: number; retryAt: string } | undefined {
+  if (call.job !== undefined) return undefined;
+  const leftMs = callLeftMs(Date.parse(call.at), now);
+  return leftMs > 0 ? { leftMs, retryAt: endsAt(leftMs, now) } : undefined;
+}
+
+/**
+ * Whether the org may still be running a call of the loads into the target:
+ * what a step read of what they left is not all of it yet, and it ends on 3.
+ */
+export function anyCallRunning(calls: LoadCalls | undefined, now: number = Date.now()): boolean {
+  if (calls === undefined) return false;
+  const open = calls.own.filter((own) => !own.settled).map((own) => own.stopped);
+  return [...open, ...calls.unnamed, ...(calls.others ?? [])].some(
+    ({ call }) => stillRunning(call, now) !== undefined,
+  );
 }
 
 /**
@@ -247,10 +282,15 @@ function coverLines(listed: CallListing, call: OwnCall, run: string, dated: bool
  * with the listing of `--sweep-list`, what it covers of the call: its object,
  * and up to when it looked; each call of a load that named no record, with
  * where to look. A Bulk API job is said by its id, unless the step read it
- * back, which said what the org answered of it.
+ * back, which said what the org answered of it. While the org may still be
+ * running a call, its line gives the time to ask again from, and neither what
+ * to look for nor the word: told to look at once, a person found nothing of a
+ * call the org wrote 25 seconds later.
  *
  * @param run - What the command calls a load: `load`, or a replay's word.
  * @param jobsSaid - The jobs the step read back and said, by id.
+ * @param how - The removal, as its line names it (`removalLineOf`), and this
+ *   machine's clock, now unless given.
  */
 export function loadCallLines(
   calls: LoadCalls,
@@ -258,8 +298,15 @@ export function loadCallLines(
   run: string,
   listed?: CallListing,
   jobsSaid: ReadonlySet<string> = new Set(),
+  how: { removal?: string; now?: number } = {},
 ): string[] {
   const lines: string[] = [];
+  const { removal = 'sandforge frozen remove …', now = Date.now() } = how;
+  /** When to ask again of a call the org may still be running, or undefined. */
+  const askAgain = (call: StoppedCall['call']): string | undefined => {
+    const running = stillRunning(call, now);
+    return running && mayStillRunWords(running.retryAt, running.leftMs);
+  };
   /** Whether the call is a job the org names: said here, unless it was already. */
   const saysAJob = ({ call }: StoppedCall): boolean => {
     if (call.job === undefined) return false;
@@ -273,11 +320,14 @@ export function loadCallLines(
     if (own.settled || saysAJob(own.stopped)) continue;
     const { removedAt } = own.stopped;
     const dated = own.stopped.namesRecords === true;
+    const again = askAgain(own.stopped.call);
     lines.push(
       removedAt === undefined
         ? inFlightCallLine(own, target, sweepOptionWords('--sweep-list'))
-        : removedLoadCallLine(own, removedAt, run, !dated),
+        : removedLoadCallLine(own, removedAt, run, !dated && again === undefined),
     );
+    // Its listing says it as it settles the call, or leaves it named.
+    if (again !== undefined && !listed) lines.push(`    ${again}`);
     if (listed && listed.listing.refusal === undefined) {
       lines.push(...coverLines(listed, own, run, dated));
     }
@@ -288,26 +338,32 @@ export function loadCallLines(
     lines.push(
       `  ${callOfLoadWords(call, `the load of ${loadedAt ?? ''}`)}: those ${target} took are in ` +
         'no file, and stay; ' +
-        (mayBeAJob(call)
-          ? jobWords(call, 'its removal')
-          : namesRecords === true
-            ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
-              `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
-            : `nothing of that load is left to set the call in its window by: ` +
-              `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`),
+        (askAgain(call) ??
+          (mayBeAJob(call)
+            ? jobWords(call, 'its removal')
+            : namesRecords === true
+              ? `a removal of that load names it, and its ${sweepOptionWords('--sweep-list')} or ` +
+                `${sweepOptionWords('--sweep')} settles it once nothing of it is left in its window`
+              : `nothing of that load is left to set the call in its window by: ` +
+                `${ACCEPT_UNREAD_CALL} ${callWord(call)} settles it at your word, deleting nothing`)),
     );
   }
   for (const stopped of calls.unnamed) {
     if (saysAJob(stopped)) continue;
-    const { call, journal } = stopped;
+    const { call } = stopped;
+    const again = askAgain(call);
     lines.push(
       `  ${callOfLoadWords(call, `a ${run}`)}, before it named a record it created: those ` +
         `${target} took are named nowhere, and stay; no removal or sweep reads them`,
-      `    look for them in ${target} among the ${call.objectApiName} records the ${run}'s user ` +
-        'created from then' +
-        (journal !== undefined
-          ? `; once dealt with, delete ${typedWord(journal)}, and no removal names the call again`
-          : ''),
+      `    ${
+        again ??
+        `look for them in ${target} among the ${call.objectApiName} records the ${run}'s user ` +
+          `created from then and in the ten minutes after, ${LONGEST_CALL_WORDS}; ` +
+          (mayBeAJob(call)
+            ? jobWords(call, removal)
+            : `once that is done, ${removal} ${ACCEPT_UNREAD_CALL} ${callWord(call)} settles the ` +
+              'call at your word, deleting nothing')
+      }`,
     );
   }
   if (calls.unread !== undefined) {
@@ -344,12 +400,14 @@ export interface JobNotRead {
  * `unrecordedCalls`, every call of a load that named no record, which no
  * removal reads, beside the load a step reads too. The Bulk API jobs are
  * apart, by their ids, under `jobsUnanswered`: those the step did not read
- * back itself (`jobsSaid`), whose own state stands there.
+ * back itself (`jobsSaid`), whose own state stands there. Each call the org
+ * may still be running gives `retryAt`, when it can no longer be.
  */
 export function loadCallJson(
   calls: LoadCalls,
   readsALoad: boolean,
   jobsSaid: ReadonlySet<string> = new Set(),
+  now: number = Date.now(),
 ): {
   inFlightCall?: InFlightCall;
   otherCalls?: InFlightCall[];
@@ -358,13 +416,20 @@ export function loadCallJson(
   jobsUnanswered?: JobNotRead[];
 } {
   const rest = ({ call }: StoppedCall): boolean => call.job === undefined;
-  const said = ({ call }: StoppedCall): InFlightCall => ({
-    objectApiName: call.objectApiName,
-    rows: call.rows,
-    at: call.at,
-    ...(call.broke ? { broke: true as const } : {}),
+  const until = ({ call }: StoppedCall): { retryAt?: string } => {
+    const running = stillRunning(call, now);
+    return running ? { retryAt: running.retryAt } : {};
+  };
+  const said = (stopped: StoppedCall): InFlightCall => ({
+    objectApiName: stopped.call.objectApiName,
+    rows: stopped.call.rows,
+    at: stopped.call.at,
+    ...(stopped.call.broke ? { broke: true as const } : {}),
+    ...until(stopped),
   });
-  const own = calls.own.filter((call) => rest(call.stopped));
+  const own = calls.own
+    .filter((call) => rest(call.stopped))
+    .map((call) => (call.settled ? call : { ...call, ...until(call.stopped) }));
   const [first, ...more] = [
     ...own.filter((call) => !call.settled),
     ...own.filter((call) => call.settled),

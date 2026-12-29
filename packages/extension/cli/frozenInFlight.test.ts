@@ -7,6 +7,7 @@ import { jobWords } from '../src/modules/frozendataset/loadCallSettle.js';
 import {
   acceptLoadCalls,
   anyCallOpen,
+  anyCallRunning,
   earlierLoadOpenOf,
   earlierLoadWayOut,
   loadCallJson,
@@ -83,6 +84,9 @@ const listingOf = (looked: string[], extra: Partial<ForgeSweepListing> = {}): Fo
     window: { from: '2026-10-01T10:00:02.000Z', to: '2026-10-01T10:02:03.000Z' },
     ...extra,
   }) as unknown as ForgeSweepListing;
+
+/** No job read back by the step. */
+const NONE: ReadonlySet<string> = new Set();
 
 describe('loadCallsOf', () => {
   it('takes the call of the load the step reads, and apart those of loads that named no record', async () => {
@@ -294,14 +298,71 @@ describe('loadCallLines', () => {
     ).not.toContain('--accept-unread-call');
   });
 
-  it('says the call of a load that named no record, where to look, and the journal that names it', () => {
-    expect(loadCallLines({ own: [], unnamed: [UNNAMED] }, 'TGT', 'replay')).toEqual([
+  it('says the call of a load that named no record, where to look, and the word that settles it, no file to delete', () => {
+    const lines = loadCallLines({ own: [], unnamed: [UNNAMED] }, 'TGT', 'replay', undefined, NONE, {
+      removal: 'the removal (--remove)',
+    });
+
+    expect(lines).toEqual([
       '  a replay stopped during a call of 1 Account row(s), sent at 2026-10-02T09:00:01.000Z, ' +
         'before it named a record it created: those TGT took are named nowhere, and stay; no ' +
         'removal or sweep reads them',
-      "    look for them in TGT among the Account records the replay's user created from then; " +
-        `once dealt with, delete ${typedWord(JOURNAL)}, and no removal names the call again`,
+      "    look for them in TGT among the Account records the replay's user created from then and " +
+        'in the ten minutes after, the longest a call runs; once that is done, the removal ' +
+        '(--remove) --accept-unread-call Account@2026-10-02T09:00:01.000Z settles the call at ' +
+        'your word, deleting nothing',
     ]);
+    // Deleted, the journal took with it what refuses the next load, which wrote the rows again.
+    expect(lines.join('\n')).not.toContain(JOURNAL);
+  });
+
+  it('says of a call the org may still be running from when to ask again, and names neither the word nor a file', () => {
+    const sentAt = Date.parse(UNNAMED.call.at);
+    const other = { ...OWN, loadedAt: '2026-10-02T08:00:00.000Z', namesRecords: undefined };
+    const at = { now: sentAt + 6_000 };
+    const words = (stopped: StoppedCall, as: 'own' | 'others' | 'unnamed'): string =>
+      loadCallLines(
+        { own: [], unnamed: [], ...{ [as]: [as === 'own' ? ownOf(stopped) : stopped] } },
+        'TGT',
+        'load',
+        undefined,
+        NONE,
+        at,
+      ).join('\n');
+    const quick = { ...other, call: { ...other.call, at: UNNAMED.call.at } };
+
+    for (const said of [
+      words(UNNAMED, 'unnamed'),
+      words({ ...UNNAMED, call: { ...UNNAMED.call, broke: true } }, 'unnamed'),
+      words(quick, 'others'),
+      words({ ...quick, namesRecords: true }, 'others'),
+      words(quick, 'own'),
+      words({ ...quick, removedAt: '2026-10-02T09:00:05.000Z' }, 'own'),
+    ]) {
+      expect(said).toContain(
+        'the org may still be running it, which Salesforce lets last ten minutes at most, and ' +
+          'what it writes would come after this read: ask again from 2026-10-02T09:10:01Z, in ' +
+          'about 10 minute(s)',
+      );
+      expect(said).not.toContain('--accept-unread-call');
+      expect(said).not.toContain(JOURNAL);
+    }
+    // Its ten minutes over, the word is named.
+    expect(
+      loadCallLines({ own: [], unnamed: [UNNAMED] }, 'TGT', 'load', undefined, NONE, {
+        now: sentAt + 600_000,
+      }).join('\n'),
+    ).toContain('--accept-unread-call Account@2026-10-02T09:00:01.000Z');
+  });
+
+  it('says of a call of many rows that it may have gone as a job, which ten minutes do not end', () => {
+    const many = { ...UNNAMED, call: { ...UNNAMED.call, rows: 5_000 } };
+
+    const lines = loadCallLines({ own: [], unnamed: [many] }, 'TGT', 'load').join('\n');
+
+    expect(lines).toContain('may have gone as a Bulk API job, which the org runs on to its end');
+    expect(lines).toContain('--accept-unread-call Account@2026-10-02T09:00:01.000Z');
+    expect(lines).not.toContain(JOURNAL);
   });
 
   it('says nothing when no call was under way', () => {
@@ -356,6 +417,22 @@ describe('loadCallJson', () => {
     expect(loadCallJson({ own: [ownOf(OWN)], unnamed: [] }, true)).toEqual({
       inFlightCall: OWN.call,
     });
+  });
+
+  it('gives with each call the org may still be running the time to ask again from', () => {
+    const calls = { own: [ownOf(OWN)], unnamed: [UNNAMED], others: [] };
+    const now = Date.parse(UNNAMED.call.at) + 6_000;
+
+    expect(loadCallJson(calls, true, NONE, now)).toEqual({
+      inFlightCall: OWN.call,
+      unrecordedCalls: [{ ...UNNAMED.call, retryAt: '2026-10-02T09:10:01Z' }],
+    });
+    expect(anyCallRunning(calls, now)).toBe(true);
+    expect(anyCallRunning(calls, now + 600_000)).toBe(false);
+    // A Bulk API job is read back by its id, whatever the time.
+    expect(
+      anyCallRunning({ own: [], unnamed: [IN_A_JOB] }, Date.parse(IN_A_JOB.call.at) + 1_000),
+    ).toBe(false);
   });
 
   it('gives a load’s other calls under otherCalls, one still open first, and its jobs apart, by their ids', () => {

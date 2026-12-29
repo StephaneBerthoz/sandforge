@@ -137,6 +137,29 @@ describe('settleLoadCall', () => {
     expect(store.settleCall).not.toHaveBeenCalled();
   });
 
+  it('says a call the org may still be running before that nothing dates it or that it may be a job, and when to ask again', async () => {
+    // Read a minute after the call went: nothing is to be found of it yet, and
+    // the word both would send to is refused until its ten minutes are over.
+    const now = () => new Date('2026-10-01T10:01:10.000Z');
+    const retryAt = '2026-10-01T10:10:10Z';
+    for (const over of [
+      { created: [], removalLine: 'remove --target TGT' },
+      { bulkThreshold: 2, removalLine: 'remove --target TGT' },
+    ]) {
+      const { store, settled } = settling({ ...over, now });
+
+      const said = await settled;
+      expect(said).toMatchObject({
+        settled: false,
+        why: { code: 'stillRunning', retryAt },
+        retryAt,
+      });
+      expect(said.line).toContain('the org may still be running it');
+      expect(said.line).not.toContain('--accept-unread-call');
+      expect(store.settleCall).not.toHaveBeenCalled();
+    }
+  });
+
   it('settles by no sweep a call that may have been a Bulk API job, and names the way out', async () => {
     const { store, settled } = settling({
       stopped: { ...STOPPED, call: { ...CALL, rows: 5_000 } },
