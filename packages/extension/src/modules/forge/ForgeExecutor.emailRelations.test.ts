@@ -11,7 +11,7 @@ import type {
 } from './ForgeExecutor.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { parseSoql, selectFrom } from '../../test/memorySoql.js';
-import { EmailTarget, RefusingInvalid, OWN_SENDER } from '../../test/emailTarget.js';
+import { EmailTarget, RefusingInvalid, OWN_SENDER, type Inserted } from '../../test/emailTarget.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -573,6 +573,30 @@ describe('the relations of an email a clone writes', () => {
     expect(line).toContain('1 succeeded, 0 failed');
     expect(line).toContain('1 email relation tied to nobody');
   });
+
+  it.each([
+    ['a record', {}],
+    ['whole tables', { referenceFallback: 'keep' as const }],
+  ])(
+    'ties no email of a clone of %s to the contact a target holds under the id of one it refused',
+    async (_, options) => {
+      class RefusingLee extends EmailTarget {
+        protected override add(object: string, row: Readonly<Record<string, unknown>>): Inserted {
+          if (object !== 'Contact' || row['LastName'] !== 'Lee') return super.add(object, row);
+          const why = 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Not this one';
+          return { id: '', success: false, errors: [why] };
+        }
+      }
+      const target = new RefusingLee();
+      target.tables['Contact'].push({ Id: LEE, LastName: 'Someone of the target' });
+
+      const { line } = await run({ target, options });
+
+      const kim = target.tables['Contact'].find((row) => row['LastName'] === 'Kim');
+      expect(target.tied()).toEqual([`ToAddress ${kim?.['Id']}`]);
+      expect(line).toContain('1 email relation tied to nobody');
+    },
+  );
 
   it('ties no email to a user the run finds no match of', async () => {
     const tables = source();

@@ -120,6 +120,17 @@ describe('leaveUntied', () => {
     expect(asked).toEqual([]);
   });
 
+  it('ties none to the record the target holds under the id of one the run did not write', async () => {
+    const rows = [relation('r1', HELD), relation('r2', COPIED, COPY)];
+    const { state, write, asked } = run(rows);
+
+    await leaveUntied(RELATION, rows, state, { ...write, readNotWritten: (id) => id === HELD });
+
+    expect(rows.map(({ source }) => source['Id'])).toEqual(['r2']);
+    expect(state.leftToThePlatform.has('r1')).toBe(true);
+    expect(asked).toEqual([]);
+  });
+
   it('leaves the rows of another object alone', async () => {
     const rows = [relation('r1', GONE)];
     const { state, write, asked } = run(rows);

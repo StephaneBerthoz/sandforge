@@ -19634,9 +19634,12 @@ export class ForgeExecutor {
                 fieldRename['OwnerId'] === undefined,
             )
           : undefined;
+      const readNotWritten = (id: string): boolean =>
+        remapper.get(id) === undefined && state.idsRead.has(id);
       const cleanedRecords = cleanNodeRecords({
         objectApiName: node.objectApiName,
         records: toWrite,
+        readNotWritten,
         ...(pricedIn ? { pricedIn } : {}),
         fieldInfos,
         remapper,
@@ -19705,6 +19708,7 @@ export class ForgeExecutor {
       // An email's relation goes tied to a record the target holds, or not at all.
       await leaveUntied(node.objectApiName, cleanedRecords, state, {
         query: (soql) => this.deps.queryRecords(targetOrgId, soql),
+        readNotWritten,
         carries: sentAsNamed,
         ...(state.sameOwners ? { sameUsers: state.sameOwners } : {}),
       });

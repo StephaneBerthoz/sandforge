@@ -46,6 +46,12 @@ export interface RelationsWrite {
   readonly carries: (field: string) => boolean;
   /** The source's users found the same in the target, of a run that keeps the owners. */
   readonly sameUsers?: Pick<OwnersInTarget, 'learn' | 'userId'>;
+  /**
+   * Whether an id is that of a record the run read and did not write: a
+   * relation naming one is tied to nobody, never to the record a target that
+   * shares its ids holds by it.
+   */
+  readonly readNotWritten?: (id: string) => boolean;
 }
 
 /** The first characters of a user's id. */
@@ -88,11 +94,15 @@ export async function leaveUntied(
   objectApiName: string,
   rows: CleanedRecord[],
   run: RelationsLeft,
-  { query, carries, sameUsers }: RelationsWrite,
+  { query, carries, sameUsers, readNotWritten }: RelationsWrite,
 ): Promise<void> {
   if (objectApiName !== EMAIL_RELATION) return;
   const empty = rows.map(({ cleaned }) => cleaned[TIED_TO] === undefined);
-  const relations = rows.map(({ cleaned, source }) => ({ sent: cleaned, read: source[TIED_TO] }));
+  const relations = rows.map(({ cleaned, source }) => {
+    const named = source[TIED_TO];
+    const refused = typeof named === 'string' && readNotWritten?.(named) === true;
+    return { sent: cleaned, read: refused ? undefined : named };
+  });
   const untied = await untiedRelations(relations, query, carries(TIED_TO));
   if (sameUsers) await tieToTheSameUsers(relations, untied, sameUsers);
   rows.forEach((row, index) => {

@@ -520,6 +520,14 @@ export interface CleanNodeRecordsInput {
    * rules say.
    */
   heldByTheRun?: (value: string) => boolean;
+  /**
+   * Whether an id is that of a record the run read and has nothing in the
+   * target for: refused, or held back. A lookup that can point at several
+   * objects and names one goes empty like a lookup at one object. Carried as
+   * read (`'keep'`), a task went under the record that a target sharing its
+   * ids with the source holds by the refused account's.
+   */
+  readNotWritten?: (id: string) => boolean;
 }
 
 /** No currency field known. */
@@ -568,6 +576,7 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
     pricedIn,
     outsideTheSample,
     heldByTheRun,
+    readNotWritten,
   } = input;
   /**
    * Whether a row's own value goes nowhere, another being mapped under its
@@ -616,7 +625,8 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
    * target's own record and not the copy the run wrote — which every other
    * lookup of the copies points at — and in any other target nothing, which
    * cost the whole row. A lookup that can point at several objects is left
-   * to `referenceFallback`: its id can name a record of any of them.
+   * to `referenceFallback`, its id naming a record of any of them, unless it
+   * names one the run read and did not write (`readNotWritten`).
    */
   const lookupsAtWritten = new Set(
     fieldInfos
@@ -739,7 +749,13 @@ export function cleanNodeRecords(input: CleanNodeRecordsInput): CleanedRecord[] 
       if (
         referenceFallback !== 'nullify' &&
         !lookupsAtFailed.has(field.name) &&
-        !lookupsAtWritten.has(field.name)
+        !lookupsAtWritten.has(field.name) &&
+        !(
+          (field.referenceTo ?? []).length > 1 &&
+          !uncopyableLookups.has(field.name) &&
+          typeof named === 'string' &&
+          readNotWritten?.(named) === true
+        )
       ) {
         continue;
       }

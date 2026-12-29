@@ -391,6 +391,48 @@ describe('cleanNodeRecords', () => {
     expect(heldBack.lookupsHeldBack).toEqual(['WhatId']);
   });
 
+  it('owes a lookup at one of several objects that names a record the run did not write, whatever keep says', () => {
+    const fieldInfos: FieldInfo[] = [
+      { name: 'Id', queryable: true, createable: false, isReference: false },
+      ...[
+        { name: 'WhatId', referenceTo: ['Account', 'Case'] },
+        { name: 'OwnerId', referenceTo: ['User', 'Group'] },
+      ].map((field) => ({
+        ...field,
+        queryable: true,
+        createable: true,
+        updateable: true,
+        isReference: true,
+      })),
+    ];
+    const asked: string[] = [];
+    const [refused, notRead] = cleanNodeRecords(
+      makeInput({
+        records: [
+          { Id: '00T1', WhatId: '001REFUSED', OwnerId: '005A' },
+          { Id: '00T2', WhatId: '001NOTREAD', OwnerId: '005A' },
+        ],
+        fieldInfos,
+        referenceFallback: 'keep',
+        writtenObjects: new Set(['Account', 'Case']),
+        creatableFields: new Set(['WhatId', 'OwnerId']),
+        readNotWritten: (id) => {
+          asked.push(id);
+          return id === '001REFUSED';
+        },
+      }),
+    );
+
+    expect(refused.cleaned).toEqual({ OwnerId: '005A' });
+    expect(refused.nullifiedFks).toEqual([
+      { field: 'WhatId', sourceRefId: '001REFUSED', targetObjects: ['Account', 'Case'] },
+    ]);
+    expect(notRead.cleaned).toEqual({ WhatId: '001NOTREAD', OwnerId: '005A' });
+    expect(notRead.nullifiedFks).toEqual([]);
+    // No copy writes a user: none is one the run failed to write.
+    expect(asked).toEqual(['001REFUSED', '001NOTREAD']);
+  });
+
   it('never nullifies RecordTypeId and never remaps it through the generic remapper', () => {
     const remapper = new IdRemapper();
     remapper.add('012SOURCE', '012ACCIDENTAL');
