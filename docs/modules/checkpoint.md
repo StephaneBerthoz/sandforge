@@ -841,7 +841,8 @@ JSON (--json), one value on stdout:
                      brought back for a moment; of what it kept (keptChanged), keptChangedDuring,
                      what someone else changed while the rewind was still writing, and
                      keptAsChanged?: [{object, count, records: [{id, by?}]}], the first fifty
-                     per object of all it kept so, each with the user who last changed it; and
+                     per object of all it kept so, each with the user who last changed it, by
+                     left out where the org does not say, or an undo dated it since; and
                      redatedByAutomation, what it took back that a user it reads as the org's
                      automation changed then; the users of both named in result.userNames
   delete             {deleted: [id], kept: [id], replaysInPlace?}: replaysInPlace, as replays

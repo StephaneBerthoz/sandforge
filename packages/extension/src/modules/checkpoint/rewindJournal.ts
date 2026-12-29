@@ -398,6 +398,19 @@ const endLineSchema = z.object({
   orgAheadMs: orgAheadMsSchema,
 });
 
+/** Who had last changed the records an undo named as kept (`undoKept.ts`), for the next one to name. */
+const undoKeptAsSchema = z.object({
+  /** When it ended, on the org's clock, give or take the drift; absent when it was not read. */
+  until: instantSchema.optional(),
+  /** The users it wrote as. */
+  as: z.array(userIdSchema),
+  /** The records, by the user who had last changed them. */
+  by: z.record(userIdSchema, z.array(idSchema)),
+});
+
+/** See {@link undoKeptAsSchema}. */
+export type UndoKeptAs = z.infer<typeof undoKeptAsSchema>;
+
 /** An undo of the rewind ended: what it left for the next, and how it ended. */
 const undoLineSchema = z.object({
   kind: z.literal('undo'),
@@ -405,6 +418,8 @@ const undoLineSchema = z.object({
   status: z.enum(['success', 'partial', 'failure', 'cancelled']),
   /** What it gave back holds its values from before the rewind, read again. */
   readAgain: z.literal(true).optional(),
+  // Read as anything else, it is left out alone: the next undo names fewer users.
+  keptAs: undoKeptAsSchema.optional().catch(undefined),
   at: instantSchema,
 });
 
@@ -569,8 +584,11 @@ export interface RewindJournalRead {
   rewind: SyncRunRemovalState;
   /** What its undos did, for the next one: absent fields until one did each. */
   undo: SyncRunRemovalState;
-  /** Each undo that ended, and how; `readAgain` when what it gave back was read as it was before. */
-  undos: Array<{ status: ForgeUndoStatus; at: string; readAgain?: true }>;
+  /**
+   * Each undo that ended, and how; `readAgain` when what it gave back was read
+   * as it was before, `keptAs` who had changed the records it kept and named.
+   */
+  undos: Array<{ status: ForgeUndoStatus; at: string; readAgain?: true; keptAs?: UndoKeptAs }>;
 }
 
 // ─── Writing ─────────────────────────────────────────────────────────────────
@@ -703,8 +721,16 @@ export interface RewindJournal {
   readonly unanswered: boolean;
   /** The rewind went through: the next rewind of the checkpoint starts a journal of its own. */
   end(orgAheadMs?: number): Promise<void>;
-  /** An undo ended: what it did, for the next one, how it ended, and whether what it gave back was read as before. */
-  undone(change: SyncRunRemovalState, status: ForgeUndoStatus, readAgain?: boolean): Promise<void>;
+  /**
+   * An undo ended: what it did, for the next one, how it ended, whether what
+   * it gave back was read as before, and who had changed what it kept.
+   */
+  undone(
+    change: SyncRunRemovalState,
+    status: ForgeUndoStatus,
+    readAgain?: boolean,
+    keptAs?: UndoKeptAs,
+  ): Promise<void>;
   /** The journal as it stands on disk, what the rewind did held in memory. */
   read(): Promise<RewindJournalRead>;
   /** What the journal says beside the ids it names, as it stands on disk: small, whatever it holds. */
@@ -1180,12 +1206,14 @@ class JournalFile implements RewindJournal {
     change: SyncRunRemovalState,
     status: ForgeUndoStatus,
     readAgain = false,
+    keptAs?: UndoKeptAs,
   ): Promise<void> {
     await this.append({
       kind: 'undo',
       state: { version: 1, ...change },
       status,
       ...(readAgain ? { readAgain } : {}),
+      ...(keptAs ? { keptAs } : {}),
     });
   }
 
@@ -1441,6 +1469,7 @@ class FactsFold {
           status: line.status,
           at: line.at,
           ...(line.readAgain ? { readAgain: true } : {}),
+          ...(line.keptAs ? { keptAs: line.keptAs } : {}),
         });
         break;
       default:

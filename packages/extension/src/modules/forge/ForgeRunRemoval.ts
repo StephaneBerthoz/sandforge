@@ -841,10 +841,11 @@ export interface RunRemovalOptions {
    */
   goesWithParentReadBelow?: true;
   /**
-   * Told each record of the plan it leaves counted `keptChanged`: the undo of
-   * a rewind names them.
+   * Told each record of the plan it leaves counted `keptChanged`, with who had
+   * last modified it, where the org says, and when, read before its first
+   * write: the undo of a rewind names them.
    */
-  onKept?: (objectApiName: string, id: string) => void;
+  onKept?: (objectApiName: string, id: string, last: { by?: string; at: number }) => void;
   /**
    * Set when what goes along with the plan's records was read before the
    * removal, as far down as it hangs, and taken along once accepted: a
@@ -2919,7 +2920,9 @@ export async function removeRunRecords(
           } else removal.foundNowhere(place, nowhereIsGone);
         } else if (keptAsChanged(key)) {
           removal.result.keptChanged++;
-          options.onKept?.(objectApiName, id);
+          const modified = snapshot.modified.at(place);
+          const by = snapshot.changes?.at(place, modified).modifier;
+          options.onKept?.(objectApiName, id, { ...(by ? { by } : {}), at: modified });
           if (redated.has(key)) {
             removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
           }

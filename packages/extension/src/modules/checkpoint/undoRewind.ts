@@ -840,7 +840,7 @@ async function unchangedSince(
           if (typeof row.Id !== 'string') continue;
           const theirs = meanwhile?.whose(row.Id)?.by === 'someone';
           if (!theirs && (datedOf(row) <= rewindEnd || isStamped(row))) unchanged.add(row.Id);
-          else kept.changedBy(objectApiName, row.Id, row.LastModifiedById);
+          else kept.changedBy(row.Id, { by: row.LastModifiedById, at: datedOf(row) });
         }
       }
     }
@@ -930,7 +930,13 @@ async function undoFrom(
   /** By the record's key, the fields the org refused of what the undo gave it back. */
   const givenWithout = new Map<string, readonly string[]>();
   /** The records it leaves as someone changed them, for its result to name. */
-  const kept = new KeptByAnUndo();
+  const kept = new KeptByAnUndo({
+    rewind: writersOf(read),
+    ...(input.own ? { own: input.own } : {}),
+    before: read.undos,
+  });
+  /** How far the org's clock is ahead of this machine's as the undo runs, once read. */
+  let aheadNow: number | undefined;
   // What someone changed while the rewind was still writing stays theirs,
   // told by all it brought back and all it wrote over, whatever the undos
   // before took back of either.
@@ -1078,7 +1084,7 @@ async function undoFrom(
           ...(Object.keys(held).length > 0 ? { stamps: held } : {}),
           ...(signal ? { signal } : {}),
           ...(input.own ? { readAgainBut: input.own } : {}),
-          onKept: (id) => kept.kept(objectApiName, id),
+          onKept: (id, last) => kept.kept(objectApiName, id, last, true),
         });
         addTally(tally, call.objects[0]);
         outcome.left.push(...call.left);
@@ -1101,6 +1107,7 @@ async function undoFrom(
     }
     if (plans.bringBack.count > 0 && plans.giveBack.count > 0) {
       const ahead = await orgAheadOf(org);
+      aheadNow = ahead;
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;
       const rewindEnd = await runEndOnOrgClock(org, lastWriteAt, orgAheadMs ?? ahead);
       untouched = await unchangedSince(
@@ -1226,7 +1233,7 @@ async function undoFrom(
       ...(input.onUndeletable ? { onUndeletable: input.onUndeletable } : {}),
       ...(signal ? { signal } : {}),
       ...(input.onProgress ? { onProgress: input.onProgress } : {}),
-      onKept: (objectApiName, id) => kept.kept(objectApiName, id),
+      onKept: (objectApiName, id, last) => kept.kept(objectApiName, id, last),
     });
   } else {
     // Nothing goes back to the bin: the sweep's bricks run on their own, and
@@ -1445,8 +1452,13 @@ async function undoFrom(
     ...(undeleted ? { undeleteLeft: undeleted.left } : {}),
     ...(undeleted && !undeleted.cancelled ? { undeletedAt: finishedAt } : {}),
   };
+  if (kept.any && !signal?.aborted) aheadNow ??= await orgAheadOf(org);
+  const onOrgClock = (at: number, leeway: number): number | undefined =>
+    aheadNow === undefined ? undefined : at + aheadNow + leeway;
+  kept.settle(onOrgClock(began, -CLOCK_LEEWAY_MS));
+  const keptAs = kept.forTheNext(onOrgClock(Date.now(), CLOCK_LEEWAY_MS));
   try {
-    await journal.undone(change, status, readAgain);
+    await journal.undone(change, status, readAgain, keptAs);
   } catch (err: unknown) {
     notes.push(
       `What this undo did could not be kept in the rewind’s journal (${extractErrorMessage(err)}): ` +
@@ -1455,10 +1467,14 @@ async function undoFrom(
   }
   const takenBackWhole =
     status === 'success' && readAgain && read.undos.every((before) => before.readAgain === true);
-  const { keptAsChanged, userNames } = signal?.aborted ? kept.unasked() : await kept.said(org);
+  const keptAsChanged = kept.said();
   const named = signal?.aborted
     ? {}
-    : await automationNames(org, [...removed, ...(restored?.objects ?? [])], userNames);
+    : await automationNames(
+        org,
+        [...removed, ...(restored?.objects ?? [])],
+        await kept.userNames(org),
+      );
   return {
     rewindId: input.rewindId,
     status,

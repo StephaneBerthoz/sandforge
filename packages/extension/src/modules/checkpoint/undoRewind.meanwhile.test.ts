@@ -3,6 +3,9 @@
  * was still writing: what a colleague did stays, counted; what the org's own
  * automation dated anew holds nothing.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({ getJsforceConnection: vi.fn() }));
@@ -31,6 +34,7 @@ import {
   type Taken,
 } from '../../test/rewindTestOrg.js';
 import { CLOCK_LEEWAY_MS } from '../forge/ForgeRunRemoval.js';
+import { rewindDirOf } from './OrgCheckpointStore.js';
 import { readRewindJournal } from './rewindJournal.js';
 
 const INTEGRATION = '005000000000066AAA';
@@ -348,8 +352,90 @@ describe('the undo of a rewind that wrote over records someone changed while it 
     ]);
     expect(first.userNames).toEqual({ [COLLEAGUE]: 'Grace Tester' });
 
-    // Nor does the next one take that date for an undo's own doing alone.
+    // Nor does the next one take that date for an undo's own doing alone, nor
+    // for who changed the record: it names the colleague still.
+    const second = await undone(t, rewindId);
+    expect(theirs()).toMatchObject({ LastName: 'Theirs', LastModifiedById: MEMORY_ORG_USER });
+    expect(second.keptAsChanged).toEqual(first.keptAsChanged);
+    expect(second.userNames).toEqual({ [COLLEAGUE]: 'Grace Tester' });
+
+    // Until someone changes it again, the user the undo wrote as included.
+    clock.now += 60_000;
+    org.edit('Contact', contact(1), { LastName: 'Ours' }, MEMORY_ORG_USER);
+    const third = await undone(t, rewindId);
+    expect(third.keptAsChanged).toEqual([
+      { objectApiName: 'Contact', count: 1, records: [{ id: contact(1), by: MEMORY_ORG_USER }] },
+    ]);
+  });
+
+  it('says nobody of a record its own undelete dated anew once the journal no longer says who changed it', async () => {
+    const boss = contact(9);
+    const org = new RewindTestOrg({
+      children: { ...CHILDREN, Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }] },
+    });
+    const t = await taken(undefined, org);
+    clock.now = SINCE;
+    org.add('Contact', { Id: boss, LastName: 'Boss', LastModifiedById: COLLEAGUE });
+    org.edit('Contact', contact(1), { LastName: 'Since', ReportsToId: boss }, COLLEAGUE);
+    const rewindId = await rewindOf(t);
+    users(org);
+    changedMeanwhile(org, 'Contact', contact(1), { LastName: 'Theirs' }, COLLEAGUE);
     await undone(t, rewindId);
-    expect(theirs()).toMatchObject({ LastName: 'Theirs' });
+
+    // As an undo of an earlier version left its line.
+    const file = join(rewindDirOf(t.folder, rewindId), 'journal.ndjson');
+    const lines = readFileSync(file, 'utf8').split('\n');
+    const bare = lines.map((text) => {
+      if (text === '') return text;
+      const line = JSON.parse(text) as Record<string, unknown>;
+      delete line.keptAs;
+      return JSON.stringify(line);
+    });
+    writeFileSync(file, bare.join('\n'));
+
+    const second = await undone(t, rewindId);
+
+    expect(second.keptAsChanged).toEqual([
+      { objectApiName: 'Contact', count: 1, records: [{ id: contact(1) }] },
+    ]);
+    expect(second.userNames).toBeUndefined();
+  });
+
+  it('names who changed each of the fifty it names, whatever the order the org answers its reads in', async () => {
+    const boss = contact(900);
+    const theirs = Array.from({ length: 120 }, (_, n) => contact(n + 1));
+    /** An org that answers the reads of contacts by their Ids last one first. */
+    class BackwardsOrg extends RewindTestOrg {
+      backwards = false;
+      override async query(...asked: Parameters<RewindTestOrg['query']>) {
+        const page = await super.query(...asked);
+        if (this.backwards && /FROM Contact WHERE Id IN/.test(asked[0])) page.records.reverse();
+        return page;
+      }
+    }
+    const org = new BackwardsOrg({
+      children: { ...CHILDREN, Contact: [{ childSObject: 'Contact', field: 'ReportsToId' }] },
+    });
+    const t = await taken((built) => {
+      for (const Id of theirs) built.add('Contact', { Id, LastName: Id });
+    }, org);
+    clock.now = SINCE;
+    org.add('Contact', { Id: boss, LastName: 'Boss', LastModifiedById: COLLEAGUE });
+    for (const Id of theirs) {
+      org.edit('Contact', Id, { LastName: 'Since', ReportsToId: boss }, COLLEAGUE);
+    }
+    const rewindId = await rewindOf(t);
+    users(org);
+    clock.now += 60_000;
+    for (const Id of theirs) org.edit('Contact', Id, { LastName: 'Theirs' }, COLLEAGUE);
+    org.backwards = true;
+
+    const outcome = await undone(t, rewindId);
+
+    expect(outcome.undeleted).toEqual([expect.objectContaining({ undeleted: 1 })]);
+    const [kept] = outcome.keptAsChanged ?? [];
+    expect(kept).toMatchObject({ objectApiName: 'Contact', count: 120 });
+    expect(kept.records).toHaveLength(50);
+    expect(new Set(kept.records.map(({ by }) => by))).toEqual(new Set([COLLEAGUE]));
   });
 });

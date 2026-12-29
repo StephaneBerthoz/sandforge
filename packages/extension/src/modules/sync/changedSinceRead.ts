@@ -21,14 +21,21 @@ export interface ReadRecord {
   LastModifiedById?: unknown;
 }
 
+/** Who last modified a record someone changed since it was read, and when; NaN where the org gave no date. */
+export interface ChangedSince {
+  by?: string;
+  at: number;
+}
+
 /** The first fifteen characters of an id, which name a record whichever length it is written in. */
 const keyOf = (id: string): string => id.slice(0, 15);
 
 /**
- * Of `records`, the keys of those someone else changed since they were read:
- * dated otherwise now, or by another user, and last changed by none of `own`,
- * the restore's own writers — its automation restamps what it writes under. A
- * record the org no longer gives is none of them: its write answers why.
+ * Of `records`, by key, those someone else changed since they were read, with
+ * who did: dated otherwise now, or by another user, and last changed by none
+ * of `own`, the restore's own writers — its automation restamps what it writes
+ * under. A record the org no longer gives is none of them: its write answers
+ * why.
  *
  * @param object - The object's API name, checked as an identifier.
  * @throws When the org does not answer: nothing may be written on it.
@@ -38,9 +45,9 @@ export async function changedSinceRead(
   object: string,
   records: readonly ReadRecord[],
   own: ReadonlySet<string>,
-): Promise<Set<string>> {
+): Promise<Map<string, ChangedSince>> {
   const read = new Map(records.map((record) => [keyOf(record.Id), record]));
-  const changed = new Set<string>();
+  const changed = new Map<string, ChangedSince>();
   for (const list of idLists(
     records.map((record) => record.Id),
     RECORDS_PER_CALL,
@@ -54,13 +61,14 @@ export async function changedSinceRead(
       if (!before) continue;
       const by = typeof row.LastModifiedById === 'string' ? keyOf(row.LastModifiedById) : undefined;
       if (by !== undefined && own.has(by)) continue;
-      const redated =
-        Date.parse(String(row.LastModifiedDate ?? '')) !==
-        Date.parse(String(before.LastModifiedDate ?? ''));
+      const at = Date.parse(String(row.LastModifiedDate ?? ''));
+      const redated = at !== Date.parse(String(before.LastModifiedDate ?? ''));
       // Two changes of one second carry one date: another user tells them apart.
       const byAnother =
         typeof before.LastModifiedById === 'string' && by !== keyOf(before.LastModifiedById);
-      if (redated || byAnother) changed.add(keyOf(row.Id));
+      if (!redated && !byAnother) continue;
+      const who = typeof row.LastModifiedById === 'string' ? { by: row.LastModifiedById } : {};
+      changed.set(keyOf(row.Id), { ...who, at });
     }
   }
   return changed;

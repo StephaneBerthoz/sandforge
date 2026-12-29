@@ -7,104 +7,179 @@
  * to ask and nothing to look at: the record had to be found by hand among all
  * the rewind wrote.
  *
- * Who changed a record the undo gives back is read before its undeletes: a
- * lookup the org puts back as a record comes back from the bin dates the one
- * that holds it as the undo's user. Of any other, the org is asked once the
- * undo is through. An object that does not say who changed its records leaves
- * them named by their id alone.
+ * Who last changed a record is what the org said of it before the undo wrote:
+ * a lookup the org puts back as a record comes back from the bin dates the one
+ * that holds it as the undo's user. The next undo finds that date and no
+ * other: read as it stands, the undo named its own user for a colleague's
+ * change. So each undo keeps in the journal who had changed those it named,
+ * and where neither that nor the org tells an undo's date from its user's own
+ * change, the record is named by its id alone. So are those of an object that
+ * does not say who changed its records.
  */
 import type { UndoKeptRecords } from '@sandforge/shared';
-import { readRecordsById, type OrgSession } from '../dataops/RecordRemoval.js';
+import type { OrgSession } from '../dataops/RecordRemoval.js';
 import { userNamesOf } from '../forge/changedWhileWriting.js';
+import type { UndoKeptAs } from './rewindJournal.js';
+import { RecordKeySet } from './spooledRunRecords.js';
 
 /** Records named per object at most: the count says how many there are. */
 export const KEPT_NAMED = 50;
 
-/** A record by its first fifteen characters. */
+/** A record, or a user, by its first fifteen characters. */
 const recordKey = (id: string): string => id.slice(0, 15);
+
+/** Who last modified a record, where the org says, and when, on its clock: NaN when it gave no date. */
+export interface LastTouch {
+  by?: unknown;
+  at: number;
+}
+
+/** A record named so far; `own` when the undo itself may have dated it so. */
+interface NamedRecord {
+  id: string;
+  by?: string;
+  own?: number;
+}
+
+/** The users who wrote, and the undos before: what tells an undo's date from a person's change. */
+export interface UndoWriters {
+  /** The users the rewind wrote as. */
+  rewind: readonly string[];
+  /** Those this undo writes as; the rewind's when it was not told them. */
+  own?: readonly string[];
+  /** The undos of the same rewind before this one, in turn. */
+  before: ReadonlyArray<{ keptAs?: UndoKeptAs }>;
+}
 
 /** See the module's comment. */
 export class KeptByAnUndo {
-  private readonly objects = new Map<string, UndoKeptRecords>();
-  /** Who had last changed records, by key, as they were read before the undeletes. */
-  private readonly seen = new Map<string, Map<string, string>>();
+  private readonly objects = new Map<string, { count: number; records: NamedRecord[] }>();
+  /** The records read before the undo's first write, by who had last changed them; '' for nobody told. */
+  private readonly seen = new Map<string, RecordKeySet>();
+  /** The users whose date on a record may be an undo's doing. */
+  private readonly writers: ReadonlySet<string>;
+  private readonly own: ReadonlySet<string>;
+  /** Up to when an undo before this one may have dated a record, on the org's clock. */
+  private readonly undoneUntil: number;
+  /** Who had changed the records the undos before named, by key. */
+  private readonly told = new Map<string, string>();
+
+  constructor({ rewind, own = rewind, before }: UndoWriters) {
+    this.own = new Set(own.map(recordKey));
+    this.writers = new Set(
+      [...rewind, ...own, ...before.flatMap(({ keptAs }) => keptAs?.as ?? [])].map(recordKey),
+    );
+    const until = Date.parse(before.at(-1)?.keptAs?.until ?? '');
+    this.undoneUntil =
+      before.length === 0
+        ? Number.NEGATIVE_INFINITY
+        : Number.isFinite(until)
+          ? until
+          : Number.POSITIVE_INFINITY;
+    for (const { keptAs } of before) {
+      for (const [user, ids] of Object.entries(keptAs?.by ?? {})) {
+        for (const id of ids) this.told.set(recordKey(id), user);
+      }
+    }
+  }
+
+  /** Who last changed a record the org says `last` of, an undo before this one aside. */
+  private authorOf(id: string, { by, at }: LastTouch): string | undefined {
+    if (typeof by !== 'string') return undefined;
+    if (!this.writers.has(recordKey(by)) || at > this.undoneUntil) return by;
+    return this.told.get(recordKey(id));
+  }
 
   /** Told who had last changed a record that is to stay, before anything of the undo dates it. */
-  changedBy(objectApiName: string, id: string, by: unknown): void {
-    if (typeof by !== 'string') return;
-    let users = this.seen.get(objectApiName);
-    if (!users) this.seen.set(objectApiName, (users = new Map()));
-    if (users.size < KEPT_NAMED) users.set(recordKey(id), by);
-  }
-
-  /** Told each record the undo leaves as someone changed it. */
-  kept(objectApiName: string, id: string): void {
-    let object = this.objects.get(objectApiName);
-    if (!object) {
-      object = { objectApiName, count: 0, records: [] };
-      this.objects.set(objectApiName, object);
-    }
-    object.count++;
-    if (object.records.length >= KEPT_NAMED) return;
-    const by = this.seen.get(objectApiName)?.get(recordKey(id));
-    object.records.push({ id, ...(by !== undefined ? { by } : {}) });
-  }
-
-  /** What a stopped undo says of them: what it read already, the org asked nothing more. */
-  unasked(): { keptAsChanged?: UndoKeptRecords[]; userNames?: Record<string, string> } {
-    return this.objects.size > 0 ? { keptAsChanged: [...this.objects.values()] } : {};
+  changedBy(id: string, last: LastTouch): void {
+    const user = this.authorOf(id, last) ?? '';
+    let records = this.seen.get(user);
+    if (!records) this.seen.set(user, (records = new RecordKeySet()));
+    records.add(id);
   }
 
   /**
-   * What the undo's result says of them, with the names of the users: asked
-   * of the org only when it kept one, a request per object and one for the
-   * names. A read that fails leaves its records named by their id alone.
+   * Told each record the undo leaves as someone changed it.
+   *
+   * @param last - What the org says of it, `sinceItWrote` when the undo had
+   *   begun to write as it was read. What {@link changedBy} was told of the
+   *   record holds over it.
    */
-  async said(
-    org: Pick<OrgSession, 'query'>,
-  ): Promise<{ keptAsChanged?: UndoKeptRecords[]; userNames?: Record<string, string> }> {
-    if (this.objects.size === 0) return {};
-    const objects: UndoKeptRecords[] = [];
-    for (const { objectApiName, count, records } of this.objects.values()) {
-      const by = await this.lastChangedBy(
-        org,
-        objectApiName,
-        records.filter((record) => record.by === undefined).map(({ id }) => id),
-      );
-      objects.push({
-        objectApiName,
-        count,
-        records: records.map((record) => {
-          const user = record.by ?? by.get(recordKey(record.id));
-          return { id: record.id, ...(user !== undefined ? { by: user } : {}) };
-        }),
-      });
+  kept(objectApiName: string, id: string, last: LastTouch, sinceItWrote = false): void {
+    let object = this.objects.get(objectApiName);
+    if (!object) this.objects.set(objectApiName, (object = { count: 0, records: [] }));
+    object.count++;
+    if (object.records.length >= KEPT_NAMED) return;
+    const seen = [...this.seen].find(([, records]) => records.has(id))?.[0];
+    if (seen !== undefined) {
+      object.records.push({ id, ...(seen !== '' ? { by: seen } : {}) });
+      return;
     }
-    const users = objects.flatMap(({ records }) => records.flatMap(({ by }) => by ?? []));
-    const userNames = await userNamesOf(org, users);
+    const by = this.authorOf(id, last);
+    const own = sinceItWrote && by !== undefined && this.own.has(recordKey(by));
+    object.records.push({
+      id,
+      ...(by !== undefined ? { by } : {}),
+      ...(own ? { own: last.at } : {}),
+    });
+  }
+
+  /** Whether it left a record so. */
+  get any(): boolean {
+    return this.objects.size > 0;
+  }
+
+  /**
+   * Name nobody of the records the undo may have dated itself, once it is
+   * through.
+   *
+   * @param began - When it began, on the org's clock; absent, any date of its
+   *   own users may be its doing.
+   */
+  settle(began = Number.NEGATIVE_INFINITY): void {
+    for (const { records } of this.objects.values()) {
+      for (const record of records) {
+        if (record.own !== undefined && !(record.own < began)) delete record.by;
+        delete record.own;
+      }
+    }
+  }
+
+  /**
+   * What the journal keeps for the next undo; nothing when it could only say
+   * that this one ended.
+   *
+   * @param until - When it ended, on the org's clock, where that is known.
+   */
+  forTheNext(until: number | undefined): UndoKeptAs | undefined {
+    const by: Record<string, string[]> = {};
+    for (const { records } of this.objects.values()) {
+      for (const record of records) if (record.by) (by[record.by] ??= []).push(record.id);
+    }
+    if (until === undefined && Object.keys(by).length === 0) return undefined;
     return {
-      keptAsChanged: objects,
-      ...(Object.keys(userNames).length > 0 ? { userNames } : {}),
+      ...(until !== undefined ? { until: new Date(until).toISOString() } : {}),
+      as: [...this.own],
+      by,
     };
   }
 
-  /** Who last changed the records, by key, as the org says now. */
-  private async lastChangedBy(
-    org: Pick<OrgSession, 'query'>,
-    objectApiName: string,
-    ids: readonly string[],
-  ): Promise<Map<string, string>> {
-    const by = new Map<string, string>();
-    if (ids.length === 0) return by;
-    try {
-      for (const row of await readRecordsById(org, objectApiName, ['LastModifiedById'], ids)) {
-        if (typeof row.Id === 'string' && typeof row.LastModifiedById === 'string') {
-          by.set(recordKey(row.Id), row.LastModifiedById);
-        }
-      }
-    } catch {
-      // An object that does not say it, or a read that failed: named by their id alone.
-    }
-    return by;
+  /** What the undo's result says of them, once {@link settle}d. */
+  said(): UndoKeptRecords[] | undefined {
+    if (!this.any) return undefined;
+    return [...this.objects].map(([objectApiName, { count, records }]) => ({
+      objectApiName,
+      count,
+      records: records.map(({ id, by }) => ({ id, ...(by !== undefined ? { by } : {}) })),
+    }));
+  }
+
+  /** The names of the users it names, asked of the org only when it names one. */
+  async userNames(org: Pick<OrgSession, 'query'>): Promise<Record<string, string> | undefined> {
+    const users = [...this.objects.values()].flatMap(({ records }) =>
+      records.flatMap(({ by }) => by ?? []),
+    );
+    const names = await userNamesOf(org, users);
+    return Object.keys(names).length > 0 ? names : undefined;
   }
 }

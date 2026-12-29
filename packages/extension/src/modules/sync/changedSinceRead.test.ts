@@ -29,7 +29,7 @@ async function readNow(org: MemoryRestoreOrg, who = true): Promise<ReadRecord[]>
 }
 
 const changed = async (org: MemoryRestoreOrg, read: ReadRecord[]): Promise<string[]> =>
-  [...(await changedSinceRead(org, 'Account', read, own))].sort();
+  [...(await changedSinceRead(org, 'Account', read, own)).keys()].sort();
 
 describe('changedSinceRead', () => {
   it('names the record someone else changed since it was read, in one read of the call’s records, and none of the others', async () => {
@@ -40,7 +40,11 @@ describe('changedSinceRead', () => {
     org.edit('Account', accountId(2), { Name: 'Theirs' }, COLLEAGUE);
 
     const before = org.requests;
-    expect(await changed(org, read)).toEqual([accountId(2).slice(0, 15)]);
+    expect(await changedSinceRead(org, 'Account', read, own)).toEqual(
+      new Map([
+        [accountId(2).slice(0, 15), { by: COLLEAGUE, at: Date.parse('2026-10-22T14:00:01.000Z') }],
+      ]),
+    );
     expect(org.requests - before).toBe(1);
   });
 

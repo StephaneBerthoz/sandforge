@@ -49,7 +49,7 @@ import type { BackupRecord } from '../dataops/BackupRecordStore.js';
 import { redatedAlso } from '../forge/changedWhileWriting.js';
 import { CLOCK_LEEWAY_MS, whoChangedUnread, type RemovalOrg } from '../forge/ForgeRunRemoval.js';
 import type { SyncRunOverwritten } from './SyncRunCreations.js';
-import { changedSinceRead, type ReadRecord } from './changedSinceRead.js';
+import { changedSinceRead, type ChangedSince, type ReadRecord } from './changedSinceRead.js';
 import type { OverwriteBackup } from './syncOverwrites.js';
 import { callOfRecord, countUnderway, type CallStillRunning } from './unansweredCalls.js';
 import { byAPerson, type WrittenOverChanges } from './writtenOverChanges.js';
@@ -165,9 +165,10 @@ export interface SyncRestoreInput {
   counted?: (id: string, as: 'restored' | 'alreadyGone') => void;
   /**
    * Told each record it leaves counted `keptChanged`, by the id the plan
-   * names it by: the undo of a rewind names them.
+   * names it by, with who the org says last modified it, where it does, and
+   * when: the undo of a rewind names them.
    */
-  onKept?: (id: string) => void;
+  onKept?: (id: string, last: { by?: unknown; at: number }) => void;
   /**
    * Reads the dates of the records of each call again right before it is
    * sent, and leaves, counted `keptChanged`, those someone other than these
@@ -690,7 +691,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       if (!unchanged && !input.includeChanged) {
         tally.result.keptChanged++;
         if (change?.by === 'someone') tally.changedDuring();
-        input.onKept?.(id);
+        input.onKept?.(id, { by: lastBy, at: modified });
         left.push(id);
         continue;
       }
@@ -847,7 +848,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       // restore's own doing: nothing told apart, as its reason says already.
       if (!input.readAgainBut || input.includeChanged || !saysWho) return [...items];
       const records = items.map(recordOf);
-      let changed: ReadonlySet<string>;
+      let changed: ReadonlyMap<string, ChangedSince>;
       try {
         changed = await changedSinceRead(
           org,
@@ -870,11 +871,12 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
       if (input.signal?.aborted) return undefined;
       return items.filter((item) => {
         const record = recordOf(item);
-        if (!changed.has(recordKey(record.Id))) return true;
+        const since = changed.get(recordKey(record.Id));
+        if (!since) return true;
         leftAlone.add(recordKey(record.Id));
         tally.result.keptChanged++;
         const id = wanted.get(recordKey(record.Id)) ?? record.Id;
-        input.onKept?.(id);
+        input.onKept?.(id, since);
         left.push(id);
         return false;
       });
