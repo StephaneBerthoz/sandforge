@@ -70,6 +70,7 @@ import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
 import type { WriterCalls } from './BulkDataWriter.js';
 import { callsAtPlaces } from './callPlaces.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { LookupsNotHeld } from './lookupsNotHeld.js';
 import { createOnlyKeptOf, withCreateOnlyKept } from './createOnlyKept.js';
 import { withListPricesLeftOut } from '../../core/common/orderLineListPrices.js';
@@ -121,6 +122,8 @@ export type UpdateFn = (
  */
 export interface UpdateOptions {
   sendOnce?: boolean;
+  /** The fields a row leaves to the target, as {@link WriterCalls.leaves}. */
+  leaves?: LeavesToTarget;
 }
 
 /** How {@link DataSync.setLookups} sets them: the update's options, and whose lookups they are. */
@@ -733,6 +736,7 @@ export class DataSync {
       return {
         ...(told ?? { sending: () => undefined, answered: () => undefined }),
         linksTaken,
+        ...(run.leaves ? { leaves: run.leaves } : {}),
         ...(config.operation === 'insert' ? ruled : {}),
       };
     };
@@ -1501,10 +1505,13 @@ export class DataSync {
         return calls
           ? this.deps.insert(objectName, records, batchSize, calls)
           : this.deps.insert(objectName, records, batchSize);
-      case 'update':
-        return options
-          ? this.deps.update(objectName, records, batchSize, options)
+      case 'update': {
+        // An update tells its caller nothing as it goes, but what it leaves to the target is its own.
+        const how = calls?.leaves ? { ...options, leaves: calls.leaves } : options;
+        return how
+          ? this.deps.update(objectName, records, batchSize, how)
           : this.deps.update(objectName, records, batchSize);
+      }
       case 'upsert':
         return calls
           ? this.deps.upsert(objectName, externalIdField ?? 'Id', records, batchSize, calls)

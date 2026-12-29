@@ -1801,10 +1801,12 @@ describe('syncWriterCalls', () => {
     const rows = [{ Id: '001000000000001AAA', Name: 'After' }];
     const answer = [{ id: '001000000000001AAA', success: true, errors: [] }];
 
-    expect(await calls.before?.('Account', 'update', rows)).toBe('refused');
+    const leaves = (): string[] => [];
+
+    expect(await calls.before?.('Account', 'update', rows, undefined, leaves)).toBe('refused');
     calls.answered('Account', 'update', answer);
 
-    expect(keeper.before).toHaveBeenCalledWith('Account', 'update', rows, undefined);
+    expect(keeper.before).toHaveBeenCalledWith('Account', 'update', rows, undefined, leaves);
     expect(keeper.answered).toHaveBeenCalledWith('Account', 'update', answer);
     expect(syncWriterCalls(recorder).before).toBeUndefined();
   });

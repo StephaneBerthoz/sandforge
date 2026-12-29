@@ -101,6 +101,7 @@ import {
   type HangingInput,
   type StillHanging,
 } from './hangingUnder.js';
+import { LateEdits } from './lateEdits.js';
 import { lookupStatementsAllowed, lookupsNotHeld } from './lookupsNotHeld.js';
 import {
   createOnlyKeptOf,
@@ -6333,6 +6334,17 @@ export class SyncOrchestrator {
     const byCall = new PairsNotedByCall();
     const noteLinksOfCall = run.noteLinksOfCall;
     const targetReads = this.createOnlyReads();
+    // Of a run that settles its conflicts: what someone changes in the target
+    // from the comparison to each call, which goes by the strategy too.
+    const late =
+      config.direction === 'bidirectional' && writesOverHeld(objectConfig)
+        ? LateEdits.of({
+            strategy: config.conflictStrategy,
+            keyField: prepared.matchField,
+            unsettled: prepared.unsettled,
+            conflicts: prepared.conflicts,
+          })
+        : undefined;
     const writeRun: SyncWriteRun = {
       ...(await writeRunOf(run, records, sources, objectConfig.objectApiName)),
       // The write is handed the rows once mapped, without their mappings.
@@ -6342,6 +6354,7 @@ export class SyncOrchestrator {
       ...(targetReads ? { targetReads } : {}),
       ...(settled.standardFirst > 0 ? { standardFirst: settled.standardFirst } : {}),
       ...(prepared.textsIfCreated ? { textsIfCreated: prepared.textsIfCreated } : {}),
+      ...(late ? { leaves: late.leaves } : {}),
       ...(noteLinksOfCall
         ? {
             answered: (places: readonly number[], outcomes: readonly OperationOutcome[]) =>
@@ -6383,14 +6396,15 @@ export class SyncOrchestrator {
             written.set(sourceId, outcome.id);
           }
         });
+        const settledOn = {
+          conflicts: prepared.conflicts,
+          unsettled: prepared.unsettled,
+          matchField: prepared.matchField,
+          writable: prepared.writable ?? null,
+          written: records.filter((_, at) => outcomes[at]?.success === true),
+        };
         const conflicts = settles
-          ? conflictsSettledBy(config.conflictStrategy, {
-              conflicts: prepared.conflicts,
-              unsettled: prepared.unsettled,
-              matchField: prepared.matchField,
-              writable: prepared.writable ?? null,
-              written: records.filter((_, at) => outcomes[at]?.success === true),
-            })
+          ? conflictsSettledBy(config.conflictStrategy, late?.counted(settledOn) ?? settledOn)
           : undefined;
         if (conflicts) run.conflictsSettled?.set(objectConfig.objectApiName, conflicts);
         const left = byCall.left(outcomes, sourceIds);

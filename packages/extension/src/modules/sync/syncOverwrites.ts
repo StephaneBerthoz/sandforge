@@ -33,6 +33,7 @@ import type { CallLine } from '../../core/engine/callLines.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { OperationOutcome } from './DataSync.js';
 import type { UnmatchedWrites } from './unmatchedWrites.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { HeldStamp, SyncCreationRecorder } from './SyncRunCreations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { ENCRYPTED_FIELD_TYPE, type ViewsEncrypted } from './encryptedFields.js';
@@ -81,12 +82,17 @@ export interface SyncOverwriteKeeper {
    * Before a call of `rows` of `objectName`: read what it writes over and
    * keep it. Answers why the call must not go when that could not be done,
    * nothing otherwise.
+   *
+   * @param leaves - Of a run that settles its conflicts: the fields of a row
+   *   the target keeps, someone having changed them there since the run
+   *   compared the two. They are taken out of the row, and not kept.
    */
   before(
     objectName: string,
     operation: BulkOperation,
     rows: ReadonlyArray<Record<string, unknown>>,
     externalIdField?: string,
+    leaves?: LeavesToTarget,
   ): Promise<string | undefined>;
   /**
    * The call {@link before} was asked of is the Bulk API job `jobId`, which
@@ -544,7 +550,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
   };
 
   return {
-    before: async (objectName, operation, rows, externalIdField) => {
+    before: async (objectName, operation, rows, externalIdField, leaves) => {
       // One left there answered nothing: a job that could not be read back.
       broke(objectName);
       if ((operation !== 'update' && operation !== 'upsert') || rows.length === 0) return undefined;
@@ -619,6 +625,7 @@ export function syncOverwriteKeeper(deps: SyncOverwriteKeeperDeps): SyncOverwrit
           const id = record?.Id as string | undefined;
           reaches.push(id);
           if (!record || id === undefined || created.has(recordKey(id))) continue;
+          for (const field of leaves?.(row, record) ?? []) delete row[field];
           const stamp = stampOf(record);
           if (stamp) stampsOf.set(recordKey(id), stamp);
           const already = ofObject.get(recordKey(id));

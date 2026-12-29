@@ -67,6 +67,7 @@ import {
 } from '../../core/common/rowsSentAlone.js';
 import { refusedOnNoField } from '../../core/common/refusedFields.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { PauseGate } from './PauseGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
 import type { SyncOverwriteKeeper } from './syncOverwrites.js';
@@ -280,6 +281,8 @@ export interface UpdateOptions {
    * meanwhile.
    */
   sendOnce?: boolean;
+  /** As {@link WriterCalls.leaves}: an update's rows are told of by the writer's own hooks alone. */
+  leaves?: LeavesToTarget;
 }
 
 export interface WriterCalls {
@@ -289,13 +292,23 @@ export interface WriterCalls {
    * over is read and kept first (`syncOverwrites`). Answers why the call must
    * not go, when it must not: its rows are then answered refused with those
    * words, and nothing of it is sent.
+   *
+   * @param leaves - The write's own {@link leaves}: the fields it answers are
+   *   taken out of the rows, which go without them.
    */
   before?(
     objectName: string,
     operation: BulkOperation,
     rows: ReadonlyArray<Record<string, unknown>>,
     externalIdField?: string,
+    leaves?: LeavesToTarget,
   ): Promise<string | undefined>;
+  /**
+   * Of a write whose conflicts were settled, the fields a row leaves as the
+   * target has them, from what {@link before} reads right before the call:
+   * someone changed them since the run compared the two (`lateEdits`).
+   */
+  leaves?: LeavesToTarget;
   /**
    * A call of `rows` rows of `objectName` is about to go.
    *
@@ -422,10 +435,12 @@ function bothCalls(
   more: WriterCalls | undefined,
 ): WriterCalls | undefined {
   if (!own || !more) return own ?? more;
+  const leaves = own.leaves ?? more.leaves;
   return {
-    before: async (objectName, operation, rows, externalIdField) =>
-      (await own.before?.(objectName, operation, rows, externalIdField)) ??
-      (await more.before?.(objectName, operation, rows, externalIdField)),
+    before: async (objectName, operation, rows, externalIdField, leaving) =>
+      (await own.before?.(objectName, operation, rows, externalIdField, leaving)) ??
+      (await more.before?.(objectName, operation, rows, externalIdField, leaving)),
+    ...(leaves ? { leaves } : {}),
     // The call goes once each hook's line is written.
     sending: (objectName, operation, rows, ids) =>
       bothLines(
@@ -527,8 +542,8 @@ export function syncWriterCalls(
   return {
     ...(overwrites
       ? {
-          before: (objectName, operation, rows, externalIdField) =>
-            overwrites.before(objectName, operation, rows, externalIdField),
+          before: (objectName, operation, rows, externalIdField, leaves) =>
+            overwrites.before(objectName, operation, rows, externalIdField, leaves),
         }
       : {}),
     // Each line handed back to the writer, which sends the call once it is written.
@@ -997,7 +1012,7 @@ export class BulkDataWriter {
   ): Promise<OperationOutcome[]> {
     return this.loggingLimitCost(objectName, 'update', () =>
       this.stoppingOnARefusedLine(objectName, () =>
-        this.updateRows(objectName, records, batchSize, options.sendOnce === true),
+        this.updateRows(objectName, records, batchSize, options),
       ),
     );
   }
@@ -1007,8 +1022,9 @@ export class BulkDataWriter {
     objectName: string,
     records: Record<string, unknown>[],
     batchSize: number,
-    once = false,
+    { sendOnce: once = false, leaves }: UpdateOptions,
   ): Promise<OperationOutcome[]> {
+    const calls = leaves && this.deps.calls ? { ...this.deps.calls, leaves } : this.deps.calls;
     const update = (batch: Record<string, unknown>[]) =>
       this.deps.connection
         .sobject(objectName)
@@ -1024,7 +1040,7 @@ export class BulkDataWriter {
         REST_CALL_MAX,
         update,
         'Update failed',
-        this.deps.calls,
+        calls,
         undefined,
         undefined,
         undefined,
@@ -1032,20 +1048,37 @@ export class BulkDataWriter {
       );
     }
     const jobbed =
-      (await this.tryStreaming('update', objectName, records)) ??
-      (await this.tryBulk('update', objectName, records));
+      (await this.tryStreaming('update', objectName, records, undefined, calls)) ??
+      (await this.tryBulk('update', objectName, records, undefined, calls));
     const outcomes = jobbed
       ? await this.limitsAgain(
           'update',
           objectName,
           records,
           jobbed,
-          await this.jobRefusalsAgain('update', objectName, records, jobbed, update, failure),
+          await this.jobRefusalsAgain(
+            'update',
+            objectName,
+            records,
+            jobbed,
+            update,
+            failure,
+            calls,
+          ),
           update,
           failure,
+          calls,
         )
-      : await this.executeRestBatches('update', objectName, records, batchSize, update, failure);
-    return this.locksAgain('update', objectName, records, outcomes, update, failure);
+      : await this.executeRestBatches(
+          'update',
+          objectName,
+          records,
+          batchSize,
+          update,
+          failure,
+          calls,
+        );
+    return this.locksAgain('update', objectName, records, outcomes, update, failure, calls);
   }
 
   /**
@@ -1302,7 +1335,7 @@ export class BulkDataWriter {
     externalIdField?: string,
   ): Promise<OperationOutcome[] | undefined> {
     if (operation === 'delete' || !calls?.before) return undefined;
-    const refusal = await calls.before(objectName, operation, rows, externalIdField);
+    const refusal = await calls.before(objectName, operation, rows, externalIdField, calls.leaves);
     if (refusal === undefined) return undefined;
     this.deps.log(`[WARN] ${operation} ${objectName}: ${rows.length} row(s) not sent: ${refusal}`);
     return rows.map(() => ({ success: false, errors: [refusal] }));

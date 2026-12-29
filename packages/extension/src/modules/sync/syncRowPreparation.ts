@@ -34,6 +34,7 @@ import { exclusiveFieldsToDrop, syncMatchKeyOf } from '@sandforge/shared';
 import type { MatchKeyCreates } from './matchKeyParents.js';
 import type { MatchKeyResolution } from './syncMatchKeys.js';
 import type { OperationOutcome } from './DataSync.js';
+import type { LeavesToTarget } from './lateEdits.js';
 import type { LookupsNotHeld, LookupsNotHeldInput } from './lookupsNotHeld.js';
 import type { CreateOnlyReads } from './createOnlyKept.js';
 import {
@@ -431,6 +432,12 @@ export interface SyncWriteRun {
    * calls answered before it. Absent, nothing is told.
    */
   answered?: (places: readonly number[], outcomes: readonly OperationOutcome[]) => void;
+  /**
+   * Of a run that settles its conflicts, the fields a row leaves to the
+   * target as its call goes, someone having changed them there since the run
+   * compared the two (`LateEdits.leaves`). Absent, the rows go as handed over.
+   */
+  leaves?: LeavesToTarget;
 }
 
 /**
