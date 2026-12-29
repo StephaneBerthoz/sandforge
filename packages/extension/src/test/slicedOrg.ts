@@ -107,29 +107,34 @@ function selectedFields(soql: string): string[] {
   return (/^SELECT (.+?) FROM /.exec(soql)?.[1] ?? '').split(',').map((f) => f.trim());
 }
 
-/** Whether a row meets every condition of a statement's WHERE. */
-function meets(row: SlicedRow, soql: string): boolean {
+/**
+ * What a statement's WHERE keeps, as a test of one row. The statement is read
+ * once, not once per row: one that names hundreds of ids, asked of thousands of
+ * rows, was most of what a masking of the org took.
+ */
+function keeping(soql: string): (row: SlicedRow) => boolean {
   const where = /\bWHERE (.+?)(?: ORDER BY | LIMIT |$)/.exec(soql)?.[1] ?? '';
-  const id = row.Id;
+  const conditions: Array<(row: SlicedRow) => boolean> = [];
   const like = /\((\w+) LIKE '([^']*)%'\)/.exec(where);
-  if (like && !String(row[like[1]] ?? '').startsWith(like[2])) return false;
-  if (/\bIsArchived = true\b/.test(where) && row.IsArchived !== true) return false;
+  if (like) conditions.push((row) => String(row[like[1]] ?? '').startsWith(like[2]));
+  if (/\bIsArchived = true\b/.test(where)) conditions.push((row) => row.IsArchived === true);
   const status = /\bPublishStatus = '(\w+)'/.exec(where)?.[1];
-  if (status !== undefined && row.PublishStatus !== status) return false;
+  if (status !== undefined) conditions.push((row) => row.PublishStatus === status);
   const after = /\bId > '(\w+)'/.exec(where)?.[1];
-  if (after !== undefined && !(id > after)) return false;
+  if (after !== undefined) conditions.push((row) => row.Id > after);
   const until = /\bId <= '(\w+)'/.exec(where)?.[1];
-  if (until !== undefined && !(id <= until)) return false;
+  if (until !== undefined) conditions.push((row) => row.Id <= until);
   const inList = /\bId IN \(([^)]*)\)/.exec(where)?.[1];
   if (inList !== undefined) {
-    const ids = inList.split(',').map((v) => v.trim().replace(/'/g, ''));
-    if (!ids.includes(id)) return false;
+    const ids = new Set(inList.split(',').map((v) => v.trim().replace(/'/g, '')));
+    conditions.push((row) => ids.has(row.Id));
   }
   const since = /\bCreatedDate >= (\S+Z)/.exec(where)?.[1];
-  if (since !== undefined && !(Date.parse(String(row.CreatedDate ?? '')) >= Date.parse(since))) {
-    return false;
+  if (since !== undefined) {
+    const from = Date.parse(since);
+    conditions.push((row) => Date.parse(String(row.CreatedDate ?? '')) >= from);
   }
-  return true;
+  return (row) => conditions.every((meets) => meets(row));
 }
 
 /** The org: see the module's comment. */
@@ -280,7 +285,7 @@ export class SlicedOrg {
     if (/ FROM \w+__kav\b/.test(soql) && !/\b(?:Id IN \(|PublishStatus = ')/.test(soql)) {
       throw refusal(VERSION_FILTER_REFUSAL.errorCode, VERSION_FILTER_REFUSAL.message);
     }
-    const kept = this.answers(soql, options?.scanAll === true).filter((row) => meets(row, soql));
+    const kept = this.answers(soql, options?.scanAll === true).filter(keeping(soql));
     if (soql.startsWith('SELECT COUNT() ')) {
       if (this.options.countTimesOut) {
         throw refusal('QUERY_TIMEOUT', 'Your query request was running for too long.');
