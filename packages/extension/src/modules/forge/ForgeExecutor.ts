@@ -134,7 +134,7 @@ import { bringsItsParentAlone, scopeOfTheRun } from './stages/ParentsBrought.js'
 import { sayWhatIsLeftOut } from './stages/LeftOutOfScope.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
-import { keysByValueSent, ownValueReplaced } from './stages/mappedNames.js';
+import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
   teamLinkedNote,
@@ -176,7 +176,6 @@ import {
   describeTargetFieldSets,
   intersect,
   settledTargetFieldSets,
-  updatableInTarget,
   type CleanedRecord,
   type CleanNodeRecordsInput,
   type SettledTargetFieldSets,
@@ -247,12 +246,8 @@ import {
   type StatusOrg,
   type StatusOwed,
 } from './stages/DraftStatuses.js';
-import { lookupsNoRetryFillsIn, withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
-import {
-  lookupsStillEmpty,
-  lookupsToFillInNote,
-  sayLookupsOfARunGone,
-} from './stages/RetriedRows.js';
+import { withoutThoseFilledInSince } from './stages/InsertOnlyLookups.js';
+import { oweLookupsOfRowsWrittenBefore } from './stages/LookupsOwedAgain.js';
 import {
   ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
@@ -18260,120 +18255,6 @@ export class ForgeExecutor {
   }
 
   /**
-   * Owe again the lookups the run this one retries left empty on the rows it
-   * wrote: those naming a record it never wrote, at an object this run
-   * writes. Its first write emptied each — the record named had failed, or
-   * was skipped with its object — and its second pass reported it. Written
-   * now, that record would otherwise stay unlinked from the row that names
-   * it: the price book an opportunity went in without, the quote it syncs.
-   *
-   * A lookup is owed under the name the run writes it by. One only an insert
-   * sets is owed as such: no update is sent for it, and the pass says it is
-   * left empty, unless another record of the run set it
-   * (`InsertOnlyLookups.ts`). One at an object the run does not
-   * write can never be filled in. A row the run retried only linked to is
-   * owed nothing: it was in the target before, with lookups of its own — or a
-   * run gone from the history wrote it, and those empty are said.
-   *
-   * One between two rows it wrote was filled in by its second pass, unless
-   * that pass was refused it or never ran: then the target is asked which are
-   * still empty (`lookupsStillEmpty`), and those alone are owed. Skipped as
-   * filled in, they stayed empty for good, and the retry ended a success.
-   *
-   * @param updatable - The fields an update can set in the target, when it
-   *   was described (`TargetFieldSets.updateable`).
-   * @param creatable - The fields an insert can (`TargetFieldSets.creatable`).
-   */
-  private async oweLookupsOfRowsWrittenBefore(
-    state: ExecutionState,
-    node: ForgeGraphNode,
-    rows: readonly Record<string, unknown>[],
-    fieldInfos: readonly FieldInfo[],
-    updatable: ReadonlySet<string> | undefined,
-    creatable: ReadonlySet<string> | null,
-  ): Promise<void> {
-    const { config } = state;
-    const written = new Set(
-      state.graph.nodes.filter((n) => n.included).map((n) => n.objectApiName),
-    );
-    const excluded = new Set(config.fieldExclusions[node.objectApiName] ?? []);
-    const rename = config.fieldMappings[node.objectApiName] ?? {};
-    const lookups = fieldInfos.filter(
-      (f) =>
-        f.isReference &&
-        f.name !== 'RecordTypeId' &&
-        !excluded.has(f.name) &&
-        (updatableInTarget(f, updatable, rename[f.name]) ||
-          creatable?.has(rename[f.name] ?? f.name) === true) &&
-        (f.referenceTo ?? []).some((object) => written.has(object)),
-    );
-    if (lookups.length === 0) return;
-    // As the row was written: owed too, the name's own lookup went over the one mapped there.
-    const replaced = ownValueReplaced(fieldInfos, { excluded, renamed: rename, upserts: false });
-    const owe = (owed: PendingFkUpdate): void => {
-      if (state.secondPassInStore && state.store) state.store.owe(owed, true);
-      else state.owedToRowsWrittenBefore.push(owed);
-    };
-    /** The lookups the target is asked about first. */
-    const asked: PendingFkUpdate[] = [];
-    const ofARunGone: PendingFkUpdate[] = [];
-    for (const row of rows) {
-      const sourceId = row['Id'];
-      if (typeof sourceId !== 'string') continue;
-      const newId = config.writtenBefore.get(sourceId);
-      const perhapsGone = config.writtenBefore.perhapsOfARunGone(sourceId);
-      if (!newId || (config.writtenBefore.linkedOnly(sourceId) && !perhapsGone)) continue;
-      const untold = state.store?.owesUntold(sourceId) === true;
-      const ask =
-        !untold &&
-        config.writtenBefore.lookupsMayBeEmpty &&
-        config.writtenBefore.byTheRunRetried(sourceId);
-      for (const field of lookups) {
-        const value = row[field.name];
-        if (typeof value !== 'string' || !value || replaced(field.name, row)) continue;
-        // A lookup at a record written before was filled in by the run that
-        // wrote both — but on a row a call under way had written when the run
-        // stopped, found since, whose call never said what it went in
-        // without (a journal of 1.61). One whose call said it owes that
-        // alone, kept beside it as it was found (`reconcileInFlight`).
-        if (config.writtenBefore.has(value) && !untold && !ask && !perhapsGone) continue;
-        const [owed] = this.withoutSyncedQuotes(state, [
-          {
-            objectApiName: node.objectApiName,
-            newId,
-            sourceId,
-            fieldName: rename[field.name] ?? field.name,
-            sourceRefId: value,
-            ...(updatableInTarget(field, updatable, rename[field.name])
-              ? {}
-              : { insertOnly: true as const }),
-          },
-        ]);
-        if (!owed || (perhapsGone && owed.insertOnly)) continue;
-        if (perhapsGone) ofARunGone.push(owed);
-        else if (ask) asked.push(owed);
-        else owe(owed);
-      }
-    }
-    const org = { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId };
-    await sayLookupsOfARunGone(org, node.objectApiName, ofARunGone, state.errors);
-    const { owed, unread } = await lookupsStillEmpty(
-      org,
-      node.objectApiName,
-      asked,
-      (id) => !config.writtenBefore.has(id),
-    );
-    owed.forEach(owe);
-    if (unread) state.errors.push(unread);
-    if (!config.dryRun) return;
-    const empty = owed.filter(({ sourceRefId }) => config.writtenBefore.has(sourceRefId));
-    const forGood = empty.filter(({ insertOnly }) => insertOnly);
-    const toFillIn = empty.length - forGood.length;
-    if (toFillIn > 0) state.errors.push(lookupsToFillInNote(node.objectApiName, toFillIn));
-    if (forGood.length > 0) state.errors.push(lookupsNoRetryFillsIn(node.objectApiName, forGood));
-  }
-
-  /**
    * The owed lookups of rows the run retried wrote whose record this run has
    * now written or found, taken off the list for the pass that patches them.
    * What is left when the run ends names a record it never wrote either: the
@@ -19334,14 +19215,23 @@ export class ForgeExecutor {
         // target already held is, and the rate counts them as the clone's.
         state.linkedCount += writtenBefore.length;
         if (page) page.writtenBefore += writtenBefore.length;
-        await this.oweLookupsOfRowsWrittenBefore(
-          state,
-          node,
-          writtenBefore,
+        await oweLookupsOfRowsWrittenBefore({
+          org: { queryRecords: this.deps.queryRecords, targetOrgId: state.targetOrgId },
+          config,
+          graph: state.graph,
+          objectApiName: node.objectApiName,
+          rows: writtenBefore,
           fieldInfos,
-          targetUpdatableSet,
-          targetCreatableSet,
-        );
+          updatable: targetUpdatableSet,
+          creatable: targetCreatableSet,
+          owesUntold: (sourceId) => state.store?.owesUntold(sourceId) === true,
+          filledInByNone: (owed) => this.withoutSyncedQuotes(state, [owed]).length === 0,
+          owe: (owed) => {
+            if (state.secondPassInStore && state.store) state.store.owe(owed, true);
+            else state.owedToRowsWrittenBefore.push(owed);
+          },
+          errors: state.errors,
+        });
         await oweStatusesWrittenBefore(
           state,
           this.statusOrg(state),
