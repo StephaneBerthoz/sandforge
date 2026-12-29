@@ -3218,7 +3218,10 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         if (currencyChange && outcome.id) {
           this.currencyChangesByWrittenId.set(outcome.id, currencyChange);
         }
-        if (sourceId && outcome.id) mappings.push([sourceId, outcome.id]);
+        if (sourceId && outcome.id) {
+          mappings.push([sourceId, outcome.id]);
+          if (objectApiName === EMAIL_MESSAGE) this.emailTasks.wrote(sourceId, outcome.id);
+        }
         const status = drafts.get(index);
         if (status && outcome.id) {
           this.deferredStatuses.push({ objectApiName, id: outcome.id, status });
@@ -3716,7 +3719,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     query: SoqlQuery,
     state: ObjectState,
   ): Promise<ReadonlyMap<string, string>> {
-    const { update, remapper } = this.deps;
+    const { update } = this.deps;
     const fixed = await this.deps.describeFieldsFixedAtInsert?.(TASK).catch(() => undefined);
     const said = await this.emailTasks.link(
       tasks.map((payload) => ({
@@ -3727,7 +3730,6 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       {
         ties: this.tiesEmails,
         query,
-        writtenAs: (email) => remapper.getTargetId(EMAIL_MESSAGE as ApiName, email),
         updatable: (field) => !fixed?.has(field),
         ...(update
           ? {

@@ -43,8 +43,9 @@ function peopleOf(relations: readonly Row[]): Map<unknown, Set<unknown>> {
 /**
  * What it sends the target of rows in hand: whether the target holds the
  * people an email on a case is told of, when the run copies none of them; then,
- * of the tasks, the one each email went in with, those of the people named,
- * and the calls that give them the source's fields.
+ * of the tasks, the emails tied to their people, the task each email went in
+ * with, the tasks of those people, which of them an email names, and the calls
+ * that give them the source's fields.
  */
 export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
   const rowsOf = (name: string): readonly Row[] =>
@@ -63,7 +64,7 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
   const naming = emailsByTask(emails);
   const everybody = new Set([...people.values()].flatMap((of) => [...of]));
   const whos = new Set<unknown>();
-  let named = 0;
+  const asked = new Set<unknown>();
   let namedOfOthers = 0;
   let linked = 0;
   for (const task of rowsOf(TASK)) {
@@ -72,16 +73,24 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
     // An email on a case told of nobody goes in after its task, which it names.
     const itsOwn = email !== undefined && (theirs !== undefined || !emailOnACase(email));
     const ofAPerson = isEmailTask(task) && people.size > 0 && isAWho(task['WhoId']);
-    if (itsOwn) named++;
+    if (itsOwn) asked.add(email['Id']);
     if (itsOwn && theirs?.has(task['WhoId']) !== true) namedOfOthers++;
     if (ofAPerson) whos.add(task['WhoId']);
     if (itsOwn || (ofAPerson && everybody.has(task['WhoId']))) linked++;
   }
+  /** The tasks Salesforce writes for these people, one an email each is told of. */
+  let theirs = 0;
+  for (const [email, of] of people) {
+    const sought = [...of].filter((who) => whos.has(who)).length;
+    if (sought > 0) asked.add(email);
+    theirs += sought;
+  }
   return (
     Object.values(outside).reduce((sum, { size }) => sum + listsOf(size), 0) +
-    listsOf(named) +
-    listsOf(whos.size) +
+    listsOf(asked.size) +
+    2 * listsOf(whos.size) +
     listsOf(namedOfOthers) +
+    listsOf(theirs) +
     emailTaskUpdates(linked)
   );
 }
@@ -136,8 +145,9 @@ export function emailTaskRequestsOfThePlan(objects: readonly ObjectCounted[]): n
     ties +
     // The task each email went in with, and what it holds.
     2 * listsOf(Math.min(tasks, emails)) +
-    // Those of the people the emails are tied to.
-    (relations > 0 ? listsOf(tasks) : 0) +
+    // Of the people of the tasks, the emails tied to them and their tasks; of
+    // those emails, the task each names and which emails name the others.
+    (relations > 0 ? 2 * listsOf(tasks) + 2 * listsOf(relations) : 0) +
     emailTaskUpdates(Math.min(tasks, emails + relations))
   );
 }

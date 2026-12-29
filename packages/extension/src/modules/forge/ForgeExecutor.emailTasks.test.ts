@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { ForgeGraph, ForgeGraphEdge, ForgeGraphNode } from '@sandforge/shared';
 import { ForgeExecutor } from './ForgeExecutor.js';
 import type {
@@ -20,6 +20,7 @@ import {
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
+  emailOfAPerson,
   tasksHeld,
   tiedEmail,
 } from '../../test/tiedEmail.js';
@@ -305,8 +306,9 @@ describe('the tasks of an email a clone ties to its contacts', () => {
 
     // One call gives the two their fields.
     expect(target.updated['Task']).toHaveLength(2);
-    // At most: it counts the dates of the tasks the run may yet write itself.
-    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1);
+    // At most: it counts the dates of the tasks the run may yet write itself,
+    // and the addresses of whom the relations name, which these hold already.
+    expect(asked.told?.writeReads).toBe(asked.after + 1 + 1 + 1);
   });
 
   it.each(['EmailMessage', 'EmailMessageRelation'])(
@@ -513,9 +515,9 @@ describe('the tasks of an email a clone ties to its contacts', () => {
       expect(saidOf(summary)).toContain(
         `${twice} deleted: the run retried had written them already.`,
       );
-      // One call deletes them: the gate announced as many requests, or one more.
+      // One call deletes them: the gate announced it, and at most two reads more.
       if (source['Case'].length > 0) {
-        expect([1, 2]).toContain((asked.told?.writeReads ?? 0) - asked.after);
+        expect([1, 2, 3]).toContain((asked.told?.writeReads ?? 0) - asked.after);
       }
     },
   );
@@ -584,5 +586,54 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     expect(target.tables['Task'].find(({ Id }) => Id === theirs.Id)).toEqual(theirs);
     expect(target.tables['Task']).toHaveLength(3);
     expect(EMAIL).toBeDefined();
+  });
+
+  describe('beside those of an email a person sent to the same contacts', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** The tasks of `theirs` as the target holds them now. */
+    const now = (target: EmailTarget, theirs: readonly FakeRow[]): unknown[] =>
+      theirs.map(({ Id }) => target.tables['Task'].find((task) => task['Id'] === Id));
+
+    it('go in as any others when the Retry of a task the target refused finds the person’s alone', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-02T08:00:00Z') });
+      // The email is tied to nobody: Salesforce writes no task for it.
+      const tables = tiedEmail();
+      tables['EmailMessageRelation'] = [];
+      const target = new EmailTarget();
+      const insert = target.insert.bind(target);
+      target.insert = (object, rows) =>
+        rows.flatMap((row) =>
+          object === 'Task' && row['Status'] === TYPED.Status
+            ? [{ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }]
+            : insert(object, [row]),
+        );
+      const first = await run({ tables, target });
+      expect(first.summary.remapTable[TASK_OF_KIM]).toBeUndefined();
+      target.insert = insert;
+      const [kim, lee] = target.tables['Contact'];
+      const theirs = emailOfAPerson(target, {
+        to: kim['Id'],
+        cc: lee['Id'],
+        on: target.tables['Case'][0]['Id'],
+        at: new Date('2026-03-03T08:00:00Z'),
+      });
+      vi.setSystemTime(new Date('2026-03-03T09:00:00Z'));
+
+      const { summary } = await run({
+        tables,
+        target,
+        options: {
+          writtenBefore: first.summary.remapTable,
+          retried: { wroteFrom: '2026-03-02T08:00:00.000Z' },
+        },
+      });
+
+      expect(now(target, theirs)).toEqual(theirs);
+      expect(tasksHeld(target)).toContain(`Kim: ${TYPED.Status}, ${TYPED.Description}`);
+      expect(theirs.map(({ Id }) => Id)).not.toContain(summary.remapTable[TASK_OF_KIM]);
+    });
   });
 });

@@ -169,7 +169,9 @@ describe('emailTasksOfTheTarget', () => {
 
     expect(held.map((row) => row['Id'])).toEqual([id('00T', 1), id('00T', 4)]);
     expect(asked).toHaveLength(2);
-    expect(asked[0]).toContain('SELECT Id, WhoId, WhatId, Subject, CreatedDate, Status FROM Task');
+    expect(asked[0]).toContain(
+      'SELECT Id, WhoId, WhatId, Subject, CreatedDate, CreatedById, Status FROM Task',
+    );
   });
 
   it('refuses a field that is no name', async () => {

@@ -351,8 +351,8 @@ describe('what the gate counts of the tasks of emails', () => {
   it('counts what is read of the emails an earlier run copied, whose tasks are still to write', () => {
     expect(emailTaskRequestsOf(counted(0, 0, 10))).toBe(0);
     // When they went in, and the email each task found is of: beside the reads of any run.
-    expect(emailTaskRequestsOf(counted(0, 0, 10), 10)).toBe(3 + 2);
-    expect(emailTaskRequestsOf(counted(10, 10, 10))).toBe(1 + 3);
+    expect(emailTaskRequestsOf(counted(0, 0, 10), 10)).toBe(6 + 2);
+    expect(emailTaskRequestsOf(counted(10, 10, 10))).toBe(1 + 6);
     expect(emailTaskCallsOf(counted(0, 0, 10), 4)).toEqual([4]);
   });
 

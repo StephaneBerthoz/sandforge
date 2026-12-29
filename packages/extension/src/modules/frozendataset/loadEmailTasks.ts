@@ -85,6 +85,10 @@ export async function linkEmailTasksOfTheLoad(
     undefined,
     (id) => refIndex.get(id),
   );
+  for (const { referenceId } of emails) {
+    const id = reused.has(referenceId) ? undefined : mapping.get(referenceId);
+    if (id !== undefined) links.wrote(referenceId, id);
+  }
   /** What ends the load, through a rule that takes a failure for a task left as it is. */
   let ended: { cause: unknown } | undefined;
   const ending = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -118,7 +122,6 @@ export async function linkEmailTasksOfTheLoad(
       return load.update(records);
     },
     stopped: load.cancelled,
-    writtenAs: (email) => (reused.has(email) ? undefined : mapping.get(email)),
   });
   if (ended) throw ended.cause;
 

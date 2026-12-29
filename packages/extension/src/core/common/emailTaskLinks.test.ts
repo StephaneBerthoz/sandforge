@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   EMAIL_TASK_SLACK_MS,
   EmailTaskLinks,
@@ -6,6 +6,7 @@ import {
   findEmailTasks,
   giveEmailTasks,
   tasksOfTheTied,
+  type EmailTasksSought,
   type EmailWritten,
   type TaskToWrite,
 } from './emailTaskLinks.js';
@@ -19,8 +20,12 @@ import {
   LEE,
   TASK_OF_KIM,
   TASK_OF_LEE,
+  emailOfAPerson,
   tiedEmail,
 } from '../../test/tiedEmail.js';
+
+/** What a run is asked that holds no email but those its tasks are named by. */
+const OF_THE_RUN = () => ({ taken: () => false, ours: () => false, firsts: new Map() });
 
 /** The target once the email of `tiedEmail` is in and tied, and the target's id of each record. */
 function tiedInTheTarget() {
@@ -73,7 +78,7 @@ describe('findEmailTasks', () => {
       ties: true,
       query: read,
       began: new Date(),
-      taken: () => false,
+      ...OF_THE_RUN(),
     });
 
     expect([...records].map(([at, task]) => [at, task['WhoId']])).toEqual([
@@ -96,7 +101,7 @@ describe('findEmailTasks', () => {
       ties: false,
       query,
       began: new Date(),
-      taken: () => false,
+      ...OF_THE_RUN(),
     });
 
     expect(found.withoutTheirs).toEqual(new Map([[TASK_OF_KIM, email]]));
@@ -105,7 +110,7 @@ describe('findEmailTasks', () => {
   });
 
   it('asks for the fields the target has, from a while before the run began', async () => {
-    const { tasks, target } = tiedInTheTarget();
+    const { tasks, target, idOf } = tiedInTheTarget();
     const query = vi.fn(async (soql: string) => target.query(soql));
     const began = new Date('2026-12-29T18:00:00.123Z');
 
@@ -116,10 +121,11 @@ describe('findEmailTasks', () => {
       query,
       readable: (field) => field !== 'Status',
       began,
-      taken: () => false,
+      ...OF_THE_RUN(),
+      ours: (email) => email === idOf.get(EMAIL),
     });
 
-    const asked = query.mock.calls[0][0];
+    const asked = query.mock.calls.map(([soql]) => soql).find((soql) => / FROM Task /.test(soql));
     expect(asked).not.toContain('Status');
     expect(asked).toContain('Description');
     expect(asked).toContain(
@@ -128,42 +134,93 @@ describe('findEmailTasks', () => {
   });
 });
 
-describe('findEmailTasks, of an email an earlier run wrote', () => {
-  it('leaves the task of an email no run made, written on the same record since', async () => {
+describe('findEmailTasks, beside the tasks of an email a person sent', () => {
+  const LATER = new Date('2026-03-03T09:00:00Z');
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The email of the run tied at 8 o'clock, and what asks for its tasks. */
+  function tiedAtEight() {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-02T08:00:00Z') });
     const { target, idOf, tasks, read } = tiedInTheTarget();
-    // A person answers the contact from the copied case, before the run is taken up.
-    const kim = String(idOf.get(KIM));
-    const theirs = target.insert('EmailMessage', [
-      { Subject: 'Re: broken', ToAddress: 'kim@example.com', ParentId: idOf.get(CASE) },
-    ])[0].id;
-    target.insert('EmailMessageRelation', [
-      {
-        EmailMessageId: theirs,
-        RelationId: kim,
-        RelationType: 'ToAddress',
-        RelationAddress: 'kim@example.com',
-      },
-    ]);
-    const copy = String(idOf.get(EMAIL));
-    // The copy names the other contact's task: Kim's is told by who it is of.
-    target.tables['EmailMessage'][0]['ActivityId'] = target.tables['Task'].find(
-      (row) => row['WhoId'] === idOf.get(LEE),
-    )!['Id'];
-    const sought = {
-      tasks: [tasks[0]],
-      emailOf: () => undefined,
-      ties: true,
-      query: read,
-      began: new Date(),
-      taken: () => false,
+    const [kim, lee] = [KIM, LEE].map((id) => String(idOf.get(id)));
+    const find = async (
+      places: number[],
+      over: Partial<EmailTasksSought> = {},
+    ): Promise<unknown[]> => {
+      const { records } = await findEmailTasks({
+        ...OF_THE_RUN(),
+        tasks: places.map((place) => tasks[place]),
+        emailOf: () => undefined,
+        ties: true,
+        query: read,
+        began: new Date('2026-03-02T08:00:00Z'),
+        ours: (email) => email === idOf.get(EMAIL),
+        ...over,
+      });
+      return places.map((_, at) => records.get(at)?.['Id']);
     };
+    const [ofKim, ofLee] = target.tables['Task'];
+    return { target, idOf, kim, lee, ofKim, ofLee, find };
+  }
 
-    const { records } = await findEmailTasks({ ...sought, ours: (id) => id === copy });
+  it('takes those Salesforce wrote for the email of the run, and none of the person’s', async () => {
+    const { target, idOf, kim, lee, ofKim, ofLee, find } = tiedAtEight();
+    emailOfAPerson(target, { to: kim, cc: lee, on: idOf.get(CASE), at: LATER });
+    emailOfAPerson(target, { to: lee, cc: kim, on: idOf.get(CASE), at: LATER });
 
-    const named = target.tables['EmailMessage'][1]['ActivityId'];
-    expect(target.tables['Task'].filter((row) => row['WhoId'] === kim)).toHaveLength(2);
-    expect([...records.values()].map((row) => row['Id'])).toHaveLength(1);
-    expect(records.get(0)?.['Id']).not.toBe(named);
+    expect(await find([0, 1])).toEqual([ofKim['Id'], ofLee['Id']]);
+    // Once Salesforce's are linked, those left are the person's.
+    expect(
+      await find([0, 1], { taken: (id) => [ofKim, ofLee].some((t) => t['Id'] === id) }),
+    ).toEqual([undefined, undefined]);
+  });
+
+  it('takes none that another email names, though it was written at the same moment', async () => {
+    const { target, idOf, kim, lee, ofLee, find } = tiedAtEight();
+    emailOfAPerson(target, { to: lee, cc: kim, on: idOf.get(CASE), at: new Date() });
+
+    expect(await find([1])).toEqual([ofLee['Id']]);
+    expect(await find([1], { taken: (id) => id === ofLee['Id'] })).toEqual([undefined]);
+  });
+
+  it.each([
+    ['of another user', { CreatedById: '005TGT000000002AAA' }],
+    ['on another record', { WhatId: '500TGT000000099AAA' }],
+    ['of another subject', { Subject: 'Email: Re: invoice' }],
+    ['of another moment', { CreatedDate: '2026-03-02T08:00:03.000+0000' }],
+  ])('takes none %s than the one the email names', async (_, over) => {
+    const { ofLee, find } = tiedAtEight();
+    Object.assign(ofLee, over);
+
+    expect(await find([1])).toEqual([undefined]);
+  });
+
+  it('takes the second’s of a page after the first’s, given the source’s fields since', async () => {
+    const { ofKim, ofLee, find } = tiedAtEight();
+    const firsts = new Map();
+    expect(await find([0], { firsts })).toEqual([ofKim['Id']]);
+    ofKim['Subject'] = 'Email: typed over';
+
+    const taken = (id: string): boolean => id === ofKim['Id'];
+    expect(await find([1], { firsts, taken })).toEqual([ofLee['Id']]);
+    // As does a run that goes on from the one that gave them.
+    expect(await find([1], { taken })).toEqual([ofLee['Id']]);
+  });
+
+  it('takes one written by the first call of two that tied the email', async () => {
+    const { target, idOf, ofLee, find } = tiedAtEight();
+    vi.setSystemTime(new Date('2026-03-02T08:00:20Z'));
+    const [max] = target.insert('Contact', [{ LastName: 'Max', Email: 'max@example.com' }]);
+    target.insert('EmailMessageRelation', [
+      { EmailMessageId: idOf.get(EMAIL), RelationId: max.id, RelationType: 'BccAddress' },
+    ]);
+    // The email names Max's now: Kim's, which it named, is deleted.
+    expect(target.deleted).toHaveLength(1);
+
+    expect(await find([0, 1])).toEqual([undefined, ofLee['Id']]);
   });
 });
 
@@ -236,10 +293,10 @@ describe('EmailTaskLinks', () => {
     const { target, source, idOf, tasks, read } = tiedInTheTarget();
     const links = new EmailTaskLinks();
     links.read(source['EmailMessage']);
+    links.wrote(EMAIL, String(idOf.get(EMAIL)));
     const to = {
       ties: true,
       query: read,
-      writtenAs: (email: string) => idOf.get(email),
       updatable: (field: string) => field !== 'TaskSubtype',
       update: async (rows: Array<Record<string, unknown>>) => target.update('Task', rows),
     };
@@ -255,10 +312,11 @@ describe('EmailTaskLinks', () => {
   });
 
   it('links none of the tasks it was told are taken, and says a read that failed', async () => {
-    const { target, tasks, read } = tiedInTheTarget();
+    const { target, idOf, tasks, read } = tiedInTheTarget();
     const links = new EmailTaskLinks();
+    links.wrote(EMAIL, String(idOf.get(EMAIL)));
     links.take(target.tables['Task'].map((task) => String(task['Id'])));
-    const to = { ties: true, query: read, writtenAs: () => undefined, updatable: () => true };
+    const to = { ties: true, query: read, updatable: () => true };
 
     expect((await links.link(tasks, to)).linked.size).toBe(0);
     expect(

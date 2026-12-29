@@ -602,13 +602,16 @@ describe('the API requests of a run, priced as its writer sends them', () => {
       [[emails, relations], [tasks]].map(async (objects) => estimateOf(objects)),
     );
     // The call of the tasks that go before the emails naming them; which task
-    // each email names, those tasks, those of the people; one update, what is
-    // read before it, and the describe of the tasks for that read.
+    // each email names, those tasks; of the people, the emails tied to them,
+    // the task each of these names, their tasks, and which email names those;
+    // one update, what is read before it, and the describe of the tasks for
+    // that read.
     expect(await estimateOf([emails, relations, tasks])).toBe(
       apart[0] +
         apart[1] +
         1 +
-        3 +
+        2 +
+        4 +
         1 +
         overwriteReadsOf([180], { characters: ID_KEY_CHARACTERS, wide: true }) +
         1,

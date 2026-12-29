@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EmailTasks, type EmailsOfTheRun, type TasksLinked } from './EmailTasks.js';
+import { WrittenBefore } from './ForgeStageConfig.js';
 import type { CleanedRecord } from './RecordCleaner.js';
 import type { FieldInfo } from '../ForgeExecutor.js';
 import { IdRemapper } from '../IdRemapper.js';
@@ -33,6 +34,9 @@ const TASK_FIELDS = ['TaskSubtype', 'Subject', 'Description', 'Status', 'WhoId',
 );
 const COPY_OF_THE_CASE = '500TGT000000009AAA';
 
+/** What the run retried wrote. */
+const before = (pairs: Array<[string, string]>): WrittenBefore => new WrittenBefore(new Map(pairs));
+
 const cleanedOf = (source: Record<string, unknown>): CleanedRecord => ({
   source,
   cleaned: { ...source },
@@ -58,7 +62,9 @@ function writing(
     return id;
   };
   remapper.add(CASE, COPY_OF_THE_CASE, 'Case');
-  for (const row of tables['Contact']) write('Contact', row, { LastName: row['LastName'] });
+  for (const row of tables['Contact']) {
+    write('Contact', row, { LastName: row['LastName'], Email: row['Email'] });
+  }
   const began = new Date();
   const sourceEmail = tables['EmailMessage'][0];
   const email = write('EmailMessage', sourceEmail, {
@@ -238,7 +244,7 @@ describe('EmailTasks', () => {
   it('links none twice, nor those an earlier part of the run linked', async () => {
     const { link, target, stage } = writing();
     const [ofKim] = target.tables['Task'];
-    stage.goOnFrom({ writtenBefore: [[TASK_OF_KIM, String(ofKim['Id'])]] });
+    stage.goOnFrom({ writtenBefore: before([[TASK_OF_KIM, String(ofKim['Id'])]]) });
 
     const { said, left } = await link([tiedEmail()['Task'][1]]);
     expect([said.linked, left]).toEqual([1, []]);
@@ -246,16 +252,17 @@ describe('EmailTasks', () => {
   });
 
   it('looks no further back than the run began, or the parts it goes on from', async () => {
-    const { link, target, stage } = writing();
+    const { link, target, stage, tables } = writing();
     for (const task of target.tables['Task']) task['CreatedDate'] = '2026-01-02T00:00:00.000+0000';
-    target.tables['EmailMessage'][0]['ActivityId'] = null;
-    expect((await link()).said.linked).toBe(0);
+    // Lee's: the email names Kim's, which is found by its id whenever it was made.
+    const ofLee = [tables['Task'][1]];
+    expect((await link(ofLee)).said.linked).toBe(0);
 
     stage.goOnFrom({
-      writtenBefore: [],
+      writtenBefore: before([]),
       store: { resumes: true, firstBegan: '2026-01-01T00:00:00.000Z', mappings: function* () {} },
     });
-    expect((await link()).said.linked).toBe(2);
+    expect((await link(ofLee)).said.linked).toBe(1);
   });
 
   it('says once that the tasks could not be looked up, and leaves them to send', async () => {

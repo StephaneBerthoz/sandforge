@@ -24,6 +24,8 @@ import {
   TASK_OF_KIM,
   TASK_OF_LEE,
   TYPED,
+  TYPED_HERE,
+  emailOfAPerson,
   tasksHeld,
   tiedEmail,
 } from '../../test/tiedEmail.js';
@@ -176,6 +178,10 @@ function orchestrator(
     ...extra,
   });
 }
+
+/** What the target holds of a task now. */
+const heldNow = (target: EmailTarget, id: unknown): FakeRow | undefined =>
+  target.tables['Task'].find((task) => task['Id'] === id);
 
 const THEIRS = [
   `Kim: ${TYPED.Status}, ${TYPED.Description}`,
@@ -363,33 +369,62 @@ describe('SyncOrchestrator — the tasks of an email', () => {
       },
     }).execute(config());
     await expect(cut).rejects.toThrow('Session expired');
-    // What a person made of the same contact since, on an email of their own.
-    vi.setSystemTime(new Date('2026-03-02T09:00:00Z'));
-    const [kim] = target.tables['Contact'];
-    target.tables['Task'].push({
-      Id: '00TTGT000000099AAA',
-      TaskSubtype: 'Email',
-      WhoId: kim['Id'],
-      WhatId: target.tables['Case'][0]['Id'],
-      Subject: 'Email: Re: broken',
-      Description: 'Typed here',
-      Status: 'Completed',
-      CreatedDate: '2026-03-02T09:00:00.000+0000',
-    });
-    target.tables['EmailMessage'].push({
-      Id: '02sTGT000000099AAA',
-      Subject: 'Re: broken',
-      ActivityId: '00TTGT000000099AAA',
-      CreatedDate: '2026-03-02T09:00:00.000+0000',
+    // What a person wrote to the same contacts since, from the copied case.
+    const [kim, lee] = target.tables['Contact'].map(({ Id: id }) => id);
+    const on = target.tables['Case'][0]['Id'];
+    const theirs = emailOfAPerson(target, {
+      to: kim,
+      cc: lee,
+      on,
+      at: new Date('2026-03-02T09:00:00Z'),
     });
     vi.setSystemTime(new Date('2026-03-02T12:00:00Z'));
 
-    const second = await orchestrator(target, rows, { idMap }).execute(config());
+    const { created, creations } = recorder();
+    const second = await orchestrator(target, rows, { idMap, creations }).execute(config());
 
-    expect(tasksHeld(target)).toEqual(['Kim: Completed, Typed here', ...THEIRS]);
+    expect(theirs.map(({ Id: id }) => heldNow(target, id))).toEqual(theirs);
+    expect(tasksHeld(target)).toEqual(
+      [...THEIRS, `Kim: ${TYPED_HERE}`, `Lee: ${TYPED_HERE}`].sort(),
+    );
+    for (const { Id: id } of theirs) expect(created['Task']).not.toContain(id);
     expect(target.sent['Task'] ?? []).toEqual([]);
     expect(target.sent['EmailMessage']).toHaveLength(1);
     expect(second.status).toBe('success');
+  });
+
+  it('leaves alone those of an email a person sent to the same contacts just before the run', async () => {
+    const target = new EmailTarget();
+    const rows = tiedEmail();
+    // The source's are on no record: nothing but their subject and their date tells them.
+    rows['EmailMessage'] = rows['EmailMessage'].map((email) => ({ ...email, ParentId: null }));
+    rows['Task'] = rows['Task'].map((task) => ({ ...task, WhatId: null }));
+    const idMap = savedPairs();
+    for (const contact of rows['Contact']) {
+      const id = String(contact['Id']);
+      const copy = id.replace('SRC', 'TGT');
+      target.tables['Contact'].push({ ...contact, Id: copy });
+      idMap.of.set(id, copy);
+    }
+    const [kim, lee] = target.tables['Contact'].map(({ Id: id }) => id);
+    const theirs = emailOfAPerson(target, {
+      to: kim,
+      cc: lee,
+      at: new Date(Date.now() - 5 * 60_000),
+    });
+    // The source ties the email to Kim alone: Salesforce writes no task for Lee.
+    rows['EmailMessageRelation'] = rows['EmailMessageRelation'].map((relation) =>
+      relation['RelationId'] === LEE ? { ...relation, RelationId: null } : relation,
+    );
+
+    const { created, creations } = recorder();
+    await orchestrator(target, rows, { idMap, creations }).execute(config());
+
+    expect(theirs.map(({ Id: id }) => heldNow(target, id))).toEqual(theirs);
+    expect(tasksHeld(target)).toEqual(
+      [...THEIRS, `Kim: ${TYPED_HERE}`, `Lee: ${TYPED_HERE}`].sort(),
+    );
+    for (const { Id: id } of theirs) expect(created['Task']).not.toContain(id);
   });
 
   it('writes the tasks as read, and says so, where the target cannot be read', async () => {

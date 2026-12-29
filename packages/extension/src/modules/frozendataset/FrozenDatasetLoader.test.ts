@@ -8352,7 +8352,14 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
                 },
               ],
         );
-        expect(report.status).toBe('completed');
+        // The email went in without its task, for the tie to have it written
+        // again: not tied, it names none, which only its creation sets.
+        expect(report.status).toBe(inserted === 1 ? 'completed' : 'completed-with-errors');
+        expect(report.pass2.unresolved).toEqual(
+          inserted === 1
+            ? []
+            : [expect.objectContaining({ objectApiName: 'EmailMessage', field: 'ActivityId' })],
+        );
         const contract = readCountingContract(new SasPathGuard(repoRoot), report.contractPath);
         expect(contract.objects['EmailMessageRelation']).toMatchObject({
           fromFiles: 3,

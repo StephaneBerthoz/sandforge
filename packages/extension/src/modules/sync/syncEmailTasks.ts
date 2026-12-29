@@ -111,10 +111,8 @@ const creates = ({ operation }: Pick<SyncObjectConfig, 'operation'>): boolean =>
 /** What a run knows of its emails and of their tasks, from one object's turn to the next. */
 export class SyncEmailTasks {
   private readonly links = new EmailTaskLinks();
-  /** The target's id of each email this run or an earlier one created, by its source id. */
-  private readonly written = new Map<string, string>();
-  /** Every email of the target the configuration's runs made. */
-  private readonly ours = new Set<string>();
+  /** What the configuration's earlier runs wrote in the target, by the first characters of its ids. */
+  private readonly before = new Set<string>();
   private readonly emails: Row[] = [];
   private relationsTied: readonly Row[] = [];
   private first?: WrittenFirst;
@@ -127,7 +125,7 @@ export class SyncEmailTasks {
     private readonly earlier: ReadonlyMap<string, string>,
   ) {
     this.links.take(earlier.values());
-    for (const id of earlier.values()) this.ours.add(keyOf(id));
+    for (const id of earlier.values()) this.before.add(keyOf(id));
   }
 
   /**
@@ -209,8 +207,7 @@ export class SyncEmailTasks {
       const source = sourceIds[at];
       if (!success || !id || source === undefined) return;
       if (config.operation !== 'insert' && created !== true) return;
-      this.written.set(source, id);
-      this.ours.add(keyOf(id));
+      this.links.wrote(source, id);
     });
   }
 
@@ -248,7 +245,7 @@ export class SyncEmailTasks {
       const copy = copyOf(idOf(email));
       if (copy === undefined) continue;
       copies.push(copy);
-      this.written.set(idOf(email), copy);
+      this.links.wrote(idOf(email), copy);
       this.links.read([{ Id: idOf(email), [EMAIL_TASK_FIELD]: task }]);
     }
     let since: number | undefined;
@@ -279,7 +276,7 @@ export class SyncEmailTasks {
       const held = this.tasks.operation === 'upsert' && id !== undefined && copyOf(id);
       return id === undefined || held ? [] : [{ at, id, settled, payload: { ...payload } }];
     });
-    if (own.length === 0 || (this.written.size === 0 && this.earlier.size === 0)) return prepared;
+    if (own.length === 0 || (!this.links.wroteEmails && this.earlier.size === 0)) return prepared;
     const { query } = linking;
     if (!query) {
       said.notes.push(RUN_NOTES.emailTasksNotLookedUp('the run reads nothing of the target'));
@@ -298,7 +295,7 @@ export class SyncEmailTasks {
       return prepared;
     }
     // No email the platform would have written a task for.
-    if (this.written.size === 0) return prepared;
+    if (!this.links.wroteEmails) return prepared;
     const names = target?.fields && new Set(target.fields.map(({ name }) => name));
     const lookups = new LookupsNotTaken();
     const given = new Set<number>();
@@ -309,8 +306,8 @@ export class SyncEmailTasks {
         query,
         ...(names ? { readable: (field: string) => names.has(field) } : {}),
         updatable: (field) => target?.updatable?.has(field) ?? true,
-        writtenAs: (email) => this.written.get(email),
-        ...(since ? { since, ours: (id: string) => this.ours.has(keyOf(id)) } : {}),
+        ours: (id) => this.before.has(keyOf(id)),
+        ...(since ? { since } : {}),
         makeReady: (places, ids) => {
           linking.ready(places.map((place) => own[place].payload));
           linking.linked(places.map((place, i) => [own[place].id, ids[i]] as const));

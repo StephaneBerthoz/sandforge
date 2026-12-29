@@ -25,7 +25,7 @@ const KIM = id('003', 1);
 const LEE = id('003', 2);
 
 describe('emailTaskRequestsOf', () => {
-  it('counts what the email names, the tasks of its people, and one update', () => {
+  it('counts the emails tied to its people, what each names, their tasks, whose each is, and one update', () => {
     const { email: one, relations, tasks } = email(1, [KIM, LEE]);
 
     expect(
@@ -37,19 +37,19 @@ describe('emailTaskRequestsOf', () => {
           Task: tasks,
         }),
       ),
-    ).toBe(3);
+    ).toBe(5);
   });
 
   it('counts whether the target holds the people the run copies none of', () => {
     const { email: one, relations, tasks } = email(1, [KIM]);
     const objects = { EmailMessage: [one], EmailMessageRelation: relations };
 
-    expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 3);
-    // Of a user alone, whom no task is of: the user, what the email names, and its fields.
+    expect(emailTaskRequestsOf(holding({ ...objects, Task: tasks }))).toBe(1 + 5);
+    // Of a user alone: the task its email names, of somebody else, is read by itself.
     const ofAUser = [{ EmailMessageId: one.Id, RelationId: id('005', 1) }];
     expect(
       emailTaskRequestsOf(holding({ ...objects, EmailMessageRelation: ofAUser, Task: tasks })),
-    ).toBe(1 + 4);
+    ).toBe(1 + 5);
   });
 
   it('counts the read of a task its email names, of nobody the email is told of', () => {
@@ -80,7 +80,7 @@ describe('emailTaskRequestsOf', () => {
           Task: many.flatMap((one) => one.tasks),
         }),
       ),
-    ).toBe(3 * 2);
+    ).toBe(5 * 2);
     expect(emailTaskRequestsOf(holding({ Task: email(1, [KIM]).tasks }))).toBe(0);
   });
 });
@@ -95,7 +95,7 @@ describe('emailTaskRequestsOfThePlan', () => {
       emailTaskRequestsOfThePlan(
         plan({ Task: 3_000, EmailMessage: 1_200, EmailMessageRelation: 2_000 }),
       ),
-    ).toBe(2 * 6 + 15 + 15);
+    ).toBe(2 * 6 + 2 * 15 + 2 * 10 + 15);
     expect(emailTaskRequestsOfThePlan(plan({ Task: 3_000 }))).toBe(0);
     expect(emailTaskRequestsOfThePlan(plan({ EmailMessage: 1_200 }))).toBe(0);
   });

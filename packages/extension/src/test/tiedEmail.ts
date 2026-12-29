@@ -6,7 +6,7 @@
  * Lives under `src/test/`: a helper, not a suite.
  */
 
-import type { EmailTarget } from './emailTarget.js';
+import { RUN_USER, type EmailTarget } from './emailTarget.js';
 import type { FakeRow } from './fakeSoql.js';
 
 export const CASE = '500SRC000000001AAA';
@@ -83,4 +83,55 @@ export function tasksHeld(target: EmailTarget): string[] {
         `${nameOf.get(task['WhoId'] ?? null) ?? 'nobody'}: ${task['Status']}, ${task['Description']}`,
     )
     .sort();
+}
+
+/** What is said of the tasks of {@link emailOfAPerson}, whoever each is of. */
+export const TYPED_HERE = 'Waiting on someone else, Typed here';
+
+/**
+ * An email a person of the target sends to `to`, `cc` in copy, under the
+ * subject of the source's, as the user the runs write as: Salesforce writes a
+ * task each, the email naming the first, and the person types on both.
+ *
+ * @param at - When it is sent.
+ * @param on - The case it is sent from; none, unless said.
+ * @returns The two tasks, as they stand then.
+ */
+export function emailOfAPerson(
+  target: EmailTarget,
+  { to, cc, at, on = null }: { to: unknown; cc: unknown; at: Date; on?: unknown },
+): FakeRow[] {
+  const made = { CreatedDate: at.toISOString().replace('Z', '+0000'), CreatedById: RUN_USER };
+  const place = target.tables['EmailMessage'].length;
+  const email = `02sTGTPERSON${String(place).padStart(3, '0')}AAA`;
+  const tasks = [to, cc].map((who, n): FakeRow => ({
+    Id: `00TTGTPERSON${place}0${n}AAA`,
+    TaskSubtype: 'Email',
+    WhoId: String(who),
+    WhatId: on === null ? null : String(on),
+    Subject: 'Email: Re: broken',
+    Status: 'Waiting on someone else',
+    Description: 'Typed here',
+    ...made,
+  }));
+  const [first] = tasks;
+  target.tables['Task'].push(...tasks);
+  target.tables['EmailMessage'].push({
+    Id: email,
+    Subject: 'Re: broken',
+    ParentId: first['WhatId'],
+    ActivityId: first['Id'],
+    ...made,
+  });
+  target.tables['EmailMessageRelation'].push(
+    ...tasks.map(({ WhoId }, n): FakeRow => ({
+      Id: `0CZTGTPERSON${place}0${n}AAA`,
+      EmailMessageId: email,
+      RelationId: WhoId,
+      RelationType: n === 0 ? 'ToAddress' : 'CcAddress',
+      CreatedDate: made.CreatedDate,
+      SystemModstamp: made.CreatedDate,
+    })),
+  );
+  return tasks.map((task) => ({ ...task }));
 }

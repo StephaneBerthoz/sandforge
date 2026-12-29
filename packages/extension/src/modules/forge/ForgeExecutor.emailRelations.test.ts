@@ -579,10 +579,10 @@ describe('the relations of an email a clone writes', () => {
     );
 
     it.each(['fake', 'hash', 'redact', 'mask', 'preserve_format'] as const)(
-      'gives them the address a list met before their record was given (%s)',
+      'gives them the address of their record, in a list or alone (%s)',
       async (method) => {
-        // Kim answers the first email, and a lookup of the emails at the contacts
-        // has them written first, the contacts after.
+        // Kim answers the first email. The contacts go first, whatever lookup
+        // the emails hold: who has a copy tells which emails are to be tied.
         const tables = written();
         const answer = '02sSRC000000002AAA';
         tables['EmailMessage'].push({
@@ -602,7 +602,7 @@ describe('the relations of an email a clone writes', () => {
           ...anonymizing('standard', method, edge('EmailMessage', 'Contact')),
         });
 
-        expect(target.order).toEqual(['Case', 'EmailMessage', 'Contact', 'EmailMessageRelation']);
+        expect(target.order).toEqual(['Case', 'Contact', 'EmailMessage', 'EmailMessageRelation']);
         expect(summary.failedCount).toBe(0);
         const [first, second] = target.tables['EmailMessage'];
         const [kim, lee] = target.tables['Contact'];

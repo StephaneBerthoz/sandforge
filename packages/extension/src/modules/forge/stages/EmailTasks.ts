@@ -28,6 +28,7 @@ import {
   giveEmailTasks,
   type EmailTasksFound,
   type EmailWritten,
+  type FirstTasks,
   type TaskToWrite,
 } from '../../../core/common/emailTaskLinks.js';
 import { EMAIL_RELATION, TIED_TO } from '../../../core/common/emailRelations.js';
@@ -124,8 +125,8 @@ const recordOf = (email: Readonly<Row>): string =>
 
 const isAUser = (id: string): boolean => id.startsWith(USER_KEY_PREFIX);
 
-/** The first characters of a task's id. */
-const TASK_KEY_PREFIX = '00T';
+/** The first characters of a task's id, and of an email's. */
+const [TASK_KEY_PREFIX, EMAIL_KEY_PREFIX] = ['00T', '02s'];
 
 /** An entry of the run's report that counts no failure. */
 const reported = (stage: 'scope' | 'insert', attempted: number, messages: string[]) => ({
@@ -139,6 +140,9 @@ const reported = (stage: 'scope' | 'insert', attempted: number, messages: string
 export class EmailTasks {
   /** The target's tasks linked so far, by the first characters of their ids. */
   private readonly taken = new Set<string>();
+  /** The emails the runs this one retries created, by the first characters of their ids. */
+  private readonly emailsBefore = new Set<string>();
+  private readonly firsts: FirstTasks = new Map();
   /** The source ids of the tasks linked. */
   private readonly linkedRows = new Set<string>();
   /** Of a simulation: the record each tied email is on, and whom a real run would tie it to. */
@@ -162,13 +166,13 @@ export class EmailTasks {
 
   /**
    * Take what the parts and the runs this one goes on from left: when the
-   * first of them wrote, and the tasks of the target they linked or created,
-   * which none of this one's is linked to.
+   * first of them wrote, their emails, and the tasks of the target they linked
+   * or created, which none of this one's is linked to.
    */
   goOnFrom(before: {
     store?: Pick<ForgeRunStore, 'resumes' | 'firstBegan' | 'mappings'>;
     retried?: Pick<RunRetried, 'wroteFrom'>;
-    writtenBefore: Iterable<[string, string]>;
+    writtenBefore: Iterable<[string, string]> & EmailsOfTheRun['config']['writtenBefore'];
   }): void {
     const { store, retried, writtenBefore } = before;
     for (const date of [store?.firstBegan, retried?.wroteFrom]) {
@@ -178,10 +182,16 @@ export class EmailTasks {
     const take = (sourceId: string, targetId: string): void => {
       if (sourceId.startsWith(TASK_KEY_PREFIX)) this.taken.add(targetId.slice(0, 15));
     };
-    for (const [sourceId, targetId] of writtenBefore) take(sourceId, targetId);
+    const wrote = (sourceId: string, targetId: string): void => {
+      take(sourceId, targetId);
+      if (sourceId.startsWith(EMAIL_KEY_PREFIX) && writtenBefore.byTheRunRetried(sourceId)) {
+        this.emailsBefore.add(targetId.slice(0, 15));
+      }
+    };
+    for (const [sourceId, targetId] of writtenBefore) wrote(sourceId, targetId);
     if (!store?.resumes) return;
     for (const { sourceId, targetId, kind } of store.mappings()) {
-      if (kind === 'existing') take(sourceId, targetId);
+      if (kind === 'existing') wrote(sourceId, targetId);
     }
   }
 
@@ -432,6 +442,8 @@ export class EmailTasks {
         target.fields === undefined ||
         target.fields.some(({ name, queryable }) => name === field && queryable !== false),
       began: this.began,
+      ours: (id) => this.emailsBefore.has(id.slice(0, 15)) || remapper.createdTarget(id),
+      firsts: this.firsts,
       taken: (id) => this.taken.has(id.slice(0, 15)) || remapper.createdTarget(id),
     });
   }

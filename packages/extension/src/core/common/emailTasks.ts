@@ -13,6 +13,12 @@
  * made are then read back, each taken for the source's task of the same
  * contact on the same record, and given by an update what the source's holds.
  * A task Salesforce made none for goes in as any other.
+ *
+ * A task of the target is Salesforce's for an email of the run when that email
+ * names it, or when one call wrote it beside the one the email names
+ * ({@link writtenByOneCall}). A person who emails the same contact from the
+ * copied case has a task that differs in nothing else, and that one is left
+ * alone: taken for the run's, it would lose what is typed on it.
  */
 
 import type { LinkedWithoutField } from '@sandforge/shared';
@@ -46,6 +52,9 @@ const PAIRED_BY = ['WhoId', 'WhatId', 'Subject'] as const;
  */
 const FILLED_FROM_THE_EMAIL = ['Description', 'ActivityDate'] as const;
 
+/** How far apart the tasks one call writes are dated, in milliseconds: the org dates to the second. */
+export const SAME_CALL_MS = 2_000;
+
 /** What an update never sets, or only a task's creation does and the platform's holds already. */
 const NEVER_GIVEN: ReadonlySet<string> = new Set(['Id', 'attributes', TASK_SUBTYPE]);
 
@@ -54,6 +63,29 @@ type Row = Readonly<Record<string, unknown>>;
 const idKey = (id: unknown): string => (typeof id === 'string' && id !== '' ? id.slice(0, 15) : '');
 const isFilled = (value: unknown): boolean => value !== undefined && value !== null && value !== '';
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/** When a task was made, or another date of a record, epoch milliseconds: `NaN` for none. */
+export const instantOf = (row: Row, field = 'CreatedDate'): number => Date.parse(text(row[field]));
+
+/**
+ * Whether `task` was written for the same email as `first`, the one that email
+ * names, by one call: by the same user, at the same moment, and, unless
+ * `first` was changed since, on the same record under the same subject.
+ *
+ * @param at - The moment, when another than that of `first`: a relation's, of
+ *   an email whose relations went in more than one call.
+ */
+export function writtenByOneCall(
+  first: Row,
+  task: Row,
+  { changed = false, at = instantOf(first) }: { changed?: boolean; at?: number } = {},
+): boolean {
+  const same = changed ? ['CreatedById'] : ['CreatedById', 'WhatId', 'Subject'];
+  return (
+    same.every((field) => (first[field] ?? null) === (task[field] ?? null)) &&
+    Math.abs(instantOf(task) - at) <= SAME_CALL_MS
+  );
+}
 
 /** Whether a task is an email's, as its subtype says. */
 export function isEmailTask(row: Row): boolean {
@@ -144,6 +176,37 @@ export async function emailsToTie(
   return tied;
 }
 
+/** A relation of the target that ties an email to somebody. */
+export interface TieOfTheTarget {
+  readonly email: string;
+  readonly who: string;
+  /** When it was last written, epoch milliseconds: as it was tied. */
+  readonly at: number;
+}
+
+/**
+ * The relations the target holds that tie an email to one of `whos`, written
+ * since the instant given: those of any email, whoever sent it.
+ */
+export async function tiesOf(
+  query: SoqlQuery,
+  whos: Iterable<unknown>,
+  since: string,
+): Promise<TieOfTheTarget[]> {
+  const rows = await askedByLists(
+    query,
+    [...whos].filter((who): who is string => idKey(who) !== ''),
+    (inList) =>
+      `SELECT Id, EmailMessageId, ${TIED_TO}, SystemModstamp FROM ${EMAIL_RELATION} ` +
+      `WHERE ${TIED_TO} IN (${inList}) AND SystemModstamp >= ${since}`,
+  );
+  return rows.map((row) => ({
+    email: text(row['EmailMessageId']),
+    who: text(row[TIED_TO]),
+    at: instantOf(row, 'SystemModstamp'),
+  }));
+}
+
 /** What tells the record an email is on. */
 export const EMAIL_IS_ON = ['ParentId', 'RelatedToId'] as const;
 
@@ -213,7 +276,7 @@ export async function emailTasksOfTheTarget(
   query: SoqlQuery,
   { whos, named, fields = [], since }: TasksAsked,
 ): Promise<Array<Record<string, unknown>>> {
-  const columns = [...new Set(['Id', ...PAIRED_BY, 'CreatedDate', ...fields])]
+  const columns = [...new Set(['Id', ...PAIRED_BY, 'CreatedDate', 'CreatedById', ...fields])]
     .map((field) => assertSoqlIdentifier(field))
     .join(', ');
   const people = [...whos].filter((who): who is string => idKey(who) !== '');

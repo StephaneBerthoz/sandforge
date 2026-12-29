@@ -52,6 +52,9 @@ const PREFIXES: Readonly<Record<string, string>> = {
   EmailMessageRelation: '0CZ',
 };
 
+/** The user the runs write as: the tasks the target writes for them are theirs too. */
+export const RUN_USER = '005TGT000000001AAA';
+
 /** The instant a record is made, as the API writes one. */
 const now = (): string => new Date().toISOString().replace('Z', '+0000');
 
@@ -226,7 +229,9 @@ export class EmailTarget {
       }
       if (onAnotherRecord) record['ActivityId'] = this.taskOf(record, null);
     }
-    if (['Task', 'EmailMessage'].includes(objectApiName)) record['CreatedDate'] = now();
+    if (['Task', 'EmailMessage'].includes(objectApiName)) {
+      Object.assign(record, { CreatedDate: now(), CreatedById: RUN_USER });
+    }
     return { id, success: true, errors: [] };
   }
 
@@ -253,7 +258,7 @@ export class EmailTarget {
     );
     const held = ofIt.find((each) => !each['RelationId']) ?? ofIt[0];
     if (!held) return refused('INVALID_OPERATION: operation not allowed');
-    held['RelationId'] = named;
+    Object.assign(held, { RelationId: named, SystemModstamp: now() });
     return { id: String(held['Id']), success: true, errors: [] };
   }
 
@@ -289,6 +294,7 @@ export class EmailTarget {
       Priority: 'Normal',
       ActivityDate: now().slice(0, 10),
       CreatedDate: now(),
+      CreatedById: RUN_USER,
     });
     return id;
   }
@@ -306,6 +312,8 @@ export class EmailTarget {
       RelationType: type,
       RelationAddress: address,
       RelationId: named,
+      CreatedDate: now(),
+      SystemModstamp: now(),
     });
     return id;
   }

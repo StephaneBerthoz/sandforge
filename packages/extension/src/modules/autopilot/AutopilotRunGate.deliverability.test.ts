@@ -149,8 +149,9 @@ describe('autopilotApiCheck', () => {
     expect(await of('EmailMessage', 'Opportunity')).toBe(2);
     // The task each email names and what it holds, then one update.
     expect(await of('EmailMessage', 'Task')).toBe(2 + 3);
-    // And, of emails tied to people, those of each.
-    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(3 + 4);
+    // And, of emails tied to people, the emails and the tasks of each, the
+    // task each of those emails names, and which email names the others.
+    expect(await of('EmailMessage', 'EmailMessageRelation', 'Task')).toBe(3 + 3 + 4);
   });
 });
 

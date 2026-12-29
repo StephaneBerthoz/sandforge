@@ -98,7 +98,12 @@ import {
   isRequiredLookup,
   isUncopyableObject,
 } from '@sandforge/shared';
-import { EMAIL_RELATION, TIED_TO, untiedRelations, type SettledRelations } from '../../core/common/emailRelations.js';
+import {
+  EMAIL_RELATION,
+  TIED_TO,
+  untiedRelations,
+  type SettledRelations,
+} from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, type EmailTasksLinked } from '../../core/common/emailTaskLinks.js';
 import {
@@ -1976,6 +1981,9 @@ export class SeedCloneHandler implements DomainHandler {
             if (sourceId && outcome.id) {
               globalIdMap.set(sourceId, outcome.id);
               objectResult.idMappings.push({ sourceId, targetId: outcome.id });
+              if (objectResult.objectApiName === EMAIL_MESSAGE) {
+                emailTasks.wrote(sourceId, outcome.id);
+              }
             }
             if (outcome.id) {
               owe(objectResult.objectApiName, outcome.id, sourceId, owed[i] ?? []);
@@ -2032,11 +2040,6 @@ export class SeedCloneHandler implements DomainHandler {
         sourceRecords: readonly Record<string, unknown>[],
         writeRecords: Record<string, unknown>[],
       ): Promise<EmailTasksLinked> => {
-        const emails = new Map(
-          (objectResults.find((r) => r.objectApiName === EMAIL_MESSAGE)?.idMappings ?? []).map(
-            (m) => [m.sourceId, m.targetId],
-          ),
-        );
         const fixedIn = (objectApiName: string, field: string): boolean =>
           describeMap.get(objectApiName)?.fields.find((f) => f.name === field)?.updateable ===
           false;
@@ -2049,7 +2052,6 @@ export class SeedCloneHandler implements DomainHandler {
           {
             ties: tiesEmails,
             query: readTarget,
-            writtenAs: (email) => emails.get(email),
             updatable: (field) => !fixedIn(TASK, field),
             makeReady: (places) =>
               asTheyGo(

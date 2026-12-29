@@ -12,7 +12,14 @@
  */
 
 import { TIED_TO } from '../../../core/common/emailRelations.js';
-import { TASK_SUBTYPE, isEmailTask, isTiedTo } from '../../../core/common/emailTasks.js';
+import {
+  SAME_CALL_MS,
+  TASK_SUBTYPE,
+  instantOf,
+  isEmailTask,
+  isTiedTo,
+  writtenByOneCall,
+} from '../../../core/common/emailTasks.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
   ACTIVITY_OF_RELATION,
@@ -56,24 +63,14 @@ interface Rewritten {
 
 const IDS_PER_CALL = 200;
 
-/** How far apart the tasks one call makes are dated, in milliseconds: the org dates to the second. */
-const SAME_CALL_MS = 2_000;
-
 /** How many ids a report names. */
 const IDS_SAID = 5;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const keyOf = (id: unknown): string => text(id).slice(0, 15);
-const dateOf = (task: Readonly<Row>, field = 'CreatedDate'): number =>
-  Date.parse(text(task[field]));
 
 /** Whose task on which record. */
 const personOn = (who: unknown, what: unknown): string => `${keyOf(who)}|${keyOf(what)}`;
-
-/** Whether two tasks are of one email, written by one call. */
-const ofOneCall = (a: Readonly<Row>, b: Readonly<Row>): boolean =>
-  ['WhatId', 'Subject', 'CreatedById'].every((field) => a[field] === b[field]) &&
-  Math.abs(dateOf(a) - dateOf(b)) <= SAME_CALL_MS;
 
 /** An entry of the run's report that counts no failure. */
 const reported = (message: string): ExecutionObjectError => ({
@@ -230,7 +227,10 @@ export class EmailsTiedLate {
       firsts,
       (list) => `SELECT ${columns} FROM ${TASK} WHERE Id IN (${list})`,
     );
-    const since = Math.min(...named.map((task) => dateOf(task)).filter(Number.isFinite));
+    const since = named
+      .map((task) => instantOf(task))
+      .filter(Number.isFinite)
+      .reduce((first, at) => Math.min(first, at), Infinity);
     if (!Number.isFinite(since)) return { gone, theirs: [] };
     const from = new Date(since - SAME_CALL_MS).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const others = await this.byLists(
@@ -240,9 +240,10 @@ export class EmailsTiedLate {
         `AND WhatId IN (${list}) AND CreatedDate >= ${from}`,
     );
     const theirs = new Map(
-      [...named, ...others.filter((task) => named.some((first) => ofOneCall(first, task)))].map(
-        (task) => [keyOf(task['Id']), task],
-      ),
+      [
+        ...named,
+        ...others.filter((task) => named.some((first) => writtenByOneCall(first, task))),
+      ].map((task) => [keyOf(task['Id']), task]),
     );
     return { gone, theirs: [...theirs.values()].filter(({ Id }) => !this.taken.has(keyOf(Id))) };
   }

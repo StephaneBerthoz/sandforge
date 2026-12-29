@@ -23,7 +23,7 @@ import {
   findEmailTasks,
   giveEmailTasks,
 } from '../../core/common/emailTaskLinks.js';
-import type { TaskToWrite } from '../../core/common/emailTaskLinks.js';
+import type { FirstTasks, TaskToWrite } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_TASK_FIELD, emailsToTie, isTiedTo } from '../../core/common/emailTasks.js';
 import { toSaveOutcomes } from '../../core/common/existingRecordMatch.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -110,6 +110,7 @@ export class EmailsMadeAgain {
   private readonly waitingRelations = new Set<string>();
   /** The emails, by key, that name no task once made again, and named one. */
   private readonly withoutTheirTask = new Set<string>();
+  private readonly firsts: FirstTasks = new Map();
   /** When the first of the emails made again went in, and the first of this pass, on the org's clock. */
   private dated: Promise<{ first: number; now: number } | undefined> | undefined;
 
@@ -299,6 +300,7 @@ export class EmailsMadeAgain {
       began: new Date(dated.first + EMAIL_TASK_SLACK_MS),
       taken: (id) => made.originalOf(keyOf(id)) !== undefined,
       ours: (email) => made.originalOf(keyOf(email)) !== undefined,
+      firsts: this.firsts,
     });
     for (const { source } of withoutTheirs.values()) this.withoutTheirTask.add(source);
     // Those of an email an earlier pass made may have been changed since: the
