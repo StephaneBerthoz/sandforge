@@ -922,9 +922,10 @@ mask:
   record points at too, where the run masks their first and last names: the
   contact of a case, the contact or the lead of a task, the person of an
   account, the user who owns it. "Rémi called, ask ROY Remi" on Rémi Roy's
-  case takes the names the run writes on his record; his first name alone is
-  replaced there, by the rule of the short texts below, and stays in a record
-  about someone else whose text does not say his full name. For that a run masks the objects with a text to redact
+  case takes the names the run writes on his record; his first or his last
+  name alone is replaced there, by the rule of the short texts below, and
+  stays in a record about someone else whose text does not say his full name,
+  but for his last name after a title such as Mr, "M. Roy", replaced in any. For that a run masks the objects with a text to redact
   before the people, reads the lookups of the rows that hold a text, two
   hundred a request, then each person once, and leaves the name of anyone its
   own filter leaves as they are. A read the connection dropped is asked
@@ -1142,8 +1143,21 @@ mask:
   case, "livraison à nancy", but beside a word that says someone; and a word
   nothing tells from the name, "elle", "the june file" or "pay cash". The
   verification lists the last two, on the records about that person, for someone
-  to read. A last name alone stays
-  as written, and so do the first name alone of anyone else, "Call Marie" on
+  to read. A last name alone is
+  looked for too, since 1.96.0. After a title, Mr, Mrs, Dr, Mme, Frau or Sra.
+  among them, or before one in Japanese, 田中様, it is that of anyone whose
+  name the run holds, in any text. Without a title it is looked for in the
+  texts of the person's own record and of those that point at them, in any
+  case, "Dupont called", "dupont called" or "J. Dupont". One that is a common
+  word too, "Long", "Petit" or "Rosa", stays there where the sentence may say
+  the word, "a long call", "Petit colis perdu" or "una luz rosa", and is
+  replaced where a title or the sentence says someone, "Mr Long" or "Long
+  called"; a street's stays, "rue Dupont". A first name the run does not know
+  beside a last name replaced so, a relative's, becomes `[REDACTED]`: "Tor
+  Dupont" on Marie Dupont's case. Someone else of that last name, after a
+  title, takes the made-up one of the person the run holds. What stays as
+  written: the first or the last name alone of anyone else, "Call Marie" or
+  "Dupont called" on
   another contact's task that does not say her full name, a last name that reads as a verb, "Rose waters the garden", a list that
   writes one last name first, "Martin, Falk and Zed" for Falk Martin, any other
   link of a one-line text and the name of someone whose record the run does not
@@ -1162,7 +1176,7 @@ mask:
   read, or before 1.91.0, whose short texts kept a card in groups of mixed
   signs or beside a date, or before 1.95.0, which recognized fewer fields
   and phone numbers and kept in the texts the names of the other records,
-  or before 1.96.0, whose texts kept the first name alone of whoever a
+  or before 1.96.0, whose texts kept the first and the last name alone of whoever a
   record is about, reads each object whole once, and says so:
   "anonymization rules updated by SandForge". SandForge 1.92.0 also
   replaces, in the texts, a phone, an IBAN or a card typed with no-break
@@ -1182,8 +1196,8 @@ mask:
   SandForge 1.95.0, which recognizes more fields and more phone numbers and
   reads the texts for the names of the other records, reads each object
   whole once and writes them too. So does the first run of SandForge 1.96.0,
-  which also replaces, in the texts, the first name alone of whoever the
-  record is about, a card run into letters or followed by four more digits,
+  which also replaces, in the texts, the first or the last name alone of whoever the
+  record is about, the last name of anyone after a title, a card run into letters or followed by four more digits,
   each number of a phone field that lists several, and the name whoever wrote
   in gave with their own address in any record's text. Under target wins, or
   newest wins where the target's change is the later, the run keeps the old
@@ -1931,10 +1945,11 @@ those values. It writes nothing.
   one: in either order, "MARTINEZ Jeanne", with or without its accents, a
   hyphen or a space between the words of a compound name, "Jean Pierre Roy"
   for Jean-Pierre Roy; past 200,000 people, in its own order and spelling
-  alone. A first name alone is looked for in the records of its person and in
-  those that point at them, "Rémi called" on Rémi's record or on his case, by
-  the rule of the short texts above, "Dean of Students" being no Dean's; the
-  lookups are read with the record. In any other record it is not looked for:
+  alone. A first or a last name alone is looked for in the records of its
+  person and in those that point at them, "Rémi called" or "Roy called" on Rémi
+  Roy's record or on his case, by the rule of the short texts above, "Dean of
+  Students" being no Dean's; the lookups are read with the record. In any other
+  record it is not looked for, but for a last name after a title, "M. Roy":
   too many hold one that is nobody's. A record is counted once per field. A
   sandbox masked before holds made-up names, and the next masking gives one
   record the name another held: a name equal to the one the record now holds,
@@ -1953,7 +1968,9 @@ those values. It writes nothing.
   anonymized and that the masking leaves, because a sentence says them as well:
   "please mark stone as delivered" where a contact is named Mark Stone, "la luz
   roja" for Luz Roja, and, on the person's own record, "Livraison à Nancy" for
-  Nancy or "the june file" for June. A text masked before 1.96.0 may hold more of
+  Nancy, "the june file" for June or "Long wait" for Tom Long. So is a last
+  name alone that the masking wrote for someone else as well, in an org masked
+  before. A text masked before 1.96.0 may hold more of
   them, "the hope file" on Hope's own task. Words the sentence plainly says,
   "she will call" for Will, are not listed. Each field is
   listed with how many records and the Ids of the first fifty, never the words
@@ -1987,12 +2004,15 @@ those values. It writes nothing.
   was stopped before its end, could not look for the records created while it
   went, or could not update the snapshot. Resumed to its end, the run says them;
   or a new run, verified with a snapshot of its own
-- **The verdict**: no value left, every record kept read; values left, in a
+- **The verdict**: no value left, every record kept read and no value looked
+  for found in one; values left, in a
   field, elsewhere in the record, or in the field history; or incomplete,
   nothing found left but records or the history not read, records no copy was
   kept of, a set of slices stopped before its end, or a run that did not say
   all it left. Every value compared still there says the run wrote nothing, or
-  the backup was restored since
+  the backup was restored since. Whatever the verdict, a line beside it says
+  what a verification cannot see: in a text, the name of someone the masking
+  did not mask
 - **Bounded, and said.** A verification sends at most 1,000 requests, or
   what a run given `--max-requests` left of them, those
   that connect to the org among them: a
@@ -2019,7 +2039,8 @@ those values. It writes nothing.
   is not among them, and keeps its value. Of a run a resume carried on, it
   names under Not masked (`recognizedSince`) the fields personal in the org
   since, which keep their values, or says that they are not known
-  (`recognizedSinceUnread`). It holds no value and no
+  (`recognizedSinceUnread`). Beside its verdict it
+  says what a verification cannot see (`cannotSee`). It holds no value and no
   record Id. Its Markdown quotes the SHA-256 of its JSON, which `sha256sum` of
   the JSON file gives back. Its `history` lists, per object, the history
   object and the lines left, or that the object keeps none. The rules a set

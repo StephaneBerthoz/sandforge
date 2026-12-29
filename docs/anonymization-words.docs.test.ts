@@ -390,27 +390,27 @@ describe('what the pages and the help say the mode everything adds', () => {
 const ONE_LINE_TEXTS: Record<string, readonly [replaced: string, left: string]> = {
   en: [
     'in a one-line text, emails, phones, the full names of the people the run copies',
-    'A last name alone in a text, the first name alone of someone the record is not about, the name of someone the run does not copy',
+    'In a text, the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs) and the name of someone the run does not copy are copied as they are',
   ],
   fr: [
     'dans un texte d’une ligne, e-mails, téléphones, noms complets des personnes que l’exécution copie',
-    'Un nom seul dans un texte, le prénom seul d’une personne que l’enregistrement ne concerne pas, le nom d’une personne que l’exécution ne copie pas',
+    'Dans un texte, le prénom ou le nom de famille seul d’une personne que l’enregistrement ne concerne pas (sauf un nom de famille précédé d’une civilité comme « Mme ») et le nom d’une personne que l’exécution ne copie pas sont copiés tels quels',
   ],
   de: [
     'in einem einzeiligen Text, E-Mails, Telefonnummern, die vollständigen Namen der Personen, die der Lauf kopiert',
-    'Ein Nachname allein in einem Text, der Vorname allein einer Person, um die es im Datensatz nicht geht, der Name einer Person, die der Lauf nicht kopiert',
+    'In einem Text bleiben der Vor- oder Nachname allein einer Person, um die es im Datensatz nicht geht (mit Ausnahme eines Nachnamens nach einer Anrede wie „Frau“) und der Name einer Person, die der Lauf nicht kopiert, unverändert',
   ],
   es: [
     'en un texto de una línea, correos, teléfonos, los nombres completos de las personas que la ejecución copia',
-    'Un apellido solo en un texto, el nombre de pila solo de alguien a quien el registro no se refiere, el nombre de alguien que la ejecución no copia',
+    'En un texto, el nombre de pila o el apellido solo de alguien a quien el registro no se refiere (salvo un apellido tras un tratamiento como «Sra.») y el nombre de alguien que la ejecución no copia se copian tal cual',
   ],
   'pt-BR': [
     'em um texto de uma linha, e-mails, telefones, os nomes completos das pessoas que a execução copia',
-    'Um sobrenome sozinho em um texto, o primeiro nome sozinho de alguém de quem o registro não trata, o nome de alguém que a execução não copia',
+    'Em um texto, o primeiro nome ou o sobrenome sozinho de alguém de quem o registro não trata (exceto um sobrenome depois de um tratamento como “Sra.”) e o nome de alguém que a execução não copia são copiados como estão',
   ],
   ja: [
     '1 行のテキストでは、メール、電話番号、この実行がコピーする人の姓名',
-    'テキスト内の姓だけの記載、レコードが対象としない人の名だけの記載、この実行がコピーしない人の名前',
+    'テキスト内の、レコードが対象としない人の名だけ・姓だけの記載（「様」などの敬称が付いた姓を除く）と、この実行がコピーしない人の名前はそのままコピーします',
   ],
 };
 
@@ -432,7 +432,7 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       "the full name of a person the run copies, which takes the name written on that person's record",
     );
     expect(page).toContain(
-      'a last name alone, the first name alone of someone the record is not about, the name of someone the run does not copy',
+      'the first or last name alone of someone the record is not about (but for a last name after a title such as Mrs), the name of someone the run does not copy',
     );
     expect(page).toContain('a text may still say one of them, and the run ends partial');
     expect(joined(read('docs/faq.md'))).toContain(
@@ -442,8 +442,8 @@ describe('what is said an Autopilot run does to a one-line text', () => {
       'In a one-line text, emails, phones, the full names of the people the run copies',
     );
     expect(HELP['autopilot']).toContain(
-      'a last name alone, the first name alone of someone the record is not about, the name ' +
-        'of someone the run does not copy and a field SandForge does not recognize are copied',
+      'any other first or last name alone, the name of someone the run does not copy and a field ' +
+        'SandForge does not recognize are copied',
     );
     // What reading those names takes, and how many a run keeps.
     expect(HELP['autopilot']).toContain(
@@ -488,9 +488,11 @@ describe('what is said an Autopilot run does to a one-line text', () => {
 /**
  * A text as a run that anonymizes everything writes it, on the record of Jane
  * Roe, a contact of Lumiere Fictive SAS: read as one of a single line, then
- * as a long one. The run copies six other people, and two companies.
+ * as a long one. The run copies eight other people, and two companies.
+ *
+ * @param contact - The contact the record points at, where it is a case's.
  */
-function written(text: string): { oneLine: string; long: string } {
+function written(text: string, contact?: string): { oneLine: string; long: string } {
   const names = new RunNames();
   for (const [id, first, last] of [
     ['003000000000001AAA', 'Marie', 'Dupont'],
@@ -499,6 +501,8 @@ function written(text: string): { oneLine: string; long: string } {
     ['003000000000004AAA', 'Hope', 'Street'],
     ['003000000000005AAA', 'Zoé', 'Renard'],
     ['003000000000006AAA', 'Max', 'Power'],
+    ['003000000000007AAA', 'Tom', 'Long'],
+    ['003000000000008AAA', 'Paul', 'Petit'],
   ]) {
     names.addPerson({ id, first, last }, () => ({ first: 'Alex', last: 'Ashbury' }));
   }
@@ -515,6 +519,7 @@ function written(text: string): { oneLine: string; long: string } {
       Id: '003000000000009AAA',
       AccountId: '001000000000001AAA',
       Partner__c: '001000000000002AAA',
+      ...(contact ? { ContactId: contact } : {}),
     }),
   };
   return {
@@ -536,6 +541,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['two words that are also someone’s name', 'Hope Street'],
     ['a phone in the groups of a country', '06 12 34 56 78'],
     ['another country’s', '(212) 555-0123'],
+    ['the last name of another person after a title', 'Mme Dupont'],
+    ['the same in a language written without spaces', '田中様'],
   ])('replaces %s, in a text of either length: %s', (_what, example) => {
     expect(guide).toContain(example);
     const { oneLine, long } = written(`Call ${example} today`);
@@ -545,7 +552,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
 
   it.each([
     ['the first name alone of someone the record is not about', 'Call Marie'],
-    ['a last name after an initial', 'J. Dupont'],
+    ['the last name alone of someone the record is not about', 'J. Dupont'],
     ['a name cut by markup', '<b>Marie</b> Dupont'],
     ['a name spelled with an entity', 'Zo&eacute; Renard'],
     ['a name in a file name', 'CV_Marie_Dupont.pdf'],
@@ -574,9 +581,29 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['a postal address', 'Meet at 9 rue du Port, 75001 Paris'],
     ['a date', 'Born on 9/2/1984'],
     ['a link but the record’s own', 'See https://other.example/p?x=1'],
-    ['a name in a language written without spaces', '田中美咲様より連絡'],
+    ['a name in a language written without spaces', '田中美咲より連絡'],
   ])('leaves %s, in a text of either length', (_what, text) => {
     expect(written(text)).toEqual({ oneLine: text, long: text });
+  });
+
+  it('replaces a last name alone in the texts about its person, but where the words say something else', () => {
+    const [marie, tom, paul] = ['1', '7', '8'].map((n) => `00300000000000${n}AAA`);
+    for (const [example, contact, becomes] of [
+      ['Dupont called', marie, 'Ashbury called'],
+      ['dupont called', marie, 'Ashbury called'],
+      ['J. Dupont', marie, 'J. Ashbury'],
+      ['Tor Dupont', marie, '[REDACTED] Ashbury'],
+      ['rue Dupont', marie, 'rue Dupont'],
+      ['a long call', tom, 'a long call'],
+      ['Petit colis perdu', paul, 'Petit colis perdu'],
+    ] as const) {
+      expect(guide, example).toContain(`"${example}"`);
+      expect(written(example, contact), example).toEqual({ oneLine: becomes, long: becomes });
+    }
+    // The same word, where the sentence says someone.
+    expect(written('Long called', tom).long).toBe('Ashbury called');
+    // Of someone else, without a title, it stays.
+    expect(written('Dupont called', tom).long).toBe('Dupont called');
   });
 
   it('leaves in a one-line text alone the digits in a row, the groups a code has and a first name that is a common word beside none that says someone', () => {
@@ -602,8 +629,8 @@ describe('what the pages say of a text, on examples the rule reads', () => {
 
   it('says so in the words of a clone in the mode everything', () => {
     expect(modeWords('everything').left).toBe(
-      'in a text, a last name alone, the first name alone of someone the record is not about, ' +
-        'the name of someone whose record the run does not read, a ' +
+      'in a text, the first or last name alone of someone the record is not about (but for a last ' +
+        'name after a title such as Mrs), the name of someone whose record the run does not read, a ' +
         'postal address, a date and most links; in a one-line text, a phone number written as ' +
         'digits in a row; and any field SandForge does not recognize',
     );
