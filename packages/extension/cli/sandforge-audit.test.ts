@@ -220,6 +220,13 @@ describe('runLine', () => {
     expect(countsLine(deployment({ outcome: 'stopped', details: {} }))).toBe('nothing deployed');
   });
 
+  it('says what a restore brought back from the recycle bin, though it wrote nothing', () => {
+    const contacts = { objectApiName: 'Contact', created: 0, updated: 0, deleted: 0, failed: 0 };
+    expect(countsLine(entry({ objects: [{ ...contacts, broughtBack: 800 }] }))).toBe(
+      '800 brought back from the recycle bin, 1 object(s)',
+    );
+  });
+
   it('names the code a run was stopped under', () => {
     expect(
       runLine({

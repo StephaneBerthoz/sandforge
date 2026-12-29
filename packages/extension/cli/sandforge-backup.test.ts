@@ -60,7 +60,9 @@ import { loadOrg } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { main, parseArgs, snapshotListing, snapshotTaken } from './sandforge-backup.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { countsLine } from './sandforge-audit.js';
 import { typedWord } from './invocation.js';
+import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 
 /** One day, in milliseconds. */
@@ -211,12 +213,13 @@ function contactsOf(count: number): Array<Record<string, unknown>> {
 
 /**
  * An org of contacts, read and written the way Salesforce does: every field a
- * statement names, nothing in its recycle bin, an upsert on Id that changes
- * the rows.
+ * statement names, the rows of `bin` in its recycle bin until they are brought
+ * back, an upsert on Id that changes the rows.
  */
 function orgOf(
   rows: Array<Record<string, unknown>>,
   organization: { id: string; viewAllData?: boolean } = { id: '00D000000000001AAA' },
+  bin: Array<Record<string, unknown>> = [],
 ) {
   const query = vi.fn(async (soql: string) => {
     if (soql === 'SELECT Id FROM Organization') {
@@ -227,7 +230,10 @@ function orgOf(
       const held = organization.viewAllData ?? true;
       return { records: [{ PermissionsViewAllData: held }], done: true, totalSize: 1 };
     }
-    if (soql.includes('IsDeleted = true')) return { records: [], done: true, totalSize: 0 };
+    if (soql.includes('IsDeleted = true')) {
+      const records = bin.map((r) => ({ Id: r.Id }));
+      return { records, done: true, totalSize: records.length };
+    }
     if (soql.startsWith('SELECT COUNT() '))
       return { records: [], done: true, totalSize: rows.length };
     const fields = /^SELECT (.+?) FROM /.exec(soql)?.[1].split(', ') ?? [];
@@ -263,7 +269,15 @@ function orgOf(
     queryMore: vi.fn(),
     describe: vi.fn().mockResolvedValue(describe),
     sobject: vi.fn(() => ({ upsert, describe: vi.fn().mockResolvedValue(describe) })),
-    soap: { undelete: vi.fn(async () => []) },
+    soap: {
+      undelete: vi.fn(async (ids: string[]) => {
+        for (const id of ids) {
+          const at = bin.findIndex((r) => r.Id === id);
+          rows.push(...bin.splice(at, 1));
+        }
+        return ids.map((id) => ({ id, success: true }));
+      }),
+    },
   } as never);
   return { upsert };
 }
@@ -498,6 +512,44 @@ describe('against an org', () => {
           "Rollback completed: 2 records restored; 3 already held the backup's values and were " +
           'not written',
       });
+    });
+  });
+
+  it('counts the records it brings back from the recycle bin, when that is all there was to restore', async () => {
+    // Eight hundred contacts deleted, and a restore that brought every one
+    // back: it said "0 records restored", and `sandforge audit` nothing at all.
+    await inStore(async (store) => {
+      orgIs('Developer Edition');
+      const rows = contactsOf(5);
+      const bin: Array<Record<string, unknown>> = [];
+      const { upsert } = orgOf(rows, { id: '00D000000000001AAA' }, bin);
+      const backup = await run(store, '--org', 'ORG', '--object', 'Contact');
+      bin.push(...rows.splice(0, 4));
+
+      const restore = await run(
+        store,
+        ...['--org', 'ORG', '--restore', snapshotOf(backup.posted), '--yes'],
+      );
+
+      expect(restore.code).toBeUndefined();
+      expect(rows).toHaveLength(5);
+      expect(upsert).not.toHaveBeenCalled();
+      expect(
+        restore.posted.find((m) => m.type === 'dataops:rollback:response')?.payload,
+      ).toMatchObject({
+        status: 'success',
+        totalRestored: 0,
+        totalBroughtBack: 4,
+        totalUnchanged: 5,
+        message:
+          'Rollback completed: 4 records brought back from the recycle bin; 5 already held the ' +
+          "backup's values and were not written, 4 of them brought back",
+      });
+      // `sandforge audit` lists the restores of this file's other tests with it.
+      const trail = diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
+      expect(trail.filter((e) => e.action === 'backup_restore').map(countsLine)).toContain(
+        '4 brought back from the recycle bin, 1 object(s)',
+      );
     });
   });
 

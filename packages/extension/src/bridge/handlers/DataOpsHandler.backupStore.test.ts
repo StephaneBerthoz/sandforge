@@ -1273,8 +1273,10 @@ describe('DataOpsHandler backup record storage', () => {
       expect(upsert.mock.calls.flatMap(([batch]) => batch)).toEqual(contactsOf(450));
       expect(postedOf(deps, 'dataops:rollback:response')[0]?.payload).toMatchObject({
         status: 'success',
-        message: 'Rollback completed: 450 records restored',
+        message:
+          'Rollback completed: 450 records restored, 1 record brought back from the recycle bin',
         totalRestored: 450,
+        totalBroughtBack: 1,
       });
       expect(postedOf(deps, 'notification')).toHaveLength(0);
     });

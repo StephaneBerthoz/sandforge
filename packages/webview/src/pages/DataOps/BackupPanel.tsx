@@ -30,6 +30,8 @@ import { RestoreErasedSince } from './RestoreErasedSince';
 export interface RestoreCounts {
   /** Rows written back. */
   written: number;
+  /** Records deleted since the backup and brought back from the recycle bin, written over or not. */
+  broughtBack?: number;
   /** Rows the org already held as the backup does, which it left alone. */
   unchanged: number;
   /** Rows the org refused. */
@@ -548,6 +550,11 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           })}
         </p>
       )}
+      {lastRestore?.broughtBack ? (
+        <p className="text-xs text-text-secondary" role="status" data-testid="restore-brought-back">
+          {t('dataops.restoreBroughtBack', { records: formatNumber(lastRestore.broughtBack) })}
+        </p>
+      ) : null}
       {lastRestore?.slices && !isRestoring && (
         <p className="text-xs text-text-secondary" role="status" data-testid="restore-set-result">
           {t('dataops.slices.set.result', {

@@ -245,11 +245,20 @@ describe('what a restore and a listing read of a set of slices, from the store a
             unchanged: 0,
             skipped: true,
           },
+          {
+            index: 3,
+            objectApiName: 'Contact',
+            restored: 0,
+            failed: 0,
+            unchanged: 100,
+            broughtBack: 40,
+          },
         ],
       }),
     ).toEqual([
       '  slice 1  Contact  put back 3  refused 1  unchanged 96',
       '  slice 2  Contact  put back before, not read again (--slice or --rewrite-all puts it back again)',
+      '  slice 3  Contact  put back 0  refused 0  unchanged 100  from the recycle bin 40',
     ]);
     expect(restoredSliceLines({ message: 'a snapshot' })).toEqual([]);
   });

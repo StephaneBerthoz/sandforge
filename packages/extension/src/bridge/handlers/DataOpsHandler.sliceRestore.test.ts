@@ -826,6 +826,28 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     expect(org.journal.some((c) => c.kind === 'upsert')).toBe(false);
   });
 
+  it('says of each slice of a set how many of its records came back from the recycle bin', async () => {
+    const org = orgOf(contactsOf(2500));
+    await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');
+    for (const n of [5, 6, 2500]) org.delete(idOf(n));
+
+    await send('dataops:rollback', { orgId: 'org-1', operationId: 'bk-1' }, 'restore-1');
+
+    expect(last('dataops:rollback:response')?.payload).toMatchObject({
+      status: 'success',
+      totalRestored: 0,
+      totalBroughtBack: 3,
+      slices: [
+        { index: 1, restored: 0, unchanged: 1000, broughtBack: 2 },
+        { index: 2, restored: 0, unchanged: 1000 },
+        { index: 3, restored: 0, unchanged: 500, broughtBack: 1 },
+      ],
+    });
+    expect((last('dataops:rollback:response')?.payload.slices as object[])[1]).not.toHaveProperty(
+      'broughtBack',
+    );
+  });
+
   it('refuses to delete a slice alone, and deletes a set whole: its slices, their files, its manifest', async () => {
     orgOf(contactsOf(2500));
     await send('backup:execute', { orgId: 'org-1', objects: ['Contact'], slices: true }, 'bk-1');

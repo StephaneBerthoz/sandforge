@@ -855,6 +855,9 @@ export const DataOpsPage: React.FC = () => {
     restored && typeof restored.totalRestored === 'number'
       ? {
           written: restored.totalRestored,
+          ...(typeof restored.totalBroughtBack === 'number'
+            ? { broughtBack: restored.totalBroughtBack }
+            : {}),
           unchanged: typeof restored.totalUnchanged === 'number' ? restored.totalUnchanged : 0,
           failed: typeof restored.totalFailed === 'number' ? restored.totalFailed : 0,
           ...(keptChanged ? { keptChanged } : {}),

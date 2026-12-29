@@ -143,6 +143,13 @@ export interface AuditObjectCounts {
    */
   goneWithTheRun?: number;
   /**
+   * Records deleted since a backup that its restore brought back from the
+   * recycle bin, with the values they were deleted with. Not among the
+   * created; one the restore then wrote over is among the updated too.
+   * Absent when there are none.
+   */
+  broughtBack?: number;
+  /**
    * Of the records written, those the target refused on fields it named — a
    * validation rule, or a restricted picklist refusing their value — and that
    * went in once those fields were left out, or, for a Frozen load whose

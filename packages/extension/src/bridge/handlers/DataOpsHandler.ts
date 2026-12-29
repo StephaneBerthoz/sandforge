@@ -138,8 +138,8 @@ import {
   type RowsToRestore,
 } from '../../modules/dataops/restoreDiff.js';
 import {
+  BackFromTheBin,
   PartsBroughtBack,
-  bringBackDeleted,
   parentsAmong,
 } from '../../modules/dataops/restoreBin.js';
 import { fieldsToBackUp } from '../../modules/dataops/backupFields.js';
@@ -3861,6 +3861,7 @@ export class DataOpsHandler implements DomainHandler {
     let restoreSet: BackupSet | undefined;
     /** Per object, what the restore wrote so far. */
     const restored: AuditObjectCounts[] = [];
+    const fromTheBin = new BackFromTheBin();
     /**
      * True from the moment the restore is announced until its end is recorded:
      * it stops at the first object it may not write, and must still be recorded.
@@ -4241,6 +4242,7 @@ export class DataOpsHandler implements DomainHandler {
         restored: number;
         failed: number;
         unchanged: number;
+        broughtBack?: number;
         skipped?: true;
       }> = asSet.skipped ?? [];
       unrecorded = true;
@@ -4364,36 +4366,43 @@ export class DataOpsHandler implements DomainHandler {
       // user had lost. It is brought back first, with its Id and whatever
       // pointed at it, after the records it points at: `restoreBin.ts`.
       const broughtBack = new PartsBroughtBack(
+        conn,
         parts,
         await parentsAmong(
           backupMeta.objects.map((o) => sanitizeSoqlObjectName(o.objectApiName)),
           describes.describe,
         ),
-        async (part) => {
-          const safeObj = sanitizeSoqlObjectName(part.objectApiName);
-          const { first, batches } = await readPart(part);
-          if (first === undefined) return 0;
-          const back = await bringBackDeleted(conn, safeObj, batches, {
-            stopped: () => stop.signal.aborted,
-            log: (line) => this.deps.log(line),
-            before: (ids) =>
-              putBack.before(
-                safeObj,
-                ids.map((id) => ({ id })),
-                true,
-              ),
-          });
-          if (back === 0) return 0;
-          this.deps.log(
-            `[INFO] Rollback on ${safeObj}: ${back} record(s) brought back from the recycle bin`,
-          );
-          // Back from the bin, they take data storage again: noted as they
-          // come back, for a storage gate of the org to take off until
-          // Salesforce counts them. The restore's entry counts what it wrote
-          // over, which takes none, and a seed started meanwhile read room
-          // they had taken back.
-          noteStorageWritten(runOrgIdOf(payload.orgId, this.deps.orgManager), { [safeObj]: back });
-          return back;
+        {
+          recordsOf: async (part) => {
+            const { first, batches } = await readPart(part);
+            return first === undefined ? undefined : batches;
+          },
+          stopped: () => stop.signal.aborted,
+          log: (line) => this.deps.log(line),
+          before: (safeObj, ids) =>
+            putBack.before(
+              safeObj,
+              ids.map((id) => ({ id })),
+              true,
+            ),
+          back: (safeObj, ids) => {
+            fromTheBin.came(safeObj, ids);
+            this.deps.log(
+              `[INFO] Rollback on ${safeObj}: ${ids.length} record(s) brought back from the ` +
+                'recycle bin',
+            );
+            // Back from the bin, they take data storage again: noted as they
+            // come back, for a storage gate of the org to take off until
+            // Salesforce counts them. The restore's entry counts them apart from
+            // what it wrote over, which takes none, and a seed started
+            // meanwhile read room they had taken back.
+            noteStorageWritten(runOrgIdOf(payload.orgId, this.deps.orgManager), {
+              [safeObj]: ids.length,
+            });
+          },
+          unsure: () => {
+            fromTheBin.atLeast = true;
+          },
         },
       );
       for (let i = 0; i < parts.length; i++) {
@@ -4428,6 +4437,7 @@ export class DataOpsHandler implements DomainHandler {
         let unchangedCount = 0;
         /** Of the rows the org said it saved, those it holds otherwise once read again. */
         let notHeldCount = 0;
+        let backCount = 0;
         let read = 0;
         for await (const batch of batches) {
           // Stopped between two batches, as a masking run stops between two
@@ -4455,6 +4465,7 @@ export class DataOpsHandler implements DomainHandler {
             differs = diff.differs;
             unchangedCount += diff.unchanged;
           }
+          backCount += fromTheBin.among(safeObj, cleaned, toWrite);
           if (toWrite.length === 0) continue;
           await putBack.before(safeObj, rowsPutBack(toWrite, differs));
           await forCheckpoints.beforeWrite(safeObj);
@@ -4537,6 +4548,7 @@ export class DataOpsHandler implements DomainHandler {
             restored: successCount - notHeldCount,
             failed: failureCount,
             unchanged: unchangedCount,
+            ...(backCount > 0 ? { broughtBack: backCount } : {}),
           });
           // Noted once it is written back whole: after a cancel, or rows the
           // org refused or holds otherwise, the same restore takes it up again.
@@ -4552,14 +4564,16 @@ export class DataOpsHandler implements DomainHandler {
         const step =
           `Restored ${safeObj}${obj.slice ? ` slice ${obj.slice.index}` : ''} ` +
           `(${successCount}/${read}` +
-          `${unchangedCount > 0 ? `, ${unchangedCount} unchanged` : ''})`;
+          `${unchangedCount > 0 ? `, ${unchangedCount} unchanged` : ''}` +
+          `${backCount > 0 ? `, ${backCount} from the recycle bin` : ''})`;
         const percentage = Math.round(((i + 1) / parts.length) * 100);
         sendOperationProgress(this.deps, rollbackOpId, percentage, i + 1, parts.length, step);
         live.progress(percentage, i + 1, parts.length, step);
       }
 
       const totalKeptChanged = keptChanged.reduce((sum, object) => sum + object.count, 0);
-      const ran = dmlStatus(totalRestored + notHeld.total(), totalFailed);
+      const totalBroughtBack = fromTheBin.total;
+      const ran = dmlStatus(totalRestored + notHeld.total() + totalBroughtBack, totalFailed);
       // Records left holding the run's values make a restore partial, as they
       // make the run's removal in Sync; so do rows the org's automation set
       // again as they were written.
@@ -4575,11 +4589,11 @@ export class DataOpsHandler implements DomainHandler {
         recordWriteRun(this.deps, {
           ...run,
           ...(cancelled
-            ? totalRestored + totalFailed + broughtBack.total > 0
+            ? totalRestored + totalFailed + totalBroughtBack > 0
               ? { outcome: 'cancelled' as const }
               : { outcome: 'stopped' as const, code: RUN_CANCELLED }
             : { outcome: status }),
-          objects: restored,
+          objects: fromTheBin.counted(restored),
         });
       }
       // Given back before the restore is said ended anywhere, its answer
@@ -4591,22 +4605,15 @@ export class DataOpsHandler implements DomainHandler {
       // What the duplicate rules wrote for the records it put back, once
       // their reports had time to land: said, and kept, as a masking says it.
       const duplicates = await duplicatesWatch.read();
-      if (cancelled) {
-        this.deps.infraServices?.backgroundRegistry?.abort(rollbackOpId);
-        sendOperationCompleted(this.deps, rollbackOpId, {
-          aborted: true,
-          totalRestored,
-          totalFailed,
-          totalUnchanged,
-        });
-      } else {
-        sendOperationCompleted(this.deps, rollbackOpId, {
-          status,
-          totalRestored,
-          totalFailed,
-          totalUnchanged,
-        });
-      }
+      const totals = { totalRestored, totalBroughtBack, totalFailed, totalUnchanged };
+      if (cancelled) this.deps.infraServices?.backgroundRegistry?.abort(rollbackOpId);
+      sendOperationCompleted(this.deps, rollbackOpId, {
+        ...(cancelled ? { aborted: true } : { status }),
+        // What the list of recent operations counts: a record both brought back
+        // and written over, once.
+        totalRecords: fromTheBin.handled(totalRestored),
+        ...totals,
+      });
       this.dmlTracker.markCompleted(rollbackOpId);
       if (cancelled) live.cancel();
       else if (status === 'failure') live.fail(`The org refused the ${totalFailed} record(s)`);
@@ -4622,21 +4629,20 @@ export class DataOpsHandler implements DomainHandler {
       const shortfall = backupShortfall(backupMeta.objects, cancelled ? undefined : rowsRead);
       const ranMessage =
         (cancelled
-          ? `Rollback cancelled: ${totalRestored} records restored before the cancel; the rest ` +
-            'still hold the values they had, and the same restore puts them back' +
-            (broughtBack.total > 0
-              ? `; ${broughtBack.total} deleted record(s) were brought back from the recycle bin`
-              : '')
+          ? `Rollback cancelled: ${fromTheBin.words(totalRestored, 'records ')} before the cancel; ` +
+            'the rest still hold the values they had, and the same restore puts them back'
           : totalFailed > 0
-            ? `Rollback ${status}: ${totalRestored} restored, ${totalFailed} rejected by the org`
+            ? `Rollback ${status}: ${fromTheBin.words(totalRestored, '')}, ` +
+              `${totalFailed} rejected by the org`
             : // Records held back, changed since the Sync run, or set again by
               // the org's automation: partial, as its status says, and not completed.
               totalKeptChanged > 0 || notHeld.total() > 0
-              ? `Rollback partial: ${totalRestored} records restored`
-              : `Rollback completed: ${totalRestored} records restored`) +
+              ? `Rollback partial: ${fromTheBin.words(totalRestored, 'records ')}`
+              : `Rollback completed: ${fromTheBin.words(totalRestored, 'records ')}`) +
         notHeld.sentence() +
         (totalUnchanged > 0
-          ? `; ${totalUnchanged} already held the backup's values and were not written`
+          ? `; ${totalUnchanged} already held the backup's values and were not written` +
+            fromTheBin.unwrittenWords()
           : '') +
         (totalKeptChanged > 0
           ? `; ${totalKeptChanged} changed or deleted since the Sync run were left as they are ` +
@@ -4673,9 +4679,7 @@ export class DataOpsHandler implements DomainHandler {
         operationId: payload.operationId,
         status,
         message,
-        totalRestored,
-        totalFailed,
-        totalUnchanged,
+        ...totals,
         ...(payload.rewriteAll === true ? { rewriteAll: true } : {}),
         ...(payload.includeChanged === true ? { includeChanged: true } : {}),
         ...(totalKeptChanged > 0
@@ -4752,7 +4756,8 @@ export class DataOpsHandler implements DomainHandler {
       // A restore that stopped at an object it may not write, or threw, after
       // it started: recorded as failed, with the objects it had restored.
       if (unrecorded && run) {
-        recordWriteRun(this.deps, { ...run, outcome: 'failure', objects: restored });
+        const objects = fromTheBin.counted(restored);
+        recordWriteRun(this.deps, { ...run, outcome: 'failure', objects });
       }
     }
   }

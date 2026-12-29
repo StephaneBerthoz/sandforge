@@ -267,6 +267,30 @@ describe('AuditTrailViewer', () => {
     ]);
   });
 
+  it('counts apart what a restore brought back from the recycle bin', () => {
+    const restore: AuditLogEntry = {
+      ...forgeRun,
+      id: 'aud-restore-bin',
+      action: 'backup_restore',
+      module: 'dataops',
+      objects: [
+        {
+          objectApiName: 'Contact',
+          created: 0,
+          updated: 0,
+          deleted: 0,
+          failed: 0,
+          broughtBack: 800,
+        },
+      ],
+    };
+    render(<AuditTrailViewer entries={[restore]} />);
+
+    expect(screen.getByTestId('audit-aud-restore-bin').querySelector('li')?.textContent).toBe(
+      'Contact 800 brought back from the recycle bin',
+    );
+  });
+
   it('counts apart, after what was written, the records written without a field the target refused', () => {
     const clone: AuditLogEntry = {
       ...forgeRun,

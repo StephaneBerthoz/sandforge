@@ -360,6 +360,8 @@ function recordCountsLine(entry: AuditLogEntry): string {
       ['deleted', sum((o) => o.deleted)],
       // A permission set license Salesforce took back with the set the run deleted.
       ['taken back by the org with them', sum((o) => o.goneWithTheRun)],
+      // By a restore, which had nothing to write on those that came back as they were backed up.
+      ['brought back from the recycle bin', sum((o) => o.broughtBack)],
       ['failed', sum((o) => o.failed)],
     ] as const
   )

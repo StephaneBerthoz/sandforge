@@ -781,7 +781,15 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     operationId: string;
     status: string;
     message: string;
+    /** Rows written back that the org held once read again. */
     totalRestored: number;
+    /**
+     * Records deleted since the backup that the restore brought back from the
+     * recycle bin. One that came back as the backup holds it was not written,
+     * and is in `totalUnchanged` too; one written over is in `totalRestored`
+     * too. What came back along with a parent is not counted.
+     */
+    totalBroughtBack?: number;
     /** Rows the org refused. */
     totalFailed?: number;
     /**
@@ -833,8 +841,9 @@ export interface DataOpsRollbackResponse extends BaseMessage {
     duplicates?: MaskingDuplicatesWritten;
     /**
      * Of a set of slices, each slice the restore reached: what it wrote
-     * back, what the org refused and what it held already; `skipped` for
-     * one restored before, which it did not read again.
+     * back, what the org refused, what it held already, and how many of
+     * these it had first to bring back from the recycle bin, absent when none;
+     * `skipped` for one restored before, which it did not read again.
      */
     slices?: Array<{
       index: number;
@@ -842,6 +851,7 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       restored: number;
       failed: number;
       unchanged: number;
+      broughtBack?: number;
       skipped?: true;
     }>;
   };

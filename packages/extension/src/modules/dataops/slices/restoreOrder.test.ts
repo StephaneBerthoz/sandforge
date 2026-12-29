@@ -60,19 +60,31 @@ describe('slicesToRestore', () => {
     // Written back: the contacts, masked last, then their accounts.
     expect(order(set)).toEqual([1, 2, 3]);
     const parts = slicesToRestore(set);
-    const brought: number[] = [];
+    const brought: string[] = [];
     const parents = await parentsAmong(['Account', 'Contact'], async (name) => ({
       fields: name === 'Contact' ? [{ referenceTo: ['Account'] }] : [],
     }));
-    const broughtBack = new PartsBroughtBack(parts, parents, async (part) => {
-      brought.push(part.slice.index);
-      return 1;
+    // Each slice holds one record, in the recycle bin.
+    const conn = {
+      query: async (soql: string) => ({ records: [{ Id: /slice\d/.exec(soql)?.[0] }] }),
+      soap: { undelete: async (ids: string[]) => ids.map((id) => ({ id, success: true })) },
+    } as never;
+    const broughtBack = new PartsBroughtBack(conn, parts, parents, {
+      recordsOf: async (part) =>
+        (async function* () {
+          yield [{ Id: `slice${part.slice.index}` }];
+        })(),
+      stopped: () => false,
+      log: () => undefined,
+      before: async () => undefined,
+      back: (_object, ids) => brought.push(...ids),
+      unsure: () => undefined,
     });
 
     await broughtBack.before(parts[0]!);
 
     // A deleted contact is refused back while its account is in the bin.
-    expect(brought).toEqual([3, 1]);
+    expect(brought).toEqual(['slice3', 'slice1']);
   });
 
   it('leaves out a slice whose backup was never taken', () => {

@@ -136,6 +136,20 @@ describe('auditTrailCsv', () => {
     );
   });
 
+  it('names what a restore brought back from the recycle bin', () => {
+    const contacts = { objectApiName: 'Contact', created: 0, updated: 2, deleted: 0, failed: 0 };
+    const restore: AuditLogEntry = {
+      ...forgeRun,
+      action: 'backup_restore',
+      module: 'dataops',
+      objects: [{ ...contacts, broughtBack: 800 }],
+    };
+    const [header, line] = auditTrailCsv([restore]).split('\n');
+    const byColumn = Object.fromEntries(cells(header).map((name, i) => [name, cells(line)[i]]));
+
+    expect(byColumn['Objects']).toBe('Contact updated=2 broughtBack=800');
+  });
+
   it('names the records a stopped run left with a lookup empty or as drafts among an object’s counts', () => {
     const stopped: AuditLogEntry = {
       ...forgeRun,

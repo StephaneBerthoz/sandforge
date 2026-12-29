@@ -327,8 +327,9 @@ export async function restoreErasedSince(
 
 /**
  * What a restore of a set of slices says of each slice it reached: what it
- * wrote back, what the org refused, what it held already; a slice put back
- * before, which it did not read again, said so. None for a snapshot.
+ * wrote back, what the org refused, what it held already, and what came back
+ * from the recycle bin when some did; a slice put back before, which it did
+ * not read again, said so. None for a snapshot.
  */
 export function restoredSliceLines(payload: Record<string, unknown>): string[] {
   const slices = payload['slices'];
@@ -340,6 +341,7 @@ export function restoredSliceLines(payload: Record<string, unknown>): string[] {
       restored: number;
       failed: number;
       unchanged: number;
+      broughtBack?: number;
       skipped?: true;
     }>
   ).map((s) =>
@@ -347,7 +349,8 @@ export function restoredSliceLines(payload: Record<string, unknown>): string[] {
       ? `  slice ${s.index}  ${s.objectApiName}  put back before, not read again ` +
         '(--slice or --rewrite-all puts it back again)'
       : `  slice ${s.index}  ${s.objectApiName}  put back ${s.restored}  refused ${s.failed}  ` +
-        `unchanged ${s.unchanged}`,
+        `unchanged ${s.unchanged}` +
+        (s.broughtBack ? `  from the recycle bin ${s.broughtBack}` : ''),
   );
 }
 

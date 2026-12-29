@@ -97,7 +97,8 @@ const GUARD_VARIANTS: Record<GuardDecision, BadgeVariant> = {
  * those whose lookup or status the target refused once the run set it. The
  * records the org took back itself with what the run deleted — a permission
  * set license with its last set — follow the deleted, among which they are
- * not counted. Of the
+ * not counted; those a restore brought back from the recycle bin come after
+ * them, among the updated too when it wrote them over. Of the
  * failed, those a call may have written before its answer was lost follow
  * them: they may be in the org all the same. What the run never sent comes
  * last —
@@ -115,6 +116,7 @@ const COUNT_COLUMNS = [
   'statusesNotApplied',
   'deleted',
   'goneWithTheRun',
+  'broughtBack',
   'failed',
   'mayHaveBeenWritten',
   'notSent',

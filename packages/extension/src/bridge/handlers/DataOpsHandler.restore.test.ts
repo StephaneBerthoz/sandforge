@@ -10,10 +10,13 @@ import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
+import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { RUN_FORGOTTEN } from '../../modules/dataops/restoredRuns.js';
 import { realDescribe, writeRefusal } from '../../test/realDescribes.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
@@ -69,6 +72,10 @@ class RestoreOrg {
   readonly undeleted: string[] = [];
   /** Called once an undelete is answered: what a test stops the restore from. */
   afterUndelete: () => void = () => undefined;
+  /** What the org refuses every row of a write for, when it does. */
+  refuses?: string;
+  /** Set, a write is never answered: the connection is gone. */
+  down = false;
 
   /** Each record in the bin that went there with its parent, and that parent. */
   private readonly wentWith = new Map<string, string>();
@@ -147,8 +154,13 @@ class RestoreOrg {
   }
 
   private async write(of: RestoreObject, batch: Row[]) {
+    if (this.down) throw new Error('ECONNRESET');
     this.sent.push({ object: of.name, rows: batch.map((row) => ({ ...row })) });
     return batch.map((sent) => {
+      if (this.refuses !== undefined) {
+        const refusal = { statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: this.refuses };
+        return { success: false, errors: [refusal] };
+      }
       const refused = writeRefusal(of.name, 'update', sent);
       if (refused) {
         return {
@@ -354,6 +366,8 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(last('dataops:rollback:response')).toMatchObject({
         status: 'success',
         totalRestored: 1,
+        // The account, the two contacts deleted along with it, and the one deleted alone.
+        totalBroughtBack: 4,
         totalFailed: 0,
         totalUnchanged: 4,
       });
@@ -361,6 +375,118 @@ describe('DataOpsHandler — a backup of every field put back', () => {
       expect(contacts.rows.map((row) => row.Title)).toEqual(Array(4).fill('as backed up'));
       // The two that went with the account came back with it: only the one deleted alone is asked for.
       expect(org.undeleted).toEqual(['Account', 'Contact']);
+    });
+
+    it('are counted when bringing them back was all the restore had to do', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      for (const n of [1, 2, 4]) org.delete('Contact', contactId(n));
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      // They came back as the backup holds them: no value was left to write.
+      expect(org.sent).toEqual([]);
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 0,
+        totalBroughtBack: 3,
+        totalUnchanged: 5,
+        message:
+          'Rollback completed: 3 records brought back from the recycle bin; 5 already held the ' +
+          "backup's values and were not written, 3 of them brought back",
+      });
+      expect(last('operation:completed')).toMatchObject({
+        result: { status: 'success', totalRecords: 3, totalRestored: 0, totalBroughtBack: 3 },
+      });
+      expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
+        action: 'backup_restore',
+        outcome: 'success',
+        objects: [
+          { objectApiName: 'Contact', created: 0, updated: 0, failed: 0, broughtBack: 3 },
+          { objectApiName: 'Account', created: 0, updated: 0, failed: 0 },
+        ],
+      });
+    });
+
+    it('are counted beside the records written back, one that is both in each count', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      const contacts = org.object('Contact');
+      for (const n of [1, 2]) org.delete('Contact', contactId(n));
+      // Changed before it was deleted: it comes back so, and is written over.
+      (contacts.bin[0] as Row).Title = 'changed since';
+      (contacts.rows[0] as Row).Title = 'changed since';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'success',
+        totalRestored: 2,
+        totalBroughtBack: 2,
+        totalUnchanged: 3,
+        message:
+          'Rollback completed: 2 records restored, 2 records brought back from the recycle bin; ' +
+          "3 already held the backup's values and were not written, 1 of them brought back",
+      });
+      // Three records were touched: the one that is both counts once.
+      expect(last('operation:completed')).toMatchObject({ result: { totalRecords: 3 } });
+    });
+
+    it('are masked by the next run of a masking that had passed them, those back with their account too', async () => {
+      // The contacts came back with the account, holding the backup's values:
+      // none was written, and the masking that had stopped past them was not
+      // told. Its resume read on and left them in clear.
+      const org = await backedUp(['Contact', 'Account']);
+      new MaskingCheckpointStore(deps.configStore!).save({
+        id: 'mask-1',
+        orgId: 'org-1',
+        templateId: 'tpl-gdpr-standard',
+        fingerprint: 'a'.repeat(64),
+        savedAt: new Date().toISOString(),
+        objects: [{ objectApiName: 'Contact', done: true, afterId: contactId(4), refused: [] }],
+      });
+      org.delete('Account', ACCOUNT_ID);
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(org.sent).toEqual([]);
+      expect(last('dataops:rollback:response')).toMatchObject({ totalBroughtBack: 4 });
+      expect(last('dataops:rollback:response')?.message).toContain(RUN_FORGOTTEN);
+    });
+
+    it('make a restore partial, not failed, when the org refuses the rows it writes after them', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      org.delete('Contact', contactId(1));
+      (org.object('Contact').rows[0] as Row).Title = 'changed since';
+      org.refuses = 'Title is locked';
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toMatchObject({
+        status: 'partial',
+        totalRestored: 0,
+        totalFailed: 1,
+        totalBroughtBack: 1,
+        message: expect.stringContaining(
+          'Rollback partial: 1 brought back from the recycle bin, 1 rejected by the org',
+        ),
+      });
+    });
+
+    it('are in the trail of a restore that fails after them', async () => {
+      const org = await backedUp(['Contact', 'Account']);
+      org.delete('Contact', contactId(1));
+      (org.object('Contact').rows[0] as Row).Title = 'changed since';
+      org.afterUndelete = () => {
+        org.down = true;
+      };
+
+      await send('dataops:rollback', { operationId: 'bk-1' }, 'rb-1');
+
+      expect(last('dataops:rollback:response')).toBeUndefined();
+      expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
+        action: 'backup_restore',
+        outcome: 'failure',
+        objects: [{ objectApiName: 'Contact', updated: 0, broughtBack: 1 }],
+      });
     });
 
     it('are said brought back when a stop comes before any value is written', async () => {
@@ -375,10 +501,17 @@ describe('DataOpsHandler — a backup of every field put back', () => {
         status: 'partial',
         cancelled: true,
         totalRestored: 0,
+        totalBroughtBack: 1,
         message:
-          'Rollback cancelled: 0 records restored before the cancel; the rest still hold the ' +
-          'values they had, and the same restore puts them back; 1 deleted record(s) were ' +
-          'brought back from the recycle bin',
+          'Rollback cancelled: at least 1 record brought back from the recycle bin before the ' +
+          'cancel; the rest still hold the values they had, and the same restore puts them back',
+      });
+      // Its account was not reached yet: the trail counts it all the same.
+      expect(new AuditTrailStore(deps.configStore!).list().entries[0]).toMatchObject({
+        outcome: 'cancelled',
+        objects: expect.arrayContaining([
+          expect.objectContaining({ objectApiName: 'Account', updated: 0, broughtBack: 1 }),
+        ]),
       });
     });
   });

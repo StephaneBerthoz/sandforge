@@ -2017,6 +2017,27 @@ describe('DataOpsPage', () => {
       expect(screen.getByTestId('restore-result').textContent).toBe(
         'Last restore — written: 3 · already as in the backup, left alone: 39 · refused: 0',
       );
+      expect(screen.queryByTestId('restore-brought-back')).toBeNull();
+    });
+
+    it('says how many records the restore brought back from the recycle bin, from its answer', () => {
+      // 800 contacts back in the org, and the tab said "written: 0" alone.
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'success',
+          totalRestored: 0,
+          totalBroughtBack: 800,
+          totalFailed: 0,
+          totalUnchanged: 800,
+        },
+      };
+      selectBackup();
+
+      expect(screen.getByTestId('restore-brought-back').textContent).toBe(
+        'Deleted since the backup and brought back from the recycle bin: 800. Those that came ' +
+          'back as the backup holds them needed no write.',
+      );
     });
 
     it('offers a backup whose read failed part-way, marked partial, and restores it', () => {
