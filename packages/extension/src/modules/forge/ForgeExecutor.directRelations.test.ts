@@ -554,4 +554,24 @@ describe('ForgeExecutor, the relation the target held of a contact before the ru
       );
     },
   );
+
+  it('is given nothing once the disk refuses the line that names what it fills, and the run stops', async () => {
+    const orgs = await heldBefore();
+    const file = memoryRunFile();
+    const append = (added: string | Buffer): void => {
+      if (String(added).includes('["r",')) throw new Error('ENOSPC: no space left on device');
+      file.append(added);
+    };
+
+    const stopped = await orgs
+      .clone({
+        upsertMode: 'auto',
+        stream: { store: ForgeRunStore.open({ ...file, append }) },
+      })
+      .catch((err: unknown) => err);
+
+    expect(stopped).toMatchObject({ code: 'RUN_FILE_UNWRITTEN' });
+    expect(orgs.updated[RELATION]).toEqual([]);
+    expect(orgs.relationOf('Decider')).toMatchObject({ Roles: null });
+  });
 });
