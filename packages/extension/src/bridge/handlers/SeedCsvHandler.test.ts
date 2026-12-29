@@ -1044,7 +1044,10 @@ describe('SeedCsvHandler', () => {
         buildMsg('seed:csv:execute', csvPayload({ records: [{ name: 'Acme' }, { name: 'Beta' }] })),
       );
 
-      expect(tracker.get(OPERATION_ID)?.status).toBe('partial');
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 2, of: 2 },
+      });
     });
 
     it('lists an import while it runs, with its rows, under the id its Cancel reaches it by', async () => {
@@ -1076,7 +1079,10 @@ describe('SeedCsvHandler', () => {
         }),
       ]);
       expect(registry.get(OPERATION_ID)).toBeDefined();
-      expect(tracker.get(OPERATION_ID)?.status).toBe('completed');
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: 'completed',
+        atEnd: { records: 2, of: 2 },
+      });
     });
 
     it('ends an import whose write failed as failed, with its error', async () => {
@@ -1100,18 +1106,26 @@ describe('SeedCsvHandler', () => {
       expect(tracker.get(OPERATION_ID)).toMatchObject({
         status: 'failed',
         error: 'REQUIRED_FIELD_MISSING: Name',
+        atEnd: { records: 1, of: 1 },
       });
     });
 
     it('ends an import a cancel stopped as cancelled', async () => {
       writer.insert.mockImplementation(async () => {
         registry.abort(OPERATION_ID);
-        throw new WriteCancelledError('Account');
+        throw new WriteCancelledError('Account', [{ id: '001TGT1', success: true, errors: [] }]);
       });
 
-      await handler.handle(buildMsg('seed:csv:execute', csvPayload()));
+      await handler.handle(
+        buildMsg('seed:csv:execute', csvPayload({ records: [{ name: 'Acme' }, { name: 'Beta' }] })),
+      );
 
-      expect(tracker.get(OPERATION_ID)?.status).toBe('cancelled');
+      // One of its two rows was in: it was listed at none of them.
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: 'cancelled',
+        percentage: 50,
+        atEnd: { records: 1, of: 2 },
+      });
     });
   });
 

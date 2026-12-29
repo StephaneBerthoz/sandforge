@@ -2148,6 +2148,39 @@ describe('ForgeHandler', () => {
       expect(tracker.getAll()).toEqual([expect.objectContaining({ status: 'cancelled' })]);
     });
 
+    it('counts what a cancelled clone had written of the object it was at, whose progress said none of it', async () => {
+      const cancel = new ForgeAbortedError('Forge execution was aborted by user request.');
+      keepPartialSummary(cancel, {
+        successCount: 210,
+        updatedCount: 0,
+        linkedCount: 0,
+        wouldInsertCount: 0,
+        failedCount: 0,
+        skippedCount: 0,
+        remapCount: 210,
+        errors: [],
+        truncatedObjects: [],
+        remapTable: {},
+        existingRecords: [],
+        existingSourceIds: [],
+        updatedSourceIds: [],
+        remapByObject: [
+          { objectApiName: 'Account', created: 10, linked: 0 },
+          { objectApiName: 'Contact', created: 200, linked: 0 },
+        ],
+        createdByObject: [],
+        readByObject: [],
+        failedReads: [],
+      });
+      vi.mocked(orchestrator.execute).mockRejectedValue(cancel);
+
+      await execute();
+
+      expect(tracker.getAll()).toEqual([
+        expect.objectContaining({ status: 'cancelled', atEnd: { records: 210 } }),
+      ]);
+    });
+
     it('leaves out of what the clone went through an object a cancel stopped while it was written', async () => {
       // Its records are those handed to its write, 250 of them never sent.
       // Ended done, it was counted: the clone was listed cancelled at 100%,

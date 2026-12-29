@@ -2159,11 +2159,15 @@ export class AutopilotHandler implements DomainHandler {
           : {}),
       });
       this.deps.broker.postToWebview(response);
-      if (result.stopped) this.liveTracker?.cancel(msg.id);
+      /** The records it went through, those the target already held linked to among them. */
+      const handled = result.totalSuccess + result.totalFailure + (result.totalLinked ?? 0);
+      const wentThrough = { records: handled, of: totalRecords };
+      if (result.stopped) this.liveTracker?.cancel(msg.id, wentThrough);
       else if (status === 'failure') {
-        this.liveTracker?.fail(msg.id, result.fatalError ?? 'No record could be written.');
-      } else if (status === 'partial') this.liveTracker?.partial(msg.id);
-      else this.liveTracker?.complete(msg.id);
+        const why = result.fatalError ?? 'No record could be written.';
+        this.liveTracker?.fail(msg.id, why, wentThrough);
+      } else if (status === 'partial') this.liveTracker?.partial(msg.id, undefined, wentThrough);
+      else this.liveTracker?.complete(msg.id, wentThrough);
       settle();
     } catch (err: unknown) {
       this.liveTracker?.fail(msg.id, extractErrorMessage(err));

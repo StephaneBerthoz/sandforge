@@ -71,12 +71,7 @@ import {
   consultProductionGuard,
   strongerDecision,
 } from '../../core/precheck/consultProductionGuard.js';
-import {
-  AuditTrailStore,
-  emptyCounts,
-  noteRunBegun,
-  recordWriteRun,
-} from '../../modules/audit/auditTrail.js';
+import { AuditTrailStore, noteRunBegun, recordWriteRun } from '../../modules/audit/auditTrail.js';
 import { stoppedByFile } from '../../modules/audit/stoppedByFile.js';
 import {
   NOTHING_REMOVED,
@@ -231,6 +226,7 @@ import {
 import { logger } from '../../logger.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import { frozenAuditObjects, loadedRecords } from './frozenLoadCounts.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { PIIDetector, personalFieldsByApiName } from '../../core/precheck/PIIDetector.js';
 import { organizationRead } from '../../core/precheck/orgKindLive.js';
@@ -1468,40 +1464,6 @@ function writtenPerObjectPart(
       0,
   );
   return writtenPerObject.length > 0 ? { writtenPerObject } : {};
-}
-
-function frozenAuditObjects(
-  report: Pick<FrozenLoadReport, 'perObject' | 'placeholders' | 'purge'>,
-): AuditObjectCounts[] {
-  const byObject = new Map<string, AuditObjectCounts>();
-  const countsOf = (objectApiName: string): AuditObjectCounts => {
-    const counts = byObject.get(objectApiName) ?? emptyCounts(objectApiName);
-    byObject.set(objectApiName, counts);
-    return counts;
-  };
-  for (const object of report.perObject) {
-    const counts = countsOf(object.objectApiName);
-    counts.created += object.inserted;
-    counts.failed += object.failed.length + object.skippedDuplicates.length;
-    if (object.notInserted) counts.notSent = (counts.notSent ?? 0) + object.notInserted;
-    if (object.writtenWithoutFields) {
-      counts.writtenWithoutFields =
-        (counts.writtenWithoutFields ?? 0) + object.writtenWithoutFields.rows;
-    }
-  }
-  for (const placeholder of report.placeholders) {
-    countsOf(placeholder.placeholderObjectApiName).created += 1;
-  }
-  for (const [objectApiName, deleted] of Object.entries(report.purge.deleted)) {
-    countsOf(objectApiName).deleted += deleted;
-  }
-  for (const [objectApiName, deactivated] of Object.entries(report.purge.deactivated)) {
-    countsOf(objectApiName).updated += deactivated;
-  }
-  for (const failure of report.purge.failures) {
-    countsOf(failure.objectApiName).failed += 1;
-  }
-  return [...byObject.values()];
 }
 
 /**
@@ -4883,8 +4845,8 @@ export class FrozenDatasetHandler implements DomainHandler {
       ended = true;
       // Records the org refused: listed partial, as the report says.
       if (status !== 'completed') {
-        this.liveTracker?.partial(operationId);
-      } else this.liveTracker?.complete(operationId);
+        this.liveTracker?.partial(operationId, undefined, loadedRecords(report));
+      } else this.liveTracker?.complete(operationId, loadedRecords(report));
 
       this.postVerification(msg, verified);
       settle();
@@ -4956,7 +4918,7 @@ export class FrozenDatasetHandler implements DomainHandler {
         );
         this.registry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true });
-        this.liveTracker?.cancel(operationId);
+        this.liveTracker?.cancel(operationId, loadedRecords(err.written));
         // With the records it wrote before it stopped, which the panel says
         // in its words: the host's name them object by object, in English.
         sendHandlerError(this.deps, 'frozen:load', 'frozen:load:error', msg, err, {
@@ -5043,7 +5005,11 @@ export class FrozenDatasetHandler implements DomainHandler {
       // for the rest of the session.
       if (!ended) {
         sendOperationFailed(this.deps, operationId, extractErrorMessage(err), true);
-        this.liveTracker?.fail(operationId, extractErrorMessage(err));
+        this.liveTracker?.fail(
+          operationId,
+          extractErrorMessage(err),
+          failed && loadedRecords(failed.written),
+        );
       }
       settle(err);
     }

@@ -420,7 +420,10 @@
         "ruledAgain": "重複ルールが拒否した {{apiName}} のレコードを再送信中",
         "copyingFile": "{{apiName}}: ファイル {{at}}/{{of}} をコピー中 ({{size}})",
         "copyingAttachment": "{{apiName}}: 添付ファイル {{at}}/{{of}} をコピー中 ({{size}})"
-      }
+      },
+      "handled_other": "{{done}} 件のレコードを処理",
+      "handledOf_other": "{{of}} 件中 {{done}} 件のレコードを処理",
+      "lastStep": "最後のステップ: {{step}}"
     },
     "alerts": "アラート",
     "health": "健全性スコア",

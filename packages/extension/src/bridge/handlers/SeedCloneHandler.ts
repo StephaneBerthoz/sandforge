@@ -609,7 +609,7 @@ export class SeedCloneHandler implements DomainHandler {
         totalInserted: 0,
         totalFailed: 0,
       });
-      this.liveTracker?.cancel(operationId);
+      this.liveTracker?.cancel(operationId, { records: 0 });
       const result: CloneExecutionResult = {
         status: 'partial',
         objectResults: [],
@@ -2843,6 +2843,8 @@ export class SeedCloneHandler implements DomainHandler {
       const cloneFailed =
         !cancelled && result.status === 'failure' ? 'No record could be cloned.' : undefined;
 
+      /** What it went through, for Live Operations: how many the source held is not known. */
+      const wentThrough = { records: totalInserted + totalLinked + totalFailed };
       /** How a clone stopped before its end was listed; undefined for one that reached it. */
       let stoppedAs: ReturnType<typeof endStoppedRun> | undefined;
       if (cancelled) {
@@ -2854,6 +2856,7 @@ export class SeedCloneHandler implements DomainHandler {
             why: stoppedByFile,
             wrote: status !== 'failure',
             counts: { totalInserted, totalFailed },
+            wentThrough,
           },
         );
       } else {
@@ -2863,11 +2866,11 @@ export class SeedCloneHandler implements DomainHandler {
           totalFailed,
         });
         if (cloneFailed !== undefined) {
-          this.liveTracker?.fail(operationId, cloneFailed);
+          this.liveTracker?.fail(operationId, cloneFailed, wentThrough);
         } else if (result.status === 'partial') {
-          this.liveTracker?.partial(operationId);
+          this.liveTracker?.partial(operationId, undefined, wentThrough);
         } else {
-          this.liveTracker?.complete(operationId);
+          this.liveTracker?.complete(operationId, wentThrough);
         }
       }
       // With the checkpoint taken first, or its deletion, beside the result.

@@ -450,6 +450,7 @@ import { neverClonedRootKind, neverClonedRootWords } from '../../modules/forge/n
 import { previewPersonalFields } from '../../modules/forge/previewPersonalFields.js';
 import type { DiscoveryStop, LiveDiscovery } from '../../modules/forge/ForgeStops.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import { listForgeRunEnded, listForgeRunStopped } from './forgeRunListed.js';
 
 /** Strict Salesforce record/org ID format. */
 const SF_ID_RE = /^[A-Za-z0-9]{15}([A-Za-z0-9]{3})?$/;
@@ -4169,13 +4170,7 @@ export class ForgeHandler implements DomainHandler {
       this.deps.broker.postToWebview(response);
       this.dmlTracker.markCompleted(forgeOpId);
       sendOperationCompleted(this.deps, operationId, { status: result.status });
-      if (result.status === 'failure') {
-        this.liveTracker?.fail(operationId, 'Forge execution finished with a failure status.');
-      } else if (result.status === 'partial') {
-        this.liveTracker?.partial(operationId);
-      } else {
-        this.liveTracker?.complete(operationId);
-      }
+      listForgeRunEnded(this.liveTracker, operationId, result, dryRun);
     } catch (caught: unknown) {
       throttledSampling.flush();
       // A sample refused as its plan was drawn or taken up — too large to
@@ -4399,13 +4394,13 @@ export class ForgeHandler implements DomainHandler {
         // which is then a no-op.
         this.deps.infraServices?.backgroundRegistry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true });
-        this.liveTracker?.cancel(operationId);
       } else {
         sendOperationFailed(this.deps, operationId, extractErrorMessage(error), true);
-        this.liveTracker?.fail(operationId, extractErrorMessage(error));
       }
       // Listed stopped, the run is offered to be taken up where it stopped.
-      if (journalAfter.keep) this.liveTracker?.offerResume(operationId, journalAfter.forgeId);
+      const takeUp = journalAfter.keep ? journalAfter.forgeId : undefined;
+      const wrote = dryRun ? undefined : partial;
+      listForgeRunStopped(this.liveTracker, operationId, { cancelled, error }, wrote, takeUp);
     } finally {
       // Ended, the run is in the history, or created nothing worth keeping;
       // stopped part way, its journal says how, for it to be taken up. Ended
@@ -4662,8 +4657,8 @@ export class ForgeHandler implements DomainHandler {
    * (`countsSoFar`), as the page has them.
    *
    * An object a cancel stopped while it was written is not settled: the run
-   * never went through it, and the page's bar leaves it out as well. The run
-   * is listed cancelled where the objects it went through left it.
+   * never went through it, and the page's bar leaves it out as well. The
+   * records it wrote of that object are counted once the run ended.
    */
   private liveProgressOf(
     operationId: string,

@@ -47,6 +47,19 @@ export interface LiveOperation {
    * `forgeId` in the history: see {@link LiveOperationTracker.offerResume}.
    */
   resumeRun?: string;
+  /** The records the run went through, counted once it ended: see {@link EndCount}. */
+  atEnd?: EndCount;
+}
+
+/**
+ * The records a run went through by its end, written or refused, as its
+ * results count them. Its last progress was said before its last call: an
+ * import its file stopped was listed at 0 of its 150 rows with 75 written.
+ */
+export interface EndCount {
+  records: number;
+  /** The records it had to go through; absent, or 0, when it does not know. */
+  of?: number;
 }
 
 /** Callback invoked when the operation list changes. */
@@ -128,14 +141,15 @@ export class LiveOperationTracker {
   /**
    * Mark an operation as completed.
    * @param operationId - ID of the operation.
+   * @param count - What it went through, for a run that counts its records.
    */
-  complete(operationId: string): void {
+  complete(operationId: string, count?: EndCount): void {
     const op = this.operations.get(operationId);
     if (!op) return;
 
     op.status = 'completed';
+    this.endAt(op, count);
     op.percentage = 100;
-    op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
     this.notifyChange();
 
     // Auto-remove completed operations after 30 seconds
@@ -151,14 +165,15 @@ export class LiveOperationTracker {
    * @param operationId - ID of the operation.
    * @param why - Why it stopped before its end, for a run that stopped by
    *   itself: its results are not the only place that says so.
+   * @param count - What it went through, for a run that counts its records.
    */
-  partial(operationId: string, why?: string): void {
+  partial(operationId: string, why?: string, count?: EndCount): void {
     const op = this.operations.get(operationId);
     if (!op) return;
 
     op.status = 'partial';
     if (why !== undefined) op.error = why;
-    op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
+    this.endAt(op, count);
     this.notifyChange();
 
     this.scheduleRemoval(operationId, 60_000);
@@ -168,14 +183,15 @@ export class LiveOperationTracker {
    * Mark an operation as failed.
    * @param operationId - ID of the operation.
    * @param error - Error message.
+   * @param count - What it went through, for a run that counts its records.
    */
-  fail(operationId: string, error: string): void {
+  fail(operationId: string, error: string, count?: EndCount): void {
     const op = this.operations.get(operationId);
     if (!op) return;
 
     op.status = 'failed';
     op.error = error;
-    op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
+    this.endAt(op, count);
     this.notifyChange();
 
     // Auto-remove failed operations after 60 seconds
@@ -211,13 +227,15 @@ export class LiveOperationTracker {
   /**
    * Cancel an operation.
    * @param operationId - ID of the operation.
+   * @param count - What it went through before the cancel, for a run that
+   *   counts its records.
    */
-  cancel(operationId: string): void {
+  cancel(operationId: string, count?: EndCount): void {
     const op = this.operations.get(operationId);
     if (!op) return;
 
     op.status = 'cancelled';
-    op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
+    this.endAt(op, count);
     this.notifyChange();
 
     this.scheduleRemoval(operationId, 30_000);
@@ -294,6 +312,25 @@ export class LiveOperationTracker {
     this.cleanupTimers.clear();
     this.operations.clear();
     this.changeHandlers.clear();
+  }
+
+  /**
+   * Leave an entry where its run ended: its time, and the records it went
+   * through in place of its last progress, which counted objects or steps for
+   * some runs. Its bar follows when the run knows how many it had, and stays
+   * where it was otherwise.
+   */
+  private endAt(op: LiveOperation, count: EndCount | undefined): void {
+    op.elapsedMs = Date.now() - new Date(op.startedAt).getTime();
+    if (count === undefined) return;
+    const { records } = count;
+    // Records can come in while a run goes, past the count it began with.
+    const of = count.of ? Math.max(count.of, records) : undefined;
+    op.atEnd = of === undefined ? { records } : { records, of };
+    op.processedRecords = records;
+    op.totalRecords = of ?? 0;
+    if (of) op.percentage = Math.min(100, Math.round((records / of) * 100));
+    op.recordsPerSecond = op.elapsedMs > 0 ? Math.round(records / (op.elapsedMs / 1000)) : 0;
   }
 
   /**

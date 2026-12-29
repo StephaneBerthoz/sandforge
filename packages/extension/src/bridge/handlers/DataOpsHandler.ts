@@ -305,7 +305,7 @@ import type {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import { SaveDialogAdapter } from '../../adapters/fs/SaveDialogAdapter.js';
-import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { ABORTED_BEFORE_START } from '../../modules/audit/auditTrail.js';
 import { answerBackupExport } from './backupExportAnswer.js';
 import { listLive } from './liveRun.js';
@@ -2309,7 +2309,7 @@ export class DataOpsHandler implements DomainHandler {
       if (cancelled) {
         this.deps.infraServices?.backgroundRegistry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true, totalRecords });
-        live.cancel();
+        live.cancel({ records: totalRecords });
       } else {
         sendOperationCompleted(this.deps, operationId, {
           objects: objects.map((o) => ({
@@ -2319,8 +2319,8 @@ export class DataOpsHandler implements DomainHandler {
           totalRecords,
           ...(partial ? { status: 'partial' } : {}),
         });
-        if (partial) live.partial();
-        else live.complete();
+        if (partial) live.partial({ records: totalRecords });
+        else live.complete({ records: totalRecords });
       }
       if (stopped) this.deps.log(`[WARN] backup ${operationId}: ${stopped}`);
       const response = buildResponse(this.deps, msg, 'dataops:backup:response', {
@@ -2783,8 +2783,8 @@ export class DataOpsHandler implements DomainHandler {
         ...(backupMeta.partial ? { status: 'partial' } : {}),
       });
       this.dmlTracker.markCompleted(operationId);
-      if (backupMeta.partial) live?.partial();
-      else live?.complete();
+      if (backupMeta.partial) live?.partial({ records: backupMeta.totalRecords });
+      else live?.complete({ records: backupMeta.totalRecords });
 
       return {
         operationId,
@@ -4647,10 +4647,12 @@ export class DataOpsHandler implements DomainHandler {
         ...totals,
       });
       this.dmlTracker.markCompleted(rollbackOpId);
-      if (cancelled) live.cancel();
-      else if (status === 'failure') live.fail(`The org refused the ${totalFailed} record(s)`);
-      else if (status === 'partial') live.partial();
-      else live.complete();
+      const went = { records: fromTheBin.handled(totalRestored) + totalUnchanged + totalFailed };
+      if (cancelled) live.cancel(went);
+      else if (status === 'failure')
+        live.fail(`The org refused the ${totalFailed} record(s)`, went);
+      else if (status === 'partial') live.partial(went);
+      else live.complete(went);
 
       // A backup that holds only part of an object — stopped at the cap, a
       // read that failed part-way, a file no longer all there — restores
@@ -7033,11 +7035,16 @@ export class DataOpsHandler implements DomainHandler {
        */
       const doneWith = (t: MaskingTally): number =>
         t.masked + t.nothingToMask + t.refused + (t.deletedSince ?? 0);
+      /** The rows of every object it is done with, out of those the counts said. */
+      const went = (): EndCount => ({
+        records: tallies.reduce((sum, t) => sum + doneWith(t), 0),
+        of: grandTotal,
+      });
       /** Progress over the rows of every object, counted against what the counts said. */
       /** Of a run in slices, the slice it masks now, as its progress names it. */
       let sliceStep: string | undefined;
       const reportProgress = (objectName: string, tally: MaskingTally): void => {
-        const handled = tallies.reduce((sum, t) => sum + doneWith(t), 0);
+        const handled = went().records;
         // A row created while the run goes can be read past the count.
         const total = Math.max(grandTotal, handled);
         const percentage = Math.round((handled / total) * 100);
@@ -7928,7 +7935,7 @@ export class DataOpsHandler implements DomainHandler {
           totalFailed: recordsFailed,
           totalNotMasked: recordsNotMasked,
         });
-        live?.cancel();
+        live?.cancel(went());
       } else {
         sendOperationCompleted(this.deps, operationId, {
           status,
@@ -7936,9 +7943,10 @@ export class DataOpsHandler implements DomainHandler {
           totalFailed: recordsFailed,
           totalNotMasked: recordsNotMasked,
         });
-        if (status === 'failure') live?.fail(`The org refused the ${recordsFailed} record(s)`);
-        else if (status === 'partial') live?.partial();
-        else live?.complete();
+        const why = `The org refused the ${recordsFailed} record(s)`;
+        if (status === 'failure') live?.fail(why, went());
+        else if (status === 'partial') live?.partial(went());
+        else live?.complete(went());
       }
 
       const stillHeld =

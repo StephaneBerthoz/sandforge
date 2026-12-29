@@ -197,6 +197,8 @@ export async function runGuardedRemoval(
     await removal.beforeEnd?.();
     const outcome = removalOutcome(results);
     const cancelled = stop.signal.aborted;
+    /** An object a cancel cut short was reported nowhere: the results count it. */
+    const wentThrough = { records: outcome.done + outcome.failed, of: removal.recordCount };
     recordWriteRun(deps, {
       action: removal.action,
       module: 'dataops',
@@ -220,7 +222,7 @@ export async function runGuardedRemoval(
         done: outcome.done,
         failed: outcome.failed,
       });
-      live.cancel();
+      live.cancel(wentThrough);
       settle();
       return {
         ran: true,
@@ -240,11 +242,11 @@ export async function runGuardedRemoval(
     });
     if (outcome.status === 'failure') {
       const refused = `The org refused the ${outcome.failed} record(s)`;
-      live.fail(refused);
+      live.fail(refused, wentThrough);
       settle(new Error(refused));
     } else {
-      if (outcome.status === 'partial') live.partial();
-      else live.complete();
+      if (outcome.status === 'partial') live.partial(wentThrough);
+      else live.complete(wentThrough);
       settle();
     }
     return { ran: true, operationId, outcome, ...(guard ? { guard } : {}) };

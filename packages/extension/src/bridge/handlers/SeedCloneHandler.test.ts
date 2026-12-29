@@ -3017,7 +3017,10 @@ describe('SeedCloneHandler', () => {
         ),
       );
 
-      expect(tracker.get(OPERATION_ID)?.status).toBe('partial');
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 2 },
+      });
     });
 
     it('counts the objects already written in as the upload of the next one goes', async () => {
@@ -3079,18 +3082,22 @@ describe('SeedCloneHandler', () => {
       expect(tracker.get(OPERATION_ID)).toMatchObject({
         status: 'failed',
         error: 'No record could be cloned.',
+        atEnd: { records: 1 },
       });
     });
 
     it('ends a clone a cancel stopped as cancelled', async () => {
       writer.insert.mockImplementation(async () => {
         registry.abort(OPERATION_ID);
-        throw new WriteCancelledError('Account');
+        throw new WriteCancelledError('Account', [{ id: '001TGT', success: true, errors: [] }]);
       });
 
       await handler.handle(buildMsg('seed:clone:execute', clonePayload()));
 
-      expect(tracker.get(OPERATION_ID)?.status).toBe('cancelled');
+      expect(tracker.get(OPERATION_ID)).toMatchObject({
+        status: 'cancelled',
+        atEnd: { records: 1 },
+      });
     });
   });
 

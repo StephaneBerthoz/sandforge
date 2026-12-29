@@ -695,6 +695,7 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
       expect(tracker.get('exec-lookups')).toMatchObject({
         status: 'failed',
         error: 'No record could be written.',
+        atEnd: { records: 2, of: 2 },
       });
       tracker.dispose();
     });
@@ -711,7 +712,10 @@ describe('AutopilotHandler — the status each node of a run ends on', () => {
       handler.setLiveOperationTracker(tracker);
       const result = await runIt(writeAll, () => [noAccess]);
 
-      expect(tracker.get('exec-lookups')?.status).toBe('partial');
+      expect(tracker.get('exec-lookups')).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 2, of: 2 },
+      });
       tracker.dispose();
       expect(result).toMatchObject({ totalSuccess: 2, totalFailure: 0, failedObjects: [] });
       const refusal = {

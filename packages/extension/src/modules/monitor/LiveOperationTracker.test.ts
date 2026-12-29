@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { LiveOperationTracker } from './LiveOperationTracker';
+import { LiveOperationTracker, type EndCount } from './LiveOperationTracker';
 
 describe('LiveOperationTracker', () => {
   let tracker: LiveOperationTracker;
@@ -87,6 +87,85 @@ describe('LiveOperationTracker', () => {
     expect(op?.status).toBe('partial');
     expect(op?.percentage).toBe(80);
     expect(op?.error).toBeUndefined();
+  });
+
+  describe('the count a run ends on', () => {
+    const ends = {
+      completed: (count?: EndCount) => tracker.complete('op-1', count),
+      partial: (count?: EndCount) => tracker.partial('op-1', undefined, count),
+      failed: (count?: EndCount) => tracker.fail('op-1', 'refused', count),
+      cancelled: (count?: EndCount) => tracker.cancel('op-1', count),
+    } as const;
+    const each = ['partial', 'failed', 'cancelled'] as const;
+
+    it.each(each)('is what a %s run went through, not what its last progress said', (as) => {
+      // Live: 75 rows in, listed "0 / 150 · 0 %".
+      tracker.register('op-1', 'csv', 'Importing 150 rows', 150);
+      vi.advanceTimersByTime(5_000);
+      ends[as]({ records: 75, of: 150 });
+
+      expect(tracker.get('op-1')).toMatchObject({
+        status: as,
+        percentage: 50,
+        processedRecords: 75,
+        totalRecords: 150,
+        elapsedMs: 5_000,
+        atEnd: { records: 75, of: 150 },
+      });
+    });
+
+    it('leaves the bar where it was for a run that does not know how many it had', () => {
+      tracker.register('op-1', 'clone', 'Cloning');
+      tracker.updateProgress('op-1', 66, 2, 3, 'Contact');
+      ends.cancelled({ records: 200 });
+
+      // Its progress counted three objects: two of three is no count of records.
+      expect(tracker.get('op-1')).toMatchObject({
+        percentage: 66,
+        processedRecords: 200,
+        totalRecords: 0,
+        atEnd: { records: 200 },
+      });
+    });
+
+    it('is never past what it had to go through, records having come in while it ran', () => {
+      tracker.register('op-1', 'dataops', 'Masking', 100);
+      ends.partial({ records: 120, of: 100 });
+
+      expect(tracker.get('op-1')).toMatchObject({
+        percentage: 100,
+        atEnd: { records: 120, of: 120 },
+      });
+    });
+
+    it('says none of a run cancelled before it handled a record', () => {
+      tracker.register('op-1', 'csv', 'Importing');
+      ends.cancelled({ records: 0, of: 0 });
+
+      expect(tracker.get('op-1')).toMatchObject({
+        percentage: 0,
+        atEnd: { records: 0 },
+      });
+    });
+
+    it('fills the bar of a completed run whatever it counted', () => {
+      tracker.register('op-1', 'seed', 'Seeding', 10);
+      ends.completed({ records: 9, of: 10 });
+
+      expect(tracker.get('op-1')).toMatchObject({
+        percentage: 100,
+        atEnd: { records: 9, of: 10 },
+      });
+    });
+
+    it('is absent of a run that counts no record, whose progress stays as it was', () => {
+      tracker.register('op-1', 'automation', 'Pipeline', 4);
+      tracker.updateProgress('op-1', 50, 2, 4, 'Backup');
+      ends.failed();
+
+      expect(tracker.get('op-1')).toMatchObject({ processedRecords: 2, totalRecords: 4 });
+      expect(tracker.get('op-1')).not.toHaveProperty('atEnd');
+    });
   });
 
   it('says why a run stopped before its end by itself ended partial', () => {

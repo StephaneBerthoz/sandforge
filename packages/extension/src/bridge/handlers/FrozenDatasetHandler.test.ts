@@ -2416,7 +2416,9 @@ describe('FrozenDatasetHandler', () => {
 
           await load();
 
-          expect(tracker.getAll()).toEqual([expect.objectContaining({ status: 'partial' })]);
+          expect(tracker.getAll()).toEqual([
+            expect.objectContaining({ status: 'partial', atEnd: { records: 6 } }),
+          ]);
           expect(posted(deps, 'operation:completed').at(-1)?.payload).toMatchObject({
             result: { status: 'completed-with-errors' },
           });
@@ -2626,7 +2628,16 @@ describe('FrozenDatasetHandler', () => {
           loaderLoad.mockImplementation(async () => {
             registry.abort(registry.getRunning()[0].operationId);
             throw new FrozenLoadCancelledError({
-              perObject: [],
+              perObject: [
+                {
+                  objectApiName: 'Account',
+                  fromFiles: 5,
+                  inserted: 3,
+                  reused: 0,
+                  skippedDuplicates: [],
+                  failed: [],
+                },
+              ],
               placeholders: [],
               purge: { deleted: {}, deactivated: {}, failures: [] },
             });
@@ -2634,7 +2645,9 @@ describe('FrozenDatasetHandler', () => {
 
           await load();
 
-          expect(tracker.getAll()).toEqual([expect.objectContaining({ status: 'cancelled' })]);
+          expect(tracker.getAll()).toEqual([
+            expect.objectContaining({ status: 'cancelled', atEnd: { records: 3 } }),
+          ]);
         });
       });
     });

@@ -311,7 +311,7 @@ export class SeedCsvHandler implements DomainHandler {
         insertedCount: 0,
         failedCount: 0,
       });
-      this.liveTracker?.cancel(operationId);
+      this.liveTracker?.cancel(operationId, { records: 0 });
       const answered: PayloadOf<'seed:csv:execute:response'> = {
         insertedCount: 0,
         failedCount: 0,
@@ -938,6 +938,8 @@ export class SeedCsvHandler implements DomainHandler {
         }
       }
       const failedCount = outcomes.length - insertedCount;
+      /** The rows it went through, for Live Operations: its last progress was before its last call. */
+      const wentThrough = { records: outcomes.length, of: sentRows.length + notSent.length };
       /** The rows kept back that the errors name, for the page to say them in its language. */
       const rowsNotSent = notSent
         .map((kept) => ({ said: kept.errors[0], ...kept.notSent }))
@@ -1046,6 +1048,7 @@ export class SeedCsvHandler implements DomainHandler {
             why: stoppedFor,
             wrote: ended !== 'failure',
             counts: { insertedCount, failedCount },
+            wentThrough,
           },
         );
       } else {
@@ -1057,11 +1060,11 @@ export class SeedCsvHandler implements DomainHandler {
           failedCount,
         });
         if (importFailed !== undefined) {
-          this.liveTracker?.fail(operationId, importFailed);
+          this.liveTracker?.fail(operationId, importFailed, wentThrough);
         } else if (reached === 'partial') {
-          this.liveTracker?.partial(operationId);
+          this.liveTracker?.partial(operationId, undefined, wentThrough);
         } else {
-          this.liveTracker?.complete(operationId);
+          this.liveTracker?.complete(operationId, wentThrough);
         }
       }
       const response = buildResponse(this.deps, msg, 'seed:csv:execute:response', payload);

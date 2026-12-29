@@ -2904,7 +2904,11 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     const stopped = resultOf(h, 'wv-rewind-2', 'checkpoint:rewind:response');
     expect(stopped.status).toBe('cancelled');
     expect(h.registry.get('wv-rewind-2')?.status).toBe('aborted');
-    expect(h.tracker.get('wv-rewind-2')?.status).toBe('cancelled');
+    // Its first delete was under way, and answered.
+    expect(h.tracker.get('wv-rewind-2')).toMatchObject({
+      status: 'cancelled',
+      atEnd: { records: 3 },
+    });
     expect(h.trail()[0]).toMatchObject({ action: 'checkpoint_rewind', outcome: 'cancelled' });
 
     const third = await previewed(h, checkpointId, 'wv-preview-3');

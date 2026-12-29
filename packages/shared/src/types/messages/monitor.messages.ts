@@ -178,6 +178,12 @@ export interface LiveOperationSnapshot {
    * Live Operations lists it.
    */
   resumeRun?: string;
+  /**
+   * The records the run went through by its end, written, read or refused, and
+   * how many it had to when it knows: set once it ended, for a run that counts
+   * records. Its last progress was said before its last call.
+   */
+  atEnd?: { records: number; of?: number };
 }
 
 /** Response containing the list of live operations. */

@@ -1167,7 +1167,10 @@ describe('AutopilotHandler', () => {
       await abort(registry);
       await running;
 
-      expect(tracker.get('exec-stop')?.status).toBe('cancelled');
+      expect(tracker.get('exec-stop')).toMatchObject({
+        status: 'cancelled',
+        atEnd: { records: 2 },
+      });
       tracker.dispose();
     });
 

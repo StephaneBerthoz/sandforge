@@ -3022,6 +3022,11 @@ export class SeedOpsHandler implements DomainHandler {
       // What the orchestrator reports it wrote. A cast to an `insertedIds`
       // array no result ever carried reported every finished run as 0 records.
       const totalRecords = result.totalRecordsCreated;
+      /** The records it went through, written or refused, for Live Operations. */
+      const wentThrough = {
+        records: result.objectResults.reduce((n, o) => n + o.recordsCreated + o.recordsFailed, 0),
+        ...(runProgress.total > 0 ? { of: runProgress.total } : {}),
+      };
       this.deps.infraServices?.performanceTracker?.update(operationId, totalRecords, 1);
       this.deps.infraServices?.performanceTracker?.complete(operationId);
       /** How a seed stopped before its end was listed; undefined for one that reached it. */
@@ -3038,6 +3043,7 @@ export class SeedOpsHandler implements DomainHandler {
             why: stoppedWhy,
             wrote: result.status !== 'failure',
             counts: { totalRecords },
+            wentThrough,
           },
         );
       } else {
@@ -3048,11 +3054,11 @@ export class SeedOpsHandler implements DomainHandler {
         // up and Home showed a success.
         sendOperationCompleted(this.deps, operationId, { status: result.status, totalRecords });
         if (result.status === 'failure') {
-          this.liveTracker?.fail(operationId, seedFailureReason(result));
+          this.liveTracker?.fail(operationId, seedFailureReason(result), wentThrough);
         } else if (result.status === 'partial') {
-          this.liveTracker?.partial(operationId);
+          this.liveTracker?.partial(operationId, undefined, wentThrough);
         } else {
-          this.liveTracker?.complete(operationId);
+          this.liveTracker?.complete(operationId, wentThrough);
         }
       }
       // Stopped by the user: cancelled once it wrote a record or had one
@@ -3137,7 +3143,7 @@ export class SeedOpsHandler implements DomainHandler {
         if (err.code === RUN_CANCELLED) {
           this.registry?.abort(operationId);
           sendOperationCompleted(this.deps, operationId, { aborted: true, totalRecords: 0 });
-          this.liveTracker?.cancel(operationId);
+          this.liveTracker?.cancel(operationId, { records: 0 });
         } else {
           const message = extractErrorMessage(failed);
           this.liveTracker?.fail(operationId, message);

@@ -3757,6 +3757,7 @@ describe('SyncOpsHandler', () => {
         expect(tracker.get('sync-file-refused')).toMatchObject({
           status: listed,
           error: withTheWayOut(fileRefused),
+          atEnd: { records: ran.totalProcessed },
         });
         expect(tracker.get('sync-file-refused')?.percentage).toBeLessThan(100);
         const steps = vi
@@ -3903,7 +3904,10 @@ describe('SyncOpsHandler', () => {
       });
       expect(registry.get('sync-cancel-ends')?.status).toBe('aborted');
       expect(registryEvents).toEqual(['started', 'aborted']);
-      expect(tracker.get('sync-cancel-ends')?.status).toBe('cancelled');
+      expect(tracker.get('sync-cancel-ends')).toMatchObject({
+        status: 'cancelled',
+        atEnd: { records: 2 },
+      });
       // The page still hears what the run wrote before it stopped.
       const answer = vi
         .mocked(deps.broker.postToWebview)

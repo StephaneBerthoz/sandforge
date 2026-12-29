@@ -14,6 +14,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import type { OrgLockOutcome } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { EmptyJournalStore } from '../../modules/dataops/empty/emptyJournal.js';
 import { EmptyPreviewStore } from '../../modules/dataops/empty/emptyPreviews.js';
+import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryEmptyOrg, SALES, emptySalesSpecs, fakeId } from '../../test/memoryEmptyOrg.js';
@@ -498,6 +499,8 @@ describe('DataOpsEmptyHandler', () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const deps = depsOf();
     const handler = handlerOn(org, deps);
+    const tracker = new LiveOperationTracker();
+    handler.setLiveOperationTracker(tracker);
     await handler.handle(
       request('dataops:empty:preview', {
         orgId: 'org-1',
@@ -521,6 +524,9 @@ describe('DataOpsEmptyHandler', () => {
     expect(
       answer<{ result: DataOpsEmptyRunResult }>(deps, 'dataops:empty:run:response').result.status,
     ).toBe('cancelled');
+    // The contacts it deleted: its bar was left at the call before.
+    expect(tracker.get('run-1')).toMatchObject({ status: 'cancelled', atEnd: { records: 3 } });
+    tracker.dispose();
     expect(org.live('Contact')).toEqual([]);
     expect(org.live('Opportunity')).toContain(SALES.opportunityAlone);
     expect(org.sent.map((sent) => sent.objectApiName)).toEqual(['Contact']);

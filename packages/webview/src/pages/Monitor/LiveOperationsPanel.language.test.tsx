@@ -40,6 +40,21 @@ describe('LiveOperationsPanel, in the language of the panel', () => {
     expect(row.queryByText(/object\(s\)|Bulk/)).toBeNull();
   });
 
+  it('says in the language of the panel how a run ended, what it went through and its last step', async () => {
+    await i18n.changeLanguage('fr');
+    render(
+      <LiveOperationsPanel
+        operations={[operation({ status: 'cancelled', atEnd: { records: 250, of: 500 } })]}
+      />,
+    );
+
+    const row = within(screen.getByTestId('live-op-op-1'));
+    expect(row.getByText('Annulée')).toBeTruthy();
+    expect(row.getByText('250 sur 500 enregistrements traités')).toBeTruthy();
+    expect(row.getByText('Dernière étape : Insertion des enregistrements de Contact')).toBeTruthy();
+    expect(row.queryByText(/enr\/s/)).toBeNull();
+  });
+
   it('says a simulation without a plural in brackets, in English too', () => {
     const description = 'Simulation of a sync of 1 object(s), writing nothing';
     render(

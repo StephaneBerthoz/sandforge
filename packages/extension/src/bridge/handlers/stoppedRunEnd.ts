@@ -7,7 +7,7 @@
  */
 
 import type { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperationRegistry.js';
-import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { sendOperationCompleted, type HandlerDeps } from './HandlerTypes.js';
 
 /** Where a run is listed while it goes: each absent where the host has none. */
@@ -24,6 +24,8 @@ export interface StoppedRun {
   wrote: boolean;
   /** What it wrote, counted, as the completion of a run that reached its end says it. */
   counts?: Record<string, number>;
+  /** The records it went through, for its entry in Live Operations to say. */
+  wentThrough?: EndCount;
 }
 
 /**
@@ -64,20 +66,20 @@ export function endStoppedRun(
   deps: Pick<HandlerDeps, 'broker' | 'nextId'>,
   { registry, liveTracker }: RunLists,
   operationId: string,
-  { why, wrote, counts = {} }: StoppedRun,
+  { why, wrote, counts = {}, wentThrough }: StoppedRun,
 ): 'cancelled' | 'partial' | 'failure' {
   if (why === undefined) {
     // Aborted in the registry already when the cancel came through it.
     registry?.abort(operationId);
     sendOperationCompleted(deps, operationId, { aborted: true, ...counts });
-    liveTracker?.cancel(operationId);
+    liveTracker?.cancel(operationId, wentThrough);
     return 'cancelled';
   }
   const status = wrote ? 'partial' : 'failure';
   const said = withTheWayOut(why);
   registry?.stoppedItself(operationId, said);
   sendOperationCompleted(deps, operationId, { status, ...counts });
-  if (wrote) liveTracker?.partial(operationId, said);
-  else liveTracker?.fail(operationId, said);
+  if (wrote) liveTracker?.partial(operationId, said, wentThrough);
+  else liveTracker?.fail(operationId, said, wentThrough);
   return status;
 }

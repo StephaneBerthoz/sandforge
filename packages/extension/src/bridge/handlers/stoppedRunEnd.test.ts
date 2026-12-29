@@ -12,7 +12,7 @@ function underWay(): {
   completed: () => unknown;
   registry: BackgroundOperationRegistry;
   signal: AbortSignal;
-  live: () => { status?: string; error?: string };
+  live: () => { status?: string; error?: string; atEnd?: unknown };
 } {
   const postToWebview = vi.fn();
   const deps = { broker: { postToWebview }, nextId: () => 'm-1' } as unknown as HandlerDeps;
@@ -35,11 +35,11 @@ function underWay(): {
     registry,
     signal: controller.signal,
     live: () => {
-      let seen: { status?: string; error?: string } = {};
+      let seen: { status?: string; error?: string; atEnd?: unknown } = {};
       liveTracker.onChange(([run]) => {
-        if (run) seen = { status: run.status, ...(run.error ? { error: run.error } : {}) };
+        if (run) seen = { status: run.status, error: run.error, atEnd: run.atEnd };
       });
-      return new Proxy({}, { get: (_t, key: 'status' | 'error') => seen[key] });
+      return new Proxy({}, { get: (_t, key: 'status' | 'error' | 'atEnd') => seen[key] });
     },
   };
 }
@@ -115,5 +115,19 @@ describe('endStoppedRun', () => {
     expect(run.registry.get('run-1')?.stoppedFor).toBe(SAID);
     expect(live.status).toBe('failed');
     expect(live.error).toBe(SAID);
+  });
+
+  it.each([
+    { as: 'cancelled', stop: { why: undefined, wrote: true } },
+    { as: 'partial', stop: { why: 'The disk is full.', wrote: true } },
+    { as: 'failed', stop: { why: 'The disk is full.', wrote: false } },
+  ])('says in Live Operations the records a run listed $as went through', ({ as, stop }) => {
+    const run = underWay();
+    const live = run.live();
+
+    run.end({ ...stop, wentThrough: { records: 75, of: 150 } });
+
+    expect(live.status).toBe(as);
+    expect(live.atEnd).toEqual({ records: 75, of: 150 });
   });
 });

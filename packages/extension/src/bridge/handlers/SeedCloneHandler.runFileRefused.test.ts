@@ -198,6 +198,7 @@ describe('SeedCloneHandler — a clone its writer stopped with no cancel', () =>
       expect(tracker.get(OPERATION_ID)).toMatchObject({
         status: listed,
         error: withTheWayOut(WHY),
+        atEnd: { records: objects.length - 1 },
       });
       await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
       // The page is answered the same: it was told partial of a clone listed failed.

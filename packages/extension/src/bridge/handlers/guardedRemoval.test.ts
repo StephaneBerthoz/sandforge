@@ -314,7 +314,10 @@ describe('runGuardedRemoval', () => {
         tracker,
       );
 
-      expect(tracker.get(result.operationId)?.status).toBe('partial');
+      expect(tracker.get(result.operationId)).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 2, of: 2 },
+      });
       tracker.dispose();
     });
 
@@ -345,7 +348,11 @@ describe('runGuardedRemoval', () => {
       expect(result.ran && result.error).toBe(
         'Cancelled: 200 record(s) deleted before the cancel; the rest were left as they are.',
       );
-      expect(tracker.get(result.operationId)?.status).toBe('cancelled');
+      expect(tracker.get(result.operationId)).toMatchObject({
+        status: 'cancelled',
+        percentage: 44,
+        atEnd: { records: 200, of: 450 },
+      });
       expect(posted(d)).not.toContain('operation:failed');
       expect(new AuditTrailStore(d.configStore).list().entries).toEqual([
         expect.objectContaining({

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
-import { listLive } from './liveRun.js';
+import { listLive, wentThrough } from './liveRun.js';
 
 describe('listLive', () => {
   const tracker = new LiveOperationTracker();
@@ -54,11 +54,47 @@ describe('listLive', () => {
     expect(tracker.get('op-4')?.currentStep).toBe('Pipeline');
   });
 
+  it.each(['complete', 'partial', 'cancel'] as const)(
+    'hands on what the run went through: %s',
+    (how) => {
+      const live = listLive(tracker, `op-${how}`, 'dataops', 'Deleting', 450);
+      live[how]({ records: 200, of: 450 });
+      expect(tracker.get(`op-${how}`)?.atEnd).toEqual({ records: 200, of: 450 });
+    },
+  );
+
+  it('hands on what a run that failed went through, with why it failed', () => {
+    const live = listLive(tracker, 'op-7', 'dataops', 'Deleting', 450);
+    live.fail('The org refused the 450 record(s)', { records: 450, of: 450 });
+    expect(tracker.get('op-7')).toMatchObject({
+      status: 'failed',
+      error: 'The org refused the 450 record(s)',
+      atEnd: { records: 450, of: 450 },
+    });
+  });
+
   it('lists nothing and throws nothing without a tracker', () => {
     const live = listLive(undefined, 'op-5', 'dataops', 'Backup');
     expect(() => {
       live.progress(10, 1, 10, 'x');
       live.complete();
     }).not.toThrow();
+  });
+});
+
+describe('wentThrough', () => {
+  const counts = { created: 0, updated: 0, deleted: 0, failed: 0 };
+
+  it('adds up what each object had written, deleted or refused, and leaves out what was not sent', () => {
+    const objects = [
+      { objectApiName: 'Account', ...counts, created: 3, upserted: 2, failed: 1 },
+      { objectApiName: 'Contact', ...counts, updated: 4, deleted: 5, notSent: 250 },
+    ];
+    expect(wentThrough(objects)).toEqual({ records: 15 });
+    expect(wentThrough(objects, 265)).toEqual({ records: 15, of: 265 });
+  });
+
+  it('says none of a run that did nothing', () => {
+    expect(wentThrough([])).toEqual({ records: 0 });
   });
 });

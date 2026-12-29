@@ -920,7 +920,7 @@ describe('a run', () => {
     expect(stderr).toMatch(/^taken back by: .* remove --org uat --run 1 --yes$/m);
     const [entry] = diskAuditTrail(auditTrailFolderOf(), () => undefined).read();
     expect(entry).toMatchObject({ action: 'users_apply', outcome: 'partial', details: { run: 1 } });
-    expect(entry.objects.length).toBeGreaterThan(0);
+    expect(entry?.objects?.length).toBeGreaterThan(0);
   });
 
   it('stops at a SIGTERM after the step under way, exits 143, and says a second signal ends it, where nobody is there to press Ctrl-C', async () => {

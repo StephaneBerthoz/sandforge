@@ -24,7 +24,7 @@ import {
   sendOperationProgress,
   sendOperationStarted,
 } from './HandlerTypes.js';
-import { listLive } from './liveRun.js';
+import { listLive, wentThrough } from './liveRun.js';
 import {
   dataOpsEmptyCancelPayloadSchema,
   dataOpsEmptyPreviewPayloadSchema,
@@ -625,6 +625,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
       extra: { result?: T; code?: string; guard?: GuardDecision },
     ) => void,
     respond: (result: T) => void | Promise<void>,
+    objectsOf: (result: T) => AuditObjectCounts[],
     asked: { fromPage?: boolean },
   ): Promise<void> {
     const operationId = msg.id;
@@ -667,20 +668,21 @@ export class DataOpsEmptyHandler implements DomainHandler {
         ...(answer.guard ? { guard: answer.guard } : {}),
       });
       await respond(result);
+      const went = wentThrough(objectsOf(result));
       if (result.status === 'cancelled') {
         registry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true });
-        live.cancel();
+        live.cancel(went);
         settle();
       } else if (result.status === 'failure') {
         const why = 'Nothing the emptying set out to do went through: its result says why.';
         sendOperationCompleted(this.deps, operationId, { status: result.status });
-        live.fail(why);
+        live.fail(why, went);
         settle(new Error(why));
       } else {
         sendOperationCompleted(this.deps, operationId, { status: result.status });
-        if (result.status === 'success') live.complete();
-        else live.partial();
+        if (result.status === 'success') live.complete(went);
+        else live.partial(went);
         settle();
       }
     } catch (err: unknown) {
@@ -776,6 +778,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
           if (parsed.previewId !== undefined) await this.letGo(parsed.previewId);
           this.respond(msg, 'dataops:empty:run:response', { operationId: msg.id, result });
         },
+        runAuditObjects,
         parsed,
       );
     } catch (err: unknown) {
@@ -813,6 +816,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
           }),
         (result) =>
           this.respond(msg, 'dataops:empty:undo:response', { operationId: msg.id, result }),
+        undoAuditObjects,
         parsed,
       );
     } catch (err: unknown) {

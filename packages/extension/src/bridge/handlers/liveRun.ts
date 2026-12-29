@@ -1,4 +1,5 @@
-import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import type { AuditObjectCounts } from '@sandforge/shared';
+import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 
 /**
  * A run's entry in the Monitor's Live Operations, from its start to its end.
@@ -12,11 +13,25 @@ import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTr
 export interface LiveRun {
   /** How far the run is: ignored once it ended. */
   progress(percentage: number, processed: number, total: number, step: string): void;
-  complete(): void;
+  complete(count?: EndCount): void;
   /** It ended with part of its work not done. */
-  partial(): void;
-  fail(reason: string): void;
-  cancel(): void;
+  partial(count?: EndCount): void;
+  fail(reason: string, count?: EndCount): void;
+  cancel(count?: EndCount): void;
+}
+
+/**
+ * The records a run went through, summed over what the audit trail keeps of
+ * each of its objects: written or deleted, and refused.
+ *
+ * @param of - The records it had to go through, when it knows.
+ */
+export function wentThrough(objects: readonly AuditObjectCounts[], of?: number): EndCount {
+  const records = objects.reduce(
+    (sum, o) => sum + o.created + o.updated + (o.upserted ?? 0) + o.deleted + o.failed,
+    0,
+  );
+  return of === undefined ? { records } : { records, of };
 }
 
 /**
@@ -48,9 +63,9 @@ export function listLive(
     progress: (percentage, processed, all, step) => {
       if (!ended) tracker?.updateProgress(operationId, percentage, processed, all, step);
     },
-    complete: () => end(() => tracker?.complete(operationId)),
-    partial: () => end(() => tracker?.partial(operationId)),
-    fail: (reason) => end(() => tracker?.fail(operationId, reason)),
-    cancel: () => end(() => tracker?.cancel(operationId)),
+    complete: (count) => end(() => tracker?.complete(operationId, count)),
+    partial: (count) => end(() => tracker?.partial(operationId, undefined, count)),
+    fail: (reason, count) => end(() => tracker?.fail(operationId, reason, count)),
+    cancel: (count) => end(() => tracker?.cancel(operationId, count)),
   };
 }

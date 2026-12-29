@@ -72,22 +72,27 @@ are listed too):
 
 - Each run's module, progress bar and current step, and its records and
   records per second where it counts them: a Frozen load goes by phases and
-  shows none
+  shows none while it runs
 - What a Sync is called there and the step it is at, those of its simulation and
   its removal included, in the language of the panel; the log and the audit
   trail keep them in English
 - A Cancel control, which stops the run, scheduled syncs included. When the
   extension cannot find the run, a notification says so
 - How a run ended — succeeded, partial, failed with its error, or cancelled —
-  for a short while after it ends. Partial is a run that ended with part of its
-  work not done, as its results say: records the org refused, a backup stopped
-  at its cap, a pipeline that carried on past a failed step. Home and the side
-  panel list it the same way. A Seed, a CSV import, a clone or a Sync that
-  stops by itself, because the disk refused a line of the run's file, is
-  partial, or failed when it had changed nothing in the org, with that reason
-  and what to do before the next run: only a run someone stopped is cancelled.
-  A call sent whose answer never came back counts as a change, as the org may
-  hold its records. The run's results and its History say the same
+  written on its row for a short while after it ends, with the last step it was
+  at and the records it handled: written, read or deleted, refused, or found in
+  the org and kept, out of those it had when it did not reach its end and knows
+  how many. A simulation, and a run that stopped on an error before it could
+  count, keep the count of their last progress, and a pipeline counts its steps.
+  Partial is a run that ended with part of its work not done, as its results
+  say: records the org refused, a backup stopped at its cap, a pipeline that
+  carried on past a failed step. Home and the side panel list it the same way.
+  A Seed, a CSV import, a clone or a Sync that stops by itself, because the
+  disk refused a line of the run's file, is partial, or failed when it had
+  changed nothing in the org, with that reason and what to do before the next
+  run: only a run someone stopped is cancelled. A call sent whose answer never
+  came back counts as a change, as the org may hold its records. The run's
+  results and its History say the same
 
 A Sync run, started from its page or by a schedule, also offers Pause and
 Resume here, the ones of its Sync page: Pause holds it before its next object

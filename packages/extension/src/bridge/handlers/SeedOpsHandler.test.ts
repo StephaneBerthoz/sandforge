@@ -2645,7 +2645,10 @@ describe('SeedOpsHandler', () => {
       });
       expect(registry.get('seed-cancel-ends')?.status).toBe('aborted');
       expect(registryEvents).toEqual(['started', 'aborted']);
-      expect(tracker.get('seed-cancel-ends')?.status).toBe('cancelled');
+      expect(tracker.get('seed-cancel-ends')).toMatchObject({
+        status: 'cancelled',
+        atEnd: { records: 5 },
+      });
       // No bar at 100% for a run that stopped.
       expect(posted().some((m) => m.payload.currentStep === 'Seed complete')).toBe(false);
       // The page still hears what was inserted before the stop, and the audit
@@ -2733,6 +2736,7 @@ describe('SeedOpsHandler', () => {
           "The run's file could not take the line of a call (ENOSPC: no space left on device): " +
             'the call was not sent, nor any after it, and the run stopped there.',
         ),
+        atEnd: { records: 5 },
       });
       await vi.waitFor(() => expect(registry.get('seed-file-refused')?.status).toBe('completed'));
       expect(registryEvents).not.toContain('aborted');
@@ -2765,6 +2769,7 @@ describe('SeedOpsHandler', () => {
       expect(tracker.get('seed-file-first')).toMatchObject({
         status: 'failed',
         error: expect.stringContaining('EACCES: permission denied'),
+        atEnd: { records: 0 },
       });
       await vi.waitFor(() => expect(registry.get('seed-file-first')?.status).toBe('failed'));
       // The page is answered the same: it was told partial of a seed listed failed.

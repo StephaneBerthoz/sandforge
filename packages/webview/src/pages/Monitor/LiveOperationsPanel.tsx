@@ -12,12 +12,12 @@ import {
   AlertTriangle,
   CheckCircle,
 } from 'lucide-react';
-import { Badge } from '../../components/ui/Badge';
+import { Badge, type BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../theme';
 import type { LiveOperationSnapshot } from '@sandforge/shared';
-import { uiLocale } from '../../utils/formatters';
+import { formatNumber } from '../../utils/formatters';
 import { operationText } from '../../utils/operationWords';
 import { runFileStopWords } from '../../utils/runFileStop';
 
@@ -39,9 +39,11 @@ import { runFileStopWords } from '../../utils/runFileStop';
  * is offered to be taken up where it stopped, while the panel lists it: the
  * extension says which (`resumeRun`, the run's id in the Forge history).
  *
- * A run that ended with part of its work not done is listed as partial, by a
- * word and not by its icon alone, and is sent to its results: it was listed
- * with the tick of a run that did all it was asked.
+ * A run that is not going on says so in a word, not by its icon alone, and a
+ * run that ended says the records it went through and the last step it was at,
+ * without the speed it had: a cancelled one read "9 rec/s · Insert Contact",
+ * as a run going on does. One that ended with part of its work not done is
+ * sent to its results.
  */
 export interface LiveOperationsPanelProps {
   /** Array of live operation snapshots. */
@@ -100,6 +102,33 @@ function formatElapsed(ms: number): string {
   const hours = Math.floor(minutes / 60);
   const remainingMin = minutes % 60;
   return `${hours}h ${remainingMin}m`;
+}
+
+/** The badge that says in a word how a run stands; one that goes on needs none. */
+const STATUS_BADGES: Partial<Record<LiveOperationSnapshot['status'], BadgeVariant>> = {
+  paused: 'warning',
+  completed: 'success',
+  partial: 'warning',
+  failed: 'error',
+  cancelled: 'default',
+};
+
+/**
+ * The records of a run: how far it is, or, once it ended, what it went
+ * through, out of those it had to when it did not reach its end.
+ */
+function recordsOf(
+  t: TFunction,
+  { status, atEnd, processedRecords, totalRecords }: LiveOperationSnapshot,
+): string {
+  if (atEnd === undefined) {
+    const total = totalRecords > 0 ? ` / ${formatNumber(totalRecords)}` : '';
+    return `${formatNumber(processedRecords)}${total}`;
+  }
+  const done = formatNumber(atEnd.records);
+  return atEnd.of === undefined || status === 'completed'
+    ? t('monitor.liveOps.handled', { count: atEnd.records, done })
+    : t('monitor.liveOps.handledOf', { count: atEnd.of, done, of: formatNumber(atEnd.of) });
 }
 
 /** Returns progress bar variant based on operation status. */
@@ -169,7 +198,10 @@ const OperationRow: React.FC<{
   const description = operationText(t, operation.description);
   // A run that counts no record — a Frozen load goes by phases — has none to
   // show: its bar and its step say how far it is.
-  const counted = operation.processedRecords > 0 || operation.totalRecords > 0;
+  const counted =
+    operation.atEnd !== undefined || operation.processedRecords > 0 || operation.totalRecords > 0;
+  const standing = STATUS_BADGES[operation.status];
+  const step = operationText(t, operation.currentStep);
 
   return (
     <div
@@ -189,9 +221,7 @@ const OperationRow: React.FC<{
       <div className="flex items-center gap-2">
         <StatusIcon status={operation.status} t={t} />
         <span className="text-xs font-medium text-text-primary flex-1 truncate">{description}</span>
-        {operation.status === 'partial' && (
-          <Badge variant="warning">{t(STATUS_NAME_KEYS.partial)}</Badge>
-        )}
+        {standing && <Badge variant={standing}>{t(STATUS_NAME_KEYS[operation.status])}</Badge>}
         <Badge variant={moduleBadgeVariant(operation.module)}>
           {moduleKey ? t(moduleKey) : operation.module}
         </Badge>
@@ -211,29 +241,24 @@ const OperationRow: React.FC<{
           <Clock className="w-3 h-3" />
           <span>{formatElapsed(operation.elapsedMs)}</span>
         </div>
-        {counted && (
-          <>
-            <div className="flex items-center gap-1">
-              <Zap className="w-3 h-3" />
-              <span>
-                {operation.recordsPerSecond} {t('monitor.liveOps.recsPerSec', 'rec/s')}
-              </span>
-            </div>
-            <span className="tabular-nums">
-              {operation.processedRecords.toLocaleString(uiLocale())}
-              {operation.totalRecords > 0
-                ? ` / ${operation.totalRecords.toLocaleString(uiLocale())}`
-                : ''}
+        {counted && isActive && (
+          <div className="flex items-center gap-1">
+            <Zap className="w-3 h-3" />
+            <span>
+              {operation.recordsPerSecond} {t('monitor.liveOps.recsPerSec', 'rec/s')}
             </span>
-          </>
+          </div>
         )}
+        {counted && <span className="tabular-nums">{recordsOf(t, operation)}</span>}
         <span className="font-medium">{Math.round(operation.percentage)}%</span>
       </div>
 
-      {/* Current step */}
-      <div className="text-[10px] text-text-secondary truncate">
-        {operationText(t, operation.currentStep)}
-      </div>
+      {/* The step it is at, or the last one it was at when it ended past its first */}
+      {(isActive || operation.currentStep !== operation.description) && (
+        <div className="text-[10px] text-text-secondary truncate">
+          {isActive ? step : t('monitor.liveOps.lastStep', { step })}
+        </div>
+      )}
 
       {/* What a partial run leaves to be read */}
       {operation.status === 'partial' && (

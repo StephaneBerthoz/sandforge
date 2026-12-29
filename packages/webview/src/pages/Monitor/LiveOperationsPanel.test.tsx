@@ -287,6 +287,80 @@ describe('LiveOperationsPanel rows of every write run', () => {
     expect(status('op-4')).toBe('Cancelled');
   });
 
+  it.each([
+    ['paused', 'Paused'],
+    ['completed', 'Succeeded'],
+    ['partial', 'Partial'],
+    ['failed', 'Failed'],
+    ['cancelled', 'Cancelled'],
+  ] as const)('writes the state of a run %s where everyone reads it', (status, word) => {
+    render(<LiveOperationsPanel operations={[makeOperation({ status })]} />);
+
+    // A grey cross held the word in its label alone.
+    expect(within(screen.getByTestId('live-op-op-1')).getByText(word)).toBeTruthy();
+  });
+
+  it.each(['partial', 'failed', 'cancelled'] as const)(
+    'says what a run ended %s went through and the last step it was at, and no speed',
+    (status) => {
+      render(
+        <LiveOperationsPanel
+          operations={[
+            makeOperation({
+              status,
+              percentage: 50,
+              processedRecords: 1_250,
+              totalRecords: 2_500,
+              recordsPerSecond: 9,
+              currentStep: 'Insert Contact',
+              atEnd: { records: 1_250, of: 2_500 },
+            }),
+          ]}
+        />,
+      );
+
+      const row = screen.getByTestId('live-op-op-1');
+      expect(within(row).getByText('1,250 of 2,500 records handled')).toBeTruthy();
+      expect(within(row).getByText('Last step: Insert Contact')).toBeTruthy();
+      // "9 rec/s · Insert Contact" read as a run going on.
+      expect(row.textContent).not.toContain('rec/s');
+      expect(within(row).queryByText('Insert Contact')).toBeNull();
+    },
+  );
+
+  it('counts the records of a run that does not know how many it had, or that did them all', () => {
+    render(
+      <LiveOperationsPanel
+        operations={[
+          makeOperation({ operationId: 'op-1', status: 'cancelled', atEnd: { records: 1 } }),
+          makeOperation({ operationId: 'op-2', status: 'failed', atEnd: { records: 0 } }),
+          makeOperation({
+            operationId: 'op-3',
+            status: 'completed',
+            atEnd: { records: 150, of: 150 },
+          }),
+        ]}
+      />,
+    );
+
+    const row = (id: string) => within(screen.getByTestId(`live-op-${id}`));
+    expect(row('op-1').getByText('1 record handled')).toBeTruthy();
+    expect(row('op-2').getByText('0 records handled')).toBeTruthy();
+    expect(row('op-3').getByText('150 records handled')).toBeTruthy();
+  });
+
+  it('names no last step of a run that ended at its first', () => {
+    render(
+      <LiveOperationsPanel
+        operations={[
+          makeOperation({ status: 'cancelled', currentStep: 'Syncing Account', percentage: 0 }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByTestId('live-op-op-1').textContent).not.toContain('Last step');
+  });
+
   it('shows no record count for a run that counts none, as a Frozen load goes by phases', () => {
     render(
       <LiveOperationsPanel

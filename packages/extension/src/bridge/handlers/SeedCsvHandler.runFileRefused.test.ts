@@ -177,6 +177,8 @@ describe('SeedCsvHandler — an import its writer stopped with no cancel', () =>
       expect(tracker.get(OPERATION_ID)).toMatchObject({
         status: listed,
         error: withTheWayOut(WHY),
+        // The rows it wrote, where its last progress was said before its call.
+        atEnd: { records: written.length, of: 2 },
       });
       await vi.waitFor(() => expect(registry.get(OPERATION_ID)?.status).toBe(registered));
       tracker.dispose();

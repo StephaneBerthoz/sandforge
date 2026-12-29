@@ -1184,7 +1184,12 @@ describe('DataOpsHandler', () => {
         description: 'Backup 2 object(s)',
         status: 'running',
       });
-      expect(tracker.get('bk-live')).toMatchObject({ status: 'completed', percentage: 100 });
+      expect(tracker.get('bk-live')).toMatchObject({
+        status: 'completed',
+        percentage: 100,
+        // The records it read, where its progress counted its two objects.
+        atEnd: { records: 2 },
+      });
       tracker.dispose();
     });
 
@@ -1781,7 +1786,7 @@ describe('DataOpsHandler', () => {
 
         await mixedRestore();
 
-        expect(tracker.get('msg-rb')?.status).toBe('partial');
+        expect(tracker.get('msg-rb')).toMatchObject({ status: 'partial', atEnd: { records: 3 } });
         tracker.dispose();
 
         // Same three words Seed and Sync use for a run that did not fully land.
@@ -2027,7 +2032,10 @@ describe('DataOpsHandler', () => {
           status: 'running',
         });
         expect(upsert).toHaveBeenCalledTimes(1);
-        expect(tracker.get('msg-rb')?.status).toBe('cancelled');
+        expect(tracker.get('msg-rb')).toMatchObject({
+          status: 'cancelled',
+          atEnd: { records: 200 },
+        });
         tracker.dispose();
       });
 
@@ -2439,7 +2447,10 @@ describe('DataOpsHandler', () => {
       expect(list?.payload).toMatchObject({
         backups: [{ partial: true, objectResults: [held] }],
       });
-      expect(tracker.get('bk-partial')?.status).toBe('partial');
+      expect(tracker.get('bk-partial')).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 1_500 },
+      });
       expect(posted().find((m) => m.type === 'operation:completed')?.payload).toMatchObject({
         result: { status: 'partial' },
       });
@@ -2787,7 +2798,10 @@ describe('DataOpsHandler', () => {
 
       await mixedAnonymize();
 
-      expect(tracker.get('an-partial')?.status).toBe('partial');
+      expect(tracker.get('an-partial')).toMatchObject({
+        status: 'partial',
+        atEnd: { records: 2 },
+      });
       tracker.dispose();
 
       expect(anonymizePayload()?.status).toBe('partial');
@@ -3134,7 +3148,10 @@ describe('DataOpsHandler', () => {
 
         expect(update).toHaveBeenCalledTimes(1);
         expect(whileWriting).toMatchObject({ module: 'dataops', status: 'running' });
-        expect(tracker.get('an-cancel')?.status).toBe('cancelled');
+        expect(tracker.get('an-cancel')).toMatchObject({
+          status: 'cancelled',
+          atEnd: { records: 200, of: 900 },
+        });
         expect(posted().find((m) => m.type === 'operation:completed')?.payload).toMatchObject({
           operationId: 'an-cancel',
         });

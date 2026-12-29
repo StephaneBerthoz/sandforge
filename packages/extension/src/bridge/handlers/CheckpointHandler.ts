@@ -3,6 +3,7 @@ import { lstat, rename, rm, stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import type {
+  AuditObjectCounts,
   AuditOutcome,
   AuditRunContext,
   CheckpointArchiveHeader,
@@ -67,7 +68,7 @@ import {
   undeletableAsker,
 } from './HandlerTypes.js';
 import { tellCommittedWithHome } from './homeInGit.js';
-import { listLive } from './liveRun.js';
+import { listLive, wentThrough } from './liveRun.js';
 import {
   checkpointDeletePayloadSchema,
   checkpointExportPayloadSchema,
@@ -529,6 +530,11 @@ interface TakeAsked {
   unprovenLeftOut?: boolean;
   /** The run a checkpoint is taken before, written into its file. */
   beforeRun?: TakeRequest['beforeRun'];
+}
+
+/** What a rewind did per object, for its audit entry and for Live Operations. */
+function rewindAuditObjects(result: RewindResult): AuditObjectCounts[] {
+  return withRestoreAudit(removalAuditObjects(result.deleted), result.restored, result.undeleted);
 }
 
 /** Whether a rewind wrote anything to the org, as its result counts it. */
@@ -2921,11 +2927,7 @@ export class CheckpointHandler implements DomainHandler {
       outcome,
       ...(result
         ? {
-            objects: withRestoreAudit(
-              removalAuditObjects(result.deleted),
-              result.restored,
-              result.undeleted,
-            ),
+            objects: rewindAuditObjects(result),
           }
         : {}),
       ...(code !== undefined ? { code } : {}),
@@ -3692,29 +3694,30 @@ export class CheckpointHandler implements DomainHandler {
           status: 'refused',
           code: refusedAfter.code,
         });
-        live.fail(refusedAfter.message);
+        live.fail(refusedAfter.message, wentThrough(rewindAuditObjects(result)));
         settle(new Error(refusedAfter.message));
         throw new Refused(refusedAfter.code, refusedAfter.message, false, result);
       }
       this.audit(at, act, org, checkpoint, AUDIT_OUTCOMES[result.status], { result, ...emails });
       at.respond?.(`checkpoint:${act}:response`, { result, operationId });
+      const went = wentThrough(rewindAuditObjects(result));
       if (result.status === 'cancelled') {
         // Aborted in the registry already when the stop came through it.
         registry?.abort(operationId);
         sendOperationCompleted(this.deps, operationId, { aborted: true });
-        live.cancel();
+        live.cancel(went);
         settle();
       } else if (result.status === 'failure') {
         const why = `Nothing the ${act} set out to write went through: its result says why.`;
         sendOperationCompleted(this.deps, operationId, { status: result.status });
-        live.fail(why);
+        live.fail(why, went);
         settle(new Error(why));
       } else {
         sendOperationCompleted(this.deps, operationId, { status: result.status });
         // What still differs, or changed again under the rewind, is left for
         // the reader: Live Operations listed such a rewind completed.
-        if (result.status === 'success') live.complete();
-        else live.partial();
+        if (result.status === 'success') live.complete(went);
+        else live.partial(went);
         settle();
       }
       return result;

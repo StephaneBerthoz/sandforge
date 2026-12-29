@@ -133,7 +133,7 @@ import {
   withFieldsOfItsQuery,
   type TargetWriteFields,
 } from '../../modules/sync/targetWriteFields.js';
-import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import type { EndCount, LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
 import { PauseGate } from '../../modules/sync/PauseGate.js';
 import { targetLookup } from '../../modules/sync/SyncSimulation.js';
 import {
@@ -2785,15 +2785,16 @@ export class SyncOpsHandler implements DomainHandler {
    * or failed, and Live Operations kept it running until it was done.
    *
    * @param operationId - The run's id.
+   * @param wentThrough - The records a run went through; a simulation counts objects.
    */
-  private endCancelled(operationId: string): void {
+  private endCancelled(operationId: string, wentThrough?: EndCount): void {
     // Aborted already when the cancel came through the registry, which is
     // then a no-op.
     endStoppedRun(
       this.deps,
       { registry: this.registry, liveTracker: this.liveTracker },
       operationId,
-      { why: undefined, wrote: false },
+      { why: undefined, wrote: false, wentThrough },
     );
   }
 
@@ -3207,8 +3208,10 @@ export class SyncOpsHandler implements DomainHandler {
       };
       await creations?.end({ status: result.status, cancelled: result.cancelled === true });
       closeBackup();
+      /** What it went through over all its objects: its progress counts within each call's object. */
+      const wentThrough = { records: result.totalProcessed };
       if (result.cancelled) {
-        this.endCancelled(operationId);
+        this.endCancelled(operationId, wentThrough);
       } else if (stoppedFor !== undefined) {
         endStoppedRun(
           this.deps,
@@ -3217,6 +3220,7 @@ export class SyncOpsHandler implements DomainHandler {
           {
             why: stoppedFor,
             wrote: result.status !== 'failure',
+            wentThrough,
           },
         );
       } else {
@@ -3227,11 +3231,12 @@ export class SyncOpsHandler implements DomainHandler {
         // A run the org refused whole, or that a check stopped, resolves too:
         // it is no more a success in Live Operations than on the Sync page.
         if (result.status === 'failure') {
-          this.liveTracker?.fail(operationId, result.error ?? 'No record could be synced.');
+          const why = result.error ?? 'No record could be synced.';
+          this.liveTracker?.fail(operationId, why, wentThrough);
         } else if (result.status === 'partial') {
-          this.liveTracker?.partial(operationId);
+          this.liveTracker?.partial(operationId, undefined, wentThrough);
         } else {
-          this.liveTracker?.complete(operationId);
+          this.liveTracker?.complete(operationId, wentThrough);
         }
       }
       this.dmlTracker.markCompleted(operationId);
