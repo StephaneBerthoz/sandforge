@@ -1183,8 +1183,6 @@ export interface ForgeWriteBoundary {
     parents?: number;
     /** Of rows in hand, those of them the run copies, by object, which its plan counts: see `withParentsFetched`. */
     missingParents?: readonly ForgeOrphanParentsCopied[];
-    /** Of rows counted, how many of them it may copy, and their objects: said, no count telling which. */
-    parentsUncounted?: { readonly rows: number; readonly objects: readonly string[] };
   }>;
   /**
    * The objects whose rows stop at the cap on each object with more left in

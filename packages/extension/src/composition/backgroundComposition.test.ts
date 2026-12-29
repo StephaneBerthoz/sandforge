@@ -1625,7 +1625,7 @@ describe("a run's questions, in the production confirmation's modal (localized)"
     expect(runQuestionDetail(write)).not.toContain('price book entries');
   });
 
-  it('names, by object, the parents it brings along from outside the run, and says those no count tells', () => {
+  it('names, by object, the parents it brings along from outside the run', () => {
     // A contact brought along for a relation, a person's name and email in it,
     // was in no count of the question.
     const missingParents = [
@@ -1635,14 +1635,6 @@ describe("a run's questions, in the production confirmation's modal (localized)"
 
     expect(runQuestionDetail({ ...write, missingParents }).split('\n')).toContain(
       'Of them, up to 3 from outside the run, each brought along for a record that cannot be written without it: Contact 2, Account 1.',
-    );
-    expect(
-      runQuestionDetail({
-        ...write,
-        parentsUncounted: { rows: 20, objects: ['Account', 'Opportunity'] },
-      }).split('\n'),
-    ).toContain(
-      'Not counted: up to 20 records from outside the run, each brought along for a record that cannot be written without it, of Account, Opportunity.',
     );
     expect(runQuestionDetail(write)).not.toContain('brought along');
   });

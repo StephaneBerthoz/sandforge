@@ -81,8 +81,6 @@ export interface ParentsAtTheGate {
    * target refuses or holds already not being created.
    */
   missingParents?: ReadonlyArray<{ objectApiName: string; rows: number }>;
-  /** Of rows counted rather than read, how many it may copy within that cap, and their objects. */
-  parentsUncounted?: { rows: number; objects: readonly string[] };
 }
 
 /** What the run knows as its gate is asked. */
@@ -161,8 +159,6 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
       }
     }
     fetched.delete(objectApiName);
-    // Before what the platform writes with them is told beside them.
-    const ofParents = [...fetched];
     if (
       fetched.has(ACCOUNT) &&
       (await describeInSource(ACCOUNT)).some((f) => f.name === PERSON_ACCOUNT_FLAG)
@@ -176,8 +172,6 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
       told.push(object);
       continue;
     }
-    const uncounted = counted ? Math.min(counted.rows, left) : 0;
-    left -= uncounted;
     told.push({
       ...object,
       mayFetch: [...fetched],
@@ -190,7 +184,6 @@ export async function withParentsFetched<O extends ObjectAtTheGate>(
             })),
           }
         : {}),
-      ...(uncounted > 0 ? { parentsUncounted: { rows: uncounted, objects: ofParents } } : {}),
     });
   }
   return told;

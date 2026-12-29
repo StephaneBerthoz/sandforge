@@ -291,33 +291,6 @@ describe('writePlanOf', () => {
         run([{ objectApiName: relations.objectApiName, rows: rows(1) }]),
       );
     });
-
-    it('are said and not counted, of rows counted rather than read: which they are, no count says', () => {
-      const plan = writePlanOf([
-        {
-          objectApiName: 'Contract',
-          rows: [],
-          counted: { rows: 12 },
-          parentsUncounted: { rows: 12, objects: ['Account'] },
-        },
-        {
-          objectApiName: 'Quote',
-          rows: [],
-          counted: { rows: 40 },
-          parentsUncounted: { rows: 8, objects: ['Account', 'Opportunity'] },
-        },
-      ]);
-
-      expect(plan.totalRows).toBe(52);
-      expect(plan.parentsUncounted).toEqual({ rows: 20, objects: ['Account', 'Opportunity'] });
-      expect(missingParentsOf(plan)).toEqual({ parentsUncounted: plan.parentsUncounted });
-      expect(
-        writePlanLines(plan, storageCheckOf(plan, { maxMB: 5, remainingMB: 5 }), 'TGT'),
-      ).toContain(
-        '  not counted: up to 20 record(s) from outside the run, of Account, Opportunity, each ' +
-          'brought along for a record that cannot be written without it',
-      );
-    });
   });
 });
 

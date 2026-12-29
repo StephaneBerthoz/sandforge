@@ -1953,15 +1953,6 @@ function writeQuestion(question: WriteConfirmation, now = new Date()): string[] 
       ),
     );
   }
-  if (question.parentsUncounted !== undefined) {
-    lines.push(
-      vscode.l10n.t(
-        'Not counted: up to {0} records from outside the run, each brought along for a record that cannot be written without it, of {1}.',
-        question.parentsUncounted.rows,
-        question.parentsUncounted.objects.join(', '),
-      ),
-    );
-  }
   // The blocks of the question, each in its place whatever order they are
   // made in: what leaves the org, the checkpoint taken first, then the
   // storage and the API requests.

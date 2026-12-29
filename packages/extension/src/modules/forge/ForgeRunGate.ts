@@ -318,11 +318,6 @@ export interface WritePlan {
    * written, counted in above. Absent when none.
    */
   leftEmpty?: Array<{ objectApiName: string; field: string; rows: number }>;
-  /**
-   * Of a run that counts its rows before it reads them, the parents from
-   * outside it it may copy beside the rows above, at most, and their objects.
-   */
-  parentsUncounted?: { rows: number; objects: string[] };
 }
 
 /** What a run will not write of what it read or counted. */
@@ -456,16 +451,6 @@ function withMissingParents(
   });
 }
 
-/** The plan's `parentsUncounted`: those of every object counted rather than read. */
-function parentsUncountedOf(
-  objects: ForgeWriteBoundary['objects'],
-): Pick<WritePlan, 'parentsUncounted'> {
-  const told = objects.flatMap(({ parentsUncounted }) => parentsUncounted ?? []);
-  const rows = told.reduce((sum, parents) => sum + parents.rows, 0);
-  if (rows === 0) return {};
-  return { parentsUncounted: { rows, objects: [...new Set(told.flatMap((p) => p.objects))] } };
-}
-
 /**
  * The objects a run writes records of, in the order it holds them, those it
  * copies only a missing parent of after them.
@@ -561,7 +546,6 @@ export function writePlanOf(objects: ForgeWriteBoundary['objects']): WritePlan {
     objects: measured,
     ...(objects.some(({ counted }) => counted?.takenUp) ? { takenUp: true as const } : {}),
     ...(leftEmpty.length > 0 ? { leftEmpty } : {}),
-    ...parentsUncountedOf(objects),
     totalRows: measured.reduce((sum, object) => sum + object.rows, 0),
     storageBytes: measured.reduce((sum, object) => sum + object.storageBytes, 0),
     ...(writtenBefore > 0 ||
@@ -726,20 +710,14 @@ export function rolesMayBeOf(
   };
 }
 
-/**
- * The parents from outside the run a plan counts, by object, and those it may
- * copy that no count tells, as a run's question says them.
- */
+/** The parents from outside the run a plan counts, by object, as a run's question says them. */
 export function missingParentsOf(
-  plan: Pick<WritePlan, 'objects' | 'parentsUncounted'>,
-): Pick<WriteConfirmation, 'missingParents' | 'parentsUncounted'> {
+  plan: Pick<WritePlan, 'objects'>,
+): Pick<WriteConfirmation, 'missingParents'> {
   const missingParents = plan.objects.flatMap(({ objectApiName, missingParents: rows }) =>
     rows ? [{ objectApiName, rows }] : [],
   );
-  return {
-    ...(missingParents.length > 0 ? { missingParents } : {}),
-    ...(plan.parentsUncounted ? { parentsUncounted: plan.parentsUncounted } : {}),
-  };
+  return missingParents.length > 0 ? { missingParents } : {};
 }
 
 /** What an org says of its data storage, in MB. */
@@ -4473,13 +4451,6 @@ export function writePlanLines(plan: WritePlan, check: StorageCheck, target: str
     lines.push(
       `  counted in: up to ${missingParents} ${objectApiName} record(s) from outside the run, ` +
         'each brought along for a record that cannot be written without it',
-    );
-  }
-  if (plan.parentsUncounted) {
-    lines.push(
-      `  not counted: up to ${plan.parentsUncounted.rows} record(s) from outside the run, of ` +
-        `${plan.parentsUncounted.objects.join(', ')}, each brought along for a record that ` +
-        'cannot be written without it',
     );
   }
   lines.push(...leftOutLines(plan.leftOut));

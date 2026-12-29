@@ -122,23 +122,6 @@ describe('the parents the gate is told a run may still copy', () => {
     ]);
   });
 
-  it('are at most as many as the run copies, of rows counted rather than read, whose objects are named', async () => {
-    const told = await withParentsFetched(
-      [
-        { objectApiName: 'Contract', rows: [], counted: { rows: 12 } },
-        { objectApiName: 'Note__c', rows: [], counted: { rows: 40 } },
-      ],
-      runHolding(),
-      describeSource,
-      objectOf,
-    );
-    expect(told.map((o) => o.parentsUncounted)).toEqual([
-      { rows: 12, objects: ['Account'] },
-      { rows: 8, objects: ['Case', 'Opportunity', 'Contact'] },
-    ]);
-    expect(told.map((o) => o.missingParents)).toEqual([undefined, undefined]);
-  });
-
   it('are none when the parent is in hand, in the target, left to the platform, or not named', async () => {
     const rows = [
       { Id: '800-1', AccountId: '001-1' },
