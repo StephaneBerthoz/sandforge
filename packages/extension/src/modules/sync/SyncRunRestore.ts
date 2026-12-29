@@ -705,7 +705,15 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         (modified <= runEnd ||
           stampedSince(key, modified) ||
           (owners !== undefined && typeof lastBy === 'string' && owners.has(recordKey(lastBy))));
-      if (!unchanged && !input.includeChanged) {
+      const values = before.get(key) ?? {};
+      const back: Record<string, unknown> & { Id: string } = { Id: current.Id as string };
+      for (const [field, value] of Object.entries(values)) {
+        if (!sameValue(value, current[field])) back[field] = empty(value) ? null : value;
+      }
+      // Holding every one of them, it has nothing left to be given, whoever
+      // changed it last: the run's backup restored, say, or set by hand.
+      const holdsThem = Object.keys(back).length === 1;
+      if (!unchanged && !input.includeChanged && !holdsThem) {
         tally.result.keptChanged++;
         if (change?.by === 'someone') tally.changedDuring();
         input.onKept?.(id, { by: lastBy, at: modified });
@@ -713,12 +721,7 @@ export async function restoreOverwrites(input: SyncRestoreInput): Promise<SyncRe
         continue;
       }
       if (change?.by === 'automation') tally.redated(change.userId);
-      const values = before.get(key) ?? {};
-      const back: Record<string, unknown> & { Id: string } = { Id: current.Id as string };
-      for (const [field, value] of Object.entries(values)) {
-        if (!sameValue(value, current[field])) back[field] = empty(value) ? null : value;
-      }
-      if (Object.keys(back).length === 1) {
+      if (holdsThem) {
         tally.result.restored++;
         input.counted?.(id, 'restored');
         // Holding them already, as last modified by the run — or a run after

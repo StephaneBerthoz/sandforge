@@ -519,6 +519,36 @@ describe('restoreOverwrites', () => {
     expect(outcome.wrote).toBe(false);
   });
 
+  it('counts as given back a record changed since that holds its values from before, and leaves one that holds another', async () => {
+    // Its backup restored since the run, by a restore or by hand: nothing of
+    // it is left to give back, and it was counted as someone's change to keep.
+    const user = fakeId('005', 8);
+    org.edit('Account', A1, BEFORE.Account[0], user);
+    org.edit('Account', A2, { Name: 'Theirs' }, user);
+    for (const id of [A1, A2]) org.touch('Account', id, minutesAgo(1));
+    const counted = vi.fn();
+    const onKept = vi.fn();
+
+    const outcome = await restoreOverwrites({
+      org,
+      plan: [{ objectApiName: 'Account', backup: BACKUP, ids: [A1, A2] }],
+      backups: backups(BEFORE),
+      lastWriteAt: minutesAgo(10),
+      includeChanged: false,
+      stampsFor: () => true,
+      counted,
+      onKept,
+    });
+
+    expect(outcome.objects[0]).toMatchObject({ planned: 2, restored: 1, keptChanged: 1 });
+    expect(outcome.left).toEqual([A2]);
+    expect(org.updates).toEqual([]);
+    expect(counted.mock.calls).toEqual([[A1, 'restored']]);
+    expect(onKept.mock.calls.map(([id]) => id as string)).toEqual([A2]);
+    // Its change is no doing of the run's: the removal of an earlier run reads it as one.
+    expect(outcome.stamps).toEqual({});
+  });
+
   it('counts apart a record gone from the target, one whose values are no longer kept, and one the target refuses', async () => {
     org.refuseUpdate.set(A3, {
       statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION',

@@ -173,11 +173,14 @@ const NONE_READ: Omit<GivenBackPreview, 'objectApiName' | 'planned'> = {
 
 /**
  * What a Sync run's preview does not read of what its removal gives back:
- * whether the org still takes each value.
+ * whether a record changed since holds those values already, and whether the
+ * org still takes each.
  */
 export const PREVIEW_GIVEN_BACK_UNREAD =
-  'not read by a preview: which values from before the run the org no longer takes, such as a ' +
-  'picklist value deactivated since: the records to give back are the most a removal would write';
+  'not read by a preview: which records changed since the run hold their values from before ' +
+  'already, which the removal counts as given back and not as kept, and which of those values the ' +
+  'org no longer takes, such as a picklist value deactivated since: the records to give back are ' +
+  'the most a removal would write';
 
 /**
  * What a Sync run's preview does not read of what its removal brings back:

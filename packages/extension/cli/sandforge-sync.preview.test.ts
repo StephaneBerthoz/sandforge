@@ -336,6 +336,26 @@ describe('sandforge-sync --remove --preview', () => {
     expect(target.all('Account')).toEqual([expect.objectContaining({ Id: HELD, Name: 'After' })]);
   });
 
+  it('ends on 0, nothing left to do, once the backup of what a killed run wrote over was restored', async () => {
+    const runId = await cutInItsUpsert('killed', ['K-1']);
+    // As `sandforge backup --restore` of the run's backup leaves the account.
+    target.edit('Account', HELD, { Name: 'Before' }, fakeId('005', 77));
+    target.touch('Account', HELD, new Date(Date.now() - 5 * 60_000).toISOString());
+
+    await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+
+    const { result } = JSON.parse(stdout) as { result: { status: string; restored: unknown[] } };
+    expect(result.status).toBe('success');
+    expect(result.restored).toEqual([
+      expect.objectContaining({ objectApiName: 'Account', restored: 1, keptChanged: 0 }),
+    ]);
+    expect(target.updates).toEqual([]);
+    // Undone whole: the next has nothing to do.
+    stdout = '';
+    await main(argv('--remove', runId, '--target', 'TGT', '--json'));
+    expect(JSON.parse(stdout).result).toMatchObject({ status: 'success', planned: 0 });
+  });
+
   /** The run above, killed as it deleted two contacts: the org never answered that call. */
   async function killedAsItDeleted(): Promise<string> {
     const runId = await runThatWroteOver();
