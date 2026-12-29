@@ -304,6 +304,23 @@ describe('a sync that matches objects it never writes', () => {
     expect(unknown.written).toEqual([]);
   });
 
+  it('runs when nothing names an object, whatever its key', async () => {
+    const held = orgs();
+    for (const row of held.source.Site__c as Row[]) row.Region__c = null;
+    const { orchestrator, written } = run(held);
+
+    const result = await orchestrator.execute(
+      configOf([{ objectApiName: 'Region__c', matchKey: ['Zone__c'] }, USER]),
+    );
+
+    expect(result.status).toBe('success');
+    expect(written).toHaveLength(3);
+    expect(result.matched?.map(({ objectApiName, named }) => [objectApiName, named])).toEqual([
+      ['Region__c', 0],
+      ['User', 2],
+    ]);
+  });
+
   it('keeps the pairs in the run’s file, for its verification, and none for a later run', async () => {
     const copies: Array<{ object: string; pairs: SyncLinkPair[] }> = [];
     const recorded: string[] = [];

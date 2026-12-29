@@ -58,6 +58,34 @@ describe('matchParents', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  // Its key stands for nothing then: a field missing in the target refused the
+  // whole run, for an object the run had no use for.
+  it('asks nothing of the key of an object no lookup names', async () => {
+    const describe = vi.fn(describeTarget);
+    const matched = [{ ...REGION, matchKey: ['Missing__c'] }];
+    const none = {
+      objectApiName: 'Region__c',
+      matchKey: ['Missing__c'],
+      named: 0,
+      found: 0,
+      notFound: 0,
+      ambiguous: 0,
+      empty: 0,
+    };
+
+    const unnamed = await matchParents(
+      input({ lookups: new Map(), matched, describeTarget: describe }),
+    );
+    // Lookups at it there are, and each of them is empty.
+    const empty = await matchParents(
+      input({ matched, readSource: async () => [{ Region__c: null }], describeTarget: describe }),
+    );
+
+    expect(unnamed.outcomes).toEqual([none]);
+    expect(empty.outcomes).toEqual([none]);
+    expect(describe).not.toHaveBeenCalled();
+  });
+
   it('gives two records of the source that hold one key the same record of the target', async () => {
     const { pairs, outcomes } = await matchParents(
       input({
@@ -134,11 +162,13 @@ describe('matchParents', () => {
   });
 
   it('matches on a formula, and refuses a field no read can filter on, naming what to change', async () => {
+    const readSource = async (soql: string) =>
+      soql.includes('FROM Site__c') ? [{ Region__c: S(1) }] : [];
     await expect(
-      matchParents(input({ matched: [{ ...REGION, matchKey: ['Label__c'] }] })),
+      matchParents(input({ readSource, matched: [{ ...REGION, matchKey: ['Label__c'] }] })),
     ).resolves.toMatchObject({ outcomes: [{ matchKey: ['Label__c'] }] });
     await expect(
-      matchParents(input({ matched: [{ ...REGION, matchKey: ['Notes__c'] }] })),
+      matchParents(input({ readSource, matched: [{ ...REGION, matchKey: ['Notes__c'] }] })),
     ).rejects.toThrow(/Region__c is matched on Notes__c, .*Match it on another field/);
   });
 

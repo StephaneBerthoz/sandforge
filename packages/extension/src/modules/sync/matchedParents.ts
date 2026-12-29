@@ -192,8 +192,8 @@ async function namedRows(
 
 /**
  * Find in the target the records of the objects a run never writes: see the
- * module's comment. Nothing is read for a run that has none, nor for one no
- * lookup of the others names.
+ * module's comment. Nothing is read for a run that has none, nor of one no
+ * lookup of the others names, its key included.
  *
  * Two records of the source that hold the same key find the same record of
  * the target: none is written over, so neither is refused for the other.
@@ -252,6 +252,21 @@ export async function matchParents(input: MatchedParentsInput): Promise<MatchedP
         const held = read.get(child.objectApiName) ?? (await lookupsRead(child));
         read.set(child.objectApiName, held);
         namedIn(held.rows, held.carried, name, ids);
+      }
+      // Named by no lookup, the object is of no use to the run, and a key no
+      // record could be found by is no reason to refuse it.
+      if (ids.size === 0) {
+        pairs.set(name, []);
+        outcomes.push({
+          objectApiName: name,
+          matchKey: [...object.matchKey],
+          named: 0,
+          found: 0,
+          notFound: 0,
+          ambiguous: 0,
+          empty: 0,
+        });
+        continue;
       }
       const columns = await keyColumnsOf(object, describeTarget);
       const named = await namedRows(object, columns, [...ids.values()], readSource, input);
