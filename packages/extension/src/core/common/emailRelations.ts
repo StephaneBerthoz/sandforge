@@ -262,9 +262,34 @@ async function listsOf(
 const inListOf = (ids: readonly string[]): string =>
   ids.map((id) => `'${sanitizeSoqlValue(id)}'`).join(', ');
 
-/** Whether a relation is of one of the addresses an email lists, as the sender or whoever it went to. */
-const isRecipient = (row: Readonly<Record<string, unknown>>): boolean =>
-  RECIPIENTS.some((type) => text(type) === text(row['RelationType']));
+/** The lists of addresses of an email alone, for what holds many of them. */
+export const listsOnly = (
+  email: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> =>
+  Object.fromEntries(RECIPIENTS.map((list) => [list, email[list]]));
+
+/** The field of an email that lists the address of a relation, as the sender or whoever it went to. */
+const listOf = (relation: Readonly<Record<string, unknown>>): string | undefined =>
+  RECIPIENTS.find((type) => text(type) === text(relation['RelationType']));
+
+/** Whether a relation is of one of the addresses an email lists. */
+const isRecipient = (relation: Readonly<Record<string, unknown>>): boolean =>
+  listOf(relation) !== undefined;
+
+/**
+ * Whether an email about to go in has a list for the address of a relation. One
+ * left without it, the field out of the run or hidden from its user, ties
+ * nobody of that kind: see {@link settleEmailRelations}.
+ *
+ * @param email - As read, or as sent; undefined when the caller holds none of it.
+ */
+export function hasTheListOf(
+  relation: Readonly<Record<string, unknown>>,
+  email: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  const list = listOf(relation);
+  return email === undefined || list === undefined || text(email[list]) !== '';
+}
 
 /**
  * Settle the relations about to be sent with what the target holds of their

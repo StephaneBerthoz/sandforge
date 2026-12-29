@@ -1013,9 +1013,9 @@ already with other addresses: a run that makes the addresses unreachable ties no
 email the target holds with the ones people read. Leave no address of the emails
 or of their relations out (`FromAddress`, `ToAddress`, `CcAddress`, `BccAddress`,
 `RelationAddress`), give the run's user the right to them, delete that email from
-the target, then run again. A dry run cannot count these, the emails not being
-in the target yet. A call Salesforce refuses all the same for one address goes
-again in halves, and the relation at fault fails alone.
+the target, then run again. A dry run may not count them all, the emails not
+being in the target yet. A call Salesforce refuses all the same for one address
+goes again in halves, and the relation at fault fails alone.
 
 A user, whom no run copies, is tied to the one the target holds under the same
 id, as two sandboxes of one production do; a clone that keeps the owners
@@ -1052,10 +1052,11 @@ that is tied to nobody still names its task.
   source holds none for one of them, the target has a task more than the
   source, as Salesforce wrote it. The run holds no Id for it, so the list of
   what a removal deletes does not count it; **Sweep first** finds it.
-- When the target refuses to tie an email of a case, or the email holds there
-  none of the addresses of those it was to be tied to, it stays without the task
-  it names, and the run says so: only the creation of an email names one. The
-  task itself is written.
+- When the target refuses to tie an email of a case, or does not let the run
+  write its addresses, the email stays without the task it names, and the run
+  says so: only the creation of an email names one. The task itself is written.
+  An email the run copies without the addresses of its contacts, left out of it,
+  is tied to nobody, and names its task.
 
 #### Emails tied later
 

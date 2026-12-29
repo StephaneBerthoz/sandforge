@@ -71,6 +71,16 @@ export const tiedEmail = (): Record<string, FakeRow[]> => ({
   ],
 });
 
+/** The same source, its email read without the addresses it went to: left out of a run, or hidden from its user. */
+export function withoutItsRecipients(): Record<string, FakeRow[]> {
+  const tables = tiedEmail();
+  for (const email of tables['EmailMessage']) {
+    delete email['ToAddress'];
+    delete email['CcAddress'];
+  }
+  return tables;
+}
+
 /**
  * The tasks the target holds, each as `last name of its contact: status,
  * description`, by name: how many an email has there, and with whose words.

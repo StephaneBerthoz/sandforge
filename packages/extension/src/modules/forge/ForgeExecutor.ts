@@ -14746,7 +14746,9 @@ export class ForgeExecutor {
     rows: Record<string, unknown>[],
   ): Record<string, unknown>[] {
     const kept = [...rows];
-    const taken = this.leaveToThePlatform(state, node.objectApiName, kept, fieldInfos);
+    const taken =
+      this.leaveToThePlatform(state, node.objectApiName, kept, fieldInfos) +
+      state.emailTasks.leaveUnlisted(node.objectApiName, kept, state.leftToThePlatform);
     const read = state.readByObject.get(node.objectApiName);
     if (taken > 0 && read !== undefined) {
       state.readByObject.set(node.objectApiName, read - taken);

@@ -11,22 +11,28 @@
  */
 
 import type { LinkedWithoutField } from '@sandforge/shared';
-import { TIED_TO } from '../../core/common/emailRelations.js';
+import { TIED_TO, hasTheListOf } from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks, tasksOfTheTied } from '../../core/common/emailTaskLinks.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import { inTheTarget, type LoadRecord, type OwedLookup } from './loadDirectRelations.js';
 
-/** The emails, by referenceId, that a relation ties to a record `held` has. */
+/**
+ * The emails, by referenceId, that a relation ties to a record `held` has: none
+ * of an address the email, of those of `emails`, goes in without.
+ */
 export function emailsTiedBy(
   relations: readonly LoadRecord[],
   held: { has(referenceId: string): boolean },
+  emails: readonly LoadRecord[] = [],
 ): Set<string> {
+  const read = new Map(emails.map(({ referenceId, fields }) => [referenceId, fields]));
   const tied = new Set<string>();
   for (const { fields } of relations) {
     const { EmailMessageId: email, [TIED_TO]: named } = fields;
-    if (typeof email === 'string' && typeof named === 'string' && held.has(named)) tied.add(email);
+    if (typeof email !== 'string' || typeof named !== 'string' || !held.has(named)) continue;
+    if (hasTheListOf(fields, read.get(email))) tied.add(email);
   }
   return tied;
 }

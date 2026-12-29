@@ -268,7 +268,7 @@ describe('EmailTaskLinks', () => {
       ActivityId: '00TSRC000000003AAA',
     };
     links.read([...source['EmailMessage'], ofAnAccount]);
-    const emails = [EMAIL, ofAnAccount.Id];
+    const emails = [...source['EmailMessage'], ofAnAccount];
     const relations = (ids: string[]) =>
       relationsOfEmails(async (soql) => selectRows(source, soql), ids);
 
@@ -293,6 +293,23 @@ describe('EmailTaskLinks', () => {
         undefined,
       ),
     ).toEqual(new Set([EMAIL]));
+  });
+
+  it('tells none of an email that goes in without the address of the one the target holds', async () => {
+    const { source } = tiedInTheTarget();
+    const links = new EmailTaskLinks();
+    links.read(source['EmailMessage']);
+    const withoutLees = { ...source['EmailMessage'][0], CcAddress: null };
+    const tiedTo = (who: string) =>
+      links.tiedAmong(
+        [withoutLees],
+        async (ids) => relationsOfEmails(async (soql) => selectRows(source, soql), ids),
+        (id) => (id === who ? 'T' : undefined),
+        async () => [],
+      );
+
+    expect(await tiedTo(LEE)).toEqual(new Set());
+    expect(await tiedTo(KIM)).toEqual(new Set([EMAIL]));
   });
 
   it('links the tasks of a tied email once each, given what the source’s hold', async () => {
@@ -358,7 +375,7 @@ describe('tasksOfTheTied', () => {
   });
   const email = (n: number, named: string) => ({
     referenceId: `Email-${n}`,
-    fields: { ParentId: 'Case-1', ActivityId: named },
+    fields: { ParentId: 'Case-1', ActivityId: named, ToAddress: 'kim@example.com' },
   });
   const HELD = new Set(['Kim', 'Lee', 'Case-1']);
 

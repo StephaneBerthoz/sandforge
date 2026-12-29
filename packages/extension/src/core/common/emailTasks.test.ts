@@ -12,6 +12,7 @@ import {
   isTiedTo,
   pairedEmailTasks,
   relationsOfEmails,
+  unlistedAmong,
   type TaskAnswer,
   type TaskToPair,
 } from './emailTasks.js';
@@ -119,6 +120,37 @@ describe('emailsToTie', () => {
 
     expect([...tied].sort()).toEqual([ONE, TWO, FOUR]);
     expect(asked).toHaveLength(2);
+  });
+
+  it('names none of an email that goes in without the address of each it is to be tied to', async () => {
+    const of = (n: number, EmailMessageId: string, RelationId: string, RelationType: string) => ({
+      Id: `r${n}`,
+      EmailMessageId,
+      RelationId,
+      RelationType,
+    });
+    const sent: Record<string, FakeRow> = {
+      [ONE]: { ToAddress: 'kim@example.com' },
+      [TWO]: { ToAddress: null },
+    };
+    const read = [
+      of(1, ONE, KIM, 'ToAddress'),
+      of(2, ONE, LEE, 'CcAddress'),
+      of(3, TWO, KIM, 'ToAddress'),
+      of(4, THREE, KIM, 'ToAddress'),
+    ];
+
+    const tied = await emailsToTie(
+      read,
+      () => id('003', 9),
+      undefined,
+      undefined,
+      (email) => sent[email],
+    );
+
+    expect([...tied]).toEqual([ONE, THREE]);
+    // The other relation of an email that goes in tied is settled with it.
+    expect(unlistedAmong(read, tied, (email) => sent[email])).toEqual(['r3']);
   });
 
   it('asks nothing when every person has a copy', async () => {

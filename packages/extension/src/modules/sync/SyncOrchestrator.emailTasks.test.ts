@@ -288,6 +288,26 @@ describe('SyncOrchestrator — the tasks of an email', () => {
     expect(result.totalSuccess).toBe(6);
   });
 
+  it('writes the task before an email whose recipients the run leaves out, which then names it', async () => {
+    const target = new EmailTarget();
+    const objects = config().objects.map((object) =>
+      object.objectApiName === 'EmailMessage'
+        ? { ...object, excludedFields: ['ToAddress', 'CcAddress'] }
+        : object,
+    );
+    const idMap = savedPairs();
+
+    const result = await orchestrator(target, tiedEmail(), { idMap }).execute(config({ objects }));
+
+    expect(target.tied()).toEqual([]);
+    expect(
+      result.objectResults.find((o) => o.objectApiName === 'EmailMessageRelation')?.errors,
+    ).toContainEqual(expect.stringMatching(/^2 email relations not written: /));
+    expect(target.tables['EmailMessage'][0]['ActivityId']).toBe(idMap.of.get(TASK_OF_KIM));
+    expect(tasksHeld(target)).toEqual(THEIRS);
+    expect(result.status).toBe('success');
+  });
+
   it('links the task of an email on an account to the one Salesforce writes with it', async () => {
     const target = new EmailTarget();
     const rows = tiedEmail();

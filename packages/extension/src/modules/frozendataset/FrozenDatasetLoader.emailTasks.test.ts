@@ -19,6 +19,7 @@ import {
   TYPED,
   tasksHeld,
   tiedEmail,
+  withoutItsRecipients,
 } from '../../test/tiedEmail.js';
 import {
   FrozenDatasetLoader,
@@ -346,6 +347,25 @@ describe('FrozenDatasetLoader — the tasks of an email tied to its contacts', (
     ]);
     expect(ofObject(report.perObject, 'Task')).toMatchObject({ inserted: 2, reused: 0 });
     expect(target.tasks()).toHaveLength(2);
+  });
+
+  it('gives an email whose dataset leaves out the addresses it went to the task it names, as it plans', async () => {
+    const target = new EmailTarget();
+    const { loader, options } = setup(datasetOf(withoutItsRecipients()), target);
+
+    const plan = await loader.planLoad(options());
+    const report = await loader.load(options());
+
+    expect(ofObject(plan.perObject, 'Task')).toMatchObject({ toInsert: 2 });
+    expect(target.tied()).toEqual([]);
+    expect(ofObject(report.perObject, 'EmailMessageRelation')).toMatchObject({ failed: [] });
+    expect(report.leftToThePlatform).toContainEqual(
+      expect.objectContaining({ untied: 'address', count: 2 }),
+    );
+    expect(report.status).toBe('completed');
+    expect(target.tables.EmailMessage[0].ActivityId).toBe(target.tables.Task[0].Id);
+    expect(ofObject(report.perObject, 'Task')).toMatchObject({ inserted: 2, reused: 0 });
+    expect(tasksHeld(target)).toEqual(HELD_AS_IN_THE_SOURCE);
   });
 
   it('stops on a refusal of the guard, as before any other write', async () => {

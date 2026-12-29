@@ -2026,7 +2026,7 @@ export class SeedCloneHandler implements DomainHandler {
         emailTasks.read(emails);
         if (!tiesEmails || !tasksToCome) return new Set();
         return emailTasks.tiedAmong(
-          emails.map((email) => String(email['Id'])),
+          emails,
           (ids) =>
             relationsOfEmails(
               (soql) => queryAll(sourceConn, soql),
@@ -2425,7 +2425,16 @@ export class SeedCloneHandler implements DomainHandler {
         // An email's relation goes tied to a record the target holds, or is
         // left to the platform and said so: see `untiedRelations`.
         let emailRelationsUntied = 0;
+        /** The relations of emails of an address their email does not hold, by source id: not sent. */
+        const withoutAddress = new Set<string>();
         if (objectApiName === EMAIL_RELATION) {
+          for (const { Id: id } of sourceRecords) {
+            if (emailTasks.unlisted.has(String(id))) withoutAddress.add(String(id));
+          }
+          writeRecords = writeRecords.filter(
+            (_, i) => !withoutAddress.has(String(sourceRecords[i]['Id'])),
+          );
+          sourceRecords = sourceRecords.filter(({ Id: id }) => !withoutAddress.has(String(id)));
           const untied = await untiedRelations(
             sourceRecords.map((row, i) => ({ sent: writeRecords[i], read: row[TIED_TO] })),
             readTarget,
@@ -2554,7 +2563,6 @@ export class SeedCloneHandler implements DomainHandler {
         const relationsOfTheClone: Record<string, unknown>[] = [];
         /** The same relations as read, side by side. */
         const relationsRead: Record<string, unknown>[] = [];
-        const withoutAddress = new Set<string>();
         const linked = directRelations
           ? new Map(
               [...directRelations.linked].map(([i, id]) => [String(sourceRecords[i]?.['Id']), id]),

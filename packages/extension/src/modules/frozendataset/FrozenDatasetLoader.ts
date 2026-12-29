@@ -3302,7 +3302,13 @@ export class FrozenDatasetLoader {
         flagsNotKept = linkedWithoutNote(linkedWithout);
       }
       if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
-        rows = relationsToSend(objectApiName, aligned, mapping, leftToThePlatform);
+        rows = relationsToSend(
+          objectApiName,
+          aligned,
+          mapping,
+          leftToThePlatform,
+          emailsAfterTheirTask,
+        );
         flagsNotKept = await this.matchActivityRelations(
           options,
           objectApiName,
@@ -3339,7 +3345,7 @@ export class FrozenDatasetLoader {
         // One a relation is to tie waits for none: see `loadEmailTasks.ts`.
         startingRecords = withoutTheTaskOfTheTied(
           startingRecords,
-          emailsTiedBy(alignedByObject.get(EMAIL_RELATION) ?? [], mapping),
+          emailsTiedBy(alignedByObject.get(EMAIL_RELATION) ?? [], mapping, startingRecords),
         );
         const waits = (fields: Record<string, unknown>): boolean =>
           waitsForItsTask(fields, (id) => refIndex.get(id)) &&
@@ -6647,7 +6653,7 @@ function withTheirRecordOf(
   );
   const tasks = new Set(written(TASK).map((r) => r.referenceId));
   const relations = written(EMAIL_RELATION);
-  const tied = emailsTiedBy(relations, inTheLoad);
+  const tied = emailsTiedBy(relations, inTheLoad, written(EMAIL_MESSAGE));
   for (const email of written(EMAIL_MESSAGE)) {
     const task = email.fields.ActivityId;
     const related = email.fields.RelatedToId;

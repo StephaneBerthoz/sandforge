@@ -5,7 +5,7 @@
  */
 
 import type { LinkedWithoutField } from '@sandforge/shared';
-import { TIED_TO } from './emailRelations.js';
+import { TIED_TO, hasTheListOf } from './emailRelations.js';
 import {
   EMAIL_IS_ON,
   EMAIL_TASK_FIELD,
@@ -19,6 +19,7 @@ import {
   isTiedTo,
   pairedEmailTasks,
   tiesOf,
+  unlistedAmong,
   writtenByOneCall,
   type EmailTasksGiven,
   type TaskAnswer,
@@ -287,6 +288,8 @@ export class EmailTaskLinks {
   /** The target's tasks linked, by the first characters of their ids. */
   private readonly taken = new Set<string>();
   private readonly firsts: FirstTasks = new Map();
+  /** The relations not to be sent, by source id: see `unlistedAmong`. */
+  readonly unlisted = new Set<string>();
 
   /** @param began - When the run first wrote: no task of its emails is older. */
   constructor(private readonly began: Date = new Date()) {}
@@ -315,11 +318,12 @@ export class EmailTaskLinks {
    * for none. All of them where the relations or the target could not be read:
    * a task written before its email is tied would be lost.
    *
-   * @param emails - What the run names them by.
+   * @param emails - Each by what the run names it (`Id`), with the addresses
+   *   it goes in with.
    * @param relations - The relations the source holds of those emails.
    */
   async tiedAmong(
-    emails: Iterable<string>,
+    emails: Iterable<Row>,
     relations: (emails: string[]) => Promise<Iterable<Row>>,
     copyOf: (id: string) => string | undefined,
     target: SoqlQuery | undefined,
@@ -328,12 +332,20 @@ export class EmailTaskLinks {
     const naming = new Set(
       [...this.naming.values()].flatMap(({ source, onACase }) => (onACase ? [source] : [])),
     );
-    const asked = [...emails].filter((id) => naming.has(id));
-    if (asked.length === 0) return new Set();
+    const asked = new Map(
+      [...emails]
+        .map((email) => [text(email['Id']), email] as const)
+        .filter(([id]) => naming.has(id)),
+    );
+    if (asked.size === 0) return new Set();
     try {
-      return await emailsToTie(await relations(asked), copyOf, target, tiesTo);
+      const read = [...(await relations([...asked.keys()]))];
+      const emailOf = (id: string): Row | undefined => asked.get(id);
+      const tied = await emailsToTie(read, copyOf, target, tiesTo, emailOf);
+      for (const id of unlistedAmong(read, tied, emailOf)) this.unlisted.add(id);
+      return tied;
     } catch {
-      return new Set(asked);
+      return new Set(asked.keys());
     }
   }
 
@@ -439,11 +451,13 @@ export function tasksOfTheTied(
   relations: readonly NamedRecord[],
   held: { has(referenceId: string): boolean },
 ): Map<string, string> {
+  const read = new Map(emails.map(({ referenceId, fields }) => [referenceId, fields]));
   /** The contacts of each tied email whose task is not told yet. */
   const left = new Map<string, Set<unknown>>();
   for (const { fields } of relations) {
     const { EmailMessageId: email, [TIED_TO]: named } = fields;
     if (typeof email !== 'string' || typeof named !== 'string' || !held.has(named)) continue;
+    if (!hasTheListOf(fields, read.get(email))) continue;
     left.set(email, (left.get(email) ?? new Set()).add(named));
   }
   const tied = emails.filter(({ referenceId }) => left.has(referenceId));

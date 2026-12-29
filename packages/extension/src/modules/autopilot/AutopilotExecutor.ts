@@ -140,7 +140,7 @@ import {
 } from '../../core/common/platformRecords.js';
 import { isHeldByAKey, recordsHeldByKey } from '../../core/common/recordsHeldByKey.js';
 import { PricesOfTheRun } from '../../core/common/orderLineListPrices.js';
-import { EMAIL_RELATION, TIED_TO, untiedRelations } from '../../core/common/emailRelations.js';
+import { EMAIL_RELATION, TIED_TO, untiedRelations, emailRelationUntied } from '../../core/common/emailRelations.js';
 import { EMAIL_TASK_FIELD, relationsOfEmails } from '../../core/common/emailTasks.js';
 import { EmailTaskLinks } from '../../core/common/emailTaskLinks.js';
 import {
@@ -2958,13 +2958,20 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * The relations of emails, of `rows`, tied to a record the target holds:
    * the copy of the one the source's names, or one under its own id, noted in
    * `underTheSameId`. The others are left to the platform: see
-   * `untiedRelations`.
+   * `untiedRelations`. Not sent either, those of an address their email goes
+   * in without, once the task it names is written.
    */
   private async leaveUntied(
-    rows: Record<string, unknown>[],
+    read: Record<string, unknown>[],
     state: ObjectState,
     underTheSameId: Set<Record<string, unknown>>,
   ): Promise<Record<string, unknown>[]> {
+    const rows = read.filter((record) => {
+      const id = String(record['Id']);
+      if (!this.emailTasks.unlisted.has(id)) return true;
+      this.leftToThePlatform.leaveOutAs(EMAIL_RELATION, id, emailRelationUntied('address'));
+      return false;
+    });
     const writable = await this.creatableFieldsOf(EMAIL_RELATION);
     const target = this.deps.queryTarget;
     const relations = rows.map((record) => {
@@ -3717,7 +3724,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         return query(soql);
       };
     return this.emailTasks.tiedAmong(
-      rows.map((row) => String(row['Id'])),
+      rows,
       async (emails) => {
         if (!querySource) throw new Error('the run asks its source nothing');
         return relationsOfEmails(counted(querySource), emails);

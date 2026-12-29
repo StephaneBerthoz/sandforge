@@ -389,6 +389,42 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     ]);
   });
 
+  it.each([
+    ['of a case', {}],
+    ['of whole tables', { stream: { everything: true as const } }],
+  ])(
+    'go in as any others, the email naming its own, when a clone %s leaves out the addresses it went to',
+    async (_, over) => {
+      // Tied to nobody, for want of them, the email went in without its task.
+      const fieldExclusions = { EmailMessage: ['ToAddress', 'CcAddress'] };
+      const { target, summary } = await run({ options: { ...over, fieldExclusions } });
+
+      expect(target.tied()).toEqual([]);
+      expect(target.order.slice(-2)).toEqual(['Task', 'EmailMessage']);
+      expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+      expect(target.tables['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+      expect(saidOf(summary)).not.toContain('ActivityId');
+      expect(saidOf(summary)).toContain('the email in the target does not hold the address');
+      expect(summary.failedCount).toBe(0);
+    },
+  );
+
+  it('are the platform’s but that of the contact whose address is left out, in a dry run as in its run', async () => {
+    const options = { fieldExclusions: { EmailMessage: ['ToAddress'] } };
+    const { target, line, summary } = await run({ options });
+    const dry = await run({ options: { ...options, dryRun: true } });
+
+    expect(target.tied()).toHaveLength(1);
+    expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    expect(target.sent['Task']).toHaveLength(1);
+    expect(saidOf(summary)).not.toContain('ActivityId');
+    const written = '1 written by the platform with their email';
+    expect([line('Task'), dry.line('Task')]).toEqual([
+      expect.stringContaining(written),
+      expect.stringContaining('1 would be written by the platform with their email'),
+    ]);
+  });
+
   describe('its email tied to a user alone', () => {
     const AGENT = '005SRC000000001AAA';
     const tables = (): Record<string, FakeRow[]> => {

@@ -20,6 +20,7 @@ import {
   isAWho,
   isEmailTask,
   relationsOfEmails,
+  unlistedAmong,
   type EmailTasksGiven,
   type TaskAnswer,
 } from '../../../core/common/emailTasks.js';
@@ -31,7 +32,13 @@ import {
   type FirstTasks,
   type TaskToWrite,
 } from '../../../core/common/emailTaskLinks.js';
-import { EMAIL_RELATION, TIED_TO } from '../../../core/common/emailRelations.js';
+import {
+  EMAIL_RELATION,
+  TIED_TO,
+  emailRelationUntied,
+  hasTheListOf,
+  listsOnly,
+} from '../../../core/common/emailRelations.js';
 import { USER_KEY_PREFIX } from '../../../core/common/sameOwners.js';
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import {
@@ -39,6 +46,7 @@ import {
   TASK,
   emailOnACase,
   linkedWithoutNote,
+  type RowsLeftToThePlatform,
   type SoqlQuery,
 } from '../../../core/common/platformRecords.js';
 import type { ExecutionObjectError, FieldInfo } from '../ForgeExecutor.js';
@@ -145,8 +153,10 @@ export class EmailTasks {
   /** The emails the runs this one retries created, by the first characters of their ids. */
   private readonly emailsBefore = new Set<string>();
   private readonly firsts: FirstTasks = new Map();
-  /** Of a simulation: the record each tied email is on, and whom a real run would tie it to. */
-  private readonly onWhat = new Map<string, string>();
+  /** The relations not to be sent, by source id: see `unlistedAmong`. */
+  private readonly unlisted = new Set<string>();
+  /** Of a simulation: the record each tied email is on, its addresses, and whom a real run would tie it to. */
+  private readonly onWhat = new Map<string, { on: string; lists: Readonly<Row> }>();
   private readonly tiedTo = new Map<string, Set<string>>();
   /** Of a simulation: how many tasks a real run would find of somebody on a record, not yet linked. */
   private readonly awaited = new Map<string, number>();
@@ -233,6 +243,11 @@ export class EmailTasks {
     );
     if (asked.length === 0) return NOBODY;
     let tied: ReadonlySet<string>;
+    // The addresses each goes in with, less those the run leaves out.
+    const leftOut = (run.config.fieldExclusions[EMAIL_MESSAGE] ?? []).map((field) => [field, null]);
+    const lists = new Map(
+      asked.map((row) => [idOf(row), { ...listsOnly(row), ...Object.fromEntries(leftOut) }]),
+    );
     try {
       const relations = run.readsEverythingFirst
         ? this.relationsInHand(run, asked)
@@ -245,12 +260,19 @@ export class EmailTasks {
         relations,
         (id) => run.remapper.get(id) ?? userOf(id),
         this.ask.target,
+        undefined,
+        (id) => lists.get(id),
       );
+      const unlisted = unlistedAmong(relations, tied, (id) => lists.get(id));
+      for (const id of unlisted) this.unlisted.add(id);
     } catch {
       return unread === 'tied' ? new Set(asked.map(idOf)) : NOBODY;
     }
     if (run.simulated) {
-      for (const row of asked) if (tied.has(idOf(row))) this.onWhat.set(idOf(row), recordOf(row));
+      for (const row of asked) {
+        const id = idOf(row);
+        if (tied.has(id)) this.onWhat.set(id, { on: recordOf(row), lists: lists.get(id) ?? {} });
+      }
     }
     return tied;
   }
@@ -263,6 +285,27 @@ export class EmailTasks {
     );
   }
 
+  /**
+   * Take out of `rows` the relations of an address their email goes in without,
+   * that email waiting for the task it names: held back as rows whose parent is
+   * not written, they would say so of an email about to be.
+   *
+   * @returns How many were.
+   */
+  leaveUnlisted(
+    objectApiName: string,
+    rows: Record<string, unknown>[],
+    left: Pick<RowsLeftToThePlatform, 'leaveOutAs'>,
+  ): number {
+    if (objectApiName !== EMAIL_RELATION || this.unlisted.size === 0) return 0;
+    const read = rows.splice(0, rows.length);
+    for (const row of read) {
+      if (!this.unlisted.has(idOf(row))) rows.push(row);
+      else left.leaveOutAs(EMAIL_RELATION, idOf(row), emailRelationUntied('address'));
+    }
+    return read.length - rows.length;
+  }
+
   /** Of a simulation, the relations a real run would send: whom each email would be tied to. */
   wouldTie(run: Pick<EmailsOfTheRun, 'simulated'>, relations: readonly CleanedRecord[]): void {
     if (!run.simulated) return;
@@ -272,8 +315,9 @@ export class EmailTasks {
       const what = this.onWhat.get(email);
       const people = this.tiedTo.get(email) ?? new Set();
       if (what === undefined || !isAWho(who) || people.has(who)) continue;
+      if (!hasTheListOf(source, what.lists)) continue;
       this.tiedTo.set(email, people.add(who));
-      this.await(personOn(who, what), 1);
+      this.await(personOn(who, what.on), 1);
     }
   }
 

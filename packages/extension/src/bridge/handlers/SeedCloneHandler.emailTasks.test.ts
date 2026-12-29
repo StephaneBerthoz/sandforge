@@ -12,7 +12,7 @@ import { SeedCloneHandler } from './SeedCloneHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { EmailTarget } from '../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
-import { TASK_OF_KIM, tasksHeld, tiedEmail } from '../../test/tiedEmail.js';
+import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients } from '../../test/tiedEmail.js';
 import {
   nodeSeedRunCreations,
   type SeedRunCreations,
@@ -248,6 +248,20 @@ describe('SeedCloneHandler — the tasks of an email tied to its contacts', () =
   it('writes the task first of an email it ties to nobody, and names it on the email', async () => {
     const result = await clone(ALL.filter((name) => name !== 'EmailMessageRelation'));
 
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+    expect(result.status).toBe('success');
+  });
+
+  it('writes the task first of an email copied without the addresses it went to, and names it on the email', async () => {
+    rows = withoutItsRecipients();
+
+    const result = await clone();
+
+    expect(
+      result.objectResults.find((o) => o.objectApiName === 'EmailMessageRelation'),
+    ).toMatchObject({ failedCount: 0, emailRelationsWithoutAddress: 2 });
+    expect(target.tied()).toEqual([]);
     expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
     expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
     expect(result.status).toBe('success');

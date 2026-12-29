@@ -9,6 +9,7 @@ import {
   EMAIL_RELATION,
   TIED_TO,
   emailRelationUntied,
+  hasTheListOf,
 } from '../../core/common/emailRelations.js';
 import type {
   LeftToThePlatform,
@@ -75,18 +76,25 @@ export function leaveOutUntypedRelation(
  * The rows of an object a load sends: of the relations of emails, those whose
  * contact or lead the load has in the target. A relation goes in with whom it
  * names or not at all, so one whose contact was refused waits for no second
- * pass: it is noted as left to the platform.
+ * pass: it is noted as left to the platform. So is one of an address its email
+ * goes in without, when that email still waits for the task it names.
+ *
+ * @param waiting - The emails that wait for their task.
  */
 export function relationsToSend<T extends DatasetRecord>(
   objectApiName: string,
   rows: readonly T[],
   inTarget: ReadonlyMap<string, string>,
   leftToThePlatform: LeftOut,
+  waiting: readonly DatasetRecord[] = [],
 ): T[] {
   if (objectApiName !== EMAIL_RELATION) return [...rows];
+  const emails = new Map(waiting.map(({ referenceId, fields }) => [referenceId, fields]));
   return rows.filter(({ referenceId, fields }) => {
-    if (inTarget.has(String(fields[TIED_TO]))) return true;
-    leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, emailRelationUntied('target'));
+    const held = inTarget.has(String(fields[TIED_TO]));
+    if (held && hasTheListOf(fields, emails.get(String(fields['EmailMessageId'])))) return true;
+    const why = emailRelationUntied(held ? 'address' : 'target');
+    leftToThePlatform.leaveOutAs(EMAIL_RELATION, referenceId, why);
     return false;
   });
 }

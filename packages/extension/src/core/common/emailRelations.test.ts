@@ -6,6 +6,8 @@ import {
   emailRelationUntied,
   readsOfRelations,
   refusedForWantOfAnAddress,
+  hasTheListOf,
+  listsOnly,
   settleEmailRelations,
   settlingReads,
   untiedRelations,
@@ -249,6 +251,19 @@ describe('settleEmailRelations', () => {
     expect(untied.size).toBe(0);
     expect(rows[1]['RelationAddress']).toBe('kim@example.com');
     expect(rows[2]['RelationAddress']).toBe('kim@example.com');
+  });
+});
+
+describe('hasTheListOf', () => {
+  it('is whether an email goes in with the list its relation is of, whatever is not known of either', () => {
+    const email = { ToAddress: 'kim@example.com', CcAddress: null, HtmlBody: 'Hi' };
+    const has = (RelationType: string | undefined, of: object | undefined = email) =>
+      hasTheListOf({ RelationType }, of as Record<string, unknown> | undefined);
+
+    expect([has('ToAddress'), has('CcAddress'), has('BccAddress')]).toEqual([true, false, false]);
+    expect(hasTheListOf({ RelationType: 'CcAddress' }, undefined)).toBe(true);
+    expect([has('OtherAddress'), has(undefined)]).toEqual([true, true]);
+    expect(listsOnly(email)).toEqual({ ToAddress: 'kim@example.com', CcAddress: null });
   });
 });
 

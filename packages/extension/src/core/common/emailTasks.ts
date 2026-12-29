@@ -23,7 +23,7 @@
 
 import type { LinkedWithoutField } from '@sandforge/shared';
 import type { SaveErrorDetail } from './existingRecordMatch.js';
-import { EMAIL_RELATION, TIED_TO, untiedRelations } from './emailRelations.js';
+import { EMAIL_RELATION, TIED_TO, hasTheListOf, untiedRelations } from './emailRelations.js';
 import { EMAIL_MESSAGE, TASK, type SoqlQuery } from './platformRecords.js';
 import { sameValue } from './sameValue.js';
 import { assertSoqlIdentifier, assertSoqlWhere, sanitizeSoqlValue } from './soqlValidator.js';
@@ -119,7 +119,8 @@ export const isTiedTo = (id: unknown): boolean =>
   isAWho(id) || (typeof id === 'string' && id.startsWith('005'));
 
 /**
- * The relations the source holds of the emails `ids`, with whom each names.
+ * The relations the source holds of the emails `ids`, with whom each names, as
+ * the sender or a recipient of which kind.
  *
  * @param where - The filter the run reads relations by, when it has one.
  */
@@ -133,7 +134,7 @@ export async function relationsOfEmails(
     query,
     ids,
     (inList) =>
-      `SELECT Id, EmailMessageId, ${TIED_TO} FROM ${EMAIL_RELATION} ` +
+      `SELECT Id, EmailMessageId, ${TIED_TO}, RelationType FROM ${EMAIL_RELATION} ` +
       `WHERE EmailMessageId IN (${inList})${filter}`,
   );
 }
@@ -145,22 +146,27 @@ export async function relationsOfEmails(
  * (`untiedRelations`).
  *
  * One of a user alone is among them: whether Salesforce writes its task again
- * is not known, and a task written before would be lost if it does.
+ * is not known, and a task written before would be lost if it does. One that
+ * goes in without the addresses of all those it names is not: it is tied to
+ * none of them, and keeps the task it names.
  *
  * @param copyOf - The target's record of an id of the source, once written.
  * @param tiesTo - Whether an id is of a record an email can be tied to.
+ * @param emailOf - An email as it goes in, by the id a relation names it under.
  */
 export async function emailsToTie(
   relations: Iterable<Row>,
   copyOf: (id: string) => string | undefined,
   target: SoqlQuery | undefined,
   tiesTo: (id: string) => boolean = isTiedTo,
+  emailOf: (id: string) => Row | undefined = () => undefined,
 ): Promise<Set<string>> {
   const tied = new Set<string>();
   const toAsk: Array<{ email: string; read: string }> = [];
   for (const relation of relations) {
     const [email, read] = [relation['EmailMessageId'], relation[TIED_TO]];
     if (typeof email !== 'string' || typeof read !== 'string' || !tiesTo(read)) continue;
+    if (!hasTheListOf(relation, emailOf(email))) continue;
     if (copyOf(read) !== undefined) tied.add(email);
     else toAsk.push({ email, read });
   }
@@ -174,6 +180,23 @@ export async function emailsToTie(
     if (!untied.has(index)) tied.add(email);
   });
   return tied;
+}
+
+/**
+ * The relations, by source id, of the emails tied to nobody for want of the
+ * addresses they go in with ({@link emailsToTie}). Such an email may still wait
+ * for the task it names: a relation sent before it would name no email.
+ */
+export function unlistedAmong(
+  relations: Iterable<Row>,
+  tied: ReadonlySet<string>,
+  emailOf: (id: string) => Row | undefined,
+): string[] {
+  return [...relations].flatMap((relation) => {
+    const email = text(relation['EmailMessageId']);
+    if (tied.has(email) || !isTiedTo(relation[TIED_TO])) return [];
+    return hasTheListOf(relation, emailOf(email)) ? [] : [text(relation['Id'])];
+  });
 }
 
 /** A relation of the target that ties an email to somebody. */

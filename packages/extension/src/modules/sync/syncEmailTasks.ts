@@ -183,7 +183,8 @@ export class SyncEmailTasks {
     const { relations } = this;
     const tied = relations
       ? await this.links.tiedAmong(
-          sources.map(idOf),
+          // By the addresses they go in with: a list the run leaves out ties nobody.
+          sources.map((source, at) => ({ ...prepared.records[at], Id: idOf(source) })),
           (emails) => reads.relations(emails, relations.where),
           reads.copyOf,
           reads.target,

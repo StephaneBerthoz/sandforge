@@ -91,6 +91,19 @@ describe('relationsToSend', () => {
     ]);
   });
 
+  it('leaves those of an address their email goes in without, once its task is written', () => {
+    const left = new RowsLeftToThePlatform();
+    const of = (n: number, RelationType: string) => ({
+      referenceId: `r${n}`,
+      fields: { RelationId: 'Contact-000001', EmailMessageId: `e${n}`, RelationType },
+    });
+    const relations = [of(1, 'CcAddress'), of(2, 'CcAddress')];
+    const waiting = [{ referenceId: 'e1', fields: { ToAddress: 'kim@example.com' } }];
+
+    expect(relationsToSend(RELATION, relations, inTarget, left, waiting)).toEqual([relations[1]]);
+    expect(saidOf(left)).toEqual([expect.stringContaining('1 email relation not written')]);
+  });
+
   it('sends every row of another object', () => {
     const left = new RowsLeftToThePlatform();
 

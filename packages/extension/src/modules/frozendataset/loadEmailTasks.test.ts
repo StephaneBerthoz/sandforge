@@ -21,6 +21,8 @@ describe('the tasks of the emails a load ties', () => {
     ];
 
     expect([...emailsTiedBy(relations, HELD)]).toEqual(['Email-1']);
+    // Nobody by an address the email goes in without.
+    expect([...emailsTiedBy(relations, HELD, [email(1)])]).toEqual([]);
   });
 
   it('sends a tied email without the task it names, and leaves the dataset as it is', () => {

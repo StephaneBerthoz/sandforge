@@ -11,7 +11,7 @@ import type { SmartAnonymizer } from './SmartAnonymizer.js';
 import { autopilotRunStatus } from './autopilotRunStatus.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
 import { EmailTarget } from '../../test/emailTarget.js';
-import { TASK_OF_KIM, tasksHeld, tiedEmail } from '../../test/tiedEmail.js';
+import { TASK_OF_KIM, tasksHeld, tiedEmail, withoutItsRecipients } from '../../test/tiedEmail.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -161,6 +161,20 @@ describe('AutopilotExecutor — the tasks of an email tied to its contacts', () 
     expect(target.sent['Task']).toHaveLength(2);
     expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
     expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+  });
+
+  it('writes the task first of an email copied without the addresses it went to, and names it on the email', async () => {
+    const { target, result } = await copy({ rows: withoutItsRecipients() });
+
+    expect(target.tied()).toEqual([]);
+    expect(result.objectOutcomes?.['EmailMessageRelation']).toMatchObject({
+      written: 0,
+      failed: 0,
+    });
+    expect(target.sent['EmailMessage'][0]['ActivityId']).toBe(target.tables['Task'][0]['Id']);
+    expect(tasksHeld(target)).toEqual([KIMS_OWN, LEES_OWN]);
+    expect(result.lookups?.['EmailMessage']).toBeUndefined();
+    expect(autopilotRunStatus(result)).toBe('success');
   });
 
   it('sends the tasks of an email whose relations the target refused, and says the email has none', async () => {
