@@ -84,19 +84,42 @@ function signedAs({ headers, body }: Request): Record<string, string> {
   return session === undefined ? {} : { Authorization: `Bearer ${session}` };
 }
 
+/** What a read is refused with when the org has no such column or object to read: asked again, it is refused again. */
+const NOTHING_TO_READ: ReadonlySet<unknown> = new Set([
+  'INVALID_FIELD',
+  'INVALID_TYPE',
+  'INVALID_TYPE_FOR_OPERATION',
+]);
+
+/** The JSON the org answers, or that it has nothing there to read. */
+type Told = { readonly answer: Answer; readonly json: unknown } | undefined;
+
+/** What `answer`, to a read, tells; an answer that tells nothing of the records is thrown. */
+function toldBy(answer: Answer): Told {
+  if (fromTheEdge(answer)) throw new AnsweredByTheEdge(answer);
+  const { statusCode, body } = answer;
+  const json = jsonOf(body);
+  if (statusCode === 200 && json !== undefined) return { answer, json };
+  const { errorCode, message } = named(Array.isArray(json) ? json[0] : undefined);
+  if (NOTHING_TO_READ.has(errorCode)) return undefined;
+  throw new Error(
+    errorCode === undefined ? statusWords(statusCode) : `${String(errorCode)}: ${String(message)}`,
+  );
+}
+
 /**
- * Ask the org for `url` under the name `request` goes by.
+ * Ask the org for `url` under the name `request` goes by; nothing when it has
+ * no such column or object. Refused for anything else, a session that ended or
+ * an org unavailable, the read says nothing of the records: the call it was
+ * for does not go unseen.
  *
- * @throws What says the call was not sent again, when no answer comes.
+ * @throws What says the call was not sent again, when the org does not tell.
  */
-async function ask(carry: Carry, request: Request, url: string): Promise<Answer> {
+async function ask(carry: Carry, request: Request, url: string): Promise<Told> {
   try {
-    const answer = await carry(
-      { method: 'GET', url, headers: signedAs(request) },
-      { retry: { maxRetries: 0 } },
+    return toldBy(
+      await carry({ method: 'GET', url, headers: signedAs(request) }, { retry: { maxRetries: 0 } }),
     );
-    if (fromTheEdge(answer)) throw new AnsweredByTheEdge(answer);
-    return answer;
   } catch (err: unknown) {
     throw Object.assign(new Error(extractErrorMessage(err), { cause: err }), {
       code: 'ECONNREFUSED',
@@ -105,10 +128,10 @@ async function ask(carry: Carry, request: Request, url: string): Promise<Answer>
 }
 
 /**
- * The rows `soql` returns; nothing when the org refuses the read.
+ * The rows `soql` returns; nothing when the org has no such column or object.
  *
  * @param all - Whether to read the records of the recycle bin too.
- * @throws What says the call was not sent again, when no answer comes.
+ * @throws What says the call was not sent again, when the org does not tell.
  */
 export async function readRows(
   carry: Carry,
@@ -118,19 +141,19 @@ export async function readRows(
   all = false,
 ): Promise<RowsRead | undefined> {
   const askedAt = Date.now();
-  const answer = await ask(
+  const told = await ask(
     carry,
     request,
     `${api}${all ? 'queryAll' : 'query'}?q=${encodeURIComponent(soql)}`,
   );
   const answeredAt = Date.now();
-  const { records } = named(jsonOf(answer.body));
-  if (answer.statusCode !== 200 || !Array.isArray(records)) return undefined;
-  const now = Date.parse(String(answer.headers?.['date'] ?? ''));
+  if (told === undefined) return undefined;
+  const { records } = named(told.json);
+  const now = Date.parse(String(told.answer.headers?.['date'] ?? ''));
   const ahead = Number.isFinite(now)
     ? { least: now - answeredAt, most: now + SECOND_MS - askedAt }
     : { least: 0, most: 0 };
-  return { rows: records.map(named), ahead };
+  return { rows: (Array.isArray(records) ? records : []).map(named), ahead };
 }
 
 /** The user `request` is made as: the org names them at the root of its API; nothing when it does not. */
@@ -139,7 +162,7 @@ export async function userOf(
   request: Request,
   api: string,
 ): Promise<string | undefined> {
-  const { identity } = named(jsonOf((await ask(carry, request, api)).body));
+  const { identity } = named((await ask(carry, request, api))?.json);
   const id = /\/(005\w{12,15})$/.exec(String(identity))?.[1];
   return id === undefined ? undefined : keyOf(id);
 }

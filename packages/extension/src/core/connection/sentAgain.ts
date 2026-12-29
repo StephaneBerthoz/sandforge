@@ -152,8 +152,8 @@ interface RecordsRead {
 }
 
 /**
- * Read `fields` of the records `ids`; nothing when the org refuses the read,
- * as it does of an object that dates no change.
+ * Read `fields` of the records `ids`; nothing of an object that lacks one of
+ * them, as some date no change.
  */
 async function readRecords(
   carry: Carry,

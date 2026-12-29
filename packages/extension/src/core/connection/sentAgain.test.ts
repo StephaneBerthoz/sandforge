@@ -149,6 +149,32 @@ describe('an update or a delete the network breaks', () => {
     expect(org.records.get(A)?.['Name']).toBe('By hand');
   });
 
+  it.each([
+    ['that is unavailable', 503, 'SERVER_UNAVAILABLE'],
+    ['that has ended the session', 401, 'INVALID_SESSION_ID'],
+    ['that failed', 500, 'UNKNOWN_EXCEPTION'],
+  ])('looks again, and writes over nothing unseen, on an org %s', async (_, status, code) => {
+    const org = new DroppingOrg({ Id: A, Name: 'Acme' });
+    org.meanwhile = (records) =>
+      void records.set(A, { Id: A, Name: 'By hand', ...changedOn(LATER) });
+    const conn = await connectedTo(org);
+    const update = () => accounts(conn).update([{ Id: A, Name: 'Masked' }]);
+
+    org.drops = ['before'];
+    org.refusedReads = [
+      [status, code],
+      [status, code],
+    ];
+    expect(await update()).toMatchObject([{ errors: [{ statusCode: 'CHANGED_SINCE_SENT' }] }]);
+
+    org.drops = ['before'];
+    org.refusedReads = Array<[number, string]>(3).fill([status, code]);
+    const err = await update().catch((thrown: unknown) => thrown);
+    expect(String(err)).toContain(code);
+    expect(whatTheWriteLeft(err)).toBe('may-have-written');
+    expect(org.records.get(A)?.['Name']).toBe('By hand');
+  });
+
   it('goes again as it is where the object dates no change', async () => {
     const org = new DroppingOrg({ Id: A });
     org.drops = ['before'];

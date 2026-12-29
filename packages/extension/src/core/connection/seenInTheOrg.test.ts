@@ -57,14 +57,35 @@ describe('what the org holds, read as a call goes again', () => {
     expect(datedFrom(10_400, { least: 3_600_000, most: 3_601_000 })).toBe(3_610_000);
   });
 
-  it('fails as a call not sent when no answer comes, or the edge gives it', async () => {
+  it('fails as a call not sent when no answer comes, or a page in its place', async () => {
     const lost: Carry = () => Promise.reject(new Error('socket hang up'));
     const edge = carrying(answered(503, '<html>Service Unavailable</html>')).carry;
-    for (const carry of [lost, edge]) {
+    const page = carrying(answered(200, '<html>Sign in</html>')).carry;
+    for (const carry of [lost, edge, page]) {
       await expect(readRows(carry, UPDATE, API, 'SELECT Id FROM Account')).rejects.toMatchObject({
         code: 'ECONNREFUSED',
       });
     }
+  });
+
+  it('reads nothing of what the org holds no such column or object of, and fails on any other refusal', async () => {
+    const refusing = (status: number, errorCode: string) =>
+      readRows(
+        carrying(answered(status, [{ errorCode, message: 'Refused.' }])).carry,
+        UPDATE,
+        API,
+        'SELECT Id FROM Account',
+      );
+    expect(await refusing(400, 'INVALID_FIELD')).toBeUndefined();
+    expect(await refusing(400, 'INVALID_TYPE')).toBeUndefined();
+    expect(await refusing(400, 'INVALID_TYPE_FOR_OPERATION')).toBeUndefined();
+    await expect(refusing(503, 'SERVER_UNAVAILABLE')).rejects.toMatchObject({
+      message: 'SERVER_UNAVAILABLE: Refused.',
+      code: 'ECONNREFUSED',
+    });
+    await expect(refusing(401, 'INVALID_SESSION_ID')).rejects.toMatchObject({
+      code: 'ECONNREFUSED',
+    });
   });
 
   it('tells an answer of the edge from an error of the API', () => {
