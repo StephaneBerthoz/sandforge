@@ -51,6 +51,7 @@ import {
   leftOutForAParent,
   leftOutUnderItself,
 } from '../../modules/forge/stages/LeftOutOfScope.js';
+import { sayWhatIsPastTheGraph } from '../../modules/forge/stages/PastTheGraph.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
 import {
   LookupsOwed,
@@ -93,6 +94,8 @@ const JOINED = [
   ' not sent in smaller calls: what the org has left today allowed the run none.',
   ': at least ',
   ' were synced.',
+  ' deep brings ',
+  ' deep, with a higher cap on its objects, brings ',
   // `resultNoteWords.test.ts` has a Sync write each of these.
   'Match Account on an External ID field, which both kinds of account can hold, or give the ' +
     'person accounts a configuration of their own, filtered by IsPersonAccount = true and ' +
@@ -251,6 +254,61 @@ const underItself = (
       return left;
     },
   });
+/** What is said of the rows no node reads, of which the source counts `left` under `read`. */
+const pastTheGraph = async (
+  read: Readonly<Record<string, readonly string[]>>,
+  left: number | Error,
+  truncated = false,
+): Promise<Reported[]> => {
+  const errors: Reported[] = [];
+  const run = {
+    config: { excludedObjects: new Set() },
+    sourceOrgId: 'source',
+    graph: {
+      nodes: Object.keys(read).map((objectApiName, level) => ({ objectApiName, level })),
+      truncated,
+    },
+    preread: new Map(
+      Object.entries(read).map(([object, ids]) => [object, { records: ids.map((Id) => ({ Id })) }]),
+    ),
+    failedObjects: new Set(),
+    scopeCache: {},
+    errors,
+  };
+  await sayWhatIsPastTheGraph(run as unknown as Parameters<typeof sayWhatIsPastTheGraph>[0], {
+    childrenOf: async (_, parent) =>
+      [
+        { childSObject: 'Visit__c', field: `${parent}__c` },
+        ...(parent === 'Account'
+          ? [{ childSObject: 'AccountTeamMember', field: 'AccountId' }]
+          : []),
+      ].map((child) => ({ ...child, relationshipName: '', isCascadeDelete: true })),
+    countRecords: async () => {
+      if (left instanceof Error) throw left;
+      return left;
+    },
+    describeFields: async () => [],
+  });
+  return errors;
+};
+/** The records of a clone no node of its graph reads the children of, each way it says them. */
+const everyPastTheGraph = async (): Promise<Reported[]> => {
+  const accounts = { Account: [ACCOUNT_ID] };
+  const both = { ...accounts, Contact: ['003000000000001AAA'] };
+  // More accounts than it asks the source about.
+  const many = {
+    Account: Array.from({ length: 20_000 }, (_, n) => `001${String(n).padStart(12, '0')}AAA`),
+  };
+  return [
+    ...(await pastTheGraph(accounts, 1)),
+    ...(await pastTheGraph(accounts, 2, true)),
+    ...(await pastTheGraph(accounts, new Error('no'))),
+    ...(await pastTheGraph(accounts, new Error('no'), true)),
+    ...(await pastTheGraph(both, 3)).slice(0, 1),
+    ...(await pastTheGraph(many, 1)).slice(0, 1),
+    ...(await pastTheGraph(many, 1, true)).slice(0, 1),
+  ];
+};
 /** What is said of a file the target shares as `made`, and takes no other sharing of. */
 const shared = (made: 'read' | 'unread', refusal = 'NO: it may not.'): Promise<string[]> =>
   shareAsTheSource({
@@ -309,6 +367,23 @@ const rows = { field: 'IsWhat', value: true, noun: 'what relation', from: "the t
 const CLONED: ReadonlyArray<
   readonly [what: string, lines: () => string[] | Promise<string[]>, keys: readonly string[][]]
 > = [
+  [
+    'the records its graph stopped before',
+    async () => linesOf(...(await everyPastTheGraph())),
+    [
+      ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeperUncapped'],
+      ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeperUncapped'],
+      ['forge.pastTheGraph.uncounted', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.uncounted', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.uncounted', 'forge.pastTheGraph.deeperUncapped'],
+      ['forge.pastTheGraph.uncounted', 'forge.pastTheGraph.deeperUncapped'],
+      ['forge.pastTheGraph.left', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.atLeast', 'forge.pastTheGraph.deeper'],
+      ['forge.pastTheGraph.atLeast', 'forge.pastTheGraph.deeperUncapped'],
+    ],
+  ],
   [
     'rows the platform writes itself',
     () => [
@@ -543,6 +618,23 @@ const TITLED: ReadonlyArray<
       'title.leftOut.underNotCounted',
       'title.leftOut.atLeastUnder',
       'title.archived',
+    ],
+  ],
+  [
+    'the records its graph stopped before',
+    async () => titlesOf(...(await everyPastTheGraph())),
+    [
+      'title.pastTheGraph.counted',
+      'title.pastTheGraph.counted',
+      'title.pastTheGraph.counted',
+      'title.pastTheGraph.counted',
+      'title.pastTheGraph.notCounted',
+      'title.pastTheGraph.notCounted',
+      'title.pastTheGraph.notCounted',
+      'title.pastTheGraph.notCounted',
+      'title.pastTheGraph.counted',
+      'title.pastTheGraph.atLeast',
+      'title.pastTheGraph.atLeast',
     ],
   ],
   [

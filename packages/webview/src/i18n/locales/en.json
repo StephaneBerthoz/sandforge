@@ -11323,6 +11323,30 @@
         "spent_other": "{{count}} not sent in smaller calls: the run had spent the {{max}} smaller calls it allows itself.",
         "none_one": "{{count}} not sent in smaller calls: the org has too few API requests left today for one.",
         "none_other": "{{count}} not sent in smaller calls: the org has too few API requests left today for one."
+      },
+      "pastTheGraph": {
+        "left_one": "{{count}} {{object}} record of the {{parents}} records cloned was left out: the graph of this clone stops before {{object}}.",
+        "left_other": "{{count}} {{object}} records of the {{parents}} records cloned were left out: the graph of this clone stops before {{object}}.",
+        "atLeast_one": "At least {{count}} {{object}} record of the {{parents}} records cloned was left out: the graph of this clone stops before {{object}}.",
+        "atLeast_other": "At least {{count}} {{object}} records of the {{parents}} records cloned were left out: the graph of this clone stops before {{object}}.",
+        "uncounted": "The {{object}} records of the {{parents}} records cloned could not be counted: any there is was left out, as the graph of this clone stops before {{object}}.",
+        "deeper": "A clone of depth {{number}} brings them.",
+        "deeperUncapped": "A clone of depth {{number}}, with a higher cap on its objects, brings them.",
+        "objectAnd": "{{apiName}} and {{others}}",
+        "object": "{{apiName}}"
+      },
+      "emailTasks": {
+        "given_one": "{{count}} written by the platform in place of one it deleted, and given what that one held.",
+        "given_other": "{{count}} written by the platform in place of one it deleted, and given what that one held.",
+        "madeAgain_one": "{{count}} made again as it was: the platform deleted it, and wrote none for its contact.",
+        "madeAgain_other": "{{count}} made again as they were: the platform deleted them, and wrote none for their contacts.",
+        "lost_one": "{{count}} deleted by the platform and not made again, in the target's recycle bin ({{ids}}): {{why}}",
+        "lost_other": "{{count}} deleted by the platform and not made again, in the target's recycle bin ({{ids}}): {{why}}",
+        "deleted_one": "{{count}} deleted: the run retried had written it already.",
+        "deleted_other": "{{count}} deleted: the run retried had written them already.",
+        "twice_one": "{{count}} stands beside the one the run retried wrote, for you to delete ({{ids}}): {{why}}",
+        "twice_other": "{{count}} stand beside those the run retried wrote, for you to delete ({{ids}}): {{why}}",
+        "unread": "Not all looked up: some may stand beside those the run retried wrote. {{why}}"
       }
     },
     "title": {
@@ -11437,6 +11461,14 @@
         "namedBy_other": "named by {{field}} ({{count}} records)",
         "of_one": "{{field}} ({{count}} record)",
         "of_other": "{{field}} ({{count}} records)"
+      },
+      "tasksOfTiedEmails": "(tasks the platform wrote as this run tied their emails)",
+      "pastTheGraph": {
+        "atLeast_one": "{{apiName}}: at least {{count}} left out, past the graph",
+        "atLeast_other": "{{apiName}}: at least {{count}} left out, past the graph",
+        "counted_one": "{{apiName}}: {{count}} left out, past the graph",
+        "counted_other": "{{apiName}}: {{count}} left out, past the graph",
+        "notCounted": "{{apiName}}: left out, past the graph, not counted"
       }
     },
     "template": {
@@ -11544,7 +11576,20 @@
       "notWith": "Not written again with {{set}}: {{why}}",
       "notReformedWithout": "Not written again without {{others}} and with {{fields}} in another form that reaches no one: {{why}}",
       "notReformedAndWith": "Not written again with {{fields}} in another form that reaches no one and {{set}}: {{why}}",
-      "notReformedWithoutAndWith": "Not written again without {{others}}, with {{fields}} in another form that reaches no one and {{set}}: {{why}}"
+      "notReformedWithoutAndWith": "Not written again without {{others}}, with {{fields}} in another form that reaches no one and {{set}}: {{why}}",
+      "emailTasks": {
+        "given_one": "{{count}} task the platform deleted as the load tied their emails: the one it wrote in its place was given what it held.",
+        "given_other": "{{count}} tasks the platform deleted as the load tied their emails: the ones it wrote in their place were given what they held.",
+        "madeAgain_one": "{{count}} task the platform deleted as the load tied their emails to others: made again as it was.",
+        "madeAgain_other": "{{count}} tasks the platform deleted as the load tied their emails to others: made again as they were.",
+        "deleted_one": "{{count}} task the platform wrote for a contact who had theirs already: deleted.",
+        "deleted_other": "{{count}} tasks the platform wrote for a contact who had theirs already: deleted.",
+        "lost_one": "{{count}} task the platform deleted as the load tied their emails, not made again, in the target's recycle bin ({{ids}}): {{why}}",
+        "lost_other": "{{count}} tasks the platform deleted as the load tied their emails, not made again, in the target's recycle bin ({{ids}}): {{why}}",
+        "twice_one": "{{count}} task the platform wrote for a contact who had theirs, for you to delete ({{ids}}): {{why}}",
+        "twice_other": "{{count}} tasks the platform wrote for a contact who had theirs, for you to delete ({{ids}}): {{why}}",
+        "unread": "The tasks of the emails tied were not all looked up: one may stand twice. {{why}}"
+      }
     },
     "purge": {
       "leftAtDraft": "Status set to {{given}} for the purge, and left there: {{status}} could not be given back — {{why}}",
@@ -11610,6 +11655,22 @@
     },
     "scenario": {
       "runsNotKept": "The runs are not kept in this window."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} linked without {{field}}, which the target does not let be updated.",
+      "fixed_other": "{{count}} linked without {{field}}, which the target does not let be updated.",
+      "stopped_one": "{{count}} linked without {{field}}: the run was cancelled before it was updated.",
+      "stopped_other": "{{count}} linked without {{field}}: the run was cancelled before it was updated.",
+      "unsaid_one": "{{count}} linked without {{field}}: the target refused the update, without saying why.",
+      "unsaid_other": "{{count}} linked without {{field}}: the target refused the update, without saying why.",
+      "refused_one": "{{count}} linked without {{field}}: the target refused the update. {{why}}",
+      "refused_other": "{{count}} linked without {{field}}: the target refused the update. {{why}}"
+    },
+    "emailTasks": {
+      "noUpdate": "the run sends no update.",
+      "noInsert": "the run creates nothing.",
+      "noDelete": "the run deletes nothing.",
+      "heldUnsaid": "the target did not say what it held."
     }
   },
   "grappe": {

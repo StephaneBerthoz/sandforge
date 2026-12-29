@@ -11323,6 +11323,30 @@
         "spent_other": "{{count}} Datensätze wurden nicht in kleineren Aufrufen gesendet: Der Lauf hatte die {{max}} kleineren Aufrufe, die er sich erlaubt, verbraucht.",
         "none_one": "{{count}} Datensatz wurde nicht in kleineren Aufrufen gesendet: Die Org hat heute zu wenige API-Anfragen übrig.",
         "none_other": "{{count}} Datensätze wurden nicht in kleineren Aufrufen gesendet: Die Org hat heute zu wenige API-Anfragen übrig."
+      },
+      "pastTheGraph": {
+        "left_one": "{{count}} Datensatz {{object}} der geklonten Datensätze {{parents}} wurde weggelassen: Der Graph dieses Klons endet vor {{object}}.",
+        "left_other": "{{count}} Datensätze {{object}} der geklonten Datensätze {{parents}} wurden weggelassen: Der Graph dieses Klons endet vor {{object}}.",
+        "atLeast_one": "Mindestens {{count}} Datensatz {{object}} der geklonten Datensätze {{parents}} wurde weggelassen: Der Graph dieses Klons endet vor {{object}}.",
+        "atLeast_other": "Mindestens {{count}} Datensätze {{object}} der geklonten Datensätze {{parents}} wurden weggelassen: Der Graph dieses Klons endet vor {{object}}.",
+        "uncounted": "Die Datensätze {{object}} der geklonten Datensätze {{parents}} konnten nicht gezählt werden: Falls es welche gibt, wurden sie weggelassen, da der Graph dieses Klons vor {{object}} endet.",
+        "deeper": "Ein Klon der Tiefe {{number}} bringt sie mit.",
+        "deeperUncapped": "Ein Klon der Tiefe {{number}} mit einer höheren Objektobergrenze bringt sie mit.",
+        "objectAnd": "{{apiName}} und {{others}}",
+        "object": "{{apiName}}"
+      },
+      "emailTasks": {
+        "given_one": "{{count}} von der Plattform anstelle einer von ihr gelöschten Aufgabe geschrieben und mit deren Inhalt gefüllt.",
+        "given_other": "{{count}} von der Plattform anstelle einer von ihr gelöschten Aufgabe geschrieben und mit deren Inhalt gefüllt.",
+        "madeAgain_one": "{{count}} wieder angelegt wie zuvor: Die Plattform hat sie gelöscht und für den Kontakt keine geschrieben.",
+        "madeAgain_other": "{{count}} wieder angelegt wie zuvor: Die Plattform hat sie gelöscht und für die Kontakte keine geschrieben.",
+        "lost_one": "{{count}} von der Plattform gelöscht und nicht wieder angelegt, im Papierkorb des Ziels ({{ids}}): {{why}}",
+        "lost_other": "{{count}} von der Plattform gelöscht und nicht wieder angelegt, im Papierkorb des Ziels ({{ids}}): {{why}}",
+        "deleted_one": "{{count}} gelöscht: Der wiederholte Lauf hatte sie schon geschrieben.",
+        "deleted_other": "{{count}} gelöscht: Der wiederholte Lauf hatte sie schon geschrieben.",
+        "twice_one": "{{count}} steht neben der, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
+        "twice_other": "{{count}} stehen neben denen, die der wiederholte Lauf geschrieben hat; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
+        "unread": "Nicht alle gesucht: Einige stehen möglicherweise neben denen, die der wiederholte Lauf geschrieben hat. {{why}}"
       }
     },
     "title": {
@@ -11437,6 +11461,14 @@
         "namedBy_other": "über {{field}} referenziert ({{count}} Datensätze)",
         "of_one": "{{field}} ({{count}} Datensatz)",
         "of_other": "{{field}} ({{count}} Datensätze)"
+      },
+      "tasksOfTiedEmails": "(Aufgaben, die die Plattform schrieb, als dieser Lauf ihre E-Mails verknüpfte)",
+      "pastTheGraph": {
+        "atLeast_one": "{{apiName}}: mindestens {{count}} ausgelassen, jenseits des Graphen",
+        "atLeast_other": "{{apiName}}: mindestens {{count}} ausgelassen, jenseits des Graphen",
+        "counted_one": "{{apiName}}: {{count}} ausgelassen, jenseits des Graphen",
+        "counted_other": "{{apiName}}: {{count}} ausgelassen, jenseits des Graphen",
+        "notCounted": "{{apiName}}: ausgelassen, jenseits des Graphen, nicht gezählt"
       }
     },
     "template": {
@@ -11544,7 +11576,20 @@
       "notWith": "Nicht erneut mit {{set}} geschrieben: {{why}}",
       "notReformedWithout": "Nicht erneut ohne {{others}} und mit {{fields}} in einer anderen Form, die niemanden erreicht, geschrieben: {{why}}",
       "notReformedAndWith": "Nicht erneut mit {{fields}} in einer anderen Form, die niemanden erreicht, und mit {{set}} geschrieben: {{why}}",
-      "notReformedWithoutAndWith": "Nicht erneut ohne {{others}}, mit {{fields}} in einer anderen Form, die niemanden erreicht, und mit {{set}} geschrieben: {{why}}"
+      "notReformedWithoutAndWith": "Nicht erneut ohne {{others}}, mit {{fields}} in einer anderen Form, die niemanden erreicht, und mit {{set}} geschrieben: {{why}}",
+      "emailTasks": {
+        "given_one": "{{count}} Aufgabe, die die Plattform löschte, als der Ladevorgang ihre E-Mail verknüpfte: Die Aufgabe, die sie stattdessen schrieb, hat erhalten, was die gelöschte enthielt.",
+        "given_other": "{{count}} Aufgaben, die die Plattform löschte, als der Ladevorgang ihre E-Mails verknüpfte: Die Aufgaben, die sie stattdessen schrieb, haben erhalten, was die gelöschten enthielten.",
+        "madeAgain_one": "{{count}} Aufgabe, die die Plattform löschte, als der Ladevorgang ihre E-Mail mit anderen Personen verknüpfte: wieder angelegt wie zuvor.",
+        "madeAgain_other": "{{count}} Aufgaben, die die Plattform löschte, als der Ladevorgang ihre E-Mails mit anderen Personen verknüpfte: wieder angelegt wie zuvor.",
+        "deleted_one": "{{count}} Aufgabe, die die Plattform für einen Kontakt schrieb, der seine schon hatte: gelöscht.",
+        "deleted_other": "{{count}} Aufgaben, die die Plattform für einen Kontakt schrieb, der seine schon hatte: gelöscht.",
+        "lost_one": "{{count}} Aufgabe, die die Plattform löschte, als der Ladevorgang ihre E-Mail verknüpfte, nicht wieder angelegt, im Papierkorb des Ziels ({{ids}}): {{why}}",
+        "lost_other": "{{count}} Aufgaben, die die Plattform löschte, als der Ladevorgang ihre E-Mails verknüpfte, nicht wieder angelegt, im Papierkorb des Ziels ({{ids}}): {{why}}",
+        "twice_one": "{{count}} Aufgabe, die die Plattform für einen Kontakt schrieb, der seine schon hatte; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
+        "twice_other": "{{count}} Aufgaben, die die Plattform für einen Kontakt schrieb, der seine schon hatte; bitte löschen Sie sie selbst ({{ids}}): {{why}}",
+        "unread": "Die Aufgaben der verknüpften E-Mails wurden nicht alle gesucht: Eine ist möglicherweise doppelt vorhanden. {{why}}"
+      }
     },
     "purge": {
       "leftAtDraft": "Sein Status wurde für die Bereinigung auf {{given}} gesetzt und bleibt so: {{status}} konnte nicht zurückgegeben werden. {{why}}",
@@ -11610,6 +11655,22 @@
     },
     "scenario": {
       "runsNotKept": "Die Läufe werden in diesem Fenster nicht aufbewahrt."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} ohne {{field}} verknüpft: Das Ziel lässt das Feld nicht aktualisieren.",
+      "fixed_other": "{{count}} ohne {{field}} verknüpft: Das Ziel lässt das Feld nicht aktualisieren.",
+      "stopped_one": "{{count}} ohne {{field}} verknüpft: Der Lauf wurde vor der Aktualisierung abgebrochen.",
+      "stopped_other": "{{count}} ohne {{field}} verknüpft: Der Lauf wurde vor der Aktualisierung abgebrochen.",
+      "unsaid_one": "{{count}} ohne {{field}} verknüpft: Das Ziel hat die Aktualisierung ohne Begründung abgelehnt.",
+      "unsaid_other": "{{count}} ohne {{field}} verknüpft: Das Ziel hat die Aktualisierung ohne Begründung abgelehnt.",
+      "refused_one": "{{count}} ohne {{field}} verknüpft: Das Ziel hat die Aktualisierung abgelehnt. {{why}}",
+      "refused_other": "{{count}} ohne {{field}} verknüpft: Das Ziel hat die Aktualisierung abgelehnt. {{why}}"
+    },
+    "emailTasks": {
+      "noUpdate": "der Lauf sendet keine Aktualisierung.",
+      "noInsert": "der Lauf erstellt nichts.",
+      "noDelete": "der Lauf löscht nichts.",
+      "heldUnsaid": "das Ziel hat nicht gesagt, was sie enthielt."
     }
   },
   "grappe": {

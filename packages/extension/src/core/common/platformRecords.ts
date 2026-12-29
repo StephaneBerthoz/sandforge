@@ -2238,6 +2238,11 @@ export function linkedWithoutNote(
   return flagsNotKeptNote(countedByWords(without ?? []));
 }
 
+/** {@link linkedWithoutNote}, a note a field: a refusal holds commas, as what parts two of them does. */
+export function linkedWithoutNotes(without: readonly LinkedWithoutField[]): string[] {
+  return without.flatMap((left) => linkedWithoutNote([left]) ?? []);
+}
+
 function countedByWords(without: readonly LinkedWithoutField[]): FlagsNotKept {
   return new Map(without.map((left) => [withoutWords(left), left.records]));
 }

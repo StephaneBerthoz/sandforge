@@ -26,6 +26,15 @@ const CHOOSE_THEM =
   'A query that chooses [that|those] {{_}} as well brings ' +
   '[it, under its parent|them, each under its parent].';
 const START_FROM_THEM = 'A clone that starts from [that|those] {{_}} brings [it|them].';
+const PAST_THE_GRAPH =
+  '{{count}} {{object}} [record|records] of the {{parents:cloned}} records cloned [was|were] ' +
+  'left out: the graph of this clone stops before {{_}}. ';
+const NOT_COUNTED_PAST_THE_GRAPH =
+  `The {{object}} records of the {{parents:cloned}} records cloned ${NOT_COUNTED}there is was ` +
+  'left out, as the graph of this clone stops before {{_}}. ';
+const DEEPER = 'A clone {{number}} level[|s] deep brings [it|them].';
+const DEEPER_UNCAPPED =
+  'A clone {{number}} level[|s] deep, with a higher cap on its objects, brings [it|them].';
 /** `delete what the run created`, as the runs before 1.96.0 said it in other words. */
 const FROM_THE_COMMAND_LINE = 'From the command line, {{_}} with --remove, then run it again.';
 const RETAKES_IT = 'The run that takes this one up, or a retry, ';
@@ -89,6 +98,16 @@ export const FORGE_LISTS: WordingLists = {
     wording('runNotes.forge.held.notThere', 'the target org does not have {{excluded}}'),
     wording('runNotes.forge.held.excluded', '{{excluded}} is excluded from this run'),
   ],
+  /** The objects of the records cloned, whose rows the graph stops before. */
+  cloned: [
+    wording('runNotes.forge.pastTheGraph.objectAnd', '{{apiName}} and {{others:clonedToo}}'),
+    wording('runNotes.forge.pastTheGraph.object', '{{apiName}}'),
+  ],
+  clonedToo: [
+    wording('runNotes.forge.pastTheGraph.objectAnd', '{{apiName}} and {{others:clonedLast}}'),
+    wording('runNotes.forge.pastTheGraph.object', '{{apiName}}'),
+  ],
+  clonedLast: [wording('runNotes.forge.pastTheGraph.object', '{{apiName}}')],
   /** The object rows are held back for, and why. */
   forWhat: [
     wording('runNotes.forge.forWhat.excluded', '{{excluded}}, [which is |]excluded from this run'),
@@ -432,6 +451,31 @@ const OBJECT_SENTENCES: readonly Wording[] = [
   wording(
     'runNotes.forge.leftOut.usersKept',
     'One that names a user comes when the clone keeps the same owners (--owners same).',
+  ),
+  // What brings them is told with them: by itself, it would be taken for the object's name.
+  wording(
+    ['runNotes.forge.pastTheGraph.atLeast', 'runNotes.forge.pastTheGraph.deeperUncapped'],
+    `At least ${PAST_THE_GRAPH}${DEEPER_UNCAPPED}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.left', 'runNotes.forge.pastTheGraph.deeperUncapped'],
+    `${PAST_THE_GRAPH}${DEEPER_UNCAPPED}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.uncounted', 'runNotes.forge.pastTheGraph.deeperUncapped'],
+    `${NOT_COUNTED_PAST_THE_GRAPH}${DEEPER_UNCAPPED}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.atLeast', 'runNotes.forge.pastTheGraph.deeper'],
+    `At least ${PAST_THE_GRAPH}${DEEPER}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.left', 'runNotes.forge.pastTheGraph.deeper'],
+    `${PAST_THE_GRAPH}${DEEPER}`,
+  ),
+  wording(
+    ['runNotes.forge.pastTheGraph.uncounted', 'runNotes.forge.pastTheGraph.deeper'],
+    `${NOT_COUNTED_PAST_THE_GRAPH}${DEEPER}`,
   ),
   wording('runNotes.forge.leftOut.atLeastUnderAParent', `At least ${UNDER_A_PARENT}`),
   wording('runNotes.forge.leftOut.underAParent', UNDER_A_PARENT),
@@ -808,8 +852,25 @@ const LIMIT_SENTENCES: readonly Wording[] = [
   ),
 ];
 
+/** What became of the tasks of the emails a retry tied, which the platform deletes and writes again. */
+const EMAIL_TASK_SENTENCES: readonly Wording[] = [
+  wording(
+    'runNotes.forge.emailTasks.given',
+    '{{count}} written by the platform in place of one it deleted, and given what that one held.',
+  ),
+  wording(
+    'runNotes.forge.emailTasks.madeAgain',
+    '{{count}} made again as it was: the platform deleted it, and wrote none for its contact.',
+  ),
+  wording(
+    'runNotes.forge.emailTasks.deleted',
+    '{{count}} deleted: the run retried had written them already.',
+  ),
+];
+
 /** Every sentence of a clone that stands whole. */
 export const FORGE_SENTENCES: readonly Wording[] = [
+  ...EMAIL_TASK_SENTENCES,
   ...HELD_SENTENCES,
   ...OBJECT_SENTENCES,
   ...DRAFT_SENTENCES,
@@ -820,6 +881,19 @@ export const FORGE_SENTENCES: readonly Wording[] = [
 
 /** What a clone says before the words of an org: asked last, as each takes in whatever follows it. */
 export const FORGE_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
+  wording(
+    'runNotes.forge.emailTasks.lost',
+    "{{count}} deleted by the platform and not made again, in the target's recycle bin ({{ids}}): " +
+      '{{why}}',
+  ),
+  wording(
+    'runNotes.forge.emailTasks.twice',
+    '{{count}} stand beside those the run retried wrote, for you to delete ({{ids}}): {{why}}',
+  ),
+  wording(
+    'runNotes.forge.emailTasks.unread',
+    'Not all looked up: some may stand beside those the run retried wrote. {{why}}',
+  ),
   wording('runNotes.forge.creatableUnread', 'isObjectCreatable check failed: {{why}}'),
   wording(
     'runNotes.forge.filesUnread',

@@ -19,7 +19,7 @@ import {
   type LateTieWrites,
   type TaskField,
 } from '../../core/common/lateEmailTies.js';
-import { linkedWithoutNote, type SoqlQuery } from '../../core/common/platformRecords.js';
+import { linkedWithoutNotes, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { LoadRecord } from './loadDirectRelations.js';
 
 /** What the load asks the target, and writes it with. */
@@ -111,7 +111,6 @@ export class LoadLateTies {
       reused.delete(reference);
     }
     const given = moved.size - made.size;
-    const leftOut = linkedWithoutNote(without);
     const notes = [
       ...(given > 0
         ? [
@@ -119,7 +118,7 @@ export class LoadLateTies {
               'wrote in their place were given what they held',
           ]
         : []),
-      ...(leftOut ? [`of these, ${leftOut}`] : []),
+      ...linkedWithoutNotes(without).map((note) => `of these, ${note}`),
       ...(made.size > 0
         ? [
             `${made.size} task(s) the platform deleted as the load tied their emails to others: ` +

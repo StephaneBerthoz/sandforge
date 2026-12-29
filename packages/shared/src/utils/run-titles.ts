@@ -59,6 +59,10 @@ const TITLES: readonly Wording[] = [
   wording('runNotes.title.pricesInCurrency', '(prices in the currency written)'),
   wording('runNotes.title.tasksOfEmails', '(tasks the platform wrote with the emails)'),
   wording(
+    'runNotes.title.tasksOfTiedEmails',
+    '(tasks the platform wrote as this run tied their emails)',
+  ),
+  wording(
     'runNotes.title.quoteLines',
     '(quote lines the platform copied from their opportunity products)',
   ),
@@ -142,6 +146,15 @@ const TITLES: readonly Wording[] = [
   wording('runNotes.title.moreOfThem', '{{apiName}} ({{count}} more)'),
   wording('runNotes.title.more', '{{count}} more'),
   wording('runNotes.title.archived', '{{apiName}}: {{count}} archived in the source org'),
+  wording(
+    'runNotes.title.pastTheGraph.atLeast',
+    '{{apiName}}: at least {{count}} left out, past the graph',
+  ),
+  wording('runNotes.title.pastTheGraph.counted', '{{apiName}}: {{count}} left out, past the graph'),
+  wording(
+    'runNotes.title.pastTheGraph.notCounted',
+    '{{apiName}}: left out, past the graph, not counted',
+  ),
   wording(
     'runNotes.title.leftOut.atLeastUnder',
     '{{apiName}}: at least {{count}} left out under {{field}}',

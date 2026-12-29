@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import i18n from '../../i18n';
 import fr from '../../i18n/locales/fr.json';
 import type { FrozenLoadPlanInfo, FrozenLoadReportInfo, FrozenStatusInfo } from '@sandforge/shared';
@@ -1277,7 +1277,7 @@ describe('FrozenLoadTab', () => {
       expect(said.textContent).toContain('bad value: Waiting');
     });
 
-    it('says what became of the tasks of the emails the target held that the load tied', () => {
+    it('says what became of the tasks of the emails the target held that the load tied, in the language of the page', async () => {
       useFrozenStore.setState({
         loadReport: {
           status: 'partial',
@@ -1296,7 +1296,15 @@ describe('FrozenLoadTab', () => {
               reused: 0,
               skippedDuplicates: [],
               failed: [],
-              emailsTiedLate: { emails: 1, notes: ['1 task(s) given', '1 not'], short: true },
+              emailsTiedLate: {
+                emails: 1,
+                notes: [
+                  '1 task(s) the platform deleted as the load tied their emails: the ones it wrote ' +
+                    'in their place were given what they held',
+                  'of these, 1 linked without Status: the target refused the update, STATUS: no',
+                ],
+                short: true,
+              },
             },
           ],
           pass2: { resolved: 0, unresolved: [] },
@@ -1306,13 +1314,25 @@ describe('FrozenLoadTab', () => {
           contractPath: '',
         },
       });
-      render(tab());
-      const said = screen.getByTestId('frozen-report-emails-tied-late');
-      expect(
-        within(said)
-          .getAllByRole('listitem')
-          .map((line) => line.textContent),
-      ).toEqual(['EmailMessageRelation: 1 task(s) given', 'EmailMessageRelation: 1 not']);
+      i18n.addResourceBundle('fr', 'translation', fr, true, true);
+      await i18n.changeLanguage('fr');
+      try {
+        render(tab());
+        const said = await screen.findByTestId('frozen-report-emails-tied-late');
+        await waitFor(() =>
+          expect(
+            within(said)
+              .getAllByRole('listitem')
+              .map((line) => line.textContent),
+          ).toEqual([
+            'EmailMessageRelation: 1 tâche supprimée par la plateforme quand le chargement a ' +
+              "rattaché son e-mail : celle qu'elle a écrite à la place a reçu ce qu'elle contenait.",
+            'EmailMessageRelation: 1 liée sans Status : la cible a refusé la mise à jour. STATUS: no',
+          ]),
+        );
+      } finally {
+        await i18n.changeLanguage('en');
+      }
     });
 
     it('calls a load its verification did not pass partial for the verification, and a sweep’s for the sweep', () => {

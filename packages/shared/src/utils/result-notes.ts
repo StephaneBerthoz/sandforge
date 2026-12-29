@@ -420,6 +420,35 @@ const SCENARIO_SENTENCES: readonly Wording[] = [
   wording('runNotes.scenario.runsNotKept', 'The runs are not kept in this window.'),
 ];
 
+const LINKED_WITHOUT = '[of these, |]{{count}} linked without {{field}}: ';
+const TIED = '{{count}} task(s) the platform deleted as the load tied their emails';
+
+/** What became of the tasks linked to those the platform writes with an email, or as it is tied. */
+const EMAIL_TASK_SENTENCES: readonly Wording[] = [
+  wording('runNotes.linkedWithout.fixed', `${LINKED_WITHOUT}the target does not let it be updated`),
+  wording(
+    'runNotes.linkedWithout.stopped',
+    `${LINKED_WITHOUT}the run was cancelled before it was updated`,
+  ),
+  wording(
+    'runNotes.linkedWithout.unsaid',
+    `${LINKED_WITHOUT}the target refused the update, without saying why`,
+  ),
+  wording(
+    'runNotes.load.emailTasks.given',
+    `${TIED}: the ones it wrote in their place were given what they held`,
+  ),
+  wording('runNotes.load.emailTasks.madeAgain', `${TIED} to others: made again as they were`),
+  wording(
+    'runNotes.load.emailTasks.deleted',
+    '{{count}} task(s) the platform wrote for a contact who had theirs already: deleted',
+  ),
+  wording('runNotes.emailTasks.noUpdate', 'the run sends no update'),
+  wording('runNotes.emailTasks.noInsert', 'the run creates nothing'),
+  wording('runNotes.emailTasks.noDelete', 'the run deletes nothing'),
+  wording('runNotes.emailTasks.heldUnsaid', 'the target did not say what it held'),
+];
+
 /** Every sentence of this file told by what surrounds the org's words, or by itself. */
 export const RESULT_SENTENCES: readonly Wording[] = [
   ...TEMPLATE_SENTENCES,
@@ -433,6 +462,7 @@ export const RESULT_SENTENCES: readonly Wording[] = [
   ...CONTROL_SENTENCES,
   ...SELECTION_SENTENCES,
   ...SCENARIO_SENTENCES,
+  ...EMAIL_TASK_SENTENCES,
 ];
 
 const FOR_SOME_FIELDS =
@@ -441,6 +471,23 @@ const IN_ANOTHER_FORM = 'with another form of {{fields}} that reaches no one';
 
 /** What a result says before the words of an org: asked last, as each takes in whatever follows it. */
 export const RESULT_WORDS_BEFORE_THE_ORGS: readonly Wording[] = [
+  wording(
+    'runNotes.linkedWithout.refused',
+    `${LINKED_WITHOUT}the target refused the update, {{why}}`,
+  ),
+  wording(
+    'runNotes.load.emailTasks.lost',
+    `${TIED}, not made again, in the target's recycle bin ({{ids}}): {{why}}`,
+  ),
+  wording(
+    'runNotes.load.emailTasks.twice',
+    '{{count}} task(s) the platform wrote for a contact who had theirs, for you to delete ' +
+      '({{ids}}): {{why}}',
+  ),
+  wording(
+    'runNotes.load.emailTasks.unread',
+    'the tasks of the emails tied were not all looked up: one may stand twice. {{why}}',
+  ),
   wording(
     'runNotes.again.held',
     '{{count}} record(s) the target already holds could not be written again without ' +

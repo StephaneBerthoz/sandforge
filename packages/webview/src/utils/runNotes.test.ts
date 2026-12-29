@@ -112,6 +112,32 @@ describe('runNoteText', () => {
     );
   });
 
+  it('says what a clone’s graph stopped before, and the depth that brings it', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        '2 AccountContactRelation records of the Account and Contact records cloned were left ' +
+          'out: the graph of this clone stops before AccountContactRelation. A clone 3 levels ' +
+          'deep, with a higher cap on its objects, brings them.',
+      ),
+    ).toBe(
+      '2 enregistrements AccountContactRelation des enregistrements Account et Contact clonés ont ' +
+        "été laissés de côté : le graphe de ce clone s'arrête avant AccountContactRelation. Un " +
+        "clone de profondeur 3, avec un plafond d'objets plus haut, les apporte.",
+    );
+  });
+
+  it('says what a task linked to the platform’s went without, and leaves the refusal whole', async () => {
+    await i18n.changeLanguage('fr');
+    expect(
+      runNoteText(
+        i18n.t,
+        '1 linked without Status: the target refused the update, CUSTOM: done, or closed',
+      ),
+    ).toBe('1 liée sans Status : la cible a refusé la mise à jour. CUSTOM: done, or closed');
+  });
+
   it('counts the fields past the five a sentence names', async () => {
     await i18n.changeLanguage('fr');
     expect(
@@ -210,6 +236,9 @@ describe('runTitleText', () => {
       'Contact, lot 1/3 : 200 enregistrements non écrits',
     );
     expect(said('(node-level skip)')).toBe("(l'objet entier)");
+    expect(said('CaseComment: at least 30 left out, past the graph')).toBe(
+      'CaseComment : au moins 30 laissés de côté, au-delà du graphe',
+    );
   });
 
   it('gives back the name of one record as it came', async () => {

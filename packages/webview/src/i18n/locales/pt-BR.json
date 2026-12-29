@@ -11323,6 +11323,30 @@
         "spent_other": "{{count}} registros não foram enviados em chamadas menores: a execução havia esgotado as {{max}} chamadas menores que se permite.",
         "none_one": "{{count}} registro não foi enviado em chamadas menores: restam hoje poucas solicitações de API na org.",
         "none_other": "{{count}} registros não foram enviados em chamadas menores: restam hoje poucas solicitações de API na org."
+      },
+      "pastTheGraph": {
+        "left_one": "{{count}} registro {{object}} dos registros {{parents}} clonados foi deixado de fora: o grafo deste clone para antes de {{object}}.",
+        "left_other": "{{count}} registros {{object}} dos registros {{parents}} clonados foram deixados de fora: o grafo deste clone para antes de {{object}}.",
+        "atLeast_one": "Pelo menos {{count}} registro {{object}} dos registros {{parents}} clonados foi deixado de fora: o grafo deste clone para antes de {{object}}.",
+        "atLeast_other": "Pelo menos {{count}} registros {{object}} dos registros {{parents}} clonados foram deixados de fora: o grafo deste clone para antes de {{object}}.",
+        "uncounted": "Não foi possível contar os registros {{object}} dos registros {{parents}} clonados: os que existirem foram deixados de fora, pois o grafo deste clone para antes de {{object}}.",
+        "deeper": "Um clone de profundidade {{number}} os traz.",
+        "deeperUncapped": "Um clone de profundidade {{number}}, com um limite de objetos mais alto, os traz.",
+        "objectAnd": "{{apiName}} e {{others}}",
+        "object": "{{apiName}}"
+      },
+      "emailTasks": {
+        "given_one": "{{count}} gravada pela plataforma no lugar de uma que ela excluiu, e preenchida com o que a excluída tinha.",
+        "given_other": "{{count}} gravadas pela plataforma no lugar de uma que ela excluiu, e preenchidas com o que a excluída tinha.",
+        "madeAgain_one": "{{count}} criada de novo como estava: a plataforma a excluiu e não gravou nenhuma para seu contato.",
+        "madeAgain_other": "{{count}} criadas de novo como estavam: a plataforma as excluiu e não gravou nenhuma para seus contatos.",
+        "lost_one": "{{count}} excluída pela plataforma e não criada de novo, na lixeira do destino ({{ids}}): {{why}}",
+        "lost_other": "{{count}} excluídas pela plataforma e não criadas de novo, na lixeira do destino ({{ids}}): {{why}}",
+        "deleted_one": "{{count}} excluída: a execução repetida já a tinha gravado.",
+        "deleted_other": "{{count}} excluídas: a execução repetida já as tinha gravado.",
+        "twice_one": "{{count}} está ao lado da que a execução repetida gravou; exclua-a você mesmo ({{ids}}): {{why}}",
+        "twice_other": "{{count}} estão ao lado das que a execução repetida gravou; exclua-as você mesmo ({{ids}}): {{why}}",
+        "unread": "Nem todas foram procuradas: algumas podem estar ao lado das que a execução repetida gravou. {{why}}"
       }
     },
     "title": {
@@ -11437,6 +11461,14 @@
         "namedBy_other": "apontados por {{field}} ({{count}} registros)",
         "of_one": "{{field}} ({{count}} registro)",
         "of_other": "{{field}} ({{count}} registros)"
+      },
+      "tasksOfTiedEmails": "(tarefas que a plataforma gravou quando esta execução vinculou seus e-mails)",
+      "pastTheGraph": {
+        "atLeast_one": "{{apiName}}: ao menos {{count}} deixado de fora, além do grafo",
+        "atLeast_other": "{{apiName}}: ao menos {{count}} deixados de fora, além do grafo",
+        "counted_one": "{{apiName}}: {{count}} deixado de fora, além do grafo",
+        "counted_other": "{{apiName}}: {{count}} deixados de fora, além do grafo",
+        "notCounted": "{{apiName}}: deixados de fora, além do grafo, não contados"
       }
     },
     "template": {
@@ -11544,7 +11576,20 @@
       "notWith": "Não gravado de novo com {{set}}: {{why}}",
       "notReformedWithout": "Não gravado de novo sem {{others}} e com {{fields}} em outra forma que não alcança ninguém: {{why}}",
       "notReformedAndWith": "Não gravado de novo com {{fields}} em outra forma que não alcança ninguém e com {{set}}: {{why}}",
-      "notReformedWithoutAndWith": "Não gravado de novo sem {{others}}, com {{fields}} em outra forma que não alcança ninguém e com {{set}}: {{why}}"
+      "notReformedWithoutAndWith": "Não gravado de novo sem {{others}}, com {{fields}} em outra forma que não alcança ninguém e com {{set}}: {{why}}",
+      "emailTasks": {
+        "given_one": "{{count}} tarefa que a plataforma excluiu quando a carga vinculou seu e-mail: a que ela gravou no lugar recebeu o que a excluída tinha.",
+        "given_other": "{{count}} tarefas que a plataforma excluiu quando a carga vinculou seus e-mails: as que ela gravou no lugar receberam o que as excluídas tinham.",
+        "madeAgain_one": "{{count}} tarefa que a plataforma excluiu quando a carga vinculou seu e-mail a outras pessoas: criada de novo como estava.",
+        "madeAgain_other": "{{count}} tarefas que a plataforma excluiu quando a carga vinculou seus e-mails a outras pessoas: criadas de novo como estavam.",
+        "deleted_one": "{{count}} tarefa que a plataforma gravou para um contato que já tinha a sua: excluída.",
+        "deleted_other": "{{count}} tarefas que a plataforma gravou para um contato que já tinha a sua: excluídas.",
+        "lost_one": "{{count}} tarefa que a plataforma excluiu quando a carga vinculou seu e-mail, não criada de novo, na lixeira do destino ({{ids}}): {{why}}",
+        "lost_other": "{{count}} tarefas que a plataforma excluiu quando a carga vinculou seus e-mails, não criadas de novo, na lixeira do destino ({{ids}}): {{why}}",
+        "twice_one": "{{count}} tarefa que a plataforma gravou para um contato que já tinha a sua; exclua-a você mesmo ({{ids}}): {{why}}",
+        "twice_other": "{{count}} tarefas que a plataforma gravou para um contato que já tinha a sua; exclua-as você mesmo ({{ids}}): {{why}}",
+        "unread": "As tarefas dos e-mails vinculados não foram todas procuradas: alguma pode estar duas vezes. {{why}}"
+      }
     },
     "purge": {
       "leftAtDraft": "O status dele foi mudado para {{given}} para a purga, e assim fica: não foi possível devolver {{status}}. {{why}}",
@@ -11610,6 +11655,22 @@
     },
     "scenario": {
       "runsNotKept": "As execuções não são mantidas nesta janela."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} vinculada sem {{field}}, que o destino não deixa atualizar.",
+      "fixed_other": "{{count}} vinculadas sem {{field}}, que o destino não deixa atualizar.",
+      "stopped_one": "{{count}} vinculada sem {{field}}: a execução foi cancelada antes da atualização.",
+      "stopped_other": "{{count}} vinculadas sem {{field}}: a execução foi cancelada antes da atualização.",
+      "unsaid_one": "{{count}} vinculada sem {{field}}: o destino recusou a atualização, sem dizer por quê.",
+      "unsaid_other": "{{count}} vinculadas sem {{field}}: o destino recusou a atualização, sem dizer por quê.",
+      "refused_one": "{{count}} vinculada sem {{field}}: o destino recusou a atualização. {{why}}",
+      "refused_other": "{{count}} vinculadas sem {{field}}: o destino recusou a atualização. {{why}}"
+    },
+    "emailTasks": {
+      "noUpdate": "a execução não envia nenhuma atualização.",
+      "noInsert": "a execução não cria nada.",
+      "noDelete": "a execução não exclui nada.",
+      "heldUnsaid": "o destino não disse o que ela tinha."
     }
   },
   "grappe": {

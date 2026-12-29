@@ -18,7 +18,7 @@ import {
 import {
   ACTIVITY_OF_RELATION,
   TASK,
-  linkedWithoutNote,
+  linkedWithoutNotes,
   type SoqlQuery,
 } from '../../../core/common/platformRecords.js';
 import type { ExecutionObjectError } from '../ForgeExecutor.js';
@@ -133,7 +133,6 @@ export class EmailsTiedLate {
     // Deleted or not, they stand for none another email may name.
     for (const id of [...deleted, ...twice.keys()]) this.taken.add(keyOf(id));
     const given = moved.size - made.size;
-    const short = linkedWithoutNote(without);
     return [
       ...(given > 0
         ? [
@@ -147,7 +146,7 @@ export class EmailsTiedLate {
               'contact.',
           ]
         : []),
-      ...(short ? [short] : []),
+      ...linkedWithoutNotes(without),
       ...(lost.size > 0
         ? [
             `${lost.size} deleted by the platform and not made again, in the target's recycle ` +

@@ -11323,6 +11323,30 @@
         "spent_other": "{{count}} enregistrements n'ont pas été envoyés en appels plus petits : l'exécution avait épuisé les {{max}} appels plus petits qu'elle s'autorise.",
         "none_one": "{{count}} enregistrement n'a pas été envoyé en appels plus petits : il reste trop peu de requêtes d'API dans l'org aujourd'hui.",
         "none_other": "{{count}} enregistrements n'ont pas été envoyés en appels plus petits : il reste trop peu de requêtes d'API dans l'org aujourd'hui."
+      },
+      "pastTheGraph": {
+        "left_one": "{{count}} enregistrement {{object}} des enregistrements {{parents}} clonés a été laissé de côté : le graphe de ce clone s'arrête avant {{object}}.",
+        "left_other": "{{count}} enregistrements {{object}} des enregistrements {{parents}} clonés ont été laissés de côté : le graphe de ce clone s'arrête avant {{object}}.",
+        "atLeast_one": "Au moins {{count}} enregistrement {{object}} des enregistrements {{parents}} clonés a été laissé de côté : le graphe de ce clone s'arrête avant {{object}}.",
+        "atLeast_other": "Au moins {{count}} enregistrements {{object}} des enregistrements {{parents}} clonés ont été laissés de côté : le graphe de ce clone s'arrête avant {{object}}.",
+        "uncounted": "Les enregistrements {{object}} des enregistrements {{parents}} clonés n'ont pas pu être comptés : ils ont été laissés de côté, car le graphe de ce clone s'arrête avant {{object}}.",
+        "deeper": "Un clone de profondeur {{number}} les apporte.",
+        "deeperUncapped": "Un clone de profondeur {{number}}, avec un plafond d'objets plus haut, les apporte.",
+        "objectAnd": "{{apiName}} et {{others}}",
+        "object": "{{apiName}}"
+      },
+      "emailTasks": {
+        "given_one": "{{count}} écrite par la plateforme à la place d'une tâche qu'elle a supprimée, et remplie avec ce que celle-ci contenait.",
+        "given_other": "{{count}} écrites par la plateforme à la place d'une tâche qu'elle a supprimée, et remplies avec ce que celle-ci contenait.",
+        "madeAgain_one": "{{count}} recréée telle qu'elle était : la plateforme l'a supprimée sans en écrire pour son contact.",
+        "madeAgain_other": "{{count}} recréées telles qu'elles étaient : la plateforme les a supprimées sans en écrire pour leurs contacts.",
+        "lost_one": "{{count}} supprimée par la plateforme et non recréée, dans la corbeille de la cible ({{ids}}) : {{why}}",
+        "lost_other": "{{count}} supprimées par la plateforme et non recréées, dans la corbeille de la cible ({{ids}}) : {{why}}",
+        "deleted_one": "{{count}} supprimée : l'exécution reprise l'avait déjà écrite.",
+        "deleted_other": "{{count}} supprimées : l'exécution reprise les avait déjà écrites.",
+        "twice_one": "{{count}} fait double emploi avec celle que l'exécution reprise avait écrite ; à vous de la supprimer ({{ids}}) : {{why}}",
+        "twice_other": "{{count}} font double emploi avec celles que l'exécution reprise avait écrites ; à vous de les supprimer ({{ids}}) : {{why}}",
+        "unread": "Toutes n'ont pas été cherchées : certaines peuvent faire double emploi avec celles que l'exécution reprise avait écrites. {{why}}"
       }
     },
     "title": {
@@ -11437,6 +11461,14 @@
         "namedBy_other": "désignés par {{field}} ({{count}} enregistrements)",
         "of_one": "{{field}} ({{count}} enregistrement)",
         "of_other": "{{field}} ({{count}} enregistrements)"
+      },
+      "tasksOfTiedEmails": "(tâches que la plateforme a écrites quand cette exécution a rattaché leurs e-mails)",
+      "pastTheGraph": {
+        "atLeast_one": "{{apiName}} : au moins {{count}} laissé de côté, au-delà du graphe",
+        "atLeast_other": "{{apiName}} : au moins {{count}} laissés de côté, au-delà du graphe",
+        "counted_one": "{{apiName}} : {{count}} laissé de côté, au-delà du graphe",
+        "counted_other": "{{apiName}} : {{count}} laissés de côté, au-delà du graphe",
+        "notCounted": "{{apiName}} : laissés de côté, au-delà du graphe, non comptés"
       }
     },
     "template": {
@@ -11544,7 +11576,20 @@
       "notWith": "Pas réécrit avec {{set}} : {{why}}",
       "notReformedWithout": "Pas réécrit sans {{others}} et avec {{fields}} sous une autre forme qui ne joint personne : {{why}}",
       "notReformedAndWith": "Pas réécrit avec {{fields}} sous une autre forme qui ne joint personne et {{set}} : {{why}}",
-      "notReformedWithoutAndWith": "Pas réécrit sans {{others}}, avec {{fields}} sous une autre forme qui ne joint personne et {{set}} : {{why}}"
+      "notReformedWithoutAndWith": "Pas réécrit sans {{others}}, avec {{fields}} sous une autre forme qui ne joint personne et {{set}} : {{why}}",
+      "emailTasks": {
+        "given_one": "{{count}} tâche supprimée par la plateforme quand le chargement a rattaché son e-mail : celle qu'elle a écrite à la place a reçu ce qu'elle contenait.",
+        "given_other": "{{count}} tâches supprimées par la plateforme quand le chargement a rattaché leurs e-mails : celles qu'elle a écrites à la place ont reçu ce qu'elles contenaient.",
+        "madeAgain_one": "{{count}} tâche supprimée par la plateforme quand le chargement a rattaché son e-mail à d'autres personnes : recréée telle qu'elle était.",
+        "madeAgain_other": "{{count}} tâches supprimées par la plateforme quand le chargement a rattaché leurs e-mails à d'autres personnes : recréées telles qu'elles étaient.",
+        "deleted_one": "{{count}} tâche écrite par la plateforme pour un contact qui avait déjà la sienne : supprimée.",
+        "deleted_other": "{{count}} tâches écrites par la plateforme pour un contact qui avait déjà la sienne : supprimées.",
+        "lost_one": "{{count}} tâche supprimée par la plateforme quand le chargement a rattaché son e-mail, non recréée, dans la corbeille de la cible ({{ids}}) : {{why}}",
+        "lost_other": "{{count}} tâches supprimées par la plateforme quand le chargement a rattaché leurs e-mails, non recréées, dans la corbeille de la cible ({{ids}}) : {{why}}",
+        "twice_one": "{{count}} tâche écrite par la plateforme pour un contact qui avait la sienne ; à vous de la supprimer ({{ids}}) : {{why}}",
+        "twice_other": "{{count}} tâches écrites par la plateforme pour un contact qui avait la sienne ; à vous de les supprimer ({{ids}}) : {{why}}",
+        "unread": "Les tâches des e-mails rattachés n'ont pas toutes été cherchées : l'une d'elles peut y être deux fois. {{why}}"
+      }
     },
     "purge": {
       "leftAtDraft": "Son statut a été mis à {{given}} pour la purge, et le reste : {{status}} n'a pas pu lui être rendu. {{why}}",
@@ -11610,6 +11655,22 @@
     },
     "scenario": {
       "runsNotKept": "Les exécutions ne sont pas conservées dans cette fenêtre."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} liée sans {{field}}, que la cible ne laisse pas mettre à jour.",
+      "fixed_other": "{{count}} liées sans {{field}}, que la cible ne laisse pas mettre à jour.",
+      "stopped_one": "{{count}} liée sans {{field}} : l'exécution a été annulée avant la mise à jour.",
+      "stopped_other": "{{count}} liées sans {{field}} : l'exécution a été annulée avant la mise à jour.",
+      "unsaid_one": "{{count}} liée sans {{field}} : la cible a refusé la mise à jour, sans dire pourquoi.",
+      "unsaid_other": "{{count}} liées sans {{field}} : la cible a refusé la mise à jour, sans dire pourquoi.",
+      "refused_one": "{{count}} liée sans {{field}} : la cible a refusé la mise à jour. {{why}}",
+      "refused_other": "{{count}} liées sans {{field}} : la cible a refusé la mise à jour. {{why}}"
+    },
+    "emailTasks": {
+      "noUpdate": "l'exécution n'envoie aucune mise à jour.",
+      "noInsert": "l'exécution ne crée rien.",
+      "noDelete": "l'exécution ne supprime rien.",
+      "heldUnsaid": "la cible n'a pas dit ce qu'elle contenait."
     }
   },
   "grappe": {

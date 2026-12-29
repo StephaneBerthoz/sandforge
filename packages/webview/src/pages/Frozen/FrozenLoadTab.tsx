@@ -1878,7 +1878,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                       className={`text-xs ${emailsTiedLate.short ? 'text-status-warning' : 'text-text-secondary'}`}
                     >
                       {emailsTiedLate.notes.map((note) => (
-                        <li key={note}>{`${objectApiName}: ${note}`}</li>
+                        <li key={note}>{`${objectApiName}: ${noteText(note)}`}</li>
                       ))}
                     </ul>
                   ),

@@ -45,7 +45,7 @@ import {
   EMAIL_MESSAGE,
   TASK,
   emailOnACase,
-  linkedWithoutNote,
+  linkedWithoutNotes,
   type RowsLeftToThePlatform,
   type SoqlQuery,
 } from '../../../core/common/platformRecords.js';
@@ -373,8 +373,8 @@ export class EmailTasks {
     if (!run.simulated) {
       const { given, without } = await this.give(cleaned, tasks, records, target, to);
       said.given = given;
-      const short = linkedWithoutNote(without);
-      if (short) said.errors.push(reported('insert', records.size, [short]));
+      const short = linkedWithoutNotes(without);
+      if (short.length > 0) said.errors.push(reported('insert', records.size, short));
     }
     for (const [index, record] of records) {
       const row = cleaned[index];
