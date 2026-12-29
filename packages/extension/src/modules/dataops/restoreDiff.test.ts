@@ -204,6 +204,7 @@ describe('heldAfterWrite', () => {
       expect(held).toEqual({
         notHeld: 1,
         fields: { Title: 1 },
+        notHeldIds: [contactId(2)],
         notReadBack: { rows: 2, fields: ['Secret__c'] },
       });
       expect(masked).toHaveBeenCalledTimes(1);
@@ -223,7 +224,11 @@ describe('heldAfterWrite', () => {
         readMasked(['Secret__c']),
       );
 
-      expect(held).toEqual({ notHeld: 2, fields: { Secret__c: 2 } });
+      expect(held).toEqual({
+        notHeld: 2,
+        fields: { Secret__c: 2 },
+        notHeldIds: [contactId(1), contactId(2)],
+      });
     });
 
     it('keeps why the org would not say whether the user reads it in clear', async () => {
