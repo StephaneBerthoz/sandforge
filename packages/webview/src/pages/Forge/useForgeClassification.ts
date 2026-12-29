@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   BaseMessage,
   ForgeClassificationResponse,
+  ForgeClassificationResult,
   ForgeConfig,
   ForgeGraph,
 } from '@sandforge/shared';
@@ -11,7 +12,7 @@ import { useForgeStore } from '../../stores/useForgeStore';
 
 /** Review's read of how the source org classifies the fields of the run's objects. */
 export interface ForgeClassificationState {
-  /** The read is under way. */
+  /** Objects of the run are still to be read, their request sent or about to be. */
   pending: boolean;
   /** Why it could not run at all, from `forge:classification:error`. */
   error: string | null;
@@ -28,6 +29,21 @@ export function requestClassification(sourceOrgId: string, objects: string[]): s
 /** The objects a run writes: the nodes it includes. */
 export function classifiedObjectsOf(graph: Pick<ForgeGraph, 'nodes'>): string[] {
   return graph.nodes.filter((node) => node.included).map((node) => node.objectApiName);
+}
+
+/**
+ * What a read of `objects` that failed whole leaves on the graph: each kept
+ * as one the org did not answer for, which the screens name.
+ */
+export function classificationNotRead(
+  objects: readonly string[],
+  message: string,
+): ForgeClassificationResult {
+  return {
+    objects: [],
+    requests: 0,
+    refused: objects.map((objectApiName) => ({ objectApiName, message })),
+  };
 }
 
 /**
@@ -58,34 +74,36 @@ export function objectsToClassify(
  * object.
  *
  * Only the answer to the last request counts: one that comes back for an
- * earlier graph would put its fields on this one.
+ * earlier graph would put its fields on this one. A read that fails is not
+ * made again here, and lets the run go; an object put back in the run after it
+ * is read all the same.
  */
 export function useForgeClassification(): ForgeClassificationState {
   const config = useForgeStore((s) => s.config);
   const graph = useForgeStore((s) => s.graph);
   const apply = useForgeStore((s) => s.applyOrgClassification);
   const asked = useRef<{ id: string; objects: string[] } | null>(null);
-  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState<readonly string[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const objects = useMemo(
+    () => objectsToClassify(config, graph).filter((name) => !failed.includes(name)),
+    [config, graph, failed],
+  );
 
   useEffect(() => {
-    if (asked.current !== null || !config) return;
-    const objects = objectsToClassify(config, graph);
-    if (objects.length === 0) return;
+    if (asked.current !== null || !config || objects.length === 0) return;
     asked.current = { id: requestClassification(config.sourceOrgId, objects), objects };
-    setPending(true);
     setError(null);
-  }, [config, graph]);
+  }, [config, objects]);
 
   useMessageListener<ForgeClassificationResponse>(
     'forge:classification:response',
     useCallback(
       (msg) => {
         if (asked.current === null || msg.correlationId !== asked.current.id) return;
-        const { objects } = asked.current;
+        const { objects: read } = asked.current;
         asked.current = null;
-        apply(msg.payload, objects);
-        setPending(false);
+        apply(msg.payload, read);
       },
       [apply],
     ),
@@ -93,12 +111,19 @@ export function useForgeClassification(): ForgeClassificationState {
 
   useMessageListener<BaseMessage & { payload: { message: string } }>(
     'forge:classification:error',
-    useCallback((msg) => {
-      if (asked.current === null || msg.correlationId !== asked.current.id) return;
-      setError(msg.payload.message);
-      setPending(false);
-    }, []),
+    useCallback(
+      (msg) => {
+        if (asked.current === null || msg.correlationId !== asked.current.id) return;
+        const { objects: notRead } = asked.current;
+        asked.current = null;
+        setFailed((before) => [...before, ...notRead]);
+        setError(msg.payload.message);
+        // Of no object read: Review opened again reads them again.
+        apply(classificationNotRead(notRead, msg.payload.message), []);
+      },
+      [apply],
+    ),
   );
 
-  return { pending, error };
+  return { pending: objects.length > 0, error };
 }

@@ -319,7 +319,8 @@ export function withPersonalFieldsRead(
 /**
  * `read` with what the reads of this graph's classification before it said:
  * an object put back in the run on Review is read after the others, and what
- * the row says of them stays.
+ * the row says of them stays. One a read had failed on, read since, is no
+ * longer said not read.
  *
  * @param objects - The objects `read` is of.
  */
@@ -333,7 +334,10 @@ export function withClassificationBefore(
     ...read,
     ...(readFor ? { readFor } : {}),
     requests: read.requests + (before?.requests ?? 0),
-    refused: [...(before?.refused ?? []), ...read.refused],
+    refused: [
+      ...(before?.refused ?? []).filter((r) => !objects?.includes(r.objectApiName)),
+      ...read.refused,
+    ],
     hidden: [...(before?.hidden ?? []), ...(read.hidden ?? [])],
     copied: [...(before?.copied ?? []), ...(read.copied ?? [])],
   };

@@ -14,6 +14,7 @@ import { buildMessage } from '../../bridge/messageHelpers';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { startForgeRun } from './startForgeRun';
 import {
+  classificationNotRead,
   classifiedObjectsOf,
   objectsToClassify,
   requestClassification,
@@ -157,19 +158,14 @@ function startDirectRun(): void {
 function takeDirectClassification(type: string, correlationId: unknown, payload: unknown): void {
   const store = useForgeStore.getState();
   if (store.graph === null || !store.takeDirectDiscovery(correlationId)) return;
+  const objects = classifiedObjectsOf(store.graph);
   if (type === 'forge:classification:response') {
-    store.applyOrgClassification(payload as ForgeClassificationResult);
+    store.applyOrgClassification(payload as ForgeClassificationResult, objects);
   } else {
     const said = (payload as { message?: unknown } | undefined)?.message;
-    const message = typeof said === 'string' ? said : '';
-    store.applyOrgClassification({
-      objects: [],
-      requests: 0,
-      refused: classifiedObjectsOf(store.graph).map((objectApiName) => ({
-        objectApiName,
-        message,
-      })),
-    });
+    const read = classificationNotRead(objects, typeof said === 'string' ? said : '');
+    // Of no object read: Review, should the run come back to it, reads them.
+    store.applyOrgClassification(read, []);
   }
   startForgeRun({ reviewSkipped: true });
 }

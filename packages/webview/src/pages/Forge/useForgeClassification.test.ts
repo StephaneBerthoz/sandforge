@@ -77,6 +77,8 @@ const READ: ForgeClassificationResult = {
   refused: [],
 };
 
+const PII = { complianceGroups: ['PII'], classification: 'PII' };
+
 /** The classification requests the hook posted. */
 function requests(): Array<BaseMessage & { payload: { sourceOrgId: string; objects: string[] } }> {
   return mockPostMessage.mock.calls
@@ -184,7 +186,7 @@ describe('useForgeClassification', () => {
       objects: [
         {
           objectApiName: 'Lead',
-          fields: { Origin__c: { complianceGroups: ['PII'], classification: 'PII' } },
+          fields: { Origin__c: PII },
         },
       ],
       requests: 1,
@@ -199,5 +201,59 @@ describe('useForgeClassification', () => {
       refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
     });
     expect(requests()).toHaveLength(2);
+  });
+
+  it('reads an object put back after a read that failed, and says still which objects were not read', () => {
+    // The run started with what the org classifies on it copied as it is.
+    const { result } = renderHook(() => useForgeClassification());
+    fromExtension('forge:classification:error', requests()[0].id, { message: 'TIMEOUT' });
+
+    act(() => useForgeStore.getState().toggleNodeIncluded('Lead'));
+
+    expect(requests().map((message) => message.payload.objects)).toEqual([['Contact'], ['Lead']]);
+    expect(result.current.pending).toBe(true);
+    fromExtension('forge:classification:response', requests()[1].id, {
+      objects: [{ objectApiName: 'Lead', fields: { Origin__c: PII } }],
+      requests: 1,
+      refused: [],
+    });
+
+    expect(result.current).toEqual({ pending: false, error: null });
+    const graph = useForgeStore.getState().graph;
+    expect(graph?.nodes[1]?.anonymizeFields).toEqual(['Email', 'Origin__c']);
+    expect(graph?.classification).toMatchObject({
+      readFor: ['Lead'],
+      refused: [{ objectApiName: 'Contact', message: 'TIMEOUT' }],
+    });
+    expect(requests()).toHaveLength(2);
+  });
+
+  it('reads again, once Review is opened again, the objects a failed read left', () => {
+    const first = renderHook(() => useForgeClassification());
+    fromExtension('forge:classification:error', requests()[0].id, { message: 'TIMEOUT' });
+    first.unmount();
+
+    renderHook(() => useForgeClassification());
+    expect(requests().map((message) => message.payload.objects)).toEqual([
+      ['Contact'],
+      ['Contact'],
+    ]);
+    fromExtension('forge:classification:response', requests()[1].id, READ);
+
+    expect(useForgeStore.getState().graph?.classification).toMatchObject({
+      readFor: ['Contact'],
+      refused: [],
+    });
+  });
+
+  it('holds the run for an object put back while the others are read', () => {
+    const { result } = renderHook(() => useForgeClassification());
+    act(() => useForgeStore.getState().toggleNodeIncluded('Lead'));
+    expect(requests()).toHaveLength(1);
+
+    fromExtension('forge:classification:response', requests()[0].id, READ);
+
+    expect(result.current.pending).toBe(true);
+    expect(requests().map((message) => message.payload.objects)).toEqual([['Contact'], ['Lead']]);
   });
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ForgeConfig, ForgeGraph } from '@sandforge/shared';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { adoptDiscoveredGraph, sendDiscovery } from './directRun';
+import { objectsToClassify } from './useForgeClassification';
 import i18n from '../../i18n';
 
 /** The id each request is sent under, by its type. */
@@ -330,6 +331,23 @@ describe('directRun — a Clone directly that anonymizes, and how the source org
     expect(state.directDiscoveryId).toBeNull();
   });
 
+  it('keeps which objects it read, so that Review reads one put back in the run after it', () => {
+    // Stopped at its gate, the run goes back to Review, where an object left
+    // out is put back: what the org classifies on it was never read.
+    extensionSays(
+      'forge:classification:response',
+      { objects: [], requests: 1, refused: [] },
+      CLASSIFICATION,
+    );
+
+    const { config, graph } = useForgeStore.getState();
+    expect(graph?.classification?.readFor).toEqual(['Contact']);
+    const lead = { ...graph!.nodes[0]!, objectApiName: 'Lead' };
+    expect(objectsToClassify(config, { ...graph!, nodes: [...graph!.nodes, lead] })).toEqual([
+      'Lead',
+    ]);
+  });
+
   it('starts all the same when the org refuses to say, and keeps what it refused for the screens to say', () => {
     const refused = [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }];
     extensionSays(
@@ -339,7 +357,11 @@ describe('directRun — a Clone directly that anonymizes, and how the source org
     );
 
     expect(executedContact()?.anonymizeFields).toEqual(['Email', 'Title', 'Description']);
-    expect(useForgeStore.getState().graph?.classification).toEqual({ requests: 1, refused });
+    expect(useForgeStore.getState().graph?.classification).toEqual({
+      readFor: ['Contact'],
+      requests: 1,
+      refused,
+    });
   });
 
   it('starts all the same when the read fails whole, every object kept as one not read', () => {
@@ -351,6 +373,8 @@ describe('directRun — a Clone directly that anonymizes, and how the source org
 
     expect(executed()?.reviewSkipped).toBe(true);
     expect(useForgeStore.getState().graph?.classification).toEqual({
+      // None was read: Review, gone back to, reads them.
+      readFor: [],
       requests: 0,
       refused: [{ objectApiName: 'Contact', message: 'The read took too long.' }],
     });

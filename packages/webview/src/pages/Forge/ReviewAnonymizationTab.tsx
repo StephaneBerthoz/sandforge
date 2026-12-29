@@ -85,7 +85,8 @@ const ReviewOrgClassification: React.FC<{
       </p>
     );
   }
-  if (state?.error) {
+  // Read for some of them, the notes name those that were not.
+  if (state?.error && !graph?.classification?.readFor?.length) {
     return (
       <p className="text-xs text-status-warning" data-testid="anonymization-classification-error">
         {t('forgeRun.review.classification.error', { error: state.error })}
