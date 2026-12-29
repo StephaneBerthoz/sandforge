@@ -92,7 +92,13 @@ export type OrgReasonCode =
   | 'cliSilent'
   | 'cliUnreadable'
   | 'cliNoReason'
-  | 'noToken';
+  | 'noToken'
+  /** The CLI could not renew the session, and its org refuses it. */
+  | 'loginEnded'
+  /** The same, and the network did not reach the org to ask it: `why` is the network's word. */
+  | 'notReached'
+  /** The same, and the org answered something else: `said` is what it did. */
+  | 'orgAnswered';
 
 /** Why an org is not there: SandForge's own words under a code, or an answer as it came. */
 export interface OrgReason {

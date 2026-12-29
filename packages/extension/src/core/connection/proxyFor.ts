@@ -66,6 +66,18 @@ export function proxyFor(url: string, env: NodeJS.ProcessEnv = process.env): str
   return bypassesProxy(target, variableOf(env, 'no_proxy')) ? undefined : proxy;
 }
 
+/** The environment as `sf` reads its proxy from it: NO_PROXY unread. */
+export function sfEnvironment(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of ['no_proxy', 'NO_PROXY']) delete env[name];
+  return env;
+}
+
+/** Whether `sf` goes to `url` through a proxy SandForge's own calls go past, NO_PROXY naming its host. */
+export function sfGoesAnotherWay(url: string): boolean {
+  return proxyFor(url) !== proxyFor(url, sfEnvironment());
+}
+
 /** An address as a proxy's is written, less what comes before its last `@`: a host, and a port. */
 const HOST_AND_PORT = /^((?:[\w-]+\.)*[\w-]+|\[[\da-f:.]+\])(?::(\d+))?\/?$/i;
 

@@ -199,7 +199,10 @@
       "cliSilent": "la CLI s'est terminée sans rien afficher",
       "cliUnreadable": "la CLI n'a pas dit de quelle org il s'agit",
       "cliNoReason": "la CLI a échoué sans dire pourquoi",
-      "noToken": "la CLI n'a montré aucun jeton d'accès utilisable"
+      "noToken": "la CLI n'a montré aucun jeton d'accès utilisable",
+      "loginEnded": "sa connexion dans la CLI a pris fin",
+      "notReached": "la CLI n'a pas pu renouveler sa session, et l'org n'a pas été jointe : {{why}}",
+      "orgAnswered": "la CLI n'a pas pu renouveler sa session, et l'org a répondu : {{said}}"
     },
     "orgLeftOut": {
       "logIn": "Hors de portée de la Salesforce CLI : {{orgs}}. Reconnectez-vous, avec la CLI ou par Se connecter dans le navigateur.",

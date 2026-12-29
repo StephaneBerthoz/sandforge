@@ -56,6 +56,11 @@ export function orgFailureOf(err: unknown): OrgFailureFacts {
   return failure ? { failure } : {};
 }
 
+/** Whether the network failed the CLI or the call to the org: no login is asked for, which goes through it too. */
+export function networkFailed(reason: string, said: OrgReason | undefined): boolean {
+  return said?.code === 'notReached' || isNetworkError(reason);
+}
+
 /**
  * What brings in an org an import left out.
  *
@@ -68,8 +73,7 @@ export function nextOf(
   said: OrgReason | undefined,
   unreached: boolean,
 ): OrgLeftOutNext {
-  // A login goes through the network that failed.
-  if (isNetworkError(reason)) return 'checkNetwork';
+  if (networkFailed(reason, said)) return 'checkNetwork';
   if (
     said?.code === 'scratchExpired' ||
     said?.code === 'scratchExpiredUndated' ||

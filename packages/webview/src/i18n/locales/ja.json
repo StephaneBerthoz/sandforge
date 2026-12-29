@@ -188,7 +188,10 @@
       "cliSilent": "CLI が何も出力せずに終了しました",
       "cliUnreadable": "CLI がどの組織かを示しませんでした",
       "cliNoReason": "CLI が理由を示さずに失敗しました",
-      "noToken": "CLI が使用できるアクセストークンを示しませんでした"
+      "noToken": "CLI が使用できるアクセストークンを示しませんでした",
+      "loginEnded": "CLI でのログインが終了しています",
+      "notReached": "CLI がセッションを更新できず、組織にも到達できませんでした: {{why}}",
+      "orgAnswered": "CLI がセッションを更新できず、組織は次のように応答しました: {{said}}"
     },
     "orgLeftOut": {
       "logIn": "Salesforce CLI から接続できない組織: {{orgs}}。CLI または「ブラウザでログイン」で、もう一度ログインしてください。",

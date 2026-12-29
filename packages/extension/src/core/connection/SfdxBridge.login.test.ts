@@ -2,7 +2,14 @@ import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SfdxBridge } from './SfdxBridge';
 import type { BrowserLoginRun } from './sfBrowserLogin';
-import type { CliTokenReader, JwtLoginRequest, OrgKindReader, OrgSession } from './SfdxBridge';
+import { NoSfTokenError } from './ConnectionHelper';
+import type {
+  CliTokenReader,
+  JwtLoginRequest,
+  OrgKindReader,
+  OrgSession,
+  SfdxUnreadableOrg,
+} from './SfdxBridge';
 
 vi.mock('child_process', () => ({
   exec: vi.fn(),
@@ -19,15 +26,24 @@ vi.mock('./sfBrowserLogin.js', () => ({ runBrowserLogin }));
 const jsforceConnection = vi.hoisted(() => ({
   options: undefined as unknown,
   query: async (_soql: string): Promise<unknown> => ({ records: [] }),
+  /** What the org answers a call made with its session, by the token it is made with. */
+  request: async (_token: string): Promise<unknown> => ({}),
 }));
 
 vi.mock('./jsforceEntry.js', () => ({
   // The transport a direct connection is given: none of its requests run here.
-  HttpProxyTransport: class {},
+  HttpProxyTransport: class {
+    httpRequest(): never {
+      throw new Error('No request goes out here.');
+    }
+  },
   jsforce: {
     Connection: class {
-      constructor(options: unknown) {
+      constructor(private readonly options: { accessToken?: string }) {
         jsforceConnection.options = options;
+      }
+      request(): Promise<unknown> {
+        return jsforceConnection.request(this.options.accessToken ?? '');
       }
       query(soql: string): Promise<unknown> {
         return jsforceConnection.query(soql);
@@ -878,6 +894,193 @@ describe.skipIf(process.platform === 'win32')('SfdxBridge.findOrgs', () => {
     accessToken: `token-of-${username}`,
   }));
   const aSandbox = vi.fn<OrgKindReader>(async () => ({ sandbox: true }));
+
+  /*
+   * `sf org display` of an org whose login ended exits 0 with the token it had
+   * stored. A sandbox says so in `connectedStatus`; a scratch org gives none,
+   * and only a warning, the one a network that failed leaves too.
+   */
+  describe('a scratch org whose session the CLI could not renew', () => {
+    const STORED = 'stored-token';
+    const WARNING = 'unable to refresh auth for org';
+
+    /** What the display prints of the scratch org, with the warning. */
+    function shownStale(result: Record<string, unknown> = {}): FakeRun {
+      return {
+        stdout: JSON.stringify({
+          status: 0,
+          result: {
+            id: '00D000000000005AAA',
+            username: 'scratch@acme.test',
+            alias: 'feature',
+            instanceUrl: 'https://feature.scratch.my.salesforce.com',
+            apiVersion: '66.0',
+            devHubId: 'hub@acme.test',
+            status: 'Active',
+            expirationDate: '2027-01-20',
+            accessToken: "[REDACTED] Use 'sf org auth show-access-token' to view",
+            ...result,
+          },
+          warnings: [WARNING],
+        }),
+      };
+    }
+
+    /** The import of that org, its reads of the token answered in order, the last one for good. */
+    async function imported(
+      reads: Array<Awaited<ReturnType<CliTokenReader>> | Error>,
+      result?: Record<string, unknown>,
+    ) {
+      displaysByUser({ 'scratch@acme.test': shownStale(result) });
+      const read = vi.fn<CliTokenReader>(async () => {
+        const next = reads.length > 1 ? reads.shift()! : reads[0]!;
+        if (next instanceof Error) throw next;
+        return next;
+      });
+      const leftOut: SfdxUnreadableOrg[] = [];
+      const found = await new SfdxBridge(read, aSandbox).findOrgs(['scratch@acme.test'], (org) =>
+        leftOut.push(org),
+      );
+      return { found, leftOut, read };
+    }
+
+    /** The org refuses the tokens named, as it refuses a session that ended, and takes any other. */
+    function orgRefuses(...tokens: string[]) {
+      const asked = vi.fn(async (token: string) => {
+        if (!tokens.includes(token)) return {};
+        throw Object.assign(new Error('Session expired or invalid'), {
+          errorCode: 'INVALID_SESSION_ID',
+        });
+      });
+      jsforceConnection.request = asked;
+      return asked;
+    }
+
+    afterEach(() => {
+      jsforceConnection.request = async () => ({});
+    });
+
+    it('is left out, its login said to have ended, when the org refuses the token the CLI had stored', async () => {
+      const asked = orgRefuses(STORED);
+
+      const { found, leftOut, read } = await imported([{ accessToken: STORED, notRenewed: true }]);
+
+      expect(found).toEqual([]);
+      expect(leftOut).toEqual([
+        {
+          username: 'scratch@acme.test',
+          alias: 'feature',
+          orgId: '00D000000000005AAA',
+          reason: 'its login in the Salesforce CLI has ended',
+          said: { text: 'its login in the Salesforce CLI has ended', code: 'loginEnded' },
+          why: 'notConnected',
+        },
+      ]);
+      // Read again once the org had answered: the network was there by then.
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(asked).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left out the same by a CLI that prints the stored token in its display', async () => {
+      orgRefuses(STORED);
+
+      const { found, leftOut } = await imported([{ accessToken: STORED, notRenewed: true }], {
+        accessToken: STORED,
+      });
+
+      expect(found).toEqual([]);
+      expect(leftOut[0]?.said?.code).toBe('loginEnded');
+    });
+
+    it('is left out the same when the CLI gives no token at all the second time', async () => {
+      orgRefuses(STORED);
+
+      const { leftOut } = await imported([
+        { accessToken: STORED, notRenewed: true },
+        new NoSfTokenError('nothing it could renew'),
+      ]);
+
+      expect(leftOut[0]?.said?.code).toBe('loginEnded');
+    });
+
+    it('is imported with the token the CLI renews once the network is back, never said ended for a passing cut', async () => {
+      orgRefuses(STORED);
+
+      const { found, leftOut } = await imported([
+        { accessToken: STORED, notRenewed: true },
+        { accessToken: 'renewed-token' },
+      ]);
+
+      expect(leftOut).toEqual([]);
+      expect(found[0]?.credentials.accessToken).toBe('renewed-token');
+      expect(found[0]?.org).toMatchObject({ status: 'connected', orgType: 'Scratch' });
+    });
+
+    it('is imported when the org still takes the token the CLI had stored', async () => {
+      orgRefuses();
+
+      const { found, leftOut } = await imported([{ accessToken: STORED, notRenewed: true }]);
+
+      expect(leftOut).toEqual([]);
+      expect(found[0]?.credentials.accessToken).toBe(STORED);
+    });
+
+    it('is left out for the network, its login not said to have ended, when nothing reaches the org', async () => {
+      jsforceConnection.request = async () => {
+        throw Object.assign(new Error('getaddrinfo ENOTFOUND feature.scratch'), {
+          code: 'ENOTFOUND',
+        });
+      };
+
+      const { found, leftOut, read } = await imported([{ accessToken: STORED, notRenewed: true }]);
+
+      expect(found).toEqual([]);
+      expect(leftOut[0]).toMatchObject({
+        said: { code: 'notReached', params: { why: 'ENOTFOUND' } },
+        why: 'notConnected',
+      });
+      expect(leftOut[0]?.reason).not.toMatch(/ended/);
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left out with what the org answered, when it neither takes the token nor refuses it', async () => {
+      jsforceConnection.request = async () => {
+        throw new Error('Salesforce answered HTTP 420 with a web page.');
+      };
+
+      const { leftOut } = await imported([{ accessToken: STORED, notRenewed: true }]);
+
+      expect(leftOut[0]?.said).toMatchObject({
+        code: 'orgAnswered',
+        params: { said: 'Salesforce answered HTTP 420 with a web page.' },
+      });
+    });
+
+    it('asks nothing of a scratch org whose session the CLI renewed', async () => {
+      const asked = orgRefuses(STORED);
+
+      const { found, read } = await imported([{ accessToken: 'live-token' }]);
+
+      expect(found[0]?.credentials.accessToken).toBe('live-token');
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('says why a sign-in could not read it back, and not that the CLI gave no token', async () => {
+      orgRefuses(STORED);
+      displaysByUser({ 'scratch@acme.test': shownStale() });
+      const read = vi.fn<CliTokenReader>(async () => ({ accessToken: STORED, notRenewed: true }));
+
+      await expect(
+        new SfdxBridge(read, aSandbox).findOrg('scratch@acme.test'),
+      ).rejects.toMatchObject({
+        message:
+          'The Salesforce CLI has no session for scratch@acme.test that its org takes: its login ' +
+          'in the Salesforce CLI has ended',
+        words: { reason: { code: 'loginEnded' } },
+      });
+    });
+  });
 
   it('displays each user asked, alone, and never runs sf org list, which calls every org', async () => {
     const seen = displaysByUser({

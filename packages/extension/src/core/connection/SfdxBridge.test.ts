@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { SfdxBridge } from './SfdxBridge';
 import type { CliTokenReader, SfdxImportResult, SfdxUnreadableOrg } from './SfdxBridge';
+import type { HeldSessionAsk } from './heldSession';
 import { SfNoAnswerError } from './SfNoAnswerError';
 import { logger } from '../../logger.js';
 
@@ -111,6 +112,7 @@ const limitGivenToExec = (ms: number): { timeout?: number } =>
 describe('SfdxBridge', () => {
   let bridge: SfdxBridge;
   let readToken: ReturnType<typeof vi.fn<CliTokenReader>>;
+  let askOrg: ReturnType<typeof vi.fn<HeldSessionAsk>>;
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -119,7 +121,8 @@ describe('SfdxBridge', () => {
     readToken = vi.fn<CliTokenReader>(async (username) => ({
       accessToken: liveTokenOf(username),
     }));
-    bridge = new SfdxBridge(readToken);
+    askOrg = vi.fn<HeldSessionAsk>(async () => undefined);
+    bridge = new SfdxBridge(readToken, undefined, undefined, askOrg);
   });
 
   describe('isCliAvailable', () => {
@@ -927,6 +930,38 @@ describe('SfdxBridge', () => {
       expect(results).toEqual([]);
       expect(unreadable.map((org) => org.said)).toEqual([
         { text: 'the Salesforce CLI showed no usable access token', code: 'noToken' },
+      ]);
+    });
+
+    it('leaves out an org the CLI could not renew and that refuses the token it had stored', async () => {
+      listing(UAT, DEV);
+      readToken.mockImplementation(async (username) =>
+        username === 'admin@uat.example'
+          ? { accessToken: 'stored-token', notRenewed: true }
+          : { accessToken: liveTokenOf(username) },
+      );
+      askOrg.mockRejectedValue(
+        Object.assign(new Error('Session expired or invalid'), { errorCode: 'INVALID_SESSION_ID' }),
+      );
+      const unreadable: SfdxUnreadableOrg[] = [];
+
+      const results = await bridge.listOrgs((org) => {
+        unreadable.push(org);
+      });
+
+      expect(results.map(({ org }) => org.alias)).toEqual(['dev']);
+      expect(askOrg.mock.calls).toEqual([
+        [{ instanceUrl: UAT.instanceUrl, accessToken: 'stored-token' }],
+      ]);
+      expect(unreadable).toEqual([
+        {
+          username: 'admin@uat.example',
+          alias: 'uat',
+          orgId: '00D000000000001AAA',
+          reason: 'its login in the Salesforce CLI has ended',
+          said: { text: 'its login in the Salesforce CLI has ended', code: 'loginEnded' },
+          why: 'notConnected',
+        },
       ]);
     });
 

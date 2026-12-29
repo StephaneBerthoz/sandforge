@@ -1103,6 +1103,33 @@ describe('OrgHandler', () => {
       expect(posted.some((m) => m.type === 'notification')).toBe(false);
     });
 
+    it('answers it for a scratch org whose session its org refuses, which the CLI says in no word', async () => {
+      const reason = 'its login in the Salesforce CLI has ended';
+      const posted = await reconnect(reason, { text: reason, code: 'loginEnded' });
+
+      expect(posted.find((m) => m.type === 'org:error')?.payload).toMatchObject({
+        code: 'CLI_LOGIN_ENDED',
+      });
+      expect(posted.some((m) => m.type === 'notification')).toBe(false);
+      expect(posted.some((m) => m.type === 'org:statusChanged')).toBe(false);
+    });
+
+    it('does not say the login ended of an org the network did not reach', async () => {
+      const reason = 'the CLI could not renew its session, and the org was not reached: timed out';
+      const posted = await reconnect(reason, {
+        text: reason,
+        code: 'notReached',
+        params: { why: 'the proxy answered HTTP 407' },
+      });
+
+      const error = posted.find((m) => m.type === 'org:error')?.payload;
+      expect(error).toMatchObject({
+        code: 'SFDX_IMPORT_FAILED',
+        leftOut: [{ org: 'acme-dev', next: 'checkNetwork' }],
+      });
+      expect(JSON.stringify(error)).not.toContain('Log in to each again');
+    });
+
     it('keeps the words of a scratch org past its date, which no login brings back', async () => {
       const posted = await reconnect('a scratch org that expired on 2026-10-01');
 

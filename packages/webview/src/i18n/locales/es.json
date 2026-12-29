@@ -199,7 +199,10 @@
       "cliSilent": "la CLI terminó sin mostrar nada",
       "cliUnreadable": "la CLI no dijo de qué org se trata",
       "cliNoReason": "la CLI falló sin decir por qué",
-      "noToken": "la CLI no mostró ningún token de acceso utilizable"
+      "noToken": "la CLI no mostró ningún token de acceso utilizable",
+      "loginEnded": "su inicio de sesión en la CLI ha terminado",
+      "notReached": "la CLI no pudo renovar su sesión, y no se llegó a la org: {{why}}",
+      "orgAnswered": "la CLI no pudo renovar su sesión, y la org respondió: {{said}}"
     },
     "orgLeftOut": {
       "logIn": "Fuera del alcance de la Salesforce CLI: {{orgs}}. Vuelva a iniciar sesión, con la CLI o con Iniciar sesión en el navegador.",

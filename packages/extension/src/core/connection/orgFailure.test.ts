@@ -63,6 +63,13 @@ describe('nextOf', () => {
     expect(nextOf(reason, { text: reason }, unreached)).toBe(next);
   });
 
+  it('asks for no login where the network failed the call to the org, and for one where it ended', () => {
+    const said = (code: 'notReached' | 'loginEnded') =>
+      nextOf('no word of the network here', { text: '', code }, true);
+    expect(said('notReached')).toBe('checkNetwork');
+    expect(said('loginEnded')).toBe('logIn');
+  });
+
   it('says to create a new one of a scratch org that expired or was deleted, and of no other', () => {
     const gone = 'a scratch org';
     expect(nextOf(gone, { text: gone, code: 'scratchExpired' }, true)).toBe('createNew');

@@ -14,6 +14,8 @@ import { typeTarget } from '../precheck/orgKindLive.js';
 import type { TypedTarget } from '../precheck/orgKindLive.js';
 import { isUsableAccessToken, refreshTokenViaCli, withDeadline } from './ConnectionHelper.js';
 import type { CliCredentials } from './ConnectionHelper.js';
+import { HeldSessionError, askTheOrg, sessionTheOrgTakes } from './heldSession.js';
+import type { HeldSessionAsk } from './heldSession.js';
 import { PanelWordedError, orgReasonOf } from './orgFailure.js';
 import {
   describeSfVariables,
@@ -37,7 +39,7 @@ import {
 } from './sfRun.js';
 import type { FileRun } from './sfRun.js';
 import type { SfDocument } from './sfDocument.js';
-import { sfDocumentOf } from './sfDocument.js';
+import { sessionNotRenewed, sfDocumentOf } from './sfDocument.js';
 import { SfNoAnswerError, sfIsMissing } from './SfNoAnswerError.js';
 import { runBrowserLogin } from './sfBrowserLogin.js';
 import { homedir } from 'node:os';
@@ -501,6 +503,8 @@ export interface SfdxOrgEntry {
   orgEdition?: string;
   /** The org's own name (`Organization.Name`), as the CLI lists it. */
   name?: string;
+  /** A display alone: the CLI could not renew the session, whose stored token it shows. */
+  notRenewed?: true;
 }
 
 /**
@@ -592,7 +596,8 @@ async function readKindFromTheOrg(session: OrgSession): Promise<TypedTarget> {
 /**
  * An org the CLI lists that an import leaves out: one it lists as connected
  * but gave no access token for (`noToken`), or one it cannot reach — a ping
- * that failed, a revoked token, a scratch org past its date (`notConnected`).
+ * that failed, a login that ended, a scratch org past its date
+ * (`notConnected`).
  */
 export interface SfdxUnreadableOrg {
   username: string;
@@ -668,11 +673,14 @@ export class SfdxBridge {
    *   default, its Organization record.
    * @param homeDir - The home directory whose `.sfdx` folder the CLI keeps
    *   its orgs in; the user's own by default.
+   * @param askOrg - Asks an org whether it takes a session the CLI said it
+   *   could not renew; by default, with one call to it.
    */
   constructor(
     private readonly readToken: CliTokenReader = refreshTokenViaCli,
     private readonly readKind: OrgKindReader = readKindFromTheOrg,
     private readonly homeDir: () => string = homedir,
+    private readonly askOrg: HeldSessionAsk = askTheOrg,
   ) {}
 
   /**
@@ -804,6 +812,7 @@ export class SfdxBridge {
           orgId: entry.orgId,
           reason: extractErrorMessage(failed),
           said: orgReasonOf(failed),
+          ...(failed instanceof HeldSessionError ? { why: 'notConnected' } : {}),
         });
       }
     }
@@ -835,10 +844,13 @@ export class SfdxBridge {
     try {
       entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
-      throw new PanelWordedError(
-        `The Salesforce CLI gave no access token for ${shown.username}: ${extractErrorMessage(err)}`,
-        { reason: orgReasonOf(err) },
-      );
+      const gave =
+        err instanceof HeldSessionError
+          ? `has no session for ${shown.username} that its org takes`
+          : `gave no access token for ${shown.username}`;
+      throw new PanelWordedError(`The Salesforce CLI ${gave}: ${extractErrorMessage(err)}`, {
+        reason: orgReasonOf(err),
+      });
     }
     return this.mapToSalesforceOrg(await this.typedByTheOrg(entry));
   }
@@ -922,7 +934,8 @@ export class SfdxBridge {
     try {
       entry = await this.withUsableToken(shown, { instanceUrl: shown.instanceUrl });
     } catch (err: unknown) {
-      return leftOut(extractErrorMessage(err), orgReasonOf(err), 'noToken', shown);
+      const why = err instanceof HeldSessionError ? 'notConnected' : 'noToken';
+      return leftOut(extractErrorMessage(err), orgReasonOf(err), why, shown);
     }
     return { found: this.mapToSalesforceOrg(await this.typedByTheOrg(entry)) };
   }
@@ -968,6 +981,7 @@ export class SfdxBridge {
       ...(scratch && org.status ? { status: org.status } : {}),
       ...(scratch && org.expirationDate ? { expirationDate: org.expirationDate } : {}),
       ...(scratch && org.edition ? { orgEdition: org.edition } : {}),
+      ...(sessionNotRenewed(document) ? { notRenewed: true as const } : {}),
     };
   }
 
@@ -1245,18 +1259,30 @@ export class SfdxBridge {
 
   /**
    * `entry` holding a token that can be used: its own, or one read from the
-   * CLI when the listing hides it.
+   * CLI when the listing hides it. One the CLI could not renew is taken only
+   * where the org takes it ({@link sessionTheOrgTakes}).
    *
-   * @throws When the CLI gives none; the message says why.
+   * @throws When the CLI gives none, or one the org does not take; the message says why.
    */
   private async withUsableToken(
     entry: SfdxOrgEntry,
     shown?: { instanceUrl: string },
   ): Promise<SfdxOrgEntry> {
-    if (isUsableAccessToken(entry.accessToken)) return entry;
-    const live = await (shown
-      ? this.readToken(entry.username, shown)
-      : this.readToken(entry.username));
+    const readAgain = (): Promise<CliCredentials> =>
+      shown ? this.readToken(entry.username, shown) : this.readToken(entry.username);
+    const { accessToken } = entry;
+    if (isUsableAccessToken(accessToken) && entry.notRenewed !== true) return entry;
+    let live: CliCredentials = isUsableAccessToken(accessToken)
+      ? { accessToken, notRenewed: true }
+      : await readAgain();
+    if (live.notRenewed === true && isUsableAccessToken(live.accessToken)) {
+      const held = {
+        instanceUrl: live.instanceUrl ?? entry.instanceUrl,
+        accessToken: live.accessToken,
+        ...(entry.instanceApiVersion ? { apiVersion: entry.instanceApiVersion } : {}),
+      };
+      live = await sessionTheOrgTakes(held, readAgain, this.askOrg);
+    }
     if (!isUsableAccessToken(live.accessToken)) {
       throw new PanelWordedError('the Salesforce CLI showed no usable access token', {
         reason: { code: 'noToken' },

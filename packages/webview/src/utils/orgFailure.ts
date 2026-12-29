@@ -24,6 +24,9 @@ const REASON_KEYS: Readonly<Record<OrgReasonCode, string>> = {
   cliUnreadable: 'common.orgReason.cliUnreadable',
   cliNoReason: 'common.orgReason.cliNoReason',
   noToken: 'common.orgReason.noToken',
+  loginEnded: 'common.orgReason.loginEnded',
+  notReached: 'common.orgReason.notReached',
+  orgAnswered: 'common.orgReason.orgAnswered',
 };
 
 /** What each group of orgs left out is told, the group most of a login's concern first. */

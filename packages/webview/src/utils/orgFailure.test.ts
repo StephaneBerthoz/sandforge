@@ -40,6 +40,20 @@ describe('orgFailureWords', () => {
     expect(words).not.toContain('scratch');
   });
 
+  it('says of an org whose session the CLI could not renew what the org, or the network, answered', () => {
+    const words = (reason: OrgLeftOut['reason'], next: OrgLeftOut['next']) =>
+      orgFailureWords({ leftOut: [{ org: 'dev', reason, next }] }, t);
+    expect(words({ text: '', code: 'loginEnded' }, 'logIn')).toContain(
+      'dev (its login in the CLI has ended). Log in again',
+    );
+    expect(
+      words({ text: '', code: 'notReached', params: { why: 'ENOTFOUND' } }, 'checkNetwork'),
+    ).toContain('and the org was not reached: ENOTFOUND). Check');
+    expect(
+      words({ text: '', code: 'orgAnswered', params: { said: 'HTTP 503' } }, 'logIn'),
+    ).toContain('and the org answered: HTTP 503)');
+  });
+
   it('says why the org of a sign-in was not read back, after what adds it', () => {
     expect(
       orgFailureWords(

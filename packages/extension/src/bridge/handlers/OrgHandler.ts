@@ -33,7 +33,6 @@ import {
   orgUpdatePayloadSchema,
 } from '../validatePayload.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { isNetworkError } from '../../core/common/isNetworkError.js';
 import {
   getConnectionPool,
   getJsforceConnection,
@@ -53,6 +52,7 @@ import { ExternalBrowserAdapter } from '../../adapters/browser/ExternalBrowserAd
 import { cliLoginEnded } from '../../core/connection/cliLoginEnded.js';
 import {
   PanelWordedError,
+  networkFailed,
   nextOf,
   orgFailureOf,
   orgReasonOf,
@@ -496,7 +496,9 @@ export class OrgHandler implements DomainHandler {
         // One org whose login ended is no failure of the import: the page opens
         // the browser sign-in on it and says why, where a red error named the
         // command to type.
-        if (chosen?.length === 1 && unreadable.every((org) => cliLoginEnded(org.reason))) {
+        const ended = ({ said, reason }: SfdxUnreadableOrg): boolean =>
+          said?.code === 'loginEnded' || cliLoginEnded(reason);
+        if (chosen?.length === 1 && unreadable.every(ended)) {
           this.failConnect(msg, CLI_LOGIN_ENDED_MESSAGE, 'CLI_LOGIN_ENDED');
           return;
         }
@@ -681,7 +683,7 @@ export class OrgHandler implements DomainHandler {
     const noToken = unreadable.filter((org) => org.why !== 'notConnected');
     const left = unreadable.filter((org) => org.why === 'notConnected');
     // A login goes through the network that failed: none is asked for.
-    const noWay = left.filter((org) => isNetworkError(org.reason));
+    const noWay = left.filter((org) => networkFailed(org.reason, org.said));
     const notConnected = left.filter((org) => !noWay.includes(org));
     const message = [
       ...(noWay.length > 0

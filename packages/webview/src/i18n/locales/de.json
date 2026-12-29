@@ -199,7 +199,10 @@
       "cliSilent": "die CLI wurde beendet und hat nichts ausgegeben",
       "cliUnreadable": "die CLI hat nicht gemeldet, um welche Org es sich handelt",
       "cliNoReason": "die CLI ist ohne Angabe eines Grundes fehlgeschlagen",
-      "noToken": "die CLI hat kein verwendbares Zugriffstoken angezeigt"
+      "noToken": "die CLI hat kein verwendbares Zugriffstoken angezeigt",
+      "loginEnded": "ihre Anmeldung in der CLI ist abgelaufen",
+      "notReached": "die CLI konnte ihre Sitzung nicht erneuern, und die Org wurde nicht erreicht: {{why}}",
+      "orgAnswered": "die CLI konnte ihre Sitzung nicht erneuern, und die Org antwortete: {{said}}"
     },
     "orgLeftOut": {
       "logIn": "Für die Salesforce CLI nicht erreichbar: {{orgs}}. Melden Sie sich erneut an, mit der CLI oder über „Im Browser anmelden“.",

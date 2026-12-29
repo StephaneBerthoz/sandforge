@@ -40,7 +40,12 @@ import {
   sfDisplayFailure,
   SfSessionError,
 } from './sfFailure.js';
-import { namedProxyFor, proxyFor } from '../src/core/connection/proxyFor.js';
+import {
+  namedProxyFor,
+  proxyFor,
+  sfEnvironment,
+  sfGoesAnotherWay,
+} from '../src/core/connection/proxyFor.js';
 import { hearRefusedSession, noteRefusedSession } from '../src/core/connection/refusedSession.js';
 import { kindShown, signInLine } from '../src/core/connection/signInLine.js';
 import { withTokenFreeIdentity } from '../src/core/connection/tokenFreeIdentity.js';
@@ -127,18 +132,6 @@ type ShownSession = z.infer<typeof shownSchema>;
 /** Where every org signs in, a Dev Hub `sf` does not name among them. */
 const SIGN_IN_HOST = 'https://login.salesforce.com';
 
-/** The environment as `sf` reads its proxy from it: NO_PROXY unread. */
-function withoutNoProxy(): NodeJS.ProcessEnv {
-  const env = { ...process.env };
-  for (const name of ['no_proxy', 'NO_PROXY']) delete env[name];
-  return env;
-}
-
-/** Whether `sf` goes to `url` through a proxy SandForge's own calls go past, NO_PROXY naming its host. */
-function sfGoesAnotherWay(url: string): boolean {
-  return proxyFor(url) !== proxyFor(url, withoutNoProxy());
-}
-
 /**
  * Refuse `alias` with why nothing at `url` is reached from here, when nothing
  * is: asked where `sf` failed as it does with no network, or behind a proxy
@@ -171,7 +164,7 @@ async function refuseNotReached(
  * @param before - What `sf` did not do, for an org that answered SandForge.
  */
 async function refuseSfNotReached(alias: string, url: string, before?: string): Promise<void> {
-  await refuseNotReached(alias, url, withoutNoProxy(), before);
+  await refuseNotReached(alias, url, sfEnvironment(), before);
 }
 
 /** The refusal of an org `sf org display` did not show, for the network where it is to blame. */
