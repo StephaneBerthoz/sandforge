@@ -137,6 +137,8 @@ function orgs(
     keyless?: boolean;
     /** Whether the target refuses the reads of its contacts. */
     refuseReads?: boolean;
+    /** Whether it refuses to say which account each contact to delete is under. */
+    refuseLookups?: boolean;
     /** Where the run keeps its watermarks, in place of {@link orgs}' own. */
     deltaStore?: SyncDeltaStore;
   } = {},
@@ -247,7 +249,9 @@ function orgs(
   /** What the target answers of the contacts under the accounts a statement names. */
   const queryTargetRows = async (soql: string) => {
     calls.push(soql);
-    if (given.refuseReads) throw new Error('INSUFFICIENT_ACCESS: no read of Contact');
+    if (given.refuseReads || (given.refuseLookups && soql.includes('WHERE Id IN'))) {
+      throw new Error('INSUFFICIENT_ACCESS: no read of Contact');
+    }
     const [, fields, name, lookup, ids] =
       /^SELECT (.+) FROM (\w+) WHERE (\w+) IN \((.+)\)$/.exec(soql) ?? [];
     return [...target.values()]
@@ -317,18 +321,43 @@ describe('the deletions of a delta run', () => {
     ]);
   });
 
-  it('take a record before the one it hangs from', async () => {
+  it('leave a contact to go with its account, which the removal of the run brings back with it', async () => {
     const pair = orgs();
     pair.source.Contact = [];
     pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
 
     const result = await pair.run();
 
-    expect(pair.writes()).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    // Deleted on its own first, the contact stayed in the recycle bin for good.
+    expect(pair.writes()).toEqual(['upsert Account', 'delete Account']);
+    expect(pair.target.has(CT)).toBe(false);
+    expect(result.status).toBe('success');
     expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
+    expect(pair.marks.get('Contact')?.watermark).toBe(LATEST);
   });
 
-  it('take a contact before its account when a cycle of lookups has the contacts written first', async () => {
+  it('take the contacts of an account the target refuses to delete, and the account once more', async () => {
+    const pair = orgs({ refuseDelete: 'Account' });
+    pair.source.Contact = [];
+    pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
+
+    const result = await pair.run();
+
+    expect(pair.writes()).toEqual([
+      'upsert Account',
+      'delete Account',
+      'delete Contact',
+      'delete Account',
+    ]);
+    const [accounts, contacts] = result.objectResults;
+    expect(accounts.delta).toMatchObject({ deleted: 0, deleteFailed: 1 });
+    expect(contacts.delta).toMatchObject({ deleted: 1, deleteFailed: 0, recorded: LATEST });
+    // The contact is not looked for again, the account is.
+    expect(pair.marks.get('Account')?.watermark).toBe(FIRST);
+    expect(result.status).toBe('partial');
+  });
+
+  it('leave a contact to go with its account when a cycle of lookups has the contacts written first', async () => {
     const pair = orgs({ cycle: true, run: { objects: CONTACTS_FIRST } });
     pair.source.Contact = [];
     pair.deleted.Contact = [{ Id: C, Ext_Id__c: 'C' }];
@@ -336,7 +365,7 @@ describe('the deletions of a delta run', () => {
     expect((await pair.simulate()).objects.map((o) => o.delete)).toEqual([1, 1]);
     const result = await pair.run();
 
-    expect(pair.writes()).toEqual(['upsert Account', 'delete Contact', 'delete Account']);
+    expect(pair.writes()).toEqual(['upsert Account', 'delete Account']);
     expect(result.status).toBe('success');
     expect(result.objectResults.map((r) => r.delta?.deleted)).toEqual([1, 1]);
   });
@@ -599,10 +628,11 @@ describe('the deletions of a delta run', () => {
     ['with a filter', "LastName = 'C'"],
     ['without one', undefined],
   ])(
-    'keep the account of a contact the target refuses to delete, an object %s, and send to that refusal',
+    'keep the account of a contact the target refuses to delete on its own, an object %s, and send to that refusal',
     async (_which, contactsWhere) => {
       const given: Parameters<typeof orgs>[0] = {
         refuseDelete: 'Contact',
+        refuseLookups: true,
         ...(contactsWhere ? { contactsWhere } : {}),
       };
       const pair = orgs(given);
@@ -616,6 +646,7 @@ describe('the deletions of a delta run', () => {
       expect([AT, CT].map((id) => pair.target.has(id))).toEqual([true, true]);
       expect(contacts.delta).toMatchObject({ deleted: 0, deleteFailed: 1 });
       expect(contacts.errors.join()).toContain('FIELD_CUSTOM_VALIDATION_EXCEPTION');
+      expect(contacts.errors.join()).toContain('each was sent on its own');
       expect(accounts.delta?.deletionError).toBe(
         '1 record(s) of Account the source deleted are kept in the target: 1 record(s) of ' +
           'Contact the run keeps in the target still hang from them there and would be deleted ' +

@@ -186,6 +186,11 @@ export interface HangingInput {
    * from them or because the target refused it, by {@link keptKeys}.
    */
   kept: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * Per object, the records to delete that wait to go with the one they hang
+   * from, by the same keys (`DeletionsCarried`): they hold nothing back.
+   */
+  along?: ReadonlyMap<string, ReadonlySet<string>>;
   describe?: (objectApiName: string) => Promise<TargetWriteFields>;
   query?: (soql: string) => Promise<readonly unknown[]>;
   /** Of a dry run, per object: see {@link SettledBeforeDeletions}. Absent for a run, which wrote. */
@@ -322,7 +327,7 @@ const NOT_ASKED = 'it was not asked';
  * target refuses keeps every record it was asked about.
  */
 export async function stillHanging(input: HangingInput): Promise<StillHanging> {
-  const { objectApiName, ids, objects, kept, describe, query, settled, signal } = input;
+  const { objectApiName, ids, objects, kept, along, describe, query, settled, signal } = input;
   if (ids.length === 0) return { holds: () => false };
   const held = new Set<string>();
   const by: HeldBy[] = [];
@@ -383,6 +388,7 @@ export async function stillHanging(input: HangingInput): Promise<StillHanging> {
             continue;
           }
           const isKept = kept.get(name)?.has(idKey(id)) === true;
+          if (!isKept && along?.get(name)?.has(idKey(id))) continue;
           if (!isKept && madeWithItsParent(name, row)) continue;
           if (!isKept && of && goesBefore(of, row, id, lookup)) continue;
           held.add(idKey(parent));
