@@ -395,6 +395,7 @@ export const AutopilotPage: React.FC = () => {
               duplicateRules={outcome?.duplicateRules}
               contactPoints={outcome?.contactPoints}
               directRelations={outcome?.directRelations}
+              linkedWithout={outcome?.linkedWithout}
             />
           </div>
         </div>

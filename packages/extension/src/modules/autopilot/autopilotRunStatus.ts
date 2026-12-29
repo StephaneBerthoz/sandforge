@@ -1,4 +1,4 @@
-import type { AutopilotRunStatus } from '@sandforge/shared';
+import type { AutopilotRunStatus, LinkedWithoutField } from '@sandforge/shared';
 import {
   directRelationsFell,
   type DirectRelationsSaid,
@@ -15,7 +15,8 @@ import type { ExecutionResult } from './AutopilotExecutor.js';
  * object of it failed, a record it wrote stands without a lookup it tried to
  * fill or at the draft status it was born with, the relation the platform makes
  * of a contact with its account lacks what the source holds of it, the target
- * having refused the update, it could not read the names
+ * having refused the update, a relation of an event was linked without its
+ * invitation or its answer, it could not read the names
  * of an object it copies, which a text it wrote may still say, or it was
  * stopped.
  *
@@ -53,8 +54,9 @@ export function autopilotRunStatus(
     ...Object.values(result.statuses ?? {}),
   ].some((outcome) => outcome.refusals.length > 0);
   const namesUnread = (result.namesInTexts?.unread ?? []).length > 0;
-  const relationsFell = Object.values(result.objectOutcomes ?? {}).some((outcome) =>
-    directRelationsFell(outcome.directRelations),
+  const relationsFell = Object.values(result.objectOutcomes ?? {}).some(
+    (outcome) =>
+      directRelationsFell(outcome.directRelations) || outcome.linkedWithout !== undefined,
   );
   return leftUnfinished || relationsFell || namesUnread || result.stopped === true
     ? 'partial'
@@ -70,4 +72,17 @@ export function directRelationsOfRun(result: Pick<ExecutionResult, 'objectOutcom
 } {
   const said = result.objectOutcomes?.[ACCOUNT_CONTACT_RELATION]?.directRelations;
   return said ? { directRelations: said } : {};
+}
+
+/**
+ * The relations of events the run linked without a field of the source's, by
+ * their object, for the page. Nothing when none was.
+ */
+export function linkedWithoutOfRun(result: Pick<ExecutionResult, 'objectOutcomes'>): {
+  linkedWithout?: Array<LinkedWithoutField & { objectApiName: string }>;
+} {
+  const said = Object.entries(result.objectOutcomes ?? {}).flatMap(([objectApiName, outcome]) =>
+    (outcome.linkedWithout ?? []).map((left) => ({ objectApiName, ...left })),
+  );
+  return said.length > 0 ? { linkedWithout: said } : {};
 }

@@ -27,6 +27,7 @@ import type {
   RecordTypeNamed,
   SentAgainForALock,
   WithoutRecordTypeWhy,
+  LinkedWithoutField,
 } from '@sandforge/shared';
 import {
   PRICEBOOK_ENTRY_OBJECT,
@@ -111,7 +112,8 @@ import {
   accountKindOf,
   draftStartOf,
   existingActivityRelations,
-  giveLinkedRelationsTheirFlags,
+  linkedWithoutSum,
+  relationsLeftWithoutFields,
   isPersonAccountRow,
   leftOutForAccountKind,
   lookupsThePlatformFills,
@@ -403,6 +405,12 @@ export interface ObjectOutcome {
    * `linked`. Absent when there are none.
    */
   directRelations?: DirectRelationsSaid;
+  /**
+   * Of the relations of events linked to the ones the platform wrote with
+   * them, the fields some went without: an invitation, its answer. Counted
+   * among `linked`. Absent when each was given all of it.
+   */
+  linkedWithout?: LinkedWithoutField[];
 }
 
 /**
@@ -933,6 +941,8 @@ interface ObjectState {
   sentAgainForALock: SentAgainForALock;
   /** The relations linked to the platform's, and what they were given. */
   directRelations?: DirectRelationsSaid;
+  /** See `ObjectOutcome.linkedWithout`. */
+  linkedWithout?: LinkedWithoutField[];
 }
 
 /**
@@ -1073,6 +1083,8 @@ interface ObjectResult {
   sentAgainForALock: SentAgainForALock;
   /** See `ObjectOutcome.directRelations`. */
   directRelations?: DirectRelationsSaid;
+  /** See `ObjectOutcome.linkedWithout`. */
+  linkedWithout?: LinkedWithoutField[];
 }
 
 /** A lookup a written record went in without, owed until the record it points at is in. */
@@ -1941,6 +1953,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
             ? { sentAgainForALock: objResult.sentAgainForALock }
             : {}),
           ...(objResult.directRelations ? { directRelations: objResult.directRelations } : {}),
+          ...(objResult.linkedWithout ? { linkedWithout: objResult.linkedWithout } : {}),
         };
 
         // Cut short by the stop: neither completed nor failed, and said so
@@ -2565,6 +2578,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         cutSinceFit: state.cutSinceFit,
         sentAgainForALock: state.sentAgainForALock,
         ...(state.directRelations ? { directRelations: state.directRelations } : {}),
+        ...(state.linkedWithout ? { linkedWithout: state.linkedWithout } : {}),
       };
     };
 
@@ -3496,7 +3510,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
    * Give the relations linked to in place of rows read the flags the rows
    * carried and the platform's relation lacks — an event's who the event also
    * invites — and the invitee's answer, its status, response and when it
-   * responded, where the target's describe lets an update set them, and say
+   * responded, where the target's describe lets an update set them, and count
    * what it could not give. See `giveLinkedRelationsTheirFlags`. A run given
    * no update of the target asks nothing; a run stopped sends no update after
    * the stop.
@@ -3511,7 +3525,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const fixed = await this.deps
       .describeFieldsFixedAtInsert?.(objectApiName)
       .catch(() => undefined);
-    const flagsNotKept = await giveLinkedRelationsTheirFlags(
+    const without = await relationsLeftWithoutFields(
       objectApiName,
       linked,
       (field) => !fixed?.has(field),
@@ -3522,12 +3536,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         ),
       () => this.stopped(),
     );
-    if (flagsNotKept) {
-      logger.warn('Autopilot linked relations without a flag or an answer their rows carried', {
-        objectApiName,
-        note: flagsNotKept,
-      });
-    }
+    if (without.length > 0) state.linkedWithout = linkedWithoutSum(state.linkedWithout, without);
   }
 
   /**

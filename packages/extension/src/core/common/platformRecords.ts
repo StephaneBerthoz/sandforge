@@ -23,6 +23,7 @@ import type {
   EmailRelationMissing,
   ForgeGraph,
   ForgeGraphEdge,
+  LinkedWithoutField,
 } from '@sandforge/shared';
 
 // The fields each kind of account takes are the shared package's, where the
@@ -1923,11 +1924,22 @@ const FIELDS_THAT_GO_WITH_A_FLAG: Readonly<Record<string, readonly string[]>> = 
 type RecordUpdate = Record<string, unknown> & { Id: string };
 
 /**
- * Why a field did not go back to a relation when the run's cancel kept its
- * update from the target: not sent, or sent in a write the cancel stopped
- * before it reached the relation.
+ * Why a field did not go back to a relation. `stopped` is said when the run's
+ * cancel kept its update from the target: not sent, or sent in a write the
+ * cancel stopped before it reached the relation.
  */
-const CANCELLED_BEFORE_THE_UPDATE = 'the run was cancelled before it was updated';
+type WhyWithout = Pick<LinkedWithoutField, 'why' | 'refusal'>;
+
+/** What a line says of a field that did not go back: `IsInvitee: the target does not let it be updated`. */
+function withoutWords({ field, why, refusal }: Omit<LinkedWithoutField, 'records'>): string {
+  return `${field}: ${
+    why === 'fixed'
+      ? 'the target does not let it be updated'
+      : why === 'stopped'
+        ? 'the run was cancelled before it was updated'
+        : `the target refused the update, ${refusal ?? 'without saying why'}`
+  }`;
+}
 
 /** A write of the target's records of one object, one outcome per record. */
 export type RelationUpdate = (
@@ -1979,8 +1991,8 @@ export async function giveLinkedRelationsTheirFlags(
   update: RelationUpdate,
   stopped: () => boolean = () => false,
 ): Promise<string | undefined> {
-  return flagsNotKeptNote(
-    await relationsLeftWithoutTheirFlags(objectApiName, linked, updatable, update, stopped),
+  return linkedWithoutNote(
+    await relationsLeftWithoutFields(objectApiName, linked, updatable, update, stopped),
   );
 }
 
@@ -2017,17 +2029,51 @@ export function withFlagsNotKept(
   return sum;
 }
 
+/** What an object's line says of the fields its linked records went without, or nothing when none did. */
+export function linkedWithoutNote(
+  without: readonly LinkedWithoutField[] | undefined,
+): string | undefined {
+  return flagsNotKeptNote(countedByWords(without ?? []));
+}
+
+function countedByWords(without: readonly LinkedWithoutField[]): FlagsNotKept {
+  return new Map(without.map((left) => [withoutWords(left), left.records]));
+}
+
+/** `more` added to `before`, for an object written a page at a time: each field and reason once. */
+export function linkedWithoutSum(
+  before: readonly LinkedWithoutField[] | undefined,
+  more: readonly LinkedWithoutField[],
+): LinkedWithoutField[] {
+  const sum = new Map<string, LinkedWithoutField>();
+  for (const left of [...(before ?? []), ...more]) {
+    const key = withoutWords(left);
+    sum.set(key, { ...left, records: left.records + (sum.get(key)?.records ?? 0) });
+  }
+  return [...sum.values()];
+}
+
 /**
  * {@link giveLinkedRelationsTheirFlags}, with what went without counted
  * rather than said: what a writer of an object in several writes adds up.
  */
 export async function relationsLeftWithoutTheirFlags(
+  ...asked: Parameters<typeof relationsLeftWithoutFields>
+): Promise<FlagsNotKept> {
+  return countedByWords(await relationsLeftWithoutFields(...asked));
+}
+
+/**
+ * {@link giveLinkedRelationsTheirFlags}, with each field that did not go back
+ * and why: what a result carries to a page, which says it in its own language.
+ */
+export async function relationsLeftWithoutFields(
   objectApiName: string,
   linked: ReadonlyArray<readonly [row: Record<string, unknown>, id: string]>,
   updatable: (field: string) => boolean,
   update: RelationUpdate,
   stopped: () => boolean = () => false,
-): Promise<FlagsNotKept> {
+): Promise<LinkedWithoutField[]> {
   const flags = FLAGS_THE_PLATFORM_LEAVES[objectApiName] ?? [];
   const fixed = new Set(
     flags
@@ -2035,10 +2081,11 @@ export async function relationsLeftWithoutTheirFlags(
       .filter((field) => !updatable(field)),
   );
   /** How many relations were left without a field, by the field and why, in the order first met. */
-  const without = new Map<string, number>();
-  const leftWithout = (field: string, why: string): void => {
-    const key = `${field}: ${why}`;
-    without.set(key, (without.get(key) ?? 0) + 1);
+  const without = new Map<string, LinkedWithoutField>();
+  const leftWithout = (field: string, why: WhyWithout): void => {
+    const left = { field, ...why };
+    const key = withoutWords(left);
+    without.set(key, { ...left, records: (without.get(key)?.records ?? 0) + 1 });
   };
   /** Each relation given anything back: the flags it gets, and the answer that goes with them. */
   const toGive: Array<{
@@ -2051,14 +2098,14 @@ export async function relationsLeftWithoutTheirFlags(
     const answer: Record<string, unknown> = {};
     for (const flag of flags.filter((f) => String(row[f]) === 'true')) {
       if (fixed.has(flag)) {
-        leftWithout(flag, 'the target does not let it be updated');
+        leftWithout(flag, { why: 'fixed' });
         continue;
       }
       flagsGiven[flag] = true;
       for (const field of FIELDS_THAT_GO_WITH_A_FLAG[flag] ?? []) {
         const value = row[field];
         if (value === undefined || value === null || value === '') continue;
-        if (fixed.has(field)) leftWithout(field, 'the target does not let it be updated');
+        if (fixed.has(field)) leftWithout(field, { why: 'fixed' });
         else answer[field] = value;
       }
     }
@@ -2070,11 +2117,11 @@ export async function relationsLeftWithoutTheirFlags(
    * Send `records`: why each that did not go back did not — the target
    * refused it, or the run's cancel kept it from the target — by its id.
    */
-  const send = async (records: RecordUpdate[]): Promise<Map<string, string>> => {
-    const refused = new Map<string, string>();
+  const send = async (records: RecordUpdate[]): Promise<Map<string, WhyWithout>> => {
+    const refused = new Map<string, WhyWithout>();
     if (records.length === 0) return refused;
     if (stopped()) {
-      for (const record of records) refused.set(record.Id, CANCELLED_BEFORE_THE_UPDATE);
+      for (const record of records) refused.set(record.Id, { why: 'stopped' });
       return refused;
     }
     if (answeredShort) return refused;
@@ -2086,17 +2133,21 @@ export async function relationsLeftWithoutTheirFlags(
     records.forEach((record, i) => {
       const outcome = outcomes[i];
       if (outcome?.success) return;
+      const refusal = outcome?.errors[0];
       refused.set(
         record.Id,
         outcome === undefined && cancelled
-          ? CANCELLED_BEFORE_THE_UPDATE
-          : `the target refused the update, ${outcome?.errors[0] ?? 'without saying why'}`,
+          ? { why: 'stopped' }
+          : { why: 'refused', ...(refusal !== undefined ? { refusal } : {}) },
       );
     });
     return refused;
   };
   /** Each field of each record `refused` names, left without, and why. */
-  const noteRefused = (records: readonly RecordUpdate[], refused: Map<string, string>): void => {
+  const noteRefused = (
+    records: readonly RecordUpdate[],
+    refused: ReadonlyMap<string, WhyWithout>,
+  ): void => {
     for (const record of records) {
       const why = refused.get(record.Id);
       if (why === undefined) continue;
@@ -2128,7 +2179,7 @@ export async function relationsLeftWithoutTheirFlags(
       .map(({ Id, answer }) => ({ Id, [field]: answer[field] }));
     noteRefused(alone, await send(alone));
   }
-  return without;
+  return [...without.values()];
 }
 
 /**

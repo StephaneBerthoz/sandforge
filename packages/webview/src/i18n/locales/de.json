@@ -7461,6 +7461,7 @@
       "runPartial": "Teilweise abgeschlossen: Datensätze wurden abgelehnt, behalten eine leere Verknüpfung oder bleiben Entwürfe. Die Details jedes Objekts nennen welche und warum.",
       "runPartialNames": "Teilweise abgeschlossen: Namen konnten in der Quelle nicht gelesen werden, und ein Text kann noch einen davon nennen. Der Abschnitt „Einzeilige Texte“ unten sagt, welche.",
       "runPartialRelations": "Teilweise abgeschlossen: Alle Datensätze wurden geschrieben, aber Beziehungen von Kontakten fehlt ein Feld der Quelle, das die Ziel-Org abgelehnt hat. Die Zeilen unten nennen welches und warum.",
+      "runPartialInvitations": "Teilweise abgeschlossen: Alle Datensätze wurden geschrieben, aber Beziehungen von Ereignissen fehlt ein Feld der Quelle: eine Einladung oder ihre Antwort. Die Zeilen unten nennen welches und warum.",
       "runFailure": "Fehlgeschlagen: Der Lauf hat keinen Datensatz geschrieben. Die Details jedes Objekts nennen den Grund.",
       "statusesNotAppliedTitle": "Geschrieben und als Entwurf geblieben:",
       "statusNotApplied_one": "{{object}}: {{count}} Datensatz bleibt ein Entwurf: Sein Status wurde abgelehnt ({{code}}).",
@@ -9164,6 +9165,14 @@
       "without_other": "{{count}} davon erhielten die übrigen Felder ohne {{fields}}, was die Ziel-Org abgelehnt hat.",
       "keptHeld_one": "{{count}} davon behält ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf.",
       "keptHeld_other": "{{count}} davon behalten ihren eigenen Wert von {{fields}}, der von dem der Quelle abweicht: Die Ziel-Org hatte den Kontakt schon vor dem Lauf."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} Datensatz {{object}} ohne {{field}} verknüpft: Die Ziel-Org lässt das Feld nicht aktualisieren.",
+      "fixed_other": "{{count}} Datensätze {{object}} ohne {{field}} verknüpft: Die Ziel-Org lässt das Feld nicht aktualisieren.",
+      "stopped_one": "{{count}} Datensatz {{object}} ohne {{field}} verknüpft: Der Lauf wurde vor der Aktualisierung angehalten.",
+      "stopped_other": "{{count}} Datensätze {{object}} ohne {{field}} verknüpft: Der Lauf wurde vor der Aktualisierung angehalten.",
+      "refused_one": "{{count}} Datensatz {{object}} ohne {{field}} verknüpft: Die Ziel-Org hat die Aktualisierung abgelehnt.",
+      "refused_other": "{{count}} Datensätze {{object}} ohne {{field}} verknüpft: Die Ziel-Org hat die Aktualisierung abgelehnt."
     },
     "checkpointNow": {
       "why": "Bevor Ihre Tester beginnen, halten Sie {{org}} im jetzigen Stand als Punkt fest, zu dem Sie zurückkehren können. Das Zurücksetzen bringt die Org dann dorthin zurück, egal wer sie danach ändert.",

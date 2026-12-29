@@ -29,6 +29,7 @@ import { useOrgStore } from '../../../stores/useOrgStore';
 import { SmallerCallsList } from '../../shared/SmallerCallsList';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
 import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
+import { LinkedWithoutLines } from '../../../components/ui/LinkedWithoutLines';
 import { DuplicateRules } from '../DuplicateRules';
 import { OneLineTextsResult } from '../OneLineTexts';
 import { AutopilotFitResultLine } from '../AutopilotWizard/AutopilotFitPanel';
@@ -88,6 +89,8 @@ export interface ControlPanelProps {
   contactPoints?: ForgeContactPointsReport;
   /** Once the run ended, the relations of contacts with their accounts it linked, and what they were given. */
   directRelations?: AutopilotCompleted['payload']['directRelations'];
+  /** Once the run ended, the relations of events it linked without a field of the source's. */
+  linkedWithout?: AutopilotCompleted['payload']['linkedWithout'];
 }
 
 /** Tesla-style side panel with live stats, node detail, anonymization preview, and compliance. */
@@ -108,6 +111,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   duplicateRules,
   contactPoints,
   directRelations,
+  linkedWithout = [],
 }) => {
   const { t } = useTranslation();
   const targetOrgId = useAutopilotStore((s) => s.targetOrgId);
@@ -149,7 +153,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
     statusesNotApplied.length === 0;
   /**
    * Why the run is partial: the names it could not read and nothing else, or
-   * the relations of contacts the target refused a field of.
+   * the relations of contacts, or of events, that went without a field.
    */
   const partialFor = !allWritten
     ? 'autopilot.control.runPartial'
@@ -157,7 +161,9 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       ? 'autopilot.control.runPartialNames'
       : directRelations?.refusal !== undefined || directRelations?.without !== undefined
         ? 'autopilot.control.runPartialRelations'
-        : 'autopilot.control.runPartial';
+        : linkedWithout.length > 0
+          ? 'autopilot.control.runPartialInvitations'
+          : 'autopilot.control.runPartial';
   const updateNodeStatus = useAutopilotStore((s) => s.updateNodeStatus);
   const sendMessage = useSendMessage();
 
@@ -361,6 +367,11 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
       {/* Linked rather than written, and given what they lacked: what the
           target refused of it is on no node, their records being in. */}
       <ForgeDirectRelations said={directRelations} />
+      {linkedWithout.length > 0 && (
+        <div className="px-4 py-2 border-b border-(--sf-border)">
+          <LinkedWithoutLines left={linkedWithout} />
+        </div>
+      )}
 
       {/* Written, but at a cost: the calls a limit of the target refused. */}
       {smallerCalls.length > 0 && (

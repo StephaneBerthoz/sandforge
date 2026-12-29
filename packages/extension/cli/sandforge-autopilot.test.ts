@@ -202,6 +202,33 @@ describe('sandforge-autopilot — the run summary', () => {
     expect(lines).toContain('1 of them keeps its own value of Roles');
   });
 
+  it('prints the relations of events linked without their invitation', () => {
+    const lines = outcomeLines({
+      totalSuccess: 1,
+      totalFailure: 0,
+      totalSkipped: 0,
+      elapsedMs: 1,
+      completedObjects: ['EventRelation'],
+      failedObjects: [],
+      skippedObjects: [],
+      objectOutcomes: {
+        EventRelation: {
+          written: 0,
+          linked: 1,
+          failed: 0,
+          refusals: [],
+          linkedWithout: [
+            { field: 'IsInvitee', records: 1, why: 'refused', refusal: 'no invitee' },
+          ],
+        },
+      },
+    }).join('\n');
+
+    expect(lines).toContain(
+      '1 linked without IsInvitee: the target refused the update, no invitee',
+    );
+  });
+
   it('prints the records written in another currency than they were read in, and their amounts converted', () => {
     const lines = outcomeLines({
       totalSuccess: 1,

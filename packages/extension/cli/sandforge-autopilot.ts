@@ -122,7 +122,7 @@ import {
 } from '../src/core/metadata/recordTypeAvailability.js';
 import { describedLookups, type DescribedLookup } from '../src/core/metadata/describedLookups.js';
 import { FORGE_QUERY_MAX_RECORDS, queryAllPages } from '../src/modules/forge/queryAllPages.js';
-import { leftToThePlatformNote } from '../src/core/common/platformRecords.js';
+import { leftToThePlatformNote, linkedWithoutNote } from '../src/core/common/platformRecords.js';
 import { directRelationsLines } from '../src/core/common/directRelations.js';
 import { currencyFieldsOf, describeCurrencyReplaced } from '../src/core/common/recordCurrencies.js';
 import { directRelationsPlanLines } from '../src/modules/autopilot/autopilotDirectRelations.js';
@@ -373,7 +373,8 @@ ${checkpointFirstHelp({
                          refused some of its records, or a record it wrote keeps
                          a lookup it could not fill or stays a draft, its
                          status refused, or the relation of a contact with its
-                         account went without what the source holds of it, or
+                         account, or of an event with whom it invites, went
+                         without what the source holds of it, or
                          it could not read names its one-line texts may say
                                                                   (default: off)
   --help                 this text
@@ -2418,6 +2419,9 @@ export function outcomeLines(
     // Nor the relations the platform makes of contacts with their accounts:
     // linked to, and given what they lacked.
     for (const line of directRelationsLines(outcome.directRelations)) lines.push(`      ${line}`);
+    // Nor the relations of events linked without an invitation, or its answer.
+    const without = linkedWithoutNote(outcome.linkedWithout);
+    if (without !== undefined) lines.push(`      ${without}`);
     // Nor what came to name a record the fit cut: it stays out with that record.
     if (outcome.cutSinceFit !== undefined) {
       lines.push(

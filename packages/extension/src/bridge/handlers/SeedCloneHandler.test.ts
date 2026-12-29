@@ -1462,10 +1462,9 @@ describe('SeedCloneHandler', () => {
             updated: writer.update.mock.calls.filter((c) => c[0] === 'EventRelation'),
             // No response when the clone failed: it says so on operation:failed.
             result: (
-              response?.payload as unknown as
-                | { objectResults: Array<{ objectApiName: string; linkedCount?: number }> }
-                | undefined
+              response?.payload as unknown as CloneExecutionResult | undefined
             )?.objectResults.find((r) => r.objectApiName === 'EventRelation'),
+            status: (response?.payload as unknown as CloneExecutionResult | undefined)?.status,
           };
         }
 
@@ -1521,7 +1520,7 @@ describe('SeedCloneHandler', () => {
           // The platform writes the relation to the who as it takes the event,
           // not an invitee: linked to in place of the row, the who was no
           // longer invited.
-          const { inserted, updated, result } = await cloneAnEvent({
+          const { inserted, updated, result, status } = await cloneAnEvent({
             relations: [
               {
                 Id: TO_THE_WHO,
@@ -1540,10 +1539,12 @@ describe('SeedCloneHandler', () => {
             ['EventRelation', [{ Id: PLATFORM_RELATION, IsInvitee: true }], 200],
           ]);
           expect(result).toMatchObject({ linkedCount: 1 });
+          expect(result).not.toHaveProperty('linkedWithout');
+          expect(status).toBe('success');
         });
 
         it('writes nothing to it and says so when the target does not let the flag be updated', async () => {
-          const { updated } = await cloneAnEvent({
+          const { updated, result, status } = await cloneAnEvent({
             relations: [
               {
                 Id: TO_THE_WHO,
@@ -1562,6 +1563,27 @@ describe('SeedCloneHandler', () => {
           expect(deps.log).toHaveBeenCalledWith(
             '[seed:clone] EventRelation: 1 linked without IsInvitee: the target does not let it be updated',
           );
+          // Said in the log alone, under a clone that read as a success.
+          expect(result?.linkedWithout).toEqual([{ field: 'IsInvitee', records: 1, why: 'fixed' }]);
+          expect(status).toBe('partial');
+        });
+
+        it('names on the results the field the target refused, in its words, and is partial', async () => {
+          const refusal = 'FIELD_INTEGRITY_EXCEPTION: this relation takes no invitee';
+          const { result, status } = await cloneAnEvent({
+            relations: [
+              { Id: TO_THE_WHO, EventId: EVENT, RelationId: WHO, IsInvitee: true, IsWhat: false },
+            ],
+            pages: [[{ Id: PLATFORM_RELATION, EventId: NEW_EVENT, RelationId: NEW_WHO }]],
+            update: async (records) => records.map(() => ({ success: false, errors: [refusal] })),
+          });
+
+          expect(result).toMatchObject({
+            linkedCount: 1,
+            failedCount: 0,
+            linkedWithout: [{ field: 'IsInvitee', records: 1, why: 'refused', refusal }],
+          });
+          expect(status).toBe('partial');
         });
 
         describe('when the clone is cancelled while the relation is updated', () => {
@@ -1816,6 +1838,7 @@ describe('SeedCloneHandler', () => {
         return {
           contactPoints: (response.payload as { contactPoints?: unknown }).contactPoints,
           roles,
+          status: (response.payload as unknown as CloneExecutionResult).status,
           inserted: writer.insert.mock.calls
             .filter((c) => c[0] === 'OpportunityContactRole')
             .flatMap((c) => c[1] as unknown[]),
@@ -1853,13 +1876,22 @@ describe('SeedCloneHandler', () => {
         // Said in the log alone: the deal's decision maker had no role in the
         // copy, and its results showed nothing of it.
         const refusal = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Decision Maker';
-        const { result } = await cloneTheDeal(undefined, undefined, undefined, undefined, refusal);
+        const { result, status } = await cloneTheDeal(
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          refusal,
+        );
 
         expect(result).toMatchObject({
           linkedCount: 1,
           writtenByThePlatform: 1,
           rolesRefused: { records: 1, refusal },
         });
+        // Its records all in, the clone read as a success, in the history and
+        // in Live Ops, whatever its page warned of.
+        expect(status).toBe('partial');
       });
 
       /** The email address and the phone number the source's role holds, in custom fields. */

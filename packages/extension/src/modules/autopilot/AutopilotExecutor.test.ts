@@ -1692,26 +1692,24 @@ describe('AutopilotExecutor — records the platform owns or makes', () => {
         { Id: 'relPLATFORM', IsInvitee: true },
       ]);
       expect(result.objectOutcomes?.['EventRelation']).toMatchObject({ linked: 1, failed: 0 });
+      expect(result.objectOutcomes?.['EventRelation']).not.toHaveProperty('linkedWithout');
     });
 
     it('writes nothing to it and says so when the target does not let the flag be updated', async () => {
-      const warn = vi.spyOn(logger, 'warn');
       const update = updateAll();
 
-      await copyTheInvitedWho({
+      const { result } = await copyTheInvitedWho({
         update,
         describeFieldsFixedAtInsert: async () => new Set(['IsWhat', 'IsInvitee']),
       });
 
       expect(update).not.toHaveBeenCalledWith('EventRelation', expect.anything());
-      expect(warn).toHaveBeenCalledWith(
-        'Autopilot linked relations without a flag or an answer their rows carried',
-        {
-          objectApiName: 'EventRelation',
-          note: '1 linked without IsInvitee: the target does not let it be updated',
-        },
-      );
-      warn.mockRestore();
+      // It went to the log alone, and the run read as a success.
+      expect(result.objectOutcomes?.['EventRelation']).toMatchObject({
+        linked: 1,
+        failed: 0,
+        linkedWithout: [{ field: 'IsInvitee', records: 1, why: 'fixed' }],
+      });
     });
   });
 

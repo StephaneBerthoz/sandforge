@@ -8,6 +8,7 @@ import type {
   CloneSecondPass,
   ForgeContactPointsReport,
   ForgeTargetAutomation,
+  LinkedWithoutField,
   RunCheckpointTaken,
   RunDeliverability,
   UncountedWrites,
@@ -107,7 +108,8 @@ import {
   RowsLeftToThePlatform,
   TASK,
   existingActivityRelations,
-  giveLinkedRelationsTheirFlags,
+  linkedWithoutNote,
+  relationsLeftWithoutFields,
   lookupsThePlatformFills,
   rolesMadeAlikeWords,
   rolesThePlatformWrote,
@@ -2604,16 +2606,18 @@ export class SeedCloneHandler implements DomainHandler {
         // from a relation is said with the rest: the note was dropped when it
         // came, and the relations stayed linked without their flag unsaid.
         // See `giveLinkedRelationsTheirFlags`.
+        let linkedWithout: LinkedWithoutField[] = [];
         if (linkedRows.length > 0) {
           const describe = describeMap.get(objectApiName);
-          const flagsNotKept = await giveLinkedRelationsTheirFlags(
+          linkedWithout = await relationsLeftWithoutFields(
             objectApiName,
             linkedRows,
             (field) => describe?.fields.find((f) => f.name === field)?.updateable !== false,
             (records) => updateLinked(objectApiName, records),
             () => cancelled || abortController.signal.aborted,
           );
-          if (flagsNotKept) this.deps.log(`[seed:clone] ${objectApiName}: ${flagsNotKept}`);
+          const note = linkedWithoutNote(linkedWithout);
+          if (note) this.deps.log(`[seed:clone] ${objectApiName}: ${note}`);
         }
 
         const objectResult: CloneObjectResult = {
@@ -2626,6 +2630,7 @@ export class SeedCloneHandler implements DomainHandler {
             ? { writtenByThePlatform: linked.size }
             : {}),
           ...(rolesRefused ? { rolesRefused } : {}),
+          ...(linkedWithout.length > 0 ? { linkedWithout } : {}),
           ...(relationsSaid ? { directRelations: relationsSaid } : {}),
           ...(leftOut > 0 ? { leftToThePlatform: leftOut } : {}),
           ...(emailRelationsUntied > 0 ? { emailRelationsUntied } : {}),
@@ -2765,7 +2770,14 @@ export class SeedCloneHandler implements DomainHandler {
         cancelled ||
         lookupsLeftEmpty ||
         statuses.leftDraft.size > 0 ||
-        objectResults.some((r) => directRelationsFell(r.directRelations));
+        // Linked, and without what the source holds of it: what the target
+        // refused of a contact's own relation, of a role, of an invitation.
+        objectResults.some(
+          (r) =>
+            directRelationsFell(r.directRelations) ||
+            r.rolesRefused !== undefined ||
+            r.linkedWithout !== undefined,
+        );
       /** Why its own file stopped the clone, no cancel asked for; undefined otherwise. */
       const stoppedByFile = cancelled ? stops.said()[0] : undefined;
       const status =

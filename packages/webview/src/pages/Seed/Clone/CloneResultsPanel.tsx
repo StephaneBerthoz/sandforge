@@ -6,6 +6,7 @@ import type { CloneExecutionResult, CloneObjectResult } from '@sandforge/shared'
 import { Button } from '../../../components/ui/Button';
 import { Accordion } from '../../../components/ui/Accordion';
 import { DataTable } from '../../../components/ui/DataTable';
+import { LinkedWithoutLines } from '../../../components/ui/LinkedWithoutLines';
 import type { DataTableColumn } from '../../../components/ui/DataTable';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ForgeContactPointsResult } from '../../Forge/ForgeContactPointsResult';
@@ -94,6 +95,12 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   )?.directRelations;
   const relationsShort =
     directRelations?.refusal !== undefined || directRelations?.without !== undefined;
+
+  /** The relations of events linked without a field of the source's: an invitation, its answer. */
+  const linkedWithout = result.objectResults.flatMap(
+    ({ objectApiName, linkedWithout: left = [] }) =>
+      left.map((field) => ({ objectApiName, ...field })),
+  );
 
   /** Per object, what a limit of the target's automation cost its records, then their updates. */
   const limitCosts = result.objectResults.flatMap(
@@ -320,6 +327,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             encryptedLeftOut.length +
             (secondPassShort ? 1 : 0) +
             (relationsShort ? 1 : 0) +
+            linkedWithout.length +
             result.objectResults.filter((object) => object.rolesRefused).length,
         })}
         failed={runDrawnAsFailed({
@@ -398,6 +406,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             )}
 
             <ForgeDirectRelations said={directRelations} leavesHeld />
+            <LinkedWithoutLines left={linkedWithout} />
 
             {/* Read from the source and not in the target: left out of every
                 record, which the target would have refused whole. */}

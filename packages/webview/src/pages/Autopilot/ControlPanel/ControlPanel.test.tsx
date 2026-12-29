@@ -557,6 +557,25 @@ describe('ControlPanel', () => {
       expect(lines).toContain('a direct relation stays active');
     });
 
+    it('of an event went without its invitation: said, the run partial for that alone', () => {
+      mockStoreState.executionStatus = 'completed';
+      render(
+        <ControlPanel
+          runStatus="partial"
+          linkedWithout={[
+            { objectApiName: 'EventRelation', field: 'IsInvitee', records: 1, why: 'fixed' },
+          ]}
+        />,
+      );
+
+      expect(screen.getByTestId('control-run-status').textContent).toBe(
+        en.autopilot.control.runPartialInvitations,
+      );
+      expect(screen.getByTestId('linked-without').textContent).toContain(
+        'linked without IsInvitee, which the target org does not let be updated',
+      );
+    });
+
     it('leave the sentence of a run with records refused as it is', () => {
       mockStoreState.executionStatus = 'completed';
       render(<ControlPanel runStatus="partial" failureCount={2} directRelations={said} />);

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { directRelationsFell } from '../../core/common/directRelations.js';
-import { autopilotRunStatus, directRelationsOfRun } from './autopilotRunStatus.js';
+import {
+  autopilotRunStatus,
+  directRelationsOfRun,
+  linkedWithoutOfRun,
+} from './autopilotRunStatus.js';
 
 describe('autopilotRunStatus', () => {
   const run = { totalSuccess: 3, totalFailure: 0, failedObjects: [] };
@@ -64,6 +68,25 @@ describe('autopilotRunStatus', () => {
       directRelations: { records: 2, given: 1, kept: { records: 1, fields: ['Roles'] } },
     });
     expect(directRelationsOfRun(run as never)).toEqual({});
+  });
+
+  it('takes a run that linked a relation of an event without its invitation for partial, and tells the page of it', () => {
+    const linkedWithout = [
+      { field: 'IsInvitee', records: 1, why: 'refused' as const, refusal: 'not allowed' },
+    ];
+    const invited = {
+      ...run,
+      objectOutcomes: {
+        Event: { written: 1, linked: 0, failed: 0, refusals: [] },
+        EventRelation: { written: 0, linked: 1, failed: 0, refusals: [], linkedWithout },
+      },
+    };
+
+    expect(autopilotRunStatus(invited)).toBe('partial');
+    expect(linkedWithoutOfRun(invited)).toEqual({
+      linkedWithout: [{ objectApiName: 'EventRelation', ...linkedWithout[0] }],
+    });
+    expect(linkedWithoutOfRun(run as never)).toEqual({});
   });
 
   it('takes a run that could not read the names of an object it copies for partial, and one past the most it keeps for a success', () => {

@@ -7461,6 +7461,7 @@
       "runPartial": "Partiellement terminé : des enregistrements ont été refusés, gardent un lien vide ou restent des brouillons. Le détail de chaque objet dit lesquels et pourquoi.",
       "runPartialNames": "Partiellement terminé : des noms n'ont pas pu être lus dans la source, et un texte peut encore en dire un. La partie Textes d'une ligne, ci-dessous, dit lesquels.",
       "runPartialRelations": "Partiellement terminé : tous les enregistrements sont écrits, mais il manque à des relations de contacts un champ de la source que l'org cible a refusé. Les lignes ci-dessous disent lequel et pourquoi.",
+      "runPartialInvitations": "Partiellement terminé : tous les enregistrements sont écrits, mais il manque à des relations d'événements un champ de la source : une invitation, ou sa réponse. Les lignes ci-dessous disent lequel et pourquoi.",
       "runFailure": "Échec : l'exécution n'a écrit aucun enregistrement. Le détail de chaque objet dit pourquoi.",
       "statusesNotAppliedTitle": "Écrits, et restés à l'état de brouillon :",
       "statusNotApplied_one": "{{object}} : {{count}} enregistrement reste un brouillon : son statut a été refusé ({{code}}).",
@@ -9164,6 +9165,14 @@
       "without_other": "{{count}} d'entre elles ont reçu les autres champs sans {{fields}}, refusé par l'org cible.",
       "keptHeld_one": "{{count}} d'entre elles garde sa propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution.",
       "keptHeld_other": "{{count}} d'entre elles gardent leur propre valeur de {{fields}}, différente de celle de la source : l'org cible avait déjà le contact avant l'exécution."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} enregistrement {{object}} lié sans {{field}}, que l'org cible ne laisse pas mettre à jour.",
+      "fixed_other": "{{count}} enregistrements {{object}} liés sans {{field}}, que l'org cible ne laisse pas mettre à jour.",
+      "stopped_one": "{{count}} enregistrement {{object}} lié sans {{field}} : l'exécution a été arrêtée avant la mise à jour.",
+      "stopped_other": "{{count}} enregistrements {{object}} liés sans {{field}} : l'exécution a été arrêtée avant la mise à jour.",
+      "refused_one": "{{count}} enregistrement {{object}} lié sans {{field}} : l'org cible a refusé la mise à jour.",
+      "refused_other": "{{count}} enregistrements {{object}} liés sans {{field}} : l'org cible a refusé la mise à jour."
     },
     "checkpointNow": {
       "why": "Avant que vos testeurs ne commencent, gardez {{org}} telle qu'elle est maintenant comme point où revenir. Revenir à ce point l'y ramène ensuite, quel que soit l'auteur des changements à venir.",

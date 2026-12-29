@@ -7461,6 +7461,7 @@
       "runPartial": "Parcialmente concluída: registros foram recusados, mantêm um vínculo vazio ou continuam como rascunhos. Os detalhes de cada objeto dizem quais e por quê.",
       "runPartialNames": "Parcialmente concluída: não foi possível ler nomes na origem, e um texto ainda pode citar um deles. A parte Textos de uma linha, abaixo, diz quais.",
       "runPartialRelations": "Parcialmente concluída: todos os registros foram gravados, mas falta a relações de contatos um campo da origem que a org de destino recusou. As linhas abaixo dizem qual e por quê.",
+      "runPartialInvitations": "Parcialmente concluída: todos os registros foram gravados, mas falta a relações de eventos um campo da origem: um convite ou sua resposta. As linhas abaixo dizem qual e por quê.",
       "runFailure": "Falhou: a execução não gravou nenhum registro. Os detalhes de cada objeto dizem por quê.",
       "statusesNotAppliedTitle": "Gravados, e em estado de rascunho:",
       "statusNotApplied_one": "{{object}}: {{count}} registro continua como rascunho: o status dele foi recusado ({{code}}).",
@@ -9164,6 +9165,14 @@
       "without_other": "{{count}} delas receberam os outros campos sem {{fields}}, que a org de destino recusou.",
       "keptHeld_one": "{{count}} delas mantém seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução.",
       "keptHeld_other": "{{count}} delas mantêm seu próprio valor de {{fields}}, diferente do da origem: a org de destino já tinha o contato antes da execução."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} registro {{object}} vinculado sem {{field}}, que a org de destino não deixa atualizar.",
+      "fixed_other": "{{count}} registros {{object}} vinculados sem {{field}}, que a org de destino não deixa atualizar.",
+      "stopped_one": "{{count}} registro {{object}} vinculado sem {{field}}: a execução foi interrompida antes da atualização.",
+      "stopped_other": "{{count}} registros {{object}} vinculados sem {{field}}: a execução foi interrompida antes da atualização.",
+      "refused_one": "{{count}} registro {{object}} vinculado sem {{field}}: a org de destino recusou a atualização.",
+      "refused_other": "{{count}} registros {{object}} vinculados sem {{field}}: a org de destino recusou a atualização."
     },
     "checkpointNow": {
       "why": "Antes que seus testadores comecem, guarde {{org}} como está agora como o ponto ao qual voltar. Retroceder depois a devolve a esse ponto, não importa quem a altere em seguida.",

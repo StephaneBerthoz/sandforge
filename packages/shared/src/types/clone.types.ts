@@ -47,6 +47,23 @@ export interface CloneConfig {
 }
 
 /**
+ * A field records went without, linked to the ones the platform wrote in
+ * place of the source's: the invitation of an event's own contact, its answer.
+ */
+export interface LinkedWithoutField {
+  field: string;
+  /** How many records went without it for this reason. */
+  records: number;
+  /**
+   * `fixed`: the target does not let the field be updated. `stopped`: the run
+   * was stopped before the update. `refused`: the target refused the update.
+   */
+  why: 'fixed' | 'stopped' | 'refused';
+  /** Of a refusal, the target's words, when it gave any. */
+  refusal?: string;
+}
+
+/**
  * Result for a single cloned object, including counts and ID mappings.
  */
 export interface CloneObjectResult {
@@ -78,6 +95,12 @@ export interface CloneObjectResult {
    * words for the first. Absent when it refused none.
    */
   rolesRefused?: { records: number; refusal: string };
+  /**
+   * Of `linkedCount`, the relations of events linked to the ones the platform
+   * wrote with them, and left without a field the source's carry. The clone is
+   * partial with any. Absent when each was given all of it.
+   */
+  linkedWithout?: LinkedWithoutField[];
   /**
    * Of `linkedCount`, the relations of contacts with their own accounts
    * linked to the ones the target made with the contacts, and what the clone

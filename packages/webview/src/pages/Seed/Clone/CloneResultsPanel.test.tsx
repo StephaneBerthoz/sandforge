@@ -430,6 +430,31 @@ describe('CloneResultsPanel', () => {
     expect(screen.getByTestId('clone-result').getAttribute('data-outcome')).toBe('short');
   });
 
+  it('says the relations of events linked without their invitation, and is short of them', () => {
+    const result: CloneExecutionResult = {
+      ...mockSuccessResult,
+      status: 'partial',
+      objectResults: [
+        {
+          ...mockSuccessResult.objectResults[0],
+          objectApiName: 'EventRelation',
+          insertedCount: 0,
+          linkedCount: 2,
+          linkedWithout: [
+            { field: 'IsInvitee', records: 1, why: 'refused', refusal: 'no invitee here' },
+          ],
+        },
+      ],
+    };
+    render(<CloneResultsPanel result={result} onDone={vi.fn()} />);
+
+    expect(screen.getByTestId('linked-without').textContent).toBe(
+      '1 EventRelation record linked without IsInvitee: the target org refused the update. ' +
+        "The target's words: no invitee here",
+    );
+    expect(screen.getByTestId('clone-result').getAttribute('data-outcome')).toBe('short');
+  });
+
   it('says what the relations of contacts with their own accounts were given, and is short of a field refused', () => {
     const relations = (without: boolean): CloneExecutionResult => ({
       ...mockSuccessResult,

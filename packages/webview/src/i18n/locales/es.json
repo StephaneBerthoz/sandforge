@@ -7461,6 +7461,7 @@
       "runPartial": "Parcialmente completada: se rechazaron registros, mantienen un vínculo vacío o siguen siendo borradores. Los detalles de cada objeto indican cuáles y por qué.",
       "runPartialNames": "Parcialmente completada: no se pudieron leer nombres en el origen, y un texto aún puede decir uno. La parte Textos de una línea, más abajo, indica cuáles.",
       "runPartialRelations": "Parcialmente completada: todos los registros se escribieron, pero a relaciones de contactos les falta un campo del origen que la org de destino rechazó. Las líneas de abajo indican cuál y por qué.",
+      "runPartialInvitations": "Parcialmente completada: todos los registros se escribieron, pero a relaciones de eventos les falta un campo del origen: una invitación o su respuesta. Las líneas de abajo indican cuál y por qué.",
       "runFailure": "Fallida: la ejecución no escribió ningún registro. Los detalles de cada objeto indican por qué.",
       "statusesNotAppliedTitle": "Escritos, y en estado de borrador:",
       "statusNotApplied_one": "{{object}}: {{count}} registro sigue siendo un borrador: su estado fue rechazado ({{code}}).",
@@ -9164,6 +9165,14 @@
       "without_other": "{{count}} de ellas recibieron los demás campos sin {{fields}}, que la org de destino rechazó.",
       "keptHeld_one": "{{count}} de ellas conserva su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución.",
       "keptHeld_other": "{{count}} de ellas conservan su propio valor de {{fields}}, distinto del que tiene el origen: la org de destino ya tenía el contacto antes de la ejecución."
+    },
+    "linkedWithout": {
+      "fixed_one": "{{count}} registro {{object}} vinculado sin {{field}}, que la org de destino no deja actualizar.",
+      "fixed_other": "{{count}} registros {{object}} vinculados sin {{field}}, que la org de destino no deja actualizar.",
+      "stopped_one": "{{count}} registro {{object}} vinculado sin {{field}}: la ejecución se detuvo antes de la actualización.",
+      "stopped_other": "{{count}} registros {{object}} vinculados sin {{field}}: la ejecución se detuvo antes de la actualización.",
+      "refused_one": "{{count}} registro {{object}} vinculado sin {{field}}: la org de destino rechazó la actualización.",
+      "refused_other": "{{count}} registros {{object}} vinculados sin {{field}}: la org de destino rechazó la actualización."
     },
     "checkpointNow": {
       "why": "Antes de que empiecen sus evaluadores, conserve {{org}} tal como está ahora como el punto al que volver. Retroceder la devuelve después a ese punto, quienquiera que la cambie a continuación.",

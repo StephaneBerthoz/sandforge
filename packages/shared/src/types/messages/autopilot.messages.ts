@@ -30,6 +30,7 @@ import type {
   NamesInTexts,
 } from '../forge.types.js';
 import type { FrozenSmallerCalls } from '../frozen.types.js';
+import type { LinkedWithoutField } from '../clone.types.js';
 import type { SyncObjectResult } from '../sync.types.js';
 
 /**
@@ -408,6 +409,12 @@ export interface AutopilotCompleted extends BaseMessage {
      * a `refusal` or a `without`. Absent when it linked none.
      */
     directRelations?: SyncObjectResult['directRelations'];
+    /**
+     * The relations of events linked to the ones the platform wrote with them,
+     * and left without a field the source's carry, by their object. The run is
+     * partial with any. Absent when there are none.
+     */
+    linkedWithout?: Array<LinkedWithoutField & { objectApiName: string }>;
   };
 }
 

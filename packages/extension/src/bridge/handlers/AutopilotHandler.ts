@@ -77,6 +77,7 @@ import { autopilotAuditFitOf, planWriteGateOf } from '../../modules/autopilot/au
 import {
   autopilotRunStatus,
   directRelationsOfRun,
+  linkedWithoutOfRun,
 } from '../../modules/autopilot/autopilotRunStatus.js';
 import {
   autopilotApiCheck,
@@ -2122,6 +2123,7 @@ export class AutopilotHandler implements DomainHandler {
         ...(lookupsNotFilled.length > 0 ? { lookupsNotFilled } : {}),
         ...(statusesNotApplied.length > 0 ? { statusesNotApplied } : {}),
         ...directRelationsOfRun(result),
+        ...linkedWithoutOfRun(result),
         ...(result.stopped
           ? {
               stopped: true,
