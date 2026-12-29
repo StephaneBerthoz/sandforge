@@ -18,6 +18,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as z from 'zod';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
+import { archivedAsked } from '../dataops/archivedActivities.js';
 import { RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
 import type { CompositeReader } from './compositeQueries.js';
 import { CHECKPOINT_FILE_MODE, makePrivateDir } from './OrgCheckpointStore.js';
@@ -33,7 +34,8 @@ export const ASKED_FIRST_PAST = RECORDS_PER_CALL;
 
 /**
  * How many of `relationships` something in the org points through, asked as
- * the removal asks: `SELECT Id FROM <child> WHERE <field> != null LIMIT 1`.
+ * the removal asks: `SELECT Id FROM <child> WHERE <field> != null LIMIT 1`,
+ * the tasks and events the org archived among them.
  * One the org would not answer counts as pointing, as the removal reads it.
  */
 export async function pointingCount(
@@ -47,11 +49,10 @@ export async function pointingCount(
     reader,
     relationships.map(({ childSObject, field }) => {
       const child = assertSoqlIdentifier(childSObject);
-      return {
-        objectApiName: child,
-        soql: `SELECT Id FROM ${child} WHERE ${assertSoqlIdentifier(field)} != null LIMIT 1`,
-        scanAll: false,
-      };
+      const asked = archivedAsked(
+        `SELECT Id FROM ${child} WHERE ${assertSoqlIdentifier(field)} != null LIMIT 1`,
+      );
+      return { objectApiName: child, soql: asked.soql, scanAll: asked.options?.scanAll === true };
     }),
     (index, rows) => {
       if (rows.length > 0) found[index] = true;

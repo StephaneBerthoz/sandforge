@@ -51,11 +51,13 @@ import {
 } from '../modules/checkpoint/takeCheckpoint.js';
 import { rewindWriters } from '../modules/checkpoint/rewindPlan.js';
 import { undoRewind } from '../modules/checkpoint/undoRewind.js';
+import { archivedAsked } from '../modules/dataops/archivedActivities.js';
 import {
   MEMORY_ORG_USER,
   type MemoryChild,
   type MemoryOrgFacts,
   type MemoryOrgRequest,
+  type MemoryQueryPage,
   type MemoryRow,
 } from './memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from './memoryRestoreOrg.js';
@@ -244,6 +246,17 @@ export class RewindTestOrg extends MemoryRestoreOrg implements TakeOrg {
       return { DailyApiRequests: this.limits, ...this.emailLimits };
     }
     return super.request(request);
+  }
+
+  /** As a rewind reads its org (`rewindOrgOf`): tasks and events with those the org archived. */
+  override async query(soql: string, options?: { scanAll?: boolean }): Promise<MemoryQueryPage> {
+    const asked = archivedAsked(soql, options);
+    return super.query(asked.soql, asked.options);
+  }
+
+  /** As a connection to the org answers: a plain query leaves out what it archived. */
+  async connectionQuery(soql: string, options?: { scanAll?: boolean }): Promise<MemoryQueryPage> {
+    return super.query(soql, options);
   }
 
   override async serverTime(): Promise<string> {
@@ -501,7 +514,7 @@ export async function taken(
   vi.mocked(getJsforceConnection).mockResolvedValue({
     query: (soql: string, options?: { scanAll?: boolean }) => {
       org.onSnapshotRead?.(soql);
-      return org.query(soql, options);
+      return org.connectionQuery(soql, options);
     },
     queryMore: (nextRecordsUrl: string) => org.queryMore(nextRecordsUrl),
     describe: (objectApiName: string) => org.describe(objectApiName),

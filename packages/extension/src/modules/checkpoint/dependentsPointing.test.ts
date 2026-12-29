@@ -24,6 +24,19 @@ describe('pointingCount', () => {
     expect(count).toBe(1);
   });
 
+  it('counts a relationship only archived tasks point through, as the removal reads them', async () => {
+    const org = new MemoryRemovalOrg();
+    org.add('Task', { Id: id('00T', 1), WhoId: id('003', 1) });
+    org.archive('Task', id('00T', 1));
+
+    const count = await pointingCount(compositeReader(org), [
+      { childSObject: 'Task', field: 'WhoId' },
+      { childSObject: 'Event', field: 'WhoId' },
+    ]);
+
+    expect(count).toBe(1);
+  });
+
   it('counts one the org would not answer as pointing, as the removal reads it, and asks nothing of none', async () => {
     const org = new MemoryRemovalOrg();
     const refusing = compositeReader({

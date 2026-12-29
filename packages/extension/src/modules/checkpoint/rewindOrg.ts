@@ -246,6 +246,7 @@ import { countedStorageBytes } from '../forge/ForgeRunGate.js';
 import { deliverabilityPartOf, type DeliverabilityGate } from '../forge/ForgeRunGate.js';
 import { readEmailDeliverability } from '../forge/targetDeliverability.js';
 import { readColumnsApart } from '../../core/common/wideRead.js';
+import { withArchivedActivities } from '../dataops/archivedActivities.js';
 import { idLists, RECORDS_PER_CALL, workedObjects } from '../dataops/RecordRemoval.js';
 import {
   leadingReason,
@@ -738,7 +739,7 @@ export interface RewindOrg extends TakeOrg {
   bulkDestroy?: RemovalOrg['bulkDestroy'];
 }
 
-/** A jsforce connection, as a rewind reads and writes the org through it. */
+/** A jsforce connection, as a rewind reads and writes the org: archived tasks and events too. */
 export function rewindOrgOf(conn: Connection): RewindOrg {
   const take = takeOrgOf(conn);
   const removal = removalOrg(conn, 'Checkpoint rewind');
@@ -748,8 +749,7 @@ export function rewindOrgOf(conn: Connection): RewindOrg {
       return take.version;
     },
     request: (request) => take.request(request),
-    query: async (soql, options) =>
-      await conn.query<OrgRow>(soql, { scanAll: options?.scanAll === true }),
+    query: async (soql, options) => await withArchivedActivities(conn).query<OrgRow>(soql, options),
     queryMore: (nextRecordsUrl) => take.queryMore(nextRecordsUrl),
     describeGlobal: () => take.describeGlobal(),
     serverTime: () => take.serverTime(),
