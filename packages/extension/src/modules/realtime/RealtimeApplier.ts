@@ -121,7 +121,12 @@ export type TargetWrite = (
   config: SyncObjectConfig,
   records: Record<string, unknown>[],
   contactPoints?: ContactPointNeutralizer,
-) => Promise<{ outcomes: OperationOutcome[]; notes: string[] }>;
+) => Promise<{
+  outcomes: OperationOutcome[];
+  notes: string[];
+  /** The order products it created without the source's list price; absent when none. */
+  listPricesLeftOut?: number;
+}>;
 
 /**
  * The records a session wrote, with the `LastModifiedDate` its write left on

@@ -118,20 +118,34 @@ const LEAD_FIELDS: DescribedField[] = [
   { name: 'LastModifiedDate', type: 'datetime', createable: false, updateable: false },
 ];
 
-/** An org answering `SELECT … FROM Lead WHERE <field> IN (…)` from memory. */
-function memoryReader(rows: Array<Record<string, unknown>>): OrgReader {
+/** An order's lines, matched by a key as the leads are. */
+const ORDER_LINE_FIELDS: DescribedField[] = [
+  { name: 'Id', type: 'id', createable: false, updateable: false },
+  { name: 'Ext__c', type: 'string', createable: true, updateable: true, externalId: true },
+  { name: 'PricebookEntryId', type: 'reference', createable: true, updateable: false },
+  { name: 'UnitPrice', type: 'currency', createable: true, updateable: true },
+  { name: 'ListPrice', type: 'currency', createable: true, updateable: false },
+  { name: 'LastModifiedDate', type: 'datetime', createable: false, updateable: false },
+];
+
+/** An org answering `SELECT … FROM <object> WHERE <field> IN (…)` from memory. */
+function memoryReader(
+  rows: Array<Record<string, unknown>>,
+  objectApiName = 'Lead',
+  fields = LEAD_FIELDS,
+): OrgReader {
   return {
     async query(soql) {
       if (soql === 'SELECT PermissionsViewEncryptedData FROM UserPermissionAccess') {
         return [{ PermissionsViewEncryptedData: true }];
       }
-      const match = /FROM Lead WHERE (\w+) IN \((.*)\)/.exec(soql);
-      if (!match) throw new Error(`unexpected query: ${soql}`);
-      const values = match[2].split(', ').map((v) => v.replace(/^'|'$/g, ''));
-      return rows.filter((row) => values.includes(String(row[match[1]])));
+      const match = /FROM (\w+) WHERE (\w+) IN \((.*)\)/.exec(soql);
+      if (match?.[1] !== objectApiName) throw new Error(`unexpected query: ${soql}`);
+      const values = match[3].split(', ').map((v) => v.replace(/^'|'$/g, ''));
+      return rows.filter((row) => values.includes(String(row[match[2]])));
     },
     async describe() {
-      return { fields: LEAD_FIELDS };
+      return { fields };
     },
   };
 }
@@ -192,6 +206,8 @@ function setup(
     diskFull?: () => boolean;
     /** The language the editor is set to; English when absent. */
     language?: string;
+    /** The object the session watches and its fields; Lead when absent. */
+    object?: { name: string; fields: DescribedField[] };
   } = {},
 ) {
   const broker = createMockBroker();
@@ -208,7 +224,8 @@ function setup(
     ...(options.language ? { say: sayIn(options.language) } : {}),
   } as unknown as HandlerDeps;
   const transport = fakeTransport();
-  const source = memoryReader([{ Id: SOURCE_LEAD, Ext__c: 'K1' }]);
+  const { name, fields } = options.object ?? { name: 'Lead', fields: LEAD_FIELDS };
+  const source = memoryReader([{ Id: SOURCE_LEAD, Ext__c: 'K1' }], name, fields);
   const target = memoryReader(
     options.targetRows ?? [
       {
@@ -218,11 +235,16 @@ function setup(
         LastModifiedDate: '2026-09-23T09:00:00.000+0000',
       },
     ],
+    name,
+    fields,
   );
   const sent: string[] = [];
+  /** The rows of every upsert, as they went. */
+  const rowsSent: Array<Record<string, unknown>> = [];
   const sobject = {
     upsert: vi.fn(async (rows: Array<Record<string, unknown>>) => {
       sent.push(`upsert ${rows.map((row) => String(row.Ext__c)).join(',')}`);
+      rowsSent.push(...rows);
       if (
         rows.length > (options.automationTakes ?? Infinity) ||
         rows.some((row) => options.heavy?.includes(String(row.Ext__c)))
@@ -250,10 +272,10 @@ function setup(
     instanceUrl: 'https://target.example.invalid',
     request: limits,
     describe: async () => ({
-      name: 'Lead',
+      name,
       createable: true,
       updateable: true,
-      fields: LEAD_FIELDS,
+      fields,
     }),
   } as unknown as Awaited<ReturnType<typeof getJsforceConnection>>);
   vi.mocked(connectionAnnouncing).mockResolvedValue({
@@ -282,7 +304,19 @@ function setup(
       ([message]) => message as BaseMessage & { payload: Record<string, unknown> },
     );
   const ofType = (type: string) => posted().filter((m) => m.type === type);
-  return { handler, access, transport, runs, backups, sent, ofType, broker, limits, configStore };
+  return {
+    handler,
+    access,
+    transport,
+    runs,
+    backups,
+    sent,
+    rowsSent,
+    ofType,
+    broker,
+    limits,
+    configStore,
+  };
 }
 
 /** A trigger that runs a query per record, on a call of more than it can take. */
@@ -662,6 +696,89 @@ describe('RealtimeHandler — a session keeps what it writes, for its removal', 
     expect(started.payload).toMatchObject({ success: false });
     expect(handler.isRunning(String(started.payload.sessionId))).toBe(false);
     expect(await runs.list()).toEqual([]);
+  });
+});
+
+describe('RealtimeHandler — an order product created on a price of the target', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clearDescribeCache();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const PRICE = fakeId('01u', 1);
+  const watched = {
+    watchedObjects: ['OrderItem'],
+    apply: [
+      {
+        objectApiName: 'OrderItem',
+        match: { kind: 'externalId', field: 'Ext__c' },
+        applyDeletes: false,
+      },
+    ],
+  };
+  /** An order product as the source publishes it, created on a price it holds at 10. */
+  const lineCreated = (replayId: number, key: string) => ({
+    event: { replayId },
+    payload: {
+      ChangeEventHeader: {
+        entityName: 'OrderItem',
+        changeType: 'CREATE',
+        recordIds: [fakeId('802', replayId)],
+        commitTimestamp: COMMIT,
+        changedFields: [],
+      },
+      Ext__c: key,
+      PricebookEntryId: PRICE,
+      UnitPrice: 12,
+      ListPrice: 10,
+    },
+  });
+
+  it('goes in without the source’s list price, and the session’s notes say how many did', async () => {
+    const { handler, transport, rowsSent, ofType } = setup({
+      targetRows: [],
+      object: { name: 'OrderItem', fields: ORDER_LINE_FIELDS },
+    });
+    await handler.handle(start(watched));
+    const notes = () => ofType('realtime:status:response').at(-1)?.payload.notes;
+
+    transport.send('/data/OrderItemChangeEvent', lineCreated(7, 'L1'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(rowsSent).toEqual([{ Ext__c: 'L1', PricebookEntryId: PRICE, UnitPrice: 12 }]);
+    expect(notes()).toEqual([
+      '1 order product went in without the list price read in the source: it takes the amount of ' +
+        'the price it points to in the target, as Salesforce requires.',
+    ]);
+
+    transport.send('/data/OrderItemChangeEvent', lineCreated(8, 'L2'));
+    transport.send('/data/OrderItemChangeEvent', lineCreated(9, 'L3'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    // Those of the whole session, not of its last write.
+    expect(notes()).toEqual([
+      '3 order products went in without the list price read in the source: each takes the amount ' +
+        'of the price it points to in the target, as Salesforce requires.',
+    ]);
+  });
+
+  it('says it in the editor’s language', async () => {
+    const { handler, transport, ofType } = setup({
+      targetRows: [],
+      object: { name: 'OrderItem', fields: ORDER_LINE_FIELDS },
+      language: 'fr',
+    });
+    await handler.handle(start(watched));
+
+    transport.send('/data/OrderItemChangeEvent', lineCreated(7, 'L1'));
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(ofType('realtime:status:response').at(-1)?.payload.notes).toEqual([
+      "1 produit de commande a été créé sans le prix catalogue lu dans la source : il prend le montant du prix vers lequel il pointe dans la cible, comme Salesforce l'exige.",
+    ]);
   });
 });
 

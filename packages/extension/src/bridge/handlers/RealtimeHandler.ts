@@ -738,7 +738,7 @@ export class RealtimeHandler implements DomainHandler {
       // its file is in the editor's storage, which no removal from a terminal
       // reads.
       let notedAt = -Infinity;
-      const noting: TargetWrite = (config, records, contactPoints) => {
+      const noting: TargetWrite = async (config, records, contactPoints) => {
         if (Date.now() - notedAt >= NOTED_AGAIN_MS) {
           notedAt = Date.now();
           noteRunBegun(
@@ -751,7 +751,9 @@ export class RealtimeHandler implements DomainHandler {
             0,
           );
         }
-        return inner(config, records, contactPoints);
+        const answer = await inner(config, records, contactPoints);
+        session.noteListPrices(answer.listPricesLeftOut);
+        return answer;
       };
       const write = run ? run.write(noting) : noting;
       const deletions = new SessionDeletions({

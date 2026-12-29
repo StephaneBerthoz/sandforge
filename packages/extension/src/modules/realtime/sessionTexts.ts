@@ -56,6 +56,12 @@ export const SESSION_TEXTS = {
     'The relations of the contacts deleted to other accounts could not be read in the target ' +
     '({reason}): how many are gone for good is not known, and the removal of the session ' +
     'cannot make them again.',
+  listPriceLeftOutOne:
+    '1 order product went in without the list price read in the source: it takes the amount of the ' +
+    'price it points to in the target, as Salesforce requires.',
+  listPricesLeftOut:
+    '{count} order products went in without the list price read in the source: each takes the ' +
+    'amount of the price it points to in the target, as Salesforce requires.',
 
   // Why it stopped, or did not start.
   reconnecting: 'The connection to the source org was closed ({reason}); reconnecting.',

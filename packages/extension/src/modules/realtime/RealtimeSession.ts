@@ -136,6 +136,8 @@ export class RealtimeSession {
   private notes: string[] = [];
   /** What the limits of the target's automation cost its writes: see {@link sayLimits}. */
   private limitNotes: string[] = [];
+  /** The order products it created without the source's list price: see {@link noteListPrices}. */
+  private listPricesLeftOut = 0;
   /** What its deletions leave its removal unable to undo: see {@link sayDeletions}. */
   private deletionNotes: string[] = [];
   private error: string | undefined;
@@ -266,7 +268,7 @@ export class RealtimeSession {
       sessionId: this.config.sessionId,
       watchedObjects: this.watched,
       refused: this.refused,
-      notes: [...this.notes, ...this.limitNotes, ...this.deletionNotes],
+      notes: [...this.notes, ...this.limitNotes, ...this.listPriceNotes(), ...this.deletionNotes],
       ...(this.error ? { error: this.error } : {}),
     };
   }
@@ -282,6 +284,27 @@ export class RealtimeSession {
       return;
     this.limitNotes = [...notes];
     if (this.running) this.deps.sink.status(this.snapshot());
+  }
+
+  /**
+   * `lines` more order products created without the list price the source holds
+   * them at, which Salesforce wants equal to the amount of their price: counted
+   * over the session, among its notes, and the page told.
+   */
+  noteListPrices(lines: number | undefined): void {
+    if (!lines) return;
+    this.listPricesLeftOut += lines;
+    if (this.running) this.deps.sink.status(this.snapshot());
+  }
+
+  private listPriceNotes(): string[] {
+    const count = this.listPricesLeftOut;
+    if (count === 0) return [];
+    return [
+      count === 1
+        ? this.say(SESSION_TEXTS.listPriceLeftOutOne)
+        : this.say(SESSION_TEXTS.listPricesLeftOut, { count }),
+    ];
   }
 
   /**
