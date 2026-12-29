@@ -2663,7 +2663,11 @@ describe('saved plans, outputs and the reason of a step, on the page', () => {
         "if ('answer' in dry && dry.answer.tool === SEED_SCRIPT) seeds[name] = dry.answer.seed;",
         'and the seeds its dry runs drew, so that a seed resource that pins none draws the same records again',
       ],
-      [CLI, 'planOf(prepared, applied, say, signal, saved?.seeds)', 'the same seeds'],
+      [
+        CLI,
+        'planOf(prepared, applied, say, signal, stagingAnswerOf(applied, !args.yes), saved?.seeds)',
+        'the same seeds',
+      ],
       [
         CLI,
         'const differences = planDifferences(saved.plan, plan);',

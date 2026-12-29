@@ -25,6 +25,8 @@ const joined = (text: string): string => text.replace(/\s+/g, ' ');
 
 const DOC = source('docs/mcp.md');
 const SERVER = source('packages/extension/cli/sandforge-mcp.ts');
+/** What a plan and an apply of an environment accept: each flag, and the parameter it stands for. */
+const ENV_ACCEPTED = source('packages/extension/cli/mcpEnvAccepts.ts');
 /** What it says and refuses of personal data. */
 const REAL_DATA = source('packages/extension/cli/mcpRealData.ts');
 /** What starts and stops the scripts the server runs. */
@@ -237,18 +239,20 @@ describe('docs/mcp.md', () => {
         '`--replace` and `--replace-drifted` (`env_plan`, `env_apply`)',
     );
     expect(rule).toContain("`includeChanged` is `env_destroy`'s `--include-changed`");
-    expect(SERVER).toContain("'--accept-no-state': 'acceptNoState'");
+    expect(ENV_ACCEPTED).toContain("'--accept-no-state': 'acceptNoState'");
     // A plan and an apply, each: a drift line names --replace and
     // --replace-drifted, and the refusal of an org with no state
     // --accept-no-state, whichever of the two tools ran it.
     for (const passed of [
-      "...(args.acceptNoState === true ? ['--accept-no-state'] : []),",
+      '...envAcceptLine(args),',
       "...(args.replaceDrifted === true ? ['--replace-drifted'] : []),",
       "...(args.replace ?? []).flatMap((name) => ['--replace', name]),",
     ]) {
       expect(SERVER.split(passed), passed).toHaveLength(3);
     }
-    expect(SERVER).toContain("flags: { '--include-changed': 'includeChanged' },");
+    expect(SERVER).toContain(
+      "flags: { '--include-changed': 'includeChanged', '--accept-staging': 'acceptStaging' },",
+    );
     expect(SERVER).toContain("...(args.failOnDrift === true ? ['--fail-on-drift'] : []),");
     expect(rule).toContain(
       '`acceptUserEmails` is `--accept-user-emails` (`env_plan`, `env_apply`), which ' +
@@ -260,10 +264,16 @@ describe('docs/mcp.md', () => {
     expect(rule).toContain(
       '`acceptOtherMasking` is `--accept-other-masking` (`env_plan`, `env_apply`)',
     );
-    expect(SERVER).toContain("'--accept-user-emails': 'acceptUserEmails'");
-    expect(
-      SERVER.split("...(args.acceptUserEmails === true ? ['--accept-user-emails'] : []),"),
-    ).toHaveLength(3);
+    expect(rule).toMatch(
+      /`acceptStaging` is `--accept-staging` \([^)]*`env_plan`, `env_apply`, `env_destroy`\)/,
+    );
+    for (const accepted of [
+      "'--accept-user-emails': 'acceptUserEmails'",
+      "'--accept-other-masking': 'acceptOtherMasking'",
+      "'--accept-staging': 'acceptStaging'",
+    ]) {
+      expect(ENV_ACCEPTED).toContain(accepted);
+    }
     expect(SERVER).toContain("...(args.save === true ? ['--save'] : []),");
     expect(SERVER).toContain("...(args.failOnFindings === true ? ['--fail-on-findings'] : []),");
   });
