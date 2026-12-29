@@ -776,7 +776,79 @@ describe('SeedValidator — relations', () => {
     ]);
 
     const result = new SeedValidator().validate(template);
-    expect(result.errors.some((e) => e.message === 'Circular dependency detected')).toBe(true);
+    expect(result.errors.map((e) => e.message)).toContainEqual(
+      expect.stringContaining(
+        'Account.Primary_Contact__c waits for the Contact records, and Contact.AccountId waits ' +
+          'for the Account records',
+      ),
+    );
+  });
+});
+
+describe('SeedValidator — an object that waits for itself', () => {
+  const pointsAt = (fieldApiName: string, referenceObject: string): FieldRule => ({
+    fieldApiName,
+    ruleType: 'reference',
+    config: { referenceObject },
+  });
+  const object = (objectApiName: string, ...rules: FieldRule[]) => ({
+    ...createValidTemplate().objects[0],
+    objectApiName,
+    fieldRules: [
+      { fieldApiName: 'Name', ruleType: 'static' as const, config: { staticValue: 'One' } },
+      ...rules,
+    ],
+  });
+  const refusals = (...objects: SeedTemplate['objects']): string[] =>
+    new SeedValidator().validate(createValidTemplate({ objects })).errors.map(refusalText);
+
+  it('says of accounts then their sub-accounts that both are written together, and how to write them', () => {
+    expect(refusals(object('Account'), object('Account', pointsAt('ParentId', 'Account')))).toEqual(
+      [
+        'Account (entry 2).ParentId: Circular dependency detected: Account.ParentId points at ' +
+          'Account records, and a run writes all the records of an object together, whichever ' +
+          'entry they are of. Write the parents in one run, then these in another, with a ' +
+          'relation on Account.ParentId to Account records already in the org. No record was ' +
+          'written.',
+      ],
+    );
+  });
+
+  it('says it of an object given once without a word of entries', () => {
+    const [refusal] = refusals(object('Account', pointsAt('ParentId', 'Account')));
+
+    expect(refusal).toContain('Circular dependency detected: Account.ParentId points at Account');
+    expect(refusal).not.toMatch(/entry|entries/);
+  });
+
+  it('names the entry to write in another run when what it waits for waits for another entry', () => {
+    expect(
+      refusals(
+        object('Account', pointsAt('Main__c', 'Contact')),
+        object('Account'),
+        object('Contact', pointsAt('AccountId', 'Account')),
+      ),
+    ).toEqual([
+      'Account (entry 1).Main__c: Circular dependency detected: Account.Main__c waits for the ' +
+        'Contact records, and Contact.AccountId waits for the Account records. A run writes all ' +
+        'the records of an object together, whichever entry they are of: write entry 1 of ' +
+        'Account in another run, with a relation on Account.Main__c to Contact records already ' +
+        'in the org. No record was written.',
+    ]);
+  });
+
+  it('names every lookup of a longer chain, and has one taken out when no entry stands apart', () => {
+    expect(
+      refusals(
+        object('A', pointsAt('BId', 'B')),
+        object('B', pointsAt('CId', 'C')),
+        object('C', pointsAt('AId', 'A')),
+      ),
+    ).toEqual([
+      'Circular dependency detected: A.BId waits for the B records, B.CId waits for the C ' +
+        'records, and C.AId waits for the A records. None can be written first: take one of ' +
+        'these lookups out of the template. No record was written.',
+    ]);
   });
 });
 

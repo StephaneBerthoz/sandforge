@@ -5,6 +5,7 @@ import {
   plannedChildCount,
   relationFor,
   seedDependencies,
+  seedLookups,
 } from './seed-relations.js';
 
 /** A contact relation to accounts, with the parents and spread given. */
@@ -109,6 +110,32 @@ describe('relationFor', () => {
   it('finds none for an object no relation fills', () => {
     expect(relationFor('Account', [contactsOf({ kind: 'generated' })])).toBeUndefined();
     expect(relationFor('Contact', undefined)).toBeUndefined();
+  });
+});
+
+describe('seedLookups', () => {
+  it('names each lookup the run fills, the relation answering for its own, and two at one object apart', () => {
+    const contact = objectWithLookups('Contact', {
+      AccountId: 'Account',
+      ReportsToId: 'Contact',
+      Partner__c: 'Account',
+    });
+
+    expect(seedLookups(contact, [contactsOf({ kind: 'generated' })])).toEqual([
+      { fieldApiName: 'ReportsToId', parentObject: 'Contact' },
+      { fieldApiName: 'Partner__c', parentObject: 'Account' },
+      { fieldApiName: 'AccountId', parentObject: 'Account' },
+    ]);
+    expect(seedDependencies(contact, [contactsOf({ kind: 'generated' })])).toEqual([
+      'Contact',
+      'Account',
+    ]);
+  });
+
+  it('names none a relation fills from records already in the org', () => {
+    const contact = objectWithLookups('Contact', { AccountId: 'Account' });
+
+    expect(seedLookups(contact, [contactsOf({ kind: 'existing', limit: 10 })])).toEqual([]);
   });
 });
 

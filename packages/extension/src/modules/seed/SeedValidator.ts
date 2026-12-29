@@ -4,11 +4,12 @@ import {
   acceptsGeneratedSentence,
   relationFor,
   resolveFakerMethod,
-  seedDependencies,
+  seedLookups,
   seedKeyedRowsIssues,
   seedsStandardPricebook,
 } from '@sandforge/shared';
 import type {
+  SeedLookup,
   SeedTemplate,
   SeedObjectConfig,
   SeedRelation,
@@ -606,49 +607,110 @@ function validateReferenceTargets(template: SeedTemplate, errors: ValidationErro
   }
 }
 
-/** Detect circular dependencies in reference chains and relations */
+/** A lookup by which an entry of an object waits for the records of another. */
+interface Wait extends SeedLookup {
+  /** The place of the entry among the template's objects. */
+  readonly at: number;
+  readonly objectApiName: string;
+}
+
+/**
+ * Refuse a template whose objects wait for one another, saying by which
+ * lookups. An object given twice waits for what either entry points at, and
+ * what points at it waits for both.
+ */
 function validateCircularDependencies(template: SeedTemplate, errors: ValidationError[]): void {
-  const adjacency = new Map<string, string[]>();
-
-  // An object given twice waits for what either entry points at, and what
-  // points at it waits for both.
-  for (const obj of template.objects) {
-    adjacency.set(obj.objectApiName, [
-      ...(adjacency.get(obj.objectApiName) ?? []),
-      ...seedDependencies(obj, template.relations),
-    ]);
-  }
-
+  const waits = template.objects.flatMap((obj, at) =>
+    seedLookups(obj, template.relations).map((lookup): Wait => ({
+      ...lookup,
+      at,
+      objectApiName: obj.objectApiName,
+    })),
+  );
   const visited = new Set<string>();
-  const visiting = new Set<string>();
 
-  function hasCycle(node: string): boolean {
-    if (visiting.has(node)) {
-      return true;
+  /** The waits that lead from an object back to it, or to one waited through on the way. */
+  function circleFrom(
+    objectApiName: string,
+    through: readonly Wait[],
+  ): readonly Wait[] | undefined {
+    const met = through.findIndex((wait) => wait.objectApiName === objectApiName);
+    if (met >= 0) return through.slice(met);
+    if (visited.has(objectApiName)) return undefined;
+    for (const wait of waits) {
+      if (wait.objectApiName !== objectApiName) continue;
+      const circle = circleFrom(wait.parentObject, [...through, wait]);
+      if (circle) return circle;
     }
-    if (visited.has(node)) {
-      return false;
-    }
-
-    visiting.add(node);
-    const neighbors = adjacency.get(node) ?? [];
-    for (const neighbor of neighbors) {
-      if (hasCycle(neighbor)) {
-        return true;
-      }
-    }
-    visiting.delete(node);
-    visited.add(node);
-    return false;
+    visited.add(objectApiName);
+    return undefined;
   }
 
-  for (const obj of template.objects) {
-    if (hasCycle(obj.objectApiName)) {
-      errors.push({
-        field: `objects[${obj.objectApiName}]`,
-        message: 'Circular dependency detected',
-      });
-      break;
-    }
+  for (const { objectApiName } of template.objects) {
+    const circle = circleFrom(objectApiName, []);
+    if (!circle) continue;
+    errors.push(circularRefusal(template, waits, circle));
+    return;
   }
+}
+
+/**
+ * What is said of objects that wait for one another, and what writes them all
+ * the same: accounts then their sub-accounts are a natural reason to give an
+ * object twice, and `Circular dependency detected` alone said neither.
+ */
+function circularRefusal(
+  template: SeedTemplate,
+  waits: readonly Wait[],
+  circle: readonly Wait[],
+): ValidationError {
+  const entriesOf = (name: string): number[] =>
+    template.objects.flatMap((obj, at) => (obj.objectApiName === name ? [at] : []));
+  const inAnotherRun = ({ objectApiName, fieldApiName, parentObject }: Wait): string =>
+    `with a relation on ${objectApiName}.${fieldApiName} to ${parentObject} records already in the org`;
+  /** The entries of the object that wait as this one does, when others do not. */
+  const apart = (wait: Wait): number[] => {
+    const waiting = new Set(
+      waits.filter((other) => other.parentObject === wait.parentObject).map(({ at }) => at),
+    );
+    const entries = entriesOf(wait.objectApiName);
+    const numbers = entries.flatMap((at, i) => (waiting.has(at) ? [i + 1] : []));
+    return numbers.length < entries.length ? numbers : [];
+  };
+
+  const from = Math.max(
+    0,
+    circle.findIndex((wait) => apart(wait).length > 0),
+  );
+  const [first, ...others] = [...circle.slice(from), ...circle.slice(0, from)];
+  const name = first.objectApiName;
+  const lookup = `${name}.${first.fieldApiName}`;
+  const whichever = entriesOf(name).length > 1 ? ', whichever entry they are of' : '';
+  const chain = [first, ...others].map(
+    (wait) =>
+      `${wait.objectApiName}.${wait.fieldApiName} waits for the ${wait.parentObject} records`,
+  );
+  const numbers = apart(first);
+  const said =
+    others.length === 0
+      ? `${lookup} points at ${name} records, and a run writes all the records of an object ` +
+        `together${whichever}. Write the parents in one run, then these in another, ` +
+        inAnotherRun(first)
+      : `${chain.slice(0, -1).join(', ')}, and ${chain[chain.length - 1]}. ` +
+        (numbers.length > 0
+          ? `A run writes all the records of an object together${whichever}: write ` +
+            `${numbers.length > 1 ? 'entries' : 'entry'} ${numbers.join(' and ')} of ${name} in ` +
+            `another run, ${inAnotherRun(first)}`
+          : 'None can be written first: take one of these lookups out of the template');
+  const where =
+    relationFor(name, template.relations)?.lookupField === first.fieldApiName
+      ? { field: `relations[${lookup}]` }
+      : {
+          field: `objects[${name}].fieldRules[${first.fieldApiName}]`,
+          ...entryOf(template, first.at),
+        };
+  return {
+    ...where,
+    message: `Circular dependency detected: ${said}. No record was written.`,
+  };
 }

@@ -432,4 +432,60 @@ describe('a template whose entries of one object cannot be told apart', () => {
     expect(target.insert).not.toHaveBeenCalled();
     expect(result.objectResults[0].errors.join()).toContain('Circular dependency');
   });
+
+  it('writes sub-accounts as the refusal says: in another run, under the accounts of the first', async () => {
+    const target = org();
+    const subAccounts = entry('Account', 2, [typed('Name', 'Branch')]);
+    const orchestrator = new SeedOrchestrator(
+      deps(target.insert, {
+        readExistingParentIds: async () => target.of('Account').map(({ Id }) => Id),
+      }),
+    );
+    const parentRule: FieldRule = {
+      fieldApiName: 'ParentId',
+      ruleType: 'reference',
+      config: { referenceObject: 'Account' },
+    };
+
+    const together = await orchestrator.execute(
+      template([
+        entry('Account', 2, [typed('Name', 'Head office')]),
+        { ...subAccounts, fieldRules: [...subAccounts.fieldRules, parentRule] },
+      ]),
+      'org-1',
+    );
+    expect(target.insert).not.toHaveBeenCalled();
+    expect(together.objectResults[0].errors.join()).toContain(
+      'with a relation on Account.ParentId to Account records already in the org',
+    );
+
+    await orchestrator.execute(
+      template([entry('Account', 2, [typed('Name', 'Head office')])]),
+      'org-1',
+    );
+    const parents = target.of('Account').map(({ Id }) => Id);
+    const second = await orchestrator.execute(
+      template(
+        [subAccounts],
+        [
+          {
+            childObject: 'Account',
+            lookupField: 'ParentId',
+            parentObject: 'Account',
+            parents: { kind: 'existing', limit: 10 },
+            distribution: { mode: 'perParent', count: 1 },
+          },
+        ],
+      ),
+      'org-1',
+    );
+
+    expect(second.status).toBe('success');
+    expect(target.of('Account').map(({ Name, ParentId }) => [Name, ParentId])).toEqual([
+      ['Head office', undefined],
+      ['Head office', undefined],
+      ['Branch', parents[0]],
+      ['Branch', parents[1]],
+    ]);
+  });
 });

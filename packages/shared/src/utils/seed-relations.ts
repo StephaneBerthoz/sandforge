@@ -102,25 +102,42 @@ export function relationFor(
   return relations?.find((relation) => relation.childObject === objectApiName);
 }
 
+/** A lookup of an object to seed that its run fills from records it writes. */
+export interface SeedLookup {
+  readonly fieldApiName: string;
+  /** The object whose records it names: written first. */
+  readonly parentObject: string;
+}
+
 /**
- * The objects `obj` has to be written after: the targets of its `reference`
- * rules, and the parent of its relation when that parent is written by the
- * same run. A rule on the lookup a relation fills is the relation's to
- * answer, so its target is no dependency: a relation to records already in
- * the org depends on nothing the run writes.
+ * The lookups of `obj` filled from records of the same run: its `reference`
+ * rules, and its relation when the run writes the parents. A rule on the
+ * lookup a relation fills is the relation's to answer, so its target is no
+ * dependency: a relation to records already in the org depends on nothing the
+ * run writes.
  */
+export function seedLookups(
+  obj: Pick<SeedObjectConfig, 'objectApiName' | 'fieldRules'>,
+  relations: readonly SeedRelation[] | undefined,
+): SeedLookup[] {
+  const relation = relationFor(obj.objectApiName, relations);
+  const lookups: SeedLookup[] = [];
+  for (const { ruleType, fieldApiName, config } of obj.fieldRules) {
+    if (ruleType !== 'reference') continue;
+    if (relation && fieldApiName === relation.lookupField) continue;
+    const target = config.referenceObject;
+    if (typeof target === 'string' && target) lookups.push({ fieldApiName, parentObject: target });
+  }
+  if (relation?.parents.kind === 'generated') {
+    lookups.push({ fieldApiName: relation.lookupField, parentObject: relation.parentObject });
+  }
+  return lookups;
+}
+
+/** The objects `obj` has to be written after, each once: see {@link seedLookups}. */
 export function seedDependencies(
   obj: Pick<SeedObjectConfig, 'objectApiName' | 'fieldRules'>,
   relations: readonly SeedRelation[] | undefined,
 ): string[] {
-  const relation = relationFor(obj.objectApiName, relations);
-  const names = new Set<string>();
-  for (const rule of obj.fieldRules) {
-    if (rule.ruleType !== 'reference') continue;
-    if (relation && rule.fieldApiName === relation.lookupField) continue;
-    const target = rule.config.referenceObject;
-    if (typeof target === 'string' && target) names.add(target);
-  }
-  if (relation?.parents.kind === 'generated') names.add(relation.parentObject);
-  return [...names];
+  return [...new Set(seedLookups(obj, relations).map(({ parentObject }) => parentObject))];
 }
