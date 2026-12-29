@@ -21,6 +21,7 @@ import {
 } from './AutopilotExecutor.js';
 import { toSaveOutcomes, type SaveOutcome } from '../../core/common/existingRecordMatch.js';
 import { lockedParentOrg, type LockedParentOrg } from '../../test/lockedParentOrg.js';
+import { ValidationRulesOrg } from '../../test/validationRulesOrg.js';
 import { accountsOfPersonContactsSoql, type SoqlQuery } from '../../core/common/platformRecords.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
 import {
@@ -5462,6 +5463,109 @@ describe('AutopilotExecutor — emails and phone numbers', () => {
       { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
       { objectApiName: 'Contact', field: 'Phone', kind: 'phone', otherForm: 0, withoutField: 1 },
     ]);
+  });
+
+  describe('a contact a validation rule refuses without naming a field', () => {
+    const NO_INVALID = {
+      object: 'Contact',
+      name: 'No_Invalid',
+      message: 'This address cannot be used',
+      formula: 'CONTAINS(Email, ".invalid")',
+    };
+
+    /** Run the contact into an org that holds `rule` and refuses what `refuses` says, on `shownOn`. */
+    async function ruledRun(
+      rule: ConstructorParameters<typeof ValidationRulesOrg>[0][number],
+      refuses: (record: Record<string, unknown>) => boolean,
+      { shownOn = [] as string[], emailRequired = false, read = true } = {},
+    ) {
+      const org = new ValidationRulesOrg([rule]);
+      const calls: Record<string, unknown>[] = [];
+      const refusal = ValidationRulesOrg.refusal(rule.message, shownOn);
+      const deps = makeDeps({
+        describeFields: vi.fn(async () =>
+          (await describeFields()).map((field) =>
+            field.name === 'Email' && emailRequired ? { ...field, nillable: false } : field,
+          ),
+        ),
+        insert: async (_object, records) =>
+          records.map((record, i): SaveOutcome => {
+            calls.push({ ...record });
+            return refuses(record)
+              ? {
+                  id: '',
+                  success: false,
+                  errors: [`${refusal.statusCode}: ${refusal.message}`],
+                  errorDetails: [refusal],
+                }
+              : { id: `003T${i}`, success: true, errors: [] };
+          }),
+        ...(read ? { toolingTarget: org.tooling } : {}),
+      });
+      vi.mocked(deps.query).mockResolvedValueOnce([
+        { Id: 'src1', LastName: 'Doe', Email: 'jane@acme.com', Phone: '+1 415 555 0100' },
+      ]);
+      const result = await new AutopilotExecutor(deps).execute(
+        makePlan([{ order: 0, objects: ['Contact'], dependsOn: [] }], 1),
+        [],
+        [],
+        new Map([['Contact', 1]]),
+        undefined,
+        new Map(),
+      );
+      return { result, outcome: result.objectOutcomes?.['Contact'], calls };
+    }
+
+    it('writes it under .test, its phone as it was, when the rule reads the address — shown on another field too', async () => {
+      for (const shownOn of [[], ['LastName']]) {
+        const { result, outcome, calls } = await ruledRun(
+          NO_INVALID,
+          (record) => String(record.Email).endsWith('.invalid'),
+          { shownOn },
+        );
+
+        expect(outcome).toMatchObject({ written: 1, failed: 0 });
+        expect(calls).toHaveLength(2);
+        expect(calls[1]).toEqual({ ...calls[0], Email: 'jane@acme.com.test' });
+        expect(result.contactPoints?.refusedForms).toEqual([
+          {
+            objectApiName: 'Contact',
+            field: 'Email',
+            kind: 'email',
+            otherForm: 1,
+            withoutField: 0,
+          },
+        ]);
+      }
+    });
+
+    it('sends it once when the rule reads neither, and its refusal keeps the words of the rule', async () => {
+      const { result, outcome, calls } = await ruledRun(
+        { ...NO_INVALID, formula: 'ISBLANK(LastName)' },
+        () => true,
+      );
+
+      expect(calls).toHaveLength(1);
+      expect(outcome?.refusals).toMatchObject([{ message: NO_INVALID.message }]);
+      expect(JSON.stringify(result)).toContain(
+        'reads none of the addresses and phone numbers the run wrote unreachable in it',
+      );
+    });
+
+    it('never goes without an address the target requires, nor without one on words of no rule read', async () => {
+      const required = await ruledRun(NO_INVALID, () => true, { emailRequired: true });
+      expect(required.calls).toHaveLength(2);
+      expect(required.calls[1].Email).toBe('jane@acme.com.test');
+      expect(required.outcome).toMatchObject({ written: 0, failed: 1 });
+
+      const unread = await ruledRun(NO_INVALID, () => true, { read: false });
+      expect(unread.calls.length).toBeGreaterThan(2);
+      for (const call of unread.calls) {
+        expect(call).toHaveProperty('Email');
+        expect(call).toHaveProperty('Phone');
+      }
+      expect(unread.outcome).toMatchObject({ written: 0, failed: 1 });
+    });
   });
 });
 

@@ -49,10 +49,16 @@ import {
 import {
   PHONE_FORMS,
   formsOutcome,
-  nextForms,
   type FormOutcome,
   type FormsTried,
 } from '../forge/stages/contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  saidAfter,
+  type RefusedRow,
+} from '../forge/stages/refusingRules.js';
 import { refusedFields, type FieldToLeaveOut } from '../../core/common/refusedFields.js';
 import type { FieldInfo, ForgeWriteGateAnswer } from '../forge/ForgeExecutor.js';
 import {
@@ -724,7 +730,8 @@ export interface AutopilotExecutorDeps {
    * advanced currency management is on, whatever the user may do with
    * currencies (`readRunCurrencies`). Without them only the user's access to
    * dated rates is asked, and a line says when that left the rates
-   * unconfirmed.
+   * unconfirmed. The target's also reads the validation rules that refuse a
+   * record without naming one of its fields (`RefusingRules`).
    */
   toolingSource?: SoqlQuery;
   toolingTarget?: SoqlQuery;
@@ -1135,6 +1142,8 @@ interface DeferredStatus {
 export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents> {
   private readonly deps: AutopilotExecutorDeps;
   private readonly batchSize: number;
+  /** The validation rules of the target that refuse the run's records, read when one does. */
+  private readonly refusingRules: RefusingRules;
   private paused = false;
   private pausePromise: Promise<void> | null = null;
   private pauseResolve: (() => void) | null = null;
@@ -1337,6 +1346,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     super();
     this.deps = deps;
     this.batchSize = deps.batchSize ?? 200;
+    this.refusingRules = new RefusingRules(deps.toolingTarget);
   }
 
   /**
@@ -3372,17 +3382,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   /**
    * Send again the records a validation rule of the target refused on an
    * address or a number the run made unreachable, and on nothing else: each
-   * time with the next form of the fields it named, as unreachable — an
+   * time with the next form of the fields it named, or of those its formula
+   * reads when it named none of them (`refusingRules.ts`), as unreachable — an
    * address under `.test`, a number in another layout of the same fictional
    * one (`contactPointForms`) — and, once every form of a field is refused,
-   * without it. One outcome per record, in order, a record sent again holding
-   * its last; and what each record written went in with, by the record.
+   * without it, unless the target requires it. One outcome per record, in
+   * order, a record sent again holding its last; and what each record written
+   * went in with, by the record.
    *
    * Run into a client sandbox, its rules refused the address under `.invalid`
    * and the fictional phone, and the contact was not written: a run sends no
    * record again without the fields a rule refused, and nothing said that a
-   * form of the same unreachable value would have been taken. A record a rule
-   * refused on any other field stays refused, with the target's words.
+   * form of the same unreachable value would have been taken. A record refused
+   * for anything else stays refused, with the target's words.
    *
    * The records are changed in place, as they were sent: what the write keeps
    * of each, by the record, holds.
@@ -3407,21 +3419,45 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     }
     const fields = await describe(objectApiName).catch(() => undefined);
     if (!fields) return { outcomes, refused };
-    const fieldOf = unreachableFieldsOf(fields);
+    const fieldOf = unreachableFieldsOf(fields, {}, true);
+    const rules = this.refusingRules;
     const merged = [...outcomes];
     const tried = payload.map((): FormsTried => new Map());
     const leftOut = payload.map((): FieldToLeaveOut[] => []);
+    const byItsWords = payload.map((): string | undefined => undefined);
+    const asRefused = (outcome: SaveOutcome, record: Record<string, unknown>): RefusedRow => ({
+      objectApiName,
+      details: outcome.errorDetails,
+      payload: record,
+      fieldOf,
+      contactPointsOnly: true,
+    });
     for (let pass = 0; pass <= PHONE_FORMS && !this.stopped(); pass++) {
       const at: number[] = [];
+      await rules.load(
+        payload.flatMap((record, index) => {
+          const outcome = merged[index];
+          return !outcome || outcome.success ? [] : [asRefused(outcome, record)];
+        }),
+      );
       merged.forEach((outcome, index) => {
         const record = payload[index];
         if (!outcome || outcome.success || !record) return;
-        const named = refusedFields(outcome.errorDetails, record, undefined);
-        if (!named || named.some((f) => f.refusedBy !== 'validation-rule' || !fieldOf(f.field))) {
-          return;
-        }
-        const step = nextForms(named, record, fieldOf, tried[index]);
-        if (Object.keys(step.forms).length === 0 && step.leftOut.length === 0) return;
+        const refusedRow = asRefused(outcome, record);
+        const step = goesAgainWith(refusedRow, {
+          named: (details) => {
+            const named = refusedFields(details, record, undefined);
+            return named?.every((f) => f.refusedBy === 'validation-rule' && fieldOf(f.field))
+              ? named
+              : undefined;
+          },
+          tried: tried[index],
+          rules,
+        });
+        byItsWords[index] = step
+          ? undefined
+          : readByItsWordsNote(refusedRow, { tried: tried[index], rules });
+        if (!step) return;
         for (const { field } of step.leftOut) delete record[field];
         Object.assign(record, step.forms);
         leftOut[index].push(...step.leftOut);
@@ -3440,6 +3476,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       });
     }
     merged.forEach((outcome, index) => {
+      // Said after the error alone: the refusal is told which rule it is of by
+      // the words of its details, which stay the target's own.
+      if (outcome && byItsWords[index] !== undefined) {
+        merged[index] = { ...outcome, errors: saidAfter(outcome.errors, byItsWords[index]) };
+      }
       if (!outcome?.success || (tried[index].size === 0 && leftOut[index].length === 0)) return;
       refused.set(payload[index], formsOutcome(tried[index], leftOut[index], fieldOf));
     });
