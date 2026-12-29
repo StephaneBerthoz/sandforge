@@ -51,7 +51,8 @@ import { elapsedSince } from './elapsedSince.js';
 import { loadOrgPair } from './orgPair.js';
 import { makeConn } from './sfSession.js';
 import { refuseOneOrgTwice } from './oneOrgTwice.js';
-import { isProductionTarget, refuseProductionTarget, typeTarget } from './targetKind.js';
+import { typeDryRunTarget } from './dryRunTarget.js';
+import { isProductionTarget, refuseProductionTarget } from './targetKind.js';
 import { refuseUnreadArguments, type CommandFlags } from './commandLine.js';
 import { lineRunMode } from './anonymizationSetting.js';
 import {
@@ -747,23 +748,30 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   const targetConn = makeConn(targetSession);
   // Refused before the scan on a production org, or one that will not say
   // what it is: nothing keeps what an Autopilot run creates, and its write
-  // gate held it to volumes alone. --dry-run only reads.
-  const typedTarget = !args.planOnly
-    ? await refuseProductionTarget(targetConn, args.target, {
-        tool: 'sandforge autopilot',
-        action: 'write',
-        readOnly: '--dry-run',
+  // gate held it to volumes alone. --dry-run only reads: it reads a
+  // production org, and says the refusal its run meets there, where it said
+  // a real run would go and gave the command.
+  const refusing = {
+    tool: 'sandforge autopilot',
+    action: 'write',
+    readOnly: '--dry-run',
+  } as const;
+  const dryRunTarget = args.planOnly
+    ? await typeDryRunTarget(targetConn, args.target, refusing, {
+        json: args.json,
+        tool: 'sandforge-autopilot',
+        elapsedMs: () => elapsedSince(t0),
       })
     : undefined;
+  const typedTarget =
+    dryRunTarget?.org ?? (await refuseProductionTarget(targetConn, args.target, refusing));
   // A target sf showed no id for is told by its Organization record: a run
   // has no removal, and it copied every selected record again beside itself.
-  if (typedTarget !== undefined) {
-    refuseOneOrgTwice(
-      sourceSession,
-      { alias: args.target, orgId: typedTarget.id },
-      COPIES_BETWEEN_TWO_ORGS,
-    );
-  }
+  refuseOneOrgTwice(
+    sourceSession,
+    { alias: args.target, orgId: typedTarget.id },
+    COPIES_BETWEEN_TWO_ORGS,
+  );
   // The checkpoint the run takes of what it writes before its first write:
   // scoped once the plan and its mute are known, taken once the gate lets the
   // run through and before the mute's lease, kept or deleted as the run ends.
@@ -775,7 +783,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         operationId: `sandforge-autopilot-${t0}`,
         request: args.checkpointFirst,
         session: targetSession,
-        org: checkpointOrgOf(targetSession, typedTarget ?? (await typeTarget(targetConn))),
+        org: checkpointOrgOf(targetSession, typedTarget),
         connect: makeConn,
         journalDir: journalDirOf(),
         say: log,
@@ -996,7 +1004,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   /** What the target says of its storage, or why it said nothing. */
   const readStorage = async (): Promise<DataStorage | { unread: string }> => {
     try {
-      return await readDataStorage(limitsOfOrg(targetConn, typedTarget?.id ?? targetSession.orgId));
+      return await readDataStorage(limitsOfOrg(targetConn, typedTarget.id));
     } catch (err: unknown) {
       return { unread: extractErrorMessage(err) };
     }
@@ -1224,7 +1232,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           ...(mute?.plan ? { plan: mute.plan } : {}),
           writes,
           readDeliverability: async () =>
-            isProductionTarget(typedTarget ?? (await typeTarget(targetConn)))
+            isProductionTarget(typedTarget)
               ? NO_APEX_IN_PRODUCTION
               : readEmailDeliverability(targetConn),
           accepted: args.acceptEmails,
@@ -1393,6 +1401,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   const coded = (code: string, message: string | undefined): RunRefusal | undefined =>
     message === undefined ? undefined : { code, message };
   const refusedFor = [
+    dryRunTarget?.production,
     // The checkpoint's refusal in the command's words, said with the rest.
     coded(
       CHECKPOINT_REFUSED,
@@ -1434,19 +1443,12 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     fitRefused,
   ].filter((refused): refused is RunRefusal => refused !== undefined);
   // Last, what Production Guard asks in the panel: past 10,000 records in a
-  // sandbox marked Staging. A dry run types no target: the org says its id
-  // where the session does not, or is taken for unmarked.
+  // sandbox marked Staging.
   const staged = await runStagingStop(
     {
       act: 'autopilot',
       target: args.target,
-      organizationId:
-        typedTarget?.id ??
-        targetSession.orgId ??
-        (await typeTarget(targetConn).then(
-          ({ id }) => id,
-          () => '',
-        )),
+      organizationId: typedTarget.id,
       deletes: 0,
       others: writePlan.totalRows,
       ...(args.acceptStaging ? { acceptStaging: true } : {}),
@@ -1720,16 +1722,14 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     // What its gate let it through to write, for a gate of the same target
     // to take off while it writes: two runs into one org at once did not see
     // each other. Its end, below, closes it.
-    if (typedTarget) {
-      noteRunBegun(
-        {
-          action: 'autopilot_execute',
-          orgId: typedTarget.id,
-          operationId: `sandforge-autopilot-${t0}`,
-        },
-        { mb: check.estimateMB, rowBytes: rowBytesOf(writePlan) },
-      );
-    }
+    noteRunBegun(
+      {
+        action: 'autopilot_execute',
+        orgId: typedTarget.id,
+        operationId: `sandforge-autopilot-${t0}`,
+      },
+      { mb: check.estimateMB, rowBytes: rowBytesOf(writePlan) },
+    );
     result = await orchestrator
       .executePlan(plan, graph, rules, recordCounts, undefined, stop.signal, scan.parentIds, {
         ...(args.keepContactPoints ? { keepContactPoints: true } : {}),
@@ -1753,17 +1753,15 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   } finally {
     // What it created, however it ended, for the next storage gate of the
     // target to take off what `/limits` says until Salesforce counts it.
-    if (typedTarget) {
-      noteRunWritten({
-        action: 'autopilot_execute',
-        orgId: typedTarget.id,
-        operationId: `sandforge-autopilot-${t0}`,
-        objects: [...created].map(([objectApiName, ids]) => ({
-          ...emptyCounts(objectApiName),
-          created: ids.length,
-        })),
-      });
-    }
+    noteRunWritten({
+      action: 'autopilot_execute',
+      orgId: typedTarget.id,
+      operationId: `sandforge-autopilot-${t0}`,
+      objects: [...created].map(([objectApiName, ids]) => ({
+        ...emptyCounts(objectApiName),
+        created: ids.length,
+      })),
+    });
     // Kept once the run wrote a record, whatever became of it after;
     // deleted when it wrote none — its lease refused, a stop before its
     // first write. Only the deletion can fail: then it is kept, and said.
@@ -1786,26 +1784,24 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   const interrupted = stop.signal.aborted && result.stopped === true;
   const status = autopilotRunStatus(result);
   // Its entry in this machine's audit trail, which Reports and Home read.
-  if (typedTarget) {
-    auditCliRun(
-      {
-        action: 'autopilot_execute',
-        module: 'autopilot',
-        orgId: typedTarget.id,
-        operationId: `sandforge-autopilot-${t0}`,
-        // Stopped by the user: stopped when it had written and been refused
-        // nothing, as the panel records it.
-        ...(interrupted || result.stopped === true
-          ? stoppedRunOutcome(result.totalSuccess + result.totalFailure > 0)
-          : { outcome: status }),
-        objects: [...created].map(([objectApiName, ids]) => ({
-          ...emptyCounts(objectApiName),
-          created: ids.length,
-        })),
-      },
-      { target: targetSession },
-    );
-  }
+  auditCliRun(
+    {
+      action: 'autopilot_execute',
+      module: 'autopilot',
+      orgId: typedTarget.id,
+      operationId: `sandforge-autopilot-${t0}`,
+      // Stopped by the user: stopped when it had written and been refused
+      // nothing, as the panel records it.
+      ...(interrupted || result.stopped === true
+        ? stoppedRunOutcome(result.totalSuccess + result.totalFailure > 0)
+        : { outcome: status }),
+      objects: [...created].map(([objectApiName, ids]) => ({
+        ...emptyCounts(objectApiName),
+        created: ids.length,
+      })),
+    },
+    { target: targetSession },
+  );
   // A run that died, or whose every record the target refused, exited 0 as
   // one that wrote them all: it only said so on a line of its summary.
   endWith(

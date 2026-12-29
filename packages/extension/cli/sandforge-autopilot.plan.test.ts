@@ -830,8 +830,47 @@ describe('sandforge-autopilot — what the command line refuses, and how a run e
       await main(argv('--object', 'Lead', flag));
 
       expect(out.join('')).toContain('plan: ');
+      // A real run is refused there: it gave the command to run, and exit 0.
+      const said = out.join('');
+      expect(said).toContain(
+        'a real run would be refused (PRODUCTION_TARGET): TGT is a production org',
+      );
+      expect(said).not.toContain('A real run would go');
+      expect(process.exitCode).toBe(1);
       expect(create).not.toHaveBeenCalled();
     }
+    out.length = 0;
+    await main(argv('--object', 'Lead', '--dry-run', '--json'));
+    const answer = JSON.parse(out.join(''));
+    expect(answer.wouldBeRefusedCodes).toEqual(['PRODUCTION_TARGET']);
+    expect(answer.writeGate.refusalCodes).toEqual(['PRODUCTION_TARGET']);
+  });
+
+  it('refuses a dry run, as its real run, against an org that will not say what it is, exit 1, or that is the source under another alias, exit 2', async () => {
+    const { source } = orgs(150);
+    const targetConn = makeConn({ alias: 'TGT' } as never);
+    vi.mocked(targetConn).query = (async () => {
+      throw new Error('socket hang up');
+    }) as never;
+
+    await expect(main(argv('--object', 'Lead', '--dry-run', '--json'))).rejects.toThrow('exit 1');
+    expect(err.join('')).toContain('refused (ORG_UNTYPED): TGT did not say what org it is');
+    expect(JSON.parse(out.join(''))).toMatchObject({
+      tool: 'sandforge-autopilot',
+      dryRun: true,
+      refused: { code: 'ORG_UNTYPED' },
+    });
+    expect(source.total()).toBe(0);
+
+    orgs(150);
+    vi.mocked(loadOrg).mockImplementation(async (alias) => ({
+      alias,
+      username: `${alias}@example.invalid`,
+      accessToken: 'token',
+      instanceUrl: 'https://example.invalid',
+      ...(alias === 'SRC' ? { orgId: TARGET_ID } : {}),
+    }));
+    await expect(main(argv('--object', 'Lead', '--dry-run'))).rejects.toThrow('exit 2');
   });
 
   it('refuses --plan-only=true, which it dropped and ran for real, before any org is reached', () => {
