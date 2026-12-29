@@ -2178,6 +2178,7 @@ export class FrozenDatasetHandler implements DomainHandler {
             defaultedOnCreate: f.defaultedOnCreate === true,
             ...(f.compoundFieldName ? { compoundFieldName: f.compoundFieldName } : {}),
             ...(typeof f.length === 'number' && f.length > 0 ? { length: f.length } : {}),
+            ...(f.unique === true ? { unique: true } : {}),
           })),
           childRelationships: (meta.childRelationships ?? []).map((cr) => ({
             childSObject: cr.childSObject,

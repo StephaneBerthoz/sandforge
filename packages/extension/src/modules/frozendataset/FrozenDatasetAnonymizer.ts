@@ -14,7 +14,9 @@
  *      `clear` — never clear-text, but for the platform's own words a load
  *      needs, such as a feed item's type (`resolveGenerator`); a free text
  *      under `redact` goes last, with what the record's own names, addresses
- *      and numbers became (`knownValuesOf`);
+ *      and numbers became (`knownValuesOf`); what a generator writes for two
+ *      records in a field the source holds unique is made up apart for the
+ *      second (`ValuesApart`), or a load would have it refused;
  *   5. **dead-ID sweep**: any remaining string validating the Salesforce
  *      18-char checksum is emptied (the reliable discriminant — it catches
  *      RecordType IDs of other pods and IDs pasted into free-text fields),
@@ -33,6 +35,7 @@ import {
 } from './DeterministicPseudonymizer.js';
 import { isValidSalesforceId18, withRecordIdsReplaced } from '../../core/common/salesforceId.js';
 import { isPersonNameField } from '../../core/precheck/PIIDetector.js';
+import { takesOf, type FieldTakes } from '../dataops/fieldTakes.js';
 import {
   RECORD_ID_TOKEN,
   isContactPointValue,
@@ -56,6 +59,9 @@ import type {
   PersonContactLink,
 } from './types.js';
 
+/** What a field takes for a value it held and what its generator wrote of it. */
+type OwnValue = (field: string, held: unknown, written: unknown) => unknown;
+
 /** Anonymization inputs. */
 export interface AnonymizeOptions {
   /** Raw extraction (sas-only working data). */
@@ -68,8 +74,9 @@ export interface AnonymizeOptions {
   datasetVersion: string;
   /**
    * The fields of each object as the source's describe gives them: a
-   * redacted text is held to its field's length. Absent, or a field it gives
-   * no length to, the text is left as long as redact made it.
+   * redacted text is held to its field's length, and no two records are given
+   * one value of a unique field. Absent, or a field it gives no length to, the
+   * text is left as long as redact made it.
    */
   schema?: ReadonlyMap<string, readonly RuleSchemaField[]>;
 }
@@ -131,7 +138,20 @@ export class FrozenDatasetAnonymizer {
     }
 
     const objects: FrozenObjectData[] = [];
+    const apart = pseudonymizer.valuesApart();
     for (const objectData of extracted.objects) {
+      const { objectApiName } = objectData;
+      const unique = new Map<string, FieldTakes | undefined>(
+        (options.schema?.get(objectApiName) ?? [])
+          .filter((f) => f.unique === true)
+          .map((f) => [f.name, takesOf(f).takes]),
+      );
+      const own: OwnValue = (fieldApiName, held, written) => {
+        const takes = unique.get(fieldApiName);
+        if (!takes) return written;
+        const rule = { objectApiName, fieldApiName, method: 'fake' as const, config: {}, takes };
+        return apart.of(rule, held, written);
+      };
       const lengths = new Map(
         (options.schema?.get(objectData.objectApiName) ?? [])
           .filter((f) => f.length !== undefined && f.length > 0)
@@ -146,6 +166,7 @@ export class FrozenDatasetAnonymizer {
           rules,
           pseudonymizer,
           lengths,
+          own,
         );
         // Its record type by name, beside the label: two of the object
         // under one label — a package's and the org's own — left a load
@@ -185,6 +206,7 @@ export class FrozenDatasetAnonymizer {
    * Transform one record's fields (steps 1-5 of the file header).
    *
    * @param lengths - The most characters each text field of the object holds, by API name.
+   * @param own - What a unique field takes in place of a value another record was given.
    */
   private anonymizeRecordFields(
     objectApiName: string,
@@ -194,6 +216,7 @@ export class FrozenDatasetAnonymizer {
     rules: PseudonymRulesFile,
     pseudonymizer: DeterministicPseudonymizer,
     lengths: ReadonlyMap<string, number>,
+    own: OwnValue,
   ): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     /** The free texts under `redact`, which go once the record's other fields are written. */
@@ -229,7 +252,8 @@ export class FrozenDatasetAnonymizer {
         redacted.push(field);
         continue;
       }
-      out[field] = pseudonymizer.pseudonymize(generator, value, lengths.get(field));
+      const written = pseudonymizer.pseudonymize(generator, value, lengths.get(field));
+      out[field] = generator === 'keep' ? written : own(field, value, written);
     }
     if (redacted.length > 0) {
       const known = knownValuesOf(objectApiName, sourceFields, out, rules);
@@ -251,6 +275,7 @@ export class FrozenDatasetAnonymizer {
           withRecordIdsReplaced(value, RECORD_ID_TOKEN),
           lengths.get(field),
         );
+        out[field] = own(field, sourceFields[field], out[field]);
       }
     }
     return out;

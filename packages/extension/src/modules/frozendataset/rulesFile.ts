@@ -125,6 +125,8 @@ export interface RuleSchemaField {
   compoundFieldName?: string;
   /** The most characters the field holds, for a text; unknown reads as no bound. */
   length?: number;
+  /** The org refuses a value another record holds; unknown reads as one that repeats. */
+  unique?: boolean;
 }
 
 /** Error thrown when a rules file fails validation. */

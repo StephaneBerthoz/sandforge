@@ -465,6 +465,68 @@ describe('FrozenDatasetAnonymizer — records the platform owns, and files', () 
   });
 });
 
+describe('FrozenDatasetAnonymizer — a field the source holds unique', () => {
+  const NICKNAME = 'Contact.Nickname__c';
+  const REFERENCE = 'Contact.Reference__c';
+
+  /** `count` contacts, each with a nickname and a reference of its own. */
+  function frozen(count: number, schema: RuleSchemaField[]): Array<Record<string, unknown>> {
+    const extracted = makeExtracted();
+    extracted.objects = [
+      {
+        objectApiName: 'Contact',
+        records: Array.from({ length: count }, (_, n) => ({
+          referenceId: `Contact-${n}`,
+          sourceId: to18(`003A00000${String(n).padStart(6, '0')}`),
+          fields: {
+            Nickname__c: `Nick${n}`,
+            Reference__c: `see ${to18(`a00A00000${String(n).padStart(6, '0')}`)}`,
+          },
+        })),
+      },
+    ];
+    const dataset = new FrozenDatasetAnonymizer().anonymize({
+      extracted,
+      rules: parsePseudonymRules({
+        rulesVersion: '1.0.0',
+        rules: { [NICKNAME]: { generator: 'firstName' }, [REFERENCE]: { generator: 'redact' } },
+      }),
+      pseudonymizer,
+      datasetVersion: '1.0.0',
+      schema: new Map([['Contact', schema]]),
+    });
+    return dataset.objects[0].records.map((record) => record.fields);
+  }
+
+  const held = (unique: boolean): RuleSchemaField[] =>
+    ['Nickname__c', 'Reference__c'].map((name) => ({ name, type: 'string', length: 40, unique }));
+
+  it.each([200, 2000])(
+    'gives no two of %s records one value, where a generator draws from forty names or writes one token',
+    (count) => {
+      const records = frozen(count, held(true));
+
+      for (const field of ['Nickname__c', 'Reference__c']) {
+        const values = records.map((fields) => String(fields[field]).toLowerCase());
+        expect(new Set(values).size, field).toBe(count);
+        expect(values.every((value) => value !== '' && value.length <= 40)).toBe(true);
+      }
+      expect(records.some((fields) => /^Nick\d/.test(String(fields.Nickname__c)))).toBe(false);
+      // The next dataset frozen with the salt holds the same.
+      expect(frozen(count, held(true))).toEqual(records);
+    },
+  );
+
+  it('writes what the generator does where the values may repeat', () => {
+    const records = frozen(200, held(false));
+
+    expect(new Set(records.map((fields) => fields.Nickname__c)).size).toBeLessThanOrEqual(40);
+    expect(new Set(records.map((fields) => fields.Reference__c))).toEqual(
+      new Set(['see [RECORD ID]']),
+    );
+  });
+});
+
 describe('FrozenDatasetAnonymizer — free text under redact', () => {
   const anonymizer = new FrozenDatasetAnonymizer();
   const caseId = to18('500A000000rrrrR');
