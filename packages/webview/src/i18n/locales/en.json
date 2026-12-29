@@ -4071,8 +4071,10 @@
       "refused": "No backup could be kept, so nothing was masked. An object holding more rows than one backup does is masked in slices: tick “Mask in slices” in the confirmation. To mask without a way back, untick “Keep the values first”.",
       "refusedEncrypted": "No backup could be kept, so nothing was masked. {{fields}}: encrypted fields the user SandForge connects as sees masked, lacking View Encrypted Data, so a backup would keep the masks, not the values. Give that user View Encrypted Data, then Apply again. To mask without a way back, untick “Keep the values first”.",
       "refusedEncryptedUnread": "No backup could be kept, so nothing was masked. SandForge could not read whether the user it connects as sees the encrypted fields {{fields}} in clear ({{reason}}): a backup might keep the masks, not the values. Apply again once the org answers. To mask without a way back, untick “Keep the values first”.",
-      "nothingToRestore_one": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} record, stays in Backups: Resume needs it.",
-      "nothingToRestore_other": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} records, stays in Backups: Resume needs it."
+      "nothingToRestore_one": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} record, stays in Backups.",
+      "nothingToRestore_other": "Nothing was masked, so there is nothing to restore. The backup taken first, of {{formatted}} records, stays in Backups.",
+      "neededByResume": "Resume needs it.",
+      "notNeeded": "No run is left to resume, so you can delete it there. Once what stopped the masking is corrected, choose Apply again."
     },
     "copies": {
       "beforeMasking_one": "This machine keeps a copy of this org's records taken up to {{date}}, before this masking wrote over them: it holds their values unencrypted, and restoring or rewinding to it unmasks them.",

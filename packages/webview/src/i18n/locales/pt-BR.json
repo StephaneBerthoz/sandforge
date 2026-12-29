@@ -4071,8 +4071,10 @@
       "refused": "Nenhum backup pôde ser guardado, então nada foi mascarado. Um objeto com mais linhas do que um backup guarda é mascarado em partes: marque “Mascarar em partes” na confirmação. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncrypted": "Nenhum backup pôde ser guardado, então nada foi mascarado. {{fields}}: campos criptografados que o usuário com que o SandForge se conecta vê mascarados, por não ter a permissão View Encrypted Data; um backup guardaria as máscaras, não os valores. Dê a esse usuário View Encrypted Data e clique em Aplicar de novo. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
       "refusedEncryptedUnread": "Nenhum backup pôde ser guardado, então nada foi mascarado. O SandForge não conseguiu ler se o usuário com que se conecta vê sem máscara os campos criptografados {{fields}} ({{reason}}): um backup poderia guardar as máscaras, não os valores. Clique em Aplicar de novo quando a org responder. Para mascarar sem volta, desmarque “Guardar os valores antes”.",
-      "nothingToRestore_one": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registro, continua em Backups: Retomar precisa dele.",
-      "nothingToRestore_other": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registros, continua em Backups: Retomar precisa dele."
+      "nothingToRestore_one": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registro, continua em Backups.",
+      "nothingToRestore_other": "Nada foi mascarado, então não há nada a restaurar. O backup feito antes, de {{formatted}} registros, continua em Backups.",
+      "neededByResume": "Retomar precisa dele.",
+      "notNeeded": "Não resta nenhuma execução a retomar, então você pode excluí-lo ali. Depois de corrigir o que impediu o mascaramento, clique em Aplicar de novo."
     },
     "copies": {
       "beforeMasking_one": "Esta máquina guarda uma cópia dos registros desta org feita até {{date}}, antes que este mascaramento os sobrescrevesse: ela guarda os valores deles em claro, e restaurá-la ou retroceder a ela os desmascara.",

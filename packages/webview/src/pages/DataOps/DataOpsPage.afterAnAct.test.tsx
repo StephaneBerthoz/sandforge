@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import i18n from '../../i18n';
+import en from '../../i18n/locales/en.json';
 import fr from '../../i18n/locales/fr.json';
 import { sandboxOrg, settle, type SentMessage } from '../../hooks/testing/hostDouble';
 import { useOrgStore } from '../../stores/useOrgStore';
@@ -312,8 +313,15 @@ describe('DataOpsPage once a masking had records refused', () => {
     count,
     example: `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE} [Email]`,
   });
-  /** Mask the five contacts, the org refusing `refused` of them; what a run in slices adds is `more`. */
-  async function mask(refused: number, more: Record<string, unknown> = {}): Promise<void> {
+  /**
+   * Mask the five contacts, the org refusing `refused` of them; what a run in
+   * slices adds is `more`. Not `resumable`, nothing was kept of where it stopped.
+   */
+  async function mask(
+    refused: number,
+    more: Record<string, unknown> = {},
+    resumable = true,
+  ): Promise<void> {
     fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tpl-1' } });
     await answerAll();
     fireEvent.click(screen.getByTestId('apply-btn'));
@@ -321,11 +329,13 @@ describe('DataOpsPage once a masking had records refused', () => {
     fireEvent.change(screen.getByTestId('danger-input'), { target: { value: 'uat' } });
     fireEvent.click(screen.getByTestId('danger-confirm-btn'));
     const { id } = host.sent('dataops:anonymize').at(-1) ?? { id: '' };
-    checkpoint = {
-      id,
-      savedAt: LATER,
-      objects: [{ objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: refused }],
-    };
+    if (resumable) {
+      checkpoint = {
+        id,
+        savedAt: LATER,
+        objects: [{ objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: refused }],
+      };
+    }
     host.answerLast('dataops:anonymize', 'dataops:anonymize:response', {
       templateId: 'tpl-1',
       status: refused === 5 ? 'failure' : 'partial',
@@ -361,12 +371,43 @@ describe('DataOpsPage once a masking had records refused', () => {
     expect(screen.getByTestId('resume-hint')).toHaveTextContent(
       resumeRefusedRecords_other.split('{{formatted}}')[1],
     );
-    expect(screen.getByTestId('anonymize-snapshot-taken')).toHaveTextContent(
-      count(snapshot.nothingToRestore_other, 5),
+    expect(screen.getByTestId('anonymize-snapshot-taken').textContent).toBe(
+      `${count(snapshot.nothingToRestore_other, 5)} ${snapshot.neededByResume}`,
     );
     expect(screen.queryByTestId('anonymize-open-restore')).toBeNull();
     expect(screen.queryByTestId(/^masking-verify/)).toBeNull();
     expect(screen.getByTestId('resume-btn')).toBeEnabled();
+  });
+
+  it('says that the backup of a masking refused whole can be deleted once no run is left to resume', async () => {
+    await openPage();
+    await mask(5, {}, false);
+
+    const { snapshot } = en.dataops;
+    expect(screen.queryByTestId('resume-btn')).toBeNull();
+    expect(screen.getByTestId('anonymize-snapshot-taken').textContent).toBe(
+      `${count(snapshot.nothingToRestore_other, 5)} ${snapshot.notNeeded}`,
+    );
+  });
+
+  it('says neither while it reads whether a run is left to resume, nor when that cannot be read', async () => {
+    await openPage();
+    const read = ANSWERS['dataops:anonymize:coverage'];
+    let asked = 0;
+    ANSWERS['dataops:anonymize:coverage'] = (message) =>
+      ++asked === 1
+        ? read(message)
+        : ['dataops:error', { message: 'INVALID_SESSION_ID', code: 'READ_FAILED' }];
+    try {
+      await mask(5, {}, false);
+    } finally {
+      ANSWERS['dataops:anonymize:coverage'] = read;
+    }
+
+    expect(asked).toBeGreaterThan(1);
+    expect(screen.getByTestId('anonymize-snapshot-taken').textContent).toBe(
+      count(en.dataops.snapshot.nothingToRestore_other, 5),
+    );
   });
 
   it('says how many it refused of a masking it wrote part of, which can be restored and verified', async () => {

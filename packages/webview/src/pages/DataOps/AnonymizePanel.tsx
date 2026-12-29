@@ -155,6 +155,8 @@ export interface AnonymizePanelProps {
    * back once the run has masked them.
    */
   coverage?: AnonymizeCoverage | null;
+  /** Whether `coverage` is of now: not while it is read again, nor once that read failed. */
+  coverageRead?: boolean;
   /** Stop the run in progress: shown while it runs (`RunStopControl`). */
   onStop?: () => void;
   /** Whether that stop was sent and not refused. */
@@ -728,6 +730,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   isPreviewing = false,
   preview,
   coverage,
+  coverageRead = false,
   onStop,
   stopRequested = false,
   snapshotTaken,
@@ -830,6 +833,17 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
     setAccord(NO_ACCORD);
     setResumeOverOf(askedTemplateId);
   }, [resumeIsOver, askedTemplateId]);
+  /**
+   * What the backup of a masking that wrote nothing is still for: a resume,
+   * or nothing once no run is left to resume, as when more records were
+   * refused than a resume retries. Neither while that is read, nor of a run
+   * no resume carries on for now, which a line of its own says.
+   */
+  const keptFor = checkpoint
+    ? 'dataops.snapshot.neededByResume'
+    : coverageRead && selectedCoverage && selectedCoverage.resumeRefused === undefined
+      ? 'dataops.snapshot.notNeeded'
+      : undefined;
   const lost = selectedCoverage ? unrestorable(selectedCoverage) : [];
   /**
    * The run in slices of this template left open on the org: a new Apply is
@@ -1282,6 +1296,7 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                           formatted: formatNumber(snapshotTaken.totalRecords),
                         },
                       )}
+                      {leftTheOrgAsItWas(ended) && keptFor !== undefined && ` ${t(keptFor)}`}
                     </span>
                     {onOpenRestore && !leftTheOrgAsItWas(ended) && (
                       <Button

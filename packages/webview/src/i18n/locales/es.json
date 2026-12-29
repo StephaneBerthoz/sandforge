@@ -4071,8 +4071,10 @@
       "refused": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. Un objeto con más filas de las que guarda un respaldo se enmascara por tramos: marque «Enmascarar por tramos» en la confirmación. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
       "refusedEncrypted": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. {{fields}}: campos cifrados que el usuario con el que SandForge se conecta ve enmascarados, al no tener el permiso View Encrypted Data; un respaldo conservaría las máscaras, no los valores. Dé a ese usuario View Encrypted Data y pulse Aplicar de nuevo. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
       "refusedEncryptedUnread": "No se pudo conservar ningún respaldo, así que no se enmascaró nada. SandForge no pudo leer si el usuario con el que se conecta ve sin enmascarar los campos cifrados {{fields}} ({{reason}}): un respaldo podría conservar las máscaras, no los valores. Pulse Aplicar de nuevo cuando la org responda. Para enmascarar sin vuelta atrás, desmarque «Conservar primero los valores».",
-      "nothingToRestore_one": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registro, sigue en Respaldos: Reanudar lo necesita.",
-      "nothingToRestore_other": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registros, sigue en Respaldos: Reanudar lo necesita."
+      "nothingToRestore_one": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registro, sigue en Respaldos.",
+      "nothingToRestore_other": "No se enmascaró nada, así que no hay nada que restaurar. El respaldo tomado antes, de {{formatted}} registros, sigue en Respaldos.",
+      "neededByResume": "Reanudar lo necesita.",
+      "notNeeded": "No queda ninguna ejecución que reanudar, así que puede eliminarlo allí. Una vez corregido lo que impidió el enmascaramiento, pulse Aplicar de nuevo."
     },
     "copies": {
       "beforeMasking_one": "Este equipo guarda una copia de los registros de esta org hecha hasta el {{date}}, antes de que este enmascaramiento los sobrescribiera: guarda sus valores en claro, y restaurarla o retroceder a ella los desenmascara.",

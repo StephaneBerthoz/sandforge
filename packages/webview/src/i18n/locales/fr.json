@@ -4071,8 +4071,10 @@
       "refused": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. Un objet qui compte plus de lignes qu'une sauvegarde n'en contient se masque par tranches : cochez « Masquer par tranches » dans la confirmation. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
       "refusedEncrypted": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. {{fields}} : champs chiffrés que l'utilisateur avec lequel SandForge se connecte voit masqués, faute de l'autorisation View Encrypted Data ; une sauvegarde garderait les masques, pas les valeurs. Donnez-lui View Encrypted Data, puis cliquez à nouveau sur Appliquer. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
       "refusedEncryptedUnread": "Aucune sauvegarde n'a pu être conservée, donc rien n'a été masqué. SandForge n'a pas pu lire si l'utilisateur avec lequel il se connecte voit en clair les champs chiffrés {{fields}} ({{reason}}) : une sauvegarde pourrait garder les masques, pas les valeurs. Cliquez à nouveau sur Appliquer quand l'org répondra. Pour masquer sans retour possible, décochez « Conserver d'abord les valeurs ».",
-      "nothingToRestore_one": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrement, reste dans Sauvegardes : Reprendre en a besoin.",
-      "nothingToRestore_other": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrements, reste dans Sauvegardes : Reprendre en a besoin."
+      "nothingToRestore_one": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrement, reste dans Sauvegardes.",
+      "nothingToRestore_other": "Rien n'a été masqué : il n'y a rien à restaurer. La sauvegarde prise d'abord, de {{formatted}} enregistrements, reste dans Sauvegardes.",
+      "neededByResume": "Reprendre en a besoin.",
+      "notNeeded": "Il ne reste aucune exécution à reprendre : vous pouvez l'y supprimer. Une fois corrigé ce qui a empêché le masquage, cliquez à nouveau sur Appliquer."
     },
     "copies": {
       "beforeMasking_one": "Cette machine conserve une copie des enregistrements de cette org prise jusqu'au {{date}}, avant que ce masquage ne les écrase : elle contient leurs valeurs en clair, et la restaurer ou y revenir les démasque.",

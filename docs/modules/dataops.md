@@ -467,7 +467,9 @@ mask:
   words and what to do about it (`refusals` in `--json`). When the org refused
   every record, the tab says that nothing was written, and offers no
   restore and no verification: there is nothing to put back or to check
-  (`wroteNothing` in `--json`). The command line then gives no line that
+  (`wroteNothing` in `--json`). Of the backup taken first, it says that
+  Resume needs it, or, when no run is left to resume, as past 2,000 refused
+  records, that you can delete it. The command line then gives no line that
   restores the snapshot, which holds what the org holds
 - **Every record.** A run counts each object's records first
   (`SELECT COUNT()`), then masks them a page at a time, in `Id` order: 2,000

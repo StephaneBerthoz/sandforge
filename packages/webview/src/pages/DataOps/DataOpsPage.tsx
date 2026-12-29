@@ -1338,6 +1338,7 @@ export const DataOpsPage: React.FC = () => {
               sliceRun={sliceRun}
               onOpenSet={openBackupsOn}
               coverage={coverageQuery.data}
+              coverageRead={!coverageQuery.loading && coverageQuery.error === null}
               onStop={anonymizeStop.cancel}
               stopRequested={anonymizeStop.requested}
               snapshotTaken={maskedHere ? anonymizeSnapshot : null}
