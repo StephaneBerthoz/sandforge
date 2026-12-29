@@ -267,8 +267,6 @@ import {
   removeRunRecords,
   setBackToDraftOf,
   spanDatedOf,
-  underOtherPartsOf,
-  type RowsUnderOtherParts,
   type RunLaterPart,
   type RunPartAlongside,
   type RunRecords,
@@ -300,6 +298,11 @@ import {
 } from './removalSweep.js';
 import { cloneReactionRun } from './keptReactionRun.js';
 import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
+import {
+  forgeRemovalPlanCreated,
+  rowsUnderOtherParts,
+  undoBesidePayloadSchema,
+} from './undoBeside.js';
 import {
   removalAuditObjects,
   removalAuditOutcome,
@@ -814,11 +817,6 @@ const undoAutomationPayloadSchema = z.object({
   again: z.boolean().optional(),
   // As the sweep's list reads them: its objects, for this read alone.
   sweptObjects: sweptObjectsSchema.optional(),
-});
-const undoBesidePayloadSchema = z.object({
-  forgeId: z.string().min(1).max(200),
-  again: z.boolean().optional(),
-  includeChanged: z.boolean().optional(),
 });
 // The run alone, as for its removal: what a sweep looks at is read from the history.
 const undoSweepPayloadSchema = z.object({ forgeId: z.string().min(1).max(200) });
@@ -1552,10 +1550,6 @@ function runsInItsLine(
   }
   return { inLine, journals };
 }
-
-/** How many records of each object the run of a plan kept with their ids created. */
-const forgeRemovalPlanCreated = ({ objects }: ForgeRemovalPlan): ForgeRemovalLeftCount[] =>
-  objects.map(({ objectApiName, ids }) => ({ objectApiName, count: ids.length }));
 
 /**
  * A run's span as a removal takes it: as the target dated its writes, or,
@@ -9942,77 +9936,44 @@ export class ForgeHandler implements DomainHandler {
    * Count what the removal of a part of a run takes from under the records of
    * its other parts changed since them, for the removal's confirmation: the
    * part taken up removed first, the items it wrote go from under an order of
-   * the first a colleague changed. Read against what the removal reads them
-   * against, those of the part it keeps as changed too are not counted, unless
-   * it takes what changed. A run of one part is answered without a read of the
-   * org. Read only.
+   * the first a colleague changed. See `rowsUnderOtherParts`. A run of one
+   * part is answered without a read of the org. Read only.
    */
   private async handleUndoBeside(msg: InboundRequest): Promise<void> {
     const parsed = parsePayload(undoBesidePayloadSchema, msg, 'forge:undo-beside:error', this.deps);
     if (!parsed) return;
-    const { forgeId } = parsed;
-    const again = parsed.again === true;
-    const answer = (found: RowsUnderOtherParts): void =>
-      this.deps.broker.postToWebview(
-        buildResponse(this.deps, msg, 'forge:undo-beside:response', { forgeId, ...found }),
-      );
+    const { forgeId, again = false, includeChanged = false } = parsed;
     const stop = new AbortController();
     const closes: Array<() => void> = [];
     try {
       const entry = this.loadHistory().find((e) => e.forgeId === forgeId);
-      const run = entry ?? (await this.keptRemovalPlan(forgeId));
-      const targetOrgId = run?.targetOrgId;
-      if (
-        !run ||
-        !targetOrgId ||
-        (await this.otherPartObjectsOf(forgeId, targetOrgId)).length === 0
-      ) {
-        answer({ under: [], unread: [] });
-        return;
-      }
-      const found = await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout(
-        'forge:undo-beside',
-        async () => {
-          const conn = await getJsforceConnection(
-            targetOrgId,
-            this.deps.orgRegistry,
-            this.deps.orgManager,
-          );
-          const { records, inJournal, close } = await this.recordsOfRemoval(entry, run, again);
-          closes.push(close);
-          const others = await this.otherPartsOf(forgeId, targetOrgId, conn);
-          closes.push(others.close);
-          const journal = {
-            journalId: entry?.journalId ?? inJournal?.journalId,
-            part: entry?.journalPart ?? inJournal?.part,
-          };
-          const { plan, span, ...read } = await this.alongside(
-            records,
-            run.writtenBetween ?? (await this.datedByItsJournal(journal, conn)),
-            run,
-            run.removalStamps,
-            inJournal,
-            others.laterParts,
-          );
-          const created = entry
-            ? forgeRunCountsCreated(entry)
-            : inJournal
-              ? undefined
-              : forgeRemovalPlanCreated(run as ForgeRemovalPlan);
-          return underOtherPartsOf(removalOrg(conn, 'forge:undo-beside'), plan, {
-            ...span,
-            ...read,
-            removalSpans: spansOf(run.removalSpans, others.spans),
-            ...(entry?.runUserId ? { runUserId: entry.runUserId } : {}),
-            readWhoChanged: true,
-            ofPart: { part: forgeId, ...(created ? { created } : {}) },
-            otherParts: others.parts.map((part) => part.alongside),
-            includeChanged: parsed.includeChanged === true,
-            signal: stop.signal,
-          });
-        },
+      const kept = entry ? undefined : await this.keptRemovalPlan(forgeId);
+      const org = (entry ?? kept)?.targetOrgId;
+      const count = async (targetOrgId: string) => {
+        const { orgRegistry, orgManager } = this.deps;
+        const conn = await getJsforceConnection(targetOrgId, orgRegistry, orgManager);
+        return rowsUnderOtherParts(
+          { forgeId, entry, kept, again, includeChanged, signal: stop.signal, closes },
+          {
+            org: removalOrg(conn, 'forge:undo-beside'),
+            journalRecords: (...of) => this.journalRecordsOf(...of),
+            datedByJournal: (of) => this.datedByItsJournal(of, conn),
+            otherParts: () => this.otherPartsOf(forgeId, targetOrgId, conn),
+            alongside: (records, span, run, ...rest) =>
+              this.alongside(records, span, run, run.removalStamps, ...rest),
+          },
+        );
+      };
+      const found =
+        !org || (await this.otherPartObjectsOf(forgeId, org)).length === 0
+          ? { under: [], unread: [] }
+          : await new TimeoutManager(AUTOMATION_TIMEOUT_MS).withTimeout('forge:undo-beside', () =>
+              count(org),
+            );
+      if (!found) return;
+      this.deps.broker.postToWebview(
+        buildResponse(this.deps, msg, 'forge:undo-beside:response', { forgeId, ...found }),
       );
-      if (found) answer(found);
     } catch (error: unknown) {
       const isTimeout = error instanceof TimeoutError;
       sendHandlerError(this.deps, 'forge:undo-beside', 'forge:undo-beside:error', msg, error, {
@@ -10023,35 +9984,6 @@ export class ForgeHandler implements DomainHandler {
       stop.abort();
       for (const close of closes) close();
     }
-  }
-
-  /** The records the removal of a run takes, as {@link handleUndo} reads them, for a question asked before it. */
-  private async recordsOfRemoval(
-    entry: ForgeExecutionResult | undefined,
-    run: ForgeExecutionResult | ForgeRemovalPlan,
-    again: boolean,
-  ): Promise<{
-    records: ForgeRunObjectRecords[] | RunRecords;
-    inJournal?: { journalId: string; part: number };
-    close: () => void;
-  }> {
-    const inJournal =
-      'inJournal' in run
-        ? run.inJournal
-        : entry?.remapInJournal && entry.journalId && entry.journalPart !== undefined
-          ? { journalId: entry.journalId, part: entry.journalPart }
-          : undefined;
-    if (inJournal) {
-      const read = await this.journalRecordsOf(inJournal, run.undo, again);
-      if ('gone' in read) throw new Error(read.gone);
-      return { ...read, inJournal };
-    }
-    const records = entry
-      ? again
-        ? forgeRunCreatedRecords(entry)
-        : forgeRunRecordsLeft(entry)
-      : forgeRemovalPlanLeft(run as ForgeRemovalPlan);
-    return { records, close: () => {} };
   }
 
   /**
