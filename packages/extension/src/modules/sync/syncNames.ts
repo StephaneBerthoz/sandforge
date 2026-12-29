@@ -14,7 +14,8 @@
  *
  * The records a text's row points at that the run did not read, a case that
  * did not change under a comment that did, are read by their ids before the
- * row is anonymized ({@link SyncNames.parentsOf}).
+ * row is anonymized ({@link SyncNames.parentsOf}). So are the people it points
+ * at, and those tied to it, whom the run does not copy (`SyncPeople`).
  *
  * Nothing of a name leaves it: what it reports is counts, objects and codes.
  */
@@ -42,6 +43,7 @@ import {
   type ParentObject,
 } from '../dataops/parentsOfTexts.js';
 import { idLists, RECORDS_PER_CALL } from '../dataops/RecordRemoval.js';
+import { PEOPLE_OBJECTS } from '../dataops/peoplePointedAt.js';
 import { mayBeAnId, RunNames } from '../dataops/runNames.js';
 import type { NamesAround } from '../dataops/textRedaction.js';
 import {
@@ -55,6 +57,7 @@ import { cursorPages, type PagedQuerySource } from '../forge/queryAllPages.js';
 import { fieldHeldFor, fieldsOfFormulaFor, mapFields, valueOf } from './FieldMapping.js';
 import type { SyncAnonymizedField } from './syncAnonymization.js';
 import { sourceReadWhere } from './SyncDelta.js';
+import { SyncPeople, type SyncPeopleField } from './syncPeople.js';
 import type { NamesLacking } from './textsLeftOut.js';
 
 type Row = Readonly<Record<string, unknown>>;
@@ -64,7 +67,7 @@ export interface SyncNamesSource extends PagedQuerySource<Record<string, unknown
   describe(objectApiName: string): Promise<{
     /** What the ids of its records begin with. */
     keyPrefix?: string | null;
-    fields: ReadonlyArray<{ name: string; queryable?: boolean; filterable?: boolean }>;
+    fields: ReadonlyArray<SyncPeopleField & { filterable?: boolean }>;
   }>;
 }
 
@@ -234,6 +237,9 @@ export class SyncNames {
   /** Reads the records the texts' rows point at: set by {@link readAhead}. */
   private parents: ParentsOfTexts | undefined;
 
+  /** Reads the people they point at, those of the run aside: set with it. */
+  private people: SyncPeople | undefined;
+
   /**
    * @param written - What the run writes in a field for a value: a name in a
    *   text is the one written on the record.
@@ -360,6 +366,16 @@ export class SyncNames {
       (objectApiName, err) => this.miss(objectApiName, err),
       stopped,
     );
+    const people = (this.people = new SyncPeople(
+      {
+        names: this.names,
+        source: counted,
+        written: this.written,
+        refused: (objectApiName, err) => this.miss(objectApiName, err),
+        stopped,
+      },
+      this.names.most,
+    ));
     for (const { config, fields, hiddenNames, lookups } of objects) {
       if (stopped()) break;
       const { objectApiName } = config;
@@ -370,6 +386,7 @@ export class SyncNames {
       } catch (err: unknown) {
         if (await this.namesPeople(objectApiName, counted)) {
           this.miss(objectApiName, err);
+          people.gaveUp(objectApiName, err);
           this.lackedByAll = 'companies';
         } else this.undescribed.set(objectApiName, err);
         continue;
@@ -377,11 +394,11 @@ export class SyncNames {
       try {
         const { person, company, whole } = named;
         const addresses = addressesBeside(whole);
-        const people =
+        const ofPeople =
           person !== undefined || (company !== undefined && objectApiName === 'Account');
         // Both hidden in the target, neither is a field the run anonymizes.
         const unnamed = !person && ((await hiddenNames?.()) ?? []).length === 2;
-        if (!people && !unnamed && addresses.length === 0) continue;
+        if (!ofPeople && !unnamed && addresses.length === 0) continue;
         const shown = await askedAgain(() => this.shownOf(objectApiName, counted), stopped);
         const from = sourceFieldOf(config, shown.fields);
         if (unnamed || (person && hidesAName(objectApiName, from))) {
@@ -389,7 +406,7 @@ export class SyncNames {
         }
         const pair = person && [from(person.first), from(person.middle), from(person.last)];
         const both = pair?.[0] !== undefined && pair[2] !== undefined;
-        const ofCompany = people ? from(company) : undefined;
+        const ofCompany = ofPeople ? from(company) : undefined;
         const gave = addresses.map(from).filter((name) => name !== undefined);
         if (!both && ofCompany === undefined && gave.length === 0) continue;
         const marks = objectApiName === 'Contact' ? [shown.fields.get('ispersonaccount')] : [];
@@ -397,7 +414,11 @@ export class SyncNames {
           gave.length > 0
             ? ABOUT_A_MESSAGE.map((name) => shown.fields.get(name.toLowerCase()))
             : [];
-        const names = [...(both ? columnsOf(person) : []), people ? company : undefined, ...whole];
+        const names = [
+          ...(both ? columnsOf(person) : []),
+          ofPeople ? company : undefined,
+          ...whole,
+        ];
         const select = [
           ...new Set(
             [
@@ -414,7 +435,7 @@ export class SyncNames {
         ];
         const where = sourceReadWhere(config.where, undefined);
         // Of the messages, those someone signed: a delta run asks at each of its passes.
-        const signed = people ? undefined : from(whole.find((name) => isTypedByASender(name)));
+        const signed = ofPeople ? undefined : from(whole.find((name) => isTypedByASender(name)));
         const filter =
           signed !== undefined && shown.filterable.has(signed)
             ? [...(where ? [`(${where})`] : []), `${signed} != null`].join(' AND ')
@@ -431,15 +452,25 @@ export class SyncNames {
           if (stopped()) break;
           this.readAheadOf.set(objectApiName, Boolean(config.where?.trim()));
           this.take(config, named, page);
+          if (both) people.hold(objectApiName, page);
           rows += page.length;
         }
         if (rows > this.names.most) this.names.leftOut(named);
+        else if (both && !config.where?.trim() && !stopped()) people.holdTable(objectApiName);
       } catch (err: unknown) {
         this.miss(objectApiName, err);
+        people.gaveUp(objectApiName, err);
         if (named.company !== undefined) this.lackedByAll = 'companies';
         else this.lackedByAll ??= 'people';
       }
     }
+    // Written as it is read, a text goes in before the record that points at
+    // whom it names. Of the few rows that changed, whom they point at is read
+    // with them alone.
+    if (this.inPart.size > 0) return;
+    await people.readAhead(
+      [...this.objects.values()].filter(({ config }) => !config.where?.trim()),
+    );
   }
 
   /**
@@ -465,6 +496,7 @@ export class SyncNames {
     const { records } = await askedAgain(() => source.query(statement), stopped);
     if (records.length === 0) return;
     this.miss(objectApiName, NAMES_HIDDEN);
+    this.people?.gaveUp(objectApiName, NAMES_HIDDEN);
     this.lackedByAll ??= 'people';
   }
 
@@ -520,8 +552,9 @@ export class SyncNames {
 
   /**
    * How the records of an object are read by their ids: their lookups at the
-   * objects of the run that hold a company, and the names they hold, but for
-   * an object whose names are read ahead. Undefined where that is nothing.
+   * objects of the run that hold a company and at people, whose names are read
+   * with them, and the names they hold, but for an object whose names are read
+   * ahead. Undefined where that is nothing.
    */
   private async openParent(
     objectApiName: string,
@@ -533,10 +566,13 @@ export class SyncNames {
     const links = lookups.filter(({ objects }) =>
       objects.some((name) => this.objects.get(name)?.named.company !== undefined),
     );
+    const atPeople = lookups.filter(({ objects }) =>
+      objects.some((name) => PEOPLE_OBJECTS.includes(name)),
+    );
     const ahead = named.person !== undefined || objectApiName === 'Account';
     const wanted = [
       ...(ahead ? [] : [named.company, ...named.whole, ...addressesBeside(named.whole)]),
-      ...links.map(({ field }) => field),
+      ...[...links, ...atPeople].map(({ field }) => field),
     ].filter((name) => name !== undefined);
     if (wanted.length === 0) return undefined;
     const { fields, keyPrefix } = await this.shownOf(objectApiName, source);
@@ -557,6 +593,7 @@ export class SyncNames {
         const rows: Row[] = [];
         const statement = `SELECT ${select} FROM ${assertSoqlIdentifier(objectApiName)} WHERE Id IN (${idLists(ids)[0]})`;
         for await (const page of cursorPages(source, statement)) rows.push(...page);
+        await this.people?.readFor(opened, rows);
         return rows;
       },
       take: (rows) => this.take(config, named, rows),
@@ -600,6 +637,7 @@ export class SyncNames {
       })),
       held,
     );
+    await this.people?.readFor(opened, sources);
   }
 
   /**
@@ -657,7 +695,8 @@ export class SyncNames {
    * ahead, which any text may say; or whom the row is about, where one of the
    * records it points at was not given, or not what that one points at. The
    * texts about such a row lack them too, a comment on its case. Undefined
-   * where the source gave them all.
+   * where the source gave them all. Those of people alone are lacking where
+   * it is someone the run does not copy that was not given.
    */
   lackedBy({ objectApiName }: SyncObjectConfig, source: Row): NamesLacking | undefined {
     if (!this.missing || this.lackedByAll === 'companies') return this.lackedByAll;
@@ -668,7 +707,9 @@ export class SyncNames {
       if (!mayBeAnId(id)) return false;
       return this.parents?.lacks(id) === true || objects.some((name) => this.isUntold(name, id));
     });
-    if (aboutOneNotGiven !== true) return this.lackedByAll;
+    if (aboutOneNotGiven !== true) {
+      return opened && this.people?.lacks(opened, source) ? 'people' : this.lackedByAll;
+    }
     this.parents?.missedBy(source['Id']);
     return 'companies';
   }
@@ -710,9 +751,11 @@ export class SyncNames {
     }));
     return namesInTextsOf(this.names, unread, {
       requests: this.requests,
-      wholeTables: [...this.readAheadOf].some(
-        ([objectApiName, filtered]) => !filtered || this.inPart.has(objectApiName),
-      ),
+      wholeTables:
+        this.people?.beyond === true ||
+        [...this.readAheadOf].some(
+          ([objectApiName, filtered]) => !filtered || this.inPart.has(objectApiName),
+        ),
     });
   }
 }

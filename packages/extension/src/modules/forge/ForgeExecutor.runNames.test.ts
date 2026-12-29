@@ -1402,6 +1402,21 @@ describe('a clone in the mode everything, the people its records point at', () =
     },
   );
 
+  it.each(WAYS)(
+    'says a contact the source does not show, which its records point at all the same, read %s',
+    async (_way, how) => {
+      const source = pointing();
+      source.Contact.rows = source.Contact.rows.filter(({ Id }) => Id !== ASTRID);
+      const { summary, copies } = await clone('everything', how, { source, leftOut: LEFT_OUT });
+
+      expect(summary.namesInTexts?.unread).toEqual([
+        { objectApiName: 'Contact', code: 'RECORD_NOT_VISIBLE' },
+      ]);
+      expect(finishedRunStatus(summary)).toBe('partial');
+      expect(copies.size).toBeGreaterThan(0);
+    },
+  );
+
   it('leaves out the owners it keeps by name, and reads the others for one it does not', async () => {
     const source = pointing();
     const kept = await clone('everything', { owners: 'same' }, { source, leftOut: LEFT_OUT });

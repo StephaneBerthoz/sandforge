@@ -727,7 +727,7 @@ export class NamesOfTheRun {
       this.take(as, records);
       this.people?.hold(objectApiName, records);
       if (holdsPeople(object) && run.people?.whole(objectApiName)) {
-        this.people?.holdWhole(objectApiName);
+        this.people?.holdTable(objectApiName);
       }
     }
     for (const objectApiName of this.objects.keys()) this.note(read.get(objectApiName)!.records);
@@ -780,7 +780,7 @@ export class NamesOfTheRun {
           }
         }
         if (allOfThem && holdsPeople(object) && run.people?.whole(objectApiName)) {
-          this.people?.holdWhole(objectApiName);
+          this.people?.holdTable(objectApiName);
         }
       } catch (err: unknown) {
         this.miss(objectApiName, err);

@@ -285,14 +285,20 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   /** The records whose names were asked for, or are those of the run. */
   private readonly known = new Set<string>();
 
-  /** The objects every one of whose people is known, or none of whose records is one. */
+  /** The objects nobody of whom is to look for: none of whose records is someone, or whose names the run writes as read. */
   private readonly whole = new Set<string>();
+
+  /** The objects every record of which the org shows had its names taken: one it does not show is told all the same. */
+  private readonly tables = new Set<string>();
 
   /** The records whose relations were read, as many as are kept. */
   private readonly tied = new Set<string>();
 
   /** The objects the org refused, with why. */
   private readonly refusals = new Map<string, unknown>();
+
+  /** The people whose names the org did not give, and the records whose relations it refused. */
+  private readonly notGiven = new Set<string>();
 
   /** How the people of each object are read, once asked; undefined where none of its records is one. */
   private readonly objects = new Map<string, PersonFields<F> | undefined>();
@@ -315,14 +321,19 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     for (const { Id } of rows) if (typeof Id === 'string') this.known.add(idKey(Id));
   }
 
-  /** Note an object whose every record had its names taken. */
+  /** Note an object nobody of whom is to look for. */
   holdWhole(objectApiName: string): void {
     this.whole.add(objectApiName);
   }
 
+  /** Note an object whose every record the org shows was held ({@link hold}). */
+  holdTable(objectApiName: string): void {
+    this.tables.add(objectApiName);
+  }
+
   /** The objects every one of whose people is known. */
   get knownWhole(): ReadonlySet<string> {
-    return this.whole;
+    return new Set([...this.whole, ...this.tables]);
   }
 
   /** Note an object the org refused already, and the run has told. */
@@ -374,6 +385,8 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         const people = PEOPLE_BY_PREFIX.get(id.slice(0, 3));
         if (people === undefined || this.whole.has(people)) continue;
         if (people === USER && !this.org.users) continue;
+        // Which of the accounts not taken is a person, or is none, a read of each would say.
+        if (people === ACCOUNT && this.tables.has(people)) continue;
         const key = idKey(id);
         if (this.known.has(key)) continue;
         const ids = wanted.get(people);
@@ -401,7 +414,9 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       if (err === undefined || (name === objectApiName && mayBeAbsent && hasNoSuchObject(err))) {
         continue;
       }
-      if (name !== USER || this.org.users) this.org.refused(name, err, 0);
+      if (name === USER && !this.org.users) continue;
+      this.org.refused(name, err, 0);
+      this.missing(parents);
     }
     if (this.refusals.has(objectApiName)) return;
     const sought = people.filter((name) => (this.org.users || name !== USER) && !this.isOver(name));
@@ -411,6 +426,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     if (theyAre && !person) {
       // Whether the records have some is not known either.
       this.org.refused(objectApiName, this.refusals.get(objectApiName), 0);
+      this.missing(parents);
       return;
     }
     // Of people whose names the user does not see, how many they are.
@@ -428,15 +444,39 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         else this.collect(read, person ? ['Id'] : at, wanted);
       } catch (err: unknown) {
         this.refusals.set(objectApiName, err);
-        if (!mayBeAbsent || !hasNoSuchObject(err)) this.org.refused(objectApiName, err, 0);
+        if (mayBeAbsent && hasNoSuchObject(err)) return;
+        this.org.refused(objectApiName, err, 0);
+        this.missing(parents);
         return;
       }
     }
   }
 
+  private missing(ids: readonly string[]): void {
+    for (const id of ids) this.notGiven.add(idKey(id));
+  }
+
+  /**
+   * Whether a record points at someone whose name the org did not give, or is
+   * tied to people it did not tell, once {@link readFor} read who it points at.
+   */
+  lacks(fields: readonly PointingField[], row: Row): boolean {
+    if (this.notGiven.size === 0) return false;
+    return ['Id', ...lookupsAtPeople(fields, this.org.users).map(({ name }) => name)].some(
+      (name) => {
+        const id = row[name];
+        return mayBeAnId(id) && this.notGiven.has(idKey(id));
+      },
+    );
+  }
+
   /** Whether nothing more is to be read of an object's people. */
   private isOver(objectApiName: string): boolean {
-    return this.whole.has(objectApiName) || this.refusals.has(objectApiName);
+    return (
+      this.whole.has(objectApiName) ||
+      this.tables.has(objectApiName) ||
+      this.refusals.has(objectApiName)
+    );
   }
 
   /** Whether no more people are taken: said once met. */
@@ -472,6 +512,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     // Any contact is someone; of accounts, which ones are is read.
     if (person.hidden && objectApiName !== ACCOUNT) {
       for (const id of ids) this.known.add(idKey(id));
+      this.missing(ids);
       this.org.refused(objectApiName, HIDDEN, ids.length);
       return;
     }
@@ -493,13 +534,15 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       }
       this.asked += asked.length;
       const given = new Set(read.flatMap(({ Id }) => (typeof Id === 'string' ? [idKey(Id)] : [])));
-      const missed = asked.filter((id) => !given.has(idKey(id))).length;
+      const missed = asked.filter((id) => !given.has(idKey(id)));
       for (const id of asked) this.known.add(idKey(id));
       if (person.hidden) {
-        const people = read.filter((row) => row['IsPersonAccount'] === true).length;
-        if (people > 0) this.org.refused(objectApiName, HIDDEN, people);
+        const people = read.filter((row) => row['IsPersonAccount'] === true);
+        if (people.length > 0) this.org.refused(objectApiName, HIDDEN, people.length);
+        this.missing(people.map(({ Id }) => String(Id)));
       } else this.give(person, read);
-      if (missed > 0) this.org.refused(objectApiName, RECORD_NOT_VISIBLE, missed);
+      this.missing(missed);
+      if (missed.length > 0) this.org.refused(objectApiName, RECORD_NOT_VISIBLE, missed.length);
     }
   }
 
@@ -507,6 +550,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
   private tellRefused(objectApiName: string, ids: readonly string[]): void {
     if (!this.refusals.has(objectApiName)) return;
     for (const id of ids) this.known.add(idKey(id));
+    this.missing(ids);
     this.org.refused(objectApiName, this.refusals.get(objectApiName), ids.length);
   }
 
@@ -520,6 +564,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
     const { objectApiName } = person;
     const people: Row[] = [];
     const accounts: Row[] = [];
+    const accountsKnown = this.knownWhole.has(ACCOUNT);
     for (const row of read) {
       const id = row['Id'];
       if (typeof id !== 'string') continue;
@@ -527,9 +572,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
         this.known.add(idKey(id));
         const account = row['AccountId'];
         // The account is the person: known by it, whichever of the two was read.
-        if (!mayBeAnId(account) || this.whole.has(ACCOUNT) || this.known.has(idKey(account))) {
-          continue;
-        }
+        if (!mayBeAnId(account) || accountsKnown || this.known.has(idKey(account))) continue;
         this.known.add(idKey(account));
         accounts.push({ ...row, Id: account });
         continue;
@@ -611,7 +654,7 @@ export class PeoplePointedAt<F extends PointingField = PointingField> {
       if (read.length < PEOPLE_PER_PAGE || !isRecordId(last)) break;
       after = last;
     }
-    this.whole.add(objectApiName);
+    this.tables.add(objectApiName);
   }
 }
 

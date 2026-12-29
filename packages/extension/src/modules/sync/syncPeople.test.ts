@@ -1,0 +1,195 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { SyncObjectConfig } from '@sandforge/shared';
+import { RunNames } from '../dataops/runNames.js';
+import type { SyncAnonymizedField } from './syncAnonymization.js';
+import { SyncPeople, type PointingObject } from './syncPeople.js';
+
+type Row = Record<string, unknown>;
+
+const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
+const ASTRID = id('003', 1);
+const CASE = id('500', 1);
+
+const config = (objectApiName: string, over: Partial<SyncObjectConfig> = {}): SyncObjectConfig => ({
+  objectApiName,
+  operation: 'upsert',
+  fieldMappings: [],
+  transformRules: [],
+  excludedFields: [],
+  addOnFields: [],
+  batchSize: 200,
+  insertOrder: 0,
+  ...over,
+});
+const CASES: PointingObject = {
+  config: config('Case'),
+  lookups: [{ field: 'ContactId', objects: ['Contact'] }],
+};
+const COMMENTS: PointingObject = {
+  config: config('CaseComment'),
+  lookups: [{ field: 'ParentId', objects: ['Case'] }],
+};
+
+/** The people of a run whose source holds `rows`, a page of `most` at a time. */
+function peopleOf(
+  rows: Record<string, Row[]>,
+  {
+    fields = ['Id', 'FirstName', 'LastName', 'Preferred_First_Name__c', 'MiddleName'],
+    most = 2_000,
+  }: { fields?: string[]; most?: number } = {},
+) {
+  const asked: string[] = [];
+  const names = new RunNames();
+  const refused = vi.fn();
+  let left: Row[] = [];
+  const page = () => {
+    const records = left.slice(0, most);
+    left = left.slice(most);
+    return left.length > 0
+      ? { records, done: false, nextRecordsUrl: 'next' }
+      : { records, done: true };
+  };
+  /** What a field is given, and how long it may be. */
+  const written = vi.fn((field: SyncAnonymizedField, value: unknown) => {
+    const { generator } = field.treatment as { generator: string };
+    return typeof value === 'string' && value !== '' ? `<${generator} ${value}>` : value;
+  });
+  const people = new SyncPeople({
+    names,
+    source: {
+      describe: async () => ({
+        fields: fields.map((name) => ({ name, length: name === 'LastName' ? 80 : 40 })),
+      }),
+      query: async (soql) => {
+        asked.push(soql);
+        const [, object, by, list] = /FROM (\w+)(?: WHERE (\w+) IN \((.*)\))?/.exec(soql)!;
+        left = (rows[object!] ?? []).filter(
+          (row) => list === undefined || list.includes(`'${String(row[by!])}'`),
+        );
+        if (soql.includes('COUNT()')) return { totalSize: left.length, records: [], done: true };
+        return page();
+      },
+      queryMore: async () => page(),
+    },
+    written,
+    refused,
+    stopped: () => false,
+  });
+  const read = (text: string, record: Row = { Id: CASE }): string => {
+    let out = text;
+    for (const { start, end, replacement } of [...names.around(record).foundIn(text, [])].reverse())
+      out = out.slice(0, start) + replacement + out.slice(end);
+    return out;
+  };
+  return { people, asked, refused, read, written };
+}
+
+const CONTACT = {
+  Id: ASTRID,
+  FirstName: 'Astrid',
+  LastName: 'Lindqvist',
+  Preferred_First_Name__c: 'Mimmi',
+  MiddleName: null,
+};
+
+describe('SyncPeople', () => {
+  it('writes for whom the rows point at what the run writes for the same values, another first name of theirs too', async () => {
+    const { people, asked, read, written } = peopleOf({ Contact: [CONTACT] });
+
+    await people.readFor(CASES, [{ Id: CASE, ContactId: ASTRID }]);
+
+    expect(read('Colis de Astrid Lindqvist, LINDQVIST Mimmi')).toBe(
+      'Colis de <firstName Astrid> <lastName Lindqvist>, <lastName Lindqvist> <firstName Mimmi>',
+    );
+    expect(written).toHaveBeenCalledWith(
+      { name: 'LastName', treatment: { generator: 'lastName' }, length: 80 },
+      'Lindqvist',
+    );
+    expect(asked.filter((soql) => / FROM Contact /.test(soql))).toHaveLength(1);
+  });
+
+  it('reads a lookup under the field a mapping takes it from', async () => {
+    const { people, read } = peopleOf({ Contact: [CONTACT] });
+    const mapped: PointingObject = {
+      ...CASES,
+      config: config('Case', {
+        fieldMappings: [
+          { sourceField: 'Caller__c', targetField: 'ContactId', type: 'direct' },
+        ] as SyncObjectConfig['fieldMappings'],
+      }),
+    };
+
+    await people.readFor(mapped, [{ Id: CASE, Caller__c: ASTRID }]);
+
+    expect(read('Astrid Lindqvist')).toBe('<firstName Astrid> <lastName Lindqvist>');
+  });
+
+  it('follows the pages of the people tied to a record', async () => {
+    const account = id('001', 1);
+    const { people, read } = peopleOf(
+      {
+        Contact: [1, 2, 3].map((n) => ({
+          ...CONTACT,
+          Id: id('003', n),
+          AccountId: account,
+          LastName: ['Lindqvist', 'Marchetti', 'Ferrand'][n - 1],
+        })),
+      },
+      { most: 1 },
+    );
+
+    await people.readFor({ config: config('Account'), lookups: [] }, [{ Id: account }]);
+
+    expect(read('Astrid Ferrand')).toBe('<firstName Astrid> <lastName Ferrand>');
+  });
+
+  it('reads ahead whole the tables its objects lead to, but those the run held, and says it read beyond', async () => {
+    const { people, asked } = peopleOf({ Contact: [CONTACT] });
+    expect(people.beyond).toBe(false);
+    await people.readAhead([CASES]);
+
+    expect(asked).toEqual([
+      'SELECT COUNT() FROM Contact',
+      expect.stringMatching(/^SELECT Id, .* FROM Contact ORDER BY Id LIMIT 2000$/),
+    ]);
+    expect(people.beyond).toBe(true);
+
+    const held = peopleOf({ Contact: [CONTACT] });
+    held.people.hold('Contact', [CONTACT]);
+    held.people.holdTable('Contact');
+    await held.people.readAhead([CASES]);
+    expect(held.asked).toEqual([]);
+    expect(held.people.beyond).toBe(false);
+  });
+
+  it('tells the rows about someone the source did not give, and the texts about those rows, from the others', async () => {
+    const { people, refused } = peopleOf({ Contact: [] });
+    const lost = { Id: CASE, ContactId: ASTRID };
+    const other = { Id: id('500', 2), ContactId: null };
+
+    await people.readFor(CASES, [lost, other]);
+
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(refused).toHaveBeenCalledWith(
+      'Contact',
+      expect.objectContaining({ errorCode: 'RECORD_NOT_VISIBLE' }),
+      1,
+    );
+    expect(people.lacks(CASES, lost)).toBe(true);
+    expect(people.lacks(CASES, other)).toBe(false);
+    expect(people.lacks(COMMENTS, { Id: id('00a', 1), ParentId: CASE })).toBe(true);
+    expect(people.lacks(COMMENTS, { Id: id('00a', 2), ParentId: id('500', 2) })).toBe(false);
+  });
+
+  it('asks nothing again of an object the run was refused', async () => {
+    const { people, asked, refused } = peopleOf({ Contact: [CONTACT] });
+    people.gaveUp('Contact', Object.assign(new Error('no'), { errorCode: 'INVALID_FIELD' }));
+
+    await people.readAhead([CASES]);
+    await people.readFor(CASES, [{ Id: CASE, ContactId: ASTRID }]);
+
+    expect(asked.filter((soql) => / FROM Contact/.test(soql))).toEqual([]);
+    expect(refused).toHaveBeenCalled();
+    expect(people.lacks(CASES, { Id: CASE, ContactId: ASTRID })).toBe(true);
+  });
+});

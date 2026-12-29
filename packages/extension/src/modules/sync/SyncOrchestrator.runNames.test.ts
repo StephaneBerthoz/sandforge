@@ -196,7 +196,7 @@ function orgs({
   const written: Record<string, Row[]> = {};
   /** The statements reading names, and the writes, in the order they came. */
   const did: string[] = [];
-  const answer = (soql: string): { records: Row[]; done: true } => {
+  const answer = (soql: string): { totalSize: number; records: Row[]; done: true } => {
     did.push(soql);
     const [, select, object] = /^SELECT (.*?) FROM (\w+)/.exec(soql)!;
     if (object === refuse) {
@@ -207,11 +207,15 @@ function orgs({
       throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
     }
     const columns = select.split(', ');
-    const ids = / WHERE Id IN \((.*)\)$/.exec(soql)?.[1];
+    const [, by = 'Id', ids] = / WHERE (\w+) IN \((.*)\)$/.exec(soql) ?? [];
+    const found = (source[object] ?? []).filter(
+      (row) => ids === undefined || ids.includes(`'${String(row[by])}'`),
+    );
     return {
-      records: (source[object] ?? [])
-        .filter((row) => ids === undefined || ids.includes(`'${String(row.Id)}'`))
-        .map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? null]))),
+      totalSize: found.length,
+      records: found.map((row) =>
+        Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
+      ),
       done: true,
     };
   };
@@ -1288,5 +1292,146 @@ describe('SyncOrchestrator, the names of its other records in a text', () => {
     expect(did.filter((each) => !each.startsWith('write '))).toEqual([]);
     expect(result.anonymization).toBeUndefined();
     expect(written.Case[0].Subject).toBe('Marie Dupont called');
+  });
+});
+
+describe('SyncOrchestrator, the people its records point at and it does not copy', () => {
+  const ATLAS = fakeId('001', 7);
+  const ASTRID = fakeId('003', 7);
+  const LEO = fakeId('00Q', 7);
+  const OWNER = fakeId('005', 7);
+  const CASE = fakeId('500', 7);
+  const made = (first: string, last: string): string =>
+    `${as('firstName', first)} ${as('lastName', last)}`;
+
+  /** A case and an account that name a contact, a lead and an owner none of the objects chosen holds. */
+  const pointing = (): Record<string, Row[]> => ({
+    Account: [
+      {
+        Id: ATLAS,
+        Name: 'Atlas Partners',
+        Description: 'Compte suivi par Astrid Lindqvist, puis Léo Marchetti.',
+        SystemModstamp: NEW,
+        Ext_Id__c: 'X-7',
+      },
+    ],
+    Case: [
+      {
+        Id: CASE,
+        Subject: 'Colis de Astrid Lindqvist',
+        AccountId: ATLAS,
+        ContactId: ASTRID,
+        Sponsor__c: LEO,
+        OwnerId: OWNER,
+        SystemModstamp: NEW,
+        Ext_Id__c: 'X-7',
+      },
+    ],
+    CaseComment: [
+      {
+        Id: fakeId('00a', 7),
+        ParentId: CASE,
+        CommentBody: 'LINDQVIST Astrid a rappelé Nadia Ferrand.',
+        SystemModstamp: NEW,
+        Ext_Id__c: 'X-7',
+      },
+    ],
+    Contact: [{ Id: ASTRID, FirstName: 'Astrid', LastName: 'Lindqvist', AccountId: null }],
+    Lead: [{ Id: LEO, FirstName: 'Léo', LastName: 'Marchetti' }],
+    User: [{ Id: OWNER, FirstName: 'Nadia', LastName: 'Ferrand', UserType: 'Standard' }],
+  });
+  const CHOSEN = ['Account', 'Case', 'CaseComment'].map((name) => objectConfig(name));
+  const over = (options: Parameters<typeof orgs>[0]) => {
+    const run = orgs(options);
+    const cases = targetWriteFieldsOf({
+      name: 'Case',
+      fields: [
+        ...(TARGET.Case.fields ?? []),
+        lookup('ContactId', 'Contact'),
+        lookup('Sponsor__c', 'Lead'),
+        { ...lookup('OwnerId', 'Group'), referenceTo: ['Group', 'User'] },
+      ].map((field) =>
+        field.name === 'Ext_Id__c' ? { ...field, externalId: true, idLookup: true } : field,
+      ),
+    });
+    run.deps.describeTargetFields = vi.fn(async (name: string) =>
+      name === 'Case' ? cases : TARGET[name],
+    );
+    return run;
+  };
+
+  it('writes in every text the name their own record would have been given, and no record of theirs', async () => {
+    const { deps, written, did } = over({ source: pointing() });
+
+    const result = await new SyncOrchestrator(deps).execute(config(CHOSEN));
+
+    expect(Object.keys(written).sort()).toEqual(['Account', 'Case', 'CaseComment']);
+    // The account goes in before the case that alone points at either of them.
+    expect(written.Account[0].Description).toBe(
+      `Compte suivi par ${made('Astrid', 'Lindqvist')}, puis ${made('Léo', 'Marchetti')}.`,
+    );
+    expect(written.Case[0].Subject).toBe(`Colis de ${made('Astrid', 'Lindqvist')}`);
+    expect(written.CaseComment[0].CommentBody).toBe(
+      `${as('lastName', 'Lindqvist')} ${as('firstName', 'Astrid')} a rappelé ` +
+        `${made('Nadia', 'Ferrand')}.`,
+    );
+    expect(result.status).toBe('success');
+    expect(result.anonymization?.namesInTexts).toMatchObject({
+      people: 3,
+      wholeTables: true,
+      requests: did.filter((each) => !each.startsWith('write ')).length,
+    });
+  });
+
+  it('reads them by their ids with the rows that changed, in a delta run, a comment on a case that did not among them', async () => {
+    const source = pointing();
+    source.Account[0].SystemModstamp = OLD;
+    source.Case[0].SystemModstamp = OLD;
+    const { deps, written, did } = over({ source });
+    const run = config(CHOSEN, { mode: 'delta' });
+    const { deltaStore, deltaReads } = deltaOf(run);
+
+    await new SyncOrchestrator({ ...deps, deltaStore, deltaReads }).execute(run);
+
+    expect(Object.keys(written)).toEqual(['CaseComment']);
+    expect(written.CaseComment[0].CommentBody).not.toMatch(/lindqvist|astrid|nadia|ferrand/i);
+    const people = did.filter((each) => /FROM (Contact|Lead|User)/.test(each));
+    expect(people).toHaveLength(3);
+    for (const each of people) expect(each).toMatch(/ WHERE Id IN \('\w+'\)$/);
+  });
+
+  it('leaves out the texts that may name someone the source did not give, and those alone, and says it once', async () => {
+    const source = pointing();
+    source.Contact = [];
+    const { deps, written } = over({ source });
+    // Another case, whose people are all known.
+    source.Case.push({
+      ...source.Case[0],
+      Id: fakeId('500', 8),
+      ContactId: null,
+      Subject: 'Appel de Nadia Ferrand',
+      Ext_Id__c: 'X-8',
+    });
+    source.Contact.push({ Id: fakeId('003', 8), FirstName: 'Ines', LastName: 'Costa' });
+
+    const result = await new SyncOrchestrator(deps).execute(config(CHOSEN));
+
+    expect(written.Case[0]).not.toHaveProperty('Subject');
+    expect(written.Case[1].Subject).toBe(`Appel de ${made('Nadia', 'Ferrand')}`);
+    expect(written.CaseComment[0]).not.toHaveProperty('CommentBody');
+    expect(result.anonymization?.namesInTexts).toMatchObject({
+      unread: [{ objectApiName: 'Contact', code: 'RECORD_NOT_VISIBLE' }],
+      textsLeft: 2,
+    });
+    expect(result.status).toBe('partial');
+  });
+
+  it('reads none of them in the mode standard', async () => {
+    const { deps, written, did } = over({ source: pointing(), mode: 'standard' });
+
+    await new SyncOrchestrator(deps).execute(config(CHOSEN));
+
+    expect(did.filter((each) => !each.startsWith('write '))).toEqual([]);
+    expect(written.Case[0].Subject).toBe('Colis de Astrid Lindqvist');
   });
 });

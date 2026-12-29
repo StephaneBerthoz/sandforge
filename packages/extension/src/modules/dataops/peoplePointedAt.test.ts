@@ -267,6 +267,20 @@ describe('people whose name cannot be read', () => {
     expect(told).toEqual([['Contact', 'RECORD_NOT_VISIBLE', 1]]);
   });
 
+  it('knows the records whose people it was not given from the others', async () => {
+    const { people } = org({ Contact: [contact(1)], CaseContactRole: [] });
+    await people.readFor('Case', CASE, cases);
+
+    expect(cases.map((row) => people.lacks(CASE, row))).toEqual([false, true]);
+  });
+
+  it('knows as lacking the records whose relations the org refused', async () => {
+    const { people } = org({ Contact: [contact(1)] });
+    await people.readFor('Case', CASE, cases.slice(0, 1));
+
+    expect(people.lacks(CASE, cases[0])).toBe(true);
+  });
+
   it('tells an object the user does not see, and asks for it once', async () => {
     const describe = vi.fn(async () => {
       throw refused('NOT_FOUND');
@@ -369,6 +383,23 @@ describe('a table of people read whole', () => {
     expect(asked).toHaveLength(3);
     expect(taken).toHaveLength(4_490);
     expect(people.beyond).toBe(true);
+  });
+
+  it('tells someone it did not show, pointed at all the same', async () => {
+    const { people, told, asked } = org({ Contact: contacts.slice(0, 5), CaseContactRole: [] });
+    people.hold('Contact', contacts.slice(0, 5));
+    people.holdTable('Contact');
+    await people.readWhole('Contact');
+    await people.readFor(
+      'Case',
+      CASE,
+      [5, 6].map((n) => ({ Id: id('500', n), ContactId: id('003', n) })),
+    );
+
+    expect(asked.filter((soql) => soql.includes('FROM Contact'))).toEqual([
+      expect.stringContaining(`WHERE Id IN ('${id('003', 6)}')`),
+    ]);
+    expect(told).toEqual([['Contact', 'RECORD_NOT_VISIBLE', 1]]);
   });
 
   it('says no name of someone else was read when the run holds them all', async () => {

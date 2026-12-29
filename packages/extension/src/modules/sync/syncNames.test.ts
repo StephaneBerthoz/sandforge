@@ -469,8 +469,9 @@ describe('SyncNames', () => {
     expect(read(names, 'Marie Dupont asked the Help Desk')).toBe(
       '<Marie Dupont> asked the Help Desk',
     );
+    // The third asks what a contact is named by, whom the roles of a case may point at.
     expect(names.report()).toEqual({
-      namesInTexts: { people: 2, companies: 0, wholeTables: true, sendersApart: 1, requests: 2 },
+      namesInTexts: { people: 2, companies: 0, wholeTables: true, sendersApart: 1, requests: 3 },
     });
 
     // Where the source lets a statement filter on the name, no row without one.
