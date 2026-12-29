@@ -24,6 +24,7 @@
 
 import type { SyncObjectConfig, SyncWriteOrder, SyncWriteOrderMove } from '@sandforge/shared';
 import { ACCOUNT, CONTACT, PERSON_CONTACT_FIELD } from '../../core/common/platformRecords.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import type { TargetWriteFields } from './targetWriteFields.js';
 import { mappedTargets, notSentAsRead } from './FieldMapping.js';
 
@@ -105,6 +106,17 @@ export function orderSyncObjects(
   // its child.
   const named = new Map([...writes].map((name) => [name.toLowerCase(), name]));
 
+  const account = target.personAccounts ? named.get(ACCOUNT.toLowerCase()) : undefined;
+  const contact = target.personAccounts ? named.get(CONTACT.toLowerCase()) : undefined;
+  /**
+   * The object of the run that writes what a lookup names. A run of accounts
+   * without contacts writes those of person accounts with them: an email's
+   * relation, which names one or is never sent, waits for the accounts.
+   */
+  const parentOf = (child: string, name: string): string | undefined =>
+    named.get(name.toLowerCase()) ??
+    (child === EMAIL_RELATION && name === CONTACT ? account : undefined);
+
   // Each parent an object's lookups name among the objects the run writes;
   // a lookup at itself is the write's own business.
   const edges: Edge[] = [];
@@ -114,7 +126,7 @@ export function orderSyncObjects(
     if (!writes.has(child)) continue;
     for (const { field, referenceTo } of lookups.get(child) ?? []) {
       for (const target of referenceTo) {
-        const parent = named.get(target.toLowerCase());
+        const parent = parentOf(child, target);
         if (parent === undefined || parent === child) continue;
         const key = `${parent}>${child}`;
         if (seen.has(key)) continue;
@@ -124,8 +136,6 @@ export function orderSyncObjects(
     }
   }
 
-  const account = target.personAccounts ? named.get(ACCOUNT.toLowerCase()) : undefined;
-  const contact = target.personAccounts ? named.get(CONTACT.toLowerCase()) : undefined;
   if (account && contact && !seen.has(`${account}>${contact}`)) {
     edges.push({ parent: account, child: contact, field: PERSON_CONTACT_FIELD });
   }

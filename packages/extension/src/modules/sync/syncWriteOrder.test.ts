@@ -151,6 +151,23 @@ describe('orderSyncObjects, in a target with person accounts', () => {
     ]);
   });
 
+  it('writes the relations of emails after the accounts that bring their contacts, in a run without contacts', () => {
+    const objects = [object('EmailMessageRelation', 0), object('Account', 1)];
+    const lookups = new Map([
+      ['EmailMessageRelation', [{ field: 'RelationId', referenceTo: ['Contact', 'Lead', 'User'] }]],
+    ]);
+
+    expect(orderSyncObjects(objects, lookups, { personAccounts: true }).order).toMatchObject({
+      objects: ['Account', 'EmailMessageRelation'],
+      moved: [{ objectApiName: 'EmailMessageRelation', after: 'Account', field: 'RelationId' }],
+    });
+    // Without person accounts, no account brings a contact.
+    expect(orderSyncObjects(objects, lookups).order.objects).toEqual([
+      'EmailMessageRelation',
+      'Account',
+    ]);
+  });
+
   it('writes them first too when the contacts are sent without their account', () => {
     const { order } = orderSyncObjects([object('Contact', 0), object('Account', 1)], new Map(), {
       personAccounts: true,

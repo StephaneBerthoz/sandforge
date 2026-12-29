@@ -6,7 +6,8 @@ import { ConflictResolver } from './ConflictResolver.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
-import { EmailTarget } from '../../test/emailTarget.js';
+import { EmailTarget, type Inserted } from '../../test/emailTarget.js';
+import { selectRows } from '../../test/fakeSoql.js';
 
 const CASE = '500000000000001AAA';
 const EMAIL = '02s000000000001AAA';
@@ -27,6 +28,19 @@ const field = (name: string, type = 'string', referenceTo?: string[]) => ({
 });
 
 const DESCRIBES: Record<string, TargetWriteFields> = {
+  Account: targetWriteFieldsOf({
+    name: 'Account',
+    fields: [
+      field('LastName'),
+      field('PersonEmail', 'email'),
+      { ...field('IsPersonAccount', 'boolean'), createable: false, updateable: false },
+      {
+        ...field('PersonContactId', 'reference', ['Contact']),
+        createable: false,
+        updateable: false,
+      },
+    ],
+  }),
   Contact: targetWriteFieldsOf({
     name: 'Contact',
     fields: [field('LastName'), field('Email', 'email')],
@@ -189,6 +203,46 @@ describe('SyncOrchestrator — the relations of an email', () => {
 
     expect(target.tied()).toContain(`CcAddress ${LEE}`);
     expect(result.totalFailed).toBe(0);
+  });
+
+  it('ties it to the contact of a person account the run does not read, which came with the account', async () => {
+    const ACCOUNT = '001000000000001AAA';
+    /** The platform writes a person account's contact as it takes the account. */
+    class PersonTarget extends EmailTarget {
+      override insert(objectApiName: string, rows: readonly Row[]): Inserted[] {
+        const answers = super.insert(objectApiName, rows);
+        if (objectApiName === 'Account') {
+          for (const account of this.tables['Account']) {
+            const contact = { Id: '003TGT000000777AAA', AccountId: account['Id'] };
+            this.tables['Contact'].push({ ...contact, IsPersonAccount: true });
+            Object.assign(account, { IsPersonAccount: true, PersonContactId: contact.Id });
+          }
+        }
+        return answers;
+      }
+    }
+    const target = new PersonTarget();
+    const rows = sourceRows();
+    rows['Account'] = [{ Id: ACCOUNT, LastName: 'Kim', IsPersonAccount: true }];
+    const contacts = [{ Id: KIM, AccountId: ACCOUNT, IsPersonAccount: true }];
+
+    const result = await orchestrator(target, rows, {
+      querySourceRows: async (soql) => selectRows({ Contact: contacts }, soql),
+      sourceFields: async () => ({
+        fields: [{ name: 'PersonEmail', type: 'email', referenceTo: [] }],
+      }),
+    }).execute({
+      ...CONFIG,
+      objects: [
+        objectConfig('EmailMessageRelation', 0),
+        objectConfig('EmailMessage', 1),
+        objectConfig('Case', 2),
+        objectConfig('Account', 3),
+      ],
+    });
+
+    expect(target.tied()).toEqual(['ToAddress 003TGT000000777AAA']);
+    expect(result.status).toBe('success');
   });
 
   it('links to a relation the target already ties, rather than send it', async () => {
