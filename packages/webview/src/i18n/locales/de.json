@@ -3592,7 +3592,7 @@
         },
         "filtered": "Beschränkt auf: {{filters}}",
         "openHeld": "Sein Maskierungslauf ist noch offen: Setzen Sie ihn auf der Registerkarte „Maskierung“ bis zum Ende fort, oder geben Sie ihn auf, bevor Sie wiederherstellen. Fortgesetzt würde er erneut maskieren, was eine Wiederherstellung zurückschreibt.",
-        "partialNote": "Angehalten, bevor jeder Datensatz gesichert war: Kein Lauf setzt die Gruppe fort. Ihre Abschnitte werden so wiederhergestellt, wie sie sind; eine neue Sicherung in Abschnitten nimmt wieder alle Datensätze.",
+        "partialNote": "Angehalten, bevor jeder Datensatz gesichert war: Kein Lauf setzt den Satz fort. Seine Abschnitte werden so wiederhergestellt, wie sie sind; eine neue Sicherung in Abschnitten nimmt wieder alle Datensätze.",
         "expand": "Seine Abschnitte anzeigen",
         "collapse": "Seine Abschnitte ausblenden",
         "restoreAll": "Alle wiederherstellen",
@@ -3605,7 +3605,7 @@
         "cost": "Etwa {{requests}} Anfragen, kein Bulk-API-Batch.",
         "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut geschrieben: {{skipped}}.",
         "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder seine ursprünglichen Werte, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
-        "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie die Gruppe mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben.",
+        "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie den Satz mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben.",
         "leftOut": "Die Wiederherstellung konnte {{fields}} nicht schreiben: Die Org lässt dort niemanden mehr schreiben. Diese Maskierung zählt dort noch, und eine erneute Wiederherstellung ändert daran nichts. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen weiterhin danach; mit dem Häkchen im Kästchen bei der Frage laufen sie weiter."
       },
       "open": {
