@@ -10222,6 +10222,8 @@
         "jobLost": "ターゲットには、これらの参照の一部が設定されている可能性があります。空のままとして集計しています。",
         "jobUnsaid": "Bulk API ジョブが、報告せずにこの更新を書き込んだ可能性があります。",
         "cancelled": "設定する前に実行がキャンセルされたため、空のままです。",
+        "setByOthers": "実行が空のまま残したあと、別のレコードが設定されています。そのままにしました。",
+        "stillEmptyUnsaid": "まだ空かどうかをターゲットが返しませんでした ({{why}})。その後だれかが設定した値を上書きするおそれがあるため、設定していません。",
         "untold": "再試行した実行がどの参照項目を空のままにしたか、ターゲットから回答がなく ({{why}})、どれも設定していません。応答するようになったら再試行してください。",
         "retryFillsIn": "再試行した実行が、書き込んだレコードで空のままにしました。再試行すると、それらのレコードを更新して設定します。",
         "nothingSays": "履歴に残っていない実行が書き込んだレコード、またはターゲットに以前からあったレコードで、ターゲットでは空か、読み取れませんでした。どちらか判別できないため、再試行では設定しません。クローンが設定するはずだったものは、ターゲットで設定してください。",
@@ -10317,6 +10319,9 @@
       "updatesSentSmaller_other": "{{apiName}}: {{count}} 件の参照項目の更新を {{limit}} 件ずつ送信",
       "refusedForLimit_other": "{{apiName}}: {{count}} 件のレコードが Salesforce の制限で拒否されました",
       "updatesRefusedForLimit_other": "{{apiName}}: {{count}} 件の参照項目の更新が Salesforce の制限で拒否されました",
+      "lookupNotSetOnMore_other": "{{apiName}} {{recordIds}} ほか {{count}} 件: {{field}} 未設定",
+      "lookupNotSet": "{{apiName}} {{recordIds}}: {{field}} 未設定",
+      "lookupOnMore_other": "{{recordIds}} ほか {{count}} 件: {{field}}",
       "lookupsNotSent_other": "{{objects}}: {{count}} 件の参照項目を送信していません",
       "lookupsNotSeen_other": "{{apiName}}: {{count}} 件の参照項目を確認していません",
       "lookupsEmpty_other": "{{apiName}} (ターゲットで空の参照項目 {{count}} 件)",
@@ -10416,6 +10421,9 @@
     "answer": {
       "none": "このレコードについて組織から応答がありませんでした。",
       "noneOfTheJob": "Bulk API ジョブはこのレコードの結果を返しませんでした。",
+      "doneOrNot": "呼び出しは送信されましたが、応答が返りませんでした。組織がこのレコードを変更または削除したかどうかは不明です。組織が応答するようになったら、もう一度実行してください。2 回行っても結果は 1 回と同じです。",
+      "changedMeanwhile": "接続が切れている間に、組織でこのレコードが変更されました。そのままにしています。実行が設定するはずだった値がまだ入っていなければ、組織で設定してください。",
+      "notSentWithAnother": "送信していません。同じ呼び出しの別の行が送信されなかったためです。",
       "notProcessed": "Bulk API ジョブはこのレコードを処理しませんでした。"
     },
     "again": {

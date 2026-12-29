@@ -38,6 +38,12 @@ describe('what a clone calls the records a line is about', () => {
     ['Order: at least 4 left out under ParentId', 'leftOut.atLeastUnder'],
     ['Order: 4 left out', 'leftOut.counted'],
     ['Contact (1 lookup left as it is)', 'lookupsLeft'],
+    ['Account 001000000000001AAA: Owner_Contact__c not set', 'lookupNotSet'],
+    [
+      'Contact 003000000000001AAA, 003000000000002AAA and 1 more: ReportsToId not set',
+      'lookupNotSetOnMore',
+    ],
+    ['003000000000001AAA, 003000000000002AAA and 1 more: ReportsToId', 'lookupOnMore'],
     ['Order (3 left as drafts)', 'leftDrafts'],
     ['(record type Retail → the default)', 'recordTypeDefault'],
     ['(record type Retail → Trade)', 'recordType'],

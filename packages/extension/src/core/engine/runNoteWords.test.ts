@@ -52,6 +52,11 @@ import {
   leftOutUnderItself,
 } from '../../modules/forge/stages/LeftOutOfScope.js';
 import { recordTypeReadSample } from '../../modules/forge/stages/RecordTypePicklists.js';
+import {
+  LookupsOwed,
+  RECORDS_NAMED,
+  recordsOwing,
+} from '../../modules/forge/stages/lookupsOwed.js';
 import { referenceDataUnmatchedSamples } from '../../modules/forge/stages/ReferenceDataReport.js';
 import { lookupsToFillInNote } from '../../modules/forge/stages/RetriedRows.js';
 import { explainRefusedUnread } from '../../modules/forge/stages/UpsertedOver.js';
@@ -575,6 +580,22 @@ const TITLED: ReadonlyArray<
         draftsLeftByAStop('Contract', 1, [{ id: '800000000000001AAA', status: 'Activated' }]),
       ),
     ['title.lookupsEmpty', 'title.leftDrafts', undefined],
+  ],
+  [
+    'lookups a dropped connection left unset',
+    () => {
+      const owed = new LookupsOwed();
+      for (let n = 0; n <= RECORDS_NAMED; n++) {
+        owed.add('Contact', { Id: `003${String(n).padStart(12, '0')}AAA`, ReportsToId: null });
+      }
+      owed.add('Account', { Id: ACCOUNT_ID, Key__c: null });
+      const names = owed.list().map((one) => ({ of: one.objectApiName, on: recordsOwing(one) }));
+      return [
+        ...names.map(({ of, on }) => `${of} ${on}: Key__c not set`),
+        ...names.map(({ on }) => `${on}: Key__c`),
+      ];
+    },
+    ['title.lookupNotSetOnMore', 'title.lookupNotSet', 'title.lookupOnMore', undefined],
   ],
   [
     'calls a limit refused',

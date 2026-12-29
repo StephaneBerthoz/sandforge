@@ -11273,6 +11273,8 @@
         "jobLost": "Das Ziel enthält vielleicht einige dieser Nachschlagebeziehungen: Sie werden als leer gelassen gezählt.",
         "jobUnsaid": "Der Bulk-API-Job hat diese Aktualisierung vielleicht geschrieben, ohne es zu melden.",
         "cancelled": "Der Lauf wurde abgebrochen, bevor sie ausgefüllt wurden: Sie bleiben leer.",
+        "setByOthers": "Seit der Lauf sie leer ließ, auf einen anderen Datensatz gesetzt: unverändert gelassen.",
+        "stillEmptyUnsaid": "Das Ziel sagte nicht, ob sie noch leer ist ({{why}}): Sie wurde nicht gesetzt, denn das hätte überschreiben können, was jemand seither gesetzt hat.",
         "untold": "Das Ziel sagte nicht, welche Nachschlagebeziehungen der wiederholte Lauf leer ließ ({{why}}): Keine davon wurde ausgefüllt. Versuchen Sie es erneut, sobald es antwortet.",
         "retryFillsIn": "Vom wiederholten Lauf auf seinen geschriebenen Datensätzen leer gelassen: Ein erneuter Versuch aktualisiert diese Datensätze, um sie auszufüllen.",
         "nothingSays": "Im Ziel leer oder dort nicht gelesen, auf Datensätzen, die ein nicht mehr im Verlauf stehender Lauf schrieb oder die das Ziel vorher enthielt: Nichts sagt, welche, und der erneute Versuch füllt keine aus. Setzen Sie im Ziel die, die der Klon ausfüllen sollte.",
@@ -11385,6 +11387,11 @@
       "refusedForLimit_other": "{{apiName}}: {{count}} Datensätze wegen eines Salesforce-Limits abgelehnt",
       "updatesRefusedForLimit_one": "{{apiName}}: {{count}} Aktualisierung von Lookup-Feldern wegen eines Salesforce-Limits abgelehnt",
       "updatesRefusedForLimit_other": "{{apiName}}: {{count}} Aktualisierungen von Lookup-Feldern wegen eines Salesforce-Limits abgelehnt",
+      "lookupNotSetOnMore_one": "{{apiName}} {{recordIds}} und {{count}} weitere: {{field}} nicht gesetzt",
+      "lookupNotSetOnMore_other": "{{apiName}} {{recordIds}} und {{count}} weitere: {{field}} nicht gesetzt",
+      "lookupNotSet": "{{apiName}} {{recordIds}}: {{field}} nicht gesetzt",
+      "lookupOnMore_one": "{{recordIds}} und {{count}} weitere: {{field}}",
+      "lookupOnMore_other": "{{recordIds}} und {{count}} weitere: {{field}}",
       "lookupsNotSent_one": "{{objects}}: {{count}} Lookup-Feld nicht gesendet",
       "lookupsNotSent_other": "{{objects}}: {{count}} Lookup-Felder nicht gesendet",
       "lookupsNotSeen_one": "{{apiName}}: {{count}} Lookup-Feld nicht angesehen",
@@ -11508,6 +11515,9 @@
     "answer": {
       "none": "Die Org gab für diesen Datensatz keine Antwort.",
       "noneOfTheJob": "Der Bulk-API-Job lieferte für diesen Datensatz kein Ergebnis.",
+      "doneOrNot": "Der Aufruf wurde gesendet und seine Antwort kam nie zurück: Ob die Org diesen Datensatz geändert oder gelöscht hat, ist unbekannt. Wiederholen Sie es, sobald die Org antwortet: Zweimal bewirkt nicht mehr als einmal.",
+      "changedMeanwhile": "Dieser Datensatz wurde in der Org geändert, während die Verbindung unterbrochen war: Er wurde unverändert gelassen. Setzen Sie dort, was der Lauf ihm geben sollte, falls es ihm noch fehlt.",
+      "notSentWithAnother": "Nicht gesendet: Eine andere Zeile seines Aufrufs wurde es auch nicht.",
       "notProcessed": "Der Bulk-API-Job hat diesen Datensatz nicht verarbeitet."
     },
     "again": {

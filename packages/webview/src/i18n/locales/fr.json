@@ -11273,6 +11273,8 @@
         "jobLost": "La cible contient peut-être certaines de ces recherches : elles sont comptées comme laissées vides.",
         "jobUnsaid": "Le job Bulk API a peut-être écrit cette mise à jour sans le dire.",
         "cancelled": "L'exécution a été annulée avant de les remplir : elles restent vides.",
+        "setByOthers": "Remplie avec un autre enregistrement depuis que l'exécution l'a laissée vide : laissée telle quelle.",
+        "stillEmptyUnsaid": "La cible n'a pas dit si elle est encore vide ({{why}}) : elle n'a pas été remplie, ce qui aurait pu écraser ce que quelqu'un y a mis depuis.",
         "untold": "La cible n'a pas dit quelles recherches l'exécution relancée a laissées vides ({{why}}) : aucune de celles-ci n'a été remplie. Relancez quand elle répondra.",
         "retryFillsIn": "Laissées vides par l'exécution relancée sur des enregistrements qu'elle a écrits : une relance met à jour ces enregistrements pour les remplir.",
         "nothingSays": "Vides dans la cible, ou non lues, sur des enregistrements écrits par une exécution qui n'est plus dans l'historique, ou que la cible contenait avant : rien ne dit lesquels, et la relance n'en remplit aucune. Remplissez dans la cible celles que le clone devait remplir.",
@@ -11385,6 +11387,11 @@
       "refusedForLimit_other": "{{apiName}} : {{count}} enregistrements refusés pour une limite de Salesforce",
       "updatesRefusedForLimit_one": "{{apiName}} : {{count}} mise à jour de recherche refusée pour une limite de Salesforce",
       "updatesRefusedForLimit_other": "{{apiName}} : {{count}} mises à jour de recherche refusées pour une limite de Salesforce",
+      "lookupNotSetOnMore_one": "{{apiName}} {{recordIds}} et {{count}} de plus : {{field}} non rempli",
+      "lookupNotSetOnMore_other": "{{apiName}} {{recordIds}} et {{count}} de plus : {{field}} non rempli",
+      "lookupNotSet": "{{apiName}} {{recordIds}} : {{field}} non rempli",
+      "lookupOnMore_one": "{{recordIds}} et {{count}} de plus : {{field}}",
+      "lookupOnMore_other": "{{recordIds}} et {{count}} de plus : {{field}}",
       "lookupsNotSent_one": "{{objects}} : {{count}} recherche non envoyée",
       "lookupsNotSent_other": "{{objects}} : {{count}} recherches non envoyées",
       "lookupsNotSeen_one": "{{apiName}} : {{count}} recherche non relue",
@@ -11508,6 +11515,9 @@
     "answer": {
       "none": "L'org n'a rien répondu pour cet enregistrement.",
       "noneOfTheJob": "Le job Bulk API n'a renvoyé aucun résultat pour cet enregistrement.",
+      "doneOrNot": "L'appel est parti et sa réponse n'est jamais revenue : on ne sait pas si l'org a modifié ou supprimé cet enregistrement. Relancez quand l'org répondra : le faire deux fois ne fait rien de plus qu'une.",
+      "changedMeanwhile": "Cet enregistrement a été modifié dans l'org pendant que la connexion était coupée : il a été laissé tel quel. Mettez-y ce que l'exécution devait lui donner, s'il lui manque encore.",
+      "notSentWithAnother": "Pas envoyé : une autre ligne de son appel ne l'a pas été.",
       "notProcessed": "Le job Bulk API n'a pas traité cet enregistrement."
     },
     "again": {

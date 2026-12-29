@@ -11273,6 +11273,8 @@
         "jobLost": "O destino pode ter algumas destas pesquisas: elas são contadas como deixadas vazias.",
         "jobUnsaid": "O trabalho da Bulk API pode ter gravado esta atualização sem dizer.",
         "cancelled": "A execução foi cancelada antes de preenchê-las: elas continuam vazias.",
+        "setByOthers": "Preenchida com outro registro desde que a execução a deixou vazia: deixada como está.",
+        "stillEmptyUnsaid": "O destino não disse se ela ainda está vazia ({{why}}): ela não foi preenchida, pois isso poderia ter sobrescrito o que alguém colocou desde então.",
         "untold": "O destino não disse quais pesquisas a execução repetida deixou vazias ({{why}}): nenhuma destas foi preenchida. Repita quando ele responder.",
         "retryFillsIn": "A execução repetida as deixou vazias em registros que gravou: uma repetição atualiza esses registros para preenchê-las.",
         "nothingSays": "Vazias no destino, ou não lidas lá, em registros que uma execução que não está mais no histórico gravou, ou que o destino tinha antes: nada diz quais, e a repetição não preenche nenhuma. Preencha no destino as que o clone deveria preencher.",
@@ -11385,6 +11387,11 @@
       "refusedForLimit_other": "{{apiName}}: {{count}} registros recusados por um limite do Salesforce",
       "updatesRefusedForLimit_one": "{{apiName}}: {{count}} atualização de pesquisa recusada por um limite do Salesforce",
       "updatesRefusedForLimit_other": "{{apiName}}: {{count}} atualizações de pesquisa recusadas por um limite do Salesforce",
+      "lookupNotSetOnMore_one": "{{apiName}} {{recordIds}} e mais {{count}}: {{field}} não preenchido",
+      "lookupNotSetOnMore_other": "{{apiName}} {{recordIds}} e mais {{count}}: {{field}} não preenchido",
+      "lookupNotSet": "{{apiName}} {{recordIds}}: {{field}} não preenchido",
+      "lookupOnMore_one": "{{recordIds}} e mais {{count}}: {{field}}",
+      "lookupOnMore_other": "{{recordIds}} e mais {{count}}: {{field}}",
       "lookupsNotSent_one": "{{objects}}: {{count}} pesquisa não enviada",
       "lookupsNotSent_other": "{{objects}}: {{count}} pesquisas não enviadas",
       "lookupsNotSeen_one": "{{apiName}}: {{count}} pesquisa não verificada",
@@ -11508,6 +11515,9 @@
     "answer": {
       "none": "A org não respondeu por este registro.",
       "noneOfTheJob": "O job da Bulk API não devolveu nenhum resultado para este registro.",
+      "doneOrNot": "A chamada foi enviada e sua resposta nunca voltou: não se sabe se a org alterou ou excluiu este registro. Execute de novo quando a org responder: fazer duas vezes não faz mais do que uma.",
+      "changedMeanwhile": "Este registro foi alterado na org enquanto a conexão estava interrompida: ele foi deixado como está. Coloque nele o que a execução deveria lhe dar, se ainda faltar.",
+      "notSentWithAnother": "Não enviado: outra linha da chamada dele não foi enviada.",
       "notProcessed": "O job da Bulk API não processou este registro."
     },
     "again": {

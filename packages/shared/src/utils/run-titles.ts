@@ -125,6 +125,12 @@ const TITLES: readonly Wording[] = [
   wording('runNotes.title.lookupsNotSeen', '{{apiName}}: {{count}} lookup[|s] not looked at'),
   wording('runNotes.title.lookupsEmpty', '{{apiName}} ({{count}} lookup[|s] empty in the target)'),
   wording(
+    'runNotes.title.lookupNotSetOnMore',
+    '{{apiName}} {{recordIds}} and {{count}} more: {{field}} not set',
+  ),
+  wording('runNotes.title.lookupNotSet', '{{apiName}} {{recordIds}}: {{field}} not set'),
+  wording('runNotes.title.lookupOnMore', '{{recordIds}} and {{count}} more: {{field}}'),
+  wording(
     'runNotes.title.lookupsLeft',
     '{{apiName}} ({{count}} lookup[|s] left as [it is|they are])',
   ),

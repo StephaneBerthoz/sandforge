@@ -271,6 +271,18 @@ const ANSWER_SENTENCES: readonly Wording[] = [
   wording('runNotes.answer.none', 'No result returned for the record'),
   wording('runNotes.answer.none', 'No result returned for record'),
   wording('runNotes.answer.noneOfTheJob', 'No result returned by Bulk API job'),
+  wording(
+    'runNotes.answer.doneOrNot',
+    'The call was sent and its answer never came back: whether the org changed or deleted this ' +
+      'record is unknown. Run this again once the org answers: doing it twice does no more than ' +
+      'once.',
+  ),
+  wording(
+    'runNotes.answer.changedMeanwhile',
+    'This record was changed in the org while the connection was down: it was left as it is. Set ' +
+      'there what the run was to give it, if it still lacks it.',
+  ),
+  wording('runNotes.answer.notSentWithAnother', 'Not sent: another row of its call was not.'),
   wording('runNotes.answer.notProcessed', 'Record not processed by Bulk API job'),
 ];
 
