@@ -7733,7 +7733,8 @@
       "controllingValue": "mit dem Wert von {{field}} nicht zulässig",
       "replacedDefault": "ersetzt durch {{value}}, den Standardwert des Datensatztyps {{recordType}}",
       "replacedFirst": "ersetzt durch {{value}}, den ersten Wert, den der Datensatztyp {{recordType}} zulässt: Das Feld ist ein Pflichtfeld und hat dort keinen Standardwert",
-      "leftOut": "weggelassen"
+      "leftOut": "weggelassen",
+      "address": "die gelesene Adresse"
     },
     "existingRecords": {
       "title": "Bereits in der Ziel-Org",
@@ -8602,6 +8603,7 @@
       "intro": "{{target}} lehnt jeden Datensatz ohne ein solches Feld ab, und der Lauf hält die Datensätze zurück, die auf einen abgelehnten verweisen.",
       "notInSource": "Die Quelle hat kein Feld dieses Namens oder verbirgt es vor dem Benutzer, mit dem SandForge liest.",
       "emptied": "Das Framework dieses Plans leert es.",
+      "valueNotInTarget": "Datensätze mit einem Wert, den die Auswahlliste dort nicht zulässt: {{formatted}}. Nehmen Sie ihn in die Liste auf, sonst bleiben sie außen vor.",
       "personAccounts": "Nur von Personenaccounts verlangt.",
       "leftOut": "Bleiben außerhalb des Laufs",
       "records": "{{object}}: bis zu {{formatted}}",
@@ -8609,6 +8611,11 @@
       "notCounted": "Die Datensätze von {{object}} wurden nicht gelesen ({{reason}}): Für sie und für die, die auf einen davon verweisen, ist die Zahl das Höchste, was ausgelassen werden kann.",
       "keep": "Um sie zu behalten, machen Sie das Feld in {{target}} optional oder kopieren Sie mit Forge, das einen Wert dafür annimmt.",
       "notRead": "{{target}} wollte {{object}} nicht beschreiben ({{reason}}): Was die Org von diesen Datensätzen verlangt, ist nicht bekannt."
+    },
+    "picklists": {
+      "title": "Auswahllistenwerte, die dieser Lauf nicht wie gelesen schreibt",
+      "hint": "{{target}} lässt diese Werte nicht zu. Jeder wird durch den Standardwert des Datensatztyps für das Feld ersetzt — bei einem Pflichtfeld ohne Standardwert durch den ersten Wert, den der Datensatztyp zulässt — oder weggelassen.",
+      "notRead": "Die Auswahllistenwerte von {{object}} konnten nicht geprüft werden ({{reason}}): Der Lauf prüft jeden Datensatz beim Schreiben."
     },
     "duplicates": {
       "title": "Duplikatsregeln von {{target}}, die auf den Objekten aktiv sind, die dieser Lauf schreibt",

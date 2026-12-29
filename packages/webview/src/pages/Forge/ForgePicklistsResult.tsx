@@ -13,6 +13,8 @@ const REASON_KEYS: Record<ForgePicklistRefusal, string> = {
 export interface ForgePicklistsResultProps {
   /** The picklist values the run did not write as it read them. */
   changes: readonly ForgePicklistValuesChanged[];
+  /** The target of a plan under review, whose run will not write them: absent, it did not. */
+  plannedInto?: string;
 }
 
 /**
@@ -21,8 +23,12 @@ export interface ForgePicklistsResultProps {
  * or not one the record type the rows went in with allows — so each was
  * replaced by the record type's default, by its first value for a required
  * field it sets no default for, or left out. Said with how many rows, and why.
+ * The values of a picklist of addresses come empty, and are said as such.
  */
-export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({ changes }) => {
+export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({
+  changes,
+  plannedInto,
+}) => {
   const { t } = useTranslation();
   const headingId = useId();
   return (
@@ -32,9 +38,13 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({ chan
       className="rounded-sm border border-subtle px-4 py-2 text-xs text-text-secondary"
     >
       <h3 id={headingId} className="font-medium text-text-primary">
-        {t('forgeRun.picklists.title')}
+        {t(plannedInto === undefined ? 'forgeRun.picklists.title' : 'autopilot.picklists.title')}
       </h3>
-      <p className="mt-0.5">{t('forgeRun.picklists.hint')}</p>
+      <p className="mt-0.5">
+        {plannedInto === undefined
+          ? t('forgeRun.picklists.hint')
+          : t('autopilot.picklists.hint', { target: plannedInto })}
+      </p>
       <ul className="mt-1 space-y-0.5">
         {changes.map((change) => {
           const recordType = change.recordType ?? '';
@@ -52,7 +62,11 @@ export const ForgePicklistsResult: React.FC<ForgePicklistsResultProps> = ({ chan
             >
               <span className="font-mono text-text-primary">{`${change.objectApiName}.${change.field}`}</span>
               {` — ${t('forgeRun.picklists.rows', { count: change.rows })}: `}
-              <span className="font-mono">{change.values.join(', ')}</span>
+              {change.values.length > 0 ? (
+                <span className="font-mono">{change.values.join(', ')}</span>
+              ) : (
+                t('forgeRun.picklists.address')
+              )}
               {` — ${t(REASON_KEYS[change.reason], {
                 recordType,
                 field: change.controllingField ?? '',

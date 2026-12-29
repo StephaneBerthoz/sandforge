@@ -222,7 +222,10 @@ export async function autopilotApiCheck(
   storage: DataStorage | { unread: string },
   readApiBudget: () => Promise<ApiBudget>,
   checkpoint?: Pick<RunCheckpointEstimate, 'estimate'>,
-  parts: Pick<RunRequestParts, 'readBack' | 'deliverability' | 'mute'> = {},
+  parts: Pick<RunRequestParts, 'readBack' | 'deliverability' | 'mute'> & {
+    /** What the run reads of the target's record types for its picklists (`picklistReadsOf`). */
+    readonly picklistReads?: number;
+  } = {},
 ): Promise<ApiBudgetCheck> {
   const budget =
     'unread' in storage
@@ -230,10 +233,11 @@ export async function autopilotApiCheck(
           unread: err instanceof Error ? err.message : String(err),
         }))
       : storage.dailyApiRequests;
-  const { readBack = 0, deliverability = 0, mute = 0 } = parts;
+  const { readBack = 0, deliverability = 0, mute = 0, picklistReads = 0 } = parts;
   return apiBudgetCheckOf(
     {
       run:
+        picklistReads +
         runRequestsEstimate(
           plan.objects.flatMap(({ objectApiName, rows }) =>
             objectApiName === ACCOUNT_CONTACT_RELATION
@@ -306,7 +310,8 @@ export interface AutopilotSource {
  * @param beside - What the command reads beside them: the record types and the
  *   lookups past a cut of a dry run, which the panel does not read, and the
  *   lookups of the records under those a field only the target requires leaves
- *   out, which the panel counts with the scan's.
+ *   out, and the records of a dry run read for the picklist values the target
+ *   does not take, both of which the panel counts with the scan's.
  */
 export function sourceReadBeforeOf(
   scan: number | undefined,
@@ -315,9 +320,17 @@ export function sourceReadBeforeOf(
     recordTypes = 0,
     lookups = 0,
     required = 0,
-  }: { recordTypes?: number; lookups?: number; required?: number } = {},
+    picklists = 0,
+  }: { recordTypes?: number; lookups?: number; required?: number; picklists?: number } = {},
 ):
-  | { scan?: number; fit?: number; recordTypes?: number; lookups?: number; required?: number }
+  | {
+      scan?: number;
+      fit?: number;
+      recordTypes?: number;
+      lookups?: number;
+      required?: number;
+      picklists?: number;
+    }
   | undefined {
   const read = {
     ...(scan !== undefined && scan > 0 ? { scan } : {}),
@@ -325,6 +338,7 @@ export function sourceReadBeforeOf(
     ...(recordTypes > 0 ? { recordTypes } : {}),
     ...(lookups > 0 ? { lookups } : {}),
     ...(required > 0 ? { required } : {}),
+    ...(picklists > 0 ? { picklists } : {}),
   };
   return Object.keys(read).length > 0 ? read : undefined;
 }
@@ -444,6 +458,11 @@ export interface AutopilotGateInput {
    */
   readBack?: number;
   /**
+   * The requests the run sends for what the target's record types allow of
+   * its picklists (`picklistReadsOf`); absent or 0 when there are none.
+   */
+  picklistReads?: number;
+  /**
    * What the lease of the run's mute sends the target from its take to its
    * release (`muteLeaseRequests`); absent or 0 for a run that does not mute.
    */
@@ -524,6 +543,7 @@ export async function gateAutopilotWrite(
   // of the record types given and the read of the deliverability.
   const api = await autopilotApiCheck(plan, input.storage, input.readApiBudget, checkpoint, {
     ...(input.readBack !== undefined ? { readBack: input.readBack } : {}),
+    ...(input.picklistReads !== undefined ? { picklistReads: input.picklistReads } : {}),
     ...(input.mute !== undefined ? { mute: input.mute } : {}),
     ...deliverabilityPartOf(input.runEmails?.ofRun),
   });

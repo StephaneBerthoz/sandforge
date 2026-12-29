@@ -238,10 +238,13 @@ export function targetFieldSetsOf(
 ): TargetFieldSets {
   const creatable = new Set(targetFields.filter((f) => f.createable).map((f) => f.name));
   const updateable = new Set(targetFields.filter((f) => f.updateable !== false).map((f) => f.name));
-  // Collect picklist value whitelists for cross-org strip.
+  // Collect picklist value whitelists for cross-org strip. A restricted
+  // picklist the target lists no value of takes none: an email's
+  // `ValidatedFromAddress`, in an org with no address of its own to send from,
+  // refused every email sent with one.
   const pmap = new Map<string, Set<string>>();
   for (const f of targetFields) {
-    if (f.picklistValues && f.picklistValues.length > 0) {
+    if (f.picklistValues && (f.picklistValues.length > 0 || f.restrictedPicklist === true)) {
       pmap.set(f.name, new Set(f.picklistValues));
     }
   }

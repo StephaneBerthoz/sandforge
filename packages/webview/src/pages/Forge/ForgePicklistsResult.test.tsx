@@ -67,4 +67,29 @@ describe('ForgePicklistsResult', () => {
       "Each was replaced by the record type's default for the field",
     );
   });
+
+  it('says of a plan what its run will do, and counts addresses without saying them', () => {
+    render(
+      <ForgePicklistsResult
+        changes={[
+          {
+            objectApiName: 'EmailMessage',
+            field: 'ValidatedFromAddress',
+            reason: 'not-in-target',
+            values: [],
+            rows: 2,
+          },
+        ]}
+        plannedInto="QA"
+      />,
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Picklist values this run will not write as read' }),
+    ).toBeDefined();
+    expect(screen.getByText(/^QA does not take these values/)).toBeDefined();
+    expect(screen.getByTestId('forge-results-picklists-row').textContent).toBe(
+      'EmailMessage.ValidatedFromAddress — 2 rows: the address read — not a value of the field in the target org, left out',
+    );
+  });
 });

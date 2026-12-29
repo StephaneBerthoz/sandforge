@@ -176,6 +176,38 @@ describe('autopilot:plan-ready, the fields only the target requires beside the p
     expect(last.payload.writeGate?.source?.readBefore?.scan).toBe(alike - 1);
   });
 
+  it('names the picklist values its list does not take, and refuses the record that needs one', async () => {
+    // A list the target restricts and requires, which holds none of the source's values.
+    required = {
+      ...REQUIRED,
+      name: 'Name',
+      type: 'picklist',
+      ...{ restrictedPicklist: true, picklistValues: [{ value: 'Two', active: true }] },
+    };
+    await scan();
+    await plan('none');
+
+    const ready = readyOf('plan-none');
+    expect(ready?.picklistValues).toEqual({
+      changes: [
+        {
+          objectApiName: 'Account',
+          field: 'Name',
+          reason: 'not-in-target',
+          values: ['One'],
+          rows: 1,
+        },
+      ],
+    });
+    expect(ready?.requiredInTarget).toMatchObject({
+      fields: [{ field: 'Name', reason: 'valueNotInTarget', records: 1 }],
+      heldBack: [
+        { objectApiName: 'Account', records: 1 },
+        { objectApiName: 'Contact', records: 1, under: ['Account'] },
+      ],
+    });
+  });
+
   it('describes the target once for the plans of a scan', async () => {
     await scan();
     described = [];

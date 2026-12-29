@@ -162,6 +162,39 @@ describe('SchemaAligner — restricted picklists', () => {
     ],
   });
 
+  it('clears the address of an email the target sends from no more, its list empty there', async () => {
+    const aligner = new SchemaAligner({
+      query: vi.fn(),
+      describe: vi.fn(),
+      picklistValues: vi.fn(),
+    });
+    const sender = field({
+      name: 'ValidatedFromAddress',
+      type: 'picklist',
+      restrictedPicklist: true,
+      picklistValues: [],
+    });
+
+    const result = await aligner.alignObject(
+      makeInput({
+        objectApiName: 'EmailMessage',
+        records: [
+          {
+            referenceId: 'EmailMessage-000001',
+            fields: { Subject: 'Re', ValidatedFromAddress: 'help@example.com' },
+          },
+        ],
+        describe: makeDescribe([field({ name: 'Subject' }), sender]),
+      }),
+    );
+
+    expect(result.alignedRecords[0]['Subject']).toBe('Re');
+    expect(result.alignedRecords[0]['ValidatedFromAddress'] ?? '').toBe('');
+    expect(result.adjustments).toMatchObject([
+      { objectApiName: 'EmailMessage', field: 'ValidatedFromAddress', scope: 'global' },
+    ]);
+  });
+
   it('clears a globally inactive value per the declared rule and lists it', async () => {
     const aligner = new SchemaAligner({
       query: vi.fn(),

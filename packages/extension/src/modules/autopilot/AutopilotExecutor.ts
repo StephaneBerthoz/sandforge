@@ -22,6 +22,7 @@ import type {
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
+  ForgePicklistValuesChanged,
   FrozenSmallerCalls,
   NamesInTexts,
   RecordTypeGiven,
@@ -82,6 +83,8 @@ import {
   refusedWhenItThrows,
   untilTheStop,
 } from './autopilotWrites.js';
+import { AutopilotPicklists, type PicklistReads } from './autopilotPicklists.js';
+import { matchRecordTypes } from './autopilotRecordTypes.js';
 import type { RecordIdRemapper, UnresolvedLookup } from './RecordIdRemapper.js';
 import type { AutopilotRunFit, FitHold } from './autopilotFit.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
@@ -95,12 +98,8 @@ import { lookupsAtObjectsLeftOut } from '../forge/excludedObjects.js';
 import { ShortOfRows } from '../forge/stages/ShortOfRows.js';
 import type { DescribedLookup } from '../../core/metadata/describedLookups.js';
 import {
-  RECORD_TYPES_SOQL,
   RecordTypeMapper,
   namesMasterRecordType,
-  namespaceMismatchWarning,
-  namespaceMismatches,
-  parseRecordTypeRows,
   warnUnmappedRecordType,
   withoutMasterRecordType,
   type RecordTypeInfo,
@@ -407,6 +406,13 @@ export interface ObjectOutcome {
    */
   listPricesLeftOut?: number;
   /**
+   * The picklist values the records written did not go in with as read — the
+   * target's lists do not take them, or the record type a record goes in with
+   * does not — per field, with how many records and what they went in with
+   * instead, as a clone's result says them. Absent when there are none.
+   */
+  picklistValuesChanged?: ForgePicklistValuesChanged[];
+  /**
    * Of the contacts, those of person accounts, never sent: the platform wrote
    * each with its account, and the run linked to that one. Counted among
    * `linked`. Absent when there are none.
@@ -645,7 +651,7 @@ export interface ExecutionResult {
 }
 
 /** Dependencies for the executor */
-export interface AutopilotExecutorDeps {
+export interface AutopilotExecutorDeps extends Pick<PicklistReads, 'recordTypePicklists'> {
   /** Function to query records from source org */
   query: QueryFn;
   /**
@@ -1210,6 +1216,8 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   private updateCalls = 0;
   /** What neutralizes the run's emails and phone numbers; absent when it keeps them. */
   private contactPoints: ContactPointNeutralizer | undefined;
+  /** What leaves out of the records the picklist values the target does not take. */
+  private readonly picklists: AutopilotPicklists;
 
   /** What tells a record the target refused as a duplicate of its own from one of another person's. */
   private readonly duplicatesOfOthers = new DuplicatesOfOthers();
@@ -1401,6 +1409,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
   constructor(deps: AutopilotExecutorDeps) {
     super();
     this.deps = deps;
+    this.picklists = new AutopilotPicklists(deps);
     this.batchSize = deps.batchSize ?? 200;
     this.refusingRules = new RefusingRules({
       ...(deps.toolingTarget ? { tooling: deps.toolingTarget } : {}),
@@ -1565,6 +1574,12 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       if (uses.length > 0) heldBack.set(objectApiName, uses.map(recordTypeRefusal));
     }
     return heldBack;
+  }
+
+  /** The record types of a plan's objects matched between the two orgs; none when either cannot say. */
+  async recordTypeMappingsOf(plan: ExecutionPlan): Promise<readonly RecordTypeMapping[]> {
+    await this.mapForThePlan(plan);
+    return this.recordTypeMappings ?? [];
   }
 
   /** The record types of the two orgs matched once for a plan, whatever asks first. */
@@ -1842,21 +1857,11 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     if (!querySource || !queryTarget) return;
     const objects = [...new Set(plan.waves.flatMap((wave) => wave.objects))];
     if (objects.length === 0) return;
-    // Bounded to the plan's objects: each query then answers in one page.
-    const soql =
-      `${RECORD_TYPES_SOQL} AND SobjectType IN ` +
-      `(${objects.map((name) => `'${sanitizeSoqlValue(name)}'`).join(', ')})`;
     try {
-      const [source, target] = await Promise.all([querySource(soql), queryTarget(soql)]);
-      const sourceTypes = parseRecordTypeRows(source);
-      this.targetRecordTypes = parseRecordTypeRows(target);
-      this.recordTypeMappings = new RecordTypeMapper().buildMapping(
-        sourceTypes,
-        this.targetRecordTypes,
-      );
-      for (const mismatch of namespaceMismatches(sourceTypes, this.targetRecordTypes)) {
-        logger.warn(`[autopilot] ${namespaceMismatchWarning(mismatch)}`);
-      }
+      const matched = await matchRecordTypes(objects, querySource, queryTarget);
+      this.targetRecordTypes = matched.targetTypes;
+      this.recordTypeMappings = matched.mappings;
+      for (const warning of matched.warnings) logger.warn(`[autopilot] ${warning}`);
     } catch (err) {
       logger.warn('Autopilot could not match the record types of the two orgs', {
         error: extractErrorMessage(err),
@@ -2042,6 +2047,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
           ...this.currenciesReplacedOf(objectApiName),
           ...this.pricesSettledOf(objectApiName),
           ...this.prices.saidOf(objectApiName),
+          ...this.picklists.outcomeOf(objectApiName),
           ...(objectApiName === CONTACT && this.personContactsLinked > 0
             ? { withTheirPersonAccount: this.personContactsLinked }
             : {}),
@@ -3137,6 +3143,14 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const currencyChanges = await this.replaceCurrencies(objectApiName, rows, payload, writable);
     for (const record of payload) this.prices.leaveListPrice(objectApiName, record);
     if (objectApiName === ACCOUNT) await this.leaveOutForAccountKind(rows, payload);
+    // A picklist value the target does not take refused the record — an
+    // email's, for the address it was sent from: left out, or replaced by its
+    // record type's default, before the statuses a lifecycle sets aside.
+    await this.picklists.settle(objectApiName, payload, {
+      recordTypeIdOf: (index) => rows[index]?.['RecordTypeId'],
+      writable,
+      recordTypeMappings: this.recordTypeMappings,
+    });
     // A lookup the platform fills in itself is neither sent nor owed to the
     // second pass: an email's task, unless the email is on a case. Sent with
     // the id read from the source, the email is refused, "you cannot modify
@@ -3236,7 +3250,19 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
     const { outcomes, refused } = await this.sendFormsAgain(
       objectApiName,
       payload,
-      await this.insertSendingLocksAgain(objectApiName, payload, state),
+      await this.picklists.sendWithoutRefused(
+        objectApiName,
+        payload,
+        await this.insertSendingLocksAgain(objectApiName, payload, state),
+        async (records) =>
+          untilTheStop(
+            await refusedWhenItThrows(
+              (name, again) => this.insertInCalls(name, again, state),
+              objectApiName,
+              records,
+            ),
+          ),
+      ),
       state,
     );
 
@@ -3279,6 +3305,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
         if (givenRule && withoutWhy) {
           this.countCreatedWithoutRecordType(objectApiName, givenRule, withoutWhy, outcome.id);
         }
+        this.picklists.wrote(objectApiName, record);
         const currencyChange = currencyChanges.get(record);
         this.currencyChanges.add(objectApiName, currencyChange);
         if (currencyChange && outcome.id) {
@@ -3418,7 +3445,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       const outcome = result.objectOutcomes?.[objectApiName];
       if (outcome) outcome.mayHaveWritten = true;
     }
-    result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls;
+    result.apiCallsUsed = (result.apiCallsUsed ?? 0) + this.updateCalls + this.picklists.requests;
     const smallerCalls = this.calls.smallerCalls();
     if (smallerCalls.length > 0) result.smallerCalls = smallerCalls;
   }
@@ -3895,6 +3922,7 @@ export class AutopilotExecutor extends TypedEventEmitter<AutopilotExecutorEvents
       ...(defaulted.size > 0
         ? { leftToDefault: [...defaulted].map(([field, count]) => ({ field, count })) }
         : {}),
+      ...this.picklists.outcomeOf(EMAIL_MESSAGE),
     };
     outcomes[EMAIL_MESSAGE] = outcome;
     if (outcome.written + outcome.linked > 0 && result.failedObjects.includes(EMAIL_MESSAGE)) {

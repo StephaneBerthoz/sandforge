@@ -398,6 +398,24 @@ describe('gateAutopilotWrite', () => {
     }
   });
 
+  it('counts among the requests of the target those its record types are asked for their picklists', async () => {
+    const outcome = async (picklistReads: number) =>
+      gateAutopilotWrite({
+        plan: autopilotWritePlan(planOf('Lead'), new Map([['Lead', 3]])),
+        storage: { ...roomy, dailyApiRequests: { max: 15_000, remaining: 5 } },
+        readApiBudget: requestsReadApart,
+        confirmAboveRecords: 2_000,
+        org: 'TARGET',
+        orgTier: 'development' as const,
+        confirm: async () => 'confirmed' as const,
+        picklistReads,
+      });
+
+    expect(await outcome(4)).toMatchObject({ go: true });
+    // One write and five reads, for the five requests the day has left.
+    expect(await outcome(5)).toMatchObject({ go: false, code: 'API_BUDGET_EXCEEDED' });
+  });
+
   it('says in its question about the source what the scan and the fit read of it to make the plan', async () => {
     // The question said the run's reads alone, where the command line said
     // what the scan had spent of the same day before any gate.

@@ -645,6 +645,19 @@ export function recordTypeReadSample(note: RecordTypeReadNote): ExecutionErrorSa
 }
 
 /**
+ * The picklists whose values are addresses, of a user or of the org: an
+ * email's `ValidatedFromAddress`. A result counts the rows of one, and never
+ * says the addresses read.
+ */
+const ADDRESSES_AS_VALUES: Readonly<Record<string, string>> = {
+  EmailMessage: 'ValidatedFromAddress',
+};
+
+/** The values of a change a result may say: none of a picklist of addresses. */
+const valuesToSay = (objectApiName: string, change: PicklistChange): readonly string[] =>
+  ADDRESSES_AS_VALUES[objectApiName] === change.field ? [] : change.values;
+
+/**
  * The picklist changes of many rows, by object, field, reason and outcome,
  * rows counted, in the order first met.
  */
@@ -674,7 +687,7 @@ export class PicklistChangeTally {
       const known = this.entries.get(key);
       if (known) {
         known.entry.rows++;
-        for (const value of change.values) known.values.add(value);
+        for (const value of valuesToSay(objectApiName, change)) known.values.add(value);
         continue;
       }
       this.entries.set(key, {
@@ -691,7 +704,7 @@ export class PicklistChangeTally {
           ...(change.replacedBy !== undefined ? { replacedBy: change.replacedBy } : {}),
           ...(change.replacement !== undefined ? { replacement: change.replacement } : {}),
         },
-        values: new Set(change.values),
+        values: new Set(valuesToSay(objectApiName, change)),
       });
     }
   }
@@ -712,7 +725,11 @@ export class PicklistChangeTally {
  */
 export function describePicklistChange(change: ForgePicklistValuesChanged): string {
   const rows = `${change.rows} row${change.rows === 1 ? '' : 's'}`;
-  const values = change.values.map((value) => `"${value}"`).join(', ');
+  // Without a value to say, the field's are addresses (`ADDRESSES_AS_VALUES`).
+  const values =
+    change.values.length > 0
+      ? change.values.map((value) => `"${value}"`).join(', ')
+      : 'the address read';
   const why =
     change.reason === 'not-in-target'
       ? 'not a value of the field in the target'

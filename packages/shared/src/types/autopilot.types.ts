@@ -15,6 +15,7 @@ import type {
   SentAgainForALock,
   StorageFitBudget,
 } from './common.types.js';
+import type { ForgePicklistValuesChanged } from './forge.types.js';
 
 /** Status of an autopilot node during execution */
 export type AutopilotNodeStatus =
@@ -123,6 +124,11 @@ export interface AutopilotNode {
    * read, and take the amount of the price they point to.
    */
   listPricesLeftOut?: number;
+  /**
+   * The picklist values the target does not take, which the records written
+   * went in without, or with their record type's default instead.
+   */
+  picklistValuesChanged?: ForgePicklistValuesChanged[];
   /**
    * Of a plan fitted to the target's storage, the records read that had come
    * to name a record the fit cut, since it chose them: held back with that
@@ -640,10 +646,11 @@ export interface AutopilotRequiredField {
   readonly type: string;
   /**
    * Why the run does not write it: the source describes no field of that name
-   * to the user the run reads as (`notInSource`), or the plan's framework
-   * empties it (`emptied`).
+   * to the user the run reads as (`notInSource`), the plan's framework
+   * empties it (`emptied`), or the records hold a value the target's list does
+   * not take (`valueNotInTarget`), which goes in on none of `records`.
    */
-  readonly reason: 'notInSource' | 'emptied';
+  readonly reason: 'notInSource' | 'emptied' | 'valueNotInTarget';
   /** The records the target refuses for want of it, at most. */
   readonly records: number;
   /** Set on a field the target asks of person accounts alone, which `records` counts. */
@@ -683,6 +690,18 @@ export interface AutopilotPlanRequiredFields {
    * and of those that name one, the most that may stay out.
    */
   readonly notCounted?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
+}
+
+/**
+ * The picklist values of a plan's records that its run does not write as read:
+ * the target's lists do not take them, or the record type a record goes in
+ * with does not.
+ */
+export interface AutopilotPlanPicklists {
+  /** Per object and field, with how many records: at most, as a run links some. */
+  readonly changes: readonly ForgePicklistValuesChanged[];
+  /** The objects of which that is not told, and why: their records were not read. */
+  readonly notRead?: ReadonlyArray<{ readonly objectApiName: ApiName; readonly why: string }>;
 }
 
 /** What a plan says of the currencies the target does not hold active. */

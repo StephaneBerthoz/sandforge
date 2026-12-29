@@ -4,13 +4,13 @@ import { describeOf, type LargeOrgRow } from '../../test/largeOrg';
 import { fitConnection, fitOrg } from '../../test/fitOrg';
 import type { ObjectDescribeResult } from './SchemaScanner.js';
 import {
-  ROWS_READ_FOR_HELD_BACK,
   readRequiredInTarget,
   requiredInTargetLines,
   writtenWithout,
   type RequiredFieldsPlan,
   type TargetField,
 } from './requiredInTarget.js';
+import { ROWS_READ_AHEAD } from './planRows.js';
 
 const id = (prefix: string, n: number): string => `${prefix}${String(n).padStart(12, '0')}AAA`;
 const ONLY: TargetField = {
@@ -346,7 +346,7 @@ describe('readRequiredInTarget', () => {
       {
         recordCounts: new Map([
           ['Account', 3],
-          ['Contact', ROWS_READ_FOR_HELD_BACK + 1],
+          ['Contact', ROWS_READ_AHEAD + 1],
         ]),
       },
     );
@@ -354,7 +354,7 @@ describe('readRequiredInTarget', () => {
     const { list, requests } = await read(org, { Account: [ONLY] });
 
     expect(requests).toBe(0);
-    expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_FOR_HELD_BACK + 1, atLeast: 0 });
+    expect(list.heldBack[1]).toMatchObject({ records: ROWS_READ_AHEAD + 1, atLeast: 0 });
     expect(list.notCounted?.[0].why).toContain('more than the 50000 read for it');
   });
 

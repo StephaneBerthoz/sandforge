@@ -313,6 +313,13 @@ describe('useAutopilotStore', () => {
       forLines: false,
       prices: 2,
     };
+    const picklist = {
+      objectApiName: 'Contact',
+      field: 'LeadSource',
+      reason: 'not-in-target' as const,
+      values: ['Fair'],
+      rows: 1,
+    };
     getState().updateNodeOutcome('Contact', {
       failureCount: 2,
       linkedCount: 1,
@@ -325,6 +332,7 @@ describe('useAutopilotStore', () => {
       currenciesReplaced: [currency],
       pricesSettled: [prices],
       listPricesLeftOut: 1,
+      picklistValuesChanged: [picklist],
     });
 
     expect(getState().graph?.nodes.find((n) => n.objectApiName === 'Contact')).toMatchObject({
@@ -339,6 +347,7 @@ describe('useAutopilotStore', () => {
       currenciesReplaced: [currency],
       pricesSettled: [prices],
       listPricesLeftOut: 1,
+      picklistValuesChanged: [picklist],
     });
     expect(getState().graph?.nodes.find((n) => n.objectApiName === 'Account')?.refusals).toBe(
       undefined,

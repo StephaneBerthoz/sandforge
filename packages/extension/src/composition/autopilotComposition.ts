@@ -15,10 +15,8 @@ import {
 import { describedLookups, type DescribedLookup } from '../core/metadata/describedLookups';
 import { currencyFieldsOf } from '../core/common/recordCurrencies';
 import type { FieldInfo } from '../modules/forge/ForgeExecutor';
-import {
-  contactPointFieldInfos,
-  type DescribedContactPoint,
-} from '../modules/forge/stages/ContactPointNeutralizer';
+import { readRecordTypePicklists } from '../core/metadata/recordTypePicklists';
+import type { DescribedTargetField } from '../modules/autopilot/autopilotPicklists';
 
 /** Inputs required to wire the Autopilot orchestrator. */
 export interface AutopilotCompositionDeps {
@@ -66,6 +64,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
     import('../modules/autopilot/AutopilotOrchestrator.js'),
     import('../modules/autopilot/autopilotWrites.js'),
     import('../modules/sync/sessionCallsOut.js'),
+    import('../modules/autopilot/autopilotPicklists.js'),
   ])
     .then(
       ([
@@ -80,6 +79,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
         { AutopilotOrchestrator },
         { autopilotWrites },
         { notedCalls },
+        { targetFieldInfosOf },
       ]) => {
         /**
          * One describe of the target per object: the fields the run may send,
@@ -95,7 +95,10 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
           keyPrefix: string | null;
           lookups: DescribedLookup[];
           currencyFields: ReadonlyMap<string, number | undefined>;
-          /** Every field with its type and length: what a contact point is found by. */
+          /**
+           * Every field with its type, its length and what its list takes:
+           * what a contact point is found by, and a picklist value checked by.
+           */
           fields: FieldInfo[];
         };
         const describedByTarget = new WeakMap<Connection, Map<string, TargetDescribe>>();
@@ -134,7 +137,7 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
             currencyFields: currencyFieldsOf(
               described.fields as Array<{ name: string; type?: string; scale?: number }>,
             ),
-            fields: contactPointFieldInfos(described.fields as DescribedContactPoint[]),
+            fields: targetFieldInfosOf(described.fields as DescribedTargetField[]),
           };
           byObject.set(objectApiName, answer);
           return answer;
@@ -213,9 +216,14 @@ export function initAutopilotComposition(deps: AutopilotCompositionDeps): Promis
               describeLookups: async (objectApiName: string) =>
                 (await describeTarget(target, objectApiName)).lookups,
               // From the same describe: the email and phone fields whose
-              // values the run neutralizes before it writes them.
+              // values the run neutralizes before it writes them, and the
+              // picklists whose values it checks.
               describeFields: async (objectApiName: string) =>
                 (await describeTarget(target, objectApiName)).fields,
+              // What a record type allows of an object's picklists, which a
+              // describe does not say: one request, kept for the run.
+              recordTypePicklists: async (objectApiName, recordTypeId) =>
+                readRecordTypePicklists(target, objectApiName, recordTypeId),
               anonymizer,
               // Per-execution remapper: source→target ID mappings are scoped to
               // a single run — a shared instance would remap lookups to IDs

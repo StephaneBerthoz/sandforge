@@ -187,3 +187,121 @@ describe('insertCopies', () => {
     ).rejects.toThrow('ECONNRESET');
   });
 });
+
+describe('insertCopies — a value a restricted picklist of the target refuses', () => {
+  const LISTS: readonly FieldInfo[] = [
+    ...FIELDS,
+    field('LeadSource', 'picklist'),
+    { ...field('Level__c', 'picklist'), nillable: false },
+  ];
+
+  /** The target refuses `LeadSource`, then `Level__c`, then an address under `.invalid`. */
+  const answered = (row: Row): OperationOutcome => {
+    for (const name of ['LeadSource', 'Level__c']) {
+      if (name in row) {
+        const message = `${name}: bad value for restricted picklist field: ${row[name]}`;
+        const statusCode = 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST';
+        return {
+          success: false,
+          errors: [`${statusCode}: ${message}`],
+          errorDetails: [{ statusCode, message, fields: [name] }],
+        };
+      }
+    }
+    return String(row['Email']).endsWith('.invalid') ? refusedOn('Email') : TAKEN;
+  };
+
+  /** Copy rows as a run does, their addresses unreachable, and note each call. */
+  async function copy(
+    rows: Row[],
+    insertRows: (sent: Row[], call: number) => OperationOutcome[] = (sent) => sent.map(answered),
+    stopped: () => boolean = () => false,
+  ) {
+    const neutralizer = new ContactPointNeutralizer();
+    const read = rows.map((row) => ({ ...row }));
+    neutralizeSyncRows(neutralizer, 'Contact', LISTS, rows);
+    const calls: Row[][] = [];
+    const log = vi.fn();
+    const inserted = await insertCopies({
+      objectApiName: 'Contact',
+      rows,
+      read,
+      fields: LISTS,
+      neutralizer,
+      rules: new RefusingRules(),
+      insert: async (sent) => {
+        calls.push(sent.map((row) => ({ ...row })));
+        return insertRows(sent, calls.length);
+      },
+      stopped,
+      log,
+    });
+    return { ...inserted, calls, log, report: neutralizer.report() };
+  }
+
+  it('writes the record without it, then in the other form of its address, and says the field', async () => {
+    const run = await copy([
+      { LastName: 'Doe', Email: 'jane@acme.com', LeadSource: 'Fair' },
+      { LastName: 'Roe' },
+    ]);
+
+    expect(run.calls).toEqual([
+      [
+        { LastName: 'Doe', Email: 'jane@acme.com.invalid', LeadSource: 'Fair' },
+        { LastName: 'Roe' },
+      ],
+      [{ LastName: 'Doe', Email: 'jane@acme.com.invalid' }],
+      [{ LastName: 'Doe', Email: 'jane@acme.com.test' }],
+    ]);
+    expect(run.outcomes.map(({ success }) => success)).toEqual([true, true]);
+    expect(run.writtenWithoutFields).toEqual({
+      rows: 1,
+      fields: [
+        expect.objectContaining({
+          field: 'LeadSource',
+          refusedBy: 'restricted-picklist',
+          rows: 1,
+        }),
+      ],
+    });
+    expect(run.report?.values).toBe(1);
+  });
+
+  it('leaves refused a record the target takes no other way, and says nothing went without', async () => {
+    const run = await copy([{ LastName: 'Doe', Level__c: 'Gold' }]);
+
+    expect(run.calls).toHaveLength(1);
+    expect(run.outcomes[0]?.success).toBe(false);
+    expect(run.writtenWithoutFields).toBeUndefined();
+  });
+
+  it('sends nothing again once the cancel came, and keeps what a stop left of the second call', async () => {
+    const rows = (): Row[] => [
+      { LastName: 'Doe', LeadSource: 'Fair' },
+      { LastName: 'Roe', LeadSource: 'Fair' },
+    ];
+    const cancelled = await copy(rows(), undefined, () => true);
+    expect(cancelled.calls).toHaveLength(1);
+
+    const stop = new WriteCancelledError('Contact', [TAKEN]);
+    const stopped = await copy(rows(), (sent, call) => {
+      if (call > 1) throw stop;
+      return sent.map(answered);
+    });
+    expect(stopped.stoppedBy).toBe(stop);
+    expect(stopped.outcomes.map(({ success }) => success)).toEqual([true, false]);
+    expect(stopped.writtenWithoutFields?.rows).toBe(1);
+    expect(stopped.calls).toHaveLength(2);
+  });
+
+  it('keeps the refusals, and says why, when the second call fails', async () => {
+    const run = await copy([{ LastName: 'Doe', LeadSource: 'Fair' }], (sent, call) => {
+      if (call > 1) throw new Error('ECONNRESET');
+      return sent.map(answered);
+    });
+
+    expect(run.outcomes[0]?.success).toBe(false);
+    expect(run.writtenWithoutFields).toBeUndefined();
+    expect(run.log).toHaveBeenCalledWith(expect.stringContaining('ECONNRESET'));
+  });
+});

@@ -122,7 +122,10 @@ import { AutopilotGrappeAdapter } from '../src/modules/autopilot/AutopilotGrappe
 import { autopilotRunStatus } from '../src/modules/autopilot/autopilotRunStatus.js';
 import { autopilotWrites } from '../src/modules/autopilot/autopilotWrites.js';
 import type { FieldInfo } from '../src/modules/forge/ForgeExecutor.js';
-import { contactPointFieldInfos } from '../src/modules/forge/stages/ContactPointNeutralizer.js';
+import { targetFieldInfosOf } from '../src/modules/autopilot/autopilotPicklists.js';
+import { picklistReadsOf, planPicklistLines } from '../src/modules/autopilot/planPicklists.js';
+import { describePicklistChange } from '../src/modules/forge/stages/RecordTypePicklists.js';
+import { readRecordTypePicklists } from '../src/core/metadata/recordTypePicklists.js';
 import {
   parseRecordTypeCountsWithMaster,
   parseRecordTypeInfos,
@@ -837,8 +840,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       keyPrefix: described.keyPrefix ?? null,
       lookups: describedLookups(described.fields),
       currencyFields: currencyFieldsOf(described.fields),
-      // What the emails and phone numbers are found by, as the panel finds them.
-      fields: contactPointFieldInfos(described.fields),
+      // What the emails and phone numbers are found by, as the panel finds
+      // them, and what each picklist takes.
+      fields: targetFieldInfosOf(described.fields),
       // As the target describes them: which a record may not go without.
       described: described.fields,
     };
@@ -902,6 +906,9 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     // Emails and phone numbers neutralized before they are written, unless
     // --keep-contact-points: found by the target's types.
     describeFields: async (objectApiName) => (await describeTarget(objectApiName)).fields,
+    // What a record type allows of an object's picklists: one request, kept for the run.
+    recordTypePicklists: (objectApiName, recordTypeId) =>
+      readRecordTypePicklists(targetConn, objectApiName, recordTypeId),
     anonymizer,
     remapper: new RecordIdRemapper(),
     describeCreateableFields: async (objectApiName) =>
@@ -1069,8 +1076,16 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
       };
     }
   }
+  /** What the run reads of the target beside its writes: the types given back, its record types' lists. */
+  const readsBeside = async (of: typeof writePlan) => ({
+    readBack: autopilotReadBackOf(of),
+    picklistReads: await picklistReadsOf(of.objects, async (objectApiName) => {
+      const { described, recordTypes } = await describeTarget(objectApiName);
+      return { fields: described, recordTypes: recordTypes.filter((t) => !t.master).length };
+    }),
+  });
   let api = await autopilotApiCheck(writePlan, storage, readBudget, undefined, {
-    readBack: autopilotReadBackOf(writePlan),
+    ...(await readsBeside(writePlan)),
     ...mutePartOf(mute?.plan),
   });
   log('');
@@ -1111,7 +1126,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   }
   if (checkpoints) {
     api = await autopilotApiCheck(writePlan, storage, readBudget, checkpointPlanned?.estimate, {
-      readBack: autopilotReadBackOf(writePlan),
+      ...(await readsBeside(writePlan)),
       ...mutePartOf(mute?.plan),
     });
     log(apiRequestsLine(api, args.target));
@@ -1209,7 +1224,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
         }
       }
       api = await autopilotApiCheck(writePlan, storage, readBudget, checkpointPlanned?.estimate, {
-        readBack: autopilotReadBackOf(writePlan),
+        ...(await readsBeside(writePlan)),
         ...mutePartOf(mute?.plan),
       });
       log('');
@@ -1287,7 +1302,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
   const deliverability = deliverabilityPartOf(runEmails?.ofRun);
   if (deliverability.deliverability !== undefined) {
     api = await autopilotApiCheck(writePlan, storage, readBudget, checkpointPlanned?.estimate, {
-      readBack: autopilotReadBackOf(writePlan),
+      ...(await readsBeside(writePlan)),
       ...mutePartOf(mute?.plan),
       ...deliverability,
     });
@@ -1358,6 +1373,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             scan.parentIds,
             cutShort,
           ),
+          mappings: () => recordTypes.recordTypeMappingsOf(plan),
         };
       })()
     : undefined;
@@ -1381,6 +1397,17 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           {
             targetFields: async (objectApiName) => (await describeTarget(objectApiName)).described,
             source: sourceConn,
+            // And, in a dry run, the picklist values the target does not take,
+            // which the run leaves out: a plan said nothing of them, and its
+            // run wrote no email. A real run says them as it ends.
+            ...(planRecordTypes
+              ? {
+                  picklists: {
+                    recordTypePicklists: executorDeps().recordTypePicklists,
+                    recordTypeMappings: planRecordTypes.mappings,
+                  },
+                }
+              : {}),
           },
           { plan, graph, scan, rules },
         )
@@ -1390,6 +1417,7 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     recordTypes: recordTypesRead,
     lookups: pastTheCut?.requests,
     required: required?.requests,
+    picklists: required?.picklistRequests,
   });
   if (sourceApi) log(sourceReadsLine(sourceApi, args.source, sourceRequestsRead));
   // The target's validation rules on the objects the plan writes records of,
@@ -1418,6 +1446,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
     }
   }
   if (required) for (const line of requiredInTargetLines(required.list, args.target)) log(line);
+  const picklistValues =
+    required?.picklists && (required.picklists.changes.length > 0 || required.picklists.notRead)
+      ? required.picklists
+      : undefined;
+  if (picklistValues) for (const line of planPicklistLines(picklistValues, args.target)) log(line);
   const requiredInTarget =
     required && (required.list.fields.length > 0 || required.list.notRead)
       ? required.list
@@ -1553,6 +1586,10 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
             // The fields it requires that the run does not write, and the
             // records left out for them: absent when it asks no more.
             ...(requiredInTarget ? { requiredInTarget } : {}),
+            // The picklist values it does not take, which the run does not
+            // write as read, as a real run's objectOutcomes count them: absent
+            // when it takes them all.
+            ...(picklistValues ? { picklistValues } : {}),
             // Its active duplicate rules on what the plan writes: absent for a plan of no record.
             ...(duplicateRules ? { duplicateRules } : {}),
             // The records a closed record type holds back, per object, as a
@@ -1618,8 +1655,11 @@ async function autopilotMain(argv: string[], hold: (release: () => void) => void
           ? {
               asksFirst:
                 `A real run would go without them${mayCopyNone ? ', and may copy none' : ''}, ` +
-                `unless the fields only ${args.target} requires, named above, are made optional ` +
-                'there.',
+                (requiredInTarget?.fields.some(({ reason }) => reason === 'valueNotInTarget')
+                  ? `unless the fields ${args.target} requires, named above, are made optional ` +
+                    'there, or their lists take the values they do not.'
+                  : `unless the fields only ${args.target} requires, named above, are made ` +
+                    'optional there.'),
             }
           : {}),
         refusals: refusedFor,
@@ -2390,18 +2430,26 @@ export function sourceReadsLine(
     /^ {2}API requests:/,
     '  API requests read from the source:',
   );
-  const { scan = 0, fit = 0, recordTypes = 0, lookups = 0, required = 0 } = readBefore;
+  const {
+    scan = 0,
+    fit = 0,
+    recordTypes = 0,
+    lookups = 0,
+    required = 0,
+    picklists = 0,
+  } = readBefore;
   const parts = [
     ...(scan > 0 ? ['the scan'] : []),
     ...(fit > 0 ? ['the fit'] : []),
     ...(recordTypes > 0 ? ['the read of the record types'] : []),
     ...(lookups > 0 ? ['the read of the lookups past a cut'] : []),
     ...(required > 0 ? ['the read of the records under those refused'] : []),
+    ...(picklists > 0 ? ['the read of the picklist values'] : []),
   ];
   if (parts.length === 0) return line;
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0];
   return (
-    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups + required} request(s) of ` +
+    `${line}; beside them, ${who} read ${scan + fit + recordTypes + lookups + required + picklists} request(s) of ` +
     `${source} to make the plan`
   );
 }
@@ -2510,6 +2558,10 @@ export function outcomeLines(
     // Sent in another currency than read: the target does not hold theirs active.
     for (const entry of outcome.currenciesReplaced ?? []) {
       lines.push(`      ${describeCurrencyReplaced(entry)}`);
+    }
+    // Sent without a picklist value as read: the target does not take it.
+    for (const change of outcome.picklistValuesChanged ?? []) {
+      lines.push(`      picklist values not written as read: ${describePicklistChange(change)}`);
     }
     // Prices read in a currency the target lacks: linked to the source's own.
     for (const sentence of describeSettledPrices(outcome.pricesSettled ?? [])) {

@@ -193,6 +193,7 @@ export function applyNodeProgress(msg: AutopilotNodeProgress): void {
     currenciesReplaced: msg.payload.currenciesReplaced,
     pricesSettled: msg.payload.pricesSettled,
     listPricesLeftOut: msg.payload.listPricesLeftOut,
+    picklistValuesChanged: msg.payload.picklistValuesChanged,
     cutSinceFit: msg.payload.cutSinceFit,
     recordTypeGiven: msg.payload.recordTypeGiven,
     sentAgainForALock: msg.payload.sentAgainForALock,

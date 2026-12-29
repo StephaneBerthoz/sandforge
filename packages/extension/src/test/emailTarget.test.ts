@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EmailTarget, OWN_SENDER } from './emailTarget.js';
+import { EmailTarget, OWN_SENDER, RestrictedLists } from './emailTarget.js';
 
 type Row = Record<string, unknown>;
 
@@ -249,5 +249,31 @@ describe('EmailTarget', () => {
     expect(answers.map(({ success }) => success)).toEqual([true, false, false]);
     expect(answers[1].errorDetails?.[0].fields).toEqual(['TaskSubtype']);
     expect(target.tables['Task'][0]['Subject']).toBe('Bye');
+  });
+});
+
+describe('RestrictedLists', () => {
+  it('refuses a value its list does not hold, one field at a time, and a record without a required one', () => {
+    const target = new RestrictedLists(
+      { 'EmailMessage.ValidatedFromAddress': ['us@example.com'], 'EmailMessage.Kind__c': [] },
+      ['Case.Level__c'],
+    );
+    const codes = (object: string, row: Record<string, unknown>) =>
+      target
+        .insert(object, [row])
+        .map(({ success, errorDetails }) => (success ? 'in' : errorDetails?.[0]));
+
+    expect(codes('EmailMessage', { ValidatedFromAddress: 'us@example.com' })).toEqual(['in']);
+    expect(
+      codes('EmailMessage', { ValidatedFromAddress: 'old@example.com', Kind__c: 'x' }),
+    ).toMatchObject([
+      {
+        statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+        fields: ['ValidatedFromAddress'],
+      },
+    ]);
+    expect(codes('Case', { Subject: 'x' })).toMatchObject([
+      { statusCode: 'REQUIRED_FIELD_MISSING', fields: ['Level__c'] },
+    ]);
   });
 });

@@ -291,6 +291,24 @@ describe('CloneResultsPanel', () => {
       'clone-picklist-values',
     ],
     [
+      'a value a list of the target refused',
+      {},
+      {
+        writtenWithoutFields: {
+          rows: 1,
+          fields: [
+            {
+              field: 'Rating',
+              refusedBy: 'restricted-picklist',
+              reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value: Lukewarm',
+              rows: 1,
+            },
+          ],
+        },
+      },
+      'clone-results-written-without-Account',
+    ],
+    [
       'a record left a draft',
       {},
       { statusesLeftDraft: { records: 1, reasons: [] } },

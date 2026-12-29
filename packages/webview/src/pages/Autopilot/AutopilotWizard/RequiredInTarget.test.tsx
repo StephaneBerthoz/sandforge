@@ -112,4 +112,28 @@ describe('RequiredInTarget', () => {
       "Champs que QA exige et que cette exécution n'écrit pas",
     );
   });
+
+  it('says how many records hold a value the list of a required field does not take', () => {
+    render(
+      <RequiredInTarget
+        required={{
+          fields: [
+            {
+              objectApiName: 'Case',
+              field: 'Level__c',
+              type: 'picklist',
+              reason: 'valueNotInTarget',
+              records: 1200,
+            },
+          ],
+          heldBack: [{ objectApiName: 'Case', records: 1200 }],
+        }}
+        target="QA"
+      />,
+    );
+
+    expect(screen.getByTestId('step4-required-field').textContent).toBe(
+      'Case.Level__cThe records hold a value its list does not take there: 1,200. Add it to the list, or they stay out.',
+    );
+  });
 });

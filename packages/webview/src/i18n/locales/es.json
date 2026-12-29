@@ -7733,7 +7733,8 @@
       "controllingValue": "no permitido con el valor de {{field}}",
       "replacedDefault": "sustituido por {{value}}, el valor predeterminado del tipo de registro {{recordType}}",
       "replacedFirst": "sustituido por {{value}}, el primer valor que permite el tipo de registro {{recordType}}: el campo es obligatorio y ese tipo de registro no le asigna un valor predeterminado",
-      "leftOut": "dejado fuera"
+      "leftOut": "dejado fuera",
+      "address": "la dirección leída"
     },
     "existingRecords": {
       "title": "Ya en la org de destino",
@@ -8602,6 +8603,7 @@
       "intro": "{{target}} rechaza cada registro que carece de uno, y la ejecución retiene los registros que apuntan a uno rechazado.",
       "notInSource": "El origen no tiene ningún campo con ese nombre, o lo oculta al usuario con el que lee SandForge.",
       "emptied": "El marco de este plan lo vacía.",
+      "valueNotInTarget": "Registros con un valor que su lista no admite allí: {{formatted}}. Añádalo a la lista; de lo contrario, quedan fuera.",
       "personAccounts": "Exigido solo a las cuentas personales.",
       "leftOut": "Quedan fuera de la ejecución",
       "records": "{{object}}: hasta {{formatted}}",
@@ -8609,6 +8611,11 @@
       "notCounted": "Los registros de {{object}} no se leyeron ({{reason}}): para ellos, y para los que apuntan a uno de ellos, la cifra es el máximo que puede quedar fuera.",
       "keep": "Para conservarlos, haga que el campo sea opcional en {{target}}, o copie con Forge, que admite un valor para él.",
       "notRead": "{{target}} no quiso describir {{object}} ({{reason}}): no se sabe qué exige de sus registros."
+    },
+    "picklists": {
+      "title": "Valores de lista de selección que esta ejecución no escribirá tal como se leyeron",
+      "hint": "{{target}} no admite estos valores. Cada uno se sustituye por el valor predeterminado del tipo de registro para el campo — en un campo obligatorio sin valor predeterminado, por el primer valor que el tipo de registro permite — o se deja fuera.",
+      "notRead": "No se pudieron comprobar los valores de lista de selección de {{object}} ({{reason}}): la ejecución comprueba cada registro al escribirlo."
     },
     "duplicates": {
       "title": "Reglas de duplicados de {{target}} activas en lo que escribe esta ejecución",

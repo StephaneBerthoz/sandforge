@@ -151,6 +151,13 @@ export interface CloneObjectResult {
    */
   picklistValuesChanged?: ForgePicklistValuesChanged[];
   /**
+   * The records a restricted picklist of the target refused on a value
+   * nothing read before said it does not take, written again without it: the
+   * fields left out, and of how many. Written, so counted as inserted. Absent
+   * when there are none.
+   */
+  writtenWithoutFields?: SyncObjectResult['writtenWithoutFields'];
+  /**
    * The records written in another currency than they were read in, the
    * target not holding theirs active: in its corporate currency, or in that of
    * the record they belong to, their amounts converted. Absent when none was.

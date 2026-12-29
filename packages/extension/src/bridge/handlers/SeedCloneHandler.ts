@@ -75,6 +75,10 @@ import {
   directRelationsOfTheClone,
   type ClonedDirectRelations,
 } from '../../modules/seed/cloneDirectRelations.js';
+import {
+  addWrittenWithoutFields,
+  type WrittenWithoutFields,
+} from '../../core/common/refusedFields.js';
 import { insertCopies } from '../../modules/seed/cloneInsert.js';
 import {
   mapCloneRecordTypes,
@@ -1959,6 +1963,8 @@ export class SeedCloneHandler implements DomainHandler {
        *
        * @param sourceRecords - The records as read, index-aligned with the rows.
        */
+      /** Per object, its records written without a value a restricted picklist refused. */
+      const withoutFields = new Map<string, WrittenWithoutFields>();
       const write = async (
         objectApiName: string,
         writeRecords: Record<string, unknown>[],
@@ -1966,20 +1972,29 @@ export class SeedCloneHandler implements DomainHandler {
       ): Promise<{ outcomes: Awaited<ReturnType<BulkDataWriter['insert']>>; stopped: boolean }> => {
         await asTheyGo(objectApiName, writeRecords, sourceRecords);
         if (writeRecords.length > 0) wrote = true;
-        const { outcomes, stoppedBy } = await prices.wroteWith(objectApiName, writeRecords, () =>
-          insertCopies({
-            objectApiName,
-            rows: writeRecords,
-            read: sourceRecords,
-            fields: targetFields.get(objectApiName) ?? [],
-            neutralizer: contactPoints,
-            rules: refusingRules,
-            insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
-            stopped: () => abortController.signal.aborted,
-            log: this.deps.log,
-          }),
+        const { outcomes, stoppedBy, writtenWithoutFields } = await prices.wroteWith(
+          objectApiName,
+          writeRecords,
+          () =>
+            insertCopies({
+              objectApiName,
+              rows: writeRecords,
+              read: sourceRecords,
+              fields: targetFields.get(objectApiName) ?? [],
+              neutralizer: contactPoints,
+              rules: refusingRules,
+              insert: (rows, calls) => writer.insert(objectApiName, rows, defaultBatchSize, calls),
+              stopped: () => abortController.signal.aborted,
+              log: this.deps.log,
+            }),
         );
         if (stoppedBy) stops.note(stoppedBy, objectApiName);
+        if (writtenWithoutFields) {
+          withoutFields.set(
+            objectApiName,
+            addWrittenWithoutFields(withoutFields.get(objectApiName), writtenWithoutFields),
+          );
+        }
         return { outcomes, stopped: stoppedBy !== undefined };
       };
 
@@ -2854,6 +2869,9 @@ export class SeedCloneHandler implements DomainHandler {
             records,
           }));
         }
+        // And without the values its restricted picklists refused.
+        const without = withoutFields.get(objectResult.objectApiName);
+        if (without) objectResult.writtenWithoutFields = without;
         // And in another currency, the target not holding theirs active.
         const replaced = currencies.replacedOf(objectResult.objectApiName);
         if (replaced.length > 0) objectResult.currenciesReplaced = replaced;

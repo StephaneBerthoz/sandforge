@@ -10,6 +10,7 @@ import type {
   AutopilotOneLineTexts,
   AutopilotPlanScope,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanPicklists,
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
@@ -56,6 +57,8 @@ import { consultProductionGuard } from '../../core/precheck/consultProductionGua
 import { PIIDetector } from '../../core/precheck/PIIDetector.js';
 import { TimeoutManager } from '../../core/engine/TimeoutManager.js';
 import { describedLookups } from '../../core/metadata/describedLookups.js';
+import { parseRecordTypeInfos } from '../../core/metadata/recordTypeAvailability.js';
+import type { PlanPicklistReads } from '../../modules/autopilot/planPicklists.js';
 import {
   DEFAULT_CONFIRM_ABOVE_RECORDS,
   checkpointPartOf,
@@ -284,6 +287,8 @@ interface AutopilotOperation {
    * plan is seen.
    */
   targetFields?: Map<string, Promise<readonly FieldDescribeResult[]>>;
+  /** Of each object so described, how many record types the target has besides Master. */
+  targetRecordTypes?: Map<string, number>;
   /** The requests that read what is under a record refused for such a field, plan after plan. */
   requiredRequests?: number;
   /**
@@ -847,7 +852,7 @@ export class AutopilotHandler implements DomainHandler {
         operation.rules ?? [],
       ),
       ...(writeGate ? { writeGate } : {}),
-      ...(requiredInTarget ? { requiredInTarget } : {}),
+      ...requiredInTarget,
       ...(validationRules ? { validationRules } : {}),
       ...(duplicateRules ? { duplicateRules } : {}),
       ...(oneLineTexts ? { oneLineTexts } : {}),
@@ -912,7 +917,13 @@ export class AutopilotHandler implements DomainHandler {
       if (!target) throw new Error('the scan kept no connection to the target');
       const reading = new TimeoutManager(Math.max(1, until - Date.now()))
         .withTimeout('autopilot:target-fields', () => target.describe(objectApiName))
-        .then(({ fields }) => fields)
+        .then(({ fields, recordTypeInfos }) => {
+          (operation.targetRecordTypes ??= new Map()).set(
+            objectApiName,
+            parseRecordTypeInfos(recordTypeInfos).filter(({ master }) => !master).length,
+          );
+          return fields;
+        })
         .catch((err: unknown) => {
           described.delete(objectApiName);
           this.deps.log(
@@ -930,14 +941,19 @@ export class AutopilotHandler implements DomainHandler {
   /**
    * The fields the target requires that a run of `plan` does not write, and
    * the records that stay out for them, those under a refused one read from
-   * the source. A plan of 1,287 records named none, and its run wrote 2.
+   * the source. A plan of 1,287 records named none, and its run wrote 2. And
+   * the picklist values of its records the target does not take, which the run
+   * leaves out.
    */
   private async requiredInTargetOf(
     operation: AutopilotOperation,
     plan: ExecutionPlan,
     graph: AutopilotGraph,
     scan: SchemaScanResult | undefined,
-  ): Promise<AutopilotPlanRequiredFields | undefined> {
+  ): Promise<
+    | { requiredInTarget?: AutopilotPlanRequiredFields; picklistValues?: AutopilotPlanPicklists }
+    | undefined
+  > {
     const source = operation.connections?.source;
     if (!source || !scan) return undefined;
     const { readRequiredInTarget } = await import('../../modules/autopilot/requiredInTarget.js');
@@ -947,9 +963,10 @@ export class AutopilotHandler implements DomainHandler {
         'autopilot:required-fields',
         read,
       );
-    const { list, requests } = await readRequiredInTarget(
+    const { list, picklists, requests, picklistRequests } = await readRequiredInTarget(
       {
         targetFields: this.targetFieldsOf(operation, until),
+        picklists: await this.planPicklistReadsOf(operation, plan, within),
         source: {
           query: (soql) => within(() => source.query(soql)),
           queryMore: (url) =>
@@ -961,8 +978,61 @@ export class AutopilotHandler implements DomainHandler {
       },
       { plan, graph, scan, rules: operation.rules ?? [] },
     );
-    operation.requiredRequests = (operation.requiredRequests ?? 0) + requests;
-    return list.fields.length > 0 || list.notRead ? list : undefined;
+    operation.requiredRequests = (operation.requiredRequests ?? 0) + requests + picklistRequests;
+    return {
+      ...(list.fields.length > 0 || list.notRead ? { requiredInTarget: list } : {}),
+      ...(picklists && (picklists.changes.length > 0 || picklists.notRead)
+        ? { picklistValues: picklists }
+        : {}),
+    };
+  }
+
+  /**
+   * What the picklist values of a plan are checked through: the record types
+   * of its two orgs, matched, and what each of the target's allows.
+   */
+  private async planPicklistReadsOf(
+    { targetOrgId, connections }: AutopilotOperation,
+    plan: ExecutionPlan,
+    within: <T>(read: () => Promise<T>) => Promise<T>,
+  ): Promise<PlanPicklistReads> {
+    const [{ matchRecordTypes }, { readRecordTypePicklists }] = await Promise.all([
+      import('../../modules/autopilot/autopilotRecordTypes.js'),
+      import('../../core/metadata/recordTypePicklists.js'),
+    ]);
+    return {
+      recordTypeMappings: async () => {
+        if (!connections) return [];
+        const { source, target } = connections;
+        const { mappings } = await matchRecordTypes(
+          objectsThePlanWrites(plan),
+          async (soql) => (await within(() => source.query(soql))).records,
+          async (soql) => (await within(() => target.query(soql))).records,
+        );
+        return mappings;
+      },
+      recordTypePicklists: async (objectApiName, recordTypeId) => {
+        const conn = await getJsforceConnection(
+          targetOrgId,
+          this.deps.orgRegistry,
+          this.deps.orgManager,
+        );
+        return within(() => readRecordTypePicklists(conn, objectApiName, recordTypeId));
+      },
+    };
+  }
+
+  /** The requests a run of `writePlan` sends for what the target's record types allow of its lists. */
+  private async picklistReadsOf(
+    operation: AutopilotOperation,
+    writePlan: Pick<WritePlan, 'objects'>,
+  ): Promise<number> {
+    const { picklistReadsOf } = await import('../../modules/autopilot/planPicklists.js');
+    const fieldsOf = this.targetFieldsOf(operation, Date.now() + LIMITS_TIMEOUT_MS);
+    return picklistReadsOf(writePlan.objects, async (objectApiName) => ({
+      fields: await fieldsOf(objectApiName),
+      recordTypes: operation.targetRecordTypes?.get(objectApiName) ?? 0,
+    }));
   }
 
   /**
@@ -1092,7 +1162,9 @@ export class AutopilotHandler implements DomainHandler {
   ): Promise<AutopilotPlanWriteGate> {
     const { targetOrgId, sourceOrgId } = operation;
     const [api, source] = await Promise.all([
-      autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint),
+      autopilotApiCheck(writePlan, storage, () => this.readApiBudgetOf(targetOrgId), checkpoint, {
+        picklistReads: await this.picklistReadsOf(operation, writePlan),
+      }),
       writePlan.totalRows > 0
         ? autopilotSourceApiCheck(
             writePlan,
@@ -1661,6 +1733,7 @@ export class AutopilotHandler implements DomainHandler {
       ...(checkpointFirst ? { checkpointFirst } : {}),
       // The record types the target gave, read back once the writes are through.
       readBack: autopilotReadBackOf(writePlan),
+      picklistReads: await this.picklistReadsOf(operation, writePlan),
       // The lease of its mute, from its take to its release: priced nowhere,
       // a run that muted the target sent six requests or more past its price.
       mute: muteLeaseRequests(mute?.plan),
@@ -2013,6 +2086,10 @@ export class AutopilotHandler implements DomainHandler {
                   ...(outcome.pricesSettled ? { pricesSettled: outcome.pricesSettled } : {}),
                   ...(outcome.listPricesLeftOut
                     ? { listPricesLeftOut: outcome.listPricesLeftOut }
+                    : {}),
+                  // The picklist values the target does not take, and what went in instead.
+                  ...(outcome.picklistValuesChanged
+                    ? { picklistValuesChanged: outcome.picklistValuesChanged }
                     : {}),
                   // The type the target gave the records created without one.
                   ...(outcome.recordTypeGiven ? { recordTypeGiven: outcome.recordTypeGiven } : {}),

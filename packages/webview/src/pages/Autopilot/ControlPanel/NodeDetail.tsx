@@ -8,6 +8,7 @@ import { ProgressBar } from '../../../components/ui/ProgressBar';
 import { uiLocale } from '../../../utils/formatters';
 import { rowNoteText } from '../../../utils/rowNote';
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
+import { ForgePicklistsResult } from '../../Forge/ForgePicklistsResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { AutopilotNodeFit } from '../AutopilotWizard/AutopilotFitPanel';
 import { RefusedByRule } from '../AutopilotWizard/ValidationRulesReview';
@@ -236,6 +237,11 @@ export const NodeDetail: React.FC = () => {
       {/* The records written in another currency, said as Forge's results say them. */}
       {selectedNode.currenciesReplaced && selectedNode.currenciesReplaced.length > 0 && (
         <ForgeCurrenciesResult entries={selectedNode.currenciesReplaced} />
+      )}
+
+      {/* The picklist values the target does not take, and what went in instead. */}
+      {selectedNode.picklistValuesChanged && selectedNode.picklistValuesChanged.length > 0 && (
+        <ForgePicklistsResult changes={selectedNode.picklistValuesChanged} />
       )}
 
       {/* The prices read in a currency the target lacks, and how each went. */}

@@ -19,6 +19,9 @@
  * not read, it comes with the least too (`AutopilotHeldBack.atLeast`): a dry
  * run that took the most for a fact said of a run that wrote records that it
  * would write none.
+ *
+ * With them, the records refused for a value of theirs: one the target's list
+ * does not take, in a field it takes no record without (`planPicklists.ts`).
  */
 
 import type {
@@ -26,18 +29,22 @@ import type {
   AutopilotEdge,
   AutopilotGraph,
   AutopilotHeldBack,
+  AutopilotPlanPicklists,
   AutopilotPlanRequiredFields,
   AutopilotRequiredField,
   ExecutionPlan,
 } from '@sandforge/shared';
 import { isPersonAccountField } from '../../core/common/platformRecords.js';
-import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { inFlight } from '../forge/TargetAutomationReader.js';
-import { queryAllPages, type QueryPage } from '../forge/queryAllPages.js';
-import { IDS_PER_READ, type SchemaScanResult } from './SchemaScanner.js';
-
-/** The records of an object read for their lookups at most: past them, any of it may be held back. */
-export const ROWS_READ_FOR_HELD_BACK = 50_000;
+import type { DescribedTargetField } from './autopilotPicklists.js';
+import {
+  readPlanPicklists,
+  type PlanPicklistReads,
+  type PlanPicklists,
+  type RefusedForAValue,
+} from './planPicklists.js';
+import { planRowsOf, type PlanSource } from './planRows.js';
+import type { SchemaScanResult } from './SchemaScanner.js';
 
 /** Describes of the target asked at a time. */
 const DESCRIBES_IN_FLIGHT = 5;
@@ -46,23 +53,19 @@ const ACCOUNT = 'Account';
 const PERSON_FLAG = 'IsPersonAccount';
 
 /** What a field of the target's describe says of whether a record may go without it. */
-export interface TargetField {
-  readonly name: string;
-  readonly type?: unknown;
-  readonly createable?: boolean | null;
-  readonly nillable?: boolean | null;
-  readonly defaultedOnCreate?: boolean | null;
-}
+export type TargetField = Omit<DescribedTargetField, 'type'> & { readonly type?: string };
 
 /** What the plan's required fields are read through. */
 export interface RequiredFieldsReads {
   /** The target's fields of an object, as the user the run writes as sees them. */
   targetFields: (objectApiName: string) => Promise<readonly TargetField[]>;
   /** The source, for the lookups of the records under a refused one. */
-  source: {
-    query: (soql: string) => PromiseLike<QueryPage<Record<string, unknown>>>;
-    queryMore?: (url: string) => PromiseLike<QueryPage<Record<string, unknown>>>;
-  };
+  source: PlanSource;
+  /**
+   * What the records are read through for the picklist values the target does
+   * not take: absent, none is read, and nothing is told of them.
+   */
+  picklists?: PlanPicklistReads;
 }
 
 /** The plan under review, what it copies and how it is anonymized. */
@@ -142,12 +145,19 @@ type Refused = 'every record' | ReadonlySet<string>;
  * records, and count what stays out of the run for them. What an org would
  * not say is said, and never stops a plan.
  *
- * @returns What the plan says of them, and the requests its reads sent the source.
+ * @returns What the plan says of them, what it says of its picklist values
+ *   when those were read, and the requests its reads sent the source: for the
+ *   records under those refused, and for the picklist values.
  */
 export async function readRequiredInTarget(
   reads: RequiredFieldsReads,
   of: RequiredFieldsPlan,
-): Promise<{ list: AutopilotPlanRequiredFields; requests: number }> {
+): Promise<{
+  list: AutopilotPlanRequiredFields;
+  picklists?: AutopilotPlanPicklists;
+  requests: number;
+  picklistRequests: number;
+}> {
   const { plan, graph, scan } = of;
   const objects = [...new Set(plan.waves.flatMap((wave) => wave.objects))].filter(
     (name) => (scan.recordCounts.get(name) ?? 0) > 0,
@@ -167,41 +177,18 @@ export async function readRequiredInTarget(
     DESCRIBES_IN_FLIGHT,
   );
 
-  let requests = 0;
-  /** The rows of an object the run copies, with `fields`: its table's first by Id, or those read by id. */
-  const rowsOf = async (
-    name: string,
-    fields: readonly string[],
-  ): Promise<Record<string, unknown>[]> => {
-    const copied = scan.recordCounts.get(name) ?? 0;
-    if (copied > ROWS_READ_FOR_HELD_BACK) {
-      throw new Error(`${copied} records, more than the ${ROWS_READ_FOR_HELD_BACK} read for it`);
-    }
-    const select =
-      `SELECT ${[...new Set(['Id', ...fields])].map(assertSoqlIdentifier).join(', ')} ` +
-      `FROM ${assertSoqlIdentifier(name)}`;
-    const { source } = reads;
-    const paged = {
-      query: async (soql: string) => {
-        requests++;
-        return source.query(soql);
-      },
-      queryMore: async (url: string) => {
-        if (!source.queryMore) throw new Error('the source gave no way to its next page');
-        requests++;
-        return source.queryMore(url);
-      },
-    };
-    const ids = scan.parentIds.get(name);
-    if (!ids) return (await queryAllPages(paged, `${select} ORDER BY Id`, copied)).records;
-    const rows: Record<string, unknown>[] = [];
-    for (let at = 0; at < ids.length; at += IDS_PER_READ) {
-      const list = ids.slice(at, at + IDS_PER_READ).map((id) => `'${sanitizeSoqlValue(id)}'`);
-      const read = await queryAllPages(paged, `${select} WHERE Id IN (${list.join(', ')})`);
-      for (const row of read.records) rows.push(row);
-    }
-    return rows;
-  };
+  const rows = planRowsOf(reads.source, scan);
+  const picklists: PlanPicklists | undefined =
+    reads.picklists &&
+    (await readPlanPicklists(reads.picklists, rows, {
+      objects,
+      targetFields: reads.targetFields,
+      scan,
+      rules: of.rules,
+    }));
+  const picklistRequests = rows.requests();
+  const valueRefused: ReadonlyMap<string, RefusedForAValue> = picklists?.refused ?? new Map();
+  const { rowsOf } = rows;
 
   // In the order the run writes them: a lookup at a record written later
   // holds nothing back, its record is written and the lookup filled after.
@@ -261,9 +248,15 @@ export async function readRequiredInTarget(
       }
       continue;
     }
-    if (under.length === 0 && own.length === 0) continue;
+    const byValue = valueRefused.get(name)?.ids;
+    if (under.length === 0 && own.length === 0 && !byValue) continue;
     // Its own records name one another too: a contact under one held back.
     const read = edges.filter((edge) => refused.has(edge.from) || edge.from === name);
+    if (byValue && read.length === 0 && own.length === 0) {
+      leaveOut(name, byValue);
+      heldBack.push({ objectApiName: name, records: byValue.size });
+      continue;
+    }
     try {
       const rows = await rowsOf(name, [
         ...read.map((edge) => edge.fieldApiName),
@@ -275,7 +268,8 @@ export async function readRequiredInTarget(
       leaveOut(name, out, forSure);
       for (const row of rows) {
         const id = idKey(String(row['Id']));
-        const refusedItself = own.length > 0 && row[PERSON_FLAG] === true;
+        const refusedItself =
+          byValue?.has(id) === true || (own.length > 0 && row[PERSON_FLAG] === true);
         const by = read.find((edge) => names(refused, edge, row[edge.fieldApiName]));
         if (!by && !refusedItself) continue;
         if (by) parents.add(by.from);
@@ -297,7 +291,7 @@ export async function readRequiredInTarget(
       // Any of them may name one: all of it at most, and at least those the
       // target refuses for a field of their own, which the scan counted.
       notKnown(name, err);
-      const atLeast = Math.max(0, ...own.map((field) => field.records));
+      const atLeast = Math.max(byValue?.size ?? 0, ...own.map((field) => field.records));
       heldBack.push({
         objectApiName: name,
         records: copied,
@@ -309,7 +303,10 @@ export async function readRequiredInTarget(
   const order = new Map(objects.map((name, at) => [name, at]));
   return {
     list: {
-      fields: objects.flatMap((name) => missing.get(name) ?? []),
+      fields: objects.flatMap((name) => [
+        ...(missing.get(name) ?? []),
+        ...(valueRefused.get(name)?.fields ?? []),
+      ]),
       heldBack,
       ...(notRead.length > 0
         ? {
@@ -320,7 +317,9 @@ export async function readRequiredInTarget(
         : {}),
       ...(notCounted.length > 0 ? { notCounted } : {}),
     },
-    requests,
+    ...(picklists ? { picklists: picklists.list } : {}),
+    requests: rows.requests() - picklistRequests,
+    picklistRequests,
   };
 }
 
@@ -330,6 +329,7 @@ const plural = (count: number, word: string): string => `${count} ${word}${count
 const REASON_WORDS: Readonly<Record<AutopilotRequiredField['reason'], string>> = {
   notInSource: 'the source has no field of that name, or hides it from the user the run reads as',
   emptied: 'the framework empties it',
+  valueNotInTarget: 'the records hold a value its list does not take there',
 };
 
 /**
@@ -351,7 +351,8 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
       const of = field.personAccountsOnly ? ', of person accounts' : '';
       lines.push(
         `  ${field.objectApiName}.${field.field}${field.type === '' ? '' : ` (${field.type})`}` +
-          `${of}: ${REASON_WORDS[field.reason]}`,
+          `${of}: ${REASON_WORDS[field.reason]}` +
+          (field.reason === 'valueNotInTarget' ? `, on ${plural(field.records, 'record')}` : ''),
       );
     }
     lines.push(
@@ -370,8 +371,11 @@ export function requiredInTargetLines(list: AutopilotPlanRequiredFields, target:
       );
     }
     lines.push(
-      `  to keep them, make the field optional in ${target}, or copy with sandforge clone, which ` +
-        'takes a value for it (defaultValues, in its --config)',
+      `  to keep them, make the field optional in ${target}, ` +
+        (list.fields.some(({ reason }) => reason === 'valueNotInTarget')
+          ? 'add to its list the values it does not take, '
+          : '') +
+        'or copy with sandforge clone, which takes a value for it (defaultValues, in its --config)',
     );
   }
   for (const { objectApiName, why } of list.notRead ?? []) {

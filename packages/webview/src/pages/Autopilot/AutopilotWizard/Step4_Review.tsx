@@ -20,6 +20,7 @@ import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotF
 import { OneLineTextsReview } from '../OneLineTexts';
 import { FRAMEWORK_LABEL_KEYS } from '../compliance';
 import { DuplicateRules } from '../DuplicateRules';
+import { PlanPicklists } from './PlanPicklists';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
 import { orgDisplayName } from '@sandforge/shared';
@@ -135,6 +136,7 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   const runEnd = useAutopilotStore((s) => s.runEnd);
   const validationRules = useAutopilotStore((s) => s.validationRules);
   const requiredInTarget = useAutopilotStore((s) => s.requiredInTarget);
+  const picklistValues = useAutopilotStore((s) => s.picklistValues);
   const duplicateRules = useAutopilotStore((s) => s.duplicateRules);
   const oneLineTexts = useAutopilotStore((s) => s.oneLineTexts);
 
@@ -377,6 +379,8 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
       {/* What the target requires that the run does not write, and all that
           stays out for it. */}
       {requiredInTarget && <RequiredInTarget required={requiredInTarget} target={targetName} />}
+      {/* The picklist values it does not take, which the run leaves out. */}
+      {picklistValues && <PlanPicklists picklists={picklistValues} target={targetName} />}
       {oneLineTexts && <OneLineTextsReview texts={oneLineTexts} />}
       {/* The target's rules that may refuse the inserts, and what lifts each
           for the user SandForge writes as: named before Run, never evaluated. */}

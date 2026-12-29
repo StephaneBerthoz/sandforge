@@ -1,7 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
-  ForgeFieldRefusal,
   MutedAutomationStillRunning,
   SyncLookupsFromEarlierRunsKept,
   SyncObjectResult,
@@ -12,6 +11,7 @@ import { SyncCreateOnlyKeptLine } from './SyncCreateOnlyKeptLine';
 import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { ListPricesLeftOutLine } from '../shared/ListPricesLeftOutLine';
 import { SentAgainForALockLine } from '../shared/SentAgainForALockLine';
+import { WrittenWithoutFields } from '../shared/WrittenWithoutFields';
 import { encryptedLeftOutText } from '../../utils/encryptedLeftOut';
 import { runTimeText } from '../../utils/runTime';
 
@@ -54,18 +54,6 @@ export interface SyncWrittenLinesProps {
    */
   stillRan?: readonly MutedAutomationStillRunning[] | undefined;
 }
-
-/**
- * What refused a field records went in again without, as the line says it:
- * in Forge's words, which say the same of a clone's records.
- */
-const REFUSED_BY_KEYS: Readonly<Record<ForgeFieldRefusal, string>> = {
-  'validation-rule': 'runResults.writtenWithoutFields.byValidationRule',
-  'restricted-picklist': 'runResults.writtenWithoutFields.byRestrictedPicklist',
-  'lookup-filter': 'runResults.writtenWithoutFields.byLookupFilter',
-  'inactive-owner': 'runResults.writtenWithoutFields.byInactiveOwner',
-  'invalid-email': 'runResults.writtenWithoutFields.byInvalidEmail',
-};
 
 /** Why records an earlier run left without a lookup still lack it, as the line says it. */
 const OWED_WHY_KEYS: Readonly<Record<SyncLookupsFromEarlierRunsKept['reason'], string>> = {
@@ -323,30 +311,7 @@ export const SyncWrittenLines: React.FC<SyncWrittenLinesProps> = ({ result, test
       ))}
       {without && (
         <li data-testid={`${testId}-withoutFields`}>
-          {t('sync.written.withoutFields', { count: without.rows })}
-          <ul className="mt-0.5 flex flex-col gap-0.5 pl-3">
-            {without.fields.map(
-              ({ field, rows, refusedBy = 'validation-rule', reason, replacedWith }) => (
-                <li
-                  key={`${field}:${reason}:${replacedWith ?? ''}`}
-                  data-testid={`${testId}-withoutFields-${field}`}
-                >
-                  {t(
-                    replacedWith === undefined
-                      ? 'sync.written.withoutField'
-                      : 'sync.written.withFirstOfList',
-                    {
-                      count: rows,
-                      field,
-                      refusedBy: t(REFUSED_BY_KEYS[refusedBy]),
-                      value: replacedWith,
-                    },
-                  )}
-                  {words(reason)}
-                </li>
-              ),
-            )}
-          </ul>
+          <WrittenWithoutFields written={without} testId={`${testId}-withoutFields`} />
         </li>
       )}
       {/* The type the target gave the records created without one, as they

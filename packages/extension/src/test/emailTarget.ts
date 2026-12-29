@@ -412,3 +412,46 @@ export class RefusingInvalid extends EmailTarget {
     };
   }
 }
+
+/**
+ * {@link EmailTarget} with restricted picklists, as `Object.Field`: a value
+ * none of its list holds is refused, as the address an email was sent from in
+ * another org; and with fields it takes no record of an object without.
+ */
+export class RestrictedLists extends EmailTarget {
+  constructor(
+    private readonly lists: Readonly<Record<string, readonly string[]>>,
+    private readonly required: readonly string[] = [],
+  ) {
+    super();
+  }
+
+  protected override add(objectApiName: string, row: Readonly<Record<string, unknown>>): Inserted {
+    const refused = (statusCode: string, message: string, fields: string[]): Inserted => ({
+      id: '',
+      success: false,
+      errors: [`${statusCode}: ${message}`],
+      errorDetails: [{ statusCode, message, fields }],
+    });
+    const missing = this.required
+      .map((name) => name.split('.'))
+      .filter(([object, field]) => object === objectApiName && !row[field])
+      .map(([, field]) => field);
+    if (missing.length > 0) {
+      const message = `Required fields are missing: [${missing.join(', ')}]`;
+      return refused('REQUIRED_FIELD_MISSING', message, missing);
+    }
+    for (const [name, values] of Object.entries(this.lists)) {
+      const [object, field] = name.split('.');
+      const value = row[field];
+      if (object !== objectApiName || typeof value !== 'string' || values.includes(value)) continue;
+      // One field at a time, whatever the record holds beside it.
+      return refused(
+        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+        `${field}: bad value for restricted picklist field: ${value}`,
+        [field],
+      );
+    }
+    return super.add(objectApiName, row);
+  }
+}

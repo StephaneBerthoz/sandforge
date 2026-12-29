@@ -7733,7 +7733,8 @@
       "controllingValue": "not allowed with the value of {{field}}",
       "replacedDefault": "replaced by {{value}}, the default of record type {{recordType}}",
       "replacedFirst": "replaced by {{value}}, the first value record type {{recordType}} allows: the field is required and has no default there",
-      "leftOut": "left out"
+      "leftOut": "left out",
+      "address": "the address read"
     },
     "existingRecords": {
       "title": "Already in the target org",
@@ -8602,6 +8603,7 @@
       "intro": "{{target}} refuses each record without one, and the run holds back the records that name a refused one.",
       "notInSource": "The source has no field of that name, or hides it from the user SandForge reads as.",
       "emptied": "The framework of this plan empties it.",
+      "valueNotInTarget": "The records hold a value its list does not take there: {{formatted}}. Add it to the list, or they stay out.",
       "personAccounts": "Asked of person accounts alone.",
       "leftOut": "Left out of the run",
       "records": "{{object}}: up to {{formatted}}",
@@ -8609,6 +8611,11 @@
       "notCounted": "The records of {{object}} were not read ({{reason}}): of them, and of those that name one, the count is the most that may stay out.",
       "keep": "To keep them, make the field optional in {{target}}, or copy with Forge, which takes a value for it.",
       "notRead": "{{target}} would not describe {{object}} ({{reason}}): what it requires of its records is not known."
+    },
+    "picklists": {
+      "title": "Picklist values this run will not write as read",
+      "hint": "{{target}} does not take these values. Each is replaced by the record type's default for the field — for a required field it sets no default for, by the first value it allows — or left out.",
+      "notRead": "The picklist values of {{object}} could not be told ({{reason}}): the run checks each record as it goes."
     },
     "duplicates": {
       "title": "Duplicate rules of {{target}} active on what this run writes",

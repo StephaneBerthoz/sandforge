@@ -6,6 +6,7 @@ import type {
   AutopilotObjectListing,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanPicklists,
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
@@ -39,6 +40,7 @@ export type NodeOutcome = Partial<
     | 'currenciesReplaced'
     | 'pricesSettled'
     | 'listPricesLeftOut'
+    | 'picklistValuesChanged'
     | 'cutSinceFit'
     | 'recordTypeGiven'
     | 'sentAgainForALock'
@@ -153,6 +155,8 @@ const INITIAL_STATE = {
   validationRules: null as AutopilotPlanValidationRules | null,
   duplicateRules: null as AutopilotPlanDuplicateRules | null,
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
+  /** The picklist values of the plan the target does not take, or null. */
+  picklistValues: null as AutopilotPlanPicklists | null,
   oneLineTexts: null as AutopilotOneLineTexts | null,
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
@@ -230,6 +234,8 @@ export interface AutopilotState {
    * records left out for them; null before, or when the target asks no more.
    */
   requiredInTarget: AutopilotPlanRequiredFields | null;
+  /** The picklist values of the plan's records its run will not write as read. */
+  picklistValues: AutopilotPlanPicklists | null;
   /**
    * Of a plan under review that anonymizes everything, the texts of one line
    * its run reads and whose names it reads first; null for any other.
@@ -286,6 +292,8 @@ export interface AutopilotState {
   setDuplicateRules: (duplicateRules: AutopilotPlanDuplicateRules | null) => void;
   /** Set the fields the target requires that the plan's run does not write. */
   setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
+  /** The picklist values the plan's run will not write as read, from the same message. */
+  setPicklistValues: (picklistValues: AutopilotPlanPicklists | null) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
   /** Set the execution status */
@@ -412,6 +420,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
     set({ duplicateRules });
   },
 
+  setPicklistValues(picklistValues: AutopilotPlanPicklists | null): void {
+    set({ picklistValues });
+  },
   setRequiredInTarget(requiredInTarget: AutopilotPlanRequiredFields | null): void {
     set({ requiredInTarget });
   },
@@ -485,6 +496,9 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       if (outcome.pricesSettled !== undefined) carried.pricesSettled = outcome.pricesSettled;
       if (outcome.listPricesLeftOut !== undefined) {
         carried.listPricesLeftOut = outcome.listPricesLeftOut;
+      }
+      if (outcome.picklistValuesChanged !== undefined) {
+        carried.picklistValuesChanged = outcome.picklistValuesChanged;
       }
       if (outcome.cutSinceFit !== undefined) carried.cutSinceFit = outcome.cutSinceFit;
       if (outcome.recordTypeGiven !== undefined) carried.recordTypeGiven = outcome.recordTypeGiven;

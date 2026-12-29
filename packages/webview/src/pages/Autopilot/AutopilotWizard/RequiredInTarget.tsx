@@ -31,7 +31,7 @@ export const RequiredInTarget: React.FC<{
         <>
           <p className="text-text-secondary">{t('autopilot.required.intro', { target })}</p>
           <ul className="flex flex-col gap-1 pl-3">
-            {fields.map(({ objectApiName, field, reason, personAccountsOnly }) => (
+            {fields.map(({ objectApiName, field, reason, records, personAccountsOnly }) => (
               <li
                 key={`${objectApiName}.${field}`}
                 className="flex flex-col gap-0.5"
@@ -40,7 +40,9 @@ export const RequiredInTarget: React.FC<{
                 <code className="font-mono font-semibold text-text-primary wrap-anywhere">
                   {`${objectApiName}.${field}`}
                 </code>
-                <span className="text-status-warning">{t(`autopilot.required.${reason}`)}</span>
+                <span className="text-status-warning">
+                  {t(`autopilot.required.${reason}`, { formatted: formatNumber(records) })}
+                </span>
                 {personAccountsOnly && (
                   <span className="text-text-secondary">
                     {t('autopilot.required.personAccounts')}

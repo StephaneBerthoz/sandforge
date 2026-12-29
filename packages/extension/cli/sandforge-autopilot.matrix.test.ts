@@ -389,7 +389,7 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
 
       const printed = JSON.parse(out.join('')) as {
         writeGate: {
-          sourceRequestsRead?: { scan?: number; recordTypes?: number; lookups?: number };
+          sourceRequestsRead?: Record<'scan' | 'recordTypes' | 'lookups' | 'picklists', number>;
         };
       };
       // Both orgs' record types, a request of the source, then the five
@@ -404,9 +404,12 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
       // opportunities, with their account: a page each.
       const lookups = printed.writeGate.sourceRequestsRead?.lookups ?? 0;
       expect(lookups).toBe(2);
+      // And the stage of the five opportunities, checked against the target's list.
+      expect(printed.writeGate.sourceRequestsRead?.picklists).toBe(1);
       expect(err.join('')).toContain(
-        'beside them, the scan, the read of the record types and the read of the lookups past a ' +
-          `cut read ${scan + 2 + lookups} request(s) of SRC to make the plan`,
+        'beside them, the scan, the read of the record types, the read of the lookups past a cut ' +
+          `and the read of the picklist values read ${scan + 2 + lookups + 1} request(s) of SRC ` +
+          'to make the plan',
       );
     });
 
@@ -447,7 +450,7 @@ describe('sandforge-autopilot — the matrix of five accounts and five opportuni
         writeGate: { sourceRequestsRead?: { lookups?: number } };
       };
       expect(printed.writeGate.sourceRequestsRead?.lookups).toBeGreaterThan(0);
-      expect(err.join('')).toContain('the read of the lookups past a cut read');
+      expect(err.join('')).toContain('the read of the lookups past a cut and ');
       expect(held.size).toBe(0);
     });
 

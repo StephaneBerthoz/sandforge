@@ -14,6 +14,7 @@ import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { EmailRelationsUntied } from '../../shared/EmailRelationsUntied';
 import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
+import { WrittenWithoutFields } from '../../shared/WrittenWithoutFields';
 import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
@@ -86,6 +87,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   /** The picklist values the records went in without, the target's lists not holding them. */
   const picklistValues = result.objectResults.flatMap(
     (object) => object.picklistValuesChanged ?? [],
+  );
+  /** Per object, the records written without a value a restricted picklist refused. */
+  const writtenWithout = result.objectResults.flatMap(({ objectApiName, writtenWithoutFields }) =>
+    writtenWithoutFields ? [{ objectApiName, written: writtenWithoutFields }] : [],
   );
   /** Per object, the orders or contracts that did not get their status back. */
   const statusesLeftDraft = result.objectResults.flatMap(({ objectApiName, statusesLeftDraft }) =>
@@ -347,6 +352,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             fieldsNotInTarget.length +
             lookupsNotCarried.length +
             picklistValues.length +
+            writtenWithout.length +
             statusesLeftDraft.length +
             statusesGivenShort.length +
             encryptedLeftOut.length +
@@ -487,6 +493,22 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
             )}
 
             <ClonePicklistValues changes={picklistValues} />
+            {/* A value a restricted picklist of the target does not take, as the
+                address an email was sent from: written without it, not refused. */}
+            {writtenWithout.map(({ objectApiName, written }) => (
+              <div
+                key={objectApiName}
+                className="rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+                role="status"
+                data-testid={`clone-results-written-without-${objectApiName}`}
+              >
+                <p className="font-mono text-(--sf-text-primary)">{objectApiName}</p>
+                <WrittenWithoutFields
+                  written={written}
+                  testId={`clone-results-written-without-${objectApiName}`}
+                />
+              </div>
+            ))}
 
             {/* A trigger or a Flow of the target passed a limit on a whole call:
                 the smaller calls it took, and the records still refused. */}

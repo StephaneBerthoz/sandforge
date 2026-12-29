@@ -54,6 +54,7 @@ export {
   type AutopilotValidationRule,
   type AutopilotHeldBack,
   type AutopilotPlanDuplicateRules,
+  type AutopilotPlanPicklists,
   type AutopilotPlanRequiredFields,
   type AutopilotRequiredField,
   type AutopilotPlanValidationRules,

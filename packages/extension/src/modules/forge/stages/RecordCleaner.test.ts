@@ -1392,6 +1392,25 @@ describe('describeTargetFieldSets', () => {
     expect(targetFieldSetsOf(described).fields).toBe(described);
   });
 
+  it('takes no value of a restricted picklist the target lists none of, and any of one it does not restrict', () => {
+    const picklist = (name: string, restrictedPicklist: boolean) => ({
+      name,
+      type: 'picklist',
+      queryable: true,
+      createable: true,
+      isReference: false,
+      picklistValues: [],
+      restrictedPicklist,
+    });
+    const { picklistValuesByField } = targetFieldSetsOf([
+      picklist('ValidatedFromAddress', true),
+      picklist('Kind__c', false),
+    ]);
+
+    expect(picklistValuesByField?.get('ValidatedFromAddress')).toEqual(new Set());
+    expect(picklistValuesByField?.has('Kind__c')).toBe(false);
+  });
+
   it('says which picklist fields of the target are restricted, required and dependent', async () => {
     const describeFields = vi.fn<ForgeExecutorDeps['describeFields']>().mockResolvedValue([
       { name: 'Name', queryable: true, createable: true, isReference: false, type: 'string' },

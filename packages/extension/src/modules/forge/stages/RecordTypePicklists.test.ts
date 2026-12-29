@@ -874,6 +874,20 @@ describe('recordTypeReadSample', () => {
 });
 
 describe('PicklistChangeTally', () => {
+  it('counts the emails that went without the address they were sent from, and never says an address', () => {
+    const tally = new PicklistChangeTally();
+    for (const address of ['help@example.com', 'sales@example.com']) {
+      tally.add('EmailMessage', [
+        { field: 'ValidatedFromAddress', reason: 'not-in-target', values: [address] },
+      ]);
+    }
+
+    const [entry] = tally.list();
+    expect(entry).toMatchObject({ field: 'ValidatedFromAddress', rows: 2, values: [] });
+    expect(entry && describePicklistChange(entry)).toContain('the address read');
+    expect(JSON.stringify(tally.list())).not.toContain('example.com');
+  });
+
   it('counts the rows of each object, field, reason and outcome, with every value refused', () => {
     const tally = new PicklistChangeTally();
     const replaced = {

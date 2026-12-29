@@ -7733,7 +7733,8 @@
       "controllingValue": "não permitido com o valor de {{field}}",
       "replacedDefault": "substituído por {{value}}, o valor padrão do tipo de registro {{recordType}}",
       "replacedFirst": "substituído por {{value}}, o primeiro valor que o tipo de registro {{recordType}} permite: o campo é obrigatório e esse tipo de registro não lhe atribui um valor padrão",
-      "leftOut": "deixado de fora"
+      "leftOut": "deixado de fora",
+      "address": "o endereço lido"
     },
     "existingRecords": {
       "title": "Já na org de destino",
@@ -8602,6 +8603,7 @@
       "intro": "{{target}} recusa cada registro sem um deles, e a execução retém os registros que apontam para um recusado.",
       "notInSource": "A origem não tem nenhum campo com esse nome ou o oculta do usuário com o qual o SandForge lê.",
       "emptied": "O framework de conformidade deste plano o esvazia.",
+      "valueNotInTarget": "Registros com um valor que a lista não aceita lá: {{formatted}}. Adicione-o à lista; caso contrário, eles ficam de fora.",
       "personAccounts": "Exigido apenas das contas pessoais.",
       "leftOut": "Ficam fora da execução",
       "records": "{{object}}: até {{formatted}}",
@@ -8609,6 +8611,11 @@
       "notCounted": "Os registros de {{object}} não foram lidos ({{reason}}): para eles, e para os que apontam para um deles, o número é o máximo que pode ficar de fora.",
       "keep": "Para mantê-los, torne o campo opcional em {{target}} ou copie com o Forge, que aceita um valor para ele.",
       "notRead": "{{target}} não quis descrever {{object}} ({{reason}}): não se sabe o que a org exige dos registros dele."
+    },
+    "picklists": {
+      "title": "Valores de lista de opções que esta execução não gravará como foram lidos",
+      "hint": "{{target}} não aceita estes valores. Cada um é substituído pelo valor padrão do tipo de registro para o campo — em um campo obrigatório sem valor padrão, pelo primeiro valor que o tipo de registro permite — ou deixado de fora.",
+      "notRead": "Não foi possível verificar os valores de lista de opções de {{object}} ({{reason}}): a execução verifica cada registro ao gravá-lo."
     },
     "duplicates": {
       "title": "Regras de duplicidade de {{target}} ativas no que esta execução grava",

@@ -10,6 +10,7 @@ import type {
   AutopilotFitReport,
   AutopilotOneLineTexts,
   AutopilotPlanDuplicateRules,
+  AutopilotPlanPicklists,
   AutopilotPlanRequiredFields,
   AutopilotPlanValidationRules,
   AutopilotPlanWriteGate,
@@ -27,6 +28,7 @@ import type { RunCheckpointInfo, RunCheckpointRequest } from '../checkpoint.type
 import type { ComplianceReport } from '../compliance.types.js';
 import type {
   ForgeContactPointsReport,
+  ForgePicklistValuesChanged,
   ForgeFieldsAnonymized,
   ForgeFieldsLeftOut,
   HeldInKeys,
@@ -140,6 +142,11 @@ export interface AutopilotPlanReady extends BaseMessage {
      * Absent when they were not read.
      */
     requiredInTarget?: AutopilotPlanRequiredFields;
+    /**
+     * The picklist values of the plan's records the target does not take,
+     * which the run leaves out or replaces. Absent when it takes them all.
+     */
+    picklistValues?: AutopilotPlanPicklists;
     /**
      * Of a plan that anonymizes every personal field, the texts of one line
      * its run reads for the personal data they hold, whose names it reads
@@ -266,6 +273,8 @@ export interface AutopilotNodeProgress extends BaseMessage {
     pricesSettled?: PriceCurrencySettled[];
     /** Order products written without the list price read: see `AutopilotNode.listPricesLeftOut`. */
     listPricesLeftOut?: number;
+    /** Picklist values the target does not take, and what the records went in with instead. */
+    picklistValuesChanged?: ForgePicklistValuesChanged[];
     /** The record type the target gave the records created without one, read back once written. */
     recordTypeGiven?: RecordTypeGiven;
     /** Records read that came to name one the fit cut, held back with it. */

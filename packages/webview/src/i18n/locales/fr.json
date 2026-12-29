@@ -7733,7 +7733,8 @@
       "controllingValue": "non autorisée avec la valeur de {{field}}",
       "replacedDefault": "remplacée par {{value}}, la valeur par défaut du type d'enregistrement {{recordType}}",
       "replacedFirst": "remplacée par {{value}}, la première valeur qu'autorise le type d'enregistrement {{recordType}} : le champ est obligatoire et ce type d'enregistrement ne lui donne pas de valeur par défaut",
-      "leftOut": "laissée de côté"
+      "leftOut": "laissée de côté",
+      "address": "l'adresse lue"
     },
     "existingRecords": {
       "title": "Déjà dans l'org cible",
@@ -8602,6 +8603,7 @@
       "intro": "{{target}} refuse chaque enregistrement qui en est privé, et l'exécution retient ceux qui pointent vers un enregistrement refusé.",
       "notInSource": "La source n'a aucun champ de ce nom, ou le masque à l'utilisateur avec lequel SandForge la lit.",
       "emptied": "Le cadre de conformité de ce plan le vide.",
+      "valueNotInTarget": "Les enregistrements portent une valeur que sa liste n'accepte pas dans cette org : {{formatted}}. Ajoutez-la à la liste, sinon ils restent de côté.",
       "personAccounts": "Exigé des seuls comptes personnels.",
       "leftOut": "Laissés hors de l'exécution",
       "records": "{{object}} : jusqu'à {{formatted}}",
@@ -8609,6 +8611,11 @@
       "notCounted": "Les enregistrements de {{object}} n'ont pas été lus ({{reason}}) : pour eux, et pour ceux qui pointent vers l'un d'eux, le nombre donné est le maximum qui peut rester de côté.",
       "keep": "Pour les garder, rendez le champ facultatif dans {{target}}, ou copiez avec Forge, qui accepte une valeur pour ce champ.",
       "notRead": "{{target}} n'a pas voulu décrire {{object}} ({{reason}}) : ce que l'org exige de ses enregistrements n'est pas connu."
+    },
+    "picklists": {
+      "title": "Valeurs de liste de sélection que ce run n'écrira pas telles que lues",
+      "hint": "{{target}} n'accepte pas ces valeurs. Chacune est remplacée par la valeur par défaut du type d'enregistrement pour le champ — pour un champ obligatoire sans valeur par défaut, par la première valeur qu'autorise le type d'enregistrement — ou laissée de côté.",
+      "notRead": "Les valeurs de liste de sélection de {{object}} n'ont pas pu être vérifiées ({{reason}}) : le run vérifie chaque enregistrement au moment de l'écrire."
     },
     "duplicates": {
       "title": "Règles de duplication de {{target}} actives sur ce que cette exécution écrit",
