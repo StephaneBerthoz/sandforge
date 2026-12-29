@@ -20,6 +20,8 @@ export interface DeclaredRecord {
   key: string;
   /** False when its field says a purge, or someone, deactivated it. */
   active: boolean;
+  /** Set when the platform wrote it with the record it hangs from: a person account's contact. */
+  ofItsParent?: true;
 }
 
 /** Counts, per object, the records a purge reads under what it keeps and that no load of the sas holds. */
@@ -28,8 +30,9 @@ export class OthersUnderKept {
   private readonly found = new Map<string, { objectApiName: string; someones: boolean }>();
 
   /**
-   * @param ofALoad - Whether a load the sas records, or the one under way,
-   *   holds the record of this key.
+   * @param ofALoad - Whether a load the sas records created the record of
+   *   this key, or the platform wrote it with one the load created. A record a
+   *   load only linked, or the one under way matches, was someone's already.
    * @param deactivated - What the sas names of what its reloads deactivated.
    */
   constructor(
@@ -38,8 +41,10 @@ export class OthersUnderKept {
   ) {}
 
   /** Take in one record read under a record the purge keeps. */
-  see({ objectApiName, key, active }: DeclaredRecord): void {
-    if (this.ofALoad(key) || (!active && this.deactivated.keys.has(key))) return;
+  see({ objectApiName, key, active, ofItsParent }: DeclaredRecord): void {
+    // What the platform wrote with a record a load created is no one else's.
+    if (ofItsParent || this.ofALoad(key)) return;
+    if (!active && this.deactivated.keys.has(key)) return;
     this.found.set(key, { objectApiName, someones: active || this.deactivated.whole });
   }
 

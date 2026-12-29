@@ -1548,6 +1548,8 @@ export class SasReferenceIdMappingStore implements ReferenceIdMappingStore {
       ...(load.writtenBetween ? { writtenBetween: load.writtenBetween } : {}),
       endedAt: endedAtOf(load),
       ...(load.removalStamps ? { removalStamps: load.removalStamps } : {}),
+      ...(load.personContacts ? { personContacts: load.personContacts } : {}),
+      ...(load.withTheirRecord ? { withTheirRecord: load.withTheirRecord } : {}),
     }));
   }
 

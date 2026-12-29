@@ -7,6 +7,7 @@ import {
   loadRecordsLeft,
   loadsSweptWith,
   loadToRemove,
+  writtenWithLoads,
 } from './loadRecords.js';
 import type { RecordedLoad } from './SasReferenceIdMappingStore.js';
 
@@ -89,6 +90,42 @@ describe('loadCreatedRecords', () => {
 
   it('takes nothing from a mapping written before loads kept what they created', () => {
     expect(loadCreatedRecords(recordedLoad({ created: undefined }))).toEqual([]);
+  });
+});
+
+describe('writtenWithLoads', () => {
+  const key = (n: number): string => id('003', n).slice(0, 15);
+
+  it('names what the platform wrote with a record a load created, whatever that goes with, and nothing the load linked', () => {
+    const load = recordedLoad();
+    const mapping = new Map(load.mapping);
+    // The contact written with the account the load inserted, and its direct
+    // relation; an account the load found, the contact written with it, and
+    // a contact found by its keys.
+    mapping.set('Contact-000003', id('003', 3));
+    mapping.set('AccountContactRelation-000003', id('07k', 3));
+    mapping.set('Account-000002', id('001', 2));
+    mapping.set('Contact-000004', id('003', 4));
+    mapping.set('Contact-000005', id('003', 5));
+
+    const written = writtenWithLoads([
+      {
+        mapping,
+        created: load.created,
+        personContacts: { 'Contact-000003': 'Account-000001', 'Contact-000004': 'Account-000002' },
+        withTheirRecord: { 'AccountContactRelation-000003': 'Contact-000003' },
+      },
+    ]);
+
+    expect([...written].sort()).toEqual([key(3), id('07k', 3).slice(0, 15)].sort());
+  });
+
+  it('names every record of a mapping that cannot say what its load created', () => {
+    const mapping = new Map([['Contact-000001', id('003', 1)]]);
+
+    expect([...writtenWithLoads([{ mapping }, { mapping: new Map(), created: [] }])]).toEqual([
+      key(1),
+    ]);
   });
 });
 

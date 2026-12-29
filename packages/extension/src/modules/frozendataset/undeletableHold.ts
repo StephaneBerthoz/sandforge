@@ -180,6 +180,28 @@ function recordKey(id: string): string {
   return id.slice(0, 15);
 }
 
+/** What an org with person accounts says of a contact: that the platform wrote it with its account. */
+const PERSON_CONTACT = 'IsPersonAccount';
+
+/**
+ * Whether the target tells the contacts of person accounts from the others,
+ * asked for the contacts of accounts alone. A describe that fails says it
+ * does not: each is then told by what the loads name.
+ */
+async function tellsPersonContacts(
+  reads: DeactivatedHoldReads,
+  parent: string,
+  child: string,
+): Promise<boolean> {
+  if (parent !== 'Account' || child !== 'Contact') return false;
+  try {
+    const { fields } = await reads.describe(child);
+    return fields.some(({ name }) => name === PERSON_CONTACT);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The relationships by which a record keeps the one it names from being
  * deleted alone: the target deletes it along with that one, or refuses the
@@ -234,7 +256,9 @@ async function declaredUnder(
     for (const { childSObject, field } of tiesOf(await reads.describe(parent))) {
       if (!isDeclared(declared, childSObject)) continue;
       const flag = declared[childSObject];
-      for (const row of await rowsBy(reads, childSObject, field, ids, [field, flag])) {
+      const person = await tellsPersonContacts(reads, parent, childSObject);
+      const columns = [field, flag, ...(person ? [PERSON_CONTACT] : [])];
+      for (const row of await rowsBy(reads, childSObject, field, ids, columns)) {
         const points = row[field];
         if (typeof points !== 'string' || typeof row.Id !== 'string') continue;
         const held = under.get(recordKey(points)) ?? [];
@@ -242,6 +266,7 @@ async function declaredUnder(
           objectApiName: childSObject,
           key: recordKey(row.Id),
           active: row[flag] !== false,
+          ...(row[PERSON_CONTACT] === true ? { ofItsParent: true as const } : {}),
         });
         under.set(recordKey(points), held);
       }

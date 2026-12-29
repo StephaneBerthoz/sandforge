@@ -26,6 +26,12 @@ describe('OthersUnderKept', () => {
     ).toBeUndefined();
   });
 
+  it('says nothing of a record the platform wrote with the one it hangs from', () => {
+    const others = new OthersUnderKept(() => false, { keys: new Set(), whole: true });
+    others.see({ objectApiName: 'Contact', key: BY_HAND, active: true, ofItsParent: true });
+    expect(others.said()).toBeUndefined();
+  });
+
   it('counts as someone’s an inactive record no reload deactivated', () => {
     expect(said([[BY_HAND, false]])).toEqual({ someones: { Contact: 1 }, untold: {} });
   });

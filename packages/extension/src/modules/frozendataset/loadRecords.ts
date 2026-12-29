@@ -12,6 +12,7 @@ import type { ForgeRunObjectRecords, FrozenLoadRecordsInfo } from '@sandforge/sh
 import { removalTookAll } from '@sandforge/shared';
 import { KEPT_BY_THE_PLATFORM } from './loadTypes.js';
 import type { RecordedLoad } from './SasReferenceIdMappingStore.js';
+import type { PreviousLoad } from './types.js';
 
 /** A Salesforce record id: 15 or 18 letters and digits. */
 const RECORD_ID = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
@@ -58,7 +59,7 @@ function linkedRecords(load: Pick<RecordedLoad, 'mapping' | 'created'>): Set<str
  * of a person account's contact.
  */
 function goWithTheirRecord(
-  load: Pick<RecordedLoad, 'mapping' | 'created' | 'personContacts' | 'withTheirRecord'>,
+  load: Pick<PreviousLoad, 'mapping' | 'created' | 'personContacts' | 'withTheirRecord'>,
 ): Set<string> {
   const going = new Set((load.created ?? []).flatMap((object) => object.referenceIds));
   const links = [
@@ -79,6 +80,22 @@ function goWithTheirRecord(
     if (target) goes.add(recordKey(target));
   }
   return goes;
+}
+
+/**
+ * The records of `loads` that none of them says it created, by their keys,
+ * and that are theirs all the same: what the platform wrote with one a load
+ * created (`goWithTheirRecord`), and all that a mapping from before loads kept
+ * what they created names, which cannot say what it linked. A record a load
+ * linked by identity keys was someone's before it, and still is.
+ */
+export function writtenWithLoads(loads: readonly PreviousLoad[]): Set<string> {
+  const written = new Set<string>();
+  for (const load of loads) {
+    const keys = load.created ? goWithTheirRecord(load) : [...load.mapping.values()].map(recordKey);
+    for (const key of keys) written.add(key);
+  }
+  return written;
 }
 
 /**

@@ -172,6 +172,7 @@ import {
 } from './CountingContract.js';
 import type { FrozenManifest } from './manifest.js';
 import { journalCallsOf } from './loadJournalCalls.js';
+import { writtenWithLoads } from './loadRecords.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
@@ -4240,8 +4241,9 @@ export class FrozenDatasetLoader {
     if (Object.keys(undeletable).length > 0) {
       const reads = deactivatedHoldReads(this.deps.orgAccess, orgId);
       const known = await this.deps.mappingStore.deactivatedByReloads?.();
+      const writtenWith = writtenWithLoads(previousLoads);
       const others = new OthersUnderKept(
-        (key) => seen.has(key) || namedNow.has(key),
+        (key) => seen.has(key) || writtenWith.has(key),
         known ?? { keys: new Set(), whole: false },
       );
       plan.keptUnderDeactivated = await keptUnderDeactivated(

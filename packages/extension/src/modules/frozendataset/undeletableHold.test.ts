@@ -211,6 +211,58 @@ describe('keptUnderDeactivated', () => {
     ]);
   });
 
+  it('tells the contact the platform wrote with a person account from one someone made under it', async () => {
+    const tied = tiedTarget(
+      { Account: { cascadeChildren: [{ childSObject: 'Contact', field: 'AccountId' }] } },
+      {
+        Contact: [
+          { Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true, IsPersonAccount: true },
+          { Id: BY_HAND, AccountId: ACCOUNT_1, IsActive__c: true, IsPersonAccount: false },
+        ],
+      },
+    );
+    const flag = { name: 'IsPersonAccount', type: 'boolean', createable: false, nillable: false };
+    const asked: string[] = [];
+    const reads: DeactivatedHoldReads = {
+      describe: async (name) => ({
+        ...(await tied.describe(name)),
+        fields: name === 'Contact' ? [{ ...flag, defaultedOnCreate: true }] : [],
+      }),
+      query: async (soql) => {
+        asked.push(soql);
+        return tied.query(soql);
+      },
+    };
+    const seen: unknown[] = [];
+
+    await keptUnderDeactivated(reads, new Map([['Account', [ACCOUNT_1]]]), DECLARED, (record) =>
+      seen.push(record),
+    );
+
+    expect(asked).toEqual([
+      `SELECT Id, AccountId, IsActive__c, IsPersonAccount FROM Contact WHERE AccountId IN ('${ACCOUNT_1}')`,
+    ]);
+    expect(seen).toEqual([
+      { objectApiName: 'Contact', key: CONTACT.slice(0, 15), active: true, ofItsParent: true },
+      { objectApiName: 'Contact', key: BY_HAND.slice(0, 15), active: true },
+    ]);
+  });
+
+  it('reads the contacts of a target that would not describe them, and keeps their account', async () => {
+    const { reads } = target([{ Id: CONTACT, AccountId: ACCOUNT_1, IsActive__c: true }]);
+    const describe = reads.describe;
+    reads.describe = async (name) => {
+      if (name === 'Contact') throw new Error('INVALID_TYPE');
+      return describe(name);
+    };
+    const residuals = new Map([['Account', [ACCOUNT_1, ACCOUNT_2]]]);
+
+    const kept = await keptUnderDeactivated(reads, residuals, DECLARED);
+
+    expect(kept).toEqual({ Account: 1 });
+    expect([...residuals]).toEqual([['Account', [ACCOUNT_2]]]);
+  });
+
   it('takes out what a record it keeps hangs from too, however far up', async () => {
     // The region deleted, the org took the account kept under it along, and
     // with it the contact the account was kept for.

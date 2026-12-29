@@ -376,6 +376,10 @@ export interface PreviousLoad {
    * each, which was their doing and not a change.
    */
   removalStamps?: Readonly<Record<string, string>>;
+  /** The keys of the contacts the platform wrote with a person account, each with the key of its account. */
+  personContacts?: Readonly<Record<string, string>>;
+  /** As {@link personContacts}, any other record the platform wrote with one of the load's. */
+  withTheirRecord?: Readonly<Record<string, string>>;
 }
 
 /**

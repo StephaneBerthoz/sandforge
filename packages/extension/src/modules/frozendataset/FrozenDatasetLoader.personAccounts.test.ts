@@ -963,6 +963,129 @@ describe('FrozenDatasetLoader, person accounts', () => {
   });
 });
 
+describe('FrozenDatasetLoader, a reload that deactivates contacts, over person accounts', () => {
+  /** A contact as a reload's plan reads those under the accounts it would delete. */
+  interface TargetContact {
+    Id: string;
+    AccountId: string;
+    IsActive__c: boolean;
+    IsPersonAccount?: boolean;
+  }
+
+  /**
+   * A dataset of one person account loaded, on a target whose contacts the
+   * configuration deactivates: `contacts` are those the target holds after it,
+   * the one the platform wrote with the account first. The contact's describe
+   * names `IsPersonAccount` when `flagged`, as an org with person accounts does.
+   */
+  async function loadedPerson(options: { flagged?: boolean; config?: FrozenLoadConfig } = {}) {
+    const dataset = personAccountDataset();
+    dataset.objects = [
+      { objectApiName: 'Account', records: [dataset.objects[0].records[0]] },
+      { objectApiName: 'Contact', records: [dataset.objects[1].records[0]] },
+    ];
+    const describes = describeFromDataset(dataset);
+    describes.Account.cascadeChildren = [{ childSObject: 'Contact', field: 'AccountId' }];
+    const field = { type: 'boolean', createable: true, nillable: false, defaultedOnCreate: true };
+    describes.Contact.fields.push({ ...field, name: 'IsActive__c' });
+    if (options.flagged) describes.Contact.fields.push({ ...field, name: 'IsPersonAccount' });
+    const contacts: TargetContact[] = [
+      { Id: PLATFORM_CONTACT, AccountId: PERSON, IsActive__c: true, IsPersonAccount: true },
+    ];
+    const wrote = platformContacts({ [PERSON]: PLATFORM_CONTACT });
+    const deps = makeDeps({
+      dataset,
+      describes,
+      config: { undeletableObjects: { Contact: 'IsActive__c' }, ...options.config },
+      queryImpl: async (org, soql) => {
+        const read = /^SELECT (.+) FROM Contact WHERE AccountId IN \((.+)\)$/.exec(soql);
+        if (!read) return wrote(org, soql);
+        const columns = read[1].split(', ');
+        return contacts
+          .filter((contact) => read[2].includes(contact.AccountId))
+          .map((contact) =>
+            Object.fromEntries(Object.entries(contact).filter(([name]) => columns.includes(name))),
+          );
+      },
+    });
+    await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
+    return { deps, contacts, reload: makeOptions(deps, dataset, { reload: true }) };
+  }
+
+  it('never says someone wrote the contact the platform wrote with an account a load created, at its first reload nor at the next', async () => {
+    const { deps, reload } = await loadedPerson();
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad(reload);
+    const first = await new FrozenDatasetLoader(deps).load(reload);
+    const second = await new FrozenDatasetLoader(deps).load(reload);
+
+    expect(plan.keptUnderDeactivated).toEqual({ Account: 1 });
+    expect(plan.othersUnderKept).toBeUndefined();
+    expect(first.purge).toMatchObject({ deleted: {}, keptUnderDeactivated: { Account: 1 } });
+    expect(first.purge.othersUnderKept).toBeUndefined();
+    expect(second.purge.othersUnderKept).toBeUndefined();
+  });
+
+  it('counts the one someone made by hand under that account beside it', async () => {
+    const { deps, contacts, reload } = await loadedPerson();
+    contacts.push({ Id: '003BYHAND000001', AccountId: PERSON, IsActive__c: true });
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad(reload);
+
+    expect(plan.keptUnderDeactivated).toEqual({ Account: 1 });
+    expect(plan.othersUnderKept).toEqual({ someones: { Contact: 1 }, untold: {} });
+  });
+
+  it('counts one the reload matches by an identity key and no load created', async () => {
+    // The reload links it, as a load before would have: it was someone's
+    // before either, and hangs from the account the reload keeps.
+    const { deps, contacts, reload } = await loadedPerson({
+      config: { identityKeys: { Contact: ['Email'] } },
+    });
+    const byHand = '003BYHAND000001';
+    contacts.push({ Id: byHand, AccountId: PERSON, IsActive__c: true });
+    const dataset = structuredClone(reload.dataset);
+    dataset.objects[1].records.push({
+      referenceId: 'Contact-000002',
+      fields: { LastName: 'Roe', AccountId: 'Account-000001', Email: 'roe@example.com' },
+    });
+    const query = vi.mocked(deps.orgAccess.query).getMockImplementation() as Query;
+    vi.mocked(deps.orgAccess.query).mockImplementation(async (org, soql) =>
+      soql.startsWith('SELECT Id, Email FROM Contact')
+        ? [{ Id: byHand, Email: 'roe@example.com' }]
+        : query(org, soql),
+    );
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad({ ...reload, dataset });
+
+    expect(plan.othersUnderKept).toEqual({ someones: { Contact: 1 }, untold: {} });
+  });
+
+  it('tells the contact of an account written by a load that was killed before it could name it', async () => {
+    // Such a load names the account alone, its journal holding what the
+    // target answered it created: the contact says itself whose it is.
+    const { deps, contacts, reload } = await loadedPerson({ flagged: true });
+    const file = deps.mappingStore.filePath;
+    const { personContacts, ...sas } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(personContacts).toEqual({ 'Contact-000001': 'Account-000001' });
+    delete sas.mapping['Contact-000001'];
+    fs.writeFileSync(file, JSON.stringify(sas));
+
+    const plan = await new FrozenDatasetLoader(deps).planLoad(reload);
+    contacts.push({
+      Id: '003BYHAND000001',
+      AccountId: PERSON,
+      IsActive__c: true,
+      IsPersonAccount: false,
+    });
+    const withAnother = await new FrozenDatasetLoader(deps).planLoad(reload);
+
+    expect(plan.keptUnderDeactivated).toEqual({ Account: 1 });
+    expect(plan.othersUnderKept).toBeUndefined();
+    expect(withAnother.othersUnderKept).toEqual({ someones: { Contact: 1 }, untold: {} });
+  });
+});
+
 describe('FrozenDatasetLoader, the name of an account of either kind', () => {
   /**
    * A business account and a person account as a dataset of an org with
