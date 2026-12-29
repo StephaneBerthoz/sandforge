@@ -126,6 +126,7 @@ import {
 } from './handlers/removalSweep.js';
 import { SeedTemplateStore } from '../modules/seed/SeedTemplateStore.js';
 import { AnonymizationTemplateStore } from '../modules/dataops/AnonymizationTemplateStore.js';
+import { everyMaskingTold, type MaskingsTold } from '../modules/dataops/maskingsTold.js';
 import { ANONYMIZATION_TEMPLATES } from './templates/anonymizationTemplates.js';
 
 /**
@@ -272,6 +273,8 @@ export class ExtensionHandlers {
    * the question is answered, and what becomes of it once the run has ended.
    */
   readonly beforeRunCheckpoints: BeforeRunCheckpoints;
+  /** The maskings left stopped on an org in another store than this window's: see {@link setMaskingsElsewhere}. */
+  private maskingsElsewhere?: (orgId: string) => MaskingsTold | undefined;
 
   constructor(deps: ExtensionHandlersDeps) {
     // Default to a no-op executor so tests that don't care about the reload
@@ -410,8 +413,10 @@ export class ExtensionHandlers {
         this.seedCloneHandler.isRunning(runId),
       writingTo: (orgId, except) =>
         orgWriters().some((writer) => writer.isWritingTo(orgId, except)),
-      maskingRuns: (orgId) => this.dataOpsHandler.runsPutBack(orgId),
+      maskingRuns: (orgId) => this.maskingsTold(orgId),
     });
+    this.syncRemovalHandler.setMaskingRuns((orgId) => this.maskingsTold(orgId));
+    this.emptyHandler.setMaskingRuns((orgId) => this.maskingsTold(orgId));
     this.beforeRunCheckpoints = {
       scope: (ask, own) => this.checkpointHandler.scopeBeforeRun(ask, own),
       take: (ask, own, options) => this.checkpointHandler.takeBeforeRun(ask, own, options),
@@ -658,6 +663,23 @@ export class ExtensionHandlers {
     this.realtimeHandler.setBackupRecordStore(store);
     // A masking is verified against the values its backup kept there.
     this.verifyHandler.setBackupRecordStore(store);
+  }
+
+  /**
+   * Have what puts records back tell the maskings left stopped in another
+   * store too: the command lines rewind, undo and remove through a host whose
+   * own store holds none of those `sandforge dataops` left (`maskingsOfStore`).
+   */
+  setMaskingsElsewhere(maskingsElsewhere: (orgId: string) => MaskingsTold | undefined): void {
+    this.maskingsElsewhere = maskingsElsewhere;
+  }
+
+  /** The maskings left stopped on an org, told of each record an act is about to put back. */
+  private maskingsTold(orgId: string): MaskingsTold | undefined {
+    return everyMaskingTold([
+      this.dataOpsHandler.runsPutBack(orgId),
+      this.maskingsElsewhere?.(orgId),
+    ]);
   }
 
   /**

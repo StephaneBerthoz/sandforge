@@ -83,6 +83,7 @@ import {
   type DataOpsAutomationOrg,
   type DataOpsVoice,
 } from '../dataOpsAutomation.js';
+import { maskingsSaid, tellingMaskings, type MaskingsTold } from '../maskingsTold.js';
 import { accessNarrowedSince, emptyAccessOf } from './emptyAccess.js';
 import {
   ACTIVE_WINDOW_MS,
@@ -152,6 +153,8 @@ export interface EmptyActContext {
   muteLeases?: MuteLeaseOptions;
   /** Whose words its refusals are said in: the command line's unless told. */
   voice?: DataOpsVoice;
+  /** The maskings of the registered org left stopped: an undo tells them of each record it brings back. */
+  maskingRuns?: (orgId: string) => MaskingsTold | undefined;
   /** The window's checkpoints before a run; absent, none can be taken first. */
   checkpoints?: Pick<BeforeRunCheckpoints, 'scope' | 'take' | 'settle'>;
   /** Ask Production Guard; never reached for a production org. */
@@ -1389,10 +1392,15 @@ export async function undoEmptyAct(
     }
     let mutedAutomation: MutedAutomation | undefined;
     let outcome: Awaited<ReturnType<typeof undoEmpty>>;
+    // Everything it brings back was deleted after the emptying started.
+    const maskings = context.maskingRuns?.(context.orgId);
+    const { undelete } = tellingMaskings(maskings, org, (ids) => org.undelete(ids), {
+      heldAt: journal.head.startedAt,
+    });
     try {
       outcome = await undoEmpty({
         org,
-        undelete: (ids) => org.undelete(ids),
+        undelete,
         journal,
         ...(context.signal ? { signal: context.signal } : {}),
         onProgress: ({ percentage, step }) => context.onProgress?.(percentage, step),
@@ -1413,6 +1421,7 @@ export async function undoEmptyAct(
           ...(mutedAutomation
             ? muteLines(mutedAutomation, orgName).map((line) => line.trim())
             : []),
+          ...maskingsSaid(maskings, context.voice, false),
         ],
         ...(mutedAutomation ? { mutedAutomation } : {}),
         ...(context.requestsSent !== undefined

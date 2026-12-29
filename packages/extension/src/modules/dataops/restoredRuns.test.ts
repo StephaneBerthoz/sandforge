@@ -225,6 +225,36 @@ describe('a masking run that stopped, once its records are put back', () => {
     ).toEqual(['kept']);
   });
 
+  it('keeps the place of a run that did nothing since the values given back were held, and forgets one that went on', async () => {
+    const place = async (heldAt: string): Promise<string[]> => {
+      const all: string[] = [];
+      for (const act of ['update', 'undelete'] as const) {
+        stopped('tpl-1', [{ objectApiName: 'Contact', done: true, refused: [] }]);
+        const told = tellingRuns(
+          putBack(),
+          // An org that takes no insert, as a removal's.
+          { update: async (_objectApiName: string, _records: unknown[]) => [] },
+          async () => [],
+          undefined,
+          heldAt,
+        );
+        if (act === 'update') await told.org.update('Contact', [{ Id: idOf(3), Email: 'x' }]);
+        else {
+          stopped('tpl-1', [
+            { objectApiName: 'Contact', done: false, afterId: idOf(9), refused: [] },
+          ]);
+          await told.undelete([idOf(3)]);
+        }
+        all.push(kept('tpl-1') ? 'kept' : 'forgotten');
+      }
+      return all;
+    };
+
+    // The run said where it got on 1 January, at midnight.
+    expect(await place('2026-01-01T00:00:00.000Z')).toEqual(['kept', 'kept']);
+    expect(await place('2025-12-31T23:59:59.000Z')).toEqual(['forgotten', 'forgotten']);
+  });
+
   it('keeps the place of a run that had ended before the records a rewind brings back were deleted', async () => {
     const at = '2026-01-01T00:00:00.000Z';
     const place = async (aside: MaskedAside): Promise<string> => {

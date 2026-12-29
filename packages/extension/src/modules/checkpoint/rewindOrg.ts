@@ -791,6 +791,8 @@ export interface RewindDeps {
   org: RewindOrg;
   /** Takes records out of the recycle bin by their ids (`conn.soap.undelete`). */
   undelete: UndeleteCall;
+  /** Told of the records about to come back with those of an undelete, which it does not name. */
+  alongside?: (ids: readonly string[]) => Promise<void>;
   /**
    * The store the checkpoint is kept in: the org's lock, the checkpoint's
    * last rewind, and the org's checkpoints, whose earlier rewinds' journals
@@ -4049,6 +4051,8 @@ class Rewind {
             batch,
             asCarriers,
           );
+          const along = [...byParent.values()].flat();
+          if (along.length > 0) await this.deps.alongside?.(along);
           const answer = await named(batch);
           stamp(await this.undeleteStamps(objectApiName, batch, byParent));
           for (const id of answeredNotInBin(answer, batch)) {

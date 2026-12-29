@@ -7,6 +7,8 @@ import type { SyncOrchestratorDeps } from '../src/modules/sync/SyncOrchestrator.
 import { dataChangesOfOrg, markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 import { defaultCheckpointStoreRoot } from '../src/modules/checkpoint/OrgCheckpointStore.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
+import { openMasking } from '../src/test/openMasking.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { SYNC_RUNS_DIR, readRunFile } from '../src/modules/sync/SyncRunCreations.js';
 
 vi.mock('../src/logger.js', () => ({
@@ -187,6 +189,19 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
 
     // The target as the run left it, a masking of before given back since, then the removal.
     target.add('Account', { Id: HELD, Name: 'After', Ext__c: 'K-1' }, new Date().toISOString());
+    // A masking sandforge dataops left open there, which had masked it since.
+    const { listed } = openMasking(
+      fileConfigStore(join(backupsDir(), 'snapshots.json')),
+      backupsDir(),
+      {
+        orgId: 'TGT',
+        organizationId: ORG_ID,
+        objectApiName: 'Account',
+        field: 'Name',
+        lastId: fakeId('001', 9),
+        lastActivityAt: new Date().toISOString(),
+      },
+    );
     const masking = { fields: ['Account.Name'], run: 'run-m', rows: { Account: '1-a1' } };
     const before = new Date(Date.now() - 60_000);
     await markDataChange(ORG_ID, { kind: 'masked', ...masking }, { now: before });
@@ -204,7 +219,15 @@ describe('what a run of sandforge-sync writes over, kept before it writes and gi
       status: 'success',
       planned: 0,
       restored: [{ objectApiName: 'Account', planned: 1, restored: 1 }],
+      maskingsTold: [
+        'The masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
+          'their values again: sandforge dataops anonymize, run again as it was with --resume, ' +
+          'masks them, and with --abandon leaves them as they are now.',
+      ],
     });
+    expect(stderr).toContain('The masking in slices set-1 is still open');
+    // Its resume masks the account again.
+    expect(await listed()).toEqual([HELD]);
     // Nothing more to give back.
     stdout = '';
     await main(argv('--remove', runId, '--target', 'TGT', '--json'));

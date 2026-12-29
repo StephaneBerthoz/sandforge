@@ -174,6 +174,8 @@ import {
 import { storeOverwriteBackup, syncOverwriteKeeper } from '../src/modules/sync/syncOverwrites.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
+import { maskingsOfStore } from './maskingsOfStore.js';
+import { maskingsSaid } from '../src/modules/dataops/maskingsTold.js';
 import { jobsJson } from './jobLines.js';
 import { acceptedJobsIn, readJobs, withSettledJobs } from './unreadJobs.js';
 import {
@@ -4033,6 +4035,8 @@ export function undeletedLines(undeleted: readonly SyncUndeleteObjectResult[]): 
 type ConfigurationTold = Pick<SyncRemovalResult, 'readWhole' | 'filesForgotten'> & {
   /** How many of its pairs it forgot: see `SyncIdMap`. */
   linksForgotten?: number;
+  /** What the maskings left stopped, told of what it put back, mask again: a sentence each. */
+  maskingsTold?: string[];
 };
 
 /**
@@ -4714,6 +4718,8 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
   let emptied: Awaited<ReturnType<typeof duplicateSets.take>> = {};
   /** Why it stopped for objects its user may not delete, once it did. */
   let undeletableRefused: RunRefusal | undefined;
+  // The maskings `sandforge dataops` left stopped there, told of what it puts back.
+  const maskings = maskingsOfStore({ alias: args.target, organizationId: org.id }, say);
   try {
     const around = await earlierRunsBeside(subject);
     outcome = await removeSyncRun({
@@ -4739,6 +4745,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(backups ? { backups } : {}),
       // What it deleted, as the source had deleted them, comes back from the recycle bin.
       undelete: (ids) => conn.soap.undelete(ids),
+      ...(maskings ? { maskings } : {}),
       // The earlier runs of the target kept beside the run's file: what this
       // removal gives back of the records they wrote too is theirs again.
       ...(around.earlierRuns ? { earlierRuns: around.earlierRuns } : {}),
@@ -4786,6 +4793,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       mutedAutomation = await held.release();
       for (const line of muteLines(mutedAutomation, args.target)) say(line);
     }
+    for (const line of maskingsSaid(maskings, undefined, true)) say(line);
   }
   if (mutedAutomation) outcome = { ...outcome, result: { ...outcome.result, mutedAutomation } };
   // Stopped before its first delete, for objects the user may not delete:
@@ -4866,6 +4874,7 @@ export async function removeMain(argv: string[] = process.argv): Promise<void> {
       ...(readWhole ? { readWhole } : {}),
       ...(filesForgotten !== undefined ? { filesForgotten } : {}),
       ...(outcome.linksForgotten !== undefined ? { linksForgotten: outcome.linksForgotten } : {}),
+      ...(maskings?.touched ? { maskingsTold: maskingsSaid(maskings, undefined, true) } : {}),
     },
     sweep,
     outcome.result.restored,

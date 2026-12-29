@@ -182,6 +182,8 @@ import { holdOutputWhole } from './wholeOutput.js';
 import { SfSessionError } from './sfFailure.js';
 import { sayCommittedWithHome } from './homeInGit.js';
 import { commandOf, typedWord } from './invocation.js';
+import { maskingsOfStore } from './maskingsOfStore.js';
+import { maskingsSaid, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
 import { CHECKPOINT_FIRST_FLAGS } from './beforeRunCheckpoint.js';
 import {
   ReplayStop,
@@ -670,7 +672,9 @@ JSON (--json), one value on stdout:
                      history was not read, or not for every record updated: the rewind was
                      stopped first, takes up one that was, or the org refused the read;
                      files?: {unlinked, relinked, linksUpdated, linksRefused}, the links between
-                     files and records it wrote, when it wrote one; with --object, limitedTo,
+                     files and records it wrote, when it wrote one; maskingsTold?, a sentence
+                     for each masking sandforge dataops left stopped that masks again, once
+                     resumed, records this rewind put back; with --object, limitedTo,
                      the objects named, and notRewound, {objects, records}, the objects not
                      named that still differ and their records that do, which the status
                      does not count
@@ -2364,12 +2368,13 @@ export function changedSinceLines(diff: Pick<RewindDiff, 'maskedSince' | 'erased
             'from before: rewind --accept-unmask brings it back'),
     );
   }
-  // Kept in another store than the checkpoints: its resume takes these records for masked.
+  // Its own store alone is reached from here (`maskingsOfStore`): the resume of a masking kept
+  // in another takes these records for masked.
   if (masked?.givenBack) {
     lines.push(
-      '  a DataOps masking of these records stopped part way is not told of it, and its resume ' +
-        `would leave them unmasked: give it up, ${commandOf('dataops')} anonymize --abandon, and ` +
-        'run it again',
+      `  a masking of these records ${commandOf('dataops')} left stopped is told of it, and masks ` +
+        'them again once resumed; one stopped in VS Code, or kept in another --store, is not told, ' +
+        'and its resume would leave them unmasked: give it up where it was run, and run it again',
     );
   }
   const erased = diff.erasedSince;
@@ -4044,6 +4049,9 @@ export async function main(
   let lastStep: string | undefined;
   let sweep: () => Promise<void> = () => Promise.resolve();
   let transfers: Transfers | undefined;
+  /** The maskings left stopped the last write told, in the DataOps store of the command lines. */
+  let maskings: MaskingsTold | undefined;
+  const warn = (line: string): void => say(`warning: ${line}`);
   let orgs: Pick<PanelHostWiring, 'orgRegistry' | 'orgManager'> | undefined;
   try {
     const host = (deps.createHost ?? createPanelHost)({
@@ -4056,6 +4064,15 @@ export async function main(
       },
       compose: (wiring) => {
         wiring.handlers.setCheckpointStore(store);
+        // The maskings `sandforge dataops` left stopped, which this host's own store does not hold.
+        wiring.handlers.setMaskingsElsewhere((orgId) => {
+          const org = wiring.orgManager.getOrg(orgId);
+          if (!org) return undefined;
+          return (maskings = maskingsOfStore(
+            { alias: org.alias, organizationId: org.orgId },
+            warn,
+          ));
+        });
         // The rewind acts on the preview this command shows, as it read the org.
         wiring.handlers.rewindCheckpointsFromPreviewsAnswered();
         // The registry alone: the take is listed in it, and Ctrl-C stops it
@@ -4231,6 +4248,7 @@ export async function main(
           typed: argv.slice(2),
           say,
           answerJson,
+          maskingsTold: () => maskingsSaid(maskings, undefined, true),
         };
         // What it writes over is kept beside the checkpoint, to undo it.
         sayCommittedWithHome(args.storeRoot);
@@ -4776,6 +4794,8 @@ interface WriteContext {
   userIdOf: (org: SalesforceOrg) => Promise<string>;
   say: (line: string) => void;
   answerJson: (value: unknown) => void;
+  /** What the maskings left stopped that were told of the records put back mask again, a sentence each. */
+  maskingsTold: () => string[];
 }
 
 /** The answer a rewind or an undo came back with, as its result, or the stop it ends the command with. */
@@ -5001,6 +5021,9 @@ async function rewind(
         timeoutMs: WRITE_TIMEOUT_MS,
       }),
   );
+  // Said first, of a rewind that then failed too: what it put back is in clear.
+  const told = context.maskingsTold();
+  for (const line of told) say(`  ${line}`);
   // Stopped as it read the org again, a rewind said "The rewind was stopped
   // before it wrote anything to the org.", and one stopped a moment later
   // "Stopped before it wrote anything: … is as it was before this rewind":
@@ -5026,7 +5049,10 @@ async function rewind(
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {
     say(line);
   }
-  answerJson(resultJson('rewind', args.org, checkpoint, result, preview.diff));
+  answerJson({
+    ...resultJson('rewind', args.org, checkpoint, result, preview.diff),
+    ...(told.length > 0 ? { maskingsTold: told } : {}),
+  });
   endWith(resultExitCode(result.status, sent.stoppedBy));
 }
 
@@ -5255,6 +5281,8 @@ async function undo(
         timeoutMs: WRITE_TIMEOUT_MS,
       }),
   );
+  const told = context.maskingsTold();
+  for (const line of told) say(`  ${line}`);
   // Stopped before its first write, an undo said "The undo was stopped
   // before it wrote anything to the org." where its result's lines said
   // nothing of it: one sentence for both.
@@ -5267,7 +5295,10 @@ async function undo(
   for (const line of result.mutedAutomation ? muteLines(result.mutedAutomation, args.org) : []) {
     say(line);
   }
-  answerJson(resultJson('undo', args.org, checkpoint, result));
+  answerJson({
+    ...resultJson('undo', args.org, checkpoint, result),
+    ...(told.length > 0 ? { maskingsTold: told } : {}),
+  });
   endWith(resultExitCode(result.status, sent.stoppedBy));
 }
 

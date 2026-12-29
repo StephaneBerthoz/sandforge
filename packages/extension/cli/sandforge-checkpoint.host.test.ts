@@ -30,6 +30,9 @@ import {
   type MemoryRow,
 } from '../src/test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../src/test/memoryRestoreOrg.js';
+import { openMasking } from '../src/test/openMasking.js';
+import { defaultBackupStoreOf } from './backupStore.js';
+import { fileConfigStore } from './fileConfigStore.js';
 import { markDataChange } from '../src/modules/checkpoint/dataChangeMarks.js';
 
 vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
@@ -1391,6 +1394,46 @@ describe('sandforge-checkpoint rewind', () => {
       lastRewind?: { rewindId: string; undoable: boolean };
     }>;
     expect(listed[0]?.lastRewind).toMatchObject({ rewindId: answer.rewindId, undoable: true });
+  });
+
+  it('has the resume of a masking sandforge dataops left open mask again what a rewind gives back, then what its undo does, and says so in its lines and its JSON', async () => {
+    const h = harness();
+    const checkpoint = await taken(h);
+    const storeDir = defaultBackupStoreOf();
+    mkdirSync(storeDir, { recursive: true });
+    // Under another alias of the same org, as the masking was given it.
+    const { listed } = openMasking(fileConfigStore(join(storeDir, 'snapshots.json')), storeDir, {
+      orgId: 'OTHER-ALIAS',
+      organizationId: ORG_ID,
+      objectApiName: 'Account',
+      field: 'Name',
+      lastId: id('001', 1),
+      lastActivityAt: new Date(T0 + 24 * 60 * 60_000).toISOString(),
+    });
+    try {
+      demo(h);
+      const line = ['--org', 'DEV-SB', '--checkpoint', checkpoint.checkpointId, '--yes'];
+      const said =
+        'The masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
+        'their values again: sandforge dataops anonymize, run again as it was with --resume, ' +
+        'masks them, and with --abandon leaves them as they are now.';
+
+      const rewound = await h.run('rewind', ...line, '--accept-automation', '--json');
+
+      expect(rewound.code, rewound.stderr).toBe(0);
+      expect(JSON.parse(rewound.stdout)).toMatchObject({ maskingsTold: [said] });
+      expect(rewound.stderr).toContain(`  ${said}\n`);
+      expect(await listed()).toEqual([id('001', 1)]);
+
+      // On the list already: noted once.
+      const undone = await h.run('undo', ...line, '--accept-automation', '--json');
+
+      expect(undone.code, undone.stderr).toBe(0);
+      expect(JSON.parse(undone.stdout)).not.toHaveProperty('maskingsTold');
+      expect(await listed()).toEqual([id('001', 1)]);
+    } finally {
+      rmSync(storeDir, { recursive: true, force: true });
+    }
   });
 
   it('asks, with no terminal to answer, stops at its question, exit 2, having written nothing', async () => {

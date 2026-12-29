@@ -70,6 +70,7 @@ import {
   type UndeleteCall,
 } from './SyncRunUndelete.js';
 import { aheadAt } from './clockReadings.js';
+import { tellingMaskings, type MaskingsTold } from '../dataops/maskingsTold.js';
 import {
   changedAsEarlierRunWrote,
   changesOfOverwritten,
@@ -181,6 +182,12 @@ export interface SyncRunRemovalInput {
    * brought back, and the records stay offered.
    */
   undelete?: UndeleteCall;
+  /**
+   * The DataOps maskings left stopped on the target, told of each record just
+   * before the removal gives it its values back or brings it back: their
+   * resume masks it again, where it would have left it in clear.
+   */
+  maskings?: MaskingsTold;
   /** Stops the removal before its next call to the org. */
   signal?: AbortSignal;
   /** Told how many of the run's creations are settled, after each step. */
@@ -409,7 +416,15 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
   const plannedUndelete = bringBack.reduce((sum, object) => sum + object.ids.length, 0);
   const notes: string[] = [];
   const backups = input.backups;
-  const undelete = input.undelete;
+  // The values it gives back were read as the run wrote over them, and what it
+  // brings back was deleted by it: both after the run started.
+  const told = tellingMaskings(
+    input.maskings,
+    input.org,
+    input.undelete ?? (() => Promise.reject(new Error('The recycle bin is not reached here.'))),
+    { heldAt: run.startedAt },
+  );
+  const undelete = input.undelete ? told.undelete : undefined;
   if (bringBack.length > 0 && !undelete) {
     notes.push(
       `The ${plannedUndelete} record(s) the run deleted could not be brought back from the ` +
@@ -497,7 +512,7 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
             const lastWriteAt = writtenUntil(run);
             const orgAheadMs = aheadAt(run.clock, lastWriteAt ?? '');
             restored = await restoreOverwrites({
-              org: input.org,
+              org: told.org,
               plan: back,
               backups,
               ...(lastWriteAt !== undefined ? { lastWriteAt } : {}),

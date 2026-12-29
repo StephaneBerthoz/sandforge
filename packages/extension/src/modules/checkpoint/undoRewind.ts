@@ -152,6 +152,8 @@ export interface UndoRewindInput {
   org: RemovalOrg & Partial<Pick<FileLinksOrg, 'create'>>;
   /** Takes records out of the recycle bin by their ids (`conn.soap.undelete`). */
   undelete: UndeleteCall;
+  /** Told, before the first undelete, of the records that come back with one it brings back. */
+  alongside?: (ids: readonly string[]) => Promise<void>;
   /** Stops the undo before its next call to the org. */
   signal?: AbortSignal;
   /** Told how many of what goes back to the bin are settled, after each step. */
@@ -997,6 +999,13 @@ async function undoFrom(
     return !(restored?.cancelled ?? false) && signal?.aborted !== true;
   };
   const sweep = async (): Promise<boolean> => {
+    if (input.alongside && signal?.aborted !== true) {
+      for (const { objectApiName } of plans.comesWithParent.objects) {
+        for await (const page of plans.comesWithParent.pages(objectApiName)) {
+          await input.alongside(page.map(({ id }) => id));
+        }
+      }
+    }
     if (plans.bringBack.count > 0 && plans.giveBack.count > 0) {
       const ahead = await orgAheadOf(org);
       undeletesFrom = Date.now() + ahead - CLOCK_LEEWAY_MS;

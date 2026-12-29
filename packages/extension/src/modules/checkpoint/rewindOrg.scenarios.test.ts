@@ -196,6 +196,39 @@ describe('a record brought back with what its delete took along', () => {
   });
 });
 
+describe('what comes back with a record an undelete names', () => {
+  it('is told, as deep as the bin holds it, before the undelete: a masking left stopped masks it again', async () => {
+    const t = await taken(
+      (org) => {
+        baseRecords(org);
+        org.add('Line__c', { Id: lineOf(1), Units__c: 2, Deal__c: opportunity(1) });
+      },
+      lineOrg(),
+      LINE_OBJECTS,
+      { objects: LINE_OBJECTS, fields: LINE_COMPARED },
+    );
+    clock.now = SINCE;
+    t.org.trash('Account', account(1), COLLEAGUE);
+    const diff = await previewed(t);
+    const told: string[] = [];
+
+    const result = resultOf(
+      await rewound(t, diff.previewId, {
+        deps: {
+          alongside: async (ids) => {
+            expect(liveIds(t.org, 'Account')).not.toContain(account(1));
+            told.push(...ids);
+          },
+        },
+      }),
+    );
+
+    expect(result.status).toBe('success');
+    expect(told).toEqual(expect.arrayContaining([opportunity(1), lineOf(1)]));
+    expect(told).not.toContain(account(1));
+  });
+});
+
 describe('what came back with a record the rewind brought back', () => {
   it('goes back to the bin with that record in the Undo, never on its own: undeleting the record then brings it all back, an opportunity’s products among them (K16, F41)', async () => {
     const t = await taken((org) => {

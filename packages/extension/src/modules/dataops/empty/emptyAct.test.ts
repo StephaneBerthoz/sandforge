@@ -11,12 +11,14 @@ import type {
 
 import {
   AUTOMATED_PROCESS_USER,
+  EMPTY_ORG_ID,
   MemoryEmptyOrg,
   NO_HARD_DELETE,
   SALES,
   emptySalesSpecs,
   fakeId,
 } from '../../../test/memoryEmptyOrg.js';
+import type { MaskingsTold } from '../maskingsTold.js';
 import type { FixtureObject } from '../../../test/emptyFixtureOrg.js';
 import { ProductionGuard } from '../../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../../core/precheck/consultProductionGuard.js';
@@ -477,6 +479,35 @@ describe('a run, and its undo', () => {
     expect(org.live('Contact')).toEqual([fakeId('003', 50)]);
     expect(answer.result.passes.find((pass) => pass.objectApiName === 'Contact')?.madeSince).toBe(
       1,
+    );
+  });
+
+  it('tells with Undo the maskings left stopped on the org of what it brings back, deleted since the run started, and says what they told', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const context = contextOf(org);
+    const kept = await previewed(context, { mode: 'objects', objects: ['Contact'] });
+    const run = await runEmptyAct(context, { confirmed: kept, accord: {} });
+    if (!run.ran) throw new Error(run.refusal.message);
+    const { startedAt } = (await context.store.open(EMPTY_ORG_ID, run.result.runId)).head;
+    const told: string[] = [];
+    const maskingRuns = (orgId: string): MaskingsTold =>
+      ({
+        beforeUndelete: async (ids: readonly string[], _: unknown, heldAt: string) => {
+          expect(org.live('Contact')).toEqual([]);
+          told.push(`${orgId} ${heldAt}`, ...ids);
+        },
+        lines: () => ['the masking in slices set-1 masks them again'],
+      }) as unknown as MaskingsTold;
+
+    const undone = await undoEmptyAct(
+      { ...context, maskingRuns },
+      { runId: run.result.runId, accord: {} },
+    );
+
+    expect(told[0]).toBe(`org-1 ${startedAt}`);
+    expect(told.slice(1).sort()).toEqual(org.live('Contact').sort());
+    expect(undone.ran && undone.result.notes).toContain(
+      'The masking in slices set-1 masks them again.',
     );
   });
 

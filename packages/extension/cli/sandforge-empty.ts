@@ -70,6 +70,7 @@ import {
 } from './dataOpsAutomationCli.js';
 import { sayDryRunVerdict } from './dryRunVerdict.js';
 import { emptyVerdict } from './moduleVerdicts.js';
+import { maskingsOfStore } from './maskingsOfStore.js';
 import { relayedBy } from './relayWords.js';
 import { refusedLine, wouldBeRefusedLine } from './runRefused.js';
 import { holdOutputWhole } from './wholeOutput.js';
@@ -1106,6 +1107,16 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         // The checkpoint taken first, and what else writes to the org, read
         // from the panel's store; the journals and the lock, the panel's.
         wiring.handlers.setCheckpointStore(store);
+        // The maskings `sandforge dataops` left stopped, which this host's own store does not hold:
+        // an undo tells them of what it brings back.
+        wiring.handlers.setMaskingsElsewhere((orgId) => {
+          const org = wiring.orgManager.getOrg(orgId);
+          return org
+            ? maskingsOfStore({ alias: org.alias, organizationId: org.orgId }, (line) =>
+                say(`warning: ${line}`),
+              )
+            : undefined;
+        });
         wiring.handlers.setEmptyStores({
           journals,
           lock: (organizationId) => store.lock(organizationId, 'empty'),

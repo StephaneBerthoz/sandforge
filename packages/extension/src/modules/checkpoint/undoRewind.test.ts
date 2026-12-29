@@ -1063,6 +1063,7 @@ describe('undoRewind, on the memory org', () => {
   async function rewoundDeleting(
     deleted: Array<{ objectApiName: string; ids: string[] }>,
     trash: () => void,
+    along: Array<{ objectApiName: string; pairs: Array<{ id: string; parent: string }> }> = [],
   ): Promise<{ folder: CheckpointFolder; rewindId: string }> {
     const folder = await checkpointFolder();
     vi.setSystemTime(TR);
@@ -1073,6 +1074,7 @@ describe('undoRewind, on the memory org', () => {
       userId: MEMORY_ORG_USER,
     });
     await journal.deleting(deleted);
+    for (const { objectApiName, pairs } of along) await journal.goingAlong(objectApiName, pairs);
     trash();
     await journal.deleted({ left: async function* () {} });
     await journal.end(0);
@@ -1155,6 +1157,35 @@ describe('undoRewind, on the memory org', () => {
     ]);
     expect(outcome.status).toBe('partial');
     expect(org.inBin('Contact').map((row) => row.Id)).toEqual([N1C]);
+  });
+
+  it('tells, before its first undelete, what comes back with a record it brings back, which it never names to the org', async () => {
+    vi.setSystemTime(LONG_AGO);
+    const org = new MemoryRestoreOrg(CHILDREN, { now: () => Date.now() });
+    org.add('Account', { Id: N1, Name: 'N1' });
+    org.add('Contact', { Id: N1C, LastName: 'N1c', AccountId: N1 });
+    const { folder, rewindId } = await rewoundDeleting(
+      [{ objectApiName: 'Account', ids: [N1] }],
+      () => org.trash('Account', N1),
+      [{ objectApiName: 'Contact', pairs: [{ id: N1C, parent: N1 }] }],
+    );
+    const calls: string[] = [];
+
+    await undoRewind({
+      folder,
+      rewindId,
+      lock,
+      objects: READ_ORDER,
+      org,
+      undelete: (ids) => {
+        calls.push(`undelete ${ids.join()}`);
+        return org.undelete(ids);
+      },
+      alongside: async (ids) => void calls.push(`alongside ${ids.join()}`),
+    });
+
+    expect(calls).toEqual([`alongside ${N1C}`, `undelete ${N1}`]);
+    expect(org.all('Contact').map((row) => row.Id)).toEqual([N1C]);
   });
 
   describe('says the org is as it was before the rewind', () => {

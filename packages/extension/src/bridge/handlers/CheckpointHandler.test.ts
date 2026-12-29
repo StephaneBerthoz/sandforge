@@ -75,6 +75,7 @@ import {
   type MemoryOrgRequest,
 } from '../../test/memoryRemovalOrg.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
+import { openMasking } from '../../test/openMasking.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { uncountedWritesOf } from '../../modules/forge/storageWritten.js';
 
@@ -2312,7 +2313,13 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     masked: string,
     activeAt = T0,
     done = false,
-  ): { h: Harness; set: () => BackupSet; listed: () => Promise<string[]> } {
+  ): {
+    h: Harness;
+    set: () => BackupSet;
+    listed: () => Promise<string[]>;
+    /** Its resume went through its list, and stopped again at `at`. */
+    resumed: (at: number) => Promise<void>;
+  } {
     const config = new ConfigStore(new InMemoryConfigStoreBackend());
     config.initialize();
     const folder = mkdtempSync(join(tmpdir(), 'sandforge-rewind-open-set-'));
@@ -2334,43 +2341,27 @@ describe('CheckpointHandler — the rewind and its undo', () => {
     });
     noAutomation(h);
     h.org.ticking = true;
-    sets.save({
-      setId: 'set-1',
-      kind: 'masking',
+    const { set, listed } = openMasking(config, folder, {
       orgId: registered().id,
-      templateId: 'tpl-1',
-      size: 100,
-      state: 'open',
-      startedAt: new Date(T0).toISOString(),
+      objectApiName,
+      field: masked,
+      lastId: id(objectApiName === 'Account' ? '001' : '500', 9),
+      done,
       lastActivityAt: new Date(activeAt).toISOString(),
-      requestsSpent: 1,
-      objects: [
-        {
-          objectApiName,
-          select: `Id, ${masked}`,
-          done,
-          slices: [
-            {
-              index: 1,
-              lastId: id(objectApiName === 'Account' ? '001' : '500', 9),
-              rows: 9,
-              snapshotId: 'set-1-s0001',
-              state: 'masked',
-              masked: 9,
-              refused: 0,
-              deletedSince: 0,
-              nothingToMask: 0,
-              sizeUsed: 100,
-            },
-          ],
-        },
-      ],
     });
-    const set = (): BackupSet => sets.get('set-1')!;
     return {
       h,
       set,
-      listed: () => new RefusedRows(files, objectApiName).idsOf(set().objects[0]!.slices[0]!),
+      listed,
+      resumed: async (at) => {
+        const now = set();
+        await new RefusedRows(files, objectApiName).settle(
+          now.objects[0].slices[0],
+          await listed(),
+          [],
+        );
+        sets.save({ ...now, lastActivityAt: new Date(at).toISOString() });
+      },
     };
   }
 
@@ -2447,6 +2438,50 @@ describe('CheckpointHandler — the rewind and its undo', () => {
       }),
     ]);
   });
+
+  it.each([
+    ['once it went on since the rewind began', 30, true],
+    ['noting nothing more for one that did nothing since', 0, false],
+  ])(
+    'has the resume of a masking in slices left open mask again what the undo of a rewind puts back, %s',
+    async (_, minutes, told) => {
+      const { h, resumed, listed } = withOpenMasking('Account', 'Name');
+      const checkpointId = await taken(h);
+      changedSince(h);
+      const said = await rewound(h, checkpointId, {});
+      expect(said).toHaveLength(1);
+      // Its resume masked again what the rewind put back, and stopped again: its list is empty.
+      if (minutes > 0) await resumed(T0 + minutes * 60_000);
+      const listedBefore = await listed();
+      expect(listedBefore).toEqual(minutes > 0 ? [] : [id('001', 1)]);
+      const { rewindId } = resultOf(h, 'wv-rewind-1', 'checkpoint:rewind:response');
+
+      await h.send('wv-undo-1', 'checkpoint:undo', {
+        checkpointId,
+        rewindId,
+        acceptAutomation: false,
+        fromPage: true,
+      });
+
+      expect(resultOf(h, 'wv-undo-1', 'checkpoint:undo:response').status).toBe('success');
+      expect(h.org.all('Account').find((row) => row.Id === id('001', 1))?.Name).toBe('Renamed');
+      expect(await listed()).toEqual([id('001', 1)]);
+      const notified = h.posted.filter((m) => m.type === 'notification').map((m) => m.payload);
+      expect(notified.slice(1)).toEqual(
+        told
+          ? [
+              expect.objectContaining({
+                level: 'warning',
+                title: 'Undo of the rewind',
+                message: expect.stringMatching(
+                  /^The masking in slices set-1 is still open, and 1 of the records .+: Resume, on the Masking tab, masks them/,
+                ) as unknown,
+              }),
+            ]
+          : [],
+      );
+    },
+  );
 
   it('has the resume of a masking in slices left open mask again what a pipeline’s Rewind step puts back', async () => {
     const { h, listed } = withOpenMasking('Account', 'Name');

@@ -5,6 +5,7 @@ import { syncRemovalPlan, syncRestorePlan } from './SyncRunCreations';
 import type { BackupReader } from './SyncRunRestore';
 import { MEMORY_ORG_USER, MemoryRemovalOrg } from '../../test/memoryRemovalOrg';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg';
+import type { MaskingsTold } from '../dataops/maskingsTold';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -595,6 +596,42 @@ describe('removeSyncRun, of a run that deleted the record a lookup it does not c
     // Kept with the removal's own stamps: the next removal reads the
     // contact's date as its doing too.
     expect(Object.keys(store.state.removalStamps ?? {})).toContain(REPORT);
+  });
+
+  it('tells the maskings left stopped on the target of each record before it comes back from the bin or gets its values back, held since the run started', async () => {
+    const { org, run: deleting } = synced();
+    const told: string[] = [];
+    const lastNameOf = (id: string): unknown =>
+      org.all('Contact').find((row) => row.Id === id)?.LastName ?? 'in the bin';
+    const maskings = {
+      before: async (
+        objectApiName: string,
+        rows: ReadonlyArray<{ id: string }>,
+        _: unknown,
+        at,
+      ) => {
+        for (const { id } of rows) told.push(`${objectApiName} ${id} ${lastNameOf(id)} ${at}`);
+      },
+      beforeUndelete: async (ids: readonly string[], _: unknown, at) => {
+        for (const id of ids) told.push(`undelete ${id} ${lastNameOf(id)} ${at}`);
+      },
+    } as MaskingsTold;
+
+    const { result } = await removeSyncRun({
+      run: deleting,
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      backups,
+      undelete: (ids) => org.undelete(ids),
+      maskings,
+    });
+
+    expect(result.status).toBe('success');
+    expect(told).toEqual([
+      `undelete ${BOSS} in the bin ${deleting.startedAt}`,
+      `Contact ${REPORT} After ${deleting.startedAt}`,
+    ]);
   });
 
   it('keeps a record someone changed between the run and its removal, before the undelete', async () => {

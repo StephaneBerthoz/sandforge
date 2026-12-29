@@ -1,0 +1,136 @@
+/**
+ * The maskings `sandforge dataops` left stopped, for the other command lines
+ * that put records back in the org: a rewind, its undo, the removal of a Sync
+ * run, the undo of an emptying, a pipeline's Rewind step.
+ *
+ * They are kept in the DataOps store of the command lines, under the alias the
+ * masking was given, while those commands know the org by its Organization Id
+ * and run through a host whose own store holds none of them. Told of each
+ * record before it is put back (`restoredRuns.ts`), a masking left stopped
+ * masks it again once resumed.
+ */
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { ANONYMIZATION_TEMPLATES } from '../src/bridge/templates/anonymizationTemplates.js';
+import { extractErrorMessage } from '../src/core/common/extractErrorMessage.js';
+import type { ConfigStore } from '../src/core/storage/ConfigStore.js';
+import { AnonymizationTemplateStore } from '../src/modules/dataops/AnonymizationTemplateStore.js';
+import { AUTO_PERSONAL_TEMPLATE } from '../src/modules/dataops/automaticTemplate.js';
+import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
+import { MaskingCheckpointStore } from '../src/modules/dataops/MaskingCheckpointStore.js';
+import { everyMaskingTold, type MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
+import { MaskingJournals } from '../src/modules/dataops/maskingWriteAhead.js';
+import { RunsPutBack } from '../src/modules/dataops/restoredRuns.js';
+import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
+import { defaultBackupStoreOf } from './backupStore.js';
+import { fileConfigStore } from './fileConfigStore.js';
+
+/** The org a command puts records back in. */
+export interface OrgPutBack {
+  /** The alias the command names it by; absent, its Organization Id alone tells its maskings. */
+  alias?: string;
+  organizationId: string;
+}
+
+/** Whether two Organization Ids, of 15 or 18 characters, are one org's. */
+function sameOrg(a: string, b: string): boolean {
+  return a.slice(0, 15) === b.slice(0, 15);
+}
+
+/**
+ * The names the store keeps the maskings of an org under: its alias, its
+ * Organization Id, and any other alias a snapshot or a set of it was taken
+ * under.
+ */
+function namesOf(config: ConfigStore, { alias, organizationId }: OrgPutBack): string[] {
+  const names = new Set([...(alias !== undefined ? [alias] : []), organizationId]);
+  const taken = (kept: { orgId?: unknown; organizationId?: unknown } | undefined): void => {
+    if (typeof kept?.orgId !== 'string' || typeof kept.organizationId !== 'string') return;
+    if (sameOrg(kept.organizationId, organizationId)) names.add(kept.orgId);
+  };
+  for (const key of config.getKeysByPrefix('backup:')) {
+    // `backup:<id>` is a snapshot; `backup:<id>:<object>` holds its records.
+    if (!key.slice('backup:'.length).includes(':')) taken(config.get(key));
+  }
+  for (const set of new BackupSetStore(config).list()) taken(set);
+  return [...names];
+}
+
+/**
+ * The maskings left stopped on an org in the store of `sandforge dataops`,
+ * told as one, and said in the command line's words. Undefined when the store
+ * was never made, which is not made here, or does not read, which is said.
+ *
+ * @param say - Where a store that does not read is said.
+ * @param storeDir - The store; the one the commands use when they name none.
+ */
+export function maskingsOfStore(
+  org: OrgPutBack,
+  say: (line: string) => void,
+  storeDir: string = defaultBackupStoreOf(),
+): MaskingsTold | undefined {
+  const listed = join(storeDir, 'snapshots.json');
+  if (!existsSync(listed)) return undefined;
+  try {
+    const config = fileConfigStore(listed);
+    const files = new BackupRecordStore(nodeBackupFiles(storeDir));
+    const checkpoints = new MaskingCheckpointStore(config);
+    const templates = new AnonymizationTemplateStore(config);
+    const all = new BackupSetStore(config);
+    const journals = new MaskingJournals({
+      backups: () => files.directory,
+      checkpoints: () => checkpoints,
+      log: say,
+    });
+    // An alias may name another org than it did, a sandbox refreshed: the set
+    // that says which org it masked is of that org alone.
+    const sets: Pick<BackupSetStore, 'list' | 'get' | 'save'> = {
+      list: (orgId) =>
+        all
+          .list(orgId)
+          .filter(
+            ({ organizationId }) =>
+              organizationId === undefined || sameOrg(organizationId, org.organizationId),
+          ),
+      get: (setId) => all.get(setId),
+      save: (set) => all.save(set),
+    };
+    const shipped = [AUTO_PERSONAL_TEMPLATE, ...ANONYMIZATION_TEMPLATES];
+    const told = everyMaskingTold(
+      namesOf(config, org).map(
+        (orgId) =>
+          new RunsPutBack({
+            orgId,
+            checkpoints,
+            journals,
+            rulesOf: (id) =>
+              checkpoints.keptRules(orgId, id) ??
+              (shipped.find((template) => template.id === id) ?? templates.load(id))?.rules,
+            sets,
+            files,
+          }),
+      ),
+    );
+    if (!told) return undefined;
+    const lines: MaskingsTold['lines'] = () => told.lines(undefined, true);
+    return {
+      before: (...args) => told.before(...args),
+      beforeUndelete: (...args) => told.beforeUndelete(...args),
+      beforeCreate: (...args) => told.beforeCreate(...args),
+      madeAgain: (ids) => told.madeAgain(ids),
+      get touched() {
+        return told.touched;
+      },
+      lines,
+      sentence: () => told.sentence(undefined, true),
+    };
+  } catch (err: unknown) {
+    say(
+      `The maskings kept in ${storeDir} could not be read (${extractErrorMessage(err)}): one left ` +
+        'stopped there is not told of the records put back, and its resume would leave them ' +
+        'unmasked. Give it up, sandforge dataops anonymize --abandon, and run it again.',
+    );
+    return undefined;
+  }
+}

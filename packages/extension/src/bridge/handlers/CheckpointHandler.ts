@@ -91,7 +91,11 @@ import {
   recordWriteRun,
 } from '../../modules/audit/auditTrail.js';
 import { StepCancelledError } from '../../modules/automation/StepExecutor.js';
-import { tellingRuns, type RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import {
+  maskingsSaid,
+  tellingMaskings,
+  type MaskingsTold,
+} from '../../modules/dataops/maskingsTold.js';
 import { removalAuditObjects } from '../../modules/forge/removalOutcome.js';
 import { withRestoreAudit } from '../../modules/sync/SyncRunRestore.js';
 import type { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
@@ -106,6 +110,7 @@ import {
   type MuteLeaseOptions,
 } from '../../modules/forge/AutomationMuteLease.js';
 import type { MuteOfWrites, RewindDeps } from '../../modules/checkpoint/rewindOrg.js';
+import type { UndoCheckpointDeps } from '../../modules/checkpoint/undoCheckpoint.js';
 import type { Connection } from 'jsforce';
 import type { SyncRunKept } from '../../modules/sync/SyncRunCreations.js';
 import { THIS_HOST, writtenElsewhere, type RunWriterHost } from '../../modules/sync/runWriter.js';
@@ -286,11 +291,11 @@ export interface WindowWriters {
    */
   writingTo?: (orgId: string, except?: string) => boolean;
   /**
-   * The masking runs of the registered org DataOps left stopped: a rewind
-   * tells them of each record before it puts it back, so that a resume does
-   * not take it for masked.
+   * The masking runs of the registered org DataOps left stopped: a rewind and
+   * its undo tell them of each record before they put it back, so that a
+   * resume does not take it for masked.
    */
-  maskingRuns?: (orgId: string) => RunsPutBack;
+  maskingRuns?: (orgId: string) => MaskingsTold | undefined;
 }
 
 /** A refusal of an export or an import, by its code, in the words a person reads. */
@@ -545,6 +550,7 @@ async function loadCheckpointModules() {
     loads,
     marks,
     predates,
+    journals,
   ] = await Promise.all([
     import('../../modules/checkpoint/OrgCheckpointStore.js'),
     import('../../modules/checkpoint/takeCheckpoint.js'),
@@ -561,8 +567,10 @@ async function loadCheckpointModules() {
     import('../../modules/frozendataset/loadRecords.js'),
     import('../../modules/checkpoint/dataChangeMarks.js'),
     import('../../modules/checkpoint/undoPredates.js'),
+    import('../../modules/checkpoint/rewindJournal.js'),
   ]);
   return {
+    rewindBeganAt: journals.rewindBeganAt,
     changedSince: marks.changedSince,
     dataChangesOf: marks.dataChangesOf,
     maskedAsideOf: marks.maskedAsideOf,
@@ -628,19 +636,45 @@ type CheckpointModules = Awaited<ReturnType<typeof loadCheckpointModules>>;
  * with its values, and a masking an earlier version killed on its way kept no
  * word of the fields it wrote over, which are given back unasked.
  */
-async function tellingMaskings(
+async function rewindTelling(
   m: CheckpointModules,
   conn: Connection,
-  maskings: RunsPutBack | undefined,
+  maskings: MaskingsTold | undefined,
   rewind: { folder: CheckpointFolder; checkpoint: OrgCheckpoint; acceptUnmask?: boolean },
-): Promise<Pick<RewindDeps, 'org' | 'undelete'>> {
+): Promise<Pick<RewindDeps, 'org' | 'undelete' | 'alongside'>> {
   const org = m.rewindOrgOf(conn);
   const undelete = (ids: string[]): Promise<unknown> => conn.soap.undelete(ids);
   if (!maskings) return { org, undelete };
   const { maskedSince } = m.changedSince(await m.dataChangesOf(rewind.folder), rewind.checkpoint);
   const aside = m.maskedAsideOf(maskedSince, rewind.acceptUnmask === true);
-  return tellingRuns(maskings, org, undelete, aside);
+  return tellingMaskings(maskings, org, undelete, { ...(aside ? { aside } : {}) });
 }
+
+/**
+ * What the undo of a rewind writes the org through, the maskings left stopped
+ * told as a rewind tells them. The values it gives back are those the org held
+ * as the rewind began: a masking that did nothing since had left them so.
+ */
+async function undoTelling(
+  m: CheckpointModules,
+  conn: Connection,
+  maskings: MaskingsTold | undefined,
+  undone: { folder: CheckpointFolder; rewindId: string },
+): Promise<Pick<UndoCheckpointDeps, 'org' | 'undelete' | 'alongside'>> {
+  // A journal that does not read is the undo's own to refuse.
+  const heldAt = maskings
+    ? await m.rewindBeganAt(undone.folder, undone.rewindId).catch(() => undefined)
+    : undefined;
+  return tellingMaskings(
+    maskings,
+    m.rewindOrgOf(conn),
+    (ids) => conn.soap.undelete(ids),
+    heldAt !== undefined ? { heldAt } : {},
+  );
+}
+
+/** The title of the notifications that say what a rewind told the maskings left stopped. */
+export const MASKINGS_OF_A_REWIND = 'Rewind';
 
 /** What a request accepts of what DataOps changed since, and the date of the list it was accepted on. */
 function sinceAcceptedOf(asked: SinceAccepted): SinceAccepted {
@@ -1427,7 +1461,7 @@ export class CheckpointHandler implements DomainHandler {
     const operationId = `checkpoint:pipeline:${randomUUID()}`;
     const { grant, origin } = request;
     /** The maskings of the org left stopped, told of what the rewind puts back. */
-    let maskings: RunsPutBack | undefined;
+    let maskings: MaskingsTold | undefined;
     try {
       const m = await this.modules();
       const read = pipelineRewindStepConfigSchema.safeParse(request.config);
@@ -1584,7 +1618,7 @@ export class CheckpointHandler implements DomainHandler {
           maskings = this.writers.maskingRuns?.(org.id);
           const outcome = await m.rewindOrg(
             {
-              ...(await tellingMaskings(m, conn, maskings, { folder, checkpoint })),
+              ...(await rewindTelling(m, conn, maskings, { folder, checkpoint })),
               store,
               readAutomation: (written) => this.readAutomation(org.id, written),
               runWriting: this.runWriting(
@@ -3230,7 +3264,7 @@ export class CheckpointHandler implements DomainHandler {
     // Held from the request on: the page offers Stop as soon as it asks.
     const pending = registry?.holdUntilStart(msg.id);
     /** The maskings of the org left stopped, told of what the rewind puts back. */
-    let maskings: RunsPutBack | undefined;
+    let maskings: MaskingsTold | undefined;
     try {
       const m = await this.modules();
       const store = await this.openedStore();
@@ -3271,7 +3305,7 @@ export class CheckpointHandler implements DomainHandler {
           const acceptUnmask = parsed.acceptUnmask === true;
           const outcome = await m.rewindOrg(
             {
-              ...(await tellingMaskings(m, conn, maskings, { folder, checkpoint, acceptUnmask })),
+              ...(await rewindTelling(m, conn, maskings, { folder, checkpoint, acceptUnmask })),
               store,
               readAutomation: (objects) => this.readAutomation(org.id, objects),
               runWriting: this.runWriting(
@@ -3329,11 +3363,14 @@ export class CheckpointHandler implements DomainHandler {
     }
   }
 
-  /** Says of a rewind that ended, stopped part way too, what the maskings still open mask again. */
-  private sayMaskings(maskings: RunsPutBack | undefined, voice?: 'page'): void {
-    for (const line of maskings?.lines(voice, false) ?? []) {
-      const said = `${line.charAt(0).toUpperCase()}${line.slice(1)}.`;
-      sendNotification(this.deps, 'warning', 'Rewind', said, { autoDismissMs: null });
+  /** Says of a rewind or an undo that ended, stopped part way too, what the maskings still open mask again. */
+  private sayMaskings(
+    maskings: MaskingsTold | undefined,
+    voice?: 'page',
+    title: string = MASKINGS_OF_A_REWIND,
+  ): void {
+    for (const said of maskingsSaid(maskings, voice, false)) {
+      sendNotification(this.deps, 'warning', title, said, { autoDismissMs: null });
     }
   }
 
@@ -3344,6 +3381,8 @@ export class CheckpointHandler implements DomainHandler {
     const registry = this.deps.infraServices?.backgroundRegistry;
     // Held from the request on: the page offers Stop as soon as it asks.
     const pending = registry?.holdUntilStart(msg.id);
+    /** The maskings of the org left stopped, told of what the undo puts back. */
+    let maskings: MaskingsTold | undefined;
     try {
       const m = await this.modules();
       const store = await this.openedStore();
@@ -3368,10 +3407,11 @@ export class CheckpointHandler implements DomainHandler {
         checkpoint,
         `Undoing the rewind of ${orgName} to '${checkpoint.name}'`,
         async (signal, onProgress) => {
+          maskings = this.writers.maskingRuns?.(org.id);
+          const { rewindId } = parsed;
           const outcome = await m.undoCheckpoint(
             {
-              org: m.rewindOrgOf(conn),
-              undelete: (ids) => conn.soap.undelete(ids),
+              ...(await undoTelling(m, conn, maskings, { folder, rewindId })),
               store,
               readAutomation: (objects) => this.readAutomation(org.id, objects),
               runWriting: this.runWriting(
@@ -3419,6 +3459,11 @@ export class CheckpointHandler implements DomainHandler {
       this.fail(msg, err, 'UNDO_ERROR');
     } finally {
       pending?.release();
+      this.sayMaskings(
+        maskings,
+        parsed.fromPage === true ? 'page' : undefined,
+        'Undo of the rewind',
+      );
     }
   }
 

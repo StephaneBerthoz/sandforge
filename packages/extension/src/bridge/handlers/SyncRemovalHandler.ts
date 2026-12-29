@@ -28,6 +28,7 @@ import {
   PRODUCTION_GUARD_MISSING,
   buildResponse,
   sendHandlerError,
+  sendNotification,
   sendOperationCompleted,
   sendOperationProgress,
   sendOperationStarted,
@@ -55,6 +56,7 @@ import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.j
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { recordWriteRun } from '../../modules/audit/auditTrail.js';
+import { maskingsSaid, type MaskingsTold } from '../../modules/dataops/maskingsTold.js';
 import { removalOrg, setBackToDraftOf } from '../../modules/forge/ForgeRunRemoval.js';
 import {
   removalAuditObjects,
@@ -194,6 +196,8 @@ export class SyncRemovalHandler implements DomainHandler {
   private creations?: SyncRunCreations;
   /** The runs of the other modules on an org, for a sweep to be told of them; none until set. */
   private otherModuleRuns: OtherModuleRuns = () => Promise.resolve([]);
+  /** The DataOps maskings left stopped on an org, which a removal tells; none until set. */
+  private maskingRuns?: (orgId: string) => MaskingsTold | undefined;
   /** The DataOps backup store, where a run kept the values it wrote over. */
   private backups?: BackupReader;
   private registry?: BackgroundOperationRegistry;
@@ -881,6 +885,11 @@ export class SyncRemovalHandler implements DomainHandler {
     return keptRunsOn((await this.creations?.list().catch(() => [])) ?? [], targetOrgId);
   }
 
+  /** Where the DataOps maskings left stopped on an org are read from, which a removal tells. */
+  setMaskingRuns(maskingRuns: (orgId: string) => MaskingsTold | undefined): void {
+    this.maskingRuns = maskingRuns;
+  }
+
   /** Where the runs of the other modules on an org are read from, for a sweep to be told of them. */
   setOtherModuleRuns(runs: OtherModuleRuns): void {
     this.otherModuleRuns = runs;
@@ -1405,6 +1414,8 @@ export class SyncRemovalHandler implements DomainHandler {
      */
     const call = restCallUnderWay(run);
     const clock = orgClock();
+    /** The maskings left stopped on the target, told of what the removal puts back. */
+    const maskings = this.maskingRuns?.(orgId);
 
     try {
       const conn = await getJsforceConnection(orgId, this.deps.orgRegistry, this.deps.orgManager);
@@ -1513,6 +1524,7 @@ export class SyncRemovalHandler implements DomainHandler {
         earlierRuns: earlierRunsOf(run, await store.list().catch(() => [])),
         // What it deleted, as the source had deleted them, comes back from the recycle bin.
         undelete: (ids) => conn.soap.undelete(ids),
+        ...(maskings ? { maskings } : {}),
         ...(sweepParts
           ? {
               // The removal's sizes and smaller calls, which the sweep spends with it.
@@ -1650,6 +1662,10 @@ export class SyncRemovalHandler implements DomainHandler {
       this.liveTracker?.fail(operationId, extractErrorMessage(error));
     } finally {
       settle(runError);
+      // Said of a removal stopped part way too: what it gave back is in clear.
+      for (const said of maskingsSaid(maskings, 'page', false)) {
+        sendNotification(this.deps, 'warning', 'Remove run', said, { autoDismissMs: null });
+      }
     }
   }
 }

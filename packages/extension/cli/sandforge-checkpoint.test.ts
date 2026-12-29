@@ -1052,9 +1052,9 @@ describe('previewLines', () => {
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[0]).toContain(
       'given back as --accept-unmask asks, the org unmasked',
     );
-    // A masking left part way takes them for masked, and its resume said it ended a success.
+    // A masking kept elsewhere takes them for masked, and its resume said it ended a success.
     expect(changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } })[1]).toMatch(
-      /^ {2}a DataOps masking of these records stopped part way is not told of it, .+: give it up, .*dataops\S* anonymize --abandon, and run it again$/,
+      /^ {2}a masking of these records .*dataops\S* left stopped is told of it, and masks them again once resumed; one stopped in VS Code, or kept in another --store, is not told, .+: give it up where it was run, and run it again$/,
     );
     expect(changedSinceLines({ maskedSince })).toHaveLength(1);
     expect(changedSinceLines({})).toEqual([]);
@@ -1079,10 +1079,10 @@ describe('previewLines', () => {
     expect(left[0]).toContain('rewind --accept-unmask makes it with its price from before');
 
     const given = changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } });
-    // The price from before is back in the org: a masking left open is not told of it either.
+    // The price from before is back in the org: a masking left open elsewhere is not told of it either.
     expect(given).toEqual([
       expect.any(String),
-      expect.stringContaining('stopped part way is not told of it'),
+      expect.stringContaining('one stopped in VS Code, or kept in another --store, is not told'),
     ]);
     expect(given[0]).toContain('a product made again gets its price from before the masking');
     expect(given[0]).toContain('one still in the org keeps the price it has');
@@ -1134,10 +1134,10 @@ describe('previewLines', () => {
     expect(left[0]).toContain('rewind --accept-unmask brings it back');
 
     const given = changedSinceLines({ maskedSince: { ...maskedSince, givenBack: true } });
-    // A value from before may be back in the org: a masking left open is not told of it either.
+    // A value from before may be back in the org: a masking left open elsewhere is not told of it either.
     expect(given).toEqual([
       expect.any(String),
-      expect.stringContaining('stopped part way is not told of it'),
+      expect.stringContaining('one stopped in VS Code, or kept in another --store, is not told'),
     ]);
     expect(given[0]).toContain('has the value it was deleted with');
     expect(given[0]).not.toContain('the org unmasked');

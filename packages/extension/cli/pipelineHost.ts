@@ -40,6 +40,8 @@ import { fileConfigStore } from './fileConfigStore.js';
 import { setCommandLineSurface } from './auditTrail.js';
 import { journalDirOf } from './journalDir.js';
 import { defaultBackupStoreOf, openBackupStore } from './backupStore.js';
+import { maskingsOfStore } from './maskingsOfStore.js';
+import { MASKINGS_OF_A_REWIND } from '../src/bridge/handlers/CheckpointHandler.js';
 import type { InfraServices } from '../src/bridge/ExtensionHandlers.js';
 import { BackgroundOperationRegistry } from '../src/core/engine/BackgroundOperationRegistry.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
@@ -143,7 +145,14 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
     // A run waits as long as it lasts: an Approval waits up to a day.
     waitMs: 0,
     typeScratchOrgs: true,
-    ...(options.onPost ? { onPost: options.onPost } : {}),
+    onPost: (message) => {
+      // What a Rewind step told the maskings left stopped: no window shows it here.
+      if (message.type === 'notification') {
+        const { title, message: said } = (message.payload ?? {}) as Record<string, unknown>;
+        if (title === MASKINGS_OF_A_REWIND) options.log(`[WARN] ${String(said)}`);
+      }
+      options.onPost?.(message);
+    },
     services: {
       // No age: the retention would drop from the list what stays on disk.
       getSandforgeSetting:
@@ -184,6 +193,13 @@ export function createPipelineHost(options: PipelineHostOptions): PipelineHost {
         },
       } as Partial<InfraServices> as InfraServices);
       wiring.handlers.setBackgroundRegistry(registry);
+      // Those `sandforge dataops` left stopped, which this host's own store does not hold.
+      wiring.handlers.setMaskingsElsewhere((orgId) => {
+        const org = wiring.orgManager.getOrg(orgId);
+        if (!org) return undefined;
+        const warn = (line: string): void => options.log(`[WARN] ${line}`);
+        return maskingsOfStore({ alias: org.alias, organizationId: org.orgId }, warn, backupDir);
+      });
       if (options.keepsBackups === true) {
         wiring.handlers.setBackupRecordStore(new KeptBackupFolder(nodeBackupFiles(backupDir)));
       } else {

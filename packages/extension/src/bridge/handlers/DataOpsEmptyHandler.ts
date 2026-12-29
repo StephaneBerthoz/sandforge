@@ -62,6 +62,7 @@ import { defaultEmptyRoot, EmptyJournalStore } from '../../modules/dataops/empty
 import { emptyOrgOf, type EmptyOrg } from '../../modules/dataops/empty/emptyOrg.js';
 import { EmptyPreviewStore } from '../../modules/dataops/empty/emptyPreviews.js';
 import { emptyScopeOf } from '../../modules/dataops/empty/emptyScope.js';
+import type { MaskingsTold } from '../../modules/dataops/maskingsTold.js';
 
 /** How long the read of what the org runs may take: Seed's, Forge's and a cleanup's bound. */
 const AUTOMATION_TIMEOUT_MS = 60_000;
@@ -193,6 +194,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
   private muteLeases: MuteLeaseOptions = {};
   private checkpoints?: Pick<BeforeRunCheckpoints, 'scope' | 'take' | 'settle'>;
   private runWriting?: EmptyRunWriting;
+  private maskingRuns?: (orgId: string) => MaskingsTold | undefined;
   private stores?: EmptyStores;
   private orgOf: (conn: Connection, orgId: string) => EmptyOrg = (conn, orgId) =>
     emptyOrgOf(conn, orgId, 'dataops:empty');
@@ -224,6 +226,11 @@ export class DataOpsEmptyHandler implements DomainHandler {
   /** What else of this machine writes to an org, as the checkpoints read it. */
   setRunWriting(runWriting: EmptyRunWriting): void {
     this.runWriting = runWriting;
+  }
+
+  /** Where the maskings left stopped on an org are read from, which an undo tells. */
+  setMaskingRuns(maskingRuns: (orgId: string) => MaskingsTold | undefined): void {
+    this.maskingRuns = maskingRuns;
   }
 
   /** Where the journals are kept and the lock is taken, in place of the home directory's. */
@@ -365,6 +372,7 @@ export class DataOpsEmptyHandler implements DomainHandler {
       ),
       muteLeases: this.muteLeases,
       ...(voice ? { voice } : {}),
+      ...(this.maskingRuns ? { maskingRuns: this.maskingRuns } : {}),
       ...(this.checkpoints ? { checkpoints: this.checkpoints } : {}),
       askGuard: async (question) => {
         const guard = this.deps.infraServices?.productionGuard;

@@ -27,7 +27,11 @@ import {
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { MemoryRemovalOrg } from '../../test/memoryRemovalOrg.js';
+import { MaskingCheckpointStore } from '../../modules/dataops/MaskingCheckpointStore.js';
+import { RunsPutBack } from '../../modules/dataops/restoredRuns.js';
+import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { MemoryRestoreOrg } from '../../test/memoryRestoreOrg.js';
+import { openMasking } from '../../test/openMasking.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 
 vi.mock('../../logger.js', () => ({
@@ -847,6 +851,44 @@ describe('SyncRemovalHandler', () => {
       expect(info()).toMatchObject({ overwritten: 1, putBackNotKept: 1 });
       expect(info()?.putBack).toBeUndefined();
       expect(info()?.putBackKeptUntil).toBeUndefined();
+    });
+
+    it('has the resume of a masking left open mask again what it gave back, and says so', async () => {
+      const { listed } = openMasking(store, dir, {
+        orgId: TARGET,
+        objectApiName: 'Account',
+        field: 'Name',
+        lastId: fakeId('001', 9),
+        // Went on after the run: the value the run kept is from before it.
+        lastActivityAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      });
+      handler.setMaskingRuns(
+        (orgId) =>
+          new RunsPutBack({
+            orgId,
+            checkpoints: new MaskingCheckpointStore(store),
+            journals: { adopted: () => new MaskingCheckpointStore(store) },
+            sets: new BackupSetStore(store),
+            files: new BackupRecordStore(nodeBackupFiles(dir)),
+          }),
+      );
+
+      await handler.handle(buildMsg('sync:remove', { runId: 'run-over' }));
+
+      expect(answer()?.status).toBe('success');
+      expect(await listed()).toEqual([HELD]);
+      expect(
+        posted<BaseMessage & { payload: unknown }>('notification').map((m) => m.payload),
+      ).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          title: 'Remove run',
+          message:
+            'The masking in slices set-1 is still open, and 1 of the records it had handled hold ' +
+            'their values again: Resume, on the Masking tab, masks them, and Abandon leaves them ' +
+            'as they are now.',
+        }),
+      ]);
     });
 
     it('gives the record its values back, records it updated in the audit trail, and is not offered again', async () => {

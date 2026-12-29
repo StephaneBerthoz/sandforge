@@ -1278,6 +1278,27 @@ sends no Bulk API batch.
   a set taken by one is not listed by the other, and a run is resumed, given
   up and restored where it began
 
+#### Told of what comes back
+
+A masking left stopped is told of the records other acts put back, before each
+is written: a restore of another backup, a rewind and its undo, the removal of
+a Sync run, the undo of an emptying. One in slices masks them again once
+resumed; one of whole objects that had handled them starts over. The act says
+which. A masking that did nothing since the values put back were read had left
+them as they are, and is not told.
+
+- **Each side tells its own.** The page and the pipelines it runs tell the
+  maskings of this editor. `sandforge checkpoint`, `sync --remove`, `empty
+  --undo` and `sandforge pipeline` tell those of `sandforge dataops` in its
+  own store, and not those run with another `--store`. Give up a masking the
+  act did not tell, where it was run, then run it again: its resume would
+  leave these records unmasked
+- **Brought back with its parent.** A record the recycle bin gives back
+  because the record it hangs from came back is told by a rewind and by its
+  undo. A restore, the removal of a Sync run and the undo of an emptying tell
+  the records they name themselves: after one of them, run the masking again
+  rather than resume it when a record came back that way
+
 #### In slices from the command line
 
 `sandforge dataops anonymize --slices` masks in slices of `--max-records`
@@ -1984,7 +2005,8 @@ brings back, and, once the run went through, what its simulation said no undo
 would bring back. An activated order, set back to Draft before its delete, is
 given its status back once everything is back, an update the org's automation
 fires on, asked about first as the rest is; one the org will not take back is
-named, and the undo ends **partial**. An earlier version kept no status: the
+named, and the undo ends **partial**. A masking left stopped is told of what
+comes back ([Told of what comes back](#told-of-what-comes-back)). An earlier version kept no status: the
 undo of an emptying it ran names each order it brought back that is in Draft,
 which may have been activated before, and ends **partial** too; with none, it
 says nothing of orders. It reaches the org's last emptying alone: once a run ends,

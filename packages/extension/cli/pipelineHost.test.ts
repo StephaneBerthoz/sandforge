@@ -28,6 +28,10 @@ import { ConfigStore } from '../src/core/storage/ConfigStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../src/modules/dataops/BackupRecordStore.js';
 import { UnlistedBackups } from '../src/modules/dataops/unlistedBackups.js';
 import { InMemoryConfigStoreBackend } from '../src/test/InMemoryConfigStoreBackend.js';
+import { ExtensionHandlers } from '../src/bridge/ExtensionHandlers.js';
+import type { WindowWriters } from '../src/bridge/handlers/CheckpointHandler.js';
+import type { MaskingsTold } from '../src/modules/dataops/maskingsTold.js';
+import { openMasking } from '../src/test/openMasking.js';
 
 /*
  * The host a pipeline file runs in, and what the file is put into it as: its
@@ -515,6 +519,58 @@ describe('createPipelineHost', () => {
             (message.payload as { operationId?: string }).operationId === 'cli-run-1',
         ),
       ).toBe(true);
+    } finally {
+      pipelineHost.dispose();
+    }
+  });
+
+  it('has a Rewind step tell the maskings sandforge dataops left open in its backups folder, and says it in the log, where no window shows it', async () => {
+    const logged: string[] = [];
+    const backupDir = join(dir, 'backups');
+    mkdirSync(backupDir, { recursive: true });
+    const { listed } = openMasking(fileConfigStore(join(backupDir, 'snapshots.json')), backupDir, {
+      orgId: 'UAT',
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: '003000000000009AAA',
+      lastActivityAt: new Date().toISOString(),
+    });
+    const wired = vi.spyOn(ExtensionHandlers.prototype, 'setMaskingsElsewhere');
+    const pipelineHost = createPipelineHost({
+      storeDir: join(dir, 'store'),
+      backupDir,
+      log: (line) => logged.push(line),
+      setting: <T>(_key: string, fallback: T): T => fallback,
+      notify: () => undefined,
+      sandforgeVersion: '1.81.0',
+    });
+    try {
+      const org = registered('Sandbox');
+      await pipelineHost.orgRegistry.saveOrg(org, {
+        loginUrl: 'https://example.my.salesforce.com',
+        instanceUrl: 'https://example.my.salesforce.com',
+        accessToken: 'not-a-token',
+        username: 'tester@example.com',
+      });
+      // What the step's rewind does with them, as its handler reaches them.
+      const rewinds = (
+        wired.mock.contexts[0] as unknown as {
+          checkpointHandler: {
+            writers: WindowWriters;
+            sayMaskings: (maskings: MaskingsTold | undefined) => void;
+          };
+        }
+      ).checkpointHandler;
+      const maskings = rewinds.writers.maskingRuns?.(org.id);
+      await maskings?.before('Contact', [{ id: '003000000000003AAA', fields: ['Email'] }]);
+      rewinds.sayMaskings(maskings);
+
+      expect(await listed()).toEqual(['003000000000003AAA']);
+      expect(logged).toEqual([
+        expect.stringMatching(
+          /^\[WARN\] The masking in slices set-1 is still open, .+ run again as it was with --resume, masks them/,
+        ),
+      ]);
     } finally {
       pipelineHost.dispose();
     }

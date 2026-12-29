@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,7 +10,9 @@ import type {
 } from '@sandforge/shared';
 
 import { commandOf } from './invocation.js';
+import { defaultBackupStoreOf } from './backupStore.js';
 import { fileConfigStore } from './fileConfigStore.js';
+import { openMasking } from '../src/test/openMasking.js';
 import { createPanelHost, orgFromIdentity } from './panelHost.js';
 import type { PanelHost, PanelHostOptions, PanelHostWiring, PanelRequest } from './panelHost.js';
 import {
@@ -849,6 +851,37 @@ describe('sandforge-empty: a Partial Copy or Full sandbox', () => {
     expect(copy.sent.map((request) => request.type)).toEqual(['dataops:empty:preview']);
     expect(JSON.parse(whole.stdout)).not.toHaveProperty('refused');
     expect(scratch.sent.map((request) => request.type)).toEqual(['dataops:empty:preview']);
+  });
+
+  it('has the resume of a masking sandforge dataops left open mask again what an undo brings back', async () => {
+    const h = harness();
+    const ran = await h.run('--target', 'DEV', '--objects', 'Contact', '--yes', '--json');
+    const { result } = JSON.parse(ran.stdout) as { result: DataOpsEmptyRunResult };
+    const storeDir = defaultBackupStoreOf();
+    mkdirSync(storeDir, { recursive: true });
+    const { listed } = openMasking(fileConfigStore(join(storeDir, 'snapshots.json')), storeDir, {
+      orgId: 'DEV',
+      objectApiName: 'Contact',
+      field: 'Email',
+      lastId: '003zzzzzzzzzzzzAAA',
+      lastActivityAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    try {
+      const undone = await h.run('--target', 'DEV', '--undo', result.runId, '--yes', '--json');
+
+      expect((await listed()).sort()).toEqual(h.org.live('Contact').sort());
+      expect(JSON.parse(undone.stdout)).toMatchObject({
+        result: {
+          notes: expect.arrayContaining([
+            expect.stringMatching(
+              /^The masking in slices set-1 is still open, and 3 of the records .+ run again as it was with --resume, masks them/,
+            ),
+          ]) as unknown,
+        },
+      });
+    } finally {
+      rmSync(storeDir, { recursive: true, force: true });
+    }
   });
 
   it('refuses to take up a whole org’s run there, exit 1, and still undoes it: an undo deletes nothing', async () => {

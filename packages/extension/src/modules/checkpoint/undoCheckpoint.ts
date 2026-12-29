@@ -125,6 +125,8 @@ export interface UndoCheckpointDeps {
   org: RewindOrg;
   /** Takes records out of the recycle bin by their ids (`conn.soap.undelete`). */
   undelete: UndeleteCall;
+  /** Told, before the first undelete, of the records that come back with one it brings back. */
+  alongside?: (ids: readonly string[]) => Promise<void>;
   /** The store the checkpoint is kept in: the org's lock, and the checkpoint's last rewind. */
   store: Pick<OrgCheckpointStore, 'lock' | 'update'>;
   /**
@@ -720,6 +722,7 @@ export async function undoCheckpoint(
             org: count.org,
             own: rewindWriters(checkpoint.takenBy, userId),
             undelete: count.undelete,
+            ...(deps.alongside ? { alongside: deps.alongside } : {}),
             // Half of what the requests it read leave past its own, for the
             // calls a limit of the org's automation has it send smaller.
             splitting: limitSplitting(

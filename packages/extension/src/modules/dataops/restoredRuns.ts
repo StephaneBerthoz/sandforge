@@ -120,8 +120,9 @@ export class RunsPutBack {
    *
    * @param undeleted - Whether they come back from the recycle bin, with the
    *   values they were deleted with.
-   * @param deletedAfter - Of those, an instant each was deleted after: a run
-   *   that did nothing since had left them as they are, masked or to come.
+   * @param heldAt - An instant the org held those values at, or each was
+   *   deleted after: a run that did nothing since had left them as they are,
+   *   masked or to come.
    * @throws When what a resume needs could not be kept: the records are then
    *   not to be written, or the resume would leave them in clear.
    */
@@ -129,7 +130,7 @@ export class RunsPutBack {
     objectApiName: string,
     rows: readonly RowPutBack[],
     undeleted = false,
-    deletedAfter?: string,
+    heldAt?: string,
   ): Promise<void> {
     if (rows.length === 0) return;
     const { orgId, checkpoints, journals } = this.deps;
@@ -140,12 +141,12 @@ export class RunsPutBack {
       const ids = rows
         .filter(({ fields }) => !fields || mayMask(rules, objectApiName, fields))
         .map(({ id }) => id);
-      if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids, deletedAfter)) {
+      if (checkpoints.forgetPutBack(orgId, templateId, objectApiName, ids, heldAt)) {
         this.forgotten = true;
       }
     }
     await this.eachOpen(objectApiName, async (set) => {
-      if (endedBy(set.lastActivityAt, deletedAfter)) return;
+      if (endedBy(set.lastActivityAt, heldAt)) return;
       await this.noteInSet(set, objectApiName, rows, undeleted);
     });
   }
@@ -249,8 +250,13 @@ export class RunsPutBack {
    * @param aside - Of a rewind that sets masked fields aside, what it leaves
    *   in the recycle bin: of its objects, it brings back none deleted before
    *   the last masking of that object it knows of ended.
+   * @param heldAt - As {@link before} takes it: of the two, the later counts.
    */
-  async beforeUndelete(ids: readonly string[], aside?: MaskedAside): Promise<void> {
+  async beforeUndelete(
+    ids: readonly string[],
+    aside?: MaskedAside,
+    heldAt?: string,
+  ): Promise<void> {
     const { orgId, checkpoints, sets } = this.deps;
     const objects = new Map<string, string>();
     const know = (objectApiName: string, id: string | undefined): void => {
@@ -264,7 +270,10 @@ export class RunsPutBack {
     }
     for (const [prefix, objectApiName] of objects) {
       const rows = ids.filter((id) => id.startsWith(prefix)).map((id) => ({ id }));
-      await this.before(objectApiName, rows, true, maskingEndOf(aside, objectApiName));
+      const after = [maskingEndOf(aside, objectApiName), heldAt]
+        .filter((at) => at !== undefined)
+        .sort((a, b) => Date.parse(a) - Date.parse(b));
+      await this.before(objectApiName, rows, true, after.at(-1));
     }
   }
 
@@ -476,24 +485,27 @@ function takeOff(slice: BackupSlice, rows: number, undeleted: boolean): void {
   }
 }
 
+/** The writes of an org an act puts records back through. */
+interface WritesBack {
+  update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+  create?(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
+}
+
 /**
- * What a rewind writes through, `runs` told of each record before it is put
- * back: an update sends the fields the org holds otherwise, a create those a
- * record it deleted is made again with.
+ * What a rewind, its undo or a removal writes through, `runs` told of each
+ * record before it is put back: an update sends the fields the org holds
+ * otherwise, a create those a record it deleted is made again with.
  *
- * @param aside - What the rewind leaves in the recycle bin of the fields
+ * @param aside - What a rewind leaves in the recycle bin of the fields
  *   masked since, when it sets them aside.
+ * @param heldAt - As {@link RunsPutBack.before} takes it.
  */
-export function tellingRuns<
-  Org extends {
-    update(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
-    create(objectApiName: string, records: Array<Record<string, unknown>>): Promise<unknown>;
-  },
->(
+export function tellingRuns<Org extends WritesBack>(
   runs: Pick<RunsPutBack, 'before' | 'beforeUndelete' | 'beforeCreate' | 'madeAgain'>,
   org: Org,
   undelete: (ids: string[]) => Promise<unknown>,
   aside?: MaskedAside,
+  heldAt?: string,
 ): { org: Org; undelete: (ids: string[]) => Promise<unknown> } {
   const told = Object.create(org) as Org;
   told.update = async (objectApiName, records) => {
@@ -502,26 +514,30 @@ export function tellingRuns<
       records.flatMap(({ Id, ...fields }) =>
         typeof Id === 'string' ? [{ id: Id, fields: Object.keys(fields) }] : [],
       ),
+      false,
+      heldAt,
     );
     return org.update(objectApiName, records);
   };
-  told.create = async (objectApiName, records) => {
-    await runs.beforeCreate(
-      objectApiName,
-      records.map((record) => Object.keys(record).filter((field) => record[field] !== null)),
-    );
-    const answer = await org.create(objectApiName, records);
-    runs.madeAgain(
-      saveAnswersOf(answer).flatMap(({ success, id }) =>
-        success === true && typeof id === 'string' ? [id] : [],
-      ),
-    );
-    return answer;
-  };
+  if (org.create) {
+    told.create = async (objectApiName, records) => {
+      await runs.beforeCreate(
+        objectApiName,
+        records.map((record) => Object.keys(record).filter((field) => record[field] !== null)),
+      );
+      const answer = await org.create?.(objectApiName, records);
+      runs.madeAgain(
+        saveAnswersOf(answer).flatMap(({ success, id }) =>
+          success === true && typeof id === 'string' ? [id] : [],
+        ),
+      );
+      return answer;
+    };
+  }
   return {
     org: told,
     undelete: async (ids) => {
-      await runs.beforeUndelete(ids, aside);
+      await runs.beforeUndelete(ids, aside, heldAt);
       return undelete(ids);
     },
   };
