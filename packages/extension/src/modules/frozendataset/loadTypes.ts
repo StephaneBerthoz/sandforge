@@ -391,7 +391,10 @@ export interface PicklistAdjustment {
   referenceId: string;
   /** The rejected value (dataset side). */
   value: string;
-  /** Rule applied, as declared in the configuration. */
+  /**
+   * Rule applied, as declared in the configuration; of a field the target
+   * requires, which is never cleared, the replacement written instead.
+   */
   rule: PicklistRule;
   /** 'global': inactive in describe; 'record-type': active globally but not assigned to the RT (UI API). */
   scope: 'global' | 'record-type';

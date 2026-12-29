@@ -233,6 +233,85 @@ describe('SchemaAligner — restricted picklists', () => {
     expect(result.adjustments[0]).toMatchObject({ scope: 'global', value: 'A;B;C' });
   });
 
+  describe('of a field the target requires', () => {
+    // Emptied, the record was refused whole, with what hangs from it: no
+    // default fills a field some records of the dataset hold.
+    const required = { ...statusField, nillable: false };
+    const spare = { value: 'Dormant', active: true };
+    const records: FrozenRecord[] = ['Retired', 'Active', 'Unheard of'].map((Status__c, i) => ({
+      referenceId: `Contact-00000${i + 1}`,
+      fields: { Status__c },
+    }));
+    const align = (over: Partial<SchemaAlignObjectInput>, picklistValues = vi.fn()) =>
+      new SchemaAligner({ query: vi.fn(), describe: vi.fn(), picklistValues }).alignObject(
+        makeInput({ records, describe: makeDescribe([required]), ...over }),
+      );
+    const written = ({ alignedRecords }: { alignedRecords: Array<Record<string, unknown>> }) =>
+      alignedRecords.map((record) => record.Status__c);
+
+    it('writes the first active value of its list in place of one it does not take, and lists what it wrote', async () => {
+      const result = await align({});
+
+      expect(written(result)).toEqual(['Active', 'Active', 'Active']);
+      expect(result.adjustments.map((a) => [a.referenceId, a.value, a.rule])).toEqual([
+        ['Contact-000001', 'Retired', { action: 'replace', value: 'Active' }],
+        ['Contact-000003', 'Unheard of', { action: 'replace', value: 'Active' }],
+      ]);
+      expect(result.missingRequired).toEqual([]);
+    });
+
+    it('writes the default declared for it, when its list holds it, and the first of the list otherwise', async () => {
+      const describe = makeDescribe([
+        { ...required, picklistValues: [...(required.picklistValues ?? []), spare] },
+      ]);
+
+      expect(written(await align({ describe, defaultFor: () => 'Dormant' }))).toEqual([
+        'Dormant',
+        'Active',
+        'Dormant',
+      ]);
+      expect(written(await align({ describe, defaultFor: () => 'Retired' }))).toEqual([
+        'Active',
+        'Active',
+        'Active',
+      ]);
+    });
+
+    it('writes the first value its record type takes', async () => {
+      const result = await align(
+        {
+          describe: makeDescribe([
+            { ...required, picklistValues: [...(required.picklistValues ?? []), spare] },
+          ]),
+          resolvedRecordTypes: new Map(records.map((r) => [r.referenceId, '012RT1'])),
+        },
+        vi.fn().mockResolvedValue(['Dormant']),
+      );
+
+      expect(written(result)).toEqual(['Dormant', 'Dormant', 'Dormant']);
+      expect(result.adjustments.map((a) => a.scope)).toEqual(['global', 'record-type', 'global']);
+    });
+
+    it('leaves it empty when the target gives the field a value itself, or its list holds none, and keeps the values left of a multi-select', async () => {
+      const defaulted = await align({
+        describe: makeDescribe([{ ...required, defaultedOnCreate: true }]),
+      });
+      const empty = await align({ describe: makeDescribe([{ ...required, picklistValues: [] }]) });
+      const several = await align({
+        describe: makeDescribe([{ ...required, type: 'multipicklist' }]),
+        records: [
+          { referenceId: 'Contact-000001', fields: { Status__c: 'Retired;Active' } },
+          { referenceId: 'Contact-000002', fields: { Status__c: 'Retired' } },
+        ],
+      });
+
+      expect(written(defaulted)).toEqual(['', 'Active', '']);
+      expect(written(empty)).toEqual(['', '', '']);
+      expect(written(several)).toEqual(['Active', 'Active']);
+      expect(several.adjustments.map((a) => a.rule.action)).toEqual(['clear', 'replace']);
+    });
+  });
+
   it('detects a RecordType assignment gap via the UI API', async () => {
     // Value active GLOBALLY but not assigned to the record's RecordType —
     // invisible to describe, only the UI API sees it.

@@ -24,6 +24,9 @@
  *   create records of, `INVALID_CROSS_REFERENCE_KEY`;
  * - a currency it has not activated (the code the org answers is read at the
  *   replay's gate; `INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST` until then);
+ * - a value the list of a restricted picklist does not hold, under the same
+ *   code, and none for one it requires and does not default,
+ *   `REQUIRED_FIELD_MISSING`;
  * - a second row of a hierarchy setting for one owner, `DUPLICATE_VALUE`;
  * - a business account without its name, `REQUIRED_FIELD_MISSING`.
  *
@@ -744,6 +747,27 @@ export class ReplayTargetOrg {
         message: `Currency ISO Code: invalid currency code: ${currency}`,
         fields: ['CurrencyIsoCode'],
       };
+    }
+    for (const field of this.fields[objectApiName] ?? []) {
+      if (field.restrictedPicklist !== true || field.name === 'CurrencyIsoCode') continue;
+      const value = String(record[field.name] ?? '');
+      if (value === '') {
+        if (field.nillable || field.defaultedOnCreate) continue;
+        return {
+          statusCode: 'REQUIRED_FIELD_MISSING',
+          message: `Required fields are missing: [${field.name}]`,
+          fields: [field.name],
+        };
+      }
+      const listed = (field.picklistValues ?? []).filter(({ active }) => active);
+      const chosen = field.type === 'multipicklist' ? value.split(';') : [value];
+      if (!chosen.every((each) => listed.some((entry) => entry.value === each))) {
+        return {
+          statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
+          message: `${field.name}: bad value for restricted picklist field: ${value}`,
+          fields: [field.name],
+        };
+      }
     }
     const setupOwner = record.SetupOwnerId;
     if (typeof setupOwner === 'string') {

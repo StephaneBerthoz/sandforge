@@ -15,6 +15,7 @@ import {
   SOURCE_ORG_ID,
   TARGET_ORG_ID,
   ReplayTargetOrg,
+  describedFields,
   fabricateCheckpoint,
   idOf,
   settingFields,
@@ -196,6 +197,36 @@ describe('the other org', () => {
       success: true,
     });
     expect(await refusedWith('Hier__c', { SetupOwnerId: TARGET_ORG_ID })).toBe('DUPLICATE_VALUE');
+  });
+
+  it('refuses a value the list of a restricted picklist does not hold, and none for one it requires', async () => {
+    const fields = describedFields({ personAccounts: false, multiCurrency: false });
+    fields.Account = [
+      ...(fields.Account ?? []),
+      ...['Tier__c', 'Level__c'].map((name) => ({
+        name,
+        type: 'picklist',
+        createable: true,
+        nillable: name === 'Tier__c',
+        defaultedOnCreate: false,
+        restrictedPicklist: true,
+        picklistValues: [
+          { value: 'Gold', active: true },
+          { value: 'Silver', active: false },
+        ],
+      })),
+    ];
+    const writer = new ReplayTargetOrg({ fields, personAccounts: false }).writer();
+    const answered = async (record: Record<string, unknown>) =>
+      (await writer.insert('x', 'Account', [{ Name: 'Acme', ...record }]))[0];
+
+    expect(await answered({ Level__c: 'Gold' })).toMatchObject({ success: true });
+    expect((await answered({ Level__c: 'Gold', Tier__c: 'Silver' }))?.errors).toEqual([
+      'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: Tier__c: bad value for restricted picklist field: Silver',
+    ]);
+    expect((await answered({ Tier__c: 'Gold' }))?.errors).toEqual([
+      'REQUIRED_FIELD_MISSING: Required fields are missing: [Level__c]',
+    ]);
   });
 
   it('writes the direct relation of a contact inserted with an account, in the same save, when told', async () => {

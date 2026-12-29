@@ -56,6 +56,7 @@ import {
   STANDARD_PRICEBOOK_SOQL,
   exclusiveFieldsToDrop,
   isPricebookEntry,
+  picklistValuesRewritten,
 } from '@sandforge/shared';
 import type {
   ForgeWrittenBetween,
@@ -2205,13 +2206,14 @@ export class FrozenDatasetLoader {
         describe,
         resolvedRecordTypes,
         ruleFor: (obj, field) => this.picklistRuleFor(obj, field),
+        defaultFor: (obj, field) => this.config.requiredFieldDefaults?.[`${obj}.${field}`],
         linked: reused,
         ...(objectApiName === ACCOUNT ? { accountKindOf } : {}),
         ...(leaveOutEncrypted ? { leaveOutEncrypted } : {}),
       });
       alignment.objectResults.push(result);
       alignment.removals.push(...result.removals);
-      alignment.adjustments.push(...result.adjustments);
+      for (const adjustment of result.adjustments) alignment.adjustments.push(adjustment);
       alignedByObject.set(
         objectApiName,
         result.alignedRecords.map((fields, i) => ({
@@ -2277,14 +2279,19 @@ export class FrozenDatasetLoader {
     ]);
     // What a record left out leaves empty is asked of no one: a required
     // field is missing only while a record the load writes still leaves it so.
+    const sent = new Set<string>();
     for (const result of alignment.objectResults) {
       const written = (alignedByObject.get(result.objectApiName) ?? []).filter(
         (r) => !reused.has(r.referenceId),
       );
+      for (const { referenceId } of written) sent.add(referenceId);
       result.missingRequired = result.missingRequired.filter((missing) =>
         heldTo(missing, written, accountKindOf).some((r) => leftEmpty(r.fields[missing.field])),
       );
     }
+    // And a value the target's list does not take is said of the records the
+    // load writes: one it only links keeps what the target holds.
+    alignment.adjustments = alignment.adjustments.filter((a) => sent.has(a.referenceId));
 
     // 6. Placeholders for required lookups absent from the dataset.
     emit({
@@ -6811,6 +6818,9 @@ function loadPlanOf(
     perObject,
     excludedObjects: alignment.excludedObjects,
     removals: alignment.removals,
+    ...(alignment.adjustments.length > 0
+      ? { picklistValuesRewritten: picklistValuesRewritten(alignment.adjustments) }
+      : {}),
     placeholders: prepared.plans.flatMap((plan) =>
       plan.kind === 'placeholder'
         ? [

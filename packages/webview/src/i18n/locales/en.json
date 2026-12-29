@@ -9529,6 +9529,20 @@
         "erasedInTarget": "DataOps on this machine erased a person's records from {{objects}} in {{target}}: the replay would create them again there if this checkpoint holds them.",
         "acceptSince": "Nothing was written. Simulate again, then tick the box about it under the simulation to replay all the same."
       }
+    },
+    "picklistValues": {
+      "title": "Picklist values not written as read",
+      "hint": "The target org does not take these values, and refuses a record that carries one. Each was left out of its record or replaced: by the value the field's picklist rule declares or, in a field the target org requires, by the default declared for it or the first value of its list. To keep a value, add it to the field's list in the target org.",
+      "plannedTitle": "Picklist values that would not be written as read",
+      "plannedHint": "The target org does not take these values, and refuses a record that carries one. Each would be left out of its record or replaced: by the value the field's picklist rule declares or, in a field the target org requires, by the default declared for it or the first value of its list. To keep a value, add it to the field's list in the target org, then simulate again.",
+      "notListedLeftOut_one": "{{field}} on {{formatted}} record: not on the field's list, left out",
+      "notListedLeftOut_other": "{{field}} on {{formatted}} records: not on the field's list, left out",
+      "notListedReplaced_one": "{{field}} on {{formatted}} record: not on the field's list, replaced by “{{value}}”",
+      "notListedReplaced_other": "{{field}} on {{formatted}} records: not on the field's list, replaced by “{{value}}”",
+      "notOfTypeLeftOut_one": "{{field}} on {{formatted}} record: not taken by the record type, left out",
+      "notOfTypeLeftOut_other": "{{field}} on {{formatted}} records: not taken by the record type, left out",
+      "notOfTypeReplaced_one": "{{field}} on {{formatted}} record: not taken by the record type, replaced by “{{value}}”",
+      "notOfTypeReplaced_other": "{{field}} on {{formatted}} records: not taken by the record type, replaced by “{{value}}”"
     }
   },
   "runRemoval": {

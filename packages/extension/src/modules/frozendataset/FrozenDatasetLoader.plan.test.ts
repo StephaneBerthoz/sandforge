@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { STANDARD_PRICEBOOK_SOQL } from '@sandforge/shared';
+import { STANDARD_PRICEBOOK_SOQL, picklistValuesRewritten } from '@sandforge/shared';
 import { cpuTimer } from '../../test/cpuTime.js';
 import { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { SasPathGuard, findRepoRoot } from './SasPathGuard.js';
@@ -266,6 +266,46 @@ describe('FrozenDatasetLoader — preview of a load', () => {
     expect(plan.mode).toEqual({ pilot: false, reload: true });
   });
 
+  it('counts the picklist values of the records it writes, none of one it links to a record the target holds', async () => {
+    const s = scenario();
+    const accounts = s.dataset.objects.find((o) => o.objectApiName === 'Account')?.records ?? [];
+    // The first is found by its key on a reload, and keeps what the target holds.
+    for (const account of accounts) account.fields.Tier__c = 'Of the source alone';
+    s.describes.Account.fields.push(
+      field({
+        name: 'Tier__c',
+        type: 'picklist',
+        nillable: false,
+        restrictedPicklist: true,
+        picklistValues: [{ value: 'Listed', active: true }],
+      }),
+    );
+    const sasDir = makeTmpDir();
+    await earlierLoad(sasDir);
+    const calls: DmlCall[] = [];
+
+    const plan = await new FrozenDatasetLoader(makeDeps(refusingWriter(), sasDir, s)).planLoad(
+      options(s.dataset, sasDir, { reload: true }),
+    );
+    const report = await new FrozenDatasetLoader(makeDeps(makeWriter(calls), sasDir, s)).load(
+      options(s.dataset, sasDir, { reload: true }),
+    );
+
+    const said = {
+      objectApiName: 'Account',
+      field: 'Tier__c',
+      scope: 'global',
+      records: 1,
+      replacedWith: 'Listed',
+    };
+    expect(plan.picklistValuesRewritten).toContainEqual(said);
+    expect(plan.perObject.find((o) => o.objectApiName === 'Account')?.picklistsRewritten).toBe(1);
+    expect(picklistValuesRewritten(report.alignment.adjustments)).toContainEqual(said);
+    expect(
+      calls.filter((c) => c.op === 'insert' && c.objectApiName === 'Account').map((c) => c.payload),
+    ).toEqual([[expect.objectContaining({ Name: 'New', Tier__c: 'Listed' })]]);
+  });
+
   it('counts per object what the load that follows does, on the same dataset and target', async () => {
     const s = scenario();
     const sasDir = makeTmpDir();
@@ -363,6 +403,12 @@ describe('FrozenDatasetLoader — preview of a load', () => {
     expect(plan.removals).toEqual(report.alignment.removals);
     expect(plan.perObject.reduce((sum, o) => sum + o.picklistsRewritten, 0)).toBe(
       report.alignment.adjustments.length,
+    );
+    expect(plan.picklistValuesRewritten).toEqual([
+      { objectApiName: 'Contact', field: 'Level__c', scope: 'global', records: 1 },
+    ]);
+    expect(plan.picklistValuesRewritten).toEqual(
+      picklistValuesRewritten(report.alignment.adjustments),
     );
     expect(plan.excludedObjects).toEqual(report.alignment.excludedObjects);
     expect(plan.placeholders).toEqual(

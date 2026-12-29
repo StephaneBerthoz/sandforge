@@ -26,6 +26,7 @@ import {
   sweepTakenObjects,
   translateError,
   orgDisplayName,
+  picklistValuesRewritten,
 } from '@sandforge/shared';
 import { useOrgStore } from '../../stores/useOrgStore';
 import { useFrozenStore } from '../../stores/useFrozenStore';
@@ -64,6 +65,7 @@ import { FrozenLoadEmails } from './FrozenLoadEmails';
 import { formatNumber, roundedUpMegabytes } from '../../utils/formatters';
 import { FrozenLoadAutomation } from './FrozenLoadAutomation';
 import { FrozenKeptUnderDeactivated } from './FrozenKeptUnderDeactivated';
+import { FrozenPicklistValues } from './FrozenPicklistValues';
 import { FrozenPricesStoodForLines } from './FrozenPricesStoodForLines';
 import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenAsCode } from './FrozenAsCode';
@@ -1394,6 +1396,7 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   )}
                 </div>
               )}
+              <FrozenPicklistValues rewritten={plan.picklistValuesRewritten ?? []} planned />
               {planMasks !== '' && (
                 <p
                   className="text-[11px] text-status-warning"
@@ -2122,6 +2125,10 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
                   />
                 </div>
               )}
+
+              <FrozenPicklistValues
+                rewritten={picklistValuesRewritten(loadReport.alignment.adjustments)}
+              />
 
               {placeholderRows.length > 0 && (
                 <div data-testid="frozen-report-placeholders">

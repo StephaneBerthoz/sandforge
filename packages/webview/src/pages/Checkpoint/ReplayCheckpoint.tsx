@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Eye, Play, ShieldCheck, Square } from 'lucide-react';
-import { orgDisplayName } from '@sandforge/shared';
+import { orgDisplayName, picklistValuesRewritten } from '@sandforge/shared';
 import type {
   CheckpointListEntry,
   CheckpointReplayChoices,
@@ -36,6 +36,7 @@ import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenLoadAutomation } from '../Frozen/FrozenLoadAutomation';
 import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
 import { FrozenLoadRemoval } from '../Frozen/FrozenLoadRemoval';
+import { FrozenPicklistValues } from '../Frozen/FrozenPicklistValues';
 import { frozenErrorWords } from '../Frozen/frozenErrorWords';
 import { recordsHeld } from './checkpointFacts';
 import {
@@ -60,6 +61,7 @@ import {
   type ReplayLine,
 } from './replayFacts';
 import { ReplayOwners } from './ReplayOwners';
+import { ReplayWrittenWithoutFields } from './ReplayWrittenWithoutFields';
 import { SmallerCallsList } from '../shared/SmallerCallsList';
 import { WrittenBeforeStop } from '../shared/WrittenBeforeStop';
 import { useReplayBridge, type ReplayErrorPayload } from './useReplayBridge';
@@ -709,6 +711,7 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             {t('checkpoint.replay.plan.title', { target: targetName })}
           </h3>
           <ObjectsTable plan={current.plan} />
+          <FrozenPicklistValues rewritten={current.plan.picklistValuesRewritten ?? []} planned />
           {current.plan.earlierLoads > 0 && !replace && (
             <p
               className="flex items-start gap-1.5 text-xs text-text-primary"
@@ -801,6 +804,8 @@ export const ReplayCheckpoint: React.FC<ReplayCheckpointProps> = ({
             {t(RESULT_STATUS_KEYS[report.status], { target: ranName })}
           </p>
           <ReportTable report={report} />
+          <FrozenPicklistValues rewritten={picklistValuesRewritten(report.alignment.adjustments)} />
+          <ReplayWrittenWithoutFields perObject={report.perObject} />
           {/* The calls a limit of the target's automation refused, sent again smaller. */}
           <SmallerCallsList
             entries={report.smallerCalls}

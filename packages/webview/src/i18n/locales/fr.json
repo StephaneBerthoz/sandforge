@@ -9529,6 +9529,20 @@
         "erasedInTarget": "DataOps a effacé sur cette machine les enregistrements d'une personne dans {{objects}} de {{target}} : le rejeu les y recréerait si ce point de contrôle les contient.",
         "acceptSince": "Rien n'a été écrit. Simulez de nouveau, puis cochez la case qui en parle sous la simulation pour rejouer quand même."
       }
+    },
+    "picklistValues": {
+      "title": "Valeurs de liste de sélection non écrites telles que lues",
+      "hint": "L'org cible n'accepte pas ces valeurs et refuse un enregistrement qui en porte une. Chacune a été laissée de côté ou remplacée : par la valeur que déclare la règle de liste de sélection du champ ou, dans un champ que l'org cible exige, par la valeur par défaut déclarée pour lui ou la première valeur de sa liste. Pour garder une valeur, ajoutez-la à la liste du champ dans l'org cible.",
+      "plannedTitle": "Valeurs de liste de sélection qui ne seraient pas écrites telles que lues",
+      "plannedHint": "L'org cible n'accepte pas ces valeurs et refuse un enregistrement qui en porte une. Chacune serait laissée de côté ou remplacée : par la valeur que déclare la règle de liste de sélection du champ ou, dans un champ que l'org cible exige, par la valeur par défaut déclarée pour lui ou la première valeur de sa liste. Pour garder une valeur, ajoutez-la à la liste du champ dans l'org cible, puis simulez de nouveau.",
+      "notListedLeftOut_one": "{{field}} sur {{formatted}} enregistrement : absente de la liste du champ, laissée de côté",
+      "notListedLeftOut_other": "{{field}} sur {{formatted}} enregistrements : absente de la liste du champ, laissée de côté",
+      "notListedReplaced_one": "{{field}} sur {{formatted}} enregistrement : absente de la liste du champ, remplacée par « {{value}} »",
+      "notListedReplaced_other": "{{field}} sur {{formatted}} enregistrements : absente de la liste du champ, remplacée par « {{value}} »",
+      "notOfTypeLeftOut_one": "{{field}} sur {{formatted}} enregistrement : refusée par le type d'enregistrement, laissée de côté",
+      "notOfTypeLeftOut_other": "{{field}} sur {{formatted}} enregistrements : refusée par le type d'enregistrement, laissée de côté",
+      "notOfTypeReplaced_one": "{{field}} sur {{formatted}} enregistrement : refusée par le type d'enregistrement, remplacée par « {{value}} »",
+      "notOfTypeReplaced_other": "{{field}} sur {{formatted}} enregistrements : refusée par le type d'enregistrement, remplacée par « {{value}} »"
     }
   },
   "runRemoval": {

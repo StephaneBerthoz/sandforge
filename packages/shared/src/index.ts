@@ -616,6 +616,7 @@ export {
   takesText,
 } from './utils/contact-points.js';
 export { HAND_WORK_OBJECTS, isHandWorkObject } from './utils/hand-work.js';
+export { picklistValuesRewritten } from './utils/picklist-values-rewritten.js';
 export {
   saysRunFileStop,
   withRunFileStops,

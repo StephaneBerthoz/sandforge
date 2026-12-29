@@ -52,6 +52,7 @@ import { frozenProjectConfigPayloadSchema } from '../../../src/bridge/validatePa
 import { countedStorageBytes } from '../../../src/modules/forge/ForgeRunGate.js';
 import { frozenDatasetDigest } from '../../../src/modules/frozendataset/datasetDigest.js';
 import { withEnvironmentWaysOut } from '../../relayWords.js';
+import { picklistsRewrittenNotes } from '../../picklistsRewritten.js';
 import type { RunnableScript } from '../../scriptRunner.js';
 import {
   codesSaidIn,
@@ -638,9 +639,11 @@ function maskNotes(plan: Record<string, unknown> | undefined): string[] {
 /** The picklist values a load would rewrite, and the fields it would drop, in words. */
 function alignmentNotes(plan: Record<string, unknown> | undefined): string[] {
   const perObject = Array.isArray(plan?.['perObject']) ? (plan['perObject'] as unknown[]) : [];
-  return perObject.flatMap((each) => {
+  const byField = picklistsRewrittenNotes(plan);
+  const byObject = perObject.flatMap((each) => {
     const o = each as Record<string, unknown>;
-    const rewritten = Number(o['picklistsRewritten'] ?? 0);
+    // Counted by object alone by a version that does not say the fields.
+    const rewritten = byField.length > 0 ? 0 : Number(o['picklistsRewritten'] ?? 0);
     const dropped = Number(o['fieldsDropped'] ?? 0);
     const parts = [
       rewritten > 0
@@ -650,6 +653,7 @@ function alignmentNotes(plan: Record<string, unknown> | undefined): string[] {
     ].filter(Boolean);
     return parts.length > 0 ? [`${String(o['objectApiName'])}: ${parts.join(', ')}`] : [];
   });
+  return [...byField, ...byObject];
 }
 
 /** The emails a load's gate counted per daily limit, as its dry run's plan carries them. */

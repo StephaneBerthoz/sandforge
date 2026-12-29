@@ -676,6 +676,62 @@ describe('FrozenLoadTab', () => {
       expect(screen.queryByTestId('frozen-load-report-muted')).toBeNull();
     });
 
+    it('says by field, in the preview and in the report, the picklist values the org does not take', () => {
+      const adjusted = {
+        objectApiName: 'Contact',
+        field: 'Level__c',
+        referenceId: 'Contact-000001',
+        value: 'Of the source alone',
+        rule: { action: 'clear' as const },
+        scope: 'global' as const,
+      };
+      answers['frozen:load:preview'] = {
+        data: {
+          plan: {
+            ...PLAN,
+            picklistValuesRewritten: [
+              { objectApiName: 'Contact', field: 'Level__c', scope: 'global', records: 2 },
+            ],
+          },
+        },
+      };
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'completed',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-10-09T10:00:00.000Z',
+          durationMs: 10,
+          alignment: {
+            excludedObjects: [],
+            removals: [],
+            adjustments: [adjusted, { ...adjusted, referenceId: 'Contact-000002' }],
+            recordTypeIssues: [],
+          },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+      const { container } = render(tab());
+
+      expect(
+        screen.getAllByTestId('frozen-picklist-values-row').map((row) => row.textContent),
+      ).toEqual([
+        "Contact.Level__c on 2 records: not on the field's list, left out",
+        "Contact.Level__c on 2 records: not on the field's list, left out",
+      ]);
+      expect(
+        screen.getByRole('region', { name: 'Picklist values that would not be written as read' }),
+      ).toBeDefined();
+      expect(container.textContent).not.toContain('Of the source alone');
+    });
+
     it('says in the report what the load muted of the target’s automation', () => {
       useFrozenStore.setState({
         loadReport: {

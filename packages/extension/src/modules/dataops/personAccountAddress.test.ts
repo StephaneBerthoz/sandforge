@@ -94,7 +94,7 @@ describe("a person account's custom address, in the mode everything", () => {
 
     const drafted = (objectApiName: string, name: string) =>
       draftRules(
-        [{ objectApiName, fields: [field(name, type)], classified: new Map() }],
+        [{ objectApiName, fields: [{ name, type, label: name }], classified: new Map() }],
         new PIIDetector(),
       ).rules.get(`${objectApiName}.${name}`);
     expect(drafted('Account', account), 'Frozen').toEqual(drafted('Contact', contact));

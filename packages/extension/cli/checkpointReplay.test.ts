@@ -947,6 +947,58 @@ describe('sandforge checkpoint replay', () => {
     );
   });
 
+  it('says by field, in its dry run and once it ran, the picklist values the other org does not take, and writes their records without them', async () => {
+    const fields = describedFields({ personAccounts: true, multiCurrency: false });
+    const records = replayCheckpointSpec({ accounts: 3, perAccount: 1, mark: 'tier' });
+    const world = await made({
+      spec: {
+        objects: records.objects.map((object) =>
+          object.objectApiName === 'Account'
+            ? {
+                ...object,
+                rows: object.rows.map((row, n) => ({ ...row, Tier__c: n < 2 ? 'Gold' : 'Silver' })),
+              }
+            : object,
+        ),
+      },
+      target: {
+        fields: {
+          ...fields,
+          Account: [
+            ...(fields.Account ?? []),
+            {
+              name: 'Tier__c',
+              type: 'picklist',
+              createable: true,
+              nillable: true,
+              defaultedOnCreate: false,
+              restrictedPicklist: true,
+              picklistValues: [{ value: 'Silver', active: true }],
+            },
+          ],
+        },
+      },
+    });
+    const line = "  Account.Tier__c: 2 record(s), not on the field's list, left out\n";
+
+    expect(await run(world, ...of(world, '--dry-run'))).toBe(0);
+    expect(stdout).toContain(
+      'picklist values the target does not take, which would be left out or replaced ' +
+        `(add one to its field's list there to keep it):\n${line}`,
+    );
+    expect(await run(world, ...of(world, '--dry-run', '--json'))).toBe(0);
+    expect(replayDryRunCount(readReplayDryRun(stdout)).notes).toContain(
+      `a picklist value the target does not take — ${line.trim()}`,
+    );
+
+    expect(await run(world, ...of(world, '--yes'))).toBe(0);
+    expect(stdout).toContain(
+      'picklist values the target does not take, left out or replaced ' +
+        `(add one to its field's list there to keep it):\n${line}`,
+    );
+    expect(held(world)).toEqual({ accounts: 3, contacts: 3 });
+  });
+
   it('says a currency the other org has not activated is to activate there, and one that is none to set in the checkpoint’s org', async () => {
     const spec = replayCheckpointSpec({ accounts: 3, perAccount: 0, mark: 'currency' });
     const world = await made({

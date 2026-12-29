@@ -9529,6 +9529,20 @@
         "erasedInTarget": "DataOps borró en este equipo los registros de una persona en {{objects}} de {{target}}: la reproducción los crearía allí de nuevo si este punto de control los guarda.",
         "acceptSince": "No se escribió nada. Simule de nuevo y marque la casilla correspondiente bajo la simulación para reproducir de todos modos."
       }
+    },
+    "picklistValues": {
+      "title": "Valores de lista de selección no escritos tal como se leyeron",
+      "hint": "La org de destino no acepta estos valores y rechaza un registro que lleve uno. Cada uno se dejó fuera de su registro o se sustituyó: por el valor que declara la regla de lista de selección del campo o, en un campo que la org de destino exige, por el valor predeterminado declarado para él o el primer valor de su lista. Para conservar un valor, añádalo a la lista del campo en la org de destino.",
+      "plannedTitle": "Valores de lista de selección que no se escribirían tal como se leyeron",
+      "plannedHint": "La org de destino no acepta estos valores y rechaza un registro que lleve uno. Cada uno se dejaría fuera de su registro o se sustituiría: por el valor que declara la regla de lista de selección del campo o, en un campo que la org de destino exige, por el valor predeterminado declarado para él o el primer valor de su lista. Para conservar un valor, añádalo a la lista del campo en la org de destino y vuelva a simular.",
+      "notListedLeftOut_one": "{{field}} en {{formatted}} registro: no está en la lista del campo, dejado fuera",
+      "notListedLeftOut_other": "{{field}} en {{formatted}} registros: no está en la lista del campo, dejado fuera",
+      "notListedReplaced_one": "{{field}} en {{formatted}} registro: no está en la lista del campo, sustituido por «{{value}}»",
+      "notListedReplaced_other": "{{field}} en {{formatted}} registros: no está en la lista del campo, sustituido por «{{value}}»",
+      "notOfTypeLeftOut_one": "{{field}} en {{formatted}} registro: no lo acepta el tipo de registro, dejado fuera",
+      "notOfTypeLeftOut_other": "{{field}} en {{formatted}} registros: no lo acepta el tipo de registro, dejado fuera",
+      "notOfTypeReplaced_one": "{{field}} en {{formatted}} registro: no lo acepta el tipo de registro, sustituido por «{{value}}»",
+      "notOfTypeReplaced_other": "{{field}} en {{formatted}} registros: no lo acepta el tipo de registro, sustituido por «{{value}}»"
     }
   },
   "runRemoval": {

@@ -2720,7 +2720,20 @@ describe('messageLines', () => {
         report: {
           status: 'completed',
           durationMs: 5,
-          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          alignment: {
+            excludedObjects: [],
+            removals: [],
+            // Aligned before the write, and refused by none of it: said beside those refused.
+            adjustments: [1, 2].map((n) => ({
+              objectApiName: 'Account',
+              field: 'Level__c',
+              referenceId: `Account-00000${n}`,
+              value: `of person ${n}`,
+              rule: { action: 'clear' },
+              scope: 'global',
+            })),
+            recordTypeIssues: [],
+          },
           placeholders: [],
           perObject: [
             {
@@ -2771,6 +2784,9 @@ describe('messageLines', () => {
 
     expect(lines).toEqual([
       'load: completed in 5ms — 0 object(s) excluded, 0 field removal(s), 0 record type issue(s), 0 placeholder(s)',
+      'picklist values the target does not take, left out or replaced ' +
+        "(add one to its field's list there to keep it):",
+      "  Account.Level__c: 2 record(s), not on the field's list, left out",
       '  Account: 3 inserted, 0 reused, 0 duplicate(s), 0 failed of 3',
       'written again without a field the target refused (1 object(s)):',
       '  Account.Tier__c  1 record(s) — a restricted picklist refused its value — written with ' +

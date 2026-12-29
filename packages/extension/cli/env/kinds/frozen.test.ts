@@ -530,6 +530,25 @@ describe('what a frozen dry run counts, as the plan reads it', () => {
     ]);
   });
 
+  it('says by field the picklist values a load would leave out or replace, and counts none twice', () => {
+    const count = frozenDryRunCount(
+      answer(
+        {},
+        {
+          picklistValuesRewritten: [
+            { objectApiName: 'Contact', field: 'Level__c', scope: 'global', records: 1 },
+          ],
+          perObject: [{ objectApiName: 'Contact', picklistsRewritten: 1, fieldsDropped: 2 }],
+        },
+      ),
+    );
+
+    expect(count.notes).toEqual([
+      "a picklist value the target does not take — Contact.Level__c: 1 record(s), not on the field's list, left out",
+      'Contact: 2 field(s) the target lacks or takes no value of, dropped',
+    ]);
+  });
+
   it('says once why a sandbox marked Staging takes no load, which the guard and the script both refuse', () => {
     const count = frozenDryRunCount(
       answer({

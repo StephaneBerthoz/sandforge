@@ -730,6 +730,25 @@ export interface FrozenPicklistAdjustment {
   scope: 'global' | 'record-type';
 }
 
+/**
+ * What became of the values of one field the target's list does not take, in
+ * the records a load writes: counts and names, never a value of the dataset.
+ */
+export interface FrozenPicklistValuesRewritten {
+  objectApiName: string;
+  field: string;
+  /** `record-type`: the field's list holds the value, and the record's record type does not take it. */
+  scope: FrozenPicklistAdjustment['scope'];
+  /** The records that held such a value. */
+  records: number;
+  /**
+   * What they are written with instead: the value of the declared rule or
+   * default, or the first of the list for a field the target requires. Absent
+   * when they are written without the value.
+   */
+  replacedWith?: string;
+}
+
 /** A RecordType reference that could not be resolved in the target org. */
 export interface FrozenRecordTypeIssue {
   objectApiName: string;
@@ -1324,6 +1343,12 @@ export interface FrozenLoadPlanInfo {
   excludedObjects: FrozenExcludedObject[];
   /** Each field dropped at alignment, and how many records hold a value of it. */
   removals: FrozenFieldRemoval[];
+  /**
+   * Per field, the values the target's list does not take, in the records the
+   * load would write, and what each would be written with. Absent when every
+   * value is taken.
+   */
+  picklistValuesRewritten?: FrozenPicklistValuesRewritten[];
   /** The technical placeholders the load would create for required lookups, and the records each fills. */
   placeholders: Array<{
     objectApiName: string;

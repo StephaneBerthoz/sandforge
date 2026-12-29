@@ -9,7 +9,11 @@
  *     its extraction left out what it read masked, are REMOVED and listed,
  *     unless the load is told to write them (`leaveOutEncrypted`);
  *   - restricted picklist values inactive at the global level are
- *     cleared/replaced per the DECLARED rule and listed;
+ *     cleared/replaced per the DECLARED rule and listed. Of a field the
+ *     target requires, none is cleared: the record would be refused, with
+ *     what hangs from it. It takes the default declared for the field when
+ *     its list holds it, else the first value the list gives, as a clone
+ *     writes it, and is listed as replaced;
  *   - RecordType assignment gaps: a value active globally may be
  *     unassigned to the record's RecordType — invisible to describe, which
  *     the UI API `picklist-values/{recordTypeId}/{field}` tells. Rejected
@@ -44,6 +48,7 @@ import type {
   PicklistAdjustment,
   PicklistRule,
   SchemaAlignObjectResult,
+  TargetFieldDescribe,
   TargetObjectDescribe,
   TargetOrgAccess,
 } from './loadTypes.js';
@@ -60,6 +65,8 @@ export interface SchemaAlignObjectInput {
   resolvedRecordTypes: ReadonlyMap<string, string>;
   /** Declared picklist rule lookup (`Object.field` specific, else default). */
   ruleFor: (objectApiName: string, field: string) => PicklistRule;
+  /** The default the configuration declares for a field the target requires (`requiredFieldDefaults`). */
+  defaultFor?: (objectApiName: string, field: string) => unknown;
   /**
    * The records, by referenceId, the load links to what the target already
    * holds and never writes: the standard price book, a selling model found by
@@ -140,8 +147,7 @@ export class SchemaAligner {
         ) {
           aligned = await this.alignPicklistValue(
             input,
-            fd.name,
-            fd.type,
+            fd,
             record,
             aligned,
             adjustments,
@@ -265,56 +271,52 @@ export class SchemaAligner {
   /** Apply the global and record-type picklist checks to one value. */
   private async alignPicklistValue(
     input: SchemaAlignObjectInput,
-    fieldName: string,
-    fieldType: string,
+    fd: TargetFieldDescribe,
     record: FrozenRecord,
     value: string,
     adjustments: PicklistAdjustment[],
     uiApiWarnings: string[],
   ): Promise<string> {
-    const isMulti = fieldType === 'multipicklist';
+    const isMulti = fd.type === 'multipicklist';
     const components = isMulti ? value.split(';') : [value];
-    const fd = input.describe.fields.find((f) => f.name === fieldName);
-    const activeGlobal = new Set(
-      (fd?.picklistValues ?? []).filter((p) => p.active).map((p) => p.value),
-    );
-    const inactiveGlobal = components.filter((c) => !activeGlobal.has(c));
-    if (inactiveGlobal.length > 0) {
-      const rule = input.ruleFor(input.objectApiName, fieldName);
-      adjustments.push({
-        objectApiName: input.objectApiName,
-        field: fieldName,
-        referenceId: record.referenceId,
-        value,
-        rule,
-        scope: 'global',
-      });
-      return this.applyRule(rule, components, inactiveGlobal, isMulti);
-    }
-
-    // RecordType assignment gap — only visible through the UI API, only when the record carries a resolved RecordType.
+    const listed = (fd.picklistValues ?? []).filter((p) => p.active).map((p) => p.value);
     const recordTypeId = input.resolvedRecordTypes.get(record.referenceId);
-    if (!recordTypeId) {
-      return value;
+    /** What the record's type takes of the field, as the UI API tells it: `null` when it does not. */
+    const typeTakes = async (): Promise<string[] | null> =>
+      recordTypeId ? this.uiApiValues(input, recordTypeId, fd.name, uiApiWarnings) : null;
+
+    const inactiveGlobal = components.filter((c) => !listed.includes(c));
+    // RecordType assignment gap — only visible through the UI API, only when the record carries a resolved RecordType.
+    // A failed read is conservative: the value is kept, the warning listed.
+    const uiValues = inactiveGlobal.length > 0 ? null : await typeTakes();
+    const rejected =
+      inactiveGlobal.length > 0
+        ? inactiveGlobal
+        : components.filter((c) => uiValues !== null && !uiValues.includes(c));
+    if (rejected.length === 0) return value;
+
+    const declared = input.ruleFor(input.objectApiName, fd.name);
+    let rule = declared;
+    let written = this.applyRule(declared, components, rejected, isMulti);
+    if (written === '' && fd.createable && !fd.nillable && !fd.defaultedOnCreate) {
+      const ofItsType = uiValues ?? (await typeTakes());
+      const taken = ofItsType ? listed.filter((each) => ofItsType.includes(each)) : listed;
+      const byDefault = input.defaultFor?.(input.objectApiName, fd.name);
+      const replacement = taken.find((each) => each === byDefault) ?? taken[0];
+      if (replacement !== undefined) {
+        rule = { action: 'replace', value: replacement };
+        written = replacement;
+      }
     }
-    const uiValues = await this.uiApiValues(input, recordTypeId, fieldName, uiApiWarnings);
-    if (uiValues === null) {
-      return value; // read failed — conservative: keep the value, warning listed
-    }
-    const notAssigned = components.filter((c) => !uiValues.includes(c));
-    if (notAssigned.length === 0) {
-      return value;
-    }
-    const rule = input.ruleFor(input.objectApiName, fieldName);
     adjustments.push({
       objectApiName: input.objectApiName,
-      field: fieldName,
+      field: fd.name,
       referenceId: record.referenceId,
       value,
       rule,
-      scope: 'record-type',
+      scope: inactiveGlobal.length > 0 ? 'global' : 'record-type',
     });
-    return this.applyRule(rule, components, notAssigned, isMulti);
+    return written;
   }
 
   /** Cached UI API read — `null` (listed once) when the read fails. */

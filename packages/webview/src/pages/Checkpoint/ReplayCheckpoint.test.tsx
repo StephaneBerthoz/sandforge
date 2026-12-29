@@ -276,6 +276,45 @@ describe('ReplayCheckpoint', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('says by field, of its simulation and once it ran, the picklist values the org does not take, and the fields it refused as they were written', () => {
+    renderReplay();
+    fireEvent.click(screen.getByTestId('checkpoint-replay-simulate'));
+    const planned = planAnswer();
+    planned.plan.picklistValuesRewritten = [
+      { objectApiName: 'Account', field: 'Tier__c', scope: 'global', records: 3 },
+    ];
+    answerPlan(planned);
+    const rows = () =>
+      screen.getAllByTestId('frozen-picklist-values-row').map((row) => row.textContent);
+    expect(rows()).toEqual(["Account.Tier__c on 3 records: not on the field's list, left out"]);
+
+    fireEvent.click(screen.getByTestId('checkpoint-replay-run'));
+    const ran = reportAnswer();
+    ran.report.alignment.adjustments = [1, 2, 3].map((n) => ({
+      objectApiName: 'Account',
+      field: 'Tier__c',
+      referenceId: `Account-00000${n}`,
+      value: 'Of the source alone',
+      rule: { action: 'clear' },
+      scope: 'global',
+    }));
+    ran.report.perObject[0].writtenWithoutFields = {
+      rows: 1,
+      fields: [
+        { field: 'Kind__c', refusedBy: 'restricted-picklist', reason: 'bad value', rows: 1 },
+      ],
+    };
+    act(() => host.current?.answer('frozen:load', 'frozen:load:response', ran));
+
+    expect(rows()).toContain("Account.Tier__c on 3 records: not on the field's list, left out");
+    expect(
+      screen.getByRole('region', { name: 'Picklist values not written as read' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByTestId('checkpoint-replay-result-written-without-row').textContent,
+    ).toContain('Account.Kind__c — 1 record — a restricted picklist refused its value');
+  });
+
   it('offers a sandbox marked Staging, marked so, simulates into it, and replays only once its name is typed, which goes with the replay', () => {
     useOrgStore.setState({ orgs: [DEV, QA, UAT], selectedOrgId: 'org-dev' });
     renderReplay();

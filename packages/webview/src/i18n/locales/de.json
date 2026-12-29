@@ -9529,6 +9529,20 @@
         "erasedInTarget": "DataOps hat auf diesem Rechner die Datensätze einer Person in {{objects}} von {{target}} gelöscht: Die Wiedergabe würde sie dort neu anlegen, falls dieser Prüfpunkt sie enthält.",
         "acceptSince": "Nichts wurde geschrieben. Simulieren Sie erneut und setzen Sie dann unter der Simulation das Häkchen dazu, um trotzdem wiederzugeben."
       }
+    },
+    "picklistValues": {
+      "title": "Auswahllistenwerte, die nicht wie gelesen geschrieben wurden",
+      "hint": "Die Ziel-Org nimmt diese Werte nicht an und lehnt einen Datensatz mit einem solchen Wert ab. Jeder wurde weggelassen oder ersetzt: durch den Wert, den die Auswahllistenregel des Felds festlegt, oder, bei einem Pflichtfeld der Ziel-Org, durch den dafür festgelegten Standardwert oder den ersten Wert seiner Liste. Um einen Wert zu behalten, fügen Sie ihn in der Ziel-Org der Liste des Felds hinzu.",
+      "plannedTitle": "Auswahllistenwerte, die nicht wie gelesen geschrieben würden",
+      "plannedHint": "Die Ziel-Org nimmt diese Werte nicht an und lehnt einen Datensatz mit einem solchen Wert ab. Jeder würde weggelassen oder ersetzt: durch den Wert, den die Auswahllistenregel des Felds festlegt, oder, bei einem Pflichtfeld der Ziel-Org, durch den dafür festgelegten Standardwert oder den ersten Wert seiner Liste. Um einen Wert zu behalten, fügen Sie ihn in der Ziel-Org der Liste des Felds hinzu und simulieren Sie erneut.",
+      "notListedLeftOut_one": "{{field}} in {{formatted}} Datensatz: nicht in der Liste des Felds, weggelassen",
+      "notListedLeftOut_other": "{{field}} in {{formatted}} Datensätzen: nicht in der Liste des Felds, weggelassen",
+      "notListedReplaced_one": "{{field}} in {{formatted}} Datensatz: nicht in der Liste des Felds, ersetzt durch „{{value}}“",
+      "notListedReplaced_other": "{{field}} in {{formatted}} Datensätzen: nicht in der Liste des Felds, ersetzt durch „{{value}}“",
+      "notOfTypeLeftOut_one": "{{field}} in {{formatted}} Datensatz: vom Datensatztyp nicht angenommen, weggelassen",
+      "notOfTypeLeftOut_other": "{{field}} in {{formatted}} Datensätzen: vom Datensatztyp nicht angenommen, weggelassen",
+      "notOfTypeReplaced_one": "{{field}} in {{formatted}} Datensatz: vom Datensatztyp nicht angenommen, ersetzt durch „{{value}}“",
+      "notOfTypeReplaced_other": "{{field}} in {{formatted}} Datensätzen: vom Datensatztyp nicht angenommen, ersetzt durch „{{value}}“"
     }
   },
   "runRemoval": {

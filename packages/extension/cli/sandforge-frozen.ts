@@ -74,6 +74,8 @@ import type {
   FrozenRemovalPreview,
   FrozenLoadPlanObject,
   FrozenPerObjectLoadResult,
+  FrozenPicklistAdjustment,
+  FrozenPicklistValuesRewritten,
   FrozenReloadSweep,
   FrozenReloadSweepListing,
   FrozenRemovalResult,
@@ -105,6 +107,7 @@ import {
   checksNotMade,
   orgDisplayName,
   orgTypeOf,
+  picklistValuesRewritten,
   refusalAdviceLines,
   removalStepsBypassesOf,
   removalStepsWithSweep,
@@ -117,6 +120,7 @@ import { elapsedSince } from './elapsedSince.js';
 import { contactPointsKeptLines, valuesNotKeptLines } from './frozenKeptValues.js';
 import { limitMet } from './graphCutShort.js';
 import { hiddenFromTheSourceLines } from './hiddenNamesWords.js';
+import { picklistsRewrittenLines } from './picklistsRewritten.js';
 import { loadOrg, makeConn, type SfOrg } from './sfSession.js';
 import { OrgUntypedError, readOrgRecord } from './targetKind.js';
 import {
@@ -2166,6 +2170,7 @@ export function messageLines(
         alignment: {
           excludedObjects: Array<{ objectApiName: string; reason: string }>;
           removals: FieldRemovalLine[];
+          adjustments?: FrozenPicklistAdjustment[];
           recordTypeIssues: unknown[];
         };
         placeholders: unknown[];
@@ -2240,7 +2245,10 @@ export function messageLines(
       for (const excluded of r.alignment.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);
       }
-      lines.push(...maybeMasksLines(r.alignment.removals, 'left', words));
+      lines.push(
+        ...maybeMasksLines(r.alignment.removals, 'left', words),
+        ...picklistsRewrittenLines(picklistValuesRewritten(r.alignment.adjustments ?? []), 'did'),
+      );
       for (const o of r.perObject) {
         // Linked to what the platform wrote with a record the load inserted
         // — a contact's role, with its opportunity — rather than sent beside it.
@@ -2482,6 +2490,7 @@ export function messageLines(
         }>;
         excludedObjects: Array<{ objectApiName: string; reason: string }>;
         removals: FieldRemovalLine[];
+        picklistValuesRewritten?: FrozenPicklistValuesRewritten[];
         placeholders: Array<{
           objectApiName: string;
           field: string;
@@ -2554,7 +2563,10 @@ export function messageLines(
       for (const excluded of plan.excludedObjects) {
         lines.push(`  ${excluded.objectApiName}: not ${words.done} — ${excluded.reason}`);
       }
-      lines.push(...maybeMasksLines(plan.removals, 'would leave', words));
+      lines.push(
+        ...maybeMasksLines(plan.removals, 'would leave', words),
+        ...picklistsRewrittenLines(plan.picklistValuesRewritten ?? [], 'would'),
+      );
       for (const held of [
         ...(plan.heldForExcludedParents ?? []),
         ...(plan.quotesLeftUnsynced ?? []),

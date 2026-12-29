@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import {
   DEFAULT_ROBUSTNESS_CONFIG,
+  picklistValuesRewritten,
   type BaseMessage,
   type CheckpointReplayChoices,
   type CheckpointReplayLink,
@@ -34,6 +35,7 @@ import {
   ReplayTargetOrg,
   SOURCE_ORG_ID,
   TARGET_ORG_ID,
+  describedFields,
   fabricateCheckpoint,
   idOf,
   steppedClock,
@@ -857,6 +859,67 @@ describe('frozen:load of a checkpoint replayed', () => {
       expect(email).toMatch(/@.+\.invalid$/);
       expect(email.length).toBeLessThanOrEqual(40);
     }
+  });
+
+  it('writes a record without the picklist value the other org’s list lacks, or with the first of the list where the field is required, and its preview and report count them by field', async () => {
+    // The other org refuses a record that carries one, and its contacts with it.
+    const fields = describedFields({ personAccounts: true, multiCurrency: false });
+    const list = (name: string, nillable: boolean) => ({
+      name,
+      type: 'picklist',
+      createable: true,
+      nillable,
+      defaultedOnCreate: false,
+      restrictedPicklist: true,
+      picklistValues: [
+        { value: 'Listed', active: true },
+        { value: 'Retired', active: false },
+      ],
+    });
+    fields.Account = [...(fields.Account ?? []), list('Tier__c', true), list('Level__c', false)];
+    const world = await worldOf({
+      target: { fields },
+      objects: accountsAndContacts().map((object) =>
+        object.objectApiName === 'Account'
+          ? {
+              ...object,
+              rows: object.rows.map((row, n) => ({
+                ...row,
+                Tier__c: n === 0 ? 'Of the source alone' : 'Listed',
+                Level__c: n === 0 ? 'Listed' : 'Retired',
+              })),
+            }
+          : object,
+      ),
+    });
+    const said = [
+      { objectApiName: 'Account', field: 'Tier__c', scope: 'global', records: 1 },
+      {
+        objectApiName: 'Account',
+        field: 'Level__c',
+        scope: 'global',
+        records: 1,
+        replacedWith: 'Listed',
+      },
+    ];
+
+    const previewed = await send(world, 'frozen:load:preview', { replay: replayOf() });
+    const [preview] = previewed('frozen:load:preview:response');
+    expect((preview.payload.plan as FrozenLoadPlanInfo).picklistValuesRewritten).toEqual(said);
+
+    const answers = await send(world, 'frozen:load', { replay: replayOf(), maxRecords: 6 });
+
+    const [response] = answers('frozen:load:response');
+    const report = response.payload.report as FrozenLoadReportInfo;
+    expect(report.status).toBe('completed');
+    expect(picklistValuesRewritten(report.alignment.adjustments)).toEqual(said);
+    expect(held(world)).toEqual({ accounts: 2, contacts: 4 });
+    expect(
+      world.target.org.all('Account').map((row) => [row.Tier__c || undefined, row.Level__c]),
+    ).toEqual([
+      [undefined, 'Listed'],
+      ['Listed', 'Listed'],
+    ]);
   });
 
   it('writes nothing past the count its preview gave, and records the replay stopped', async () => {
