@@ -479,11 +479,21 @@ describe('SyncVerifyHandler — sync:verify', () => {
     recorder.deleted?.('AccountContactRelation', [relation]);
     recorder.notComingBack?.('AccountContactRelation', [relation]);
     await recorder.end({ status: 'success' });
+    store.set('backup:sync-before-1', { timestamp: '2026-10-13T09:00:00.000Z' });
 
     await handler.handle(buildMsg('sync:verify', { runId: 'run-relations' }));
 
     expect(errors()[0]?.payload.message).toContain(
       'which its removal brings back from the recycle bin, 1 of them made again under new Ids. ',
+    );
+
+    // The backup that kept what they held was deleted: no removal makes them again.
+    store.delete('backup:sync-before-1');
+    await handler.handle(buildMsg('sync:verify', { runId: 'run-relations' }));
+
+    expect(errors()[1]?.payload.message).toContain(
+      'it deleted 2 record(s) as the source had deleted them, which its removal brings back from ' +
+        'the recycle bin, but for 1 deleted before a record they hang from or name. ',
     );
   });
 

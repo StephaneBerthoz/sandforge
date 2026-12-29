@@ -16,6 +16,7 @@ import {
   type SyncRunCreations,
 } from '../../modules/sync/SyncRunCreations.js';
 import { toldByTheRunFile } from '../../modules/sync/notAsRead.js';
+import { withRelationsStillKept } from '../../modules/sync/relationsMadeAgain.js';
 import {
   SyncRunVerifier,
   syncRunWrites,
@@ -96,8 +97,13 @@ export class SyncVerifyHandler implements DomainHandler {
     // back, though none had run: the command line tells the two apart.
     if (run.created.length === 0 && (run.overwritten ?? []).length === 0) {
       const deleted = deletedCount(run);
-      const lost = notComingBackCount(run);
-      const madeAgain = madeAgainCount(run);
+      // As its removal would find them: the relations it makes again are read
+      // from a backup, which may be gone since.
+      const asKept = withRelationsStillKept(run, (backup) =>
+        this.deps.configStore.get(`backup:${backup}`),
+      );
+      const lost = notComingBackCount(asKept);
+      const madeAgain = madeAgainCount(asKept);
       refuse(
         deleted > 0
           ? `The run created and wrote over no record: it deleted ${deleted} record(s) as the ` +
