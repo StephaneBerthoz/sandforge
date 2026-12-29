@@ -199,6 +199,26 @@ describe('ForgeOrchestrator', () => {
       expect(deps.discoveryService.discover).toHaveBeenCalledTimes(2);
     });
 
+    it('discovers again for more objects, for the filter of an object, and for an object put back in a clone of the whole org', async () => {
+      const discover = vi.mocked(deps.discoveryService.discover);
+      const record = createMockConfig();
+      await orchestrator.discover(record, { maxNodes: 50 });
+      await orchestrator.discover(record, { maxNodes: 200 });
+      expect(discover).toHaveBeenCalledTimes(2);
+      await orchestrator.discover({ ...record, objectSoqlFilters: { Case: 'IsClosed = false' } });
+      expect(discover).toHaveBeenCalledTimes(3);
+
+      // Discovered without its leads, the org has no node of them.
+      const org = createMockConfig({ inputMode: 'org', depth: 'all', recordId: undefined });
+      await orchestrator.discover({ ...org, excludedObjects: ['Lead'] });
+      const whole = await orchestrator.discover(org);
+      expect(discover).toHaveBeenCalledTimes(5);
+      // Leaving an object out on Review does not have the org counted again.
+      const again = await orchestrator.discover({ ...org, excludedObjects: ['Case'] });
+      expect(again).toBe(whole);
+      expect(discover).toHaveBeenCalledTimes(5);
+    });
+
     it('should propagate errors from discoveryService', async () => {
       vi.mocked(deps.discoveryService.discover).mockRejectedValue(
         new Error('Cannot resolve root object'),

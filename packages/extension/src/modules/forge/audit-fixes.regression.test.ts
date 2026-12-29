@@ -14,7 +14,7 @@ import {
   forgeGraphSchema,
 } from '@sandforge/shared';
 import { ForgePlanGenerator } from './ForgePlanGenerator.js';
-import { ForgeOrchestrator } from './ForgeOrchestrator.js';
+import { discoveryCacheKeys } from './discoveryCacheKey.js';
 import { SchemaCache } from '../../core/metadata/SchemaCache.js';
 import type { ForgeGraph, ForgeConfig } from '@sandforge/shared';
 
@@ -252,21 +252,9 @@ describe('forgeGraphSchema enforces bounds, Tarjan stack-safe', () => {
   });
 });
 
-// ─── cacheKeyFor includes all material params ───────────────────────────
+// ─── discoveryCacheKeys includes all material params ────────────────────
 
 describe('discoveryCache key separates by all material params', () => {
-  function makeOrchestrator(): ForgeOrchestrator {
-    return new ForgeOrchestrator({
-      discoveryService: { discover: async () => ({}) as ForgeGraph } as never,
-      executor: {
-        execute: async () => ({}) as never,
-        abort: () => {},
-        pause: () => {},
-        resume: () => {},
-      } as never,
-    });
-  }
-
   function makeConfig(overrides: Partial<ForgeConfig> = {}): ForgeConfig {
     return {
       inputMode: 'record',
@@ -281,49 +269,40 @@ describe('discoveryCache key separates by all material params', () => {
     };
   }
 
-  // cacheKeyFor is private — reach it through a structural type with an
-  // `as unknown` cast. Intersecting with the class instead collapses to
-  // `never` because the private member makes the two types incompatible.
-  type WithKey = { cacheKeyFor: (c: ForgeConfig) => string };
+  /** The key a discovery of `config` is kept under. */
+  const keyOf = (config: ForgeConfig): string | undefined => discoveryCacheKeys(config)[0];
 
   it('different targetOrgId produces different cache keys', () => {
-    const orch = makeOrchestrator();
-    const k1 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ targetOrgId: 'tgt-a' }));
-    const k2 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ targetOrgId: 'tgt-b' }));
+    const k1 = keyOf(makeConfig({ targetOrgId: 'tgt-a' }));
+    const k2 = keyOf(makeConfig({ targetOrgId: 'tgt-b' }));
     expect(k1).not.toBe(k2);
   });
 
   it('different anonymizePII produces different cache keys', () => {
-    const orch = makeOrchestrator();
-    const k1 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ anonymizePII: false }));
-    const k2 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ anonymizePII: true }));
+    const k1 = keyOf(makeConfig({ anonymizePII: false }));
+    const k2 = keyOf(makeConfig({ anonymizePII: true }));
     expect(k1).not.toBe(k2);
   });
 
   it('different expandOrphanParents produces different cache keys', () => {
-    const orch = makeOrchestrator();
-    const k1 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ expandOrphanParents: false }));
-    const k2 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ expandOrphanParents: true }));
+    const k1 = keyOf(makeConfig({ expandOrphanParents: false }));
+    const k2 = keyOf(makeConfig({ expandOrphanParents: true }));
     expect(k1).not.toBe(k2);
   });
 
   it('different maxRecordsPerObject produces different cache keys', () => {
-    const orch = makeOrchestrator();
-    const k1 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ maxRecordsPerObject: 100 }));
-    const k2 = (orch as unknown as WithKey).cacheKeyFor(makeConfig({ maxRecordsPerObject: 500 }));
+    const k1 = keyOf(makeConfig({ maxRecordsPerObject: 100 }));
+    const k2 = keyOf(makeConfig({ maxRecordsPerObject: 500 }));
     expect(k1).not.toBe(k2);
   });
 
   it('identical configs produce the same cache key (cache hit)', () => {
-    const orch = makeOrchestrator();
     const c = makeConfig({
       anonymizePII: true,
       expandOrphanParents: true,
       maxRecordsPerObject: 50,
     });
-    expect((orch as unknown as WithKey).cacheKeyFor(c)).toBe(
-      (orch as unknown as WithKey).cacheKeyFor({ ...c }),
-    );
+    expect(keyOf(c)).toBe(keyOf({ ...c }));
   });
 });
 

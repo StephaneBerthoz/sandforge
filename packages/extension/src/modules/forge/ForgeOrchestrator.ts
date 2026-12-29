@@ -16,6 +16,7 @@ import {
   isRecordScoped,
   leftOutByTheUser,
 } from '@sandforge/shared';
+import { discoveryCacheKeys } from './discoveryCacheKey.js';
 import type { GraphDiscoveryService, DiscoveryOptions } from './GraphDiscoveryService.js';
 import { withObjectsSpelled } from './objectNames.js';
 import {
@@ -96,10 +97,8 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
   private readonly deps: ForgeOrchestratorDeps;
 
   /**
-   * Session-scoped discovery cache. Keyed by
-   * `${sourceOrgId}::${inputMode}::${recordId|soql}::${depth}::${customDepth}`;
-   * a clone of the whole org has no root, and its place in the key holds the
-   * filters its counts went through instead.
+   * Session-scoped discovery cache, keyed by every option of the config a
+   * discovery reads (`discoveryCacheKeys`).
    * Avoids re-running the 30s+ BFS when the user re-discovers the same root
    * within the same VSCode session. TTL 10min, LRU 16 entries (~5MB max)
    * so stale graphs after schema changes age out without manual reset. A
@@ -119,61 +118,6 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
   constructor(deps: ForgeOrchestratorDeps) {
     super();
     this.deps = deps;
-  }
-
-  /**
-   * Compute a stable cache key for a discovery request. Identical configs
-   * resolve to the same key — different sources/depths/inputs collide
-   * intentionally to share the same cached graph.
-   *
-   * Includes every config field that materially affects the resulting graph
-   * (target org, anonymize and its mode, expandOrphanParents,
-   * maxRecordsPerObject) so cache hits never silently swap one configuration
-   * for another. The mode among them: a node names the personal fields of the
-   * mode it was read in, and the graph of a `standard` run, served to one
-   * that anonymizes everything, had it copy the names of accounts and the
-   * texts as the source holds them. A sample
-   * of the whole org (`config.sample`) is not one: it is drawn from the
-   * graph of every record, and set on Review once the org is discovered.
-   * Keyed by it, every option changed there read a whole org's describes and
-   * counts again.
-   */
-  private cacheKeyFor(config: ForgeConfig): string {
-    // A clone of the whole org starts from no record and no query. What its
-    // graph depends on beside the orgs is the filters its counts go through:
-    // an object a filter keeps no row of is left out as empty, and a filter
-    // carried from a template can change between two discoveries.
-    const root =
-      config.inputMode === 'org'
-        ? JSON.stringify(
-            Object.entries(config.objectSoqlFilters ?? {}).sort(([a], [b]) =>
-              a < b ? -1 : a > b ? 1 : 0,
-            ),
-          )
-        : config.inputMode === 'record'
-          ? (config.recordId ?? '')
-          : config.inputMode === 'soql'
-            ? (config.soqlQuery ?? '')
-            : config.inputMode === 'template'
-              ? (config.templateId ?? '')
-              : (config.aiPrompt ?? '');
-    return [
-      config.sourceOrgId,
-      config.targetOrgId,
-      config.inputMode,
-      root,
-      config.depth,
-      config.customDepth ?? '',
-      config.skipEmpty ? 'skipEmpty' : '',
-      config.anonymizePII ? 'anonPII' : '',
-      config.anonymizationMode ?? 'standard',
-      config.expandOrphanParents ? 'orphan' : '',
-      config.maxRecordsPerObject ?? '',
-      // The same query counts its root by its WHERE, read as records, and
-      // its LIMIT bounds that count: another graph than the tables'.
-      config.queryScope ?? '',
-      config.maxRoots ?? '',
-    ].join('::');
   }
 
   /**
@@ -210,8 +154,8 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
    * @returns The discovered ForgeGraph with nodes, edges, and estimates.
    */
   async discover(config: ForgeConfig, options?: DiscoveryOptions): Promise<ForgeGraph> {
-    const key = this.cacheKeyFor(config);
-    const cached = this.discoveryCache.get(key);
+    const keys = discoveryCacheKeys(config, options?.maxNodes);
+    const cached = keys.map((key) => this.discoveryCache.get(key)).find(Boolean);
     if (cached) {
       // Emit a single synthetic event on cache hit instead of replaying N
       // events (was a perf cliff on big graphs: 350 sequential postMessages
@@ -228,7 +172,7 @@ export class ForgeOrchestrator extends TypedEventEmitter<ForgeEvents> {
     // handed back, but never cached: the next identical request would
     // otherwise be served the truncated graph as a complete one.
     if (!options?.signal?.aborted) {
-      this.discoveryCache.set(key, graph);
+      this.discoveryCache.set(keys[0], graph);
     }
     return graph;
   }

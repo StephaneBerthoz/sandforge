@@ -192,7 +192,7 @@ function fingerprintOf(
 }
 
 /** `value` as JSON, every object's keys in order, `undefined` left out as JSON leaves it. */
-function canonicalJson(value: unknown): string {
+export function canonicalJson(value: unknown): string {
   if (Array.isArray(value))
     return `[${value.map((item) => canonicalJson(item ?? null)).join(',')}]`;
   if (value !== null && typeof value === 'object') {
