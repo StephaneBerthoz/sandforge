@@ -3725,7 +3725,8 @@
         "masking": "En cours de masquage",
         "masked": "Parcourue",
         "restored": "Restaurée",
-        "restoredOn": "Restaurée le {{date}}"
+        "restoredOn": "Restaurée le {{date}}",
+        "restoredBut": "Restaurée le {{date}}, sans les valeurs de {{fields}} refusées par l'org"
       },
       "set": {
         "kindMasking": "Masquage par tranches, {{date}}",

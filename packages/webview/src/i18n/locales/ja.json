@@ -3321,7 +3321,8 @@
         "masking": "マスク中",
         "masked": "処理済み",
         "restored": "リストア済み",
-        "restoredOn": "{{date}} にリストア済み"
+        "restoredOn": "{{date}} にリストア済み",
+        "restoredBut": "{{date}} にリストア済み（組織が拒否した {{fields}} の値を除く）"
       },
       "set": {
         "kindMasking": "分割マスク、{{date}}",

@@ -20,7 +20,7 @@ import { keepDataChange, maskingLeftOf, type DataChangeOrg } from './dataChanges
 import { runOfSnapshot } from './maskingVerification.js';
 import type { NotReadBackAnswer } from './restoreDiff.js';
 import { RowsDigest } from './rowsDigest.js';
-import type { BackupSet, BackupSlice } from './slices/backupSet.js';
+import { isPutBack, type BackupSet, type BackupSlice } from './slices/backupSet.js';
 import { slicesToRestore } from './slices/restoreOrder.js';
 
 /** The backup a restore writes back. */
@@ -154,7 +154,7 @@ export class RestoreKept {
       set?.kind === 'masking' &&
       (others ??
         slicesToRestore(set).every(
-          (of) => holds(parts, of.slice) || (unproven && of.slice.restoredAt !== undefined),
+          (of) => holds(parts, of.slice) || (unproven && isPutBack(of.slice)),
         ));
     const of = run ?? (back || others === false ? set?.setId : undefined);
     if (!whole || of === undefined) return undefined;

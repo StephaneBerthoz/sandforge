@@ -3725,7 +3725,8 @@
         "masking": "Enmascarándose",
         "masked": "Recorrido",
         "restored": "Restaurado",
-        "restoredOn": "Restaurado el {{date}}"
+        "restoredOn": "Restaurado el {{date}}",
+        "restoredBut": "Restaurado el {{date}}, sin los valores de {{fields}} que la org rechazó"
       },
       "set": {
         "kindMasking": "Enmascaramiento por tramos, {{date}}",

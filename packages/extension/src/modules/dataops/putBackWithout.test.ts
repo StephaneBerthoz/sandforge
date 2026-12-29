@@ -68,6 +68,7 @@ describe('ValuesNotPutBack', () => {
       refused: [],
       short: 1,
       alone: 0,
+      shortOf: ['Email', 'Phone'],
     });
     expect(org.calls).toHaveLength(3);
     expect(values.fields()).toEqual(['Contact.Email', 'Contact.Phone']);
@@ -97,7 +98,7 @@ describe('ValuesNotPutBack', () => {
       differs: differing({ [id(1)]: ['Email'] }),
       compare: never,
     });
-    expect(put).toEqual({ saved: [], refused: [], short: 1, alone: 1 });
+    expect(put).toEqual({ saved: [], refused: [], short: 1, alone: 1, shortOf: ['Email'] });
     expect(org.calls).toHaveLength(1);
     expect(values.answer()).toMatchObject({ total: 1, nothingElse: 1 });
   });
@@ -161,6 +162,7 @@ describe('ValuesNotPutBack', () => {
       refused: rows.map((row) => ({ row, errors: [locked] })),
       short: 0,
       alone: 0,
+      shortOf: [],
     });
     expect(values.answer()).toBeUndefined();
     expect(values.sentence()).toBe('');

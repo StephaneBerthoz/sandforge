@@ -38,6 +38,8 @@ export interface RowsPutBack {
   short: number;
   /** Of them, those with nothing else to put back: written in no way. */
   alone: number;
+  /** The fields whose value it refused, on one record or more. */
+  shortOf: string[];
 }
 
 /** How one write goes. */
@@ -160,6 +162,7 @@ export class ValuesNotPutBack {
     const missing = await missingOf(leftOut, differs, compare);
     let short = 0;
     let alone = 0;
+    const shortOf = new Set<string>();
     for (const [row, left] of leftOut) {
       const lacks = missing.get(row) ?? new Set<string>();
       if (lacks.size === 0) {
@@ -172,6 +175,7 @@ export class ValuesNotPutBack {
       for (const { fields, why } of left) {
         const kept = fields.filter((field) => lacks.has(field));
         this.values.add(objectApiName, String(row.Id), kept, why);
+        for (const field of kept) shortOf.add(field);
       }
     }
     if (short > 0)
@@ -180,7 +184,7 @@ export class ValuesNotPutBack {
         [...leftOut.keys()].filter((row) => missing.get(row)?.size),
       );
     this.nothingElse += alone;
-    return { saved, refused, short, alone };
+    return { saved, refused, short, alone, shortOf: [...shortOf] };
   }
 
   /** Every record of one write in the log, whatever the answer has room for. */

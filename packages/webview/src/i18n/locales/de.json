@@ -3725,7 +3725,8 @@
         "masking": "Wird maskiert",
         "masked": "Durchlaufen",
         "restored": "Wiederhergestellt",
-        "restoredOn": "Wiederhergestellt am {{date}}"
+        "restoredOn": "Wiederhergestellt am {{date}}",
+        "restoredBut": "Wiederhergestellt am {{date}}, ohne die von der Org abgelehnten Werte in {{fields}}"
       },
       "set": {
         "kindMasking": "Maskieren in Abschnitten, {{date}}",

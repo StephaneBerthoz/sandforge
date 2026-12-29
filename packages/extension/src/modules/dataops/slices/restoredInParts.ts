@@ -12,9 +12,12 @@
  * share (`restoreOrder.ts`). Those fields are left out of the comparison of
  * that record when a slice of the first holds the person: its own backup says
  * what they were, and is compared too.
+ *
+ * A slice put back but for a value the org refused is back all the same: the
+ * masking goes on counting for the field that held it, and for nothing else.
  */
 
-import { encryptedViewWords, type DataOpsRollbackResponse } from '@sandforge/shared';
+import { encryptedViewWords, idsNamed, type DataOpsRollbackResponse } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { ACCOUNT } from '../../../core/common/platformRecords.js';
@@ -27,9 +30,14 @@ import {
 import { idLists, type OrgSession } from '../RecordRemoval.js';
 import type { MaskedFieldsOf } from '../../sync/encryptedFields.js';
 import type { MaskingLeft } from '../restoreKept.js';
-import { heldAfterWrite, NotHeldTally, type NotReadBackAnswer } from '../restoreDiff.js';
+import {
+  heldAfterWrite,
+  NotHeldTally,
+  rowsToRestore,
+  type NotReadBackAnswer,
+} from '../restoreDiff.js';
 import { rowToRestore } from '../restoreFields.js';
-import type { BackupSet, BackupSlice } from './backupSet.js';
+import { isPutBack, type BackupSet, type BackupSlice } from './backupSet.js';
 import { maskedTwice, slicesToRestore, type SliceOfObject } from './restoreOrder.js';
 
 type Row = Record<string, unknown>;
@@ -51,11 +59,15 @@ export interface PartsReads {
   log(line: string): void;
 }
 
+/** The records that still lack a value the org refused, by the field that held it, `Object.Field`. */
+type RefusedBefore = Record<string, string[]>;
+
 /** What the slices put back before hold now. */
 export type RestoredInParts =
-  | { proven: true }
+  | { proven: true; refused?: RefusedBefore }
   | {
       proven: false;
+      refused?: RefusedBefore;
       /** The records the org holds otherwise, by object and field; none when the reading fell short. */
       otherwise: ReturnType<NotHeldTally['answer']>;
       /** Those holding an encrypted field its user reads masked: what it holds, nothing tells. */
@@ -87,19 +99,20 @@ export async function restoredInParts(
   const all = slicesToRestore(set);
   const by = new Set(written.map(({ slice }) => slice?.index));
   const before = all.filter(({ slice }) => !by.has(slice.index) && slice.rows > 0);
-  if (before.length === 0 || before.some(({ slice }) => slice.restoredAt === undefined)) {
-    return undefined;
-  }
+  if (before.length === 0 || before.some(({ slice }) => !isPutBack(slice))) return undefined;
   try {
     const people = await peopleOf(set, all, reads);
-    const tally = await readAgain(all, before, people, reads, peopleAtOnce);
+    const lacking: RefusedBefore = {};
+    const tally = await readAgain(all, before, people, reads, peopleAtOnce, lacking);
     if (tally !== undefined) {
-      if (tally.allHeld()) return { proven: true };
+      const refused = Object.keys(lacking).length > 0 ? { refused: lacking } : {};
+      if (tally.allHeld()) return { proven: true, ...refused };
       const readMasked = tally.notReadBack();
       return {
         proven: false,
         otherwise: tally.answer(),
         ...(readMasked ? { readMasked } : {}),
+        ...refused,
       };
     }
   } catch (err: unknown) {
@@ -112,13 +125,47 @@ export async function restoredInParts(
   return { proven: false, otherwise: undefined };
 }
 
-/** What the org holds of the slices `before`; undefined when stopped, or when a backup lost rows. */
+/** The fields the org refused a value of in the slices an earlier restore put back, `Object.Field`. */
+export function refusedBefore(parts: RestoredInParts | undefined): string[] {
+  return Object.keys(parts?.refused ?? {});
+}
+
+/**
+ * Rows of a slice as they are compared, those values left out that the org
+ * refused of it: the records that still lack one are put in `lacking`, all of
+ * them when they cannot be read.
+ */
+async function withoutTheRefused(
+  { objectApiName, slice }: SliceOfObject,
+  rows: Row[],
+  org: PartsReads['org'],
+  lacking: RefusedBefore,
+): Promise<Row[]> {
+  const fields = slice.restoredBut?.fields ?? [];
+  for (const field of fields) {
+    const held = rows.flatMap((row) => (field in row ? [{ Id: row.Id, [field]: row[field] }] : []));
+    if (held.length === 0) continue;
+    const { write } = await rowsToRestore(org, objectApiName, held);
+    if (write.length === 0) continue;
+    (lacking[`${objectApiName}.${field}`] ??= []).push(...write.map((row) => String(row.Id)));
+  }
+  if (fields.length === 0) return rows;
+  return rows.map((row) =>
+    Object.fromEntries(Object.entries(row).filter(([field]) => !fields.includes(field))),
+  );
+}
+
+/**
+ * What the org holds of the slices `before`; undefined when stopped, or when a
+ * backup lost rows. Those it holds short of a value it refused are put in `lacking`.
+ */
 async function readAgain(
   all: readonly SliceOfObject[],
   before: readonly SliceOfObject[],
   people: People | undefined,
   reads: PartsReads,
   peopleAtOnce: number,
+  lacking: RefusedBefore,
 ): Promise<NotHeldTally | undefined> {
   const tally = new NotHeldTally();
   /** The people compared without what the object masked first says of them. */
@@ -149,9 +196,10 @@ async function readAgain(
         return Object.fromEntries(Object.entries(sent).filter(([field]) => !twice.shared(field)));
       });
       reads.read(objectApiName, rows, leftOut);
+      const taken = await withoutTheRefused(of, compared, reads.org, lacking);
       tally.add(
         objectApiName,
-        await heldAfterWrite(reads.org, objectApiName, compared, reads.readMasked),
+        await heldAfterWrite(reads.org, objectApiName, taken, reads.readMasked),
       );
       if (looked.size >= peopleAtOnce) await look();
     }
@@ -161,16 +209,17 @@ async function readAgain(
   await look();
   if (!people || unheld.size === 0) return tally;
   // A person the object masked first never held is told by its second backup alone.
-  for await (const { rows, leftOut } of rowsOf(slicesOf(before, people.second), reads)) {
+  for await (const { of, rows, leftOut } of rowsOf(slicesOf(before, people.second), reads)) {
     if (reads.stopped()) return undefined;
     const persons = await people.among(rows);
     const alone = rows
       .filter((row) => unheld.has(persons.get(idKey(String(row.Id))) ?? ''))
       .map((row) => rowToRestore(people.second, row, leftOut));
     if (alone.length === 0) continue;
+    const taken = await withoutTheRefused(of, alone, reads.org, lacking);
     tally.add(
       people.second,
-      await heldAfterWrite(reads.org, people.second, alone, reads.readMasked),
+      await heldAfterWrite(reads.org, people.second, taken, reads.readMasked),
     );
   }
   return tally;
@@ -209,7 +258,7 @@ export function saidOfMasking(
     return (
       `Every other value of this backup is back: the ${masking} still counts, for ` +
       `${refused.join(', ')} of those records alone, and a rewind, an undo and a replay still ` +
-      `ask about it. ${goOn}.`
+      `ask about it. ${goOn}.${saidOfRefusedBefore(left, parts, onCommandLine)}`
     );
   }
   const whole = left.inSlices ? 'the whole set' : 'it all';
@@ -229,9 +278,11 @@ export function saidOfMasking(
   if (parts?.proven !== false) {
     return (
       `Every record of this backup is back, but ${asks}, for ${left.fields.join(', ')}.` +
-      unwritable
+      unwritable +
+      saidOfRefusedBefore(left, parts, onCommandLine)
     );
   }
+  const before = saidOfRefusedBefore(left, parts, onCommandLine);
   const { otherwise, readMasked } = parts;
   const why = [
     ...(otherwise
@@ -253,7 +304,23 @@ export function saidOfMasking(
   const again = readMasked
     ? `Once that user has it, ${rewrite}`
     : `${rewrite.charAt(0).toUpperCase()}${rewrite.slice(1)}`;
-  return `Every slice is back, but ${asks}: ${why.join('; ')}. ${again}.${unwritable}`;
+  return `Every slice is back, but ${asks}: ${why.join('; ')}. ${again}.${unwritable}${before}`;
+}
+
+/** Which records of the slices put back before lack a value the org refused, and what says why. */
+function saidOfRefusedBefore(
+  { of }: MaskingLeft,
+  parts: RestoredInParts | undefined,
+  onCommandLine: boolean,
+): string {
+  const lacking = Object.entries(parts?.refused ?? {});
+  if (lacking.length === 0) return '';
+  const named = lacking.map(([field, ids]) => `${field}: ${idsNamed(ids)}`).join('; ');
+  const again = onCommandLine ? `--restore ${of}` : 'A restore of the whole set';
+  return (
+    ` In the slices put back before, the org refused ${named}. ${again} tries them again, ` +
+    "and gives the org's reason."
+  );
 }
 
 /** `Contact 3 (Email, Title), …`: names and counts, never a value. */
@@ -361,13 +428,14 @@ function slicesOf(slices: readonly SliceOfObject[], objectApiName: string): Slic
 async function* rowsOf(
   slices: readonly SliceOfObject[],
   reads: PartsReads,
-): AsyncGenerator<{ rows: Row[]; leftOut: ReadonlySet<string> }> {
-  for (const { objectApiName, slice } of slices) {
+): AsyncGenerator<{ of: SliceOfObject; rows: Row[]; leftOut: ReadonlySet<string> }> {
+  for (const of of slices) {
+    const { objectApiName, slice } = of;
     let leftOut: ReadonlySet<string> | undefined;
     for await (const rows of await reads.batches(slice.snapshotId, objectApiName)) {
       if (rows[0] === undefined) continue;
       leftOut ??= await reads.leftOut(objectApiName, rows[0]);
-      yield { rows, leftOut };
+      yield { of, rows, leftOut };
     }
   }
 }

@@ -35,6 +35,27 @@ const set: BackupSetSummary = {
 };
 
 describe('SliceTable', () => {
+  it('says when a slice was put back, and which values the org refused then', () => {
+    const at = '2026-11-21T09:00:00.000Z';
+    render(
+      <SliceTable
+        slices={[
+          slice(1, { state: 'restored', restoredAt: at }),
+          slice(2, { state: 'restored', restoredBut: { at, fields: ['Email', 'Phone'] } }),
+        ]}
+        kind="masking"
+        testId="t"
+      />,
+    );
+
+    const stateOf = (index: number) =>
+      within(screen.getByTestId(`t-${index}`))
+        .getAllByRole('cell')
+        .at(-1)?.textContent;
+    expect(stateOf(1)).toMatch(/^Restored .*2026/);
+    expect(stateOf(2)).toBe(`${stateOf(1)}, without the Email, Phone values the org refused`);
+  });
+
   it('lists each slice of a masking with what it masked, refused and found deleted since', () => {
     render(
       <SliceTable

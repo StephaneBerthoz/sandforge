@@ -122,11 +122,16 @@ export const SliceTable: React.FC<{
               </>
             )}
             <td>
-              {slice.state === 'restored' && slice.restoredAt
-                ? t('dataops.slices.state.restoredOn', {
-                    date: dateOf(slice.restoredAt, t('common.dateUnknown')),
+              {slice.state === 'restored' && slice.restoredBut
+                ? t('dataops.slices.state.restoredBut', {
+                    date: dateOf(slice.restoredBut.at, t('common.dateUnknown')),
+                    fields: slice.restoredBut.fields.join(', '),
                   })
-                : t(SLICE_STATE_KEYS[slice.state])}
+                : slice.state === 'restored' && slice.restoredAt
+                  ? t('dataops.slices.state.restoredOn', {
+                      date: dateOf(slice.restoredAt, t('common.dateUnknown')),
+                    })
+                  : t(SLICE_STATE_KEYS[slice.state])}
             </td>
             {onRestore && (
               <td className="text-right">

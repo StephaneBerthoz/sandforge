@@ -732,6 +732,8 @@ export interface SliceSummary {
   /** Rows the slice was read with, when the org made it smaller than asked. */
   sizeUsed?: number;
   restoredAt?: string;
+  /** Set once put back but for values the org refused: when, and the fields that held them. */
+  restoredBut?: { at: string; fields: string[] };
 }
 
 /**

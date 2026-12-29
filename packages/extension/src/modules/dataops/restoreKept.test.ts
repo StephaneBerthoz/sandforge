@@ -182,11 +182,14 @@ describe('RestoreKept', () => {
     const last = restoring({ operationId: 'set-1', set: setOf('masking') }, ['Contact.Email']);
     last.kept.rows('Contact', CONTACTS, new Set());
     expect(await last.kept.ended({}, [{ slice: SLICES[1] }])).toBeUndefined();
-    const slices = SLICES.map((of) => ({ ...of, restoredAt: TAKEN_AT }));
-    const back = { ...setOf('masking'), objects: [{ objectApiName: 'Contact', slices }] };
-    const all = restoring({ operationId: 'set-1', set: back as BackupSet }, ['Contact.Email']);
-    all.kept.rows('Contact', CONTACTS, new Set());
-    expect(await all.kept.ended({}, [{ slice: SLICES[1] }])).toMatchObject({ unproven: {} });
+    const but = { restoredBut: { at: TAKEN_AT, fields: ['Email'] } };
+    for (const before of [{ restoredAt: TAKEN_AT }, but]) {
+      const slices = SLICES.map((of) => ({ ...of, ...before }));
+      const back = { ...setOf('masking'), objects: [{ objectApiName: 'Contact', slices }] };
+      const all = restoring({ operationId: 'set-1', set: back as BackupSet }, ['Contact.Email']);
+      all.kept.rows('Contact', CONTACTS, new Set());
+      expect(await all.kept.ended({}, [{ slice: SLICES[1] }])).toMatchObject({ unproven: {} });
+    }
     // Lifted before: nothing is said of it.
     const lifted = restoring();
     lifted.kept.rows('Contact', CONTACTS, new Set());

@@ -3725,7 +3725,8 @@
         "masking": "Being masked",
         "masked": "Gone through",
         "restored": "Restored",
-        "restoredOn": "Restored {{date}}"
+        "restoredOn": "Restored {{date}}",
+        "restoredBut": "Restored {{date}}, without the {{fields}} values the org refused"
       },
       "set": {
         "kindMasking": "Masking in slices, {{date}}",

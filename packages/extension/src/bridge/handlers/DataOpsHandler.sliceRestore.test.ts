@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BaseMessage } from '@sandforge/shared';
+import type { BackupSetSummary, BaseMessage } from '@sandforge/shared';
 import { DataOpsHandler } from './DataOpsHandler.js';
 import type { HandlerDeps } from './HandlerTypes.js';
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
@@ -544,6 +544,61 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(answer()).not.toHaveProperty('valuesRefused');
       expect(await masked()).toEqual([]);
       expect(org.row(idOf(107))?.Email).toBe(SAMPLE);
+    });
+
+    it('put back one slice at a time, says with the last that the masking counts for the refused field alone, and of whom', async () => {
+      const { org } = await maskedWithSamples();
+
+      for (const n of [1, 2]) {
+        await restore(`rb-${n}`, { slices: [n] });
+        expect(answer()).toMatchObject({ status: 'partial', valuesRefused: { total: 1 } });
+        expect(answer()).not.toHaveProperty('maskingCounts');
+        expect(await masked()).toContain('Contact.Phone');
+      }
+      await restore('rb-3', { slices: [3] });
+
+      expect(answer()).toMatchObject({
+        status: 'success',
+        totalRestored: 50,
+        maskingLifted: false,
+        maskingCounts: { fields: ['Contact.Email'], refused: ['Contact.Email'] },
+      });
+      expect(answer()).not.toHaveProperty('valuesRefused');
+      expect(await masked()).toEqual(['Contact.Email']);
+      const said = String(answer()?.message);
+      expect(said).toContain('still counts, for Contact.Email of those records alone');
+      expect(said).toContain(`Contact.Email: ${idOf(5)}, ${idOf(107)}`);
+      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+
+      // What it names: a restore of the set takes those two slices again, and says why.
+      const sent = sentTo(org).length;
+      await restore('rb-4');
+      expect(sentTo(org).slice(sent)).toEqual([[idOf(5)], [idOf(107)]]);
+      expect(answer()).toMatchObject({ status: 'partial', valuesRefused: { total: 2 } });
+
+      // Once the org takes them, the set is back whole.
+      org.notTaken.clear();
+      await restore('rb-5');
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
+      expect(await masked()).toEqual([]);
+    });
+
+    it('lists a slice put back but for a refused value as such, with the field', async () => {
+      await maskedWithSamples();
+      await restore('rb-1', { slices: [1] });
+      await restore('rb-3', { slices: [3] });
+
+      await send('backup:list', { orgId: 'org-1' }, 'ls-1');
+
+      const { sets } = last('backup:list:result')?.payload as { sets: BackupSetSummary[] };
+      const [first, second, third] = sets[0].slices;
+      expect(first).toMatchObject({
+        state: 'restored',
+        restoredBut: { at: expect.any(String), fields: ['Email'] },
+      });
+      expect(first).not.toHaveProperty('restoredAt');
+      expect(second.state).toBe('masked');
+      expect(third).toMatchObject({ state: 'restored', restoredAt: expect.any(String) });
     });
 
     it('says the same of the snapshot of a run, and once more when the same line is run again', async () => {

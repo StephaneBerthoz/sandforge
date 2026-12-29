@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BackupSet, BackupSlice } from './backupSet.js';
 import {
   maskingAnswerOf,
+  refusedBefore,
   restoredInParts,
   saidOfMasking,
   type PartsReads,
@@ -154,6 +155,64 @@ describe('restoredInParts', () => {
     expect(query).not.toHaveBeenCalled();
   });
 
+  describe('one of which went back but for a value the org refused', () => {
+    const short = slice(1, 2, {
+      restoredAt: undefined,
+      restoredBut: { at: AT, fields: ['Email'] },
+    });
+    const partly = setOf({ Contact: [short, two] });
+
+    it('proves the rest back, and names the records that still lack it', async () => {
+      const held = [contact(1), contact(2, { Email: 'xk41@example.invalid' })];
+      const { reads, read } = readsOf(kept, held);
+
+      expect(await restoredInParts(partly, [{ slice: two }], reads)).toEqual({
+        proven: true,
+        refused: { 'Contact.Email': [contact(2).Id] },
+      });
+      // Its field is told with the others: what still counts is named from them.
+      expect(read).toHaveBeenCalledWith('Contact', [contact(1)], new Set(['createddate']));
+      // Given since the value the backup holds, none lacks it any more.
+      const typed = readsOf(kept, [contact(1), contact(2)]).reads;
+      expect(await restoredInParts(partly, [{ slice: two }], typed)).toEqual({ proven: true });
+    });
+
+    it('says beside it the records that hold another value of any other field, or that could not be read', async () => {
+      const held = [contact(1, { Title: 'typed' }), contact(2, { Email: 'xk41@example.invalid' })];
+
+      expect(
+        await restoredInParts(partly, [{ slice: two }], readsOf(kept, held).reads),
+      ).toMatchObject({
+        proven: false,
+        otherwise: { total: 1, objects: [{ count: 1, fields: ['Title'] }] },
+        refused: { 'Contact.Email': [contact(2).Id] },
+      });
+      const { reads } = readsOf(kept, held);
+      reads.org.query = vi.fn(async () => {
+        throw new Error('REQUEST_LIMIT_EXCEEDED');
+      });
+      expect(await restoredInParts(partly, [{ slice: two }], reads)).toMatchObject({
+        proven: false,
+      });
+    });
+
+    it('takes a person account whose contact no slice holds by its own backup, but for that value', async () => {
+      const accounts = slice(2, 1, {
+        restoredAt: undefined,
+        restoredBut: { at: AT, fields: ['PersonEmail'] },
+      });
+      const contacts = slice(1, 1);
+      const people = setOf({ Contact: [contacts], Account: [accounts] });
+      const backups = { 'set-1-s1': [contact(9)], 'set-1-s2': [person(1).account] };
+      const { reads } = readsOf(backups, [contact(9), inOrg(1, 'xk41@example.invalid')]);
+
+      expect(await restoredInParts(people, [{ slice: contacts }], reads)).toEqual({
+        proven: true,
+        refused: { 'Account.PersonEmail': [account(1).Id] },
+      });
+    });
+  });
+
   describe('of person accounts, masked as contacts then as accounts', () => {
     const contacts = slice(1, 2);
     const accounts = slice(2, 2);
@@ -270,6 +329,31 @@ describe('saidOfMasking', () => {
     expect(saidOfMasking(counting, undefined, true)).toContain(
       'still ask about it, for Contact.Email',
     );
+  });
+
+  it('names the records the org refused a value of in the slices put back before, and what says why', () => {
+    const short = { ...counting, refused: ['Contact.Email'] };
+    const refused = { 'Contact.Email': [contact(1).Id, contact(2).Id] };
+    const cli = saidOfMasking(short, { proven: true, refused }, true);
+    expect(cli).toContain('still counts, for Contact.Email of those records alone');
+    expect(cli).toContain(
+      `In the slices put back before, the org refused Contact.Email: ${contact(1).Id}, ` +
+        `${contact(2).Id}. --restore set-1 tries them again, and gives the org's reason.`,
+    );
+    expect(saidOfMasking(short, { proven: true, refused }, false)).toContain(
+      'A restore of the whole set tries them again',
+    );
+    // Beside what else keeps it counting, they are named too.
+    const both = { ...short, fields: ['Contact.Email', 'Contact.Phone'] };
+    for (const parts of [
+      { proven: true as const, refused },
+      { proven: false as const, otherwise, refused },
+    ]) {
+      expect(saidOfMasking(both, parts, true)).toContain(`refused Contact.Email: ${contact(1).Id}`);
+    }
+    expect(refusedBefore({ proven: true, refused })).toEqual(['Contact.Email']);
+    expect(refusedBefore({ proven: true })).toEqual([]);
+    expect(refusedBefore(undefined)).toEqual([]);
   });
 
   it('says a masking counts for the values the org refused alone, and what lets the previews go on', () => {

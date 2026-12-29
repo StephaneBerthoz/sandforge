@@ -3725,7 +3725,8 @@
         "masking": "Sendo mascarada",
         "masked": "Percorrida",
         "restored": "Restaurada",
-        "restoredOn": "Restaurada em {{date}}"
+        "restoredOn": "Restaurada em {{date}}",
+        "restoredBut": "Restaurada em {{date}}, sem os valores de {{fields}} que a org recusou"
       },
       "set": {
         "kindMasking": "Mascaração em partes, {{date}}",

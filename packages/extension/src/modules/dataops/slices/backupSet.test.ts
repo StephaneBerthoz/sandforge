@@ -5,9 +5,11 @@ import { InMemoryConfigStoreBackend } from '../../../test/InMemoryConfigStoreBac
 import {
   BackupSetStore,
   backupSetSummaryOf,
+  isPutBack,
   lateRowsOf,
   maskedWhole,
   nextSliceIndex,
+  notePutBack,
   sliceDone,
   sliceSetOpenOf,
   sliceSetResultOf,
@@ -74,6 +76,34 @@ describe('backupSet', () => {
   it('names a slice by its set and its number on four digits, with no colon', () => {
     expect(sliceSnapshotId('cli-dataops-anonymize-1', 7)).toBe('cli-dataops-anonymize-1-s0007');
     expect(sliceSnapshotId('set', 2000)).not.toContain(':');
+  });
+
+  it('notes a slice as put back whole, or but for the values the org refused', () => {
+    const { sets } = store();
+    const set = setOf({ state: 'done' });
+    const [one, two, three] = slicesOf(set);
+
+    notePutBack(set, one, new Set());
+    notePutBack(set, two, new Set(['Phone', 'Email']));
+    sets.save(set);
+
+    expect(sets.get('set-1')).toEqual(set);
+    expect(one).toMatchObject({ state: 'restored', restoredAt: set.lastActivityAt });
+    expect(two).toMatchObject({
+      state: 'restored',
+      restoredBut: { at: set.lastActivityAt, fields: ['Email', 'Phone'] },
+    });
+    expect([one, two, three].map(isPutBack)).toEqual([true, true, false]);
+    expect(backupSetSummaryOf(set).slices[1]).toMatchObject({ restoredBut: two.restoredBut });
+    // Not whole: a restore of the set takes it up again, and may put it back whole.
+    expect(two.restoredAt).toBeUndefined();
+    notePutBack(set, two, new Set());
+    expect(two.restoredAt).toBe(set.lastActivityAt);
+    expect(two).not.toHaveProperty('restoredBut');
+    // Written over again, one put back whole may be short of a value.
+    notePutBack(set, one, new Set(['Email']));
+    expect(one).toMatchObject({ restoredBut: { fields: ['Email'] } });
+    expect(one).not.toHaveProperty('restoredAt');
   });
 
   it('numbers slices across the objects of a set, and tells the ones done with', () => {

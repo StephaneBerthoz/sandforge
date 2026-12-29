@@ -976,8 +976,9 @@ export interface DataOpsRollbackResponse extends BaseMessage {
        */
       leftOut?: string[];
       /**
-       * Of them, those the org refused a value of (`valuesRefused`): the
-       * records named there hold a masked one, the others their first.
+       * Of them, those the org refused a value of, in this restore
+       * (`valuesRefused`) or as the slices put back before were (`message`):
+       * the records named there hold a masked one, the others their first.
        */
       refused?: string[];
       /**

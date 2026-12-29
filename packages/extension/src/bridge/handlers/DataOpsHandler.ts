@@ -177,6 +177,7 @@ import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/res
 import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
 import {
   maskingAnswerOf,
+  refusedBefore,
   restoredInParts,
   saidOfMasking,
 } from '../../modules/dataops/slices/restoredInParts.js';
@@ -373,6 +374,7 @@ import {
   lateRowsOf,
   maskedWhole,
   nextSliceIndex,
+  notePutBack,
   setReached,
   setRows,
   sliceDone,
@@ -4487,6 +4489,8 @@ export class DataOpsHandler implements DomainHandler {
         let notHeldCount = 0;
         /** Rows it left short of a value the org no longer takes. */
         let shortCount = 0;
+        /** The fields that held those values. */
+        const shortOf = new Set<string>();
         let aloneCount = 0;
         let backCount = 0;
         let read = 0;
@@ -4550,15 +4554,17 @@ export class DataOpsHandler implements DomainHandler {
           };
           // A row refused for a value it held goes back without it; one refused
           // for anything else is counted, with what the org said of it.
-          const { saved, refused, short, alone } = await notTaken.write(safeObj, toWrite, {
+          const wrote = await notTaken.write(safeObj, toWrite, {
             send: sendRows,
             differs,
             compare: (rows) => rowsToRestore(orgRows, safeObj, rows),
           });
+          const { saved, refused } = wrote;
           successCount += saved.length;
           failureCount += refused.length;
-          shortCount += short;
-          aloneCount += alone;
+          shortCount += wrote.short;
+          aloneCount += wrote.alone;
+          for (const field of wrote.shortOf) shortOf.add(field);
           for (const { row, errors } of refused) {
             collectDmlError(restoreErrors, safeObj, errors, row.Id);
           }
@@ -4606,12 +4612,11 @@ export class DataOpsHandler implements DomainHandler {
             ...(backCount > 0 ? { broughtBack: backCount } : {}),
             ...(shortCount > 0 ? { valuesRefused: shortCount } : {}),
           });
-          // Noted once it is written back whole: after a cancel, or rows the
-          // org refused or holds otherwise, the same restore takes it up again.
-          if (!cancelled && restoreSet && failureCount + notHeldCount + shortCount === 0) {
-            obj.slice.restoredAt = new Date().toISOString();
-            obj.slice.state = 'restored';
-            restoreSet.lastActivityAt = obj.slice.restoredAt;
+          // Noted once it is written back, but for values the org refused:
+          // after a cancel, or rows it refused or holds otherwise, it is not,
+          // and the same restore takes it up again.
+          if (!cancelled && restoreSet && failureCount + notHeldCount === 0) {
+            notePutBack(restoreSet, obj.slice, shortOf);
             this.sliceSets.save(restoreSet);
           }
         }
@@ -4736,7 +4741,7 @@ export class DataOpsHandler implements DomainHandler {
         ));
       // Short of a value the org no longer takes, all it could give back is back.
       const back = all === 'success' && shortfall === '';
-      forCheckpoints.refused(notTaken.fields());
+      forCheckpoints.refused([...notTaken.fields(), ...refusedBefore(inParts)]);
       const whole = back && (notHeld.allHeld() || { readMasked: notHeld.notReadBack() });
       const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
       const notLookedFor = comingBack.notes();

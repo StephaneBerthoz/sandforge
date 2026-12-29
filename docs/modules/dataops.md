@@ -362,7 +362,9 @@ What a restore does, in order:
   the command line gives the Id of the first ones with why (`errors` in
   `--json`). The masking then counts for that field alone, `refused` under
   `maskingCounts`: a rewind, an undo or a replay asks about it as about a field
-  no longer written, below
+  no longer written, below. A slice of a set put back so counts as put back, and
+  is listed with the field (`restoredBut` in `--json`): a restore of the set
+  takes it up again, and puts it back whole once the org takes that value
 - Lifts the masking it takes back, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means every row the masking
@@ -382,7 +384,8 @@ What a restore does, in order:
   itself and could not all read back (`unproven`), which the same line proves
   once it can be read; an encrypted field its user reads masked
   (`readMasked`), which takes View Encrypted Data first; a value the org
-  refused (`refused`); or a field the org lets no one write any more, a formula
+  refused (`refused`), in this restore or in the slices put back before, whose
+  records the message then names; or a field the org lets no one write any more, a formula
   since for one, which the restore left out (`leftOut`). No restore puts these
   two back: their box, or `--accept-unmask`, lets the rewind, the undo or the
   replay go, as it does for those records. A rewind then asks of the fields a record of the org holds
