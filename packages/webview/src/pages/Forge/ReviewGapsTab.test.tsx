@@ -104,6 +104,33 @@ const UNMAPPED: ForgeGap = {
   decisions: ['map_record_type', 'ignore'],
 };
 
+/**
+ * What the extension's simulation finds of two unique fields of a contact
+ * whose values the target holds, the first one written by the run, the other
+ * as read: its own code, as this package imports none of it (a path given to
+ * `importActual` is followed as it runs, not by the types).
+ */
+async function simulatedCollisions(): Promise<ForgeGap[]> {
+  type Found = Omit<ForgeGap, 'id' | 'source'>;
+  const forge = '../../../../extension/src/modules/forge';
+  const { collisionGapOf } = await vi.importActual<{
+    collisionGapOf: (
+      objectApiName: string,
+      field: string,
+      found: { rows: number; colliding: number },
+      written: ReadonlySet<string>,
+    ) => Found;
+  }>(`${forge}/uniquePersonalFields.ts`);
+  const { SimulationGaps } = await vi.importActual<{
+    SimulationGaps: new () => { add(found: Found): void; list(ignored: Set<string>): ForgeGap[] };
+  }>(`${forge}/stages/SimulationGaps.ts`);
+  const gaps = new SimulationGaps();
+  const written = new Set(['Customer_SSN__c']);
+  gaps.add(collisionGapOf('Contact', 'Badge__c', { rows: 2, colliding: 2 }, written));
+  gaps.add(collisionGapOf('Contact', 'Customer_SSN__c', { rows: 3, colliding: 3 }, written));
+  return gaps.list(new Set());
+}
+
 /** The gap's item on the tab. */
 function item(gap: ForgeGap): HTMLElement {
   return screen.getByTestId(`gap-${gap.id}`);
@@ -716,23 +743,17 @@ describe('ReviewGapsTab', () => {
       expect(result.current).toBe(0);
     });
 
-    it('asks about the unique values a run anonymizes that the target holds, whose rows it refuses', () => {
-      // As a dry run gives it (`collisionGapOf`): the rows are refused, never
-      // linked to the record holding the value, and the run takes no
-      // decision of its own. A warning the run went on through by default
-      // said nothing of the rows it lost.
-      const anonymized: ForgeGap = {
+    it('asks about the unique values a run anonymizes that the target holds, whose rows it refuses', async () => {
+      // The gap the extension's own dry run finds, not one written here: the
+      // rows are refused, never linked to the record holding the value, and
+      // the run takes no decision of its own. A warning the run went on
+      // through by default said nothing of the rows it lost.
+      const [anonymized, linked] = await simulatedCollisions();
+      expect(anonymized).toMatchObject({
         id: forgeGapId('unique_value_collision', 'Contact', 'Customer_SSN__c'),
-        kind: 'unique_value_collision',
-        severity: 'blocking',
-        source: 'simulation',
-        objectApiName: 'Contact',
-        field: 'Customer_SSN__c',
         rows: 3,
-        detail: { colliding: 3, notLinked: true },
-        decisions: ['exclude_object', 'ignore'],
-      };
-      useForgeStore.getState().setGaps('simulation', [anonymized]);
+      });
+      useForgeStore.getState().setGaps('simulation', [anonymized, linked]);
       const { result } = renderHook(() => useUndecidedBlockingGaps());
       render(<ReviewGapsTab />);
 
@@ -745,6 +766,11 @@ describe('ReviewGapsTab', () => {
         within(item(anonymized)).getByText('Unique value the target already holds'),
       ).toBeTruthy();
       expect(within(item(anonymized)).queryByTestId('gap-default')).toBeNull();
+      // Beside it, the one whose rows the run links: a warning, not asked about.
+      expect(within(blocking).queryByTestId(`gap-${linked.id}`)).toBeNull();
+      expect(
+        within(screen.getByTestId('gaps-severity-warning')).getByTestId(`gap-${linked.id}`),
+      ).toBeTruthy();
     });
   });
 
