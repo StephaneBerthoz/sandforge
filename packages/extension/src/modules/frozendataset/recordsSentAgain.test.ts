@@ -8,7 +8,7 @@ import {
   recordsSentAgain,
   type RecordRefused,
 } from './recordsSentAgain.js';
-import type { PicklistRule } from './loadTypes.js';
+import type { PicklistRule, TargetFieldDescribe } from './loadTypes.js';
 
 const GOLD: SaveErrorDetail = {
   statusCode: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST',
@@ -16,6 +16,15 @@ const GOLD: SaveErrorDetail = {
   fields: ['Tier__c'],
 };
 const ADDRESS = 'user-0a1b2c3d@example.invalid';
+
+/** The target's account, as its describe gives it. */
+const FIELDS: TargetFieldDescribe[] = [
+  { name: 'Name', type: 'string', length: 255 },
+  { name: 'Tier__c', type: 'picklist' },
+  { name: 'Email__c', type: 'email', length: 80 },
+  { name: 'Phone', type: 'phone', length: 40 },
+  { name: 'Badge__c', type: 'string', length: 40 },
+].map((field) => ({ ...field, createable: true, nillable: true, defaultedOnCreate: false }));
 
 const refusal = (
   payload: Record<string, unknown>,
@@ -35,7 +44,7 @@ async function decide(refused: RecordRefused[], rule: PicklistRule = { action: '
   const org = new ValidationRulesOrg([
     { object: 'Account', name: 'Ours', message: 'Not so', formula: 'ISBLANK(Email__c)' },
   ]);
-  const fields = vi.fn(async () => []);
+  const fields = vi.fn(async () => FIELDS);
   const decided = await recordsSentAgain(refused, {
     objectApiName: 'Account',
     rules: new RefusingRules(org.reads()),
@@ -90,6 +99,31 @@ describe('recordsSentAgain', () => {
       'Sent again without Tier__c, Email__c after the first refusal: ' +
         'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Gold',
     );
+  });
+
+  it('goes with both addresses of a field two people are written to in another form', async () => {
+    const unnamed = ValidationRulesOrg.refusal('Not so');
+    const { again } = await decide([
+      refusal({ Name: 'A', Email__c: 'a@acme.com.invalid; b@acme.com.invalid' }, unnamed),
+    ]);
+
+    expect(again[0]).toMatchObject({
+      payload: { Name: 'A', Email__c: 'a@acme.com.test; b@acme.com.test' },
+      formed: true,
+    });
+  });
+
+  it('goes without a text a rule refused that happens to be a number kept for fiction, and gives it no other form', async () => {
+    const named = ValidationRulesOrg.refusal('Not so', ['Badge__c']);
+    const { again } = await decide([
+      refusal({ Name: 'A', Badge__c: '+33639981234', Phone: '+33639981235' }, named),
+    ]);
+
+    expect(again[0]).toMatchObject({
+      payload: { Name: 'A', Phone: '+33639981235' },
+      formed: false,
+    });
+    expect(again[0].payload).not.toHaveProperty('Badge__c');
   });
 
   it("leaves refused a record for any other error, its words the target's own", async () => {

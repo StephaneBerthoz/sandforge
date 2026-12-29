@@ -8,6 +8,7 @@ import {
   contactPointsReadBy,
   drawnFieldsOf,
   formsOutcome,
+  holdsSomethingUnreachable,
   keyShortAddressOf,
   nextForms,
   otherFormsOf,
@@ -251,6 +252,21 @@ describe('contactPointsReadBy and contactPointRuleWords', () => {
         'unreachable form — an address once under .test — then without the field, unless the target requires it',
     );
     expect(contactPointRuleWords([])).toBe('');
+  });
+});
+
+describe('holdsSomethingUnreachable', () => {
+  it('tells an address or a number nobody holds, alone or among others, from any other value', () => {
+    for (const value of [
+      'jane@acme.com.invalid',
+      'a@acme.com.invalid; b@acme.com.invalid',
+      '+33 6 39 98 12 34',
+    ]) {
+      expect(holdsSomethingUnreachable(value)).toBe(true);
+    }
+    for (const value of ['jane@acme.com', '+33 1 23 45 67 89', 'Acme', '', 42, null]) {
+      expect(holdsSomethingUnreachable(value)).toBe(false);
+    }
   });
 });
 

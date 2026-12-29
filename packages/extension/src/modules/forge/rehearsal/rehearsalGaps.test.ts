@@ -144,6 +144,11 @@ describe('the gaps of the rows a rehearsal saw refused', () => {
         detail: { rule: 'No_Invalid', readsUnreachable: ['Email'] },
       },
     ]);
+    // Two people written to in one field are as unreachable as one.
+    const two = { ...row, Email: 'a@acme.com.invalid; b@acme.com.invalid' };
+    expect(gapsWith(['Email'], two)).toMatchObject([
+      { severity: 'warning', detail: { readsUnreachable: ['Email'] } },
+    ]);
     // One that reads nothing of it, was not read, or a row whose address is as
     // the source holds it: the run leaves the row refused.
     for (const gaps of [

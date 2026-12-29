@@ -229,6 +229,14 @@ export function holdsAnUnreachable(kind: ForgeContactPointKind, value: unknown):
 }
 
 /**
+ * Whether a value holds an address or a number nobody can be reached at,
+ * whichever of the two its field is for.
+ */
+export function holdsSomethingUnreachable(value: unknown): boolean {
+  return holdsAnUnreachable('email', value) || holdsAnUnreachable('phone', value);
+}
+
+/**
  * What a value holds when it is a contact point nobody can be reached at, as
  * a seed draws them: an address on a reserved domain, a number of a range
  * kept for fiction. Nothing for any other value — a template's own address or

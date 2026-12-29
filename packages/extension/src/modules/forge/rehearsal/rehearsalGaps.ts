@@ -15,7 +15,7 @@ import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.j
 import type { RehearsedRow } from './RehearsalWriter.js';
 import { ROWS_SENT_ALONE } from '../../../core/common/rowsSentAlone.js';
 import { VALIDATION_RULE_REFUSAL } from '../../../core/common/refusedFields.js';
-import { drawnContactPointOf } from '../stages/contactPointForms.js';
+import { holdsSomethingUnreachable } from '../stages/contactPointForms.js';
 import { fieldQuotedIn } from '../uniqueRefusal.js';
 
 /** The code a save error carries when Salesforce gave none. */
@@ -196,8 +196,7 @@ function writtenAgainFor(
     rules.flatMap((rule) => (rule.reads ?? []).map((field) => field.toLowerCase())),
   );
   return Object.keys(row.fields).filter(
-    (field) =>
-      reads.has(field.toLowerCase()) && drawnContactPointOf(row.fields[field]) !== undefined,
+    (field) => reads.has(field.toLowerCase()) && holdsSomethingUnreachable(row.fields[field]),
   );
 }
 

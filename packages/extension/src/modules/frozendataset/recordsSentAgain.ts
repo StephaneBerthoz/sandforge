@@ -20,11 +20,10 @@ import {
   type FieldToLeaveOut,
 } from '../../core/common/refusedFields.js';
 import {
-  drawnContactPointOf,
-  requiredFieldsOf,
-  type FormsTried,
-  type UnreachableField,
-} from '../forge/stages/contactPointForms.js';
+  contactPointFieldInfos,
+  unreachableFieldsOf,
+} from '../forge/stages/ContactPointNeutralizer.js';
+import { holdsSomethingUnreachable, type FormsTried } from '../forge/stages/contactPointForms.js';
 import {
   goesAgainWith,
   readByItsWordsNote,
@@ -67,7 +66,10 @@ export interface RecordRefused {
 export interface RecordsSentAgainInput {
   readonly objectApiName: string;
   readonly rules: RefusingRules;
-  /** The object's fields as the target describes them: how long each is, and which it requires. */
+  /**
+   * The object's fields as the target describes them: which are for an address
+   * or a number, how long each is, and which it requires.
+   */
   readonly fields: () => Promise<readonly TargetFieldDescribe[]>;
   readonly picklistRuleFor: (field: string) => PicklistRule;
 }
@@ -116,26 +118,12 @@ export async function recordsSentAgain(
   const described = refused.some(refusedByARule)
     ? await fields().catch((): readonly TargetFieldDescribe[] => [])
     : [];
-  const required = requiredFieldsOf(described);
-  const lengths = new Map(described.map(({ name, length }) => [name.toLowerCase(), length]));
-  const pointOf = (
-    payload: Record<string, unknown>,
-    field: string,
-  ): UnreachableField | undefined => {
-    const drawn = drawnContactPointOf(payload[field]);
-    if (!drawn) return undefined;
-    const maxLength = lengths.get(field.toLowerCase());
-    return {
-      ...drawn,
-      ...(maxLength ? { maxLength } : {}),
-      ...(required.has(field.toLowerCase()) ? { required: true as const } : {}),
-    };
-  };
+  const fieldOf = unreachableFieldsOf(contactPointFieldInfos(described), {}, true);
   const asRefused = ({ payload, outcome }: RecordRefused): RefusedRow => ({
     objectApiName,
     details: outcome.errorDetails,
     payload,
-    fieldOf: (field) => pointOf(payload, field),
+    fieldOf,
   });
   const mayGoAgain = ({ sent }: RecordRefused): boolean => sent === undefined || sent.formed;
   await rules.load(refused.filter(mayGoAgain).map(asRefused));
@@ -191,7 +179,7 @@ export async function recordsSentAgain(
 function refusedByARule({ payload, outcome }: RecordRefused): boolean {
   return (
     (outcome.errorDetails ?? []).some((d) => d.statusCode === VALIDATION_RULE_REFUSAL) &&
-    Object.values(payload).some((value) => drawnContactPointOf(value) !== undefined)
+    Object.values(payload).some(holdsSomethingUnreachable)
   );
 }
 
