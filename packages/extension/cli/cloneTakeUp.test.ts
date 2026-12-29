@@ -63,7 +63,7 @@ describe('how a clone whose rows were not all sent goes on', () => {
 
   it('names the objects of a run that ended without some of their records', () => {
     expect(leftToTakeUp({ cutShort: ['Contact', 'Case'], errors: [] }, 'TGT', journal)).toEqual([
-      'Contact, Case: a call to TGT failed, and the records after it were never sent. ' +
+      'Contact, Case: a call failed, and the records after it were not sent to TGT. ' +
         `${again} sends them, and nothing twice.`,
     ]);
   });

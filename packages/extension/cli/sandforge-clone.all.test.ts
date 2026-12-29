@@ -1527,7 +1527,7 @@ describe('sandforge-clone --depth all, a clone of the whole org', () => {
         };
         expect(partial.result.status).toBe('partial');
         expect(stderr.join('')).toContain(
-          'Contact: a call to TGT failed, and the records after it were never sent. ' +
+          'Contact: a call failed, and the records after it were not sent to TGT. ' +
             `The same line with --resume ${typedWord(partial.journal)} sends them, and nothing twice.`,
         );
 

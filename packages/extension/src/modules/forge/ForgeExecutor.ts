@@ -57,6 +57,7 @@ import {
 import { isNotFound } from './ForgeMetadataDiff.js';
 import { isNeverCopied, isNeverCopiedWhenPicked } from './excludedObjects.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { whatTheWriteLeft } from '../../core/common/thrownWrite.js';
 import {
   READ_RETRIES,
   READ_RETRY_DELAY_MS,
@@ -2090,7 +2091,10 @@ export interface ExecutionSummary extends UnattributedSaid {
    * call was answered.
    */
   mayHaveBeenWritten?: Array<{ objectApiName: string; sourceIds: string[] }>;
-  /** The objects a call of which threw: rows of them were never sent, or never answered. Absent when none. */
+  /**
+   * The objects a call of which threw, a read of them that no org answered
+   * among them: rows of them were never sent, or never answered. Absent when none.
+   */
   cutShort?: string[];
   /**
    * Set when the run mapped more source ids than `stream.summaryBound`: the
@@ -14156,6 +14160,8 @@ export class ForgeExecutor {
       state.failedObjects.add(node.objectApiName);
       state.failedReads.add(node.objectApiName);
       if (cursor) cursor.failed = true;
+      // Never answered, the org may well give it to a run that takes this one up.
+      if (whatTheWriteLeft(err) !== 'not-written') noteCutShort(state, node.objectApiName);
       // What failed is what the read was to bring. A run of whole tables
       // meant to read the table discovery counted, up to the cap on each
       // object. A record-scoped one meant to read the rows its scope names,
@@ -20443,6 +20449,7 @@ export class ForgeExecutor {
       // back for want of their parent, already counted.
       state.failedObjects.add(node.objectApiName);
       state.failedCount += toWrite.length;
+      if (whatTheWriteLeft(err) !== 'not-written') noteCutShort(state, node.objectApiName);
       state.errors.push({
         objectApiName: node.objectApiName,
         stage: 'query',

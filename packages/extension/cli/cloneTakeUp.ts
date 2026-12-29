@@ -237,7 +237,7 @@ const FILES: ReadonlySet<string> = new Set(['ContentDocument', 'Attachment']);
 
 /**
  * What a run that went to its end leaves to the run that takes it up, a line
- * each: the records never sent, a call to `target` having thrown; the files
+ * each: the records never sent, a call or a read having thrown; the files
  * whose answer was lost, each sent, and perhaps in the target; the lookups its
  * second pass could not set, by the records that lack them; the orders and
  * contracts still drafts, and those that may be, the target not having said.
@@ -262,8 +262,8 @@ export function leftToTakeUp(
   return [
     ...(records.length > 0
       ? [
-          `${records.join(', ')}: a call to ${target} failed, and the records after it were never ` +
-            `sent. ${again} sends them, and nothing twice.`,
+          `${records.join(', ')}: a call failed, and the records after it were not sent to ` +
+            `${target}. ${again} sends them, and nothing twice.`,
         ]
       : []),
     ...(files.length > 0
