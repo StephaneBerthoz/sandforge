@@ -308,6 +308,49 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
     });
   });
 
+  describe('named in a text before their own record is masked', () => {
+    it('in slices: takes on their record the name the texts were given', async () => {
+      settings = { 'backup.maxRecordsPerObject': 100 };
+      const org = orgOf(250);
+
+      const answer = await mask({ snapshot: true, slices: true });
+
+      expect(answer).toMatchObject({ status: 'success', recordsProcessed: 500 });
+      const { objects } = answer?.slices as { objects: Array<{ slices: unknown[] }> };
+      expect(objects.map(({ slices }) => slices.length)).toEqual([3, 3]);
+      expect(org.subjects).toEqual(subjectsOf(org));
+    });
+
+    it.each([
+      ['a run in slices', { snapshot: true, slices: true }],
+      ['a run of whole objects', {}],
+    ])(
+      'by %s stopped before the contacts: its resume, in another window, gives them those names',
+      async (_what, how) => {
+        settings = { 'backup.maxRecordsPerObject': 100 };
+        const org = orgOf(250);
+        org.before = (soql) => {
+          // The last read of the cases: every subject is written, and no contact.
+          if (/FROM Contact WHERE .*ORDER BY Id|FROM Contact ORDER BY Id/.test(soql)) {
+            registry.abort('run-1');
+          }
+        };
+
+        expect(await mask(how)).toMatchObject({ cancelled: true });
+
+        const written = org.subjects;
+        expect(written[0]).not.toContain('Ottoline');
+        org.before = () => undefined;
+        handler = newHandler(config, keys);
+        const resumed = await mask({ resumeFrom: await checkpoint(), ...how }, 'run-2');
+
+        expect(resumed).toMatchObject({ status: 'success' });
+        expect(org.subjects).toEqual(written);
+        expect(written).toEqual(subjectsOf(org));
+      },
+    );
+  });
+
   describe('stopped while it reads them', () => {
     // Of the second page: the first one is masked.
     const LOOKUPS = new RegExp(`ContactId FROM Case WHERE Id IN \\('${caseId(PAGE + 1)}'`);
@@ -348,7 +391,7 @@ describe('DataOpsHandler — the people of the texts it masks', () => {
         const resumed = await mask({ resumeFrom: await checkpoint() }, 'run-2');
 
         expect(resumed).toMatchObject({ status: 'success', recordsProcessed: 5 });
-        expect(org.subjects.slice(PAGE)).toEqual(subjectsOf(org).slice(PAGE));
+        expect(org.subjects).toEqual(subjectsOf(org));
         expect(org.subjects.at(-1)).not.toBe(before.at(-1));
       },
     );

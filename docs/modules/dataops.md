@@ -698,7 +698,9 @@ mask:
   A resume carries on from the names the run it resumes made up -- the
   checkpoint keeps how many times each was given, and no value of any record
   -- so it gives none of them again, nor any of their addresses, until names
-  run out. A run stopped before checkpoints kept them is resumed as before,
+  run out. Whoever a text names before their own record is masked, the contact
+  of a case, takes on that record the name the text was given, since 1.96.0,
+  from one slice to the next and in a resume, in another window too. A run stopped before checkpoints kept them is resumed as before,
   and may give again a name that run gave; the output log says so. A lead's
   street, city and postal code made up by Fake are a street, a city and a
   postal code, as a contact's mailing address is. The `Name` of a record that

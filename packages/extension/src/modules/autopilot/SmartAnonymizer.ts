@@ -11,6 +11,7 @@ import type { AutopilotAnonymizationRule, AnonymizedPersona, ApiName } from '@sa
 import { namesSomeoneWhole } from '../dataops/everyPersonalField.js';
 import { madeUpWhereRequired } from '../dataops/requiredValues.js';
 import { namePartOf } from './namedPersonFields.js';
+import { NamesDrawnAhead } from './namesDrawnAhead.js';
 
 /** Local alias matching the autopilot domain name. */
 type AnonymizationRule = AutopilotAnonymizationRule;
@@ -214,17 +215,17 @@ const MAX_REDRAWS = 32;
 /** How many names there are: every given name with every surname. */
 const NAME_COUNT = FIRST_NAMES.length * LAST_NAMES.length;
 
-/** The name a pick gives. */
-function nameOf(hash: number): { firstName: string; lastName: string } {
-  return {
-    firstName: FIRST_NAMES[hash % FIRST_NAMES.length],
-    lastName: LAST_NAMES[(hash >> 8) % LAST_NAMES.length],
-  };
-}
-
 /** Where the name a pick gives sits among the {@link NAME_COUNT}, as the registry counts it. */
 function nameIndexOf(hash: number): number {
   return (hash % FIRST_NAMES.length) * LAST_NAMES.length + ((hash >> 8) % LAST_NAMES.length);
+}
+
+/** The name that sits there. */
+function nameAt(index: number): { firstName: string; lastName: string } {
+  return {
+    firstName: FIRST_NAMES[Math.floor(index / LAST_NAMES.length)],
+    lastName: LAST_NAMES[index % LAST_NAMES.length],
+  };
 }
 
 /** The names a record holds, which the persona drawn for it must not give back. */
@@ -270,6 +271,9 @@ export class PersonaRegistry {
    * resume carries on from ({@link namesGiven}).
    */
   private readonly timesGiven = new Uint32Array(NAME_COUNT);
+
+  /** The names given in a text to people whose own record comes later. */
+  private readonly ahead = new NamesDrawnAhead(NAME_COUNT);
 
   /** HMAC key the persona picks are drawn with. See the constructor. */
   private readonly key: string;
@@ -343,38 +347,32 @@ export class PersonaRegistry {
    * hundred kept its first name, or its last one, through the next run.
    * @param sourceRecordId - The Salesforce record ID
    * @param held - The names the record holds, read the first time it is asked for.
+   * @param ahead - Whether it is asked for a text that names the person, before
+   *   their own record is masked: the record is given that name whenever it
+   *   comes, once {@link forgetRecords} forgot the person or in a registry that
+   *   carries on from this one.
    * @returns A coherent fake persona
    */
-  getPersona(sourceRecordId: string, held: HeldNames = {}): AnonymizedPersona {
+  getPersona(sourceRecordId: string, held: HeldNames = {}, ahead = false): AnonymizedPersona {
     const existing = this.personas.get(sourceRecordId);
     if (existing) {
       return existing;
     }
 
-    const heldFirst = nameKey(held.firstName);
-    const heldLast = nameKey(held.lastName);
-    const heldWhole = nameKey(held.wholeName);
-    const isHeld = (pick: number): boolean => {
-      const first = nameKey(nameOf(pick).firstName);
-      const last = nameKey(nameOf(pick).lastName);
-      return first === heldFirst || last === heldLast || `${first} ${last}` === heldWhole;
-    };
-    let hash = keyedSeed(this.key, `persona:${sourceRecordId}`);
-    /** The last draw that gives the record none of its own names back: what it takes once names run out. */
-    let unlike = isHeld(hash) ? undefined : hash;
-    for (
-      let n = 1;
-      n <= MAX_REDRAWS && (this.timesGiven[nameIndexOf(hash)] > 0 || unlike !== hash);
-      n++
-    ) {
-      hash = keyedSeed(this.key, `persona:${sourceRecordId}:${n}`);
-      if (!isHeld(hash)) unlike = hash;
+    const kept = this.ahead.of(sourceRecordId);
+    const keyPast = kept ? undefined : this.ahead.keyPast(ahead, this.key);
+    const hash = kept
+      ? keyedSeed(this.key, `persona:${sourceRecordId}`)
+      : this.drawnFor(sourceRecordId, held, keyPast);
+    const name = kept?.name ?? nameIndexOf(hash);
+    const before = kept?.before ?? this.timesGiven[name];
+    // Past those kept ahead, the record is counted as it comes, with the same name.
+    const counted = !ahead || keyPast === undefined;
+    if (!kept && counted) {
+      this.timesGiven[name] = before + 1;
+      if (ahead) this.ahead.keep(sourceRecordId, { name, before });
     }
-    hash = unlike ?? hash;
-    const { firstName, lastName } = nameOf(hash);
-    const name = nameIndexOf(hash);
-    const before = this.timesGiven[name];
-    this.timesGiven[name] = before + 1;
+    const { firstName, lastName } = nameAt(name);
     const city = this.cities[(hash >> 16) % this.cities.length];
 
     const persona: AnonymizedPersona = {
@@ -389,8 +387,38 @@ export class PersonaRegistry {
       company: this.companies[(hash >> 20) % this.companies.length],
     };
 
-    this.personas.set(sourceRecordId, persona);
+    if (counted) this.personas.set(sourceRecordId, persona);
     return persona;
+  }
+
+  /**
+   * The pick a record's persona is made of: one whose name was given to no
+   * one, while names last, and is none of its own.
+   *
+   * @param keyPast - Where the names drawn ahead have run out, the key every
+   *   other is picked with, whatever was given before.
+   */
+  private drawnFor(sourceRecordId: string, held: HeldNames, keyPast: string | undefined): number {
+    const key = keyPast ?? this.key;
+    const heldFirst = nameKey(held.firstName);
+    const heldLast = nameKey(held.lastName);
+    const heldWhole = nameKey(held.wholeName);
+    const isHeld = (pick: number): boolean => {
+      const name = nameAt(nameIndexOf(pick));
+      const first = nameKey(name.firstName);
+      const last = nameKey(name.lastName);
+      return first === heldFirst || last === heldLast || `${first} ${last}` === heldWhole;
+    };
+    const isTaken = (pick: number): boolean =>
+      keyPast === undefined && this.timesGiven[nameIndexOf(pick)] > 0;
+    let hash = keyedSeed(key, `persona:${sourceRecordId}`);
+    /** The last draw that gives the record none of its own names back: what it takes once names run out. */
+    let unlike = isHeld(hash) ? undefined : hash;
+    for (let n = 1; n <= MAX_REDRAWS && (isTaken(hash) || unlike !== hash); n++) {
+      hash = keyedSeed(key, `persona:${sourceRecordId}:${n}`);
+      if (!isHeld(hash)) unlike = hash;
+    }
+    return unlike ?? hash;
   }
 
   /**
@@ -434,19 +462,21 @@ export class PersonaRegistry {
   /**
    * How many records each name was given to, compressed: all a registry that
    * carries on from this one needs to give no name, and no address, this one
-   * gave ({@link continueFrom}). Only counts, by name: no record id, no key,
-   * no value of any record.
+   * gave ({@link continueFrom}), then the names given to people ahead of their
+   * own record (`NamesDrawnAhead`). Counts and places in the list of names: no
+   * record id, no key of the run, no value of any record.
    */
   namesGiven(): string {
     const counts = Buffer.alloc(NAME_COUNT * 4);
     this.timesGiven.forEach((times, name) => counts.writeUInt32LE(times, name * 4));
-    return deflateRawSync(counts).toString('base64');
+    return deflateRawSync(Buffer.concat([counts, this.ahead.written()])).toString('base64');
   }
 
   /**
    * Carry on from what another registry gave, as {@link namesGiven} wrote it:
    * a resume carries on from the run it resumes. A name given there is given
-   * here only once names run out, with an address of its own.
+   * here only once names run out, with an address of its own, but to the
+   * record it was drawn for ahead.
    *
    * @returns Whether it could: false, changing nothing, when `given` is not
    *   what {@link namesGiven} writes.
@@ -455,12 +485,13 @@ export class PersonaRegistry {
     let counts: Buffer;
     try {
       counts = inflateRawSync(Buffer.from(given, 'base64'), {
-        maxOutputLength: NAME_COUNT * 4,
+        maxOutputLength: NAME_COUNT * 4 + this.ahead.bytesMost,
       });
     } catch {
       return false;
     }
-    if (counts.length !== NAME_COUNT * 4) return false;
+    if (counts.length < NAME_COUNT * 4) return false;
+    if (!this.ahead.takeFrom(counts.subarray(NAME_COUNT * 4))) return false;
     for (let name = 0; name < NAME_COUNT; name++) {
       this.timesGiven[name] += counts.readUInt32LE(name * 4);
     }
@@ -476,6 +507,7 @@ export class PersonaRegistry {
   clear(): void {
     this.personas.clear();
     this.timesGiven.fill(0);
+    this.ahead.clear();
   }
 
   /**
@@ -483,7 +515,7 @@ export class PersonaRegistry {
    * each name was given: a run in slices masks each record once, and kept one
    * person a record it masked, so its memory grew with every slice up to the
    * object's millions of rows. The records of the next slices are still given
-   * names no record had.
+   * names no record had, or the one a text already gave them.
    */
   forgetRecords(): void {
     this.personas.clear();

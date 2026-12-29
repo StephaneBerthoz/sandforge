@@ -213,8 +213,9 @@ export class AnonymizationEngine {
 
   /**
    * What the run drew so far that a run carrying on from it must not draw
-   * again: how many times each made-up name was given
-   * ({@link PersonaRegistry.namesGiven}). It covers the registry every rule
+   * again: how many times each made-up name was given, and the names it gave
+   * to people ahead of their own record ({@link anonymizeAhead},
+   * {@link PersonaRegistry.namesGiven}). It covers the registry every rule
    * without a salt draws from: every Fake rule of a masking run, which gives a
    * salt to hash rules alone.
    */
@@ -303,6 +304,28 @@ export class AnonymizationEngine {
       }
       return copy;
     });
+  }
+
+  /** Whether the record anonymized now is one whose own turn comes later: {@link anonymizeAhead}. */
+  private ahead = false;
+
+  /**
+   * One record as {@link anonymize} will give it when its turn comes, for a
+   * text masked before it that names the person: the name made up for them now
+   * is the one their record takes, once their slice ended
+   * ({@link forgetRecords}) and in a resume ({@link continueFrom}) too.
+   */
+  anonymizeAhead(
+    record: Record<string, unknown>,
+    rules: DataOpsAnonymizationRule[],
+    lengths?: ReadonlyMap<string, number>,
+  ): Record<string, unknown> {
+    this.ahead = true;
+    try {
+      return this.anonymize([record], rules, lengths)[0];
+    } finally {
+      this.ahead = false;
+    }
   }
 
   /**
@@ -477,7 +500,7 @@ export class AnonymizationEngine {
   ): string {
     const personaKey = recordId !== '' ? recordId : this.keyedDigest(String(value ?? ''), rule);
     const registry = this.registryFor(rule);
-    const persona = registry.getPersona(personaKey, names);
+    const persona = registry.getPersona(personaKey, names, this.ahead);
     const personaField = personaPartIn(rule, this.everything);
     if (personaField === 'email') {
       return undeliverable(persona.email);

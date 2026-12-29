@@ -161,15 +161,16 @@ export const checkpointSchema = z.object({
   savedAt: z.string(),
   objects: z.array(progressSchema),
   /**
-   * How many times each made-up name of the run was given, compressed
-   * (`AnonymizationEngine.namesGiven`): counts by name, no value read or
-   * written. A resume carries on from it, so that it gives no name and no
-   * address the run gave. Absent from a checkpoint kept before it was:
+   * How many times each made-up name of the run was given, and those a text
+   * gave to people whose own record comes later, compressed
+   * (`AnonymizationEngine.namesGiven`): no value read or written. A resume
+   * carries on from it, so that it gives no name and no address the run gave,
+   * and those people the name the text did. Absent from a checkpoint kept before it was:
    * such a resume starts with none given, as every resume did.
    */
   namesGiven: z
     .string()
-    .max(60_000)
+    .max(200_000)
     .regex(/^[A-Za-z0-9+/]*={0,2}$/)
     .optional(),
   /** Of a run in slices, its set: a resume carries on its slices with the key they were masked with. */

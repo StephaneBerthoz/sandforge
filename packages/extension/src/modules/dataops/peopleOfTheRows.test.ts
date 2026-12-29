@@ -106,7 +106,7 @@ function peopleOf(
   };
   const nameOf = (id: string, FirstName: string, LastName: string): Row =>
     engine.anonymize([{ Id: id, FirstName, LastName }], PERSON('Contact'))[0]!;
-  return { people, subjects, nameOf, log, asked };
+  return { people, subjects, nameOf, engine, log, asked };
 }
 
 const CASES = [
@@ -155,6 +155,21 @@ describe('PeopleOfTheRows', () => {
       `SELECT Id, FirstName, LastName FROM Contact WHERE Id IN ('${REMI}', '${DEAN}')`,
       `SELECT Id, FirstName, LastName FROM Lead WHERE Id IN ('${LEAD}')`,
     ]);
+  });
+
+  it('names in a text whoever the run writes on their record, once the engine forgot them or in the engine of a resume', async () => {
+    const cases = [caseOf(1, 'Rémi a appelé', { ContactId: REMI })];
+    const { subjects, engine } = peopleOf(orgOf(cases), CASES);
+    const [written] = await subjects(readOf(cases));
+
+    const contact = [{ Id: REMI, FirstName: 'Rémi', LastName: 'Roy' }];
+    const resume = new AnonymizationEngine(undefined, 'another key');
+    expect(resume.continueFrom(engine.namesGiven())).toBe(true);
+    engine.forgetRecords();
+    for (const each of [engine, resume]) {
+      const [masked] = each.anonymize(contact, PERSON('Contact'));
+      expect(written).toBe(`${String(masked!.FirstName)} a appelé`);
+    }
   });
 
   it('reads each person once, and nothing for rows without a text', async () => {

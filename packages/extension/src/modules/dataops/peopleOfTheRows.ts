@@ -68,7 +68,7 @@ export interface PeopleReads {
     keyPrefix?: string | null | undefined;
   }>;
   conn: PagedReads;
-  engine: Pick<AnonymizationEngine, 'anonymize'>;
+  engine: Pick<AnonymizationEngine, 'anonymizeAhead'>;
   /** What the log names the run by. */
   about: string;
   log: (line: string) => void;
@@ -311,7 +311,7 @@ export class PeopleOfTheRows {
       this.known.add(idKey(id));
       let masked: Row | undefined;
       const written = (field: string): string | null => {
-        masked ??= this.reads.engine.anonymize([row], people.rulesOf(row), people.lengths)[0];
+        masked ??= this.reads.engine.anonymizeAhead(row, people.rulesOf(row), people.lengths);
         const value = masked[field];
         return value === null || value === undefined ? null : String(value);
       };

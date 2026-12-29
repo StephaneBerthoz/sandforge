@@ -1,3 +1,5 @@
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
+
 import { describe, it, expect, beforeEach } from 'vitest';
 
 import type { AutopilotAnonymizationRule, ApiName } from '@sandforge/shared';
@@ -167,6 +169,62 @@ describe('PersonaRegistry', () => {
       const run = new PersonaRegistry('key-a');
       idsOf(5000).forEach((id) => run.getPersona(id));
       expect(run.namesGiven().length).toBeLessThan(20_000);
+    });
+  });
+
+  describe('people drawn ahead of their own record, for a text that names them', () => {
+    const idsOf = (count: number, from = 0): string[] =>
+      Array.from({ length: count }, (_, i) => `003xx${String(from + i).padStart(7, '0')}`);
+    const nameOf = (person: { firstName: string; lastName: string }): string =>
+      `${person.firstName} ${person.lastName}`;
+
+    it('gives a record the name drawn ahead for it, once the people were forgotten and in a registry that carries on, whatever its key', () => {
+      const run = new PersonaRegistry('key-a');
+      const ahead = idsOf(500).map((id) => run.getPersona(id, {}, true));
+      run.forgetRecords();
+      // Others drawn before their turn comes: none takes a name given ahead.
+      const others = idsOf(500, 500).map((id) => run.getPersona(id));
+      const own = idsOf(250).map((id) => run.getPersona(id));
+      const resume = new PersonaRegistry('key-b');
+      expect(resume.continueFrom(run.namesGiven())).toBe(true);
+      const resumed = idsOf(500).map((id) => resume.getPersona(id));
+
+      expect(own.map(nameOf)).toEqual(ahead.slice(0, 250).map(nameOf));
+      expect(resumed.map(nameOf)).toEqual(ahead.map(nameOf));
+      expect(new Set([...ahead, ...others].map(nameOf)).size).toBe(1000);
+      // Drawn twice, given once: the address of a name does not say it was given again.
+      const addresses = [...others, ...resumed].map((p) => p.email);
+      expect(new Set(addresses).size).toBe(1000);
+      for (const address of addresses) expect(address).toMatch(/^[a-z]+\.[a-z]+\.[0-9a-f]{4}@/);
+    });
+
+    it('still does once more were drawn ahead than there are names, and through a resume', () => {
+      const held = { firstName: 'Riley', lastName: 'Oakford' };
+      const run = new PersonaRegistry('key-a');
+      const ids = idsOf(11_000);
+      const ahead = ids.map((id) => nameOf(run.getPersona(id, held, true)));
+      run.forgetRecords();
+      const own = ids.map((id) => run.getPersona(id, held));
+      const resume = new PersonaRegistry('key-b');
+      expect(resume.continueFrom(run.namesGiven())).toBe(true);
+
+      expect(own.map(nameOf)).toEqual(ahead);
+      expect(ids.map((id) => nameOf(resume.getPersona(id, held)))).toEqual(ahead);
+      expect(ahead.some((name) => /^Riley |Oakford$/.test(name))).toBe(false);
+      expect(new Set(own.map((p) => p.email)).size).toBe(11_000);
+      // What a checkpoint takes, whatever the org holds.
+      expect(run.namesGiven().length).toBeLessThan(160_000);
+    });
+
+    it('is told by nothing the registry writes: no id of a record, nor the key', () => {
+      const run = new PersonaRegistry('key-a');
+      run.getPersona('003xx0000001', {}, true);
+      const written = inflateRawSync(Buffer.from(run.namesGiven(), 'base64')).toString('latin1');
+      expect(written).not.toContain('003xx0000001');
+      expect(written).not.toContain('key-a');
+      // Cut short, it is what no registry writes.
+      const cut = deflateRawSync(Buffer.from(written.slice(0, -3), 'latin1')).toString('base64');
+      expect(new PersonaRegistry('key-a').continueFrom(cut)).toBe(false);
     });
   });
 
