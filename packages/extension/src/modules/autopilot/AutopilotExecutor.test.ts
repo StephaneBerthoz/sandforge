@@ -4356,6 +4356,59 @@ describe('AutopilotExecutor — a record whose parent the run could not write', 
     expect(result.totalFailure).toBe(3);
   });
 
+  it('holds back the prices of a refused product, and sends those of the others', async () => {
+    // A price goes in under no other product, and one sent without its own is
+    // refused for an empty Product2Id: the product is what the user has to see.
+    const priced = {
+      Product2: [{ Id: 'prodRefused' }, { Id: 'prodWritten' }],
+      PricebookEntry: [
+        { Id: 'priceOfRefused', Product2Id: 'prodRefused' },
+        { Id: 'priceOfWritten', Product2Id: 'prodWritten' },
+      ],
+    };
+    const insert = vi.fn<InsertFn>(async (name, records) =>
+      records.map((record, i) =>
+        record['Id'] === 'prodRefused'
+          ? refused('FIELD_CUSTOM_VALIDATION_EXCEPTION', 'A product needs a family')
+          : { id: `${name.slice(0, 3)}T${i}`, success: true, errors: [] },
+      ),
+    );
+
+    const result = await new AutopilotExecutor(
+      makeDeps({
+        query: sourceOf(priced),
+        insert,
+        remapper: new RecordIdRemapper(),
+        batchSize: 200,
+      }),
+    ).execute(
+      wavesOf('Product2', 'PricebookEntry'),
+      [
+        makeEdge({
+          from: 'Product2' as ApiName,
+          to: 'PricebookEntry' as ApiName,
+          fieldApiName: 'Product2Id',
+          required: true,
+        }),
+      ],
+      [],
+      countsOf(priced),
+    );
+
+    expect(sentOf(insert, 'PricebookEntry').map((r) => r['Id'])).toEqual(['priceOfWritten']);
+    expect(result.objectOutcomes?.['PricebookEntry']).toMatchObject({
+      written: 1,
+      failed: 1,
+      refusals: [
+        {
+          statusCode: 'PARENT_REFUSED',
+          fields: ['Product2Id'],
+          message: expect.stringContaining('the Product2 record its Product2Id names was refused'),
+        },
+      ],
+    });
+  });
+
   it('writes a child whose parent the target already held, linked to it', async () => {
     const ACCOUNT_18 = '001Fk00000AbCdEIAV';
     const insert = vi.fn<InsertFn>(async (name, records) =>

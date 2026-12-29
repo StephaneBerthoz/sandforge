@@ -272,6 +272,8 @@ export interface OrphanExpansionInput {
    * source id, for the rows whose currency is the parent's: the run's.
    */
   currencyChangesById?: Map<string, CurrencyChange>;
+  /** Told each parent that did not go in, by its source id, and what refused it when that is known. */
+  onRefused?: (sourceId: string, why?: string) => void;
   /** Told each parent the run created, as read and as sent. */
   onCreated?: (
     objectApiName: string,
@@ -533,6 +535,7 @@ export class OrphanExpander {
                 }
               } else {
                 this.failedOrphans.add(entry.cacheKey);
+                input.onRefused?.(entry.sourceId, parent?.refused[0]);
                 if (this.expansionErrors.length < 3) {
                   this.expansionErrors.push({
                     recordSummary: `${entry.object}/${entry.sourceId}`,
@@ -552,6 +555,7 @@ export class OrphanExpander {
               // before its next call, once the calls beside this one answered.
               if (err instanceof ForgeAbortedError) return;
               this.failedOrphans.add(entry.cacheKey);
+              input.onRefused?.(entry.sourceId);
               if (this.expansionErrors.length < 3) {
                 this.expansionErrors.push({
                   recordSummary: `${entry.object}/${entry.sourceId}`,

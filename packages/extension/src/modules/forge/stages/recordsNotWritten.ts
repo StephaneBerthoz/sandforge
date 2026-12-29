@@ -1,0 +1,177 @@
+/**
+ * The records of a run that did not go in, and the rows that cannot go in
+ * without one of them.
+ *
+ * A parent refused whole takes its object's children with it. When the target
+ * refused some of the parents only, their children were sent without their
+ * lookup, and refused `REQUIRED_FIELD_MISSING`: run for real, three prices of
+ * one refused product blamed an empty `Product2Id`, and nothing named the
+ * product. Such a row is held back before it is sent, and says which record it
+ * waits for and what the target refused that one with.
+ */
+import { PRICEBOOK_ENTRY_PRODUCT_FIELD, isRequiredLookup } from '@sandforge/shared';
+
+import type { FieldInfo } from '../ForgeExecutor.js';
+
+/** The reasons kept: past them, a row held back names its parent's object alone. */
+const REASONS_KEPT = 10_000;
+/** The records not written a sample names. */
+const NAMED_IN_A_SAMPLE = 3;
+
+type Row = Readonly<Record<string, unknown>>;
+
+/** Why a row is held back, as this module reads and completes it. */
+interface Held {
+  field: string;
+  parentObject: string;
+  reason?: string;
+  notInTarget?: true;
+  recordType?: unknown;
+  /** The record not written the row needs, and why: `Product2 01t…: <the target's words>`. */
+  parentRefused?: string;
+}
+
+/** The id of a row, or of what its lookup names. */
+function idIn(row: Row | undefined, field = 'Id'): string | undefined {
+  const id = row?.[field];
+  return typeof id === 'string' && id !== '' ? id : undefined;
+}
+
+/** The records of a run the target does not hold for it, by their id in the source. */
+export class RecordsNotWritten {
+  /** What kept each out, when it is known. */
+  private readonly why = new Map<string, string | undefined>();
+  private reasons = 0;
+
+  /**
+   * @param reasonsOnly - Keep no record without a reason: a clone of the whole
+   *   org, which looks the parents of its rows up in the source, reads why here.
+   */
+  constructor(private readonly reasonsOnly: boolean) {}
+
+  /** Note a record that did not go in, and why when it is known. */
+  noteOne(sourceId: string, why?: string): void {
+    const kept = this.reasons < REASONS_KEPT ? why : undefined;
+    if (kept !== undefined) this.reasons++;
+    if (kept !== undefined || !this.reasonsOnly) this.why.set(sourceId, kept);
+  }
+
+  /** Note rows the run was told not to write. */
+  note(rows: Iterable<Row>): void {
+    for (const row of rows) {
+      const id = idIn(row);
+      if (id !== undefined) this.noteOne(id);
+    }
+  }
+
+  /**
+   * Note the rows of a write the run has no record of in the target.
+   *
+   * @param refused - What the target last refused a row with, by source id.
+   */
+  noteWrite(
+    rounds: ReadonlyArray<{ readonly cleaned: ReadonlyArray<{ readonly source: Row }> }>,
+    remapper: { get(sourceId: string): string | undefined },
+    refused: ReadonlyMap<string, string> | undefined,
+  ): void {
+    for (const { source } of rounds.flatMap((round) => round.cleaned)) {
+      const id = idIn(source);
+      if (id !== undefined && remapper.get(id) === undefined) this.noteOne(id, refused?.get(id));
+    }
+  }
+
+  has(sourceId: string): boolean {
+    return this.why.has(sourceId);
+  }
+
+  /**
+   * `held` — rows of `rows` about to be held back, by index —, each naming the
+   * record it needs and why that one did not go in, where it is known. They
+   * are noted in turn, for what hangs from them.
+   */
+  explain<H extends Held>(
+    rows: readonly Row[],
+    held: ReadonlyMap<number, H>,
+  ): Map<number, H & Pick<Held, 'parentRefused'>> {
+    const explained = new Map<number, H & Pick<Held, 'parentRefused'>>();
+    for (const [index, entry] of held) {
+      // One held back for another reason than a record of the run says its own.
+      const itsOwn = entry.reason ?? entry.notInTarget ?? entry.recordType;
+      const parent = itsOwn === undefined ? idIn(rows[index], entry.field) : undefined;
+      const why = parent === undefined ? undefined : this.why.get(parent);
+      const parentRefused =
+        why === undefined ? undefined : `${entry.parentObject} ${parent}: ${why}`;
+      explained.set(index, parentRefused === undefined ? entry : { ...entry, parentRefused });
+      const id = idIn(rows[index]);
+      if (id !== undefined) this.noteOne(id, parentRefused);
+    }
+    return explained;
+  }
+}
+
+/**
+ * The rows, by index, that need a record the run did not write: a lookup they
+ * may not leave empty in the target names one that was refused or held back.
+ * Sent without it, each would be refused.
+ *
+ * Where that is not sure, the row goes as it did. An upsert may find the row in
+ * the target already, and an update leaves the lookup as it is there. And a
+ * line whose price was refused goes when its product is in the target: the
+ * platform takes its price from the product, when it holds one.
+ */
+export function rowsThatNeedOne(input: {
+  objectApiName: string;
+  /** The object's fields in the source. */
+  fieldInfos: readonly FieldInfo[];
+  /** The object's fields in the target, when they could be read. */
+  targetFields: readonly FieldInfo[] | undefined;
+  rows: readonly Row[];
+  notWritten: RecordsNotWritten;
+  /** The objects more than half of whose rows failed: every row that names one of them is judged. */
+  failedInPart: ReadonlySet<string>;
+  inTarget: (sourceId: string) => boolean;
+  /** Whether the insert sends a lookup under its own name. */
+  carried: (field: string) => boolean;
+  /** Whether the rows may be written over records the target holds. */
+  upserts: boolean;
+}): Map<number, { field: string; parentObject: string }> {
+  const { objectApiName, notWritten, inTarget } = input;
+  const inTheTarget = new Map(input.targetFields?.map((field) => [field.name, field]));
+  const lookups = input.fieldInfos.flatMap(
+    ({ name: field, isReference, referenceTo, nillable }) => {
+      const [parent, ...others] = referenceTo ?? [];
+      if (!isReference || !parent || others.length > 0 || parent === objectApiName) return [];
+      const failed =
+        input.failedInPart.has(parent) && isRequiredLookup(objectApiName, field, nillable);
+      const mayBeEmpty = inTheTarget.get(field)?.nillable ?? nillable;
+      const needed =
+        !input.upserts &&
+        input.carried(field) &&
+        isRequiredLookup(objectApiName, field, mayBeEmpty);
+      return failed || needed ? [{ field, parent, failed, ofAPrice: mayBeEmpty !== false }] : [];
+    },
+  );
+  const held = new Map<number, { field: string; parentObject: string }>();
+  if (lookups.length === 0) return held;
+  input.rows.forEach((row, index) => {
+    const product = idIn(row, PRICEBOOK_ENTRY_PRODUCT_FIELD);
+    const priced = product !== undefined && inTarget(product);
+    const lost = lookups.find(({ field, failed, ofAPrice }) => {
+      const id = idIn(row, field);
+      if (id === undefined || inTarget(id)) return false;
+      return failed || (notWritten.has(id) && !(ofAPrice && priced));
+    });
+    if (lost) held.set(index, { field: lost.field, parentObject: lost.parent });
+  });
+  return held;
+}
+
+/** The lines of a sample that name the records its rows wait for: the first of them, each once. */
+export function withParentRefused(
+  lines: readonly string[] | undefined,
+  parentRefused: string | undefined,
+): readonly string[] | undefined {
+  if (parentRefused === undefined || lines?.includes(parentRefused)) return lines;
+  if (lines && lines.length >= NAMED_IN_A_SAMPLE) return lines;
+  return [...(lines ?? []), parentRefused];
+}

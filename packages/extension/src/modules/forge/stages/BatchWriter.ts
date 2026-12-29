@@ -608,6 +608,12 @@ export interface BatchWriteResult {
   unidentifiedExistingCount: number;
   /** Up to 3 sampled failures (truncated to keep payloads UI-friendly). */
   errorSamples: ExecutionErrorSample[];
+  /**
+   * What the target last refused a row with, by source id, one it went in
+   * after included: a row that needs a refused one says why it was refused.
+   * Absent when none was.
+   */
+  refusedRows?: Map<string, string>;
   /** Nullified cycle FKs of successfully inserted records — pass-2 input. */
   pendingFkUpdates: PendingFkUpdate[];
   /**
@@ -1219,6 +1225,18 @@ const REQUEST_LIMIT_REACHED =
 const REFUSED_ON_NO_FIELD =
   'A validation rule of the target, or a trigger with its code, refused the row without naming ' +
   'a field: there was none to send it again without.';
+
+/** Keep what a row was refused with: see {@link BatchWriteResult.refusedRows}. */
+export function noteRefused(
+  tally: Pick<BatchWriteResult, 'refusedRows'>,
+  built: CleanedRecord | undefined,
+  errors: readonly string[],
+): void {
+  const id = built?.source['Id'];
+  if (typeof id === 'string' && errors.length > 0) {
+    (tally.refusedRows ??= new Map<string, string>()).set(id, errors[0]);
+  }
+}
 
 /** A {@link BatchWriteResult} with nothing counted yet. */
 export function emptyBatchWriteResult(): BatchWriteResult {
@@ -2710,6 +2728,7 @@ export class BatchWriter {
       }
       return;
     }
+    noteRefused(tally, built, result.errors);
     this.rememberRefusedValues(write, result, payload);
     this.rememberRefusedOwners(write, result, payload);
     const existing = existingRecordOf(result, write.targetKeyPrefix);

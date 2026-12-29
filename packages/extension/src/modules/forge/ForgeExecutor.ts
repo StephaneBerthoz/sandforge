@@ -138,6 +138,11 @@ import { sayWhatIsPastTheGraph } from './stages/PastTheGraph.js';
 import { leaveOutRootsNotRead } from './stages/RootsRead.js';
 import { leaveUntied, leaveUntiedOfTheRound } from './stages/EmailRelationsTied.js';
 import { withoutHeldRelations } from './stages/heldRelations.js';
+import {
+  RecordsNotWritten,
+  rowsThatNeedOne,
+  withParentRefused,
+} from './stages/recordsNotWritten.js';
 import { keysByValueSent } from './stages/mappedNames.js';
 import {
   rolesWithTheirOpportunityNote,
@@ -236,6 +241,7 @@ import {
   addWrittenWithoutFields,
   carriesRecordTypeId,
   emptyBatchWriteResult,
+  noteRefused,
   summarizeRecordForError,
   writtenWithoutFieldsNote,
   type BatchWriteResult,
@@ -2421,7 +2427,7 @@ interface PageCarry {
   /** Rows held back for want of their parent. */
   withoutParent: number;
   /** The same rows, per lookup and parent object, for the report that ends the object. */
-  readonly withoutParentGroups: Map<string, ParentNotWritten & { count: number }>;
+  readonly withoutParentGroups: Map<string, HeldGroup>;
   /** Whether those rows were reported, once the object ended or stopped. */
   withoutParentSaid?: boolean;
   /**
@@ -2647,6 +2653,8 @@ interface ExecutionState {
    * parent each row names (`skipForFailedParent`).
    */
   readonly failedInPart: Set<string>;
+  /** The records read that did not go in, and why: a row that needs one is held back. */
+  readonly notWritten: RecordsNotWritten;
   /**
    * Of a clone of the whole org, the source rows it holds back one by one,
    * by id: `held` for a row of a record type closed to the user the run
@@ -3699,7 +3707,12 @@ interface ParentNotWritten {
    * whole object held back for it is.
    */
   recordType?: UnavailableRecordTypeUse;
+  /** The record it needs, and what the target refused that one with: see `RecordsNotWritten`. */
+  parentRefused?: string;
 }
+
+/** Rows held back for one reason, and the lines that name the records they need. */
+type HeldGroup = ParentNotWritten & { count: number; parents?: readonly string[] };
 
 /**
  * Why the rows held back for want of their parent were not written: one
@@ -3715,9 +3728,9 @@ function parentNotWrittenSamples(
 /** Per lookup and parent object, how many of `held` were held back for want of their parent. */
 function groupsOfParentsNotWritten(
   held: Iterable<ParentNotWritten>,
-  into: Map<string, ParentNotWritten & { count: number }> = new Map(),
-): Map<string, ParentNotWritten & { count: number }> {
-  for (const { field, parentObject, notInTarget, reason, recordType } of held) {
+  into: Map<string, HeldGroup> = new Map(),
+): Map<string, HeldGroup> {
+  for (const { field, parentObject, notInTarget, reason, recordType, parentRefused } of held) {
     const key = `${field}|${parentObject}|${notInTarget === true ? 'outside' : ''}|${reason ?? ''}`;
     const group = into.get(key) ?? {
       field,
@@ -3728,6 +3741,7 @@ function groupsOfParentsNotWritten(
       count: 0,
     };
     group.count++;
+    group.parents = withParentRefused(group.parents, parentRefused);
     into.set(key, group);
   }
   return into;
@@ -3735,13 +3749,13 @@ function groupsOfParentsNotWritten(
 
 /** The samples of rows held back for want of their parent, grouped: the largest groups, three at most. */
 function samplesOfParentsNotWritten(
-  groups: ReadonlyMap<string, ParentNotWritten & { count: number }>,
+  groups: ReadonlyMap<string, HeldGroup>,
   failedObjects: ReadonlySet<string>,
 ): ExecutionErrorSample[] {
   return [...groups.values()]
     .sort((a, b) => b.count - a.count)
     .slice(0, 3)
-    .map(({ field, parentObject, notInTarget, reason, recordType, count }) => ({
+    .map(({ field, parentObject, notInTarget, reason, recordType, count, parents = [] }) => ({
       recordSummary: recordType
         ? `RecordType=${recordType.developerName} (${count} record${count === 1 ? '' : 's'})`
         : `${field} → ${parentObject} (${count} record${count === 1 ? '' : 's'})`,
@@ -3757,6 +3771,7 @@ function samplesOfParentsNotWritten(
                   (failedObjects.has(parentObject)
                     ? 'failed in this run.'
                     : 'was not written by this run.'),
+            ...parents,
           ],
     }));
 }
@@ -5982,6 +5997,7 @@ export class ForgeExecutor {
       smallerCallsSaid: new Map<string, number>(),
       failedObjects: new Set<string>(),
       failedInPart: new Set<string>(),
+      notWritten: new RecordsNotWritten(config.stream?.everything === true),
       heldInTheOrg: new Map<string, 'held' | ParentNotWritten>(),
       leftAside: new Map<string, Map<string, ParentNotWritten & { count: number }>>(),
       turnsEnded: new Set<string>(),
@@ -11554,29 +11570,23 @@ export class ForgeExecutor {
     state: ExecutionState,
     fieldInfos: readonly FieldInfo[],
     records: readonly Record<string, unknown>[],
+    targetFields: readonly FieldInfo[] | undefined,
+    carried: (field: string) => boolean,
   ): Promise<Map<number, ParentNotWritten>> {
-    const held = new Map<number, ParentNotWritten>();
-    // A lookup at one object that went in in part holds back the rows that
-    // name one of its records the run did not write: `skipForFailedParent`
-    // let the node go for those whose parent is in the target.
-    records.forEach((record, index) => {
-      for (const f of fieldInfos) {
-        const [parent] = f.referenceTo ?? [];
-        if (
-          !f.isReference ||
-          (f.referenceTo ?? []).length !== 1 ||
-          parent === node.objectApiName ||
-          !state.failedInPart.has(parent) ||
-          !isRequiredLookup(node.objectApiName, f.name, f.nillable)
-        ) {
-          continue;
-        }
-        const id = record[f.name];
-        if (typeof id === 'string' && id && !state.remapper.get(id)) {
-          held.set(index, { field: f.name, parentObject: parent });
-          return;
-        }
-      }
+    // A lookup at one object some of whose records went in holds back the rows
+    // that name one that did not: `skipForFailedParent` let the node go for
+    // those whose parent is in the target.
+    const held: Map<number, ParentNotWritten> = rowsThatNeedOne({
+      objectApiName: node.objectApiName,
+      fieldInfos,
+      targetFields,
+      rows: records,
+      notWritten: state.notWritten,
+      failedInPart: state.failedInPart,
+      inTarget: (id) => state.remapper.get(id) !== undefined,
+      carried,
+      upserts:
+        state.config.upsertMode === 'auto' && fieldInfos.some((field) => field.externalId === true),
     });
     const lookups = fieldInfos.filter(
       (f) =>
@@ -18499,14 +18509,14 @@ export class ForgeExecutor {
         : [];
       if (missing.length > 0) {
         tally.failureCount++;
+        const refusal =
+          'REQUIRED_FIELD_MISSING: Required fields are missing: ' +
+          `[${missing.map((field) => field.name).join(', ')}]`;
+        noteRefused(tally, built, [refusal]);
         if (tally.errorSamples.length < 3) {
           tally.errorSamples.push({
             recordSummary: summarizeRecordForError(payload),
-            messages: [
-              `REQUIRED_FIELD_MISSING: Required fields are missing: [${missing
-                .map((field) => field.name)
-                .join(', ')}]`,
-            ],
+            messages: [refusal],
           });
         }
         continue;
@@ -18645,6 +18655,8 @@ export class ForgeExecutor {
     });
     const held = rows.length - kept.length;
     if (held > 0) {
+      const going = new Set(kept);
+      state.notWritten.note(rows.filter((row) => !going.has(row)));
       onProgress({
         objectName: node.objectApiName,
         status: 'running',
@@ -19326,6 +19338,11 @@ export class ForgeExecutor {
       // or are held back below with why. See `teamOfTheOpportunities`.
       const leftOutOfTheWrite = new Set(config.fieldExclusions[node.objectApiName] ?? []);
       const renames = config.fieldMappings[node.objectApiName] ?? {};
+      /** Whether the insert sends a field of the source under its own name. */
+      const carried = (field: string): boolean =>
+        effectiveCreatableSet.has(field) &&
+        !leftOutOfTheWrite.has(field) &&
+        renames[field] === undefined;
       // Under `same`, the users and queues these rows name — their owner, a
       // team member's user, any other lookup at a user — found the same in
       // the target before anything decides whose a row is: see `OwnersInTarget`.
@@ -19342,12 +19359,7 @@ export class ForgeExecutor {
         targetObject?.keyPrefix,
         // The fields a row is written with under its own name, but lookups.
         fieldInfos.flatMap((field) =>
-          !field.isReference &&
-          effectiveCreatableSet.has(field.name) &&
-          !leftOutOfTheWrite.has(field.name) &&
-          renames[field.name] === undefined
-            ? [field.name]
-            : [],
+          !field.isReference && carried(field.name) ? [field.name] : [],
         ),
       );
       toWrite = team.rows;
@@ -19361,7 +19373,14 @@ export class ForgeExecutor {
       // objects decides row by row: see `rowsWithoutTheirParent`. Counted as
       // failed, as the rows of a record type held back are — the run read
       // them to clone them — and said why, per lookup and parent object.
-      const withoutParent = await this.rowsWithoutTheirParent(node, state, fieldInfos, toWrite);
+      const withoutParent = await this.rowsWithoutTheirParent(
+        node,
+        state,
+        fieldInfos,
+        toWrite,
+        targetFields,
+        carried,
+      );
       // And, in a run of whole tables, a lookup they may not leave empty at
       // an object outside the run, naming a record the target holds none of:
       // see `rowsWhoseParentTheTargetLacks`.
@@ -19370,10 +19389,7 @@ export class ForgeExecutor {
         state,
         fieldInfos,
         toWrite,
-        (field) =>
-          effectiveCreatableSet.has(field) &&
-          !leftOutOfTheWrite.has(field) &&
-          renames[field] === undefined,
+        carried,
       )) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
@@ -19381,16 +19397,7 @@ export class ForgeExecutor {
       // empty names that the run holds back, or that is not in the source:
       // see `rowsHeldInTheWholeOrg`. Those left aside go out of the write and
       // out of the failures.
-      const inTheOrg = await this.rowsHeldInTheWholeOrg(
-        node,
-        state,
-        fieldInfos,
-        toWrite,
-        (field) =>
-          effectiveCreatableSet.has(field) &&
-          !leftOutOfTheWrite.has(field) &&
-          renames[field] === undefined,
-      );
+      const inTheOrg = await this.rowsHeldInTheWholeOrg(node, state, fieldInfos, toWrite, carried);
       for (const [index, why] of inTheOrg.held) {
         if (!withoutParent.has(index)) withoutParent.set(index, why);
       }
@@ -19433,10 +19440,7 @@ export class ForgeExecutor {
         objectApiName: node.objectApiName,
         fieldInfos,
         records: toWrite,
-        carried: (field) =>
-          effectiveCreatableSet.has(field) &&
-          !leftOutOfTheWrite.has(field) &&
-          renames[field] === undefined,
+        carried,
         sameUsers: state.sameOwners,
         ...(config.referenceFallback === 'keep'
           ? { lacking: (fields, rows) => this.idsTheTargetLacks(state, fields, rows, () => true) }
@@ -19452,8 +19456,9 @@ export class ForgeExecutor {
       }
       const heldForParents: ParentNotWritten[] = [];
       /** Hold back the rows `without` names, counted and said; whether that ends the object. */
-      const holdBack = (without: ReadonlyMap<number, ParentNotWritten>): boolean => {
-        if (without.size === 0) return false;
+      const holdBack = (found: ReadonlyMap<number, ParentNotWritten>): boolean => {
+        if (found.size === 0) return false;
+        const without = state.notWritten.explain(toWrite, found);
         for (const why of without.values()) heldForParents.push(why);
         // Those waiting for a row never sent go in with it, by the run that
         // takes this one up: read past, it left them out and ended a success.
@@ -19596,12 +19601,29 @@ export class ForgeExecutor {
         businessAccountsAmong: (rows, recordTypeWritten) =>
           this.takenAsBusinessAccounts(state, rows, recordTypeWritten),
         contactOnItsOwn: (sourceId) => state.contactsOnTheirOwn.has(sourceId),
+        onRefused: (sourceId, why) => state.notWritten.noteOne(sourceId, why),
         // Each parent's insert kept before it goes, as the node's own calls are.
         ...(state.store ? { calls: insertCallsIn(state.store) } : {}),
       });
       // A parent the expansion found to be one the platform writes itself was
       // not sent: the rows that cannot go in without it go with it.
       toWrite = this.leaveWhatHangsFromThePlatform(state, node, fieldInfos, toWrite);
+      // And those that need a parent the target just refused.
+      if (
+        config.expandOrphanParents &&
+        holdBack(
+          await this.rowsWithoutTheirParent(
+            node,
+            state,
+            fieldInfos,
+            toWrite,
+            targetFields,
+            carried,
+          ),
+        )
+      ) {
+        return;
+      }
       // And a relation whose contact just came along without its account: see `PrivateContacts`.
       if (holdBack(await privateContacts.heldOf(lacking, toWrite, state))) return;
 
@@ -20184,6 +20206,7 @@ export class ForgeExecutor {
         // the rows they had refused out of what it said it lost.
         explainRefusedUnread(writeResult.errorSamples, node.objectApiName, fitted?.unread);
         this.countWrites(state, node.objectApiName, writeResult);
+        state.notWritten.noteWrite(rounds, remapper, writeResult.refusedRows);
         if (node.objectApiName === EMAIL_RELATION) await this.settleTheEmailsTiedLate(state);
         if (upsertKey)
           state.wouldUpsertCount = (state.wouldUpsertCount ?? 0) + writeResult.successCount;

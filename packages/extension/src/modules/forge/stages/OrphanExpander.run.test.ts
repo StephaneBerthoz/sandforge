@@ -375,14 +375,23 @@ describe('ForgeExecutor, a parent copied from outside the graph that the target 
         ),
         notLinkedNote(SSN),
       ]);
-      // The asset goes without its account, as under any parent refused, and
-      // the target refuses it: counted failed under its own object.
-      expect(assets).toEqual([{ Name: 'Van' }]);
+      // The asset cannot go without its account, as under any parent refused:
+      // never sent, and counted failed under its own object, with why.
+      expect(assets).toEqual([]);
       expect(summary.failedCount).toBe(1);
-      expect(
-        summary.errors.find((e) => e.objectApiName === 'Asset' && e.stage === 'insert')?.samples[0]
-          .messages,
-      ).toEqual(['REQUIRED_FIELD_MISSING: Required fields are missing: [AccountId]']);
+      expect(summary.errors.find((e) => e.objectApiName === 'Asset')).toMatchObject({
+        stage: 'scope',
+        failedCount: 1,
+        samples: [
+          {
+            messages: [
+              'Not written: AccountId may not be left empty, and the Account it points at was ' +
+                'not written by this run.',
+              `Account ${ACCOUNT}: ${expansion?.samples[0].messages[0] ?? ''}`,
+            ],
+          },
+        ],
+      });
     },
   );
 

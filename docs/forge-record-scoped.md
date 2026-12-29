@@ -1232,6 +1232,18 @@ nor adds to the values kept for the run. Refused, it is reported in the
 `__expandOrphanParents__` report with what the target answered, and with its
 first refusal when it was sent again.
 
+A row that needs a record the target refused is held back with it, whether the
+target refused every record of that object or one of them: a price under a
+refused product, the relation of a refused contact with an account. It is not
+sent, so no message blames the lookup it would have gone without. Its report, of
+the `scope` stage, says which lookup may not be left empty, and then, three to a
+report, each record it needed with what the target answered of it
+(`Product2 01t…: FIELD_CUSTOM_VALIDATION_EXCEPTION: …`). What hangs from the row
+is held back in turn, with the same refusal at the end of its line. A row goes
+as before when that lookup may be left empty in the target, when an upsert may
+find it there already, and, for a line whose price was refused, when its product
+is in the target, which may hold a price for it.
+
 The rows held back before the write are counted with the rows the target
 refused on the object's line, as the run's totals and its audit entry count
 them, and the line says how many of them each reason held back: a feed item

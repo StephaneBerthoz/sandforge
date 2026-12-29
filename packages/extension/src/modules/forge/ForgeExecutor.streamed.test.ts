@@ -1310,6 +1310,10 @@ describe('a run of whole tables read page by page', () => {
               recordSummary: 'AccountId → Account (32 records)',
               messages: [
                 'Not written: AccountId may not be left empty, and the Account it points at failed in this run.',
+                // Three of the accounts, and what refused each.
+                ...Array.from({ length: 3 }, () =>
+                  expect.stringMatching(/^Account 001\w+: FIELD_CUSTOM_VALIDATION_EXCEPTION: no$/),
+                ),
               ],
             },
           ],

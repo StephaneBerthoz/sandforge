@@ -660,6 +660,9 @@ describe('ForgeExecutor', () => {
               recordSummary: 'AccountId → Account (2 records)',
               messages: [
                 'Not written: AccountId may not be left empty, and the Account it points at failed in this run.',
+                // The accounts the two contacts name, and what refused each.
+                'Account 001OLD0: FIELD_CUSTOM_VALIDATION_EXCEPTION',
+                'Account 001OLD1: FIELD_CUSTOM_VALIDATION_EXCEPTION',
               ],
             },
           ],
@@ -9600,7 +9603,12 @@ describe('ForgeExecutor', () => {
         return run;
       }
 
-      const heldUnderQuotes = (count: number, why: string) => ({
+      /** What the target refused each quote named with. */
+      const refusedQuotes = (...quotes: string[]): string[] =>
+        quotes.map(
+          (quote) => `Quote ${quote}: INVALID_CROSS_REFERENCE_KEY: invalid cross reference id`,
+        );
+      const heldUnderQuotes = (count: number, why: string, refused: string[] = []) => ({
         objectApiName: 'FeedItem',
         stage: 'scope',
         failedCount: count,
@@ -9610,6 +9618,7 @@ describe('ForgeExecutor', () => {
             recordSummary: `ParentId → Quote (${count} record${count === 1 ? '' : 's'})`,
             messages: [
               `Not written: ParentId may not be left empty, and the Quote it points at ${why}`,
+              ...refused,
             ],
           },
         ],
@@ -9632,10 +9641,15 @@ describe('ForgeExecutor', () => {
         expect(inserted['FeedItem']).toEqual([
           { Body: 'On the deal', ParentId: 'Opportunity:Deal' },
         ]);
-        expect(summary.errors).toContainEqual(heldUnderQuotes(2, 'failed in this run.'));
+        expect(summary.errors).toContainEqual(
+          heldUnderQuotes(2, 'failed in this run.', refusedQuotes(QUOTE, OTHER_QUOTE)),
+        );
+        // The reply to the post of the first quote waits for that post.
+        expect(inserted['FeedComment'] ?? []).toEqual([]);
         // The two quotes the target refused, the two feed items under them,
-        // and the line of the first quote, skipped with the quotes.
-        expect(summary.failedCount).toBe(5);
+        // the reply to the first of these, and the line of the first quote,
+        // skipped with the quotes.
+        expect(summary.failedCount).toBe(6);
         // Counted with the failures, as the run's totals and its audit entry
         // count them: said apart as not written, the line read "0 failed".
         expect(progressEvents.filter((e) => e.objectName === 'FeedItem').pop()).toMatchObject({
@@ -9834,7 +9848,9 @@ describe('ForgeExecutor', () => {
           { Body: 'On the deal', ParentId: 'Opportunity:Deal' },
           { Body: 'On the second quote', ParentId: 'Quote:Second' },
         ]);
-        expect(summary.errors).toContainEqual(heldUnderQuotes(1, 'was not written by this run.'));
+        expect(summary.errors).toContainEqual(
+          heldUnderQuotes(1, 'was not written by this run.', refusedQuotes(QUOTE)),
+        );
       });
 
       it('holds a feed item back whole when every row points at a parent not written, and skips what cannot do without it', async () => {
@@ -9852,7 +9868,9 @@ describe('ForgeExecutor', () => {
 
         // Not even an empty call.
         expect(inserted['FeedItem']).toBeUndefined();
-        expect(summary.errors).toContainEqual(heldUnderQuotes(2, 'failed in this run.'));
+        expect(summary.errors).toContainEqual(
+          heldUnderQuotes(2, 'failed in this run.', refusedQuotes(QUOTE, OTHER_QUOTE)),
+        );
         // As many failed as its report counts: the line said why, not how many.
         expect(progressEvents.filter((e) => e.objectName === 'FeedItem').pop()).toMatchObject({
           status: 'error',
@@ -9922,7 +9940,9 @@ describe('ForgeExecutor', () => {
         expect(inserted['FeedItem']).toEqual([
           { Body: 'On the deal', ParentId: 'Opportunity:Deal' },
         ]);
-        expect(summary.errors).toContainEqual(heldUnderQuotes(2, 'failed in this run.'));
+        expect(summary.errors).toContainEqual(
+          heldUnderQuotes(2, 'failed in this run.', refusedQuotes(QUOTE, OTHER_QUOTE)),
+        );
         expect(
           progressEvents.some((e) => e.objectName === 'FeedItem' && e.status === 'skipped'),
         ).toBe(false);

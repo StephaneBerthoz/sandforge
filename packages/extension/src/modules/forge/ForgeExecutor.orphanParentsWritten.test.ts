@@ -230,8 +230,8 @@ describe('ForgeExecutor, a parent whose anonymized number fell on the value read
       `DUPLICATE_VALUE: duplicate value found: ${SSN} duplicates value on record with id: ${ANOTHERS}`,
       notLinkedNote(SSN),
     ]);
-    // Without its account, as under any parent refused: counted failed.
-    expect(assets).toEqual([{ Name: 'Van' }]);
+    // It cannot go without its account, as under any parent refused: counted failed.
+    expect(assets).toEqual([]);
     expect(summary.failedCount).toBe(1);
   });
 });
