@@ -120,12 +120,14 @@ export function parentNotHeldMessage(
   field: string,
   objects: readonly string[],
 ): string {
-  const parent = objects.length === 1 ? `${objects[0]} record` : 'record';
+  const [object, ...others] = objects;
+  const alone = others.length === 0;
   return (
     `MATCH_KEY_PARENT_NOT_FOUND: its key (${fields.map(({ name }) => name).join(', ')}) names ` +
-    `by ${field} a ${parent} the target does not hold. Created without its ${field}, no later ` +
-    `run would find this ${objectApiName} record by that key, and each would create it again. ` +
-    `Copy the ${parent} in the same run, or take ${field} out of the key. Not written.`
+    `by ${field} a record ${alone ? `of ${object} ` : ''}the target does not hold. Created ` +
+    `without its ${field}, no later run would find this ${objectApiName} record by that key, ` +
+    `and each would create it again. Copy that ${alone ? `${object} ` : ''}record in the same ` +
+    `run, or take ${field} out of the key. Not written.`
   );
 }
 

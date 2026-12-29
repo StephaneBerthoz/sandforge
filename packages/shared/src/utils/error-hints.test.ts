@@ -928,8 +928,9 @@ describe('translateError in every other module', () => {
 
   it('says of a key that names a parent the target lacks how to have it there, with no search of the Salesforce help', () => {
     const hint = translateError(
-      'MATCH_KEY_PARENT_NOT_FOUND: its key (AccountId, LastName) names by AccountId a Account record ' +
-        'the target does not hold. Not written.',
+      'MATCH_KEY_PARENT_NOT_FOUND: its key (AccountId, LastName) names by AccountId a record of ' +
+        'Account the target does not hold. Copy that Account record in the same run, or take ' +
+        'AccountId out of the key. Not written.',
     );
     expect(hint).toMatchObject({
       code: 'MATCH_KEY_PARENT_NOT_FOUND',

@@ -66,7 +66,7 @@ describe('refuseParentsNotHeld', () => {
         refused: 'MATCH_KEY_PARENT_NOT_FOUND',
         field: 'AccountId',
         message: expect.stringMatching(
-          /names by AccountId a Account record the target does not hold.*Copy the Account record in the same run, or take AccountId out of the key\. Not written\.$/,
+          /names by AccountId a record of Account the target does not hold.*Copy that Account record in the same run, or take AccountId out of the key\. Not written\.$/,
         ),
       },
       { notFound: true },
