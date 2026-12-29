@@ -254,6 +254,34 @@ export function isStopCode(code: number): boolean {
   return STOP_SIGNALS.some((signal) => stopExitCode(signal) === code);
 }
 
+/** Where the run of each kind keeps what it did, in the words of {@link stoppedRunWords}. */
+const KEPT_BY_ITS_RUN = {
+  forge: 'summary what it created',
+  frozen: 'sas what it loaded',
+  replay: 'payload the checkpoint it replays',
+  seed: 'run file what it wrote',
+} as const satisfies Partial<Record<EnvAction['kind'], string>>;
+
+/** What a run stopped part way left, and what the next apply does of it. */
+export function stoppedRunWords(kind: EnvAction['kind']): string {
+  if (kind === 'mask') {
+    return (
+      'its masking was stopped; the state keeps it applying, and its store the snapshot it ' +
+      'took first: apply again masks what its condition selects'
+    );
+  }
+  if (kind === 'users') {
+    return (
+      'its run was stopped; the state keeps it applying, and the run file of sandforge users ' +
+      'what it changed: apply again converges from it'
+    );
+  }
+  return (
+    `its run was stopped; the state keeps it applying, and its ${KEPT_BY_ITS_RUN[kind]}: ` +
+    'apply again deletes what the run created in the org and runs it whole'
+  );
+}
+
 /** The folder of a state, the state's org and environment named. */
 interface Where {
   organizationId: string;
@@ -2322,24 +2350,7 @@ export async function applyPlan(deps: EnvStepDeps, input: EnvApplyInput): Promis
         if (ended.short !== undefined) deps.say(`${step.resource}: ${ended.short}`);
         if (isStopCode(outcome.code)) {
           stoppedCode = outcome.code;
-          deps.say(
-            resource.kind === 'mask'
-              ? `${step.resource}: its masking was stopped; the state keeps it applying, and its ` +
-                  'store the snapshot it took first: apply again masks what its condition selects'
-              : resource.kind === 'users'
-                ? `${step.resource}: its run was stopped; the state keeps it applying, and the ` +
-                  'run file of sandforge users what it changed: apply again converges from it'
-                : `${step.resource}: its run was stopped; the state keeps it applying, and its ` +
-                  `${
-                    resource.kind === 'forge'
-                      ? 'summary what it created'
-                      : resource.kind === 'frozen'
-                        ? 'sas what it loaded'
-                        : resource.kind === 'replay'
-                          ? 'payload the checkpoint it replays'
-                          : 'run file what it wrote'
-                  }: apply again deletes it and runs it whole`,
-          );
+          deps.say(`${step.resource}: ${stoppedRunWords(resource.kind)}`);
           continue;
         }
         codes.push(ended.counts);

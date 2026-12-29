@@ -30,6 +30,7 @@ import {
   notTakenCode,
   removalSubjectOf,
   runResultLines,
+  stoppedRunWords,
   usersRunOf,
   withEmailsAccepted,
   withOtherMaskingAccepted,
@@ -898,6 +899,23 @@ describe('how a step ends, and what the apply then does', () => {
 });
 
 describe('a stopped apply', () => {
+  it.each(['seed', 'forge', 'frozen', 'replay'] as const)(
+    'says of a %s that the next apply deletes what the run created, and nothing else',
+    (kind) => {
+      expect(stoppedRunWords(kind)).toMatch(
+        /^its run was stopped; the state keeps it applying, and its .+: apply again deletes what the run created in the org and runs it whole$/,
+      );
+    },
+  );
+
+  it('says of a masking and of a users run that nothing they did is deleted', () => {
+    expect(stoppedRunWords('mask')).toContain('apply again masks what its condition selects');
+    expect(stoppedRunWords('users')).toContain('apply again converges from it');
+    for (const kind of ['mask', 'users'] as const) {
+      expect(stoppedRunWords(kind)).not.toContain('delete');
+    }
+  });
+
   it('keeps the resource applying with its stopped run, says the stop, and exits as the signal', async () => {
     let stopped = false;
     world.onCreate = (object) => {
@@ -916,6 +934,10 @@ describe('a stopped apply', () => {
     expect(outcome.exitCode).toBe(143);
     expect(outcome.result.status).toBe('cancelled');
     expect(said.join('\n')).toContain('stopped by SIGTERM');
+    expect(said).toContain(
+      'contacts: its run was stopped; the state keeps it applying, and its run file what it ' +
+        'wrote: apply again deletes what the run created in the org and runs it whole',
+    );
     const state = await store.read(ORG_ID, 'case-flow');
     expect(state?.resources['contacts']).toMatchObject({
       status: 'applying',
