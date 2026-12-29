@@ -7,14 +7,16 @@
  *
  * Proven is little: every row of the backup written, or held already, each
  * read again as written. Of a run, its snapshot has to hold the rows it
- * masked, which the digest of the rows put back tells. Of a set of slices, one
- * restore has to put back every slice of it: of those an earlier one wrote,
- * only that the org took them is known, and slices put back in another order
- * than a whole restore's leave values masked (`slices/restoreOrder.ts`).
+ * masked, which the run says of itself or the digest of the rows put back
+ * tells. Of a set of slices, every slice of it has to be back: those of the
+ * restore that ends, and those an earlier one wrote, read again
+ * (`slices/restoredInParts.ts`), as someone may have changed them since, and
+ * slices put back in another order than a whole restore's leave values masked
+ * (`slices/restoreOrder.ts`).
  */
 
-import { markDataChange, type DataChange } from '../checkpoint/dataChangeMarks.js';
-import { keepDataChange, type DataChangeOrg } from './dataChangesKept.js';
+import { markDataChange, maskedLeftOf, type DataChange } from '../checkpoint/dataChangeMarks.js';
+import { keepDataChange, maskingLeftOf, type DataChangeOrg } from './dataChangesKept.js';
 import { runOfSnapshot } from './maskingVerification.js';
 import { RowsDigest } from './rowsDigest.js';
 import type { BackupSet, BackupSlice } from './slices/backupSet.js';
@@ -31,6 +33,15 @@ export interface RestoredBackup {
   set?: BackupSet;
 }
 
+/** What the previews of the org still count of a masking whose backup is all back. */
+export interface MaskingLeft {
+  /** The run, or the set, that masked. */
+  of: string;
+  inSlices: boolean;
+  /** The fields that still count as masked: none once it is lifted. */
+  fields: string[];
+}
+
 /** What a restore keeps as it goes: see the head of the file. */
 export class RestoreKept {
   /** Per object, the fields that go back, and the rows. */
@@ -42,12 +53,14 @@ export class RestoreKept {
   /**
    * @param org - The org it writes to, asked for as each line is kept.
    * @param keep - Where a line is kept: the default store unless a test says.
+   * @param read - Where what is left of a masking is read, the same way.
    */
   constructor(
     private readonly backup: RestoredBackup,
     private readonly org: () => DataChangeOrg,
     private readonly log: (line: string) => void,
     private readonly keep: typeof markDataChange = markDataChange,
+    private readonly read: typeof maskedLeftOf = maskedLeftOf,
   ) {}
 
   /**
@@ -98,27 +111,40 @@ export class RestoreKept {
    * @param whole - Whether every row of what it wrote went back, and was read
    *   again as written.
    * @param parts - What it wrote, each with its slice for a set's.
+   * @param others - Of a set put back a few slices at a time, once every slice
+   *   is back, whether those it did not write were read again as they were
+   *   before the masking (`slices/restoredInParts.ts`).
+   * @returns What is left of that masking, once all of it was put back.
    */
-  async ended(whole: boolean, parts: ReadonlyArray<{ slice?: BackupSlice }>): Promise<void> {
+  async ended(
+    whole: boolean,
+    parts: ReadonlyArray<{ slice?: BackupSlice }>,
+    others?: boolean,
+  ): Promise<MaskingLeft | undefined> {
     const { operationId, set } = this.backup;
     const run = set === undefined ? runOfSnapshot(operationId) : undefined;
-    const undone =
-      set?.kind === 'masking' && slicesToRestore(set).every((of) => holds(parts, of.slice));
-    if (!whole || (run === undefined && !undone)) return;
+    const back =
+      set?.kind === 'masking' &&
+      (others ?? slicesToRestore(set).every((of) => holds(parts, of.slice)));
+    const of = run ?? (back || others === false ? set?.setId : undefined);
+    if (!whole || of === undefined) return undefined;
     const put = [...this.put];
     const fields = put.flatMap(([, { fields: named }]) => [...named]);
-    if (fields.length === 0) return;
-    await this.line({
-      kind: 'restored',
-      fields,
-      ...(run === undefined
-        ? { set: set?.setId }
-        : {
-            run,
-            rows: Object.fromEntries(put.map(([object, { rows }]) => [object, rows.toString()])),
-          }),
-      ...(this.began !== undefined ? { began: this.began } : {}),
-    });
+    if (fields.length > 0 && others !== false) {
+      await this.line({
+        kind: 'restored',
+        fields,
+        ...(run === undefined
+          ? { set: of }
+          : {
+              run,
+              rows: Object.fromEntries(put.map(([object, { rows }]) => [object, rows.toString()])),
+            }),
+        ...(this.began !== undefined ? { began: this.began } : {}),
+      });
+    }
+    const left = await maskingLeftOf(this.org(), of, this.read);
+    return left && { of, inSlices: run === undefined, fields: left };
   }
 
   private line(change: DataChange): Promise<void> {

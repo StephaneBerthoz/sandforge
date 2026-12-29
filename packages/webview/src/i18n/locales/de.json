@@ -3602,7 +3602,9 @@
         "confirmTitleSlice": "Abschnitt {{index}} des Satzes vom {{date}} in {{org}} wiederherstellen?",
         "confirmDescription": "Jeder Abschnitt wird der Reihe nach aus seiner eigenen Sicherung zurückgeschrieben: Seitdem geänderte Zeilen erhalten die Werte der Sicherung zurück, egal wer sie geändert hat. Angehalten, macht dieselbe Wiederherstellung beim ersten nicht wiederhergestellten Abschnitt weiter.",
         "cost": "Etwa {{requests}} Anfragen, kein Bulk-API-Batch.",
-        "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut gelesen: {{skipped}}."
+        "result": "Wiederhergestellte Abschnitte: {{restored}}. Schon vorher wiederhergestellt, nicht erneut geschrieben: {{skipped}}.",
+        "lifted": "Diese Maskierung ist aufgehoben: Jeder Datensatz, den sie überschrieben hat, enthält wieder seine ursprünglichen Werte, alle nachgelesen. Ein Zurücksetzen, dessen Rücknahme und eine Wiedergabe fragen nicht mehr danach.",
+        "notLifted": "Alle Abschnitte sind zurückgeschrieben, aber diese Maskierung zählt noch: Zuvor wiederhergestellte Datensätze enthalten jetzt andere Werte oder konnten nicht alle erneut gelesen werden. Stellen Sie die Gruppe mit angehaktem „Jede Zeile der Sicherung zurückschreiben“ wieder her, um alles zurückzuschreiben."
       },
       "open": {
         "notice": "Ein Lauf dieser Vorlage in Abschnitten ist in dieser Org offen: {{done}} von {{total}} Abschnitten mit höchstens {{size}} Datensätzen durchlaufen, zuletzt bewegt am {{date}}.",

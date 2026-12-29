@@ -198,7 +198,7 @@ function notHeldOf(value: unknown): RestoreCounts['notHeld'] {
 
 /**
  * Of a restore of a set of slices, the slices it wrote back and those it
- * did not read again, restored before, as its answer lists them; undefined
+ * did not write again, restored before, as its answer lists them; undefined
  * for a restore of no set.
  */
 function restoredSlicesOf(value: unknown): RestoreCounts['slices'] {
@@ -871,6 +871,9 @@ export const DataOpsPage: React.FC = () => {
           ...(notHeld ? { notHeld } : {}),
           ...(notReadBack ? { notReadBack } : {}),
           ...(restoredSlices ? { slices: restoredSlices } : {}),
+          ...(typeof restored.maskingLifted === 'boolean'
+            ? { maskingLifted: restored.maskingLifted }
+            : {}),
         }
       : undefined;
 

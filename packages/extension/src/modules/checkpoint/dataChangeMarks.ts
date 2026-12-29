@@ -67,7 +67,13 @@ import {
   withThoseSpokenFor,
 } from './checkpointFields.js';
 import { ROWS_DIGEST } from '../dataops/rowsDigest.js';
-import { changesStanding, endedAfterRead, endedByNow, type ReadOfOrg } from './maskingsLeft.js';
+import {
+  changesStanding,
+  endedAfterRead,
+  endedByNow,
+  fieldsLeftOf,
+  type ReadOfOrg,
+} from './maskingsLeft.js';
 import {
   CHECKPOINT_FILE_MODE,
   defaultCheckpointStoreRoot,
@@ -104,6 +110,8 @@ const maskedLine = {
   run: runIdSchema.optional(),
   /** The set its slices are of, or the run a resume carries on. */
   set: runIdSchema.optional(),
+  /** Set by one that masks only records its snapshot, or that of the run it carries on, holds. */
+  copied: z.literal(true).optional(),
 };
 
 const erasedLine = { at: atSchema, objects: z.array(objectNameSchema).min(1).max(1_000) };
@@ -191,6 +199,7 @@ export type DataChange =
       set?: string;
       rows?: Readonly<Record<string, string>>;
       whole?: readonly string[];
+      copied?: true;
     }
   | { kind: 'unmasked'; run: string }
   | { kind: 'finished'; of: string }
@@ -434,6 +443,18 @@ export async function dataChangesOfOrg(
   root: string = defaultCheckpointStoreRoot(),
 ): Promise<DataChangeMark[]> {
   return changesStanding(await linesIn(dataChangesFileOf(root, organizationId)));
+}
+
+/**
+ * The fields the run or the set `of` still counts as masked in
+ * `organizationId`, none once it is lifted; undefined when nothing is kept of it.
+ */
+export async function maskedLeftOf(
+  organizationId: string,
+  of: string,
+  root: string = defaultCheckpointStoreRoot(),
+): Promise<string[] | undefined> {
+  return fieldsLeftOf(await linesIn(dataChangesFileOf(root, organizationId)), of);
 }
 
 async function linesIn(file: string): Promise<DataChangeLine[]> {

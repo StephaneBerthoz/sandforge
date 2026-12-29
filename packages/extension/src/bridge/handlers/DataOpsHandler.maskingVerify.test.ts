@@ -499,35 +499,38 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       };
     }
 
-    it('is nothing of a masking in slices once one restore put every slice back, and all of it slice by slice', async () => {
+    it('is all of a masking in slices put back slice by slice until the last of them, and nothing then', async () => {
       orgOf(contactsOf(250));
       const { setId, slices } = await maskInSlices();
       expect(slices).toEqual([1, 2, 3]);
 
-      // Each of them says it is whole, and none knows what the ones before left.
-      for (const index of slices) {
+      for (const index of slices.slice(0, -1)) {
         await restore(setId, { slices: [index] });
         expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
         expect(await maskedFields()).toContain('Contact.Email');
       }
 
-      await restore(setId, { rewriteAll: true });
+      await restore(setId, { slices: slices.slice(-1) });
       expect(await maskedFields()).toEqual([]);
     });
 
-    it('is a masking in slices again once one slice alone writes back what it read as another was masked, until all of them are', async () => {
+    it('is a masking in slices again once one slice alone writes back what it read as another was masked, the others changed since, until all of them are back', async () => {
       const contacts = contactsOf(250);
       orgOf(contacts);
       const { setId } = await maskInSlices();
       await restore(setId, { rewriteAll: true });
       expect(await maskedFields()).toEqual([]);
 
-      Object.assign(contacts[150] ?? {}, { Email: 'changed@corp-sample.test' });
+      for (const at of [50, 150]) {
+        Object.assign(contacts[at] ?? {}, { Email: 'changed@corp-sample.test' });
+      }
       await restore(setId, { slices: [2] });
-      expect(last('dataops:rollback:response')?.payload).toMatchObject({ totalRestored: 1 });
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({
+        totalRestored: 1,
+        maskingLifted: false,
+      });
       expect(await maskedFields()).toContain('Contact.Email');
 
-      Object.assign(contacts[150] ?? {}, { Email: 'changed@corp-sample.test' });
       await restore(setId, { rewriteAll: true });
       expect(await maskedFields()).toEqual([]);
     });
@@ -586,7 +589,7 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       expect(await maskedFields()).toEqual([]);
     });
 
-    it('is what a resume masked still, once the snapshot of the run it carried on is put back', async () => {
+    it('is nothing of what a run stopped and its resume masked, once the one snapshot of them is put back', async () => {
       const { update } = orgOf(contactsOf(3));
       update.mockImplementationOnce(async () => {
         throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
@@ -608,10 +611,15 @@ describe('DataOpsHandler — a masking with its values kept, then verified', () 
       );
       expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
 
+      expect(await maskedFields()).toContain('Contact.Email');
+
       await restore(snapshot.operationId);
 
-      expect(last('dataops:rollback:response')?.payload).toMatchObject({ status: 'success' });
-      expect(await maskedFields()).toContain('Contact.Email');
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({
+        status: 'success',
+        maskingLifted: true,
+      });
+      expect(await maskedFields()).toEqual([]);
     });
 
     /** The fields of the maskings killed on their way that nothing ended since. */

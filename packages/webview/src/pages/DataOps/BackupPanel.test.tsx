@@ -1040,7 +1040,7 @@ describe('BackupPanel', () => {
       );
     });
 
-    it('says which slices the last restore wrote back and which it did not read again', () => {
+    it('says which slices the last restore wrote back and which it did not write again', () => {
       render(
         <BackupPanel
           orgName="dev1"
@@ -1055,8 +1055,35 @@ describe('BackupPanel', () => {
       );
 
       expect(screen.getByTestId('restore-set-result').textContent).toBe(
-        'Slices restored: 1, 3. Restored before, not read again: 2.',
+        'Slices restored: 1, 3. Restored before, not written again: 2.',
       );
+      expect(screen.queryByTestId('restore-masking')).toBeNull();
+    });
+
+    it('says whether the masking the last restore put back is lifted, and what lifts it when it is not', () => {
+      const said = (maskingLifted: boolean, inSlices: boolean): string | undefined => {
+        const { unmount } = render(
+          <BackupPanel
+            orgName="dev1"
+            sets={[set]}
+            lastRestore={{
+              written: 10,
+              unchanged: 0,
+              failed: 0,
+              maskingLifted,
+              ...(inSlices ? { slices: { restored: [1, 2, 3], skipped: [] } } : {}),
+            }}
+          />,
+        );
+        const text = screen.queryByTestId('restore-masking')?.textContent ?? undefined;
+        unmount();
+        return text;
+      };
+
+      expect(said(true, true)).toBe(en.dataops.slices.set.lifted);
+      expect(said(true, false)).toBe(en.dataops.slices.set.lifted);
+      expect(said(false, true)).toBe(en.dataops.slices.set.notLifted);
+      expect(said(false, false)).toBeUndefined();
     });
   });
 });

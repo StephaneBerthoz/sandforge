@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DataChangeLine, DataChangeMark } from './dataChangeMarks.js';
-import { changesStanding, endedByNow, endedAfterRead } from './maskingsLeft.js';
+import { changesStanding, endedAfterRead, endedByNow, fieldsLeftOf } from './maskingsLeft.js';
 
 /*
  * What an org still holds of its maskings and erasures, from the lines
@@ -14,12 +14,18 @@ const at = (minute: number): string => `2026-11-21T08:${String(minute).padStart(
 const masking = (
   minute: number,
   fields: string[],
-  of: { run?: string; set?: string },
+  of: { run?: string; set?: string; copied?: true },
 ): DataChangeLine => ({ kind: 'masking', at: at(minute), fields, ...of });
 const masked = (
   minute: number,
   fields: string[],
-  of: { run?: string; set?: string; rows?: Record<string, string>; whole?: string[] } = {},
+  of: {
+    run?: string;
+    set?: string;
+    copied?: true;
+    rows?: Record<string, string>;
+    whole?: string[];
+  } = {},
 ): DataChangeLine => ({ kind: 'masked', at: at(minute), fields, ...of });
 const restoring = (
   minute: number,
@@ -63,6 +69,24 @@ describe('endedByNow', () => {
     });
     expect(endedByNow(ended, now)).toBe(ended);
     expect(endedByNow(erased, now)).toBe(erased);
+  });
+});
+
+describe('fieldsLeftOf', () => {
+  it('names what a run, or those that went on with it, still masks, nothing once it is lifted, and tells one never kept', () => {
+    const lines = [
+      masked(1, ['Contact.Email', 'Lead.Email'], { run: 'run-1', copied: true }),
+      masked(2, ['Contact.Email'], { run: 'run-2', set: 'run-1', copied: true }),
+      masked(3, ['Case.SuppliedEmail'], { run: 'run-3' }),
+    ];
+
+    expect(fieldsLeftOf(lines, 'run-1')).toEqual(['Contact.Email', 'Lead.Email']);
+    expect(
+      fieldsLeftOf([...lines, restored(4, ['Contact.Email'], { run: 'run-1' })], 'run-1'),
+    ).toEqual(['Lead.Email']);
+    const back = restored(4, ['Contact.Email', 'Lead.Email'], { run: 'run-1' });
+    expect(fieldsLeftOf([...lines, back], 'run-1')).toEqual([]);
+    expect(fieldsLeftOf(lines, 'run-9')).toBeUndefined();
   });
 });
 
@@ -125,6 +149,49 @@ describe('changesStanding', () => {
         restored(3, ['Contact.Email'], { run: 'run-1', rows: ROWS }),
       ]),
     ).toEqual([{ kind: 'masked', at: at(2), fields: ['Contact.Email'] }]);
+  });
+
+  it('leaves out a run stopped or killed, and those that went on with it, once the one snapshot they masked from is put back', () => {
+    const fields = ['Contact.Email', 'Lead.Email'];
+    const back = restored(6, fields, { run: 'run-1', rows: { ...ROWS, Lead: '1-c3' } });
+    const lines = [
+      // Stopped as it masked the contacts: it read neither object to its end.
+      masked(1, ['Contact.Email'], { run: 'run-1', copied: true }),
+      // Killed, then gone on with once more, to its end.
+      masking(2, ['Lead.Email'], { run: 'run-2', set: 'run-1', copied: true }),
+      masked(3, ['Lead.Email'], { run: 'run-3', set: 'run-1', copied: true }),
+      finished(4, 'run-1'),
+    ];
+
+    expect(changesStanding([...lines, back])).toEqual([]);
+    // One field its restore left out stays masked, and another run's snapshot gives back nothing.
+    expect(
+      changesStanding([...lines, restored(6, ['Contact.Email'], { run: 'run-1' })]).map(
+        ({ at: when }) => when,
+      ),
+    ).toEqual([at(4), at(3)]);
+    expect(changesStanding([...lines, restored(6, fields, { run: 'run-9' })])).toHaveLength(3);
+  });
+
+  it('holds a masking put back a part at a time to have held whole until the first part went back', () => {
+    const [mark] = changesStanding([
+      masked(1, ['Contact.Email'], { run: 'set-1', set: 'set-1' }),
+      restoring(10, 0, { fields: ['Contact.Email'] }),
+      restoring(20, 0, { fields: ['Contact.Email'] }),
+      restored(25, ['Contact.Email'], { set: 'set-1', began: at(20) }),
+      // A backup kept between the two parts brings the masked values back.
+      restoring(30, 15, { fields: ['Contact.Email'] }),
+    ]);
+
+    expect(mark).toEqual({
+      kind: 'masked',
+      at: at(30),
+      fields: ['Contact.Email'],
+      heldBefore: [{ from: at(1), to: at(10) }],
+    });
+    // Read before the first part, it held the masked values whole; between the two, some of each.
+    expect(endedAfterRead(mark, { from: at(5) })).toBe(false);
+    expect(endedAfterRead(mark, { from: at(15) })).toBe(true);
   });
 
   it('leaves out every run of a set whose slices one restore put back, one killed among them, and keeps one masked after it', () => {

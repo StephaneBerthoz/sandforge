@@ -17,15 +17,17 @@ const CONTACTS = [
   { attributes: { type: 'Contact' }, Id: '003000000000002AAA', Email: null, Title: 'CTO' },
 ];
 
-function restoring(backup: Partial<RestoredBackup> = {}) {
+function restoring(backup: Partial<RestoredBackup> = {}, left: string[] | undefined = []) {
   const mark = vi.fn().mockResolvedValue(undefined);
+  const read = vi.fn().mockResolvedValue(left);
   const kept = new RestoreKept(
     { operationId: 'run-1-snapshot', timestamp: TAKEN_AT, ...backup },
     () => ({ registered: ORG_ID }),
     () => undefined,
     mark,
+    read,
   );
-  return { kept, changes: () => mark.mock.calls.map(([, change]) => change as object) };
+  return { kept, read, changes: () => mark.mock.calls.map(([, change]) => change as object) };
 }
 
 const slice = (index: number, takenAt: string): BackupSlice =>
@@ -122,13 +124,33 @@ describe('RestoreKept', () => {
   it('says a set given back once one restore put every slice of it back', async () => {
     const some = restoring({ operationId: 'set-1', set: setOf('masking') });
     some.kept.rows('Contact', CONTACTS, new Set());
-    await some.kept.ended(true, [{ slice: SLICES[1] }]);
+    expect(await some.kept.ended(true, [{ slice: SLICES[1] }])).toBeUndefined();
     expect(some.changes()).toEqual([]);
 
-    await some.kept.ended(true, [{ slice: SLICES[1] }, { slice: SLICES[0] }]);
+    expect(await some.kept.ended(true, [{ slice: SLICES[1] }, { slice: SLICES[0] }])).toEqual({
+      of: 'set-1',
+      inSlices: true,
+      fields: [],
+    });
     expect(some.changes()).toEqual([
       { kind: 'restored', fields: ['Contact.Email', 'Contact.Title'], set: 'set-1' },
     ]);
+  });
+
+  it('says a set given back once the slices it did not write are proven back too', async () => {
+    const last = restoring({ operationId: 'set-1', set: setOf('masking') }, ['Contact.Email']);
+    last.kept.rows('Contact', CONTACTS, new Set(['title']));
+    expect(await last.kept.ended(false, [{ slice: SLICES[1] }], true)).toBeUndefined();
+    // One of them holds another value: what the previews still count is told, and nothing kept.
+    expect(await last.kept.ended(true, [{ slice: SLICES[1] }], false)).toEqual({
+      of: 'set-1',
+      inSlices: true,
+      fields: ['Contact.Email'],
+    });
+    expect(last.changes()).toEqual([]);
+
+    await last.kept.ended(true, [{ slice: SLICES[1] }], true);
+    expect(last.changes()).toEqual([{ kind: 'restored', fields: ['Contact.Email'], set: 'set-1' }]);
   });
 
   it('gives back no masking from a backup that was no masking’s, or that held no row', async () => {
@@ -142,5 +164,22 @@ describe('RestoreKept', () => {
     await empty.kept.ended(true, [{}]);
 
     for (const { changes } of [backup, slices, empty]) expect(changes()).toEqual([]);
+    expect(backup.read).not.toHaveBeenCalled();
+    expect(slices.read).not.toHaveBeenCalled();
+  });
+
+  it('tells what the previews still count of the run whose snapshot is back, and nothing when none is kept', async () => {
+    const lifted = restoring();
+    lifted.kept.rows('Contact', CONTACTS, new Set());
+    expect(await lifted.kept.ended(true, [{}])).toEqual({
+      of: 'run-1',
+      inSlices: false,
+      fields: [],
+    });
+    expect(lifted.read).toHaveBeenCalledWith(ORG_ID, 'run-1');
+    lifted.read.mockResolvedValue(undefined);
+    expect(await lifted.kept.ended(true, [{}])).toBeUndefined();
+    lifted.read.mockRejectedValue(new Error('EACCES'));
+    expect(await lifted.kept.ended(true, [{}])).toBeUndefined();
   });
 });

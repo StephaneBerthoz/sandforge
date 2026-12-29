@@ -13,11 +13,13 @@
  * snapshot is put back whole, after which nothing goes on from it.
  *
  * A masking is lifted by its own restore alone, and only of what that restore
- * proved: every row the masking read put back, each field written, each value
- * read again. A doubt leaves it, as the person asked lifts one too many and
- * nothing takes back values given out: a run masks the records created once
- * its snapshot was read, which no restore of it holds, and a resume keeps no
- * snapshot of its own to know its rows by.
+ * proved: every row the masking wrote over put back, each field written, each
+ * value read again. A run that masks only the records its snapshot holds says
+ * so (`copied`), and so does a resume of it, held to the same snapshot: one
+ * restore of that snapshot gives back what they all wrote. The rows of a run
+ * that does not say it are told by their digest, and nothing by a resume: a
+ * doubt leaves the masking, as the person asked lifts one too many and nothing
+ * takes back values given out.
  *
  * Nor is it lifted for good. A backup kept while it held keeps what it wrote,
  * the snapshot of a later masking above all: written back, it brings that
@@ -49,6 +51,10 @@ interface Standing {
   of: OfRun;
   /** Per object it read to its end, the rows it read. */
   rows?: Readonly<Record<string, string>>;
+  /** Whether it masked only records its snapshot, or that of the run it goes on, holds. */
+  copied?: true;
+  /** When values kept earlier first went back over its fields: it holds whole no more from there. */
+  partBack?: string;
   /** Of a masking brought back, the times it held before. */
   before?: readonly Held[];
 }
@@ -111,6 +117,27 @@ export function endedByNow(mark: DataChangeMark, now: Date = new Date()): DataCh
  * later line says nothing is left of.
  */
 export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMark[] {
+  return standingOf(lines).map(({ mark }) => mark);
+}
+
+/**
+ * The fields `lines` say an org still holds masked by the run or the set `of`,
+ * those that went on with it included: none once it is lifted, undefined when
+ * they hold no masking of it.
+ */
+export function fieldsLeftOf(lines: readonly DataChangeLine[], of: string): string[] | undefined {
+  const kept = lines.some(
+    (line) =>
+      (line.kind === 'masking' || line.kind === 'masked') && (line.run === of || line.set === of),
+  );
+  if (!kept) return undefined;
+  const left = standingOf(lines).flatMap((one) =>
+    one.mark.kind === 'masked' && goesOnFrom(one, of) ? one.mark.fields : [],
+  );
+  return [...new Set(left)];
+}
+
+function standingOf(lines: readonly DataChangeLine[]): Standing[] {
   let standing: Standing[] = [];
   let givenBack: GivenBack[] = [];
   /** Of each rewind undone, when its first undo began to write. */
@@ -158,6 +185,7 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
         const left = one.fields.filter((field) => !fields.includes(field));
         return left.length > 0 ? [{ ...one, fields: left }] : [];
       });
+      standing = standing.map((one) => partBackAt(one, line));
       undone(line.undoes, line.at);
       for (const one of [...standing]) standing.push(...broughtBackToo(one, line, standing));
     } else if (line.kind === 'undone') {
@@ -193,10 +221,11 @@ export function changesStanding(lines: readonly DataChangeLine[]): DataChangeMar
           ...(line.set !== undefined ? { set: line.set } : {}),
         },
         ...(line.kind === 'masked' && line.rows ? { rows: line.rows } : {}),
+        ...(line.copied ? { copied: line.copied } : {}),
       });
     }
   }
-  return standing.map(({ mark }) => mark);
+  return standing;
 }
 
 /** `one`, ended at `at` when it was begun and not ended. */
@@ -225,8 +254,9 @@ function masksAllOf(
 /**
  * Of a masking, the fields a restore proved given back: those of its set, once
  * every slice of it was put back, the rows masked being the slices' own; those
- * of the run whose snapshot it wrote, of each object whose rows are the ones
- * the run read.
+ * of the run whose snapshot it wrote, and of the runs that went on with it,
+ * when they masked only what that snapshot holds, or of each object whose rows
+ * are the ones the run read.
  */
 function fieldsGivenBack(
   one: Standing,
@@ -235,7 +265,9 @@ function fieldsGivenBack(
   if (one.mark.kind !== 'masked') return [];
   const ofSet = line.set !== undefined && one.of.set === line.set;
   // A resume names the run it carries on as its set, and is a run of its own.
-  const ofRun = line.run !== undefined && one.of.run === line.run;
+  const ofRun =
+    line.run !== undefined &&
+    (one.of.run === line.run || (one.copied === true && one.of.set === line.run));
   if (!ofSet && !ofRun) return [];
   const put = lowered(line.fields);
   return one.mark.fields.filter((field) => {
@@ -243,20 +275,26 @@ function fieldsGivenBack(
     const read = one.rows?.[object];
     return (
       put.has(field.toLowerCase()) &&
-      (ofSet || (read !== undefined && read === line.rows?.[object]))
+      (ofSet || one.copied === true || (read !== undefined && read === line.rows?.[object]))
     );
   });
 }
 
 /** `one` given back at `at` by what began to write at `began`, all its fields. */
 function givenBackOf(one: Standing, at: string, began: string = at): GivenBack {
+  const { partBack = began } = one;
   return {
     one,
     fields: one.mark.kind === 'masked' ? one.mark.fields : [],
     held: [
       ...(one.before ?? []),
       // Killed on its way, it never held whole.
-      { since: one.since, from: one.begun ? at : one.mark.at, to: began, until: at },
+      {
+        since: one.since,
+        from: one.begun ? at : one.mark.at,
+        to: earlier(partBack, began),
+        until: at,
+      },
     ],
   };
 }
@@ -279,6 +317,14 @@ function fieldsBroughtBack(
   const to = Date.parse(line.to ?? line.from);
   const times = broughtBackBy(mark, line.undoes) ? held.slice(0, -1) : held;
   if (!times.some((one) => Date.parse(one.since) < to && Date.parse(one.until) > from)) return [];
+  return writtenBack(fields, line);
+}
+
+/** Of `fields`, those `line` writes back, a person account's under either of its names. */
+function writtenBack(
+  fields: readonly string[],
+  line: Extract<DataChangeLine, { kind: 'restoring' }>,
+): string[] {
   const names = lowered((line.fields ?? []).flatMap((field) => [field, onTheAccount(field)]));
   const objects = lowered(line.objects ?? []);
   return fields.filter(
@@ -287,6 +333,22 @@ function fieldsBroughtBack(
       names.has(onTheAccount(field).toLowerCase()) ||
       objects.has(objectOf(field).toLowerCase()),
   );
+}
+
+/**
+ * `one` once `line` writes back values over its fields: a set put back a few
+ * slices at a time holds a part of its masking from the first of them on, and
+ * what is read of the org in between holds both.
+ */
+function partBackAt(one: Standing, line: Extract<DataChangeLine, { kind: 'restoring' }>): Standing {
+  const { mark, partBack } = one;
+  // Brought back by this very line, it holds from it.
+  if (mark.kind !== 'masked' || partBack !== undefined || mark.at === line.at) return one;
+  return writtenBack(mark.fields, line).length > 0 ? { ...one, partBack: line.at } : one;
+}
+
+function earlier(one: string, other: string): string {
+  return Date.parse(one) < Date.parse(other) ? one : other;
 }
 
 /** The masking of `fields` once `line` brought it back. */
@@ -300,6 +362,7 @@ function broughtBack(
   );
   return {
     ...one,
+    partBack: undefined,
     mark: {
       kind: 'masked',
       at: line.at,

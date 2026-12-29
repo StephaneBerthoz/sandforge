@@ -3602,7 +3602,9 @@
         "confirmTitleSlice": "¿Restaurar el tramo {{index}} del conjunto del {{date}} en {{org}}?",
         "confirmDescription": "Cada tramo se devuelve en orden, desde su propio respaldo: las filas modificadas desde entonces recuperan los valores del respaldo, quienquiera que las haya cambiado. Detenida, la misma restauración continúa en el primer tramo no restaurado.",
         "cost": "Unas {{requests}} solicitudes, ningún lote de la API Bulk.",
-        "result": "Tramos restaurados: {{restored}}. Restaurados antes, no leídos de nuevo: {{skipped}}."
+        "result": "Tramos restaurados: {{restored}}. Restaurados antes, no escritos de nuevo: {{skipped}}.",
+        "lifted": "Este enmascaramiento queda anulado: cada registro que sobrescribió vuelve a contener sus primeros valores, todos leídos de nuevo. Un retroceso, su anulación y una reproducción ya no preguntan por él.",
+        "notLifted": "Todos los tramos están restaurados, pero este enmascaramiento sigue contando: hay registros restaurados antes que ahora contienen otros valores, o que no se pudieron leer todos de nuevo. Restaure el conjunto con «Volver a escribir cada fila del respaldo» marcado para devolverlo todo."
       },
       "open": {
         "notice": "Una ejecución de esta plantilla por tramos está abierta en esta org: {{done}} de {{total}} tramos de {{size}} registros como máximo recorridos, último movimiento el {{date}}.",

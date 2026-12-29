@@ -900,7 +900,7 @@ export interface DataOpsRollbackResponse extends BaseMessage {
      * Of a set of slices, each slice the restore reached: what it wrote
      * back, what the org refused, what it held already, and how many of
      * these it had first to bring back from the recycle bin, absent when none;
-     * `skipped` for one restored before, which it did not read again.
+     * `skipped` for one restored before, which it did not write again.
      */
     slices?: Array<{
       index: number;
@@ -911,6 +911,15 @@ export interface DataOpsRollbackResponse extends BaseMessage {
       broughtBack?: number;
       skipped?: true;
     }>;
+    /**
+     * Of a masking, once all of its backup is back, slice by slice included:
+     * whether every record holds its first values again, each read back, and
+     * no rewind, undo or replay asks about it any more. False when one holds
+     * another value since, or could not be read: `message` says which.
+     * Absent while a part is still to be put back, or when nothing is kept of
+     * such a masking on this machine.
+     */
+    maskingLifted?: boolean;
   };
 }
 

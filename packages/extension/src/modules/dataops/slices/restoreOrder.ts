@@ -81,6 +81,19 @@ function isObject(object: BackupSetObject, name: string): boolean {
 }
 
 /**
+ * The contacts and the accounts of a masking set, in the order it masked them:
+ * a person account being both, the backup of the second holds what the first
+ * masking wrote. Undefined of a set that masked one of the two, or neither.
+ */
+export function maskedTwice(
+  set: BackupSet,
+): { first: BackupSetObject; second: BackupSetObject } | undefined {
+  if (set.kind !== 'masking') return undefined;
+  const [first, second] = set.objects.filter((o) => isObject(o, CONTACT) || isObject(o, ACCOUNT));
+  return first && second ? { first, second } : undefined;
+}
+
+/**
  * What a restore of some slices of a masking set leaves masked on person
  * accounts: it wrote back slices of the object masked second without those of
  * the first after them. Nothing where the set holds no person account, or
@@ -99,10 +112,9 @@ export async function leftMaskedByOrder(
     objectApiName: string,
   ) => Promise<Record<string, unknown> | undefined>,
 ): Promise<string | undefined> {
-  if (set.kind !== 'masking') return undefined;
-  const shared = set.objects.filter((o) => isObject(o, CONTACT) || isObject(o, ACCOUNT));
-  const [first, second] = shared;
-  if (!first || !second) return undefined;
+  const twice = maskedTwice(set);
+  if (!twice) return undefined;
+  const { first, second } = twice;
   const indexes = new Set(restored.map((r) => r.slice?.index));
   const ofSecond = second.slices.filter((slice) => indexes.has(slice.index));
   const missing = first.slices.filter(

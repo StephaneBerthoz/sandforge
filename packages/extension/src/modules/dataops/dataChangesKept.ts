@@ -17,7 +17,7 @@
  */
 
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
-import { markDataChange, type DataChange } from '../checkpoint/dataChangeMarks.js';
+import { markDataChange, maskedLeftOf, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { RowsDigest } from './rowsDigest.js';
 
@@ -108,6 +108,25 @@ export async function keepDataChange(
   }
 }
 
+/**
+ * The fields the checkpoints of `org` still count as masked by the run or the
+ * set `of`, none once it is lifted. Undefined when nothing is kept of it, or
+ * when it could not be read: nothing is said of it then.
+ */
+export async function maskingLeftOf(
+  org: DataChangeOrg,
+  of: string,
+  read: typeof maskedLeftOf = maskedLeftOf,
+): Promise<string[] | undefined> {
+  try {
+    const kept = await Promise.all(organizationIdsOf(org).map((id) => read(id, of)));
+    const known = kept.filter((fields) => fields !== undefined);
+    return known.length > 0 ? [...new Set(known.flat())] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The `Object.Field` a masking writes of an object, from what it reads of it, but its Id and the person flag. */
 function fieldsOf(objectApiName: string, select: string): string[] {
   return select
@@ -162,6 +181,8 @@ export class MaskingKept {
   private readonly begun = new Set<string>();
   /** The objects it holds to a filter: it masks a part of their records. */
   private readonly filtered = new Set<string>();
+  /** Whether it masks only records a snapshot holds a copy of. */
+  private copied = false;
 
   /**
    * @param org - The org it writes to, asked for as each line is kept.
@@ -173,6 +194,14 @@ export class MaskingKept {
     private readonly log: (line: string) => void,
     private readonly keep: typeof markDataChange = markDataChange,
   ) {}
+
+  /**
+   * It masks only the records a snapshot holds: its own, or that of the run it
+   * carries on. Put back whole, that snapshot leaves nothing of what it wrote.
+   */
+  heldToCopies(): void {
+    this.copied = true;
+  }
 
   /** The fields it reads of `objectApiName` and writes back masked, as its SELECT names them. */
   reads(objectApiName: string, select: string, filtered = false): void {
@@ -243,8 +272,12 @@ export class MaskingKept {
     );
   }
 
-  private named(set: string | undefined): { run: string; set?: string } {
-    return { run: this.run, ...(set !== undefined ? { set } : {}) };
+  private named(set: string | undefined): { run: string; set?: string; copied?: true } {
+    return {
+      run: this.run,
+      ...(set !== undefined ? { set } : {}),
+      ...(this.copied ? { copied: true } : {}),
+    };
   }
 
   private line(change: DataChange): Promise<void> {

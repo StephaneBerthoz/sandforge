@@ -58,9 +58,14 @@ export interface RestoreCounts {
   notReadBack?: ReadonlyArray<{ objectApiName: string; count: number; fields: readonly string[] }>;
   /**
    * Of a set of slices, the slices written back, and those restored before,
-   * which the restore did not read again.
+   * which the restore did not write again.
    */
   slices?: { restored: readonly number[]; skipped: readonly number[] };
+  /**
+   * Of a masking whose backup is all back, whether each record was read again
+   * with its first values: false, the masking still counts.
+   */
+  maskingLifted?: boolean;
 }
 
 /** How a restore writes, as its confirmation's boxes say. */
@@ -592,6 +597,19 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
           })}
         </p>
       )}
+      {/* The masking a restore took back, once each value was read again; of
+          whole objects, one it did not is told by the restore's notification. */}
+      {(lastRestore?.maskingLifted ||
+        (lastRestore?.slices && lastRestore.maskingLifted === false)) &&
+        !isRestoring && (
+          <p className="text-xs text-text-secondary" role="status" data-testid="restore-masking">
+            {t(
+              lastRestore.maskingLifted
+                ? 'dataops.slices.set.lifted'
+                : 'dataops.slices.set.notLifted',
+            )}
+          </p>
+        )}
 
       {/* What a restore of a Sync run's backup left as it is, changed since
           the run: listed, as the run's removal lists it, with how to put it

@@ -162,6 +162,7 @@ import { RefusedRows, refusedSideOf } from '../../modules/dataops/slices/refused
 import { SliceRows, slicesLost } from '../../modules/dataops/slices/sliceRows.js';
 import { restoreOfSet, type RestorePart } from '../../modules/dataops/slices/restoreOfSet.js';
 import { leftMaskedByOrder, slicesLeftOut } from '../../modules/dataops/slices/restoreOrder.js';
+import { restoredInParts, saidOfMasking } from '../../modules/dataops/slices/restoredInParts.js';
 import { templateInUseMessage } from '../../modules/dataops/slices/templateInUse.js';
 import {
   maskingListedOf,
@@ -4584,6 +4585,22 @@ export class DataOpsHandler implements DomainHandler {
         live.progress(percentage, i + 1, parts.length, step);
       }
 
+      // Of a set put back a few slices at a time, those it did not write.
+      const inParts =
+        restoreSet && !cancelled && totalFailed === 0 && notHeld.allHeld()
+          ? await restoredInParts(restoreSet, parts, {
+              batches: (id, object) => this.backupBatches(id, object),
+              leftOut: async (object, first) => {
+                const { fields } = await describes.describe(object);
+                return (await fieldsToRestore(crudFlsGuard, object, first, fields)).leftOut;
+              },
+              org: orgRows,
+              read: (object, rows, leftOut) => forCheckpoints.rows(object, rows, leftOut),
+              stopped: () => stop.signal.aborted,
+              log: this.deps.log,
+            })
+          : undefined;
+
       const totalKeptChanged = keptChanged.reduce((sum, object) => sum + object.count, 0);
       const totalBroughtBack = fromTheBin.total;
       const ran = dmlStatus(totalRestored + notHeld.total() + totalBroughtBack, totalFailed);
@@ -4671,9 +4688,9 @@ export class DataOpsHandler implements DomainHandler {
           this.firstBackupRecord(id, object, backupMeta),
         ));
       const whole = status === 'success' && notHeld.allHeld() && shortfall === '';
-      await forCheckpoints.ended(whole, parts);
+      const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
       const duplicatesSaid = [
-        leaves,
+        leaves ?? saidOfMasking(left, inParts, this.onCommandLine),
         maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId), 'restore'),
       ]
         .filter((said) => said)
@@ -4713,6 +4730,7 @@ export class DataOpsHandler implements DomainHandler {
         ...(released ? { mutedAutomation: released } : {}),
         ...(duplicates ? { duplicates } : {}),
         ...(restoreSet ? { slices: sliceResults.sort((a, b) => a.index - b.index) } : {}),
+        ...(left ? { maskingLifted: left.fields.length === 0 } : {}),
       });
       this.deps.broker.postToWebview(response);
       this.deps.log(`[TX] ${response.type} id=${response.id} status=${status}`);
@@ -4726,6 +4744,7 @@ export class DataOpsHandler implements DomainHandler {
         totalKeptChanged > 0 ||
         notHeld.sentence() !== '' ||
         leaves !== undefined ||
+        (left?.fields.length ?? 0) > 0 ||
         putBack.touched ||
         duplicatesLeft(duplicates)
       ) {
@@ -6892,6 +6911,7 @@ export class DataOpsHandler implements DomainHandler {
       }
       copies = this.copiesOf(snapshot?.operationId, carriesOn);
       copies?.carryOn(work, since);
+      if (copies) forCheckpoints.heldToCopies();
       if (sliceSet && since) keepRecognizedSince(sliceSet, since);
       /** A page of an object the run holds to, by Id. */
       const idsOf = async (w: MaskingWork, bounds: SliceBounds, read: string): Promise<IdPage> => {

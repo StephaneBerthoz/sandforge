@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -13,6 +14,8 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { dataChangesOfOrg } from '../../modules/checkpoint/dataChangeMarks.js';
+import { defaultCheckpointStoreRoot } from '../../modules/checkpoint/OrgCheckpointStore.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { BackupSetStore } from '../../modules/dataops/slices/backupSet.js';
 import { refusedSideOf } from '../../modules/dataops/slices/refusedRows.js';
@@ -99,6 +102,8 @@ function memoryBackups(files: Map<string, string>): BackupRecordStore {
   });
 }
 
+const ORG_ID = '00D000000000001AAA';
+
 type Posted = BaseMessage & { payload: Record<string, unknown> };
 
 describe('DataOpsHandler — a set of slices restored, listed, deleted and expired as one', () => {
@@ -111,6 +116,8 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // What the org's previews ask about is kept on the machine, past one test.
+    rmSync(defaultCheckpointStoreRoot(), { recursive: true, force: true });
     config = new ConfigStore(new InMemoryConfigStoreBackend());
     config.initialize();
     files = new Map();
@@ -121,7 +128,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       log: vi.fn(),
       broker: { postToWebview: vi.fn() },
       stateSync: {},
-      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox' })) },
+      orgManager: { getOrg: vi.fn(() => ({ alias: 'ORG', orgType: 'Sandbox', orgId: ORG_ID })) },
       orgRegistry: {},
       configStore: config,
       secretVault: {},
@@ -235,7 +242,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     }
   });
 
-  it('carries a restore cancelled after its first slice on at the second, never reading the first again (T9)', async () => {
+  it('carries a restore cancelled after its first slice on at the second, never writing the first again (T9)', async () => {
     const { org, before } = await maskedInSlices();
     org.journal.length = 0;
     let stopped = false;
@@ -273,10 +280,9 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       ],
     });
     const firstSlice = new Set(before.slice(0, 1000).map((r) => r.Id));
-    const read = org.journal.flatMap((c) =>
-      [...(c.soql ?? '').matchAll(/'(003\w+)'/g)].map((m) => m[1]),
-    );
-    expect(read.some((id) => firstSlice.has(id))).toBe(false);
+    const written = org.journal.flatMap((c) => (c.kind === 'upsert' ? (c.ids ?? []) : []));
+    expect(written).toHaveLength(1500);
+    expect(written.some((id) => firstSlice.has(id))).toBe(false);
     for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
   });
 
@@ -380,6 +386,83 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
     );
   });
 
+  describe('of a masking the previews of the org ask about', () => {
+    /** The fields the org's checkpoints still count as masked. */
+    const masked = async (): Promise<string[]> =>
+      (await dataChangesOfOrg(ORG_ID)).flatMap((mark) =>
+        mark.kind === 'masked' ? mark.fields : [],
+      );
+    const answer = () => last('dataops:rollback:response')?.payload;
+    const restore = (id: string, more: Record<string, unknown> = {}, operationId = 'run-1') =>
+      send('dataops:rollback', { orgId: 'org-1', operationId, ...more }, id);
+
+    beforeEach(() => {
+      settings['backup.maxRecordsPerObject'] = 100;
+    });
+
+    const ASKED = { orgId: 'org-1', templateId: 'tpl-gdpr-standard', objects: ['Contact'] };
+
+    it('lifts it once its slices, put back one restore at a time, hold their first values again', async () => {
+      const org = orgOf(contactsOf(250));
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      expect(await masked()).toContain('Contact.Email');
+
+      await restore('rb-1', { slices: [2] });
+      await restore('rb-2', { slices: [1] });
+      expect(answer()).not.toHaveProperty('maskingLifted');
+      expect(await masked()).toContain('Contact.Email');
+
+      await restore('rb-3');
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
+      expect(String(answer()?.message)).toContain('The masking of set run-1 is lifted');
+      expect(await masked()).toEqual([]);
+      expect(org.row(idOf(1))?.Email).toBe('person1@example.com');
+    });
+
+    it('counts it on, and says why, when a record put back before was changed since, until the set is written back whole', async () => {
+      const org = orgOf(contactsOf(150));
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      await restore('rb-1', { slices: [1] });
+      Object.assign(org.row(idOf(5)) ?? {}, { Email: 'typed@example.com' });
+
+      await restore('rb-2', { slices: [2] });
+
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: false });
+      expect(String(answer()?.message)).toContain('Contact 1 (Email)');
+      expect(String(answer()?.message)).not.toContain('typed@example.com');
+      expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      expect(await masked()).toContain('Contact.Email');
+
+      await restore('rb-3', { rewriteAll: true });
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
+      expect(await masked()).toEqual([]);
+    });
+
+    it('lifts what a run stopped part way and the resume of it masked, once their one snapshot is back', async () => {
+      let updates = 0;
+      const org = orgOf(contactsOf(600), {
+        afterUpdate: () => {
+          updates += 1;
+          if (updates === 1) registry.abort('run-1');
+        },
+      });
+      const before = org.rows.map((row) => ({ ...row }));
+      settings['backup.maxRecordsPerObject'] = 1000;
+      await send('dataops:anonymize', { ...ASKED, snapshot: true }, 'run-1');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ cancelled: true });
+      await send('dataops:anonymize', { ...ASKED, resumeFrom: 'run-1' }, 'run-2');
+      expect(last('dataops:anonymize:response')?.payload).toMatchObject({ status: 'success' });
+      expect(await masked()).toContain('Contact.Email');
+
+      await restore('rb-1', {}, 'run-1-snapshot');
+
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
+      expect(String(answer()?.message)).toContain('The masking of run run-1 is lifted');
+      for (const row of before) expect(valuesOf(org.row(row.Id))).toEqual(valuesOf(row));
+      expect(await masked()).toEqual([]);
+    });
+  });
+
   describe('of an org whose contacts are its person accounts', () => {
     const SHARED: Record<string, string> = {
       FirstName: 'FirstName',
@@ -394,6 +477,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       'Id',
       'Name',
       'IsPersonAccount',
+      'PersonContactId',
       'BillingStreet',
       ...Object.values(SHARED),
     ];
@@ -406,6 +490,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
           Id: `001${String(i + 1).padStart(12, '0')}AAA`,
           Name: `${String(person.FirstName)} ${String(person.LastName)}`,
           IsPersonAccount: true,
+          PersonContactId: person.Id,
           BillingStreet: `${i + 1} rue Example`,
           ...Object.fromEntries(
             Object.entries(SHARED).map(([ofContact, ofAccount]) => [ofAccount, person[ofContact]]),
@@ -476,6 +561,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
         'restore-1',
       );
       expect(String(last('dataops:rollback:response')?.payload.message)).not.toContain('slice');
+      expect(last('dataops:rollback:response')?.payload).not.toHaveProperty('maskingLifted');
 
       await send(
         'dataops:rollback',
@@ -487,6 +573,7 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(said).toContain('Restore slice 1 of Contact after it');
       // The page reads what a restore left only from a notification.
       expect(last('notification')?.payload).toMatchObject({ level: 'warning' });
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ maskingLifted: false });
 
       await send(
         'dataops:rollback',
@@ -494,6 +581,8 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
         'restore-3',
       );
       expect(accounts.rows).toEqual(before);
+      // The accounts' backup holds the masked names: their contacts' says what they were.
+      expect(last('dataops:rollback:response')?.payload).toMatchObject({ maskingLifted: true });
     });
   });
 

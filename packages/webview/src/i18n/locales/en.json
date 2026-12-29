@@ -3602,7 +3602,9 @@
         "confirmTitleSlice": "Restore slice {{index}} of the set of {{date}} into {{org}}?",
         "confirmDescription": "Each slice goes back in order, from its own backup: rows changed since get the backup's values back, whoever changed them. Stopped, the same Restore carries on from the first slice not restored.",
         "cost": "About {{requests}} requests, no Bulk API batch.",
-        "result": "Slices restored: {{restored}}. Restored before, not read again: {{skipped}}."
+        "result": "Slices restored: {{restored}}. Restored before, not written again: {{skipped}}.",
+        "lifted": "This masking is lifted: every record it wrote over holds its first values again, each read back. A rewind, its undo and a replay no longer ask about it.",
+        "notLifted": "Every slice is back, but this masking still counts: records put back before hold other values now, or could not all be read again. Restore the set with “Write every row of the backup back” ticked to put it all back."
       },
       "open": {
         "notice": "A run of this template in slices is open on this org: {{done}} of {{total}} slices of up to {{size}} records gone through, last moved {{date}}.",

@@ -324,14 +324,20 @@ What a restore does, in order:
   it. Restored by a user with that permission, the same backup proves it
 - Lifts the masking it takes back, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
-  replayed without a question about it. Proved means one restore that put
-  back every row the run masked, or every slice of its set, with every field
-  it masked, each read again as the backup holds it. Otherwise the masking
-  counts on, and its box or `--accept-unmask` lets the rewind, the undo or
-  the replay go: after a run stopped then resumed, a set put back a few slices
-  at a time -- `--restore <set> --rewrite-all` puts it back whole --, a field
-  the restore left out, a value an automation changed again, a record gone
-  when it was read again
+  replayed without a question about it. Proved means every row the masking
+  wrote over put back, with every field it masked, each read again as the
+  backup holds it. A set may be put back a few slices at a time: with the last
+  of them, the slices put back before are read again, one request or two per
+  200 records and for each group of fields of a wide object. The snapshot of a
+  run stopped or killed takes back what its resumes masked too, all of them
+  held to the records it holds; a resume made before 1.96.0 did not say so,
+  and counts on. The result says **lifted** in its message,
+  `maskingLifted: true` in `--json`. It says `false`, and why, when all of
+  the backup is back and the masking counts on: a record of a slice put back
+  before that someone or an automation changed since, or that could not be
+  read again, a field the restore left out. `--restore <set> --rewrite-all`
+  then puts the set back whole; or its box, or `--accept-unmask`, lets the
+  rewind, the undo or the replay go
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the
