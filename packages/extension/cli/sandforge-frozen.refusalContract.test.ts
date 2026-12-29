@@ -34,6 +34,8 @@ vi.mock('../src/core/connection/ConnectionHelper.js', async (original) => ({
 }));
 
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { organizationKey } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { STAGING_FILE } from '../src/modules/checkpoint/stagingMarks.js';
 import { findRepoRoot } from '../src/modules/frozendataset/SasPathGuard.js';
 import { referenceIdMappingFileName } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { loadOrg, makeConn } from './sfSession.js';
@@ -222,6 +224,21 @@ afterEach(() => {
   rmSync(PROJECT, { recursive: true, force: true });
 });
 
+/** The mark the editor keeps of the memory org, a sandbox it marks Staging. */
+function markStaging(): void {
+  const folder = join(
+    dir,
+    'journal',
+    'checkpoints',
+    organizationKey(new EnvWorld().organizationId),
+  );
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(
+    join(folder, STAGING_FILE),
+    JSON.stringify({ staging: true, at: '2026-10-01T10:00:00.000Z' }),
+  );
+}
+
 /** A load of the dataset into TGT, with `extra`; its dry run drops --yes. */
 const loadOf = (...extra: string[]) => ({
   line: ['load', '--config', '<config>', '--target', 'TGT', '--yes', ...extra],
@@ -271,6 +288,16 @@ const ROWS: Array<RefusalRow & { org?: FrozenOrg }> = [
     org: { world: { sandbox: false, edition: 'Enterprise Edition' } },
     exit: FAILED_EXIT,
     // Read all the same, which only reads, and named first, as a seed's dry run names it.
+    dryRun: { as: 'listed', exit: FAILED_EXIT },
+    coded: true,
+  },
+  {
+    name: 'a sandbox the editor marks Staging, which no load goes into',
+    code: 'STAGING_ORG',
+    refusalClass: 'LoadGuardError',
+    ...loadOf(),
+    org: { sas: () => markStaging() },
+    exit: FAILED_EXIT,
     dryRun: { as: 'listed', exit: FAILED_EXIT },
     coded: true,
   },

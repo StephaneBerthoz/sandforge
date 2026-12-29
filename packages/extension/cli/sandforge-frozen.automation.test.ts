@@ -44,6 +44,7 @@ import {
 import { SasReferenceIdMappingStore } from '../src/modules/frozendataset/SasReferenceIdMappingStore.js';
 import { indexedLoadsOf, sasMarkOf } from '../src/modules/frozendataset/otherSasLoads.js';
 import { noteRunBegun, noteRunWritten } from '../src/modules/audit/auditTrail.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { noteRunsAs } from '../src/modules/forge/storageWritten.js';
 import { memoryPermissionOrg } from '../src/test/memoryPermissionOrg.js';
 import { tiedTargetOrg, type TiedRow, type TiedTargetOrg } from '../src/test/tiedTargetOrg.js';
@@ -768,6 +769,20 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
       expect(steps.filter((step) => step.startsWith('delete'))).toEqual([]);
       expect(stdout).toContain('sweep: SUCCESS');
     });
+
+    it('is refused with --yes in a sandbox marked Staging once it found what to delete, and not before', async () => {
+      await sweepRefused();
+      await keepStagingMark(ORG_ID, true);
+
+      expect(await remove('--sweep', '--accept-automation', '--yes')).toBe(1);
+
+      expect(stdout).toContain('refused (STAGING_UNCONFIRMED): TGT is a sandbox marked Staging');
+      expect(steps.filter((step) => step.startsWith('delete'))).toEqual([]);
+
+      org.rows.set('Asset', []);
+      expect(await remove('--sweep', '--yes')).toBe(0);
+      expect(stdout).not.toContain('STAGING_UNCONFIRMED');
+    });
   });
 
   describe('load --reload --sweep, which sweeps around its purge what the automation made for the load it replaces', () => {
@@ -1417,6 +1432,48 @@ describe('sandforge-frozen remove, and what the target runs as the records go', 
       expect(answer.refusals[0]).toContain('could not be read (REQUEST_LIMIT)');
     });
   });
+
+  describe('in a sandbox the editor marks Staging', () => {
+    beforeEach(() => keepStagingMark(ORG_ID, true));
+
+    it('is refused with --yes before its first delete, and goes with --accept-staging', async () => {
+      expect(await remove('--yes', '--json')).toBe(1);
+
+      const answer = JSON.parse(stdout) as { refused?: { code: string; message: string } };
+      expect(answer.refused).toEqual({
+        code: 'STAGING_UNCONFIRMED',
+        message:
+          'TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+          'removal deletes records there, or gives back more than 10,000. Removal refused; give ' +
+          '--accept-staging to remove what the run created all the same. No record was written.',
+      });
+      expect(org.deletes).toEqual([]);
+
+      expect(await remove('--yes', '--accept-staging')).toBe(0);
+      expect(org.ids('Case')).toEqual([]);
+    });
+
+    it('says why at a terminal, in the question the org’s name answers', async () => {
+      vi.mocked(typed).mockResolvedValue('TGT');
+
+      expect(await remove()).toBe(0);
+
+      expect(typed).toHaveBeenCalledWith(
+        'TGT is a sandbox marked Staging, which may hold real data. Type TGT to delete them:',
+      );
+      expect(org.ids('Case')).toEqual([]);
+    });
+
+    it('is said by its preview, which ends as the removal would', async () => {
+      expect(await remove('--preview')).toBe(1);
+
+      expect(stdout).toContain(
+        'a removal would be refused (STAGING_UNCONFIRMED): TGT is a sandbox',
+      );
+      expect(await remove('--preview', '--accept-staging')).toBe(0);
+      expect(org.deletes).toEqual([]);
+    });
+  });
 });
 
 describe('the words of what a removal runs into', () => {
@@ -1682,6 +1739,12 @@ describe('the command line of a removal', () => {
       expect(() => parseArgs(argv('verify', '--accept-automation'))).toThrow('process.exit(2)');
       expect(stderr).toHaveBeenCalledWith(
         '--accept-automation goes with load or remove. Run with --help.\n',
+      );
+      // A load never goes into a sandbox marked Staging, which no flag lifts.
+      expect(() => parseArgs(argv('load', '--accept-staging'))).toThrow('process.exit(2)');
+      expect(stderr).toHaveBeenCalledWith(
+        '--accept-staging goes with remove: a load never goes into a sandbox marked Staging. ' +
+          'Run with --help.\n',
       );
       expect(() => parseArgs(argv('verify', '--mute-automation'))).toThrow('process.exit(2)');
       expect(stderr).toHaveBeenCalledWith(

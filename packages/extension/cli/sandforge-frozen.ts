@@ -247,9 +247,13 @@ import {
 import {
   datasetInRepositoryRefusal,
   loadProductionRefusal,
+  loadStagingRefusal,
   newSasInRepositoryRefusal,
   sasInRepositoryRefusal,
 } from './frozenRefusals.js';
+import { ACCEPT_STAGING, REMOVAL_STAGING_HELP, type StagingArgs } from './stagingGate.js';
+import { orgMarkedStaging } from '../src/modules/checkpoint/stagingMarks.js';
+import { stagingRefusal, stagingWords } from '../src/modules/checkpoint/stagingQuestion.js';
 import {
   onStopSignal,
   sayInterrupted,
@@ -316,15 +320,15 @@ Usage:
 Steps:
   select     pick one root per combination of the coverage matrix   (needs --source)
   extract    read, pseudonymize, check and freeze those roots        (needs --source)
-  load       replay the frozen dataset into a sandbox or a Developer Edition
-             — WRITES                                                 (needs --target);
+  load       replay the frozen dataset into a sandbox or a Developer Edition, never
+             into a sandbox marked Staging — WRITES                   (needs --target);
              what the target runs as it inserts and updates is named first, and takes
              --accept-automation or --mute-automation
   verify     check the last load against the dataset                 (needs --target)
   remove     delete the records a load created, the last first — DELETES (needs --target);
              what the target runs as they go is named first, and takes --accept-automation
-             or --mute-automation; with --preview, say what it would delete, and delete
-             nothing
+             or --mute-automation; a sandbox marked Staging takes --accept-staging; with
+             --preview, say what it would delete, and delete nothing
   status     what the store knows so far
   rules      the pseudonymization rules file the extraction reads: each object, each
              rule, and the keeps a draft proposed that wait for approval, cleared
@@ -418,7 +422,7 @@ Options:
                          deleted; without the flag the load or the reload writes
                          nothing (AUTOMATION_NOT_ACCEPTED), the removal deletes
                          nothing, exit 1; --dry-run says so
-  --accept-emails        with load: write although the target delivers every email
+${REMOVAL_STAGING_HELP.replace('remove although', 'with remove: remove although')}  --accept-emails        with load: write although the target delivers every email
                          what still runs sends as the records go in, a reload's
                          purge and sweep included (Setup > Deliverability: All
                          email), or would not say whether it does: without it
@@ -634,7 +638,8 @@ dry run or a preview whose step would go —, and verify's verdict is PASSED; 1 
 included, and for select, extract and load a sas inside any other (SAS_PATH_REFUSED),
 nothing made there —, verify's verdict is FAILED, a dry run says
 the load would be refused, or a preview the removal, a load was refused before it wrote for its production
-target (PRODUCTION_TARGET), for more records than --max-total (MAX_RECORDS), for a
+target (PRODUCTION_TARGET), for a sandbox marked Staging in the extension on this
+machine, which no flag lifts (STAGING_ORG), for more records than --max-total (MAX_RECORDS), for a
 required field or a record type its configuration does not cover (LOAD_CONFIG), for
 a dataset whose files hold fewer records than its manifest counts
 (DATASET_INCOMPLETE: extract it again, or put its files back), for what the target
@@ -646,7 +651,8 @@ earlier load of the sas into the target holds a call no answer came for that not
 settled (FROZEN_EARLIER_LOAD_OPEN: remove --sweep-list, then --sweep; a Bulk API job
 is read back by its id first, and refuses the load only while it runs on), or a removal
 stopped before its first delete at what the target runs, without
---accept-automation; 2 a bad command line, or a question with
+--accept-automation, or in a sandbox marked Staging, with --yes and without
+--accept-staging (STAGING_UNCONFIRMED); 2 a bad command line, or a question with
 no terminal to answer it (give --yes); 3 verify's verdict is PARTIAL, a load
 completed with errors, the verification it runs after it was FAILED or PARTIAL, or
 the sweep of a reload did not take all it was asked to, or a removal left records
@@ -666,7 +672,7 @@ type Step = (typeof STEPS)[number];
 export type FrozenCliArgs = CliArgs;
 
 /** Everything the command line settled. */
-interface CliArgs {
+interface CliArgs extends StagingArgs {
   step: Step;
   /** The project's configuration; none for a checkpoint replayed, which reads none. */
   configPath?: string;
@@ -751,6 +757,7 @@ const FLAGS: CommandFlags = {
     '--write-encrypted',
     '--mute-automation',
     '--accept-automation',
+    ACCEPT_STAGING,
     '--include-changed',
     '--accept-emails',
     '--sweep',
@@ -930,6 +937,13 @@ export function parseArgs(argv: string[]): CliArgs {
     process.stderr.write('--accept-automation goes with load or remove. Run with --help.\n');
     process.exit(2);
   }
+  if (args.includes(ACCEPT_STAGING) && step !== 'remove') {
+    process.stderr.write(
+      `${ACCEPT_STAGING} goes with remove: a load never goes into a sandbox marked Staging. ` +
+        'Run with --help.\n',
+    );
+    process.exit(2);
+  }
   if (args.includes(CHECKPOINT_FIRST) && step !== 'load') {
     process.stderr.write(`${CHECKPOINT_FIRST} goes with load. Run with --help.\n`);
     process.exit(2);
@@ -1031,6 +1045,8 @@ interface KnownOrg {
      */
     username: string;
     instanceUrl: string;
+    /** Marked Staging in the editor, as this machine keeps it: what the panel's guards read. */
+    staging?: true;
   };
   credentials: { accessToken: string; instanceUrl: string };
 }
@@ -1522,6 +1538,7 @@ const REFUSED_FIRST_CODES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     'frozen:remove:error',
     new Set([
       'AUTOMATION_NOT_ACCEPTED',
+      'STAGING_UNCONFIRMED',
       'GUARD_BLOCKED',
       'GUARD_DECLINED',
       PRODUCTION_GUARD_MISSING.code,
@@ -3236,6 +3253,12 @@ export async function runFrozen(
   const targetOrgId = args.target
     ? await registerOrg(args.target, orgs, conns, sessions)
     : undefined;
+  // The mark the editor keeps of the target, a sandbox: its handler then
+  // judges the step as it does for the panel.
+  const known = targetOrgId === undefined ? undefined : orgs.get(targetOrgId);
+  const staged =
+    !replay && known?.org.orgType === 'Sandbox' && (await orgMarkedStaging(known.org.id));
+  if (staged) known.org.staging = true;
 
   // What the panel would have received, printed instead of posted — but for
   // what a step reads for itself.
@@ -3460,6 +3483,9 @@ export async function runFrozen(
    * by code, and what refused a removal before its first delete.
    */
   const removalRefusals: RunRefusal[] = [];
+  /** What a removal that deletes in a sandbox marked Staging is refused for until it is answered. */
+  const stagedRemoval = (): RunRefusal | undefined =>
+    staged && !args.acceptStaging ? stagingRefusal(args.target ?? '', 'removal') : undefined;
   /** What refused the step itself before its first write, with its code. */
   let stepRefused: RunRefusal | undefined;
   /** Whether a --sweep-list said the sweep it lists would be refused, for one load or another. */
@@ -4308,12 +4334,15 @@ export async function runFrozen(
         });
         break;
       case 'load': {
-        // A production target, typed as it was registered, before the handler
-        // is asked anything: refused by its guard, it went as the panel's
+        // A production target, typed as it was registered, or a sandbox marked
+        // Staging, before the handler is asked anything: refused by its guard, it went as the panel's
         // error, GUARD_REFUSED under `posted`, and its dry run named nothing
         // a load would be refused for. The dry run reads it all the same.
         const production =
-          !replay && target ? loadProductionRefusal(args.target ?? '', target.typed) : undefined;
+          !replay && target
+            ? (loadProductionRefusal(args.target ?? '', target.typed) ??
+              (staged ? loadStagingRefusal(args.target ?? '') : undefined))
+            : undefined;
         if (production && !args.dryRun) {
           stepRefused = production;
           refusals.push(production);
@@ -4661,6 +4690,12 @@ export async function runFrozen(
               removalRefusals.push(refused);
               log(wouldBeRefusedLine(refused, 'a removal'));
             }
+            const unanswered =
+              recordsToTake(records) > 0 || sweptObjects.length > 0 ? stagedRemoval() : undefined;
+            if (unanswered) {
+              removalRefusals.push(unanswered);
+              log(wouldBeRefusedLine(unanswered, 'a removal'));
+            }
           }
           break;
         }
@@ -4725,10 +4760,15 @@ export async function runFrozen(
           if (refusal !== undefined && !args.acceptAutomation) {
             return { message: refusal, code: 'AUTOMATION_NOT_ACCEPTED' };
           }
+          // Asked as Production Guard asks the panel: before any delete there.
+          const unanswered = removalAsks(records, question.steps) ? stagedRemoval() : undefined;
+          if (unanswered && args.yes) return unanswered;
           if (!args.yes && removalAsks(records, question.steps)) {
             // Typed, as the panel asks it: the name of the org the records leave.
             asking = true;
-            const answer = await typed(`Type ${args.target} to delete them:`);
+            const answer = await typed(
+              `${unanswered ? `${stagingWords(args.target ?? '')} ` : ''}Type ${args.target} to delete them:`,
+            );
             asking = false;
             if (answer !== args.target) {
               declined = true;

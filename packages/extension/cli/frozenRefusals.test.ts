@@ -6,12 +6,25 @@ import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
 import {
   datasetInRepositoryRefusal,
   loadProductionRefusal,
+  loadStagingRefusal,
   newSasInRepositoryRefusal,
   sasInRepositoryRefusal,
 } from './frozenRefusals.js';
 import { productionTargetRefusal } from './targetKind.js';
 
 const ORG = '00D000000000009AAA';
+
+describe('loadStagingRefusal', () => {
+  it('refuses a load into a sandbox marked Staging, and says how the mark comes off', () => {
+    expect(loadStagingRefusal('UAT')).toEqual({
+      code: 'STAGING_ORG',
+      message:
+        'UAT is a sandbox marked Staging, which may hold real data. A frozen dataset is loaded ' +
+        'into none: pick another sandbox, or, if this one holds no real data, untick Staging in ' +
+        'its Edit dialog on the Organizations page. Nothing was written.',
+    });
+  });
+});
 
 describe('loadProductionRefusal', () => {
   it('refuses a production org in the words Seed and Sync refuse one with, under PRODUCTION_TARGET', () => {

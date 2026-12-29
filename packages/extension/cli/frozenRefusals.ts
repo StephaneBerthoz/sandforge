@@ -1,7 +1,7 @@
 /**
  * What `sandforge-frozen` refuses itself, before the panel's handler is asked
- * anything: a load into a production org, and a sas or a dataset inside the
- * repository.
+ * anything: a load into a production org or a sandbox marked Staging, and a sas
+ * or a dataset inside the repository.
  *
  * Both were the handler's to refuse. A production target went as the panel's
  * error, `GUARD_REFUSED` under `posted`, with no `refused` a pipeline reads
@@ -13,6 +13,7 @@
 
 import { newSasRefusal } from '../src/modules/frozendataset/newSasPlace.js';
 import { SasPathGuard } from '../src/modules/frozendataset/SasPathGuard.js';
+import { stagingWords } from '../src/modules/checkpoint/stagingQuestion.js';
 import type { RunRefusal } from './runRefused.js';
 import { productionTargetRefusal } from './targetKind.js';
 
@@ -42,6 +43,21 @@ export function loadProductionRefusal(alias: string, org: TypedTargetOrg): RunRe
     { tool: 'sandforge frozen', action: 'write', readOnly: '--dry-run' },
   );
   return message === undefined ? undefined : { code: 'PRODUCTION_TARGET', message };
+}
+
+/**
+ * Why a load will not write to `alias`, a sandbox the editor marks Staging:
+ * the panel refuses it (`assertLoadTier`), and no flag lifts it, as none lifts
+ * the emptying of such a sandbox whole, refused under the same code.
+ */
+export function loadStagingRefusal(alias: string): RunRefusal {
+  return {
+    code: 'STAGING_ORG',
+    message:
+      `${stagingWords(alias)} A frozen dataset is loaded into none: pick another sandbox, or, ` +
+      'if this one holds no real data, untick Staging in its Edit dialog on the Organizations ' +
+      'page. Nothing was written.',
+  };
 }
 
 /**
