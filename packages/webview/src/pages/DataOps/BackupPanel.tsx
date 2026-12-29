@@ -68,9 +68,15 @@ export interface RestoreCounts {
   maskingLifted?: boolean;
   /**
    * Why it still counts, when that is known: the fields the restore could not
-   * write, and whether slices put back before hold other values now.
+   * write, whether slices put back before hold other values now, whether what
+   * it wrote could not be read again, and the encrypted fields read masked.
    */
-  maskingCounts?: { leftOut?: readonly string[]; slicesBefore?: boolean };
+  maskingCounts?: {
+    leftOut?: readonly string[];
+    slicesBefore?: boolean;
+    unproven?: boolean;
+    readMasked?: readonly string[];
+  };
 }
 
 /** How a restore writes, as its confirmation's boxes say. */
@@ -524,6 +530,10 @@ export const BackupPanel: React.FC<BackupPanelProps> = ({
     ? [t('dataops.slices.set.lifted')]
     : [
         ...(maskingCounts?.slicesBefore ? [t('dataops.slices.set.notLifted')] : []),
+        ...(maskingCounts?.unproven ? [t('dataops.slices.set.unproven')] : []),
+        ...(maskingCounts?.readMasked
+          ? [t('dataops.slices.set.readMasked', { fields: maskingCounts.readMasked.join(', ') })]
+          : []),
         ...(maskingCounts?.leftOut
           ? [t('dataops.slices.set.leftOut', { fields: maskingCounts.leftOut.join(', ') })]
           : []),

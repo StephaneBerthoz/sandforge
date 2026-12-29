@@ -153,6 +153,32 @@ describe('RestoreKept', () => {
     expect(last.changes()).toEqual([{ kind: 'restored', fields: ['Contact.Email'], set: 'set-1' }]);
   });
 
+  it('keeps nothing of a masking whose values all went back and were not all read again, and tells it counts on', async () => {
+    const run = restoring(undefined, ['Contact.Email']);
+    run.kept.rows('Contact', CONTACTS, new Set());
+    expect(await run.kept.ended({}, [{}])).toEqual({
+      of: 'run-1',
+      inSlices: false,
+      fields: ['Contact.Email'],
+      unproven: {},
+    });
+    expect(run.changes()).toEqual([]);
+
+    // Of a set, once every slice is back, by this restore or by one before it.
+    const last = restoring({ operationId: 'set-1', set: setOf('masking') }, ['Contact.Email']);
+    last.kept.rows('Contact', CONTACTS, new Set());
+    expect(await last.kept.ended({}, [{ slice: SLICES[1] }])).toBeUndefined();
+    const slices = SLICES.map((of) => ({ ...of, restoredAt: TAKEN_AT }));
+    const back = { ...setOf('masking'), objects: [{ objectApiName: 'Contact', slices }] };
+    const all = restoring({ operationId: 'set-1', set: back as BackupSet }, ['Contact.Email']);
+    all.kept.rows('Contact', CONTACTS, new Set());
+    expect(await all.kept.ended({}, [{ slice: SLICES[1] }])).toMatchObject({ unproven: {} });
+    // Lifted before: nothing is said of it.
+    const lifted = restoring();
+    lifted.kept.rows('Contact', CONTACTS, new Set());
+    expect(await lifted.kept.ended({}, [{}])).toBeUndefined();
+  });
+
   it('names, of what the previews still count, the fields the rows went back without', async () => {
     const { kept } = restoring({ operationId: 'set-1', set: setOf('masking') }, [
       'contact.Title',

@@ -109,6 +109,22 @@ describe('restoredInParts', () => {
     });
   });
 
+  it('accuses no one of a field its user reads masked: it names it apart, and proves nothing of it', async () => {
+    const hidden = Object.assign(async () => ['Title'], { unread: () => undefined });
+    const held = [contact(1, { Title: 'XXO' }), contact(2)];
+
+    const { reads } = readsOf(kept, held, { readMasked: hidden });
+
+    expect(await restoredInParts(set, [{ slice: two }], reads)).toEqual({
+      proven: false,
+      otherwise: undefined,
+      readMasked: {
+        total: 1,
+        objects: [{ objectApiName: 'Contact', count: 1, fields: ['Title'] }],
+      },
+    });
+  });
+
   it('proves nothing of a record gone, a backup that lost rows, an org not read or a restore stopped', async () => {
     const held = [contact(1), contact(2)];
     const short = { proven: false, otherwise: undefined };
@@ -256,6 +272,38 @@ describe('saidOfMasking', () => {
     );
   });
 
+  const readMasked = {
+    total: 2,
+    objects: [{ objectApiName: 'Contact', count: 2, fields: ['Secret__c'] }],
+  };
+
+  it('asks for View Encrypted Data before the set is written back whole for a field read masked', () => {
+    const cli = saidOfMasking(counting, { proven: false, otherwise: undefined, readMasked }, true);
+    expect(cli).toContain(
+      '2 record(s) of the slices put back before could not be read back, as the user SandForge ' +
+        'connects as lacks View Encrypted Data: Contact 2 (Secret__c). Once that user has it, ' +
+        '--restore set-1 --rewrite-all puts the whole set back.',
+    );
+    expect(cli).not.toContain('another value');
+    // Beside records changed since: both are said, and one line mends both.
+    const both = saidOfMasking(counting, { proven: false, otherwise, readMasked }, false);
+    expect(both).toContain('hold another value now: Contact 3 (Email, Phone); 2 record(s)');
+    expect(both).toContain('Once that user has it, a restore with Write every row');
+  });
+
+  it('says a masking counts on when what the restore wrote itself was not all read back, and what then proves it', () => {
+    const run = { ...counting, of: 'run-1', inSlices: false };
+    expect(saidOfMasking({ ...run, unproven: {} }, undefined, true)).toBe(
+      'What it wrote could not all be read back, so the masking of run run-1 still counts, and ' +
+        'a rewind, an undo and a replay still ask about it, for Contact.Email. Once the org can ' +
+        'be read, --restore run-1 --rewrite-all puts it all back and reads it again.',
+    );
+    expect(saidOfMasking({ ...run, unproven: { readMasked } }, undefined, false)).toContain(
+      'Once that user has View Encrypted Data, a restore with Write every row of the backup ' +
+        'back ticked puts it all back and reads it again.',
+    );
+  });
+
   it('names the fields the org lets no one write now, apart, and what lets go of them, never a restore again', () => {
     const left = { ...counting, fields: ['Contact.Phone'], leftOut: ['Contact.Phone'] };
     const cli = saidOfMasking(left, undefined, true);
@@ -287,6 +335,21 @@ describe('maskingAnswerOf', () => {
     expect(maskingAnswerOf({ ...counting, leftOut: ['Contact.Phone'] }, undefined)).toEqual({
       maskingLifted: false,
       maskingCounts: { fields: counting.fields, leftOut: ['Contact.Phone'] },
+    });
+    const readMasked = {
+      total: 2,
+      objects: [{ objectApiName: 'Contact', count: 2, fields: ['Phone'] }],
+    };
+    const named = { fields: counting.fields, readMasked: ['Contact.Phone'] };
+    expect(
+      maskingAnswerOf(counting, { proven: false, otherwise: undefined, readMasked }).maskingCounts,
+    ).toEqual({ ...named, slicesBefore: true });
+    expect(
+      maskingAnswerOf({ ...counting, unproven: { readMasked } }, undefined).maskingCounts,
+    ).toEqual({ ...named, unproven: true });
+    expect(maskingAnswerOf({ ...counting, unproven: {} }, undefined).maskingCounts).toEqual({
+      fields: counting.fields,
+      unproven: true,
     });
   });
 });

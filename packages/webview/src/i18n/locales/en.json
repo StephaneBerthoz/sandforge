@@ -3606,7 +3606,9 @@
         "result": "Slices restored: {{restored}}. Restored before, not written again: {{skipped}}.",
         "lifted": "This masking is lifted: every record it wrote over holds its first values again, each read back. A rewind, its undo and a replay no longer ask about it.",
         "notLifted": "Every slice is back, but this masking still counts: records put back before hold other values now, or could not all be read again. Restore the set with “Write every row of the backup back” ticked to put it all back.",
-        "leftOut": "The restore could not write {{fields}}: the org no longer lets anyone write there. This masking still counts there, and restoring again will not change that. A rewind, its undo and a replay still ask about it; ticking the box of their question lets them go on."
+        "leftOut": "The restore could not write {{fields}}: the org no longer lets anyone write there. This masking still counts there, and restoring again will not change that. A rewind, its undo and a replay still ask about it; ticking the box of their question lets them go on.",
+        "unproven": "What this restore wrote could not all be read again, so this masking still counts. Once it can be, restore it with “Write every row of the backup back” ticked: it is written, then read again.",
+        "readMasked": "The user SandForge connects as may read {{fields}} masked, and nothing then proves those values are back. Give that user the View Encrypted Data permission before restoring again."
       },
       "open": {
         "notice": "A run of this template in slices is open on this org: {{done}} of {{total}} slices of up to {{size}} records gone through, last moved {{date}}.",

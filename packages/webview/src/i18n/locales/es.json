@@ -3606,7 +3606,9 @@
         "result": "Tramos restaurados: {{restored}}. Restaurados antes, no escritos de nuevo: {{skipped}}.",
         "lifted": "Este enmascaramiento queda anulado: cada registro que sobrescribió vuelve a contener sus primeros valores, todos leídos de nuevo. Un retroceso, su anulación y una reproducción ya no preguntan por él.",
         "notLifted": "Todos los tramos están restaurados, pero este enmascaramiento sigue contando: hay registros restaurados antes que ahora contienen otros valores, o que no se pudieron leer todos de nuevo. Restaure el conjunto con «Volver a escribir cada fila del respaldo» marcado para devolverlo todo.",
-        "leftOut": "La restauración no pudo escribir {{fields}}: la org ya no deja que nadie escriba ahí. Este enmascaramiento sigue contando ahí, y restaurar de nuevo no lo cambiará. Un retroceso, su anulación y una reproducción siguen preguntando por él; marcar la casilla de esa pregunta les permite continuar."
+        "leftOut": "La restauración no pudo escribir {{fields}}: la org ya no deja que nadie escriba ahí. Este enmascaramiento sigue contando ahí, y restaurar de nuevo no lo cambiará. Un retroceso, su anulación y una reproducción siguen preguntando por él; marcar la casilla de esa pregunta les permite continuar.",
+        "unproven": "Lo que escribió esta restauración no se pudo leer todo de nuevo, así que este enmascaramiento sigue contando. En cuanto se pueda, restaure con «Volver a escribir cada fila del respaldo» marcado: se escribe todo y luego se vuelve a leer.",
+        "readMasked": "El usuario con el que se conecta SandForge puede leer {{fields}} enmascarados, y nada demuestra entonces que esos valores hayan vuelto. Dele el permiso «Ver datos cifrados» (View Encrypted Data) antes de restaurar de nuevo."
       },
       "open": {
         "notice": "Una ejecución de esta plantilla por tramos está abierta en esta org: {{done}} de {{total}} tramos de {{size}} registros como máximo recorridos, último movimiento el {{date}}.",

@@ -18,6 +18,7 @@
 import { markDataChange, maskedLeftOf, type DataChange } from '../checkpoint/dataChangeMarks.js';
 import { keepDataChange, maskingLeftOf, type DataChangeOrg } from './dataChangesKept.js';
 import { runOfSnapshot } from './maskingVerification.js';
+import type { NotReadBackAnswer } from './restoreDiff.js';
 import { RowsDigest } from './rowsDigest.js';
 import type { BackupSet, BackupSlice } from './slices/backupSet.js';
 import { slicesToRestore } from './slices/restoreOrder.js';
@@ -42,6 +43,14 @@ export interface MaskingLeft {
   fields: string[];
   /** Of them, those the backup went back without, when there are any: the org lets no one write them. */
   leftOut?: string[];
+  /** Set when all of it was written and some of it not read back as written, and why. */
+  unproven?: Unproven;
+}
+
+/** What a restore wrote and could not all read back: nothing proves it lifts a masking. */
+export interface Unproven {
+  /** The encrypted fields its user reads masked, when it is for them. */
+  readMasked?: NotReadBackAnswer;
 }
 
 /** What a restore keeps as it goes: see the head of the file. */
@@ -114,7 +123,7 @@ export class RestoreKept {
    * As it ends: what it gave back of the masking its backup was kept by.
    *
    * @param whole - Whether every row of what it wrote went back, and was read
-   *   again as written.
+   *   again as written; why not, when it all went back and was not all read again.
    * @param parts - What it wrote, each with its slice for a set's.
    * @param others - Of a set put back a few slices at a time, once every slice
    *   is back, whether those it did not write were read again as they were
@@ -122,20 +131,24 @@ export class RestoreKept {
    * @returns What is left of that masking, once all of it was put back.
    */
   async ended(
-    whole: boolean,
+    whole: boolean | Unproven,
     parts: ReadonlyArray<{ slice?: BackupSlice }>,
     others?: boolean,
   ): Promise<MaskingLeft | undefined> {
     const { operationId, set } = this.backup;
     const run = set === undefined ? runOfSnapshot(operationId) : undefined;
+    const unproven = typeof whole === 'object' ? whole : undefined;
     const back =
       set?.kind === 'masking' &&
-      (others ?? slicesToRestore(set).every((of) => holds(parts, of.slice)));
+      (others ??
+        slicesToRestore(set).every(
+          (of) => holds(parts, of.slice) || (unproven && of.slice.restoredAt !== undefined),
+        ));
     const of = run ?? (back || others === false ? set?.setId : undefined);
     if (!whole || of === undefined) return undefined;
     const put = [...this.put];
     const fields = put.flatMap(([, { fields: named }]) => [...named]);
-    if (fields.length > 0 && others !== false) {
+    if (fields.length > 0 && others !== false && !unproven) {
       await this.line({
         kind: 'restored',
         fields,
@@ -149,13 +162,15 @@ export class RestoreKept {
       });
     }
     const left = await maskingLeftOf(this.org(), of, this.read);
-    if (left === undefined) return undefined;
+    // Lifted before, it says nothing of what this one could not read back.
+    if (left === undefined || (unproven && left.length === 0)) return undefined;
     const leftOut = left.filter((field) => this.without.has(field.toLowerCase()));
     return {
       of,
       inSlices: run === undefined,
       fields: left,
       ...(leftOut.length > 0 ? { leftOut } : {}),
+      ...(unproven ? { unproven } : {}),
     };
   }
 

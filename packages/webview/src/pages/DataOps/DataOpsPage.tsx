@@ -202,13 +202,15 @@ function notHeldOf(value: unknown): RestoreCounts['notHeld'] {
  */
 function maskingCountsOf(value: unknown): RestoreCounts['maskingCounts'] {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { leftOut, slicesBefore } = value as { leftOut?: unknown; slicesBefore?: unknown };
-  const fields = Array.isArray(leftOut)
-    ? leftOut.filter((field): field is string => typeof field === 'string')
-    : [];
+  const counts = value as Record<string, unknown>;
+  const named = (of: unknown): string[] =>
+    Array.isArray(of) ? of.filter((field): field is string => typeof field === 'string') : [];
+  const [leftOut, readMasked] = [named(counts.leftOut), named(counts.readMasked)];
   return {
-    ...(fields.length > 0 ? { leftOut: fields } : {}),
-    ...(slicesBefore === true ? { slicesBefore: true } : {}),
+    ...(leftOut.length > 0 ? { leftOut } : {}),
+    ...(counts.slicesBefore === true ? { slicesBefore: true } : {}),
+    ...(counts.unproven === true ? { unproven: true } : {}),
+    ...(readMasked.length > 0 ? { readMasked } : {}),
   };
 }
 

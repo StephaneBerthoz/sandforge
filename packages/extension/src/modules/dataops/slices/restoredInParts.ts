@@ -14,7 +14,7 @@
  * what they were, and is compared too.
  */
 
-import type { DataOpsRollbackResponse } from '@sandforge/shared';
+import { encryptedViewWords, type DataOpsRollbackResponse } from '@sandforge/shared';
 
 import { extractErrorMessage } from '../../../core/common/extractErrorMessage.js';
 import { ACCOUNT } from '../../../core/common/platformRecords.js';
@@ -25,8 +25,9 @@ import {
   personAccountFieldOf,
 } from '../personAccountMasking.js';
 import { idLists, type OrgSession } from '../RecordRemoval.js';
+import type { MaskedFieldsOf } from '../../sync/encryptedFields.js';
 import type { MaskingLeft } from '../restoreKept.js';
-import { heldAfterWrite, NotHeldTally } from '../restoreDiff.js';
+import { heldAfterWrite, NotHeldTally, type NotReadBackAnswer } from '../restoreDiff.js';
 import { rowToRestore } from '../restoreFields.js';
 import type { BackupSet, BackupSlice } from './backupSet.js';
 import { maskedTwice, slicesToRestore, type SliceOfObject } from './restoreOrder.js';
@@ -41,6 +42,8 @@ export interface PartsReads {
   leftOut(objectApiName: string, first: Row): Promise<ReadonlySet<string>>;
   /** The org the slices went back to. */
   org: Pick<OrgSession, 'query'>;
+  /** The encrypted fields of an object its user reads masked, as the restore asks them. */
+  readMasked?: MaskedFieldsOf;
   /** Told of the rows read again, as the slice holds them, and of the fields left out. */
   read(objectApiName: string, rows: readonly Row[], leftOut: ReadonlySet<string>): void;
   /** Whether the restore was asked to stop. */
@@ -55,6 +58,8 @@ export type RestoredInParts =
       proven: false;
       /** The records the org holds otherwise, by object and field; none when the reading fell short. */
       otherwise: ReturnType<NotHeldTally['answer']>;
+      /** Those holding an encrypted field its user reads masked: what it holds, nothing tells. */
+      readMasked?: NotReadBackAnswer;
     };
 
 /** On an account, the contact a person account is. */
@@ -89,7 +94,13 @@ export async function restoredInParts(
     const people = await peopleOf(set, all, reads);
     const tally = await readAgain(all, before, people, reads, peopleAtOnce);
     if (tally !== undefined) {
-      return tally.allHeld() ? { proven: true } : { proven: false, otherwise: tally.answer() };
+      if (tally.allHeld()) return { proven: true };
+      const readMasked = tally.notReadBack();
+      return {
+        proven: false,
+        otherwise: tally.answer(),
+        ...(readMasked ? { readMasked } : {}),
+      };
     }
   } catch (err: unknown) {
     // The restore wrote all it had to: what it could not read proves nothing, and fails nothing.
@@ -138,7 +149,10 @@ async function readAgain(
         return Object.fromEntries(Object.entries(sent).filter(([field]) => !twice.shared(field)));
       });
       reads.read(objectApiName, rows, leftOut);
-      tally.add(objectApiName, await heldAfterWrite(reads.org, objectApiName, compared));
+      tally.add(
+        objectApiName,
+        await heldAfterWrite(reads.org, objectApiName, compared, reads.readMasked),
+      );
       if (looked.size >= peopleAtOnce) await look();
     }
     // A file no longer all there proves nothing of the rows it lost.
@@ -154,7 +168,10 @@ async function readAgain(
       .filter((row) => unheld.has(persons.get(idKey(String(row.Id))) ?? ''))
       .map((row) => rowToRestore(people.second, row, leftOut));
     if (alone.length === 0) continue;
-    tally.add(people.second, await heldAfterWrite(reads.org, people.second, alone));
+    tally.add(
+      people.second,
+      await heldAfterWrite(reads.org, people.second, alone, reads.readMasked),
+    );
   }
   return tally;
 }
@@ -185,23 +202,53 @@ export function saidOfMasking(
       `is, and so would another. ${onCommandLine ? '--accept-unmask' : 'Ticking the box of its question'} ` +
       'lets a rewind, an undo or a replay go on.'
     : '';
+  const whole = left.inSlices ? 'the whole set' : 'it all';
+  const rewrite = onCommandLine
+    ? `--restore ${left.of} --rewrite-all puts ${whole} back`
+    : `a restore with Write every row of the backup back ticked puts ${whole} back`;
+  if (left.unproven) {
+    // Its message says what it could not read back, and of whom.
+    const first = left.unproven.readMasked
+      ? 'Once that user has View Encrypted Data'
+      : 'Once the org can be read';
+    return (
+      `What it wrote could not all be read back, so ${asks}, for ${left.fields.join(', ')}. ` +
+      `${first}, ${rewrite} and reads it again.${unwritable}`
+    );
+  }
   if (parts?.proven !== false) {
     return (
       `Every record of this backup is back, but ${asks}, for ${left.fields.join(', ')}.` +
       unwritable
     );
   }
-  const { otherwise } = parts;
-  const why = otherwise
-    ? `${otherwise.total} record(s) of the slices put back before hold another value now: ` +
-      otherwise.objects
-        .map((o) => `${o.objectApiName} ${o.count} (${o.fields.join(', ')})`)
-        .join(', ')
-    : 'what the slices put back before hold could not all be read again';
-  const rewrite = onCommandLine
-    ? `--restore ${left.of} --rewrite-all puts the whole set back.`
-    : 'Restore the set with Write every row of the backup back ticked to put it all back.';
-  return `Every slice is back, but ${asks}: ${why}. ${rewrite}${unwritable}`;
+  const { otherwise, readMasked } = parts;
+  const why = [
+    ...(otherwise
+      ? [
+          `${otherwise.total} record(s) of the slices put back before hold another value now: ` +
+            countsOf(otherwise),
+        ]
+      : []),
+    ...(readMasked
+      ? [
+          `${readMasked.total} record(s) of the slices put back before could not be read back, as ` +
+            `${encryptedViewWords(readMasked.encryptedUnread, 'the user SandForge connects as')}: ` +
+            countsOf(readMasked),
+        ]
+      : []),
+  ];
+  if (why.length === 0)
+    why.push('what the slices put back before hold could not all be read again');
+  const again = readMasked
+    ? `Once that user has it, ${rewrite}`
+    : `${rewrite.charAt(0).toUpperCase()}${rewrite.slice(1)}`;
+  return `Every slice is back, but ${asks}: ${why.join('; ')}. ${again}.${unwritable}`;
+}
+
+/** `Contact 3 (Email, Title), …`: names and counts, never a value. */
+function countsOf({ objects }: NotReadBackAnswer): string {
+  return objects.map((o) => `${o.objectApiName} ${o.count} (${o.fields.join(', ')})`).join(', ');
 }
 
 /** What the restore's answer says of it: lifted, or what still counts and why. */
@@ -210,14 +257,20 @@ export function maskingAnswerOf(
   parts: RestoredInParts | undefined,
 ): Pick<DataOpsRollbackResponse['payload'], 'maskingLifted' | 'maskingCounts'> {
   if (left === undefined) return {};
-  const { fields, leftOut } = left;
+  const { fields, leftOut, unproven } = left;
   if (fields.length === 0) return { maskingLifted: true };
+  const before = parts?.proven === false ? parts : undefined;
+  const readMasked = (unproven?.readMasked ?? before?.readMasked)?.objects.flatMap((o) =>
+    o.fields.map((field) => `${o.objectApiName}.${field}`),
+  );
   return {
     maskingLifted: false,
     maskingCounts: {
       fields,
       ...(leftOut ? { leftOut } : {}),
-      ...(parts?.proven === false ? { slicesBefore: true as const } : {}),
+      ...(before ? { slicesBefore: true as const } : {}),
+      ...(unproven ? { unproven: true as const } : {}),
+      ...(readMasked ? { readMasked } : {}),
     },
   };
 }

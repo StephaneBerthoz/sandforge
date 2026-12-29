@@ -956,6 +956,16 @@ export interface DataOpsRollbackResponse extends BaseMessage {
        * or could not all be read again: the set written back whole mends it.
        */
       slicesBefore?: true;
+      /**
+       * Set when what this restore wrote could not all be read back: written
+       * back whole once it can be read, it is proven.
+       */
+      unproven?: true;
+      /**
+       * The encrypted fields, `Object.Field`, that nothing proves back, as the
+       * user reads them masked: it takes View Encrypted Data first.
+       */
+      readMasked?: string[];
     };
   };
 }

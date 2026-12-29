@@ -2049,6 +2049,30 @@ describe('DataOpsPage', () => {
       );
     });
 
+    it('says a masking counts on for a field its user reads masked, from its answer', () => {
+      mockRollbackMutationState = {
+        ...mockRollbackMutationState,
+        data: {
+          status: 'success',
+          totalRestored: 3,
+          totalFailed: 0,
+          totalUnchanged: 0,
+          maskingLifted: false,
+          maskingCounts: {
+            fields: ['Contact.Phone'],
+            unproven: true,
+            readMasked: ['Contact.Phone', 7],
+          },
+        },
+      };
+      selectBackup();
+
+      const words = en.dataops.slices.set;
+      expect(screen.getByTestId('restore-masking').textContent).toBe(
+        `${words.unproven} ${words.readMasked.replace('{{fields}}', 'Contact.Phone')}`,
+      );
+    });
+
     it('says what the restore wrote and what it found unchanged, from its answer', () => {
       mockRollbackMutationState = {
         ...mockRollbackMutationState,

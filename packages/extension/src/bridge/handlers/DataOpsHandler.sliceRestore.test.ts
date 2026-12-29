@@ -471,6 +471,44 @@ describe('DataOpsHandler — a set of slices restored, listed, deleted and expir
       expect(answer()?.maskingCounts).toEqual(still);
     });
 
+    it('counts it on for a field its user reads masked now, in the slices put back before or in its own, and lifts it once the user reads it', async () => {
+      const options: NonNullable<ConstructorParameters<typeof SlicedOrg>[1]> = { fields: FIELDS };
+      // The second slice holds no phone: nothing of it is read masked.
+      const org = new SlicedOrg(
+        contactsOf(150).map((row, i) => (i < 100 ? row : { ...row, Phone: null })),
+        options,
+      );
+      vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
+      const phone = org.row(idOf(5))?.Phone;
+      await send('dataops:anonymize', { ...ASKED, snapshot: true, slices: true }, 'run-1');
+      await restore('rb-0', { slices: [1] });
+      options.encryptedUnseen = ['Phone'];
+
+      await restore('rb-1', { slices: [2] });
+      expect(answer()).toMatchObject({
+        status: 'success',
+        maskingLifted: false,
+        maskingCounts: { slicesBefore: true, readMasked: ['Contact.Phone'] },
+      });
+      expect(String(answer()?.message)).toContain('100 record(s) of the slices put back before');
+      expect(String(answer()?.message)).not.toContain('another value');
+
+      await restore('rb-2', { rewriteAll: true });
+      expect(answer()).toMatchObject({
+        status: 'success',
+        maskingLifted: false,
+        maskingCounts: { unproven: true, readMasked: ['Contact.Phone'] },
+      });
+      expect(String(answer()?.message)).toContain('Once that user has View Encrypted Data');
+      expect(await masked()).toContain('Contact.Phone');
+
+      options.encryptedUnseen = undefined;
+      await restore('rb-3', { rewriteAll: true });
+      expect(answer()).toMatchObject({ status: 'success', maskingLifted: true });
+      expect(org.row(idOf(5))?.Phone).toBe(phone);
+      expect(await masked()).toEqual([]);
+    });
+
     it('lifts what a run stopped part way and the resume of it masked, once their one snapshot is back', async () => {
       let updates = 0;
       const org = orgOf(contactsOf(600), {

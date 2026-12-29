@@ -1095,6 +1095,21 @@ describe('BackupPanel', () => {
           maskingCounts: { slicesBefore: true, leftOut: fields },
         }),
       ).toBe(`${words.notLifted} ${leftOut}`);
+      // What it wrote, or a slice put back before, is not read back: once it can be, it is proven.
+      const readMasked = words.readMasked.replace('{{fields}}', 'Contact.Phone, Contact.Fax');
+      expect(said({ maskingLifted: false, maskingCounts: { unproven: true } })).toBe(
+        words.unproven,
+      );
+      expect(
+        said({ maskingLifted: false, maskingCounts: { unproven: true, readMasked: fields } }),
+      ).toBe(`${words.unproven} ${readMasked}`);
+      expect(
+        said({
+          maskingLifted: false,
+          slices,
+          maskingCounts: { slicesBefore: true, readMasked: fields },
+        }),
+      ).toBe(`${words.notLifted} ${readMasked}`);
       // Any other reason is told by the restore's notification, which names it.
       expect(said({ maskingLifted: false, slices })).toBeUndefined();
     });

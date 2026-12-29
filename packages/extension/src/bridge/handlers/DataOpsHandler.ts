@@ -4614,6 +4614,7 @@ export class DataOpsHandler implements DomainHandler {
                 return (await fieldsToRestore(crudFlsGuard, object, first, fields)).leftOut;
               },
               org: orgRows,
+              readMasked,
               read: (object, rows, leftOut) => forCheckpoints.rows(object, rows, leftOut),
               stopped: () => stop.signal.aborted,
               log: this.deps.log,
@@ -4706,7 +4707,8 @@ export class DataOpsHandler implements DomainHandler {
         (await leftMaskedByOrder(restoreSet, parts, (id, object) =>
           this.firstBackupRecord(id, object, backupMeta),
         ));
-      const whole = status === 'success' && notHeld.allHeld() && shortfall === '';
+      const back = status === 'success' && shortfall === '';
+      const whole = back && (notHeld.allHeld() || { readMasked: notHeld.notReadBack() });
       const left = await forCheckpoints.ended(whole, parts, inParts?.proven);
       const duplicatesSaid = [
         leaves ?? saidOfMasking(left, inParts, this.onCommandLine),

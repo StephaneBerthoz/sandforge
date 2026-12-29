@@ -337,10 +337,14 @@ What a restore does, in order:
   (`maskingCounts` in `--json`): a record of a slice put back before that
   someone or an automation changed since, or that could not be read again
   (`slicesBefore`) -- `--restore <set> --rewrite-all`, or **Write every row of
-  the backup back**, then puts the set back whole --; or a field the org lets no
-  one write any more, a formula since for one, which the restore left out
-  (`leftOut`). No restore puts that field back: its box, or `--accept-unmask`,
-  lets the rewind, the undo or the replay go, as it does for those records
+  the backup back**, then puts the set back whole --; what the restore wrote
+  itself and could not all read back (`unproven`), which the same line proves
+  once it can be read; an encrypted field its user reads masked
+  (`readMasked`), which takes View Encrypted Data first; or a field the org
+  lets no one write any more, a formula since for one, which the restore left
+  out (`leftOut`). No restore puts that field back: its box, or
+  `--accept-unmask`, lets the rewind, the undo or the replay go, as it does for
+  those records
 - Has a lifted masking count again, before it writes, when what goes back was
   read while that masking held, and so has the masked values: a backup or the
   snapshot of another run, for the fields it puts back; a slice of the
