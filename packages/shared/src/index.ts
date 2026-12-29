@@ -318,6 +318,7 @@ export {
   type IdMapRow,
 } from './utils/forge-id-map.js';
 export {
+  countedEmpty,
   FORGE_NODE_STATUSES,
   isForgeNodeStatus,
   leftOutAsEmptyTable,

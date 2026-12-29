@@ -55,6 +55,7 @@ import type {
   MutedAutomationAlsoLifted,
 } from '@sandforge/shared';
 import {
+  countedEmpty,
   type FORGE_GAP_DETAIL_VALUES,
   ignoredGapEntry,
   picklistMappingEntry,
@@ -892,7 +893,8 @@ export class TargetGapReader {
    *
    * @param sourceOrgId - The org the run reads, whose describes say what it writes.
    * @param targetOrgId - The org the run writes to.
-   * @param graph - The run's graph; an object the user left out is read too.
+   * @param graph - The run's graph; an object the user left out is read too,
+   *   and one whose table was counted empty is not.
    * @param scope - What of the run's config tells what it writes, and how much.
    */
   async read(
@@ -902,7 +904,12 @@ export class TargetGapReader {
     scope: GapRunScope = {},
   ): Promise<ForgeTargetGaps> {
     const excluded = new Set(scope.excludedObjects ?? []);
-    const objects = objectsTheRunWrites(takenBackIn(graph), excluded);
+    // One whose table was counted empty writes no row a gap could be about: its
+    // target closed to the user, it held Execute on a question of no record.
+    const empty = new Set(graph.nodes.filter(countedEmpty).map((node) => node.objectApiName));
+    const objects = objectsTheRunWrites(takenBackIn(graph), excluded).filter(
+      (objectApiName) => !empty.has(objectApiName),
+    );
     const unread: Array<{ part: GapUnreadPart; reason: string; objectApiName?: string }> = [];
     if (objects.length === 0) return { gaps: [], unread: [], requests: 0 };
     let requests = 0;

@@ -57,9 +57,18 @@ export function leftOutAsEmptyTable(
     'included' | 'recordCount' | 'recordCountUnknown' | 'status' | 'errors' | 'leftOutByUser'
   >,
 ): boolean {
+  return !node.included && node.leftOutByUser !== true && countedEmpty(node);
+}
+
+/**
+ * Whether discovery counted the table of a node and found no record in it: a
+ * run has nothing of it to write, whatever the target makes of the object. A
+ * count that failed, or that nobody took, reads zero and says nothing of it.
+ */
+export function countedEmpty(
+  node: Pick<ForgeGraphNode, 'recordCount' | 'recordCountUnknown' | 'status' | 'errors'>,
+): boolean {
   return (
-    !node.included &&
-    node.leftOutByUser !== true &&
     node.recordCountUnknown !== true &&
     node.recordCount === 0 &&
     node.status !== 'error' &&

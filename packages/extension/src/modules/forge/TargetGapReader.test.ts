@@ -1226,6 +1226,30 @@ describe('TargetGapReader — an object the target user may not create', () => {
     );
   });
 
+  it('says none of an object discovery counted no record of, and still one of an object nobody counted', async () => {
+    // A clone of one account asked to settle an object whose table was empty.
+    const read = await readGaps(
+      [
+        node('Account'),
+        node('FinanceBalanceSnapshot', { recordCount: 0 }),
+        node('Asset', { recordCount: 0, leftOutByUser: true, included: false }),
+        node('Case', { recordCount: 0, recordCountUnknown: true }),
+        node('Contract', { recordCount: 0, status: 'error', errors: ['not counted'] }),
+      ],
+      {
+        targetFields: { FinanceBalanceSnapshot: [field('Amount', { nillable: false })] },
+        closedInTarget: new Set(['FinanceBalanceSnapshot', 'Asset', 'Case', 'Contract']),
+      },
+    );
+
+    expect(
+      read.gaps
+        .filter((gap) => gap.kind === 'object_not_createable')
+        .map((gap) => gap.objectApiName)
+        .sort(),
+    ).toEqual(['Case', 'Contract']);
+  });
+
   it('says one no user can create the platform’s, not blocking, and keeps blocking one another user could', async () => {
     // A deep clone of an account reached the records its flows keep, which
     // the platform writes alone: the target's EntityDefinition answers

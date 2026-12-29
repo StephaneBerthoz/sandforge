@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { forgeNodeStatusSchema } from '../schemas/forge.schema.js';
 import {
+  countedEmpty,
   FORGE_NODE_STATUSES,
   isForgeNodeStatus,
   leftOutAsEmptyTable,
@@ -32,6 +33,22 @@ describe('the statuses of a node', () => {
       expect(forgeNodeStatusSchema.safeParse(value).success).toBe(false);
     },
   );
+});
+
+describe('countedEmpty', () => {
+  const empty = { recordCount: 0, status: 'idle' as const, errors: [] };
+
+  it('holds for a table discovery found no record in', () => {
+    expect(countedEmpty(empty)).toBe(true);
+  });
+
+  it.each([
+    ['that holds a record', { recordCount: 1 }],
+    ['nobody counted', { recordCountUnknown: true }],
+    ['whose count failed', { status: 'error' as const, errors: ['Record count unavailable'] }],
+  ])('does not hold for one %s', (_what, over) => {
+    expect(countedEmpty({ ...empty, ...over })).toBe(false);
+  });
 });
 
 describe('leftOutAsEmptyTable', () => {
