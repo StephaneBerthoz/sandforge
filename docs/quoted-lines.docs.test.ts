@@ -245,6 +245,16 @@ const strays = (text: string): Array<{ phrase: string; missing: string[] }> =>
  */
 const SAID_BY_OTHERS: ReadonlyArray<{ page: string; phrase: string; by: string }> = [
   {
+    page: join('docs', 'forge-quickstart.md'),
+    phrase: 'Cannot select a person account',
+    by: 'Salesforce',
+  },
+  {
+    page: join('docs', 'forge-quickstart.md'),
+    phrase: 'invalid currency code',
+    by: 'Salesforce',
+  },
+  {
     page: join('docs', 'forge-record-scoped.md'),
     phrase: 'Asset.RecordType ID not valid for the user',
     by: 'Salesforce',
