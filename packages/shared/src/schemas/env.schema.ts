@@ -2050,7 +2050,24 @@ const envPlanGatesSchema = z.strictObject({
   }),
   storage: z.strictObject({
     bytes: countSchema,
+    /** What the gate counts as left: what the org says, less what `said` names. */
     left: z.number().int().optional(),
+    /** What the org says, in MB, and what was taken off it. Absent from a plan made before 1.96. */
+    said: z
+      .strictObject({
+        remainingMB: z.number(),
+        maxMB: z.number(),
+        uncountedWrites: z
+          .strictObject({
+            mb: z.number().nonnegative(),
+            runs: countSchema,
+            minutes: countSchema,
+            writing: countSchema.optional(),
+          })
+          .optional(),
+        roundingMB: z.number().nonnegative().optional(),
+      })
+      .optional(),
     unread: z.string().min(1).max(2_000).optional(),
   }),
   emails: z.array(

@@ -20,6 +20,7 @@ import { BYTES_PER_MB, type EnvPlan } from '@sandforge/shared';
 import { formatMB } from '../../src/modules/forge/ForgeRunGate.js';
 import { markdownCell } from '../../src/modules/dataops/maskingAttestation.js';
 import { actionCountsOf, planChanges, planMoved, unreadResourcesOf } from './envPlan.js';
+import { storageLeftWords } from './envStorageGate.js';
 
 /** The plan's state on this machine, in the words a reader of the pull request needs. */
 function stateWords(plan: EnvPlan): string {
@@ -92,12 +93,13 @@ export function planSummaryMarkdown(plan: EnvPlan): string {
       `delete, ${totals.keep} kept, ${totals.drifted} drifted, ${totals.blocked} blocked.`,
   );
   const { apiRequests, storage, emails } = plan.gates;
+  const storageLeft = storageLeftWords(storage, markdownCell(alias));
   const budget = [
     `about ${apiRequests.estimate} API requests` +
       (apiRequests.leftToday !== undefined ? `, ${apiRequests.leftToday} left today` : '') +
       (apiRequests.partial ? ', some not counted' : ''),
     `about ${formatMB(storage.bytes / BYTES_PER_MB)} MB of data storage` +
-      (storage.left !== undefined ? `, ${formatMB(storage.left / BYTES_PER_MB)} MB left` : ''),
+      (storageLeft !== undefined ? `, ${storageLeft}` : ''),
     ...emails.map(
       (limit) =>
         `${limit.emails} emails (${limit.limit})` +

@@ -1868,7 +1868,11 @@ describe('the plan and the steps', () => {
     totals: { create: 0, keep: 0, replace: 1, delete: 0, drifted: 0, blocked: 0 },
     gates: {
       apiRequests: { estimate: 3, leftToday: 14_000, partial: false },
-      storage: { bytes: 51_200, left: 4_000_000 },
+      storage: {
+        bytes: 51_200,
+        left: 1_572_864,
+        said: { remainingMB: 5, maxMB: 5, uncountedWrites: { mb: 3, runs: 1, minutes: 2 } },
+      },
       emails: [{ limit: 'SingleEmail', emails: 0, left: 15 }],
     },
   };

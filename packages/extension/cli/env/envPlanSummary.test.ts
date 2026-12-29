@@ -130,6 +130,30 @@ describe('the summary of an env plan, in Markdown', () => {
     expect(text).toContain('### sandforge env plan: qa on the org\n');
   });
 
+  it('says what the gate took off the data storage the org says it has left', () => {
+    const text = planSummaryMarkdown(
+      plan({
+        gates: {
+          ...plan().gates,
+          storage: {
+            bytes: 1_048_576,
+            left: 1.5 * 1_048_576,
+            said: {
+              remainingMB: 5,
+              maxMB: 5,
+              uncountedWrites: { mb: 3, runs: 1, minutes: 2 },
+            },
+          },
+        },
+      }),
+    );
+
+    expect(text).toContain(
+      'about 1 MB of data storage, 5 MB left (about 3 MB of it taken by what a run from this ' +
+        'machine wrote to ci-env in the last 2 minute(s), which Salesforce has not counted yet)',
+    );
+  });
+
   it('says what drifted, from the counts alone', () => {
     const text = planSummaryMarkdown(
       plan({

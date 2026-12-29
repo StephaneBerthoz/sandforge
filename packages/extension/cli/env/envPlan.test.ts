@@ -468,11 +468,16 @@ const CASES: PlanCase[] = [
     name: 'blocks every write when the storage summed passes what the org has left, each alone fitting',
     arrange: async () => ({
       resolved: resolvedOf(document()),
-      // 6 KB left: each resource's 4 KB fits, the two do not.
-      over: { budget: { ...BUDGET, storage: { remainingMB: 6 / 1024, maxMB: 5 } } },
+      // 6 KB left past the half MB its rounding may hide: each resource's
+      // 4 KB fits, the two do not, as the gate of the second would refuse it.
+      over: { budget: { ...BUDGET, storage: { remainingMB: 0.5 + 6 / 1024, maxMB: 5 } } },
     }),
     expected: [
-      ['accounts', 'blocked', /take about 0\.01 MB of data storage, and TGT has 0\.01 MB left/],
+      [
+        'accounts',
+        'blocked',
+        /take about 0\.01 MB of data storage, and TGT has 0\.51 MB left \(up to 0\.5 MB of it may be taken already: Salesforce says it to the MB\): the org would refuse/,
+      ],
       ['contacts', 'blocked', /of data storage/],
     ],
   },
@@ -639,7 +644,12 @@ describe('the plan, on the memory org', () => {
         partial: true,
         notCounted: ['what contacts draws from the records accounts writes first'],
       },
-      storage: { bytes: 8_192, left: 5 * 1_048_576 },
+      storage: {
+        bytes: 8_192,
+        // The half MB the rounding of its limits may hide is off.
+        left: 4.5 * 1_048_576,
+        said: { remainingMB: 5, maxMB: 5 },
+      },
       emails: [],
     });
     expect(created.refusal).toBeUndefined();

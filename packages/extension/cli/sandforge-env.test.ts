@@ -38,6 +38,7 @@ import { loadOrg } from './sfSession.js';
 import { commandOf, typedWord } from './invocation.js';
 import { sfDisplayFailure } from './sfFailure.js';
 import { acquireEnvLock } from './env/envLock.js';
+import { noteStorageSaid, noteStorageWritten } from '../src/modules/forge/storageWritten.js';
 import { MEMORY_ORG_USER, orgStamp } from '../src/test/memoryRemovalOrg.js';
 import { EnvWorld, type EnvWorldOptions } from './testing/envWorld.js';
 import {
@@ -522,6 +523,26 @@ describe('validate', () => {
     expect(code).toBe(0);
     expect(envValidationSchema.parse(answer).warnings).toEqual([]);
     expect(world.calls).toEqual([]);
+  });
+});
+
+describe('the data storage a plan says the org has left', () => {
+  it('takes off what a run from this machine wrote to it minutes before, which its limits have not counted', async () => {
+    worldOf();
+    // 1,536 accounts, 3 MB: `/limits` still says the 5 MB it said before them.
+    noteStorageSaid(ORG_ID, 5);
+    vi.setSystemTime(Date.now() + 60_000);
+    noteStorageWritten(ORG_ID, { Account: 1_536 });
+    vi.setSystemTime(Date.now() + 60_000);
+
+    const { answer, said } = await run(['plan', '--org', 'DEV', '--json']);
+
+    expect(said).toMatch(
+      /data storage: about [\d.]+ MB, 5 MB left \(about 3 MB of it taken by what a run from this machine wrote to DEV in the last \d minute\(s\), which Salesforce has not counted yet\)/,
+    );
+    const { storage } = envPlanSchema.parse(answer).gates;
+    expect(storage.left).toBe(1.5 * 1_048_576);
+    expect(storage.said).toMatchObject({ remainingMB: 5, maxMB: 5, uncountedWrites: { mb: 3 } });
   });
 });
 

@@ -135,6 +135,7 @@ import {
   type UsersDryRunAnswer,
 } from './kinds/users.js';
 import { refreshedStateWords } from './envGuards.js';
+import { storageGateOf, storageLeftWords, type EnvStorageLeft } from './envStorageGate.js';
 import { sandboxMyDomainOf } from './envTargetHost.js';
 import { nameOf } from '../invocation.js';
 import { withoutRecordIds } from '../relayedLines.js';
@@ -167,7 +168,7 @@ export type EnvDryRun =
 /** What the target has left today, read once from its `/limits`. */
 export interface EnvBudget {
   apiRequests: { remaining: number; max: number } | { unread: string };
-  storage: { remainingMB: number; maxMB: number } | { unread: string };
+  storage: EnvStorageLeft | { unread: string };
   emails: Partial<Record<EnvEmailLimit, { remaining: number; max: number }>> | { unread: string };
 }
 
@@ -1277,7 +1278,7 @@ function summedRefusals(gates: EnvPlan['gates'], alias: string): RunRefusal[] {
       code: ENV_STORAGE_EXCEEDED,
       message:
         `The resources the plan writes take about ${formatMB(storage.bytes / BYTES_PER_MB)} MB ` +
-        `of data storage, and ${alias} has ${formatMB(storage.left / BYTES_PER_MB)} MB left: ` +
+        `of data storage, and ${alias} has ${storageLeftWords(storage, alias) ?? ''}: ` +
         'the org would refuse records part way. Write fewer records, or free storage first.',
     });
   }
@@ -1355,7 +1356,6 @@ function sumGates(
     if (count.emailsToPeople !== undefined) people = (people ?? 0) + count.emailsToPeople;
   }
   const api = budget?.apiRequests;
-  const storage = budget?.storage;
   const mail = budget?.emails;
   return {
     apiRequests: {
@@ -1366,14 +1366,7 @@ function sumGates(
       ...(api !== undefined && 'unread' in api ? { unread: api.unread } : {}),
       ...(budget === undefined ? { unread: 'not read: --quick' } : {}),
     },
-    storage: {
-      bytes,
-      ...(storage !== undefined && !('unread' in storage)
-        ? { left: Math.floor(storage.remainingMB * BYTES_PER_MB) }
-        : {}),
-      ...(storage !== undefined && 'unread' in storage ? { unread: storage.unread } : {}),
-      ...(budget === undefined ? { unread: 'not read: --quick' } : {}),
-    },
+    storage: storageGateOf(bytes, budget?.storage),
     emails: [...emails].map(([limit, n]) => {
       const left = mail !== undefined && !('unread' in mail) ? mail[limit]?.remaining : undefined;
       return { limit, emails: n, ...(left !== undefined ? { left } : {}) };
@@ -1891,12 +1884,10 @@ export function planLines(
       left(apiRequests.leftToday?.toString(), apiRequests.unread) +
       (apiRequests.partial ? `; not counted: ${(apiRequests.notCounted ?? []).join(', ')}` : ''),
   );
+  const storageLeft = storageLeftWords(storage, alias);
   lines.push(
     `data storage: about ${formatMB(storage.bytes / BYTES_PER_MB)} MB` +
-      left(
-        storage.left !== undefined ? `${formatMB(storage.left / BYTES_PER_MB)} MB` : undefined,
-        storage.unread,
-      ),
+      (storageLeft !== undefined ? `, ${storageLeft}` : left(undefined, storage.unread)),
   );
   for (const limit of emails) {
     lines.push(

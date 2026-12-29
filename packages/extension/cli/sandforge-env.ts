@@ -78,6 +78,7 @@ import type {
 import { typeTarget, type TypedTarget } from '../src/core/precheck/orgKindLive.js';
 import { removalOrg } from '../src/modules/forge/ForgeRunRemoval.js';
 import {
+  limitsOfOrg,
   readApiBudget,
   readDataStorage,
   readEmailLimits,
@@ -1081,8 +1082,15 @@ function fileStop(file: string, refusals: readonly EnvFileRefusal[]): Stop {
   );
 }
 
-/** The org's `/limits`, read once, as the plan's gates hold the day's writes to them. */
-export async function readBudget(conn: Pick<Connection, 'request'>): Promise<EnvBudget> {
+/**
+ * The org's `/limits`, read once, as the plan's gates hold the day's writes to
+ * them: with what runs from this machine wrote to `organizationId` that they
+ * have not counted yet, as each script's own gate reads them.
+ */
+export async function readBudget(
+  conn: Pick<Connection, 'request'>,
+  organizationId: string,
+): Promise<EnvBudget> {
   let answer: Promise<unknown> | undefined;
   const transport: LimitsTransport = {
     request: (request) => (answer ??= conn.request(request)),
@@ -1090,7 +1098,7 @@ export async function readBudget(conn: Pick<Connection, 'request'>): Promise<Env
   const unread = (err: unknown): { unread: string } => ({
     unread: err instanceof Error ? err.message : String(err),
   });
-  const storage = await readDataStorage(transport).catch(unread);
+  const storage = await readDataStorage(limitsOfOrg(transport, organizationId)).catch(unread);
   const apiRequests =
     'unread' in storage || storage.dailyApiRequests === undefined
       ? await readApiBudget(transport).catch(unread)
@@ -1098,8 +1106,7 @@ export async function readBudget(conn: Pick<Connection, 'request'>): Promise<Env
   const emails = await readEmailLimits(transport).catch(unread);
   return {
     apiRequests,
-    storage:
-      'unread' in storage ? storage : { remainingMB: storage.remainingMB, maxMB: storage.maxMB },
+    storage,
     emails,
   };
 }
@@ -2015,7 +2022,7 @@ async function planOf(
     args.acceptOtherMasking,
   );
   const maskCreatedAfter = await maskCreatedAfterOf(prepared, drafts, dryRuns);
-  const budget = await readBudget(prepared.reached.conn);
+  const budget = await readBudget(prepared.reached.conn, prepared.target.organizationId);
   const checkpointEstimate = await estimateCheckpoints(prepared, drafts.some(writes), say, signal);
   return {
     plan: envPlan({

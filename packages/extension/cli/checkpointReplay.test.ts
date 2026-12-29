@@ -57,6 +57,7 @@ vi.mock('./beforeRunCheckpoint.js', async (importOriginal) => {
 
 import { loadOrg, makeConn } from './sfSession.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
+import { noteStorageBegun, noteStorageSaid } from '../src/modules/forge/storageWritten.js';
 import { TargetAutomationReader } from '../src/modules/forge/TargetAutomationReader.js';
 import { FrozenDatasetHandler } from '../src/bridge/handlers/FrozenDatasetHandler.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
@@ -1158,6 +1159,19 @@ describe('sandforge checkpoint replay --dry-run, every refusal and the line it h
     expect(stdout).toContain(
       'To replay it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts replay ' +
         `--checkpoint ${world.checkpoint.checkpointId} --target DEV2 --objects Account`,
+    );
+  });
+
+  it('says of the data storage the other org has left what a run from this machine took and the org has not counted, though the records fit', async () => {
+    const world = await made();
+    storageLeft = { Max: 5, Remaining: 5 };
+    noteStorageSaid(TARGET_ORG_ID, 5);
+    noteStorageBegun(TARGET_ORG_ID, 'another-run', 3);
+
+    expect(await run(world, ...of(world, '--dry-run', '--accept-automation'))).toBe(0);
+
+    expect(stdout).toMatch(
+      /data storage: about [\d.]+ MB of the 5 MB DEV2 has left of 5 MB \(about 3 MB of it taken by what a run from this machine is still writing to DEV2, begun 1 minute\(s\) ago, which Salesforce has not counted yet\)/,
     );
   });
 

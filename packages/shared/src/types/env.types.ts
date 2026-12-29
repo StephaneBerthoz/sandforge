@@ -19,6 +19,7 @@ import type {
   SavedTemplateMethod,
   SavedTemplateRuleConfig,
 } from '../constants/saved-anonymization-templates.js';
+import type { UncountedWrites } from './common.types.js';
 import type { ForgeTemplateInput } from '../schemas/forge.schema.js';
 import type { UsersEmailChoice, UsersPlanUser } from '../schemas/users.schema.js';
 import type { ForgeOwnersChoice, ForgeSampleDraw, ForgeTraversalDepth } from './forge.types.js';
@@ -882,7 +883,23 @@ export interface EnvPlanGates {
     notCounted?: string[];
     unread?: string;
   };
-  storage: { bytes: number; left?: number; unread?: string };
+  storage: {
+    bytes: number;
+    /** What the gate counts as left, in bytes: what the org says, less what `said` names. */
+    left?: number;
+    /**
+     * What the org says it has left, of how much, in MB, and what was taken
+     * off it when that counted: what runs from this machine wrote that it has
+     * not counted yet, and the half MB its rounding may hide.
+     */
+    said?: {
+      remainingMB: number;
+      maxMB: number;
+      uncountedWrites?: UncountedWrites;
+      roundingMB?: number;
+    };
+    unread?: string;
+  };
   emails: Array<{ limit: EnvEmailLimit; emails: number; left?: number }>;
   /**
    * The emails Salesforce would send to people, all users resources
