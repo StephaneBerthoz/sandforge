@@ -2,12 +2,19 @@ import { createHash } from 'node:crypto';
 
 import * as z from 'zod';
 import type { AnonymizationTemplateRule, MaskingResumeObject } from '@sandforge/shared';
+import { PERSON_ACCOUNT_FLAG } from '../../core/common/platformRecords.js';
 import { asOneChange, type ConfigStore } from '../../core/storage/ConfigStore.js';
 import { compareIds, idKey } from '../forge/sample/sampleRank.js';
 import { archivesRows } from './archivedActivities.js';
-import { sliceDone, type BackupSet } from './slices/backupSet.js';
+import { maskingAskedSchema, maskingLineOf } from './maskingLine.js';
+import { BackupSetStore, sliceDone, type BackupSet } from './slices/backupSet.js';
 
-/** Key prefix for masking checkpoints in the config store. */
+/**
+ * Key prefix for masking checkpoints in the config store: the org, the
+ * template and the line of the run (`maskingLine.ts`) after it. An earlier
+ * version left the line out, and kept one checkpoint per org and template:
+ * its entry is read as it is, beside those of each line.
+ */
 const CHECKPOINT_PREFIX = 'anonymization:checkpoint:';
 
 /** Config store category for masking checkpoints. */
@@ -19,14 +26,27 @@ const CHECKPOINT_CATEGORY = 'anonymizationCheckpoints';
  */
 const WRITING_PREFIX = 'anonymization:writing:';
 
-/** Key prefix for the last run of a template on an org that said where it got. */
+/**
+ * The same, of a run that notes its line. An earlier version takes back, as
+ * a run ends or is given up, the mark of every dead run of the template,
+ * whatever it masked: it does not read these, and takes none of them.
+ */
+const LINE_WRITING_PREFIX = 'anonymization:writing-line:';
+
+/**
+ * Key prefix for the last run of a line of a template on an org that said
+ * where it got; the line is left out as in {@link CHECKPOINT_PREFIX}.
+ */
 const SETTLED_PREFIX = 'anonymization:settled:';
 
 /** The most runs a settled entry names as taken the place of: the latest kept. */
 const MAX_SUPERSEDED = 50;
 
+/** The key a backup's metadata is kept under, before its id. */
+const BACKUP_PREFIX = 'backup:';
+
 /**
- * The last run of a template on an org that said where it got, as it ended,
+ * The last run of a line on an org that said where it got, as it ended,
  * by name, never by date: and the runs its word took the place of — the run
  * before it that had spoken, those that run had taken the place of, and,
  * of a whole run, the runs that died writing whose marks it took back. A
@@ -166,6 +186,8 @@ export const maskingRunSchema = z.object({
   /** Set when it deletes the field history of what it masks. */
   purge: z.literal(true).optional(),
   rules: drawnRulesSchema.optional(),
+  /** What it was asked for, its line among it: absent from one an earlier version kept. */
+  asked: maskingAskedSchema.optional(),
 });
 
 /** What a run of whole objects is: see {@link maskingRunSchema}. */
@@ -190,8 +212,16 @@ export const checkpointSchema = z.object({
   templateId: z.string().min(1).max(200),
   /** {@link maskingFingerprint} of the run's rules and objects. */
   fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
+  /** What the run was asked for, its line among it: absent from one an earlier version kept. */
+  asked: maskingAskedSchema.optional(),
   savedAt: z.string(),
   objects: z.array(progressSchema),
+  /**
+   * How many records the run left holding their values, as it counted them
+   * when it stopped, or its journal at its last answer. Absent when no count
+   * said it, and from one an earlier version kept.
+   */
+  left: z.number().int().nonnegative().optional(),
   /**
    * How many times each made-up name of the run was given, and those a text
    * gave to people whose own record comes later, compressed
@@ -475,15 +505,57 @@ export function refusedCount(objects: readonly MaskingProgress[]): number {
   return objects.reduce((sum, o) => sum + o.refused.length, 0);
 }
 
+/** A checkpoint as the store holds it. */
+export interface MaskingPoint {
+  /** The key it is under. */
+  key: string;
+  checkpoint: MaskingCheckpoint;
+  /**
+   * The line of its run (`maskingLine.ts`): kept with it or, of one an
+   * earlier version kept, read from what else is kept of the run. Absent when
+   * nothing says the filter it was held to.
+   */
+  line?: string;
+}
+
+/** What tells a run's own checkpoint: its line, and, of one that keeps none, its fingerprint. */
+export interface MaskingRunLine {
+  line: string;
+  fingerprint: string;
+}
+
 /**
- * Persists, per org and template, where the last masking run that stopped
- * short left off, so that a resume masks only what it left: a run masks every
- * row it reads, and an address it already hashed is still an address, which a
- * second run hashes again.
+ * Whose marks are read: a line's, those of runs that do not say what they
+ * masked (`null`), or every one of the template.
+ */
+export type MarksOfLine = string | null | undefined;
+
+/** The rules a checkpoint keeps, as a run masks with them; none when it keeps none. */
+export function rulesKeptWith(
+  checkpoint: Pick<MaskingCheckpoint, 'rules'> | undefined,
+): AnonymizationTemplateRule[] | undefined {
+  return checkpoint?.rules?.map((rule) => ({
+    fieldPattern: rule.fieldPattern,
+    ruleType: rule.ruleType,
+    description: rule.description,
+    ...(rule.config ? { config: rule.config as AnonymizationTemplateRule['config'] } : {}),
+  }));
+}
+
+/**
+ * Persists, per org, template and line, where the last masking run that
+ * stopped short left off, so that a resume masks only what it left: a run
+ * masks every row it reads, and an address it already hashed is still an
+ * address, which a second run hashes again.
  *
  * Thin facade over ConfigStore with a dedicated key prefix and category, the
- * pattern AnonymizationTemplateStore follows. One checkpoint per org and
- * template: the next run of the same template on the same org replaces it.
+ * pattern AnonymizationTemplateStore follows. One checkpoint per line of a
+ * template on an org: the next run of the same objects and filter replaces
+ * it, and no other does (`maskingLine.ts`). An entry of an earlier version,
+ * which kept one per template and no line, is read as it is and never moved:
+ * it goes once a run of its own objects and filter ends or stops, and a
+ * window or a command line of that version, which writes that key alone,
+ * takes nothing from the others.
  *
  * It keeps beside it the marks of the runs of whole objects that began
  * writing and have not yet said where they got ({@link markWriting}), one
@@ -502,11 +574,14 @@ export class MaskingCheckpointStore {
    *   objects, no resume and not in slices, read to its end: the marks of
    *   the runs that died writing, which what it says takes the place of.
    *   Absent for any other run.
+   * @param ofLine - The line of that run: what it clears is its own. Without
+   *   it, what an earlier version kept, which names no line.
    */
   constructor(
     private readonly configStore: ConfigStore,
     private readonly by?: string,
     private readonly dead?: (marks: readonly MaskingWritingMark[]) => MaskingWritingMark[],
+    private readonly ofLine?: MaskingRunLine,
   ) {}
 
   /**
@@ -515,68 +590,74 @@ export class MaskingCheckpointStore {
    *
    * @param dead - Of a whole run, of the marks of other runs, those of runs
    *   that died writing.
+   * @param ofLine - The line of the run, and its fingerprint.
    */
   of(
     runId: string,
     dead?: (marks: readonly MaskingWritingMark[]) => MaskingWritingMark[],
+    ofLine?: MaskingRunLine,
   ): MaskingCheckpointStore {
-    return new MaskingCheckpointStore(this.configStore, runId, dead);
+    return new MaskingCheckpointStore(this.configStore, runId, dead, ofLine);
   }
 
   /**
-   * The checkpoint of a run of this template on this org, when its rules and
-   * objects are still those of the run about to start.
+   * The checkpoint of a run of this template on this org, when its rules, its
+   * objects and its filter are still those of the run about to start: the
+   * last one kept, or the one of the run named.
    *
    * @param orgId - The org the run writes to.
    * @param templateId - The template it applies.
    * @param fingerprint - {@link maskingFingerprint} of the run about to start.
+   * @param id - The run it is to be of.
    */
-  load(orgId: string, templateId: string, fingerprint: string): MaskingCheckpoint | undefined {
-    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-    if (!parsed.success) return undefined;
-    const checkpoint = parsed.data;
-    if (
-      checkpoint.orgId !== orgId ||
-      checkpoint.templateId !== templateId ||
-      checkpoint.fingerprint !== fingerprint
-    ) {
-      return undefined;
-    }
-    return checkpoint;
+  load(
+    orgId: string,
+    templateId: string,
+    fingerprint: string,
+    id?: string,
+  ): MaskingCheckpoint | undefined {
+    return this.points(orgId, templateId)
+      .map(({ checkpoint }) => checkpoint)
+      .filter((one) => one.fingerprint === fingerprint && (id === undefined || one.id === id))
+      .at(-1);
+  }
+
+  /**
+   * Where each line of a template on an org stopped, the last kept last: of
+   * a line kept twice, by this version and by an earlier one, the last kept
+   * alone, where the org stands.
+   */
+  points(orgId: string, templateId: string): MaskingPoint[] {
+    const last = new Map<string, MaskingPoint>();
+    for (const point of this.kept(orgId, templateId)) last.set(point.line ?? point.key, point);
+    return [...last.values()];
   }
 
   /**
    * Where the last run of a template on an org stopped, whatever its rules,
-   * its objects and its filter: what giving it up names.
+   * its objects and its filter.
    */
   stopped(orgId: string, templateId: string): MaskingCheckpoint | undefined {
-    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-    return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
-      ? parsed.data
-      : undefined;
+    return this.points(orgId, templateId).at(-1)?.checkpoint;
   }
 
   /**
-   * The rules the checkpoint of a run of this template on this org keeps,
-   * whatever its fingerprint: the rules a resume of the automatic template
-   * masks with, and its fingerprint is then computed from. None when no
-   * checkpoint is kept, or it keeps no rule.
+   * The rules the checkpoints of the runs of this template on this org keep:
+   * those the automatic template drew for each. None when no checkpoint is
+   * kept, or none keeps a rule.
    *
    * @param orgId - The org the run writes to.
    * @param templateId - The template it applies.
    */
   keptRules(orgId: string, templateId: string): AnonymizationTemplateRule[] | undefined {
-    const rules = this.stopped(orgId, templateId)?.rules;
-    return rules?.map((rule) => ({
-      fieldPattern: rule.fieldPattern,
-      ruleType: rule.ruleType,
-      description: rule.description,
-      ...(rule.config ? { config: rule.config as AnonymizationTemplateRule['config'] } : {}),
-    }));
+    const kept = this.points(orgId, templateId).flatMap(
+      ({ checkpoint }) => rulesKeptWith(checkpoint) ?? [],
+    );
+    return kept.length > 0 ? kept : undefined;
   }
 
   /**
-   * Keep where a run left off, in place of the one kept before.
+   * Keep where a run left off, in place of what was kept of its line.
    *
    * @param checkpoint - Where the run left off; at most
    *   {@link MAX_CHECKPOINT_REFUSED} refused ids over all its objects.
@@ -589,21 +670,67 @@ export class MaskingCheckpointStore {
           `${refusedCount(checkpoint.objects)}.`,
       );
     }
-    this.configStore.set(
-      this.key(checkpoint.orgId, checkpoint.templateId),
-      checkpoint,
-      CHECKPOINT_CATEGORY,
-    );
-    this.said(checkpoint.orgId, checkpoint.templateId);
+    const { orgId, templateId } = checkpoint;
+    asOneChange(this.configStore, () => {
+      const line = checkpoint.asked?.line;
+      const { own, others } = this.ownOf(orgId, templateId, { ...checkpoint, line });
+      let key = this.key(orgId, templateId, line);
+      // Of a run whose filter is not known, beside another of the same: neither is lost.
+      if (line === undefined && others.some((point) => point.key === key)) {
+        key = this.key(orgId, templateId, checkpoint.fingerprint.slice(0, 32));
+      }
+      this.configStore.set(key, checkpoint, CHECKPOINT_CATEGORY);
+      for (const point of own) if (point.key !== key) this.configStore.delete(point.key);
+      this.said(orgId, templateId);
+    });
   }
 
   /**
-   * Forget where the last run of a template on an org left off: it finished,
-   * or what it left cannot be resumed.
+   * Forget where the last run of the line of this store's run left off: it
+   * finished, or what it left cannot be resumed. Where any other line
+   * stopped stays.
    */
   clear(orgId: string, templateId: string): void {
-    this.configStore.delete(this.key(orgId, templateId));
-    this.said(orgId, templateId);
+    asOneChange(this.configStore, () => {
+      this.clearLine(orgId, templateId, this.ofLine);
+      this.said(orgId, templateId);
+    });
+  }
+
+  /**
+   * Forget where a run stopped, and no other: what is kept of its line, of
+   * its fingerprint or of its id. Without a run, what an earlier version kept.
+   */
+  clearLine(
+    orgId: string,
+    templateId: string,
+    run: { line?: string; fingerprint?: string; id?: string } | undefined,
+  ): void {
+    const own =
+      run?.line === undefined && run?.fingerprint === undefined
+        ? [this.key(orgId, templateId)]
+        : this.ownOf(orgId, templateId, run).own.map(({ key }) => key);
+    for (const key of own) this.forget(key);
+  }
+
+  /** Forget the checkpoint kept under `key`, given up or taken the place of. */
+  forget(key: string): void {
+    this.configStore.delete(key);
+  }
+
+  /** Forget where the runs of a set of slices are in it: the set is gone, or given up. */
+  clearSet({
+    orgId,
+    templateId,
+    setId,
+  }: {
+    orgId: string;
+    templateId: string;
+    setId: string;
+  }): void {
+    for (const { key, checkpoint } of this.kept(orgId, templateId)) {
+      if (checkpoint.setId === setId) this.forget(key);
+    }
   }
 
   /**
@@ -616,19 +743,23 @@ export class MaskingCheckpointStore {
    * @param runId - The run it is of.
    * @param checkpoint - Where it stopped; none when it had nothing left.
    * @param alive - Whether the run a mark is of still writes.
+   * @param of - The line of the run, as far as it is known: what is kept of
+   *   any other stays. Without it, every note of the template goes.
    */
   remake(
     { orgId, templateId, runId }: { orgId: string; templateId: string; runId: string },
     checkpoint: MaskingCheckpoint | undefined,
     alive: (mark: MaskingWritingMark) => boolean,
+    of?: { line: string | null; fingerprint?: string },
   ): void {
+    const line = of?.line;
     asOneChange(this.configStore, () => {
       if (checkpoint) this.save(checkpoint);
-      else this.clear(orgId, templateId);
-      const { marks, unreadRuns } = this.writingMarks(orgId, templateId);
+      else this.clearLine(orgId, templateId, { ...of, line: line ?? undefined, id: runId });
+      const { marks, unreadRuns } = this.writingMarks(orgId, templateId, line);
       const dead = marks.filter((mark) => !alive(mark)).map((mark) => mark.runId);
-      this.keepSettled(orgId, templateId, runId, [...dead, ...unreadRuns]);
-      this.forgetMarks(orgId, templateId, alive);
+      this.keepSettled(orgId, templateId, runId, [...dead, ...unreadRuns], line);
+      this.forgetMarks(orgId, templateId, alive, line);
     });
   }
 
@@ -640,7 +771,7 @@ export class MaskingCheckpointStore {
   templatesOf(orgId: string): string[] {
     const templates = new Set<string>();
     // A checkpoint is read by its key, a mark by what it names.
-    for (const prefix of [`${CHECKPOINT_PREFIX}${orgId}:`, WRITING_PREFIX]) {
+    for (const prefix of [`${CHECKPOINT_PREFIX}${orgId}:`, WRITING_PREFIX, LINE_WRITING_PREFIX]) {
       for (const key of this.configStore.getKeysByPrefix(prefix)) {
         const kept = this.configStore.get<{ orgId?: unknown; templateId?: unknown }>(key);
         if (kept?.orgId === orgId && typeof kept.templateId === 'string') {
@@ -648,11 +779,12 @@ export class MaskingCheckpointStore {
         }
       }
     }
-    const marks = `${WRITING_PREFIX}${orgId}:`;
-    for (const key of this.configStore.getKeysByPrefix(marks)) {
-      if (writingMarkSchema.safeParse(this.configStore.get(key)).success) continue;
-      const of = key.slice(marks.length);
-      templates.add(of.slice(0, Math.max(of.lastIndexOf(':'), 0)));
+    for (const marks of [`${WRITING_PREFIX}${orgId}:`, `${LINE_WRITING_PREFIX}${orgId}:`]) {
+      for (const key of this.configStore.getKeysByPrefix(marks)) {
+        if (writingMarkSchema.safeParse(this.configStore.get(key)).success) continue;
+        const of = key.slice(marks.length);
+        templates.add(of.slice(0, Math.max(of.lastIndexOf(':'), 0)));
+      }
     }
     templates.delete('');
     return [...templates];
@@ -678,17 +810,16 @@ export class MaskingCheckpointStore {
     ids: readonly string[],
     deletedAfter?: string,
   ): boolean {
-    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-    if (!parsed.success || parsed.data.setId !== undefined) return false;
-    if (endedBy(parsed.data.savedAt, deletedAfter)) return false;
     const wanted = objectApiName.toLowerCase();
-    const behind = parsed.data.objects.some((o) => {
-      if (o.objectApiName.toLowerCase() !== wanted) return false;
-      const isBehind = behindOf(o);
-      return ids.some(isBehind);
-    });
-    if (behind) this.clear(orgId, templateId);
-    return behind;
+    return this.forgetWhere(
+      orgId,
+      templateId,
+      (checkpoint) =>
+        !endedBy(checkpoint.savedAt, deletedAfter) &&
+        checkpoint.objects.some(
+          (o) => o.objectApiName.toLowerCase() === wanted && ids.some(behindOf(o)),
+        ),
+    );
   }
 
   /**
@@ -697,22 +828,32 @@ export class MaskingCheckpointStore {
    * is done with the object no longer reads, and one that is not does.
    */
   forgetMadeAgain(orgId: string, templateId: string, objectApiName: string): boolean {
-    const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-    if (!parsed.success || parsed.data.setId !== undefined) return false;
     const wanted = objectApiName.toLowerCase();
-    const done = parsed.data.objects.some(
-      (o) => o.done && o.objectApiName.toLowerCase() === wanted,
+    return this.forgetWhere(orgId, templateId, ({ objects }) =>
+      objects.some((o) => o.done && o.objectApiName.toLowerCase() === wanted),
     );
-    if (done) this.clear(orgId, templateId);
-    return done;
+  }
+
+  /** Forget where the runs of whole objects of a template stopped that `behind` says so of. */
+  private forgetWhere(
+    orgId: string,
+    templateId: string,
+    behind: (checkpoint: MaskingCheckpoint) => boolean,
+  ): boolean {
+    const forgotten = this.kept(orgId, templateId).filter(
+      ({ checkpoint }) => checkpoint.setId === undefined && behind(checkpoint),
+    );
+    for (const { key } of forgotten) this.forget(key);
+    return forgotten.length > 0;
   }
 
   /** How far the runs of whole objects that stopped on an org got, object by object. */
   progressOn(orgId: string): MaskingProgress[] {
-    return this.templatesOf(orgId).flatMap((templateId) => {
-      const parsed = checkpointSchema.safeParse(this.configStore.get(this.key(orgId, templateId)));
-      return parsed.success && parsed.data.setId === undefined ? parsed.data.objects : [];
-    });
+    return this.templatesOf(orgId).flatMap((templateId) =>
+      this.kept(orgId, templateId).flatMap(({ checkpoint }) =>
+        checkpoint.setId === undefined ? checkpoint.objects : [],
+      ),
+    );
   }
 
   /**
@@ -724,12 +865,11 @@ export class MaskingCheckpointStore {
     objectApiName: string,
   ): MaskingProgress | undefined {
     if (set.templateId === undefined) return undefined;
-    const parsed = checkpointSchema.safeParse(
-      this.configStore.get(this.key(set.orgId, set.templateId)),
-    );
-    if (!parsed.success || parsed.data.setId !== set.setId) return undefined;
+    const kept = this.kept(set.orgId, set.templateId)
+      .filter(({ checkpoint }) => checkpoint.setId === set.setId)
+      .at(-1);
     const wanted = objectApiName.toLowerCase();
-    return parsed.data.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
+    return kept?.checkpoint.objects.find((o) => o.objectApiName.toLowerCase() === wanted);
   }
 
   /**
@@ -748,22 +888,55 @@ export class MaskingCheckpointStore {
   }
 
   private saidBy(runId: string, orgId: string, templateId: string): void {
-    const { marks, unread } = this.writingMarks(orgId, templateId);
+    const line = this.ofLine?.line;
+    const { marks, unreadRuns } = this.writingMarks(orgId, templateId, line);
     const dead = [
       ...(this.dead?.(marks.filter((mark) => mark.runId !== runId)).map((m) => m.runId) ?? []),
       ...this.replacedBy(orgId, templateId, runId),
+      // A whole run read every record since: an entry that does not read as a mark says no more.
+      ...(this.dead ? unreadRuns : []),
     ];
-    this.keepSettled(orgId, templateId, runId, dead);
+    this.keepSettled(orgId, templateId, runId, dead, line);
     this.unmark(orgId, templateId, runId);
-    for (const id of dead) this.unmark(orgId, templateId, id);
-    // A whole run read every record since: an entry that does not read as a mark says no more.
-    if (this.dead && unread) {
-      for (const key of this.markKeys(orgId, templateId)) {
-        if (!writingMarkSchema.safeParse(this.configStore.get(key)).success) {
-          this.configStore.delete(key);
-        }
+    this.unmarkOwn(orgId, templateId, dead, line);
+  }
+
+  /**
+   * The run `runId`, killed, said where it got through its journal: its mark
+   * goes, and those of the runs whose place it took as it wrote first.
+   *
+   * @param line - The line of the run, when it is known.
+   */
+  saidByJournal(orgId: string, templateId: string, runId: string, line: string | undefined): void {
+    const replaced = this.replacedBy(orgId, templateId, runId);
+    asOneChange(this.configStore, () => {
+      this.unmark(orgId, templateId, runId);
+      this.unmarkOwn(orgId, templateId, replaced, line ?? null);
+      // One that stays, for the other lines, says no more of this one.
+      if (line !== undefined && replaced.length > 0) {
+        this.keepSettled(orgId, templateId, runId, replaced, line);
       }
-    }
+    });
+  }
+
+  /** Take back, of the marks of `runs`, those a run of `line` takes with it. */
+  private unmarkOwn(
+    orgId: string,
+    templateId: string,
+    runs: readonly string[],
+    line: MarksOfLine,
+  ): void {
+    const own = runs.filter((id) => this.goesWith(id, line, orgId, templateId));
+    for (const id of own) this.unmark(orgId, templateId, id);
+  }
+
+  /**
+   * Whether the mark of a run goes with those of `line`. One that does not
+   * say what its run masked may be of any other: it says no more of this
+   * line, whose last run names it (`superseded`), and stays for the others.
+   */
+  private goesWith(runId: string, line: MarksOfLine, orgId: string, templateId: string): boolean {
+    return line === undefined || (this.lineOfRun(orgId, templateId, runId) ?? null) === line;
   }
 
   /** Keep that run `runId` said where it got, in place of `dead` and of the run that spoke before it. */
@@ -772,27 +945,34 @@ export class MaskingCheckpointStore {
     templateId: string,
     runId: string,
     dead: readonly string[],
+    line: MarksOfLine,
   ): void {
-    const before = this.lastSettled(orgId, templateId);
+    const before = this.lastSettled(orgId, templateId, line);
     const took = [
       ...dead,
       ...(typeof before === 'object' ? [before.runId, ...before.superseded] : []),
     ];
     const superseded = [...new Set(took)].filter((id) => id !== runId).slice(0, MAX_SUPERSEDED);
     this.configStore.set(
-      `${SETTLED_PREFIX}${orgId}:${templateId}`,
+      this.settledKey(orgId, templateId, line),
       { runId, superseded },
       CHECKPOINT_CATEGORY,
     );
   }
 
   /**
-   * The last run of the template on the org that said where it got, by name,
-   * and the runs it took the place of; `unread` for an entry that does not
-   * read as one.
+   * The last run of the line that said where it got, by name, and the runs it
+   * took the place of; `unread` for an entry that does not read as one.
+   *
+   * @param line - The line; none for what an earlier version kept of the
+   *   template, whatever its objects.
    */
-  lastSettled(orgId: string, templateId: string): MaskingSettled | 'unread' | undefined {
-    const key = `${SETTLED_PREFIX}${orgId}:${templateId}`;
+  lastSettled(
+    orgId: string,
+    templateId: string,
+    line?: string | null,
+  ): MaskingSettled | 'unread' | undefined {
+    const key = this.settledKey(orgId, templateId, line);
     if (!this.configStore.has(key)) return undefined;
     const parsed = settledSchema.safeParse(this.configStore.get(key));
     return parsed.success ? parsed.data : 'unread';
@@ -805,8 +985,9 @@ export class MaskingCheckpointStore {
    * @throws When the store cannot keep it: the run then writes nothing.
    */
   markWriting(mark: MaskingWritingMark): void {
+    const [plain, ofLine] = this.markKeysOf(mark.orgId, mark.templateId, mark.runId);
     this.configStore.set(
-      this.markKey(mark.orgId, mark.templateId, mark.runId),
+      mark.run?.asked ? ofLine : plain,
       writingMarkSchema.parse(mark),
       CHECKPOINT_CATEGORY,
     );
@@ -818,19 +999,48 @@ export class MaskingCheckpointStore {
    * not read as a mark. A mark is of the run it names, whatever key it is
    * under: one filed under the number of another run was refused every resume
    * and, taken back by its own, outlived it.
+   *
+   * @param line - The line whose marks are read, with those that do not say
+   *   what their run masked and that no run of the line took the place of;
+   *   `null` for those alone; every one when it is left out.
    */
-  writingMarks(orgId: string, templateId: string): MaskingWritingMarks {
+  writingMarks(orgId: string, templateId: string, line?: MarksOfLine): MaskingWritingMarks {
     const marks = new Map<string, MaskingWritingMark>();
     for (const { key, mark } of this.marksKept(orgId, templateId)) {
       // Kept twice, the one under its own number is the one its run dates.
-      if (key === this.markKey(orgId, templateId, mark.runId) || !marks.has(mark.runId)) {
+      if (this.markKeysOf(orgId, templateId, mark.runId).includes(key) || !marks.has(mark.runId)) {
         marks.set(mark.runId, mark);
       }
     }
     const unreadRuns = this.markKeys(orgId, templateId)
       .filter((key) => !writingMarkSchema.safeParse(this.configStore.get(key)).success)
-      .map((key) => key.slice(this.markKey(orgId, templateId, '').length));
-    return { marks: [...marks.values()], unread: unreadRuns.length > 0, unreadRuns };
+      .map((key) => this.runOfKey(orgId, templateId, key));
+    const of = this.sayingOf(orgId, templateId, line);
+    const unreadOf = unreadRuns.filter(of);
+    return {
+      marks: [...marks.values()].filter((mark) => of(mark.runId)),
+      unread: unreadOf.length > 0,
+      unreadRuns: unreadOf,
+    };
+  }
+
+  /**
+   * Whether the mark of a run says something of `line`: of that line, or of
+   * a run that does not say what it masked, whose place the last run of the
+   * line has not taken. Every mark, when no line is named.
+   */
+  private sayingOf(
+    orgId: string,
+    templateId: string,
+    line: MarksOfLine,
+  ): (runId: string) => boolean {
+    if (line === undefined) return () => true;
+    const settled = line === null ? undefined : this.lastSettled(orgId, templateId, line);
+    return (runId) => {
+      const own = this.lineOfRun(orgId, templateId, runId);
+      if (own !== undefined) return own === line;
+      return typeof settled !== 'object' || !settled.superseded.includes(runId);
+    };
   }
 
   /**
@@ -838,15 +1048,20 @@ export class MaskingCheckpointStore {
    * among them, but those of runs still writing.
    *
    * @param alive - Whether the run a mark is of still writes.
+   * @param line - The line whose marks go; `null` for those that do not say
+   *   what their run masked; every one's when it is left out.
    */
   forgetMarks(
     orgId: string,
     templateId: string,
     alive: (mark: MaskingWritingMark) => boolean,
+    line?: MarksOfLine,
   ): void {
     for (const key of this.markKeys(orgId, templateId)) {
       const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
-      if (!parsed.success || !alive(parsed.data)) this.configStore.delete(key);
+      if (parsed.success && alive(parsed.data)) continue;
+      const runId = parsed.success ? parsed.data.runId : this.runOfKey(orgId, templateId, key);
+      if (this.goesWith(runId, line, orgId, templateId)) this.configStore.delete(key);
     }
   }
 
@@ -860,13 +1075,12 @@ export class MaskingCheckpointStore {
     templateId: string,
     runId: string,
   ): MaskingWritingMark | 'unread' | undefined {
-    const key = this.markKey(orgId, templateId, runId);
-    if (
-      this.configStore.has(key) &&
-      !writingMarkSchema.safeParse(this.configStore.get(key)).success
-    ) {
-      return 'unread';
-    }
+    const unread = this.markKeysOf(orgId, templateId, runId).some(
+      (key) =>
+        this.configStore.has(key) &&
+        !writingMarkSchema.safeParse(this.configStore.get(key)).success,
+    );
+    if (unread) return 'unread';
     return this.writingMarks(orgId, templateId).marks.find((mark) => mark.runId === runId);
   }
 
@@ -887,18 +1101,141 @@ export class MaskingCheckpointStore {
   unmark(orgId: string, templateId: string, runId: string | undefined = this.by): void {
     if (runId === undefined) return;
     const kept = this.marksKept(orgId, templateId);
-    const own = this.markKey(orgId, templateId, runId);
     const keys = kept.filter(({ mark }) => mark.runId === runId).map(({ key }) => key);
-    if (!kept.some(({ key }) => key === own)) keys.push(own);
+    // Under its own number, one that does not read is its own; one of another run is not.
+    for (const own of this.markKeysOf(orgId, templateId, runId)) {
+      if (!kept.some(({ key }) => key === own)) keys.push(own);
+    }
     for (const key of keys) this.configStore.delete(key);
   }
 
-  private key(orgId: string, templateId: string): string {
-    return `${CHECKPOINT_PREFIX}${orgId}:${templateId}`;
+  /** The key of a line's checkpoint; the one an earlier version wrote, when none is named. */
+  private key(orgId: string, templateId: string, line?: string): string {
+    return `${CHECKPOINT_PREFIX}${orgId}:${templateId}${line === undefined ? '' : `:${line}`}`;
   }
 
-  private markKey(orgId: string, templateId: string, runId: string): string {
-    return `${WRITING_PREFIX}${orgId}:${templateId}:${runId}`;
+  private settledKey(orgId: string, templateId: string, line: MarksOfLine): string {
+    return `${SETTLED_PREFIX}${orgId}:${templateId}${line ? `:${line}` : ''}`;
+  }
+
+  /** Every checkpoint kept of the template on the org that reads as one, the last kept last. */
+  private kept(orgId: string, templateId: string): MaskingPoint[] {
+    const first = this.key(orgId, templateId);
+    return this.configStore
+      .getKeysByPrefix(first)
+      .filter((key) => key === first || key.startsWith(`${first}:`))
+      .flatMap((key): MaskingPoint[] => {
+        const parsed = checkpointSchema.safeParse(this.configStore.get(key));
+        if (!parsed.success) return [];
+        const checkpoint = parsed.data;
+        if (checkpoint.orgId !== orgId || checkpoint.templateId !== templateId) return [];
+        const line = this.lineOf(checkpoint);
+        return [{ key, checkpoint, ...(line !== undefined ? { line } : {}) }];
+      })
+      .sort((a, b) => Date.parse(a.checkpoint.savedAt) - Date.parse(b.checkpoint.savedAt));
+  }
+
+  /**
+   * Of the checkpoints kept of a template, those of a run: of its line, or,
+   * of one that does not say its filter, of the same rules, objects and
+   * filter by its fingerprint, or of the same run by its id; and the others.
+   */
+  private ownOf(
+    orgId: string,
+    templateId: string,
+    run: { line?: string; fingerprint?: string; id?: string },
+  ): { own: MaskingPoint[]; others: MaskingPoint[] } {
+    const own: MaskingPoint[] = [];
+    const others: MaskingPoint[] = [];
+    for (const point of this.kept(orgId, templateId)) {
+      const { fingerprint, id } = point.checkpoint;
+      const mine =
+        point.line !== undefined && run.line !== undefined
+          ? point.line === run.line
+          : fingerprint === run.fingerprint || id === run.id;
+      (mine ? own : others).push(point);
+    }
+    return { own, others };
+  }
+
+  private lineOf(checkpoint: MaskingCheckpoint): string | undefined {
+    const { asked, objects, id, setId } = checkpoint;
+    return (
+      asked?.line ??
+      this.lineSaid(
+        objects.map((o) => o.objectApiName),
+        id,
+        setId,
+      )
+    );
+  }
+
+  /**
+   * The line of a run an earlier version kept without it: its objects, and
+   * the filter its snapshot, or its set of slices, says it was held to.
+   * Nothing when neither is kept. A run of several objects is held to no
+   * filter: one goes with one object.
+   */
+  lineSaid(objects: readonly string[], runId: string, setId?: string): string | undefined {
+    if (objects.length > 1) return maskingLineOf(objects);
+    const filter = objects.length === 1 ? this.filterKept(runId, setId) : undefined;
+    return filter && maskingLineOf(objects, filter.where);
+  }
+
+  /**
+   * The filter a run of one object was held to, as its set of slices, or its
+   * snapshot, says it; nothing when neither is kept.
+   */
+  filterKept(runId: string, setId?: string): { where?: string } | undefined {
+    const objects =
+      setId !== undefined
+        ? new BackupSetStore(this.configStore).get(setId)?.objects
+        : this.configStore.get<{ objects?: Array<{ where?: unknown }> }>(
+            `${BACKUP_PREFIX}${runId}-snapshot`,
+          )?.objects;
+    if (!Array.isArray(objects)) return undefined;
+    const where = objects.length === 1 ? objects[0]?.where : undefined;
+    return typeof where === 'string' ? { where } : {};
+  }
+
+  /**
+   * The line of a run by its mark: the one noted in it or, of a mark an
+   * earlier version left, or that does not read, the one its objects and its
+   * filter give. A snapshot names no object it found empty: without the
+   * objects of the run, only a filter, which goes with one, says it was of
+   * that one alone. Nothing when neither says it.
+   */
+  lineOfRun(orgId: string, templateId: string, runId: string): string | undefined {
+    const mark = this.marksKept(orgId, templateId).find((one) => one.mark.runId === runId)?.mark;
+    if (mark?.run?.asked) return mark.run.asked.line;
+    const first = mark?.carriesOn ?? runId;
+    if (mark?.run) return this.lineSaid(mark.run.objects, first);
+    const where = this.filterKept(first)?.where;
+    // The filter that holds Account to its person accounts is of a run over other objects too.
+    const own = where !== undefined && where !== `${PERSON_ACCOUNT_FLAG} = true`;
+    return own ? this.lineSaid(this.objectsKept(first), first) : undefined;
+  }
+
+  /** The objects the snapshot of a run holds rows of; none when it is not kept. */
+  objectsKept(runId: string): string[] {
+    const kept = this.configStore.get<{ objects?: Array<{ objectApiName?: unknown }> }>(
+      `${BACKUP_PREFIX}${runId}-snapshot`,
+    )?.objects;
+    return (Array.isArray(kept) ? kept : []).flatMap(({ objectApiName }) =>
+      typeof objectApiName === 'string' ? [objectApiName] : [],
+    );
+  }
+
+  /** The keys the mark of a run may be under: of one that notes no line, and of one that does. */
+  private markKeysOf(orgId: string, templateId: string, runId: string): [string, string] {
+    const of = `${orgId}:${templateId}:${runId}`;
+    return [`${WRITING_PREFIX}${of}`, `${LINE_WRITING_PREFIX}${of}`];
+  }
+
+  /** The run a mark is of, by the key it is under. */
+  private runOfKey(orgId: string, templateId: string, key: string): string {
+    const under = this.markKeysOf(orgId, templateId, '').find((prefix) => key.startsWith(prefix));
+    return key.slice(under?.length ?? 0);
   }
 
   /** The marks that name the template and the org, each with the key it is under. */
@@ -906,7 +1243,10 @@ export class MaskingCheckpointStore {
     orgId: string,
     templateId: string,
   ): Array<{ key: string; mark: MaskingWritingMark }> {
-    return this.configStore.getKeysByPrefix(WRITING_PREFIX).flatMap((key) => {
+    const keys = [WRITING_PREFIX, LINE_WRITING_PREFIX].flatMap((prefix) =>
+      this.configStore.getKeysByPrefix(prefix),
+    );
+    return keys.flatMap((key) => {
       const parsed = writingMarkSchema.safeParse(this.configStore.get(key));
       return parsed.success && parsed.data.orgId === orgId && parsed.data.templateId === templateId
         ? [{ key, mark: parsed.data }]
@@ -920,8 +1260,8 @@ export class MaskingCheckpointStore {
    * read as a mark.
    */
   private markKeys(orgId: string, templateId: string): string[] {
-    const under = this.configStore
-      .getKeysByPrefix(this.markKey(orgId, templateId, ''))
+    const under = this.markKeysOf(orgId, templateId, '')
+      .flatMap((prefix) => this.configStore.getKeysByPrefix(prefix))
       .filter((key) => !writingMarkSchema.safeParse(this.configStore.get(key)).success);
     return [...this.marksKept(orgId, templateId).map(({ key }) => key), ...under];
   }

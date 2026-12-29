@@ -281,13 +281,22 @@ import {
 import {
   MaskingJournals,
   type MaskingStanding,
-  type MaskingStopped,
   type MaskingWriteAhead,
 } from '../../modules/dataops/maskingWriteAhead.js';
+import {
+  askedOfMasking,
+  maskingLineOf,
+  type AskedOfMasking,
+} from '../../modules/dataops/maskingLine.js';
+import {
+  MaskingsWaiting,
+  othersAtEndSentence,
+  waitingWays,
+} from '../../modules/dataops/maskingsWaiting.js';
 import { snapshotsOfRuns } from '../../modules/dataops/maskingRebuilt.js';
 import * as resumes from '../../modules/dataops/maskingResume.js';
 import { keptNoValuesDetail, valuesKeptIn } from '../../modules/dataops/valuesKept.js';
-import { givenUpMessage, goesOnMessage } from '../../modules/dataops/stoppedRun.js';
+import { giveUpMasking } from './giveUpMasking.js';
 import {
   NOTHING_TO_RESUME,
   offerResume,
@@ -1395,6 +1404,15 @@ export class DataOpsHandler implements DomainHandler {
     writtenByOthers: (orgId) => maskingsElsewhere(runOrgIdOf(orgId, this.deps.orgManager)),
   });
 
+  /** The maskings that stopped before their end, whatever ran since: `maskingsWaiting.ts`. */
+  readonly waiting = new MaskingsWaiting({
+    checkpoints: () => new MaskingCheckpointStore(this.deps.configStore),
+    journals: this.journals,
+    sets: () => this.sliceSets,
+    templateOf: (templateId) => this.findTemplate(templateId),
+    slicesOn: (orgId) => this.sliceRunsOn.get(orgId),
+  });
+
   /**
    * HMAC key the masking engine falls back to for rules that carry no salt,
    * and the salt every hash rule is given (see `ruleConfig`).
@@ -1485,10 +1503,7 @@ export class DataOpsHandler implements DomainHandler {
       },
       detector: () => this.deps.infraServices?.piiDetector ?? new PIIDetector(),
       shippedObjects: defaultAutomaticObjects(ANONYMIZATION_TEMPLATES),
-      keptRules: (orgId) =>
-        this.journals
-          .adopted(orgId, AUTO_PERSONAL_TEMPLATE.id)
-          .keptRules(orgId, AUTO_PERSONAL_TEMPLATE.id),
+      keptRules: (orgId, asked) => this.waiting.rulesOf(orgId, AUTO_PERSONAL_TEMPLATE.id, asked),
     });
     return this.automaticPlansKept;
   }
@@ -3393,7 +3408,8 @@ export class DataOpsHandler implements DomainHandler {
     }
     this.sliceSets.delete(set.setId);
     if (set.kind === 'masking' && set.state === 'open' && set.templateId !== undefined) {
-      new MaskingCheckpointStore(this.deps.configStore).clear(set.orgId, set.templateId);
+      const { orgId, templateId, setId } = set;
+      new MaskingCheckpointStore(this.deps.configStore).clearSet({ orgId, templateId, setId });
     }
     await this.runKeys?.delete(set.setId).catch((err: unknown) => {
       this.deps.log(
@@ -5630,69 +5646,24 @@ export class DataOpsHandler implements DomainHandler {
     return held;
   }
 
-  /** The last run of whole objects of a template on an org that did not end, when one is kept. */
-  stoppedRunOf(orgId: string, templateId: string): MaskingStopped {
-    return this.journals.stopped(orgId, templateId);
-  }
-
-  /**
-   * Give up the run of whole objects of a template that stopped on an org:
-   * what the store keeps of it goes, and its snapshot stays until the
-   * retention takes it. Nothing is written to the org.
-   */
-  private giveUpWholeRun({ orgId, templateId }: MaskingAsked, replies: MaskingReplies): void {
-    const { stopped: given, goesOn } = this.journals.giveUp(orgId, templateId);
-    if (!given) {
-      const none =
-        `No masking run of this template is open or stopped on ${this.orgNameOf(orgId)}: ` +
-        'there is nothing to give up.';
-      const code = goesOn === undefined ? SLICE_REFUSAL.nothingToAbandon : BACKUP_BUSY;
-      replies.refused(new Error(goesOn === undefined ? none : goesOnMessage(goesOn)), { code });
-      return;
-    }
-    this.deps.log(`[INFO] dataops: masking run ${given.runId ?? '(unread)'} given up`);
-    replies.ended({
-      templateId,
-      status: 'success',
-      recordsProcessed: 0,
-      recordsFailed: 0,
-      recordsNotMasked: 0,
-      objects: [],
-      message: givenUpMessage(given, {
-        orgName: this.orgNameOf(orgId),
-        restore: this.words.ways(replies.voice).restore,
-        isKept: (id) => this.deps.configStore.has(`backup:${id}`),
-      }),
-      errors: [],
-      abandoned: true,
-    });
-  }
-
   /**
    * Give up the set of slices of a template left open on an org: nothing more
    * is masked, its key and its checkpoint go, and its slices stay, as a
    * restore reads them, until the retention takes them. Nothing is written
    * to the org.
    */
-  private async abandonSliceSet(
-    set: BackupSet | undefined,
-    payload: MaskingAsked,
-    replies: MaskingReplies,
-  ): Promise<void> {
-    if (!set) {
-      this.giveUpWholeRun(payload, replies);
-      return;
-    }
-    if (this.sliceRunsOn.get(payload.orgId) === set.setId) {
-      replies.refused(new Error(this.busyMessage(payload.orgId, '')), { code: BACKUP_BUSY });
+  private async abandonSliceSet(set: BackupSet, replies: MaskingReplies): Promise<void> {
+    const { orgId, templateId = '', setId } = set;
+    if (this.sliceRunsOn.get(orgId) === setId) {
+      replies.refused(new Error(this.busyMessage(orgId, '')), { code: BACKUP_BUSY });
       return;
     }
     set.state = 'abandoned';
     set.lastActivityAt = new Date().toISOString();
     this.sliceSets.save(set);
-    const org = dataChangeOrgOfRegistry(this.deps, payload.orgId);
+    const org = dataChangeOrgOfRegistry(this.deps, orgId);
     await keepDataChange(org, { kind: 'finished', of: set.setId }, this.deps.log, set.setId);
-    new MaskingCheckpointStore(this.deps.configStore).clear(payload.orgId, payload.templateId);
+    new MaskingCheckpointStore(this.deps.configStore).clearSet({ orgId, templateId, setId });
     await this.runKeys?.delete(set.setId).catch((err: unknown) => {
       this.deps.log(
         `[WARN] dataops: the key of set ${set.setId} was not deleted: ${extractErrorMessage(err)}`,
@@ -5702,7 +5673,7 @@ export class DataOpsHandler implements DomainHandler {
     const ways = this.words.ways(replies.voice);
     this.deps.log(`[INFO] dataops: set ${set.setId} given up, ${reached}`);
     replies.ended({
-      templateId: payload.templateId,
+      templateId,
       status: 'success',
       recordsProcessed: 0,
       recordsFailed: 0,
@@ -5806,9 +5777,11 @@ export class DataOpsHandler implements DomainHandler {
     let automatic: AutomaticMaskingPlan | undefined;
     /** Of a resume of it, the fields personal in the org since that run began, which it leaves. */
     let since: RecognizedSince | undefined;
-    /** The rules a checkpoint of the run keeps: the automatic template's, which no store holds. */
-    const rulesKept = (): { rules?: AnonymizationTemplateRule[] } =>
-      template !== undefined && automatic !== undefined ? { rules: [...template.rules] } : {};
+    /** What a checkpoint of the run keeps of what it was asked, and the automatic template's rules, which no store holds. */
+    const rulesKept = (): { asked: AskedOfMasking; rules?: AnonymizationTemplateRule[] } => ({
+      asked: askedOfMasking(payload, plannedObjects),
+      ...(template !== undefined && automatic !== undefined ? { rules: [...template.rules] } : {}),
+    });
     /** What the run is, as its note and its snapshot keep it (`maskingRebuilt.ts`). */
     const runKept = (snapshot: boolean): MaskingRunKept => ({
       fingerprint,
@@ -6038,7 +6011,8 @@ export class DataOpsHandler implements DomainHandler {
       checkpointSettled = true;
       // A run of every record read to its end says where the org stands, whatever died before it.
       const whole = carriesOn === undefined && !sliceSet && tallies.every((t) => t.done);
-      const checkpoints = this.journals.settling(operationId, whole);
+      const { line } = rulesKept().asked;
+      const checkpoints = this.journals.settling(operationId, whole, { line, fingerprint });
       // What it left for want of a copy, a resume would find in no snapshot either.
       const toResume = rowsToResume(tallies);
       // A call whose answer never came may have changed the org as well.
@@ -6086,6 +6060,7 @@ export class DataOpsHandler implements DomainHandler {
           fingerprint,
           savedAt: new Date().toISOString(),
           objects,
+          left: toResume,
           // The names the run made up, counted: a resume gives none of them
           // again. A resume of a run that kept none adds its own to nothing.
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
@@ -6124,6 +6099,7 @@ export class DataOpsHandler implements DomainHandler {
           fingerprint,
           savedAt: new Date().toISOString(),
           objects: work.map((w) => w.progress),
+          left: rowsToResume(tallies),
           ...(drawing ? { namesGiven: drawing.namesGiven() } : {}),
           setId: sliceSet.setId,
           ...historyKept(),
@@ -6176,11 +6152,14 @@ export class DataOpsHandler implements DomainHandler {
       }
       // Before the template is looked for: its set is given up once it is gone.
       if (payload.abandon === true) {
-        await this.abandonSliceSet(
-          this.sliceSets.openFor(payload.orgId, payload.templateId),
-          payload,
-          replies,
-        );
+        await giveUpMasking(this.waiting, payload, replies, {
+          orgName: this.orgNameOf(payload.orgId),
+          onCommandLine: this.onCommandLine,
+          restore: this.words.ways(replies.voice).restore,
+          isKept: (id) => this.deps.configStore.has(`backup:${id}`),
+          log: this.deps.log,
+          giveUpSet: (set) => this.abandonSliceSet(set, replies),
+        });
         return;
       }
       // The automatic template's rules: those of the stopped run it resumes,
@@ -6189,7 +6168,7 @@ export class DataOpsHandler implements DomainHandler {
       if (template !== undefined && isAutomaticTemplate(template)) {
         const { orgId, objects, resumeFrom } = payload;
         const read = replies.voice === 'step' ? 'again' : 'kept';
-        const resumes = resumeFrom !== undefined;
+        const resumes = resumeFrom !== undefined ? payload : undefined;
         const planned = await this.automaticPlans.ofRun(orgId, objects, read, resumes);
         if ('changed' in planned) {
           replies.refused(new Error(planned.changed), { code: MASKING_RULES_CHANGED });
@@ -6238,9 +6217,9 @@ export class DataOpsHandler implements DomainHandler {
         replies.refused(
           new Error(
             why ??
-              'There is nothing to resume: the run has finished since, another run of this ' +
-                'template has stopped since, its rules have changed, or the slices it masked ' +
-                'expired. Apply masks every record of its objects.',
+              'There is nothing to resume: the run has finished since, another run of these ' +
+                'objects and this filter has stopped since, its rules have changed, or the ' +
+                'slices it masked expired. Apply masks every record of its objects.',
           ),
           { code: NOTHING_TO_RESUME },
         );
@@ -6254,14 +6233,17 @@ export class DataOpsHandler implements DomainHandler {
         });
       };
 
+      const { orgId, templateId } = payload;
       /** Where the run this one resumes stopped; a run asked for whole starts from nothing. */
       let resumed: MaskingCheckpoint | undefined;
       // Where a run killed before this one got, from its journal, before anything is read of it.
-      const { checkpoints, refusal } = this.journals.reading(payload.orgId, payload.templateId);
+      const lines = plans.map((objects) => maskingLineOf(objects, where));
+      const { checkpoints, refusal } = this.journals.reading(orgId, templateId, lines);
+      const beside = this.waiting.beside(orgId, templateId);
       if (payload.resumeFrom !== undefined) {
         resumed = fingerprints
-          .map((kept) => checkpoints.load(payload.orgId, payload.templateId, kept))
-          .find((checkpoint) => checkpoint?.id === payload.resumeFrom);
+          .map((kept) => checkpoints.load(orgId, templateId, kept, payload.resumeFrom))
+          .find((checkpoint) => checkpoint !== undefined);
         // Another run since, a run that finished, or rules edited since: what
         // the page offered to resume is not where the org stands, and a run
         // from the first row would mask again what was masked. Of whole
@@ -6290,13 +6272,14 @@ export class DataOpsHandler implements DomainHandler {
         if (uncopied !== undefined) {
           refuseResume(uncopied.message);
           // Never to be resumed, what the store kept of it is of no use.
-          if (uncopied.gone) this.journals.forget(payload.orgId, payload.templateId);
+          if (uncopied.gone) this.journals.forget(orgId, templateId, resumed.id);
           return;
         }
       }
       // A new run of the template while its set of slices is open is refused
-      // before anything is counted: the run is resumed, or the set given up.
-      if (openSet && resumed?.setId !== openSet.setId) {
+      // before anything is counted: the run is resumed, or the set given up. A
+      // run of whole objects that stopped, of others, is resumed beside it.
+      if (openSet && !resumed) {
         refuseBeforeCount(SLICE_REFUSAL.runOpen, this.words.runOpen(openSet, replies.voice));
         return;
       }
@@ -6968,9 +6951,9 @@ export class DataOpsHandler implements DomainHandler {
             copies,
           );
       // Its head written before the first call, in place of the journal the run's start adopted.
-      const { orgId, templateId } = payload;
       const standing = (): MaskingStanding => ({
         objects: work.map((w) => w.progress),
+        left: rowsToResume(tallies),
         ...historyKept(),
       });
       journal = sliceSet
@@ -7977,6 +7960,12 @@ export class DataOpsHandler implements DomainHandler {
       const slicesSaid = sliceSet
         ? this.words.ended(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
         : '';
+      const whole = !resumed && where === undefined && status === 'success';
+      const others = beside.atEnd({
+        id: carriesOn ?? operationId,
+        setId: sliceSet?.setId,
+        ...(whole ? { whole: { rules: rulesOfRun, objects: plannedObjects } } : {}),
+      });
       const message =
         ranMessage +
         resumes.alreadyMaskedSentence(tallies) +
@@ -7989,9 +7978,11 @@ export class DataOpsHandler implements DomainHandler {
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
         people.notReadSentence(copies?.snapshotId ?? sliceSet?.setId) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +
-        (historyWords ? ` ${historyWords}` : '');
+        (historyWords ? ` ${historyWords}` : '') +
+        othersAtEndSentence(others, waitingWays(replies.voice, this.onCommandLine));
       replies.ended({
         templateId: payload.templateId,
+        ...others,
         anonymizationMode: automatic ? 'everything' : 'standard',
         ...(automatic ? { automatic } : {}),
         ...since,
@@ -8226,12 +8217,13 @@ export class DataOpsHandler implements DomainHandler {
       // The automatic template's rules, as Preview showed them or the org gives them now; of
       // the run that stopped, those a resume masks with.
       const ofLast = isAutomaticTemplate(template)
-        ? this.automaticPlans.frozen(parsed.orgId)
+        ? this.automaticPlans.frozen(parsed.orgId, parsed)
         : undefined;
       let automatic: AutomaticMaskingPlan | undefined;
       if (isAutomaticTemplate(template)) {
         const plans = this.automaticPlans;
-        const planned = await plans.of(parsed.orgId, parsed.objects, 'kept', asResume);
+        const resumes = asResume ? parsed : undefined;
+        const planned = await plans.of(parsed.orgId, parsed.objects, 'kept', resumes);
         template = planned.template;
         automatic = planned.plan;
       }
@@ -8393,8 +8385,10 @@ export class DataOpsHandler implements DomainHandler {
         openSet,
       );
       const plan = await planOnce?.();
+      const waiting = this.waiting.saidOn(parsed.orgId);
       const response = buildResponse(this.deps, msg, 'dataops:anonymize:coverage:response', {
         templateId: parsed.templateId,
+        ...(waiting.length > 0 ? { waiting } : {}),
         ...(backup
           ? { backup: { operationId: backup.operationId, timestamp: backup.timestamp } }
           : {}),
@@ -8439,7 +8433,9 @@ export class DataOpsHandler implements DomainHandler {
         ...(openSet ? { openSet } : {}),
       },
       {
-        reading: this.journals.reading(asked.orgId, asked.templateId),
+        reading: this.journals.reading(asked.orgId, asked.templateId, [
+          maskingLineOf(planned, where),
+        ]),
         lost: (checkpoint) => this.valuesLost(checkpoint, openSet),
         // An org that would not say of a field says it to the resume itself.
         stopped: (objects) =>
@@ -8467,7 +8463,7 @@ export class DataOpsHandler implements DomainHandler {
     checkpoint: MaskingCheckpoint,
     openSet: BackupSet | undefined,
   ): Promise<ResumeRefused | undefined> {
-    if (!openSet) return this.snapshotLost(checkpoint);
+    if (!openSet || checkpoint.setId === undefined) return this.snapshotLost(checkpoint);
     const voice = this.onCommandLine ? undefined : 'page';
     if ((await this.keyOfSet(openSet)) === undefined) {
       return { code: SLICE_REFUSAL.keyLost, message: this.words.keyLost(openSet, voice) };

@@ -35,6 +35,7 @@ export * from './checkpoint.messages.js';
 export * from './recovery.messages.js';
 export * from './maskingVerify.messages.js';
 export * from './localCopies.messages.js';
+export * from './maskingWaiting.messages.js';
 export * from './run.messages.js';
 
 import type {
@@ -335,6 +336,10 @@ import type {
   DataOpsAnonymizeVerifyOpenResponse,
 } from './maskingVerify.messages.js';
 import type { DataOpsCopiesRequest, DataOpsCopiesResponse } from './localCopies.messages.js';
+import type {
+  DataOpsMaskingsWaitingRequest,
+  DataOpsMaskingsWaitingResponse,
+} from './maskingWaiting.messages.js';
 import type {
   PipelineRunResponse,
   PipelineStepUpdate,
@@ -860,6 +865,7 @@ export type WebViewToExtensionMessage =
   | DataOpsAnonymizeVerifyExportRequest
   | DataOpsAnonymizeVerifyOpenRequest
   | DataOpsCopiesRequest
+  | DataOpsMaskingsWaitingRequest
   // Automation (pipeline + marketplace + migration + plugins)
   | PipelineExecuteRequest
   | PipelineListRequest
@@ -1187,6 +1193,7 @@ export type ExtensionToWebViewMessage =
   | DataOpsAnonymizeVerifyExportResponse
   | DataOpsAnonymizeVerifyOpenResponse
   | DataOpsCopiesResponse
+  | DataOpsMaskingsWaitingResponse
   | DataOpsAutomationResponse
   | DataOpsErrorResponse
   // Automation

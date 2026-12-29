@@ -23,6 +23,11 @@ import {
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { ANONYMIZATION_TEMPLATES } from '../templates/anonymizationTemplates.js';
 import { LiveOperationTracker } from '../../modules/monitor/LiveOperationTracker.js';
+import {
+  editStoppingPoint,
+  keptByEarlierVersion,
+  stoppingPointOf,
+} from '../../test/keptMaskings.js';
 
 // What the org runs as a masking or a restore writes its records: nothing,
 // as an org without flows or triggers on them answers. The gate reads it
@@ -90,6 +95,7 @@ function createMockDeps(): HandlerDeps {
       // and a store that throws there is a different test from the one each
       // case here is written for.
       getKeysByPrefix: vi.fn(() => [] as string[]),
+      has: vi.fn(() => false),
       // The template list reads the templates the user saved from here.
       getByCategory: vi.fn(() => ({})),
     } as unknown as HandlerDeps['configStore'],
@@ -3532,7 +3538,7 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
         }>;
       }
     | undefined {
-    return store.get(`anonymization:checkpoint:org-1:${templateId}`);
+    return stoppingPointOf(store, 'org-1', templateId);
   }
 
   /** The ids every update call sent, from call `from` on. */
@@ -4321,9 +4327,7 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
         const { conn } = orgStoppedAfterFirstPage(rows);
         await maskContacts(conn);
 
-        const kept = store.get<Record<string, unknown>>(
-          'anonymization:checkpoint:org-1:tpl-gdpr-standard',
-        );
+        const kept = stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard');
         const namesGiven = String(kept?.namesGiven);
         expect(namesGiven).toMatch(/^[A-Za-z0-9+/]+={0,2}$/);
         // Counts by name, compressed: a few kilobytes whatever the rows hold.
@@ -4338,12 +4342,14 @@ describe('DataOpsHandler — a masking run over more rows than a page', () => {
         const rows = peopleOf(2500);
         const { conn, update } = orgStoppedAfterFirstPage(rows);
         await maskContacts(conn);
-        const key = 'anonymization:checkpoint:org-1:tpl-gdpr-standard';
-        const kept = { ...store.get<Record<string, unknown>>(key) };
-        delete kept.namesGiven;
-        store.set(key, kept, 'anonymizationCheckpoints');
+        keptByEarlierVersion(store, 'org-1', 'tpl-gdpr-standard');
+        editStoppingPoint(store, 'org-1', 'tpl-gdpr-standard', ({ namesGiven, ...before }) => {
+          expect(namesGiven).toBeDefined();
+          return before;
+        });
+        const kept = stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard');
 
-        await maskContacts(conn, 'Sandbox', String(kept.id));
+        await maskContacts(conn, 'Sandbox', String(kept?.id));
 
         expect(written(update).ids.slice(2000)).toEqual(rows.slice(2000).map((r) => String(r.Id)));
         expect(unmaskedNames(rows)).toBe(0);

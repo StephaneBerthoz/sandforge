@@ -263,13 +263,18 @@ export class MaskingCalls {
     const keyOf = ({ id, digest }: UnconfirmedRow): string => `${idKey(id)} ${digest}`;
     const known = new Set(noted.flatMap(({ rows }) => rows.map(keyOf)));
     const checkpoints = this.deps.checkpoints();
-    const stopped = checkpoints.templatesOf(orgId).flatMap((templateId): CallLeft[] => {
-      const kept = this.deps.journals.adopted(orgId, templateId).stopped(orgId, templateId);
-      return (kept?.objects ?? []).flatMap(({ objectApiName, unconfirmed = [] }) => {
+    // Several of a template may have stopped, each of its own objects and filter.
+    const points = checkpoints
+      .templatesOf(orgId)
+      .flatMap((templateId) =>
+        this.deps.journals.adopted(orgId, templateId).points(orgId, templateId),
+      );
+    const stopped = points.flatMap(({ checkpoint }): CallLeft[] =>
+      checkpoint.objects.flatMap(({ objectApiName, unconfirmed = [] }) => {
         const rows = unconfirmed.filter((row) => !known.has(keyOf(row)));
-        return kept && rows.length > 0 ? [{ objectApiName, at: kept.savedAt, rows }] : [];
-      });
-    });
+        return rows.length > 0 ? [{ objectApiName, at: checkpoint.savedAt, rows }] : [];
+      }),
+    );
     return [...noted, ...stopped];
   }
 }

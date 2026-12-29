@@ -16,6 +16,7 @@ import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBacken
 import { inboundRequest } from '../../test/mockFactories.js';
 import { BackupRecordStore, nodeBackupFiles } from '../../modules/dataops/BackupRecordStore.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { stoppingPointOf } from '../../test/keptMaskings.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -29,7 +30,6 @@ vi.mock('../../core/connection/ConnectionHelper.js', () => ({
  */
 
 const TEMPLATE = 'tpl-auto-personal';
-const CHECKPOINT_KEY = `anonymization:checkpoint:org-1:${TEMPLATE}`;
 
 /** A contact of the org, its title the org's admin may classify later. */
 function contact(n: number, lastName: string): SlicedRow {
@@ -172,6 +172,9 @@ describe('the rules of the automatic template after a run that stopped', () => {
   const ofQuist = { objects: ['Contact'], where: "LastName LIKE 'Quist%'" };
   const ofZeller = { objects: ['Contact'], where: "LastName LIKE 'Zeller%'" };
 
+  /** Where the run of the test stopped, as the store keeps it. */
+  const stoppingPoint = () => stoppingPointOf<{ rules: unknown[] }>(config, 'org-1', TEMPLATE);
+
   /** A run that masks each contact it is asked but the refused one: its rules are kept. */
   async function runThatStops(asked: Record<string, unknown> = ofQuist, masked = 1): Promise<void> {
     const { payload } = await send('dataops:anonymize', { ...asked, snapshot: true }, 'run-1');
@@ -180,7 +183,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
       recordsProcessed: masked,
       recordsNotMasked: 1,
     });
-    expect(config.get<{ rules: unknown[] }>(CHECKPOINT_KEY)?.rules.length).toBeGreaterThan(0);
+    expect(stoppingPoint()?.rules.length).toBeGreaterThan(0);
   }
 
   /** What this machine keeps of a run to resume: its checkpoint, its notes, its journal. */
@@ -188,7 +191,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     const folder = path.join(dir, 'masking-journal');
     return [
       ...config.getKeysByPrefix('anonymization:checkpoint:'),
-      ...config.getKeysByPrefix('anonymization:writing:'),
+      ...config.getKeysByPrefix('anonymization:writing'),
       ...(existsSync(folder) ? readdirSync(folder) : []),
     ];
   }
@@ -366,7 +369,7 @@ describe('the rules of the automatic template after a run that stopped', () => {
     const { payload: said } = await send('dataops:anonymize:coverage', ofQuist, 'cover');
     expect(said).toMatchObject({ resumeRefusedCode: 'NOTHING_TO_RESUME', resumeGone: true });
     // Read alone, it is left where it is: the page says it for as long as it is asked.
-    expect(config.has(CHECKPOINT_KEY)).toBe(true);
+    expect(stoppingPoint()).toBeDefined();
 
     const refused = await send('dataops:anonymize', { ...ofQuist, resumeFrom: 'run-1' }, 'run-2');
     expect(refused).toMatchObject({

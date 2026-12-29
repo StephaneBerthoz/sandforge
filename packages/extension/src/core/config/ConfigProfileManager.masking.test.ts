@@ -26,6 +26,11 @@ function maskingState(store: ConfigStore): void {
     'anonymizationCheckpoints',
   );
   store.set(
+    'anonymization:writing-line:org-1:tpl-1:run-3',
+    { runId: 'run-3' },
+    'anonymizationCheckpoints',
+  );
+  store.set(
     'anonymization:settled:org-1:tpl-1',
     { runId: 'run-1', superseded: [] },
     'anonymizationCheckpoints',
@@ -73,6 +78,7 @@ describe('ConfigProfileManager — the anonymization templates of a profile', ()
           'anonymization:template:tpl-1': { id: 'tpl-1', name: 'Mine' },
           'anonymization:checkpoint:org-1:tpl-1': older.get('anonymization:checkpoint:org-1:tpl-1'),
           'anonymization:writing:org-1:tpl-1:run-2': { runId: 'run-2' },
+          'anonymization:writing-line:org-1:tpl-1:run-3': { runId: 'run-3' },
           'anonymization:settled:org-1:tpl-1': { runId: 'run-1', superseded: [] },
         },
       },
@@ -82,6 +88,6 @@ describe('ConfigProfileManager — the anonymization templates of a profile', ()
 
     expect(imported.entriesImported).toBe(1);
     expect(store.getKeysByPrefix('anonymization:')).toEqual(['anonymization:template:tpl-1']);
-    expect(imported.warnings).toHaveLength(3);
+    expect(imported.warnings).toHaveLength(4);
   });
 });

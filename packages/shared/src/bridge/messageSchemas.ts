@@ -365,6 +365,9 @@ const DataOpsMessages = [
   // What this machine keeps in clear of an org's records, read from its stores alone.
   msg('dataops:copies'),
   msg('dataops:copies:response'),
+  // The maskings that stopped before their end, whatever ran since.
+  msg('dataops:maskings-waiting'),
+  msg('dataops:maskings-waiting:response'),
   msg('dataops:automation'),
   msg('dataops:automation:response'),
   msg('precheck:pii-scan'),

@@ -1,0 +1,528 @@
+/**
+ * The maskings of an org that stopped before their end, whatever template,
+ * objects and filter each was given: what of them waits for its resume or to
+ * be given up.
+ *
+ * One was kept per template. Masking a lead with the template of a masking of
+ * contacts that had stopped made SandForge forget the contacts, and answer that
+ * nothing had stopped. Each is kept under its line now (`maskingLine.ts`), and
+ * they are read here together: a resume and a giving up are told which others
+ * wait, and each surface lists them.
+ */
+
+import {
+  SLICE_REFUSAL,
+  type AnonymizationTemplateRule,
+  type ListedAnonymizationTemplate,
+  type MaskingWaiting,
+} from '@sandforge/shared';
+
+import { ACCOUNT } from '../../core/common/platformRecords.js';
+import { isAutomaticTemplate } from './automaticTemplate.js';
+import {
+  maskingFingerprint,
+  rulesKeptWith,
+  type MaskingCheckpoint,
+  type MaskingCheckpointStore,
+} from './MaskingCheckpointStore.js';
+import type { DataOpsVoice } from './dataOpsAutomation.js';
+import { maskingLineOf } from './maskingLine.js';
+import type { MaskingJournals, MaskingLeft, MaskingStopped } from './maskingWriteAhead.js';
+import type { BackupSet, BackupSetStore } from './slices/backupSet.js';
+
+/** The code of a giving up that names none of the maskings that stopped, when there are several. */
+export const SEVERAL_MASKINGS_STOPPED = 'SEVERAL_MASKINGS_STOPPED';
+
+/** The most maskings a sentence names, the others counted. */
+const NAMED_AT_MOST = 3;
+
+/** A masking that stopped, or goes on, as this machine keeps it. */
+export interface KeptMasking extends MaskingLeft {
+  orgId: string;
+  templateId: string;
+  /** Of a run in slices, its set, open. */
+  set?: BackupSet;
+}
+
+/** What a run is asked for, as a request names it. */
+export interface MaskingScope {
+  objects?: readonly string[];
+  where?: string;
+}
+
+/** What the maskings that wait are read from. */
+export interface MaskingsWaitingDeps {
+  checkpoints: () => Pick<MaskingCheckpointStore, 'templatesOf'>;
+  journals: Pick<MaskingJournals, 'everyLeft' | 'giveUp' | 'templatesOf'>;
+  sets: () => Pick<BackupSetStore, 'list' | 'openFor'>;
+  /** A template kept, by its id. */
+  templateOf: (templateId: string) => ListedAnonymizationTemplate | undefined;
+  /** The set of slices a run of this window masks an org with now. */
+  slicesOn?: (orgId: string) => string | undefined;
+}
+
+/** A masking to give up, or why none is. */
+export type ToGiveUp =
+  | { given: KeptMasking }
+  /** None of the template is as asked; the others of the org, if any. */
+  | { none: true; others: KeptMasking[] }
+  /** Several are, and the request names none. */
+  | { several: KeptMasking[] };
+
+/** How the maskings that wait are dealt with, for whoever reads it. */
+export interface WaitingWays {
+  /** How one of them is given up, in a sentence's middle. */
+  giveUp: string;
+  /** How one is carried on, and given up: a sentence. */
+  both: string;
+  /** Set when whoever reads this lists them itself, each with its lines. */
+  listed?: true;
+}
+
+/**
+ * {@link WaitingWays}, on the page, in a pipeline's step or on the command line.
+ *
+ */
+export function waitingWays(voice: DataOpsVoice | undefined, onCommandLine: boolean): WaitingWays {
+  if (onCommandLine) {
+    const step = voice === 'step';
+    const flag = `${step ? 'sandforge dataops anonymize --org <alias> ' : ''}--abandon <its id>`;
+    return {
+      giveUp: flag,
+      both: `Its own line with --resume masks what it left, and ${flag} gives it up.`,
+      ...(step ? {} : { listed: true as const }),
+    };
+  }
+  const tab = voice === 'page' ? 'this tab' : 'the Masking tab of DataOps';
+  return {
+    giveUp: `Abandon, beside it on ${tab}`,
+    both: `Listed on ${tab}, with Resume and Abandon.`,
+  };
+}
+
+/** What is said as nothing is given up: under which code, and why. */
+export function notGivenUp(
+  found: Exclude<ToGiveUp, { given: KeptMasking }>,
+  asked: { abandonRun?: string } & MaskingScope,
+  said: { orgName: string; ways: WaitingWays; of: (one: KeptMasking) => MaskingWaiting },
+): { code: string; message: string } {
+  if ('several' in found) {
+    return {
+      code: SEVERAL_MASKINGS_STOPPED,
+      message:
+        `${found.several.length} maskings of this template stopped before their end on ` +
+        `${said.orgName}: ${maskingsInWords(found.several.map(said.of))}. Say which one to give ` +
+        `up: ${said.ways.giveUp}. Nothing was given up.`,
+    };
+  }
+  const what =
+    asked.abandonRun !== undefined
+      ? `No masking ${asked.abandonRun} is open or stopped on ${said.orgName}`
+      : asked.objects !== undefined || asked.where !== undefined
+        ? 'No masking run of this template, with these objects and this filter, is open or ' +
+          `stopped on ${said.orgName}`
+        : `No masking run of this template is open or stopped on ${said.orgName}`;
+  return {
+    code: SLICE_REFUSAL.nothingToAbandon,
+    message:
+      `${what}: there is nothing to give up.` +
+      othersWaitSentence(found.others.map(said.of), said.ways),
+  };
+}
+
+/** The last time a masking is known to have run, for their order. */
+function knownAt({ at, after }: KeptMasking): number {
+  return Date.parse(at ?? after ?? '') || 0;
+}
+
+/** Whether two lists name the same objects, whatever their order and their case. */
+function sameObjects(a: readonly string[], b: readonly string[]): boolean {
+  return maskingLineOf(a) === maskingLineOf(b);
+}
+
+/** Records a masking left, as it counted them, or its set; undefined when neither says. */
+function leftOf({ checkpoint, set }: KeptMasking): number | undefined {
+  if (checkpoint?.left !== undefined) return checkpoint.left;
+  if (!set || set.objects.some((o) => o.counted === undefined)) return undefined;
+  return set.objects.reduce((sum, o) => {
+    const done = o.slices.reduce((rows, s) => rows + s.masked + s.nothingToMask, 0);
+    return sum + Math.max(0, (o.counted ?? 0) - done);
+  }, 0);
+}
+
+/**
+ * How many records a masking left, counted in the org: those past where it
+ * stopped, those the org refused, and those of the call it stopped during.
+ * Undefined when the org would not count them, or nothing says the filter.
+ *
+ * @param countPast - The records of an object past a row, under a filter; null
+ *   when the org will not count them.
+ */
+export async function countedLeft(
+  checkpoint: MaskingCheckpoint,
+  where: string | undefined,
+  countPast: (
+    objectApiName: string,
+    afterId: string | undefined,
+    where: string | undefined,
+  ) => Promise<number | null>,
+): Promise<number | undefined> {
+  let left = 0;
+  for (const o of checkpoint.objects) {
+    left += o.refused.length + (o.unconfirmed?.length ?? 0);
+    if (o.done) continue;
+    const past = await countPast(o.objectApiName, o.afterId, where);
+    if (past === null) return undefined;
+    left += past;
+  }
+  return left;
+}
+
+/** The maskings of the orgs of a store that stopped before their end. */
+export class MaskingsWaiting {
+  /** @param deps - What they are read from. */
+  constructor(private readonly deps: MaskingsWaitingDeps) {}
+
+  /**
+   * The maskings of an org that did not end, the last to stop first: a run
+   * killed is read from its journal.
+   *
+   * @param templateId - Those of one template; of every one when absent.
+   */
+  keptOn(orgId: string, templateId?: string): KeptMasking[] {
+    const open = this.deps
+      .sets()
+      .list(orgId)
+      .filter((set) => set.kind === 'masking' && set.state === 'open');
+    const templates =
+      templateId !== undefined
+        ? [templateId]
+        : new Set([
+            ...this.deps.checkpoints().templatesOf(orgId),
+            ...this.deps.journals.templatesOf(orgId),
+            ...open.flatMap((set) => set.templateId ?? []),
+          ]);
+    return [...templates]
+      .flatMap((id) => {
+        const kept = this.deps.journals.everyLeft(orgId, id).flatMap((one): KeptMasking[] => {
+          const setId = one.checkpoint?.setId;
+          if (setId === undefined) return [{ ...one, orgId, templateId: id }];
+          // Where a run was in a set that is no longer open serves no resume.
+          const set = open.find((each) => each.setId === setId);
+          return set ? [this.ofSet(set, id, one)] : [];
+        });
+        const unplaced = open.filter(
+          (set) => set.templateId === id && !kept.some((one) => one.set?.setId === set.setId),
+        );
+        return [...kept, ...unplaced.map((set) => this.ofSet(set, id))];
+      })
+      .sort((a, b) => knownAt(b) - knownAt(a));
+  }
+
+  private ofSet(set: BackupSet, templateId: string, kept?: MaskingLeft): KeptMasking {
+    const [only, another] = set.objects;
+    return {
+      id: set.setId,
+      named: true,
+      ...(kept?.after === undefined ? { at: set.lastActivityAt } : {}),
+      objects: set.objects.map((o) => o.objectApiName),
+      ...(only && !another
+        ? {
+            asked: {
+              objects: [only.objectApiName],
+              ...(only.where !== undefined ? { where: only.where } : {}),
+            },
+          }
+        : {}),
+      ...kept,
+      orgId: set.orgId,
+      templateId,
+      set,
+      ...(this.deps.slicesOn?.(set.orgId) === set.setId ? { goesOn: set.setId } : {}),
+    };
+  }
+
+  /** One, as a surface says it. */
+  said(one: KeptMasking): MaskingWaiting {
+    const template = this.deps.templateOf(one.templateId);
+    const way = this.wayOf(one, template);
+    const where = one.asked?.where ?? way.resume?.where;
+    const left = leftOf(one);
+    return {
+      id: one.id,
+      ...(one.set ? { setId: one.set.setId } : {}),
+      templateId: one.templateId,
+      ...(template ? { templateName: template.name } : {}),
+      objects: [...one.objects],
+      ...(where !== undefined ? { where } : {}),
+      ...(one.line === undefined && !one.set && !way.resume
+        ? { filterUnknown: true as const }
+        : {}),
+      ...(one.at !== undefined ? { stoppedAt: one.at } : {}),
+      ...(one.after !== undefined ? { stoppedAfter: one.after } : {}),
+      ...(left !== undefined ? { left } : {}),
+      ...(one.goesOn !== undefined ? { goesOn: true as const } : {}),
+      ...way,
+    };
+  }
+
+  /** Those of an org, as a surface says them, the last to stop first. */
+  saidOn(orgId: string): MaskingWaiting[] {
+    return this.keptOn(orgId).map((one) => this.said(one));
+  }
+
+  /**
+   * What a run is asked for to carry one on, or why none does. An earlier
+   * version kept neither the objects its request named nor its filter: what
+   * it was asked for is what gives the run the rules, the objects and the
+   * filter it was kept for.
+   */
+  private wayOf(
+    one: KeptMasking,
+    template: ListedAnonymizationTemplate | undefined,
+  ): Pick<MaskingWaiting, 'resume' | 'notResumed'> {
+    const { checkpoint, asked, set } = one;
+    if (one.goesOn !== undefined) return {};
+    if (!checkpoint) return { notResumed: 'noPlace' };
+    if (!template) return { notResumed: 'templateGone' };
+    const automatic = isAutomaticTemplate(template);
+    const rules = automatic ? (rulesKeptWith(checkpoint) ?? []) : template.rules;
+    const ask = asked ?? askedWithoutFilter(one.objects, rules);
+    const matches =
+      maskingFingerprint(rules, one.objects, ask.where, set?.size) === checkpoint.fingerprint;
+    if (matches) {
+      return {
+        resume: {
+          ...(ask.objects ? { objects: [...ask.objects] } : {}),
+          ...(ask.where !== undefined ? { where: ask.where } : {}),
+        },
+      };
+    }
+    // With a filter that nothing says, whether the rules changed is not known either.
+    return one.line === undefined && !set ? {} : { notResumed: 'rulesChanged' };
+  }
+
+  /**
+   * The masking a request gives up: the one it names; the one that was given
+   * its objects and its filter; or, when it names none, the only one of its
+   * template.
+   */
+  toGiveUp(
+    asked: { orgId: string; templateId: string; abandonRun?: string } & MaskingScope,
+  ): ToGiveUp {
+    const { orgId, templateId, abandonRun } = asked;
+    if (abandonRun !== undefined) {
+      const given = this.named(orgId, abandonRun);
+      return given ? { given } : { none: true, others: this.keptOn(orgId) };
+    }
+    const ofTemplate = this.keptOn(orgId, templateId);
+    const scoped = asked.objects !== undefined || (asked.where?.trim() ?? '') !== '';
+    const found = scoped ? ofTemplate.filter((one) => isAsked(one, asked)) : ofTemplate;
+    const [given, another] = found;
+    if (another) return { several: found };
+    return given ? { given } : { none: true, others: this.keptOn(orgId) };
+  }
+
+  /** The masking of an org a run's id, or a set's, names. */
+  named(orgId: string, id: string): KeptMasking | undefined {
+    return this.keptOn(orgId).find((one) => one.id === id || one.set?.setId === id);
+  }
+
+  /**
+   * The rules a masking with the automatic template, whose rules no store
+   * holds, was given: of the one named, or of the one given these objects and
+   * this filter; of a run in slices left open otherwise.
+   */
+  rulesOf(
+    orgId: string,
+    templateId: string,
+    asked: MaskingScope & { resumeFrom?: string },
+  ): AnonymizationTemplateRule[] | undefined {
+    const kept = this.keptOn(orgId, templateId);
+    const one =
+      asked.resumeFrom !== undefined
+        ? kept.find(({ checkpoint }) => checkpoint?.id === asked.resumeFrom)
+        : (kept.find((each) => isAsked(each, asked)) ?? kept.find(({ set }) => set !== undefined));
+    return rulesKeptWith(one?.checkpoint);
+  }
+
+  /**
+   * The maskings of a template a run finds stopped as it begins, for what its
+   * end says of them.
+   */
+  beside(orgId: string, templateId: string): MaskingsBeside {
+    const kept = this.keptOn(orgId, templateId).filter((one) => one.goesOn === undefined);
+    return new MaskingsBeside(this, { orgId, templateId }, kept);
+  }
+
+  /** Give up one of whole objects: what is kept of it goes, unless it goes on. */
+  giveUp({ orgId, templateId, id }: KeptMasking): MaskingStopped {
+    return this.deps.journals.giveUp(orgId, templateId, id);
+  }
+}
+
+/** A run that ended, for what it says of the other maskings of its org. */
+export interface EndedMasking {
+  /** Its run, or the first of those it carries on, and its set. */
+  id: string;
+  setId?: string;
+  /**
+   * Of a run of every record of its objects, held to no filter, that masked
+   * them all: its rules and its objects.
+   */
+  whole?: { rules: readonly AnonymizationTemplateRule[]; objects: readonly string[] };
+}
+
+/** What the end of a run says of the other maskings of its org. */
+export interface OthersAtEnd {
+  /** Those it gave up, having masked what they left; absent when there are none. */
+  covered?: MaskingWaiting[];
+  /** Those that still wait; absent when none does. */
+  waiting?: MaskingWaiting[];
+}
+
+/** The maskings a run found stopped as it began: see {@link MaskingsWaiting.beside}. */
+export class MaskingsBeside {
+  /**
+   * @param waiting - Where they are read.
+   * @param run - The org and the template of the run.
+   * @param before - Those of its template that had stopped as it began.
+   */
+  constructor(
+    private readonly waiting: MaskingsWaiting,
+    private readonly run: { orgId: string; templateId: string },
+    private readonly before: readonly KeptMasking[],
+  ) {}
+
+  /**
+   * What the end of the run says of the others. Those it covers are given up,
+   * and said: a run of every record of the same objects, by the same rules,
+   * masked what they left, and their resume would mask it again, another way.
+   * Any other stays, and is named.
+   */
+  atEnd(ended: EndedMasking): OthersAtEnd {
+    const own = new Set([ended.id, ...(ended.setId !== undefined ? [ended.setId] : [])]);
+    const others = this.before.filter(({ id }) => !own.has(id));
+    const { whole } = ended;
+    const covered = whole ? others.filter((one) => isCovered(one, whole)) : [];
+    const said = covered.map((one) => this.waiting.said(one));
+    for (const one of covered) this.waiting.giveUp(one);
+    const waiting = this.waiting
+      .saidOn(this.run.orgId)
+      .filter(({ id, setId }) => !own.has(id) && !(setId !== undefined && own.has(setId)));
+    return {
+      ...(said.length > 0 ? { covered: said } : {}),
+      ...(waiting.length > 0 ? { waiting } : {}),
+    };
+  }
+}
+
+/**
+ * Whether a run of every record of `objects` masked what a masking that had
+ * stopped as it began left: of objects among its own, whatever filter held
+ * them, by the same rules. One in slices is ended by its set, and one that
+ * had field history still to delete keeps it.
+ */
+function isCovered(
+  { checkpoint, asked, objects, set }: KeptMasking,
+  run: NonNullable<EndedMasking['whole']>,
+): boolean {
+  if (!checkpoint || set || objects.length === 0) return false;
+  if (checkpoint.history?.pending.some(({ ids }) => ids.length > 0)) return false;
+  const masked = new Set(run.objects.map((name) => name.toLowerCase()));
+  if (!objects.every((name) => masked.has(name.toLowerCase()))) return false;
+  return (
+    maskingFingerprint(run.rules, objects, asked?.where) === checkpoint.fingerprint ||
+    everyRuleOf(checkpoint, run.rules)
+  );
+}
+
+/** What a run's end adds of {@link OthersAtEnd}, in words; empty when there are none. */
+export function othersAtEndSentence({ covered, waiting }: OthersAtEnd, ways: WaitingWays): string {
+  return coveredSentence(covered ?? []) + othersWaitSentence(waiting ?? [], ways);
+}
+
+/** Whether a run masks each field a checkpoint keeps the rules of the way it did. */
+function everyRuleOf(
+  { rules }: MaskingCheckpoint,
+  run: readonly AnonymizationTemplateRule[],
+): boolean {
+  const said = (rule: { fieldPattern: string; ruleType: string; config?: unknown }): string =>
+    JSON.stringify([rule.fieldPattern.toLowerCase(), rule.ruleType, rule.config ?? null]);
+  const known = new Set(run.map(said));
+  return rules !== undefined && rules.length > 0 && rules.every((rule) => known.has(said(rule)));
+}
+
+/** Whether a masking was given these objects and this filter. */
+function isAsked(one: KeptMasking, scope: MaskingScope): boolean {
+  const { asked } = one;
+  if (!asked) {
+    // An earlier version's: its filter is not known, nor whether its objects were named.
+    return scope.objects === undefined || sameObjects(one.objects, scope.objects);
+  }
+  if ((asked.where ?? '') !== (scope.where?.trim() ?? '')) return false;
+  if (scope.objects === undefined) return asked.objects === undefined;
+  return sameObjects(asked.objects ?? one.objects, scope.objects);
+}
+
+/**
+ * What a masking an earlier version kept was asked for, had it no filter: its
+ * template, when its rules name its objects, Account beside them for its
+ * person accounts; the objects otherwise.
+ */
+function askedWithoutFilter(
+  objects: readonly string[],
+  rules: readonly AnonymizationTemplateRule[],
+): { objects?: string[]; where?: string } {
+  const named = [...new Set(rules.map((rule) => rule.fieldPattern.split('.')[0] ?? ''))];
+  const others = objects.filter((name) => name.toLowerCase() !== ACCOUNT.toLowerCase());
+  return sameObjects(named, objects) || sameObjects(named, others) ? {} : { objects: [...objects] };
+}
+
+/** One, in a sentence: its run, its objects, whether it has a filter, and what it left. */
+function namedInWords(one: MaskingWaiting): string {
+  const of = one.setId !== undefined ? `set ${one.setId}` : `run ${one.id}`;
+  const held =
+    one.where !== undefined
+      ? ', held to a filter'
+      : one.filterUnknown
+        ? ', whose filter was not kept'
+        : '';
+  const left = one.left !== undefined ? `, ${one.left} record(s) left` : '';
+  return (
+    `${of} (${one.objects.join(', ') || 'objects not kept'}${held}, with ` +
+    `${one.templateName ?? 'a template deleted since'}${left})`
+  );
+}
+
+/** Several, in a sentence. */
+export function maskingsInWords(maskings: readonly MaskingWaiting[]): string {
+  const named = maskings.slice(0, NAMED_AT_MOST).map(namedInWords);
+  const more = maskings.length - named.length;
+  return named.join(', ') + (more > 0 ? `, and ${more} more` : '');
+}
+
+/** What a run's end says of the other maskings of the org that wait; empty when none does. */
+export function othersWaitSentence(
+  others: readonly MaskingWaiting[],
+  { both, listed }: WaitingWays,
+): string {
+  const waits = others.filter((one) => !one.goesOn);
+  if (waits.length === 0 || listed) return '';
+  const one = waits.length === 1;
+  return (
+    ` ${one ? 'Another masking' : `${waits.length} other maskings`} of the org stopped before ` +
+    `${one ? 'its' : 'their'} end and still ${one ? 'waits' : 'wait'}: ${maskingsInWords(waits)}. ` +
+    both
+  );
+}
+
+/** What a run says of those it gave up, whose records it masked; empty when there are none. */
+function coveredSentence(covered: readonly MaskingWaiting[]): string {
+  if (covered.length === 0) return '';
+  const one = covered.length === 1;
+  return (
+    ` It masked every record ${maskingsInWords(covered)} had left, with the same rules: ` +
+    `${one ? 'that one is' : 'those are'} given up, with nothing left to resume.`
+  );
+}

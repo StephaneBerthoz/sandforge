@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { MaskingCheckpointStore, unconfirmedRowOf } from './MaskingCheckpointStore.js';
+import { askedOfMasking } from './maskingLine.js';
 import { MaskingJournals, type MaskingJournalsDeps } from './maskingWriteAhead.js';
 
 const ORG = 'org-1';
@@ -103,6 +104,23 @@ describe('a restore after a masking stopped during a call', () => {
 
     expect(await journalsOf().calls.waitBefore(ORG, conn, backupOf([1, 2, 9]))).toMatch(
       /^A masking of this org stopped as it was writing over records this backup holds, .*Nothing was restored\. 2 Contact record\(s\): their update got no answer: .*ask again from \S+, in about 8 minute\(s\)$/,
+    );
+  });
+
+  it('waits for the call of each masking of a template that stopped, not of the last alone', async () => {
+    stopped(2);
+    checkpoints.save({
+      id: 'mask-2',
+      orgId: ORG,
+      templateId: TEMPLATE,
+      fingerprint: 'b'.repeat(64),
+      savedAt: minutesAgo(1),
+      asked: askedOfMasking({ objects: ['Lead'] }, ['Lead']),
+      objects: [{ objectApiName: 'Lead', done: false, refused: [] }],
+    });
+
+    expect(await journalsOf().calls.waitBefore(ORG, orgOf(ORIGINAL).conn, backupOf([1]))).toContain(
+      '1 Contact record(s)',
     );
   });
 

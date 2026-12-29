@@ -1152,6 +1152,8 @@ export const dataOpsAnonymizePayloadSchema = z
     maxRequests: z.number().int().positive().max(1_000_000_000).optional(),
     // Give up the set of slices of the template left open on the org, or the run that stopped.
     abandon: z.boolean().optional(),
+    // Which one: matched against those kept, never read as anything else.
+    abandonRun: opaqueIdSchema.optional(),
     // Delete, as the run goes, the field history of what it masks.
     purgeHistory: z.boolean().optional(),
     ...dataOpsWriteAccordShape,
@@ -1191,7 +1193,16 @@ export const dataOpsAnonymizePayloadSchema = z
       message: 'Giving up a masking run masks nothing: it takes no resume, snapshot or bound',
       path: ['abandon'],
     },
-  );
+  )
+  .refine((payload) => payload.abandonRun === undefined || payload.abandon === true, {
+    message: 'A masking is named to be given up: give abandon too',
+    path: ['abandonRun'],
+  });
+/** `dataops:maskings-waiting`: the org, none for every one, and whether to count in it. */
+export const dataOpsMaskingsWaitingPayloadSchema = z.object({
+  orgId: orgIdSchema.optional(),
+  count: z.boolean().optional(),
+});
 export const dataOpsAnonymizeCoveragePayloadSchema = z
   .object({
     orgId: orgIdSchema,

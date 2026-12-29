@@ -75,8 +75,8 @@ describe('AutomaticMaskingPlans', () => {
         ? [{ fieldPattern: 'Contact.Email', ruleType: 'fake', description: '' }]
         : undefined;
     const { plans, reads } = plansOver(contactOrg(), keptRules);
-    expect(plans.frozen('org-1')?.plan).toMatchObject({ frozen: true, objects: ['Contact'] });
-    expect(plans.frozen('org-2')).toBeUndefined();
+    expect(plans.frozen('org-1', {})?.plan).toMatchObject({ frozen: true, objects: ['Contact'] });
+    expect(plans.frozen('org-2', {})).toBeUndefined();
     expect(reads).not.toHaveBeenCalled();
   });
 
@@ -89,7 +89,9 @@ describe('AutomaticMaskingPlans', () => {
   it('gives the rules kept to a resume alone, and every run the org’s', async () => {
     const { plans } = plansOver(contactOrg(), emailKept);
     const rulesOf = async (orgId: string, resume?: boolean): Promise<string[]> =>
-      (await plans.of(orgId, ['Contact'], 'kept', resume)).plan.rules.map((r) => r.fieldPattern);
+      (await plans.of(orgId, ['Contact'], 'kept', resume ? {} : undefined)).plan.rules.map(
+        (r) => r.fieldPattern,
+      );
 
     expect(await rulesOf('org-1', true)).toEqual(['Contact.Email']);
     expect(await rulesOf('org-1')).toEqual([
@@ -104,7 +106,7 @@ describe('AutomaticMaskingPlans', () => {
   it('names the fields the org gives that the rules kept do not mask, or says it could not read them', async () => {
     const session = contactOrg();
     const { plans } = plansOver(session, emailKept);
-    const kept = plans.frozen('org-1');
+    const kept = plans.frozen('org-1', {});
     if (!kept) throw new Error('no rule kept');
     expect(await plans.since('org-1', undefined, kept)).toEqual({
       recognizedSince: ['Contact.FirstName', 'Contact.LastName'],
@@ -202,7 +204,7 @@ describe('AutomaticMaskingPlans', () => {
 
       expect(fieldsOf(await plans.ofRun('org-1', undefined, 'again'))).toContain('Contact.Phone');
       vi.setSystemTime(Date.now() + 61 * 60_000);
-      expect(fieldsOf(await plans.ofRun('org-1', undefined, 'kept', true))).toEqual([
+      expect(fieldsOf(await plans.ofRun('org-1', undefined, 'kept', {}))).toEqual([
         'Contact.Email',
       ]);
     });
@@ -213,7 +215,7 @@ describe('AutomaticMaskingPlans', () => {
       expect((await plans.of('org-1', undefined, 'kept')).plan.readAt).toBe(
         '2026-12-01T10:00:00.000Z',
       );
-      expect((await plans.of('org-1', undefined, 'kept', true)).plan).not.toHaveProperty('readAt');
+      expect((await plans.of('org-1', undefined, 'kept', {})).plan).not.toHaveProperty('readAt');
     });
   });
 });

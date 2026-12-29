@@ -1,0 +1,74 @@
+/**
+ * Give up the masking a request names, or the one that was asked for the same
+ * (`MaskingsWaiting.toGiveUp`): what the store keeps of it goes, and its
+ * snapshot stays until the retention takes it. Nothing is written to the org.
+ */
+
+import type { DataOpsVoice } from '../../modules/dataops/dataOpsAutomation.js';
+import {
+  notGivenUp,
+  waitingWays,
+  type MaskingScope,
+  type MaskingsWaiting,
+} from '../../modules/dataops/maskingsWaiting.js';
+import type { BackupSet } from '../../modules/dataops/slices/backupSet.js';
+import {
+  givenUpMessage,
+  goesOnMessage,
+  type GivenUpSaid,
+} from '../../modules/dataops/stoppedRun.js';
+import type { MaskingResult } from './anonymizePipeline.js';
+
+/** Whoever asked for the giving up, as it is answered. */
+export interface GiveUpReplies {
+  voice?: DataOpsVoice;
+  refused: (error: Error, options: { code: string }) => void;
+  ended: (result: MaskingResult) => void;
+}
+
+/** What a giving up says and does through the handler. */
+export interface GiveUpHost extends GivenUpSaid {
+  onCommandLine: boolean;
+  log: (line: string) => void;
+  /** Give up a run in slices, by its set. */
+  giveUpSet: (set: BackupSet) => Promise<void>;
+}
+
+/**
+ * @param waiting - The maskings that stopped before their end.
+ * @param asked - The org, the template, and the masking named or its request.
+ */
+export async function giveUpMasking(
+  waiting: MaskingsWaiting,
+  asked: { orgId: string; templateId: string; abandonRun?: string } & MaskingScope,
+  replies: GiveUpReplies,
+  host: GiveUpHost,
+): Promise<void> {
+  const found = waiting.toGiveUp(asked);
+  if (!('given' in found)) {
+    const ways = waitingWays(replies.voice, host.onCommandLine);
+    const of = waiting.said.bind(waiting);
+    const { message, code } = notGivenUp(found, asked, { orgName: host.orgName, ways, of });
+    replies.refused(new Error(message), { code });
+    return;
+  }
+  if (found.given.set) return host.giveUpSet(found.given.set);
+  const { stopped: given, goesOn } = waiting.giveUp(found.given);
+  if (!given) {
+    const on = goesOnMessage(goesOn ?? found.given.id);
+    replies.refused(new Error(on), { code: 'BACKUP_BUSY' });
+    return;
+  }
+  host.log(`[INFO] dataops: masking run ${given.runId ?? '(unread)'} given up`);
+  replies.ended({
+    templateId: found.given.templateId,
+    status: 'success',
+    recordsProcessed: 0,
+    recordsFailed: 0,
+    recordsNotMasked: 0,
+    objects: [],
+    message: givenUpMessage(given, host),
+    errors: [],
+    abandoned: true,
+  });
+}

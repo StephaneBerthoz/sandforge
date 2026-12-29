@@ -61,7 +61,12 @@ export interface ResumeOfferReads {
 /** What the coverage's answer carries of the last run. */
 export type ResumeOffer = Pick<
   DataOpsAnonymizeCoverageResponse['payload'],
-  'checkpoint' | 'resumeRefused' | 'resumeRefusedCode' | 'resumeGone' | 'stoppedRun'
+  | 'checkpoint'
+  | 'resumeRefused'
+  | 'resumeRefusedCode'
+  | 'resumeRefusedRun'
+  | 'resumeGone'
+  | 'stoppedRun'
 >;
 
 /** The code of a resume that has no run to carry on. */
@@ -76,9 +81,10 @@ export async function offerResume(
   const { checkpoints, refusal } = reads.reading;
   const load = (size?: number): MaskingCheckpoint | undefined =>
     checkpoints.load(orgId, templateId, maskingFingerprint(rules, objects, where, size));
-  // A run in slices is found by its set's size.
-  const checkpoint = (openSet ? load(openSet.size) : undefined) ?? load();
-  if (!openSet && refusal !== undefined) {
+  // A run in slices is found by its set's size; one of whole objects, of others, may wait beside it.
+  const inSlices = openSet ? load(openSet.size) : undefined;
+  const checkpoint = inSlices ?? load();
+  if (!inSlices && refusal !== undefined && (!openSet || checkpoint)) {
     return { resumeRefused: refusal, resumeRefusedCode: NOTHING_TO_RESUME };
   }
   if (!checkpoint) {
@@ -90,12 +96,14 @@ export async function offerResume(
   const refused = (said: ResumeRefused): ResumeOffer => ({
     resumeRefused: said.message,
     resumeRefusedCode: said.code,
+    resumeRefusedRun: checkpoint.id,
     ...(said.gone ? { resumeGone: true } : {}),
   });
   const lost = await reads.lost(checkpoint);
   if (lost) return refused(lost);
   // What the resume reads back, read now as it will read it, so both say the same number.
-  const offered = await resumeSaidOf(checkpoint, reads.countPast, reads.heldOf, openSet);
+  const set = inSlices ? openSet : undefined;
+  const offered = await resumeSaidOf(checkpoint, reads.countPast, reads.heldOf, set);
   const stopped = await reads.stopped(offered.objects);
   return stopped ? refused(stopped) : { checkpoint: offered };
 }

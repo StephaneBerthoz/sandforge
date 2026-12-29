@@ -1,6 +1,7 @@
 import type { BaseMessage } from './base.messages.js';
 import type { SaveRefused } from './file.messages.js';
 import type { ReadAs } from '../common.types.js';
+import type { MaskingWaiting } from '../maskingWaiting.types.js';
 import type { AutomaticMaskingPlan } from '../automaticMasking.types.js';
 import type { RunAnonymizationMode } from '../../utils/anonymization-mode.js';
 import type {
@@ -471,6 +472,8 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * list. A resume refused for it leaves nothing of the run in the store.
      */
     resumeGone?: true;
+    /** The run {@link resumeRefused} is of, which giving it up names (`abandonRun`). */
+    resumeRefusedRun?: string;
     /**
      * The last run of this template on this org that stopped short, when it was
      * given other objects, another filter or other rules than this request: no
@@ -478,6 +481,11 @@ export interface DataOpsAnonymizeCoverageResponse extends BaseMessage {
      * say whole where it stopped: it stopped after `savedAt`, not at it.
      */
     stoppedRun?: { id: string; savedAt: string; rebuilt?: true };
+    /**
+     * Every masking of the org that stopped before its end, this request's
+     * among them, the last to stop first. Absent when none did.
+     */
+    waiting?: MaskingWaiting[];
     /** What the run in slices would cost; present when it was planned in slices. */
     plan?: SlicePlan;
     /**
@@ -815,9 +823,12 @@ export interface DataOpsAnonymizeRequest extends BaseMessage {
      * Give up the set of slices of this template left open on the org, or the
      * run of whole objects that stopped short: nothing more is masked, no
      * resume carries it on, and its snapshots stay, as a restore reads them,
-     * until they expire.
+     * until they expire. With `objects` and `where`, the run given them; the
+     * one that stopped, when none is named and no other did.
      */
     abandon?: boolean;
+    /** With `abandon`, the masking given up, as {@link MaskingWaiting.id} or its set names it. */
+    abandonRun?: string;
     /**
      * Delete, as the run goes, the lines of field history of the fields it
      * masks for the records it masks: for good. Refused before anything is
@@ -1166,6 +1177,16 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
     slices?: SliceSetResult;
     /** Present when the request gave up the set of slices it names, and masked nothing. */
     abandoned?: true;
+    /**
+     * The other maskings of the org that stopped before their end and still
+     * wait, the last to stop first. Absent when none does.
+     */
+    waiting?: MaskingWaiting[];
+    /**
+     * The maskings that had stopped before their end and that this run gave up,
+     * having masked every record they left, with the same rules.
+     */
+    covered?: MaskingWaiting[];
     /** What it did with the field history of what it masked; absent when it read none. */
     history?: MaskingHistoryRun;
   };

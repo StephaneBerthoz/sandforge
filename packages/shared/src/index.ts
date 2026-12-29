@@ -16,6 +16,7 @@ export * from './types/maskingTemplates.types.js';
 export * from './types/dataOpsEmpty.types.js';
 export * from './types/maskingHistory.types.js';
 export * from './types/maskingVerification.types.js';
+export * from './types/maskingWaiting.types.js';
 export * from './types/localCopies.types.js';
 export * from './types/inventory.types.js';
 export * from './types/automaticMasking.types.js';

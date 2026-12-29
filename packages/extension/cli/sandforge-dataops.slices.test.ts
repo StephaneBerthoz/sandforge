@@ -764,7 +764,7 @@ describe('sandforge-dataops in slices', () => {
       it('says that no such set is open, or that a set ended already: exit 1', async () => {
         const org = new SlicedOrg(contactsOf(5));
         expect(await run(org, 'anonymize', '--org', 'ORG', '--abandon', 'nope', '--yes')).toBe(1);
-        expect(stdout + stderr).toContain('This store keeps no masking set "nope" of ORG');
+        expect(stdout + stderr).toContain('This store keeps no masking run or set "nope" of ORG');
 
         expect(await run(org, ...line('--slices', '--yes'))).toBeUndefined();
         const setId = String(sets()[0]?.setId);

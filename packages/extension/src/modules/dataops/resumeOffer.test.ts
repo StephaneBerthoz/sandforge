@@ -87,12 +87,15 @@ describe('what a coverage offers of the last run', () => {
       resumeRefused: 'Its snapshot is gone.',
       resumeRefusedCode: 'NOTHING_TO_RESUME',
       resumeGone: true,
+      // What gives it up, among others that stopped.
+      resumeRefusedRun: 'run-1',
     });
     const hidden = { code: 'MASKING_FIELDS_UNSEEN', message: 'Contact.Email is hidden.' };
     const stopped = vi.fn(async () => hidden);
     expect(await offerResume(ASKED, reads({ stopped }))).toEqual({
       resumeRefused: 'Contact.Email is hidden.',
       resumeRefusedCode: 'MASKING_FIELDS_UNSEEN',
+      resumeRefusedRun: 'run-1',
     });
     // Asked of the objects its resume writes.
     expect(stopped).toHaveBeenCalledWith([

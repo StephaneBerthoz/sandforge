@@ -17,6 +17,7 @@ import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { attestationJson, attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
+import { editStoppingPoint, keptByEarlierVersion } from '../../test/keptMaskings.js';
 
 vi.mock('../../core/connection/ConnectionHelper.js', () => ({
   getJsforceConnection: vi.fn(),
@@ -676,13 +677,16 @@ describe('DataOpsHandler — what a masking reads', () => {
       };
       /** Take off where the run stopped when it began, as a version before it was kept left it. */
       const forgetWhenItBegan = (templateId: string): void => {
-        const key = `anonymization:checkpoint:org-1:${templateId}`;
-        const kept = deps.configStore.get<{ objects: Array<Record<string, unknown>> }>(key)!;
-        const objects = kept.objects.map(({ meanwhile, ...object }) => {
-          expect(meanwhile).toBeDefined();
-          return object;
-        });
-        deps.configStore.set(key, { ...kept, objects }, 'anonymizationCheckpoints');
+        keptByEarlierVersion(deps.configStore, 'org-1', templateId);
+        editStoppingPoint(deps.configStore, 'org-1', templateId, (kept) => ({
+          ...kept,
+          objects: (kept.objects as Array<Record<string, unknown>>).map(
+            ({ meanwhile, ...object }) => {
+              expect(meanwhile).toBeDefined();
+              return object;
+            },
+          ),
+        }));
       };
       const readsOfCreated = (org: SlicedOrg): string[] =>
         org.journal.flatMap(({ soql }) =>
@@ -1372,10 +1376,11 @@ describe('DataOpsHandler — what a masking reads', () => {
     describe('left by a run stopped in a version that did not say whether it kept the values first', () => {
       /** Take off where the run stopped what this version says of its snapshot. */
       function asKeptBefore(templateId: string): void {
-        const key = `anonymization:checkpoint:org-1:${templateId}`;
-        const { snapshot, ...before } = deps.configStore.get<Record<string, unknown>>(key) ?? {};
-        expect(snapshot).toBeDefined();
-        deps.configStore.set(key, before, 'anonymizationCheckpoints');
+        keptByEarlierVersion(deps.configStore, 'org-1', templateId);
+        editStoppingPoint(deps.configStore, 'org-1', templateId, ({ snapshot, ...before }) => {
+          expect(snapshot).toBeDefined();
+          return before;
+        });
       }
 
       it('is written over by no resume once the snapshot of that run is gone: none is offered, and a new run masks it', async () => {

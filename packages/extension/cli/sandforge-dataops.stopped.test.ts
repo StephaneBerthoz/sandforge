@@ -186,7 +186,7 @@ describe('sandforge-dataops after a masking that stopped', () => {
     const config = fileConfigStore(join(store, 'snapshots.json'));
     return [
       ...config.getKeysByPrefix('anonymization:checkpoint:'),
-      ...config.getKeysByPrefix('anonymization:writing:'),
+      ...config.getKeysByPrefix('anonymization:writing'),
     ];
   };
 

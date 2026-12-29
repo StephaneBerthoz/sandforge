@@ -146,6 +146,7 @@ function startOf(
     orgId: left.orgId,
     templateId: left.templateId,
     fingerprint: run.fingerprint,
+    ...(run.asked ? { asked: run.asked } : {}),
     savedAt,
     objects: run.objects.map((objectApiName) => ({ objectApiName, done: false, refused: [] })),
     ...(run.rules ? { rules: run.rules } : {}),

@@ -1,0 +1,30 @@
+{
+  "backupRetention:since": {
+    "value": "\"2026-12-29T17:53:18.922Z\"",
+    "category": "general"
+  },
+  "\u0000configStore:revision": {
+    "value": "{\"writer\":\"f75c69d2-e864-4589-b485-35debc46af4f\",\"write\":11}",
+    "category": "\u0000configStore"
+  },
+  "backup:cli-dataops-anonymize-1798566798945-s0di5r-snapshot": {
+    "value": "{\"operationId\":\"cli-dataops-anonymize-1798566798945-s0di5r-snapshot\",\"orgId\":\"ORG\",\"organizationId\":\"00D000000000001AAA\",\"masking\":{\"runId\":\"cli-dataops-anonymize-1798566798945-s0di5r\",\"templateId\":\"tpl-auto-personal\",\"templateName\":\"Recognized personal fields (automatic)\",\"rules\":[{\"objectApiName\":\"Contact\",\"fieldApiName\":\"Email\",\"method\":\"fake\",\"config\":{}},{\"objectApiName\":\"Contact\",\"fieldApiName\":\"FirstName\",\"method\":\"fake\",\"config\":{}},{\"objectApiName\":\"Contact\",\"fieldApiName\":\"LastName\",\"method\":\"fake\",\"config\":{}},{\"objectApiName\":\"Contact\",\"fieldApiName\":\"Phone\",\"method\":\"fake\",\"config\":{}}]},\"objects\":[{\"objectApiName\":\"Contact\",\"recordCount\":2,\"truncated\":false,\"orgCount\":2,\"where\":\"LastName LIKE 'GroupA%'\"}],\"partial\":false,\"cap\":50000,\"readFrom\":\"2026-12-29T17:53:18.952Z\",\"timestamp\":\"2026-12-29T17:53:18.957Z\",\"totalRecords\":2}",
+    "category": "backups"
+  },
+  "audit:trail": {
+    "value": "[{\"id\":\"ade75c01-d05a-4eff-a345-31f4adb066da\",\"action\":\"anonymize_execute\",\"module\":\"dataops\",\"orgId\":\"ORG\",\"orgAlias\":\"ORG\",\"sourceOrgId\":\"ORG\",\"sourceOrgAlias\":\"ORG\",\"operationId\":\"cli-dataops-anonymize-1798566798945-s0di5r\",\"outcome\":\"partial\",\"guard\":\"allowed\",\"objects\":[{\"objectApiName\":\"Contact\",\"created\":0,\"updated\":1,\"deleted\":0,\"failed\":1}],\"details\":{\"organizationId\":\"00D000000000001AAA\"},\"timestamp\":\"2026-12-29T17:53:18.975Z\"}]",
+    "category": "audit"
+  },
+  "lineage:runs": {
+    "value": "[{\"nodes\":[{\"id\":\"source\",\"type\":\"source\",\"label\":\"ORG\",\"origin\":\"org\",\"orgId\":\"ORG\"},{\"id\":\"object:Contact\",\"type\":\"object\",\"label\":\"Contact\",\"objectApiName\":\"Contact\",\"recordCount\":1},{\"id\":\"target\",\"type\":\"destination\",\"label\":\"ORG\",\"orgId\":\"ORG\",\"origin\":\"org\"}],\"edges\":[{\"sourceId\":\"source\",\"targetId\":\"object:Contact\"},{\"sourceId\":\"object:Contact\",\"targetId\":\"target\",\"recordCount\":1}],\"operationId\":\"cli-dataops-anonymize-1798566798945-s0di5r\",\"generatedAt\":\"2026-12-29T17:53:18.975Z\",\"module\":\"dataops\",\"action\":\"anonymize_execute\"}]",
+    "category": "lineage"
+  },
+  "anonymization:checkpoint:ORG:tpl-auto-personal": {
+    "value": "{\"id\":\"cli-dataops-anonymize-1798566798945-s0di5r\",\"orgId\":\"ORG\",\"templateId\":\"tpl-auto-personal\",\"fingerprint\":\"b5964656e06e5c000cba014dcb07b768087189a262447642d1808eab65058ad7\",\"savedAt\":\"2026-12-29T17:53:18.977Z\",\"objects\":[{\"objectApiName\":\"Contact\",\"done\":true,\"refused\":[\"003000000000001AAA\"],\"afterId\":\"003000000000002AAA\"}],\"namesGiven\":\"7dxBDQAACMSww79pRBDCg1bBFCwBYKquAwAAAAAAAAAAAAAAAAAAAAAAAAAAFnguAgAAAAAAAAAAAAAAAAAAAABfNQ==\",\"snapshot\":true,\"rules\":[{\"fieldPattern\":\"Contact.Email\",\"ruleType\":\"fake\",\"description\":\"\"},{\"fieldPattern\":\"Contact.FirstName\",\"ruleType\":\"fake\",\"description\":\"\"},{\"fieldPattern\":\"Contact.LastName\",\"ruleType\":\"fake\",\"description\":\"\"},{\"fieldPattern\":\"Contact.Phone\",\"ruleType\":\"fake\",\"description\":\"\"}]}",
+    "category": "anonymizationCheckpoints"
+  },
+  "anonymization:settled:ORG:tpl-auto-personal": {
+    "value": "{\"runId\":\"cli-dataops-anonymize-1798566798945-s0di5r\",\"superseded\":[]}",
+    "category": "anonymizationCheckpoints"
+  }
+}

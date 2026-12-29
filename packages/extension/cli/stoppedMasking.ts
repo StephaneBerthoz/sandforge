@@ -1,14 +1,23 @@
 /**
- * What `sandforge dataops anonymize` says of the last masking run when it
- * stopped short: why no resume carries it on, what a resume leaves that a run
- * would mask today, and the question asked before it is given up.
+ * What `sandforge dataops anonymize` says of the maskings that stopped short:
+ * why no resume carries one on, what a resume leaves that a run would mask
+ * today, those that wait beside the one its line names, each with the lines
+ * that end it, and the question asked before one is given up.
  */
 
-import type { DataOpsAnonymizeCoverageResponse } from '@sandforge/shared';
+import {
+  ANONYMIZE_EVERYTHING_FLAG,
+  AUTO_PERSONAL_TEMPLATE_ID,
+  type DataOpsAnonymizeCoverageResponse,
+  type MaskingWaiting,
+} from '@sandforge/shared';
 
-import type { MaskingStopped } from '../src/modules/dataops/maskingWriteAhead.js';
+import type { KeptMasking } from '../src/modules/dataops/maskingsWaiting.js';
 import { NOTHING_TO_RESUME } from '../src/modules/dataops/resumeOffer.js';
 import { stoppedWhen } from '../src/modules/dataops/stoppedRun.js';
+import { setReached } from '../src/modules/dataops/slices/backupSet.js';
+import { slicesReachedWords } from '../src/modules/dataops/slices/slicesReached.js';
+import { commandOf, typedWord } from './invocation.js';
 import type { RunRefusal } from './runRefused.js';
 
 /** What a coverage says of the last run, and of the set of slices left open. */
@@ -40,7 +49,7 @@ export function resumeRefusal(
       message:
         `There is nothing to resume for this object and filter: set ${sliceSet.setId} of this ` +
         `template is open on ${of.org}, its run given another object or filter. Its own ` +
-        'line with --resume masks the rest, and --abandon gives it up.',
+        `line with --resume masks the rest, and --abandon ${sliceSet.setId} gives it up.`,
     };
   }
   if (stoppedRun !== undefined) {
@@ -50,8 +59,9 @@ export function resumeRefusal(
         `There is nothing to resume for this object, filter and rules: run ${stoppedRun.id} of ` +
         `this template, which stopped ${stoppedRun.rebuilt ? 'after' : 'at'} ` +
         `${stoppedRun.savedAt}, was given others. Its own line ` +
-        'with --resume carries it on while the rules are those it was given, --abandon gives ' +
-        'it up, and this line without --resume masks every record it selects.',
+        'with --resume carries it on while the rules are those it was given, --abandon ' +
+        `${stoppedRun.id} gives it up, and this line without --resume masks every record it ` +
+        'selects.',
     };
   }
   return {
@@ -97,20 +107,113 @@ export function resumedStoppedWhen({
   return `${rebuilt ? 'after' : 'at'} ${savedAt}`;
 }
 
-/** What is asked before the last run of a template is given up: undefined when none stopped. */
+/** Where a line was typed: the org, and the store when the line names one. */
+export interface WaitingOf {
+  org: string;
+  /** The store, when it is not the default one. */
+  store?: string;
+}
+
+/** The records a masking addresses and left, in a line. */
+function waitingWords(one: MaskingWaiting): string {
+  const objects = one.objects.join(', ') || 'objects not kept';
+  const filter =
+    one.where !== undefined
+      ? ` where ${one.where}`
+      : one.filterUnknown
+        ? ', its filter not kept'
+        : '';
+  const template = one.templateName ?? 'a template deleted since';
+  const left = one.left === undefined ? '' : `, ${one.left} record(s) left`;
+  return `${objects}${filter}, with ${template}${left}`;
+}
+
+/** Why no line carries one on, where none does. */
+function noLineWords(one: MaskingWaiting): string {
+  switch (one.notResumed) {
+    case 'rulesChanged':
+      return 'the rules of its template changed since: the same line without --resume masks every record again';
+    case 'templateGone':
+      return 'its template is no longer kept: only a new run masks what it left';
+    case 'noPlace':
+      return 'nothing kept of it says where it stopped: the same line without --resume masks every record again';
+    default:
+      return 'its own line, with --resume';
+  }
+}
+
+/**
+ * The maskings of the org that wait, each with what it was given and the lines
+ * that end it, whole: `--resume` of its own line, and `--abandon` of its id.
+ *
+ * @param waiting - Those to list.
+ * @param of - What each line names beside.
+ */
+export function waitingLines(waiting: readonly MaskingWaiting[], of: WaitingOf): string[] {
+  const store = of.store !== undefined ? ` --store ${typedWord(of.store)}` : '';
+  const start = `${commandOf('dataops')} anonymize --org ${of.org}`;
+  return waiting.flatMap((one) => {
+    const id = one.setId ?? one.id;
+    const when = stoppedWhen({ at: one.stoppedAt, after: one.stoppedAfter });
+    const name = one.setId !== undefined ? `set ${one.setId}` : `run ${one.id}`;
+    if (one.goesOn) return [`  ${name} goes on: ${waitingWords(one)}`];
+    const { resume } = one;
+    const template =
+      one.templateId === AUTO_PERSONAL_TEMPLATE_ID
+        ? ` ${ANONYMIZE_EVERYTHING_FLAG}`
+        : ` --template ${typedWord(one.templateId)}`;
+    // The line takes one object: one of several, named by a pipeline's step, has none.
+    const typed = resume && (resume.objects === undefined || resume.objects.length === 1);
+    const carriedOn = typed
+      ? start +
+        template +
+        (resume.objects ? ` --object ${typedWord(resume.objects[0] ?? '')}` : '') +
+        (resume.where !== undefined ? ` --where ${typedWord(resume.where)}` : '') +
+        `${store} --resume`
+      : noLineWords(one);
+    return [
+      `  ${name}${when !== undefined ? `, stopped ${when}` : ''}: ${waitingWords(one)}`,
+      `    to mask the rest: ${carriedOn}`,
+      `    to give it up:    ${start} --abandon ${typedWord(id)}${store}`,
+    ];
+  });
+}
+
+/** {@link waitingLines} under what they are; none when none waits. */
+export function othersWaitingLines(
+  waiting: readonly MaskingWaiting[] | undefined,
+  of: WaitingOf,
+): string[] {
+  if (waiting === undefined || waiting.length === 0) return [];
+  const one = waiting.length === 1;
+  return [
+    `${one ? 'Another masking' : `${waiting.length} other maskings`} of ${of.org} stopped before ` +
+      `${one ? 'its' : 'their'} end, and ${one ? 'waits' : 'wait'}:`,
+    ...waitingLines(waiting, of),
+  ];
+}
+
+/** What is asked before a masking that stopped is given up: undefined while it goes on. */
 export function giveUpQuestion(
-  kept: MaskingStopped,
+  kept: KeptMasking,
   templateName: string,
   org: string,
 ): string | undefined {
-  const { stopped } = kept;
-  if (!stopped) return undefined;
-  const when = stoppedWhen(stopped);
-  const run =
-    stopped.runId === undefined
-      ? `what was kept of the last masking run of ${templateName} on ${org}, which does not read`
-      : `run ${stopped.runId} of ${templateName} on ${org}` +
-        (when !== undefined ? `, stopped ${when}` : '');
+  if (kept.goesOn !== undefined) return undefined;
+  if (kept.set) {
+    const { setId, lastActivityAt } = kept.set;
+    return (
+      `Give up set ${setId} of ${templateName} on ${org}, ` +
+      `${slicesReachedWords(setReached(kept.set))}, last moved ${lastActivityAt}? Nothing ` +
+      'more is masked and no resume carries it on; the records masked stay so, each slice ' +
+      `with its snapshot, which --restore ${setId} puts back until the retention deletes them.`
+    );
+  }
+  const when = stoppedWhen(kept);
+  const run = kept.named
+    ? `run ${kept.id} of ${templateName} on ${org}` +
+      (when !== undefined ? `, stopped ${when}` : '')
+    : `what was kept of a masking run of ${templateName} on ${org}, which does not read`;
   return (
     `Give up ${run}? No resume carries it on; what it masked stays masked, and the records it ` +
     'left keep their values until a run masks them. Nothing is written to the org.'

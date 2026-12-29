@@ -15,6 +15,7 @@ import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
 import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
+import { stoppingPointOf } from '../../test/keptMaskings.js';
 
 // What the org runs as a masking writes its records: nothing.
 vi.mock('../../modules/forge/TargetAutomationReader.js', () => ({
@@ -434,8 +435,10 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
       purge: true,
       objects: [expect.objectContaining({ deleted: 0, notReached: 3 })],
     });
-    const checkpoint = store.get<{ id: string; history?: unknown }>(
-      'anonymization:checkpoint:org-1:tpl-gdpr-standard',
+    const checkpoint = stoppingPointOf<{ id: string; history?: unknown }>(
+      store,
+      'org-1',
+      'tpl-gdpr-standard',
     );
     expect(checkpoint?.id).toBe('run-4');
     expect(checkpoint?.history).toEqual({
@@ -456,7 +459,7 @@ describe('DataOpsHandler — field history of what a masking writes', () => {
       objects: [expect.objectContaining({ deleted: 9, left: 0 })],
     });
     // Nothing is left for another resume.
-    expect(store.get('anonymization:checkpoint:org-1:tpl-gdpr-standard')).toBeUndefined();
+    expect(stoppingPointOf(store, 'org-1', 'tpl-gdpr-standard')).toBeUndefined();
   });
 
   describe("a pipeline's Anonymize step", () => {

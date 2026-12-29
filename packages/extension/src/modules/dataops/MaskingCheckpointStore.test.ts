@@ -10,7 +10,8 @@ import {
   resumeSaidOf,
   sentValuesDigest,
 } from './MaskingCheckpointStore.js';
-import type { MaskingCheckpoint } from './MaskingCheckpointStore.js';
+import type { MaskingCheckpoint, MaskingWritingMark } from './MaskingCheckpointStore.js';
+import { askedOfMasking, maskingLineOf } from './maskingLine.js';
 import { PersonaRegistry } from '../autopilot/SmartAnonymizer.js';
 
 const RULES: AnonymizationTemplateRule[] = [
@@ -620,5 +621,161 @@ describe('the notes the runs of whole objects leave as they begin writing, and t
     expect(() =>
       new MaskingCheckpointStore(config).markWriting({ ...mark('run-2'), runId: '' }),
     ).toThrow();
+  });
+});
+
+describe('where several maskings of a template on an org stopped, side by side', () => {
+  const FP = 'b'.repeat(64);
+  const FILTER_A = "LastName = 'A'";
+  let config: ConfigStore;
+  let store: MaskingCheckpointStore;
+
+  beforeEach(() => {
+    config = new ConfigStore(new InMemoryConfigStoreBackend());
+    config.initialize();
+    store = new MaskingCheckpointStore(config);
+  });
+
+  /** Where run `id` over an object stopped, as this version keeps it. */
+  const over = (
+    id: string,
+    object: string,
+    where?: string,
+    more: Partial<MaskingCheckpoint> = {},
+  ): MaskingCheckpoint =>
+    checkpoint({
+      id,
+      fingerprint: maskingFingerprint(RULES, [object], where),
+      asked: askedOfMasking({ objects: [object], where }, [object]),
+      objects: [{ objectApiName: object, done: false, refused: [recordId(1)] }],
+      ...more,
+    });
+
+  /** The same, as an earlier version kept it: under the org and the template alone. */
+  const before = (point: MaskingCheckpoint): MaskingCheckpoint => {
+    const kept = { ...point };
+    delete kept.asked;
+    return kept;
+  };
+
+  /** What a snapshot kept says of the filter its run was held to. */
+  const snapshotOf = (runId: string, object: string, where?: string): void =>
+    config.set(
+      `backup:${runId}-snapshot`,
+      { objects: [{ objectApiName: object, ...(where ? { where } : {}) }] },
+      'backups',
+    );
+
+  const ids = (): string[] => store.points('org-1', 'tpl-1').map((p) => p.checkpoint.id);
+  const lineOf = (object: string, where?: string) => ({
+    line: maskingLineOf([object], where),
+    fingerprint: maskingFingerprint(RULES, [object], where),
+  });
+
+  it('keeps each, and a run that ends forgets its own alone', () => {
+    store.save(over('run-1', 'Contact', FILTER_A));
+    store.save(over('run-2', 'Contact', undefined, { savedAt: '2026-10-09T11:00:00.000Z' }));
+    store.save(over('run-3', 'Lead', undefined, { savedAt: '2026-10-09T12:00:00.000Z' }));
+    expect(ids()).toEqual(['run-1', 'run-2', 'run-3']);
+
+    store.of('run-4', undefined, lineOf('Contact')).clear('org-1', 'tpl-1');
+
+    expect(ids()).toEqual(['run-1', 'run-3']);
+    const { fingerprint } = lineOf('Contact', FILTER_A);
+    expect(store.load('org-1', 'tpl-1', fingerprint)?.id).toBe('run-1');
+    expect(store.load('org-1', 'tpl-1', fingerprint, 'run-3')).toBeUndefined();
+  });
+
+  it('keeps the last alone of the same objects and filter, its rules changed since or not', () => {
+    store.save(over('run-1', 'Contact', FILTER_A));
+    store.save(over('run-2', 'Contact', FILTER_A, { fingerprint: FP }));
+    expect(ids()).toEqual(['run-2']);
+  });
+
+  it('reads one an earlier version kept as it is, beside those of this one, and ends it with its own line', () => {
+    snapshotOf('run-0', 'Contact', FILTER_A);
+    config.set(
+      'anonymization:checkpoint:org-1:tpl-1',
+      before(over('run-0', 'Contact', FILTER_A)),
+      'anonymizationCheckpoints',
+    );
+    store.save(over('run-2', 'Contact', undefined, { savedAt: '2026-10-09T11:00:00.000Z' }));
+    store.of('run-3', undefined, lineOf('Lead')).clear('org-1', 'tpl-1');
+    expect(ids()).toEqual(['run-0', 'run-2']);
+
+    store.of('run-4', undefined, lineOf('Contact', FILTER_A)).clear('org-1', 'tpl-1');
+
+    expect(ids()).toEqual(['run-2']);
+  });
+
+  it('ends one an earlier version kept with no filter known, by its rules, its objects and its filter', () => {
+    // Its snapshot gone, or never taken: nothing says the filter but its fingerprint.
+    config.set(
+      'anonymization:checkpoint:org-1:tpl-1',
+      before(over('run-0', 'Contact', FILTER_A)),
+      'anonymizationCheckpoints',
+    );
+    store.of('run-1', undefined, lineOf('Contact')).clear('org-1', 'tpl-1');
+    expect(ids()).toEqual(['run-0']);
+    store.of('run-2', undefined, lineOf('Contact', FILTER_A)).clear('org-1', 'tpl-1');
+    expect(ids()).toEqual([]);
+  });
+
+  it('loses nothing to an earlier version that writes its own key meanwhile, and nothing of what that one keeps', () => {
+    store.save(over('run-1', 'Contact', FILTER_A));
+    // A window of the earlier version keeps where its leads stopped, then ends another run.
+    const old = before(over('run-0', 'Lead', undefined, { savedAt: '2026-10-09T11:00:00.000Z' }));
+    config.set('anonymization:checkpoint:org-1:tpl-1', old, 'anonymizationCheckpoints');
+    expect(ids()).toEqual(['run-1', 'run-0']);
+    // Where a run of this version stops next leaves it there.
+    store.save(over('run-2', 'Contact', FILTER_A, { savedAt: '2026-10-09T12:00:00.000Z' }));
+    expect(ids()).toEqual(['run-0', 'run-2']);
+
+    config.delete('anonymization:checkpoint:org-1:tpl-1');
+    expect(ids()).toEqual(['run-2']);
+  });
+
+  it('leaves to an earlier version, which takes back every note of the template it finds, none of a run that notes its line', () => {
+    const mark: MaskingWritingMark = {
+      runId: 'run-1',
+      orgId: 'org-1',
+      templateId: 'tpl-1',
+      startedAt: '2026-10-09T10:00:00.000Z',
+      writer: { pid: 1, hostStartedAt: '2026-10-09T09:00:00.000Z' },
+      journal: 'none',
+      run: {
+        fingerprint: FP,
+        objects: ['Contact'],
+        snapshot: true,
+        asked: askedOfMasking({ objects: ['Contact'] }, ['Contact']),
+      },
+    };
+    store.markWriting(mark);
+    store.markWriting({ ...mark, runId: 'run-0', run: undefined });
+    // As that version ends a run: every entry under the prefix it knows.
+    for (const key of config.getKeysByPrefix('anonymization:writing:')) config.delete(key);
+
+    expect(store.writingMarks('org-1', 'tpl-1').marks.map((m) => m.runId)).toEqual(['run-1']);
+    expect(store.templatesOf('org-1')).toEqual(['tpl-1']);
+    expect(store.lineOfRun('org-1', 'tpl-1', 'run-1')).toBe(lineOf('Contact').line);
+    store.unmark('org-1', 'tpl-1', 'run-1');
+    expect(store.writingMarks('org-1', 'tpl-1').marks).toEqual([]);
+  });
+
+  it('forgets of records put back the places past them, each on its own', () => {
+    const read = { objectApiName: 'Contact', done: true, refused: [] };
+    store.save(over('run-1', 'Contact', FILTER_A, { objects: [read] }));
+    store.save(over('run-2', 'Contact', undefined, { savedAt: '2026-10-09T11:00:00.000Z' }));
+
+    expect(store.forgetPutBack('org-1', 'tpl-1', 'Contact', [recordId(1)])).toBe(true);
+
+    expect(ids()).toEqual(['run-2']);
+  });
+
+  it('forgets of a set given up where its own runs were, and nothing else', () => {
+    store.save(over('run-1', 'Contact', FILTER_A, { setId: 'set-1' }));
+    store.save(over('run-2', 'Contact'));
+    store.clearSet({ orgId: 'org-1', templateId: 'tpl-1', setId: 'set-1' });
+    expect(ids()).toEqual(['run-2']);
   });
 });

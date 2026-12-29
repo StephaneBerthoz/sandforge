@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import type { MaskingWaiting } from '@sandforge/shared';
+
+import { typedWord } from './invocation.js';
 import {
   giveUpQuestion,
+  othersWaitingLines,
   recognizedSinceLines,
   resumedStoppedWhen,
   resumeRefusal,
+  waitingLines,
 } from './stoppedMasking.js';
 
 const OF = { org: 'ORG', storeDir: '/store' };
@@ -33,7 +38,7 @@ describe('why a resume finds nothing to carry on', () => {
     );
     const { message } = resumeRefusal({ stoppedRun: { id: 'run-1', savedAt: SAVED } }, OF);
     expect(message).toContain(`run run-1 of this template, which stopped at ${SAVED}`);
-    expect(message).toContain('--abandon gives it up');
+    expect(message).toContain('--abandon run-1 gives it up');
     expect(message).toContain('this line without --resume masks every record it selects');
   });
 
@@ -76,17 +81,111 @@ describe('when a run a resume carries on stopped', () => {
 });
 
 describe('the question before a run is given up', () => {
+  const KEPT = {
+    id: 'run-1',
+    named: true,
+    orgId: 'ORG',
+    templateId: 'tpl-1',
+    objects: ['Contact'],
+  };
+
   it('names the run and when it stopped, or what was kept that does not read', () => {
-    expect(giveUpQuestion({ stopped: { runId: 'run-1', at: SAVED } }, 'GDPR', 'ORG')).toMatch(
+    expect(giveUpQuestion({ ...KEPT, at: SAVED }, 'GDPR', 'ORG')).toMatch(
       /^Give up run run-1 of GDPR on ORG, stopped at 2026-12-01T10:00:00\.000Z\? No resume/,
     );
-    expect(giveUpQuestion({ stopped: {} }, 'GDPR', 'ORG')).toMatch(
-      /^Give up what was kept of the last masking run of GDPR on ORG, which does not read\?/,
+    expect(giveUpQuestion({ ...KEPT, after: SAVED }, 'GDPR', 'ORG')).toContain(
+      `Give up run run-1 of GDPR on ORG, stopped after ${SAVED}?`,
+    );
+    expect(giveUpQuestion({ ...KEPT, named: false }, 'GDPR', 'ORG')).toMatch(
+      /^Give up what was kept of a masking run of GDPR on ORG, which does not read\?/,
     );
   });
 
-  it('asks nothing when no run stopped, or one goes on', () => {
-    expect(giveUpQuestion({}, 'GDPR', 'ORG')).toBeUndefined();
-    expect(giveUpQuestion({ goesOn: 'run-1' }, 'GDPR', 'ORG')).toBeUndefined();
+  it('asks nothing while it goes on', () => {
+    expect(giveUpQuestion({ ...KEPT, goesOn: 'run-1' }, 'GDPR', 'ORG')).toBeUndefined();
+  });
+});
+
+describe('the maskings that wait, each with its lines', () => {
+  const FILTER = "LastName = 'A'";
+  const WAITS: MaskingWaiting = {
+    id: 'run-1',
+    templateId: 'tpl-1',
+    templateName: 'GDPR',
+    objects: ['Contact'],
+    where: FILTER,
+    stoppedAt: SAVED,
+    left: 5,
+    resume: { objects: ['Contact'], where: FILTER },
+  };
+
+  it('gives the whole line that carries one on, and the one that gives it up', () => {
+    const [named, rest, giveUp] = waitingLines([WAITS], { org: 'ORG', store: '/my store' });
+    expect(named).toBe(
+      `  run run-1, stopped at ${SAVED}: Contact where ${FILTER}, with GDPR, 5 record(s) left`,
+    );
+    expect(rest).toContain(
+      ` anonymize --org ORG --template tpl-1 --object Contact --where ${typedWord(FILTER)} ` +
+        `--store ${typedWord('/my store')} --resume`,
+    );
+    expect(giveUp).toContain(
+      ` anonymize --org ORG --abandon run-1 --store ${typedWord('/my store')}`,
+    );
+  });
+
+  it('says one killed stopped after it was last seen, not at a time nothing kept says', () => {
+    const [named] = waitingLines([{ ...WAITS, stoppedAt: undefined, stoppedAfter: SAVED }], {
+      org: 'ORG',
+    });
+    expect(named).toContain(`  run run-1, stopped after ${SAVED}: Contact`);
+  });
+
+  it('names a set by its own id, and the automatic template by its flag, of a line that names no object', () => {
+    const [named, rest, giveUp] = waitingLines(
+      [
+        {
+          ...WAITS,
+          setId: 'set-1',
+          templateId: 'tpl-auto-personal',
+          objects: ['Contact', 'Lead'],
+          where: undefined,
+          left: undefined,
+          resume: {},
+        },
+      ],
+      { org: 'ORG' },
+    );
+    expect(named).toBe(`  set set-1, stopped at ${SAVED}: Contact, Lead, with GDPR`);
+    expect(rest).toMatch(/--org ORG --anonymize-everything --resume$/);
+    expect(giveUp).toMatch(/--org ORG --abandon set-1$/);
+  });
+
+  it('says why no line carries one on, and what one that goes on is', () => {
+    const of = (over: Partial<MaskingWaiting>): string[] =>
+      waitingLines([{ ...WAITS, resume: undefined, ...over }], { org: 'ORG' });
+    expect(of({ notResumed: 'rulesChanged' })[1]).toContain(
+      'the rules of its template changed since',
+    );
+    expect(of({ notResumed: 'templateGone', templateName: undefined }).join('\n')).toMatch(
+      /a template deleted since[^]*only a new run masks what it left/,
+    );
+    expect(of({ notResumed: 'noPlace' })[1]).toContain('nothing kept of it says where it stopped');
+    expect(of({ where: undefined, filterUnknown: true }).join('\n')).toMatch(
+      /its filter not kept[^]*its own line, with --resume/,
+    );
+    expect(of({ goesOn: true })).toEqual([
+      `  run run-1 goes on: Contact where ${FILTER}, with GDPR, 5 record(s) left`,
+    ]);
+  });
+
+  it('says how many wait, and nothing when none does', () => {
+    expect(othersWaitingLines([], { org: 'ORG' })).toEqual([]);
+    expect(othersWaitingLines(undefined, { org: 'ORG' })).toEqual([]);
+    expect(othersWaitingLines([WAITS], { org: 'ORG' })[0]).toBe(
+      'Another masking of ORG stopped before its end, and waits:',
+    );
+    expect(othersWaitingLines([WAITS, { ...WAITS, id: 'run-2' }], { org: 'ORG' })[0]).toBe(
+      '2 other maskings of ORG stopped before their end, and wait:',
+    );
   });
 });

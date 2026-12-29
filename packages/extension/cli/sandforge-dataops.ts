@@ -76,11 +76,7 @@ import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHa
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
-import {
-  BackupSetStore,
-  setReached,
-  type BackupSet,
-} from '../src/modules/dataops/slices/backupSet.js';
+import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
   slicesReachedOf,
   slicesReachedWords,
@@ -106,6 +102,7 @@ import type {
   MaskingHistoryObject,
   MaskingHistoryRun,
   MaskingTemplateGaps,
+  MaskingWaiting,
   SlicePlan,
   SlicePlanObject,
   SliceSetOpen,
@@ -155,10 +152,12 @@ import { relayTakes } from './relayWords.js';
 import { commandOf, typedWord } from './invocation.js';
 import {
   giveUpQuestion,
+  othersWaitingLines,
   recognizedSinceLines,
   resumedStoppedWhen,
   resumeRefusal,
   type CoveredLastRun,
+  type WaitingOf,
 } from './stoppedMasking.js';
 import {
   HISTORY_NOT_DELETABLE,
@@ -2258,10 +2257,15 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   const noTemplate = (): string =>
     `No template "${args.templateId ?? ''}". Templates: ` +
     templates.map((t) => `${t.id}${t.saved ? ` (saved: ${t.name})` : ''}`).join(', ');
+  /** What the lines that end a masking which waits name: the org, and the store given. */
+  const waitingOf: WaitingOf = {
+    org: args.org,
+    ...(args.storeDir !== defaultBackupStoreOf() ? { store: args.storeDir } : {}),
+  };
   if (args.mode === 'abandon') {
-    // Giving a run up needs no rules: the set named, the one left open of the
-    // template the line names, or else its last run of whole objects, stopped
-    // short, whatever the rules of its file are now.
+    // Giving a run up needs no rules: the run or the set named, or that of the
+    // template the line names, whatever the rules of its file are now — the one
+    // given the object and the filter of the line, when it gives them.
     // Read from the store alone: its slices stay to be restored.
     const sets = new BackupSetStore(configStore);
     const ofFile = args.rules;
@@ -2275,24 +2279,22 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
           named.find((t) => t.saved === true) ??
           named[0])
         : templates.find((t) => t.id === args.templateId);
-    const templateId = ofLine?.id ?? args.templateId;
-    let open: BackupSet | undefined;
-    if (args.abandonId !== undefined) {
-      open = sets.get(args.abandonId);
-      if (open?.kind !== 'masking' || open.orgId !== args.org) {
-        fail(
-          `This store keeps no masking set "${args.abandonId}" of ${args.org} (${args.storeDir}).`,
-        );
-        return;
-      }
-      if (open.state !== 'open') {
-        fail(`Set ${open.setId} is not open (${open.state}): there is nothing to give up.`);
-        return;
-      }
-    } else if (templateId !== undefined) {
-      open = sets.openFor(args.org, templateId);
+    /** The masking the line names by its id: a run of whole objects, or a set of slices. */
+    const byId =
+      args.abandonId !== undefined ? handler.waiting.named(args.org, args.abandonId) : undefined;
+    if (args.abandonId !== undefined && !byId) {
+      const set = sets.get(args.abandonId);
+      fail(
+        set?.kind === 'masking' && set.orgId === args.org
+          ? `Set ${set.setId} is not open (${set.state}): there is nothing to give up.`
+          : `This store keeps no masking run or set "${args.abandonId}" of ${args.org} ` +
+              `(${args.storeDir}).`,
+      );
+      for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
+      return;
     }
-    if (!open && !ofLine) {
+    const templateId = byId?.templateId ?? ofLine?.id ?? args.templateId;
+    if (templateId === undefined || (!byId && !ofLine)) {
       fail(
         args.rules
           ? `No template "${args.rules.name}" is saved in ${args.storeDir}: there is nothing to give up.`
@@ -2300,42 +2302,30 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       );
       return;
     }
-    const name =
-      templates.find((t) => t.id === open?.templateId)?.name ?? 'a template deleted since';
-    if (open && !args.yes) {
-      if (
-        !(await confirm(
-          `Give up set ${open.setId} of ${name} on ${args.org}, ` +
-            `${slicesReachedWords(setReached(open))}, last moved ${open.lastActivityAt}? Nothing ` +
-            'more is masked and no resume carries it on; the records masked stay so, each slice ' +
-            `with its snapshot, which --restore ${open.setId} puts back until the retention ` +
-            'deletes them.',
-        ))
-      ) {
-        log('Nothing given up.');
-        return;
-      }
-    }
-    if (!open && templateId !== undefined && !args.yes) {
-      const question = giveUpQuestion(
-        handler.stoppedRunOf(args.org, templateId),
-        ofLine?.name ?? templateId,
-        args.org,
-      );
+    const abandoned = {
+      orgId: args.org,
+      templateId,
+      ...(args.abandonId !== undefined ? { abandonRun: args.abandonId } : {}),
+      ...(args.object !== undefined ? { objects: [args.object] } : {}),
+      ...(args.where !== undefined ? { where: args.where } : {}),
+    };
+    const found = handler.waiting.toGiveUp(abandoned);
+    if ('given' in found && !args.yes) {
+      const name =
+        templates.find((t) => t.id === found.given.templateId)?.name ?? 'a template deleted since';
+      const question = giveUpQuestion(found.given, name, args.org);
       if (question !== undefined && !(await confirm(question))) {
         log('Nothing given up.');
         return;
       }
     }
-    // Refused by the handler when no run of the template is open or stopped: nothing to give up.
-    const answer = await send('dataops:anonymize', {
-      orgId: args.org,
-      templateId: open?.templateId ?? templateId,
-      abandon: true,
-    });
+    // Refused by the handler when none is open or stopped, or when several are and none is named.
+    const answer = await send('dataops:anonymize', { ...abandoned, abandon: true });
     emit('abandon', refusedJson(refusalsAnswered(answer)));
-    if (failed(answer)) failOn(answer);
-    else for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
+    if (failed(answer)) {
+      failOn(answer);
+      for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
+    } else for (const line of resultLines(answer.payload ?? {}, restoreLine)) log(line);
     return;
   }
 
@@ -2538,6 +2528,12 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   /** Why a resume finds nothing to carry on, as its line and its dry run say it. */
   const notResumed = (): RunRefusal =>
     resumeRefusal((coverage.payload ?? {}) as CoveredLastRun, args);
+  /** The maskings of the org that wait, but for the one of this line, each with its lines. */
+  const waitingBeside = (waiting = coverage.payload?.waiting): string[] =>
+    othersWaitingLines(
+      ((waiting ?? []) as MaskingWaiting[]).filter(({ id }) => id !== checkpoint?.id),
+      waitingOf,
+    );
 
   /** In a dry run, what a run would be refused for its bound, once the plan is whole. */
   const overBound = (): RunRefusal[] => {
@@ -2560,6 +2556,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       const refused = notResumed();
       emit('dry-run', wouldBe([refused]));
       fail(refused.message);
+      for (const line of waitingBeside()) log(line);
       return;
     }
     const writes = resumeWrites(checkpoint, masked);
@@ -2570,6 +2567,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
       const left = Math.max(1, planned - openSet.done);
       for (const line of slicePlanLines(plan, left, args.storeDir)) log(line);
     }
+    for (const line of waitingBeside()) log(line);
     for (const line of historyLines(history, args.purgeHistory)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
@@ -2603,6 +2601,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     )) {
       log(line);
     }
+    for (const line of waitingBeside()) log(line);
     for (const line of historyLines(history, args.purgeHistory)) log(line);
     for (const line of automaticPlanLines(
       coverage.payload?.automatic as AutomaticMaskingPlan | undefined,
@@ -2674,11 +2673,13 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   if (args.mode === 'resume' && !checkpoint) {
     const refused = notResumed();
     // Never to be resumed, what the store kept of the run is of no use.
-    if (coverage.payload?.resumeGone === true) {
-      await send('dataops:anonymize', { ...scope, abandon: true });
+    const { resumeGone, resumeRefusedRun } = coverage.payload ?? {};
+    if (resumeGone === true) {
+      await send('dataops:anonymize', { ...scope, abandon: true, abandonRun: resumeRefusedRun });
     }
     emit('resume', refusedJson([refused]));
     fail(refused.message);
+    for (const line of othersWaitingLines(handler.waiting.saidOn(args.org), waitingOf)) log(line);
     return;
   }
   /** A resume of a set of slices: its slices left, each backed up just before it is masked. */
@@ -2806,6 +2807,7 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
   )) {
     log(line);
   }
+  if (!failed(answer)) for (const line of waitingBeside(answer.payload?.waiting ?? [])) log(line);
   const set = answer.payload?.slices as SliceSetResult | undefined;
   // A stop that came once the masking had looked at every record, those
   // created while it went among them, cut none of it: the run ends as it is.

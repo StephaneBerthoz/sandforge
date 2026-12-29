@@ -32,8 +32,15 @@ export interface AutomaticPlanReads {
   detector: () => InventoryDetector;
   /** The objects the templates that ship mask: the automatic template's when a run names none. */
   shippedObjects: readonly string[];
-  /** The rules the checkpoint of the org's stopped run of the automatic template keeps. */
-  keptRules: (orgId: string) => AnonymizationTemplateRule[] | undefined;
+  /** The rules kept of the org's run of the automatic template that stopped, given what is asked. */
+  keptRules: (orgId: string, asked: ResumeAskedOf) => AnonymizationTemplateRule[] | undefined;
+}
+
+/** What tells the run a resume carries on: its id, when it is known, its objects and its filter. */
+export interface ResumeAskedOf {
+  resumeFrom?: string;
+  objects?: readonly string[];
+  where?: string;
 }
 
 /** How a plan is wanted: read from the org again, or the one already shown when there is one. */
@@ -71,15 +78,15 @@ export class AutomaticMaskingPlans {
    * @param orgId - The org it masks.
    * @param objects - The objects it names; none, the default ones.
    * @param read - Read the org again, or take the plan already made.
-   * @param resume - Whether it carries on the run that stopped.
+   * @param resume - Of a resume, what tells the run it carries on.
    */
   async of(
     orgId: string,
     objects: readonly string[] | undefined,
     read: AutomaticPlanRead,
-    resume = false,
+    resume?: ResumeAskedOf,
   ): Promise<PlannedAutomaticTemplate> {
-    const frozen = resume ? this.frozen(orgId) : undefined;
+    const frozen = resume ? this.frozen(orgId, resume) : undefined;
     if (frozen) return frozen;
     const planned = await this.plan(orgId, objects, read);
     this.shown.set(this.key(orgId, objects), planned.plan.rules);
@@ -99,9 +106,9 @@ export class AutomaticMaskingPlans {
     orgId: string,
     objects: readonly string[] | undefined,
     read: AutomaticPlanRead,
-    resume = false,
+    resume?: ResumeAskedOf,
   ): Promise<PlannedAutomaticTemplate | { changed: string }> {
-    const frozen = resume ? this.frozen(orgId) : undefined;
+    const frozen = resume ? this.frozen(orgId, resume) : undefined;
     if (frozen) return frozen;
     const planned = await this.plan(orgId, objects, read);
     const shown = this.shown.get(this.key(orgId, objects));
@@ -185,9 +192,11 @@ export class AutomaticMaskingPlans {
   /**
    * The plan the org's stopped run of the automatic template masked with,
    * as its checkpoint keeps it; none when no such run is kept.
+   *
+   * @param asked - What tells that run from another that stopped.
    */
-  frozen(orgId: string): PlannedAutomaticTemplate | undefined {
-    const rules = this.reads.keptRules(orgId);
+  frozen(orgId: string, asked: ResumeAskedOf): PlannedAutomaticTemplate | undefined {
+    const rules = this.reads.keptRules(orgId, asked);
     return rules && rules.length > 0 ? frozenAutomaticTemplate(rules) : undefined;
   }
 

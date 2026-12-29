@@ -960,7 +960,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       await hung;
       org.answerAll();
       writeFileSync(journalFile(), 'cut\n');
-      const key = 'anonymization:writing:org-1:tpl-contact-points:run-1';
+      const key = 'anonymization:writing-line:org-1:tpl-contact-points:run-1';
       expect(config.has(key)).toBe(true);
       config.set(key, { v: 2 }, 'anonymizationCheckpoints');
       // Created since: no snapshot holds it.
@@ -1051,7 +1051,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       vi.mocked(getJsforceConnection).mockResolvedValue(org.connection as never);
       const set = config.set.bind(config);
       config.set = ((key: string, value: unknown, category?: string) => {
-        if (key.startsWith('anonymization:writing:')) throw new Error('disk full');
+        if (key.startsWith('anonymization:writing')) throw new Error('disk full');
         set(key, value, category);
       }) as typeof config.set;
       const one = processOver();
@@ -1201,7 +1201,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         org.connection.sobject = inner;
         org.answerAll();
         // Its note, as another version could have kept it.
-        const key = 'anonymization:writing:org-1:tpl-contact-points:run-1';
+        const key = 'anonymization:writing-line:org-1:tpl-contact-points:run-1';
         expect(config.has(key)).toBe(true);
         config.set(key, { run: 'run-1', journal: 'none', v: 2 }, 'anonymizationCheckpoints');
 
@@ -1291,7 +1291,7 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
       expect(
         next.last('dataops:anonymize:coverage:response')?.payload.resumeRefused,
       ).toBeUndefined();
-      expect(config.getKeysByPrefix('anonymization:writing:org-1:tpl-nulls:')).toEqual([]);
+      expect(config.getKeysByPrefix('anonymization:writing')).toEqual([]);
     });
 
     it('says, as a resume fails once it read rows back, how many held what the call had sent, and counts them not as masked', async () => {
