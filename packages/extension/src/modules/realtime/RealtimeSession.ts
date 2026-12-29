@@ -6,6 +6,7 @@ import type {
   RealTimeSyncMetrics,
 } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { ACCOUNT, CONTACT } from '../../core/common/platformRecords.js';
 import { CdcSubscription, type SubscribeOutcome } from './CdcSubscription.js';
 import { isOwnWrite, type ChangeEvent } from './changeEvent.js';
 import type { CometdTransport } from './cometdTransport.js';
@@ -484,7 +485,7 @@ export class RealtimeSession {
       }
     });
 
-    for (const [objectApiName, indexes] of byObject) {
+    for (const [objectApiName, indexes] of accountsFirst(byObject)) {
       const applier = this.config.appliers.get(objectApiName);
       if (!applier) continue;
       try {
@@ -527,6 +528,19 @@ export class RealtimeSession {
     this.deps.sink.events(batch.map((event, index) => feedEvent(event, results[index])));
     this.deps.replayStore.save(positions);
   }
+}
+
+/**
+ * The objects of a batch in the order their changes came, the accounts before
+ * the contacts: the platform writes the contact of a person account with its
+ * account, and a change of the contact goes to that one.
+ */
+function accountsFirst(byObject: ReadonlyMap<string, number[]>): Array<[string, number[]]> {
+  const order = [...byObject];
+  const account = order.findIndex(([name]) => name === ACCOUNT);
+  const contact = order.findIndex(([name]) => name === CONTACT);
+  if (contact >= 0 && account > contact) order.splice(contact, 0, ...order.splice(account, 1));
+  return order;
 }
 
 /** The source record a change is about, as the session tells records apart. */

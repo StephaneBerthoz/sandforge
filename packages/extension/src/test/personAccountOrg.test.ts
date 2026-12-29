@@ -67,6 +67,24 @@ describe('PersonAccountOrg', () => {
     expect(made).toMatchObject({ success: true, created: true });
   });
 
+  it('changes the account as its contact is updated, and dates the two alike', async () => {
+    const org = new PersonAccountOrg();
+    const ada = org.hold('Account', ADA);
+    const contact = String(org.held.get(ada)?.PersonContactId);
+    org.now = '2026-10-14T09:00:00.000+0000';
+
+    const [changed] = await org.update('Contact', [{ Id: contact, Level__c: 'Platinum' }]);
+
+    expect(changed.success).toBe(true);
+    for (const id of [ada, contact]) {
+      expect(org.held.get(id)).toMatchObject({
+        CreatedDate: '2026-10-13T09:00:00.000+0000',
+        LastModifiedDate: '2026-10-14T09:00:00.000+0000',
+      });
+    }
+    expect(org.held.get(ada)?.Level__pc).toBe('Platinum');
+  });
+
   it('refuses a lookup at a record it does not hold, a field the user may not set and a column it lacks', async () => {
     const org = new PersonAccountOrg();
 

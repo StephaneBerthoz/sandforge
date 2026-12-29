@@ -228,6 +228,28 @@ describe('RealtimeSession', () => {
     });
   });
 
+  it('writes the accounts of a batch before its contacts, and every other object as its changes came', async () => {
+    const order: string[] = [];
+    const naming = (name: string): ChangeApplier =>
+      applying(async (events) => {
+        order.push(name);
+        return { results: events.map(() => ({ outcome: 'applied' })), held: [], written: [] };
+      });
+    const watched = ['Lead', 'Contact', 'Case', 'Account'];
+    const { subject, transport } = session({
+      watched,
+      appliers: new Map(watched.map((name) => [name, naming(name)])),
+    });
+    await subject.start();
+
+    // The platform writes the contact of a person account with its account.
+    watched.forEach((name, at) => {
+      transport.send(`/data/${name}ChangeEvent`, wire(at + 1, name));
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(order).toEqual(['Lead', 'Account', 'Contact', 'Case']);
+  });
+
   it('shows in the feed the fields a change was written without', async () => {
     const leftOut = [{ field: 'Status', reason: 'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad' }];
     const applier = applying(async (events) => ({

@@ -11,7 +11,10 @@
  * - a contact sent with such an account is refused, `INVALID_CROSS_REFERENCE_KEY:
  *   Cannot select a person account`;
  * - that contact is deleted with its account, and refused on its own;
- * - an update of the account's fields changes its contact's;
+ * - an update of the account's fields changes its contact's, and one of the
+ *   contact's its account's;
+ * - it dates each record as it takes and changes it (`now`), a person
+ *   account and its contact together;
  * - a lookup at a record it does not hold is refused, the field named;
  * - a field the describe does not let the user set is refused, as is one the
  *   object does not have in a statement (`INVALID_FIELD`): this org's own
@@ -42,6 +45,9 @@ export const NOT_A_PERSON_ACCOUNT = 'INVALID_CROSS_REFERENCE_KEY: Cannot select 
 /** The words it refuses the delete of that contact with. */
 export const PERSON_CONTACT_STAYS =
   'INVALID_PERSON_ACCOUNT_OPERATION: cannot reference person contact';
+
+/** The dates the org gives a record. */
+const DATES = ['CreatedDate', 'LastModifiedDate'];
 
 /** What an org's describe says of a field, as much as a Sync reads of it. */
 interface Field {
@@ -164,6 +170,8 @@ export class PersonAccountOrg {
   readonly held = new Map<string, OrgRow & { object: string }>();
   /** Every write it was sent, in order. */
   readonly sent: OrgWrite[] = [];
+  /** The time it dates what it takes and changes with. */
+  now = '2026-10-13T09:00:00.000+0000';
   /** Every statement it was asked, in order. */
   readonly asked: string[] = [];
   private readonly fields: Record<string, Field[]>;
@@ -186,6 +194,7 @@ export class PersonAccountOrg {
       name: object,
       fields: [
         fixed(text('Id', { type: 'id', nillable: false, idLookup: true })),
+        ...DATES.map((name) => fixed(text(name, { type: 'datetime', nillable: false }))),
         ...fields.map((field) => ({ idLookup: false, externalId: false, ...field })),
       ],
     };
@@ -226,7 +235,8 @@ export class PersonAccountOrg {
 
   /** A record the org holds before the run, as an insert of it leaves it; its id. */
   hold(object: string, record: OrgRow, id = this.idFor(object)): string {
-    this.held.set(id, { ...record, object });
+    const dates = { CreatedDate: this.now, LastModifiedDate: this.now };
+    this.held.set(id, { ...dates, ...record, object });
     if (this.personAccounts && object === 'Contact') {
       Object.assign(this.held.get(id) as OrgRow, { IsPersonAccount: false });
     }
@@ -292,7 +302,8 @@ export class PersonAccountOrg {
     const read = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+))?$/.exec(soql);
     if (!read) throw new Error(`MALFORMED_QUERY: ${soql}`);
     const [, columns, object, where = ''] = read;
-    const known = new Set(['Id', ...(this.fields[object] ?? []).map(({ name }) => name)]);
+    const fields = (this.fields[object] ?? []).map(({ name }) => name);
+    const known = new Set(['Id', ...DATES, ...fields]);
     const names = columns.split(', ');
     const conditions = where === '' ? [] : where.split(' AND ');
     for (const name of [...names, ...conditions.map((one) => one.split(' ')[0])]) {
@@ -336,9 +347,15 @@ export class PersonAccountOrg {
     if (refused) return refused;
     const real = writeAsTheOrg(object, 'update', fields, this.asTheReal, ASKED_BY);
     if (real) return refusal(`${real.statusCode}: ${real.message}`, ...real.fields);
-    Object.assign(found.row, fields);
+    const dated = { LastModifiedDate: this.now };
+    Object.assign(found.row, fields, dated);
     if (object === 'Account' && typeof found.row.PersonContactId === 'string') {
-      Object.assign(this.held.get(found.row.PersonContactId) ?? {}, contactValues(fields));
+      const contact = this.held.get(found.row.PersonContactId) ?? {};
+      Object.assign(contact, contactValues(fields), dated);
+    }
+    if (object === 'Contact' && found.row.IsPersonAccount === true) {
+      const account = this.held.get(String(found.row.AccountId)) ?? {};
+      Object.assign(account, accountValues(fields), dated);
     }
     return { id: found.id, success: true, errors: [] };
   }
@@ -353,6 +370,8 @@ export class PersonAccountOrg {
     const contact = this.idFor('Contact');
     this.held.set(contact, {
       ...contactValues(record),
+      CreatedDate: this.now,
+      LastModifiedDate: this.now,
       object: 'Contact',
       AccountId: id,
       IsPersonAccount: true,
@@ -396,6 +415,16 @@ function contactValues(account: OrgRow): OrgRow {
     Object.entries(account).flatMap(([name, value]) => {
       const held = contactFieldHeldIn(name);
       return held === undefined || name === 'PersonContactId' ? [] : [[held, value]];
+    }),
+  );
+}
+
+/** Of a contact's values, those its person account holds, under the account's names. */
+function accountValues(contact: OrgRow): OrgRow {
+  return Object.fromEntries(
+    Object.entries(contact).flatMap(([name, value]) => {
+      const held = personAccountFieldOf(name);
+      return held === undefined ? [] : [[held, value]];
     }),
   );
 }

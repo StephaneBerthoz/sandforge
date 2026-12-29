@@ -712,6 +712,7 @@ export class RealtimeHandler implements DomainHandler {
       );
       // Each object settles a collision by the strategy picked for it: one
       // value for the session put two objects that disagreed in manual.
+      const accounts = plans.find((plan) => plan.objectApiName === 'Account');
       const appliers = new Map(
         plans.map((plan, at) => [
           plan.objectApiName,
@@ -724,6 +725,7 @@ export class RealtimeHandler implements DomainHandler {
             ownWrites,
             contactPoints,
             maskedSourceFields,
+            ...(accounts ? { accountKey: accounts } : {}),
           }),
         ]),
       );

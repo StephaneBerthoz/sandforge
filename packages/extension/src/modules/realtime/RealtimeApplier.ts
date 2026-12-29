@@ -12,8 +12,13 @@ import { sanitizeSoqlObjectName } from '@sandforge/shared';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import {
   lookupsThePlatformFills,
+  ACCOUNT,
   ACCOUNT_CONTACT_RELATION,
+  CONTACT,
   CONTACT_FIELD,
+  PERSON_ACCOUNT_FLAG,
+  PERSON_CONTACT_FIELD,
+  isPersonAccountRow,
 } from '../../core/common/platformRecords.js';
 import {
   assertSoqlIdentifier,
@@ -27,6 +32,15 @@ import { FieldMappingService } from '../sync/FieldMapping.js';
 import { TransformPipeline } from '../sync/TransformPipeline.js';
 import type { ChangeEvent } from './changeEvent.js';
 import type { WrittenChange } from './laterWrites.js';
+import {
+  DELETED_WITH_ITS_ACCOUNT,
+  HELD_BY_ITS_ACCOUNT,
+  changedBesideSoql,
+  mayBePersonContacts,
+  personContactsMet,
+  type AccountKey,
+  type PersonContactMet,
+} from './personContactChanges.js';
 
 /** How the changes of one object are written to the target. */
 export interface ApplyPlan {
@@ -151,6 +165,11 @@ export interface ApplierDeps {
    * the target as if it were the value. Absent, every field goes.
    */
   maskedSourceFields?: (objectApiName: string) => Promise<readonly string[]>;
+  /**
+   * How the session finds the copy of an account, when it writes accounts:
+   * the contact of a person account is told by it.
+   */
+  accountKey?: AccountKey;
 }
 
 /** What became of one change event. */
@@ -179,6 +198,8 @@ export interface HeldChange {
   targetValues: Record<string, unknown>;
   /** When the target record was last edited, ISO. */
   targetLastModified: string;
+  /** Set for a record the plan's key does not find: a decision is written by its own Id. */
+  byItsId?: true;
 }
 
 /** What resolving a held change did. */
@@ -281,7 +302,9 @@ function keyOf(value: unknown): string {
  * the platform as it takes the contact, under no common Id and with no key: a
  * change of one its key finds no record for goes, by an update, to the one the
  * target holds of the same contact and account, as a Sync run gives it. Sent
- * as a record of its own, the target refused it as a second one.
+ * as a record of its own, the target refused it as a second one. So does a
+ * change of the contact of a person account, to the one the target holds with
+ * its account (`personContactChanges.ts`).
  */
 export class RealtimeApplier {
   private readonly mapping = new FieldMappingService();
@@ -453,7 +476,7 @@ export class RealtimeApplier {
       // A relation held was found by its contact and account, or by its key:
       // by its own Id in either case.
       const outcome =
-        this.plan.objectApiName === ACCOUNT_CONTACT_RELATION
+        change.byItsId || this.plan.objectApiName === ACCOUNT_CONTACT_RELATION
           ? await this.writeOne('update', { ...record, Id: change.targetId })
           : await this.writeOne(this.objectConfig.operation, record);
       if (!outcome.success) {
@@ -599,23 +622,27 @@ export class RealtimeApplier {
     const keys = await this.keysOf(pending, report, false);
     pending = pending.filter((c) => keys.has(c.recordId));
 
-    const targetRows = await this.readTarget(
-      [...new Set([...keys.values()])],
-      fields,
-      this.writtenFieldsOf(pending, keys),
-    );
+    const targetRows = await this.readTarget([...new Set([...keys.values()])], fields, [
+      ...this.writtenFieldsOf(pending, keys),
+      ...(mayBePersonContacts(object, fields) ? [PERSON_ACCOUNT_FLAG] : []),
+    ]);
 
-    const direct = await this.directRelationsMet(
-      pending.filter((change) => !targetRows.has(keyOf(keys.get(change.recordId)))),
-      fields,
-      keys,
-    );
+    const unfound = pending.filter((change) => !targetRows.has(keyOf(keys.get(change.recordId))));
+    const direct = await this.directRelationsMet(unfound, fields, keys);
+    for (const [recordId, met] of await this.personContactsMet(unfound, fields, keys)) {
+      if ('row' in met) direct.set(recordId, met.row);
+      else {
+        const change = pending.find((one) => one.recordId === recordId);
+        if (change) report(change, { outcome: 'failed', error: met.error });
+        pending = pending.filter((one) => one !== change);
+      }
+    }
 
     const toWrite: Array<{
       change: Change;
       record: Record<string, unknown>;
       targetId?: string;
-      /** Set for a relation found by its contact and account, written by its own Id. */
+      /** Set for a record found otherwise than by its key, written by its own Id. */
       direct?: true;
     }> = [];
     const incomplete: Change[] = [];
@@ -629,6 +656,7 @@ export class RealtimeApplier {
         });
         continue;
       }
+      // A relation, or the contact of a person account: see `direct`.
       const relation = direct.get(change.recordId);
       const row = rows[0] ?? relation;
       if (!row) {
@@ -653,6 +681,14 @@ export class RealtimeApplier {
 
       const targetId = String(row['Id']);
       const record = this.recordFor(change, key, fields, true);
+      if (mayBePersonContacts(object, fields) && isPersonAccountRow(row)) {
+        for (const field of HELD_BY_ITS_ACCOUNT) delete record[field];
+        const byIdAlone = relation === undefined || this.plan.keyField === 'Id';
+        if (byIdAlone && Object.keys(record).length === 1) {
+          report(change, { outcome: 'applied' });
+          continue;
+        }
+      }
       const edited = parseSalesforceDate(row['LastModifiedDate']);
       // The platform made such a relation as the target took the contact,
       // after the change at times: no one's edit until someone changes it.
@@ -681,7 +717,7 @@ export class RealtimeApplier {
           break;
         }
         case 'manual':
-          held.push(this.held(change, 'upsert', record, row));
+          held.push({ ...this.held(change, 'upsert', record, row), ...byIdIn(relation) });
           report(change, { outcome: 'held' });
           break;
         case 'target_wins':
@@ -785,6 +821,33 @@ export class RealtimeApplier {
     return met;
   }
 
+  /**
+   * Of the changes of contacts the plan's key finds no record for, those of
+   * person accounts, by the source record's id: see `personContactsMet`.
+   */
+  private async personContactsMet(
+    changes: Change[],
+    fields: ReadonlyMap<string, DescribedField>,
+    keys: Map<string, unknown>,
+  ): Promise<Map<string, PersonContactMet>> {
+    if (changes.length === 0 || !mayBePersonContacts(this.plan.objectApiName, fields)) {
+      return new Map();
+    }
+    const { source, target, accountKey } = this.deps;
+    return personContactsMet({
+      changes,
+      source,
+      target,
+      ...(accountKey ? { accountKey } : {}),
+      fields: [
+        ...this.writtenFieldsOf(changes, keys).filter((name) => fields.has(name)),
+        PERSON_ACCOUNT_FLAG,
+        'CreatedDate',
+        'LastModifiedDate',
+      ],
+    });
+  }
+
   /** Deletions, when the plan applies them. */
   private async applyDeletes(
     changes: Change[],
@@ -798,7 +861,11 @@ export class RealtimeApplier {
     );
     const keys = await this.keysOf(changes, report, true);
     const pending = changes.filter((c) => keys.has(c.recordId));
-    const targetRows = await this.readTarget([...new Set([...keys.values()])], fields, []);
+    const targetRows = await this.readTarget(
+      [...new Set([...keys.values()])],
+      fields,
+      mayBePersonContacts(object, fields) ? [PERSON_ACCOUNT_FLAG] : [],
+    );
 
     const toDelete: Array<{ change: Change; targetId: string }> = [];
     for (const change of pending) {
@@ -812,6 +879,10 @@ export class RealtimeApplier {
         continue;
       }
       const row = rows[0];
+      if (row && isPersonAccountRow(row)) {
+        report(change, { outcome: 'failed', error: DELETED_WITH_ITS_ACCOUNT });
+        continue;
+      }
       if (!row) {
         // The copy a run of the configuration made of it by those fields is
         // under another Id, and still there.
@@ -1160,12 +1231,37 @@ export class RealtimeApplier {
           if (edited !== null) this.deps.ownWrites.record(String(row['Id']), edited);
         }
       }
+      await this.rememberBeside(ids);
     } catch {
       // Without the stamp a later change to the same record may be taken for
       // a collision with the session's own write; it is still written or held,
       // never lost.
     }
   }
+
+  /**
+   * Note the edit those writes left on what the platform changes with them, a
+   * person account and its contact: the source publishes a change of each, and
+   * the second one written met the first as someone's edit.
+   */
+  private async rememberBeside(ids: readonly string[]): Promise<void> {
+    const object = this.plan.objectApiName;
+    if (object !== ACCOUNT && object !== CONTACT) return;
+    const described = await this.deps.target.describe(ACCOUNT);
+    if (!described.fields.some(({ name }) => name === PERSON_CONTACT_FIELD)) return;
+    for (let i = 0; i < ids.length; i += READ_CHUNK) {
+      const soql = changedBesideSoql(object, ids.slice(i, i + READ_CHUNK));
+      for (const row of soql ? await this.deps.target.query(soql) : []) {
+        const edited = parseSalesforceDate(row['LastModifiedDate']);
+        if (edited !== null) this.deps.ownWrites.record(String(row['Id']), edited);
+      }
+    }
+  }
+}
+
+/** What a held change says of a record its key does not find. */
+function byIdIn(found: unknown): Pick<HeldChange, 'byItsId'> {
+  return found === undefined ? {} : { byItsId: true };
 }
 
 /** One event's result, from the results of the records it named. */

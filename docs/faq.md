@@ -208,7 +208,7 @@ Yes. SandForge detects self-referential relationships and uses a two-pass insert
 
 ### Does SandForge handle person accounts?
 
-Yes. In an org with person accounts, an account is written as its kind: a person account with its first and last name, its email and phones and its `__pc` fields, and without the `Name` the platform builds from them; a business account without the fields only a person account holds. The platform writes a person account's contact itself with the account: Forge and a Frozen Dataset load never send it, and point what points at it -- a case, a contact role -- at the one the platform wrote. Into a target without person accounts, Forge and Sync write the account as a business account by its name, and Forge writes its contact as a contact of that account.
+Yes. In an org with person accounts, an account is written as its kind: a person account with its first and last name, its email and phones and its `__pc` fields, and without the `Name` the platform builds from them; a business account without the fields only a person account holds. The platform writes a person account's contact itself with the account: Forge, Sync and a Frozen Dataset load never send it, and point what points at it -- a case, a contact role -- at the one the platform wrote. Into a target without person accounts, Forge and Sync write the account as a business account by its name, and Forge writes its contact as a contact of that account.
 
 - **Forge**: [Person accounts](forge-record-scoped.md#person-accounts)
 - **Seed**: a person account's record type, picked on the wizard's Configure step or with `--record-type`, writes person accounts -- see [Generate data](modules/seed.md#generate-data-seed-wizard)
