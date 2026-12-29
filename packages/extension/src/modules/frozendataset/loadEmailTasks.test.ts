@@ -24,14 +24,14 @@ describe('the tasks of the emails a load ties', () => {
   });
 
   it('sends a tied email without the task it names, and leaves the dataset as it is', () => {
-    const emails = [email(1, 'Task-1'), email(2, 'Task-2')];
+    const emails = [email(1, 'Task/1'), email(2, 'Task/2')];
 
     const sent = withoutTheTaskOfTheTied(emails, new Set(['Email-1']));
 
     expect(sent.map(({ fields }) => fields)).toEqual([
       { ParentId: 'Case-1' },
-      { ParentId: 'Case-1', ActivityId: 'Task-2' },
+      { ParentId: 'Case-1', ActivityId: 'Task/2' },
     ]);
-    expect(emails[0].fields).toHaveProperty('ActivityId', 'Task-1');
+    expect(emails[0].fields).toHaveProperty('ActivityId', 'Task/1');
   });
 });
