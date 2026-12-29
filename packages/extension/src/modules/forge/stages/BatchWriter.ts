@@ -127,11 +127,17 @@ import {
 import type { CleanedRecord } from './RecordCleaner.js';
 import {
   formsOutcome,
-  nextForms,
+  requiredFieldsOf,
   type FormOutcome,
   type FormsTried,
   type UnreachableField,
 } from './contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  type RefusedRow as RefusedContactPoints,
+} from './refusingRules.js';
 import { DirectRelations, type RelationsToLink } from './DirectRelations.js';
 import { LockedSends, type LockedRowAnswer } from './lockedSends.js';
 import type { OwedAtInsert } from '../ForgeRunStore.js';
@@ -664,7 +670,7 @@ interface UnnamedDuplicate {
 }
 
 /** A refusal of a row on fields it named, and the fields it made the row go again without. */
-interface RefusalOnFields {
+export interface RefusalOnFields {
   /** What the target refused the row with. */
   readonly errors: readonly string[];
   /** The fields it named, as the payload names them. */
@@ -840,6 +846,8 @@ interface NodeWrite {
    * offer to leave out (`matchedOnTheRunsOwnNote`). Absent when unread.
    */
   mayBeLeftOut?: (field: string) => boolean;
+  /** The fields it requires of a row it creates, read with them: an address among them is never left out. */
+  required?: ReadonlySet<string>;
 }
 
 /** What a call of the node's write came back with: the target's answers. */
@@ -1018,7 +1026,7 @@ function fieldList(leftOut: readonly FieldToLeaveOut[]): string {
  *
  * @param firstRefusal - What the target refused the row with the first time.
  */
-export function sentAgainNote(
+function sentAgainNote(
   leftOut: readonly FieldToLeaveOut[],
   firstRefusal: readonly string[],
 ): string {
@@ -1041,7 +1049,7 @@ const NTH_REFUSAL: readonly string[] = [
  * after: the fields that refusal made it go without, or go with in another
  * form that reaches no one, and what it said.
  */
-function sentAgainNotes(refusals: readonly RefusalOnFields[]): string[] {
+export function sentAgainNotes(refusals: readonly RefusalOnFields[]): string[] {
   return refusals.map(({ leftOut, errors, formed }, round) => {
     const nth = NTH_REFUSAL[round] ?? `${round + 1}th`;
     if (formed !== undefined) {
@@ -1200,7 +1208,8 @@ const REQUEST_LIMIT_REACHED =
 
 /**
  * What the sample of a row refused for a validation rule's error on no field
- * says after the error.
+ * says after the error, when the row held nothing the run wrote unreachable:
+ * see `readByItsWordsNote` for one that did.
  */
 const REFUSED_ON_NO_FIELD =
   'A validation rule of the target, or a trigger with its code, refused the row without naming ' +
@@ -1259,6 +1268,9 @@ export class BatchWriter {
    */
   private readonly matchingRules: MatchingRuleItems;
 
+  /** The validation rules of each target that refused a row without naming a field. */
+  private readonly refusingRules = new Map<string, RefusingRules>();
+
   /** The rows the run sent again on their own, or is to, and what pays for them: see `rowsSentAlone.ts`. */
   readonly ruledRows: RuledRowsSent;
 
@@ -1291,7 +1303,12 @@ export class BatchWriter {
       Partial<
         Pick<
           ForgeExecutorDeps,
-          'queryRecords' | 'updateRecords' | 'describeFields' | 'bulkWriteRecords' | 'insertAlone'
+          | 'queryRecords'
+          | 'queryTooling'
+          | 'updateRecords'
+          | 'describeFields'
+          | 'bulkWriteRecords'
+          | 'insertAlone'
         >
       >,
     batchStrategy?: ForgeBatchStrategyService,
@@ -2300,6 +2317,7 @@ export class BatchWriter {
       await this.matchingRules.load(write.targetOrgId);
     }
     await this.readNamesOfTheNumbers(write, rows, answers);
+    await this.readRulesOfTheRefusals(write, rows, answers);
     rows.forEach((row, i) => {
       if (again.has(i)) return;
       const answer = answers[i];
@@ -2411,6 +2429,65 @@ export class BatchWriter {
     return fields.length > 0 ? { fields, checked: own !== undefined } : undefined;
   }
 
+  /** The rules of the target the run writes `write` into, as its refusals are read by. */
+  private rulesOf(write: NodeWrite): RefusingRules {
+    const known = this.refusingRules.get(write.targetOrgId);
+    if (known) return known;
+    const { queryTooling } = this.deps;
+    const rules = new RefusingRules(
+      queryTooling && ((soql) => queryTooling(write.targetOrgId, soql)),
+    );
+    this.refusingRules.set(write.targetOrgId, rules);
+    return rules;
+  }
+
+  /**
+   * A refused row as what it goes again with is decided on
+   * (`refusingRules.ts`); nothing for a run that keeps its contact points as
+   * read, nor for a refusal whose details say less than its errors. A field
+   * the target requires is known once its describe was read, and of a row it
+   * creates alone: an upsert that finds a record leaves it the value it has.
+   */
+  private asRefused(
+    write: NodeWrite,
+    result: InsertResult,
+    payload: Record<string, unknown>,
+  ): RefusedContactPoints | undefined {
+    const details = result.errorDetails;
+    if (!write.contactPoints || details?.length !== result.errors.length) return undefined;
+    const { fieldOf } = write.contactPoints;
+    const requires = (field: string): boolean =>
+      write.upsertField === undefined && write.required?.has(field.toLowerCase()) === true;
+    return {
+      objectApiName: write.objectApiName,
+      details,
+      payload,
+      keep: (field) => field.toLowerCase() === write.upsertField?.toLowerCase(),
+      fieldOf: (field) => {
+        const point = fieldOf(field);
+        return point && requires(field) ? { ...point, required: true } : point;
+      },
+    };
+  }
+
+  /**
+   * Read the validation rules the refusals of a call are of, when they name
+   * no contact point of the row: a rule shown at the top of the page names no
+   * field, and its formula says which of them it reads.
+   */
+  private async readRulesOfTheRefusals(
+    write: NodeWrite,
+    rows: readonly RowToWrite[],
+    answers: readonly (InsertResult | undefined)[],
+  ): Promise<void> {
+    const refused = rows.flatMap((row, i) => {
+      const answer = answers[i];
+      if (!answer || answer.success) return [];
+      return this.asRefused(write, answer, sentAs(row)) ?? [];
+    });
+    if (await this.rulesOf(write).load(refused)) await this.readWhatMayBeLeftOut(write);
+  }
+
   /**
    * Read, once for the node, which of its fields the target lets a row leave
    * empty, when a lookup filter refused a row of the call: the lookup it
@@ -2442,6 +2519,7 @@ export class BatchWriter {
       (described ?? []).filter((f) => f.nillable === true).map((f) => f.name.toLowerCase()),
     );
     write.mayBeLeftOut = mayBeLeftOutOf(described);
+    write.required = requiredFieldsOf(described ?? []);
   }
 
   /**
@@ -2710,18 +2788,22 @@ export class BatchWriter {
     // with the target's words rather than go to another than the user chose.
     const mayBeEmpty = (field: string): boolean =>
       write.mayBeEmpty?.has(field.toLowerCase()) ?? false;
-    const named = fieldsToLeaveOut(result, payload, write.upsertField, mayBeEmpty, {
-      inactiveOwner: !ownerMapped(write, payload),
-    });
+    const inactiveOwner = !ownerMapped(write, payload);
     // An address or a number the run made unreachable that a validation rule
-    // refused goes again in its next form, as unreachable, before the row
-    // goes without it: a round of its own, the rounds without fields kept for
-    // what else the target refuses.
+    // refused, on its field or at the top of the page, goes again in its next
+    // form, as unreachable, before the row goes without it: a round of its
+    // own, the rounds without fields kept for what else the target refuses.
     const formsTried: FormsTried = row.formsTried ?? new Map();
-    const step =
-      named && write.contactPoints
-        ? nextForms(named, payload, write.contactPoints.fieldOf, formsTried)
-        : undefined;
+    const refused = this.asRefused(write, result, payload);
+    const rules = this.rulesOf(write);
+    const step = refused
+      ? goesAgainWith(refused, {
+          named: (details) =>
+            refusedFields(details, payload, write.upsertField, mayBeEmpty, { inactiveOwner }),
+          tried: formsTried,
+          rules,
+        })
+      : undefined;
     if (step && Object.keys(step.forms).length > 0) {
       const leaving = new Set(step.leftOut.map(({ field }) => field));
       lockAnswer('goes-on');
@@ -2741,7 +2823,9 @@ export class BatchWriter {
       });
       return;
     }
-    const leftOut = step?.leftOut ?? named;
+    const leftOut = refused
+      ? step?.leftOut
+      : fieldsToLeaveOut(result, payload, write.upsertField, mayBeEmpty, { inactiveOwner });
     const roundsLeft =
       row.refusals.filter((refusal) => refusal.formed === undefined).length < ROUNDS_WITHOUT_FIELDS;
     if (leftOut && roundsLeft) {
@@ -2837,7 +2921,10 @@ export class BatchWriter {
                 `${ROUNDS_WITHOUT_FIELDS} times at most.`,
             ]
           : []),
-        ...(refusedOnNoField(result.errorDetails) ? [REFUSED_ON_NO_FIELD] : []),
+        ...this.onNoFieldNote(
+          result,
+          refused && readByItsWordsNote(refused, { tried: formsTried, rules }),
+        ),
         ...(limitNote
           ? [
               limitNoteText(
@@ -2850,6 +2937,12 @@ export class BatchWriter {
         ...sentWithoutNote(before),
       ],
     });
+  }
+
+  /** What the sample of a row refused on no field it could go without says after the error. */
+  private onNoFieldNote(result: InsertResult, byItsWords: string | undefined): string[] {
+    if (byItsWords !== undefined) return [byItsWords];
+    return refusedOnNoField(result.errorDetails) ? [REFUSED_ON_NO_FIELD] : [];
   }
 
   /**

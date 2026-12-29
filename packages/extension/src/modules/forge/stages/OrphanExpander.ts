@@ -14,15 +14,18 @@
  *
  * The copy goes in on the rules the run's own rows go in on: its picklist
  * values checked against what the target allows for the record type it gets
- * (`checkRowPicklists`), written once more without the fields a validation
- * rule or a restricted picklist of the target refused it on
- * (`fieldsToLeaveOut`), and, for a person account, the contact the platform
- * writes with it linked to — each counted where the run counts its own.
+ * (`checkRowPicklists`), written again with an address or a number a
+ * validation rule refused in another form that reaches no one
+ * (`goesAgainWith`), and once more without the fields a validation rule or a
+ * restricted picklist of the target refused it on (`fieldsToLeaveOut`), and,
+ * for a person account, the contact the platform writes with it linked to —
+ * each counted where the run counts its own.
  * Copied with none of it, a restricted value its record type refused cost the
  * parent, and every row that needed it with it. A parent goes in an insert of
- * its own, and a refusal costs it one call more at most: it neither reads nor
- * adds to the picklist values the writer stops sending once the target
- * refused them (`BatchWriter.withoutRefusedValues`).
+ * its own, and its refusals cost it a call for each other form of its contact
+ * points and one or two without a field at most: it neither reads nor adds to
+ * the picklist values the writer stops sending once the target refused them
+ * (`BatchWriter.withoutRefusedValues`).
  *
  * Single-hop only: no parent of the fetched parent is copied. Its lookups at
  * records the run has in the target by then go with it, as a row's do, and
@@ -82,11 +85,27 @@ import {
 import type { AnonymizedWrite } from '../anonymizedAsWritten.js';
 import {
   fieldsToLeaveOut,
-  sentAgainNote,
+  sentAgainNotes,
   without,
   type InsertCallJournal,
+  type RefusalOnFields,
   type WrittenWithoutFields,
 } from './BatchWriter.js';
+import { refusedFields } from '../../../core/common/refusedFields.js';
+import {
+  formsOutcome,
+  requiredFieldsOf,
+  type FormOutcome,
+  type FormsStep,
+  type FormsTried,
+  type UnreachableField,
+} from './contactPointForms.js';
+import {
+  RefusingRules,
+  goesAgainWith,
+  readByItsWordsNote,
+  type RefusedRow,
+} from './refusingRules.js';
 import { whatTheWriteLeft } from '../../../core/common/thrownWrite.js';
 import {
   contactPointsDrawn,
@@ -95,7 +114,7 @@ import {
   unnamedRefusalNote,
   writtenUnderAnUnnamedRefusal,
 } from '../uniquePersonalFields.js';
-import type { ContactPointNeutralizer } from './ContactPointNeutralizer.js';
+import { unreachableFieldsOf, type ContactPointNeutralizer } from './ContactPointNeutralizer.js';
 import {
   fieldsMatchedOn,
   lookupsAmong,
@@ -387,10 +406,18 @@ export class OrphanExpander {
    */
   private readonly matchingRules: MatchingRuleItems;
 
+  /** The validation rules of the target that refused a parent on none of its contact points. */
+  private refusingRules: RefusingRules | undefined;
+
   constructor(
     private readonly deps: Pick<
       ForgeExecutorDeps,
-      'describeFields' | 'queryRecords' | 'insertRecords' | 'describeObject' | 'insertAlone'
+      | 'describeFields'
+      | 'queryRecords'
+      | 'queryTooling'
+      | 'insertRecords'
+      | 'describeObject'
+      | 'insertAlone'
     >,
   ) {
     this.matchingRules = new MatchingRuleItems(deps.queryRecords);
@@ -803,37 +830,36 @@ export class OrphanExpander {
     for (const [field, value] of Object.entries(payload)) {
       if (value !== beforeDraft[field]) asRead[field] = value;
     }
-    const first = await this.insertParent(input, objectName, sourceRecordId, payload);
-    let written = first.written;
-    let callId = first.callId;
-    let sent = payload;
-    if (!written) return null;
     // Refused by a validation rule on fields it named — a phone the target
     // wants in another format — or on a restricted picklist's value its record
     // type does not take, by the filter of a lookup it may leave empty, or for
     // an owner it holds inactive and the user did not choose, the parent goes
-    // once more without them, as a row of the run does; never a third time.
+    // once more without them, as a row of the run does; an address or a number
+    // the run made unreachable in its other forms first.
     const mayBeLeftOut = mayBeLeftOutOf(targetSets?.fields);
-    const leftOut = written.success
-      ? undefined
-      : fieldsToLeaveOut(written, payload, undefined, mayBeLeftOut, {
-          inactiveOwner: owner?.mapped === false,
-        });
-    const firstRefusal = written.errors;
-    if (leftOut) {
-      sent = without(payload, leftOut);
-      const again = await this.insertParent(input, objectName, sourceRecordId, sent);
-      if (!again.written) {
-        return { refused: ['No result returned for record', sentAgainNote(leftOut, firstRefusal)] };
-      }
-      written = again.written;
-      callId = again.callId;
+    const {
+      written,
+      callId,
+      sent,
+      refusals,
+      forms,
+      note: byItsWords,
+    } = await this.sendUntilSettled(input, objectName, sourceRecordId, payload, {
+      inactiveOwner: owner?.mapped === false,
+      mayBeEmpty: mayBeLeftOut,
+      ...(input.contactPoints ? { fieldOf: unreachableFieldsOf(fields, rename) } : {}),
+      required: requiredFieldsOf(targetSets?.fields ?? []),
+    });
+    const leftOut = refusals.flatMap((refusal) => refusal.leftOut);
+    if (!written) {
+      if (refusals.length === 0) return null;
+      return { refused: ['No result returned for record', ...sentAgainNotes(refusals)] };
     }
     if (written.success) {
-      input.contactPoints?.wrote(objectName, cleaned, { sent });
+      input.contactPoints?.wrote(objectName, cleaned, { sent, refused: forms });
       input.onCreated?.(objectName, r, sent);
       if (maskedLeftOut.length > 0) input.onMaskedLeftOut?.(objectName, maskedLeftOut);
-      if (leftOut) {
+      if (leftOut.length > 0) {
         input.onWrittenWithoutFields?.(objectName, {
           rows: 1,
           fields: leftOut.map((field) => ({ ...field, rows: 1 })),
@@ -971,7 +997,8 @@ export class OrphanExpander {
             ]
           : []),
         ...(relaysADuplicate(written) ? [RELAYED_DUPLICATE_NOTE] : []),
-        ...(leftOut ? [sentAgainNote(leftOut, firstRefusal)] : []),
+        ...sentAgainNotes(refusals),
+        ...(byItsWords !== undefined ? [byItsWords] : []),
       ],
     };
   }
@@ -989,6 +1016,124 @@ export class OrphanExpander {
     return fieldsMatchedOn(written.duplicateMatch, (rule) =>
       this.matchingRules.itemsOf(targetOrgId, rule),
     );
+  }
+
+  /**
+   * Send a parent, and again as its refusals say, until the target takes it or
+   * nothing is left to change: its contact points in their other forms, then
+   * without them, on the same decision as the run's rows (`goesAgainWith`);
+   * and once at most without any other field.
+   */
+  private async sendUntilSettled(
+    input: OrphanExpansionInput,
+    objectName: string,
+    sourceRecordId: string,
+    payload: Record<string, unknown>,
+    how: {
+      readonly inactiveOwner: boolean;
+      /** Whether the target lets it go without a field: see `refusedFields`. */
+      readonly mayBeEmpty: ((field: string) => boolean) | undefined;
+      /** The parent's fields the run made unreachable; absent when it keeps them as read. */
+      readonly fieldOf?: (field: string) => UnreachableField | undefined;
+      /** The fields the target requires of it, in lower case. */
+      readonly required: ReadonlySet<string>;
+    },
+  ): Promise<{
+    written: InsertResult | undefined;
+    callId?: string;
+    /** The parent as last sent. */
+    sent: Record<string, unknown>;
+    refusals: RefusalOnFields[];
+    /** What it went in with of its contact points a rule refused. */
+    forms: FormOutcome[];
+    /** What a refusal on none of its contact points says of what was tried. */
+    note?: string;
+  }> {
+    const tried: FormsTried = new Map();
+    const refusals: RefusalOnFields[] = [];
+    let sent = payload;
+    let answer = await this.insertParent(input, objectName, sourceRecordId, sent);
+    let note: string | undefined;
+    while (answer.written && !answer.written.success) {
+      const { inactiveOwner, mayBeEmpty } = how;
+      const refused = await this.asRefused(
+        input.targetOrgId,
+        objectName,
+        answer.written,
+        sent,
+        how,
+      );
+      const rules = this.refusingRules;
+      const named = refused
+        ? undefined
+        : fieldsToLeaveOut(answer.written, sent, undefined, mayBeEmpty, { inactiveOwner });
+      const step: FormsStep | undefined = refused
+        ? goesAgainWith(refused, {
+            named: (details) =>
+              refusedFields(details, sent, undefined, mayBeEmpty, { inactiveOwner }),
+            tried,
+            rules,
+          })
+        : named && { forms: {}, leftOut: named };
+      const isOther = ({ field }: { readonly field: string }): boolean => !how.fieldOf?.(field);
+      const again =
+        step &&
+        !(step.leftOut.some(isOther) && refusals.some(({ leftOut }) => leftOut.some(isOther)));
+      if (!again) {
+        note = refused && readByItsWordsNote(refused, { tried, rules });
+        break;
+      }
+      const formed = Object.keys(step.forms);
+      refusals.push({
+        errors: answer.written.errors,
+        leftOut: step.leftOut,
+        ...(formed.length > 0 ? { formed } : {}),
+      });
+      sent = without({ ...sent, ...step.forms }, step.leftOut);
+      answer = await this.insertParent(input, objectName, sourceRecordId, sent);
+    }
+    const forms = how.fieldOf
+      ? formsOutcome(
+          tried,
+          refusals.flatMap(({ leftOut }) => leftOut),
+          how.fieldOf,
+        )
+      : [];
+    return { ...answer, sent, refusals, forms, ...(note !== undefined ? { note } : {}) };
+  }
+
+  /**
+   * A refused parent as what it goes again with is decided on, the rules its
+   * refusal is of read; nothing when the run keeps its contact points as read,
+   * or when the refusal's details say less than its errors.
+   */
+  private async asRefused(
+    targetOrgId: string,
+    objectApiName: string,
+    { errorDetails: details, errors }: InsertResult,
+    payload: Record<string, unknown>,
+    how: {
+      readonly fieldOf?: (field: string) => UnreachableField | undefined;
+      readonly required: ReadonlySet<string>;
+    },
+  ): Promise<RefusedRow | undefined> {
+    const { fieldOf, required } = how;
+    if (!fieldOf || details?.length !== errors.length) return undefined;
+    const refused: RefusedRow = {
+      objectApiName,
+      details,
+      payload,
+      fieldOf: (field) => {
+        const point = fieldOf(field);
+        return point && required.has(field.toLowerCase()) ? { ...point, required: true } : point;
+      },
+    };
+    const { queryTooling } = this.deps;
+    this.refusingRules ??= new RefusingRules(
+      queryTooling && ((soql) => queryTooling(targetOrgId, soql)),
+    );
+    await this.refusingRules.load([refused]);
+    return refused;
   }
 
   /**

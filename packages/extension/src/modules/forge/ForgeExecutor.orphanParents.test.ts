@@ -297,7 +297,7 @@ describe('ForgeExecutor, a parent copied from outside the graph', () => {
     ).toBeUndefined();
   });
 
-  it('writes it once more without the fields a validation rule refused it on, and says which', async () => {
+  it('writes it again in the other layouts of its number, then without the fields a validation rule refused it on, and says which', async () => {
     const { deps, inserted } = orgs({ ...BUSINESS_ACCOUNT, Tier__c: 'Bronze' }, true);
 
     const summary = await new ForgeExecutor(deps).execute(
@@ -310,7 +310,12 @@ describe('ForgeExecutor, a parent copied from outside the graph', () => {
 
     expect(
       inserted.filter(({ object }) => object === 'Account').map(({ rows }) => rows[0]['Phone']),
-    ).toEqual([expect.stringMatching(/^\+3363998\d{4}$/), undefined]);
+    ).toEqual([
+      expect.stringMatching(/^\+3363998\d{4}$/),
+      expect.stringMatching(/^\+33 \(0\)6 39 98 \d{2} \d{2}$/),
+      expect.stringMatching(/^\+33\(0\)63998\d{4}$/),
+      undefined,
+    ]);
     expect(inserted.find(({ object }) => object === 'Asset')?.rows[0]['AccountId']).toBe(
       summary.remapTable[ACCOUNT],
     );

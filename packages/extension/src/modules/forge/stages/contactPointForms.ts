@@ -24,8 +24,8 @@
  *   `+33639981234`.
  *
  * Every form refused, the row goes without the field, as it did before any
- * form was tried. A rule that puts its error on no field names nothing to try
- * another form of: the row takes the path it took before.
+ * form was tried. A rule that puts its error on no field is read by its words
+ * (`refusingRules.goesAgainWith`): the fields its formula reads are tried so.
  */
 
 import { createHash } from 'node:crypto';
@@ -217,6 +217,18 @@ function isReservedAddress(address: string): boolean {
 }
 
 /**
+ * Whether a value of a contact point field holds an address or a number nobody
+ * can be reached at: what a run made unreachable, and what it left as the
+ * source already had it.
+ */
+export function holdsAnUnreachable(kind: ForgeContactPointKind, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  if (kind === 'email') return (value.match(ADDRESS_IN_TEXT) ?? []).some(isReservedAddress);
+  if (NUMBER_ONLY.test(value)) return reservedNumberOf(value) !== undefined;
+  return (value.match(PHONE_IN_TEXT) ?? []).some((run) => reservedNumberOf(run) !== undefined);
+}
+
+/**
  * What a value holds when it is a contact point nobody can be reached at, as
  * a seed draws them: an address on a reserved domain, a number of a range
  * kept for fiction. Nothing for any other value — a template's own address or
@@ -242,6 +254,27 @@ export interface UnreachableField {
   readonly kind: ForgeContactPointKind;
   /** The most characters it takes; absent, as many as a value needs. */
   readonly maxLength?: number;
+  /** Set when the target takes no new row without it: a row never goes without the field. */
+  readonly required?: true;
+}
+
+/**
+ * The fields a target's describe says it requires of a record it creates, in
+ * lower case: neither optional nor given a default. One the describe says
+ * nothing of is not among them.
+ */
+export function requiredFieldsOf(
+  fields: ReadonlyArray<{
+    readonly name: string;
+    readonly nillable?: boolean;
+    readonly defaultedOnCreate?: boolean;
+  }>,
+): ReadonlySet<string> {
+  return new Set(
+    fields
+      .filter((field) => field.nillable === false && field.defaultedOnCreate !== true)
+      .map((field) => field.name.toLowerCase()),
+  );
 }
 
 /** What a row refused on its fields goes again with: see {@link nextForms}. */
@@ -250,6 +283,25 @@ export interface FormsStep {
   readonly forms: Readonly<Record<string, string>>;
   /** The fields it goes again without: every other field the refusal named. */
   readonly leftOut: FieldToLeaveOut[];
+}
+
+/**
+ * The next form of a field the run made unreachable, with the value first
+ * sent; nothing when none is left, or the field holds nothing it made so.
+ */
+export function nextFormOf(
+  field: string,
+  payload: Readonly<Record<string, unknown>>,
+  fieldOf: (field: string) => UnreachableField | undefined,
+  tried: ReadonlyMap<string, { readonly first: string; readonly tried: number }>,
+): { readonly first: string; readonly form: string } | undefined {
+  const point = fieldOf(field);
+  const known = tried.get(field);
+  const value = payload[field];
+  const first = known?.first ?? (typeof value === 'string' ? value : undefined);
+  if (!point || first === undefined) return undefined;
+  const form = otherFormsOf(point.kind, first, point.maxLength)[known?.tried ?? 0];
+  return form === undefined ? undefined : { first, form };
 }
 
 /**
@@ -273,20 +325,19 @@ export function nextForms(
   const forms: Record<string, string> = {};
   const still: FieldToLeaveOut[] = [];
   for (const refused of leftOut) {
-    const point = refused.refusedBy === 'validation-rule' ? fieldOf(refused.field) : undefined;
-    const value = payload[refused.field];
-    const known = tried.get(refused.field);
-    const first = known?.first ?? (typeof value === 'string' ? value : undefined);
     const next =
-      point && first !== undefined
-        ? otherFormsOf(point.kind, first, point.maxLength)[known?.tried ?? 0]
+      refused.refusedBy === 'validation-rule'
+        ? nextFormOf(refused.field, payload, fieldOf, tried)
         : undefined;
-    if (next === undefined || first === undefined) {
+    if (!next) {
       still.push(refused);
       continue;
     }
-    forms[refused.field] = next;
-    tried.set(refused.field, { first, tried: (known?.tried ?? 0) + 1 });
+    forms[refused.field] = next.form;
+    tried.set(refused.field, {
+      first: next.first,
+      tried: (tried.get(refused.field)?.tried ?? 0) + 1,
+    });
   }
   return { forms, leftOut: still };
 }

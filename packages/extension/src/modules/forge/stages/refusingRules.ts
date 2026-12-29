@@ -1,0 +1,377 @@
+/**
+ * What a row the target refused goes again with, when a run wrote its email
+ * addresses and phone numbers unreachable: one decision for every write that
+ * sends refused rows again.
+ *
+ * A refusal that names a field says which to try another form of
+ * (`contactPointForms.nextForms`). A validation rule shown at the top of the
+ * page — Setup's default place — names none: run between two real orgs, a rule
+ * that refuses `.invalid` in an email's `ToAddress` refused the row under
+ * `FIELD_CUSTOM_VALIDATION_EXCEPTION` with no field, and the email was lost,
+ * though the run had said it would go again under `.test`. Its message says
+ * which rule it is, and the rule's formula which fields it reads: those the
+ * run wrote unreachable are tried as if the refusal had named them.
+ *
+ * Words that are those of no rule read — a trigger's `addError`, a message
+ * translated into the running user's language, a formula the org keeps to
+ * itself — say no field at all: the row's addresses and numbers are tried in
+ * their other forms all the same, which costs a few calls and changes nothing
+ * a reader misses, but it never goes without one of them on a guess.
+ */
+
+import type { SaveErrorDetail } from '../../../core/common/existingRecordMatch.js';
+import { codeAndMessage } from '../../../core/common/existingRecordMatch.js';
+import {
+  VALIDATION_RULE_REFUSAL,
+  heldKeyOf,
+  type FieldToLeaveOut,
+} from '../../../core/common/refusedFields.js';
+import {
+  holdsAnUnreachable,
+  nextFormOf,
+  nextForms,
+  type FormsStep,
+  type FormsTried,
+  type UnreachableField,
+} from './contactPointForms.js';
+
+/** A query over the target's Tooling API. */
+export type RulesQuery = (soql: string) => Promise<ReadonlyArray<Record<string, unknown>>>;
+
+/** The rules of an object whose message is a refusal's. */
+export interface RuleMet {
+  /** Their API names, with the namespace of a packaged one. */
+  readonly names: readonly string[];
+  /** The fields their formulas read, of all of them; absent when one was not read. */
+  readonly reads?: readonly string[];
+}
+
+/** A row the target refused, as the decision reads it. */
+export interface RefusedRow {
+  readonly objectApiName: string;
+  /** Every error the target refused it with. */
+  readonly details: readonly SaveErrorDetail[] | undefined;
+  /** The row as it was last sent. */
+  readonly payload: Readonly<Record<string, unknown>>;
+  /** The contact point the run made unreachable by the payload's name for its field. */
+  readonly fieldOf: (field: string) => UnreachableField | undefined;
+  /** Whether the row cannot go without a field: what an upsert matches it by. */
+  readonly keep?: (field: string) => boolean;
+  /**
+   * Set where the write sends a row again for its contact points alone: a rule
+   * shown on another field is then read by its words, as one shown on none is.
+   */
+  readonly contactPointsOnly?: true;
+}
+
+/** An API name as it may go in a query. */
+const API_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,79}$/;
+
+/** A 15- or 18-character Salesforce id, as a rule's must be before it goes in a query. */
+const SF_ID_RE = /^[A-Za-z0-9]{15}(?:[A-Za-z0-9]{3})?$/;
+
+/** What an API may write in place of a character of a message. */
+const ENTITIES: ReadonlyMap<string, string> = new Map([
+  ['&quot;', '"'],
+  ['&#39;', "'"],
+  ['&lt;', '<'],
+  ['&gt;', '>'],
+  ['&amp;', '&'],
+]);
+
+/** A message as it is compared: its words, whatever the lines and entities it came with. */
+function wordsOf(message: string): string {
+  return message
+    .replace(/&(?:quot|#39|lt|gt|amp);/g, (entity) => ENTITIES.get(entity) ?? entity)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** A rule of an object as listed, and its formula's fields once a refusal had them read. */
+interface ListedRule {
+  readonly id: string;
+  readonly name: string;
+  readonly words: string;
+  reads?: Promise<void>;
+  fields?: readonly string[];
+}
+
+/**
+ * The validation rules of the target that refused rows, read when a refusal
+ * needs them: an object's active rules once, and the formula of those alone
+ * whose message a refusal carries. A read the target will not answer leaves
+ * its rules unknown and never stops a write.
+ */
+export class RefusingRules {
+  private readonly listed = new Map<string, Promise<void>>();
+  private readonly rules = new Map<string, readonly ListedRule[]>();
+
+  /** @param query - Reads the target's Tooling API; absent, no rule is known. */
+  constructor(private readonly query?: RulesQuery) {}
+
+  /**
+   * Read the rules the refusals of `rows` may be of. Nothing is asked for a row
+   * that holds nothing unreachable, nor for a refusal on one of its contact
+   * points: the field it names says what to try.
+   *
+   * @returns Whether a refusal is to be read by its words.
+   */
+  async load(rows: readonly RefusedRow[]): Promise<boolean> {
+    const wanted = new Map<string, { objectApiName: string; words: Set<string> }>();
+    for (const row of rows) {
+      const byWords = (row.details ?? []).filter((detail) => readByItsWords(detail, row));
+      if (byWords.length === 0 || unreachableHeld(row).length === 0) continue;
+      const key = row.objectApiName.toLowerCase();
+      const known = wanted.get(key) ?? { objectApiName: row.objectApiName, words: new Set() };
+      for (const { message } of byWords) known.words.add(wordsOf(message));
+      wanted.set(key, known);
+    }
+    await Promise.all(
+      [...wanted.values()].map(async ({ objectApiName, words }) => {
+        await this.list(objectApiName);
+        const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter((rule) =>
+          words.has(rule.words),
+        );
+        await Promise.all(met.map((rule) => (rule.reads ??= this.readFormula(rule))));
+      }),
+    );
+    return wanted.size > 0;
+  }
+
+  /** The rules read of an object whose message is `message`; nothing when none is. */
+  of(objectApiName: string, message: string): RuleMet | undefined {
+    const words = wordsOf(message);
+    const met = (this.rules.get(objectApiName.toLowerCase()) ?? []).filter(
+      (rule) => rule.words === words,
+    );
+    if (met.length === 0) return undefined;
+    const names = met.map((rule) => rule.name);
+    if (met.some((rule) => rule.fields === undefined)) return { names };
+    return { names, reads: [...new Set(met.flatMap((rule) => rule.fields ?? []))] };
+  }
+
+  private list(objectApiName: string): Promise<void> {
+    const key = objectApiName.toLowerCase();
+    const asked = this.listed.get(key);
+    if (asked) return asked;
+    const read = this.readList(objectApiName, key).catch(() => undefined);
+    this.listed.set(key, read);
+    return read;
+  }
+
+  private async readList(objectApiName: string, key: string): Promise<void> {
+    if (!this.query || !API_NAME_RE.test(objectApiName)) return;
+    const { validationRulesSoql } = await import('../TargetGapReader.js');
+    const rows = await this.query(validationRulesSoql([objectApiName]));
+    this.rules.set(
+      key,
+      rows.flatMap((row): ListedRule[] => {
+        const { Id: id, ValidationName: name, NamespacePrefix: ns, ErrorMessage: said } = row;
+        if (typeof id !== 'string' || !SF_ID_RE.test(id)) return [];
+        if (typeof name !== 'string' || typeof said !== 'string' || wordsOf(said) === '') return [];
+        const packaged = typeof ns === 'string' && ns !== '';
+        return [{ id, name: packaged ? `${ns}__${name}` : name, words: wordsOf(said) }];
+      }),
+    );
+  }
+
+  private async readFormula(rule: ListedRule): Promise<void> {
+    if (!this.query) return;
+    try {
+      const [{ validationFormulaSoql }, { fieldsReadBy }] = await Promise.all([
+        import('../TargetGapReader.js'),
+        import('../validationRuleFormula.js'),
+      ]);
+      const [row] = await this.query(validationFormulaSoql(rule.id));
+      const metadata = row?.['Metadata'];
+      const formula =
+        typeof metadata === 'object' && metadata !== null
+          ? (metadata as { errorConditionFormula?: unknown }).errorConditionFormula
+          : undefined;
+      if (typeof formula === 'string') rule.fields = fieldsReadBy(formula);
+    } catch {
+      // Unread, the rule stays known by its name alone.
+    }
+  }
+}
+
+/** The contact point fields of a row the run made unreachable and may write otherwise. */
+function unreachableHeld(row: RefusedRow): string[] {
+  return Object.keys(row.payload).filter((field) => {
+    const point = row.fieldOf(field);
+    if (!point || row.keep?.(field) === true) return false;
+    return holdsAnUnreachable(point.kind, row.payload[field]);
+  });
+}
+
+/** Of `fields`, those a rule reads, whatever the case either spells them in. */
+function readAmong(fields: readonly string[], reads: readonly string[]): string[] {
+  const read = new Set(reads.map((field) => field.toLowerCase()));
+  return fields.filter((field) => read.has(field.toLowerCase()));
+}
+
+/** The fields an error names that the row gives a value to. */
+function shownOn(detail: SaveErrorDetail, row: RefusedRow): string[] {
+  return detail.fields.flatMap((named) => heldKeyOf(row.payload, named) ?? []);
+}
+
+/**
+ * Whether an error is a validation rule's, or a trigger's under its code, on
+ * no contact point of the row: its words alone say whether one is concerned.
+ */
+function readByItsWords(detail: SaveErrorDetail, row: RefusedRow): boolean {
+  return (
+    detail.statusCode === VALIDATION_RULE_REFUSAL &&
+    !shownOn(detail, row).some((field) => row.fieldOf(field) !== undefined)
+  );
+}
+
+/** What an error asks of the row: see {@link goesAgainWith}. */
+type Asked =
+  | { readonly by: 'its-fields' }
+  | { readonly by: 'its-words'; readonly fields: readonly string[]; readonly guess: boolean }
+  | { readonly by: 'nothing' };
+
+/** How one error of a refusal is settled: by the fields it names, by its words, or not at all. */
+function askedBy(
+  detail: SaveErrorDetail,
+  row: RefusedRow,
+  held: readonly string[],
+  { tried, rules }: Pick<SendAgain, 'tried' | 'rules'>,
+): Asked {
+  if (!readByItsWords(detail, row)) return { by: 'its-fields' };
+  const reads = rules?.of(row.objectApiName, detail.message)?.reads;
+  const fields = reads ? readAmong(held, reads) : [];
+  if (shownOn(detail, row).length > 0 && !row.contactPointsOnly) {
+    // Shown on another field of the row: the forms of what the rule reads go
+    // first, for they lose nothing; then the row goes without that field.
+    const left = fields.some((field) => nextFormOf(field, row.payload, row.fieldOf, tried));
+    return left ? { by: 'its-words', fields, guess: false } : { by: 'its-fields' };
+  }
+  if (reads) return fields.length > 0 ? { by: 'its-words', fields, guess: false } : NOTHING;
+  // Words of no rule known, on a field the row leaves empty or does not go
+  // without: that field is what the target wants something of.
+  if (detail.fields.length > 0 || held.length === 0) return NOTHING;
+  return { by: 'its-words', fields: held, guess: true };
+}
+
+const NOTHING: Asked = { by: 'nothing' };
+
+/** How a write sends a refused row again, beside its contact points. */
+export interface SendAgain {
+  /**
+   * The fields a row goes again without for the errors that name one: the
+   * write's own rule (`refusedFields`). Undefined when it is not to go again.
+   */
+  readonly named: (details: readonly SaveErrorDetail[]) => FieldToLeaveOut[] | undefined;
+  /** The row's forms tried so far: changed in place. */
+  readonly tried: FormsTried;
+  readonly rules?: RefusingRules;
+}
+
+/**
+ * What a refused row goes again with: the contact points a rule refused in
+ * their next form, and the fields it goes without. Nothing when it is not to
+ * go again.
+ *
+ * An error on a contact point of the row is settled by the field it names.
+ * One on none is read by its words: of a rule known to the run, the fields its
+ * formula reads that the row holds unreachable go in their next form, all of
+ * them at once; one whose forms are all refused stays in its last while
+ * another has one left; then the row goes without them, never without one the
+ * target requires. A rule that reads none of them refuses the row whatever
+ * form they are in, and the row is not sent again. Words of no rule known try
+ * every contact point of the row so, and stop there.
+ */
+export function goesAgainWith(row: RefusedRow, how: SendAgain): FormsStep | undefined {
+  const held = unreachableHeld(row);
+  const byField: SaveErrorDetail[] = [];
+  const read = new Map<string, FieldToLeaveOut>();
+  let guessed = false;
+  for (const detail of row.details ?? []) {
+    const asked = askedBy(detail, row, held, how);
+    if (asked.by === 'nothing') return undefined;
+    if (asked.by === 'its-fields') {
+      byField.push(detail);
+      continue;
+    }
+    guessed ||= asked.guess;
+    for (const field of asked.fields) {
+      if (read.has(field)) continue;
+      read.set(field, { field, refusedBy: 'validation-rule', reason: codeAndMessage(detail) });
+    }
+  }
+  const named = byField.length > 0 || read.size === 0 ? how.named(byField) : [];
+  if (!named) return undefined;
+  const byName = new Set(named.map(({ field }) => field));
+  const step = nextForms(
+    [...named, ...[...read.values()].filter(({ field }) => !byName.has(field))],
+    row.payload,
+    row.fieldOf,
+    how.tried,
+  );
+  const required = ({ field }: FieldToLeaveOut): boolean => row.fieldOf(field)?.required === true;
+  const goes = step.leftOut.filter(({ field }) => byName.has(field));
+  if (goes.some(required)) return undefined;
+  if (Object.keys(step.forms).length > 0) return { forms: step.forms, leftOut: goes };
+  if (guessed) return undefined;
+  const leftOut = step.leftOut.filter((field) => !required(field));
+  return leftOut.length > 0 ? { forms: {}, leftOut } : undefined;
+}
+
+/** A refused row's errors, with `note` said after the first of them. */
+export function saidAfter(errors: readonly string[], note: string | undefined): string[] {
+  const [first, ...rest] = errors;
+  return note === undefined || first === undefined ? [...errors] : [`${first} — ${note}`, ...rest];
+}
+
+/**
+ * What a row left failed says of an error on none of its contact points:
+ * which rule it was when its words tell, what of the row was tried, and why
+ * it went no further. Nothing when every error was on a field the row went
+ * without, or when the row went with nothing unreachable.
+ */
+export function readByItsWordsNote(
+  row: RefusedRow,
+  { tried, rules }: { readonly tried?: FormsTried; readonly rules?: RefusingRules },
+): string | undefined {
+  const forms: FormsTried = tried ?? new Map();
+  const held = unreachableHeld(row);
+  const ours = [...new Set([...held, ...forms.keys()])];
+  if (ours.length === 0) return undefined;
+  const notes = (row.details ?? [])
+    .filter((detail) => readByItsWords(detail, row))
+    .flatMap((detail): string[] => {
+      const rule = rules?.of(row.objectApiName, detail.message);
+      const read = rule?.reads ? readAmong(ours, rule.reads) : held;
+      const named = detail.fields.length > 0;
+      if (named ? !rule?.reads || read.length === 0 : !rule?.reads && read.length === 0) return [];
+      const which = rule && `Validation rule ${rule.names.join(', ')} of the target`;
+      const refused = `refused the row ${named ? `on ${detail.fields.join(', ')}` : 'without naming a field'}`;
+      if (read.length === 0) {
+        return [
+          `${which} ${refused}, and reads none of the addresses and phone numbers the run ` +
+            'wrote unreachable in it: there was none to send it again without.',
+        ];
+      }
+      const fields = read.join(', ');
+      const what = rule?.reads
+        ? `${which} ${refused}. It reads ${fields}, which the run wrote unreachable`
+        : `${
+            which
+              ? `${which} ${refused}, and its formula could not be read`
+              : `The target ${refused}, in the words of no validation rule the run could read`
+          }. The run wrote ${fields} unreachable in it`;
+      const left = read.some((field) => nextFormOf(field, row.payload, row.fieldOf, forms));
+      if (left) return [`${what}: refused for something else too, it was not sent again.`];
+      const none = `${what}: none of the other forms that reach no one was taken`;
+      if (!rule?.reads) return [`${none}, and a row never goes without a field on a guess.`];
+      const required = read.filter((field) => row.fieldOf(field)?.required === true);
+      if (required.length > 0) {
+        return [`${none}, and the target requires ${required.join(', ')}.`];
+      }
+      const without = read.every((field) => heldKeyOf(row.payload, field) === undefined);
+      return [`${none}${without ? ', nor the row without it' : ''}.`];
+    });
+  return notes.length > 0 ? [...new Set(notes)].join(' ') : undefined;
+}

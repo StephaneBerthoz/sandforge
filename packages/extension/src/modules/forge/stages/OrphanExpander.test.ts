@@ -12,6 +12,7 @@ import {
   toSaveOutcomes,
 } from '../../../core/common/existingRecordMatch.js';
 import { writeAsTheOrg } from '../../../test/realDescribes.js';
+import { ValidationRulesOrg, type OrgRule } from '../../../test/validationRulesOrg.js';
 import { notLinkedNote, unnamedRefusalNote } from '../uniquePersonalFields.js';
 import { matchedOnTheRunsOwnNote } from '../duplicateRuleMatch.js';
 import { fictionalNumberNote } from '../fictionalNumberLink.js';
@@ -1683,6 +1684,94 @@ describe('OrphanExpander', () => {
       expect(expander.buildErrorReport()?.samples[0].messages).toEqual([
         `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${RULE}`,
       ]);
+    });
+
+    describe('refused by a validation rule on a number the run wrote unreachable', () => {
+      const PLUS_ONE: OrgRule = {
+        object: 'Account',
+        name: 'Phone_Format',
+        message: RULE,
+        formula: 'NOT(CONTAINS(Phone, "(0)"))',
+      };
+
+      /** A target that refuses a parent `refuses` finds against its rule, naming `fields`. */
+      const refusing = (
+        refuses: (row: Record<string, unknown>) => boolean,
+        fields: readonly string[] = [],
+      ) =>
+        vi.fn<ExpanderDeps['insertRecords']>(async (_org, object, rows) =>
+          toSaveOutcomes(
+            rows.map((row) =>
+              refuses(row)
+                ? { success: false, errors: [ValidationRulesOrg.refusal(RULE, fields)] }
+                : { id: '001NEW', success: true, errors: [] },
+            ),
+            object,
+          ),
+        );
+
+      const expand = async (insertRecords: ReturnType<typeof refusing>) => {
+        const contactPoints = new ContactPointNeutralizer('salt');
+        const onWrittenWithoutFields = vi.fn();
+        const org = new ValidationRulesOrg([PLUS_ONE]);
+        const deps = {
+          ...parentDeps(insertRecords),
+          queryTooling: async (_org: string, soql: string) => org.tooling(soql),
+        };
+        const { input } = makeInput(deps, { contactPoints, onWrittenWithoutFields });
+        const expander = new OrphanExpander(deps);
+        await expander.expandForNode(input);
+        const phones = insertRecords.mock.calls.map(([, , rows]) => String(rows[0]['Phone']));
+        return { input, contactPoints, onWrittenWithoutFields, phones, expander };
+      };
+
+      it.each([
+        ['naming the field', ['Phone']],
+        ['at the top of the page', []],
+      ])('goes in with the number in another layout, refused %s', async (_how, fields) => {
+        const { input, contactPoints, onWrittenWithoutFields, phones } = await expand(
+          refusing((row) => !String(row['Phone']).includes('(0)'), fields),
+        );
+
+        expect(phones).toHaveLength(2);
+        expect(phones[1]).toMatch(/^\+33 \(0\)6 39 98/);
+        expect(input.remapper.get(ORPHAN_ID)).toBe('001NEW');
+        expect(onWrittenWithoutFields).not.toHaveBeenCalled();
+        expect(contactPoints.report().refusedForms).toEqual([
+          {
+            objectApiName: 'Account',
+            field: 'Phone',
+            kind: 'phone',
+            otherForm: 1,
+            withoutField: 0,
+          },
+        ]);
+      });
+
+      it('goes in without the number once each layout of it is refused, and counts it', async () => {
+        const { input, contactPoints, onWrittenWithoutFields, phones } = await expand(
+          refusing((row) => row['Phone'] !== undefined),
+        );
+
+        expect(phones).toHaveLength(4);
+        expect(phones.at(-1)).toBe('undefined');
+        expect(input.remapper.get(ORPHAN_ID)).toBe('001NEW');
+        expect(onWrittenWithoutFields).toHaveBeenCalledTimes(1);
+        expect(contactPoints.report().refusedForms).toMatchObject([
+          { otherForm: 0, withoutField: 1 },
+        ]);
+      });
+
+      it('fails with what was tried when the target refuses it without the number too', async () => {
+        const { input, expander } = await expand(refusing(() => true));
+
+        expect(input.remapper.get(ORPHAN_ID)).toBeUndefined();
+        expect(expander.buildErrorReport()?.samples[0].messages.at(-1)).toBe(
+          'Validation rule Phone_Format of the target refused the row without naming a field. It ' +
+            'reads Phone, which the run wrote unreachable: none of the other forms that reach no ' +
+            'one was taken, nor the row without it.',
+        );
+      });
     });
 
     describe('refused by a blocking duplicate rule, a value of it replaced or kept as read', () => {

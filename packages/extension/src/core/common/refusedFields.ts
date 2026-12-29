@@ -45,7 +45,7 @@ import { codeAndMessage, type SaveErrorDetail } from './existingRecordMatch.js';
  * puts an error on one of the row's fields is reported with it too, and is the
  * same refusal of that field.
  */
-const VALIDATION_RULE_REFUSAL = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
+export const VALIDATION_RULE_REFUSAL = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
 
 /**
  * The code a restricted picklist of the target refuses a value with: one the

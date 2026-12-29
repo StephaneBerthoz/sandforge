@@ -33,6 +33,7 @@ import {
   type BulkWriteAnswer,
 } from '../forgeBulkWrite.js';
 import { IdRemapper } from '../IdRemapper.js';
+import { ValidationRulesOrg } from '../../../test/validationRulesOrg.js';
 import { logger } from '../../../logger.js';
 import type {
   FieldInfo,
@@ -777,6 +778,66 @@ describe('BatchWriter — a job whose chunk the target’s automation refused fo
     expect(insertRecords.mock.calls.map((c) => c[2].length)).toEqual([200, 1, 100, 99]);
     expect(result.successCount).toBe(100);
     expect(result.failureCount).toBe(100);
+  });
+});
+
+describe('BatchWriter — rows a validation rule refused at the top of the page, in a job', () => {
+  const RULE = 'This address cannot be used';
+
+  /** The refusal as a job answers it, its fields left empty: `sf__Error` read as `forgeBulkWrite` does. */
+  function refusedInAJob(): InsertResult {
+    const detail = bulkSaveErrorDetail(`FIELD_CUSTOM_VALIDATION_EXCEPTION:${RULE}:--`);
+    if (!detail) throw new Error('the sf__Error reads as one error');
+    return { id: '', success: false, errors: [formatSaveError(detail)], errorDetails: [detail] };
+  }
+
+  it('sends them again as a job, their address under .test, the rule read once', async () => {
+    const bulkWriteRecords = vi.fn<BulkFn>().mockImplementation(async (...a) => ({
+      ...allWritten(a[3]),
+      answers: a[3].map((row) =>
+        String(row['Email__c']).endsWith('.invalid')
+          ? refusedInAJob()
+          : { id: idOf(row), success: true, errors: [] },
+      ),
+    }));
+    const org = new ValidationRulesOrg([
+      {
+        object: 'Ledger__c',
+        name: 'No_Invalid',
+        message: RULE,
+        formula: 'CONTAINS(Email__c, ".invalid")',
+      },
+    ]);
+    const deps = {
+      ...makeDeps(bulkWriteRecords),
+      queryTooling: async (_org: string, soql: string) => org.tooling(soql),
+    };
+    const wrote = vi.fn();
+
+    const result = await new BatchWriter(deps).writeNode(
+      makeInput(
+        rows(2_500, 'a0B', { Email__c: 'jane@acme.com.invalid' }),
+        {
+          contactPoints: {
+            fieldOf: (field) => (field === 'Email__c' ? { kind: 'email' } : undefined),
+            wrote,
+          },
+        },
+        'Ledger__c',
+      ),
+    );
+
+    expect(bulkWriteRecords).toHaveBeenCalledTimes(2);
+    expect(new Set(bulkWriteRecords.mock.calls[1][3].map((row) => row['Email__c']))).toEqual(
+      new Set(['jane@acme.com.test']),
+    );
+    expect(deps.insertRecords).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ successCount: 2_500, failureCount: 0 });
+    expect(wrote).toHaveBeenCalledTimes(2_500);
+    expect(wrote.mock.calls[0][2]).toEqual([
+      { field: 'Email__c', kind: 'email', how: 'otherForm' },
+    ]);
+    expect(org.asked).toHaveLength(2);
   });
 });
 

@@ -38,6 +38,7 @@ import { SampleSourceOrg } from './sampleSourceOrg.js';
 import { SlicedOrg } from './slicedOrg.js';
 import { TeamSellingOrg } from './teamSellingOrg.js';
 import { tiedTargetOrg } from './tiedTargetOrg.js';
+import { ValidationRulesOrg } from './validationRulesOrg.js';
 
 const FEED_ITEM = '0D5000000000001AAA';
 const LINK = '06A000000000001AAA';
@@ -701,6 +702,7 @@ const READS_OF_NO_COLUMN: Readonly<Record<string, () => Promise<unknown>>> = {
     org.shape('FeedItem', { fields: ['Id', 'LastModifiedById'] });
     return org.conn.query(READ_FEED_ITEM);
   },
+  'validationRulesOrg.ts': () => new ValidationRulesOrg([]).tooling(READ_FEED_ITEM),
 };
 
 /** A write sent to a fake org, and what the org holds after it, where it keeps what it is sent. */

@@ -10,6 +10,7 @@ import type {
 import { toSaveOutcome } from '../../core/common/existingRecordMatch.js';
 import type { ForgeBatchStrategy, ResolvedBatchStrategy } from './ForgeBatchStrategy.js';
 import { forgeRunResult } from './runResult.js';
+import { ValidationRulesOrg, type OrgRule } from '../../test/validationRulesOrg.js';
 
 vi.mock('../../logger.js', () => ({
   logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
@@ -387,24 +388,166 @@ describe('ForgeExecutor — a row a validation rule refused on a field it named'
         `a validation rule of the target refused it, ${REASON}`,
     );
   });
+});
 
-  it('leaves a contact the rule refused without naming a field failed, sent once', async () => {
-    const unnamed = toSaveOutcome(
+/*
+ * A rule whose error shows at the top of the page, Setup's default, refuses a
+ * row and names no field. Run between two real orgs, one on an email's address
+ * lost the email, though the run had said it would go again under `.test`.
+ */
+describe('ForgeExecutor — a row a validation rule refused without naming a field', () => {
+  const NO_INVALID: OrgRule = {
+    object: 'Contact',
+    name: 'No_Invalid',
+    message: 'This address cannot be used',
+    formula: 'CONTAINS(Email, ".invalid")',
+  };
+
+  /**
+   * {@link deps} for a contact with an address, whose target runs `rules` and
+   * refuses, at the top of the page, a contact `refuses` finds against them.
+   */
+  function depsWithRules(
+    rules: readonly OrgRule[],
+    refuses: (row: Record<string, unknown>) => string | undefined,
+    { required = false } = {},
+  ): ReturnType<typeof deps> & { rules: ValidationRulesOrg } {
+    const org = new ValidationRulesOrg(rules);
+    const d = deps([]);
+    const { describeFields, insertRecords, queryRecords } = d;
+    const contact = {
+      name: 'Email',
+      queryable: true,
+      createable: true,
+      isReference: false,
+      type: 'email',
+    };
+    d.describeFields = async (at, objectName) => {
+      const fields = await describeFields(at, objectName);
+      return objectName === 'Contact'
+        ? [...fields, { ...contact, nillable: !required || at === 'src' }]
+        : fields;
+    };
+    d.queryRecords = async (at, soql) => {
+      const rows = await queryRecords(at, soql);
+      return soql.includes('FROM Contact')
+        ? rows.map((row) => ({ ...row, Email: 'jane@acme.com' }))
+        : rows;
+    };
+    d.insertRecords = async (at, objectName, records) => {
+      if (objectName !== 'Contact') return insertRecords(at, objectName, records);
+      d.inserts.push([objectName, records.map((r) => ({ ...r }))]);
+      return records.map((record, i) => {
+        const said = refuses(record);
+        return said === undefined
+          ? { id: `003NEW${i + 1}`, success: true, errors: [] }
+          : toSaveOutcome(
+              { success: false, errors: [ValidationRulesOrg.refusal(said)] },
+              'Contact',
+            );
+      });
+    };
+    d.queryTooling = (_org, soql) => org.tooling(soql);
+    return Object.assign(d, { rules: org });
+  }
+
+  const contactsOf = (d: ReturnType<typeof deps>): Record<string, unknown>[] =>
+    d.inserts.filter(([object]) => object === 'Contact').flatMap(([, rows]) => rows);
+
+  const refusesInvalid = (row: Record<string, unknown>): string | undefined =>
+    String(row.Email).endsWith('.invalid') ? NO_INVALID.message : undefined;
+
+  it('writes it again under .test, as the run said, and what hangs from it finds it', async () => {
+    const d = depsWithRules([NO_INVALID], refusesInvalid);
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    // The phone, which the rule does not read, goes as it was first sent.
+    expect(contactsOf(d)).toEqual([
+      { LastName: 'Doe', Phone: FICTIONAL, Email: 'jane@acme.com.invalid' },
+      { LastName: 'Doe', Phone: FICTIONAL, Email: 'jane@acme.com.test' },
+    ]);
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 0, errors: [] });
+    expect(summary.remapTable).toEqual({ '003OLD1': '003NEW1', '500OLD1': '500NEW1' });
+    expect(summary.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 1, withoutField: 0 },
+    ]);
+    expect(summary.writtenWithoutFields).toBeUndefined();
+  });
+
+  it('writes it without the address once .test is refused too, and counts it', async () => {
+    const d = depsWithRules([NO_INVALID], (row) => (row.Email ? NO_INVALID.message : undefined));
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    expect(contactsOf(d).at(-1)).toEqual({ LastName: 'Doe', Phone: FICTIONAL });
+    expect(contactsOf(d)).toHaveLength(3);
+    expect(summary).toMatchObject({ successCount: 2, failedCount: 0 });
+    expect(summary.contactPoints?.refusedForms).toEqual([
+      { objectApiName: 'Contact', field: 'Email', kind: 'email', otherForm: 0, withoutField: 1 },
+    ]);
+    expect(summary.writtenWithoutFields).toEqual([
       {
-        success: false,
-        errors: [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', message: RULE, fields: [] }],
+        objectApiName: 'Contact',
+        rows: 1,
+        fields: [
+          {
+            field: 'Email',
+            refusedBy: 'validation-rule',
+            reason: `FIELD_CUSTOM_VALIDATION_EXCEPTION: ${NO_INVALID.message}`,
+            rows: 1,
+          },
+        ],
       },
-      'Contact',
+    ]);
+  });
+
+  it('fails it, never written without the address, when the target requires one', async () => {
+    const d = depsWithRules([NO_INVALID], () => NO_INVALID.message, { required: true });
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    expect(contactsOf(d).map((row) => row.Email)).toEqual([
+      'jane@acme.com.invalid',
+      'jane@acme.com.test',
+    ]);
+    expect(summary.remapTable['003OLD1']).toBeUndefined();
+    expect(JSON.stringify(summary.errors)).toContain('and the target requires Email.');
+  });
+
+  it('sends it once when the rule reads nothing the run wrote unreachable, and says so', async () => {
+    const other = { ...NO_INVALID, name: 'Name_Wanted', formula: 'LEN(LastName) < 5' };
+    const d = depsWithRules([other], () => other.message);
+
+    const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', () => undefined);
+
+    expect(contactsOf(d)).toHaveLength(1);
+    expect(summary.writtenWithoutFields).toBeUndefined();
+    expect(JSON.stringify(summary.errors)).toContain(
+      'Validation rule Name_Wanted of the target refused the row without naming a field, and ' +
+        'reads none of the addresses and phone numbers the run wrote unreachable in it',
     );
-    const d = deps([[unnamed]]);
+  });
+
+  it('tries the other forms of a contact refused in words of no rule read, never without a field', async () => {
+    const d = depsWithRules([NO_INVALID], () => 'Said by a trigger');
     const events: ForgeProgressEvent[] = [];
 
     const summary = await new ForgeExecutor(d).execute(GRAPH, 'src', 'tgt', (e) => events.push(e));
 
-    expect(d.inserts.map(([objectName]) => objectName)).toEqual(['Contact', 'Case']);
+    const test = 'jane@acme.com.test';
+    expect(contactsOf(d)).toEqual([
+      { LastName: 'Doe', Phone: FICTIONAL, Email: 'jane@acme.com.invalid' },
+      { LastName: 'Doe', Phone: FIRST_OTHER_FORM, Email: test },
+      { LastName: 'Doe', Phone: SECOND_OTHER_FORM, Email: test },
+    ]);
     expect(summary.remapTable['003OLD1']).toBeUndefined();
     expect(summary.writtenWithoutFields).toBeUndefined();
     expect(events.some((e) => e.message.includes('written without'))).toBe(false);
+    expect(JSON.stringify(summary.errors)).toContain(
+      'in the words of no validation rule the run could read. The run wrote Phone, Email ' +
+        'unreachable in it: none of the other forms that reach no one was taken',
+    );
   });
 });
 
