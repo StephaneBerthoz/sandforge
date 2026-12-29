@@ -9,6 +9,7 @@ import type {
 } from '@sandforge/shared';
 import { assertSoqlIdentifier } from '../../core/common/soqlValidator.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
+import { holdersOf } from './fieldHolders.js';
 
 /**
  * What a scan needs from an org: describes, and queries whose answer is a
@@ -170,14 +171,17 @@ export interface FillCounts {
  * How many records fill each field. `COUNT(field)` counts the records where a
  * field is not null, so a hundred fields cost one query that returns one row.
  * Fields the org will not aggregate but will filter take a `SELECT COUNT()` of
- * their own; fields it will do neither for are named, not guessed.
+ * their own; fields it will do neither for are named, not guessed. A field that
+ * some records alone can hold carries how many can (`outOf`): their number is
+ * asked once, and when the org refuses it, those fields are not counted.
  */
 export async function countFills(
   conn: QualityScanConnection,
-  objectApiName: string,
+  object: DescribedObject,
   fields: readonly DescribedField[],
   totalRecords: number,
 ): Promise<FillCounts> {
+  const objectApiName = assertSoqlIdentifier(object.name);
   const counted = new Map<string, number>();
   const unmeasured: DataQualityUnmeasuredField[] = [];
   const errors: DataQualityCheckError[] = [];
@@ -234,14 +238,37 @@ export async function countFills(
     }
   }
 
+  /** The records that can hold a field, by the condition that tells them. */
+  const holders = new Map<string, number>();
+  for (const field of fields) {
+    const only = holdersOf(object, field.name);
+    if (only === undefined || !counted.has(field.name)) continue;
+    try {
+      if (!holders.has(only)) {
+        const where = `SELECT COUNT() FROM ${objectApiName} WHERE ${only}`;
+        holders.set(only, totalRecords === 0 ? 0 : (await conn.query(where)).totalSize);
+      }
+    } catch (err: unknown) {
+      report(errors, 'fill', err);
+      for (const held of fields) {
+        if (holdersOf(object, held.name) !== only || !counted.delete(held.name)) continue;
+        unmeasure(held, 'refused');
+      }
+    }
+  }
+
   const filled: DataQualityFieldFill[] = fields
     .filter((f) => counted.has(f.name))
-    .map((f) => ({
-      fieldApiName: f.name,
-      label: f.label,
-      filled: counted.get(f.name) ?? 0,
-      required: isRequired(objectApiName, f),
-    }))
+    .map((f) => {
+      const outOf = holders.get(holdersOf(object, f.name) ?? '');
+      return {
+        fieldApiName: f.name,
+        label: f.label,
+        filled: counted.get(f.name) ?? 0,
+        required: isRequired(objectApiName, f),
+        ...(outOf !== undefined ? { outOf } : {}),
+      };
+    })
     .sort((a, b) => a.filled - b.filled || a.fieldApiName.localeCompare(b.fieldApiName));
 
   return { fields: filled, unmeasured, errors };

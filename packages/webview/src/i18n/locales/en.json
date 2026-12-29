@@ -3053,6 +3053,8 @@
       "filled": "Filled",
       "fillRate": "Fill rate",
       "neverFilled": "Always empty",
+      "ofPersonAccounts_one": "— of the {{formatted}} person account alone, which can hold it",
+      "ofPersonAccounts_other": "— of the {{formatted}} person accounts alone, which can hold it",
       "allFields": "All counted fields ({{total}})",
       "unmeasured": "Not counted ({{total}})",
       "notCountable": "long, rich or encrypted text, which the org can neither count nor filter",

@@ -1925,7 +1925,10 @@ scan found, which also says how filled each field is (see
   on when **at least 90% of the object's records fill it**; the records that
   leave it empty are listed. Only a lookup a person fills, that points at one
   object, and that the org lets be empty, is looked at: a required lookup is
-  never empty, and one to a user, a queue or a record type names no parent
+  never empty, and one to a user, a queue or a record type names no parent. Of
+  a lookup only person accounts hold (`…__pc` on an account), the person
+  accounts alone are counted, listed and deleted: a company, which cannot hold
+  it, is no orphan
 - **Extra copies of a repeated value**: the duplicate search, by `Email`,
   else the record's name, or any field picked, the values most repeated listed.
   A delete keeps,
@@ -2184,6 +2187,11 @@ read-only:
   required at insert by the describe, or by the platform whatever the describe
   says -- that some existing records leave empty. Validation rules are not
   read, so a field only a validation rule requires is not flagged
+- **Fields of person accounts.** In an org with person accounts, the fields of
+  an account only they hold -- the parts of the name, `PersonEmail`, a
+  contact's custom fields as `…__pc` -- are counted out of the person accounts
+  (`IsPersonAccount = true`), and the result says of how many: a company's
+  account, which cannot hold them, does not leave them empty
 - **Likely duplicates.** The values of a key that more than one record carries,
   most repeated first. The key is `Email` when the object has one, else the
   record's name; any field the org can group by can be picked instead, and

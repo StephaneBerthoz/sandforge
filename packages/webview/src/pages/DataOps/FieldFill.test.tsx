@@ -50,6 +50,26 @@ describe('isRequiredButEmpty', () => {
   });
 });
 
+describe('a field only person accounts hold', () => {
+  it('is measured against the person accounts, and says so', () => {
+    // Of 1,000 accounts, 880 companies read as leaving a person's field empty.
+    const badge = { fieldApiName: 'Badge__pc', label: 'Badge', filled: 120, required: true };
+    expect(isRequiredButEmpty({ ...badge, outOf: 120 }, 1000)).toBe(false);
+    expect(isRequiredButEmpty({ ...badge, filled: 119, outOf: 120 }, 1000)).toBe(true);
+    expect(isMostlyEmpty({ ...badge, outOf: 120 }, 1000)).toBe(false);
+    expect(isMostlyEmpty({ ...badge, filled: 0, outOf: 0 }, 1000)).toBe(false);
+
+    renderFill([{ ...badge, filled: 90, outOf: 120 }], [], 1000);
+
+    expect(screen.queryByTestId('quality-mostly-empty-table')).toBeNull();
+    const row = within(screen.getByTestId('quality-required-empty-table')).getByTestId(
+      'quality-field-Badge__pc',
+    );
+    expect(row.textContent).toContain('— of the 120 person accounts alone, which can hold it');
+    expect(row.textContent).toContain('75%');
+  });
+});
+
 describe('FieldFill', () => {
   it('says how many of the fields counted most records leave empty', () => {
     renderFill();

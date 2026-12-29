@@ -3053,6 +3053,8 @@
       "filled": "Remplis",
       "fillRate": "Taux de remplissage",
       "neverFilled": "Toujours vide",
+      "ofPersonAccounts_one": "— sur le seul compte personnel ({{formatted}}), qui peut le contenir",
+      "ofPersonAccounts_other": "— sur les {{formatted}} comptes personnels seulement, qui peuvent le contenir",
       "allFields": "Tous les champs comptés ({{total}})",
       "unmeasured": "Non comptés ({{total}})",
       "notCountable": "texte long, enrichi ou chiffré, que l'org ne sait ni compter ni filtrer",

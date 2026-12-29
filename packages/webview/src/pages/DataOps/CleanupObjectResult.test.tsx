@@ -135,6 +135,29 @@ describe('CleanupObjectResult', () => {
     );
   });
 
+  it('counts the orphans of a lookup only person accounts hold out of the person accounts', () => {
+    result({
+      objectApiName: 'Account',
+      label: 'Account',
+      totalRecords: 1000,
+      orphans: [
+        {
+          fieldApiName: 'Advisor__pc',
+          label: 'Advisor',
+          referenceTo: 'Advisor__c',
+          filled: 920,
+          empty: 20,
+          outOf: 940,
+        },
+      ],
+    });
+
+    expect(screen.getByTestId('cleanup-orphans-Advisor__pc').textContent).toContain(
+      'Advisor → Advisor__c: filled on 920 of 940 records; 20 leave it empty. — of the 940 ' +
+        'person accounts alone, which can hold it',
+    );
+  });
+
   it('exports and reviews the records of the recommendation clicked', () => {
     const { onExport, onReview } = result();
 

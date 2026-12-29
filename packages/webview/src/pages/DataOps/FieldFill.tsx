@@ -14,23 +14,29 @@ export interface FieldFillProps {
   fields: readonly DataQualityFieldFill[];
   /** Such fields the scan could not count, and why. */
   unmeasured: readonly DataQualityUnmeasuredField[];
-  /** The object's records: every count is out of this many. */
+  /** The object's records: every count is out of this many, less a field's own `outOf`. */
   totalRecords: number;
   /** Fields the scan counts with a query of their own, per object, at most. */
   singleFieldQueries: number;
 }
 
+/** The records that can hold a field: of a person account's, the person accounts alone. */
+function holdersOf(field: DataQualityFieldFill, totalRecords: number): number {
+  return field.outOf ?? totalRecords;
+}
+
 /**
- * Empty on most records: filled on fewer than half of them. An object with no
- * records has no field to call empty.
+ * Empty on most records: filled on fewer than half of those that can hold it.
+ * An object with no such records has no field to call empty.
  */
 export function isMostlyEmpty(field: DataQualityFieldFill, totalRecords: number): boolean {
-  return totalRecords > 0 && field.filled * 2 < totalRecords;
+  const holders = holdersOf(field, totalRecords);
+  return holders > 0 && field.filled * 2 < holders;
 }
 
 /** A field the org requires on a new record, empty on records it already holds. */
 export function isRequiredButEmpty(field: DataQualityFieldFill, totalRecords: number): boolean {
-  return field.required && field.filled < totalRecords;
+  return field.required && field.filled < holdersOf(field, totalRecords);
 }
 
 const cell = 'py-1 pr-3 text-left';
@@ -99,7 +105,15 @@ export const FieldFill: React.FC<FieldFillProps> = ({
               {f.label !== f.fieldApiName && (
                 <span className="font-mono text-text-secondary">{f.fieldApiName}</span>
               )}
-              {f.filled === 0 && (
+              {f.outOf !== undefined && (
+                <span className="text-text-secondary">
+                  {t('dataops.qualityScan.ofPersonAccounts', {
+                    count: f.outOf,
+                    formatted: number(f.outOf),
+                  })}
+                </span>
+              )}
+              {f.filled === 0 && holdersOf(f, totalRecords) > 0 && (
                 <Badge variant="warning" className="ml-1">
                   {t('dataops.qualityScan.neverFilled')}
                 </Badge>
@@ -107,7 +121,7 @@ export const FieldFill: React.FC<FieldFillProps> = ({
             </th>
             <td className={`${cell} text-right text-text-primary`}>{number(f.filled)}</td>
             <td className={`${cell} text-right text-text-primary`}>
-              {percent(f.filled, totalRecords)}
+              {percent(f.filled, holdersOf(f, totalRecords))}
             </td>
           </tr>
         ))}

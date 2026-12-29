@@ -437,3 +437,77 @@ describe('resolveRecommendation', () => {
     expect(soqlLiteral('datetime', '2026-01-02T00:00:00.000+0000')).toBeUndefined();
   });
 });
+
+describe('the orphans of a lookup only person accounts hold', () => {
+  /** An org of persons and a few companies: 940 persons, 920 with an advisor, and 60 companies. */
+  const accountDescribe = {
+    name: 'Account',
+    label: 'Account',
+    queryable: true,
+    deletable: true,
+    fields: [
+      { name: 'Id', label: 'Account ID', type: 'id', filterable: true },
+      { name: 'IsPersonAccount', label: 'Is Person Account', type: 'boolean', filterable: true },
+      lookup('Advisor__pc', ['Advisor__c'], { label: 'Advisor' }),
+    ],
+  };
+  const accountOrg = () => {
+    const query = vi.fn(async (soql: string) => {
+      const persons = soql.includes('IsPersonAccount = true');
+      if (soql.startsWith('SELECT COUNT(Advisor__pc)')) {
+        return { totalSize: 1, records: [{ expr0: 920 }] };
+      }
+      if (soql.startsWith('SELECT Id FROM Account')) {
+        // The companies come with the persons when nothing leaves them out.
+        const rows = persons
+          ? ['001000000000001AAA']
+          : ['001000000000001AAA', '001000000000009AAA'];
+        return { totalSize: rows.length, records: rows.map((Id) => ({ Id })) };
+      }
+      if (soql.includes('Advisor__pc = null')) return { totalSize: persons ? 20 : 80, records: [] };
+      if (soql.startsWith('SELECT COUNT() FROM Account')) {
+        return { totalSize: persons ? 940 : 1000, records: [] };
+      }
+      throw new Error(`unexpected query: ${soql}`);
+    });
+    return { describe: vi.fn(async () => accountDescribe), query };
+  };
+
+  it('counts the persons who leave it empty, never the companies', async () => {
+    const result = await scanCleanup(accountOrg(), {
+      orgId: 'org-1',
+      objects: [{ objectApiName: 'Account' }],
+      staleDays: 365,
+    });
+
+    const [account] = result.objects as CleanupObjectScan[];
+    expect(account.orphans).toEqual([
+      {
+        fieldApiName: 'Advisor__pc',
+        label: 'Advisor',
+        referenceTo: 'Advisor__c',
+        filled: 920,
+        empty: 20,
+        outOf: 940,
+      },
+    ]);
+  });
+
+  it('takes for an export or a delete person accounts alone: the companies went with them', async () => {
+    const org = accountOrg();
+
+    const resolved = await resolveRecommendation(
+      org,
+      'Account',
+      { kind: 'orphans', fieldApiName: 'Advisor__pc' },
+      200,
+      { skip: 1, id: '001000000000000AAA' },
+    );
+
+    expect(resolved).toMatchObject({ total: 20, ids: ['001000000000001AAA'] });
+    expect(org.query.mock.calls.at(-1)?.[0]).toBe(
+      'SELECT Id FROM Account WHERE Advisor__pc = null AND IsPersonAccount = true ' +
+        "AND Id > '001000000000000AAA' ORDER BY Id LIMIT 200",
+    );
+  });
+});

@@ -3053,6 +3053,8 @@
       "filled": "Rellenos",
       "fillRate": "Tasa de relleno",
       "neverFilled": "Siempre vacío",
+      "ofPersonAccounts_one": "— solo sobre la {{formatted}} cuenta personal, que puede contenerlo",
+      "ofPersonAccounts_other": "— solo sobre las {{formatted}} cuentas personales, que pueden contenerlo",
       "allFields": "Todos los campos contados ({{total}})",
       "unmeasured": "Sin contar ({{total}})",
       "notCountable": "texto largo, enriquecido o cifrado, que la org no puede contar ni filtrar",

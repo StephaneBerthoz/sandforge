@@ -143,6 +143,12 @@ export interface DataQualityFieldFill {
    * describe says.
    */
   required: boolean;
+  /**
+   * How many records can hold the field, when not every one can: of an
+   * account, the person accounts, which alone hold its name parts, its
+   * `Person…` and its `__pc` fields. Absent when every record can.
+   */
+  outOf?: number;
 }
 
 /** A field the scan could not count, and why. */
@@ -501,6 +507,8 @@ export interface CleanupOrphans {
   filled: number;
   /** Records that leave it empty: the orphans. */
   empty: number;
+  /** The records that can hold it, when not every one can: see {@link DataQualityFieldFill.outOf}. */
+  outOf?: number;
 }
 
 /** One object a cleanup scan read. */

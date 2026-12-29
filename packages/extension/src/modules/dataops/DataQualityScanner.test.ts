@@ -273,6 +273,67 @@ describe('the counts of a cleanup scan — fill counts', () => {
   });
 });
 
+describe('the counts of a cleanup scan — the fields of person accounts', () => {
+  /** 1,000 accounts, 120 of them persons, each with the badge its contact requires. */
+  const PERSONS = {
+    name: 'Account',
+    label: 'Account',
+    queryable: true,
+    fields: [
+      ...SYSTEM_FIELDS,
+      field('Name', { nillable: false, nameField: true }),
+      field('IsPersonAccount', { type: 'boolean', createable: false, updateable: false }),
+      field('Badge__pc', { nillable: false }),
+      field('PersonEmail', { type: 'email' }),
+      field('Notes__pc', { type: 'textarea', aggregatable: false }),
+    ],
+  };
+  const COUNTED: Array<[RegExp, Answer]> = [
+    [/COUNT\(Name\)/, fillRow(1000, 120, 90)],
+    [/WHERE Notes__pc != null$/, count(30)],
+    [/^SELECT COUNT\(\) FROM Account$/, count(1000)],
+    [/GROUP BY|LAST_N_DAYS/, count(0)],
+  ];
+
+  it('counts out of the person accounts a field only they can hold: no company leaves it empty', async () => {
+    // Required of contacts, the badge read as left empty by the 880 companies.
+    const org = fakeOrg({ Account: PERSONS }, [
+      [/^SELECT COUNT\(\) FROM Account WHERE IsPersonAccount = true$/, count(120)],
+      ...COUNTED,
+    ]);
+
+    const { fields, errors } = scanned(await scan(org, [{ objectApiName: 'Account' }]));
+
+    expect(errors).toEqual([]);
+    const of = (name: string) => fields.find((f) => f.fieldApiName === name);
+    expect(of('Badge__pc')).toMatchObject({ filled: 120, required: true, outOf: 120 });
+    expect(of('PersonEmail')).toMatchObject({ filled: 90, outOf: 120 });
+    expect(of('Notes__pc')).toMatchObject({ filled: 30, outOf: 120 });
+    // Every account holds its name.
+    expect(of('Name')).toMatchObject({ filled: 1000, required: true });
+    expect(of('Name')).not.toHaveProperty('outOf');
+    // Asked once, whatever the fields.
+    expect(org.sent.filter((soql) => soql.includes('IsPersonAccount'))).toHaveLength(1);
+  });
+
+  it('names those fields as not counted when the org refuses the count of its person accounts', async () => {
+    const org = fakeOrg({ Account: PERSONS }, [
+      [/WHERE IsPersonAccount = true$/, new Error('QUERY_TIMEOUT: the query ran too long.')],
+      ...COUNTED,
+    ]);
+
+    const { fields, unmeasured, errors } = scanned(await scan(org, [{ objectApiName: 'Account' }]));
+
+    expect(fields.map((f) => f.fieldApiName)).toEqual(['Name']);
+    expect(unmeasured.map((f) => [f.fieldApiName, f.reason]).sort()).toEqual([
+      ['Badge__pc', 'refused'],
+      ['Notes__pc', 'refused'],
+      ['PersonEmail', 'refused'],
+    ]);
+    expect(errors).toEqual([{ check: 'fill', message: 'QUERY_TIMEOUT: the query ran too long.' }]);
+  });
+});
+
 describe('the counts of a cleanup scan — duplicates', () => {
   const CONTACT = {
     name: 'Contact',

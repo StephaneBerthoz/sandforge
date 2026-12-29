@@ -179,7 +179,8 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
                 field: orphan.label,
                 parent: orphan.referenceTo,
                 filled: number(orphan.filled),
-                total: number(result.totalRecords),
+                // Of a lookup only the person accounts hold, those alone.
+                total: number(orphan.outOf ?? result.totalRecords),
               });
               return (
                 <li
@@ -187,7 +188,18 @@ export const CleanupObjectResult: React.FC<CleanupObjectResultProps> = ({
                   className="flex flex-col gap-1"
                   data-testid={`cleanup-orphans-${orphan.fieldApiName}`}
                 >
-                  <p className="text-xs text-text-primary">{text}</p>
+                  <p className="text-xs text-text-primary">
+                    {text}
+                    {orphan.outOf !== undefined && (
+                      <span className="text-text-secondary">
+                        {' '}
+                        {t('dataops.qualityScan.ofPersonAccounts', {
+                          count: orphan.outOf,
+                          formatted: number(orphan.outOf),
+                        })}
+                      </span>
+                    )}
+                  </p>
                   {actions(
                     { kind: 'orphans', fieldApiName: orphan.fieldApiName },
                     text,

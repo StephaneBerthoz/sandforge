@@ -2747,6 +2747,7 @@
       "filled": "入力済み",
       "fillRate": "入力率",
       "neverFilled": "常に空",
+      "ofPersonAccounts_other": "— この項目を保持できる個人取引先{{formatted}}件のみを対象",
       "allFields": "集計したすべての項目（{{total}}）",
       "unmeasured": "集計対象外（{{total}}）",
       "notCountable": "ロングテキスト、リッチテキスト、暗号化テキストは、組織が集計もフィルタもできません",

@@ -3053,6 +3053,8 @@
       "filled": "Gefüllt",
       "fillRate": "Füllgrad",
       "neverFilled": "Immer leer",
+      "ofPersonAccounts_one": "— nur bezogen auf das {{formatted}} Personenaccount, das es enthalten kann",
+      "ofPersonAccounts_other": "— nur bezogen auf die {{formatted}} Personenaccounts, die es enthalten können",
       "allFields": "Alle gezählten Felder ({{total}})",
       "unmeasured": "Nicht gezählt ({{total}})",
       "notCountable": "langer, formatierter oder verschlüsselter Text, den die Org weder zählen noch filtern kann",

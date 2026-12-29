@@ -28,6 +28,7 @@ import {
 } from './DataQualityScanner.js';
 import type { DescribedField, DescribedObject } from './DataQualityScanner.js';
 import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
+import { holdersOf } from './fieldHolders.js';
 import type { OrgSession } from './RecordRemoval.js';
 import { isRecordId } from './RecordRemoval.js';
 
@@ -120,7 +121,7 @@ async function scanObject(
 
   // Three independent reads, the queries Quality counted with.
   const [fills, duplicates, stale] = await Promise.all([
-    countFills(conn, objectApiName, filledIn, totalRecords),
+    countFills(conn, described, filledIn, totalRecords),
     findDuplicates(conn, objectApiName, keyFields, target.duplicateKey, totalRecords),
     countStale(conn, objectApiName, described.fields, staleDays, totalRecords),
   ]);
@@ -129,8 +130,9 @@ async function scanObject(
     .filter(
       (f) =>
         lookups.some((l) => l.name === f.fieldApiName) &&
-        isReliedOn(f.filled, totalRecords) &&
-        f.filled < totalRecords,
+        // Of a lookup only the person accounts hold, a company is no orphan.
+        isReliedOn(f.filled, f.outOf ?? totalRecords) &&
+        f.filled < (f.outOf ?? totalRecords),
     )
     .map((f) => {
       const lookup = lookups.find((l) => l.name === f.fieldApiName);
@@ -139,7 +141,8 @@ async function scanObject(
         label: f.label,
         referenceTo: lookup?.referenceTo?.[0] ?? '',
         filled: f.filled,
-        empty: totalRecords - f.filled,
+        empty: (f.outOf ?? totalRecords) - f.filled,
+        ...(f.outOf !== undefined ? { outOf: f.outOf } : {}),
       };
     })
     .sort((a, b) => b.empty - a.empty || a.label.localeCompare(b.label));
@@ -355,7 +358,8 @@ async function duplicateCopies(
  *
  * - `stale`: not modified in `days` days, the oldest first.
  * - `orphans`: the lookup is one the business relies on (see
- *   {@link isReliedOn}), counted again now, and these records leave it empty.
+ *   {@link isReliedOn}), counted again now, and these records leave it empty:
+ *   of a lookup only the person accounts hold, person accounts alone.
  * - `duplicates`: every record but the one modified last, for each value of
  *   the key more than one record carries.
  *
@@ -420,17 +424,23 @@ export async function resolveRecommendation(
       );
     }
     const field = assertSoqlIdentifier(lookup.name);
-    const all = (await conn.query(`SELECT COUNT() FROM ${name}`)).totalSize;
-    const total = (await conn.query(`SELECT COUNT() FROM ${name} WHERE ${field} = null`)).totalSize;
+    const holders = holdersOf(object, lookup.name);
+    const empty = `${field} = null${holders !== undefined ? ` AND ${holders}` : ''}`;
+    const all = (
+      await conn.query(
+        `SELECT COUNT() FROM ${name}${holders !== undefined ? ` WHERE ${holders}` : ''}`,
+      )
+    ).totalSize;
+    const total = (await conn.query(`SELECT COUNT() FROM ${name} WHERE ${empty}`)).totalSize;
     if (!isReliedOn(all - total, all)) {
       throw new Error(
         `${lookup.label} is filled on fewer than ${Math.round(ORPHAN_FILL_THRESHOLD * 100)}% of ` +
-          `${object.label} records: the business does not rely on it, and a record without it is no orphan.`,
+          `${object.label} records${holders !== undefined ? ' that are person accounts' : ''}: the business does not rely on it, and a record without it is no orphan.`,
       );
     }
     const past = after?.id !== undefined && isRecordId(after.id) ? ` AND Id > '${after.id}'` : '';
     const answer = await conn.query(
-      `SELECT Id FROM ${name} WHERE ${field} = null${past} ORDER BY Id LIMIT ${limit}`,
+      `SELECT Id FROM ${name} WHERE ${empty}${past} ORDER BY Id LIMIT ${limit}`,
     );
     const ids = idsOf(answer.records);
     const next = nextOf(after, ids.length, total, { id: ids.at(-1) });
