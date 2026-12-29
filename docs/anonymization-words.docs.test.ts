@@ -549,7 +549,7 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     ['a name cut by markup', '<b>Marie</b> Dupont'],
     ['a name spelled with an entity', 'Zo&eacute; Renard'],
     ['a name in a file name', 'CV_Marie_Dupont.pdf'],
-    ['a name in a path', 'Marie/Dupont'],
+    ['a name in a path', '/docs/Marie/Dupont'],
     ['a name two people share', 'Marie and Paul Dupont'],
     ['a last name that reads as a verb', 'Rose waters the garden'],
     ['two everyday words that are a name with their capitals', 'Max power 3.5 kW'],
@@ -559,6 +559,14 @@ describe('what the pages say of a text, on examples the rule reads', () => {
   ])('leaves %s, in a text of either length: %s', (_what, example) => {
     expect(guide).toContain(example);
     expect(written(example)).toEqual({ oneLine: example, long: example });
+  });
+
+  it('replaces the name of another person that is all a text says, whatever joins the two', () => {
+    expect(guide).toContain('with any sign between the two where the text says nothing else');
+    expect(guide).toContain('"marie_dupont"');
+    expect(written('marie_dupont')).toEqual({ oneLine: 'Alex_Ashbury', long: 'Alex_Ashbury' });
+    expect(written('Marie/Dupont')).toEqual({ oneLine: 'Alex/Ashbury', long: 'Alex/Ashbury' });
+    expect(written('max power')).toEqual({ oneLine: 'Alex Ashbury', long: 'Alex Ashbury' });
   });
 
   it.each([
@@ -571,14 +579,15 @@ describe('what the pages say of a text, on examples the rule reads', () => {
     expect(written(text)).toEqual({ oneLine: text, long: text });
   });
 
-  it('leaves in a one-line text alone the digits in a row, the groups a code has and a first name that is a common word', () => {
+  it('leaves in a one-line text alone the digits in a row, the groups a code has and a first name that is a common word beside none that says someone', () => {
     for (const example of ['0612345678', '030 1234567', '612 345 678']) {
       expect(guide).toContain(`\`${example}\``);
       expect(written(example).oneLine, example).toBe(example);
       expect(written(example).long, example).not.toContain(example);
     }
     expect(written('Call Jane')).toEqual({ oneLine: 'Call Robin', long: 'Call Robin' });
-    expect(written('Call jane')).toEqual({ oneLine: 'Call jane', long: 'Call Robin' });
+    expect(written('Call jane')).toEqual({ oneLine: 'Call Robin', long: 'Call Robin' });
+    expect(written('Bag jane')).toEqual({ oneLine: 'Bag jane', long: 'Bag Robin' });
     expect(redactShortText('Dean of Students', { digest: () => '', known: DEAN })).toBe(
       'Dean of Students',
     );
