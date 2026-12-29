@@ -6093,7 +6093,8 @@
       "action": "Verify the values",
       "again": "Verify the values again",
       "hint": "Reads each copy of the objects this run anonymized fields of, and its source record in the org it read from, and says what of the source is left: a value in an anonymized field or in another text field, an address or a number that still reaches someone. Nothing is written.",
-      "verifying": "Verifying the values: each copy is set against its source record…"
+      "verifying": "Verifying the values: each copy is set against its source record…",
+      "foundOn": "What was found on {{date}}"
     },
     "errorsPanel": {
       "title": "Execution errors",

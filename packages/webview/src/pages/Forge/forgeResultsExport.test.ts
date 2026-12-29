@@ -906,6 +906,21 @@ describe('what the run anonymized and its verifications, in the copied report', 
     ).toBe('- Values: not verified');
   });
 
+  it('names the fields the rows it wrote carried anonymized, where the run says them', () => {
+    // Its graph names those the page selected: neither those of a parent read
+    // from outside it, nor the texts redacted where they stand.
+    const lines = verificationReportLines({
+      graph,
+      config: { anonymizePII: true } as ForgeExecutionResult['config'],
+      anonymizedAsWritten: [
+        { objectApiName: 'Contact', fields: ['Email', 'LastName', 'Description'] },
+        { objectApiName: 'Account', fields: [] },
+      ],
+    });
+    expect(lines).toContain('| Contact | Email, LastName, Description |');
+    expect(lines.some((line) => line.startsWith('| Account'))).toBe(false);
+  });
+
   it('says nothing of a verification for a simulation, which wrote nothing', () => {
     const lines = verificationReportLines({
       graph,

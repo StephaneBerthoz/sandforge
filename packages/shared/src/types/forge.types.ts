@@ -3920,15 +3920,16 @@ export interface ForgeExecutionResult {
    *
    * Kept beside `config`, which stays free of orgs so a re-run never replays
    * against yesterday's pair: removing what a run created has to go to the
-   * org it wrote to, and to no other. Set on history entries only; optional
-   * for runs recorded before it.
+   * org it wrote to, and to no other. On the answer of a run and on its
+   * history entry; optional for runs recorded before it.
    */
   targetOrgId?: string;
   /**
    * The org the run read from, by its id in this machine's org registry, kept
    * beside `config` as `targetOrgId` is: a verification reads there what each
-   * record pointed at, to check its lookups in the target. Set on history
-   * entries only; absent from runs recorded before it was kept.
+   * record pointed at, to check its lookups in the target. On the answer of
+   * a run and on its history entry; absent from runs recorded before it was
+   * kept.
    */
   sourceOrgId?: string;
   /**

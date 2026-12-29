@@ -300,6 +300,7 @@ import {
   type OtherModuleRuns,
   type RemovalSweep,
 } from './removalSweep.js';
+import { forgeRanWith } from './forgeRanWith.js';
 import { cloneReactionRun } from './keptReactionRun.js';
 import type { ReactionRead, ReactionRunOf } from './RunReactionHandler.js';
 import { answerUndoBeside, forgeRemovalPlanCreated } from './undoBeside.js';
@@ -1612,21 +1613,6 @@ function notLookedForOf(
 
 /** ConfigStore category for all forge data. */
 const FORGE_CATEGORY = 'forge';
-
-/**
- * Drop the org pair from a config so it can be stored as a replay recipe.
- *
- * Copy-then-delete rather than rest destructuring: the repo's
- * `no-unused-vars` rule flags the two discarded bindings. Spreading keeps
- * every other field, including ones added to ForgeConfig later — an explicit
- * field list would silently stop persisting them.
- */
-function stripOrgIds(config: ForgeConfig): Omit<ForgeConfig, 'sourceOrgId' | 'targetOrgId'> {
-  const copy: Partial<ForgeConfig> = { ...config };
-  delete copy.sourceOrgId;
-  delete copy.targetOrgId;
-  return copy as Omit<ForgeConfig, 'sourceOrgId' | 'targetOrgId'>;
-}
 
 /**
  * What a finished run came to, for the output channel: its status, its counts,
@@ -4160,7 +4146,9 @@ export class ForgeHandler implements DomainHandler {
       await endJournal();
       throttledSampling.flush();
       const response = buildResponse(this.deps, msg, 'forge:execute:response', {
-        result,
+        // With what it ran with, as its history entry: the results offer the
+        // verification of an anonymized run's values by it.
+        result: { ...result, ...forgeRanWith(config) },
         operationId,
         ...(resume ? { choices } : {}),
         // Held to the type the page reads it by: a field the gate renames or
@@ -4446,9 +4434,7 @@ export class ForgeHandler implements DomainHandler {
   private addToHistory(result: ForgeExecutionResult, config: ForgeConfig): void {
     const entry: ForgeExecutionResult = {
       ...(config.inputMode === 'org' ? wholeOrgHistoryEntry(result) : result),
-      config: stripOrgIds(config),
-      targetOrgId: config.targetOrgId,
-      sourceOrgId: config.sourceOrgId,
+      ...forgeRanWith(config),
     };
     const history = [entry, ...this.loadHistory()];
     this.saveHistory(history.slice(0, ForgeHandler.MAX_HISTORY));
@@ -4466,8 +4452,8 @@ export class ForgeHandler implements DomainHandler {
    * order a draft (`leftWithoutCreating`): dropped with its journal, nothing
    * looked for what that call wrote.
    *
-   * @returns The run as it was kept, without the config and the org the
-   *   history adds to it, as a finished run is answered; undefined when none was.
+   * @returns The run as it was kept, with what it ran with, as a finished run
+   *   is answered; undefined when none was.
    */
   private keepStoppedRun(
     summary: ExecutionSummary,
@@ -4530,7 +4516,7 @@ export class ForgeHandler implements DomainHandler {
         : {}),
     };
     this.addToHistory(stopped, config);
-    return stopped;
+    return { ...stopped, ...forgeRanWith(config) };
   }
 
   /**

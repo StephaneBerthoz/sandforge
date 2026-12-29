@@ -679,11 +679,9 @@ export function useForgeForm(): ForgeFormState {
   /**
    * Past runs, from the extension's own store rather than this session's.
    *
-   * The webview store only holds what `forge:execute:response` returned, and
-   * that payload carries the result without its config — so the in-session
-   * history can be displayed and never replayed. The persisted entries the
-   * extension writes do carry the config, and `forge:history:list` is how
-   * they are asked for.
+   * The webview store only holds the runs answered while this panel was open:
+   * those of an earlier session, or of another panel, are in the entries the
+   * extension keeps, and `forge:history:list` is how they are asked for.
    */
   const historyQuery = useBridgeQuery<{
     history: ForgeExecutionResult[];

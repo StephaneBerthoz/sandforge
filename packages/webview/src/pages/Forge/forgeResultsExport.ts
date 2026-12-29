@@ -698,7 +698,7 @@ const FOUND_AS_REPORT: Readonly<Record<string, string>> = {
 export function verificationReportLines(
   result: Pick<
     ForgeExecutionResult,
-    'graph' | 'config' | 'dryRun' | 'verification' | 'maskingVerification'
+    'graph' | 'config' | 'dryRun' | 'verification' | 'maskingVerification' | 'anonymizedAsWritten'
   >,
 ): string[] {
   const anonymized = result.config?.anonymizePII === true;
@@ -714,16 +714,19 @@ export function verificationReportLines(
         ? 'Anonymized: yes, mode everything (the fields SandForge recognizes as personal).'
         : 'Anonymized: yes, mode standard (the personal fields its selection named).',
     );
-    // As the run reads its selection: every node that knows its fields.
-    const fields = result.graph.nodes.filter(
-      (node) =>
-        (node.fieldCount > 0 || node.piiFields.length > 0) && node.anonymizeFields.length > 0,
-    );
-    if (fields.length > 0) {
+    // What the rows it wrote carried anonymized; of a run kept before it said
+    // so, its selection as it reads it: every node that knows its fields.
+    const fields =
+      result.anonymizedAsWritten ??
+      result.graph.nodes
+        .filter((node) => node.fieldCount > 0 || node.piiFields.length > 0)
+        .map((node) => ({ objectApiName: node.objectApiName, fields: node.anonymizeFields }));
+    const named = fields.filter((object) => object.fields.length > 0);
+    if (named.length > 0) {
       lines.push('', '| Object | Fields anonymized |', '|--------|-------------------|');
-      for (const node of fields) {
-        const names = [...new Set(node.anonymizeFields)].join(', ');
-        lines.push(`| ${reportCell(node.objectApiName)} | ${reportCell(names)} |`);
+      for (const object of named) {
+        const names = [...new Set(object.fields)].join(', ');
+        lines.push(`| ${reportCell(object.objectApiName)} | ${reportCell(names)} |`);
       }
     }
   }

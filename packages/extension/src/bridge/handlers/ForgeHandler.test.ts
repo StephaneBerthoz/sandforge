@@ -1344,7 +1344,14 @@ describe('ForgeHandler', () => {
         payload: { result: ForgeExecutionResult };
       };
       expect(response.correlationId).toBe(msg.id);
-      expect(response.payload.result).toEqual(result);
+      // With what it ran with, the two orgs apart from the config.
+      const { sourceOrgId, targetOrgId, ...ranWith } = config;
+      expect(response.payload.result).toEqual({
+        ...result,
+        config: ranWith,
+        sourceOrgId,
+        targetOrgId,
+      });
     });
 
     it('hands the method Review holds for each PII category to the run', async () => {
@@ -4314,15 +4321,10 @@ describe('ForgeHandler', () => {
         message: 'INVALID_SESSION_ID: Session expired or invalid',
         code: 'EXECUTE_ERROR',
       });
-      // The entry but the config and the orgs the history adds, as a finished
-      // run is answered: the same run, under the same id, that Retry names.
-      expect(error.result).toEqual({
-        ...kept(store)[0],
-        config: undefined,
-        targetOrgId: undefined,
-        sourceOrgId: undefined,
-      });
-      expect(error.result).not.toHaveProperty('config');
+      // The entry, what it ran with included, as a finished run is answered:
+      // the same run, under the same id, that Retry names.
+      expect(error.result).toEqual(kept(store)[0]);
+      expect(error.result).toHaveProperty('config');
       expect(error.result).toMatchObject({
         status: 'failure',
         createdCount: 1,

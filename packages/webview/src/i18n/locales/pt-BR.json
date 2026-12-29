@@ -6093,7 +6093,8 @@
       "action": "Verificar os valores",
       "again": "Verificar os valores de novo",
       "hint": "Lê cada cópia dos objetos cujos campos esta execução anonimizou, e seu registro de origem na org lida, e diz o que resta da origem: um valor em um campo anonimizado ou em outro campo de texto, um endereço ou um número que ainda alcança alguém. Nada é escrito.",
-      "verifying": "Verificando os valores: cada cópia é comparada com seu registro de origem…"
+      "verifying": "Verificando os valores: cada cópia é comparada com seu registro de origem…",
+      "foundOn": "O que foi encontrado em {{date}}"
     },
     "errorsPanel": {
       "title": "Erros de execução",

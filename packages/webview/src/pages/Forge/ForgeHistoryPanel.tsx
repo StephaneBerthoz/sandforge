@@ -33,6 +33,7 @@ import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { depthKeyOf } from './useForgeForm';
 import type { ForgeRunConfig } from './useForgeForm';
 import { configSubject, inputModeKeyOf } from './forgeRunConfig';
+import { ForgeHistoryMasking } from './ForgeHistoryMasking';
 import {
   ForgeRunRemovalConfirm,
   ForgeRunRemovalMark,
@@ -621,6 +622,7 @@ export const ForgeHistoryPanel: React.FC<ForgeHistoryPanelProps> = ({
               </button>
             </div>
             {rewoundOf(entry)}
+            <ForgeHistoryMasking entry={entry} />
             {removalBlock}
             {/* Under the removal: the rewind reaches past what the run wrote. */}
             <RewindBeforeRun

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within } from '@testing-library/react';
 import type { ForgeExecutionResult, ForgeGraph, ForgeGraphNode } from '@sandforge/shared';
 import '../../i18n';
 import { useForgeStore } from '../../stores/useForgeStore';
@@ -199,5 +201,65 @@ describe('ForgePage — a run that answers after its last object', () => {
     expect(useForgeStore.getState().result).toEqual(RESULT);
     const results = await screen.findByTestId('forge-results');
     expect(within(results).getAllByTestId('kpi-value')[0].textContent).toBe('4');
+  });
+});
+
+/*
+ * The answer of a run that anonymized, as the extension sends it: its own
+ * test holds the file to what the handler answers
+ * (ForgeHandler.runAnswer.test.ts).
+ */
+const ANONYMIZED = JSON.parse(
+  readFileSync(
+    resolve(
+      __dirname,
+      '../../../../extension/src/bridge/handlers/testing/anonymizedRunAnswer.json',
+    ),
+    'utf8',
+  ),
+) as ForgeExecutionResult;
+
+describe('ForgePage — a run that anonymized', () => {
+  const writeText = vi.fn(async (_text: string) => undefined);
+
+  beforeEach(() => {
+    writeText.mockClear();
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    stableApi.postMessage.mockClear();
+    const store = useForgeStore.getState();
+    store.reset();
+    store.setConfig({
+      inputMode: 'record',
+      recordId: '003000000000001SRC',
+      depth: 'direct',
+      sourceOrgId: 'org-source',
+      targetOrgId: 'org-target',
+      anonymizePII: true,
+      anonymizationMode: 'everything',
+      skipEmpty: false,
+      batchSize: 'auto',
+    });
+    store.setGraph(ANONYMIZED.graph);
+    store.setExecutionRequestId(RUN_REQUEST);
+    store.setPhase('execution');
+  });
+
+  it('offers the verification of its values, and its report says what it anonymized', async () => {
+    render(<ForgePage />);
+    host('forge:execute:response', { result: ANONYMIZED, operationId: 'forge-execute-1' });
+    await screen.findByTestId('forge-results');
+
+    fireEvent.click(screen.getByTestId('forge-results-masking-run'));
+    const asked = stableApi.postMessage.mock.calls
+      .map(([sent]) => (sent as { payload: { type: string; payload: unknown } }).payload)
+      .find((message) => message.type === 'forge:verify-masking:request');
+    expect(asked?.payload).toEqual({ forgeId: 'forge-anonymized' });
+
+    fireEvent.click(screen.getByTestId('forge-copy-report'));
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalled());
+    const report = writeText.mock.calls[0]![0];
+    expect(report).toContain('Anonymized: yes, mode everything');
+    expect(report).toContain('| Contact | Email, LastName, Description |');
+    expect(report).not.toContain("The records hold the source's values");
   });
 });

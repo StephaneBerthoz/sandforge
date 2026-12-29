@@ -6093,7 +6093,8 @@
       "action": "Werte prüfen",
       "again": "Werte erneut prüfen",
       "hint": "Liest jede Kopie der Objekte, deren Felder dieser Durchlauf anonymisiert hat, und ihren Quelldatensatz in der gelesenen Org, und sagt, was von der Quelle übrig ist: ein Wert in einem anonymisierten Feld oder in einem anderen Textfeld, eine Adresse oder eine Nummer, die noch jemanden erreicht. Es wird nichts geschrieben.",
-      "verifying": "Werte werden geprüft: Jede Kopie wird mit ihrem Quelldatensatz verglichen…"
+      "verifying": "Werte werden geprüft: Jede Kopie wird mit ihrem Quelldatensatz verglichen…",
+      "foundOn": "Was am {{date}} gefunden wurde"
     },
     "errorsPanel": {
       "title": "Ausführungsfehler",

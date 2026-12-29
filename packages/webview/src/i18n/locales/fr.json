@@ -6093,7 +6093,8 @@
       "action": "Vérifier les valeurs",
       "again": "Vérifier les valeurs à nouveau",
       "hint": "Relit chaque copie des objets dont cette exécution a anonymisé des champs, et son enregistrement d'origine dans l'org lue, et dit ce qui reste de la source : une valeur dans un champ anonymisé ou dans un autre champ texte, une adresse ou un numéro qui joint encore quelqu'un. Rien n'est écrit.",
-      "verifying": "Vérification des valeurs : chaque copie est comparée à son enregistrement d'origine…"
+      "verifying": "Vérification des valeurs : chaque copie est comparée à son enregistrement d'origine…",
+      "foundOn": "Ce qui a été trouvé le {{date}}"
     },
     "errorsPanel": {
       "title": "Erreurs d'exécution",

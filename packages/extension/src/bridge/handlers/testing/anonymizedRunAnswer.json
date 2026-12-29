@@ -1,0 +1,68 @@
+{
+  "forgeId": "forge-anonymized",
+  "status": "success",
+  "graph": {
+    "nodes": [
+      {
+        "objectApiName": "Contact",
+        "recordCount": 1,
+        "fieldCount": 60,
+        "status": "done",
+        "progress": 100,
+        "included": true,
+        "piiFields": ["Email", "LastName"],
+        "anonymizeFields": ["Email", "LastName"],
+        "errors": [],
+        "level": 0,
+        "successCount": 1,
+        "failureCount": 0,
+        "createableFieldCount": 40,
+        "estimatedSizeMB": 0,
+        "estimatedApiCalls": 1,
+        "batchStrategy": "auto"
+      }
+    ],
+    "edges": [],
+    "totalRecords": 1,
+    "estimatedSizeMB": 0,
+    "estimatedDurationSeconds": 1
+  },
+  "duration": 9000,
+  "timestamp": "2026-12-01T08:00:00.000Z",
+  "idRemapCount": 1,
+  "idRemapTable": {
+    "003000000000001SRC": "003000000000001TGT"
+  },
+  "idRemapCreated": [
+    {
+      "objectApiName": "Contact",
+      "sourceIds": ["003000000000001SRC"]
+    }
+  ],
+  "createdCount": 1,
+  "linkedExistingCount": 0,
+  "readByObject": [
+    {
+      "objectApiName": "Contact",
+      "read": 1
+    }
+  ],
+  "failedReads": [],
+  "anonymizedAsWritten": [
+    {
+      "objectApiName": "Contact",
+      "fields": ["Email", "LastName", "Description"]
+    }
+  ],
+  "config": {
+    "inputMode": "record",
+    "recordId": "003000000000001SRC",
+    "depth": "direct",
+    "anonymizePII": true,
+    "anonymizationMode": "everything",
+    "skipEmpty": false,
+    "batchSize": "auto"
+  },
+  "targetOrgId": "org-target",
+  "sourceOrgId": "org-source"
+}

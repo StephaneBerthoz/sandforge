@@ -314,4 +314,23 @@ describe('ForgeResultsMasking', () => {
       'The org this run read from is no longer registered.',
     );
   });
+
+  it('folds on a line of the history what an earlier verification found, and opens a fresh one', () => {
+    render(<ForgeResultsMasking run={{ ...RUN, maskingVerification: FOUND }} compact />);
+
+    const button = screen.getByTestId('forge-results-masking-run');
+    expect(button.getAttribute('title')).toContain('Reads each copy of the objects');
+    const found = screen.getByTestId('forge-results-masking-found') as HTMLDetailsElement;
+    expect(found.open).toBe(false);
+    expect(found.querySelector('summary')?.textContent).toMatch(/^What was found on 2026-10-01 /);
+
+    fireEvent.click(button);
+    answer('forge:verify-masking:request', 'forge:verify-masking:response', {
+      verification: { ...FOUND, verificationId: 'forge-verify-values-2' },
+    });
+    expect((screen.getByTestId('forge-results-masking-found') as HTMLDetailsElement).open).toBe(
+      true,
+    );
+    expect(screen.getByTestId('masking-verify-export-md')).toBeDefined();
+  });
 });

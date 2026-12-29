@@ -10,6 +10,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { useForgeStore } from '../../stores/useForgeStore';
+import { formatStoredDate } from '../../utils/formatters';
 import { AttestationExport, VerificationResult } from '../DataOps/MaskingVerify';
 
 /**
@@ -29,8 +30,13 @@ type OpenAnswer = DataOpsAnonymizeVerifyOpenResponse['payload'];
 
 /** Props for {@link ForgeResultsMasking}. */
 export interface ForgeResultsMaskingProps {
-  /** The run the results show. */
+  /** The run the results show, or one of the history. */
   run: ForgeExecutionResult;
+  /**
+   * On a run's line in the history: a small button, what it does as its
+   * title, and what an earlier verification found folded under its date.
+   */
+  compact?: boolean;
 }
 
 /**
@@ -40,9 +46,13 @@ export interface ForgeResultsMaskingProps {
  * left — a value in an anonymized field or elsewhere, an address or a number
  * that still reaches someone —, as DataOps verifies a masking, with the same
  * attestation. What it found is kept on the run's entry and on the results,
- * whose report says it.
+ * whose report says it. The history offers it too, of a run whose results
+ * were left.
  */
-export const ForgeResultsMasking: React.FC<ForgeResultsMaskingProps> = ({ run }) => {
+export const ForgeResultsMasking: React.FC<ForgeResultsMaskingProps> = ({
+  run,
+  compact = false,
+}) => {
   const { t } = useTranslation();
   const hintId = useId();
   const verify = useBridgeMutation<ValuesAnswer>('forge:verify-masking:request', {
@@ -71,24 +81,40 @@ export const ForgeResultsMasking: React.FC<ForgeResultsMaskingProps> = ({ run })
   /** Why the last record asked for did not open, or null. */
   const openFailure =
     opener.error ?? (opener.data?.status === 'error' ? opener.data.message : null);
+  const whatWasFound = found && (
+    <>
+      <VerificationResult
+        found={found}
+        onOpen={(recordId) => opener.mutate({ verificationId: found.verificationId, recordId })}
+      />
+      {openFailure && !opener.loading && (
+        <p role="alert" className="text-xs text-status-error">
+          {openFailure}
+        </p>
+      )}
+      <AttestationExport key={found.verificationId} verificationId={found.verificationId} />
+    </>
+  );
   return (
     <div data-testid="forge-results-masking" className="flex flex-col gap-1.5">
       <Button
         variant="secondary"
-        size="md"
-        icon={<ScanSearch size={14} />}
+        size={compact ? 'sm' : 'md'}
+        icon={<ScanSearch size={compact ? 11 : 14} />}
         loading={verify.loading}
         disabled={verify.loading}
         onClick={() => verify.mutate({ forgeId: run.forgeId })}
-        aria-describedby={hintId}
+        {...(compact ? { title: t('forgeRun.masking.hint') } : { 'aria-describedby': hintId })}
         data-testid="forge-results-masking-run"
         className="self-start"
       >
         {found ? t('forgeRun.masking.again') : t('forgeRun.masking.action')}
       </Button>
-      <p id={hintId} className="text-xs text-text-secondary">
-        {t('forgeRun.masking.hint')}
-      </p>
+      {!compact && (
+        <p id={hintId} className="text-xs text-text-secondary">
+          {t('forgeRun.masking.hint')}
+        </p>
+      )}
       {verify.loading && (
         <p
           role="status"
@@ -106,20 +132,22 @@ export const ForgeResultsMasking: React.FC<ForgeResultsMaskingProps> = ({ run })
           data-testid="forge-results-masking-error"
         />
       )}
-      {found && !verify.loading && (
-        <>
-          <VerificationResult
-            found={found}
-            onOpen={(recordId) => opener.mutate({ verificationId: found.verificationId, recordId })}
-          />
-          {openFailure && !opener.loading && (
-            <p role="alert" className="text-xs text-status-error">
-              {openFailure}
-            </p>
-          )}
-          <AttestationExport key={found.verificationId} verificationId={found.verificationId} />
-        </>
-      )}
+      {found &&
+        !verify.loading &&
+        (compact ? (
+          // Open on what was just asked for, folded on what an earlier one
+          // found: a history of twenty runs stays one to read.
+          <details open={answered !== undefined} data-testid="forge-results-masking-found">
+            <summary className="cursor-pointer text-xs text-text-secondary">
+              {t('forgeRun.masking.foundOn', {
+                date: formatStoredDate(found.verifiedAt, 'yyyy-MM-dd HH:mm') ?? found.verifiedAt,
+              })}
+            </summary>
+            <div className="mt-1.5 flex flex-col gap-1.5">{whatWasFound}</div>
+          </details>
+        ) : (
+          whatWasFound
+        ))}
     </div>
   );
 };

@@ -1461,6 +1461,27 @@ const OLDER_RUN: ForgeRemovalPlan = {
   linked: 1,
 };
 
+describe('ForgeHistoryPanel — the values of a run that anonymized', () => {
+  it('offers their verification under such a run alone', async () => {
+    const anonymized: ForgeExecutionResult = {
+      ...REMOVABLE_RUN,
+      forgeId: 'forge-anonymized',
+      config: { ...REMOVABLE_RUN.config!, anonymizePII: true },
+    };
+    render(
+      <ForgeHistoryPanel
+        entries={[anonymized, REMOVABLE_RUN]}
+        error={null}
+        onReuseConfig={vi.fn()}
+      />,
+    );
+
+    const line = screen.getByTestId('forge-history-entry-forge-anonymized');
+    expect(await within(line).findByTestId('forge-results-masking-run')).toBeDefined();
+    expect(screen.getAllByTestId('forge-results-masking-run')).toHaveLength(1);
+  });
+});
+
 describe('ForgeHistoryPanel — older runs', () => {
   beforeEach(() => {
     mockPostMessage.mockClear();

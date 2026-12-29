@@ -2163,6 +2163,61 @@ async function startAutopilotRun(bridge: MockBridge, page: Page, theme: StateThe
   await page.getByTestId(AUTOPILOT_GRAPH).waitFor({ timeout: 10_000 });
 }
 
+/** What the verification of a run's values answers: an address left, one elsewhere, a number that reaches someone. */
+function valuesLeftOf(runId: string) {
+  const copy = fakeId('003', 1);
+  return {
+    verificationId: 'forge-verify-values-1',
+    backupId: runId,
+    from: 'clone',
+    org: { name: 'QA sandbox', type: 'Sandbox' },
+    source: { name: 'UAT' },
+    anonymizationMode: 'standard',
+    rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
+    objects: [
+      {
+        objectApiName: 'Contact',
+        kept: 2,
+        verified: 2,
+        gone: 0,
+        notRead: 0,
+        fields: [
+          {
+            fieldApiName: 'Email',
+            compared: 2,
+            left: 1,
+            asItsRuleWrites: 0,
+            leftIds: [copy],
+          },
+        ],
+        elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [copy] }],
+        textFields: 4,
+        reachable: [{ fieldApiName: 'MobilePhone', as: 'phone', records: 1, ids: [copy] }],
+        toReadAgain: [{ fieldApiName: 'Title', as: 'sender', records: 1, ids: [copy] }],
+        changedInSource: 1,
+      },
+    ],
+    totals: {
+      kept: 2,
+      verified: 2,
+      valuesLeft: 1,
+      foundElsewhere: 1,
+      gone: 0,
+      notRead: 0,
+      notKept: 0,
+      historyLeft: 0,
+      reachable: 1,
+      toReadAgain: 1,
+      changedInSource: 1,
+      sourceGone: 0,
+    },
+    reads: { requests: 6, maxRequests: 1000, stoppedAtBound: false, durationMs: 900 },
+    verdict: 'left',
+    verifiedAt: '2026-09-22T10:00:00.000Z',
+    history: null,
+  };
+}
+
 /**
  * The Forge page with its recent runs listed: one run whose records can be
  * removed — all it created, or what a removal left of them.
@@ -3588,58 +3643,8 @@ for (const theme of SCANNED_THEMES) {
       await expect(page.getByTestId('forge-results-masking-verifying')).toBeVisible();
       expectNoViolations(await checkAccessibility(page));
 
-      const copy = fakeId('003', 1);
       await answerAll(page, 'forge:verify-masking:request', 'forge:verify-masking:response', {
-        verification: {
-          verificationId: 'forge-verify-values-1',
-          backupId: written.forgeId,
-          from: 'clone',
-          org: { name: 'QA sandbox', type: 'Sandbox' },
-          source: { name: 'UAT' },
-          anonymizationMode: 'standard',
-          rules: [{ objectApiName: 'Contact', fieldApiName: 'Email' }],
-          objects: [
-            {
-              objectApiName: 'Contact',
-              kept: 2,
-              verified: 2,
-              gone: 0,
-              notRead: 0,
-              fields: [
-                {
-                  fieldApiName: 'Email',
-                  compared: 2,
-                  left: 1,
-                  asItsRuleWrites: 0,
-                  leftIds: [copy],
-                },
-              ],
-              elsewhere: [{ fieldApiName: 'Description', as: 'email', records: 1, ids: [copy] }],
-              textFields: 4,
-              reachable: [{ fieldApiName: 'MobilePhone', as: 'phone', records: 1, ids: [copy] }],
-              toReadAgain: [{ fieldApiName: 'Title', as: 'sender', records: 1, ids: [copy] }],
-              changedInSource: 1,
-            },
-          ],
-          totals: {
-            kept: 2,
-            verified: 2,
-            valuesLeft: 1,
-            foundElsewhere: 1,
-            gone: 0,
-            notRead: 0,
-            notKept: 0,
-            historyLeft: 0,
-            reachable: 1,
-            toReadAgain: 1,
-            changedInSource: 1,
-            sourceGone: 0,
-          },
-          reads: { requests: 6, maxRequests: 1000, stoppedAtBound: false, durationMs: 900 },
-          verdict: 'left',
-          verifiedAt: '2026-09-22T10:00:00.000Z',
-          history: null,
-        },
+        verification: valuesLeftOf(written.forgeId),
       });
       await expect(page.getByTestId('masking-verify-verdict')).toContainText('Values left');
       await expect(page.getByTestId('masking-verify-source-apart')).toBeVisible();
@@ -3652,6 +3657,39 @@ for (const theme of SCANNED_THEMES) {
       expect(
         await contrastMeasuredIn(page, left, '[data-testid="masking-verify-source-apart"]'),
       ).toBeGreaterThan(0);
+    });
+
+    test('The past runs of Forge, one that anonymized: its values verified from its line, and what an earlier verification found', async ({
+      page,
+    }) => {
+      const run = {
+        ...FORGE_REMOVABLE_RUN,
+        forgeId: 'forge-run-anonymized',
+        config: { ...FORGE_REMOVABLE_RUN.config, anonymizePII: true },
+        maskingVerification: valuesLeftOf('forge-run-anonymized'),
+      };
+      await openForgeHistory(bridge, page, theme, run);
+      const line = page.getByTestId(`forge-history-entry-${run.forgeId}`);
+      await expect(line.getByTestId('forge-results-masking-run')).toHaveText(
+        'Verify the values again',
+      );
+      // Folded under its date, then opened.
+      await expect(line.getByTestId('masking-verify-verdict')).toBeHidden();
+      expectNoViolations(await checkAccessibility(page));
+      await line.getByTestId('forge-results-masking-found').locator('summary').click();
+      await expect(line.getByTestId('masking-verify-verdict')).toContainText('Values left');
+      await expect(line.getByTestId('masking-verify-export-md')).toBeVisible();
+      expectNoViolations(await checkAccessibility(page));
+
+      await line.getByTestId('forge-results-masking-run').click();
+      const asked = await bridge.waitForMessage('forge:verify-masking:request', {
+        timeout: 10_000,
+      });
+      expect(asked.payload).toEqual({ forgeId: run.forgeId });
+      await answerAll(page, 'forge:verify-masking:request', 'forge:verify-masking:response', {
+        verification: valuesLeftOf(run.forgeId),
+      });
+      await expect(line.getByTestId('masking-verify-verdict')).toBeVisible();
     });
 
     test('Forge results telling the notes of the run from its errors, each with what it means', async ({
