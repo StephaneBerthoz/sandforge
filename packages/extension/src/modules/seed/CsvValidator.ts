@@ -5,7 +5,6 @@ import type {
   RequiredFieldUnmapped,
 } from '@sandforge/shared';
 import { accountNamesOf, askedOfPersonAccounts, requiredFieldsUnmapped } from '@sandforge/shared';
-import { hasValuesOfItsOwn } from '../forge/stages/RecordTypePicklists.js';
 import { CELL_FORM_WORDS, csvCellValue, misreadCsvCell } from './csvCells.js';
 import type { DescribeField } from './describeField.js';
 
@@ -102,7 +101,7 @@ export class CsvValidator {
    * @param columnMappings - Mappings from CSV headers to Salesforce fields.
    * @param describeFields - Salesforce field metadata from describe call.
    * @param externalIdField - The external ID the rows are matched on, when they are upserted.
-   * @param objectApiName - The object the rows go to, which says whether a field is a standard status.
+   * @param objectApiName - The object the rows go to, an account being asked for the name of its kind.
    * @returns Validation result, with the first errors found and the count of all.
    */
   validate(
@@ -249,13 +248,7 @@ export class CsvValidator {
       }
     }
 
-    // The describe calls a standard status unrestricted too, and nothing says
-    // whether the org takes a value its list does not hold.
-    const unlistedValues = [...unlisted].map(([field, count]) => ({
-      field,
-      count,
-      ...(hasValuesOfItsOwn(objectApiName, field) ? { mayBeRefused: true as const } : {}),
-    }));
+    const unlistedValues = [...unlisted].map(([field, count]) => ({ field, count }));
     const missing = externalIdField
       ? []
       : requiredUnmapped(

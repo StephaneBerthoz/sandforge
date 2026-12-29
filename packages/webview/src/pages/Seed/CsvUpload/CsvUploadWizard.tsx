@@ -97,19 +97,6 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
 
   const currentIndex = STEP_INDEX[csv.step];
   const unlisted = csv.validationResult?.unlistedValues ?? [];
-  /** The values outside their list, those the org may refuse apart from those it takes. */
-  const unlistedSaid = [
-    {
-      key: 'seed.csv.wizard.refusableValues',
-      testId: 'csv-refusable-values',
-      values: unlisted.filter(({ mayBeRefused }) => mayBeRefused),
-    },
-    {
-      key: 'seed.csv.wizard.unlistedValues',
-      testId: 'csv-unlisted-values',
-      values: unlisted.filter(({ mayBeRefused }) => !mayBeRefused),
-    },
-  ].filter(({ values }) => values.length > 0);
   const stoppedFor = csv.executionResult?.stoppedFor ?? [];
   /** The rows kept back, by what the extension says of each, which is English. */
   const notSent = new Map((csv.executionResult?.rowsNotSent ?? []).map((row) => [row.said, row]));
@@ -396,19 +383,18 @@ export const CsvUploadWizard: React.FC<CsvUploadWizardProps> = ({ onBack, onRunn
                   </p>
                 )}
                 {/* What the check let through though no list names it. */}
-                {unlistedSaid.map(({ key, testId, values }) => (
+                {unlisted.length > 0 && (
                   <p
-                    key={key}
                     className="text-xs text-status-warning max-w-md"
                     role="note"
-                    data-testid={testId}
+                    data-testid="csv-unlisted-values"
                   >
-                    {t(key, {
-                      count: values.reduce((sum, { count }) => sum + count, 0),
-                      fields: values.map(({ field }) => field).join(', '),
+                    {t('seed.csv.wizard.unlistedValues', {
+                      count: unlisted.reduce((sum, { count }) => sum + count, 0),
+                      fields: unlisted.map(({ field }) => field).join(', '),
                     })}
                   </p>
-                ))}
+                )}
                 {/* The import's question says its cost, before anything is taken. */}
                 <CheckpointFirstOption
                   checked={csv.checkpointFirst}

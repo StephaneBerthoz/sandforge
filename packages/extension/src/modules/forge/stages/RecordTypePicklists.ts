@@ -58,15 +58,16 @@ export interface PicklistField {
  * probability it gives (Object Reference for the Salesforce Platform,
  * Picklist Field Type, which names CaseStatus, ContractStatus, LeadStatus,
  * OpportunityStage, PartnerRole, SolutionStatus, TaskPriority and
- * TaskStatus). The describe calls them unrestricted, and whether the API
- * takes a value they do not hold is said nowhere: kept as read and refused,
- * a case would be lost where its status, left out, takes the target's
- * default. Their values are checked as a restricted picklist's are, as they
- * always were. So are the statuses whose values each carry a category the
- * platform acts on — an order's draft or activated, a work order's, a work
- * order line item's or a service appointment's status category — and a
- * campaign member's, whose values are the statuses its campaign holds: the
- * reference does not list them, nor says more of a value they do not hold.
+ * TaskStatus). The describe calls them unrestricted, and the org takes a value
+ * they do not hold as any unrestricted picklist does: written to the status of
+ * a case, a lead and a task and to the stage of an opportunity, one was kept
+ * as written. But no record says what such a value does — whether it closes
+ * the case, the probability it gives —, where the status left out takes the
+ * target's default, which one does. A copy therefore has their values checked
+ * as a restricted picklist's are. So are the statuses whose values each carry
+ * a category the platform acts on — an order's draft or activated, a work
+ * order's, a work order line item's or a service appointment's status category
+ * — and a campaign member's, whose values are the statuses its campaign holds.
  */
 const VALUES_OF_THEIR_OWN: Readonly<Record<string, readonly string[]>> = {
   AccountPartner: ['Role'],
@@ -86,7 +87,7 @@ const VALUES_OF_THEIR_OWN: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Whether a picklist's values are records of their own: see {@link VALUES_OF_THEIR_OWN}. */
-export function hasValuesOfItsOwn(objectApiName: string, field: string): boolean {
+function hasValuesOfItsOwn(objectApiName: string, field: string): boolean {
   return (
     Object.prototype.hasOwnProperty.call(VALUES_OF_THEIR_OWN, objectApiName) &&
     VALUES_OF_THEIR_OWN[objectApiName].includes(field)

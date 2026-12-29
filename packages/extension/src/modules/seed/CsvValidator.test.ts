@@ -218,9 +218,9 @@ describe('CsvValidator', () => {
     expect(result.unlistedValues).toEqual([{ field: 'Others__c', count: 2 }]);
   });
 
-  it('counts apart, and refuses nothing for, a value outside the list of a standard status, whatever share of the rows holds one', () => {
-    // The describe of a standard status says it takes any value, and nothing
-    // says the org refuses one its list does not hold.
+  it('counts, and refuses nothing for, a value outside the list of a standard status, whatever share of the rows holds one', () => {
+    // The describe of a standard status says it takes any value, and the org
+    // kept each one written to it.
     const fields = [
       makeField({
         name: 'StageName',
@@ -244,25 +244,18 @@ describe('CsvValidator', () => {
       { StageName: 'Scoping', LeadSource: 'Word of mouth' },
       { StageName: 'Prospecting', LeadSource: 'Web' },
     ];
-    const of = (objectApiName: string) =>
-      validator.validate(records, mappings, fields, undefined, objectApiName);
 
-    expect(of('Opportunity')).toEqual({
+    expect(validator.validate(records, mappings, fields, undefined, 'Opportunity')).toEqual({
       valid: true,
       errors: [],
       errorCount: 0,
       errorRowCount: 0,
       unlistedValues: [
-        { field: 'StageName', count: 2, mayBeRefused: true },
+        { field: 'StageName', count: 2 },
         { field: 'LeadSource', count: 1 },
       ],
       warningCount: 3,
     });
-    // A field of the same name on another object is a picklist like any other.
-    expect(of('Deal__c').unlistedValues).toEqual([
-      { field: 'StageName', count: 2 },
-      { field: 'LeadSource', count: 1 },
-    ]);
   });
 
   it('takes an empty cell of a required field the org fills itself on create', () => {
