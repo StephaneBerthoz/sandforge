@@ -42,18 +42,36 @@ type Mark = z.infer<typeof stagingSchema>;
 const fileOf = (root: string, organizationId: string): string =>
   join(root, organizationKey(organizationId), STAGING_FILE);
 
-/** The mark the store at `root` keeps of an org; none when it keeps none, or one that does not read. */
-async function keptIn(root: string, organizationId: string): Promise<Mark | undefined> {
+/** What a file that is there and does not read may have said. */
+const UNREAD = 'unread';
+
+/**
+ * The mark the store at `root` keeps of an org: none when no file is there,
+ * nor for what is no Organization Id. A file cut short, or that this user may
+ * not read, was read as no mark, and the whole of a full copy could be
+ * emptied without a word: what it said is not known, and is said so.
+ */
+async function keptIn(
+  root: string,
+  organizationId: string,
+): Promise<Mark | typeof UNREAD | undefined> {
+  let file: string;
   try {
-    return stagingSchema.parse(JSON.parse(await readFile(fileOf(root, organizationId), 'utf8')));
+    file = fileOf(root, organizationId);
   } catch {
     return undefined;
+  }
+  try {
+    return stagingSchema.parse(JSON.parse(await readFile(file, 'utf8')));
+  } catch (err: unknown) {
+    return (err as NodeJS.ErrnoException | null)?.code === 'ENOENT' ? undefined : UNREAD;
   }
 }
 
 /**
  * Keep whether the editor marks the org Staging. A mark kept already as it is
- * stays, with its date; one taken off that was never kept keeps nothing.
+ * stays, with its date; one taken off that was never kept keeps nothing, and
+ * a file that does not read is written again.
  *
  * @throws When the Organization Id is not one, or the file cannot be written.
  */
@@ -64,7 +82,8 @@ export async function keepStagingMark(
 ): Promise<void> {
   const root = options.root ?? defaultCheckpointStoreRoot();
   const file = fileOf(root, organizationId);
-  if (((await keptIn(root, organizationId))?.staging ?? false) === staging) return;
+  const kept = await keptIn(root, organizationId);
+  if (kept !== UNREAD && (kept?.staging ?? false) === staging) return;
   const written = `${file}.${randomBytes(4).toString('hex')}`;
   await makePrivateDir(dirname(file));
   try {
@@ -87,8 +106,11 @@ const sharedStores = (): readonly string[] => [
 ];
 
 /** What each store of `roots` keeps of an org. */
-async function keptAcross(roots: readonly string[], organizationId: string): Promise<Mark[]> {
-  const words: Mark[] = [];
+async function keptAcross(
+  roots: readonly string[],
+  organizationId: string,
+): Promise<Array<Mark | typeof UNREAD>> {
+  const words: Array<Mark | typeof UNREAD> = [];
   for (const each of new Set(roots.map((dir) => resolve(dir)))) {
     const kept = await keptIn(each, organizationId);
     if (kept) words.push(kept);
@@ -96,9 +118,14 @@ async function keptAcross(roots: readonly string[], organizationId: string): Pro
   return words;
 }
 
-/** What the latest of `words` says. */
-function latestSays(words: readonly Mark[]): boolean {
-  const [latest] = [...words].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+/**
+ * What the latest of `words` says. One that does not read holds no date: it
+ * may be the latest, and may say the sandbox is marked, so it is taken to.
+ */
+function latestSays(words: ReadonlyArray<Mark | typeof UNREAD>): boolean {
+  const read = words.filter((word) => word !== UNREAD);
+  if (read.length < words.length) return true;
+  const [latest] = read.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return latest?.staging === true;
 }
 
@@ -124,7 +151,8 @@ export async function markedStaging(
  * Whether an org is a sandbox marked Staging, as this machine knows it, for a
  * command that holds no checkpoint of it: by the latest of what the editor
  * kept, in the shared stores and in `root`, the command's own when it has one.
- * On a machine whose editor never marked it, no.
+ * On a machine whose editor never marked it, no; where the file that says so
+ * does not read, yes, until the editor marks it, or takes the mark off, again.
  */
 export async function orgMarkedStaging(
   organizationId: string,

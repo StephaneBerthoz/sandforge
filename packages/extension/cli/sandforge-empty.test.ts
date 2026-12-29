@@ -34,7 +34,8 @@ import {
 import type { DataOpsEmptyHandler } from '../src/bridge/handlers/DataOpsEmptyHandler.js';
 import { getJsforceConnection } from '../src/core/connection/ConnectionHelper.js';
 import { AuditTrailStore } from '../src/modules/audit/auditTrail.js';
-import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
+import { organizationKey } from '../src/modules/checkpoint/OrgCheckpointStore.js';
+import { STAGING_FILE, keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { auditTrailFolderOf, diskAuditTrail } from '../src/modules/audit/diskAuditTrail.js';
 import { ASSIGN_RIGHT_SOQL, NO_ASSIGN_RIGHT } from '../src/modules/forge/AutomationMuteLease.js';
 import {
@@ -1029,6 +1030,21 @@ describe('sandforge-empty: a sandbox the editor marks Staging', () => {
       expect(stderr).toContain('--objects with --accept-staging');
     }
     expect(h.org.live('Contact')).not.toEqual([]);
+    expect(h.org.sent).toEqual([]);
+  });
+
+  it('refuses it as marked when the file that keeps its mark was cut short, whatever it said', async () => {
+    const h = await marked();
+    const kept = join(h.dir, 'checkpoints', organizationKey(EMPTY_ORG_ID), STAGING_FILE);
+    expect(existsSync(kept)).toBe(true);
+    writeFileSync(kept, '{"staging":');
+
+    const { code, stdout } = await h.run(
+      ...['--target', 'UAT', '--whole-org', '--yes', '--accept-no-undo', '--json'],
+    );
+
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout)).toMatchObject({ refused: { code: 'STAGING_ORG' } });
     expect(h.org.sent).toEqual([]);
   });
 

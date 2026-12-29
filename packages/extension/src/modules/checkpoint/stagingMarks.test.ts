@@ -1,4 +1,12 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -75,14 +83,35 @@ describe('keepStagingMark and markedStaging', () => {
     });
   });
 
-  it('reads a file that does not read as none, and writes it again', async () => {
+  it('takes for marked a sandbox whose file is there and does not read, until the editor says it again', async () => {
     await keepStagingMark(ORG_ID, true, { root, now: BEFORE });
-    writeFileSync(join(folder(), STAGING_FILE), '{"staging":');
+    const file = join(folder(), STAGING_FILE);
+    const unread = [
+      () => writeFileSync(file, '{"staging":'),
+      () => writeFileSync(file, '{"staging":false}'),
+      () => {
+        rmSync(file);
+        mkdirSync(file);
+      },
+    ];
 
+    for (const breakIt of unread) {
+      breakIt();
+      await expect(marked(undefined)).resolves.toBe(true);
+      await expect(orgMarkedStaging(ORG_ID, undefined, [root])).resolves.toBe(true);
+    }
+    rmSync(file, { recursive: true });
     await expect(marked(undefined)).resolves.toBe(false);
-    await expect(marked(true)).resolves.toBe(true);
-    await keepStagingMark(ORG_ID, true, { root, now: AFTER });
-    await expect(marked(undefined)).resolves.toBe(true);
+
+    for (const staging of [true, false]) {
+      writeFileSync(file, '');
+      await keepStagingMark(ORG_ID, staging, { root, now: AFTER });
+      await expect(marked(undefined)).resolves.toBe(staging);
+      expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
+        staging,
+        at: AFTER.toISOString(),
+      });
+    }
   });
 
   it('is no checkpoint to the store, whose list stays whole', async () => {
