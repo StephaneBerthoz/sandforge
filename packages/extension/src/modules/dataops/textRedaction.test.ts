@@ -125,6 +125,29 @@ describe('redactText', () => {
     }
   });
 
+  it('writes a card for one in uneven groups, an Amex’s or one the text says a card, never a made-up phone', () => {
+    for (const [text, expected] of [
+      ['Amex 378282 246310005', 'Amex [CARD NUMBER]'],
+      ['378-282-246-310-005', '[CARD NUMBER]'],
+      ['Paid 378282 246310005 today', 'Paid [CARD NUMBER] today'],
+      ['Card 411111 1111111111, exp 12/27', 'Card [CARD NUMBER], exp 12/27'],
+      ['Visa: 41111111 11111111', 'Visa: [CARD NUMBER]'],
+    ]) {
+      expect(redactText(text, { digest }), text).toBe(expected);
+    }
+    // Two numbers side by side, digits that fail Luhn, and those no Amex starts
+    // with keep what they were read as: a phone, a longer number, a device's.
+    for (const text of [
+      'Card: 20241105 0001234509',
+      'Paid 411111 1111111111 today',
+      'Amex 378282 246310006',
+      'Seen 35 693803 564380 9 twice',
+      'IMEI 35 693803 564380 9',
+    ]) {
+      expect(redactText(text, { digest }), text).not.toContain('[CARD NUMBER]');
+    }
+  });
+
   it('never leaves a card whose groups a slash, a tab, two spaces or a bracket split, or that is run into a word', () => {
     for (const card of [
       '4111/1111/1111/1111',

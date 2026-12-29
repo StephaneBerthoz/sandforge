@@ -198,20 +198,21 @@ const SETS_APART = /[\t/\u2013]|\s-\s/;
 /**
  * Whether a number read alone, by its shape, is a card: fifteen digits to
  * nineteen that pass Luhn, in a card's groups, that start as one given
- * somewhere or that the text says one.
+ * somewhere or that the text says one. In other groups, "378282 246310005", it
+ * is one by an Amex's digits, or by a card's after the word that says one:
+ * such a number leaves the text in any case, and would leave a made-up phone.
  *
  * @param before - The text that ends where the number starts.
  */
 export function readsAsACard(number: string, before: string): boolean {
   const groups = number.match(/\d+/g) ?? [];
   const digits = groups.join('');
-  return (
-    digits.length >= CARD_FEWEST_DIGITS &&
-    digits.length <= CARD_MOST_DIGITS &&
-    writtenAsACard(groups.map((group) => group.length)) &&
-    passesLuhn(digits) &&
-    (mayBeIssued(digits) || SAYS_A_CARD.test(before))
-  );
+  if (digits.length < CARD_FEWEST_DIGITS || digits.length > CARD_MOST_DIGITS) return false;
+  if (!passesLuhn(digits)) return false;
+  if (writtenAsACard(groups.map((group) => group.length))) {
+    return mayBeIssued(digits) || SAYS_A_CARD.test(before);
+  }
+  return AMEX.test(digits) || (mayBeIssued(digits) && SAYS_A_CARD.test(before));
 }
 
 /** Whether groups of these lengths are a card's: run together, four by four, or an Amex's four, six and five, a Diners' four. */

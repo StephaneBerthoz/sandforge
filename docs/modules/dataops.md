@@ -754,7 +754,8 @@ mask:
   or a SIRET, `IMEI 356938035643809`, `SIRET 732 829 320 00074`, stays; one of
   more than fifteen digits that is no card becomes `[ACCOUNT NUMBER]`. The personal data inventory reads
   them so too. A card is found in the layouts a short text's is (see
-  below), and the date or the expiry beside it stays, `[CARD NUMBER] 12/27`;
+  below), and in other groups, `378282 246310005`, where its digits are an
+  American Express's or a word before it says a card. The date or the expiry beside it stays, `[CARD NUMBER] 12/27`;
   its cryptogram, and a few digits that are nothing alone, go with it. It replaces too
   the values the same run masks in the record's other fields that name the
   person -- the names, emails, phones and addresses -- with what the run

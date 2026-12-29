@@ -220,6 +220,10 @@ describe('cardNumbersIn', () => {
     expect(readsAsACard('1000200030004000', 'Card: ')).toBe(true);
     expect(readsAsACard('20241105 0001234509', 'Card: ')).toBe(false);
     expect(readsAsACard('4111 1111 1111 1112', '')).toBe(false);
+    // In uneven groups: an Amex's digits, or a card's after the word that says one.
+    expect(readsAsACard('378282 246310005', '')).toBe(true);
+    expect(readsAsACard('411111 1111111111', '')).toBe(false);
+    expect(readsAsACard('411111 1111111111', 'Card: ')).toBe(true);
   });
 
   it('finds two cards, each beside its expiry or its cryptogram', () => {
