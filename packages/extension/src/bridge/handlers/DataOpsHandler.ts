@@ -378,7 +378,12 @@ import {
   type BackupSetObject,
   type BackupSlice,
 } from '../../modules/dataops/slices/backupSet.js';
-import { countedPast, heldOpen, lateToCount } from '../../modules/dataops/slices/setReach.js';
+import {
+  countedPast,
+  heldOpen,
+  lateToCount,
+  shortOfSet,
+} from '../../modules/dataops/slices/setReach.js';
 import {
   countLateRows,
   LATE_IDS_A_PAGE,
@@ -7759,13 +7764,15 @@ export class DataOpsHandler implements DomainHandler {
           }
         }
         // Every record gone through, what the run stopped before is its last check.
-        if (sliceStop?.budget && tallies.every((t) => doneWith(t) >= t.total)) {
-          const ends = objects.filter((o) => !o.done).length * END_OF_OBJECT_REQUESTS;
+        const through = tallies.every((t) => doneWith(t) >= t.total);
+        if (sliceStop?.budget && through && !shortOfSet(sliceSet).notReached) {
+          const toEnd = objects.filter((o) => !o.done).length;
           sliceStop = lastCheckLeft({
             why: sliceStop.budget,
             resume: this.words.ways(replies.voice).resume,
-            requests: ends + LAST_CHECK_REQUESTS * objects.length,
-            before: sentBeforeWrite,
+            requests: toEnd * END_OF_OBJECT_REQUESTS + LAST_CHECK_REQUESTS * objects.length,
+            // A resume counts in two reads, not one, each object read to its end.
+            before: sentBeforeWrite + objects.length - toEnd,
           });
         }
         for (const t of tallies) {
@@ -7950,7 +7957,7 @@ export class DataOpsHandler implements DomainHandler {
               slices: sliceSetResultOf(sliceSet, {
                 requestsSpent: requests.sent(),
                 stoppedOnBudget: sliceStop?.budget !== undefined,
-                lastCheckLeft: sliceStop?.lastCheck === true,
+                lastCheck: sliceStop?.lastCheck,
               }),
             }
           : {}),

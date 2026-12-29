@@ -36,18 +36,26 @@ export function countedPast(entry: BackupSetObject, past: number | undefined): v
   delete entry.lateCounted;
 }
 
+/**
+ * Whether slices hold every row an object was counted to hold: read to its
+ * end, or stopped once they did, before the read that finds it.
+ */
+function goneThrough(entry: BackupSetObject): boolean {
+  return entry.done || (entry.counted !== undefined && rowsReached(entry) >= entry.counted);
+}
+
 /** What a set did not reach: nothing of one that ended, and nothing said of one that reached all. */
 export function shortOfSet(set: Pick<BackupSet, 'state' | 'objects'>): SetShort {
   if (set.state === 'done') return {};
   const notReached = set.objects
     // Rows left past the last slice once it was read to its end are counted late.
-    .filter((entry) => !entry.done && entry.tailLeft === undefined)
+    .filter((entry) => !goneThrough(entry) && entry.tailLeft === undefined)
     .map((entry) => {
       const records = (entry.counted ?? 0) - rowsReached(entry);
       return { objectApiName: entry.objectApiName, ...(records > 0 ? { records } : {}) };
     });
   const lateNotCounted = set.objects
-    .filter((entry) => entry.done && entry.lateCounted !== true)
+    .filter((entry) => goneThrough(entry) && entry.lateCounted !== true)
     .map((entry) => entry.objectApiName);
   return {
     ...(notReached.length > 0 ? { notReached } : {}),
@@ -61,7 +69,9 @@ export function shortOfSet(set: Pick<BackupSet, 'state' | 'objects'>): SetShort 
  */
 export function lateToCount(set: BackupSet): BackupSet {
   const names = shortOfSet(set).lateNotCounted ?? [];
-  return { ...set, objects: set.objects.filter((o) => names.includes(o.objectApiName)) };
+  // One stopped before the read that finds its end is read there by the resume itself.
+  const toCount = set.objects.filter((o) => o.done && names.includes(o.objectApiName));
+  return { ...set, objects: toCount };
 }
 
 /**

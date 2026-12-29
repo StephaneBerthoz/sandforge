@@ -34,8 +34,11 @@ export interface SliceStop {
   message: string;
   /** Set when its bound, or the org's day, stopped it: what it used of it, in words. */
   budget?: string;
-  /** Set when its slices were gone through, and the last check alone is left. */
-  lastCheck?: true;
+  /**
+   * Set when its slices were gone through, and the last check alone is left:
+   * the requests of a resume that makes it, about.
+   */
+  lastCheck?: number;
 }
 
 /** What a run may still send. */
@@ -173,7 +176,7 @@ export function lastCheckLeft(check: {
   const { why, resume, requests, before } = check;
   return {
     budget: why,
-    lastCheck: true,
+    lastCheck: before + requests,
     message:
       'Every record the run counted is in a slice it went through. One check is left, of the ' +
       `records created while it went, which no slice holds: ${why}, and the check takes about ` +

@@ -1579,7 +1579,11 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   owes the org once it wrote passes it: a mute given back, and an update sent
   again because its answer was lost or the org refused a phone or an email. On
   a resume, it is given with `--slices` again; `--verify` is held to what the
-  run left of it, and says so when it is not made
+  run left of it, and says so when it is not made. A run whose slices went
+  through every record it counted, and that stopped before its last check, of
+  the records created while it went, says that check alone is left, and in
+  about how many requests `--resume` makes it: exit `3`, with
+  `slices.lastCheckLeft` under `--json`
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that

@@ -1623,6 +1623,41 @@ describe('AnonymizePanel', () => {
       expect(screen.queryByTestId('anonymize-slices-left')).toBeNull();
     });
 
+    it('says of a run whose slices all went through that its last check alone is left, and what Resume takes to make it', () => {
+      render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          sliceRun={{
+            result: {
+              setId: 'set-1',
+              size: 1_000,
+              state: 'open',
+              objects: [{ objectApiName: 'Contact', slices: [] }],
+              lateRecords: 0,
+              lateNotCounted: ['Contact'],
+              requestsSpent: 95_000,
+              stoppedOnBudget: true,
+              lastCheckLeft: { requests: 23 },
+              slicesLeft: false,
+            },
+          }}
+        />,
+      );
+
+      expect(screen.getByTestId('anonymize-slices-last-check').textContent).toBe(
+        'Every record the run counted is in a slice it went through. One check is left, of the ' +
+          'records created while it ran, which no slice holds: the run stopped after 95,000 ' +
+          "requests, before it went past what it was given, or past the share of the org's day " +
+          'it leaves to integrations. Resume makes it, in about 23 requests.',
+      );
+      // Said once, and not as a slice to come.
+      for (const other of ['budget', 'late-not-counted', 'left']) {
+        expect(screen.queryByTestId(`anonymize-slices-${other}`)).toBeNull();
+      }
+    });
+
     it('says what giving a run up left', () => {
       render(
         <AnonymizePanel

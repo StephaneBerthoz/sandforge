@@ -279,7 +279,7 @@ export function maskedWhole(set: Pick<BackupSet, 'objects'>): boolean {
 /** A set as a run's end says it. */
 export function sliceSetResultOf(
   set: BackupSet,
-  run: { requestsSpent: number; stoppedOnBudget?: boolean; lastCheckLeft?: boolean },
+  run: { requestsSpent: number; stoppedOnBudget?: boolean; lastCheck?: number },
 ): SliceSetResult {
   const { lateNotCounted } = shortOfSet(set);
   return {
@@ -293,9 +293,10 @@ export function sliceSetResultOf(
     lateRecords: lateRowsOf(set),
     requestsSpent: run.requestsSpent,
     ...(run.stoppedOnBudget ? { stoppedOnBudget: true as const } : {}),
-    ...(run.lastCheckLeft ? { lastCheckLeft: true as const } : {}),
+    ...(run.lastCheck !== undefined ? { lastCheckLeft: { requests: run.lastCheck } } : {}),
     slicesLeft:
-      !run.lastCheckLeft && set.objects.some((o) => !o.done || o.slices.some((s) => !sliceDone(s))),
+      run.lastCheck === undefined &&
+      set.objects.some((o) => !o.done || o.slices.some((s) => !sliceDone(s))),
     ...(lateNotCounted ? { lateNotCounted } : {}),
   };
 }

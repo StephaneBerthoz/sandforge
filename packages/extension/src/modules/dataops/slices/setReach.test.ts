@@ -74,11 +74,11 @@ describe('how far a set of slices reached', () => {
     expect(entry).not.toHaveProperty('lateCounted');
   });
 
-  it('gives no number the org gave as approximate, nor one an earlier version did not keep, nor one its slices went past', () => {
+  it('gives no number the org gave as approximate, nor one an earlier version did not keep', () => {
     const approximate = contacts({ counted: 900 });
     countedPast(approximate, undefined);
 
-    for (const entry of [approximate, contacts(), contacts({ counted: 150 })]) {
+    for (const entry of [approximate, contacts()]) {
       expect(shortOfSet({ state: 'open', objects: [entry] })).toEqual({
         notReached: [{ objectApiName: 'Contact' }],
       });
@@ -92,6 +92,20 @@ describe('how far a set of slices reached', () => {
       lateNotCounted: ['Contact'],
     });
     expect(shortOfSet({ state: 'open', objects: [{ ...read, lateCounted: true }] })).toEqual({});
+  });
+
+  it('names so an object stopped once its slices held every row counted, before the read that finds its end', () => {
+    const through = contacts();
+    countedPast(through, 0);
+    const nothing = contacts({ objectApiName: 'Lead', slices: [], counted: 0 });
+    // Its slices took what came past its last record as it ran.
+    const past = contacts({ objectApiName: 'Case', counted: 150 });
+
+    expect(shortOfSet({ state: 'open', objects: [through, nothing, past] })).toEqual({
+      lateNotCounted: ['Contact', 'Lead', 'Case'],
+    });
+    // The resume reads its end itself, and counts then.
+    expect(lateToCount(setOf('open', through, nothing)).objects).toEqual([]);
   });
 
   it('says nothing of a set that ended, whatever version kept it', () => {

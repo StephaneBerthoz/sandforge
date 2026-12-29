@@ -174,8 +174,8 @@ export class SliceWords {
               'past its last slice: no snapshot holds them, and they were not masked.',
           ]
         : []),
-      ...(stopped?.lastCheck ? [] : lateUnreadSentence(set, lateUnread)),
-      ...(set.state === 'open' && !stopped?.lastCheck
+      ...(stopped?.lastCheck !== undefined ? [] : lateUnreadSentence(set, lateUnread)),
+      ...(set.state === 'open' && stopped?.lastCheck === undefined
         ? [
             `${ways.resume[0].toUpperCase()}${ways.resume.slice(1)} ` +
               (left

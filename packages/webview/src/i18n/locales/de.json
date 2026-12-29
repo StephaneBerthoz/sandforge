@@ -3691,6 +3691,7 @@
         "budget": "Der Lauf hat nach {{requests}} Anfragen zwischen zwei Abschnitten angehalten: Der nächste Abschnitt hätte überschritten, was ihm zugestanden war, oder den Anteil am Tag der Org, den er den Integrationen lässt.",
         "late_one": "{{formatted}} Datensatz wurde während des Laufs in einem bereits maskierten Bereich angelegt: Keine Sicherung enthält ihn, und er wurde nicht maskiert. „Fortsetzen“ maskiert ihn, mit einer eigenen Sicherung.",
         "late_other": "{{formatted}} Datensätze wurden während des Laufs in einem bereits maskierten Bereich angelegt: Keine Sicherung enthält sie, und sie wurden nicht maskiert. „Fortsetzen“ maskiert sie, mit einer eigenen Sicherung.",
+        "lastCheck": "Jeder Datensatz, den der Lauf gezählt hat, liegt in einem durchlaufenen Abschnitt. Es bleibt eine Prüfung, die der während des Laufs angelegten Datensätze, die kein Abschnitt enthält: Der Lauf hat nach {{requests}} Anfragen angehalten, bevor er überschritt, was ihm zugestanden war, oder den Anteil am Tag der Org, den er den Integrationen lässt. „Fortsetzen“ holt sie nach, in etwa {{check}} Anfragen.",
         "lateNotCounted": "Datensätze, die während des Laufs in einem bereits maskierten Bereich oder nach dem letzten Abschnitt angelegt wurden, konnten für {{objects}} nicht gezählt werden: Keiner davon wurde maskiert. „Fortsetzen“ zählt sie erneut und maskiert die gefundenen.",
         "left": "Es bleiben Abschnitte. „Fortsetzen“ maskiert den Rest, jeden Abschnitt vorher gesichert.",
         "openRestore": "Den Satz in „Sicherungen“ öffnen"
@@ -3772,6 +3773,7 @@
         "refused_other": "Maskieren in Abschnitten beendet, aber die Org hat {{formatted}} Datensätze abgelehnt, die ihre Werte behalten: „Fortsetzen“ auf der Registerkarte „Maskierung“ sendet sie erneut.",
         "late_one": "Maskieren in Abschnitten beendet, aber {{formatted}} während des Laufs angelegter Datensatz wurde nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ maskiert ihn.",
         "late_other": "Maskieren in Abschnitten beendet, aber {{formatted}} während des Laufs angelegte Datensätze wurden nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ maskiert sie.",
+        "lastCheck": "Das Maskieren in Abschnitten hat jeden gezählten Datensatz durchlaufen. Es bleibt eine Prüfung, die der während des Laufs angelegten Datensätze: „Fortsetzen“ auf der Registerkarte „Maskierung“ holt sie nach, in etwa {{check}} Anfragen.",
         "lateNotCounted": "Maskieren in Abschnitten beendet, aber die während des Laufs angelegten Datensätze konnten nicht gezählt werden und wurden nicht maskiert: „Fortsetzen“ auf der Registerkarte „Maskierung“ zählt und maskiert sie."
       }
     },

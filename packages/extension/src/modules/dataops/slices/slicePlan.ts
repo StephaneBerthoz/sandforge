@@ -196,10 +196,12 @@ export function withReadsBefore(
   run: { size: number; pageSize: number; resumes: boolean; before: number },
 ): Pick<SlicePlan, 'requests' | 'parts' | 'firstSlice'> {
   const { before } = run;
+  // A resume counts in two reads, not one, an object read to its end.
+  const counts = ahead.reduce((sum, { ended }) => sum + (run.resumes && ended ? 2 : 1), 0);
   return {
     requests: cost.requests + before,
     parts: { ...cost.parts, reads: cost.parts.reads + before },
-    firstSlice: before + ahead.length + firstSliceRequests(ahead, run),
+    firstSlice: before + counts + firstSliceRequests(ahead, run),
   };
 }
 

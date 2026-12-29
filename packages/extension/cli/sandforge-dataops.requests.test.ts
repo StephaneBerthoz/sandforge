@@ -242,4 +242,43 @@ describe('what a masking in slices sends its org', () => {
     expect(plan!.requests).toBeGreaterThanOrEqual(counted);
     expect(plan!.requests - counted).toBeLessThanOrEqual(4);
   });
+
+  it('says of a run whose slices all went through that its last check alone is left, the line that makes it and what that takes', async () => {
+    const whole = await run(orgOf(382).org, '--yes');
+    rmSync(store, { recursive: true, force: true });
+    const { org, held } = orgOf(382);
+
+    // Short of the whole by its two counts of what came meanwhile.
+    const short = await run(org, '--yes', '--max-requests', String(whole.counted - 2));
+
+    expect(inClear(held)).toBe(0);
+    expect(short.code).toBe(3);
+    expect(short.set).toMatchObject({
+      state: 'open',
+      slicesLeft: false,
+      lateNotCounted: ['Contact'],
+    });
+    const { requests } = short.set!.lastCheckLeft!;
+    expect(stderr).toContain(
+      'Every record the run counted is in a slice it went through. One check is left, of the ' +
+        'records created while it went, which no slice holds',
+    );
+    expect(stderr).toContain(
+      `The same line with --resume makes it, in about ${requests} request(s)`,
+    );
+    expect(stderr).not.toMatch(/slice\(s\) left|masks the rest|counts them again/);
+
+    // Its dry run says no less.
+    expect((await run(org, '--dry-run', '--resume')).plan?.firstSlice).toBe(requests);
+    // The way it names, held to what it says that takes.
+    const { set, counted, code } = await run(
+      org,
+      ...['--yes', '--resume', '--max-requests', String(requests)],
+    );
+
+    expect(set?.state).toBe('done');
+    expect(set?.lastCheckLeft).toBeUndefined();
+    expect(code).toBeUndefined();
+    expect(counted).toBeLessThanOrEqual(requests);
+  });
 });

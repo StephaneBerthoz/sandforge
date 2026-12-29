@@ -2448,6 +2448,31 @@ describe('DataOpsPage', () => {
             'counted, and were not masked: Resume, on the Masking tab, counts and masks them.',
         }),
       ]);
+
+      // Every record counted gone through, and the last check alone left: no slice is.
+      useNotificationStore.setState({ notifications: [] });
+      mockAnonymizeMutationState = {
+        ...mockAnonymizeMutationState,
+        data: {
+          ...uncounted,
+          slices: {
+            ...uncounted.slices,
+            lateNotCounted: ['Contact'],
+            lastCheckLeft: { requests: 23 },
+            slicesLeft: false,
+          },
+        },
+      };
+      rerender(<DataOpsPage />);
+      expect(useNotificationStore.getState().notifications).toEqual([
+        expect.objectContaining({
+          level: 'warning',
+          message:
+            'Masking in slices went through every record it counted. One check is left, of the ' +
+            'records created while it ran: Resume, on the Masking tab, makes it, in about 23 ' +
+            'requests.',
+        }),
+      ]);
     });
 
     it('lists the org’s sets in Backups, and restores one slice of one by its set', () => {

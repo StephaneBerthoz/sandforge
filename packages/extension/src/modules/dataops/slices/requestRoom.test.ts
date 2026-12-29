@@ -80,7 +80,7 @@ describe('sliceBudgetStop', () => {
 
   it('stops before a slice that takes the org past the share of its day the run leaves', () => {
     const { room } = roomOf(10);
-    const usage = { apiUsage: 940, apiLimit: 1000 };
+    const usage = { apiUsage: 940, apiLimit: 1000, usagePercent: 94 };
 
     expect(sliceBudgetStop(room, usage, 9, false)).toBeUndefined();
     expect(sliceBudgetStop(room, usage, 10, false)?.message).toContain(
@@ -88,13 +88,15 @@ describe('sliceBudgetStop', () => {
         `past the ${MASKING_API_STOP_PERCENT}%`,
     );
     // An org that says no limit of its day refuses nothing for it.
-    expect(sliceBudgetStop(room, { apiUsage: 940, apiLimit: 0 }, 10, false)).toBeUndefined();
+    expect(sliceBudgetStop(room, { ...usage, apiLimit: 0 }, 10, false)).toBeUndefined();
   });
 });
 
 describe('the words of a bound', () => {
   it('says a run stopped inside a slice as one, its next records and not the next slice', () => {
-    expect(pastBound({ sent: 39, estimate: 4, most: 40, onPage: false, inSlice: true }).message).toBe(
+    expect(
+      pastBound({ sent: 39, estimate: 4, most: 40, onPage: false, inSlice: true }).message,
+    ).toBe(
       'Stopped in a slice: the run sent 39 request(s), and its next records take about 4 more, ' +
         'past the 40 of --max-requests.',
     );
@@ -108,7 +110,7 @@ describe('the words of a bound', () => {
       before: 21,
     });
 
-    expect(stop.lastCheck).toBe(true);
+    expect(stop.lastCheck).toBe(23);
     expect(stop.message).toBe(
       'Every record the run counted is in a slice it went through. One check is left, of the ' +
         'records created while it went, which no slice holds: the run sent 39 request(s) of the ' +

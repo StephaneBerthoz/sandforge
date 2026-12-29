@@ -3691,6 +3691,7 @@
         "budget": "The run stopped between two slices after {{requests}} requests: the next slice would have gone past what it was given, or past the share of the org's day it leaves to integrations.",
         "late_one": "{{formatted}} record was created during the run in a range a slice had masked: no backup holds it, and it was not masked. Resume masks it, with a backup of its own.",
         "late_other": "{{formatted}} records were created during the run in a range a slice had masked: no backup holds them, and they were not masked. Resume masks them, with a backup of their own.",
+        "lastCheck": "Every record the run counted is in a slice it went through. One check is left, of the records created while it ran, which no slice holds: the run stopped after {{requests}} requests, before it went past what it was given, or past the share of the org's day it leaves to integrations. Resume makes it, in about {{check}} requests.",
         "lateNotCounted": "Records created during the run in a range a slice had masked, or past the last, could not be counted for {{objects}}: none of them was masked. Resume counts them again, and masks those it finds.",
         "left": "Slices are left. Resume masks the rest, each slice backed up first.",
         "openRestore": "Open the set in Backups"
@@ -3772,6 +3773,7 @@
         "refused_other": "Masking in slices finished, but the org refused {{formatted}} records, which keep their values: Resume, on the Masking tab, sends them again.",
         "late_one": "Masking in slices finished, but {{formatted}} record created during the run was not masked: Resume, on the Masking tab, masks it.",
         "late_other": "Masking in slices finished, but {{formatted}} records created during the run were not masked: Resume, on the Masking tab, masks them.",
+        "lastCheck": "Masking in slices went through every record it counted. One check is left, of the records created while it ran: Resume, on the Masking tab, makes it, in about {{check}} requests.",
         "lateNotCounted": "Masking in slices finished, but the records created during the run could not be counted, and were not masked: Resume, on the Masking tab, counts and masks them."
       }
     },

@@ -169,6 +169,17 @@ describe('backupSet', () => {
     expect(maskedWhole(set)).toBe(false);
   });
 
+  it('says a set whose slices went through left with its last check, and no slice', () => {
+    const set = setOf();
+
+    const said = sliceSetResultOf(set, { requestsSpent: 39, stoppedOnBudget: true, lastCheck: 23 });
+
+    expect(said).toMatchObject({ lastCheckLeft: { requests: 23 }, slicesLeft: false });
+    expect(sliceSetResultOf(set, { requestsSpent: 39, stoppedOnBudget: true })).toMatchObject({
+      slicesLeft: true,
+    });
+  });
+
   it('says a set as a run ends, as the listing gives it, and as a coverage names it open', () => {
     const set = setOf();
 

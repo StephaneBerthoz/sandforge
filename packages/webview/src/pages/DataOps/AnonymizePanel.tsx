@@ -623,7 +623,15 @@ const SliceRunResult: React.FC<{
           <SliceTable slices={slices} kind="masking" testId="anonymize-slices-table" />
         </div>
       )}
-      {result.stoppedOnBudget && (
+      {!run.abandoned && result.lastCheckLeft && (
+        <p className="text-xs text-text-primary" data-testid="anonymize-slices-last-check">
+          {t('dataops.slices.result.lastCheck', {
+            requests: formatNumber(result.requestsSpent),
+            check: formatNumber(result.lastCheckLeft.requests),
+          })}
+        </p>
+      )}
+      {result.stoppedOnBudget && !result.lastCheckLeft && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-budget">
           {t('dataops.slices.result.budget', {
             requests: formatNumber(result.requestsSpent),
@@ -638,7 +646,7 @@ const SliceRunResult: React.FC<{
           })}
         </p>
       )}
-      {!run.abandoned && result.lateNotCounted && !result.slicesLeft && (
+      {!run.abandoned && result.lateNotCounted && !result.lastCheckLeft && !result.slicesLeft && (
         <p className="text-xs text-text-primary" data-testid="anonymize-slices-late-not-counted">
           {t('dataops.slices.result.lateNotCounted', {
             objects: result.lateNotCounted.join(', '),

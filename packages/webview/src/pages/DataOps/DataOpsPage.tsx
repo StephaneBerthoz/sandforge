@@ -664,8 +664,11 @@ export const DataOpsPage: React.FC = () => {
             ? {
                 level: 'warning',
                 title: t('dataops.title'),
-                message:
-                  run.result.lateNotCounted && !run.result.slicesLeft
+                message: run.result.lastCheckLeft
+                  ? t('dataops.slices.notify.lastCheck', {
+                      check: formatNumber(run.result.lastCheckLeft.requests),
+                    })
+                  : run.result.lateNotCounted && !run.result.slicesLeft
                     ? t('dataops.slices.notify.lateNotCounted')
                     : t('dataops.slices.notify.open', counts),
               }

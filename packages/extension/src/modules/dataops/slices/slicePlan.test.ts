@@ -90,4 +90,44 @@ describe('slicePlan', () => {
     expect(bytesWords(80 * 1024)).toBe('80 KB');
     expect(bytesWords(1.2 * 1024 ** 3)).toBe('1.2 GB');
   });
+
+  it('reaches the first slice of a run by its set opened, the objects with nothing left read to their end, and that slice', () => {
+    const run = { size: 1000, pageSize: 2000, resumes: false };
+    const contacts = { rows: 3002, duplicateRule: true, peopleReads: 2 };
+    const slice = sliceRequests(1000, 2000, { masking: true, duplicateRule: true, peopleReads: 2 });
+
+    expect(firstSliceRequests([contacts], run)).toBe(2 + slice);
+    expect(firstSliceRequests([contacts], { ...run, resumes: true })).toBe(slice);
+    // One with no row counted is read once; one a set's slices hold whole, never.
+    expect(firstSliceRequests([{ rows: 0 }, contacts], run)).toBe(
+      2 + END_OF_OBJECT_REQUESTS + slice,
+    );
+    expect(firstSliceRequests([{ rows: 0, ended: true }, contacts], run)).toBe(2 + slice);
+    // A slice of what is left, when less than a slice is.
+    expect(firstSliceRequests([{ rows: 10 }], { ...run, resumes: true })).toBe(1 + 1 + 1);
+  });
+
+  it('reaches the last check of a set with no slice left', () => {
+    const run = { size: 1000, pageSize: 2000, resumes: true };
+
+    expect(firstSliceRequests([{ rows: 0, ended: true }, { rows: 0 }], run)).toBe(
+      END_OF_OBJECT_REQUESTS + 2 * LAST_CHECK_REQUESTS,
+    );
+  });
+
+  it('counts with a plan what is sent before it writes, and says the least a run takes', () => {
+    const rows = 3002;
+    const cost = planSlices([{ objectApiName: 'Contact', rows, fields: 8 }], 1000, 2000, 'masking');
+    const run = { size: 1000, pageSize: 2000, resumes: false, before: 20 };
+
+    const plan = withReadsBefore(cost, [{ rows }], run);
+
+    expect(plan.requests).toBe(cost.requests + 20);
+    expect(plan.parts).toEqual({ ...cost.parts, reads: cost.parts.reads + 20 });
+    expect(plan.firstSlice).toBe(20 + 1 + firstSliceRequests([{ rows }], run));
+    // A resume counts again what came in an object read to its end, in two reads.
+    const ended = [{ rows: 0, ended: true }];
+    const resumed = { ...run, resumes: true };
+    expect(withReadsBefore(cost, ended, resumed).firstSlice).toBe(20 + 2 + LAST_CHECK_REQUESTS);
+  });
 });

@@ -810,13 +810,14 @@ export interface SliceSetResult {
   stoppedOnBudget?: true;
   /**
    * Set when it stopped so with every record it counted gone through: what is
-   * left is the check of those created while it went, which a resume makes.
+   * left is the check of those created while it went, which a resume makes,
+   * in about that many requests, what it reads first among them.
    */
-  lastCheckLeft?: true;
+  lastCheckLeft?: { requests: number };
   /** Whether rows are left that no slice holds yet: the run stopped before its last slice. */
   slicesLeft: boolean;
   /**
-   * The objects read to their end whose records created during the run, in a
+   * The objects gone through whose records created during the run, in a
    * range a slice had masked or past the last, were not counted: the org
    * refused the count, or a stop came first. The set stays open, and a resume
    * counts them and masks those it finds.
