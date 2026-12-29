@@ -527,10 +527,17 @@ function duplicateNote(
  * it went no further; and of any error, that the row may be a duplicate the
  * target refused. Nothing when every error was on a field the row went
  * without, or when the row went with nothing unreachable.
+ *
+ * @param why - Why the write sent it no more while a form was left; absent, it
+ *   was refused for something else too.
  */
 export function readByItsWordsNote(
   row: RefusedRow,
-  { tried, rules = NO_RULES }: { readonly tried?: FormsTried; readonly rules?: RefusingRules },
+  {
+    tried,
+    rules = NO_RULES,
+    why = 'refused for something else too',
+  }: { readonly tried?: FormsTried; readonly rules?: RefusingRules; readonly why?: string },
 ): string | undefined {
   const forms: FormsTried = tried ?? new Map();
   const held = unreachableHeld(row);
@@ -567,7 +574,7 @@ export function readByItsWordsNote(
                 : `The target ${refused}, in the words of no validation rule the run could read`
           }. The run wrote ${fields} unreachable in it`;
       const left = read.some((field) => nextFormOf(field, row.payload, row.fieldOf, forms));
-      if (left) return [`${what}: refused for something else too, it was not sent again.`];
+      if (left) return [`${what}: ${why}, it was not sent again.`];
       const none = `${what}: none of the other forms that reach no one was taken`;
       const spared = readAmong(read, reads ?? []);
       if (spared.length === 0) return [`${none}, and a row never goes without a field on a guess.`];

@@ -104,8 +104,8 @@ import {
 } from '../../core/common/refusedFields.js';
 import type { RefusalReads } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
-import { PHONE_FORMS } from '../forge/stages/contactPointForms.js';
 import {
+  TIMES_SENT_AGAIN,
   errorsOfTheRefused,
   howSentAgain,
   recordsSentAgain,
@@ -5277,8 +5277,9 @@ export class FrozenDatasetLoader {
    * restricted picklist refusing its value — goes again once, in a call of its
    * own past Production Guard: without those fields, or with the value the
    * declared picklist rule gives (`recordsSentAgain.ts`). An address or a
-   * number written unreachable goes first in the other forms that reach no
-   * one, a call each, the rule read by its words when it names no field.
+   * number written unreachable goes in the other forms that reach no one, a
+   * call each, before or after that, the rule read by its words when it names
+   * no field.
    * Refused, it failed, and every
    * record hanging from it failed or lost its lookup with it, though nothing
    * read before the write could have told: a record type never given values of
@@ -5463,15 +5464,15 @@ export class FrozenDatasetLoader {
         });
       }
     };
-    // The first round is the write without the fields refused, or with the
-    // first other form of them; each other form of a number takes one more.
-    for (let round = 0; refused.length > 0 && round <= PHONE_FORMS + 1; round++) {
+    // A write a round; past the last, what is still refused is only explained.
+    for (let round = 0; refused.length > 0; round++) {
       const { again, failed } = await recordsSentAgain(refused, {
         objectApiName,
         rules: this.refusingRules,
         fields: async () =>
           (await this.deps.orgAccess.describe(options.orgId, objectApiName)).fields,
         picklistRuleFor: (field) => this.picklistRuleFor(objectApiName, field),
+        spent: round >= TIMES_SENT_AGAIN,
       });
       result.failed.push(...failed.map((record) => ({ objectApiName, ...record })));
       refused = [];
@@ -5533,10 +5534,6 @@ export class FrozenDatasetLoader {
           refused.push({ referenceId, payload, outcome: answer, sent: row });
         }
       });
-    }
-    for (const row of refused) {
-      const errors = errorsOfTheRefused(row);
-      result.failed.push({ objectApiName, referenceId: row.referenceId, errors });
     }
     sayLockSends();
     await linkHeld();

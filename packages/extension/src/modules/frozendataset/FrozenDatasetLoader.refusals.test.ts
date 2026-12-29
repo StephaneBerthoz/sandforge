@@ -456,7 +456,7 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
     /** Load two accounts, the first holding an address and a number, into an org that holds `formula`. */
     async function load(
       refuses: (row: Record<string, unknown>) => SaveErrorDetail | undefined,
-      { formula = RULE.formula, required = false } = {},
+      { formula = RULE.formula, required = false, more = {} as Record<string, unknown> } = {},
     ) {
       const org = new ValidationRulesOrg([{ ...RULE, formula }]);
       const dataset = accounts();
@@ -464,6 +464,7 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
         Name: 'Anon One',
         Contact_Email__c: ADDRESS,
         Phone: NUMBER,
+        ...more,
       };
       dataset.objects[0].records[1].fields = { Name: 'Anon Two', Contact_Email__c: ADDRESS_TAKEN };
       const all = describes();
@@ -526,6 +527,28 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
           'of the target refused it',
       );
       expect(org.asked).toHaveLength(2);
+    });
+
+    it('writes it under .test though a picklist had it sent again first, without its tier', async () => {
+      const { calls, account } = await load(
+        (row) =>
+          row.Tier__c !== undefined
+            ? picklistRefusal('Gold')
+            : String(row.Contact_Email__c).endsWith('.invalid')
+              ? unnamed()
+              : undefined,
+        { more: { Tier__c: 'Gold' } },
+      );
+
+      expect(calls.slice(1)).toEqual([
+        [{ Name: 'Anon One', Contact_Email__c: ADDRESS, Phone: NUMBER }],
+        [{ Name: 'Anon One', Contact_Email__c: 'user-0a1b2c3d@example.test', Phone: NUMBER }],
+      ]);
+      expect(account).toMatchObject({ inserted: 2, failed: [] });
+      expect(account?.writtenWithoutFields?.fields).toMatchObject([
+        { field: 'Tier__c', refusedBy: 'restricted-picklist' },
+        { field: 'Contact_Email__c', refusedBy: 'validation-rule', otherForm: true },
+      ]);
     });
 
     it('writes it in each layout of its number a rule on the field refuses, then without it', async () => {
@@ -708,7 +731,8 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
         objectApiName: 'Account',
         referenceId: 'Account-000001',
         errors: [
-          'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33… [Phone]',
+          'FIELD_CUSTOM_VALIDATION_EXCEPTION: Phone must be written +33… [Phone] — Already sent ' +
+            'again for a field a refusal named, which a load does once, it was not sent again.',
           `Sent again without Tier__c after the first refusal: ${GOLD_REFUSED} [Tier__c]`,
         ],
       },
@@ -1135,7 +1159,9 @@ describe('FrozenDatasetLoader — a record the target refused on fields it named
         objectApiName: 'Account',
         referenceId: 'Account-000001',
         errors: [
-          'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Silver [Tier__c]',
+          'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Silver ' +
+            '[Tier__c] — Already sent again for a field a refusal named, which a load does once, ' +
+            'it was not sent again.',
           `Sent again with Tier__c set to "Silver" after the first refusal: ${GOLD_REFUSED} [Tier__c]`,
         ],
       },

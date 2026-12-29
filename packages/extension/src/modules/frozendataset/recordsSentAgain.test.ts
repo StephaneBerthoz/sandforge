@@ -40,7 +40,11 @@ const refusal = (
 });
 
 /** Decide on `refused` in an org that holds one rule, which reads the address. */
-async function decide(refused: RecordRefused[], rule: PicklistRule = { action: 'clear' }) {
+async function decide(
+  refused: RecordRefused[],
+  rule: PicklistRule = { action: 'clear' },
+  { spent = false } = {},
+) {
   const org = new ValidationRulesOrg([
     { object: 'Account', name: 'Ours', message: 'Not so', formula: 'ISBLANK(Email__c)' },
   ]);
@@ -50,6 +54,7 @@ async function decide(refused: RecordRefused[], rule: PicklistRule = { action: '
     rules: new RefusingRules(org.reads()),
     fields,
     picklistRuleFor: () => rule,
+    spent,
   });
   return { ...decided, fields, org };
 }
@@ -124,6 +129,70 @@ describe('recordsSentAgain', () => {
       formed: false,
     });
     expect(again[0].payload).not.toHaveProperty('Badge__c');
+  });
+
+  describe('refused for a picklist first, then for its address', () => {
+    const unnamed = ValidationRulesOrg.refusal('Not so');
+    const payload = { Name: 'A', Tier__c: 'Gold', Email__c: ADDRESS };
+    const STATUS: SaveErrorDetail = { ...GOLD, fields: ['Status__c'] };
+    /** The record once it went without its tier, as the second refusal finds it. */
+    const withoutTier = async (more: Record<string, unknown> = {}) => {
+      const [sent] = (await decide([refusal({ ...payload, ...more }, GOLD)])).again;
+      return (...errors: SaveErrorDetail[]): RecordRefused => ({
+        ...refusal(sent.payload, ...errors),
+        sent,
+      });
+    };
+
+    it('goes again with another form of it all the same, then without it', async () => {
+      const refusedNext = await withoutTier();
+      const second = await decide([refusedNext(unnamed)]);
+      expect(second.again[0].payload).toEqual({
+        Name: 'A',
+        Email__c: 'user-0a1b2c3d@example.test',
+      });
+
+      const [sent] = second.again;
+      const third = await decide([{ ...refusal(sent.payload, unnamed), sent }]);
+      expect(third.again[0].payload).toEqual({ Name: 'A' });
+      expect(howSentAgain(third.again[0].fields)).toBe('without Tier__c, Email__c');
+    });
+
+    it('goes no second time without a field that is neither, and says so', async () => {
+      const refusedNext = await withoutTier({ Status__c: 'Open' });
+
+      const alone = await decide([refusedNext(STATUS)]);
+      expect(alone.again).toEqual([]);
+      expect(alone.failed[0].errors[0]).toBe(
+        'INVALID_OR_NULL_FOR_RESTRICTED_PICKLIST: bad value for restricted picklist field: Gold ' +
+          '— Already sent again for a field a refusal named, which a load does once, it was ' +
+          'not sent again.',
+      );
+
+      const both = await decide([refusedNext(STATUS, unnamed)]);
+      expect(both.again).toEqual([]);
+      expect(both.failed[0].errors[0]).toContain(
+        'Validation rule Ours of the target refused the row without naming a field. It reads ' +
+          'Email__c, which the run wrote unreachable: already sent again for a field a ' +
+          'refusal named, which a load does once, it was not sent again.',
+      );
+    });
+
+    it('goes no further once it went as many times as a load sends one, the rule read all the same', async () => {
+      const refusedNext = await withoutTier();
+      const last = await decide([refusedNext(unnamed)], { action: 'clear' }, { spent: true });
+
+      expect(last.again).toEqual([]);
+      expect(last.failed[0].errors[0]).toContain(
+        'It reads Email__c, which the run wrote unreachable: already sent again 7 times, the ' +
+          'most a load does, it was not sent again.',
+      );
+      expect(last.failed[0].errors[0]).not.toContain('something else');
+      const named = await decide([refusedNext(STATUS)], { action: 'clear' }, { spent: true });
+      expect(named.failed[0].errors[0]).toContain(
+        'Already sent again 7 times, the most a load does, it was not sent again.',
+      );
+    });
   });
 
   it("leaves refused a record for any other error, its words the target's own", async () => {

@@ -9,6 +9,12 @@
  * field or not: a rule whose error shows at the top of the page is read by its
  * words (`refusingRules.ts`). Refused without a field named, the record failed
  * before, and what hangs from it with it.
+ *
+ * The two are bounded apart, as Sync's are: a record goes once without the
+ * other fields a refusal names, and for its addresses and numbers as long as
+ * one has a form left. The target names one refusal at a time: a record it
+ * refused for a picklist's value, then, sent without it, for its address at
+ * the top of the page, was left out though a form of the address was left.
  */
 
 import type { FrozenRefusedField } from '@sandforge/shared';
@@ -23,7 +29,12 @@ import {
   contactPointFieldInfos,
   unreachableFieldsOf,
 } from '../forge/stages/ContactPointNeutralizer.js';
-import { holdsSomethingUnreachable, type FormsTried } from '../forge/stages/contactPointForms.js';
+import {
+  PHONE_FORMS,
+  holdsAnUnreachable,
+  holdsSomethingUnreachable,
+  type FormsTried,
+} from '../forge/stages/contactPointForms.js';
 import {
   goesAgainWith,
   readByItsWordsNote,
@@ -33,6 +44,13 @@ import {
 } from '../forge/stages/refusingRules.js';
 import type { OperationOutcome } from '../sync/DataSync.js';
 import type { PicklistRule, TargetFieldDescribe } from './loadTypes.js';
+
+/**
+ * The most times the records of an object go again: once without the fields a
+ * refusal names, then for each form of an address and of a number refused one
+ * after the other, and without each.
+ */
+export const TIMES_SENT_AGAIN = 4 + PHONE_FORMS;
 
 /** A field a record goes again without, or with another value, and the refusal it is for. */
 type FieldRefused = Omit<FrozenRefusedField, 'rows'>;
@@ -49,8 +67,10 @@ export interface RecordSentAgain {
   readonly firstErrors: readonly string[];
   /** The forms of its addresses and numbers tried so far. */
   readonly tried: FormsTried;
-  /** Whether it goes with another form of one: refused again, it may go once more. */
+  /** Whether it goes with another form of one. */
   readonly formed: boolean;
+  /** Whether it has gone without a field that holds none, or with another value of it. */
+  readonly othersLeft: boolean;
 }
 
 /** A record the target refused, with what it was last sent. */
@@ -72,6 +92,8 @@ export interface RecordsSentAgainInput {
    */
   readonly fields: () => Promise<readonly TargetFieldDescribe[]>;
   readonly picklistRuleFor: (field: string) => PicklistRule;
+  /** Set once the records have gone as many times as a load sends one: none goes again. */
+  readonly spent?: boolean;
 }
 
 /** How a record went again, as its failure says it: `without Phone and with Tier__c set to "Silver"`. */
@@ -110,7 +132,7 @@ export function errorsOfTheRefused(
  */
 export async function recordsSentAgain(
   refused: readonly RecordRefused[],
-  { objectApiName, rules, fields, picklistRuleFor }: RecordsSentAgainInput,
+  { objectApiName, rules, fields, picklistRuleFor, spent = false }: RecordsSentAgainInput,
 ): Promise<{
   again: RecordSentAgain[];
   failed: Array<{ referenceId: string; errors: string[] }>;
@@ -125,25 +147,40 @@ export async function recordsSentAgain(
     payload,
     fieldOf,
   });
-  const mayGoAgain = ({ sent }: RecordRefused): boolean => sent === undefined || sent.formed;
-  await rules.load(refused.filter(mayGoAgain).map(asRefused));
+  await rules.load(refused.map(asRefused));
 
   const again: RecordSentAgain[] = [];
   const failed: Array<{ referenceId: string; errors: string[] }> = [];
   for (const record of refused) {
     const { referenceId, payload, outcome, sent } = record;
-    const tried: FormsTried = sent?.tried ?? new Map();
+    const before: FormsTried = sent?.tried ?? new Map();
+    const tried: FormsTried = new Map(before);
     const row = asRefused(record);
-    const step = mayGoAgain(record)
-      ? goesAgainWith(row, {
+    const step = spent
+      ? undefined
+      : goesAgainWith(row, {
           named: (details) => refusedFields(details, payload, undefined),
           tried,
           rules,
-        })
-      : undefined;
-    if (!step) {
-      const note = readByItsWordsNote(row, { tried, rules });
-      failed.push({ referenceId, errors: errorsOfTheRefused(record, note) });
+        });
+    const isOther = ({ field }: FieldToLeaveOut): boolean => {
+      const point = fieldOf(field);
+      return !point || !(before.has(field) || holdsAnUnreachable(point.kind, payload[field]));
+    };
+    // Once without the fields that hold no contact point it could give another
+    // form, and again only while its last send gave one another.
+    const others = step?.leftOut.some(isOther) === true;
+    const twice = others && sent?.othersLeft === true && !sent.formed;
+    if (!step || twice) {
+      const why = spent ? SENT_SO_OFTEN : twice ? SENT_ONCE_WITHOUT : undefined;
+      const note = readByItsWordsNote(row, { tried: before, rules, ...(why ? { why } : {}) });
+      failed.push({
+        referenceId,
+        errors: errorsOfTheRefused(
+          record,
+          note ?? (why && `A${why.slice(1)}, it was not sent again.`),
+        ),
+      });
       continue;
     }
     const next = { ...without(payload, step.leftOut), ...step.forms };
@@ -170,10 +207,15 @@ export async function recordsSentAgain(
       firstErrors: sent?.firstErrors ?? outcome.errors,
       tried,
       formed: formed.length > 0,
+      othersLeft: others || sent?.othersLeft === true,
     });
   }
   return { again, failed };
 }
+
+/** Why a record that could go in another way still goes no further. */
+const SENT_SO_OFTEN = `already sent again ${TIMES_SENT_AGAIN} times, the most a load does`;
+const SENT_ONCE_WITHOUT = 'already sent again for a field a refusal named, which a load does once';
 
 /** Whether a validation rule refused a record that holds an unreachable address or number. */
 function refusedByARule({ payload, outcome }: RecordRefused): boolean {
