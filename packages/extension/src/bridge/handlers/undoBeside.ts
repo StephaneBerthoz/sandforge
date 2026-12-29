@@ -5,6 +5,7 @@
  * against, by the same records, dates and stamps of the part. Read only.
  */
 
+import type { Connection } from 'jsforce';
 import * as z from 'zod';
 import {
   forgeRemovalPlanLeft,
@@ -27,6 +28,14 @@ import {
   type RunRecords,
 } from '../../modules/forge/ForgeRunRemoval.js';
 import { spansOf } from '../../modules/forge/removalOutcome.js';
+import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
+import { TimeoutError, TimeoutManager } from '../../core/engine/TimeoutManager.js';
+import { validatePayload } from '../validatePayload.js';
+import { buildResponse, sendHandlerError } from './HandlerTypes.js';
+import type { HandlerDeps, InboundRequest } from './HandlerTypes.js';
+
+/** How long the count may take, in milliseconds. */
+const BESIDE_TIMEOUT_MS = 60_000;
 
 /** The part asked about, and what of its removal the question follows. */
 export const undoBesidePayloadSchema = z.object({
@@ -171,4 +180,61 @@ export async function rowsUnderOtherParts(
     includeChanged: asked.includeChanged,
     signal: asked.signal,
   });
+}
+
+/** Where the runs a part is one of are kept, and what reads them in their target. */
+export interface PartsKept {
+  entryOf(forgeId: string): ForgeExecutionResult | undefined;
+  keptPlan(forgeId: string): Promise<ForgeRemovalPlan | undefined>;
+  /** The objects the other parts of the run left records of in the target. */
+  otherPartObjects(forgeId: string, targetOrgId: string): Promise<string[]>;
+  readsOn(conn: Connection, forgeId: string, targetOrgId: string): PartReads;
+}
+
+/**
+ * Answer `forge:undo-beside:request`: the part taken up removed first, the
+ * items it wrote go from under an order of the first a colleague changed. A
+ * run of one part is answered without a read of the org.
+ */
+export async function answerUndoBeside(
+  deps: HandlerDeps,
+  msg: InboundRequest,
+  runs: PartsKept,
+): Promise<void> {
+  const parsed = validatePayload(undoBesidePayloadSchema, msg, 'forge:undo-beside:error', deps);
+  if (!parsed) return;
+  const { forgeId, again = false, includeChanged = false } = parsed;
+  const stop = new AbortController();
+  const closes: Array<() => void> = [];
+  try {
+    const entry = runs.entryOf(forgeId);
+    const kept = entry ? undefined : await runs.keptPlan(forgeId);
+    const targetOrgId = (entry ?? kept)?.targetOrgId;
+    const count = async (org: string) => {
+      const conn = await getJsforceConnection(org, deps.orgRegistry, deps.orgManager);
+      return rowsUnderOtherParts(
+        { forgeId, entry, kept, again, includeChanged, signal: stop.signal, closes },
+        runs.readsOn(conn, forgeId, org),
+      );
+    };
+    const found =
+      !targetOrgId || (await runs.otherPartObjects(forgeId, targetOrgId)).length === 0
+        ? { under: [], unread: [] }
+        : await new TimeoutManager(BESIDE_TIMEOUT_MS).withTimeout('forge:undo-beside', () =>
+            count(targetOrgId),
+          );
+    if (!found) return;
+    deps.broker.postToWebview(
+      buildResponse(deps, msg, 'forge:undo-beside:response', { forgeId, ...found }),
+    );
+  } catch (error: unknown) {
+    const isTimeout = error instanceof TimeoutError;
+    sendHandlerError(deps, 'forge:undo-beside', 'forge:undo-beside:error', msg, error, {
+      code: isTimeout ? 'TIMEOUT' : 'QUERY_ERROR',
+      retryable: isTimeout,
+    });
+  } finally {
+    stop.abort();
+    for (const close of closes) close();
+  }
 }
