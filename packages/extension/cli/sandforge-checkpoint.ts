@@ -88,6 +88,7 @@ import {
   CHECKPOINT_REPLAY_FOR_ANOTHER_ORG,
   lastMaskedAt,
 } from '@sandforge/shared';
+import { callerAsked, type AskCaller } from './askedByCaller.js';
 import { createPanelHost } from './panelHost.js';
 import type {
   PanelAnswer,
@@ -4065,6 +4066,8 @@ export interface CheckpointCliDeps {
   createHost?: (options: PanelHostOptions) => PanelHost;
   /** Where the orgs' locks are; `~/.sandforge/locks` unless a test names another. */
   locksDir?: string;
+  /** Asks the command that runs this one: the caller's channel, when it opened one. */
+  askCaller?: AskCaller;
 }
 
 /** A refusal, said on the log and, with --json, as the answer on stdout. */
@@ -4378,6 +4381,7 @@ export async function main(
           say,
           answerJson,
           maskingsTold: () => maskingsSaid(maskings, undefined, true),
+          askCaller: deps.askCaller ?? callerAsked(),
         };
         // What it writes over is kept beside the checkpoint, to undo it.
         sayCommittedWithHome(args.storeRoot);
@@ -4926,6 +4930,8 @@ interface WriteContext {
   answerJson: (value: unknown) => void;
   /** What the maskings left stopped that were told of the records put back mask again, a sentence each. */
   maskingsTold: () => string[];
+  /** Asks the command that runs this one, in place of a terminal; none when a person runs it. */
+  askCaller?: AskCaller | undefined;
 }
 
 /** The answer a rewind or an undo came back with, as its result, or the stop it ends the command with. */
@@ -4948,7 +4954,9 @@ function resultOfAnswer(
 /**
  * `rewind`: the preview, said; the refusal it would meet for want of a flag;
  * the question, unless --yes; then the rewind, from that preview as it read
- * the org, and what still differs, said.
+ * the org, and what still differs, said. Run by a command that asks for it
+ * (`askedByCaller.ts`), what its dry run would answer is handed to that one,
+ * which asks.
  */
 async function rewind(
   args: Extract<CliArgs, { command: 'rewind' }>,
@@ -5089,27 +5097,29 @@ async function rewind(
         'once the rewind is through',
     );
   }
+  // What its dry run answers, which a command that asks for it is handed too.
+  // Said in the summary as in the lines: a script read what a rewind's flags
+  // would be refused for from no key, its code from nowhere. Not under
+  // `refusal`, the preview's own: `reset` stops on that before its question.
+  // What a rewind's mute would assign, silence, leave running and lift
+  // beside, in the summary as in the lines.
+  const found = (): Record<string, unknown> => ({
+    ...previewJson(args.org, checkpoint, whole, selection, kept, staging),
+    ...(muted ? { mutedAutomation: muted.planned, mutePlan: muted.plan } : {}),
+    // Each code beside it too, under the key every dry run gives them.
+    ...(refused.length > 0
+      ? {
+          wouldBeRefused: refused.map(({ code, message }) => `refused (${code}): ${message}`),
+          wouldBeRefusedCodes: refused.map((each) => each.code),
+        }
+      : {}),
+  });
   if (args.dryRun) {
     // Said one at a time, a rewind on All email whose flow sends one was said
     // refused for its automation, and for its emails only once
     // --accept-automation was given, live.
     for (const each of refused.slice(preview.refusal ? 1 : 0)) say(wouldBeRefused(each));
-    // Said in the summary as in the lines: a script read what a rewind's flags
-    // would be refused for from no key, its code from nowhere. Not under
-    // `refusal`, the preview's own: `reset` stops on that before its question.
-    // What a rewind's mute would assign, silence, leave running and lift
-    // beside, in the summary as in the lines.
-    answerJson({
-      ...previewJson(args.org, checkpoint, whole, selection, kept, staging),
-      ...(muted ? { mutedAutomation: muted.planned, mutePlan: muted.plan } : {}),
-      // Each code beside it too, under the key every dry run gives them.
-      ...(refused.length > 0
-        ? {
-            wouldBeRefused: refused.map(({ code, message }) => `refused (${code}): ${message}`),
-            wouldBeRefusedCodes: refused.map((each) => each.code),
-          }
-        : {}),
-    });
+    answerJson(found());
     sayDryRunVerdict(
       rewindVerdict(
         context.typed,
@@ -5126,15 +5136,20 @@ async function rewind(
     endWith(dryRunExit(refused));
     return;
   }
+  // Asked whatever it found, refused or with nothing to write too: the
+  // command that runs it says what it read before it says how it ends.
+  const callerSaid = args.yes ? undefined : await context.askCaller?.(found());
   // Refused, it names every one, as its dry run does, the first its refusal:
   // refused for the first alone, a rewind through MCP named one parameter,
   // and a client that gave it would have been refused next for the second,
   // then the third, where its preview had named all three, live.
   const [first, ...also] = refused;
   if (first) throw new Stop(first, FAILED_EXIT, also);
-  if (writes && !args.yes) {
+  if (callerSaid !== undefined || (writes && !args.yes)) {
     const question = rewindQuestion(args.org, checkpoint, preview.diff, objects);
-    const answer = await typed(staging ? `${stagingWords(args.org)} ${question}` : question);
+    // Asked by the command that runs it, its own question said the mark.
+    const answer =
+      callerSaid ?? (await typed(staging ? `${stagingWords(args.org)} ${question}` : question));
     if (answer !== args.org) throw new Stop({ code: 'DECLINED', message: 'Nothing was written.' });
   }
 

@@ -191,8 +191,9 @@ export function checkpointPreviewLine(
 }
 
 /**
- * The line of a rewind, or of its preview with `dryRun`. It is named by its
- * id and asked nothing: the environment asked for the alias before. Its
+ * The line of a rewind. It is named by its id and asked nothing, but with
+ * `asks`: run so, it hands the environment its preview and waits for the
+ * alias, which the environment asks (`askedByCaller.ts`). Its
  * acceptances are given only when the line that runs the environment gives
  * them; it never makes records again with new Ids, which the state would no
  * longer name. Its bounds, `--refuse-when-active` and `--max-records`, are
@@ -201,7 +202,8 @@ export function checkpointPreviewLine(
 export function checkpointRewindLine(
   input: CheckpointLineBase & {
     checkpoint: string;
-    dryRun: boolean;
+    /** It waits at its question, which the environment answers; else `--yes`. */
+    asks: boolean;
     acceptAutomation: boolean;
     /** Not given, not accepted. */
     acceptEmails?: boolean;
@@ -221,7 +223,7 @@ export function checkpointRewindLine(
     ...baseOf(input),
     '--checkpoint',
     checkpointIdSchema.parse(input.checkpoint),
-    input.dryRun ? '--dry-run' : '--yes',
+    ...(input.asks ? [] : ['--yes']),
     ...(input.acceptAutomation ? ['--accept-automation'] : []),
     ...(input.acceptEmails === true ? ['--accept-emails'] : []),
     ...(input.acceptNoUndo ? ['--accept-no-undo'] : []),
@@ -282,7 +284,7 @@ const takeAnswerSchema = z.union([
   refusedAnswerSchema,
 ]);
 
-/** What `preview --json` and `rewind --dry-run --json` print: what a rewind would do now. */
+/** What `preview --json` and `rewind --dry-run --json` print, and a rewind asks with: what it would do now. */
 const previewAnswerSchema = z.union([
   z.object({
     checkpoint: z.object({
@@ -308,7 +310,7 @@ const previewAnswerSchema = z.union([
       userNames: z.record(z.string(), z.string()),
     }),
     refusal: refusalSchema.optional(),
-    // Of a dry run of a rewind: what a rewind with the same flags would be refused for.
+    // Of a rewind: what one with the same flags would be refused for.
     wouldBeRefused: z.array(z.string()).optional(),
     wouldBeRefusedCodes: z.array(z.string()).optional(),
   }),
@@ -769,15 +771,17 @@ export interface RewindPreview {
   /**
    * What a rewind held to the same bounds would be refused for — people at
    * work, more records than it may write —, the first, in the checkpoint
-   * script's words: what its dry run said.
+   * script's words.
    */
   bounded?: EnvCheckpointRefusal;
+  /** The rewind is refused as its line stands, whatever is typed: it is asked nothing. */
+  wouldBeRefused: boolean;
 }
 
-/** The refusals of a rewind's bounds, which its dry run says before the question. */
+/** The refusals of a rewind's bounds, said before the question. */
 const BOUND_CODES: ReadonlySet<string> = new Set(['PEOPLE_ACTIVE', 'TOO_MANY_TO_REWIND']);
 
-/** A rewind's preview, read from its dry run, or why it said nothing. */
+/** A rewind's preview, read from what it asks with, or why it said nothing. */
 export function rewindPreviewOf(run: CommandRun): RewindPreview | { refusal: string } {
   const read = answerOf(run, readCheckpointPreview);
   if ('unread' in read) return { refusal: read.unread };
@@ -808,6 +812,7 @@ export function rewindPreviewOf(run: CommandRun): RewindPreview | { refusal: str
     ...(answer.staging === true ? { staging: true } : {}),
     ...(answer.refusal !== undefined ? { refusal: answer.refusal } : {}),
     ...(bounded !== undefined ? { bounded } : {}),
+    wouldBeRefused: codes.length > 0,
   };
 }
 

@@ -164,7 +164,7 @@ describe('the lines of the checkpoint script', () => {
     expect(takeSettingsOf({ name: 'pool' })).toEqual({});
   });
 
-  it('gives a preview, a rewind and its dry run, and a deletion lines it reads, the checkpoint named by its id', () => {
+  it('gives a preview, a rewind that asks and one that does not, and a deletion lines it reads, the checkpoint named by its id', () => {
     expect(
       parseCheckpointArgs(argv(checkpointPreviewLine({ ...base, checkpoint: CK }))),
     ).toMatchObject({
@@ -172,13 +172,13 @@ describe('the lines of the checkpoint script', () => {
       checkpoint: CK,
       failOnChange: false,
     });
-    const rewind = (dryRun: boolean, accept: boolean) =>
+    const rewind = (asks: boolean, accept: boolean) =>
       parseCheckpointArgs(
         argv(
           checkpointRewindLine({
             ...base,
             checkpoint: CK,
-            dryRun,
+            asks,
             acceptAutomation: accept,
             acceptEmails: accept,
             acceptNoUndo: accept,
@@ -200,7 +200,7 @@ describe('the lines of the checkpoint script', () => {
       acceptStaging: true,
     });
     expect(rewind(true, false)).toMatchObject({
-      dryRun: true,
+      dryRun: false,
       yes: false,
       acceptAutomation: false,
       acceptEmails: false,
@@ -519,11 +519,21 @@ describe('a rewind, as the checkpoint script answers it', () => {
       toRecreate: 0,
       lastChangedBy: { Colleague: 2, '005xx000002gPLEAY': 1 },
       differs: true,
+      wouldBeRefused: false,
     });
     expect(rewindPreviewOf(ran(0, { ...previewAnswer, staging: true }))).toEqual({
       ...preview,
       staging: true,
     });
+    expect(
+      rewindPreviewOf(
+        ran(0, {
+          ...previewAnswer,
+          wouldBeRefused: ['refused (AUTOMATION_NOT_ACCEPTED): flows run'],
+          wouldBeRefusedCodes: ['AUTOMATION_NOT_ACCEPTED'],
+        }),
+      ),
+    ).toMatchObject({ differs: true, wouldBeRefused: true });
     if ('refusal' in preview && !('differs' in preview)) throw new Error('refused');
     expect(changedByWords(preview.lastChangedBy)).toBe('Colleague 2, 005xx000002gPLEAY 1');
     expect(rewindPreviewLines('reset', 'pool-1', preview)).toEqual([

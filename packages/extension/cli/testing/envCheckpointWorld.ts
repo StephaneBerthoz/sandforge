@@ -11,8 +11,8 @@
  * whose `sf` session and identity query are the world's, and the connection
  * the Checkpoints handler reads the org through, which is the world's org.
  * Its describes are given the stamp fields a checkpoint reads; what it runs
- * as records are written reads as nothing, its Tooling API answering no row;
- * and during a rewind or an undo its clock moves a second at each read, as
+ * as records are written reads as nothing, its Tooling API answering no row
+ * but the one trigger a test asks for; and during a rewind or an undo its clock moves a second at each read, as
  * time passes while one runs.
  *
  * A test file that uses it mocks, beside what the world asks,
@@ -27,6 +27,7 @@ import { main as checkpointMain } from '../sandforge-checkpoint.js';
 import type { CommandRunner } from '../scriptRunner.js';
 import { loadOrg, makeConn } from '../sfSession.js';
 import { getJsforceConnection } from '../../src/core/connection/ConnectionHelper.js';
+import { TRIGGERS_SOQL } from '../../src/modules/forge/TargetAutomationReader.js';
 import { MEMORY_ORG_USER, type MemoryOrgRequest } from '../../src/test/memoryRemovalOrg.js';
 import { runInProcess, type EnvWorld } from './envWorld.js';
 
@@ -76,6 +77,16 @@ const CHECKPOINTED: Readonly<Record<string, readonly unknown[]>> = {
   Asset: [...STAMP_FIELDS, writable('Name')],
 };
 
+/** The Apex trigger a test's org runs, as `ApexTrigger` gives it. */
+const ACCOUNT_TRIGGER: Readonly<Record<string, unknown>> = {
+  Name: 'AccountTrigger',
+  TableEnumOrId: 'Account',
+  EntityDefinition: { QualifiedApiName: 'Account' },
+  UsageBeforeInsert: true,
+  UsageBeforeUpdate: true,
+  UsageBeforeDelete: true,
+};
+
 /** What the checkpoint script runs with, beside the world. */
 export interface EnvCheckpointWorldOptions {
   /** Where the orgs' locks are: the environment's own, as on a machine. */
@@ -86,6 +97,8 @@ export interface EnvCheckpointWorldOptions {
   tick?: () => void;
   /** Texts the org has beside the world's own fields, by object: what a person may write there. */
   alsoFields?: Readonly<Record<string, readonly string[]>>;
+  /** The org runs an Apex trigger as an account is written; none unless a test says so. */
+  automation?: boolean;
   /** The users of the org by Id, with their names: who a preview says last changed what. */
   users?: Readonly<Record<string, string>>;
 }
@@ -184,7 +197,8 @@ export function runnerWithCheckpoints(
     }),
     tooling: {
       describeGlobal: async () => ({ sobjects: [] }),
-      query: async () => page([]),
+      query: async (soql: string) =>
+        page(options.automation === true && soql === TRIGGERS_SOQL ? [ACCOUNT_TRIGGER] : []),
       queryMore: async () => page([]),
     },
     sobject: (objectApiName: string) => ({
@@ -244,19 +258,21 @@ export function runnerWithCheckpoints(
     };
   };
 
-  return async (script, args, signal, told) => {
+  return async (script, args, signal, runOptions) => {
     if (script !== 'sandforge-checkpoint') {
       // A script that reaches the org through the extension's helper — a Frozen load, a masking —
       // reaches it as the world connects it, not as the checkpoint script last did.
       vi.mocked(getJsforceConnection).mockImplementation(() => worldConn('the target'));
-      return world.runner(script, args, signal, told);
+      return world.runner(script, args, signal, runOptions);
     }
     ticking = args[0] === 'rewind' || args[0] === 'undo';
     try {
-      const run = await runInProcess(() =>
+      const ask = runOptions?.ask;
+      const run = await runInProcess((aside) =>
         checkpointMain(['node', 'sandforge-checkpoint.ts', ...args], {
           createHost,
           locksDir: options.locksDir,
+          ...(ask !== undefined ? { askCaller: (found) => aside(() => ask(found)) } : {}),
         }),
       );
       world.calls.push({ script, args: [...args], code: run.code });

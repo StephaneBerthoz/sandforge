@@ -7,10 +7,14 @@
  * `wait` says so on stderr and waits until it is stopped, says what stopped
  * it in the words a command says it in, then leaves as a run stopped by that
  * signal leaves; `say` says each of its arguments on stderr, a line each, in
- * two pieces cut inside its first line, as a long line comes in two chunks.
+ * two pieces cut inside its first line, as a long line comes in two chunks;
+ * `ask` asks the command that started it, given its arguments, and prints what
+ * it was answered, or null when that command answers nothing; `ask-gone` does
+ * so once that command let go of it.
  */
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { GIVEN_BACK_VARIABLE, RELAYED_BY_VARIABLE } from '../scriptRunner.js';
+import { ASKS_CALLER_VARIABLE, callerAsked } from '../askedByCaller.js';
 import { onStopSignal, secondStopWords, stopExitCode } from '../stopSignals.js';
 
 const [mode, ...rest] = process.argv.slice(2);
@@ -26,6 +30,15 @@ if (mode === 'exit') {
       anonymization: process.env[ANONYMIZATION_ENV] ?? null,
     })}\n`,
   );
+} else if (mode === 'ask' || mode === 'ask-gone') {
+  onStopSignal(() => undefined);
+  const asked = callerAsked()?.({ rest }) ?? Promise.resolve(null);
+  if (mode === 'ask-gone') process.disconnect();
+  void asked.then((answer) => {
+    process.stdout.write(
+      `${JSON.stringify({ answer, asks: process.env[ASKS_CALLER_VARIABLE] ?? null })}\n`,
+    );
+  });
 } else if (mode === 'say') {
   const text = rest.map((line) => `${line}\n`).join('');
   const cut = Math.floor((rest[0]?.length ?? 0) / 2);

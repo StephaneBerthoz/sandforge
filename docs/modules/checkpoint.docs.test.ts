@@ -163,6 +163,8 @@ describe('docs/modules/checkpoint.md', () => {
     // gives before the question, an alias or the username it stands for, as
     // sf takes either.
     expect(CLI).toContain('const question = rewindQuestion(args.org, checkpoint, ');
+    // Asked here, or by the command that runs it: answered once, on one of the two.
+    expect(CLI).toContain('callerSaid ??');
     expect(CLI.match(/await typed\(staging \? `\$\{stagingWords\(args\.org\)\} /g)).toHaveLength(2);
     expect(CLI.match(/if \(answer !== args\.org\) throw new Stop/g)).toHaveLength(2);
     expect(PANEL_HOST).toContain('const session = await loadOrg(alias);');

@@ -216,7 +216,6 @@ import {
   rewindPreviewLines,
   takeSettingsOf,
   type CheckpointEstimateRead,
-  type RewindPreview,
 } from './env/envCheckpoints.js';
 import {
   RESOURCE_BLOCKED,
@@ -246,6 +245,7 @@ import { outputLines, outputOf, outputSetAsideLine, outputStateOf } from './env/
 import { envRunsKept, recoverEnvState, recoverLines } from './env/envRecover.js';
 import {
   previewEnvRewind,
+  type AskedRewind,
   rewindEnvironment,
   rewindQuestionOf,
   rewindRefusalOf,
@@ -2723,10 +2723,10 @@ function stepDeps(prepared: Prepared, deps: EnvCliDeps, say: (line: string) => v
 
 /**
  * `reset`, and `destroy --rewind`: the org rewound to a checkpoint of the
- * environment by the checkpoint script. On a terminal, the rewind's preview
- * first — what it deletes, gives back and brings back, who last changed it —
- * then the alias typed, as an apply asks it; with `--yes`, the rewind alone,
- * which previews the org itself before it writes.
+ * environment by the checkpoint script, in one run of it. On a terminal, what
+ * it read of the org first — what it deletes, gives back and brings back, who
+ * last changed it — then the alias typed, as an apply asks it, and it goes on
+ * from what it read; with `--yes`, it asks nothing.
  */
 async function rewindVerb(
   args: CliArgs,
@@ -2752,38 +2752,63 @@ async function rewindVerb(
   if (refused !== undefined) throw stopWith(refused);
   for (const warning of prepared.warnings) say(`warning: ${warning}`);
   if (verb === 'destroy') await usersTakenBackAfterRewind(prepared, args, deps, say);
-  let preview: RewindPreview | undefined;
-  if (!args.yes) {
-    const read = await stoppable(deps, 'reading what a rewind would do', (signal) =>
-      previewEnvRewind(stepDeps(prepared, deps, say), input, signal),
+  let asked: AskedRewind | undefined;
+  try {
+    if (!args.yes) asked = await askedRewind(prepared, input, args, deps, say);
+    const outcome = await rewindEnvironment(stepDeps(prepared, deps, say), input, asked);
+    for (const line of rewindResultLines(outcome.result)) say(line);
+    answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
+    endWith(outcome.exitCode);
+  } finally {
+    // Refused before it was answered, the rewind is told no: left waiting, it held the command.
+    await asked?.held.drop();
+  }
+}
+
+/**
+ * The rewind held at its question, once its alias was typed. Refused — by the
+ * org, by its bounds, by an answer that is not the alias —, it is told no,
+ * and ends having written nothing.
+ */
+async function askedRewind(
+  prepared: Prepared,
+  input: EnvRewindInput,
+  args: CliArgs,
+  deps: EnvCliDeps,
+  say: (line: string) => void,
+): Promise<AskedRewind> {
+  const read = await stoppable(deps, 'reading what a rewind would do', (signal) =>
+    previewEnvRewind(stepDeps(prepared, deps, say), input, signal),
+  );
+  if (!('held' in read)) {
+    throw new Stop(
+      { refusal: { code: 'REWIND_REFUSED', message: `${read.refusal} Nothing was written.` } },
+      FAILED_EXIT,
     );
-    if (!('differs' in read)) {
-      throw new Stop(
-        { refusal: { code: 'REWIND_REFUSED', message: `${read.refusal} Nothing was written.` } },
-        FAILED_EXIT,
-      );
-    }
-    preview = read;
-    for (const line of rewindPreviewLines(verb, prepared.target.alias, read)) say(line);
+  }
+  const { preview } = read;
+  let going = false;
+  try {
+    for (const line of rewindPreviewLines(input.verb, prepared.target.alias, preview)) say(line);
     // Its own refusal first, then its bounds': people at work, more than the file lets it write.
-    const first = read.refusal ?? read.bounded;
+    const first = preview.refusal ?? preview.bounded;
     if (first !== undefined) {
       throw new Stop({ refusal: { code: first.code, message: first.message } }, FAILED_EXIT);
     }
-    // Nothing to write, nothing to ask: the checkpoint script asks no question of such a rewind.
-    if (read.differs && !(await confirmed(args, deps, rewindQuestionOf(input, read), say))) {
+    // Nothing to ask of a rewind with nothing to write, nor of one its flags
+    // have refused, which says why as it ends.
+    const asks = preview.differs && !preview.wouldBeRefused;
+    if (asks && !(await confirmed(args, deps, rewindQuestionOf(input, preview), say))) {
       throw new Stop(
         { refusal: { code: 'DECLINED', message: 'Nothing was written.' } },
         FAILED_EXIT,
       );
     }
-    // Typed under a question that said the org is marked Staging: answered.
-    if (read.staging === true) input.acceptStaging = true;
+    going = true;
+    return read;
+  } finally {
+    if (!going) await read.held.drop();
   }
-  const outcome = await rewindEnvironment(stepDeps(prepared, deps, say), input, preview);
-  for (const line of rewindResultLines(outcome.result)) say(line);
-  answerJson({ ...outcome.result, ...refusedJson(refusalsOfAnswer(outcome.result)) });
-  endWith(outcome.exitCode);
 }
 
 /**

@@ -2136,6 +2136,12 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     );
     expect(reset).toContain(`it begins with \`${stagingWords('pool-1')}\` when the reset deletes`);
     expect(reset).toContain(`(\`${stagingRefusal('pool-1', 'rewind').code}\`), exit \`1\``);
+    // One run of the script: it asks, then goes on from what it read.
+    expect(REWIND).toContain('await asked.held.goOn(target.alias, stop.signal)');
+    expect(DOC).toContain(
+      'once you typed the alias, the rewind that asked goes on from what it read: a record someone changed, created or deleted while the question waited is left as they made it, and named, and the command then ends with exit `4`',
+    );
+    expect(DOC).not.toContain('the number of records the preview counted');
     // Never with new Ids, and the refusal said so.
     expect(source(`${CLI_DIR}/env/envCheckpoints.ts`)).not.toContain('--accept-recreate');
     expect(joined(REWIND)).toContain('never makes records again with new Ids');

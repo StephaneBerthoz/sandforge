@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { ANONYMIZATION_ENV } from '@sandforge/shared';
 import { withoutSecrets } from '../src/core/common/withoutSecrets.js';
+import { ASKS_CALLER_VARIABLE, answerChild, type AskCaller } from './askedByCaller.js';
 import { FAILED_EXIT } from './exitCodes.js';
 import { bothRelays, type RelayLine } from './relayedLines.js';
 import { secretFreeLines } from './secretFreeLines.js';
@@ -88,6 +89,12 @@ export interface RunOptions {
    * records as they were before the reset.
    */
   givenBack?: string;
+  /**
+   * Answers the question the script asks, given what it found
+   * (`askedByCaller.ts`): one whose line gives no `--yes`. Not given, such a
+   * script has no terminal to ask on, and stops at its question.
+   */
+  ask?: AskCaller;
 }
 
 /**
@@ -184,11 +191,16 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
         ...(run.givenBack !== undefined ? { [GIVEN_BACK_VARIABLE]: run.givenBack } : {}),
         [STOP_CHANNEL_VARIABLE]: windows ? 'ipc' : 'signal',
       };
+      // A script this one runs in turn asks no one of what this one's caller answers.
+      if (run.ask !== undefined) env[ASKS_CALLER_VARIABLE] = 'ipc';
+      else delete env[ASKS_CALLER_VARIABLE];
+      // It hears its stop through the channel on Windows, and asks through it anywhere.
+      const channel = windows || run.ask !== undefined;
       const child = spawn(
         process.execPath,
         [...inheritedRuntimeFlags(), scriptPath(script), ...args],
         {
-          stdio: windows ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
+          stdio: channel ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
           env,
           detached: !windows,
           windowsHide: true,
@@ -217,6 +229,7 @@ export function spawnRunner(options: SpawnOptions = {}): CommandRunner {
         relayed.lines.write(relayed.text.write(chunk));
         heard?.lines.write(heard.text.write(chunk));
       });
+      if (run.ask !== undefined) answerChild(child, run.ask);
       const stop = (): void => {
         if (!windows || !child.connected) {
           child.kill('SIGINT');

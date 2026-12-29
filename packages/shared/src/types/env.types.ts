@@ -1161,8 +1161,8 @@ export type EnvRewindUndo =
 
 /**
  * What `reset` and `destroy --rewind` answer with `--json`: the org rewound
- * to a checkpoint of the environment by the checkpoint script, what its own
- * preview counted before, how it ended, and whether it can be undone.
+ * to a checkpoint of the environment by the checkpoint script, what it read
+ * before its question, how it ended, and whether it can be undone.
  */
 export interface EnvRewindResult {
   env: string;
@@ -1170,7 +1170,7 @@ export interface EnvRewindResult {
   /** `reset`, to the checkpoint taken after the last apply; `destroy`, to the one taken before the first. */
   verb: 'reset' | 'destroy';
   checkpoint: { step: EnvCheckpointStep; id: string; name?: string; takenAt?: string };
-  /** What the rewind's preview counted before the question, and who last changed it. */
+  /** What the rewind counted before its question, and who last changed it; none with `--yes`. */
   preview?: {
     toDelete: number;
     toGiveBack: number;

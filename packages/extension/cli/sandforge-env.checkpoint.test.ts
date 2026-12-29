@@ -501,6 +501,96 @@ describe('checkpoint.after, and reset', () => {
     expect(world.records('Account').map((r) => r['Name'])).toContain('Renamed again');
   });
 
+  it.each([
+    {
+      // As many as the question said, on another record: held to that number
+      // alone, the rewind took it back with nobody told.
+      meanwhile: 'as many records as it said, one other than those',
+      act: ([first, second]: string[]) => {
+        world.org.edit('Account', String(first), { Name: 'SFENV account' }, COLLEAGUE);
+        world.org.edit('Account', String(second), { Name: 'Saved meanwhile' }, COLLEAGUE);
+      },
+      left: ['SFENV account', 'Saved meanwhile'],
+    },
+    {
+      meanwhile: 'more records than it said, one of them made since',
+      act: ([, second]: string[]) => {
+        world.org.edit('Account', String(second), { Name: 'Saved meanwhile' }, COLLEAGUE);
+        world.org.add('Account', {
+          Id: '001000000000778AAA',
+          Name: 'Made meanwhile',
+          CreatedById: COLLEAGUE,
+          LastModifiedById: COLLEAGUE,
+        });
+      },
+      left: ['Made meanwhile', 'SFENV account', 'Saved meanwhile'],
+    },
+  ])(
+    'rewinds what its question showed, and leaves what someone changed while it waited: $meanwhile',
+    async ({ act, left }) => {
+      await run(line('apply', '--yes'));
+      const accounts = world.records('Account').map((record) => String(record['Id']));
+      world.org.edit('Account', String(accounts[0]), { Name: 'Renamed by a test' }, COLLEAGUE);
+      vi.setSystemTime(Date.now() + 60_000);
+      const asked: string[] = [];
+
+      const reset = await run(line('reset'), {
+        ask: async (question) => {
+          asked.push(question);
+          act(accounts);
+          vi.setSystemTime(Date.now() + 60_000);
+          return 'POOL';
+        },
+      });
+
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain('gives 1 their values back');
+      expect(
+        world
+          .records('Account')
+          .map((record) => String(record['Name']))
+          .sort(),
+      ).toEqual(left);
+      expect(reset.code, stdout.join('')).toBe(4);
+      // One run of the checkpoint script, which read the org once before its question.
+      const rewinds = world.calls.filter(
+        (call) => call.script === 'sandforge-checkpoint' && call.args[0] === 'rewind',
+      );
+      expect(rewinds).toHaveLength(1);
+      expect(rewinds[0]?.args).not.toContain('--yes');
+      expect(rewinds[0]?.args).not.toContain('--dry-run');
+    },
+  );
+
+  it('asks nothing of a reset its line has refused, which says the flag it needs', async () => {
+    worldOf();
+    runner = runnerWithCheckpoints(world, {
+      locksDir,
+      automation: true,
+      tick: () => vi.setSystemTime(Date.now() + 30_000),
+    });
+    await run(line('apply', '--yes'));
+    const [first] = world.records('Account');
+    world.org.edit('Account', String(first?.['Id']), { Name: 'Renamed by a test' }, COLLEAGUE);
+    const asked: string[] = [];
+    const ask = async (question: string): Promise<string> => {
+      asked.push(question);
+      return 'POOL';
+    };
+
+    const refused = await run(line('reset'), { ask });
+
+    expect(refused.code).toBe(1);
+    expect(asked).toEqual([]);
+    expect(stdout.join('')).toContain('--accept-automation');
+    expect(world.records('Account').map((r) => r['Name'])).toContain('Renamed by a test');
+    // Given the flag it names, it asks, and goes.
+    const accepted = await run(line('reset', '--accept-automation'), { ask });
+    expect(accepted.code, stdout.join('')).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(world.records('Account').map((r) => r['Name'])).not.toContain('Renamed by a test');
+  });
+
   it('asks nothing of a reset with nothing to rewind, as the checkpoint script asks nothing of such a rewind', async () => {
     await run(line('apply', '--yes'));
     const asked: string[] = [];
@@ -668,7 +758,7 @@ describe('checkpoint.after, and reset', () => {
       expect(world.records('Account').map((r) => r['Name'])).not.toContain('A tester’s morning');
     });
 
-    it('says the refusal before its question on a terminal, and holds the rewind to what the question named', async () => {
+    it('says the refusal before its question on a terminal, and runs the rewind once', async () => {
       onSandbox();
       await run(line('apply', '--yes', '--accept-no-state'));
       const [first] = world.records('Account');
@@ -692,8 +782,9 @@ describe('checkpoint.after, and reset', () => {
       const rewinds = world.calls.filter(
         (call) => call.script === 'sandforge-checkpoint' && call.args[0] === 'rewind',
       );
-      // Its preview, then the rewind, held to the one record the question named.
-      expect(rewinds.at(-1)?.args).toEqual(expect.arrayContaining(['--max-records', '1']));
+      // One run of each reset: the first refused, the second answered.
+      expect(rewinds.map((call) => call.code)).toEqual([1, 0]);
+      expect(rewinds.at(-1)?.args).not.toContain('--yes');
     });
 
     it('asks before a reset of a sandbox marked Staging: with --yes, refused until --accept-staging; at a terminal, the question says it and the alias typed answers it', async () => {

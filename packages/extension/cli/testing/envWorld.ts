@@ -891,41 +891,67 @@ export async function previewsIn(
  * Run a script's `main` in this process, as a process of its own would run:
  * what it writes to stdout and stderr kept, `process.exit` taken for its exit
  * code, and the exit code it set given back to whoever ran it.
+ *
+ * @param main - Given `aside`, which runs what the script waits on its caller
+ *   for as its caller runs it: that one's lines and exit code its own.
  */
-export async function runInProcess(main: () => Promise<void>): Promise<CommandRun> {
+export async function runInProcess(
+  main: (aside: <T>(work: () => Promise<T>) => Promise<T>) => Promise<void>,
+): Promise<CommandRun> {
   const out: string[] = [];
   const err: string[] = [];
-  const saved = {
+  const now = () => ({
     stdout: process.stdout.write,
     stderr: process.stderr.write,
     exit: process.exit,
     exitCode: process.exitCode,
     log: console.log,
     error: console.error,
+  });
+  const put = (streams: ReturnType<typeof now>): void => {
+    process.stdout.write = streams.stdout;
+    process.stderr.write = streams.stderr;
+    process.exit = streams.exit;
+    process.exitCode = streams.exitCode;
+    console.log = streams.log;
+    console.error = streams.error;
   };
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    out.push(String(chunk));
-    return true;
-  }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    err.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
-  // The clone prints its lines through the console, as a script of its own
-  // writes them to its stdout and stderr.
-  console.log = (...line: unknown[]) => {
-    out.push(`${line.map(String).join(' ')}\n`);
+  let saved = now();
+  put({
+    stdout: ((chunk: string | Uint8Array) => {
+      out.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write,
+    stderr: ((chunk: string | Uint8Array) => {
+      err.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write,
+    exit: ((exited?: number) => {
+      throw new Exited(exited ?? 0);
+    }) as typeof process.exit,
+    exitCode: undefined,
+    // The clone prints its lines through the console, as a script of its own
+    // writes them to its stdout and stderr.
+    log: (...line: unknown[]) => {
+      out.push(`${line.map(String).join(' ')}\n`);
+    },
+    error: (...line: unknown[]) => {
+      err.push(`${line.map(String).join(' ')}\n`);
+    },
+  });
+  const aside = async <T>(work: () => Promise<T>): Promise<T> => {
+    const mine = now();
+    put(saved);
+    try {
+      return await work();
+    } finally {
+      saved = now();
+      put(mine);
+    }
   };
-  console.error = (...line: unknown[]) => {
-    err.push(`${line.map(String).join(' ')}\n`);
-  };
-  process.exit = ((code?: number) => {
-    throw new Exited(code ?? 0);
-  }) as typeof process.exit;
-  process.exitCode = undefined;
   let code: number;
   try {
-    await main();
+    await main(aside);
     code = Number(process.exitCode ?? 0);
   } catch (error: unknown) {
     if (error instanceof Exited) {
@@ -936,12 +962,7 @@ export async function runInProcess(main: () => Promise<void>): Promise<CommandRu
       code = 1;
     }
   } finally {
-    process.stdout.write = saved.stdout;
-    process.stderr.write = saved.stderr;
-    process.exit = saved.exit;
-    process.exitCode = saved.exitCode;
-    console.log = saved.log;
-    console.error = saved.error;
+    put(saved);
   }
   return { code, stdout: out.join(''), stderr: err.join('') };
 }

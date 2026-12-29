@@ -27,9 +27,11 @@
  * pipeline's Rewind step does, unless `--accept-people-at-work` or the
  * file's `checkpoint.reset.refuseWhenActive: false`. A scratch org is a
  * job's own: it is held so only when the file says it. The rewind writes at
- * most `checkpoint.reset.maxRecords` records, and, once its preview was read
- * before the question, no more than that preview counted: what the org
- * gained between the two is not taken back unread.
+ * most `checkpoint.reset.maxRecords` records.
+ *
+ * Without `--yes`, the rewind is one run too, held at its question: what it
+ * read of the org is said, the alias asked, and it goes on from what it read.
+ * What the org gained while the question waited is left, and named.
  *
  * Each holds the environment lock of the org, as an apply does, so a reset
  * never runs under an apply's steps. The rewind's own exit code is the
@@ -44,6 +46,7 @@ import type {
   EnvState,
   EnvStepResult,
 } from '@sandforge/shared';
+import { runToItsQuestion, type HeldRun } from '../askedByCaller.js';
 import { DONE_EXIT, FAILED_EXIT, PARTIAL_EXIT, worstExit } from '../exitCodes.js';
 import { extractErrorMessage } from '../../src/core/common/extractErrorMessage.js';
 import { ERASED_LIFTED_BY } from '../../src/modules/checkpoint/dataChangeMarks.js';
@@ -139,11 +142,6 @@ export function rewindBoundsOf(
   };
 }
 
-/** The records a rewind's preview counted it writes, all together. */
-function previewTotalOf(preview: RewindPreview): number {
-  return preview.toDelete + preview.toGiveBack + preview.toBringBack + preview.toRecreate;
-}
-
 /** How the checkpoint script ends a rewind refused for the people at work, by its own flag. */
 const PEOPLE_ACTIVE_WORDS =
   'Rewind refused; rewind once they are done, or without --refuse-when-active.';
@@ -214,7 +212,7 @@ function copiedAgainWords(resources: Readonly<Record<string, { kind: string }>>)
 export function envRewindRefusal(
   verb: EnvRewindInput['verb'],
   refusal: { code: string; message: string },
-  bounds: EnvRewindBounds & { fromPreview?: boolean },
+  bounds: EnvRewindBounds,
   at: RewindPlace,
 ): { code: string; message: string } {
   const name = verb === 'reset' ? 'reset' : 'destroy --rewind';
@@ -254,16 +252,12 @@ export function envRewindRefusal(
       message: refusal.message
         .replace(
           `past --max-records ${bounds.maxRecords}`,
-          bounds.fromPreview === true
-            ? `past the ${bounds.maxRecords} its preview counted`
-            : `past checkpoint.reset.maxRecords, ${bounds.maxRecords}`,
+          `past checkpoint.reset.maxRecords, ${bounds.maxRecords}`,
         )
         .replace(
           TOO_MANY_WORDS,
-          bounds.fromPreview === true
-            ? `${name} refused; the org changed since its preview: ${name} again previews it again.`
-            : `${name} refused; raise checkpoint.reset.maxRecords in the file, or ${name} on a ` +
-                'terminal, whose preview names what it takes back.',
+          `${name} refused; read what it takes back, said above, then raise ` +
+            'checkpoint.reset.maxRecords in the file.',
         ),
     };
   }
@@ -357,51 +351,74 @@ type RewindDeps = Pick<
   'runner' | 'store' | 'locksDir' | 'journalDir' | 'say' | 'onStop' | 'lockOptions'
 >;
 
+/** A rewind held at its question: what it read of the org, and the run that waits for the answer. */
+export interface AskedRewind {
+  preview: RewindPreview;
+  held: HeldRun;
+}
+
 /**
- * What the rewind would do, by its own preview (`rewind --dry-run`): what it
- * deletes, gives back and brings back, and who last changed it. Asked before
- * the question, which names them.
+ * Run the rewind up to its question: what it deletes, gives back and brings
+ * back, and who last changed it, which the question names. It has written
+ * nothing yet, and goes on from there once answered (`rewindEnvironment`);
+ * who does not answer it drops it.
  */
 export async function previewEnvRewind(
   deps: Pick<RewindDeps, 'runner' | 'journalDir' | 'say'>,
   input: EnvRewindInput,
   signal: AbortSignal,
-): Promise<RewindPreview | { refusal: string }> {
+): Promise<AskedRewind | { refusal: string }> {
   const to = rewindTargetOf(input.verb, input.state);
   if (to === undefined) return { refusal: 'no checkpoint to rewind to' };
   deps.say(`checkpoint ${to.checkpoint}: reading what a rewind to it would do`);
   const bounds = rewindBoundsOf(input);
-  const ran = await deps.runner(
+  const held = await runToItsQuestion(
+    deps.runner,
     CHECKPOINT_SCRIPT,
     checkpointRewindLine({
       org: input.target.alias,
       store: envCheckpointStoreOf(deps.journalDir),
       checkpoint: to.checkpoint,
-      dryRun: true,
+      asks: true,
       acceptAutomation: input.acceptAutomation,
       acceptEmails: input.acceptEmails,
       acceptNoUndo: input.acceptNoUndo,
       acceptUnseen: input.acceptUnseen,
-      // Its question says it, and is answered there: nothing is written before.
+      // The question says the mark, and the alias typed there answers it: on that
+      // word alone the run held here goes on, having written nothing before.
       acceptStaging: true,
       ...bounds,
     }),
     signal,
     { relayLine: rewindRelayLine },
   );
-  const preview = rewindPreviewOf(ran);
-  if (!('differs' in preview)) return preview;
+  if (!('found' in held)) {
+    const ended = rewindPreviewOf(held);
+    return 'differs' in ended ? { refusal: 'the rewind ended without asking' } : ended;
+  }
+  const preview = rewindPreviewOf({
+    code: DONE_EXIT,
+    stdout: JSON.stringify(held.found),
+    stderr: '',
+  });
+  if (!('differs' in preview)) {
+    await held.drop();
+    return preview;
+  }
   // Its own refusal and its bounds' are said before the question, in the file's words.
   const at = { ...input, checkpoint: to.checkpoint, journalDir: deps.journalDir };
   const { refusal, bounded } = preview;
   return {
-    ...preview,
-    ...(refusal !== undefined
-      ? { refusal: envRewindRefusal(input.verb, refusal, bounds, at) }
-      : {}),
-    ...(bounded !== undefined
-      ? { bounded: envRewindRefusal(input.verb, bounded, bounds, at) }
-      : {}),
+    preview: {
+      ...preview,
+      ...(refusal !== undefined
+        ? { refusal: envRewindRefusal(input.verb, refusal, bounds, at) }
+        : {}),
+      ...(bounded !== undefined
+        ? { bounded: envRewindRefusal(input.verb, bounded, bounds, at) }
+        : {}),
+    },
+    held,
   };
 }
 
@@ -504,30 +521,20 @@ export interface EnvRewindOutcome {
  * module's comment. Refused before the rewind — another apply, destroy or
  * reset of the org holds its lock, the state moved since it was read — it
  * writes nothing and ends 1.
+ *
+ * @param asked - The rewind held at its question, answered yes: it goes on
+ *   from what it read. None with `--yes`, whose rewind asks nothing.
  */
 export async function rewindEnvironment(
   deps: RewindDeps,
   input: EnvRewindInput,
-  preview?: RewindPreview,
+  asked?: AskedRewind,
 ): Promise<EnvRewindOutcome> {
   const { target, resolved, verb } = input;
   const env = resolved.checked.file.name;
   const to = rewindTargetOf(verb, input.state);
-  // Read before the question, the preview bounds the race between it and the write.
-  const planned = rewindBoundsOf(input);
-  const counted = preview !== undefined ? previewTotalOf(preview) : 0;
-  const bounds: EnvRewindBounds & { fromPreview?: boolean } =
-    counted > 0
-      ? {
-          ...planned,
-          maxRecords: Math.min(counted, planned.maxRecords ?? counted),
-          fromPreview: true,
-        }
-      : planned;
-  const held = {
-    refuseWhenActive: bounds.refuseWhenActive,
-    ...(bounds.maxRecords !== undefined ? { maxRecords: bounds.maxRecords } : {}),
-  };
+  const preview = asked?.preview;
+  const held = rewindBoundsOf(input);
   const base = {
     env,
     org: { organizationId: target.organizationId, kind: target.kind, alias: target.alias },
@@ -617,23 +624,26 @@ export async function rewindEnvironment(
     deps.say(
       `${verb === 'reset' ? 'reset' : 'destroy --rewind'}: rewinding ${target.alias} to checkpoint ${to.checkpoint}`,
     );
-    const run = await deps.runner(
-      CHECKPOINT_SCRIPT,
-      checkpointRewindLine({
-        org: target.alias,
-        store: envCheckpointStoreOf(deps.journalDir),
-        checkpoint: to.checkpoint,
-        dryRun: false,
-        acceptAutomation: input.acceptAutomation,
-        acceptEmails: input.acceptEmails,
-        acceptNoUndo: input.acceptNoUndo,
-        acceptUnseen: input.acceptUnseen,
-        acceptStaging: input.acceptStaging,
-        ...held,
-      }),
-      stop.signal,
-      { relayLine: rewindRelayLine },
-    );
+    const run =
+      asked !== undefined
+        ? await asked.held.goOn(target.alias, stop.signal)
+        : await deps.runner(
+            CHECKPOINT_SCRIPT,
+            checkpointRewindLine({
+              org: target.alias,
+              store: envCheckpointStoreOf(deps.journalDir),
+              checkpoint: to.checkpoint,
+              asks: false,
+              acceptAutomation: input.acceptAutomation,
+              acceptEmails: input.acceptEmails,
+              acceptNoUndo: input.acceptNoUndo,
+              acceptUnseen: input.acceptUnseen,
+              acceptStaging: input.acceptStaging,
+              ...held,
+            }),
+            stop.signal,
+            { relayLine: rewindRelayLine },
+          );
     const ran = rewindRanOf(run);
     // A destroy that follows takes them as the environment's, as they were.
     if (verb === 'reset') {
@@ -731,7 +741,7 @@ export async function rewindEnvironment(
           ? `${ran.refusal.message} ${verb === 'reset' ? 'reset' : 'destroy --rewind'} never ` +
             'makes records again with new Ids, which the state would no longer name: rewind with ' +
             'sandforge checkpoint itself, then apply again.'
-          : envRewindRefusal(verb, ran.refusal, bounds, {
+          : envRewindRefusal(verb, ran.refusal, held, {
               target,
               resolved,
               checkpoint: to.checkpoint,

@@ -200,7 +200,8 @@ describe('docs/mcp.md', () => {
       'On Windows, which has no signals, the server sends the script a stop message over an IPC channel instead',
     );
     expect(SERVER).toContain("from './scriptRunner.js'");
-    expect(RUNNER).toContain("stdio: windows ? ['ignore', 'pipe', 'pipe', 'ipc']");
+    expect(RUNNER).toContain('const channel = windows || run.ask !== undefined;');
+    expect(RUNNER).toContain("stdio: channel ? ['ignore', 'pipe', 'pipe', 'ipc']");
     expect(RUNNER).toContain('child.send(STOP_MESSAGE');
   });
 

@@ -16,7 +16,6 @@ import type { EnvStepDeps } from './envApply.js';
 import { readEnvFile, type EnvFileResolved } from './envFile.js';
 import type { EnvTarget } from './envGuards.js';
 import { acquireEnvLock } from './envLock.js';
-import type { RewindPreview } from './envCheckpoints.js';
 import {
   envRewindRefusal,
   previewEnvRewind,
@@ -26,6 +25,7 @@ import {
   rewindRelayLine,
   rewindResultLines,
   rewindTargetOf,
+  type AskedRewind,
   type EnvRewindInput,
 } from './envRewind.js';
 import { openEnvStore, type EnvStore } from './envState.js';
@@ -143,17 +143,41 @@ const rewound = (status: string, undo = true) => ({
   residual: status === 'partial' ? [{ object: 'Account', reason: 'refused', count: 1 }] : [],
 });
 
-/** A runner answering each command of the checkpoint script, and the lines it was given. */
-function scripted(answers: Record<string, CommandRun>) {
+/** What a rewind asks with, in the shape its dry run prints. */
+const FOUND = {
+  checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
+  toDelete: 1,
+  toGiveBack: 2,
+  toBringBack: 1,
+  toRecreate: 0,
+  differs: true,
+  diff: { objects: [], userNames: {} },
+};
+
+/**
+ * A runner answering each command of the checkpoint script, and the lines it
+ * was given. Given `found`, a run its caller answers asks with it first, and
+ * what it was told is listed.
+ */
+function scripted(answers: Record<string, CommandRun>, found?: unknown) {
   const lines: string[][] = [];
-  const runner: CommandRunner = async (script, args) => {
+  const told: string[] = [];
+  const runner: CommandRunner = async (script, args, _signal, options) => {
     expect(script).toBe('sandforge-checkpoint');
     lines.push([...args]);
+    if (found !== undefined && options?.ask !== undefined) told.push(await options.ask(found));
     const answer = answers[args[0] ?? ''];
     if (answer === undefined) throw new Error(`no answer for ${args[0] ?? ''}`);
     return answer;
   };
-  return { runner, lines };
+  return { runner, lines, told };
+}
+
+/** The rewind held at its question, as a terminal's is before the alias is typed. */
+async function askedOf(runner: CommandRunner, given: EnvRewindInput): Promise<AskedRewind> {
+  const asked = await previewEnvRewind(depsOf(runner), given, new AbortController().signal);
+  if (!('held' in asked)) throw new Error(asked.refusal);
+  return asked;
 }
 
 const answered = (code: number, answer: unknown): CommandRun => ({
@@ -257,6 +281,7 @@ describe('what a reset and a destroy by rewind refuse before the org is read', (
       toRecreate: 0,
       lastChangedBy: { Colleague: 1, Tester: 3 },
       differs: true,
+      wouldBeRefused: false,
     };
 
     expect(rewindQuestionOf(input('destroy', undefined), preview)).toBe(
@@ -491,9 +516,9 @@ describe('a rewind of the environment', () => {
     expect(envRewindResultSchema.safeParse(sandbox.result).success).toBe(true);
   });
 
-  it('holds the rewind to checkpoint.reset of the file, and to the count its preview read when one was read', async () => {
+  it('holds the rewind to checkpoint.reset of the file, whether its question was asked or not', async () => {
     const state = await written();
-    const { runner, lines } = scripted({ rewind: answered(0, rewound('success')) });
+    const { runner, lines } = scripted({ rewind: answered(0, rewound('success')) }, FOUND);
     const reset = { refuseWhenActive: false, maxRecords: 500 };
     const file = {
       ...resolved,
@@ -505,35 +530,68 @@ describe('a rewind of the environment', () => {
         },
       },
     } as EnvFileResolved;
-    const preview: RewindPreview = {
-      checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
-      toDelete: 1,
-      toGiveBack: 2,
-      toBringBack: 1,
-      toRecreate: 0,
-      lastChangedBy: {},
-      differs: true,
-    };
-
-    const unread = await rewindEnvironment(depsOf(runner), {
+    const held: EnvRewindInput = {
       ...input('reset', state),
       resolved: file,
       target: { ...TARGET, kind: 'sandbox' },
-    });
-    await rewindEnvironment(
-      depsOf(runner),
-      { ...input('reset', state), resolved: file, target: { ...TARGET, kind: 'sandbox' } },
-      preview,
-    );
+    };
 
-    expect(lines[0]).not.toContain('--refuse-when-active');
-    expect(
-      lines[0]?.slice(lines[0].indexOf('--max-records'), lines[0].indexOf('--max-records') + 2),
-    ).toEqual(['--max-records', '500']);
-    expect(
-      lines[1]?.slice(lines[1].indexOf('--max-records'), lines[1].indexOf('--max-records') + 2),
-    ).toEqual(['--max-records', '4']);
+    const unread = await rewindEnvironment(depsOf(runner), held);
+    const asked = await askedOf(runner, held);
+    const read = await rewindEnvironment(depsOf(runner), held, asked);
+
+    expect(lines).toHaveLength(2);
+    for (const line of lines) {
+      expect(line).not.toContain('--refuse-when-active');
+      expect(line.slice(line.indexOf('--max-records')).slice(0, 2)).toEqual([
+        '--max-records',
+        '500',
+      ]);
+    }
     expect(unread.result.held).toEqual({ refuseWhenActive: false, maxRecords: 500 });
+    expect(read.result.held).toEqual(unread.result.held);
+  });
+
+  it('runs the rewind once on a terminal: held at its question, then told the alias, or told no', async () => {
+    const state = await written();
+    const { runner, lines, told } = scripted({ rewind: answered(0, rewound('success')) }, FOUND);
+    const reset = input('reset', state);
+
+    const asked = await askedOf(runner, reset);
+    expect(asked.preview).toMatchObject({ toDelete: 1, toGiveBack: 2, wouldBeRefused: false });
+    expect(told).toEqual([]);
+    const outcome = await rewindEnvironment(depsOf(runner), reset, asked);
+
+    // One run, which gives neither of the switches that would answer it.
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain('--yes');
+    expect(lines[0]).not.toContain('--dry-run');
+    expect(told).toEqual(['pool-1']);
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.result.preview).toEqual({
+      toDelete: 1,
+      toGiveBack: 2,
+      toBringBack: 1,
+      lastChangedBy: {},
+    });
+    // Told no, it is told so once, and not again once it ended.
+    const dropped = await askedOf(runner, reset);
+    await dropped.held.drop();
+    await dropped.held.drop();
+    expect(told).toEqual(['pool-1', '']);
+  });
+
+  it('refuses a rewind that ends without asking, in what it said, and one whose question it cannot read', async () => {
+    const state = await written();
+    const refusal = { code: 'NOT_FOUND', message: 'No checkpoint of pool-1 is kept here.' };
+    const ended = scripted({ rewind: answered(1, { refusal }) });
+    const unreadable = scripted({ rewind: answered(1, { refusal }) }, { checkpoint: 'none' });
+    const read = (runner: CommandRunner) =>
+      previewEnvRewind(depsOf(runner), input('reset', state), new AbortController().signal);
+
+    expect(await read(ended.runner)).toEqual({ refusal: refusal.message });
+    expect(await read(unreadable.runner)).toEqual({ refusal: expect.any(String) });
+    expect(unreadable.told).toEqual(['']);
   });
 
   it('says a rewind refused for the people at work how many they are and the flag that lifts it, in its own words', async () => {
@@ -571,23 +629,14 @@ describe('a rewind of the environment', () => {
     // own line in the environment's words.
     const state = await written();
     const told: Array<((line: string) => string | undefined) | undefined> = [];
-    const runner: CommandRunner = async (_script, args, _signal, options) => {
+    const runner: CommandRunner = async (_script, _args, _signal, options) => {
       told.push(options?.relayLine);
-      return args.includes('--dry-run')
-        ? answered(0, {
-            checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
-            toDelete: 1,
-            toGiveBack: 0,
-            toBringBack: 0,
-            toRecreate: 0,
-            differs: true,
-            diff: { objects: [], userNames: {} },
-          })
-        : answered(0, rewound('success'));
+      await options?.ask?.(FOUND);
+      return answered(0, rewound('success'));
     };
     const reset = { ...input('reset', state), target: { ...TARGET, kind: 'sandbox' as const } };
 
-    await previewEnvRewind(depsOf(runner), reset, new AbortController().signal);
+    await rewindEnvironment(depsOf(runner), reset, await askedOf(runner, reset));
     await rewindEnvironment(depsOf(runner), reset);
 
     expect(told).toHaveLength(2);
@@ -614,7 +663,7 @@ describe('a rewind of the environment', () => {
     }
   });
 
-  it('says a rewind past its most records in the file’s words, or as an org that changed since its preview', () => {
+  it('says a rewind past its most records in the file’s words, whose key lifts it', () => {
     const refusal = {
       code: 'TOO_MANY_TO_REWIND',
       message:
@@ -628,20 +677,8 @@ describe('a rewind of the environment', () => {
       envRewindRefusal('reset', refusal, { refuseWhenActive: true, maxRecords: 4 }, at).message,
     ).toBe(
       'The rewind of pool-1 would rewind 9 records (5 to delete, 4 to give back, 0 to bring ' +
-        'back), past checkpoint.reset.maxRecords, 4. reset refused; raise ' +
-        'checkpoint.reset.maxRecords in the file, or reset on a terminal, whose preview names ' +
-        'what it takes back. No record was written.',
-    );
-    expect(
-      envRewindRefusal(
-        'destroy',
-        refusal,
-        { refuseWhenActive: false, maxRecords: 4, fromPreview: true },
-        at,
-      ).message,
-    ).toContain(
-      'past the 4 its preview counted. destroy --rewind refused; the org changed since its ' +
-        'preview: destroy --rewind again previews it again.',
+        'back), past checkpoint.reset.maxRecords, 4. reset refused; read what it takes back, ' +
+        'said above, then raise checkpoint.reset.maxRecords in the file. No record was written.',
     );
     // Any other refusal as it came.
     const other = { code: 'EMAILS_DELIVERED', message: 'pool-1 delivers every email.' };
@@ -712,15 +749,10 @@ describe('a rewind of the environment', () => {
 
   it('asks its preview what a rewind held to the same bounds would be refused for, before the question', async () => {
     const state = await written();
-    const { runner, lines } = scripted({
-      rewind: answered(0, {
-        checkpoint: { id: AFTER, name: 'baseline', takenAt: '2026-10-25T09:01:00.000Z' },
-        toDelete: 1,
-        toGiveBack: 0,
-        toBringBack: 0,
-        toRecreate: 0,
-        differs: true,
-        diff: { objects: [], userNames: {} },
+    const { runner, lines } = scripted(
+      { rewind: answered(1, { refusal: { code: 'PEOPLE_ACTIVE', message: 'Refused.' } }) },
+      {
+        ...FOUND,
         wouldBeRefused: [
           'refused (PEOPLE_ACTIVE): 2 people other than the user the rewind writes as changed ' +
             "records of the checkpoint's objects in pool-1 in the hour before the rewind read it: " +
@@ -729,17 +761,17 @@ describe('a rewind of the environment', () => {
           'refused (AUTOMATION): pool-1: what runs could not all be read.',
         ],
         wouldBeRefusedCodes: ['PEOPLE_ACTIVE', 'AUTOMATION'],
-      }),
-    });
-
-    const preview = await previewEnvRewind(
-      depsOf(runner),
-      { ...input('reset', state), target: { ...TARGET, kind: 'sandbox' } },
-      new AbortController().signal,
+      },
     );
 
-    expect(lines[0]).toEqual(expect.arrayContaining(['--dry-run', '--refuse-when-active']));
+    const { preview } = await askedOf(runner, {
+      ...input('reset', state),
+      target: { ...TARGET, kind: 'sandbox' },
+    });
+
+    expect(lines[0]).toContain('--refuse-when-active');
     expect(preview).toMatchObject({
+      wouldBeRefused: true,
       bounded: {
         code: 'PEOPLE_ACTIVE',
         message: expect.stringContaining(
