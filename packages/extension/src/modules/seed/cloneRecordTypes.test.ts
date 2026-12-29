@@ -5,6 +5,7 @@ import {
   recordTypesRead,
   recordTypesWritten,
   rowsHeldBackByRecordType,
+  typesHeldBack,
 } from './cloneRecordTypes.js';
 import type { RecordTypeAvailability } from '../../core/metadata/recordTypeAvailability.js';
 
@@ -207,5 +208,23 @@ describe('recordTypesWritten', () => {
         recordTypeInfos: infos,
       }),
     ).toMatchObject([{ recordTypeId: SOURCE, developerName: 'Support' }]);
+  });
+});
+
+describe('typesHeldBack', () => {
+  const described = (...types: RecordTypeAvailability[]) => ({
+    fields: [{ name: 'RecordTypeId', createable: true }],
+    recordTypeInfos: types,
+  });
+
+  it('holds back the records of a type the target lacks, and none of one it has under any id', () => {
+    const lacking = '012S00000000009AAA';
+    const holdsBack = typesHeldBack(
+      'Case',
+      described(type(SOURCE, 'Support'), type(lacking, 'Retired')),
+      described(type(TARGET, 'Support')),
+    );
+
+    expect([SOURCE, lacking, lacking].map(holdsBack)).toEqual([false, true, true]);
   });
 });

@@ -54,6 +54,11 @@ import {
   holdsACurrency,
 } from '../../modules/seed/cloneCurrencies.js';
 import { currenciesPreviewed } from '../../modules/seed/cloneCurrencyPreview.js';
+import {
+  ClonePicklists,
+  clonePicklistsLine,
+  picklistsPreviewed,
+} from '../../modules/seed/clonePicklists.js';
 import { ClonePrices, linkPricesLeftOut, meetsAPricebook } from '../../modules/seed/clonePrices.js';
 import {
   fieldsReadForTheClone,
@@ -931,19 +936,36 @@ export class SeedCloneHandler implements DomainHandler {
       // polymorphic lookup at one of the objects it can name.
       // Those in a currency the target does not hold active go in another,
       // as a Sync writes them: said before Execute, their amounts with them.
+      const inOrder = insertOrder.flatMap((name) =>
+        counted.filter((o) => o.objectApiName === name),
+      );
+      const describes = { source: sourceDescribes, target: describeMap };
       const inAnotherCurrency = await currenciesPreviewed({
         orgs: { source: currencyReadsOf(conn), target: currencyReadsOf(targetConn) },
-        objects: insertOrder.flatMap((name) => counted.filter((o) => o.objectApiName === name)),
-        describes: { source: sourceDescribes, target: describeMap },
+        objects: inOrder,
+        describes,
         countByCurrency: (name, heldBack) =>
           fetcher.countByCurrency(conn, name, copied.get(name), sendsOf.get(name), heldBack),
         columnsOf: (name, columns) =>
           fetcher.fetchColumns(conn, name, columns, copied.get(name), sendsOf.get(name)),
         log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
       });
+      // And those of a picklist value the target's list lacks, which the run
+      // leaves out: sent, it had the whole record refused.
+      const inAnotherValue = await picklistsPreviewed({
+        objects: inOrder,
+        describes,
+        rowsOf: (name, columns, condition) =>
+          fetcher.fetchColumns(conn, name, columns, copied.get(name), [
+            ...(sendsOf.get(name) ?? []),
+            ...(condition === undefined ? [] : [condition]),
+          ]),
+        log: (line) => this.deps.log(`[WARN] seed:clone:preview ${line}`),
+      });
       const previewObjects: ClonePreviewResult['objects'] = counted.map((object) => ({
         ...object,
         ...inAnotherCurrency.get(object.objectApiName),
+        ...inAnotherValue.get(object.objectApiName),
         relationships: linker.lookupsOf(object.objectApiName, edges),
       }));
       // What the clone writes empty and fills in once the record it names is
@@ -1771,6 +1793,8 @@ export class SeedCloneHandler implements DomainHandler {
         currencyReadsOf(sourceConn),
         currencyReadsOf(targetConn),
       );
+      /** The picklist values the records go in without, the target's lists not holding them. */
+      const picklists = new ClonePicklists();
       const prices = new ClonePrices(
         currencyReadsOf(sourceConn).query,
         currencyReadsOf(targetConn).query,
@@ -1880,15 +1904,20 @@ export class SeedCloneHandler implements DomainHandler {
       /**
        * What every row goes through before the target is sent any of it, an
        * insert's or the fields given to a role the platform wrote: without
-       * the encrypted fields read masked and the users the target lacks, its
-       * email addresses and phone numbers made unreachable.
+       * the encrypted fields read masked, the users the target lacks and the
+       * picklist values its lists do not hold, its email addresses and phone
+       * numbers made unreachable.
+       *
+       * @param counted - As for {@link asTheyGo}, of the picklist values.
        */
       const makeReadyToGo = async (
         objectApiName: string,
         rows: Record<string, unknown>[],
+        counted = true,
       ): Promise<void> => {
         await withoutMaskedFields(objectApiName, rows);
         await withoutUsersTheTargetLacks(objectApiName, rows);
+        picklists.settle(objectApiName, describeMap.get(objectApiName), rows, counted);
         makeUnreachable(objectApiName, rows);
       };
 
@@ -1897,8 +1926,9 @@ export class SeedCloneHandler implements DomainHandler {
        * record it holds: made ready, and in a currency it holds active.
        *
        * @param sourceRecords - The records as read, index-aligned with the rows.
-       * @param counted - Whether the result says those put in another currency:
-       *   not the rows linked to a record the platform wrote.
+       * @param counted - Whether the result says those put in another currency,
+       *   or without a picklist value: not the rows linked to a record the
+       *   platform wrote.
        */
       const asTheyGo = async (
         objectApiName: string,
@@ -1906,7 +1936,7 @@ export class SeedCloneHandler implements DomainHandler {
         sourceRecords: readonly Record<string, unknown>[],
         counted = true,
       ): Promise<void> => {
-        await makeReadyToGo(objectApiName, writeRecords);
+        await makeReadyToGo(objectApiName, writeRecords, counted);
         await currencies.convert(
           objectApiName,
           describeMap.get(objectApiName),
@@ -2827,6 +2857,15 @@ export class SeedCloneHandler implements DomainHandler {
         if (replaced.length > 0) objectResult.currenciesReplaced = replaced;
         // And the order products that take the list price of the target's price.
         Object.assign(objectResult, prices.listPricesOf(objectResult.objectApiName));
+        // And without the picklist values the target's lists do not hold.
+        const changed = picklists.changedOf(objectResult.objectApiName);
+        if (changed.length > 0) {
+          objectResult.picklistValuesChanged = changed;
+          this.deps.log(
+            `[INFO] seed:clone ${objectResult.objectApiName}: picklist values not written as ` +
+              `read, the target's lists not holding them: ${clonePicklistsLine(changed)}`,
+          );
+        }
         // And without the encrypted fields read masked.
         const masked = encryptedLeftOut.get(objectResult.objectApiName);
         if (masked) {

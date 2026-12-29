@@ -17,6 +17,7 @@ import { ListPricesLeftOutLine } from '../../shared/ListPricesLeftOutLine';
 import { ForgeDirectRelations } from '../../Forge/ForgeDirectRelations';
 import { SeedLimitNote } from '../SeedLimitNote';
 import { SeedRunRemoval } from '../SeedRunRemoval';
+import { ClonePicklistValues } from './ClonePicklistValues';
 import { seedOutcomeSentence } from '../SeedOutcome';
 import { RecordErrorGroups } from '../../../components/ui/RecordErrorGroups';
 import { RewindBeforeRun } from '../../../components/ui/RewindBeforeRun';
@@ -78,6 +79,10 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
   const lookupsNotCarried = result.objectResults.flatMap(
     ({ objectApiName, lookupsNotCarried: lookups = [] }) =>
       lookups.length > 0 ? [{ objectApiName, lookups }] : [],
+  );
+  /** The picklist values the records went in without, the target's lists not holding them. */
+  const picklistValues = result.objectResults.flatMap(
+    (object) => object.picklistValuesChanged ?? [],
   );
   /** Per object, the orders or contracts that did not get their status back. */
   const statusesLeftDraft = result.objectResults.flatMap(({ objectApiName, statusesLeftDraft }) =>
@@ -338,6 +343,7 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
           shortfalls:
             fieldsNotInTarget.length +
             lookupsNotCarried.length +
+            picklistValues.length +
             statusesLeftDraft.length +
             statusesGivenShort.length +
             encryptedLeftOut.length +
@@ -475,6 +481,8 @@ export const CloneResultsPanel: React.FC<CloneResultsPanelProps> = ({
                 </ul>
               </div>
             )}
+
+            <ClonePicklistValues changes={picklistValues} />
 
             {/* A trigger or a Flow of the target passed a limit on a whole call:
                 the smaller calls it took, and the records still refused. */}

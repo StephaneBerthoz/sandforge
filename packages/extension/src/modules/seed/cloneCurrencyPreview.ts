@@ -20,7 +20,7 @@ import {
   type CurrencyDescribed,
 } from './cloneCurrencies.js';
 import { ClonePrices, previewedPrices } from './clonePrices.js';
-import { mapCloneRecordTypes, recordTypesRead, recordTypesWritten } from './cloneRecordTypes.js';
+import { typesHeldBack } from './cloneRecordTypes.js';
 
 type PreviewedObject = ClonePreviewResult['objects'][number];
 
@@ -82,19 +82,12 @@ export async function currenciesPreviewed(
       .map(({ objectApiName, heldBack }) => {
         const source = describes.source.get(objectApiName);
         const target = describes.target.get(objectApiName);
-        /** Whether the run holds back the records of a type, as it maps the types it writes. */
-        const holdsBack = (RecordTypeId: string): boolean =>
-          mapCloneRecordTypes(
-            objectApiName,
-            [{ RecordTypeId }],
-            recordTypesRead(source),
-            recordTypesWritten(target),
-          )[0] !== undefined;
+        const holdsBack = heldBack ? typesHeldBack(objectApiName, source, target) : undefined;
         return {
           objectApiName,
           source,
           target,
-          count: () => input.countByCurrency(objectApiName, heldBack ? holdsBack : undefined),
+          count: () => input.countByCurrency(objectApiName, holdsBack),
         };
       }),
   );

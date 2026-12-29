@@ -6,7 +6,7 @@
 
 import type { StatusesGivenShort } from '../constants/status-children.js';
 import type { CurrencyReplaced, PriceCurrencySettled } from './common.types.js';
-import type { ForgeContactPointsReport } from './forge.types.js';
+import type { ForgeContactPointsReport, ForgePicklistValuesChanged } from './forge.types.js';
 import type { RunCheckpointInfo, RunCheckpointRequest } from './checkpoint.types.js';
 import type { SeedLimitCost } from './seed.types.js';
 import type { SyncObjectResult } from './sync.types.js';
@@ -143,6 +143,13 @@ export interface CloneObjectResult {
    * record. Absent when there are none.
    */
   lookupsNotCarried?: Array<{ field: string; records: number }>;
+  /**
+   * The picklist values the clone did not write as it read them, the target's
+   * list of the field not holding them, per field with their rows: left out,
+   * or, in a field the target requires, replaced by the first its list holds.
+   * Sent, the target refused the record. Absent when there are none.
+   */
+  picklistValuesChanged?: ForgePicklistValuesChanged[];
   /**
    * The records written in another currency than they were read in, the
    * target not holding theirs active: in its corporate currency, or in that of
@@ -334,6 +341,13 @@ export interface ClonePreviewResult {
     pricesSettled?: PriceCurrencySettled[];
     /** Why the source could not count the records per currency, when it had to and could not. */
     currenciesUnread?: string;
+    /**
+     * The picklist values the clone will not write as the source holds them,
+     * as `CloneObjectResult.picklistValuesChanged`. Absent when there are none.
+     */
+    picklistValuesChanged?: ForgePicklistValuesChanged[];
+    /** Why the source could not say which picklist values its records hold, when it could not. */
+    picklistsUnread?: string;
     /** Sample records from the source org, of those `recordCount` and `heldBack` count */
     sampleRecords: Record<string, unknown>[];
     /**

@@ -275,6 +275,22 @@ describe('CloneResultsPanel', () => {
       'clone-results-lookups-not-carried',
     ],
     [
+      'a picklist value the target’s list lacks',
+      {},
+      {
+        picklistValuesChanged: [
+          {
+            objectApiName: 'Account',
+            field: 'Tier__c',
+            reason: 'not-in-target',
+            values: ['Tin'],
+            rows: 1,
+          },
+        ],
+      },
+      'clone-picklist-values',
+    ],
+    [
       'a record left a draft',
       {},
       { statusesLeftDraft: { records: 1, reasons: [] } },

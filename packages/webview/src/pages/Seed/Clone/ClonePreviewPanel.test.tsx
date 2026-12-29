@@ -174,6 +174,49 @@ describe('ClonePreviewPanel', () => {
     );
   });
 
+  it('says the picklist values the target’s lists lack, before Execute, and an object whose values it could not read', () => {
+    // The target refused each record that held one, after a preview that said no risk.
+    const plain = { recordCount: 2, sampleRecords: [], relationships: [] };
+    render(
+      <ClonePreviewPanel
+        previewResult={{
+          insertOrder: ['Account', 'Contact'],
+          objects: [
+            {
+              ...plain,
+              objectApiName: 'Account',
+              picklistValuesChanged: [
+                {
+                  objectApiName: 'Account',
+                  field: 'Tier__c',
+                  reason: 'not-in-target',
+                  values: ['Tin'],
+                  rows: 2,
+                },
+              ],
+            },
+            { ...plain, objectApiName: 'Contact', picklistsUnread: 'QUERY_TIMEOUT' },
+          ],
+        }}
+        onExecute={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    );
+
+    const said = screen.getByTestId('clone-picklist-values').textContent;
+    expect(said).toContain('Picklist values the clone will not write as read');
+    expect(said).toContain('Account.Tier__c on 2 records: Tin, left out');
+    expect(screen.getByTestId('clone-preview-picklists-unread').textContent).toContain(
+      'The picklist values of Contact could not be read in the source org (QUERY_TIMEOUT)',
+    );
+  });
+
+  it('says nothing of picklists when every value goes in', () => {
+    render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.queryByTestId('clone-picklist-values')).toBeNull();
+    expect(screen.queryByTestId('clone-preview-picklists-unread')).toBeNull();
+  });
+
   it('says nothing of currencies when every record keeps its own', () => {
     render(<ClonePreviewPanel previewResult={mockPreview} onExecute={vi.fn()} onBack={vi.fn()} />);
     expect(screen.queryByTestId('forge-results-currencies')).toBeNull();

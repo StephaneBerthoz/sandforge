@@ -1,0 +1,354 @@
+import { describe, expect, it, vi } from 'vitest';
+import { parseSoql, selectFrom } from '../../test/memorySoql.js';
+import {
+  ClonePicklists,
+  clonePicklistsLine,
+  picklistsPreviewed,
+  type ClonePicklistPreviewInput,
+  type PicklistsDescribed,
+} from './clonePicklists.js';
+
+type Row = Record<string, unknown>;
+type Field = PicklistsDescribed['fields'][number];
+
+const list = (name: string, values: string[], said: Partial<Field> = {}): Field => ({
+  name,
+  type: 'picklist',
+  createable: true,
+  filterable: true,
+  nillable: true,
+  restrictedPicklist: true,
+  picklistValues: values.map((value) => ({ value, active: true })),
+  ...said,
+});
+const text = (name: string): Field => ({ name, type: 'string', createable: true });
+
+/** Rows of an object settled against its target, and what is said of them. */
+const settled = (objectApiName: string, fields: Field[], rows: Row[], counted?: boolean) => {
+  const picklists = new ClonePicklists();
+  picklists.settle(objectApiName, { fields }, rows, counted);
+  return { rows, said: picklists.changedOf(objectApiName) };
+};
+
+describe('ClonePicklists', () => {
+  it('leaves out a value the target’s list lacks, and says its field and how many records held one', () => {
+    const { rows, said } = settled(
+      'Account',
+      [text('Name'), list('Tier__c', ['Gold', 'Silver'])],
+      [
+        { Name: 'A', Tier__c: 'Gold' },
+        { Name: 'B', Tier__c: 'Bronze' },
+        { Name: 'C', Tier__c: 'Tin' },
+        { Name: 'D', Tier__c: null },
+      ],
+    );
+
+    expect(rows).toEqual([
+      { Name: 'A', Tier__c: 'Gold' },
+      { Name: 'B' },
+      { Name: 'C' },
+      { Name: 'D', Tier__c: null },
+    ]);
+    expect(said).toEqual([
+      {
+        objectApiName: 'Account',
+        field: 'Tier__c',
+        reason: 'not-in-target',
+        values: ['Bronze', 'Tin'],
+        rows: 2,
+      },
+    ]);
+  });
+
+  it('keeps of a multi-select picklist the values the target lists', () => {
+    const { rows, said } = settled(
+      'Account',
+      [list('Tags__c', ['A', 'B'], { type: 'multipicklist' })],
+      [{ Tags__c: 'A;Z' }, { Tags__c: 'Y' }, { Tags__c: 'A;B' }],
+    );
+
+    expect(rows).toEqual([{ Tags__c: 'A' }, {}, { Tags__c: 'A;B' }]);
+    expect(said).toMatchObject([{ field: 'Tags__c', values: ['Y', 'Z'], rows: 2 }]);
+  });
+
+  it('writes the first value of the list in a field the target requires, and none in one it fills itself', () => {
+    const { rows, said } = settled(
+      'Account',
+      [
+        list('Zone__c', ['North', 'South'], { nillable: false }),
+        list('Origin__c', ['Web'], { nillable: false, defaultedOnCreate: true }),
+      ],
+      [{ Zone__c: 'East', Origin__c: 'Fax' }],
+    );
+
+    expect(rows).toEqual([{ Zone__c: 'North' }]);
+    expect(said).toEqual([
+      expect.objectContaining({ field: 'Zone__c', replacedBy: 'North', replacement: 'first' }),
+      expect.not.objectContaining({ replacedBy: expect.anything() }),
+    ]);
+  });
+
+  it('leaves alone what the target takes any value of, what it settles or fills otherwise, and what it says no list of', () => {
+    const row = {
+      Rating: 'Lukewarm',
+      Subject: 'Anything',
+      CurrencyIsoCode: 'XXX',
+      Unknown__c: 'x',
+      Absent__c: 'y',
+      Name: 'Gold',
+    };
+    const { rows, said } = settled(
+      'Task',
+      [
+        list('Rating', ['Hot'], { restrictedPicklist: false }),
+        list('Subject', ['Call'], { type: 'combobox', restrictedPicklist: false }),
+        list('CurrencyIsoCode', ['EUR']),
+        { name: 'Unknown__c', type: 'picklist', createable: true },
+        text('Name'),
+      ],
+      [{ ...row }],
+    );
+
+    expect(rows).toEqual([row]);
+    expect(said).toEqual([]);
+  });
+
+  it('checks a status whose values are records of the target, though its describe calls it unrestricted', () => {
+    const { rows } = settled(
+      'Case',
+      [list('Status', ['New', 'Closed'], { restrictedPicklist: false })],
+      [{ Status: 'Parked' }],
+    );
+
+    expect(rows).toEqual([{}]);
+  });
+
+  it('takes no value of a restricted list the target left empty', () => {
+    const { rows } = settled('Account', [list('Tier__c', [])], [{ Tier__c: 'Gold' }]);
+
+    expect(rows).toEqual([{}]);
+  });
+
+  it('never says a value that holds an address or a number to dial: the field and its records alone', () => {
+    const { said } = settled(
+      'Letter__c',
+      [list('Sent_From__c', ['a@example.com'])],
+      [
+        { Sent_From__c: 'kim@example.com' },
+        { Sent_From__c: '+33 6 12 34 56 78' },
+        { Sent_From__c: 'Old' },
+      ],
+    );
+
+    expect(said).toMatchObject([{ field: 'Sent_From__c', values: ['Old'], rows: 3 }]);
+    expect(clonePicklistsLine(said)).toBe('Sent_From__c on 3, left out');
+  });
+
+  it('settles rows it is not to count, and says nothing of them', () => {
+    const { rows, said } = settled(
+      'Account',
+      [list('Tier__c', ['Gold'])],
+      [{ Tier__c: 'Tin' }],
+      false,
+    );
+
+    expect(rows).toEqual([{}]);
+    expect(said).toEqual([]);
+  });
+
+  it('checks nothing of an object the target did not describe', () => {
+    const picklists = new ClonePicklists();
+    const rows = [{ Tier__c: 'Tin' }];
+
+    picklists.settle('Account', undefined, rows);
+
+    expect(rows).toEqual([{ Tier__c: 'Tin' }]);
+  });
+});
+
+describe('picklistsPreviewed', () => {
+  /** The preview of `Account` between two describes, its records read as the source answers. */
+  const previewOf = async (
+    source: Field[],
+    target: Field[],
+    rows: Row[],
+    more: Partial<ClonePicklistPreviewInput> & {
+      heldBack?: ClonePicklistPreviewInput['objects'][number]['heldBack'];
+      recordTypeInfos?: { source: unknown; target: unknown };
+    } = {},
+  ) => {
+    const { heldBack, recordTypeInfos, ...over } = more;
+    const asked: string[] = [];
+    const log = vi.fn();
+    const said = await picklistsPreviewed({
+      objects: [
+        { objectApiName: 'Account', recordCount: rows.length, ...(heldBack ? { heldBack } : {}) },
+        { objectApiName: 'Contact', recordCount: 0 },
+      ],
+      describes: {
+        source: new Map([
+          ['Account', { fields: source, recordTypeInfos: recordTypeInfos?.source }],
+        ]),
+        target: new Map([
+          ['Account', { fields: target, recordTypeInfos: recordTypeInfos?.target }],
+        ]),
+      },
+      rowsOf: async (name, columns, condition) => {
+        const where = condition === undefined ? '' : ` WHERE ${condition}`;
+        const soql = `SELECT ${columns.join(', ')} FROM ${name}${where}`;
+        asked.push(soql);
+        return selectFrom(rows, parseSoql(soql)).map((row) =>
+          Object.fromEntries(columns.map((column) => [column, row[column] ?? null])),
+        );
+      },
+      log,
+      ...over,
+    });
+    return { said: said.get('Account'), asked, log, others: [...said.keys()] };
+  };
+
+  it('says the values the run would not write, reading the records that hold one alone', async () => {
+    const source = [
+      list('Tier__c', ['Gold', 'Tin']),
+      list('Zone__c', ['North', 'East']),
+      list('Rating', ['Hot'], { restrictedPicklist: false }),
+    ];
+    const target = [
+      list('Tier__c', ['Gold', "Collector's"]),
+      list('Zone__c', ['North'], { nillable: false }),
+      list('Rating', ['Hot'], { restrictedPicklist: false }),
+    ];
+
+    const { said, asked } = await previewOf(source, target, [
+      { Tier__c: 'Gold', Zone__c: 'North', Rating: 'Lukewarm' },
+      { Tier__c: 'Tin', Zone__c: 'North' },
+      { Tier__c: null, Zone__c: 'East' },
+      { Tier__c: 'Tin', Zone__c: 'East' },
+    ]);
+
+    expect(said).toEqual({
+      picklistValuesChanged: [
+        expect.objectContaining({ field: 'Tier__c', values: ['Tin'], rows: 2 }),
+        expect.objectContaining({
+          field: 'Zone__c',
+          values: ['East'],
+          rows: 2,
+          replacedBy: 'North',
+        }),
+      ],
+    });
+    expect(asked).toEqual([
+      "SELECT Tier__c, Zone__c FROM Account WHERE ((Tier__c != null AND Tier__c NOT IN ('Gold', 'Collector\\'s')) OR (Zone__c != null AND Zone__c NOT IN ('North')))",
+    ]);
+  });
+
+  it('says nothing of an object whose values all go in, and reads none without a picklist to check', async () => {
+    const same = [list('Tier__c', ['Gold'])];
+
+    const held = await previewOf(same, same, [{ Tier__c: 'Gold' }]);
+    const none = await previewOf([text('Name')], [text('Name')], [{ Name: 'A' }]);
+
+    expect([held.said, none.said]).toEqual([undefined, undefined]);
+    expect(none.asked).toEqual([]);
+    expect(held.others).toEqual([]);
+  });
+
+  it('reads every record with a value of a multi-select picklist, whose condition no query can say', async () => {
+    const tags = (values: string[]) => [list('Tags__c', values, { type: 'multipicklist' })];
+
+    const { said, asked } = await previewOf(tags(['A', 'Z']), tags(['A']), [
+      { Tags__c: 'A;Z' },
+      { Tags__c: 'A' },
+      { Tags__c: null },
+    ]);
+
+    expect(said).toMatchObject({ picklistValuesChanged: [{ values: ['Z'], rows: 1 }] });
+    expect(asked).toEqual(['SELECT Tags__c FROM Account WHERE (Tags__c != null)']);
+  });
+
+  it('says a value the two orgs write in another case as the run finds it, though a query takes them for one', async () => {
+    const { said, asked } = await previewOf(
+      [list('Tier__c', ['gold'])],
+      [list('Tier__c', ['Gold', 'Silver'])],
+      [{ Tier__c: 'gold' }],
+    );
+
+    expect(asked[0]).toContain("NOT IN ('Silver')");
+    expect(said).toMatchObject({ picklistValuesChanged: [{ values: ['gold'], rows: 1 }] });
+  });
+
+  it('splits lists too long for one query, and reads a field no query filters by of every record', async () => {
+    const long = Array.from({ length: 100 }, (_, i) => `Value number ${i} of the list`);
+    const fields = (values: string[]) => [
+      list('One__c', values),
+      list('Two__c', values),
+      list('Three__c', values.concat(values.map((value) => `${value}, again`))),
+      list('Four__c', ['A'], { filterable: false }),
+    ];
+
+    const { said, asked } = await previewOf(fields(long), fields(long), [
+      { One__c: 'x', Two__c: 'y', Three__c: 'z', Four__c: 'B' },
+    ]);
+
+    expect(asked).toHaveLength(4);
+    expect(asked[2]).toBe('SELECT Three__c FROM Account WHERE (Three__c != null)');
+    expect(asked[3]).toBe('SELECT Four__c FROM Account');
+    expect(said?.picklistValuesChanged?.map(({ field }) => field)).toEqual([
+      'One__c',
+      'Two__c',
+      'Three__c',
+      'Four__c',
+    ]);
+  });
+
+  it('leaves out the records the run holds back for their record type', async () => {
+    const kept = '012S00000000001AAA';
+    const held = '012S00000000002AAA';
+    const types = (...ids: Array<[string, string]>) =>
+      ids.map(([recordTypeId, developerName]) => ({
+        recordTypeId,
+        developerName,
+        name: developerName,
+        available: true,
+        active: true,
+        master: false,
+      }));
+    const fields = (values: string[]) => [
+      list('Tier__c', values),
+      { name: 'RecordTypeId', type: 'reference', createable: true },
+    ];
+
+    const { said } = await previewOf(
+      fields(['Tin']),
+      fields(['Gold']),
+      [
+        { Tier__c: 'Tin', RecordTypeId: kept },
+        { Tier__c: 'Tin', RecordTypeId: held },
+        { Tier__c: 'Tin', RecordTypeId: null },
+      ],
+      {
+        heldBack: { records: 1, why: ['Retired is not in the target.'] },
+        recordTypeInfos: {
+          source: types([kept, 'Current'], [held, 'Retired']),
+          target: types([kept, 'Current']),
+        },
+      },
+    );
+
+    expect(said).toMatchObject({ picklistValuesChanged: [{ rows: 2 }] });
+  });
+
+  it('says what the source would not read, and stops for no object', async () => {
+    const { said, log } = await previewOf(
+      [list('Tier__c', ['Tin'])],
+      [list('Tier__c', ['Gold'])],
+      [{ Tier__c: 'Tin' }],
+      { rowsOf: async () => Promise.reject(new Error('QUERY_TIMEOUT')) },
+    );
+
+    expect(said).toEqual({ picklistsUnread: 'QUERY_TIMEOUT' });
+    expect(log).toHaveBeenCalledWith(
+      'Account: its picklist values could not be read: QUERY_TIMEOUT',
+    );
+  });
+});

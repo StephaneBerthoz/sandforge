@@ -12,6 +12,7 @@ import { CheckpointFirstOption } from '../../../components/ui/CheckpointFirstOpt
 import { ForgeCurrenciesResult } from '../../Forge/ForgeCurrenciesResult';
 import { PriceCurrenciesResult } from '../../Forge/PriceCurrenciesResult';
 import { KeepContactPointsOption } from '../KeepContactPointsOption';
+import { ClonePicklistValues } from './ClonePicklistValues';
 import { formatNumber } from '../../../utils/formatters';
 import { ArrowDown } from 'lucide-react';
 
@@ -48,7 +49,8 @@ export interface ClonePreviewPanelProps {
  * 2. Record counts per object with totals
  * 3. Sample records per object in expandable accordions
  *
- * and, above Execute, the records written in another currency, those held back
+ * and, above Execute, the records written in another currency, the picklist
+ * values the target's lists do not hold, the records held back
  * for a record type the target does not take, the objects the target does not let its user create and the
  * lookups it requires that the source does not have, whose records it will
  * refuse, and whether the clone keeps the email addresses and phone numbers
@@ -96,6 +98,15 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
   const currenciesUnread = previewResult.objects.flatMap((object) =>
     object.currenciesUnread !== undefined
       ? [{ object: object.objectApiName, reason: object.currenciesUnread }]
+      : [],
+  );
+
+  const picklistValues = previewResult.objects.flatMap(
+    (object) => object.picklistValuesChanged ?? [],
+  );
+  const picklistsUnread = previewResult.objects.flatMap((object) =>
+    object.picklistsUnread !== undefined
+      ? [{ object: object.objectApiName, reason: object.picklistsUnread }]
       : [],
   );
 
@@ -299,6 +310,20 @@ export const ClonePreviewPanel: React.FC<ClonePreviewPanelProps> = ({
         >
           {currenciesUnread.map((unread) => (
             <li key={unread.object}>{t('seed.clone.preview.currenciesUnread', unread)}</li>
+          ))}
+        </ul>
+      )}
+
+      {/* A picklist value the target's list lacks: sent, it had the whole
+          record refused, after a preview that said nothing of it. */}
+      <ClonePicklistValues changes={picklistValues} planned />
+      {picklistsUnread.length > 0 && (
+        <ul
+          className="flex flex-col gap-0.5 rounded-sm border border-(--sf-border) px-3 py-2 text-xs text-(--sf-text-secondary)"
+          data-testid="clone-preview-picklists-unread"
+        >
+          {picklistsUnread.map((unread) => (
+            <li key={unread.object}>{t('seed.clone.picklists.unread', unread)}</li>
           ))}
         </ul>
       )}

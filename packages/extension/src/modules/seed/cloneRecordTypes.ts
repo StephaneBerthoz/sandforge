@@ -90,7 +90,7 @@ export function mapCloneRecordTypes(
 }
 
 /** What an org's describe says of an object's record types and of their field. */
-interface RecordTypesDescribed {
+export interface RecordTypesDescribed {
   readonly fields: ReadonlyArray<{ readonly name: string; readonly createable?: boolean }>;
   readonly recordTypeInfos?: unknown;
 }
@@ -118,6 +118,28 @@ export function recordTypesWritten(
   describe: RecordTypesDescribed | undefined,
 ): RecordTypeAvailability[] {
   return recordTypeFieldOf(describe)?.createable === false ? [] : recordTypesRead(describe);
+}
+
+/**
+ * Whether the run holds back the records of a record type of the source, for
+ * a preview that reads the type of some records: told as
+ * {@link mapCloneRecordTypes} maps the types it writes.
+ */
+export function typesHeldBack(
+  objectApiName: string,
+  source: RecordTypesDescribed | undefined,
+  target: RecordTypesDescribed | undefined,
+): (recordTypeId: string) => boolean {
+  const [read, written] = [recordTypesRead(source), recordTypesWritten(target)];
+  const known = new Map<string, boolean>();
+  return (RecordTypeId) => {
+    let held = known.get(RecordTypeId);
+    if (held === undefined) {
+      held = mapCloneRecordTypes(objectApiName, [{ RecordTypeId }], read, written)[0] !== undefined;
+      known.set(RecordTypeId, held);
+    }
+    return held;
+  };
 }
 
 /** The records of an object a clone will not write, for the record types they carry. */

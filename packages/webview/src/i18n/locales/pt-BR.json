@@ -1925,6 +1925,18 @@
         "insertedOf_one": "{{inserted}}/{{count}} inserido",
         "insertedOf_other": "{{inserted}}/{{count}} inseridos"
       },
+      "picklists": {
+        "title": "Valores de lista de opções não gravados como foram lidos",
+        "hint": "A lista do campo na org de destino não tem estes valores, e a org recusa um registro que traga um deles. Cada um foi deixado de fora do registro ou, em um campo que a org de destino exige, substituído pelo primeiro valor da lista. Para tê-los na próxima clonagem, adicione-os à lista nessa org.",
+        "plannedTitle": "Valores de lista de opções que a clonagem não gravará como foram lidos",
+        "plannedHint": "A lista do campo na org de destino não tem estes valores, e a org recusa um registro que traga um deles. A clonagem deixa cada um de fora do registro ou, em um campo que a org de destino exige, grava no lugar o primeiro valor da lista. Para mantê-los, adicione-os à lista nessa org e refaça a pré-visualização.",
+        "leftOut_one": "{{field}} em {{formatted}} registro: {{values}}, deixado de fora",
+        "leftOut_other": "{{field}} em {{formatted}} registros: {{values}}, deixado de fora",
+        "replaced_one": "{{field}} em {{formatted}} registro: {{values}}, substituído por {{value}}",
+        "replaced_other": "{{field}} em {{formatted}} registros: {{values}}, substituído por {{value}}",
+        "notShown": "um endereço ou um número de telefone, não exibido aqui",
+        "unread": "Não foi possível ler os valores de lista de opções de {{object}} na org de origem ({{reason}}): a clonagem verifica cada registro ao gravá-lo, e seus resultados informam os valores deixados de fora."
+      },
       "wizard": {
         "stepObjects": "Selecionar objetos",
         "stepPreview": "Pré-visualização",

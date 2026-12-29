@@ -1925,6 +1925,18 @@
         "insertedOf_one": "{{inserted}}/{{count}} inserted",
         "insertedOf_other": "{{inserted}}/{{count}} inserted"
       },
+      "picklists": {
+        "title": "Picklist values not written as read",
+        "hint": "The field's list in the target org does not hold these values, and it refuses a record that carries one. Each was left out of its record, or, in a field the target org requires, replaced by the first value of the list. To have them in your next clone, add them to the list there.",
+        "plannedTitle": "Picklist values the clone will not write as read",
+        "plannedHint": "The field's list in the target org does not hold these values, and it refuses a record that carries one. The clone leaves each out of its record, or, in a field the target org requires, writes the first value of the list instead. To keep them, add them to the list there, then preview again.",
+        "leftOut_one": "{{field}} on {{formatted}} record: {{values}}, left out",
+        "leftOut_other": "{{field}} on {{formatted}} records: {{values}}, left out",
+        "replaced_one": "{{field}} on {{formatted}} record: {{values}}, replaced by {{value}}",
+        "replaced_other": "{{field}} on {{formatted}} records: {{values}}, replaced by {{value}}",
+        "notShown": "an address or a phone number, not shown here",
+        "unread": "The picklist values of {{object}} could not be read in the source org ({{reason}}): the clone checks each record as it writes it, and its results say the values left out."
+      },
       "wizard": {
         "stepObjects": "Select objects",
         "stepPreview": "Preview",

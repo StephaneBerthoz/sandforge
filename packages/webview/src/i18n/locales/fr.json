@@ -1925,6 +1925,18 @@
         "insertedOf_one": "{{inserted}}/{{count}} inséré",
         "insertedOf_other": "{{inserted}}/{{count}} insérés"
       },
+      "picklists": {
+        "title": "Valeurs de liste de sélection non écrites telles que lues",
+        "hint": "La liste du champ dans l'org cible n'a pas ces valeurs, et l'org refuse un enregistrement qui en porte une. Chacune a été laissée de côté, ou, dans un champ que l'org cible exige, remplacée par la première valeur de la liste. Pour les avoir dans votre prochain clonage, ajoutez-les à cette liste.",
+        "plannedTitle": "Valeurs de liste de sélection que le clonage n'écrira pas telles que lues",
+        "plannedHint": "La liste du champ dans l'org cible n'a pas ces valeurs, et l'org refuse un enregistrement qui en porte une. Le clonage laisse chacune de côté, ou, dans un champ que l'org cible exige, écrit à sa place la première valeur de la liste. Pour les garder, ajoutez-les à cette liste, puis refaites l'aperçu.",
+        "leftOut_one": "{{field}} sur {{formatted}} enregistrement : {{values}}, laissé de côté",
+        "leftOut_other": "{{field}} sur {{formatted}} enregistrements : {{values}}, laissé de côté",
+        "replaced_one": "{{field}} sur {{formatted}} enregistrement : {{values}}, remplacé par {{value}}",
+        "replaced_other": "{{field}} sur {{formatted}} enregistrements : {{values}}, remplacé par {{value}}",
+        "notShown": "une adresse ou un numéro de téléphone, non affiché ici",
+        "unread": "Les valeurs de liste de sélection de {{object}} n'ont pas pu être lues dans l'org source ({{reason}}) : le clonage vérifie chaque enregistrement au moment de l'écrire, et ses résultats disent les valeurs laissées de côté."
+      },
       "wizard": {
         "stepObjects": "Sélection objets",
         "stepPreview": "Aperçu",
