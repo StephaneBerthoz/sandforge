@@ -1,3 +1,4 @@
+import React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { SeedAutomationPreview, SeedContactPointRules } from '@sandforge/shared';
@@ -18,13 +19,18 @@ const RULES: SeedContactPointRules = {
 };
 const CONTACTS = [{ objectApiName: 'Contact', fields: ['LastName', 'Email'] }];
 
-const notice = (contactPointRules: SeedContactPointRules | undefined, written = CONTACTS) => (
+const notice = (
+  contactPointRules: SeedContactPointRules | undefined,
+  written = CONTACTS,
+  over: Partial<React.ComponentProps<typeof SeedContactPointRulesNotice>> = {},
+) => (
   <SeedContactPointRulesNotice
     automation={{
       preview: { ...(contactPointRules ? { contactPointRules } : {}) } as SeedAutomationPreview,
     }}
     orgName="dev1"
     written={written}
+    {...over}
   />
 );
 
@@ -55,6 +61,33 @@ describe('SeedContactPointRulesNotice', () => {
     expect(container.innerHTML).toBe('');
     rerender(notice(RULES, [{ objectApiName: 'Contact', fields: ['LastName'] }]));
     expect(container.innerHTML).toBe('');
+  });
+
+  it('names no rule the mute lifts once its box is ticked, and names it again unticked', () => {
+    const automation = {
+      preview: {
+        contactPointRules: RULES,
+        mute: {
+          assign: [{ permissionSet: 'Quiet', label: 'Quiet', permissions: ['Skip_All'] }],
+          silenced: [],
+          stillRuns: [],
+          alsoLifts: [
+            {
+              objectApiName: 'Contact',
+              kind: 'validationRule',
+              name: 'Email_Format',
+              permission: 'Skip_Rules',
+              permissionSet: 'Quiet',
+            },
+          ],
+        },
+      } as unknown as SeedAutomationPreview,
+    };
+    const { container, rerender } = render(notice(RULES, CONTACTS, { automation, muted: true }));
+    expect(container.innerHTML).toBe('');
+
+    rerender(notice(RULES, CONTACTS, { automation, muted: false }));
+    expect(screen.getByTestId('seed-contact-rule-Contact-Email_Format')).toBeTruthy();
   });
 
   it('says a list the org refused to a run that writes an email, and nothing to one that writes none', () => {

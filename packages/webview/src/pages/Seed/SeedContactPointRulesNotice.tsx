@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { rulesMet, writesContactPoints, type WrittenObject } from './contactPointRules';
-import type { SeedAutomationState } from './useSeedAutomation';
+import { seedMutePlanOf, type SeedAutomationState } from './useSeedAutomation';
 
 /** Props of {@link SeedContactPointRulesNotice}. */
 export interface SeedContactPointRulesNoticeProps {
@@ -11,6 +11,8 @@ export interface SeedContactPointRulesNoticeProps {
   orgName: string;
   /** What the run writes, by object. */
   written: readonly WrittenObject[];
+  /** Whether the run mutes the org's automation: a rule the mute lifts refuses none of its records. */
+  muted?: boolean;
 }
 
 /**
@@ -25,9 +27,11 @@ export const SeedContactPointRulesNotice: React.FC<SeedContactPointRulesNoticePr
   automation,
   orgName,
   written,
+  muted = false,
 }) => {
   const { t } = useTranslation();
-  const read = automation.preview?.contactPointRules;
+  const { preview } = automation;
+  const read = preview?.contactPointRules;
   if (!read) return null;
   if (read.unread !== undefined) {
     if (!writesContactPoints(written)) return null;
@@ -37,7 +41,7 @@ export const SeedContactPointRulesNotice: React.FC<SeedContactPointRulesNoticePr
       </p>
     );
   }
-  const rules = rulesMet(read.rules, written);
+  const rules = rulesMet(read.rules, written, muted ? seedMutePlanOf(preview).alsoLifts : []);
   if (rules.length === 0) return null;
   return (
     <div className="flex flex-col gap-1 text-xs" data-testid="seed-contact-rules">

@@ -6,8 +6,9 @@
  * A seed writes every address and number so that it reaches nobody, and a
  * rule of the org may want another form: `\.[A-Z]{2,4}$` refuses a domain
  * under `.example`. The run then sends the record again in another form, and
- * without the field at last. The command's `--dry-run` named these rules;
- * the panel, which has no dry run, named none.
+ * without the field at last. The panel names these rules on its confirmation,
+ * the command on its `--dry-run`, for each entry as it is drawn, and under
+ * `--json`: which rule is one is decided here, once, for all three.
  *
  * Read as an Autopilot plan reads its own (`readPlanValidationRules`): off
  * the formulas, never evaluated, less the rules that hold only on a change of
@@ -15,8 +16,11 @@
  * the run, and is left out.
  */
 import type {
+  AutopilotValidationRule,
+  MutedAutomationAlsoLifted,
   SeedAutomationPreview,
   SeedContactPointFields,
+  SeedContactPointRule,
   SeedContactPointRules,
 } from '@sandforge/shared';
 import { contactPointOf, namesAPhone } from '@sandforge/shared';
@@ -25,7 +29,9 @@ import {
   planRulesReadsOver,
   readPlanValidationRules,
   type ObjectDescribe,
+  type PlanRulesReads,
 } from '../autopilot/autopilotValidationRules.js';
+import { drawnFieldsOf, unreachableRuleLines } from '../forge/stages/contactPointForms.js';
 
 /** What the read goes through: the org's connection. */
 type ContactPointRulesConnection = Parameters<typeof planRulesReadsOver>[0];
@@ -106,6 +112,105 @@ function reasonOf(err: unknown): string {
 }
 
 /**
+ * Whether a rule may refuse the form a seed writes an email or a phone number
+ * in: its formula reads one, and nothing lifts it for the run, neither a
+ * custom permission the user holds nor what the run's mute assigns.
+ */
+function mayRefuseAForm(
+  rule: Pick<AutopilotValidationRule, 'readsUnreachable' | 'held' | 'liftedByMute'>,
+): boolean {
+  return (
+    (rule.readsUnreachable ?? []).length > 0 &&
+    (rule.held ?? []).length === 0 &&
+    rule.liftedByMute === undefined
+  );
+}
+
+/** A rule of a plan's list as a seed names it, with the fields it reads. */
+function namedRule(rule: AutopilotValidationRule, reads: readonly string[]): SeedContactPointRule {
+  const { objectApiName, name, message, field } = rule;
+  return {
+    objectApiName,
+    name,
+    message,
+    ...(field !== undefined ? { field } : {}),
+    reads: [...reads],
+  };
+}
+
+/** The rules the entries of a dry run may meet, told as each entry is drawn. */
+export interface SeedDryRunRules {
+  /**
+   * The lines of an entry: one per rule on an email or a phone number its
+   * records hold that no entry before it was said for, and why the org would
+   * not list its rules, once.
+   */
+  linesOf: (
+    objectApiName: string,
+    records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  ) => Promise<string[]>;
+  /** What was said of every entry so far, as the panel's confirmation is given it. */
+  met: () => SeedContactPointRules;
+}
+
+/**
+ * The rules a dry run names, off the records it draws. An object given twice
+ * is asked about once, and each of its entries told by its own fields: the
+ * second may draw a number where the first drew none.
+ *
+ * @param lifted - What the run's mute lifts beside what it silences
+ *   (`MutePlan.alsoLifts`); absent for a run that does not mute.
+ */
+export function seedDryRunRules(
+  conn: ContactPointRulesConnection,
+  lifted?: readonly MutedAutomationAlsoLifted[],
+): SeedDryRunRules {
+  const over = planRulesReadsOver(conn);
+  const listed = new Map<string, ReturnType<PlanRulesReads['rules']>>();
+  const rulesOf = (objectApiName: string): ReturnType<PlanRulesReads['rules']> => {
+    const key = objectApiName.toLowerCase();
+    const known = listed.get(key) ?? over.rules([objectApiName]);
+    listed.set(key, known);
+    return known;
+  };
+  let held: ReturnType<PlanRulesReads['held']> | undefined;
+  const met = new Map<string, SeedContactPointRule>();
+  let unread: string | undefined;
+  return {
+    linesOf: async (objectApiName, records) => {
+      const drawn = drawnFieldsOf(records);
+      if (drawn.length === 0) return [];
+      const list = await readPlanValidationRules(
+        {
+          rules: () => rulesOf(objectApiName),
+          held: () => (held ??= over.held()),
+          unreachable: async () => drawn,
+        },
+        [objectApiName],
+        lifted,
+      );
+      if (list.unread !== undefined) {
+        if (unread !== undefined) return [];
+        unread = list.unread;
+        return [
+          `the validation rules of the target could not be listed (${unread}): one may refuse ` +
+            'the emails and phone numbers the run writes unreachable',
+        ];
+      }
+      return list.rules.filter(mayRefuseAForm).flatMap((rule) => {
+        const key = `${rule.objectApiName}.${rule.name}`;
+        const said = met.get(key)?.reads ?? [];
+        const reads = rule.readsUnreachable ?? [];
+        if (reads.every((field) => said.includes(field))) return [];
+        met.set(key, namedRule(rule, [...new Set([...said, ...reads])]));
+        return unreachableRuleLines([{ name: rule.name, reads }], drawn);
+      });
+    },
+    met: () => ({ rules: [...met.values()], ...(unread !== undefined ? { unread } : {}) }),
+  };
+}
+
+/**
  * The rules of `objectApiNames` whose formula reads an email or a phone field
  * of the object, or why the org would not list them. Never throws: a
  * confirmation goes on without them.
@@ -119,9 +224,7 @@ export async function readSeedContactPointRules(
     const reads = planRulesReadsOver(conn, describe);
     const list = await readPlanValidationRules(reads, objectApiNames);
     if (list.unread !== undefined) return { rules: [], unread: list.unread };
-    const reading = list.rules.filter(
-      (rule) => (rule.readsUnreachable ?? []).length > 0 && (rule.held ?? []).length === 0,
-    );
+    const reading = list.rules.filter(mayRefuseAForm);
     const required = new Map<string, ReadonlySet<string>>();
     for (const { objectApiName } of reading) {
       if (!required.has(objectApiName)) {
@@ -129,14 +232,11 @@ export async function readSeedContactPointRules(
       }
     }
     return {
-      rules: reading.map(({ objectApiName, name, message, field, readsUnreachable = [] }) => {
-        const asked = readsUnreachable.filter((read) => required.get(objectApiName)?.has(read));
+      rules: reading.map((rule) => {
+        const reads = rule.readsUnreachable ?? [];
+        const asked = reads.filter((read) => required.get(rule.objectApiName)?.has(read));
         return {
-          objectApiName,
-          name,
-          message,
-          ...(field !== undefined ? { field } : {}),
-          reads: [...readsUnreachable],
+          ...namedRule(rule, reads),
           ...(asked.length > 0 ? { required: asked } : {}),
         };
       }),

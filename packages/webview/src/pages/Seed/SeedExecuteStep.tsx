@@ -247,6 +247,7 @@ export const SeedExecuteStep: React.FC<SeedExecuteStepProps> = ({
               contactPoints.checked,
               automation.preview?.contactPointFields,
             )}
+            muted={mute?.checked === true}
           />
         </div>
       )}

@@ -273,6 +273,7 @@ export const ScenarioFlow: React.FC<ScenarioFlowProps> = ({ picked, orgs, onClos
                     objectApiName,
                     fields,
                   }))}
+                  muted={scenario.muteAutomation}
                 />
               )}
               {/* The run's question says its cost, before anything is taken. */}

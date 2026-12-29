@@ -334,15 +334,7 @@ import { holdOutputWhole } from './wholeOutput.js';
 import type { ScenarioPack } from '@sandforge/shared';
 import { readAgentCatalog, type AgentCatalogRead } from '../src/modules/agentforce/agentCatalog.js';
 import { toolingQueryAll, type ToolingQueries } from '../src/modules/seed/scenario/scenarioOrg.js';
-import {
-  toolingQueriesOver,
-  toolingValidationRules,
-} from '../src/modules/forge/TargetGapReader.js';
-import { toolingRetrievesOver } from '../src/modules/forge/TargetAutomationReader.js';
-import {
-  drawnFieldsOf,
-  unreachableRuleLines,
-} from '../src/modules/forge/stages/contactPointForms.js';
+import { seedDryRunRules } from '../src/modules/seed/seedContactPointRules.js';
 import { seedKnowledge, type KnowledgeOrg } from '../src/modules/seed/seedKnowledge.js';
 import {
   keepScenarioRun,
@@ -2764,19 +2756,12 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
   const dryRoles = args.dryRun ? rolesOfADryRun() : undefined;
   /** Ids a dry run gives what it plans, each once across the run. */
   let dryIds = 0;
-  // The target's rules that read an address or a number the seed draws
-  // unreachable, which a dry run names beside the object: a rule of
-  // `\.[A-Z]{2,4}$` refuses a domain under `.example`, a phone rule the drawn
-  // layout. Read once per object, their formulas read and never evaluated.
-  const readRules = args.dryRun
-    ? toolingValidationRules(
-        async (soql) => [...(await toolingQueryAll(toolingOf(conn))(soql))],
-        toolingQueriesOver(conn),
-        toolingRetrievesOver(conn),
-        { reads: true },
-      )
-    : undefined;
-  const rulesNamed = new Set<string>();
+  // The target's rules that may refuse the unreachable form of an address or
+  // a number the seed draws, which a dry run names beside each entry that
+  // draws one: a rule of `\.[A-Z]{2,4}$` refuses a domain under `.example`, a
+  // phone rule the drawn layout. Less those its user is exempt from, or its
+  // mute lifts, as the panel names them; read off their formulas, never evaluated.
+  const formRules = args.dryRun ? seedDryRunRules(conn, mute?.plan?.alsoLifts) : undefined;
   const insert = async (
     orgId: string,
     objectApiName: string,
@@ -2792,13 +2777,8 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
             watchedBy(writePath.duplicateRules, objectApiName),
           ),
       );
-      if (readRules && !rulesNamed.has(objectApiName)) {
-        rulesNamed.add(objectApiName);
-        const drawn = drawnFieldsOf(records);
-        const rules = drawn.length > 0 ? await readRules([objectApiName]).catch(() => []) : [];
-        for (const line of unreachableRuleLines(rules, drawn)) {
-          log(`  [dry-run] ${objectApiName}: ${line}`);
-        }
+      for (const line of (await formRules?.linesOf(objectApiName, records)) ?? []) {
+        log(`  [dry-run] ${objectApiName}: ${line}`);
       }
       // Answered record by record, as the REST path answers: rows placed by
       // key under these are then planned as the run places them.
@@ -3200,6 +3180,9 @@ async function seedMain(argv: string[], hold: (release: () => void) => void): Pr
           // What a real run's mute would assign, silence, leave running and
           // lift beside, as the dry run's lines say it.
           ...(args.dryRun ? dryRunMuteOf(mute) : {}),
+          // The rules of the target its lines name, that may refuse the emails
+          // and the phone numbers it draws: what an assistant reads of them.
+          ...(formRules ? { contactPointRules: formRules.met() } : {}),
           // The checkpoint it took of what it writes before its first write
           // (--checkpoint-first): kept, or deleted once it wrote nothing; of
           // a dry run, what a real run's would hold and cost, and its refusal.

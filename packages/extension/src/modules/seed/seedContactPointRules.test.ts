@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readSeedContactPointRules, readSeedContactPoints } from './seedContactPointRules.js';
+import {
+  readSeedContactPointRules,
+  readSeedContactPoints,
+  seedDryRunRules,
+} from './seedContactPointRules.js';
 
 const ruleId = (n: number): string => `03d${String(n).padStart(12, '0')}AAA`;
 const page = (records: unknown[]) => ({ totalSize: records.length, done: true, records });
@@ -147,6 +151,85 @@ describe('readSeedContactPointRules', () => {
       unread: 'INSUFFICIENT_ACCESS: no Tooling access',
     });
     expect((await readSeedContactPointRules({} as never, ['Contact'])).unread).toBeDefined();
+  });
+});
+
+describe('seedDryRunRules', () => {
+  const EMAIL = [{ LastName: 'Roe', Email: 'ana@courriel.test' }];
+  const LIFTED = {
+    ...EMAIL_FORMAT,
+    formula: `AND(NOT($Permission.Skip_Rules), ${EMAIL_FORMAT.formula})`,
+  };
+
+  it('names the rules the panel names, and no other: held by the user, lifted by the mute, met on a change', async () => {
+    const said = async (held: string[], lifted?: Parameters<typeof seedDryRunRules>[1]) => {
+      const { conn } = orgWith(
+        [LIFTED, { name: 'Email_Kept', object: 'Contact', formula: 'ISCHANGED(Email)' }],
+        held,
+      );
+      const rules = seedDryRunRules(conn, lifted);
+      const lines = await rules.linesOf('Contact', EMAIL);
+      expect(lines).toHaveLength(rules.met().rules.length);
+      // What the panel reads of the same org, whose confirmation knows no mute here.
+      if (!lifted) {
+        expect(rules.met()).toEqual(await readSeedContactPointRules(conn, ['Contact']));
+      }
+      return rules.met().rules.map(({ name }) => name);
+    };
+
+    expect(await said([])).toEqual(['Email_Format']);
+    expect(await said(['Skip_Rules'])).toEqual([]);
+    expect(
+      await said(
+        [],
+        [
+          {
+            objectApiName: 'contact',
+            kind: 'validationRule',
+            name: 'Email_Format',
+            permission: 'Skip_Rules',
+            permissionSet: 'Skip_Rules_Set',
+          },
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it('names a rule again for an entry that draws another field it reads, and asks the org once', async () => {
+    const { conn } = orgWith([
+      { name: 'Mail_Or_Phone', object: 'Contact', formula: 'Email = Phone' },
+    ]);
+    const query = vi.spyOn(
+      (conn as { tooling: { query: (soql: string) => unknown } }).tooling,
+      'query',
+    );
+    const listed = () =>
+      query.mock.calls.filter(([soql]) => soql.includes('FROM ValidationRule WHERE Active = true'))
+        .length;
+    const rules = seedDryRunRules(conn);
+
+    expect(await rules.linesOf('Contact', [{ LastName: 'Roe' }])).toEqual([]);
+    expect(listed()).toBe(0);
+    expect(await rules.linesOf('Contact', EMAIL)).toEqual([
+      expect.stringContaining('validation rule Mail_Or_Phone reads Email, which'),
+    ]);
+    expect(await rules.linesOf('Contact', EMAIL)).toEqual([]);
+    expect(await rules.linesOf('Contact', [{ ...EMAIL[0], Phone: '+33 6 39 98 00 01' }])).toEqual([
+      expect.stringContaining('validation rule Mail_Or_Phone reads Email, Phone, which'),
+    ]);
+    expect(rules.met().rules).toEqual([
+      { objectApiName: 'Contact', name: 'Mail_Or_Phone', message: '', reads: ['Email', 'Phone'] },
+    ]);
+    expect(listed()).toBe(1);
+  });
+
+  it('names the rule when the org would not say what its user holds', async () => {
+    const { conn } = orgWith([LIFTED]);
+    (conn as { query: unknown }).query = async () => {
+      throw new Error('INSUFFICIENT_ACCESS');
+    };
+
+    expect(await seedDryRunRules(conn).linesOf('Contact', EMAIL)).toHaveLength(1);
   });
 });
 

@@ -2369,7 +2369,8 @@ export const TOOLS: readonly ServedTool[] = [
       'with generated rows (objects), as sandforge seed --json does. Run it with dryRun: true ' +
       'first: it reads the org and writes nothing, and says what a real run would meet — the data ' +
       "storage it takes, the emails the org's automation would send, what runs as the records are " +
-      'created. Past the storage the org has left, it says the counts that fit; fit: "share" ' +
+      'created, and under contactPointRules the validation rules that may refuse its emails and ' +
+      'phone numbers. Past the storage the org has left, it says the counts that fit; fit: "share" ' +
       'seeds them, the largest share of every count that fits, and fitWithinMB holds the run to ' +
       'fewer MB still. checkpointFirst takes a checkpoint of what the run writes before its ' +
       'first write, and a dry run says what it would hold and cost. dryRun: false writes, a ' +

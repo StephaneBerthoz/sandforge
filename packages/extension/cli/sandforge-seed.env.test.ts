@@ -289,6 +289,8 @@ describe('a seed run without the environment’s lines', () => {
             // read of the limits, the one call this stand-in sends so.
             sent: 1,
           },
+          // The rules that may refuse its emails and phone numbers: it draws none.
+          contactPointRules: { rules: [] },
         }
       : {
           apiRequests: {

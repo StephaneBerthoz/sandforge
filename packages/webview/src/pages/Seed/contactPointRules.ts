@@ -1,4 +1,8 @@
-import type { SeedContactPointFields, SeedContactPointRule } from '@sandforge/shared';
+import type {
+  MutedAutomationAlsoLifted,
+  SeedContactPointFields,
+  SeedContactPointRule,
+} from '@sandforge/shared';
 import { contactPointOf } from '@sandforge/shared';
 import { contactPointFieldsSet, typesOf, type ContactPointsObject } from './templateContactPoints';
 
@@ -69,10 +73,14 @@ export function writesContactPoints(written: readonly WrittenObject[]): boolean 
  * so: one its template fills, or one the org requires, which the run fills by
  * itself. A rule that reads a field left empty, or kept as the template holds
  * it, is not one the run meets for the form it writes.
+ *
+ * @param lifted - What the run's mute lifts beside what it silences: a rule
+ *   among it refuses nothing.
  */
 export function rulesMet(
   rules: readonly SeedContactPointRule[],
   written: readonly WrittenObject[],
+  lifted: readonly MutedAutomationAlsoLifted[] = [],
 ): SeedContactPointRule[] {
   // Each entry of an object by itself: a field one of them keeps, another may draw.
   const entries = written.map((object) => ({
@@ -80,7 +88,15 @@ export function rulesMet(
     fields: new Set(object.fields.map(key)),
     kept: new Set((object.kept ?? []).map(key)),
   }));
+  const byTheMute = (rule: SeedContactPointRule): boolean =>
+    lifted.some(
+      ({ kind, name, objectApiName }) =>
+        kind === 'validationRule' &&
+        name === rule.name &&
+        key(objectApiName) === key(rule.objectApiName),
+    );
   return rules.flatMap((rule) => {
+    if (byTheMute(rule)) return [];
     const ofObject = entries.filter(({ objectKey }) => objectKey === key(rule.objectApiName));
     const required = new Set((rule.required ?? []).map(key));
     const reads = rule.reads.filter((field) =>

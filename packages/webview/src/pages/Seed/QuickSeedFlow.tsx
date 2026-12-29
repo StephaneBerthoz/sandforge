@@ -264,6 +264,7 @@ export const QuickSeedFlow: React.FC<QuickSeedFlowProps> = ({ quickSeed, orgs, b
                 automation={automation}
                 orgName={runOrgName}
                 written={writtenBy(entries, quickSeed.keepContactPoints, contactPointFields)}
+                muted={quickSeed.muteAutomation}
               />
 
               {/* The addresses and numbers the template sets itself, and the
