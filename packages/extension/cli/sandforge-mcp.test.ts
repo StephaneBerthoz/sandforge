@@ -38,6 +38,7 @@ import { anonymizationWords, briefWords, replayMaskingWords } from './anonymizat
 import { parseReplay } from './checkpointReplay.js';
 import { commandOf } from './invocation.js';
 import { STRUCTURED_BUDGET, TEXT_BUDGET } from './mcpAnswerDigest.js';
+import { rewindAsksLines } from './rewindAsks.js';
 
 import {
   ERROR,
@@ -3354,6 +3355,42 @@ describe('sandforge-mcp: a checkpoint before a run', () => {
     await c.close();
   });
 
+  it('says which parameters of checkpoint_rewind that rewind needs, and what each accepts, never as parameters of the run', async () => {
+    // The clone's own lines name the flags of `sandforge checkpoint rewind`,
+    // which no parameter of clone_record is.
+    const taken = {
+      state: 'taken' as const,
+      checkpointId: CHECKPOINT,
+      undoCannot: [{ objectApiName: 'Case', when: 'beforeParent' as const, fields: ['ContactId'] }],
+      staging: true as const,
+    };
+    const { run } = scripts(() => ({
+      stdout: JSON.stringify({ checkpoint: taken }),
+      stderr: rewindAsksLines(taken, 'SB').join('\n'),
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const text = textOf(
+      await c.call('clone_record', {
+        source: 'SRC',
+        target: 'SB',
+        recordId: '001000000000001AAA',
+        dryRun: false,
+        confirm: 'SB',
+      }),
+    );
+
+    expect(text).toContain(
+      'It is refused without acceptNoUndo: true when it deletes records an undo could not bring ' +
+        'back: Case records whose ContactId names a record it deletes too. Give it only once the ' +
+        'person using you has accepted that an undo leaves them deleted.',
+    );
+    expect(text).toContain('it is refused without acceptStaging: true');
+    expect(text).not.toMatch(/--accept-(no-undo|staging), named above/);
+    await c.close();
+  });
+
   it('says nothing of a rewind after a seed’s dry run, which took no checkpoint', async () => {
     const { run } = scripts(() => ({
       stdout: JSON.stringify({ checkpoint: { state: 'planned' } }),
@@ -4306,6 +4343,38 @@ describe('sandforge-mcp: the draw of a sample of the whole org', () => {
 
 describe('sandforge-mcp: a checkpoint replayed into another org', () => {
   const CHECKPOINT = 'ck-20261101-110000-c3d4';
+
+  it('says how to rewind the other org to the checkpoint a replay took first, with the parameter a sandbox marked Staging asks', async () => {
+    const first = {
+      state: 'taken' as const,
+      checkpointId: 'ck-20261102-090000-e5f6',
+      staging: true as const,
+    };
+    const { run } = scripts(() => ({
+      stdout: JSON.stringify({ checkpoint: { id: CHECKPOINT }, checkpointFirst: first }),
+      stderr: rewindAsksLines(first, 'SB').join('\n'),
+    }));
+    const c = client(run);
+    await c.initialized();
+
+    const text = textOf(
+      await c.call('checkpoint_replay', {
+        checkpoint: CHECKPOINT,
+        target: 'SB',
+        dryRun: false,
+        maxRecords: 3,
+        confirm: 'SB',
+        checkpointFirst: {},
+        acceptStaging: true,
+      }),
+    );
+
+    expect(text).toContain('checkpoint_rewind with checkpoint "ck-20261102-090000-e5f6" returns');
+    expect(text).toContain('it is refused without acceptStaging: true when it deletes records');
+    // The replay was given its own: the line below is the rewind's.
+    expect(text).not.toContain('--accept-staging, named above');
+    await c.close();
+  });
 
   it('runs the dry run of a replay with its choices, the replay with the count its dry run said and --yes once confirmed, and its verification with neither', async () => {
     const { ran, run } = scripts(() => ({ stdout: '{}' }));

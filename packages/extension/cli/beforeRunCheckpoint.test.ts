@@ -29,6 +29,7 @@ import {
   takeBeforeRun,
   type BeforeRunDeps,
 } from '../src/modules/checkpoint/beforeRunCheckpoint.js';
+import { keepStagingMark } from '../src/modules/checkpoint/stagingMarks.js';
 import { CHECKPOINT_STOPPED_WORDS } from '../src/modules/forge/ForgeRunGate.js';
 import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import {
@@ -401,6 +402,20 @@ describe('commandCheckpoints', () => {
     ]);
   });
 
+  it('says of the checkpoint it took that the editor marks its sandbox Staging, whose rewind asks before it deletes', async () => {
+    await keepStagingMark(ORG, true, { root: join(journalDir, 'checkpoints') });
+
+    expect(await port().take(ASK, ESTIMATE)).toEqual({
+      taken: true,
+      checkpoint: { ...TAKEN, staging: true },
+    });
+
+    // Its refusal is the engine's, as it is.
+    const refused = { taken: false as const, refusal: { code: 'DISK', message: 'No room.' } };
+    vi.mocked(takeBeforeRun).mockResolvedValue(refused as never);
+    expect(await port().take(ASK, ESTIMATE)).toBe(refused);
+  });
+
   it('settles it in the same store, saying why one the run wrote nothing after is kept', async () => {
     vi.mocked(settleBeforeRun).mockResolvedValue({
       info: TAKEN,
@@ -500,6 +515,34 @@ describe('what the command says of its checkpoint', () => {
       '  rewind to it: pnpm exec tsx packages/extension/cli/sandforge-checkpoint.ts rewind --org TGT --checkpoint ' +
         'ck-20261030-214000-a1b2 --mute-automation',
     );
+  });
+
+  it('says under the command that rewinds to it when that rewind is refused as printed, and what the flag that lets it go accepts', () => {
+    // A clone of a case and its contact was given the line, and the rewind it
+    // names was refused NO_UNDO: the case goes before the contact it names.
+    const lines = checkpointTakenLines(
+      {
+        ...TAKEN,
+        notHeld: [],
+        undoCannot: [
+          { objectApiName: 'Case', when: 'beforeParent', fields: ['AccountId', 'ContactId'] },
+        ],
+        staging: true,
+      },
+      'TGT',
+      false,
+    );
+
+    // The flags stay out of the command: they are the person's to give.
+    expect(lines[1]).toMatch(/ rewind --org TGT --checkpoint ck-20261030-214000-a1b2$/);
+    expect(lines.slice(2)).toEqual([
+      '  that rewind is refused without --accept-no-undo when it deletes records an undo could ' +
+        'not bring back: Case records whose AccountId or ContactId names a record it deletes ' +
+        'too. The flag accepts that an undo leaves them deleted.',
+      '  TGT is a sandbox marked Staging, which may hold real data. SandForge asks before a ' +
+        'rewind deletes records there, or writes more than 10,000: with --yes, ' +
+        'that rewind is refused without --accept-staging, which accepts it.',
+    ]);
   });
 
   it('says last that the checkpoint was deleted when the run wrote nothing, and nothing when kept', () => {

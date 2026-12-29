@@ -1380,6 +1380,25 @@ export interface RunCheckpointEstimate {
 }
 
 /**
+ * Records of an object that a rewind to a run's checkpoint deletes only once
+ * that was accepted, as the undo of that rewind could not bring them back:
+ *
+ * - `beforeParent`: they go before a record they name in one of `fields`,
+ *   which the org refuses to delete while they live and the rewind deletes
+ *   too: a case, before its contact;
+ * - `otherAccount`: relations of a contact to another account than its own,
+ *   which go before the accounts;
+ * - `parentStays`: Salesforce undeletes them only with their parent, and it
+ *   stays: a product added to an opportunity that was there before.
+ */
+export interface RunCheckpointUndoCannot {
+  objectApiName: string;
+  when: 'beforeParent' | 'otherAccount' | 'parentStays';
+  /** With `beforeParent`, the lookups, by API name. */
+  fields?: string[];
+}
+
+/**
  * The checkpoint a run took before its first write, as the run's result and
  * its history name it: where to rewind to, what it holds, and what it does
  * not. A process killed after the take leaves it ready.
@@ -1401,6 +1420,10 @@ export interface RunCheckpointTaken {
   requests: number;
   added: RunCheckpointObjectNote[];
   notHeld: RunCheckpointObjectNote[];
+  /** What the undo of a rewind to it could not bring back; absent when it holds no such object. */
+  undoCannot?: RunCheckpointUndoCannot[];
+  /** Taken by a command line, of a sandbox the editor marks Staging: its rewind asks first. */
+  staging?: true;
 }
 
 /**

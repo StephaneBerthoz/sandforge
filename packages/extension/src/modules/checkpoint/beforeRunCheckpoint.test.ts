@@ -817,6 +817,21 @@ describe('the checkpoint a take before a run kept', () => {
     expect(beforeRunTakenOf(scope, { ...kept, requests: undefined }).requests).toBe(68);
   });
 
+  it('names the objects whose records a rewind to it deletes for good: a case before the account it names', () => {
+    // The relations of contacts are held unasked: they go with the contacts.
+    const checkpoint = checkpointOf(['Case', 'AccountContactRelation', 'Account']);
+    checkpoint.objects[0].restrictParents = ['AccountId'];
+
+    const taken = beforeRunTakenOf(scope, {
+      checkpoint,
+      estimate: { records: 4, apiRequests: 68, apiRequestsLeft: 14_000, seconds: 3, bytes: 4_000 },
+    });
+
+    expect(taken.undoCannot).toEqual([
+      { objectApiName: 'Case', when: 'beforeParent', fields: ['AccountId'] },
+    ]);
+  });
+
   it('is deleted again and refused when it holds none of the objects the run writes', async () => {
     const store = storeOf();
 

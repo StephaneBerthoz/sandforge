@@ -187,16 +187,21 @@ const ASKED_ACTS = {
 /** The acts {@link stagingRefusal} words. */
 export type StagingAct = keyof typeof ASKED_ACTS;
 
+/** That an org is a sandbox marked Staging, and what SandForge asks before there. */
+export function stagingAsks(orgName: string, act: StagingAct): string {
+  return `${stagingWords(orgName)} SandForge asks before ${ASKED_ACTS[act].before}`;
+}
+
 /**
  * The refusal of an act in a sandbox marked Staging that nobody answered the
  * guard's question of, as the command line lifts it.
  */
 export function stagingRefusal(orgName: string, act: StagingAct): CheckpointRefusal {
-  const { before, refused, toGoOn }: AskedAct = ASKED_ACTS[act];
+  const { refused, toGoOn }: AskedAct = ASKED_ACTS[act];
   return {
     code: 'STAGING_UNCONFIRMED',
     message:
-      `${stagingWords(orgName)} SandForge asks before ${before}. ${refused} refused; give ` +
+      `${stagingAsks(orgName, act)}. ${refused} refused; give ` +
       `--accept-staging to ${toGoOn} all the same. No record was written.`,
   };
 }

@@ -852,6 +852,41 @@ describe('sandforge-empty: what a count leaves out, said', () => {
     );
   });
 
+  it('says under the rewind to the checkpoint it took first the flag that rewind needs in a sandbox marked Staging', () => {
+    const result = {
+      runId: 'em-20261112-100000-abcd',
+      status: 'success' as const,
+      hard: false,
+      passes: [],
+      totals: { deleted: 0, gone: 0, refused: 0, notReached: 0 },
+      undo: { offered: true as const },
+      checkpoint: {
+        state: 'taken' as const,
+        checkpointId: 'ck-20261112-095900-a1b2',
+        name: 'Before emptying objects 2026-11-12 09:59 UTC',
+        takenAt: '2026-11-12T09:59:00.000Z',
+        expiresAt: null,
+        objects: ['Account'],
+        records: 2,
+        bytes: 1_000,
+        requests: 9,
+        added: [],
+        notHeld: [],
+      },
+      notes: [],
+      startedAt: '2026-11-12T10:00:00.000Z',
+      finishedAt: '2026-11-12T10:00:01.000Z',
+    };
+
+    const marked = runLines('DEV', result, true);
+    const at = marked.findIndex((line) => line.startsWith('checkpoint taken first: '));
+
+    expect(marked[at + 1]).toMatch(
+      /^ {2}DEV is a sandbox marked Staging, .* refused without --accept-staging, which accepts it\.$/,
+    );
+    expect(runLines('DEV', result).join('\n')).not.toContain('--accept-staging');
+  });
+
   it('says what blocks stays, what it keeps of an emptied object, and those going along that block', async () => {
     const lines = await linesOf((preview) => ({
       passes: preview.passes.map((pass) =>

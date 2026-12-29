@@ -153,6 +153,7 @@ import {
 import { offDiskResult, summaryWords } from './mcpRunOffDisk.js';
 import { runWouldBeRefused, WOULD_BE_REFUSED_WORDS } from './mcpRunWouldBeRefused.js';
 import { readMessageLines } from './messageLines.js';
+import { rewindHint, withoutRewindAsks } from './rewindAsks.js';
 import {
   planWrittenRefusal,
   refusedRunWords,
@@ -1014,19 +1015,6 @@ function removalHint(module: 'seed' | 'forge', answer: unknown): string[] {
   const run = module === 'seed' ? runFile : journal;
   return typeof run === 'string'
     ? [`run_remove with module "${module}" and run "${run}" takes this run back.`]
-    : [];
-}
-
-/** The checkpoint a run took first and kept, which `checkpoint_rewind` returns the org to. */
-function rewindHint(answer: unknown): string[] {
-  if (typeof answer !== 'object' || answer === null) return [];
-  const { checkpoint } = answer as { checkpoint?: { state?: unknown; checkpointId?: unknown } };
-  return checkpoint?.state === 'taken' && typeof checkpoint.checkpointId === 'string'
-    ? [
-        `checkpoint_rewind with checkpoint "${checkpoint.checkpointId}" returns the org to how it ` +
-          'was before this run, and takes back what anyone did since on the objects it holds: ' +
-          'checkpoint_preview says what it would do first.',
-      ]
     : [];
 }
 
@@ -3750,7 +3738,9 @@ export const TOOLS: readonly ServedTool[] = [
         `(${commandOf('checkpoint')} replay … --no-real-data). mask: true replays it masked.`,
     },
     after: (args, answer, context) =>
-      args.dryRun === true ? replayWriteHint(args, answer, context.writeOrgs) : [],
+      args.dryRun === true
+        ? replayWriteHint(args, answer, context.writeOrgs)
+        : rewindHint({ checkpoint: objectOf(answer).checkpointFirst }),
     beforeStart: (args, _prepared, launch) => keepReplayValues(args, launch),
     // Whatever its code: a configuration a replay lacks is a refusal, exit 1.
     settle: async (args, _prepared, settling) => {
@@ -4675,7 +4665,7 @@ function resultPartsOf(
         'tool answers it.',
     );
   }
-  const text = `${ran.stderr}\n${ran.stdout}`;
+  const text = withoutRewindAsks(`${ran.stderr}\n${ran.stdout}`);
   for (const [flag, param] of Object.entries(served.flags)) {
     if (!names(text, flag)) continue;
     added.push(

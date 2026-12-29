@@ -103,6 +103,7 @@ import type {
   TakeRequest,
   TakeScope,
 } from './takeCheckpoint.js';
+import { undoCannotAhead } from './undoCannotAhead.js';
 
 /** The steps of a run's write path, in their order. */
 export const WRITE_PATH_STEPS = [
@@ -647,6 +648,16 @@ export function beforeRunTakenOf(scope: BeforeRunScope, kept: BeforeRunKept): Ru
     checkpoint.objects.map(({ objectApiName }) => objectApiName),
     checkpoint.scope.leftOut,
   );
+  // Of what the run and the target's automation write: an object held only as
+  // every checkpoint holds it goes with the records it hangs from.
+  const unasked = new Set(
+    held.added.flatMap(({ objectApiName, code }) =>
+      code === 'heldUnasked' ? [objectApiName] : [],
+    ),
+  );
+  const undoCannot = undoCannotAhead(
+    checkpoint.objects.filter(({ objectApiName }) => !unasked.has(objectApiName)),
+  );
   return {
     state: 'taken',
     checkpointId: checkpoint.checkpointId,
@@ -659,6 +670,7 @@ export function beforeRunTakenOf(scope: BeforeRunScope, kept: BeforeRunKept): Ru
     requests: kept.requests?.total ?? kept.estimate.apiRequests,
     added: held.added,
     notHeld: held.notHeld,
+    ...(undoCannot.length > 0 ? { undoCannot } : {}),
   };
 }
 

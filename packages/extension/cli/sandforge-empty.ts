@@ -74,6 +74,7 @@ import { emptyVerdict } from './moduleVerdicts.js';
 import { maskingsOfStore } from './maskingsOfStore.js';
 import { reasonLines } from './removal/reasonLines.js';
 import { relayedBy } from './relayWords.js';
+import { rewindAsksLines } from './rewindAsks.js';
 import { lostSessionFirst } from './lostSession.js';
 import { refusedJson, refusedLine, wouldBeRefusedLine, type RunRefusal } from './runRefused.js';
 import {
@@ -869,8 +870,12 @@ function accessLines(answer: EmptyPreviewAnswer): string[] {
   return lines;
 }
 
-/** The lines a run says once it ended. */
-export function runLines(target: string, result: DataOpsEmptyRunResult): string[] {
+/**
+ * The lines a run says once it ended.
+ *
+ * @param staging - Whether the org is a sandbox marked Staging.
+ */
+export function runLines(target: string, result: DataOpsEmptyRunResult, staging = false): string[] {
   if (result.runId === '') return result.notes;
   const lines = [
     `${result.resumed ? 'took up' : 'emptied'} ${target}: ${result.runId}, ${result.status}` +
@@ -915,6 +920,7 @@ export function runLines(target: string, result: DataOpsEmptyRunResult): string[
       `checkpoint taken first: ${result.checkpoint.name} (${result.checkpoint.checkpointId}); ` +
         `${commandOf('checkpoint')} rewind --org ${target} --checkpoint ${result.checkpoint.checkpointId} ` +
         'returns the objects it holds to it',
+      ...rewindAsksLines(staging ? { staging } : {}, target),
     );
   } else if (result.checkpoint?.state === 'deleted') {
     lines.push('the checkpoint taken first was deleted again: the run deleted nothing');
@@ -1282,7 +1288,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
         endWith(emptyExitCode(result.status, sent.stoppedBy));
       } else {
         const result = payloadOf(sent.answer).result as DataOpsEmptyRunResult;
-        for (const line of runLines(args.target, result)) say(line);
+        for (const line of runLines(args.target, result, org.staging)) say(line);
         answerJson({
           runId: args.runId,
           result,
@@ -1383,7 +1389,7 @@ export async function main(argv: string[] = process.argv, deps: EmptyCliDeps = {
     copyAudit(hostConfig, args.audit);
     if (sent.answer.outcome !== 'answered') throw stopOf(sent.answer, 'The run', sent.stoppedBy);
     const result = payloadOf(sent.answer).result as DataOpsEmptyRunResult;
-    for (const line of runLines(args.target, result)) say(line);
+    for (const line of runLines(args.target, result, org.staging)) say(line);
     if (result.runId !== '') say(`journal: ${journals.root}`);
     answerJson({
       ...summary,

@@ -61,6 +61,7 @@ import type { SyncRunKept } from '../src/modules/sync/SyncRunCreations.js';
 import type { TypedTarget } from './targetKind.js';
 import type { SfOrg } from './sfSession.js';
 import { commandOf } from './invocation.js';
+import { rewindAsksLines } from './rewindAsks.js';
 import { saidLines } from './saidLine.js';
 
 // ─── The options ─────────────────────────────────────────────────────────────
@@ -452,7 +453,7 @@ export function commandCheckpoints(input: CommandCheckpointsInput): CommandCheck
     async take(ask, planned, options = {}) {
       const engine = await import('../src/modules/checkpoint/beforeRunCheckpoint.js');
       const { deps: made, org } = await depsOf();
-      return engine.takeBeforeRun(
+      const outcome = await engine.takeBeforeRun(
         {
           ...made,
           ...(options.signal ? { signal: options.signal } : {}),
@@ -462,6 +463,10 @@ export function commandCheckpoints(input: CommandCheckpointsInput): CommandCheck
         requestOf(ask),
         planned,
       );
+      const { orgMarkedStaging } = await import('../src/modules/checkpoint/stagingMarks.js');
+      return outcome.taken && (await orgMarkedStaging(input.org.id, made.store.root))
+        ? { taken: true, checkpoint: { ...outcome.checkpoint, staging: true } }
+        : outcome;
     },
     async settle(taken, wrote) {
       const engine = await import('../src/modules/checkpoint/beforeRunCheckpoint.js');
@@ -547,6 +552,7 @@ export function checkpointTakenLines(
       `${taken.objects.length} object(s), ${taken.records} record(s), ${keptUntil(taken.expiresAt)}`,
     `  rewind to it: ${commandOf('checkpoint')} rewind --org ${target} --checkpoint ` +
       `${taken.checkpointId}${muted ? ' --mute-automation' : ''}`,
+    ...rewindAsksLines(taken, target),
     ...taken.notHeld.map(
       ({ objectApiName, reason }) => `  not in the checkpoint: ${objectApiName} — ${reason}`,
     ),

@@ -289,7 +289,13 @@ describe('docs/modules/checkpoint.md', () => {
     for (const flag of printed) expect(before).toContain(flag);
     const named = [...prose(before).matchAll(/(?<![\w-])(--[a-z][a-z-]*)/g)].map((m) => m[1]);
     const simulations = ['--dry-run', '--plan-only'];
-    expect(named.filter((flag) => !printed.has(flag) && !simulations.includes(flag))).toEqual([]);
+    // What the run says beside the command that rewinds to it, which is never asked by the run.
+    const asks = source('packages/extension/cli/rewindAsks.ts');
+    const ofTheRewind = ['--accept-no-undo', '--accept-staging', '--yes', '--json'];
+    for (const flag of ofTheRewind) expect(asks).toContain(flag);
+    expect(
+      named.filter((flag) => ![...printed, ...simulations, ...ofTheRewind].includes(flag)),
+    ).toEqual([]);
 
     expect(DEFAULTS).toContain(
       'CHECKPOINT_BEFORE_RUN_KEEP_DAYS = { default: 7, min: 0, max: 3_650 }',
