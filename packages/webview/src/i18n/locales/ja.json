@@ -5193,6 +5193,10 @@
     "allCarriedHeldBack": "行を保留するオブジェクト: {{objects}}",
     "allCarriedFields": "項目を除外するオブジェクト: {{objects}}",
     "clearCarried": "これらの選択を解除",
+    "templateChoice": {
+      "still": "次の実行で匿名化する個人情報の項目は、引き続きテンプレート「{{name}}」の選択に従います。選ばれていない項目は、ソースのままターゲットに書き込まれます。",
+      "drop": "この選択を解除"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "グラフ検出は、{{target}} が作成できる {{source}} のすべてのオブジェクトを一覧にし、そのレコード数を数えます。",
     "allPreviewBodyNoTarget": "グラフ検出は、ターゲット組織が作成できる {{source}} のすべてのオブジェクトを一覧にし、そのレコード数を数えます。",
@@ -5657,6 +5661,11 @@
       "planTab": "プラン",
       "anonymizationTab": "個人データ",
       "anonymizeTheseFields_other": "探索で見つかった個人情報の項目 {{count}} 件を匿名化",
+      "anonymizePicked": "探索で見つかった個人情報の項目 {{found}} 件のうち {{anonymized}} 件を匿名化",
+      "fieldsAsRead_other": "個人情報の項目 {{count}} 件は、ソースのままターゲットに書き込まれます。",
+      "fieldsAsReadNeutralized": "そのうちメールアドレスと電話番号は、それでも無効化されます。",
+      "fieldsChosenBy": "この実行で匿名化する項目は、テンプレート「{{name}}」で選ばれたものです。",
+      "anonymizeThemAll": "すべて匿名化",
       "anonymizationOff": "オフ：実行はこれらの項目をソースのまま書き込みます。フォームで保持しない限り、メールアドレスと電話番号はそれでも無効化されます。",
       "complianceTab": "コンプライアンス",
       "metadataTab": "メタデータ",
@@ -5843,6 +5852,7 @@
           "none": "検出では個人情報の項目は見つかりませんでした。",
           "on_other": "個人情報の項目が {{count}} 件見つかり、書き込み時に匿名化されます。",
           "off_other": "個人情報の項目が {{count}} 件見つかり、ソースのまま書き込まれます。",
+          "partly_other": "見つかった個人情報の項目 {{found}} 件のうち {{anonymized}} 件を匿名化し、{{count}} 件はソースのまま書き込みます。",
           "texts_other": "人の名前として読める値があるテキスト項目が {{count}} 件あります。",
           "textsReading": "テキストに人の名前があるかどうかを読み取っています…",
           "textsUnread": "テキストに人の名前があるかどうかは読み取れていません。",
@@ -5863,7 +5873,7 @@
           "emails": "メールが送信される可能性があります。"
         },
         "controls": {
-          "none": "この実行に設定はありません。",
+          "none": "除外、条件、対応付け、所有者、上限の設定はありません。",
           "set_other": "この実行の設定: {{count}} 件。"
         }
       },

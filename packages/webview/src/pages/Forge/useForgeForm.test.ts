@@ -1027,6 +1027,35 @@ describe('applying a saved template', () => {
     });
   });
 
+  it('lets what it chose of the personal fields go once a starter template or a past run replaces it', () => {
+    const { result } = renderHook(() => useForgeForm());
+    const anonymizing: ForgeTemplate = {
+      ...TEMPLATE,
+      anonymization: {
+        ...TEMPLATE.anonymization!,
+        fields: [{ objectApiName: 'Contact', fieldNames: ['LastName'] }],
+      },
+    };
+    const chosen = (): unknown[] => {
+      const state = useForgeStore.getState();
+      return [state.anonymizeChoicesFrom, state.anonymizeFieldChoices, state.anonymizationPresetId];
+    };
+    act(() => void result.current.applyTemplate(anonymizing));
+    expect(chosen()).toEqual([
+      'Weekly accounts',
+      [{ objectApiName: 'Contact', fieldNames: ['LastName'] }],
+      'preset:gdpr-default',
+    ]);
+
+    act(() => result.current.selectStarterTemplate('builtin:account-360'));
+    expect(result.current.selectedTemplate).toBe('builtin:account-360');
+    expect(chosen()).toEqual([null, null, '']);
+
+    act(() => void result.current.applyTemplate(anonymizing));
+    act(() => result.current.applyHistoryConfig({ ...TEMPLATE.config }));
+    expect(chosen()).toEqual([null, null, '']);
+  });
+
   it('discovers its input with its options, from the source picked now', () => {
     const { result } = renderHook(() => useForgeForm());
     act(() => {

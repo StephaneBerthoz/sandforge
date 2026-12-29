@@ -609,6 +609,12 @@ export interface ForgeState {
     template?: string | null,
   ) => void;
   /**
+   * Let go of what a template chose of the personal fields, its preset and
+   * its fields: the next run takes those discovery finds. Nothing when no
+   * template chose any.
+   */
+  dropTemplateChoice: () => void;
+  /**
    * Whether the run copies the files of the records it clones, how large a
    * file it copies, and whether the user accepted that files are copied as
    * they are. Kept apart from `config`: a template or a past run never brings
@@ -1849,6 +1855,16 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
     anonymizeChoicesFrom: string | null = null,
   ): void {
     set({ anonymizeFieldChoices, anonymizeChoicesOf, anonymizeChoicesFrom });
+  },
+
+  dropTemplateChoice(): void {
+    set((state) => ({
+      anonymizeFieldChoices: null,
+      anonymizeChoicesOf: null,
+      anonymizeChoicesFrom: null,
+      // Its preset goes with it; one picked in Review is the user's own.
+      ...(state.anonymizeChoicesFrom !== null ? { anonymizationPresetId: '' } : {}),
+    }));
   },
 
   addLog(entry: ForgeLogEntry): void {

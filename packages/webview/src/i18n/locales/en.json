@@ -5647,6 +5647,10 @@
     "allCarriedHeldBack": "Rows held back on: {{objects}}",
     "allCarriedFields": "Fields left out on: {{objects}}",
     "clearCarried": "Remove these choices",
+    "templateChoice": {
+      "still": "The template “{{name}}” still chooses the personal fields the next run anonymizes: those it left out go into the target as the source holds them.",
+      "drop": "Drop this choice"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Discovery lists every object of {{source}} that {{target}} can create, and counts their records.",
     "allPreviewBodyNoTarget": "Discovery lists every object of {{source}} that the target org can create, and counts their records.",
@@ -6151,6 +6155,12 @@
       "anonymizationTab": "Personal data",
       "anonymizeTheseFields_one": "Anonymize the {{count}} personal field discovery found",
       "anonymizeTheseFields_other": "Anonymize the {{count}} personal fields discovery found",
+      "anonymizePicked": "Anonymize {{anonymized}} of the {{found}} personal fields discovery found",
+      "fieldsAsRead_one": "{{count}} personal field goes into the target as the source holds it.",
+      "fieldsAsRead_other": "{{count}} personal fields go into the target as the source holds them.",
+      "fieldsAsReadNeutralized": "Email addresses and phone numbers among them are neutralized all the same.",
+      "fieldsChosenBy": "The template “{{name}}” chose the fields this run anonymizes.",
+      "anonymizeThemAll": "Anonymize them all",
       "anonymizationOff": "Off: the run writes these fields as the source holds them. Email addresses and phone numbers are neutralized all the same, unless the form keeps them.",
       "complianceTab": "Compliance",
       "metadataTab": "Metadata",
@@ -6371,6 +6381,8 @@
           "on_other": "{{count}} personal fields found, anonymized as the run writes them.",
           "off_one": "{{count}} personal field found, written as the source holds it.",
           "off_other": "{{count}} personal fields found, written as the source holds them.",
+          "partly_one": "{{anonymized}} of the {{found}} personal fields found anonymized, {{count}} written as the source holds it.",
+          "partly_other": "{{anonymized}} of the {{found}} personal fields found anonymized, {{count}} written as the source holds them.",
           "texts_one": "{{count}} text field holds what reads as a name.",
           "texts_other": "{{count}} text fields hold what reads as a name.",
           "textsReading": "The texts are being read for names…",
@@ -6394,7 +6406,7 @@
           "emails": "Emails may go out."
         },
         "controls": {
-          "none": "Nothing set on this run.",
+          "none": "No exclusion, filter, mapping, owner or cap set.",
           "set_one": "{{count}} setting on this run.",
           "set_other": "{{count}} settings on this run."
         }

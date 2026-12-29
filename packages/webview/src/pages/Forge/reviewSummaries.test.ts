@@ -276,6 +276,33 @@ describe('the line of each row', () => {
     ).toBe('個人情報の項目が 1 件見つかり、書き込み時に匿名化されます。');
   });
 
+  it('Anonymization: says how many of them the run takes, and how many it writes as they are', async () => {
+    const said = {
+      personalFields: 139,
+      anonymizes: true,
+      picked: { anonymized: 2, left: 137 },
+    };
+    expect(anonymizationRowSaid(i18n.t as TFunction, said)).toEqual({
+      summary:
+        '2 of the 139 personal fields found anonymized, 137 written as the source holds them.',
+      state: 'toRead',
+    });
+    // All of them taken, or none written anonymized: said as before.
+    expect(
+      anonymizationRowSaid(i18n.t as TFunction, {
+        ...said,
+        picked: { anonymized: 139, left: 0 },
+      }).summary,
+    ).toBe('139 personal fields found, anonymized as the run writes them.');
+    expect(anonymizationRowSaid(i18n.t as TFunction, { ...said, anonymizes: false }).summary).toBe(
+      '139 personal fields found, written as the source holds them.',
+    );
+    await i18n.changeLanguage('fr');
+    expect(anonymizationRowSaid(i18n.t as TFunction, said).summary).toBe(
+      '2 des 139 champs personnels trouvés anonymisés, 137 écrits tels que la source les détient.',
+    );
+  });
+
   it('Compliance: says the verdict of the framework chosen', () => {
     expect(
       complianceRowSaid(i18n.t as TFunction, {

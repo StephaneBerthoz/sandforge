@@ -2782,6 +2782,76 @@ for (const theme of SCANNED_THEMES) {
       expectNoViolations(await checkAccessibility(page));
     });
 
+    test('Forge with a template applied, back on the Record tab: its choice of personal fields said on the form, then in Review with the fields it leaves', async ({
+      page,
+    }) => {
+      await navigateToModule(bridge, page, 'forge', 'forge-page', { theme, orgs: true });
+      await bridge.waitForMessage('forge:templates:list', { timeout: 10_000 });
+      await answerAll(page, 'forge:templates:list', 'forge:templates:list:response', {
+        templates: [
+          {
+            ...FORGE_SAVED_TEMPLATE,
+            anonymization: {
+              rules: FORGE_SAVED_TEMPLATE.anonymization.rules,
+              fields: [{ objectApiName: 'Contact', fieldNames: ['LastName'] }],
+            },
+          },
+        ],
+      });
+      await page.getByTestId('forge-tab-template').click();
+      await page.getByTestId(`forge-template-apply-${FORGE_SAVED_TEMPLATE.id}`).click();
+      await page.waitForSelector('[data-testid="forge-template-applied"]', { timeout: 10_000 });
+      await expect(page.getByTestId('forge-template-choice')).toHaveCount(0);
+
+      await page.getByTestId('forge-tab-record').click();
+      await expect(page.getByTestId('forge-template-choice')).toContainText(
+        `“${FORGE_SAVED_TEMPLATE.name}” still chooses the personal fields`,
+      );
+      await toMiddle(page, 'forge-template-choice');
+      const form = await checkAccessibility(page);
+      expectNoViolations(form);
+      expect(
+        await contrastMeasuredIn(page, form, '[data-testid="forge-template-choice"]'),
+      ).toBeGreaterThan(0);
+
+      await page.getByTestId('forge-input-record').fill(fakeId('003', 1));
+      await page.getByTestId('forge-discover-btn').click();
+      await page.waitForSelector('[data-testid="forge-discovery-loading"]', { timeout: 10_000 });
+      const personal = ['FirstName', 'LastName', 'Email'];
+      await answerAll(page, 'forge:discover', 'forge:discover:response', {
+        graph: {
+          ...FORGE_TWO_NODE_GRAPH,
+          nodes: FORGE_TWO_NODE_GRAPH.nodes.map((node) =>
+            node.objectApiName === 'Contact'
+              ? { ...node, piiFields: personal, anonymizeFields: personal }
+              : node,
+          ),
+        },
+      });
+      await page.getByTestId('forge-execute-btn').click();
+      await page.getByTestId('forge-review').waitFor({ timeout: 10_000 });
+      await expect(page.getByTestId('review-row-anonymization-summary')).toContainText(
+        '1 of the 3 personal fields found anonymized, 2 written as the source holds them.',
+      );
+      await page.getByTestId('tab-anonymization').click();
+      await page.getByTestId('anonymization-as-read-list').locator('summary').click();
+      await expect(page.getByTestId('anonymization-as-read-list')).toContainText(
+        'Contact: FirstName, Email',
+      );
+      await toMiddle(page, 'anonymization-as-read');
+      const review = await checkAccessibility(page);
+      expectNoViolations(review);
+      expect(
+        await contrastMeasuredIn(page, review, '[data-testid="anonymization-as-read"]'),
+      ).toBeGreaterThan(0);
+
+      await page.getByTestId('anonymization-take-all').click();
+      await expect(page.getByTestId('anonymization-as-read')).toHaveCount(0);
+      await expect(page.getByTestId('review-row-anonymization-summary')).toContainText(
+        '3 personal fields found, anonymized as the run writes them.',
+      );
+    });
+
     test('Forge Template tab saying why imported templates are not listed yet', async ({
       page,
     }) => {

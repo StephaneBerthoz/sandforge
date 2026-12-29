@@ -10,6 +10,7 @@ import { findForgeAnonymizationPreset } from '@sandforge/shared';
 const mockSetAnonymizationRule = vi.fn();
 const mockSetPresetId = vi.fn();
 const mockApplyPreset = vi.fn();
+const mockDropTemplateChoice = vi.fn();
 /** The preset the store holds; a template may have brought it back. */
 const mockPreset = vi.hoisted(() => ({ id: '' }));
 /** Whether the run anonymizes, as its config says. */
@@ -42,7 +43,7 @@ const mockGraph = {
       progress: 0,
       included: true,
       piiFields: ['Email', 'Phone'],
-      anonymizeFields: [],
+      anonymizeFields: ['Email', 'Phone'],
       level: 0,
       successCount: 0,
       failureCount: 0,
@@ -60,7 +61,7 @@ const mockGraph = {
       progress: 0,
       included: true,
       piiFields: ['FirstName'],
-      anonymizeFields: [],
+      anonymizeFields: ['FirstName'],
       level: 1,
       successCount: 0,
       failureCount: 0,
@@ -87,6 +88,9 @@ vi.mock('../../stores/useForgeStore', () => {
         anonymizationPresetId: mockPreset.id,
         setAnonymizationPresetId: mockSetPresetId,
         applyAnonymizationPreset: mockApplyPreset,
+        dropTemplateChoice: mockDropTemplateChoice,
+        anonymizeChoicesFrom: null,
+        templateSetAside: null,
         config: {
           anonymizePII: mockAnonymize.on,
           ...(mockAnonymize.everything ? { anonymizationMode: 'everything' } : {}),
@@ -115,6 +119,7 @@ describe('ReviewAnonymizationTab', () => {
         {
           ...mockGraph.nodes[1],
           piiFields: ['FirstName', 'Reference__c'],
+          anonymizeFields: ['FirstName', 'Reference__c'],
           orgClassified: {
             Reference__c: { complianceGroups: ['GDPR'], classification: 'PII' },
           },

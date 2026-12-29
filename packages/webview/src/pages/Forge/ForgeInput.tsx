@@ -34,6 +34,7 @@ import { ForgeOrgCard } from './ForgeOrgCard';
 import { ForgeDepthChips } from './ForgeDepthChips';
 import { ForgeOptionToggles } from './ForgeOptionToggles';
 import { starterTemplateKeys } from './forgeUtils';
+import { TemplateChoiceNote } from './TemplateChoiceNote';
 import { extractRecordId } from '../../utils/recordId';
 import { orgDisplayName } from '@sandforge/shared';
 import { PartSuspense } from '../../components/ui/PartSuspense';
@@ -428,7 +429,7 @@ export const ForgeInput: React.FC = () => {
                       <ForgeTemplatePanel
                         manager={templates}
                         selectedTemplate={form.selectedTemplate}
-                        onSelectTemplate={form.setSelectedTemplate}
+                        onSelectTemplate={form.selectStarterTemplate}
                         onApplyTemplate={form.applyTemplate}
                         orgs={form.orgs}
                       />
@@ -683,6 +684,13 @@ export const ForgeInput: React.FC = () => {
             keepContactPoints={form.keepContactPoints}
             onKeepContactPointsChange={form.setKeepContactPoints}
           />
+
+          {form.anonymize && (
+            <TemplateChoiceNote
+              onTemplateTab={form.inputMode === 'template'}
+              everything={form.everythingByDefault}
+            />
+          )}
 
           {/* CTA -- gradient Discover button */}
           <button

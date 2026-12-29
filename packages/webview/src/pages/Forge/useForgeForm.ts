@@ -160,6 +160,11 @@ export interface ForgeFormState {
   setSoqlQuery: (q: string) => void;
   selectedTemplate: string;
   setSelectedTemplate: (id: string) => void;
+  /**
+   * Select a starter template. What a saved template applied before it chose
+   * of the personal fields goes: one template is the run's at a time.
+   */
+  selectStarterTemplate: (id: string) => void;
 
   /* Depth */
   depth: ForgeDepth;
@@ -430,6 +435,7 @@ export function useForgeForm(): ForgeFormState {
   const setAnonymizationRules = useForgeStore((s) => s.setAnonymizationRules);
   const setAnonymizationPresetId = useForgeStore((s) => s.setAnonymizationPresetId);
   const setAnonymizeFieldChoices = useForgeStore((s) => s.setAnonymizeFieldChoices);
+  const dropTemplateChoice = useForgeStore((s) => s.dropTemplateChoice);
   const setFileCopy = useForgeStore((s) => s.setFileCopy);
   const orgs = useOrgStore((s) => s.orgs);
   const selectedOrgId = useOrgStore((s) => s.selectedOrgId);
@@ -1064,6 +1070,14 @@ export function useForgeForm(): ForgeFormState {
   /** Discover, then run what discovery answers with, as Review would send it. */
   const handleCloneDirectly = useCallback(() => startDiscovery(true), [startDiscovery]);
 
+  const selectStarterTemplate = useCallback(
+    (id: string): void => {
+      setSelectedTemplate(id);
+      dropTemplateChoice();
+    },
+    [dropTemplateChoice],
+  );
+
   /** Quick-start path: starter template selected → synthetic graph, no BFS. */
   const builtinTplCandidate = useMemo(() => {
     if (inputMode !== 'template') return null;
@@ -1107,6 +1121,8 @@ export function useForgeForm(): ForgeFormState {
       startRunFrom.current(config);
       takeCarriedFiles();
       setGraph(buildSyntheticForgeGraph(objects));
+      // Review names no preset over fields it did not choose.
+      setAnonymizationPresetId('');
       requestForgePlan();
       setPhase('review');
     });
@@ -1126,6 +1142,7 @@ export function useForgeForm(): ForgeFormState {
     takeCarriedFiles,
     startRunFrom,
     setGraph,
+    setAnonymizationPresetId,
     setPhase,
   ]);
 
@@ -1300,12 +1317,12 @@ export function useForgeForm(): ForgeFormState {
       offToTheSource(config);
       setCarried(carriedChoices(config));
       setCarriedFiles(null);
-      setAnonymizeFieldChoices(null);
+      dropTemplateChoice();
       // The preview describes the record id that was in the field a moment
       // ago; keeping it would caption the new one with the old one's counts.
       resetPreview();
     },
-    [applyRunOptions, offToTheSource, resetPreview, setAnonymizeFieldChoices],
+    [applyRunOptions, offToTheSource, resetPreview, dropTemplateChoice],
   );
 
   /**
@@ -1367,6 +1384,7 @@ export function useForgeForm(): ForgeFormState {
     setSoqlQuery,
     selectedTemplate,
     setSelectedTemplate,
+    selectStarterTemplate,
     depth,
     setDepth,
     customDepth,

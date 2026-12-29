@@ -8,6 +8,8 @@ import type {
 import {
   graphToReadAgain,
   leftAsReadBy,
+  personalFieldsLeft,
+  personalFieldsPicked,
   withClassificationBefore,
   withPersonalFieldsRead,
 } from './forgePersonalFields';
@@ -105,6 +107,30 @@ describe('leftAsReadBy', () => {
     expect(leftAsReadBy(run({ anonymizePII: false }), CONFIG)).toEqual({});
     expect(leftAsReadBy({ ...run(), sourceOrgId: 'org-other' }, CONFIG)).toEqual({});
     expect(leftAsReadBy({ ...run(), config: undefined }, CONFIG)).toEqual({});
+  });
+});
+
+describe('personalFieldsPicked', () => {
+  it('counts what the run takes, and names what it writes as the source holds it, by object', () => {
+    const picked = personalFieldsPicked(
+      graphOf(node('Contact'), node('Lead', { anonymizeFields: ['Email', 'Phone'] })),
+    );
+
+    expect(picked).toEqual({
+      found: 4,
+      anonymized: 3,
+      left: [{ objectApiName: 'Contact', fields: ['Phone'] }],
+    });
+    expect(personalFieldsLeft(picked)).toBe(1);
+  });
+
+  it('counts nothing of an object left out of the run, nor as copied a field its rows leave out', () => {
+    expect(
+      personalFieldsPicked(graphOf(node('Contact'), node('Lead', { included: false })), {
+        Contact: ['Phone'],
+      }),
+    ).toEqual({ found: 2, anonymized: 1, left: [] });
+    expect(personalFieldsPicked(null)).toEqual({ found: 0, anonymized: 0, left: [] });
   });
 });
 

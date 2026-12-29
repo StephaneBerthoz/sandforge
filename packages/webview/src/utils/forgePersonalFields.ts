@@ -66,6 +66,46 @@ export function leftAsReadBy(
   );
 }
 
+/** Of the personal fields discovery found, those a run that anonymizes takes and those it leaves. */
+export interface PersonalFieldsPicked {
+  /** The personal fields of the objects the run takes. */
+  found: number;
+  /** Of them, those it anonymizes. */
+  anonymized: number;
+  /** Those it writes as the source holds them, by object; none when it takes them all. */
+  left: Array<{ objectApiName: string; fields: string[] }>;
+}
+
+/**
+ * What a run that anonymizes does of the personal fields of `graph`: a
+ * template, a preset or a field unticked in its object's details leaves some
+ * as the source holds them, and the count of those found said nothing of it.
+ *
+ * @param excluded - The fields the run leaves out, by object: written by no
+ *   row, they are not copied either.
+ */
+export function personalFieldsPicked(
+  graph: Pick<ForgeGraph, 'nodes'> | null,
+  excluded: FieldsByObject = {},
+): PersonalFieldsPicked {
+  const picked: PersonalFieldsPicked = { found: 0, anonymized: 0, left: [] };
+  for (const node of graph?.nodes ?? []) {
+    if (!node.included) continue;
+    const anonymized = new Set(node.anonymizeFields);
+    const out = new Set(excluded[node.objectApiName]);
+    const fields = node.piiFields.filter((field) => !anonymized.has(field) && !out.has(field));
+    picked.found += node.piiFields.length;
+    picked.anonymized += node.piiFields.filter((field) => anonymized.has(field)).length;
+    if (fields.length > 0) picked.left.push({ objectApiName: node.objectApiName, fields });
+  }
+  return picked;
+}
+
+/** How many fields `picked` leaves as the source holds them. */
+export function personalFieldsLeft({ left }: PersonalFieldsPicked): number {
+  return left.reduce((sum, { fields }) => sum + fields.length, 0);
+}
+
 /**
  * `graph` with the personal fields the extension read of its objects: those a
  * node did not name yet join it, selected when the run anonymizes, but for

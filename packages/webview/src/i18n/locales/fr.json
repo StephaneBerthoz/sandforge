@@ -5647,6 +5647,10 @@
     "allCarriedHeldBack": "Lignes retenues sur : {{objects}}",
     "allCarriedFields": "Champs écartés sur : {{objects}}",
     "clearCarried": "Retirer ces choix",
+    "templateChoice": {
+      "still": "Le modèle « {{name}} » choisit toujours les champs personnels que la prochaine exécution anonymise : ceux qu'il a laissés arrivent dans la cible tels que la source les détient.",
+      "drop": "Retirer ce choix"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "La découverte liste chaque objet de {{source}} que {{target}} peut créer, et compte ses enregistrements.",
     "allPreviewBodyNoTarget": "La découverte liste chaque objet de {{source}} que l'org cible peut créer, et compte ses enregistrements.",
@@ -6151,6 +6155,12 @@
       "anonymizationTab": "Données personnelles",
       "anonymizeTheseFields_one": "Anonymiser le {{count}} champ personnel trouvé par la découverte",
       "anonymizeTheseFields_other": "Anonymiser les {{count}} champs personnels trouvés par la découverte",
+      "anonymizePicked": "Anonymiser {{anonymized}} des {{found}} champs personnels trouvés par la découverte",
+      "fieldsAsRead_one": "{{count}} champ personnel arrive dans la cible tel que la source le détient.",
+      "fieldsAsRead_other": "{{count}} champs personnels arrivent dans la cible tels que la source les détient.",
+      "fieldsAsReadNeutralized": "Les adresses e-mail et les numéros de téléphone parmi eux sont neutralisés malgré tout.",
+      "fieldsChosenBy": "Le modèle « {{name}} » a choisi les champs que cette exécution anonymise.",
+      "anonymizeThemAll": "Les anonymiser tous",
       "anonymizationOff": "Désactivé : l'exécution écrit ces champs tels que la source les contient. Les adresses e-mail et les numéros de téléphone sont neutralisés malgré tout, sauf si le formulaire les garde.",
       "complianceTab": "Conformité",
       "metadataTab": "Métadonnées",
@@ -6371,6 +6381,8 @@
           "on_other": "{{count}} champs personnels trouvés, anonymisés quand l'exécution les écrit.",
           "off_one": "{{count}} champ personnel trouvé, écrit tel que la source le détient.",
           "off_other": "{{count}} champs personnels trouvés, écrits tels que la source les détient.",
+          "partly_one": "{{anonymized}} des {{found}} champs personnels trouvés anonymisés, {{count}} écrit tel que la source le détient.",
+          "partly_other": "{{anonymized}} des {{found}} champs personnels trouvés anonymisés, {{count}} écrits tels que la source les détient.",
           "texts_one": "{{count}} champ texte contient ce qui se lit comme un nom.",
           "texts_other": "{{count}} champs texte contiennent ce qui se lit comme un nom.",
           "textsReading": "Les textes sont en cours de lecture, à la recherche de noms…",
@@ -6394,7 +6406,7 @@
           "emails": "Des e-mails peuvent partir."
         },
         "controls": {
-          "none": "Rien de réglé sur cette exécution.",
+          "none": "Aucun réglage d'exclusion, de filtre, de mappage, de propriétaire ni de plafond.",
           "set_one": "{{count}} réglage sur cette exécution.",
           "set_other": "{{count}} réglages sur cette exécution."
         }

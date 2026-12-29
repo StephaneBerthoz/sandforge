@@ -56,8 +56,12 @@ function makeNode(overrides: Partial<ForgeGraphNode> = {}): ForgeGraphNode {
 
 const defaultGraph: ForgeGraph = {
   nodes: [
-    makeNode({ objectApiName: 'Account', piiFields: ['Email'] }),
-    makeNode({ objectApiName: 'Contact', piiFields: ['Phone', 'FirstName'] }),
+    makeNode({ objectApiName: 'Account', piiFields: ['Email'], anonymizeFields: ['Email'] }),
+    makeNode({
+      objectApiName: 'Contact',
+      piiFields: ['Phone', 'FirstName'],
+      anonymizeFields: ['Phone', 'FirstName'],
+    }),
   ],
   edges: [],
   totalRecords: 200,

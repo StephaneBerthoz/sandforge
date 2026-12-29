@@ -5647,6 +5647,10 @@
     "allCarriedHeldBack": "Zurückgehaltene Zeilen in: {{objects}}",
     "allCarriedFields": "Ausgelassene Felder in: {{objects}}",
     "clearCarried": "Diese Entscheidungen entfernen",
+    "templateChoice": {
+      "still": "Die Vorlage „{{name}}“ bestimmt weiterhin, welche personenbezogenen Felder der nächste Lauf anonymisiert: Die übrigen gelangen so ins Ziel, wie die Quelle sie enthält.",
+      "drop": "Diese Auswahl entfernen"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "Die Ermittlung listet jedes Objekt von {{source}} auf, das {{target}} erstellen kann, und zählt seine Datensätze.",
     "allPreviewBodyNoTarget": "Die Ermittlung listet jedes Objekt von {{source}} auf, das die Ziel-Org erstellen kann, und zählt seine Datensätze.",
@@ -6151,6 +6155,12 @@
       "anonymizationTab": "Personendaten",
       "anonymizeTheseFields_one": "Das {{count}} von der Ermittlung gefundene personenbezogene Feld anonymisieren",
       "anonymizeTheseFields_other": "Die {{count}} von der Ermittlung gefundenen personenbezogenen Felder anonymisieren",
+      "anonymizePicked": "{{anonymized}} der {{found}} von der Ermittlung gefundenen personenbezogenen Felder anonymisieren",
+      "fieldsAsRead_one": "{{count}} personenbezogenes Feld gelangt so ins Ziel, wie die Quelle es enthält.",
+      "fieldsAsRead_other": "{{count}} personenbezogene Felder gelangen so ins Ziel, wie die Quelle sie enthält.",
+      "fieldsAsReadNeutralized": "E-Mail-Adressen und Telefonnummern darunter werden trotzdem neutralisiert.",
+      "fieldsChosenBy": "Die Vorlage „{{name}}“ hat die Felder gewählt, die dieser Lauf anonymisiert.",
+      "anonymizeThemAll": "Alle anonymisieren",
       "anonymizationOff": "Aus: Der Lauf schreibt diese Felder so, wie die Quelle sie enthält. E-Mail-Adressen und Telefonnummern werden trotzdem neutralisiert, es sei denn, das Formular behält sie.",
       "complianceTab": "Compliance",
       "metadataTab": "Metadaten",
@@ -6371,6 +6381,8 @@
           "on_other": "{{count}} personenbezogene Felder gefunden, beim Schreiben anonymisiert.",
           "off_one": "{{count}} personenbezogenes Feld gefunden, geschrieben, wie die Quelle es enthält.",
           "off_other": "{{count}} personenbezogene Felder gefunden, geschrieben, wie die Quelle sie enthält.",
+          "partly_one": "{{anonymized}} von {{found}} gefundenen personenbezogenen Feldern anonymisiert, {{count}} geschrieben, wie die Quelle es enthält.",
+          "partly_other": "{{anonymized}} von {{found}} gefundenen personenbezogenen Feldern anonymisiert, {{count}} geschrieben, wie die Quelle sie enthält.",
           "texts_one": "{{count}} Textfeld enthält, was sich wie ein Name liest.",
           "texts_other": "{{count}} Textfelder enthalten, was sich wie ein Name liest.",
           "textsReading": "Die Texte werden auf Namen geprüft…",
@@ -6394,7 +6406,7 @@
           "emails": "E-Mails können versendet werden."
         },
         "controls": {
-          "none": "Für diesen Durchlauf ist nichts eingestellt.",
+          "none": "Weder Ausschluss, Filter, Zuordnung, Eigentümer noch Obergrenze eingestellt.",
           "set_one": "{{count}} Einstellung für diesen Durchlauf.",
           "set_other": "{{count}} Einstellungen für diesen Durchlauf."
         }

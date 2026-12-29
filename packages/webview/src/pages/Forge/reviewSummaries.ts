@@ -240,6 +240,11 @@ export function gapsRowSaid(
 export interface AnonymizationRowInput {
   personalFields: number;
   anonymizes: boolean;
+  /**
+   * Of a run that anonymizes, how many of them it takes, and how many it
+   * writes as the source holds them; absent when it takes them all.
+   */
+  picked?: { anonymized: number; left: number };
   /** The texts no rule replaces that hold what reads as someone's name. */
   textsLikeNames?: number;
   /** Whether they are still being read: none found yet is not none. */
@@ -272,10 +277,20 @@ export function anonymizationRowSaid(t: TFunction, input: AnonymizationRowInput)
 /** The personal fields found, and whether the run anonymizes them. */
 function personalFieldsSaid(
   t: TFunction,
-  { personalFields, anonymizes }: AnonymizationRowInput,
+  { personalFields, anonymizes, picked }: AnonymizationRowInput,
 ): ReviewRowSaid {
   if (personalFields === 0) {
     return { summary: t('forgeRun.review.row.anonymization.none'), state: 'ready' };
+  }
+  if (anonymizes && picked && picked.left > 0) {
+    return {
+      summary: t('forgeRun.review.row.anonymization.partly', {
+        count: picked.left,
+        anonymized: picked.anonymized,
+        found: personalFields,
+      }),
+      state: 'toRead',
+    };
   }
   return anonymizes
     ? {

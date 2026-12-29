@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useForgeStore } from '../../stores/useForgeStore';
 import type {
@@ -6,8 +6,11 @@ import type {
   AnonymizationMethod,
   ForgeGraph,
 } from '@sandforge/shared';
-import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
+import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset, orgClassificationLabel, orgClassifiedFieldsOf } from '@sandforge/shared';
 import { OptOutsLeft, OrgClassificationNotes } from './OrgClassificationNotes';
+import { formatNumber } from '../../utils/formatters';
+import { personalFieldsPicked } from '../../utils/forgePersonalFields';
+import { ReviewFieldsAsRead } from './ReviewFieldsAsRead';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
@@ -106,7 +109,13 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
   const anonymizePII = useForgeStore((s) => s.config?.anonymizePII ?? false);
   const everything = useForgeStore((s) => s.config?.anonymizationMode === 'everything');
   const setAnonymizePII = useForgeStore((s) => s.setAnonymizePII);
-  const piiFieldCount = graph?.nodes.reduce((sum, n) => sum + n.piiFields.length, 0) ?? 0;
+  const fieldExclusions = useForgeStore((s) => s.config?.fieldExclusions);
+  const picked = useMemo(
+    () => personalFieldsPicked(graph, fieldExclusions),
+    [graph, fieldExclusions],
+  );
+  const piiFieldCount = picked.found;
+  const partly = anonymizePII && picked.left.length > 0;
 
   return (
     <div data-testid="review-anonymization-tab" className="flex flex-col gap-3">
@@ -117,8 +126,16 @@ export const ReviewAnonymizationTab: React.FC<ReviewAnonymizationTabProps> = ({
           checked={anonymizePII}
           onChange={(e) => setAnonymizePII(e.target.checked)}
         />
-        <span>{t('forgeRun.review.anonymizeTheseFields', { count: piiFieldCount })}</span>
+        <span>
+          {partly
+            ? t('forgeRun.review.anonymizePicked', {
+                anonymized: picked.anonymized,
+                found: piiFieldCount,
+              })
+            : t('forgeRun.review.anonymizeTheseFields', { count: piiFieldCount })}
+        </span>
       </label>
+      {partly && <ReviewFieldsAsRead picked={picked} />}
       {!anonymizePII && (
         <p className="text-xs text-text-secondary" data-testid="anonymization-off">
           {t('forgeRun.review.anonymizationOff')}
@@ -166,14 +183,17 @@ const ReviewAnonymizationMethods: React.FC<ReviewAnonymizationMethodsProps> = ({
   // template, and applying the template brings it back.
   const presetId = useForgeStore((s) => s.anonymizationPresetId);
   const setPresetId = useForgeStore((s) => s.setAnonymizationPresetId);
+  const dropTemplateChoice = useForgeStore((s) => s.dropTemplateChoice);
   const handlePresetChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
       const id = e.target.value;
+      // Picked here, it is the user's: what a template chose goes.
+      dropTemplateChoice();
       setPresetId(id);
       const preset = findForgeAnonymizationPreset(id);
       if (preset) applyPreset(preset.rules);
     },
-    [applyPreset, setPresetId],
+    [applyPreset, dropTemplateChoice, setPresetId],
   );
 
   return (

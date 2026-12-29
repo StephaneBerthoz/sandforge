@@ -5647,6 +5647,10 @@
     "allCarriedHeldBack": "Filas retenidas en: {{objects}}",
     "allCarriedFields": "Campos excluidos en: {{objects}}",
     "clearCarried": "Quitar estas opciones",
+    "templateChoice": {
+      "still": "La plantilla «{{name}}» sigue eligiendo los campos personales que anonimiza la próxima ejecución: los que dejó fuera llegan al destino tal como los tiene el origen.",
+      "drop": "Quitar esta elección"
+    },
     "depthAll": "ALL",
     "allPreviewBody": "El descubrimiento enumera cada objeto de {{source}} que {{target}} puede crear, y cuenta sus registros.",
     "allPreviewBodyNoTarget": "El descubrimiento enumera cada objeto de {{source}} que la org de destino puede crear, y cuenta sus registros.",
@@ -6151,6 +6155,12 @@
       "anonymizationTab": "Datos personales",
       "anonymizeTheseFields_one": "Anonimizar el {{count}} campo personal que encontró el descubrimiento",
       "anonymizeTheseFields_other": "Anonimizar los {{count}} campos personales que encontró el descubrimiento",
+      "anonymizePicked": "Anonimizar {{anonymized}} de los {{found}} campos personales que encontró el descubrimiento",
+      "fieldsAsRead_one": "{{count}} campo personal llega al destino tal como lo tiene el origen.",
+      "fieldsAsRead_other": "{{count}} campos personales llegan al destino tal como los tiene el origen.",
+      "fieldsAsReadNeutralized": "Las direcciones de correo y los números de teléfono entre ellos se neutralizan igualmente.",
+      "fieldsChosenBy": "La plantilla «{{name}}» eligió los campos que esta ejecución anonimiza.",
+      "anonymizeThemAll": "Anonimizarlos todos",
       "anonymizationOff": "Desactivado: la ejecución escribe estos campos tal como los tiene el origen. Las direcciones de correo y los números de teléfono se neutralizan igualmente, salvo que el formulario los conserve.",
       "complianceTab": "Cumplimiento",
       "metadataTab": "Metadatos",
@@ -6371,6 +6381,8 @@
           "on_other": "{{count}} campos personales encontrados, anonimizados al escribirlos la ejecución.",
           "off_one": "{{count}} campo personal encontrado, escrito tal como lo tiene el origen.",
           "off_other": "{{count}} campos personales encontrados, escritos tal como los tiene el origen.",
+          "partly_one": "{{anonymized}} de los {{found}} campos personales encontrados anonimizados, {{count}} escrito tal como lo tiene el origen.",
+          "partly_other": "{{anonymized}} de los {{found}} campos personales encontrados anonimizados, {{count}} escritos tal como los tiene el origen.",
           "texts_one": "{{count}} campo de texto contiene lo que se lee como un nombre.",
           "texts_other": "{{count}} campos de texto contienen lo que se lee como un nombre.",
           "textsReading": "Buscando nombres en los textos…",
@@ -6394,7 +6406,7 @@
           "emails": "Pueden salir correos."
         },
         "controls": {
-          "none": "Nada ajustado en esta ejecución.",
+          "none": "Sin exclusiones, filtros, asignaciones, propietarios ni límites ajustados.",
           "set_one": "{{count}} ajuste en esta ejecución.",
           "set_other": "{{count}} ajustes en esta ejecución."
         }

@@ -30,6 +30,7 @@ import { ReviewAnonymizationTab } from './ReviewAnonymizationTab';
 import { ReviewComplianceTab } from './ReviewComplianceTab';
 import { ReviewMetadataTab, type MetadataRequests } from './ReviewMetadataTab';
 import { ReviewAutomationTab, forgeRunMuteOffer } from './ReviewAutomationTab';
+import { personalFieldsLeft, personalFieldsPicked } from '../../utils/forgePersonalFields';
 import { muteOffered } from '../../utils/muteOffer';
 import { ReviewGapsTab, useUndecidedBlockingGaps } from './ReviewGapsTab';
 import { ReviewPlanLine, ReviewSourceTablesNote } from './ReviewPlanLine';
@@ -224,7 +225,10 @@ export const ForgeReview: React.FC = () => {
   const [focus, setFocus] = useState<string | null>(null);
   const metadataDiffs = useForgeStore((s) => s.metadataDiffs);
 
-  const piiFieldCount = graph?.nodes.reduce((sum, n) => sum + n.piiFields.length, 0) ?? 0;
+  const personalFields = useMemo(
+    () => personalFieldsPicked(graph, config?.fieldExclusions),
+    [graph, config?.fieldExclusions],
+  );
   // A run that anonymizes waits for the files to be accepted as they are.
   const filesBlocked = useForgeStore(filesBlockExecute);
   // And for the source org's classification of its fields, read as soon as
@@ -540,8 +544,12 @@ export const ForgeReview: React.FC = () => {
   const personalDataSaid = personalDataRowSaid(
     t,
     {
-      personalFields: piiFieldCount,
+      personalFields: personalFields.found,
       anonymizes: config?.anonymizePII === true,
+      picked: {
+        anonymized: personalFields.anonymized,
+        left: personalFieldsLeft(personalFields),
+      },
       textsLikeNames: textsLikeNames.fields.length,
       textsReading: textsLikeNames.pending,
       textsNotRead:
