@@ -3,6 +3,7 @@ import type { FC, ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import '../../i18n';
+import { holdForADay } from '../../test/reactHold';
 import { lazyPart } from '../../utils/loadOnce';
 import { PartBoundary } from './PartBoundary';
 import { PartSuspense } from './PartSuspense';
@@ -12,13 +13,9 @@ import { PartSuspense } from './PartSuspense';
  * holds back the content of a boundary after its fallback was shown.
  */
 
-/*
- * A machine busy with other files can take 200 ms over any one of these: a
- * part held back takes 300 ms each time it is tried.
- */
-const TIMED = { retry: 2 };
-
 let root: Root | undefined;
+/** Gives React its clock back, once a test has put it back by a day. */
+let letGo: (() => void) | undefined;
 
 function mount(element: ReactElement): HTMLElement {
   const container = document.createElement('div');
@@ -28,14 +25,12 @@ function mount(element: ReactElement): HTMLElement {
   return container;
 }
 
-/** The milliseconds until `selector` is in `container`, at most two seconds. */
-async function timeUntil(container: HTMLElement, selector: string): Promise<number> {
-  const start = performance.now();
+/** Wait until `selector` is in `container`: ten seconds is a part that never comes. */
+async function comes(container: HTMLElement, selector: string): Promise<void> {
   await vi.waitFor(() => expect(container.querySelector(selector)).not.toBeNull(), {
     interval: 5,
-    timeout: 2000,
+    timeout: 10_000,
   });
-  return performance.now() - start;
 }
 
 /** A part whose code comes, or fails, when the test says so. */
@@ -54,13 +49,15 @@ function partOnItsWay(content: ReactElement): {
 }
 
 afterEach(() => {
+  letGo?.();
+  letGo = undefined;
   flushSync(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = '';
 });
 
 describe('PartSuspense', () => {
-  it('draws a part the moment its code comes, not 300 ms after its wait began', TIMED, async () => {
+  it('draws a part the moment its code comes, not 300 ms after its wait began', async () => {
     const { Part, come } = partOnItsWay(<p id="part">In</p>);
     const container = mount(
       <PartSuspense fallback={<p id="wait">…</p>}>
@@ -68,10 +65,11 @@ describe('PartSuspense', () => {
       </PartSuspense>,
     );
     expect(container.querySelector('#wait')).not.toBeNull();
+    letGo = holdForADay();
 
     come();
 
-    expect(await timeUntil(container, '#part')).toBeLessThan(200);
+    await comes(container, '#part');
     expect(container.querySelector('#wait')).toBeNull();
   });
 
@@ -84,31 +82,51 @@ describe('PartSuspense', () => {
     );
 
     expect(container.querySelector('#wait')?.closest('.invisible')).not.toBeNull();
-    await vi.waitFor(() =>
-      expect(container.querySelector('#wait')?.closest('.invisible')).toBeNull(),
+    await vi.waitFor(
+      () => expect(container.querySelector('#wait')?.closest('.invisible')).toBeNull(),
+      { timeout: 10_000 },
     );
     come();
-    await timeUntil(container, '#part');
+    await comes(container, '#part');
   });
 
-  it(
-    'draws a part that waits for one of its own as soon as that one comes too',
-    TIMED,
-    async () => {
-      const inner = partOnItsWay(<p id="inner">In</p>);
-      const { Part, come } = partOnItsWay(<inner.Part />);
-      const container = mount(
-        <PartSuspense fallback={null}>
-          <Part />
-        </PartSuspense>,
-      );
-      come();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      inner.come();
+  it('draws a part that waits for one of its own as soon as that one comes too', async () => {
+    const inner = partOnItsWay(<p id="inner">In</p>);
+    const drawn = vi.fn();
+    const Outer: FC = () => {
+      drawn();
+      return <inner.Part />;
+    };
+    const { Part, come } = partOnItsWay(<Outer />);
+    const container = mount(
+      <PartSuspense fallback={null}>
+        <Part />
+      </PartSuspense>,
+    );
+    come();
+    await vi.waitFor(() => expect(drawn).toHaveBeenCalled(), { interval: 5, timeout: 10_000 });
+    letGo = holdForADay();
+    inner.come();
 
-      expect(await timeUntil(container, '#inner')).toBeLessThan(200);
-    },
-  );
+    await comes(container, '#inner');
+  });
+
+  it('draws at once a part whose own part came before its wait could listen for it', async () => {
+    // In as it is asked for, which is before the effects of that render have run.
+    const Inner = lazyPart(() => Promise.resolve({ default: () => <p id="inner">In</p> }));
+    const { Part, come } = partOnItsWay(<Inner />);
+    const container = mount(
+      <PartSuspense fallback={<p id="wait">…</p>}>
+        <Part />
+      </PartSuspense>,
+    );
+    expect(container.querySelector('#wait')).not.toBeNull();
+    letGo = holdForADay();
+
+    come();
+
+    await comes(container, '#inner');
+  });
 
   it('hands a part whose code cannot be fetched to the boundary around it', async () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -123,7 +141,7 @@ describe('PartSuspense', () => {
       );
       fail(new TypeError('Failed to fetch dynamically imported module'));
 
-      await timeUntil(container, '[data-testid="part-failed"]');
+      await comes(container, '[data-testid="part-failed"]');
     } finally {
       quiet.mockRestore();
     }

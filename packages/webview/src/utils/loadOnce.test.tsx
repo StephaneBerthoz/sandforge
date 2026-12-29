@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { lazyOnce, loadOnce, loadedNow } from './loadOnce';
+import { lazyOnce, loadedNow, loadOnce, loadsSettled, onLoadSettled } from './loadOnce';
 
 /** A part as its chunk answers it. */
 const PART = { default: () => <div data-testid="the-part" /> };
@@ -64,6 +64,39 @@ describe('loadedNow', () => {
 
     expect(loadedNow(once)).toBe(false);
     await expect(once()).rejects.toThrow('Failed to fetch');
+  });
+});
+
+describe('onLoadSettled', () => {
+  it('calls for each load on its way that comes or fails, until it is stopped', async () => {
+    let come: (part: typeof PART) => void = () => undefined;
+    const coming = loadOnce(() => new Promise<typeof PART>((resolve) => (come = resolve)));
+    let fail: (reason: Error) => void = () => undefined;
+    const failing = loadOnce(() => new Promise<typeof PART>((_, reject) => (fail = reject)));
+    const answers = [coming(), Promise.resolve(failing()).catch(() => undefined)];
+    const told = vi.fn();
+    const untold = vi.fn();
+    onLoadSettled(told, loadsSettled());
+    onLoadSettled(untold, loadsSettled())();
+    expect(told).not.toHaveBeenCalled();
+
+    come(PART);
+    fail(new TypeError('Failed to fetch'));
+    await Promise.all(answers);
+    await Promise.resolve();
+
+    expect(told).toHaveBeenCalledTimes(2);
+    expect(untold).not.toHaveBeenCalled();
+  });
+
+  it('tells at once of a load that settled since the wait was drawn', async () => {
+    const drawn = loadsSettled();
+    await loadOnce(() => Promise.resolve(PART))();
+    const told = vi.fn();
+
+    onLoadSettled(told, drawn);
+
+    expect(told).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
+import { holdForADay } from './test/reactHold';
 import './i18n';
 
 /*
@@ -53,27 +54,17 @@ vi.mock('./i18n/englishNamespaces', async (original) => {
 
 import { PanelRouter, preloadPage } from './PanelRouter';
 
-/** The milliseconds until `selector` is in `container`, at most `limit`. */
-function timeUntil(container: HTMLElement, selector: string, limit = 2000): Promise<number> {
-  const start = performance.now();
-  return new Promise((resolve, reject) => {
-    const seen = () => {
-      if (!container.querySelector(selector)) return false;
-      observer.disconnect();
-      clearTimeout(timer);
-      resolve(performance.now() - start);
-      return true;
-    };
-    const observer = new MutationObserver(() => void seen());
-    const timer = setTimeout(() => {
-      observer.disconnect();
-      reject(new Error(`${selector} not shown within ${limit} ms`));
-    }, limit);
-    if (!seen()) observer.observe(container, { childList: true, subtree: true });
+/** Wait until `selector` is in `container`: ten seconds is a page that never comes. */
+async function comes(container: HTMLElement, selector: string): Promise<void> {
+  await vi.waitFor(() => expect(container.querySelector(selector)).not.toBeNull(), {
+    interval: 5,
+    timeout: 10_000,
   });
 }
 
 let root: Root | undefined;
+/** Gives React its clock back, once a test has put it back by a day. */
+let letGo: (() => void) | undefined;
 
 function mount(element: React.ReactElement): HTMLElement {
   const container = document.createElement('div');
@@ -84,6 +75,8 @@ function mount(element: React.ReactElement): HTMLElement {
 }
 
 afterEach(() => {
+  letGo?.();
+  letGo = undefined;
   flushSync(() => root?.unmount());
   root = undefined;
   document.body.innerHTML = '';
@@ -92,14 +85,14 @@ afterEach(() => {
 describe('PanelRouter, a page shown as soon as it is in', () => {
   it('paints a page the moment its chunk comes, not 300 ms after its wait was shown', async () => {
     const container = mount(<PanelRouter moduleId="help" />);
-    await timeUntil(container, '[data-testid="panel-loading"]');
+    await comes(container, '[data-testid="panel-loading"]');
+    letGo = holdForADay();
 
     help.release();
-    const shownAfter = await timeUntil(container, '[data-testid="page-help"]');
 
-    // React's hold is 300 ms from the wait it showed; a page drawn from its
-    // own loading state is drawn the moment it is in.
-    expect(shownAfter).toBeLessThan(200);
+    // A page drawn from its own loading state is drawn the moment it is in; one
+    // left to React's hold would not come.
+    await comes(container, '[data-testid="page-help"]');
     expect(container.querySelector('[data-testid="panel-loading"]')).toBeNull();
   });
 
@@ -123,7 +116,7 @@ describe('PanelRouter, a page shown as soon as it is in', () => {
         </ErrorBoundary>,
       );
 
-      await timeUntil(container, '[data-testid="error-boundary"]');
+      await comes(container, '[data-testid="error-boundary"]');
       expect(container.querySelector('[data-testid="panel-loading"]')).toBeNull();
     } finally {
       quiet.mockRestore();
@@ -140,7 +133,7 @@ describe('PanelRouter, a page shown as soon as it is in', () => {
         </ErrorBoundary>,
       );
 
-      await timeUntil(container, '[data-testid="error-boundary"]');
+      await comes(container, '[data-testid="error-boundary"]');
       expect(asked.count).toBe(1);
     } finally {
       quiet.mockRestore();

@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useReducer, useState } from 'react';
-import { onLoadSettled } from '../../utils/loadOnce';
+import { loadsSettled, onLoadSettled } from '../../utils/loadOnce';
 
 /** How long a part's code is waited for before its wait is shown. */
 const WAIT_SHOWN_AFTER_MS = 300;
@@ -25,8 +25,10 @@ const PartWait: React.FC<{ onSettled: () => void; children: React.ReactNode }> =
     const timer = setTimeout(() => setShown(true), WAIT_SHOWN_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
-  // After each render: a part drawn may itself wait for one of its own.
-  useEffect(() => onLoadSettled(onSettled));
+  // After each render: a part drawn may itself wait for one of its own, whose
+  // code can come before the browser has let this effect run.
+  const settledWhenDrawn = loadsSettled();
+  useEffect(() => onLoadSettled(onSettled, settledWhenDrawn));
   return <div className={shown ? 'contents' : 'contents invisible'}>{children}</div>;
 };
 

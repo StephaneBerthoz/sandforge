@@ -8,6 +8,9 @@ export interface Thenable<T> {
 /** The loads made by {@link loadOnce} whose module has not come yet. */
 const onTheirWay = new Set<Promise<unknown>>();
 
+/** How many of those loads have settled so far, come or failed. */
+let settledSoFar = 0;
+
 /**
  * `load`, run once for a part's `lazy` and for its preload alike, and answered
  * at once when its module is in.
@@ -36,11 +39,13 @@ export function loadOnce<T>(load: () => Promise<T>): () => Thenable<T> {
       const started = load().then(
         (module) => {
           onTheirWay.delete(started);
+          settledSoFar += 1;
           loaded = { module };
           return module;
         },
         (error: unknown) => {
           onTheirWay.delete(started);
+          settledSoFar += 1;
           loading = undefined;
           throw error;
         },
@@ -68,16 +73,24 @@ export function loadedNow(load: () => Thenable<unknown>): boolean {
   return loaded;
 }
 
+/** How many loads have settled so far: what a wait reads as it is drawn, for {@link onLoadSettled}. */
+export function loadsSettled(): number {
+  return settledSoFar;
+}
+
 /**
  * Calls `call` each time one of the loads now on their way has settled, come
  * or failed: what waits for a part's code draws the part then
- * (`PartSuspense`). The returned function stops the calls.
+ * (`PartSuspense`). `since` is what {@link loadsSettled} answered as the wait
+ * was drawn: a load settled between that and this call is told at once, for
+ * nothing would tell of it later. The returned function stops the calls.
  */
-export function onLoadSettled(call: () => void): () => void {
+export function onLoadSettled(call: () => void, since: number): () => void {
   let current = true;
   const settled = (): void => {
     if (current) call();
   };
+  if (settledSoFar !== since) call();
   for (const load of onTheirWay) load.then(settled, settled);
   return () => {
     current = false;
