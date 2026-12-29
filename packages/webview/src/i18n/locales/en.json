@@ -3129,6 +3129,9 @@
     "resumeRefusedAgain_other": "The org refused {{formatted}} of the records it left for what they hold or what a rule writes, and would refuse them again: change in the org what refuses them first, or mask them with a rule the org takes.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} writes one value for several records, and the org takes each value once.",
+      "mayRepeat": "{{field}}: {{method}} can write the same value for several records, and the org takes each value once.",
+      "others": "A run gives the others a made-up value there.",
+      "each": "A run gives each record a made-up value there.",
       "duplicate": "{{field}}: another record holds what {{method}} writes, and the org takes each value once.",
       "tooLong": "{{field}}: {{method}} writes more characters than the field takes.",
       "picklist": "{{field}}: what {{method}} writes is not on the field's list.",
@@ -3142,6 +3145,7 @@
       "kept_one": "{{formatted}} record keeps what it held there, the rest of it masked.",
       "kept_other": "{{formatted}} records keep what they held there, the rest of them masked.",
       "change": "Method to give the field in a template: {{methods}}.",
+      "changeOrg": "No method writes a value the org takes there: change in the org what refuses these records, then mask them again.",
       "refusedIds": "Refused in {{object}}: {{ids}}.",
       "keptIds": "Still holding a value in {{object}}: {{ids}}.",
       "refusedAgain_one": "The org would refuse {{formatted}} {{object}} record again for the same reason. Change in the org what refuses it, then resume, or mask it with a rule the org takes.",

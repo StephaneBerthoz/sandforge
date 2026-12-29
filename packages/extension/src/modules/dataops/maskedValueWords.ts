@@ -6,7 +6,7 @@
  * nothing told that a rule was the cause, nor which to change.
  */
 
-import type { AnonymizationMethod, MaskedValueInstead } from '@sandforge/shared';
+import type { AnonymizationMethod, MaskedValueAhead, MaskedValueInstead } from '@sandforge/shared';
 import { firstNamed } from './heldBySnapshot.js';
 import { refusedToStay } from './refusedToStay.js';
 import { addValue } from './maskedValues.js';
@@ -51,16 +51,16 @@ export function noteGivenApart(
   tallies: readonly MaskingTally[],
   given: readonly GivenApart[],
 ): void {
-  for (const { objectApiName, fieldApiName: field, method, why: by, records } of given) {
+  for (const { objectApiName, fieldApiName: field, method, why: by, records, methods } of given) {
     const tally = tallies.find((each) => each.objectApiName === objectApiName);
     if (!tally) continue;
     const sum = (tally.values ??= { fields: [], keep: 0, keepIds: [] });
-    addValue(sum.fields, { field, method, by, madeUp: records, emptied: 0, kept: 0 });
+    addValue(sum.fields, { field, method, by, madeUp: records, emptied: 0, kept: 0, methods });
   }
 }
 
 /** Why a field does not hold what its rule writes. */
-function why({ method, by, said }: MaskedValueInstead): string {
+function why({ method, by, said }: Pick<MaskedValueInstead, 'method' | 'by' | 'said'>): string {
   const name = methodName(method);
   switch (by) {
     case 'repeats':
@@ -80,27 +80,57 @@ function why({ method, by, said }: MaskedValueInstead): string {
   }
 }
 
-/** The method to give the field in place of the one that did not go. */
-function whatToChange({ method, by, kept }: MaskedValueInstead): string {
-  const others = (...methods: AnonymizationMethod[]): string => {
-    const names = methods.filter((each) => each !== method).map(methodName);
+/**
+ * What to change, where one method does; what the org would have to, where a
+ * record keeps its value and none does. Nothing to say where the run wrote
+ * what the org takes and no method would by itself.
+ */
+function whatToChange({ by, kept, methods }: MaskedValueInstead): string {
+  if (methods.length > 0) return ` Give the field ${methodsSaid(by, methods)} in a template.`;
+  return kept > 0
+    ? ' No method writes a value the org takes there: change in the org what refuses them, then mask these records again.'
+    : '';
+}
+
+/** The methods to give a field, in a sentence. */
+function methodsSaid(
+  by: MaskedValueInstead['by'],
+  methods: readonly AnonymizationMethod[],
+): string {
+  const names = methods.filter((each) => each !== 'constant').map(methodName);
+  if (names.length === methods.length) {
     return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
-  };
-  switch (by) {
-    case 'repeats':
-    case 'duplicate':
-      return others('nullify', 'hash', 'fake');
-    case 'required':
-      return others('fake', 'hash');
-    case 'picklist':
-      return `${kept > 0 ? '' : 'Nullify, or '}Constant with a value of its list`;
-    default:
-      // Where a record keeps its value, the org refused it empty and made up.
-      if (kept > 0) return 'Constant with a value the org takes';
-      return method === 'nullify'
-        ? others('fake', 'hash')
-        : 'Nullify, or Constant with a value the org takes';
   }
+  const value = by === 'picklist' ? 'a value of its list' : 'a value the org takes';
+  return `${[...names, ''].join(', ')}${names.length > 0 ? 'or ' : ''}Constant with ${value}`;
+}
+
+/** What a run writes in place of what the rule does, by why the org does not take it. */
+const AHEAD: Readonly<Record<MaskedValueAhead['by'], string>> = {
+  repeats: 'a run gives the others a made-up value there',
+  'too-long': 'a run gives each record a made-up value there',
+  required: 'a run gives each record a made-up value there',
+};
+
+/**
+ * Of an object about to be masked, a line per field whose rule the org does
+ * not take on every record (`valuesAhead`): why, what a run writes instead,
+ * and the method that field takes.
+ */
+export function valuesAheadLines(
+  objectApiName: string,
+  ahead: readonly MaskedValueAhead[] = [],
+): string[] {
+  return ahead.map((value) => {
+    const said =
+      value.by === 'repeats' && value.method !== 'constant'
+        ? `${methodName(value.method)} can write the same value for several records, and the org takes each value once`
+        : why(value);
+    return (
+      `${objectApiName}.${value.field}: ${said}, so ${AHEAD[value.by]}. ` +
+      `Give the field ${methodsSaid(value.by, value.methods)} in a template.`
+    );
+  });
 }
 
 /** Of a run, the fields whose records hold another value than their rule writes, and what to change. */
@@ -116,8 +146,8 @@ export function maskedValuesSentence(tallies: readonly MaskingTally[]): string {
             : []),
         ];
         return (
-          ` ${objectApiName}.${value.field}: ${why(value)}, so ${held.join(', ')}. ` +
-          `Give the field ${whatToChange(value)} in a template.`
+          ` ${objectApiName}.${value.field}: ${why(value)}, so ${held.join(', ')}.` +
+          whatToChange(value)
         );
       }),
     )

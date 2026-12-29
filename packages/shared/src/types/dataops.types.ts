@@ -111,6 +111,18 @@ export interface MaskedValueInstead {
   kept: number;
   /** The words of the validation rule that refused it, those of its first refusal. */
   said?: string;
+  /** The methods to give the field in a template: the org takes what they write. None when no method does. */
+  methods: AnonymizationMethod[];
+}
+
+/** A field whose rule the org does not take on every record, known before a run writes anything. */
+export interface MaskedValueAhead {
+  field: ApiName;
+  /** The method of the rule. */
+  method: AnonymizationMethod;
+  by: Extract<MaskedValueRefusal, 'repeats' | 'too-long' | 'required'>;
+  /** The methods to give the field in a template, as {@link MaskedValueInstead} names them. */
+  methods: AnonymizationMethod[];
 }
 
 /** Anonymization rule configuration */

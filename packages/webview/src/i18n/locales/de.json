@@ -3129,6 +3129,9 @@
     "resumeRefusedAgain_other": "Die Org hat {{formatted}} der übrigen Datensätze wegen ihres Inhalts oder wegen des Werts einer Regel abgelehnt und würde sie erneut ablehnen: Ändern Sie zuerst in der Org, was sie ablehnt, oder maskieren Sie sie mit einer Regel, die die Org annimmt.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} schreibt in mehrere Datensätze denselben Wert, und die Org nimmt jeden Wert nur einmal an.",
+      "mayRepeat": "{{field}}: {{method}} kann in mehrere Datensätze denselben Wert schreiben, und die Org nimmt jeden Wert nur einmal an.",
+      "others": "Ein Lauf gibt den anderen dort einen erfundenen Wert.",
+      "each": "Ein Lauf gibt jedem Datensatz dort einen erfundenen Wert.",
       "duplicate": "{{field}}: Ein anderer Datensatz enthält, was {{method}} schreibt, und die Org nimmt jeden Wert nur einmal an.",
       "tooLong": "{{field}}: {{method}} schreibt mehr Zeichen, als das Feld aufnimmt.",
       "picklist": "{{field}}: Was {{method}} schreibt, steht nicht auf der Liste des Feldes.",
@@ -3142,6 +3145,7 @@
       "kept_one": "{{formatted}} Datensatz behält dort seinen Inhalt, der Rest ist maskiert.",
       "kept_other": "{{formatted}} Datensätze behalten dort ihren Inhalt, der Rest ist maskiert.",
       "change": "Methode für das Feld in einer Vorlage: {{methods}}.",
+      "changeOrg": "Keine Methode schreibt dort einen Wert, den die Org annimmt: Ändern Sie in der Org, was diese Datensätze ablehnt, und maskieren Sie sie dann erneut.",
       "refusedIds": "Abgelehnt in {{object}}: {{ids}}.",
       "keptIds": "Behalten einen Wert in {{object}}: {{ids}}.",
       "refusedAgain_one": "Die Org würde {{formatted}} {{object}}-Datensatz aus demselben Grund erneut ablehnen. Ändern Sie in der Org, was ihn ablehnt, und setzen Sie dann fort, oder maskieren Sie ihn mit einer Regel, die die Org annimmt.",

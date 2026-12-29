@@ -7,6 +7,7 @@ import {
   type EnvMaskResource,
   type EnvResourceState,
   type EnvState,
+  type MaskedValueAhead,
   type MaskingVerification,
 } from '@sandforge/shared';
 import { typedWord } from '../../invocation.js';
@@ -125,7 +126,12 @@ function runOf(over: Partial<EnvMaskResource> = {}) {
 
 /** A dry run's answer, as the script prints it with --json, the panel's messages in it. */
 function dryAnswer(over: {
-  objects?: Array<{ objectApiName: string; count: number | null; archived?: number | null }>;
+  objects?: Array<{
+    objectApiName: string;
+    count: number | null;
+    archived?: number | null;
+    otherValues?: MaskedValueAhead[];
+  }>;
   preview?: Array<{
     objectApiName: string;
     fields: string[];
@@ -375,6 +381,33 @@ describe('what the script answers', () => {
       dryAnswer({ objects: [{ objectApiName: 'Task', count: 30, archived: 12 }] }),
     );
     expect(count.notes).toEqual(['Task: 12 of them archived by the org, which a run masks too']);
+    expect(count.refusal).toBeUndefined();
+  });
+
+  it('says in the plan that a fixed value cannot go into a unique field, and blocks nothing for it', () => {
+    const count = maskDryRunCount(
+      dryAnswer({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            count: 200,
+            otherValues: [
+              {
+                field: 'Badge__c',
+                method: 'constant',
+                by: 'repeats',
+                methods: ['nullify', 'fake'],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(count.notes).toEqual([
+      'Contact.Badge__c: Constant writes one value for several records, and the org takes each ' +
+        'value once, so a run gives the others a made-up value there. Give the field Nullify or ' +
+        'Fake in a template.',
+    ]);
     expect(count.refusal).toBeUndefined();
   });
 

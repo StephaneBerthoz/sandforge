@@ -1061,7 +1061,10 @@ describe('SyncRunAnonymizer', () => {
                 fields: new Map(
                   ['Locker__c', 'Payroll__c'].map((name) => [
                     name.toLowerCase(),
-                    { fieldApiName: name, classification: { classification: 'PII' as const } },
+                    {
+                      name,
+                      classification: { complianceGroups: [], classification: 'PII' as const },
+                    },
                   ]),
                 ),
               },

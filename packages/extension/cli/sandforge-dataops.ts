@@ -75,6 +75,7 @@ import { CRUD_FLS_DENIED } from '../src/core/metadata/CrudFlsGuard.js';
 import { DataOpsTemplateHandler } from '../src/bridge/handlers/DataOpsTemplateHandler.js';
 import { anonymizationTemplateSavePayloadSchema } from '../src/bridge/validatePayload.js';
 import { archivedWords } from '../src/modules/dataops/archivedActivities.js';
+import { valuesAheadLines } from '../src/modules/dataops/maskedValueWords.js';
 import { choicesLeftLine } from '../src/modules/dataops/personalCheckboxes.js';
 import { BackupSetStore } from '../src/modules/dataops/slices/backupSet.js';
 import {
@@ -99,6 +100,7 @@ import type {
   DataOpsAutomationObject,
   DataOpsWriteAccord,
   ListedAnonymizationTemplate,
+  MaskedValueAhead,
   MaskingHistoryObject,
   MaskingHistoryRun,
   MaskingTemplateGaps,
@@ -1345,6 +1347,8 @@ interface CoveredObject {
   archived?: number | null;
   /** How a run in slices cuts it: planned when asked, or when it holds more than a snapshot does. */
   slicePlan?: SlicePlanObject;
+  /** The fields whose rule the org does not take on every record, a fixed value in a unique one among them. */
+  otherValues?: MaskedValueAhead[];
 }
 
 /**
@@ -1640,6 +1644,7 @@ export function dryRunLines(
     for (const m of missing.filter((m) => m.objectApiName === o.objectApiName)) {
       lines.push(`    ${missingFieldLine(m.objectApiName, m.fieldApiName)}`);
     }
+    for (const line of valuesAheadLines(o.objectApiName, o.otherValues)) lines.push(`    ${line}`);
     if (shownObject?.notCovered) {
       lines.push('    no field of it can be masked: a run is refused and masks nothing');
     }
@@ -2765,6 +2770,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     log(line);
   }
   if (args.mode === 'resume') for (const line of recognizedSinceLines(checkpoint)) log(line);
+  // A rule the org takes on one record alone, as a dry run says it.
+  for (const o of counted) {
+    for (const line of valuesAheadLines(o.objectApiName, o.otherValues)) log(line);
+  }
   // What field history keeps of what it masks, said before the question; a
   // delete of it the user may not make is refused before it is asked.
   for (const line of historyLines(history, args.purgeHistory)) log(line);

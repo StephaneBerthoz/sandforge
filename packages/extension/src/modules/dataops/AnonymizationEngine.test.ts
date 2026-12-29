@@ -922,6 +922,25 @@ describe('AnonymizationEngine — redact, in a text', () => {
     expect(redact('j'.repeat(64))).not.toBe(once);
   });
 
+  it('keeps two redacted texts apart in a field the org holds unique', () => {
+    const texts = Array.from({ length: 2_000 }, (_, i) => ({
+      Id: `003${String(i).padStart(12, '0')}AAA`,
+      Notes__c: `Call 06 12 ${String(100_000 + i).replace(/(\d\d)(\d\d)(\d\d)/, '$1 $2 $3')}`,
+    }));
+    const on = (takes: { unique?: true }): Set<unknown> => {
+      const redacted = { ...rule('Notes__c', 'redact'), takes: { type: 'string', ...takes } };
+      return new Set(
+        engine()
+          .anonymize(texts, [redacted])
+          .map((row) => row.Notes__c),
+      );
+    };
+
+    // The number made up is one of ten thousand.
+    expect(on({}).size).toBeLessThan(texts.length);
+    expect(on({ unique: true }).size).toBe(texts.length);
+  });
+
   it('redacts a value handed alone, with what its patterns find', () => {
     expect(
       engine().applyRule('IBAN FR7630006000011234567890189 please', rule('Description', 'redact')),

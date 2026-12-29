@@ -91,6 +91,7 @@ describe('the tally of a masking run', () => {
       madeUp: 0,
       emptied: 0,
       kept: 1,
+      methods: [],
     };
     const but = tallyOf('Contact', {
       total: 3,

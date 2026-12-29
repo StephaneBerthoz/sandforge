@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MaskedValueInstead } from '@sandforge/shared';
+import type { MaskedValueAhead, MaskedValueInstead } from '@sandforge/shared';
 
 import type { MaskingTally } from './maskingTally.js';
 import {
@@ -9,6 +9,7 @@ import {
   refusedAgainSentence,
   resumeSentence,
   stillHoldSentence,
+  valuesAheadLines,
 } from './maskedValueWords.js';
 
 function tally(more: Partial<MaskingTally> = {}): MaskingTally {
@@ -31,6 +32,7 @@ const value = (more: Partial<MaskedValueInstead>): MaskedValueInstead => ({
   madeUp: 1,
   emptied: 0,
   kept: 0,
+  methods: ['nullify', 'hash', 'fake'],
   ...more,
 });
 
@@ -46,19 +48,25 @@ describe('what a masking says of the values it could not write as its rules do',
         'value once, so 199 record(s) hold a made-up value there. Give the field Nullify, Hash ' +
         'or Fake in a template.',
     );
-    expect(said({ by: 'too-long', method: 'hash' })).toContain(
+    expect(
+      said({ by: 'too-long', method: 'hash', methods: ['nullify', 'fake', 'constant'] }),
+    ).toContain(
       'Hash writes more characters than the field takes, so 1 record(s) hold a made-up value ' +
-        'there. Give the field Nullify, or Constant with a value the org takes in a template.',
+        'there. Give the field Nullify, Fake, or Constant with a value the org takes in a template.',
     );
-    expect(said({ by: 'picklist', madeUp: 0, emptied: 4 })).toContain(
+    expect(
+      said({ by: 'picklist', madeUp: 0, emptied: 4, methods: ['nullify', 'constant'] }),
+    ).toContain(
       "what Mask writes is not on the field's list, so 4 record(s) hold nothing there. Give the " +
         'field Nullify, or Constant with a value of its list in a template.',
     );
-    expect(said({ by: 'required', method: 'nullify' })).toContain(
+    expect(said({ by: 'required', method: 'nullify', methods: ['fake', 'hash'] })).toContain(
       'the org requires a value there, so 1 record(s) hold a made-up value there. Give the field ' +
         'Fake or Hash in a template.',
     );
-    expect(said({ by: 'rule', said: 'Nine digits.', kept: 2, madeUp: 0 })).toContain(
+    expect(
+      said({ by: 'rule', said: 'Nine digits.', kept: 2, madeUp: 0, methods: ['constant'] }),
+    ).toContain(
       'the org refused what Mask writes: "Nine digits", so 2 record(s) keep what they held ' +
         'there, the rest of them masked. Give the field Constant with a value the org takes in a template.',
     );
@@ -68,11 +76,43 @@ describe('what a masking says of the values it could not write as its rules do',
     expect(maskedValuesSentence([tally()])).toBe('');
   });
 
-  it('never names the method the rule has as the one to give the field', () => {
-    for (const method of ['hash', 'fake', 'mask'] as const) {
-      const advice = said({ method, by: 'duplicate' }).split('Give the field')[1];
-      expect(advice.toLowerCase()).not.toContain(` ${method}`);
-    }
+  it('names what to change in the org where a record keeps its value and no method would do', () => {
+    expect(said({ by: 'rule', said: 'Locked.', kept: 1, madeUp: 0, methods: [] })).toMatch(
+      /masked\. No method writes a value the org takes there: change in the org what refuses them, then mask these records again\.$/,
+    );
+    // The run wrote what the org takes: there is nothing to change.
+    expect(said({ by: 'rule', said: 'Nine digits.', methods: [] })).toMatch(
+      /1 record\(s\) hold a made-up value there\.$/,
+    );
+  });
+
+  it('says before a run which rule the org does not take on every record, and the method it does', () => {
+    const ahead = (more: Partial<MaskedValueAhead>): string[] =>
+      valuesAheadLines('Contact', [
+        {
+          field: 'Passport__c',
+          method: 'constant',
+          by: 'repeats',
+          methods: ['nullify', 'fake'],
+          ...more,
+        },
+      ]);
+
+    expect(ahead({})).toEqual([
+      'Contact.Passport__c: Constant writes one value for several records, and the org takes each ' +
+        'value once, so a run gives the others a made-up value there. Give the field Nullify or ' +
+        'Fake in a template.',
+    ]);
+    expect(ahead({ method: 'truncate' })[0]).toContain(
+      'Truncate can write the same value for several records, and the org takes each value once',
+    );
+    expect(ahead({ by: 'too-long' })[0]).toContain(
+      'Constant writes more characters than the field takes, so a run gives each record a made-up value there.',
+    );
+    expect(ahead({ by: 'required', method: 'nullify', methods: ['fake'] })[0]).toContain(
+      'the org requires a value there, so a run gives each record a made-up value there. Give the field Fake in a template.',
+    );
+    expect(valuesAheadLines('Contact')).toEqual([]);
   });
 
   it('adds up the batches of an object, and what the run made up before it asked', () => {
@@ -92,6 +132,7 @@ describe('what a masking says of the values it could not write as its rules do',
           method: 'mask',
           why: 'repeats',
           records: 7,
+          methods: ['nullify', 'hash', 'fake'],
         },
         {
           objectApiName: 'Lead',
@@ -99,6 +140,7 @@ describe('what a masking says of the values it could not write as its rules do',
           method: 'mask',
           why: 'repeats',
           records: 7,
+          methods: ['nullify', 'hash', 'fake'],
         },
       ],
     );

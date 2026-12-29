@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { DataOpsAnonymizeResponse, MaskedValueInstead } from '@sandforge/shared';
+import type {
+  DataOpsAnonymizeResponse,
+  MaskedValueAhead,
+  MaskedValueInstead,
+} from '@sandforge/shared';
 import i18n from '../../i18n';
 import de from '../../i18n/locales/de.json';
 import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import ja from '../../i18n/locales/ja.json';
 import ptBR from '../../i18n/locales/pt-BR.json';
-import { maskedValueLines, methodsInstead } from './maskedValueLines';
+import { maskedValueLines, valuesAheadLines } from './maskedValueLines';
 
 type AnsweredObject = DataOpsAnonymizeResponse['payload']['objects'][number];
 
@@ -26,8 +30,15 @@ const value = (said: Partial<MaskedValueInstead>): MaskedValueInstead => ({
   madeUp: 0,
   emptied: 0,
   kept: 0,
+  methods: ['nullify', 'hash', 'fake'],
   ...said,
 });
+
+const AHEAD: MaskedValueAhead[] = [
+  { field: 'Badge__c', method: 'mask', by: 'repeats', methods: ['nullify'] },
+  { field: 'Badge__c', method: 'constant', by: 'too-long', methods: ['nullify'] },
+  { field: 'Badge__c', method: 'nullify', by: 'required', methods: ['fake'] },
+];
 
 const lines = (...objects: AnsweredObject[]): string[] => maskedValueLines(i18n.t, objects);
 
@@ -43,7 +54,13 @@ describe('maskedValueLines', () => {
   });
 
   it('says what the org’s own rule answered, and which records keep what they held there, by their Ids', () => {
-    const said = value({ field: 'Badge__c', by: 'rule', said: 'Badge starts with B', kept: 7 });
+    const said = value({
+      field: 'Badge__c',
+      by: 'rule',
+      said: 'Badge starts with B',
+      kept: 7,
+      methods: ['constant'],
+    });
     const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 
     expect(lines(contact({ values: [said], keepAValue: 7, keepAValueIds: ids }))).toEqual([
@@ -63,11 +80,23 @@ describe('maskedValueLines', () => {
     expect(lines(contact({}))).toEqual([]);
   });
 
-  it('gives no method that writes what was refused', () => {
-    expect(methodsInstead('hash', 'duplicate', false)).toEqual(['nullify', 'fake']);
-    expect(methodsInstead('nullify', 'required', false)).toEqual(['fake', 'hash']);
-    expect(methodsInstead('fake', 'picklist', false)).toEqual(['nullify', 'constant']);
-    expect(methodsInstead('nullify', 'rule', false)).toEqual(['fake', 'hash']);
+  it('names what to change in the org where a record keeps its value and no method would do', () => {
+    const [kept] = lines(contact({ values: [value({ by: 'rule', kept: 1, methods: [] })] }));
+    expect(kept).toMatch(
+      / No method writes a value the org takes there: change in the org what refuses these records, then mask them again\.$/,
+    );
+    const [madeUp] = lines(contact({ values: [value({ by: 'rule', madeUp: 1, methods: [] })] }));
+    expect(madeUp).toMatch(/ 1 record holds a made-up value there\.$/);
+  });
+
+  it('says before a run which rule the org does not take on every record', () => {
+    expect(
+      valuesAheadLines(i18n.t, [contact({}), { objectApiName: 'Lead', otherValues: AHEAD }]),
+    ).toEqual([
+      'Lead.Badge__c: Mask can write the same value for several records, and the org takes each value once. A run gives the others a made-up value there. Method to give the field in a template: Nullify.',
+      'Lead.Badge__c: Constant writes more characters than the field takes. A run gives each record a made-up value there. Method to give the field in a template: Nullify.',
+      'Lead.Badge__c: the org requires a value there. A run gives each record a made-up value there. Method to give the field in a template: Fake.',
+    ]);
   });
 
   it.each([
@@ -89,9 +118,14 @@ describe('maskedValueLines', () => {
       keepAValue: 1,
       keepAValueIds: ['c'],
     });
-    const english = lines(all);
+    all.values?.push(value({ by: 'rule', kept: 1, methods: [] }));
+    const told = (): string[] => [
+      ...lines(all),
+      ...valuesAheadLines(i18n.t, [{ objectApiName: 'Lead', otherValues: AHEAD }]),
+    ];
+    const english = told();
     await i18n.changeLanguage(language);
-    const said = lines(all);
+    const said = told();
 
     expect(said).toHaveLength(english.length);
     for (const [at, line] of said.entries()) {

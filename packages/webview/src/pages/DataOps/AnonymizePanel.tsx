@@ -47,6 +47,7 @@ import { ResumeLeaves } from './ResumeLeaves';
 import { ResumeRules } from './ResumeRules';
 import { TemplateExportButton, TemplateImportButton } from './TemplateFileButtons';
 import { MaskingAsCode } from './MaskingAsCode';
+import { ValuesAhead } from './ValuesAhead';
 
 /** AnonymizePanel component props. */
 export interface AnonymizePanelProps {
@@ -994,6 +995,8 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                 )}
                 {/* Before Apply, which masks every row for good. */}
                 {selectedCoverage && <RestoreCoverage coverage={selectedCoverage} />}
+                {/* A fixed value in a field the org holds unique goes on one record. */}
+                <ValuesAhead objects={selectedCoverage?.objects} />
                 {/* What field history keeps of the fields it masks: written
                     over, a tracked field's value stayed there in clear. */}
                 <FieldHistoryNotice

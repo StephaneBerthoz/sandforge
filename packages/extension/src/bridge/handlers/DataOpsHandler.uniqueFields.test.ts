@@ -221,8 +221,56 @@ describe('a masking of a field the org holds unique', () => {
     },
   );
 
+  describe('said before the run', () => {
+    /** What the page and the dry run ask of a template before it runs. */
+    const ahead = async (templateId: string): Promise<unknown> => {
+      const asked = { orgId: 'org-1', templateId, objects: ['Contact'] };
+      const answer = await send('dataops:anonymize:coverage', asked, `cover-${templateId}`);
+      return (answer.objects as Array<{ otherValues?: unknown }>)[0].otherValues;
+    };
+
+    it.each([
+      ['constant', { constantValue: 'REDACTED' }, UNIQUE, ['nullify', 'fake']],
+      ['mask', undefined, UNIQUE, ['nullify', 'fake']],
+      ['constant', { constantValue: 'REDACTED' }, REQUIRED, ['fake']],
+    ] as const)(
+      'names %s over the unique number, and a method the org takes on every contact',
+      async (ruleType, config, facts, methods) => {
+        connectTo(facts);
+
+        expect(await ahead(await template(ruleType, config))).toEqual([
+          { field: 'Passport__c', method: ruleType, by: 'repeats', methods },
+        ]);
+
+        // The way out it names, played: nothing is said of it, and the org takes it all.
+        for (const method of methods) {
+          connectTo(facts);
+          const other = await template(method);
+          expect(await ahead(other)).toBeUndefined();
+          const result = await mask(other);
+          expect(result).toMatchObject({ status: 'success', recordsProcessed: CONTACTS });
+          expect(result.objects[0].values).toBeUndefined();
+          expect(updates()).toBe(1);
+        }
+      },
+    );
+
+    it('names nothing of the rules the org gives a masking of everything', async () => {
+      connectTo(REQUIRED);
+      expect(await ahead(AUTOMATIC)).toBeUndefined();
+    });
+  });
+
   describe('and the values the org refuses all the same', () => {
     /** A contact of nobody's masking that holds what the rule writes. */
+    const ON_THE_NUMBER = {
+      field: 'Passport__c',
+      method: 'mask',
+      emptied: 0,
+      kept: 0,
+      // A digest is longer than its twenty characters.
+      methods: ['nullify', 'fake'],
+    };
     const HOLDER: SlicedRow = { ...contact(9_000), LastName: 'Zeller', Passport__c: '*********' };
 
     it('sends a record refused for its number again with a number of its own, and names the rule to change', async () => {
@@ -239,13 +287,13 @@ describe('a masking of a field the org holds unique', () => {
       ).toBe(false);
       expect(updates()).toBe(2);
       expect(result.objects[0].values).toEqual([
-        { field: 'Passport__c', method: 'mask', by: 'duplicate', madeUp: 1, emptied: 0, kept: 0 },
-        { field: 'Passport__c', method: 'mask', by: 'repeats', madeUp: 2, emptied: 0, kept: 0 },
+        { ...ON_THE_NUMBER, by: 'duplicate', madeUp: 1 },
+        { ...ON_THE_NUMBER, by: 'repeats', madeUp: 2 },
       ]);
       expect(result.message).toContain(
         ' Contact.Passport__c: another record holds what Mask writes, and the org takes each value ' +
-          'once, so 1 record(s) hold a made-up value there. Give the field Nullify, Hash or Fake ' +
-          'in a template.',
+          'once, so 1 record(s) hold a made-up value there. Give the field Nullify or Fake in a ' +
+          'template.',
       );
       expect(result.message).not.toMatch(/[Rr]esume/);
     });
@@ -310,8 +358,9 @@ describe('a masking of a field the org holds unique', () => {
       });
       expect(result.message).toContain(
         'refused what Fake writes: "The passport of this contact is locked", so 1 record(s) keep ' +
-          'what they held there, the rest of them masked. Give the field Constant with a value ' +
-          `the org takes in a template. Still holding a value: Contact ${contact(2).Id}.`,
+          'what they held there, the rest of them masked. No method writes a value the org takes ' +
+          'there: change in the org what refuses them, then mask these records again. Still ' +
+          `holding a value: Contact ${contact(2).Id}.`,
       );
       // Masked again, its name and its email would be made up a second time: no resume is offered.
       expect(result.message).not.toMatch(/[Rr]esume/);

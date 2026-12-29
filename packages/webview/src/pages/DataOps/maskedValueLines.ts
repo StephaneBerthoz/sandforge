@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next';
-import type { AnonymizationMethod, DataOpsAnonymizeResponse } from '@sandforge/shared';
+import type {
+  AnonymizationMethod,
+  AnonymizeCoverageObject,
+  DataOpsAnonymizeResponse,
+} from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
 import { ruleTypeLabel } from './AnonymizationTemplateEditor';
 
@@ -16,22 +20,10 @@ const WHY: Readonly<Record<string, string>> = {
   format: 'dataops.maskedValues.format',
 };
 
+const MAY_REPEAT = 'dataops.maskedValues.mayRepeat';
+
 /** The Ids a line names. */
 const IDS_SAID = 5;
-
-/** The methods to give a field in place of the one the org took no value of. */
-export function methodsInstead(
-  method: string,
-  by: string,
-  kept: boolean,
-): readonly AnonymizationMethod[] {
-  const but = (...methods: AnonymizationMethod[]): AnonymizationMethod[] =>
-    methods.filter((each) => each !== method);
-  if (by === 'repeats' || by === 'duplicate') return but('nullify', 'hash', 'fake');
-  if (by === 'required') return but('fake', 'hash');
-  if (kept) return ['constant'];
-  return method === 'nullify' ? ['fake', 'hash'] : but('nullify', 'constant');
-}
 
 /** Methods to choose from, in the reader's language. */
 export function methodChoice(t: TFunction, methods: readonly AnonymizationMethod[]): string {
@@ -51,20 +43,23 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
     ids.slice(0, IDS_SAID).join(', ') + (records > IDS_SAID ? '…' : '');
   return objects.flatMap((of) => {
     const object = of.objectApiName;
-    const values = (of.values ?? []).map(({ field, method, by, said, madeUp, emptied, kept }) =>
-      [
-        t(WHY[by === 'rule' && !said ? 'format' : by] ?? WHY.format, {
-          field: `${object}.${field}`,
-          method: ruleTypeLabel(t, method),
-          said,
-        }),
-        ...counted('dataops.maskedValues.madeUp', madeUp),
-        ...counted('dataops.maskedValues.emptied', emptied),
-        ...counted('dataops.maskedValues.kept', kept),
-        t('dataops.maskedValues.change', {
-          methods: methodChoice(t, methodsInstead(method, by, kept > 0)),
-        }),
-      ].join(' '),
+    const values = (of.values ?? []).map(
+      ({ field, method, by, said, methods, madeUp, emptied, kept }) =>
+        [
+          t(WHY[by === 'rule' && !said ? 'format' : by] ?? WHY.format, {
+            field: `${object}.${field}`,
+            method: ruleTypeLabel(t, method),
+            said,
+          }),
+          ...counted('dataops.maskedValues.madeUp', madeUp),
+          ...counted('dataops.maskedValues.emptied', emptied),
+          ...counted('dataops.maskedValues.kept', kept),
+          ...(methods.length > 0
+            ? [t('dataops.maskedValues.change', { methods: methodChoice(t, methods) })]
+            : kept > 0
+              ? [t('dataops.maskedValues.changeOrg')]
+              : []),
+        ].join(' '),
     );
     return [
       ...values,
@@ -82,4 +77,29 @@ export function maskedValueLines(t: TFunction, objects: readonly AnsweredObject[
       ...counted('dataops.maskedValues.refusedAgain', of.failedToStay ?? 0, { object }),
     ];
   });
+}
+
+/**
+ * What the page says before a run of the fields whose rule the org does not
+ * take on every record, a fixed value in a field it holds unique among them:
+ * why, what a run writes there instead, and the method that field takes. It
+ * was learned from the records the org had refused.
+ */
+export function valuesAheadLines(
+  t: TFunction,
+  objects: readonly Pick<AnonymizeCoverageObject, 'objectApiName' | 'otherValues'>[],
+): string[] {
+  return objects.flatMap(({ objectApiName, otherValues = [] }) =>
+    otherValues.map(({ field, method, by, methods }) =>
+      [
+        // A mask writes what the length of the value makes it: often, not always, the same.
+        t(by === 'repeats' && method !== 'constant' ? MAY_REPEAT : WHY[by], {
+          field: `${objectApiName}.${field}`,
+          method: ruleTypeLabel(t, method),
+        }),
+        t(by === 'repeats' ? 'dataops.maskedValues.others' : 'dataops.maskedValues.each'),
+        t('dataops.maskedValues.change', { methods: methodChoice(t, methods) }),
+      ].join(' '),
+    ),
+  );
 }

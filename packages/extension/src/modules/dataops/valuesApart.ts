@@ -21,6 +21,7 @@ import { createHmac } from 'node:crypto';
 import type { DataOpsAnonymizationRule } from '@sandforge/shared';
 import { DistinctPseudonyms } from '../forge/uniquePersonalFields.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
+import { methodsThatDo } from './methodsThatDo.js';
 
 /** The most digits of a made-up number: every whole number of that many is exact. */
 const MOST_DIGITS = 15;
@@ -54,6 +55,8 @@ export interface GivenApart {
   method: DataOpsAnonymizationRule['method'];
   why: ApartWhy;
   records: number;
+  /** The methods to give the field in its place. */
+  methods: DataOpsAnonymizationRule['method'][];
 }
 
 /** The letters an identity number opens with, three at most, then six digits or more: of no one alone. */
@@ -219,7 +222,10 @@ export class ValuesApart {
     const key = `${scopeOf(rule)}|${why}`;
     const known = this.given.get(key);
     if (known) known.records++;
-    else this.given.set(key, { objectApiName, fieldApiName, method, why, records: 1 });
+    else {
+      const methods = methodsThatDo(rule, why);
+      this.given.set(key, { objectApiName, fieldApiName, method, why, records: 1, methods });
+    }
   }
 }
 

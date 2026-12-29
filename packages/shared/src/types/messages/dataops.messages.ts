@@ -11,6 +11,7 @@ import type {
   CleanupRecommendation,
   CleanupScanResult,
   DataQualityScanTarget,
+  MaskedValueAhead,
   MaskedValueInstead,
   OrgFieldClassification,
   PiiInventoryResult,
@@ -391,6 +392,12 @@ export interface AnonymizeCoverageObject {
   filtered?: true;
   /** How a run in slices cuts it; present when it was planned in slices. */
   slicePlan?: SlicePlanObject;
+  /**
+   * The fields whose rule the org does not take on every record, a fixed
+   * value in a field it holds unique among them: a run writes a made-up value
+   * there instead. Absent when there is none.
+   */
+  otherValues?: MaskedValueAhead[];
 }
 
 /**

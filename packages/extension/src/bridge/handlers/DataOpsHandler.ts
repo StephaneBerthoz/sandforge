@@ -236,6 +236,7 @@ import {
   type MaskingRunKept,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { takesOf, type DescribedValues } from '../../modules/dataops/fieldTakes.js';
+import { sayValuesAhead, type OnRules } from '../../modules/dataops/methodsThatDo.js';
 import { MaskedValues, type DescribedForValues } from '../../modules/dataops/maskedValues.js';
 import {
   maskedValuesSentence,
@@ -8363,7 +8364,11 @@ export class DataOpsHandler implements DomainHandler {
       }
       // What field history keeps of the fields the run writes, said before it writes them.
       const written = this.historyWork(parsed, template, planned);
-      const history = await this.maskingHistoryOf(conn, described, written, { count: true });
+      const history = await this.maskingHistoryOf(conn, described, written, {
+        count: true,
+        // The rules the org does not take on every record are said there too.
+        onRules: (name, rules) => sayValuesAhead(objects, name, rules),
+      });
       // What the run is refused over before it writes, said by what asks before it.
       const empty = new Set(objects.filter((o) => o.count === 0).map((o) => o.objectApiName));
       const encrypted = await this.encryptedNotKept(
@@ -8535,7 +8540,7 @@ export class DataOpsHandler implements DomainHandler {
     conn: Connection,
     described: MaskingDescribes & { describe: (name: string) => Promise<unknown> },
     work: readonly HistoryWork[],
-    options: { count: boolean; onRequest?: (what: string) => void },
+    options: { count: boolean; onRequest?: (what: string) => void; onRules?: OnRules },
   ): Promise<HistoryOfObject[]> {
     const targets: HistoryTarget[] = [];
     for (const w of work) {
@@ -8547,10 +8552,12 @@ export class DataOpsHandler implements DomainHandler {
         this.maskingRules(w.objectName, w.objectRules),
         this.maskingRules(w.objectName, w.personRules),
       ).then(
-        ({ rules }) =>
-          rules
+        ({ rules }) => {
+          options.onRules?.(objectApiName, rules);
+          return rules
             .map((r) => r.fieldApiName)
-            .filter((f, i, all) => f !== 'Id' && f !== '*' && all.indexOf(f) === i),
+            .filter((f, i, all) => f !== 'Id' && f !== '*' && all.indexOf(f) === i);
+        },
         () => [] as string[],
       );
       targets.push({

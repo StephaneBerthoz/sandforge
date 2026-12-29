@@ -148,6 +148,7 @@ describe('a masked record the org refuses for the value of one field', () => {
           madeUp: 1,
           emptied: 0,
           kept: 0,
+          methods: ['nullify', 'fake'],
         },
       ],
       keep: 0,

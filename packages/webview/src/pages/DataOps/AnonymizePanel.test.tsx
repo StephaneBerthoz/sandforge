@@ -604,6 +604,39 @@ describe('AnonymizePanel', () => {
       ],
     };
 
+    it('says, before Apply, that a fixed value cannot go into a field the org holds unique', () => {
+      const [contact] = coverage.objects;
+      const otherValues = [
+        {
+          field: 'Badge__c',
+          method: 'constant' as const,
+          by: 'repeats' as const,
+          methods: ['nullify' as const],
+        },
+      ];
+      const { rerender } = render(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={{ ...coverage, objects: [{ ...contact, otherValues }] }}
+        />,
+      );
+      expect(screen.getByTestId('anonymize-values-ahead').textContent).toContain(
+        'Contact.Badge__c: Constant writes one value for several records',
+      );
+
+      rerender(
+        <AnonymizePanel
+          orgName="dev1"
+          templates={templates}
+          selectedTemplateId="tpl-1"
+          coverage={coverage}
+        />,
+      );
+      expect(screen.queryByTestId('anonymize-values-ahead')).toBeNull();
+    });
+
     it('sets, before Apply, each object’s rows in the org against those the latest backup holds', () => {
       render(
         <AnonymizePanel

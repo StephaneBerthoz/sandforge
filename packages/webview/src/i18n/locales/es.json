@@ -3129,6 +3129,9 @@
     "resumeRefusedAgain_other": "La org rechazó {{formatted}} de los registros que dejó por lo que contienen o por lo que escribe una regla, y los rechazaría de nuevo: cambie primero en la org lo que los rechaza, o enmascárelos con una regla que la org acepte.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} escribe un mismo valor en varios registros, y la org acepta cada valor una sola vez.",
+      "mayRepeat": "{{field}}: {{method}} puede escribir el mismo valor en varios registros, y la org acepta cada valor una sola vez.",
+      "others": "La ejecución da a los demás un valor inventado.",
+      "each": "La ejecución da a cada registro un valor inventado.",
       "duplicate": "{{field}}: otro registro contiene lo que escribe {{method}}, y la org acepta cada valor una sola vez.",
       "tooLong": "{{field}}: {{method}} escribe más caracteres de los que admite el campo.",
       "picklist": "{{field}}: lo que escribe {{method}} no está en la lista del campo.",
@@ -3142,6 +3145,7 @@
       "kept_one": "{{formatted}} registro conserva ahí lo que contenía; el resto está enmascarado.",
       "kept_other": "{{formatted}} registros conservan ahí lo que contenían; el resto está enmascarado.",
       "change": "Método para dar al campo en una plantilla: {{methods}}.",
+      "changeOrg": "Ningún método escribe ahí un valor que la org acepte: cambie en la org lo que rechaza estos registros y luego enmascárelos de nuevo.",
       "refusedIds": "Rechazados en {{object}}: {{ids}}.",
       "keptIds": "Conservan un valor en {{object}}: {{ids}}.",
       "refusedAgain_one": "La org rechazaría de nuevo {{formatted}} registro de {{object}} por el mismo motivo. Cambie en la org lo que lo rechaza y luego reanude, o enmascárelo con una regla que la org acepte.",

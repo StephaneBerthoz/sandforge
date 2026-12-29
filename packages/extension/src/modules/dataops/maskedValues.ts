@@ -30,6 +30,7 @@ import { namesTheField } from '../forge/uniqueRefusal.js';
 import { holdsNumber, holdsText, type RuleOnItsField } from './fieldTakes.js';
 import { contactFieldHeldIn } from './personAccountMasking.js';
 import { comesAgain } from './refusedToStay.js';
+import { methodsThatDo } from './methodsThatDo.js';
 import { madeUpWhereRequired } from './requiredValues.js';
 
 type Row = Record<string, unknown>;
@@ -191,9 +192,14 @@ export class MaskedValues {
     else known.refused.set(now.way, (known.refused.get(now.way) ?? 0) + 1);
   }
 
-  /** The method of the rule that writes `field`. */
-  methodOf(field: string): RuleOnItsField['method'] | undefined {
-    return this.rules.get(field)?.method;
+  /** The method of the rule that writes `field`, and those to give it in its place. */
+  methodsOf(
+    field: string,
+    by: MaskedValueRefusal,
+    kept: boolean,
+  ): Pick<MaskedValueInstead, 'method' | 'methods'> {
+    const rule = this.rules.get(field) ?? { method: 'mask' as const };
+    return { method: rule.method, methods: methodsThatDo(rule, by, kept) };
   }
 
   private carried(row: Row): string[] {
@@ -368,13 +374,13 @@ class MaskedValuesOfABatch {
         if (!now) continue;
         const one: MaskedValueInstead = {
           field,
-          method: this.values.methodOf(field) ?? 'mask',
           by,
           madeUp: now.way !== 'left-out' && now.value !== null ? 1 : 0,
           emptied: now.value === null ? 1 : 0,
           kept: now.way === 'left-out' ? 1 : 0,
           // A rule's words are its author's, the same for every record.
           ...(by === 'rule' ? { said } : {}),
+          ...this.values.methodsOf(field, by, now.way === 'left-out'),
         };
         keeps ||= one.kept > 0;
         addValue(values, one);
@@ -394,6 +400,8 @@ export function addValue(sum: MaskedValueInstead[], one: MaskedValueInstead): vo
     sum.push({ ...one });
     return;
   }
+  // The methods that would have a record keep nothing are fewer.
+  if (one.kept > 0) known.methods = one.methods;
   known.madeUp += one.madeUp;
   known.emptied += one.emptied;
   known.kept += one.kept;

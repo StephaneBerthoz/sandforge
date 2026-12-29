@@ -39,6 +39,7 @@ describe('values kept apart where the org holds a field unique', () => {
         method: 'mask',
         why: 'repeats',
         records: 199,
+        methods: ['nullify', 'fake'],
       },
     ]);
   });

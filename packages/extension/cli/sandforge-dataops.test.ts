@@ -3111,6 +3111,32 @@ describe('sandforge-dataops', () => {
       expect(lines).toContain(`    ${notWritableLine('Contact', 'Birthdate')}`);
     });
 
+    it('says before the run that a fixed value cannot go into a unique field, with the method that does', () => {
+      const lines = dryRunLines(
+        { id: 't', name: 'T', rules: [{ fieldPattern: 'Contact.Badge__c', ruleType: 'constant' }] },
+        {
+          objects: [
+            {
+              objectApiName: 'Contact',
+              count: 200,
+              otherValues: [
+                { field: 'Badge__c', method: 'constant', by: 'repeats', methods: ['nullify'] },
+              ],
+            },
+          ],
+        },
+        {
+          objects: [{ objectApiName: 'Contact', fields: ['Badge__c'], rows: [] }],
+          fieldsNotFound: [],
+        },
+      );
+      expect(lines).toContain(
+        '    Contact.Badge__c: Constant writes one value for several records, and the org takes ' +
+          'each value once, so a run gives the others a made-up value there. Give the field ' +
+          'Nullify in a template.',
+      );
+    });
+
     it('tells a dry run whose run stops at an object the org would not read or count', () => {
       const counted = { objects: [{ objectApiName: 'Lead', count: 2 }] };
       expect(previewRefusals({ objects: [{ error: 'INVALID_TYPE' }] }, counted)).toHaveLength(1);

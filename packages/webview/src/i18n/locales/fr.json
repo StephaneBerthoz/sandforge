@@ -3129,6 +3129,9 @@
     "resumeRefusedAgain_other": "L'org a refusé {{formatted}} des enregistrements laissés pour ce qu'ils contiennent ou pour ce qu'une règle y écrit, et les refuserait encore : changez d'abord dans l'org ce qui les refuse, ou masquez-les avec une règle que l'org accepte.",
     "maskedValues": {
       "repeats": "{{field}} : {{method}} écrit une même valeur sur plusieurs enregistrements, et l'org n'accepte chaque valeur qu'une fois.",
+      "mayRepeat": "{{field}} : {{method}} peut écrire la même valeur sur plusieurs enregistrements, et l'org n'accepte chaque valeur qu'une fois.",
+      "others": "L'exécution donne aux autres une valeur inventée.",
+      "each": "L'exécution donne à chaque enregistrement une valeur inventée.",
       "duplicate": "{{field}} : un autre enregistrement contient ce que {{method}} écrit, et l'org n'accepte chaque valeur qu'une fois.",
       "tooLong": "{{field}} : {{method}} écrit plus de caractères que le champ n'en accepte.",
       "picklist": "{{field}} : ce que {{method}} écrit n'est pas dans la liste du champ.",
@@ -3142,6 +3145,7 @@
       "kept_one": "{{formatted}} enregistrement y garde ce qu'il contenait, le reste est masqué.",
       "kept_other": "{{formatted}} enregistrements y gardent ce qu'ils contenaient, le reste est masqué.",
       "change": "Méthode à donner au champ dans un modèle : {{methods}}.",
+      "changeOrg": "Aucune méthode n'écrit dans ce champ une valeur que l'org accepte : changez dans l'org ce qui refuse ces enregistrements, puis masquez-les de nouveau.",
       "refusedIds": "Refusés dans {{object}} : {{ids}}.",
       "keptIds": "Gardent une valeur dans {{object}} : {{ids}}.",
       "refusedAgain_one": "L'org refuserait encore {{formatted}} enregistrement {{object}} pour la même raison. Changez dans l'org ce qui le refuse puis reprenez, ou masquez-le avec une règle que l'org accepte.",

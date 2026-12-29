@@ -54,6 +54,7 @@ import {
   MAX_SLICES_PER_SET,
   SLICE_REFUSAL,
   isSavedTemplateMethod,
+  type AnonymizationMethod,
   type EnvDocumentPath,
   type EnvMaskResource,
   type EnvMaskRun,
@@ -74,6 +75,7 @@ import { PIPELINE_MASKING_REFUSAL } from '../../../src/bridge/handlers/anonymize
 import { ANONYMIZATION_TEMPLATES } from '../../../src/bridge/templates/anonymizationTemplates.js';
 import { assertSoqlIdentifier, assertSoqlWhere } from '../../../src/core/common/soqlValidator.js';
 import { CRUD_FLS_DENIED } from '../../../src/core/metadata/CrudFlsGuard.js';
+import { valuesAheadLines } from '../../../src/modules/dataops/maskedValueWords.js';
 import { idLists } from '../../../src/modules/dataops/RecordRemoval.js';
 import { fileConfigStore } from '../../fileConfigStore.js';
 import {
@@ -469,6 +471,9 @@ function postedErrorCode(posted: ReadonlyArray<z.infer<typeof postedSchema>>): s
   return typeof code === 'string' && code !== 'UNKNOWN' && REFUSAL_CODE.test(code) ? code : '';
 }
 
+/** A masking method, as the script writes it. */
+const methodSchema = z.custom<AnonymizationMethod>((value) => typeof value === 'string');
+
 const coverageSchema = z.object({
   objects: z.array(
     z
@@ -487,6 +492,17 @@ const coverageSchema = z.object({
             approximate: z.boolean().optional(),
           })
           .loose()
+          .optional(),
+        // The fields whose rule the org does not take on every record.
+        otherValues: z
+          .array(
+            z.object({
+              field: z.string(),
+              method: methodSchema,
+              by: z.enum(['repeats', 'too-long', 'required']),
+              methods: z.array(methodSchema),
+            }),
+          )
           .optional(),
       })
       .loose(),
@@ -745,6 +761,10 @@ export function maskDryRead(answer: MaskDryRunAnswer): MaskDryRead {
         const archived = archivedWords(object.archived);
         return archived ? [`${object.objectApiName}: ${archived}`] : [];
       }),
+      // A fixed value in a field the org holds unique goes on one record alone.
+      ...coverage.data.objects.flatMap((object) =>
+        valuesAheadLines(object.objectApiName, object.otherValues),
+      ),
       ...historyLines(coverage.data.history, answer.purgeHistory === true).map((line) =>
         line.trim(),
       ),

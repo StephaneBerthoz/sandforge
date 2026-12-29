@@ -322,7 +322,7 @@ export class AnonymizationEngine {
       // Contact ends up with one person's name and another's email.
       const recordId = String(record['Id'] ?? record['id'] ?? '');
       const names = namesHeldBy(record);
-      const redacted: DataOpsAnonymizationRule[] = [];
+      const redacted: RuleOnItsField[] = [];
       for (const rule of ordered) {
         if (!(rule.fieldApiName in copy)) continue;
         // Redact writes into a text what the other rules write in their
@@ -348,13 +348,13 @@ export class AnonymizationEngine {
       if (redacted.length > 0) {
         const known = knownValuesOf(record, copy, rules, this.everything);
         for (const rule of redacted) {
-          copy[rule.fieldApiName] = this.applyRedact(
-            record[rule.fieldApiName],
-            rule,
-            known,
-            lengths?.get(rule.fieldApiName),
-            around,
-          );
+          const read = record[rule.fieldApiName];
+          const length = lengths?.get(rule.fieldApiName);
+          const written = this.applyRedact(read, rule, known, length, around);
+          // Two texts apart by a name or a number alone are one once it is redacted.
+          copy[rule.fieldApiName] = rule.takes?.unique
+            ? this.apartFor(rule).of(rule, read, written, this.everything, !this.ahead)
+            : written;
         }
       }
       return copy;

@@ -76,6 +76,7 @@ describe('MaskingObjectNotes', () => {
               madeUp: 0,
               emptied: 2,
               kept: 0,
+              methods: ['nullify', 'hash', 'fake'],
             },
           ],
         },

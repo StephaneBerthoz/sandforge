@@ -3129,6 +3129,9 @@
     "resumeRefusedAgain_other": "A org recusou {{formatted}} dos registros que ela deixou pelo que eles contêm ou pelo que uma regra escreve, e os recusaria de novo: mude antes na org o que os recusa, ou mascare-os com uma regra que a org aceite.",
     "maskedValues": {
       "repeats": "{{field}}: {{method}} escreve um mesmo valor em vários registros, e a org aceita cada valor uma única vez.",
+      "mayRepeat": "{{field}}: {{method}} pode escrever o mesmo valor em vários registros, e a org aceita cada valor uma única vez.",
+      "others": "A execução dá aos demais um valor inventado.",
+      "each": "A execução dá a cada registro um valor inventado.",
       "duplicate": "{{field}}: outro registro contém o que {{method}} escreve, e a org aceita cada valor uma única vez.",
       "tooLong": "{{field}}: {{method}} escreve mais caracteres do que o campo aceita.",
       "picklist": "{{field}}: o que {{method}} escreve não está na lista do campo.",
@@ -3142,6 +3145,7 @@
       "kept_one": "{{formatted}} registro mantém ali o que continha; o restante está mascarado.",
       "kept_other": "{{formatted}} registros mantêm ali o que continham; o restante está mascarado.",
       "change": "Método para dar ao campo em um modelo: {{methods}}.",
+      "changeOrg": "Nenhum método escreve ali um valor que a org aceite: mude na org o que recusa esses registros e depois mascare-os de novo.",
       "refusedIds": "Recusados em {{object}}: {{ids}}.",
       "keptIds": "Mantêm um valor em {{object}}: {{ids}}.",
       "refusedAgain_one": "A org recusaria de novo {{formatted}} registro de {{object}} pelo mesmo motivo. Mude na org o que o recusa e depois retome, ou mascare-o com uma regra que a org aceite.",
