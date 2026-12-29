@@ -140,6 +140,14 @@ describe('a masking of a field the org holds unique', () => {
     )) as unknown as Result;
   }
 
+  /** What the page asks before a run: what a resume would do is with it. */
+  const coverage = (): Promise<Record<string, unknown>> =>
+    send(
+      'dataops:anonymize:coverage',
+      { orgId: 'org-1', templateId: AUTOMATIC, objects: ['Contact'] },
+      'cover',
+    );
+
   /** A template of one rule more than the name's: the passport's. */
   async function template(ruleType: string, config?: Record<string, unknown>): Promise<string> {
     const saved = await send(
@@ -212,4 +220,164 @@ describe('a masking of a field the org holds unique', () => {
       expect(updates()).toBe(1);
     },
   );
+
+  describe('and the values the org refuses all the same', () => {
+    /** A contact of nobody's masking that holds what the rule writes. */
+    const HOLDER: SlicedRow = { ...contact(9_000), LastName: 'Zeller', Passport__c: '*********' };
+
+    it('sends a record refused for its number again with a number of its own, and names the rule to change', async () => {
+      connectTo(UNIQUE, {}, 3);
+      org.insert(HOLDER);
+
+      const result = await mask(await template('mask'), { where: "LastName LIKE 'Quist%'" });
+
+      expect(result).toMatchObject({ status: 'success', recordsProcessed: 3, recordsNotMasked: 0 });
+      expect(
+        left()
+          .filter((of) => !of.includes(HOLDER.Id))
+          .some((of) => /LastName|Passport/.test(of)),
+      ).toBe(false);
+      expect(updates()).toBe(2);
+      expect(result.objects[0].values).toEqual([
+        { field: 'Passport__c', method: 'mask', by: 'duplicate', madeUp: 1, emptied: 0, kept: 0 },
+        { field: 'Passport__c', method: 'mask', by: 'repeats', madeUp: 2, emptied: 0, kept: 0 },
+      ]);
+      expect(result.message).toContain(
+        ' Contact.Passport__c: another record holds what Mask writes, and the org takes each value ' +
+          'once, so 1 record(s) hold a made-up value there. Give the field Nullify, Hash or Fake ' +
+          'in a template.',
+      );
+      expect(result.message).not.toMatch(/[Rr]esume/);
+    });
+
+    it('keeps the layout of a number a rule of the org asks for, where it may not be empty', async () => {
+      connectTo(REQUIRED, {
+        refuses: ({ Passport__c: value }) =>
+          value === undefined || /^[A-Z]{2}\d{2}[A-Z]\d{4}$/.test(String(value))
+            ? undefined
+            : {
+                message: 'Two letters, two digits, a letter, four digits.',
+                fields: ['Passport__c'],
+              },
+      });
+
+      const result = await mask();
+
+      expect(result).toMatchObject({ status: 'success', recordsProcessed: CONTACTS });
+      expect(left()).toEqual([]);
+      expect(new Set(passports()).size).toBe(CONTACTS);
+      expect(result.objects[0].values).toMatchObject([
+        { field: 'Passport__c', by: 'rule', madeUp: CONTACTS, emptied: 0, kept: 0 },
+      ]);
+    });
+
+    it('masks the rest of a record whose number the org takes no other value of, and names it', async () => {
+      connectTo(
+        REQUIRED,
+        {
+          refuses: ({ Id, Passport__c: value }) =>
+            Id === contact(2).Id && value !== undefined
+              ? { message: 'The passport of this contact is locked.', fields: ['Passport__c'] }
+              : undefined,
+        },
+        3,
+      );
+
+      const result = await mask();
+
+      expect(result).toMatchObject({
+        status: 'partial',
+        recordsProcessed: 2,
+        recordsFailed: 0,
+        recordsNotMasked: 1,
+      });
+      expect(left()).toEqual([`${contact(2).Id}.Passport__c`]);
+      expect(result.objects[0]).toMatchObject({
+        total: 3,
+        processed: 2,
+        failed: 0,
+        notMasked: 1,
+        keepAValue: 1,
+        keepAValueIds: [contact(2).Id],
+        values: [
+          {
+            field: 'Passport__c',
+            by: 'rule',
+            kept: 1,
+            said: 'The passport of this contact is locked.',
+          },
+        ],
+      });
+      expect(result.message).toContain(
+        'refused what Fake writes: "The passport of this contact is locked", so 1 record(s) keep ' +
+          'what they held there, the rest of them masked. Give the field Constant with a value ' +
+          `the org takes in a template. Still holding a value: Contact ${contact(2).Id}.`,
+      );
+      // Masked again, its name and its email would be made up a second time: no resume is offered.
+      expect(result.message).not.toMatch(/[Rr]esume/);
+      expect(await coverage()).not.toHaveProperty('checkpoint');
+    });
+
+    it('says a resume would be refused again, instead of offering itself, and masks once the org takes it', async () => {
+      let ward = true;
+      connectTo(
+        UNIQUE,
+        {
+          refuses: ({ Id }) =>
+            ward && Id === contact(2).Id
+              ? { message: 'A contact of ward 2 is not changed.', fields: [] }
+              : undefined,
+        },
+        3,
+      );
+
+      const first = await mask();
+      expect(first).toMatchObject({ status: 'partial', recordsProcessed: 2, recordsFailed: 1 });
+      expect(first.objects[0]).toMatchObject({ failedIds: [contact(2).Id], failedToStay: 1 });
+      const said = `Refused: Contact ${contact(2).Id}.`;
+      expect(first.message).toContain(said);
+      expect(first.message).toContain(
+        'A resume does not help yet: the 1 record(s) it would mask would be refused again for the ' +
+          'same reason: change in the org what refuses them, then resume, or mask them with a ' +
+          'rule the org takes.',
+      );
+      expect(first.message).not.toContain('Resume masks only what this run left.');
+
+      const { id, objects } = (await coverage()).checkpoint as {
+        id: string;
+        objects: unknown[];
+      };
+      // Said by the page and by a dry run of the resume, before it goes.
+      expect(objects).toMatchObject([{ toRetry: 1, refusedToStay: 1 }]);
+      const again = await mask(AUTOMATIC, { snapshot: undefined, resumeFrom: id });
+      expect(again).toMatchObject({ recordsProcessed: 0, recordsFailed: 1 });
+      expect(again.message).toContain('A resume does not help yet');
+
+      // The way out it names, played.
+      ward = false;
+      const last = await mask(AUTOMATIC, { snapshot: undefined, resumeFrom: id });
+      expect(last).toMatchObject({ status: 'success', recordsProcessed: 1 });
+      expect(left()).toEqual([]);
+    });
+
+    it('offers Resume as before for a record the org could not lock', async () => {
+      connectTo(
+        UNIQUE,
+        {
+          refuses: ({ Id }) =>
+            Id === contact(2).Id
+              ? { statusCode: 'UNABLE_TO_LOCK_ROW', message: 'unable to obtain exclusive access' }
+              : undefined,
+        },
+        3,
+      );
+
+      const result = await mask();
+
+      expect(result).toMatchObject({ status: 'partial', recordsFailed: 1 });
+      expect(result.objects[0]).not.toHaveProperty('failedToStay');
+      expect(result.message).toContain(' Resume masks only what this run left.');
+      expect(updates()).toBe(1);
+    });
+  });
 });

@@ -714,11 +714,11 @@ describe('DataOpsHandler — the automation a masking and a restore fire, asked 
       const rows = contactsOf(2);
       const tables: DuplicateTables = { sets: [], items: [] };
       const { update } = orgOf(rows, undefined, tables);
-      update.mockImplementationOnce(async (batch: Array<Record<string, unknown>>) =>
+      update.mockImplementation(async (batch: Array<Record<string, unknown>>) =>
         batch.map((sent) => ({
           id: sent.Id,
           success: false,
-          errors: [{ message: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Email is locked' }],
+          errors: [{ message: 'FIELD_CUSTOM_VALIDATION_EXCEPTION: Contact is locked' }],
         })),
       );
       const conn = (await getJsforceConnection('org-1', {} as never, {} as never)) as unknown as {

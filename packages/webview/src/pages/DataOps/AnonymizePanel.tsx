@@ -827,6 +827,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
   const drawn = readLast(selectedPreview?.automatic, selectedCoverage?.automatic);
   /** The rules a resume of it masks with instead: those its run began with. */
   const keptRules = checkpoint?.automatic;
+  /** Of the records a resume would try again, those the org would refuse again. */
+  const refusedToStay = (checkpoint?.objects ?? []).reduce(
+    (sum, object) => sum + (object.refusedToStay ?? 0),
+    0,
+  );
   /** The rules the act being confirmed masks with. */
   const confirmedRules = selectedTemplate?.automatic
     ? ((confirming === 'resume' ? keptRules : drawn)?.rules ?? [])
@@ -1002,6 +1007,11 @@ export const AnonymizePanel: React.FC<AnonymizePanelProps> = ({
                         formatStoredDate(checkpoint.savedAt, (d) => d.toLocaleString(uiLocale())) ??
                         t('common.dateUnknown'),
                     })}
+                    {refusedToStay > 0 &&
+                      ` ${t('dataops.resumeRefusedAgain', {
+                        count: refusedToStay,
+                        formatted: formatNumber(refusedToStay),
+                      })}`}
                   </span>
                 )}
                 {/* Of a run in slices left open, the rules above are those already. */}

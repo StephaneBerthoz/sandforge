@@ -236,6 +236,15 @@ import {
   type MaskingRunKept,
 } from '../../modules/dataops/MaskingCheckpointStore.js';
 import { takesOf, type DescribedValues } from '../../modules/dataops/fieldTakes.js';
+import { MaskedValues, type DescribedForValues } from '../../modules/dataops/maskedValues.js';
+import {
+  maskedValuesSentence,
+  noteGivenApart,
+  refusedAgainSentence,
+  resumeSentence,
+  stillHoldSentence,
+} from '../../modules/dataops/maskedValueWords.js';
+import { noteRefused, withRefusedToStay } from '../../modules/dataops/refusedToStay.js';
 import {
   leftByObject,
   maskingAuditCounts,
@@ -805,7 +814,9 @@ function personRulesOfObject(
 
 /** What a masking run asks of the org for what it masks: the fields of an object's describe. */
 interface MaskingDescribes {
-  describe(objectApiName: string): Promise<{ fields: Array<MaskableField & DescribedValues> }>;
+  describe(objectApiName: string): Promise<{
+    fields: Array<MaskableField & DescribedValues & DescribedForValues>;
+  }>;
 }
 
 /**
@@ -6002,7 +6013,7 @@ export class DataOpsHandler implements DomainHandler {
           const kept = this.journals.adopted(payload.orgId, payload.templateId);
           return kept.load(payload.orgId, payload.templateId, fingerprint) !== undefined;
         }
-        const objects = work.map((w) => w.progress);
+        const objects = withRefusedToStay(work);
         if (refusedCount(objects) > MAX_CHECKPOINT_REFUSED) {
           this.deps.log(
             `[WARN] dataops:anonymize ${operationId}: ${refusedCount(objects)} record(s) the org ` +
@@ -7391,6 +7402,9 @@ export class DataOpsHandler implements DomainHandler {
           runKey,
           (fictionalNumbers ??= new FictionalNumbers(runKey)),
           { objectApiName: safeObj, rules: refusingRules },
+          new MaskedValues((await described.describe(safeObj)).fields, maskedRules, (...of) =>
+            engine.madeUpFor(...of),
+          ),
         );
         await copies?.of(tally);
         if (inSet) {
@@ -7551,6 +7565,7 @@ export class DataOpsHandler implements DomainHandler {
               }
               tally.refused++;
               const id = batch[i]?.Id;
+              noteRefused(tally, id, r.errors);
               if (typeof id === 'string' && RECORD_ID.test(id)) refusedIds.push(id);
               collectDmlError(maskErrors, safeObj, r.errors);
             });
@@ -7823,6 +7838,7 @@ export class DataOpsHandler implements DomainHandler {
       const unkept = leftNotKept !== undefined || heldOpen(sliceSet) || !told;
       const lateNotCounted = notLookedFor.map(({ objectApiName }) => objectApiName);
       const namesNotRead = people.notRead;
+      noteGivenApart(tallies, engine.givenApart());
       const status = maskingStatus(tallies, cancelled, unkept || namesNotRead.length > 0);
       const { recordsProcessed, recordsFailed, recordsNotMasked } = maskingTotals(tallies);
       // The org's day stopped nothing of a run whose last request reached the line.
@@ -7874,7 +7890,9 @@ export class DataOpsHandler implements DomainHandler {
               ? 'refused by the org'
               : rowsToResume(tallies) > 0
                 ? 'not reached'
-                : 'left without a copy';
+                : tallies.some((t) => t.values?.keep)
+                  ? 'masked but for a value the org took no other of'
+                  : 'left without a copy';
         this.deps.log(
           `[WARN] dataops:anonymize ${operationId} ${why}: ${recordsNotMasked} record(s) ` +
             `not masked — ${left}`,
@@ -7926,10 +7944,7 @@ export class DataOpsHandler implements DomainHandler {
             ? `Anonymization ${status === 'success' ? 'completed' : status}: ${recordsProcessed} records processed.`
             : `Anonymization ${status}: ${maskedNow} masked, ${recordsFailed} rejected by the org` +
               ' — those records still hold their original values.';
-      // Said once the run left something a resume can mask, and not for a run
-      // that left nothing.
-      const resumeHint =
-        resumable && rowsToResume(tallies) > 0 ? ' Resume masks only what this run left.' : '';
+      const resumeHint = resumeSentence(tallies, resumable);
       const duplicatesSaid = maskingDuplicatesSentence(duplicates, this.orgNameOf(payload.orgId));
       const slicesSaid = sliceSet
         ? this.words.ended(sliceSet, sliceStop, replies.voice, recordsNotMasked > 0, lateUnread)
@@ -7947,10 +7962,14 @@ export class DataOpsHandler implements DomainHandler {
         resumes.alreadyMaskedSentence(tallies) +
         createdMeanwhileSentence(work, notLookedFor, resumable) +
         recognizedSinceSentence(since, this.applyWord()) +
-        (slicesSaid ? ` ${slicesSaid}` : filledSinceSentence(work, resumable) + resumeHint) +
+        (slicesSaid
+          ? ` ${slicesSaid}${refusedAgainSentence(tallies)}`
+          : filledSinceSentence(work, resumable) + resumeHint) +
         snapshotSentence(tallies, copies?.snapshotId) +
         createdByRunUserSentence(tallies, gated.muteWay, replies.voice) +
         contactPointsSentence(tallies) +
+        maskedValuesSentence(tallies) +
+        stillHoldSentence(tallies) +
         (copies ? leftNotKeptSentence(copies.snapshotId, leftNotKept) : '') +
         people.notReadSentence(copies?.snapshotId ?? sliceSet?.setId) +
         (duplicatesSaid ? ` ${duplicatesSaid}` : '') +

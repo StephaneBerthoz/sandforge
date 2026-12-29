@@ -126,6 +126,25 @@ describe('values kept apart where the org holds a field unique', () => {
     expect(new Set(tries).size).toBe(3);
   });
 
+  it('writes one in the layout of the value it replaces when asked, an address where no mail reaches it', () => {
+    const apart = new ValuesApart(KEY);
+    const on = rule({ unique: true, length: 40 });
+    const like = (read: string, attempt = 0) => apart.madeUp(on, read, attempt, true);
+
+    const written = READ.map((read) => like(read));
+    expect(written.every((value) => /^[A-Z]{2}\d{2}[A-Z]\d{4}$/.test(String(value)))).toBe(true);
+    expect(new Set(lower(written)).size).toBe(READ.length);
+    expect(written.some((value, i) => value === READ[i])).toBe(false);
+    expect(like('Zoë-Ann 12 / b')).toMatch(/^[A-Z][a-z]{2}-[A-Z][a-z]{2} \d{2} \/ [a-z]$/);
+    expect(like('jane.doe@acme.example')).toMatch(/^[a-z]{4}\.[a-z]{3}@example\.invalid$/);
+    // No letter and no digit: there is nothing to draw.
+    expect(like('---')).toBeUndefined();
+    // Under a number's own count of digits, and no field's most.
+    const number = rule({ unique: true, type: 'double', digits: 16 });
+    expect(String(apart.madeUp(number, 4321, 0, true))).toMatch(/^[1-9]\d{3}$/);
+    expect(String(apart.madeUp(number, 4321))).toHaveLength(15);
+  });
+
   it('gives a text longer than its field another that fits, unique or not', () => {
     const apart = new ValuesApart(KEY);
     const digest = `sha256:${'a'.repeat(32)}`;

@@ -11,6 +11,7 @@ import type {
   CleanupRecommendation,
   CleanupScanResult,
   DataQualityScanTarget,
+  MaskedValueInstead,
   OrgFieldClassification,
   PiiInventoryResult,
   BackupSetSummary,
@@ -413,6 +414,11 @@ export interface MaskingResumeObject {
   alreadyMasked?: number | null;
   /** Rows the org refused, which hold their values. */
   toRetry: number;
+  /**
+   * Of those, the ones it refused for what they hold or for what the run
+   * writes: it refuses them again until one of the two changes. Absent when none.
+   */
+  refusedToStay?: number;
   /** Of a run in slices, the rows put back since a slice masked them, masked again. Absent when none. */
   putBack?: number;
   /**
@@ -1145,6 +1151,22 @@ export interface DataOpsAnonymizeResponse extends BaseMessage {
       }>;
       /** The Ids of those records, the first 2,000 of each. */
       contactPointIds?: { otherForm: string[]; emptied: string[] };
+      /**
+       * The fields that do not hold what their rule writes, the org not taking
+       * it, and what the records hold there instead. Absent when there is none.
+       */
+      values?: MaskedValueInstead[];
+      /**
+       * Of `notMasked`, the records masked but for a field of `values` that
+       * keeps what it held, and the Ids of the first 2,000. No resume masks
+       * them again. Absent when there are none.
+       */
+      keepAValue?: number;
+      keepAValueIds?: string[];
+      /** The Ids of the records refused, the first 2,000. */
+      failedIds?: string[];
+      /** Of those refused, the ones a resume would have refused again, for what they were refused for. */
+      failedToStay?: number;
     }>;
     message: string;
     /** Why the org refused them, per object. */

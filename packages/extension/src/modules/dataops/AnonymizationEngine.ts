@@ -239,10 +239,16 @@ export class AnonymizationEngine {
   /**
    * A value made up for a record that holds `read` in the field of `rule`, in
    * place of one the org refused: no other record's of the run, and another
-   * for each `attempt` (`ValuesApart.madeUp`).
+   * for each `attempt`, in the layout of `read` when `likeIt` says so
+   * (`ValuesApart.madeUp`).
    */
-  madeUpFor(rule: RuleOnItsField, read: unknown, attempt: number): string | number | undefined {
-    return this.apartFor(rule).madeUp(rule, read, attempt);
+  madeUpFor(
+    rule: RuleOnItsField,
+    read: unknown,
+    attempt: number,
+    likeIt = false,
+  ): string | number | undefined {
+    return this.apartFor(rule).madeUp(rule, read, attempt, likeIt);
   }
 
   /** The fields a method writes one value in for several records, or one too long, and how many were given their own. */

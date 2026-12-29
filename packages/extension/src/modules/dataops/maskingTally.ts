@@ -3,7 +3,7 @@
  * its status, its result, its entry in the audit trail.
  */
 
-import type { AuditObjectCounts, AuditOutcome } from '@sandforge/shared';
+import type { AuditObjectCounts, AuditOutcome, MaskedValueInstead } from '@sandforge/shared';
 import { emptyCounts } from '../audit/auditTrail.js';
 import { RUN_CANCELLED } from '../forge/forgeAudit.js';
 import type { ContactPointsWritten } from './maskedContactPoints.js';
@@ -81,6 +81,21 @@ export interface MaskingTally extends ReadBackCount {
   sentAgain?: number;
   /** The reads of the org's validation rules those rows take, tried again. */
   rulesRead?: number;
+  /**
+   * The fields whose value the org does not take as their rule writes it, and
+   * what the records hold there instead; of the rows masked, how many keep
+   * what they held in one of them, and the first of those by Id.
+   */
+  values?: { fields: MaskedValueInstead[]; keep: number; keepIds: string[] };
+  /** The Ids of the rows the org refused, the first of them. */
+  refusedIds?: string[];
+  /** Of those rows, the ones a resume would have refused again (`refusedToStay.ts`). */
+  refusedToStay?: number;
+}
+
+/** Rows written back whose every value but one or more is masked: they still hold those. */
+function keepAValue(tally: MaskingTally): number {
+  return tally.values?.keep ?? 0;
 }
 
 /**
@@ -102,15 +117,18 @@ export function notReached(tally: MaskingTally): number {
 }
 
 /**
- * Rows of an object that may still hold their original values: refused,
- * never reached, sent in a call whose answer never came back, or left for want
- * of a copy.
+ * Rows of an object that may still hold an original value: refused, never
+ * reached, sent in a call whose answer never came back, left for want of a
+ * copy, or written but for a field the org took no other value in.
  */
 export function notMasked(tally: MaskingTally): number {
-  return leftToResume(tally) + (tally.notInSnapshot ?? 0);
+  return leftToResume(tally) + (tally.notInSnapshot ?? 0) + keepAValue(tally);
 }
 
-/** Of those, the rows a resume masks: not the ones its snapshot holds no copy of. */
+/**
+ * Of those, the rows a resume masks: not the ones its snapshot holds no copy
+ * of, nor those written but for a field, which it would mask a second time.
+ */
 function leftToResume(tally: MaskingTally): number {
   return tally.refused + tally.unanswered + notReached(tally) + cameSince(tally);
 }
@@ -142,7 +160,7 @@ export function maskingTotals(tallies: readonly MaskingTally[]): {
 } {
   const totals = tallies.reduce(
     (sum, t) => ({
-      recordsProcessed: sum.recordsProcessed + t.masked + t.nothingToMask,
+      recordsProcessed: sum.recordsProcessed + t.masked - keepAValue(t) + t.nothingToMask,
       recordsFailed: sum.recordsFailed + t.refused,
       recordsNotMasked: sum.recordsNotMasked + notMasked(t),
     }),
@@ -231,11 +249,16 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
   createdByRunUser?: number;
   contactPoints?: ContactPointsWritten['fields'];
   contactPointIds?: { otherForm: string[]; emptied: string[] };
+  values?: MaskedValueInstead[];
+  keepAValue?: number;
+  keepAValueIds?: string[];
+  failedIds?: string[];
+  failedToStay?: number;
 }> {
   return tallies.map((t) => ({
     objectApiName: t.objectApiName,
     total: t.total,
-    processed: t.masked + t.nothingToMask,
+    processed: t.masked - keepAValue(t) + t.nothingToMask,
     failed: t.refused,
     notMasked: notMasked(t),
     ...(heldNothing(t) > 0 ? { nothingToMask: heldNothing(t) } : {}),
@@ -259,6 +282,12 @@ export function maskingResultObjects(tallies: readonly MaskingTally[]): Array<{
           },
         }
       : {}),
+    ...(t.values ? { values: t.values.fields } : {}),
+    ...(t.values && t.values.keep > 0
+      ? { keepAValue: t.values.keep, keepAValueIds: t.values.keepIds }
+      : {}),
+    ...(t.refused > 0 && t.refusedIds ? { failedIds: t.refusedIds } : {}),
+    ...(t.refusedToStay ? { failedToStay: t.refusedToStay } : {}),
   }));
 }
 

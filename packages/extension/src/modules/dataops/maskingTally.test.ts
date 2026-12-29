@@ -83,6 +83,62 @@ describe('the tally of a masking run', () => {
     expect(lead).not.toHaveProperty('leftSince');
   });
 
+  it('counts as not masked, and not as rows a resume masks, those written but for a field', () => {
+    const passport = {
+      field: 'Passport__c',
+      method: 'mask' as const,
+      by: 'rule' as const,
+      madeUp: 0,
+      emptied: 0,
+      kept: 1,
+    };
+    const but = tallyOf('Contact', {
+      total: 3,
+      masked: 3,
+      values: { fields: [passport], keep: 1, keepIds: ['003000000000001AAA'] },
+    });
+
+    expect(maskingTotals([but])).toEqual({
+      recordsProcessed: 2,
+      recordsFailed: 0,
+      recordsNotMasked: 1,
+    });
+    expect(rowsToResume([but])).toBe(0);
+    expect(maskingStatus([but], false)).toBe('partial');
+    expect(maskingResultObjects([but])).toEqual([
+      {
+        objectApiName: 'Contact',
+        total: 3,
+        processed: 2,
+        failed: 0,
+        notMasked: 1,
+        values: [passport],
+        keepAValue: 1,
+        keepAValueIds: ['003000000000001AAA'],
+      },
+    ]);
+    // Written, so updated: the trail says what the org took.
+    expect(maskingAuditCounts([but])).toMatchObject([{ updated: 3, failed: 0 }]);
+  });
+
+  it('names the rows the org refused, and how many of them a resume would have refused again', () => {
+    const [contact] = maskingResultObjects([
+      tallyOf('Contact', {
+        total: 3,
+        masked: 1,
+        refused: 2,
+        refusedIds: ['003000000000001AAA', '003000000000002AAA'],
+        refusedToStay: 1,
+      }),
+    ]);
+
+    expect(contact).toMatchObject({
+      failed: 2,
+      failedIds: ['003000000000001AAA', '003000000000002AAA'],
+      failedToStay: 1,
+    });
+  });
+
   it('is a success only when no row was left, a failure when none was done', () => {
     expect(maskingStatus([tallyOf('Contact', { total: 2, masked: 2 })], false)).toBe('success');
     expect(maskingStatus([tallyOf('Contact', { total: 2, masked: 1, refused: 1 })], false)).toBe(

@@ -1,6 +1,7 @@
 import type {
   UUID,
   ISODateString,
+  AnonymizationMethod,
   ApiName,
   ComplianceFrameworkType,
   BaseAnonymizationRule,
@@ -74,6 +75,42 @@ export interface AnonymizationTemplate {
 export interface DataOpsAnonymizationRule extends BaseAnonymizationRule {
   /** Additional configuration for the anonymization */
   config: AnonymizationRuleConfig;
+}
+
+/**
+ * Why a field of a masked record holds another value than its rule writes:
+ * - `repeats`: the rule writes one value for several records, and no two may
+ *   hold the same;
+ * - `too-long`: the rule writes more characters than the field takes;
+ * - `duplicate`: another record held what the rule writes;
+ * - `rule`: a validation rule of the org, or a trigger, refused it;
+ * - `picklist`: it is on no list of the field;
+ * - `required`: the field may not be empty;
+ * - `format`: the org refused it for anything else.
+ */
+export type MaskedValueRefusal =
+  | 'repeats'
+  | 'too-long'
+  | 'duplicate'
+  | 'rule'
+  | 'picklist'
+  | 'required'
+  | 'format';
+
+/** Of the records a masking wrote, a field that does not hold what its rule writes. */
+export interface MaskedValueInstead {
+  field: ApiName;
+  /** The method of the rule. */
+  method: AnonymizationMethod;
+  by: MaskedValueRefusal;
+  /** Records that hold a made-up value there instead. */
+  madeUp: number;
+  /** Records that hold nothing there. */
+  emptied: number;
+  /** Records that keep there what they held before the masking, the rest of them masked. */
+  kept: number;
+  /** The words of the validation rule that refused it, those of its first refusal. */
+  said?: string;
 }
 
 /** Anonymization rule configuration */

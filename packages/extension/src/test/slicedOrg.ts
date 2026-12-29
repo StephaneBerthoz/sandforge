@@ -110,6 +110,13 @@ export interface SlicedOrgOptions {
   beforeQuery?: (soql: string) => void;
   /** A validation rule of the org: its words for the values it does not take, on no field. */
   rule?: (sent: Readonly<Record<string, unknown>>) => string | undefined;
+  /**
+   * Any other refusal of a row sent, on the fields it names: a validation
+   * rule's when it gives no code.
+   */
+  refuses?: (
+    sent: Readonly<Record<string, unknown>>,
+  ) => { statusCode?: string; message: string; fields?: string[] } | undefined;
   /** Called after each update answered, with the ids it sent. */
   afterUpdate?: (ids: readonly string[]) => void;
   /** What it does with what the real org's describes refuse: refuses it too, unless told to survey. */
@@ -546,6 +553,11 @@ export class SlicedOrg {
           success: false,
           errors: [{ statusCode: 'ENTITY_IS_DELETED', message: 'entity is deleted', fields: [] }],
         };
+      }
+      const told = this.options.refuses?.(sent);
+      if (told) {
+        const errors = [{ statusCode: 'FIELD_CUSTOM_VALIDATION_EXCEPTION', fields: [], ...told }];
+        return { success: false, errors };
       }
       const real = unwritable(sent) ?? this.valueRefusal(sent);
       if (real) return { success: false, errors: [real] };

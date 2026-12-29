@@ -1,0 +1,168 @@
+/**
+ * What a masking says, as it ends, of the fields that do not hold what their
+ * rule writes: the field, why, how many records hold another value, nothing,
+ * or still what they held, and the method that field takes. The org said
+ * `DUPLICATE_VALUE` of two contacts and the run its count of refused records:
+ * nothing told that a rule was the cause, nor which to change.
+ */
+
+import type { AnonymizationMethod, MaskedValueInstead } from '@sandforge/shared';
+import { firstNamed } from './heldBySnapshot.js';
+import { refusedToStay } from './refusedToStay.js';
+import { addValue } from './maskedValues.js';
+import { rowsToResume, type MaskingTally } from './maskingTally.js';
+import type { GivenApart } from './valuesApart.js';
+
+/** The Ids a sentence names: a result carries the others. */
+const IDS_SAID = 5;
+
+/** Each method as the page and the templates name it. */
+const METHOD_NAMES: Readonly<Partial<Record<AnonymizationMethod, string>>> = {
+  mask: 'Mask',
+  hash: 'Hash',
+  fake: 'Fake',
+  nullify: 'Nullify',
+  shuffle: 'Shuffle',
+  truncate: 'Truncate',
+  constant: 'Constant',
+  preserve_format: 'Preserve Format',
+  redact: 'Redact',
+};
+
+/** A method in a sentence. */
+export function methodName(method: AnonymizationMethod): string {
+  return METHOD_NAMES[method] ?? method;
+}
+
+/** Add to an object's tally what a batch came to. */
+export function noteValues(
+  tally: Pick<MaskingTally, 'values'>,
+  { values, keepsIds }: { values: readonly MaskedValueInstead[]; keepsIds: readonly string[] },
+): void {
+  if (values.length === 0) return;
+  const sum = (tally.values ??= { fields: [], keep: 0, keepIds: [] });
+  for (const value of values) addValue(sum.fields, value);
+  sum.keep += keepsIds.length;
+  sum.keepIds = firstNamed([...sum.keepIds, ...keepsIds]);
+}
+
+/** Add to the tallies of a run the values it made up before the org was asked: see `ValuesApart`. */
+export function noteGivenApart(
+  tallies: readonly MaskingTally[],
+  given: readonly GivenApart[],
+): void {
+  for (const { objectApiName, fieldApiName: field, method, why: by, records } of given) {
+    const tally = tallies.find((each) => each.objectApiName === objectApiName);
+    if (!tally) continue;
+    const sum = (tally.values ??= { fields: [], keep: 0, keepIds: [] });
+    addValue(sum.fields, { field, method, by, madeUp: records, emptied: 0, kept: 0 });
+  }
+}
+
+/** Why a field does not hold what its rule writes. */
+function why({ method, by, said }: MaskedValueInstead): string {
+  const name = methodName(method);
+  switch (by) {
+    case 'repeats':
+      return `${name} writes one value for several records, and the org takes each value once`;
+    case 'duplicate':
+      return `another record holds what ${name} writes, and the org takes each value once`;
+    case 'too-long':
+      return `${name} writes more characters than the field takes`;
+    case 'picklist':
+      return `what ${name} writes is not on the field's list`;
+    case 'required':
+      return 'the org requires a value there';
+    case 'rule':
+      return `the org refused what ${name} writes${said ? `: "${said.replace(/[.\s]+$/, '')}"` : ''}`;
+    default:
+      return `the org refused what ${name} writes`;
+  }
+}
+
+/** The method to give the field in place of the one that did not go. */
+function whatToChange({ method, by, kept }: MaskedValueInstead): string {
+  const others = (...methods: AnonymizationMethod[]): string => {
+    const names = methods.filter((each) => each !== method).map(methodName);
+    return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
+  };
+  switch (by) {
+    case 'repeats':
+    case 'duplicate':
+      return others('nullify', 'hash', 'fake');
+    case 'required':
+      return others('fake', 'hash');
+    case 'picklist':
+      return `${kept > 0 ? '' : 'Nullify, or '}Constant with a value of its list`;
+    default:
+      // Where a record keeps its value, the org refused it empty and made up.
+      if (kept > 0) return 'Constant with a value the org takes';
+      return method === 'nullify'
+        ? others('fake', 'hash')
+        : 'Nullify, or Constant with a value the org takes';
+  }
+}
+
+/** Of a run, the fields whose records hold another value than their rule writes, and what to change. */
+export function maskedValuesSentence(tallies: readonly MaskingTally[]): string {
+  return tallies
+    .flatMap(({ objectApiName, values }) =>
+      (values?.fields ?? []).map((value) => {
+        const held = [
+          ...(value.madeUp > 0 ? [`${value.madeUp} record(s) hold a made-up value there`] : []),
+          ...(value.emptied > 0 ? [`${value.emptied} record(s) hold nothing there`] : []),
+          ...(value.kept > 0
+            ? [`${value.kept} record(s) keep what they held there, the rest of them masked`]
+            : []),
+        ];
+        return (
+          ` ${objectApiName}.${value.field}: ${why(value)}, so ${held.join(', ')}. ` +
+          `Give the field ${whatToChange(value)} in a template.`
+        );
+      }),
+    )
+    .join('');
+}
+
+/** The records of a run that still hold a real value, named by their Ids: those the org refused, and those that keep one. */
+export function stillHoldSentence(tallies: readonly MaskingTally[]): string {
+  const named = (ids: readonly string[], records: number): string =>
+    ids.slice(0, IDS_SAID).join(', ') + (records > IDS_SAID ? '…' : '');
+  return tallies
+    .flatMap(({ objectApiName, refused, refusedIds = [], values }) => [
+      ...(refused > 0 && refusedIds.length > 0
+        ? [` Refused: ${objectApiName} ${named(refusedIds, refused)}.`]
+        : []),
+      ...(values && values.keep > 0
+        ? [` Still holding a value: ${objectApiName} ${named(values.keepIds, values.keep)}.`]
+        : []),
+    ])
+    .join('');
+}
+
+/** What lets a resume mask the records the org refused. */
+const REFUSED_AGAIN =
+  'would be refused again for the same reason: change in the org what refuses them, then ' +
+  'resume, or mask them with a rule the org takes';
+
+/**
+ * What a resume of a run would do, said as it ends: it masks what the run
+ * left; but the records the org refused for what they hold, or for what the
+ * rules write, it refuses the same way until one or the other changes. The run
+ * offered Resume for them, and Resume offered itself again.
+ */
+export function resumeSentence(tallies: readonly MaskingTally[], resumable: boolean): string {
+  const left = rowsToResume(tallies);
+  if (!resumable || left === 0) return '';
+  const again = refusedToStay(tallies);
+  if (again === 0) return ' Resume masks only what this run left.';
+  return again >= left
+    ? ` A resume does not help yet: the ${again} record(s) it would mask ${REFUSED_AGAIN}.`
+    : ` Resume masks only what this run left; ${again} of the ${left} record(s) ${REFUSED_AGAIN}.`;
+}
+
+/** The same of a run in slices, whose set says how it goes on. */
+export function refusedAgainSentence(tallies: readonly MaskingTally[]): string {
+  const again = refusedToStay(tallies);
+  return again > 0 ? ` ${again} record(s) the org refused ${REFUSED_AGAIN}.` : '';
+}

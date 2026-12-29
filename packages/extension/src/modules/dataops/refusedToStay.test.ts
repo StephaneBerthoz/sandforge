@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+
+import type { MaskingTally } from './maskingTally.js';
+import { comesAgain, noteRefused, refusedToStay, withRefusedToStay } from './refusedToStay.js';
+
+function tally(): MaskingTally {
+  return {
+    objectApiName: 'Contact',
+    total: 10,
+    masked: 0,
+    nothingToMask: 0,
+    refused: 0,
+    unanswered: 0,
+    done: true,
+  };
+}
+
+const refusal = (statusCode: string, message = 'words of the org') => ({
+  statusCode,
+  message,
+  fields: [],
+});
+
+describe('the records a resume would have refused again', () => {
+  it('are those refused for what they hold or what was written', () => {
+    for (const code of [
+      'FIELD_CUSTOM_VALIDATION_EXCEPTION',
+      'DUPLICATE_VALUE',
+      'STRING_TOO_LONG',
+      'REQUIRED_FIELD_MISSING',
+      'INVALID_EMAIL_ADDRESS',
+      'INSUFFICIENT_ACCESS_OR_READONLY',
+      'DUPLICATES_DETECTED',
+    ]) {
+      expect(comesAgain(refusal(code)), code).toBe(true);
+    }
+  });
+
+  it('and not those the org could not write at that moment, or in that call', () => {
+    for (const code of [
+      'UNABLE_TO_LOCK_ROW',
+      'STORAGE_LIMIT_EXCEEDED',
+      'SERVER_UNAVAILABLE',
+      'REQUEST_LIMIT_EXCEEDED',
+      'UNKNOWN_EXCEPTION',
+    ]) {
+      expect(comesAgain(refusal(code)), code).toBe(false);
+    }
+    expect(
+      comesAgain(
+        refusal(
+          'CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY',
+          'ContactGuard: execution of BeforeUpdate caused by: System.LimitException: Too many SOQL queries: 101',
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it('are counted, every refused record named by its Id', () => {
+    const of = tally();
+    noteRefused(of, '003000000000001AAA', [refusal('DUPLICATE_VALUE')]);
+    noteRefused(of, '003000000000002AAA', [refusal('UNABLE_TO_LOCK_ROW')]);
+    noteRefused(of, undefined, undefined);
+
+    expect(of.refusedIds).toEqual(['003000000000001AAA', '003000000000002AAA']);
+    expect(refusedToStay([of, tally()])).toBe(1);
+  });
+
+  it('are kept with where the run stopped, those of the run before it where it reached none', () => {
+    const progress = { objectApiName: 'Contact', done: true, refused: ['003000000000001AAA'] };
+    const refused = { ...tally(), refused: 1 };
+
+    expect(withRefusedToStay([{ tally: { ...refused, refusedToStay: 1 }, progress }])).toEqual([
+      { ...progress, refusedToStay: 1 },
+    ]);
+    // A resume that reached them and was refused for the moment alone, or not at all.
+    const before = { ...progress, refusedToStay: 1 };
+    expect(withRefusedToStay([{ tally: refused, progress: before }])).toEqual([progress]);
+    expect(withRefusedToStay([{ tally: tally(), progress: { ...before, refused: [] } }])).toEqual([
+      { ...progress, refused: [] },
+    ]);
+    // One stopped before it reached them.
+    expect(withRefusedToStay([{ tally: tally(), progress: before }])).toEqual([before]);
+  });
+});

@@ -37,6 +37,13 @@ const REMEMBERED = 1 << 20;
 /** From how many characters two pseudonyms never meet, so that none is remembered. */
 const NEVER_MEET_FROM = 16;
 
+const LETTERS = 'abcdefghijklmnopqrstuvwxyz';
+
+const DIGITS = '0123456789';
+
+/** A value that is an address and nothing else. */
+const ADDRESS = /^[^\s@]+@[^\s@]+$/;
+
 /** Why a value was made up in place of what the method writes. */
 export type ApartWhy = 'repeats' | 'too-long';
 
@@ -108,25 +115,35 @@ export class ValuesApart {
    * run; undefined when the field has none left.
    *
    * @param attempt - Another value for each, where the org refused the one before.
+   * @param likeIt - Whether it is written in the layout of `read`: a letter
+   *   for a letter, a digit for a digit, the rest kept, as a rule on the
+   *   format of an identity number asks for.
    */
-  madeUp(rule: RuleOnItsField, read: unknown, attempt = 0): string | number | undefined {
+  madeUp(
+    rule: RuleOnItsField,
+    read: unknown,
+    attempt = 0,
+    likeIt = false,
+  ): string | number | undefined {
     const { objectApiName, fieldApiName, takes = {} } = rule;
     const value = String(read);
     for (let draw = 0; draw < DRAWS; draw++) {
       const n = attempt * DRAWS + draw;
       const drawn = holdsNumber(takes.type)
-        ? this.number(rule, value, n)
-        : this.pseudonyms.of(
-            objectApiName,
-            fieldApiName,
-            n === 0 ? value : `${value}\n${n}`,
-            takes.length,
-            takes.type,
-          );
+        ? this.number(rule, value, n, likeIt)
+        : likeIt
+          ? this.like(rule, value, n)
+          : this.pseudonyms.of(
+              objectApiName,
+              fieldApiName,
+              n === 0 ? value : `${value}\n${n}`,
+              takes.length,
+              takes.type,
+            );
       if (drawn === null) return undefined;
       const text = String(drawn);
       if (text.toLowerCase() === value.trim().toLowerCase()) continue;
-      const meets = typeof drawn === 'number' || text.length < NEVER_MEET_FROM;
+      const meets = likeIt || typeof drawn === 'number' || text.length < NEVER_MEET_FROM;
       if (!meets || this.takenBy(rule, value, text)) return drawn;
     }
     return undefined;
@@ -151,11 +168,31 @@ export class ValuesApart {
     return true;
   }
 
-  /** A whole number of as many digits as the one read, or as the field takes where those are few. */
-  private number(rule: RuleOnItsField, read: string, n: number): number {
+  /** `read` with each letter and each digit drawn again; an address goes where no mail reaches it. */
+  private like(rule: RuleOnItsField, read: string, n: number): string | null {
+    const at = ADDRESS.test(read) ? read.lastIndexOf('@') : -1;
+    const own = at < 0 ? read : read.slice(0, at);
+    let drawn = 0;
+    let digest: Buffer = Buffer.alloc(0);
+    const next = (of: string): string => {
+      if (drawn % 32 === 0) digest = this.digest(`like|${scopeOf(rule)}|${n}|${drawn}|${read}`);
+      return of[digest[drawn++ % 32] % of.length];
+    };
+    const like = own.replace(/\p{Lu}|\p{L}|\p{N}/gu, (each) =>
+      next(/\p{N}/u.test(each) ? DIGITS : /\p{Lu}/u.test(each) ? LETTERS.toUpperCase() : LETTERS),
+    );
+    const written = at < 0 ? like : `${like}@example.invalid`;
+    return drawn > 0 && lengthFits(written, rule.takes?.length) ? written : null;
+  }
+
+  /**
+   * A whole number of as many digits as the one read, or as the field takes
+   * where those are few and the layout is not asked for.
+   */
+  private number(rule: RuleOnItsField, read: string, n: number, likeIt: boolean): number {
     const most = Math.min(rule.takes?.digits ?? MOST_DIGITS, MOST_DIGITS);
-    const digits = /^-?(\d+)/.exec(read)?.[1].length ?? 0;
-    const width = digits >= ENOUGH_DIGITS ? Math.min(digits, most) : most;
+    const digits = /^-?(\d+)/.exec(read)?.[1].length ?? 1;
+    const width = likeIt || digits >= ENOUGH_DIGITS ? Math.min(digits, most) : most;
     const least = 10n ** BigInt(width - 1);
     const drawn = this.digest(`number|${scopeOf(rule)}|${n}|${read}`).readBigUInt64BE();
     return Number(least + (drawn % (9n * least)));

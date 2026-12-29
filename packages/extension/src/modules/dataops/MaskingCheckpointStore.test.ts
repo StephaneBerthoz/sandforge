@@ -378,6 +378,30 @@ describe('resumeSaidOf', () => {
     ]);
   });
 
+  it('says how many of the rows a resume tries again the org would refuse again, never more than it tries', async () => {
+    const said = await resumeSaidOf(
+      checkpoint({
+        objects: [
+          {
+            objectApiName: 'Contact',
+            done: true,
+            refused: [recordId(1), recordId(2)],
+            refusedToStay: 1,
+          },
+          // Kept when more were refused: what is left counts.
+          { objectApiName: 'Lead', done: true, refused: [recordId(9)], refusedToStay: 4 },
+          { objectApiName: 'Case', done: true, refused: [], refusedToStay: 2 },
+        ],
+      }),
+      async () => 0,
+    );
+    expect(said.objects).toEqual([
+      { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 2, refusedToStay: 1 },
+      { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 1, refusedToStay: 1 },
+      { objectApiName: 'Case', done: true, toReadBack: 0, toRetry: 0 },
+    ]);
+  });
+
   it('says no count of rows that hold what the call sent when no one reads them', async () => {
     const said = await resumeSaidOf(
       checkpoint({

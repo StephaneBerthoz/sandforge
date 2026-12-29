@@ -116,6 +116,11 @@ export const progressSchema = z.object({
    */
   refused: z.array(z.string().regex(RECORD_ID)).max(MAX_CHECKPOINT_REFUSED),
   /**
+   * Of the rows the org refused, how many it would refuse again for what they
+   * hold or what the run writes (`refusedToStay.ts`). Absent when none.
+   */
+  refusedToStay: z.number().int().positive().optional(),
+  /**
    * The rows of the update the run ended on, whose answer never came back:
    * they lie behind `afterId`, and a resume reads them back before anything
    * else, so that a row the call masked is not masked a second time, another
@@ -451,6 +456,8 @@ export async function resumeSaidOf(
     const slices = inSet?.slices ?? [];
     const putBack = slices.reduce((sum, slice) => sum + (slice.putBack ?? 0), 0);
     const listed = slices.reduce((sum, slice) => sum + slice.refused, 0);
+    const toRetry = o.refused.length + Math.max(0, listed - putBack);
+    const refusedToStay = Math.min(o.refusedToStay ?? 0, toRetry);
     objects.push({
       objectApiName: o.objectApiName,
       done: inSet
@@ -460,7 +467,8 @@ export async function resumeSaidOf(
       ...(heldOf && unconfirmed.length > 0
         ? { alreadyMasked: await heldOf(o.objectApiName, unconfirmed) }
         : {}),
-      toRetry: o.refused.length + Math.max(0, listed - putBack),
+      toRetry,
+      ...(refusedToStay > 0 ? { refusedToStay } : {}),
       ...(putBack > 0 ? { putBack } : {}),
       ...(counted ? { toRead: await countPast(o.objectApiName, o.afterId) } : {}),
     });

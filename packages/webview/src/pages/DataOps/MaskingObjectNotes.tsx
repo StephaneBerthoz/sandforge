@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { DataOpsAnonymizeResponse } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import { maskedValueLines } from './maskedValueLines';
 
 /** Of a masking, a phone or email field the org refused as the template writes it. */
 interface ContactPointWritten {
@@ -18,6 +20,8 @@ export interface MaskingObjectNotesSaid {
   leftSince: ReadonlyArray<{ object: string; records: number }>;
   /** The objects the org refused to give whom the masked texts are about in. */
   namesNotRead: readonly string[];
+  /** Per object, the values the org did not take as the rules write them, and the records left for it. */
+  objects: DataOpsAnonymizeResponse['payload']['objects'];
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
@@ -49,13 +53,15 @@ export function readMaskingObjectNotes(
     namesNotRead: (Array.isArray(answer?.namesNotRead) ? answer.namesNotRead : []).filter(
       (name: unknown) => typeof name === 'string',
     ),
+    objects: objects as unknown as MaskingObjectNotesSaid['objects'],
   };
 }
 
 /**
  * The phones and emails the org refused as the template masks them: how many
  * records hold a number or an address of no one there instead, and how many
- * nothing. Then the records of the backup the run no longer found, and the
+ * nothing; any other field whose value it did not take, and the method that
+ * field takes. Then the records of the backup the run no longer found, and the
  * objects whose people it was refused, whose names may stay in the texts.
  */
 export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({ said }) => {
@@ -81,7 +87,12 @@ export const MaskingObjectNotes: React.FC<{ said: MaskingObjectNotesSaid }> = ({
     said.namesNotRead.length > 0
       ? [t('dataops.snapshot.namesNotRead', { objects: said.namesNotRead.join(', ') })]
       : [];
-  const lines = [...contactPoints, ...leftSince, ...namesNotRead];
+  const lines = [
+    ...contactPoints,
+    ...maskedValueLines(t, said.objects),
+    ...leftSince,
+    ...namesNotRead,
+  ];
   if (lines.length === 0) return null;
   return (
     <div role="status" data-testid="anonymize-object-notes">

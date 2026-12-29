@@ -1194,7 +1194,13 @@ describe('DataOpsHandler — a masking run killed outright, resumed by a new pro
         | undefined;
       // Where the run said it got as it ended, not where its journal stopped.
       expect(offered?.objects).toEqual([
-        { objectApiName: 'Contact', done: true, toReadBack: 0, toRetry: 100 },
+        {
+          objectApiName: 'Contact',
+          done: true,
+          toReadBack: 0,
+          toRetry: 100,
+          refusedToStay: 100,
+        },
       ]);
       expect(journals()).toEqual([]);
       const updatesBefore = org.updates.length;

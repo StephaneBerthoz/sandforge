@@ -83,6 +83,7 @@ import {
   restoreInterruptedLine,
   resultLines,
   resumeDryRunLines,
+  resumeOfferLines,
   sliceRefusals,
 } from './sandforge-dataops';
 
@@ -1692,7 +1693,8 @@ describe('sandforge-dataops', () => {
       );
 
       expect(code).toBe(3);
-      expect(stdout).toContain('A resume masks only what this run left');
+      // Refused by a rule of the org, which would refuse it again as things stand.
+      expect(stdout).toContain('Once the org takes what it refused: the same line with --resume');
     });
 
     it('exits 3 when a contact was created after its snapshot was read, names it, and says the line that masks it alone', async () => {
@@ -2803,6 +2805,63 @@ describe('sandforge-dataops', () => {
         '  Asset: masks again the 12 record(s) put back since',
         'a dry run writes nothing',
       ]);
+    });
+
+    it('says in a resume’s dry run how many of the records the org refused it would refuse again', () => {
+      const lines = resumeDryRunLines({
+        id: 'run-1',
+        savedAt: '2026-12-12T10:00:00.000Z',
+        objects: [
+          { objectApiName: 'Lead', done: true, toReadBack: 0, toRetry: 3, refusedToStay: 2 },
+        ],
+      });
+      expect(lines[1]).toBe(
+        '  Lead: tries again the 3 record(s) the org refused, 2 of them for a reason it would ' +
+          'refuse them for again: change in the org what refuses them first',
+      );
+    });
+
+    it('offers no resume of records masked but for a field, and says of those the org would refuse again what comes first', () => {
+      const contact = { objectApiName: 'Contact', total: 5, processed: 3, failed: 2, notMasked: 2 };
+      const again = 'the same line with --resume, in place of the snapshot it does not take again.';
+
+      expect(resumeOfferLines(0, [contact])).toEqual([]);
+      expect(resumeOfferLines(2, [contact])).toEqual([
+        `A resume masks only what this run left: ${again}`,
+      ]);
+      expect(resumeOfferLines(2, [{ ...contact, failedToStay: 1 }])).toEqual([
+        `A resume masks only what this run left: ${again}`,
+      ]);
+      expect(resumeOfferLines(2, [{ ...contact, failedToStay: 2 }])).toEqual([
+        `Once the org takes what it refused: ${again}`,
+      ]);
+      expect(resumeOfferLines(2, [{ ...contact, failed: 0, keepAValue: 2 }])).toEqual([]);
+      expect(resumeOfferLines(3, [{ ...contact, failedToStay: 2, keepAValue: 1 }])).toEqual([
+        `Once the org takes what it refused: ${again}`,
+      ]);
+    });
+
+    it('says per object how many records are masked but for a field', () => {
+      const lines = resultLines(
+        {
+          message: 'said',
+          objects: [
+            {
+              objectApiName: 'Contact',
+              total: 3,
+              processed: 2,
+              failed: 0,
+              notMasked: 1,
+              keepAValue: 1,
+            },
+          ],
+        },
+        (id) => id,
+      );
+      expect(lines[1]).toBe(
+        '  Contact                      counted 3  masked 2  refused 0  still original 1, 1 of ' +
+          'them masked but for a field',
+      );
     });
 
     it('says in a resume’s dry run that where the run stopped was made again', () => {

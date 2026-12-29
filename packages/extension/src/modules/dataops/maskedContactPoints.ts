@@ -23,7 +23,9 @@
  * record is in the org already, and left refused would keep its real values.
  *
  * What the org takes at once is written as the template says. A refusal about
- * anything else is left as it is.
+ * any other field the run masks is answered in the same loop (`maskedValues.ts`),
+ * and so is one of a phone or an email no form and no empty value cures: the
+ * record goes without it, the rest masked.
  */
 
 import { createHmac } from 'node:crypto';
@@ -41,13 +43,15 @@ import { drawnContactPointOf, otherFormsOf } from '../forge/stages/contactPointF
 import type { FieldOfARefusal, RowsQuery } from '../forge/stages/refusalReads.js';
 import { RefusingRules } from '../forge/stages/refusingRules.js';
 import { firstNamed } from './heldBySnapshot.js';
+import type { MaskedValues, MaskedValuesOfABatch, PointsOfARow } from './maskedValues.js';
+import { noteValues } from './maskedValueWords.js';
 import type { MaskingTally } from './maskingTally.js';
 
 /** The code a validation rule refuses a record with, or a trigger that puts an error on it. */
 const VALIDATION_REFUSAL = 'FIELD_CUSTOM_VALIDATION_EXCEPTION';
 
-/** The most times the rows of one update go again. */
-const MAX_TRIES = 10;
+/** The most times the rows of one update go again: a phone's forms, then another field's values. */
+const MAX_TRIES = 16;
 
 /** Rows refused with their fields written one way, none taken, before that way is tried no more. */
 const TRIED_FOR_NOTHING = 200;
@@ -94,8 +98,6 @@ interface Tried {
   plan: Step[];
   /** What the row holds. */
   now?: Step;
-  /** How many times it went again. */
-  sent: number;
 }
 
 /** What a row goes again with, as one try. */
@@ -162,6 +164,7 @@ export class MaskedContactPoints {
    * @param validation - The object, and the validation rules of the org that
    *   refuse its records, read when one names no field of theirs; absent, no
    *   rule is read.
+   * @param values - Answers the refusals of the other fields the run writes.
    */
   constructor(
     fields: readonly DescribedField[],
@@ -169,6 +172,7 @@ export class MaskedContactPoints {
     private readonly key: string,
     private readonly numbers = new FictionalNumbers(key),
     private readonly validation?: { objectApiName: string; rules: RefusingRules },
+    private readonly values?: MaskedValues,
   ) {
     for (const { name, type, length, nillable } of fields) {
       if ((type !== 'phone' && type !== 'email') || !masked.has(name)) continue;
@@ -181,7 +185,7 @@ export class MaskedContactPoints {
   }
 
   /**
-   * Send the rows of an update the org refused for a phone or an email again,
+   * Send the rows of an update the org refused for a value the run writes again,
    * until it takes them or nothing is left to try. `rows` and `answers` are
    * changed in place: each holds what was sent last and what came of it.
    * `tally` counts the rows taken so, those before a call that breaks too, and
@@ -198,10 +202,16 @@ export class MaskedContactPoints {
     originalOf: (id: unknown) => Row | undefined,
     send: (rows: Row[]) => Promise<UpdateAnswer[]>,
     halted: () => boolean,
-    tally: Pick<MaskingTally, 'contactPoints' | 'sentAgain' | 'rulesRead'>,
+    tally: Pick<MaskingTally, 'contactPoints' | 'values' | 'sentAgain' | 'rulesRead'>,
   ): Promise<void> {
-    if (this.points.size === 0) return;
+    if (this.points.size === 0 && !this.values) return;
     const tried = new Map<number, Tried>();
+    const others = this.values?.batch();
+    /** How many times each row went again. */
+    const sent = new Map<number, number>();
+    const nextOf = (index: number): Row | undefined =>
+      this.next(tried, index, rows[index], answers[index], originalOf, others) ??
+      this.nextOf(others, tried, index, rows[index], answers[index], originalOf);
     try {
       for (let turn = 0; turn < MAX_TRIES && !halted(); turn++) {
         await this.readRulesOf(rows, answers);
@@ -209,10 +219,10 @@ export class MaskedContactPoints {
         const at: number[] = [];
         answers.forEach((answer, index) => {
           if (answer.success || index >= rows.length) return;
-          const next = this.next(tried, index, rows[index], answer, originalOf);
+          const next = nextOf(index);
           if (!next) return;
           rows[index] = next;
-          tried.get(index)!.sent += 1;
+          sent.set(index, (sent.get(index) ?? 0) + 1);
           at.push(index);
         });
         if (at.length === 0) break;
@@ -221,36 +231,70 @@ export class MaskedContactPoints {
           if (back[position]) answers[index] = back[position];
         });
         this.learn(at, tried, answers);
+        for (const index of at) if (answers[index].success) others?.taken(index);
       }
-      const again = this.againLeft(rows, answers, tried, originalOf, halted());
+      const cut = halted();
+      const again = answers.reduce((most, answer, index) => {
+        if (answer.success || index >= rows.length) return most;
+        let times = sent.get(index) ?? 0;
+        // Stopped first: what was still to try of it, refused each time as it was.
+        const asSent = rows[index];
+        for (let next = cut ? nextOf(index) : undefined; next && times < MAX_TRIES; times++) {
+          rows[index] = next;
+          next = nextOf(index);
+        }
+        rows[index] = asSent;
+        return Math.max(most, times);
+      }, 0);
       if (again > 0) tally.sentAgain = Math.max(tally.sentAgain ?? 0, again);
       const read = this.rulesReadFor(rows, answers);
       if (read > 0) tally.rulesRead = Math.max(tally.rulesRead ?? 0, read);
     } finally {
-      note(tally, this.outcomeOf(rows, answers, tried));
+      note(tally, this.outcomeOf(rows, answers, tried, others));
+      if (others) {
+        noteValues(
+          tally,
+          others.outcome((index) =>
+            answers[index]?.success ? String(rows[index]['Id']) : undefined,
+          ),
+        );
+      }
     }
   }
 
-  /**
-   * The most times one of the rows left refused went again, with what was
-   * still to try of it when the run was stopped first: what trying those rows
-   * once more sends beside their update.
-   */
-  private againLeft(
-    rows: readonly Row[],
-    answers: readonly UpdateAnswer[],
-    tried: Map<number, Tried>,
+  /** What a row goes again with when its refusal is about another field, or no form of a phone cured it. */
+  private nextOf(
+    others: MaskedValuesOfABatch | undefined,
+    tried: ReadonlyMap<number, Tried>,
+    index: number,
+    row: Row,
+    answer: UpdateAnswer,
     originalOf: (id: unknown) => Row | undefined,
-    cut: boolean,
-  ): number {
-    return answers.reduce((most, answer, index) => {
-      if (answer.success || index >= rows.length) return most;
-      const more =
-        cut && this.next(tried, index, rows[index], answer, originalOf)
-          ? 1 + (tried.get(index)?.plan.length ?? 0)
-          : 0;
-      return Math.max(most, Math.min(MAX_TRIES, (tried.get(index)?.sent ?? 0) + more));
-    }, 0);
+  ): Row | undefined {
+    const original = others && originalOf(row['Id']);
+    if (!others || !original) return undefined;
+    const points: PointsOfARow = {
+      has: (field) => this.points.has(field),
+      forms: (field) =>
+        this.points.has(field)
+          ? this.formsOf(field, row[field], original[field])
+          : this.numberIn(original[field]),
+      tried: tried.has(index),
+    };
+    // Emptied beside the one no form cured, a phone or an email goes as the template writes it.
+    const first = others.holds(index) ? undefined : tried.get(index)?.first;
+    const asMasked = Object.entries(first ?? {}).filter(([field]) => this.points.has(field));
+    const from = { ...row, ...Object.fromEntries(asMasked) };
+    return others.next(index, from, (answer.errors ?? []).map(saveErrorDetail), original, points);
+  }
+
+  /** A number kept for fiction in place of the one a text field holds. */
+  private numberIn(original: unknown): string[] {
+    const number =
+      typeof original === 'string'
+        ? this.numberFor(original, { maxLength: original.length })
+        : undefined;
+    return number === undefined ? [] : [number];
   }
 
   /** What a refused row goes again with; nothing when it is not refused for a phone or an email. */
@@ -260,10 +304,11 @@ export class MaskedContactPoints {
     row: Row,
     answer: UpdateAnswer,
     originalOf: (id: unknown) => Row | undefined,
+    others: MaskedValuesOfABatch | undefined,
   ): Row | undefined {
     const details = (answer.errors ?? []).map(saveErrorDetail);
     const fields = this.refusedOn(details, row);
-    if (fields.length === 0) return undefined;
+    if (fields.length === 0 || fields.some((name) => others?.wrote(index, name))) return undefined;
     const names = fields.join();
     let state = tried.get(index);
     if (!state || state.fields !== names) {
@@ -279,7 +324,7 @@ export class MaskedContactPoints {
           (step) => (known.refused.get(this.wayOf(step)) ?? 0) < TRIED_FOR_NOTHING,
         );
       }
-      state = { first: state?.first ?? row, refusal, fields: names, plan, sent: state?.sent ?? 0 };
+      state = { first: state?.first ?? row, refusal, fields: names, plan };
       tried.set(index, state);
     } else if (state.now) this.countRefused(state, state.now);
     state.now = state.plan.shift();
@@ -331,12 +376,15 @@ export class MaskedContactPoints {
     const carried = this.carriedBy(row);
     const named = new Set<string>();
     let unnamed = false;
-    for (const { statusCode, message, fields } of details) {
+    for (const detail of details) {
+      const { statusCode, message, fields } = detail;
       let ours = among(carried, fields);
       if (ours.length === 0 && statusCode === VALIDATION_REFUSAL) {
         const rule = this.validation?.rules.of(this.validation.objectApiName, message);
         if (rule?.reads) ours = among(carried, rule.reads);
         else if (fields.length === 0 || rule?.partly) {
+          // Words of no rule read that quote another field the run writes are about that one.
+          if (!rule && this.quotesAnother(detail, row)) return [];
           unnamed = true;
           continue;
         }
@@ -346,6 +394,11 @@ export class MaskedContactPoints {
     }
     if (named.size > 0) return carried.filter((name) => named.has(name));
     return unnamed ? carried : [];
+  }
+
+  private quotesAnother(detail: SaveErrorDetail, row: Row): boolean {
+    const quoted = this.values?.quotedIn(detail, row) ?? [];
+    return quoted.length > 0 && !quoted.some((name) => this.points.has(name));
   }
 
   /**
@@ -402,7 +455,10 @@ export class MaskedContactPoints {
     );
   }
 
-  private numberFor(original: string, { maxLength }: MaskedPoint): string | undefined {
+  private numberFor(
+    original: string,
+    { maxLength }: Pick<MaskedPoint, 'maxLength'>,
+  ): string | undefined {
     if (!/\d/.test(original)) return undefined;
     return this.numbers.numberFor(original, maxLength);
   }
@@ -462,6 +518,7 @@ export class MaskedContactPoints {
     rows: readonly Row[],
     answers: readonly UpdateAnswer[],
     tried: ReadonlyMap<number, Tried>,
+    others: MaskedValuesOfABatch | undefined,
   ): ContactPointsWritten | undefined {
     const written: ContactPointsWritten = { fields: [], otherFormIds: [], emptiedIds: [] };
     for (const [index, { first }] of tried) {
@@ -471,7 +528,7 @@ export class MaskedContactPoints {
       let emptied = false;
       let other = false;
       for (const [field, { kind }] of this.points) {
-        if (!(field in row) || row[field] === first[field]) continue;
+        if (!(field in row) || row[field] === first[field] || others?.wrote(index, field)) continue;
         let count = written.fields.find((of) => of.field === field);
         if (!count) written.fields.push((count = { field, kind, otherForm: 0, emptied: 0 }));
         if (row[field] === null) {

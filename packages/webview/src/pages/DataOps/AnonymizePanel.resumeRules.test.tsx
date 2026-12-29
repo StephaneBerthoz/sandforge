@@ -66,6 +66,37 @@ function shown(given: Partial<ComponentProps<typeof AnonymizePanel>> = {}): void
   );
 }
 
+describe('the records a resume tries again', () => {
+  const refused = (objects: Array<{ toRetry: number; refusedToStay?: number }>) => ({
+    ...COVERAGE,
+    checkpoint: {
+      ...COVERAGE.checkpoint,
+      objects: objects.map((object, index) => ({
+        objectApiName: `Object${index}`,
+        done: true,
+        toReadBack: 0,
+        ...object,
+      })),
+    },
+  });
+
+  it('says how many the org would refuse again, and what lets it take them', () => {
+    shown({
+      coverage: refused([{ toRetry: 3, refusedToStay: 2 }, { toRetry: 1 }]),
+    });
+
+    expect(screen.getByTestId('resume-hint')).toHaveTextContent(
+      'The org refused 2 of the records it left for what they hold or what a rule writes, and would refuse them again: change in the org what refuses them first, or mask them with a rule the org takes.',
+    );
+  });
+
+  it('says nothing of it when each may be taken this time', () => {
+    shown({ coverage: refused([{ toRetry: 3 }]) });
+
+    expect(screen.getByTestId('resume-hint')).not.toHaveTextContent('refuse');
+  });
+});
+
 describe('the rules a resume of the automatic template masks with', () => {
   it('lists those of the run that stopped beside Resume, and those of the day for Apply', () => {
     shown();

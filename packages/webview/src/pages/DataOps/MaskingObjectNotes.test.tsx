@@ -62,6 +62,37 @@ describe('MaskingObjectNotes', () => {
     );
   });
 
+  it('says of a field the org took no such value in what the records hold there, before the records that had left', () => {
+    const answer = {
+      objects: [
+        {
+          objectApiName: 'Contact',
+          leftSince: 1,
+          values: [
+            {
+              field: 'Passport__c',
+              method: 'mask',
+              by: 'duplicate',
+              madeUp: 0,
+              emptied: 2,
+              kept: 0,
+            },
+          ],
+        },
+      ],
+    };
+
+    render(<MaskingObjectNotes said={readMaskingObjectNotes(answer)} />);
+
+    const said = [...screen.getByTestId('anonymize-object-notes').children].map(
+      (line) => line.textContent,
+    );
+    expect(said).toHaveLength(2);
+    expect(said[0]).toBe(
+      'Contact.Passport__c: another record holds what Mask writes, and the org takes each value once. 2 records hold nothing there. Method to give the field in a template: Nullify, Hash, Fake.',
+    );
+  });
+
   it('says nothing of a masking the org took whole, nor of an answer that is not one', () => {
     for (const answer of [
       null,

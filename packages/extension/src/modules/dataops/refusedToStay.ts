@@ -1,0 +1,69 @@
+/**
+ * The records the org refused as a masking wrote them, by whether a resume
+ * would have them refused again. A run that ended on such records offered
+ * Resume; it sent the same values to the same rule, was refused the same way,
+ * and offered Resume.
+ */
+
+import { limitIn } from '@sandforge/shared';
+import {
+  codeAndMessage,
+  saveErrorDetail,
+  type SaveErrorDetail,
+} from '../../core/common/existingRecordMatch.js';
+import { mayPassByTheNextRun } from '../../core/common/passingFailure.js';
+import { firstNamed } from './heldBySnapshot.js';
+import type { MaskingProgress } from './MaskingCheckpointStore.js';
+import type { MaskingTally } from './maskingTally.js';
+
+/** The codes of a refusal that says nothing of what was sent: the record was held, or the org was short. */
+const OF_THE_MOMENT: ReadonlySet<string> = new Set([
+  'UNABLE_TO_LOCK_ROW',
+  'STORAGE_LIMIT_EXCEEDED',
+  'LIMIT_EXCEEDED',
+  'TXN_SECURITY_METERING_ERROR',
+  'SERVER_UNAVAILABLE',
+]);
+
+/** Whether an org that refused a record for `detail` would refuse the same values again. */
+export function comesAgain(detail: SaveErrorDetail): boolean {
+  const { statusCode, message } = detail;
+  if (OF_THE_MOMENT.has(statusCode)) return false;
+  const said = codeAndMessage(detail);
+  return (
+    !mayPassByTheNextRun({ errorCode: statusCode, message: said }) &&
+    limitIn([message]) === undefined
+  );
+}
+
+/** Note a record the org refused of an object, named by its Id, and whether it would be again. */
+export function noteRefused(
+  tally: MaskingTally,
+  id: unknown,
+  errors: readonly unknown[] | undefined,
+): void {
+  if (typeof id === 'string') tally.refusedIds = firstNamed([...(tally.refusedIds ?? []), id]);
+  const details = (errors ?? []).map(saveErrorDetail);
+  if (details.some(comesAgain)) tally.refusedToStay = (tally.refusedToStay ?? 0) + 1;
+}
+
+/** How many records of a run a resume would have refused again, for what the org refused them for. */
+export function refusedToStay(tallies: readonly MaskingTally[]): number {
+  return tallies.reduce((sum, { refusedToStay: records = 0 }) => sum + records, 0);
+}
+
+/**
+ * How far a run got through its objects, as a resume is offered: of the
+ * records the org refused, how many it would refuse again. What the run
+ * before it counted stands for those it did not reach.
+ */
+export function withRefusedToStay(
+  work: ReadonlyArray<{ tally: MaskingTally; progress: MaskingProgress }>,
+): MaskingProgress[] {
+  return work.map(({ tally, progress }) => {
+    const { refusedToStay: before, ...rest } = progress;
+    const reached = tally.refused > 0 || progress.refused.length === 0;
+    const records = reached ? tally.refusedToStay : before;
+    return records ? { ...rest, refusedToStay: records } : rest;
+  });
+}

@@ -957,6 +957,10 @@ interface ResultObject {
   createdDuring?: number;
   /** Of either, those the user the run writes as created; absent when the org did not say. */
   createdByRunUser?: number;
+  /** Those masked but for a field the org took no other value in, which the message names. */
+  keepAValue?: number;
+  /** Of those refused, the ones a resume would have refused again. */
+  failedToStay?: number;
 }
 
 /** The most Ids a line to run again is given: past it, the same line is run whole. */
@@ -1020,6 +1024,7 @@ export function resultLines(
       `  ${o.objectApiName.padEnd(28)} counted ${o.total}  ` +
         `masked ${o.processed - (o.nothingToMask ?? 0)}  ` +
         `refused ${o.failed}  still original ${o.notMasked}` +
+        (o.keepAValue ? `, ${o.keepAValue} of them masked but for a field` : '') +
         (o.nothingToMask ? `  nothing to mask ${o.nothingToMask}` : '') +
         (o.alreadyMasked !== undefined ? `  already held ${o.alreadyMasked}` : '') +
         (o.notInSnapshot ? `  not in the snapshot ${o.notInSnapshot}` : '') +
@@ -1051,6 +1056,26 @@ export function resultLines(
     );
   }
   return lines;
+}
+
+/**
+ * What a run that left records says of --resume: that it masks them, unless
+ * the org would refuse each of them again for the reason it gave, which the
+ * message says with what lets it take them. Nothing where a resume masks
+ * none: a record masked but for one field is not masked a second time.
+ * Exported so it can be tested.
+ *
+ * @param left - The records the run left that its snapshot holds.
+ */
+export function resumeOfferLines(left: number, objects: readonly ResultObject[]): string[] {
+  const sum = (of: (object: ResultObject) => number): number =>
+    objects.reduce((total, object) => total + of(object), 0);
+  const toResume = left - sum(({ keepAValue = 0 }) => keepAValue);
+  if (toResume <= 0) return [];
+  const again = 'the same line with --resume, in place of the snapshot it does not take again.';
+  return toResume <= sum(({ failedToStay = 0 }) => failedToStay)
+    ? [`Once the org takes what it refused: ${again}`]
+    : [`A resume masks only what this run left: ${again}`];
 }
 
 /**
@@ -1750,7 +1775,15 @@ export function resumeDryRunLines(offered: ResumeOffered): string[] {
   for (const o of offered.objects ?? []) {
     const does: string[] = [];
     if (o.toReadBack > 0) does.push(readBackSaid(o.toReadBack, o.alreadyMasked));
-    if (o.toRetry > 0) does.push(`tries again the ${o.toRetry} record(s) the org refused`);
+    if (o.toRetry > 0) {
+      does.push(
+        `tries again the ${o.toRetry} record(s) the org refused` +
+          (o.refusedToStay
+            ? `, ${o.refusedToStay} of them for a reason it would refuse them for again: change ` +
+              'in the org what refuses them first'
+            : ''),
+      );
+    }
     if (o.putBack) does.push(`masks again the ${o.putBack} record(s) put back since`);
     if (!o.done) {
       does.push(
@@ -2907,13 +2940,10 @@ async function dataopsMain(argv: string[], hold: (release: () => void) => void):
     // Of a set, the handler's own words say how the run goes on. A resume
     // masks nothing its snapshot does not hold: a run of their own does.
     const uncopied = Number(answer.payload?.recordsNotInSnapshot ?? 0);
-    if (set === undefined && left > uncopied) {
-      log(
-        'A resume masks only what this run left: the same line with --resume, in place of the ' +
-          'snapshot it does not take again.',
-      );
-    }
     const objects = (answer.payload?.objects as ResultObject[] | undefined) ?? [];
+    if (set === undefined) {
+      for (const line of resumeOfferLines(left - uncopied, objects)) log(line);
+    }
     for (const line of notInSnapshotLines(argv.slice(2), objects)) log(line);
     // Personal data stays in the org: a pipeline that masks after a refresh
     // went on as if it had masked everything.
