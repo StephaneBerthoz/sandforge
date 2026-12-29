@@ -53,6 +53,6 @@ describe('emptyingReasonWords', () => {
   it('names each key once', () => {
     const keys = emptyingReasonKeys();
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys.every((key) => key.startsWith('dataopsEmpty.said.'))).toBe(true);
+    expect(keys.every((key) => /^dataopsEmpty\.(?:said|options)\./.test(key))).toBe(true);
   });
 });

@@ -3,6 +3,12 @@ import { useTranslation } from 'react-i18next';
 import type { MaskingHistoryObject, MaskingHistoryRun } from '@sandforge/shared';
 import { historyHoldsValues } from '@sandforge/shared';
 import { formatNumber } from '../../utils/formatters';
+import type { Translate } from '../../utils/refusalSentences';
+import { dataOpsReasonWords } from './dataOpsRefusal';
+
+/** What of a field history was not read, and why: in the words of the org where it gave them alone. */
+const unreadWords = (said: string, t: Translate): string =>
+  dataOpsReasonWords(said, t) ?? t('dataops.history.unread', { reason: said });
 
 /** Props for {@link FieldHistoryNotice}. */
 export interface FieldHistoryNoticeProps {
@@ -75,9 +81,7 @@ export const FieldHistoryNotice: React.FC<FieldHistoryNoticeProps> = ({
                 {t('dataops.history.withoutValue', { fields: o.withoutValue.join(', ') })}
               </span>
             )}
-            {o.unread !== undefined && (
-              <span className="block">{t('dataops.history.unread', { reason: o.unread })}</span>
-            )}
+            {o.unread !== undefined && <span className="block">{unreadWords(o.unread, t)}</span>}
           </li>
         ))}
       </ul>
@@ -151,9 +155,7 @@ export const FieldHistoryResult: React.FC<FieldHistoryResultProps> = ({ run, tes
               </span>
             )}
             {o.unread !== undefined && (
-              <span className="block text-text-secondary">
-                {t('dataops.history.unread', { reason: o.unread })}
-              </span>
+              <span className="block text-text-secondary">{unreadWords(o.unread, t)}</span>
             )}
           </li>
         ))}

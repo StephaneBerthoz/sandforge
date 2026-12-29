@@ -465,6 +465,44 @@ const REFUSALS: readonly Wording[] = [
   // What one object of a scan, a search or an inventory could not be read for.
   wording('dataops.refused.notQueryable', '{{apiName}} cannot be queried.'),
   wording('dataops.refused.noFieldCount', 'The org answered no count for {{apiName}}.{{type}}.'),
+
+  // A backup, as it is taken.
+  wording(
+    'dataops.refused.backupCancelled',
+    'Backup was cancelled before it finished. Nothing was saved — run it again to take a ' +
+      'complete snapshot.',
+  ),
+  wording('dataops.refused.backupNotWritten', 'The backup could not be written to disk: {{why}}'),
+  wording(
+    'dataops.refused.readCutShort',
+    'The org stopped answering the read of {{apiName}} after {{number}} record(s), before it ' +
+      'said the read was done: no snapshot was kept.',
+  ),
+
+  // What a cleanup cannot act on, and a scan has no reader for.
+  wording(
+    'dataops.refused.noGroupField',
+    '{{apiName}} has no field {{field}} the org can group records by.',
+  ),
+  wording(
+    'dataops.refused.articlesNotCleaned',
+    'Salesforce deletes an article version only with its article, which a cleanup does not. ' +
+      'Delete what the run that wrote it created (--remove), or delete the article in Knowledge.',
+  ),
+  wording('dataops.refused.detectorMissing', 'PII Detector not available.'),
+
+  // What an org runs, and the field history of a masking or an erasure, not read.
+  wording(
+    'dataops.refused.orgUnreached',
+    '{{name}} could not be reached as what it runs was read ({{why}}), so {{_}} was not started. ' +
+      '{{_}} Check the network, then try again.',
+  ),
+  wording('dataops.refused.orgNotReached', 'the org could not be reached ({{why}})'),
+  wording('dataops.history.unread', 'which fields its history tracks was not read: {{why}}'),
+  wording('dataops.history.notRead', '{{apiName}} was not read: {{why}}'),
+  wording('dataops.history.linesNotCounted', 'its lines were not counted: {{why}}'),
+  // A request the page does not send: a window that kept its page through an update.
+  wording('dataops.refused.invalidRequest', 'Invalid payload — {{why}}'),
 ];
 
 /** What the object counts are said with, and whether an org's own alerts are among them. */
@@ -506,7 +544,31 @@ export function dataOpsRefusalWords(text: string): SyncNoteWords[] | undefined {
   return wordsIn(text, REFUSALS, LISTS);
 }
 
+/** What a backup holds of an object it holds part of, as `shortfallSentence` says it. */
+const SHORT: readonly Wording[] = [
+  wording(
+    'common.restoreEnded.shortNotFound',
+    '{{object}} {{held}} of the {{of}} it listed (not found on disk)',
+  ),
+  wording('common.restoreEnded.shortNotReached', '{{object}} none (the backup stopped before it)'),
+  wording('common.restoreEnded.shortCap', '{{object}} {{held}} of {{of}} (stopped at the cap)'),
+  wording('common.restoreEnded.shortCapUncounted', '{{object}} {{held}} (stopped at the cap)'),
+  wording('common.restoreEnded.shortFailure', '{{object}} {{held}} of {{of}} (the read failed)'),
+  wording('common.restoreEnded.shortFailureUncounted', '{{object}} {{held}} (the read failed)'),
+];
+
+/**
+ * What a backup that stopped short holds of its objects, one after the other.
+ *
+ * @param text - The list as the extension wrote it.
+ * @returns Its objects in order, or nothing when one of them is not known.
+ */
+export function backupShortWords(text: string): SyncNoteWords[] | undefined {
+  const each = text.split(', ').map((object) => wordsIn(object, SHORT));
+  return each.every((words) => words !== undefined) ? each.flat() : undefined;
+}
+
 /** Each sentence the panel holds words for, as the extension writes it, with its keys. */
 export function dataOpsRefusalWordings(): readonly Wording[] {
-  return [...REFUSALS, ...Object.values(LISTS).flat()];
+  return [...REFUSALS, ...SHORT, ...Object.values(LISTS).flat()];
 }

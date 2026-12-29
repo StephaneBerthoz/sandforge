@@ -22,7 +22,7 @@ import {
 } from '../Forge/ForgeRemovalAutomation';
 import { RunDeliverabilityLine } from '../shared/RunDeliverabilityLine';
 import { formatNumber, formatStoredDate, uiLocale } from '../../utils/formatters';
-import { dataOpsRefusedWords } from './dataOpsRefusal';
+import { dataOpsRefusedWords, objectReasonWords } from './dataOpsRefusal';
 
 /** How long the read may take: the extension gives up on what the org runs after 60 seconds. */
 const READ_TIMEOUT_MS = 90_000;
@@ -242,7 +242,8 @@ export const DataOpsAutomation: React.FC<DataOpsAutomationProps> = ({
   const asksEmails = answer?.emailsAsk === true && answer.deliverability !== undefined;
   const otherMaskings = answer?.otherMaskings ?? [];
   const error =
-    read.error ?? (answer?.automationUnread !== undefined ? answer.automationUnread : null);
+    read.error ??
+    (answer?.automationUnread !== undefined ? objectReasonWords(answer.automationUnread, t) : null);
 
   // Why the confirmation waits, by value: told up as it changes.
   const held =

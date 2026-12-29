@@ -745,6 +745,43 @@ describe('a run, and its undo', () => {
     expect(org.live('Contact').sort()).toEqual([...told, SALES.contactAlone].sort());
   });
 
+  it('says by its code, with its sentence, of which contacts a masking left stopped was not told', async () => {
+    const org = new MemoryEmptyOrg(emptySalesSpecs());
+    const context = contextOf(org);
+    const kept = await previewed(context, {
+      mode: 'objects',
+      objects: ['Account', 'Case', 'Order'],
+    });
+    const run = await runEmptyAct(context, { confirmed: kept, accord: {}, acceptNoUndo: true });
+    if (!run.ran) throw new Error(run.refusal.message);
+    const read = org.queryDeleted.bind(org);
+    vi.spyOn(org, 'queryDeleted').mockImplementation(async (soql) => {
+      if (soql.includes(' FROM Contact ')) throw new Error('QUERY_TIMEOUT');
+      return read(soql);
+    });
+    const maskingRuns = (): MaskingsTold =>
+      ({
+        goneThrough: () => ['Contact'],
+        before: async () => undefined,
+        beforeUndelete: async () => undefined,
+        lines: () => [],
+        notices: () => [],
+      }) as unknown as MaskingsTold;
+
+    const undone = await undoEmptyAct(
+      { ...context, maskingRuns },
+      { runId: run.result.runId, accord: {} },
+    );
+
+    const said = expect.stringMatching(/^Which Contact records came back .*\(QUERY_TIMEOUT\)/);
+    expect(undone.ran && undone.result.notes).toContainEqual(said);
+    expect(undone.ran && undone.notices).toContainEqual({
+      code: 'MASKING_NOT_TOLD',
+      params: { object: 'Contact', why: 'QUERY_TIMEOUT' },
+      message: said,
+    });
+  });
+
   it('brings back with Undo, parents first, everything the run deleted and what went along', async () => {
     const org = new MemoryEmptyOrg(emptySalesSpecs());
     const context = contextOf(org);

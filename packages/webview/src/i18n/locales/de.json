@@ -4233,7 +4233,9 @@
       "resultTitle": "Feldverlauf gelöscht",
       "result": "{{history}}: {{deleted}} gelöscht, {{refused}} von der Org abgelehnt, {{left}} mit einem Wert verblieben",
       "notReached_one": "Der Verlauf von {{formatted}} maskierten Datensatz wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn.",
-      "notReached_other": "Der Verlauf von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn."
+      "notReached_other": "Der Verlauf von {{formatted}} maskierten Datensätzen wurde vor dem Ende des Laufs nicht erreicht: Fortsetzen löscht ihn.",
+      "notRead": "{{apiName}} konnte nicht gelesen werden: {{why}}",
+      "linesNotCounted": "Seine Zeilen konnten nicht gezählt werden: {{why}}"
     },
     "slices": {
       "column": "In Abschnitten",
@@ -4655,7 +4657,16 @@
       "cleanupLookupUnused": "{{type}} ist bei weniger als {{max}} % dieser {{label}}-Datensätze ausgefüllt: Das Geschäft stützt sich nicht darauf, und ein Datensatz ohne diesen Wert ist nicht verwaist.",
       "cleanupNoKey": "{{apiName}} ist kein Feld, nach dem sich {{label}}-Datensätze gruppieren lassen.",
       "notQueryable": "{{apiName}} lässt sich nicht abfragen.",
-      "noFieldCount": "Die Org hat für {{apiName}}.{{type}} keine Anzahl geliefert."
+      "noFieldCount": "Die Org hat für {{apiName}}.{{type}} keine Anzahl geliefert.",
+      "orgUnreached": "{{name}} war nicht erreichbar, während gelesen wurde, was dort läuft ({{why}}): Nichts wurde gestartet, und in der Org wurde nichts geändert. Prüfen Sie das Netzwerk und versuchen Sie es erneut.",
+      "orgNotReached": "die Org war nicht erreichbar ({{why}})",
+      "backupCancelled": "Sie haben die Sicherung vor ihrem Ende gestoppt. Nichts wurde gespeichert: Starten Sie sie erneut, um einen vollständigen Snapshot zu erstellen.",
+      "backupNotWritten": "Die Sicherung konnte nicht auf den Datenträger geschrieben werden: {{why}}",
+      "readCutShort": "Die Org hat beim Lesen von {{apiName}} nicht mehr geantwortet, bevor sie das Ende des Lesens gemeldet hat (gelesene Datensätze: {{number}}): Es wurde keine Sicherung aufbewahrt.",
+      "noGroupField": "{{apiName}} hat kein Feld {{field}}, nach dem die Org Datensätze gruppieren kann.",
+      "articlesNotCleaned": "Salesforce löscht eine Artikelversion nur zusammen mit ihrem Artikel, was eine Bereinigung nicht tut. Löschen Sie, was der Lauf erstellt hat, der sie geschrieben hat, oder löschen Sie den Artikel in Knowledge.",
+      "detectorMissing": "Die Suche nach personenbezogenen Daten ist in diesem Fenster nicht verfügbar. Laden Sie das Fenster neu (Developer: Reload Window) und versuchen Sie es erneut.",
+      "invalidRequest": "SandForge hat die Anfrage abgelehnt, deren Inhalt es nicht erkennt ({{why}}). Wurde SandForge gerade aktualisiert, schließen Sie diesen Bereich und öffnen Sie ihn erneut."
     }
   },
   "automation": {
@@ -13262,10 +13273,10 @@
       "relationsUnread": "Beziehungen seiner Kontakte zu anderen Accounts blieben bestehen: Welche der verweigerten Accounts andere Datensätze festhalten, konnte nicht gelesen werden: {{why}}",
       "relationsNotRead": "Die Beziehungen seiner Kontakte zu anderen Accounts konnten nicht gelesen werden: {{why}}",
       "relationsNotDeleted": "Die Beziehungen seiner Kontakte zu anderen Accounts konnten nicht gelöscht werden: {{why}}",
-      "notChecked_one": "Nicht geprüft: {{formatted}} verweigerter Datensatz konnte nicht erneut gelesen werden, nachdem der Rest weg war, um zu sehen, ob ein danach gelöschter Elterndatensatz ihn mitgenommen hat.",
-      "notChecked_other": "Nicht geprüft: {{formatted}} verweigerte Datensätze konnten nicht erneut gelesen werden, nachdem der Rest weg war, um zu sehen, ob ein danach gelöschter Elterndatensatz sie mitgenommen hat.",
-      "notCheckedWhy_one": "Nicht geprüft: {{formatted}} verweigerter Datensatz konnte nicht erneut gelesen werden, nachdem der Rest weg war, um zu sehen, ob ein danach gelöschter Elterndatensatz ihn mitgenommen hat — {{why}}",
-      "notCheckedWhy_other": "Nicht geprüft: {{formatted}} verweigerte Datensätze konnten nicht erneut gelesen werden, nachdem der Rest weg war, um zu sehen, ob ein danach gelöschter Elterndatensatz sie mitgenommen hat — {{why}}",
+      "notChecked_one": "Nicht geprüft: {{formatted}} verweigerter Datensatz konnte nach dem Löschen der übrigen nicht erneut gelesen werden, um zu sehen, ob er mit einem danach gelöschten Elterndatensatz gelöscht wurde.",
+      "notChecked_other": "Nicht geprüft: {{formatted}} verweigerte Datensätze konnten nach dem Löschen der übrigen nicht erneut gelesen werden, um zu sehen, ob sie mit einem danach gelöschten Elterndatensatz gelöscht wurden.",
+      "notCheckedWhy_one": "Nicht geprüft: {{formatted}} verweigerter Datensatz konnte nach dem Löschen der übrigen nicht erneut gelesen werden, um zu sehen, ob er mit einem danach gelöschten Elterndatensatz gelöscht wurde — {{why}}",
+      "notCheckedWhy_other": "Nicht geprüft: {{formatted}} verweigerte Datensätze konnten nach dem Löschen der übrigen nicht erneut gelesen werden, um zu sehen, ob sie mit einem danach gelöschten Elterndatensatz gelöscht wurden — {{why}}",
       "lockResent_one": "Die Org konnte {{formatted}} Datensatz nicht sperren (UNABLE_TO_LOCK_ROW); er wurde bis zu {{max}} Mal erneut gesendet, jeweils nach einer Wartezeit: {{deleted}} gelöscht, {{gone}} schon weg, {{refused}} weiterhin verweigert.",
       "lockResent_other": "Die Org konnte {{formatted}} Datensätze nicht sperren (UNABLE_TO_LOCK_ROW); jeder wurde bis zu {{max}} Mal erneut gesendet, jeweils nach einer Wartezeit: {{deleted}} gelöscht, {{gone}} schon weg, {{refused}} weiterhin verweigert.",
       "someAutomation": "Die Automatisierung der Org",
@@ -13288,7 +13299,9 @@
       "binUnread": "Der Papierkorb konnte nicht gelesen werden: {{why}}",
       "goneFromBin": "Weder im Papierkorb noch in der Org: aus dem Papierkorb entfernt oder daraus verdrängt.",
       "keptInBin": "Salesforce führt ihn noch als gelöscht, holt ihn aber nicht zurück: aus dem Papierkorb entfernt oder dort endgültig festgehalten — einzeln gelöscht, bevor ein Datensatz, von dem er abhängt, nach ihm gelöscht wurde (die Org antwortet „Entity is not in the recycle bin“).",
-      "anotherUser": "Von einem anderen Benutzer gelöscht als dem, der ihn zurückholt: Nur Modify All Data holt die Löschungen eines anderen zurück ({{why}})."
+      "anotherUser": "Von einem anderen Benutzer gelöscht als dem, der ihn zurückholt: Nur Modify All Data holt die Löschungen eines anderen zurück ({{why}}).",
+      "limitMissing": "die von der Org gemeldeten Limits führen {{name}} nicht auf",
+      "noLastChange": "{{object}} (seine Datensätze halten weder fest, wer sie zuletzt geändert hat, noch wann)"
     }
   },
   "asCode": {

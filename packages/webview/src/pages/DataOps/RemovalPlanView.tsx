@@ -6,6 +6,7 @@ import { useOutcomeFocus } from '../../hooks/useOutcomeFocus';
 import { formatNumber } from '../../utils/formatters';
 import { rowNoteText } from '../../utils/rowNote';
 import { dataOpsReasonWords } from './dataOpsRefusal';
+import { emptyReasonText } from './empty/emptyNotes';
 
 /** Props for {@link RemovalPlanView}. */
 export interface RemovalPlanViewProps {
@@ -213,7 +214,7 @@ export const RemovalOutcomeView: React.FC<RemovalOutcomeViewProps> = ({ mode, ou
         >
           {outcome.errors.map((error, index) => (
             <li key={`${error.objectApiName}-${index}`}>
-              {error.objectApiName}: {rowNoteText(t, error.message)}
+              {error.objectApiName}: {emptyReasonText(rowNoteText(t, error.message), t)}
             </li>
           ))}
         </ul>

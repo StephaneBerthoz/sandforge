@@ -4,6 +4,7 @@ import type { AutomaticMaskingPlan } from '@sandforge/shared';
 
 import { Badge } from '../../components/ui/Badge';
 import { ruleTypeLabel } from './ruleTypeLabel';
+import { objectReasonWords } from './dataOpsRefusal';
 
 /** Props of {@link AutomaticTemplatePlan}. */
 export interface AutomaticTemplatePlanProps {
@@ -114,14 +115,17 @@ export const AutomaticTemplatePlan: React.FC<AutomaticTemplatePlanProps> = ({ pl
       )}
       {plan.unread.map((o) => (
         <span key={`unread-${o.objectApiName}`} className="text-status-warning">
-          {t('dataops.automatic.objectUnread', { object: o.objectApiName, message: o.message })}
+          {t('dataops.automatic.objectUnread', {
+            object: o.objectApiName,
+            message: objectReasonWords(o.message, t),
+          })}
         </span>
       ))}
       {plan.classificationRefused.map((o) => (
         <span key={`refused-${o.objectApiName}`} className="text-status-warning">
           {t('dataops.automatic.classificationRefused', {
             object: o.objectApiName,
-            message: o.message,
+            message: objectReasonWords(o.message, t),
           })}
         </span>
       ))}

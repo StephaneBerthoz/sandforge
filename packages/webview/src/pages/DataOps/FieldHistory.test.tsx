@@ -35,6 +35,29 @@ describe('FieldHistoryNotice', () => {
     expect(line).toContain('The org said: View Setup');
   });
 
+  it('says once which part was not read, where the extension said it over the org', () => {
+    const unreadIs = (unread: string): string => {
+      const { unmount } = render(
+        <FieldHistoryNotice
+          history={[{ ...contact, trackedFields: [], unread }]}
+          testId={`h-${unread.length}`}
+        />,
+      );
+      const said = screen.getByTestId(`h-${unread.length}-Contact`).textContent ?? '';
+      unmount();
+      return said;
+    };
+    const tracked = unreadIs('which fields its history tracks was not read: View Setup');
+    expect(tracked).toContain('The org said: View Setup');
+    expect(tracked).not.toContain('tracks');
+    expect(unreadIs('ContactHistory was not read: INVALID_TYPE')).toContain(
+      'ContactHistory could not be read: INVALID_TYPE',
+    );
+    expect(unreadIs('its lines were not counted: QUERY_TIMEOUT')).toContain(
+      'Its lines could not be counted: QUERY_TIMEOUT',
+    );
+  });
+
   it('offers the box that deletes the lines, unticked, where every one can be deleted', () => {
     const onPurgeChange = vi.fn();
     render(<FieldHistoryNotice history={[contact]} onPurgeChange={onPurgeChange} testId="h" />);

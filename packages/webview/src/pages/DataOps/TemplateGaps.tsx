@@ -6,6 +6,7 @@ import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { Button } from '../../components/ui/Button';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { formatNumber } from '../../utils/formatters';
+import { objectReasonWords } from './dataOpsRefusal';
 import type { TemplateDraft } from './TemplateFromOrg';
 
 /** TemplateGaps props. */
@@ -147,7 +148,7 @@ export const TemplateGaps: React.FC<TemplateGapsProps> = ({
                   {object.status === 'failed'
                     ? t('dataops.templateLibrary.gaps.failed', {
                         object: object.objectApiName,
-                        message: object.message,
+                        message: objectReasonWords(object.message, t),
                       })
                     : object.uncovered.length === 0
                       ? t('dataops.templateLibrary.gaps.objectCovered', {

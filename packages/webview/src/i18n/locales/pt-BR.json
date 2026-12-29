@@ -4233,7 +4233,9 @@
       "resultTitle": "Histórico de campos excluído",
       "result": "{{history}}: {{deleted}} excluídas, {{refused}} recusadas pela org, {{left}} restantes com um valor",
       "notReached_one": "O histórico de {{formatted}} registro mascarado não foi alcançado antes de a execução parar: Retomar o exclui.",
-      "notReached_other": "O histórico de {{formatted}} registros mascarados não foi alcançado antes de a execução parar: Retomar o exclui."
+      "notReached_other": "O histórico de {{formatted}} registros mascarados não foi alcançado antes de a execução parar: Retomar o exclui.",
+      "notRead": "Não foi possível ler {{apiName}}: {{why}}",
+      "linesNotCounted": "Não foi possível contar suas linhas: {{why}}"
     },
     "slices": {
       "column": "Em partes",
@@ -4655,7 +4657,16 @@
       "cleanupLookupUnused": "{{type}} está preenchido em menos de {{max}}% destes registros de {{label}}: o negócio não se apoia nele, e um registro sem ele não é órfão.",
       "cleanupNoKey": "{{apiName}} não é um campo pelo qual os registros de {{label}} possam ser agrupados.",
       "notQueryable": "{{apiName}} não pode ser consultado.",
-      "noFieldCount": "A org não respondeu nenhuma contagem para {{apiName}}.{{type}}."
+      "noFieldCount": "A org não respondeu nenhuma contagem para {{apiName}}.{{type}}.",
+      "orgUnreached": "Não foi possível alcançar {{name}} durante a leitura do que ela executa ({{why}}): nada foi iniciado, e nada foi alterado na org. Verifique a rede e tente de novo.",
+      "orgNotReached": "não foi possível alcançar a org ({{why}})",
+      "backupCancelled": "Você parou o backup antes do fim. Nada foi salvo: execute-o de novo para tirar um instantâneo completo.",
+      "backupNotWritten": "Não foi possível gravar o backup no disco: {{why}}",
+      "readCutShort": "A org parou de responder durante a leitura de {{apiName}}, antes de informar que ela tinha terminado (registros lidos: {{number}}): nenhum backup foi guardado.",
+      "noGroupField": "{{apiName}} não tem um campo {{field}} pelo qual a org possa agrupar registros.",
+      "articlesNotCleaned": "O Salesforce só exclui uma versão de artigo junto com o artigo, o que uma limpeza não faz. Exclua o que foi criado pela execução que a gravou, ou exclua o artigo no Knowledge.",
+      "detectorMissing": "A busca de dados pessoais não está disponível nesta janela. Recarregue a janela (Developer: Reload Window) e tente de novo.",
+      "invalidRequest": "O SandForge recusou a solicitação, cujo conteúdo ele não reconhece ({{why}}). Se o SandForge acabou de ser atualizado, feche este painel e abra-o de novo."
     }
   },
   "automation": {
@@ -13262,10 +13273,10 @@
       "relationsUnread": "As relações dos contatos dele com outras contas foram deixadas: não foi possível ler quais das contas recusadas são mantidas por outros registros: {{why}}",
       "relationsNotRead": "Não foi possível ler as relações dos contatos dele com outras contas: {{why}}",
       "relationsNotDeleted": "Não foi possível excluir as relações dos contatos dele com outras contas: {{why}}",
-      "notChecked_one": "Não verificado: {{formatted}} registro recusado não pôde ser relido depois que o resto saiu, para saber se um pai excluído depois o levou junto.",
-      "notChecked_other": "Não verificado: {{formatted}} registros recusados não puderam ser relidos depois que o resto saiu, para saber se um pai excluído depois os levou junto.",
-      "notCheckedWhy_one": "Não verificado: {{formatted}} registro recusado não pôde ser relido depois que o resto saiu, para saber se um pai excluído depois o levou junto — {{why}}",
-      "notCheckedWhy_other": "Não verificado: {{formatted}} registros recusados não puderam ser relidos depois que o resto saiu, para saber se um pai excluído depois os levou junto — {{why}}",
+      "notChecked_one": "Não verificado: {{formatted}} registro recusado não pôde ser relido depois de excluído o resto, para saber se foi excluído também com um pai excluído depois.",
+      "notChecked_other": "Não verificado: {{formatted}} registros recusados não puderam ser relidos depois de excluído o resto, para saber se foram excluídos também com um pai excluído depois.",
+      "notCheckedWhy_one": "Não verificado: {{formatted}} registro recusado não pôde ser relido depois de excluído o resto, para saber se foi excluído também com um pai excluído depois — {{why}}",
+      "notCheckedWhy_other": "Não verificado: {{formatted}} registros recusados não puderam ser relidos depois de excluído o resto, para saber se foram excluídos também com um pai excluído depois — {{why}}",
       "lockResent_one": "A org não conseguiu bloquear {{formatted}} registro (UNABLE_TO_LOCK_ROW), reenviado até {{max}} vezes, com uma espera antes de cada uma: {{deleted}} excluído, {{gone}} já tinha saído, {{refused}} ainda recusado.",
       "lockResent_other": "A org não conseguiu bloquear {{formatted}} registros (UNABLE_TO_LOCK_ROW), cada um reenviado até {{max}} vezes, com uma espera antes de cada uma: {{deleted}} excluídos, {{gone}} já tinham saído, {{refused}} ainda recusados.",
       "someAutomation": "A automação da org",
@@ -13288,7 +13299,9 @@
       "binUnread": "Não foi possível ler a lixeira: {{why}}",
       "goneFromBin": "Não está mais na lixeira nem na org: expurgado da lixeira, ou empurrado para fora dela.",
       "keptInBin": "O Salesforce ainda o lista como excluído, mas não o traz de volta: expurgado da lixeira, ou retido ali de vez — excluído sozinho antes que um registro de que ele depende fosse excluído depois (a org responde “Entity is not in the recycle bin”).",
-      "anotherUser": "Excluído por outro usuário que não o que o traz de volta: só o Modify All Data traz de volta as exclusões de outro ({{why}})."
+      "anotherUser": "Excluído por outro usuário que não o que o traz de volta: só o Modify All Data traz de volta as exclusões de outro ({{why}}).",
+      "limitMissing": "os limites devolvidos pela org não incluem {{name}}",
+      "noLastChange": "{{object}} (seus registros não guardam nem quem os alterou por último nem quando)"
     }
   },
   "asCode": {

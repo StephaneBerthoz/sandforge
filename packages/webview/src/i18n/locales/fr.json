@@ -4233,7 +4233,9 @@
       "resultTitle": "Historique des champs supprimé",
       "result": "{{history}} : {{deleted}} supprimées, {{refused}} refusées par l’org, {{left}} restantes avec une valeur",
       "notReached_one": "L’historique de {{formatted}} enregistrement masqué n’a pas été atteint avant l’arrêt du run : Reprendre le supprime.",
-      "notReached_other": "L’historique de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt du run : Reprendre le supprime."
+      "notReached_other": "L’historique de {{formatted}} enregistrements masqués n’a pas été atteint avant l’arrêt du run : Reprendre le supprime.",
+      "notRead": "{{apiName}} n'a pas pu être lu : {{why}}",
+      "linesNotCounted": "Ses lignes n'ont pas pu être comptées : {{why}}"
     },
     "slices": {
       "column": "Par tranches",
@@ -4655,7 +4657,16 @@
       "cleanupLookupUnused": "{{type}} est rempli sur moins de {{max}} % de ces enregistrements {{label}} : l'activité ne s'appuie pas dessus, et un enregistrement sans lui n'est pas orphelin.",
       "cleanupNoKey": "{{apiName}} n'est pas un champ par lequel les enregistrements {{label}} peuvent être regroupés.",
       "notQueryable": "{{apiName}} ne peut pas être interrogé.",
-      "noFieldCount": "L'org n'a répondu aucun compte pour {{apiName}}.{{type}}."
+      "noFieldCount": "L'org n'a répondu aucun compte pour {{apiName}}.{{type}}.",
+      "orgUnreached": "{{name}} n'a pas pu être jointe pendant la lecture de ce qu'elle exécute ({{why}}) : rien n'a été lancé, et rien n'a été modifié dans l'org. Vérifiez le réseau, puis réessayez.",
+      "orgNotReached": "l'org n'a pas pu être jointe ({{why}})",
+      "backupCancelled": "Vous avez arrêté la sauvegarde avant sa fin. Rien n'a été enregistré : relancez-la pour prendre un instantané complet.",
+      "backupNotWritten": "La sauvegarde n'a pas pu être écrite sur le disque : {{why}}",
+      "readCutShort": "L'org a cessé de répondre pendant la lecture de {{apiName}}, avant d'en annoncer la fin (enregistrements lus : {{number}}) : aucune sauvegarde n'a été gardée.",
+      "noGroupField": "{{apiName}} n'a pas de champ {{field}} par lequel l'org peut regrouper des enregistrements.",
+      "articlesNotCleaned": "Salesforce ne supprime une version d'article qu'avec son article, ce qu'un nettoyage ne fait pas. Supprimez ce qu'a créé l'exécution qui l'a écrite, ou supprimez l'article dans Knowledge.",
+      "detectorMissing": "La recherche de données personnelles n'est pas disponible dans cette fenêtre. Rechargez la fenêtre (Developer: Reload Window), puis réessayez.",
+      "invalidRequest": "SandForge a refusé la demande, dont il ne reconnaît pas le contenu ({{why}}). Si SandForge vient d'être mis à jour, fermez ce panneau et rouvrez-le."
     }
   },
   "automation": {
@@ -13262,10 +13273,10 @@
       "relationsUnread": "Les relations de ses contacts avec d'autres comptes ont été laissées : impossible de lire lesquels des comptes refusés sont retenus par d'autres enregistrements : {{why}}",
       "relationsNotRead": "Les relations de ses contacts avec d'autres comptes n'ont pas pu être lues : {{why}}",
       "relationsNotDeleted": "Les relations de ses contacts avec d'autres comptes n'ont pas pu être supprimées : {{why}}",
-      "notChecked_one": "Non vérifié : {{formatted}} enregistrement refusé n'a pas pu être relu une fois le reste parti, pour savoir si un parent supprimé après lui l'a emporté.",
-      "notChecked_other": "Non vérifié : {{formatted}} enregistrements refusés n'ont pas pu être relus une fois le reste parti, pour savoir si un parent supprimé après eux les a emportés.",
-      "notCheckedWhy_one": "Non vérifié : {{formatted}} enregistrement refusé n'a pas pu être relu une fois le reste parti, pour savoir si un parent supprimé après lui l'a emporté — {{why}}",
-      "notCheckedWhy_other": "Non vérifié : {{formatted}} enregistrements refusés n'ont pas pu être relus une fois le reste parti, pour savoir si un parent supprimé après eux les a emportés — {{why}}",
+      "notChecked_one": "Non vérifié : {{formatted}} enregistrement refusé n'a pas pu être relu une fois le reste supprimé, pour savoir si la suppression d'un parent après lui l'a supprimé aussi.",
+      "notChecked_other": "Non vérifié : {{formatted}} enregistrements refusés n'ont pas pu être relus une fois le reste supprimé, pour savoir si la suppression d'un parent après eux les a supprimés aussi.",
+      "notCheckedWhy_one": "Non vérifié : {{formatted}} enregistrement refusé n'a pas pu être relu une fois le reste supprimé, pour savoir si la suppression d'un parent après lui l'a supprimé aussi — {{why}}",
+      "notCheckedWhy_other": "Non vérifié : {{formatted}} enregistrements refusés n'ont pas pu être relus une fois le reste supprimé, pour savoir si la suppression d'un parent après eux les a supprimés aussi — {{why}}",
       "lockResent_one": "L'org n'a pas pu verrouiller {{formatted}} enregistrement (UNABLE_TO_LOCK_ROW), renvoyé jusqu'à {{max}} fois, avec une attente avant chaque envoi : {{deleted}} supprimé, {{gone}} déjà parti, {{refused}} encore refusé.",
       "lockResent_other": "L'org n'a pas pu verrouiller {{formatted}} enregistrements (UNABLE_TO_LOCK_ROW), chacun renvoyé jusqu'à {{max}} fois, avec une attente avant chaque envoi : {{deleted}} supprimés, {{gone}} déjà partis, {{refused}} encore refusés.",
       "someAutomation": "L'automatisation de l'org",
@@ -13288,7 +13299,9 @@
       "binUnread": "La corbeille n'a pas pu être lue : {{why}}",
       "goneFromBin": "Plus dans la corbeille, ni dans l'org : purgé de la corbeille, ou poussé dehors.",
       "keptInBin": "Salesforce le liste encore comme supprimé mais ne le rend pas : purgé de la corbeille, ou retenu là pour de bon — supprimé à part, avant un enregistrement dont il dépend et qui a été supprimé après lui (l'org répond « Entity is not in the recycle bin »).",
-      "anotherUser": "Supprimé par un autre utilisateur que celui qui le rend : seul Modify All Data rend les suppressions d'un autre ({{why}})."
+      "anotherUser": "Supprimé par un autre utilisateur que celui qui le rend : seul Modify All Data rend les suppressions d'un autre ({{why}}).",
+      "limitMissing": "les limites renvoyées par l'org ne citent pas {{name}}",
+      "noLastChange": "{{object}} (ses enregistrements ne gardent ni l'auteur ni la date de leur dernière modification)"
     }
   },
   "asCode": {

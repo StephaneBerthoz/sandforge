@@ -210,6 +210,34 @@ describe('what the DataOps page is refused, in the interface language', () => {
     ).toContain('Sa raison : the org is live');
   });
 
+  it('says in French the reason a refusal gives, when SandForge wrote that one too', async () => {
+    await i18n.changeLanguage('fr');
+    // What the snapshot of a masking holds of each object it is short of.
+    const partial = shown({
+      code: 'ANONYMIZE_FAILED',
+      message:
+        'Snapshot b-1 holds only part of the records the run would mask, so nothing was masked: ' +
+        'a restore could not put back the rest (Contact 5000 of 12345 (stopped at the cap), Lead ' +
+        'none (the backup stopped before it)).',
+    });
+    expect(partial.replace(/\s/gu, ' ')).toBe(
+      "Une partie seulement des valeurs a pu être conservée d'abord (Contact, 5 000 sur 12 345 " +
+        "(la sauvegarde s'est arrêtée à son plafond); Lead, aucun (la sauvegarde s'est arrêtée " +
+        'avant)), et une restauration ne pourrait pas remettre le reste : ' +
+        "rien n'a été masqué.",
+    );
+    // Another refusal, which holds the words of the disk.
+    const unwritten = dataOpsReasonWords(
+      'No snapshot was taken, so nothing was masked: The backup could not be written to disk: ' +
+        'ENOSPC: no space left on device',
+      t,
+    );
+    expect(unwritten?.replace(/\s/gu, ' ')).toBe(
+      "Les valeurs n'ont pas pu être conservées d'abord, donc rien n'a été masqué : La " +
+        "sauvegarde n'a pas pu être écrite sur le disque : ENOSPC: no space left on device",
+    );
+  });
+
   it('says what stopped a masking part way, its counts beside it', async () => {
     await i18n.changeLanguage('fr');
     const said = shown({

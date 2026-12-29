@@ -6,7 +6,7 @@ import { formatNumber, localInstant } from './formatters';
 export type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 /** What holds a count, written by the language: the rest is a name, or the words of the org. */
-const COUNTS: ReadonlySet<string> = new Set(['number', 'max', 'of', 'at']);
+const COUNTS: ReadonlySet<string> = new Set(['number', 'max', 'of', 'at', 'held']);
 
 /** What a sentence holds under a name, as the language writes it. */
 function written(name: string, value: SyncNoteValue, t: Translate): string {

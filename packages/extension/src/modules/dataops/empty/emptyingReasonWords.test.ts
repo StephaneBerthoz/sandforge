@@ -82,7 +82,7 @@ const LEFT =
 const NOT_READ = 'Relations of its contacts to other accounts could not be read: ';
 const NOT_DELETED = 'Relations of its contacts to other accounts could not be deleted: ';
 const UNCHECKED = 'refused record(s) could not be read back once the rest had gone, to tell ';
-const TOOK = 'whether a parent deleted after them took them along';
+const TOOK = 'whether deleting a parent after them deleted them too';
 const ANOTHER =
   'Deleted by another user than the one bringing it back: only Modify All Data ' +
   "brings back another's deletions (";
@@ -163,6 +163,30 @@ const IN_PLACE: ReadonlyArray<
   ],
   [KEPT, 'keptInBin', 'modules/dataops/empty/emptyUndo.ts', []],
   [
+    'whether the user has Bulk API Hard Delete could not be read: reset',
+    'options.hardUnread',
+    'modules/dataops/empty/emptyGuard.ts',
+    ['whether the user has Bulk API Hard Delete could not be read: '],
+  ],
+  [
+    'the limits the org answered list no DailyApiRequests',
+    'limitMissing',
+    'modules/dataops/empty/emptyAct.ts',
+    [],
+  ],
+  [
+    'the limits the org answered list no DailyBulkApiBatches',
+    'limitMissing',
+    'modules/dataops/empty/emptyCost.ts',
+    [],
+  ],
+  [
+    'Vote (its records keep neither who changed them last nor when)',
+    'noLastChange',
+    'modules/dataops/empty/emptyGuard.ts',
+    [' (its records keep neither who changed them last nor when)'],
+  ],
+  [
     `${ANOTHER}INSUFFICIENT_ACCESS: no)`,
     'anotherUser',
     'modules/dataops/empty/emptyUndo.ts',
@@ -176,15 +200,18 @@ const written = (file: string): string =>
     .replace(/\\(['"`])/g, '$1')
     .replace(/['"`]\s*\+\s*(?:\([^()]*\?\s*)?['"`]/g, '');
 
+/** The key of a reason: `said.` alone is left out above. */
+const whole = (key: string): string => `dataopsEmpty.${key.includes('.') ? key : `said.${key}`}`;
+
 describe('the reasons an emptying gives, as the page is told them', () => {
   it.each(WRITTEN)('recognizes "%s"', (said, key, params) => {
     const words = emptyingReasonWords(said);
-    expect(words?.key).toBe(`dataopsEmpty.said.${key}`);
+    expect(words?.key).toBe(whole(key));
     expect(words?.params).toMatchObject(params);
   });
 
   it.each(IN_PLACE)('recognizes "%s"', (said, key, file, pieces) => {
-    expect(emptyingReasonWords(said)?.key).toBe(`dataopsEmpty.said.${key}`);
+    expect(emptyingReasonWords(said)?.key).toBe(whole(key));
     const source = written(file);
     for (const piece of pieces.length > 0 ? pieces : key === 'notCheckedWhy' ? [] : [said]) {
       expect(said).toContain(piece);
@@ -193,8 +220,8 @@ describe('the reasons an emptying gives, as the page is told them', () => {
   });
 
   it('plays every one the page has words for', () => {
-    expect(
-      [...new Set([...WRITTEN, ...IN_PLACE].map(([, key]) => `dataopsEmpty.said.${key}`))].sort(),
-    ).toEqual(emptyingReasonKeys());
+    expect([...new Set([...WRITTEN, ...IN_PLACE].map(([, key]) => whole(key)))].sort()).toEqual(
+      emptyingReasonKeys(),
+    );
   });
 });

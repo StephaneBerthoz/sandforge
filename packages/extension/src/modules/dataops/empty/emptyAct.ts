@@ -1485,7 +1485,7 @@ export async function undoEmptyAct(
     const { startedAt } = journal.head;
     const told = tellingMaskings(maskings, org, (ids) => org.undelete(ids), { heldAt: startedAt });
     // What went along with a parent comes back with it, named by no pass.
-    const { undelete, notices: along } = tellingWhatComesAlong(maskings, org, told.undelete, {
+    const { undelete, ...along } = tellingWhatComesAlong(maskings, org, told.undelete, {
       heldAt: startedAt,
       aheadMs: async () => (await orgAheadOf(org)) - CLOCK_LEEWAY_MS,
     });
@@ -1508,7 +1508,11 @@ export async function undoEmptyAct(
     }
     const finishedAt = now();
     if (outcome.status !== 'cancelled') await journal.undone(outcome.status, finishedAt);
-    const notices = [...outcome.notices, ...along()];
+    const notTold = along.notes();
+    const notices = [
+      ...outcome.notices,
+      ...along.notices().map((notice, at) => ({ message: notTold[at] ?? '', ...notice })),
+    ];
     const toldMaskings = maskingsNotified(maskings, context.voice);
     return {
       ran: true,

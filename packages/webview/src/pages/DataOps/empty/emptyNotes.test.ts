@@ -9,7 +9,7 @@ import es from '../../../i18n/locales/es.json';
 import fr from '../../../i18n/locales/fr.json';
 import ja from '../../../i18n/locales/ja.json';
 import ptBR from '../../../i18n/locales/pt-BR.json';
-import { EMPTY_NOTICE_KEYS, emptyNotesWords, emptyReasonText } from './emptyNotes';
+import { EMPTY_NOTICE_KEYS, emptyNotesWords, emptyReasonText, hardUnreadWords } from './emptyNotes';
 
 const LOCALES = { en, fr, de, es, 'pt-BR': ptBR, ja };
 const t = i18n.t.bind(i18n);
@@ -122,10 +122,10 @@ describe('emptyNotesWords', () => {
 
 describe('emptyReasonText', () => {
   it.each(Object.entries(LOCALES))('has every reason in %s', (_language, words) => {
-    const said = words.dataopsEmpty.said as Record<string, string>;
+    const groups = words.dataopsEmpty as unknown as Record<string, Record<string, unknown>>;
     for (const key of emptyingReasonKeys()) {
-      const name = key.replace('dataopsEmpty.said.', '');
-      expect(said[name] ?? said[`${name}_other`], name).toBeTruthy();
+      const [, group, name] = key.split('.');
+      expect(groups[group][name] ?? groups[group][`${name}_other`], key).toBeTruthy();
     }
   });
 
@@ -172,5 +172,19 @@ describe('emptyReasonText', () => {
     await i18n.changeLanguage('fr');
     const said = 'DELETE_FAILED: a Case still names it in AccountId';
     expect(emptyReasonText(said, t)).toBe(said);
+  });
+});
+
+describe('hardUnreadWords', () => {
+  it('says once that the permission was not read, whoever said it', async () => {
+    await i18n.changeLanguage('fr');
+    const said = 'Grisé : impossible de lire si vous avez Bulk API Hard Delete (QUERY_TIMEOUT).';
+    expect(hardUnreadWords('QUERY_TIMEOUT', t)).toBe(said);
+    expect(
+      hardUnreadWords(
+        'whether the user has Bulk API Hard Delete could not be read: QUERY_TIMEOUT',
+        t,
+      ),
+    ).toBe(said);
   });
 });

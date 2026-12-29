@@ -4233,7 +4233,9 @@
       "resultTitle": "Historial de campos eliminado",
       "result": "{{history}}: {{deleted}} eliminadas, {{refused}} rechazadas por la org, {{left}} quedan con un valor",
       "notReached_one": "El historial de {{formatted}} registro enmascarado no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina.",
-      "notReached_other": "El historial de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina."
+      "notReached_other": "El historial de {{formatted}} registros enmascarados no se alcanzó antes de que la ejecución se detuviera: Reanudar lo elimina.",
+      "notRead": "No se pudo leer {{apiName}}: {{why}}",
+      "linesNotCounted": "No se pudieron contar sus líneas: {{why}}"
     },
     "slices": {
       "column": "Por tramos",
@@ -4655,7 +4657,16 @@
       "cleanupLookupUnused": "{{type}} está relleno en menos del {{max}} % de estos registros de {{label}}: el negocio no se apoya en él, y un registro sin él no es huérfano.",
       "cleanupNoKey": "{{apiName}} no es un campo por el que se puedan agrupar los registros de {{label}}.",
       "notQueryable": "{{apiName}} no se puede consultar.",
-      "noFieldCount": "La org no respondió ningún recuento para {{apiName}}.{{type}}."
+      "noFieldCount": "La org no respondió ningún recuento para {{apiName}}.{{type}}.",
+      "orgUnreached": "No se pudo contactar con {{name}} mientras se leía lo que ejecuta ({{why}}): no se inició nada ni se cambió nada en la org. Compruebe la red e inténtelo de nuevo.",
+      "orgNotReached": "no se pudo contactar con la org ({{why}})",
+      "backupCancelled": "Detuvo el respaldo antes de que terminara. No se guardó nada: ejecútelo de nuevo para tomar una instantánea completa.",
+      "backupNotWritten": "No se pudo escribir el respaldo en el disco: {{why}}",
+      "readCutShort": "La org dejó de responder durante la lectura de {{apiName}}, antes de indicar que había terminado (registros leídos: {{number}}): no se conservó ningún respaldo.",
+      "noGroupField": "{{apiName}} no tiene un campo {{field}} por el que la org pueda agrupar registros.",
+      "articlesNotCleaned": "Salesforce solo elimina una versión de artículo junto con su artículo, cosa que una limpieza no hace. Elimine lo que creó la ejecución que la escribió, o elimine el artículo en Knowledge.",
+      "detectorMissing": "La búsqueda de datos personales no está disponible en esta ventana. Recargue la ventana (Developer: Reload Window) e inténtelo de nuevo.",
+      "invalidRequest": "SandForge rechazó la solicitud, cuyo contenido no reconoce ({{why}}). Si SandForge se acaba de actualizar, cierre este panel y vuelva a abrirlo."
     }
   },
   "automation": {
@@ -13262,10 +13273,10 @@
       "relationsUnread": "Las relaciones de sus contactos con otras cuentas se dejaron: no se pudo leer cuáles de las cuentas rechazadas están retenidas por otros registros: {{why}}",
       "relationsNotRead": "No se pudieron leer las relaciones de sus contactos con otras cuentas: {{why}}",
       "relationsNotDeleted": "No se pudieron eliminar las relaciones de sus contactos con otras cuentas: {{why}}",
-      "notChecked_one": "Sin comprobar: {{formatted}} registro rechazado no se pudo releer una vez eliminado el resto, para saber si un padre eliminado después se lo llevó.",
-      "notChecked_other": "Sin comprobar: {{formatted}} registros rechazados no se pudieron releer una vez eliminado el resto, para saber si un padre eliminado después se los llevó.",
-      "notCheckedWhy_one": "Sin comprobar: {{formatted}} registro rechazado no se pudo releer una vez eliminado el resto, para saber si un padre eliminado después se lo llevó — {{why}}",
-      "notCheckedWhy_other": "Sin comprobar: {{formatted}} registros rechazados no se pudieron releer una vez eliminado el resto, para saber si un padre eliminado después se los llevó — {{why}}",
+      "notChecked_one": "Sin comprobar: {{formatted}} registro rechazado no se pudo releer una vez eliminado el resto, para saber si se eliminó también con un padre eliminado después.",
+      "notChecked_other": "Sin comprobar: {{formatted}} registros rechazados no se pudieron releer una vez eliminado el resto, para saber si se eliminaron también con un padre eliminado después.",
+      "notCheckedWhy_one": "Sin comprobar: {{formatted}} registro rechazado no se pudo releer una vez eliminado el resto, para saber si se eliminó también con un padre eliminado después — {{why}}",
+      "notCheckedWhy_other": "Sin comprobar: {{formatted}} registros rechazados no se pudieron releer una vez eliminado el resto, para saber si se eliminaron también con un padre eliminado después — {{why}}",
       "lockResent_one": "La org no pudo bloquear {{formatted}} registro (UNABLE_TO_LOCK_ROW), reenviado hasta {{max}} veces, con una espera antes de cada una: {{deleted}} eliminado, {{gone}} ya ido, {{refused}} aún rechazado.",
       "lockResent_other": "La org no pudo bloquear {{formatted}} registros (UNABLE_TO_LOCK_ROW), cada uno reenviado hasta {{max}} veces, con una espera antes de cada una: {{deleted}} eliminados, {{gone}} ya idos, {{refused}} aún rechazados.",
       "someAutomation": "La automatización de la org",
@@ -13288,7 +13299,9 @@
       "binUnread": "No se pudo leer la papelera: {{why}}",
       "goneFromBin": "Ya no está en la papelera ni en la org: purgado de la papelera, o expulsado de ella.",
       "keptInBin": "Salesforce aún lo muestra como eliminado pero no lo devuelve: purgado de la papelera, o retenido allí para siempre — eliminado por su cuenta antes de que un registro del que depende se eliminara después (la org responde «Entity is not in the recycle bin»).",
-      "anotherUser": "Eliminado por otro usuario distinto del que lo recupera: solo Modify All Data recupera lo que eliminó otro ({{why}})."
+      "anotherUser": "Eliminado por otro usuario distinto del que lo recupera: solo Modify All Data recupera lo que eliminó otro ({{why}}).",
+      "limitMissing": "los límites que devolvió la org no incluyen {{name}}",
+      "noLastChange": "{{object}} (sus registros no guardan ni quién los cambió por última vez ni cuándo)"
     }
   },
   "asCode": {

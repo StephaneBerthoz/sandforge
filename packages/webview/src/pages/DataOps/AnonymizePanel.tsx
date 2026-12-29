@@ -34,6 +34,7 @@ import { ruleTypeLabel } from './ruleTypeLabel';
 import type { AnonymizationTemplateDraft } from './AnonymizationTemplateEditor';
 import { RunStopControl } from './RunStopControl';
 import { DeleteQuestion } from './DeleteQuestion';
+import { objectReasonWords } from './dataOpsRefusal';
 import { DataOpsAutomation, NO_ACCORD, type DataOpsAutomationAccord } from './DataOpsAutomation';
 import { FieldHistoryNotice, FieldHistoryResult } from './FieldHistory';
 import { CreatedByRunUser, type CreatedByRunUserSaid } from './CreatedByRunUser';
@@ -318,7 +319,7 @@ const PreviewResult: React.FC<{ preview: AnonymizePreview }> = ({ preview }) => 
                   </h3>
                   {object.error !== undefined ? (
                     <span className="text-xs text-status-error">
-                      {t('dataops.preview.notRead', { error: object.error })}
+                      {t('dataops.preview.notRead', { error: objectReasonWords(object.error, t) })}
                     </span>
                   ) : lines.length === 0 ? (
                     <span className="text-xs text-text-secondary">

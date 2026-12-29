@@ -51,6 +51,13 @@ export function emptyReasonText(said: string, t: Translate): string {
   });
 }
 
+/** Why the hard delete box is greyed out: whether the user may was not read. */
+export function hardUnreadWords(said: string, t: Translate): string {
+  return emptyingReasonWords(said)
+    ? emptyReasonText(said, t)
+    : t('dataopsEmpty.options.hardUnread', { reason: said });
+}
+
 /**
  * What an emptying or its undo notes, each in the interface language by its
  * code; the extension's sentence of one no code here says.

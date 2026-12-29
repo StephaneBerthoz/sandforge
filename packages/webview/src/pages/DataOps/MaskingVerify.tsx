@@ -14,6 +14,7 @@ import {
 import { Button } from '../../components/ui/Button';
 import { useBridgeMutation } from '../../hooks/useBridgeMutation';
 import { formatNumber } from '../../utils/formatters';
+import { objectReasonWords } from './dataOpsRefusal';
 import { LocalCopiesBefore } from './LocalCopiesBefore';
 
 /**
@@ -557,7 +558,8 @@ export const MaskingVerify: React.FC<MaskingVerifyProps> = ({ orgId, backupId })
   };
   /** Why the last record asked for did not open, or null. */
   const openFailure =
-    opener.error ?? (opener.data?.status === 'error' ? opener.data.message : null);
+    opener.error ??
+    (opener.data?.status === 'error' ? objectReasonWords(opener.data.message, t) : null);
 
   return (
     <div className="flex flex-col gap-2" data-testid={`masking-verify-${backupId}`}>

@@ -21,6 +21,8 @@
     "common.recordErrors.group",
     "compare.configSummary",
     "dataops.frameworks.pci_dss",
+    "dataopsEmpty.note.object",
+    "dataopsEmpty.note.record",
     "forge.soqlPlaceholder",
     "forge.starter.account360.name",
     "forge.starter.leadToOpp.name",

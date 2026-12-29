@@ -39,13 +39,23 @@ const FIRST =
   'refuses an account while one of its contacts is related to another\\.';
 const NOT_CHECKED =
   'Not checked: (?<count>\\d+) refused record\\(s\\) could not be read back once the rest had ' +
-  'gone, to tell whether a parent deleted after them took them along';
+  'gone, to tell whether deleting a parent after them deleted them too';
 const SET_TO = 'Status set to (?<draft>.+?) for the delete, ';
 
 const REASONS: ReadonlyArray<readonly [key: string, said: string]> = [
   ['dataopsEmpty.said.noReason', 'The org gave no reason\\.'],
   ['dataopsEmpty.said.noAnswer', 'The org gave no answer for it\\.'],
   ['dataopsEmpty.said.noAnswerDocument', 'The org gave no answer for its document\\.'],
+  // What the simulation could not read, by the sentence the panel says it in.
+  [
+    'dataopsEmpty.options.hardUnread',
+    'whether the user has Bulk API Hard Delete could not be read: (?<reason>[\\s\\S]+)',
+  ],
+  ['dataopsEmpty.said.limitMissing', 'the limits the org answered list no (?<name>\\w+)'],
+  [
+    'dataopsEmpty.said.noLastChange',
+    '(?<object>\\w+) \\(its records keep neither who changed them last nor when\\)',
+  ],
   [
     'dataopsEmpty.said.fileNotForGood',
     'A file is never deleted for good: that takes a Bulk API job, which no file was ever sent ' +

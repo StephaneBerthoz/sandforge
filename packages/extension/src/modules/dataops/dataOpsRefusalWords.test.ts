@@ -4,6 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Connection } from 'jsforce';
 import {
+  backupShortWords,
   dataOpsRefusalWordings,
   dataOpsRefusalWords,
   emptyingRefusalWordings,
@@ -14,7 +15,9 @@ import {
 } from '@sandforge/shared';
 
 import type { ConfigStore } from '../../core/storage/ConfigStore.js';
+import { ARTICLES_NOT_CLEANED } from '../seed/articleRemoval.js';
 import { syncRunOfBackup } from '../sync/syncRunOfBackup.js';
+import { shortfallSentence } from './backupShortfall.js';
 import { countGaveUp } from './countRefusal.js';
 import { dataOpsEmailsRefusal, dataOpsSaid, type DataOpsEmailsMute } from './dataOpsAutomation.js';
 import { noUndoRefusal } from './empty/emptyAct.js';
@@ -572,6 +575,7 @@ const IN_PLACE: ReadonlyArray<readonly [string, string[], string[]]> = [
 
 /** The other refusals, whose words stand whole in the sources: a sample of those that hold a list or a reason. */
 const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
+  [ARTICLES_NOT_CLEANED, ['articlesNotCleaned']],
   [
     'CRUD_FLS_DENIED: nothing was written, as the connected user may not write all it would: ' +
       "fields [Email, Phone] of 'Contact' are not updateable; User lacks 'update' permission on 'Lead'.",
@@ -597,7 +601,6 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
       'empty all the same, or leave those objects out. Nothing was deleted.',
     ['noUndoAtLeast', 'nothingDeleted'],
   ],
-  ['The backup of Contact is damaged: its file holds no records.', ['backupDamaged']],
   [
     'The backup of Contact is damaged at line 1,204 of its file: it holds no record there.',
     ['backupDamaged'],
@@ -657,6 +660,29 @@ const SAMPLES: ReadonlyArray<readonly [string, string[]]> = [
     'The journal of this emptying is not on this machine. Nothing was brought back.',
     ['journalGone', 'nothingBack'],
   ],
+  [
+    'Backup was cancelled before it finished. Nothing was saved — run it again to take a ' +
+      'complete snapshot.',
+    ['backupCancelled'],
+  ],
+  ['The backup could not be written to disk: EACCES: permission denied', ['backupNotWritten']],
+  [
+    'The org stopped answering the read of Contact after 1,200 record(s), before it said the ' +
+      'read was done: no snapshot was kept.',
+    ['readCutShort'],
+  ],
+  ['Contact has no field Region__c the org can group records by.', ['noGroupField']],
+  [
+    'Acme UAT could not be reached as what it runs was read (ENOTFOUND), so the masking was not ' +
+      'started. Nothing was written. Check the network, then try again.',
+    ['orgUnreached'],
+  ],
+  ['the org could not be reached (ECONNRESET)', ['orgNotReached']],
+  ['which fields its history tracks was not read: INSUFFICIENT_ACCESS', ['dataops.history.unread']],
+  ['ContactHistory was not read: INVALID_TYPE', ['dataops.history.notRead']],
+  ['its lines were not counted: QUERY_TIMEOUT', ['dataops.history.linesNotCounted']],
+  ['PII Detector not available.', ['detectorMissing']],
+  ['Invalid payload — orgId: Invalid input', ['invalidRequest']],
 ];
 
 const SRC = path.join(__dirname, '../..');
@@ -672,8 +698,10 @@ function sources(): string {
     ...under('modules/dataops', true),
     ...under('core', true),
     'modules/sync/unansweredCalls.ts',
+    'modules/seed/articleRemoval.ts',
+    'bridge/validatePayload.ts',
     ...under('bridge/handlers', false).filter((f) =>
-      /^(?:DataOps|HandlerTypes|guardedRemoval|Checkpoint)/.test(path.basename(f)),
+      /^(?:DataOps|HandlerTypes|guardedRemoval|Checkpoint|piiScan)/.test(path.basename(f)),
     ),
   ].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
   const read = files.map((f) =>
@@ -779,6 +807,13 @@ const everyKey = (said: readonly SyncNoteWords[]): string[] =>
     ...Object.values(params).flatMap((held) => (typeof held === 'object' ? everyKey(held) : [])),
   ]);
 
+/** What a sentence of what a backup holds of an object holds. */
+const held = (object: string, rows: string, of?: string | number): Record<string, unknown> => ({
+  object,
+  held: rows,
+  ...(of === undefined ? {} : { of }),
+});
+
 describe('what the DataOps page is refused, as the page is told it', () => {
   it.each(WRITTEN)('recognizes %s', async (_what, write, keys) => {
     const said = await write();
@@ -797,6 +832,26 @@ describe('what the DataOps page is refused, as the page is told it', () => {
 
   it.each(SAMPLES)('recognizes %s', (said, keys) => {
     expect(words(said)).toEqual(keys);
+  });
+
+  it('recognizes what a backup holds of each object it is short of', () => {
+    const said = shortfallSentence([
+      { objectApiName: 'Contact', held: 450, of: 1200, why: 'not_found' },
+      { objectApiName: 'Lead', held: 0, why: 'not_reached' },
+      { objectApiName: 'Case', held: 5000, of: 12345, why: 'cap' },
+      { objectApiName: 'Task', held: 5000, why: 'cap' },
+      { objectApiName: 'Order', held: 200, of: 800, why: 'failure' },
+      { objectApiName: 'Event', held: 200, why: 'failure' },
+    ]);
+    expect(backupShortWords(said)).toEqual([
+      { key: 'common.restoreEnded.shortNotFound', params: held('Contact', '450', '1200') },
+      { key: 'common.restoreEnded.shortNotReached', params: { object: 'Lead' } },
+      { key: 'common.restoreEnded.shortCap', params: held('Case', '5000', '12345') },
+      { key: 'common.restoreEnded.shortCapUncounted', params: held('Task', '5000') },
+      { key: 'common.restoreEnded.shortFailure', params: held('Order', '200', '800') },
+      { key: 'common.restoreEnded.shortFailureUncounted', params: held('Event', '200') },
+    ]);
+    expect(backupShortWords('INVALID_FIELD: No such column, on Contact')).toBeUndefined();
   });
 
   it('has words for every sentence a restore is refused with before it writes', () => {

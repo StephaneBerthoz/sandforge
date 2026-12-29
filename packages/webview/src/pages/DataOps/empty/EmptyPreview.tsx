@@ -37,6 +37,7 @@ import {
   type EmptyBox,
   type EmptyBoxes,
 } from './emptyFacts';
+import { emptyReasonText } from './emptyNotes';
 import { emptyRefusedWords } from './emptyRefusal';
 
 /** What `dataops:empty:preview` answers. */
@@ -180,7 +181,7 @@ function budgetLine(
     return t(BUDGET_KEYS[kind].unread, {
       estimate,
       org,
-      reason: check.unread,
+      reason: emptyReasonText(check.unread ?? '', t),
     });
   }
   return t(BUDGET_KEYS[kind].read, {
@@ -794,7 +795,7 @@ export const EmptyPreview: React.FC<EmptyPreviewProps> = ({
       {answer.peopleActive.unread && answer.peopleActive.unread.length > 0 && (
         <p className="text-status-warning" data-testid="empty-preview-people-unread">
           {t('dataopsEmpty.preview.peopleUnread', {
-            objects: answer.peopleActive.unread.join('; '),
+            objects: answer.peopleActive.unread.map((said) => emptyReasonText(said, t)).join('; '),
           })}
         </p>
       )}

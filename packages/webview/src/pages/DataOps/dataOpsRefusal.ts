@@ -1,5 +1,5 @@
 import i18n from 'i18next';
-import { dataOpsRefusalWords } from '@sandforge/shared';
+import { backupShortWords, dataOpsRefusalWords } from '@sandforge/shared';
 import { saidByPage } from '../../utils/channelWords';
 import { maskingStoppedWords, readMaskingStopped } from '../../utils/maskingStopped';
 import { muteRefusalWords } from '../../utils/muteRefusal';
@@ -28,15 +28,22 @@ const labels = (t: Translate): Record<string, string> => ({
  * interface language; undefined of one it does not know.
  */
 export function dataOpsReasonWords(said: string, t: Translate): string | undefined {
-  // The guard's reason is under `reason` in the words every page has of it.
-  const words = dataOpsRefusalWords(said)?.map(({ key, params }) => ({
-    key,
-    params: params.why === undefined ? params : { ...params, reason: params.why },
-  }));
+  const words = dataOpsRefusalWords(said)?.map(({ key, params }) => {
+    if (typeof params.why !== 'string') return { key, params };
+    const why = whyWords(params.why, t);
+    // The guard's reason is under `reason` in the words every page has of it.
+    return { key, params: { ...params, why, reason: why } };
+  });
   return words && refusalSentences(words, t, labels(t));
 }
 
-/** Why one object could not be read: in the interface language where it is known, else in the org's words. */
+/** What a refusal gives as its reason, when SandForge wrote that one too: what a backup holds, or another refusal. */
+function whyWords(why: string, t: Translate): string {
+  const short = backupShortWords(why)?.map((object) => refusalSentences([object], t));
+  return short?.join('; ') ?? dataOpsReasonWords(why, t) ?? why;
+}
+
+/** Why a part of an answer, one object of it mostly, was not read or done: in the interface language where SandForge wrote it, else in the org's words. */
 export const objectReasonWords = (said: string, t: Translate): string =>
   dataOpsReasonWords(said, t) ?? said;
 

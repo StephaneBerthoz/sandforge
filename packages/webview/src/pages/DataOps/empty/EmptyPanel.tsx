@@ -35,6 +35,7 @@ import { NO_BOXES, notPickable, type EmptyBox, type EmptyBoxes } from './emptyFa
 import { EmptyHistory } from './EmptyHistory';
 import { EmptyObjectList } from './EmptyObjectList';
 import { EmptyOutcome } from './EmptyOutcome';
+import { hardUnreadWords } from './emptyNotes';
 import { emptyErrorWords } from './emptyRefusal';
 import {
   EmptyPreview,
@@ -498,7 +499,7 @@ export const EmptyPanel: React.FC<EmptyPanelProps> = ({
     const reason = !hardDelete
       ? t('dataopsEmpty.options.hardReading')
       : hardDelete.unread !== undefined
-        ? t('dataopsEmpty.options.hardUnread', { reason: hardDelete.unread })
+        ? hardUnreadWords(hardDelete.unread, t)
         : !permitted
           ? t('dataopsEmpty.options.hardNotPermitted')
           : t('dataopsEmpty.options.hardPermitted');
