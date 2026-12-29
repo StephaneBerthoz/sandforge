@@ -873,6 +873,8 @@ export interface CheckpointReplayRefusal {
    * erased from, `objectsThere` those erased from in the org replayed into,
    * and what the replay goes without the fields by — `masks: 1` when
    * masking covers them, `leaveOut`, their objects, when it has others.
+   * `maskedAfterList: 1` and `erasedAfterList: 1` when a list was accepted
+   * and those fields, or those objects, came after it was read.
    */
   params?: Readonly<Record<string, string | number>>;
 }
@@ -1287,10 +1289,38 @@ export interface CheckpointEmails {
   unread?: string;
 }
 
+/**
+ * One thing DataOps did on this machine since that a rewind or its undo is
+ * refused for (`REWIND_PREDATES_ERASURE`), beside the English sentence: a
+ * code and what it names, never a value, for a page to word it in its own
+ * language.
+ *
+ * - `maskedSince`: the fields, `Object.Field`, that would go back to their
+ *   values from before a masking;
+ * - `maskedOutside`: those an undo may bring back so, on records outside the
+ *   checkpoint (`RewindMaskedSince.mayComeBack`);
+ * - `maskedAfterPreview`: the fields masked once the rewind's preview was
+ *   read, which it does not say;
+ * - `erasedSince`: the objects a person was erased from.
+ */
+export interface CheckpointRefusalReason {
+  code: 'maskedSince' | 'maskedOutside' | 'maskedAfterPreview' | 'erasedSince';
+  names: string[];
+  /** When the last of those runs ended, this machine's clock. */
+  at: ISODateString;
+  /**
+   * A list was accepted, and this ended after it was read: `names` are then
+   * what is new alone, and what that list said stays accepted.
+   */
+  afterList?: true;
+}
+
 /** A refusal said before anything runs, with the words a person reads. */
 export interface CheckpointRefusal {
   code: CheckpointRefusalCode;
   message: string;
+  /** Of `REWIND_PREDATES_ERASURE`: what `message` says, for a page to word. */
+  reasons?: CheckpointRefusalReason[];
   /**
    * Of a take past its limit (`TOO_MANY_RECORDS`), the least limit the same
    * take is not refused at: the records of what it keeps there, the objects

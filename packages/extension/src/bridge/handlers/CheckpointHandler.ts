@@ -2482,7 +2482,7 @@ export class CheckpointHandler implements DomainHandler {
   /** Answer `msg` with a failure: a refusal under its code, anything else under `code`. */
   private fail(msg: InboundRequest, err: unknown, code: string, retryable = true): void {
     if (err instanceof Refused) {
-      const { holdingLimit, retryAt, unreadJobs } = err.refusal ?? {};
+      const { holdingLimit, retryAt, unreadJobs, reasons } = err.refusal ?? {};
       const extraPayload = {
         // Each refusal beside the first, so a caller told of one is not
         // refused next for another it could have been told of at once.
@@ -2493,6 +2493,8 @@ export class CheckpointHandler implements DomainHandler {
         ...(retryAt !== undefined ? { retryAt } : {}),
         // What the page offers to take for ended, and the command line names with its flag.
         ...(unreadJobs !== undefined ? { unreadJobs } : {}),
+        // What the page says in its own language, where `message` is English.
+        ...(reasons !== undefined ? { reasons } : {}),
       };
       sendHandlerError(this.deps, msg.type, 'checkpoint:error', msg, err, {
         code: err.code,

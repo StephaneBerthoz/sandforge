@@ -489,7 +489,7 @@ const OrgCheckpoints: React.FC<OrgCheckpointsProps> = ({ org, arrival }) => {
             result: mutation.data?.result ?? null,
             error: mutation.error,
             errorCode: mutation.errorCode,
-            errorPayload: mutation.errorPayload,
+            errorPayload: mutation.errorPayload ?? null,
           }}
           onUndo={(rewindId, cannot) => askUndo({ checkpoint: run.checkpoint, rewindId, cannot })}
           onRewindAgain={() => {

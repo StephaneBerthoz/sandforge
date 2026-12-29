@@ -91,7 +91,8 @@
       "autopilotFitStorageUnread": "Le plan n'a pas été ajusté : l'org cible n'a pas dit combien de stockage de données il lui reste ({{reason}}). Le plan en revue est inchangé. Indiquez dans « Ne pas dépasser (Mo) » le maximum qu'il peut prendre, puis ajustez-le à ce maximum.",
       "autopilotFitReadRefused": "Le plan n'a pas été ajusté : l'org source a refusé une lecture de ses enregistrements ({{reason}}). Rien n'a été choisi parmi ce qui n'a pas été lu, et le plan en revue est inchangé. Ajustez-le à nouveau ; si la source refuse encore, réduisez la sélection, ou lancez le plan sans ajustement là où il tient dans la cible.",
       "autopilotFitStale": "Le plan a changé pendant son ajustement : ajustez-le de nouveau.",
-      "autopilotNoPlan": "Il n'y a plus de plan à ajuster dans cette fenêtre : revenez aux objets et refaites le plan."
+      "autopilotNoPlan": "Il n'y a plus de plan à ajuster dans cette fenêtre : revenez aux objets et refaites le plan.",
+      "afterList": "C'est arrivé après la liste que vous avez acceptée, qui n'en dit rien."
     },
     "list": {
       "separator": ", ",
@@ -11504,6 +11505,12 @@
         "erasedWent": "DataOps a effacé les enregistrements d'une personne dans {{objects}} après la prise de ce point de contrôle : comme vous l'avez accepté, le rejeu a pu les recréer dans {{target}}.",
         "erasedInTargetWent": "DataOps a effacé les enregistrements d'une personne dans {{objects}} de {{target}} : comme vous l'avez accepté, le rejeu a pu les y recréer."
       }
+    },
+    "changedSince": {
+      "rewindMasked": "DataOps a masqué sur cette machine {{fields}} après la prise de ce point de contrôle (dernière fois le {{at}}). Le retour arrière rendrait les valeurs d'avant le masquage.",
+      "rewindAgain": "Rien n'a été écrit. Choisissez « Revenir à ce point de nouveau » : l'aperçu s'ouvre avec la nouvelle liste, à accepter ou non.",
+      "undoAgain": "Rien n'a été écrit. Choisissez « Annuler ce retour arrière » : la confirmation s'ouvre avec la nouvelle liste, à accepter ou non.",
+      "maskedAfterPreview": "DataOps a masqué sur cette machine {{fields}} après la lecture de l'aperçu (dernière fois le {{at}}) : l'aperçu ne dit pas ce que le retour arrière en laisserait."
     }
   },
   "recovery": {

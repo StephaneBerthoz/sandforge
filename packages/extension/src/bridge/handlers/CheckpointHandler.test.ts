@@ -1786,10 +1786,14 @@ describe('CheckpointHandler — the undo of a rewind DataOps masked or erased af
 
     await h.send('wv-undo-1', 'checkpoint:undo', { ...asked, maskedShownAt: first });
 
-    expect(answerOf(h, 'wv-undo-1').payload).toMatchObject({ code: 'REWIND_PREDATES_ERASURE' });
+    const next = await listedAt('wv-list-2');
+    // The names and the date the page words the refusal with, beside its English.
+    expect(answerOf(h, 'wv-undo-1').payload).toMatchObject({
+      code: 'REWIND_PREDATES_ERASURE',
+      reasons: [{ code: 'maskedSince', names: ['Case.Subject'], at: next, afterList: true }],
+    });
     expect(stateOf(h.org)).toEqual(before);
 
-    const next = await listedAt('wv-list-2');
     expect(next).not.toBe(first);
     await h.send('wv-undo-2', 'checkpoint:undo', { ...asked, maskedShownAt: next });
     expect(resultOf(h, 'wv-undo-2', 'checkpoint:undo:response').status).toBe('success');

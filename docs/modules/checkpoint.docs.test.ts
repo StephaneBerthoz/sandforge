@@ -1085,7 +1085,7 @@ describe('docs/modules/checkpoint.md', () => {
     // What the box cannot tell, the undo asks the recycle bin about; the rest stays in doubt.
     expect(undo).toContain('the undo asks the recycle bin about before it writes');
     expect(undo).toContain('say the undo **may** bring those back');
-    expect(undoPredates).toContain("its undo ${may ? 'may' : 'would'} bring back");
+    expect(undoPredates).toContain("${may ? 'may' : 'would'} bring back values from before");
   });
 
   it('says how long after the rewind’s last write a change of its user is undone with it, on the page, in the help and here', () => {

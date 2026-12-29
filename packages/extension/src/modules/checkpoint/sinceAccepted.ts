@@ -16,7 +16,14 @@ import type {
   RewindErasedSince,
   RewindMaskedSince,
 } from '@sandforge/shared';
-import { changedSince, minuteOf, type DataChangeMark } from './dataChangeMarks.js';
+import {
+  changedSince,
+  erasedSinceRefusal,
+  minuteOf,
+  REWIND_NEW_LIST,
+  type ChangedSince,
+  type DataChangeMark,
+} from './dataChangeMarks.js';
 
 /** The two acceptances, neither of which stands for the other. */
 export interface SinceAccepted {
@@ -60,6 +67,20 @@ export function erasedAccepted(
   return acceptErased === true && (erased === undefined || listed(erased.at, erasedShownAt));
 }
 
+/**
+ * Of `marks`, those that ended after the list accepted, each kind by the date
+ * of its own list: all of them when none was accepted by its date.
+ */
+export function marksAfterList(
+  marks: readonly DataChangeMark[],
+  { maskedShownAt, erasedShownAt }: SinceAccepted,
+): DataChangeMark[] {
+  return marks.filter((mark) => {
+    const shownAt = mark.kind === 'erased' ? erasedShownAt : maskedShownAt;
+    return shownAt === undefined || !listed(mark.at, shownAt);
+  });
+}
+
 /** What of a checkpoint tells the maskings it holds the values from before. */
 type HeldBefore = Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects' | 'ignoredFields'>;
 
@@ -72,21 +93,37 @@ type HeldBefore = Pick<OrgCheckpoint, 'readFrom' | 'takenAt' | 'objects' | 'igno
 export function maskedAfterList(
   marks: readonly DataChangeMark[],
   checkpoint: HeldBefore,
-  { acceptUnmask, maskedShownAt }: SinceAccepted,
+  accepted: SinceAccepted,
 ): RewindMaskedSince | undefined {
-  if (acceptUnmask !== true || maskedShownAt === undefined) return undefined;
-  const later = marks.filter((mark) => !listed(mark.at, maskedShownAt));
-  return changedSince(later, checkpoint).maskedSince;
+  if (accepted.acceptUnmask !== true || accepted.maskedShownAt === undefined) return undefined;
+  return changedSince(marksAfterList(marks, accepted), checkpoint).maskedSince;
 }
 
-/** The refusal of a rewind for what {@link maskedAfterList} names. */
-export function maskedAfterListRefusal(
+/**
+ * The refusal of a rewind for what DataOps did since that was not accepted:
+ * an erasure in `changed`, then what {@link maskedAfterList} names. What ended
+ * after a list accepted is named alone: the rest of it was.
+ */
+export function rewindPredatesRefusal(
   orgName: string,
   marks: readonly DataChangeMark[],
   checkpoint: HeldBefore,
   accepted: SinceAccepted,
+  { erasedSince }: Pick<ChangedSince, 'erasedSince'>,
   nothingDone: string,
 ): CheckpointRefusal | undefined {
+  if (erasedSince !== undefined && !erasedAccepted(accepted, erasedSince)) {
+    const later =
+      accepted.acceptErased === true
+        ? changedSince(marksAfterList(marks, accepted), checkpoint).erasedSince
+        : undefined;
+    return erasedSinceRefusal(
+      orgName,
+      later ?? erasedSince,
+      nothingDone,
+      accepted.acceptErased === true,
+    );
+  }
   const maskedSince = maskedAfterList(marks, checkpoint, accepted);
   if (maskedSince === undefined) return undefined;
   const { fields, madeAgain = [], notCompared = [], at } = maskedSince;
@@ -96,6 +133,7 @@ export function maskedAfterListRefusal(
     message:
       `DataOps masked ${named.join(', ')} in ${orgName} on ${minuteOf(at)}, after the list you ` +
       'accepted was read: this rewind would give back the values from before that masking too. ' +
-      `Rewind refused; preview it again, then accept what the new list says. ${nothingDone}`,
+      `Rewind refused; ${REWIND_NEW_LIST}. ${nothingDone}`,
+    reasons: [{ code: 'maskedSince', names: named, at, afterList: true }],
   };
 }

@@ -424,9 +424,11 @@ describe('extension', () => {
 
   it('sends the selected org with the org list it pushes to the sidebar when the orgs change, and none once no org is left', async () => {
     let orgListener: (() => void) | undefined;
-    const getAllOrgs = vi.spyOn(OrgManager.prototype, 'getAllOrgs').mockReturnValue([
-      { id: 'org-x', alias: 'x', username: 'admin@x.test', status: 'connected' },
-    ] as unknown as ReturnType<OrgManager['getAllOrgs']>);
+    const getAllOrgs = vi
+      .spyOn(OrgManager.prototype, 'getAllOrgs')
+      .mockReturnValue([
+        { id: 'org-x', alias: 'x', username: 'admin@x.test', status: 'connected' },
+      ] as unknown as ReturnType<OrgManager['getAllOrgs']>);
     const onOrgChange = vi
       .spyOn(OrgManager.prototype, 'onOrgChange')
       .mockImplementation((listener) => {

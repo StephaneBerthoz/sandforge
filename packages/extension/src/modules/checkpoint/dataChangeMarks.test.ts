@@ -509,5 +509,8 @@ describe('erasedSinceRefusal', () => {
     expect(refusal.message).toContain('--accept-erased');
     expect(refusal.message).toContain('Checkpoint panel');
     expect(refusal.message).toMatch(/No record would be read or written\.$/);
+    expect(refusal.reasons).toEqual([
+      { code: 'erasedSince', names: ['Contact', 'Lead'], at: '2026-11-22T08:15:42.000Z' },
+    ]);
   });
 });

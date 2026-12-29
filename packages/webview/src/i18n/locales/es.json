@@ -91,7 +91,8 @@
       "autopilotFitStorageUnread": "El plan no se ajustó: la org de destino no indicó cuánto almacenamiento de datos le queda ({{reason}}). El plan en revisión no ha cambiado. Indique en «No usar más de (MB)» lo máximo que puede ocupar y ajústelo a eso.",
       "autopilotFitReadRefused": "El plan no se ajustó: la org de origen rechazó una lectura de sus registros ({{reason}}). No se eligió nada de lo que no se leyó, y el plan en revisión no ha cambiado. Vuelva a ajustarlo; si el origen vuelve a rechazarlo, reduzca la selección o ejecute el plan sin ajustar donde quepa en el destino.",
       "autopilotFitStale": "El plan cambió mientras se ajustaba: ajústelo de nuevo.",
-      "autopilotNoPlan": "Ya no hay ningún plan que ajustar en esta ventana: vuelva a los objetos y planifique de nuevo."
+      "autopilotNoPlan": "Ya no hay ningún plan que ajustar en esta ventana: vuelva a los objetos y planifique de nuevo.",
+      "afterList": "Ocurrió después de la lista que aceptó, que no dice nada de ello."
     },
     "list": {
       "separator": ", ",
@@ -11504,6 +11505,12 @@
         "erasedWent": "DataOps borró los registros de una persona en {{objects}} después de tomar este punto de control: como usted aceptó, la reproducción pudo crearlos de nuevo en {{target}}.",
         "erasedInTargetWent": "DataOps borró los registros de una persona en {{objects}} de {{target}}: como usted aceptó, la reproducción pudo crearlos allí de nuevo."
       }
+    },
+    "changedSince": {
+      "rewindMasked": "DataOps enmascaró en este equipo {{fields}} después de tomar este punto de control (la última vez el {{at}}). El retroceso devolvería los valores de antes del enmascaramiento.",
+      "rewindAgain": "No se escribió nada. Elija «Retroceder de nuevo»: la vista previa se abre con la lista nueva, para que la acepte o no.",
+      "undoAgain": "No se escribió nada. Elija «Deshacer este retroceso»: la confirmación se abre con la lista nueva, para que la acepte o no.",
+      "maskedAfterPreview": "DataOps enmascaró en este equipo {{fields}} después de leer la vista previa (la última vez el {{at}}): la vista previa no dice qué dejaría de ellos el retroceso."
     }
   },
   "recovery": {

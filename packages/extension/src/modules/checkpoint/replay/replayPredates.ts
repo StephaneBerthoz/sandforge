@@ -47,7 +47,12 @@ import {
 import { endedAfterRead } from '../maskingsLeft.js';
 import { organizationKey, type CheckpointFolder } from '../OrgCheckpointStore.js';
 import { maskedOnBoth } from '../personMaskings.js';
-import { erasedAccepted, unmaskAccepted, type SinceAccepted } from '../sinceAccepted.js';
+import {
+  erasedAccepted,
+  marksAfterList,
+  unmaskAccepted,
+  type SinceAccepted,
+} from '../sinceAccepted.js';
 import { fieldsWrittenAs } from '../undoPredates.js';
 import type { ReplayConversion, ReplayTarget } from './checkpointToDataset.js';
 import { replayMaskingOf } from './replayMasking.js';
@@ -94,36 +99,47 @@ export async function replayChangedSince(
   const maskedAgain = new Set(summary.masked.fields.map((field) => field.toLowerCase()));
   const goesAsRead = (field: string): boolean =>
     writtenAs(field).some((name) => written.has(name) && !maskedAgain.has(name));
+  const all = sinceOf(since, target, goesAsRead);
+  if (!all.maskedSince && !all.erasedSince && !all.erasedInTarget) return undefined;
+  const said: CheckpointReplayChangedSince = {
+    ...all,
+    ...(all.maskedSince && unmaskAccepted(input.accepted, all.maskedSince)
+      ? { maskedSince: { ...all.maskedSince, givenBack: true as const } }
+      : {}),
+  };
+  const later = (marks: readonly DataChangeMark[]): DataChangeMark[] =>
+    marksAfterList(marks, input.accepted);
+  const refusal = refusalOf(said, sinceOf(later(since), later(target), goesAsRead), input, written);
+  return { ...said, ...(refusal ? { refusal } : {}) };
+}
+
+/**
+ * What `own`, the marks of the checkpoint's org, and `target`, those of the
+ * org replayed into, took away that the replay would set up again:
+ * `goesAsRead` tells the fields it writes with the values the checkpoint holds.
+ */
+function sinceOf(
+  own: readonly DataChangeMark[],
+  target: readonly DataChangeMark[],
+  goesAsRead: (field: string) => boolean,
+): Omit<CheckpointReplayChangedSince, 'refusal'> {
   const masked = new Map<string, string>();
-  let maskedAt: string | undefined;
-  for (const mark of since) {
+  let at: string | undefined;
+  for (const mark of own) {
     if (mark.kind === 'erased') continue;
     for (const field of mark.fields.filter(goesAsRead)) {
       const key = field.toLowerCase();
       if (!masked.has(key)) masked.set(key, field);
-      maskedAt = latest(maskedAt, mark.at);
+      at = latest(at, mark.at);
     }
   }
-  const erasedSince = erasedOf(since);
+  const erasedSince = erasedOf(own);
   const erasedInTarget = erasedOf(target);
-  if (maskedAt === undefined && !erasedSince && !erasedInTarget) return undefined;
-  const said: CheckpointReplayChangedSince = {
-    ...(maskedAt !== undefined
-      ? {
-          maskedSince: {
-            fields: [...masked.values()].sort(),
-            at: maskedAt,
-            ...(unmaskAccepted(input.accepted, { at: maskedAt })
-              ? { givenBack: true as const }
-              : {}),
-          },
-        }
-      : {}),
+  return {
+    ...(at !== undefined ? { maskedSince: { fields: [...masked.values()].sort(), at } } : {}),
     ...(erasedSince ? { erasedSince } : {}),
     ...(erasedInTarget ? { erasedInTarget } : {}),
   };
-  const refusal = refusalOf(said, input, written);
-  return { ...said, ...(refusal ? { refusal } : {}) };
 }
 
 /** What a replay's entry in the audit trail says it went on with, accepted: flags only. */
@@ -206,21 +222,39 @@ function writtenAs(field: string): string[] {
   return fieldsWrittenAs(field).map((name) => `${object}.${name}`);
 }
 
-/** The refusal of the replay, naming only what was not accepted; nothing when all of it was. */
+/**
+ * The refusal of the replay, naming only what was not accepted; nothing when
+ * all of it was. Of what ended after the simulation whose boxes were ticked,
+ * only what is new is named (`sinceList`), and said so.
+ */
 function refusalOf(
   since: CheckpointReplayChangedSince,
+  sinceList: Omit<CheckpointReplayChangedSince, 'refusal'>,
   input: ReplayPredatesInput,
   written: ReadonlySet<string>,
 ): CheckpointReplayRefusal | undefined {
   const { checkpoint, target, accepted } = input;
-  const { maskedSince, erasedSince, erasedInTarget } = since;
-  const masked = unmaskAccepted(accepted, maskedSince) ? undefined : maskedSince;
-  const erased = erasedAccepted(accepted, erasedSince) ? undefined : erasedSince;
-  const erasedThere = erasedAccepted(accepted, erasedInTarget) ? undefined : erasedInTarget;
+  const maskedNew = accepted.acceptUnmask === true;
+  const erasedNew = accepted.acceptErased === true;
+  const named = <K extends keyof typeof sinceList>(key: K, isNew: boolean) =>
+    (isNew ? sinceList[key] : undefined) ?? since[key];
+  const masked = unmaskAccepted(accepted, since.maskedSince)
+    ? undefined
+    : named('maskedSince', maskedNew);
+  const erased = erasedAccepted(accepted, since.erasedSince)
+    ? undefined
+    : named('erasedSince', erasedNew);
+  const erasedThere = erasedAccepted(accepted, since.erasedInTarget)
+    ? undefined
+    : named('erasedInTarget', erasedNew);
   const person = erased !== undefined || erasedThere !== undefined;
   if (!masked && !person) return undefined;
+  const maskedAfterList = masked !== undefined && maskedNew;
+  const erasedAfterList = person && erasedNew;
   const org = checkpoint.org.alias ?? checkpoint.org.username;
-  const taken = `after checkpoint '${checkpoint.name}' was taken`;
+  const listRead = 'after the list you accepted was read';
+  const after = (isNew: boolean): string =>
+    isNew ? listRead : `after checkpoint '${checkpoint.name}' was taken`;
   const flags = [
     ...(masked ? ['--accept-unmask'] : []),
     ...(person ? ['--accept-erased'] : []),
@@ -239,27 +273,32 @@ function refusalOf(
     message:
       (masked
         ? `DataOps masked ${masked.fields.join(', ')} in ${org} on ${minuteOf(masked.at)}, ` +
-          `${taken}: its replay would set ${target.name} up with the values from before the ` +
+          `${after(maskedNew)}: its replay would set ${target.name} up with the values from before the ` +
           'masking. '
         : '') +
       (erased
         ? `DataOps erased a person's records from ${org} (${erased.objects.join(', ')}) on ` +
-          `${minuteOf(erased.at)}, ${taken}: it may still hold them, and its replay would create ` +
-          `them again in ${target.name}. `
+          `${minuteOf(erased.at)}, ${after(erasedNew)}: ${erasedNew ? 'the checkpoint' : 'it'} may ` +
+          `still hold them, and its replay would create them again in ${target.name}. `
         : '') +
       (erasedThere
         ? `DataOps erased a person's records from ${target.name} ` +
-          `(${erasedThere.objects.join(', ')}) on ${minuteOf(erasedThere.at)}: checkpoint ` +
+          `(${erasedThere.objects.join(', ')}) on ${minuteOf(erasedThere.at)}` +
+          `${erasedNew ? `, ${listRead}` : ''}: checkpoint ` +
           `'${checkpoint.name}' may hold them, and its replay would create them again there. `
         : '') +
-      'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
-      `${flags} to sandforge checkpoint replay, to replay it all the same${ways}. ` +
+      (maskedAfterList || erasedAfterList
+        ? 'Replay refused; simulate it again, then accept what the new list says. '
+        : 'Replay refused; accept it under its simulation in the Checkpoint panel, or give ' +
+          `${flags} to sandforge checkpoint replay, to replay it all the same${ways}. `) +
       'Nothing was written.',
     params: {
       target: target.name,
       ...(masked ? { fields: masked.fields.join(', ') } : {}),
       ...(erased ? { objects: erased.objects.join(', ') } : {}),
       ...(erasedThere ? { objectsThere: erasedThere.objects.join(', ') } : {}),
+      ...(maskedAfterList ? { maskedAfterList: 1 } : {}),
+      ...(erasedAfterList ? { erasedAfterList: 1 } : {}),
       ...(without?.masks ? { masks: 1 } : {}),
       ...(leftOut.length > 0 ? { leaveOut: leftOut.join(', ') } : {}),
     },

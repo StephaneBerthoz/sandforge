@@ -242,14 +242,31 @@ describe('replayChangedSince', () => {
     await mark(root, masked('Contact.LastName'), 15);
     const remasked = await replayChangedSince(replayOf(root, { accepted }));
     expect(remasked?.maskedSince?.givenBack).toBeUndefined();
-    expect(remasked?.refusal?.params).toMatchObject({ fields: 'Contact.Email, Contact.LastName' });
+    // Named alone, and said to be new: the other fields were accepted.
+    expect(remasked?.maskedSince?.fields).toEqual(['Contact.Email', 'Contact.LastName']);
+    expect(remasked?.refusal?.params).toMatchObject({
+      fields: 'Contact.LastName',
+      maskedAfterList: 1,
+    });
     expect(remasked?.refusal?.params).not.toHaveProperty('objects');
+    expect(remasked?.refusal?.params).not.toHaveProperty('erasedAfterList');
+    expect(remasked?.refusal?.message).toContain('after the list you accepted was read');
+    expect(remasked?.refusal?.message).toContain(
+      'Replay refused; simulate it again, then accept what the new list says.',
+    );
+    expect(remasked?.refusal?.message).not.toContain('--accept-unmask');
     expect(replaySinceAudit(remasked)).toEqual({});
 
     await mark(root, { kind: 'erased', objects: ['Contact'] }, 16, TARGET);
     const both = { ...accepted, maskedShownAt: at(15).toISOString() };
     const erasedThere = await replayChangedSince(replayOf(root, { accepted: both }));
-    expect(erasedThere?.refusal?.params).toMatchObject({ objectsThere: 'Contact' });
+    expect(erasedThere?.refusal?.params).toMatchObject({
+      objectsThere: 'Contact',
+      erasedAfterList: 1,
+    });
+    expect(erasedThere?.refusal?.message).toMatch(
+      /\(Contact\) on .* UTC, after the list you accepted was read: checkpoint '/,
+    );
     expect(erasedThere?.refusal?.params).not.toHaveProperty('fields');
 
     const read = { ...both, erasedShownAt: at(16).toISOString() };

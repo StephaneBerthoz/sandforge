@@ -332,7 +332,6 @@ import { AcceptedBefore } from './acceptedBefore.js';
 import {
   changedSince,
   dataChangesOf,
-  erasedSinceRefusal,
   markRewindBegun,
   maskedAsideOf,
   withMaskedAside,
@@ -419,7 +418,7 @@ import { madeAgainWithout, madeWithoutWords } from './madeWithoutRefused.js';
 import { withUserNames } from './residualNames.js';
 import { undeleteStamps } from './undeleteStamps.js';
 import { platformRecordsOf, withPersonContacts } from './rewindPlatformRecords.js';
-import { erasedAccepted, maskedAfterListRefusal, type SinceAccepted } from './sinceAccepted.js';
+import { rewindPredatesRefusal, type SinceAccepted } from './sinceAccepted.js';
 import {
   NotInBin,
   Recreated,
@@ -1889,14 +1888,15 @@ export async function rewindOrg(deps: RewindDeps, request: RewindRequest): Promi
     { userId: async () => (userId = await count.org.userId()) },
   );
   if (!guard.allowed) return { rewound: false, refusal: guard.refusal };
-  if (changed.erasedSince !== undefined && !erasedAccepted(asked, changed.erasedSince)) {
-    return {
-      rewound: false,
-      refusal: erasedSinceRefusal(orgName, changed.erasedSince, NOTHING_WRITTEN),
-    };
-  }
-  const remasked = maskedAfterListRefusal(orgName, marks, checkpoint, asked, NOTHING_WRITTEN);
-  if (remasked) return { rewound: false, refusal: remasked };
+  const predates = rewindPredatesRefusal(
+    orgName,
+    marks,
+    checkpoint,
+    asked,
+    changed,
+    NOTHING_WRITTEN,
+  );
+  if (predates) return { rewound: false, refusal: predates };
   const locked = deps.store.lock(checkpoint.org.organizationId, 'rewind', checkpoint.checkpointId);
   if ('busy' in locked) return { rewound: false, refusal: lockedRefusal(orgName, locked.busy) };
   let rewind: Rewind | undefined;

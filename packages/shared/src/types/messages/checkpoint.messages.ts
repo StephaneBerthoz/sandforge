@@ -6,6 +6,7 @@ import type {
   CheckpointListEntry,
   CheckpointLeftOutObject,
   CheckpointRefusal,
+  CheckpointRefusalReason,
   CheckpointRewindListed,
   CheckpointScopeCustomSetting,
   CheckpointScopeFiles,
@@ -662,5 +663,7 @@ export interface CheckpointErrorResponse extends BaseMessage {
     retryAt?: string;
     /** Of a refusal that waits for Bulk API jobs the org cannot be asked about, those (`CheckpointRefusal.unreadJobs`). */
     unreadJobs?: string[];
+    /** What DataOps did since that refuses it, for a page to word (`CheckpointRefusal.reasons`). */
+    reasons?: CheckpointRefusalReason[];
   };
 }

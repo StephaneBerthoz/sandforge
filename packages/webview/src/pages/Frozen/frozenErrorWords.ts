@@ -675,6 +675,9 @@ function replayErrorWords(
         ...(objectsThere !== undefined
           ? [t('frozen.replay.refusal.erasedInTarget', { objects: objectsThere, target })]
           : []),
+        ...(params.maskedAfterList === 1 || params.erasedAfterList === 1
+          ? [t('common.refusal.afterList')]
+          : []),
         t('frozen.replay.refusal.acceptSince'),
       ].join(' ');
     }

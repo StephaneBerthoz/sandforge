@@ -3572,6 +3572,9 @@ describe('sandforge-checkpoint undo', () => {
       message: expect.stringMatching(
         /^DataOps masked Case\.Subject in DEV-SB on .* UTC, after this rewind: .* give --accept-unmask to sandforge checkpoint undo, to undo the rewind all the same\. No record was written\.$/,
       ) as unknown,
+      reasons: [
+        { code: 'maskedSince', names: ['Case.Subject'], at: expect.any(String) as unknown },
+      ],
     };
     expect(JSON.parse(asked.stdout)).toEqual({ refusal });
 

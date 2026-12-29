@@ -91,7 +91,8 @@
       "autopilotFitStorageUnread": "The plan was not fitted: the target org did not say what data storage it has left ({{reason}}). The plan under review is unchanged. Fill in “Use no more than (MB)” with the most it may take, then fit it to that.",
       "autopilotFitReadRefused": "The plan was not fitted: the source org refused a read of its records ({{reason}}). Nothing was chosen from what was not read, and the plan under review is unchanged. Fit it again; if the source refuses again, narrow the selection, or run the plan unfitted where it fits the target.",
       "autopilotFitStale": "The plan changed while it was being fitted: fit it again.",
-      "autopilotNoPlan": "There is no plan to fit in this window any more: go back to the objects and plan again."
+      "autopilotNoPlan": "There is no plan to fit in this window any more: go back to the objects and plan again.",
+      "afterList": "That came after the list you accepted, which says nothing of it."
     },
     "list": {
       "separator": ", ",
@@ -11504,6 +11505,12 @@
         "erasedWent": "DataOps erased a person's records from {{objects}} after this checkpoint was taken: as you accepted, the replay may have created them again in {{target}}.",
         "erasedInTargetWent": "DataOps erased a person's records from {{objects}} in {{target}}: as you accepted, the replay may have created them again there."
       }
+    },
+    "changedSince": {
+      "rewindMasked": "DataOps on this machine masked {{fields}} after this checkpoint was taken (last on {{at}}). The rewind would give back the values from before the masking.",
+      "rewindAgain": "Nothing was written. Choose “Rewind again”: the preview opens with the new list, for you to accept or not.",
+      "undoAgain": "Nothing was written. Choose “Undo this rewind”: the confirmation opens with the new list, for you to accept or not.",
+      "maskedAfterPreview": "DataOps on this machine masked {{fields}} after the preview was read (last on {{at}}): the preview does not say what the rewind would leave of them."
     }
   },
   "recovery": {

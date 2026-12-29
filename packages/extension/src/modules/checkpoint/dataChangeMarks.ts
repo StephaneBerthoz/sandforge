@@ -727,21 +727,32 @@ export const ERASED_LIFTED_BY =
   'accept it in the preview of the Checkpoint panel, or give --accept-erased to sandforge ' +
   'checkpoint rewind, to rewind all the same';
 
+/** What lifts the refusal of a rewind asked for on a list something ended after. */
+export const REWIND_NEW_LIST = 'preview it again, then accept what the new list says';
+
 /**
  * The refusal of a rewind to a checkpoint taken before an erasure, not
- * accepted: the person's records would come back.
+ * accepted: the person's records would come back. `afterList` of one made
+ * once the list accepted was read: the box ticked under it says nothing of it.
  */
 export function erasedSinceRefusal(
   orgName: string,
   erasedSince: RewindErasedSince,
   nothingDone: string,
+  afterList = false,
 ): CheckpointRefusal {
+  const { objects, at } = erasedSince;
   return {
     code: 'REWIND_PREDATES_ERASURE',
     message:
-      `DataOps erased a person's records from ${orgName} (${erasedSince.objects.join(', ')}) on ` +
-      `${minuteOf(erasedSince.at)}, after this checkpoint was taken: it may still hold them, and a ` +
-      'rewind would bring them back from the recycle bin, make them again or give them their ' +
-      `values back. Rewind refused; ${ERASED_LIFTED_BY}. ${nothingDone}`,
+      `DataOps erased a person's records from ${orgName} (${objects.join(', ')}) on ` +
+      `${minuteOf(at)}, after ` +
+      (afterList
+        ? 'the list you accepted was read: the checkpoint may still hold them'
+        : 'this checkpoint was taken: it may still hold them') +
+      ', and a rewind would bring them back from the recycle bin, make them again or give them ' +
+      `their values back. Rewind refused; ${afterList ? REWIND_NEW_LIST : ERASED_LIFTED_BY}. ` +
+      nothingDone,
+    reasons: [{ code: 'erasedSince', names: objects, at, ...(afterList ? { afterList } : {}) }],
   };
 }

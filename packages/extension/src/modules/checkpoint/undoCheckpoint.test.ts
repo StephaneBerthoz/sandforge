@@ -850,6 +850,13 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
         'this rewind: its undo would bring back values from before the masking. Undo refused; ' +
         'accept it in the Undo box of the Checkpoint panel, or give --accept-unmask to ' +
         'sandforge checkpoint undo, to undo the rewind all the same. No record was written.',
+      reasons: [
+        {
+          code: 'maskedSince',
+          names: ['Account.Name', 'Contact.LastName'],
+          at: new Date(MASKED_AT).toISOString(),
+        },
+      ],
     });
     expect(outcome.alsoRefused).toBeUndefined();
     expect(writes()).toEqual({ updates: 0, deletes: 0, undeletes: 0 });
@@ -977,6 +984,25 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     ]);
   });
 
+  it('names, of what ended after the list accepted, only the objects the recycle bin holds', async () => {
+    const r = await withTask();
+    r.org.purge(task(1));
+    await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
+    await kept(r, { kind: 'masked', fields: ['Contact.Email', TASK] }, MASKED_AT + 60_000);
+
+    const outcome = await undone(r, {
+      request: { acceptUnmask: true, maskedShownAt: new Date(MASKED_AT).toISOString() },
+    });
+
+    if (outcome.undone) throw new Error('undone');
+    expect(outcome.refusal.message).toMatch(
+      /^DataOps masked Contact\.Email in DEV-ED on .*, after the list you accepted was read: /,
+    );
+    expect(outcome.refusal.reasons).toMatchObject([
+      { code: 'maskedSince', names: ['Contact.Email'], afterList: true },
+    ]);
+  });
+
   it('goes through once the masking is accepted, which an erasure’s acceptance is not', async () => {
     const r = await rewound();
     await kept(r, { kind: 'masked', fields: ['Contact.LastName'] });
@@ -988,7 +1014,7 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
     expect(stateOf(r.org)).toEqual(r.beforeRewind);
   });
 
-  it('is refused for what ended after the list that was accepted, naming it all, and goes through on the new one', async () => {
+  it('is refused for what ended after the list that was accepted, naming that alone, and goes through on the new one', async () => {
     const r = await rewound();
     const LATER = MASKED_AT + 60_000;
     const shownAt = (at: number): string => new Date(at).toISOString();
@@ -1007,14 +1033,22 @@ describe('undoCheckpoint, after a masking or an erasure since the rewind', () =>
 
     if (outcome.undone) throw new Error('undone');
     expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
-    expect(outcome.refusal.message).toContain('DataOps masked Account.Name, Contact.LastName');
+    expect(outcome.refusal.message).toMatch(
+      /^DataOps masked Account\.Name in DEV-ED on .*, after the list you accepted was read: /,
+    );
+    expect(outcome.refusal.message).not.toContain('Contact.LastName');
+    expect(outcome.refusal.message).not.toContain('--accept-unmask');
     expect(outcome.refusal.message).not.toContain('erased');
+    expect(outcome.refusal.reasons).toEqual([
+      { code: 'maskedSince', names: ['Account.Name'], at: shownAt(LATER), afterList: true },
+    ]);
     expect(stateOf(r.org)).toEqual(before);
 
     await kept(r, { kind: 'erased', objects: ['Lead'] }, LATER);
     const both = await undone(r, { request: { ...listed, maskedShownAt: shownAt(LATER) } });
     if (both.undone) throw new Error('undone');
-    expect(both.refusal.message).toContain("DataOps erased a person's records");
+    // The erasure of the contacts was accepted: what is new is that of the leads.
+    expect(both.refusal.message).toContain("DataOps erased a person's records from DEV-ED (Lead)");
     expect(both.refusal.message).not.toContain('masked');
 
     resultOf(

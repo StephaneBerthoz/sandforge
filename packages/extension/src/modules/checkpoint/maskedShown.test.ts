@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RewindDiff } from '@sandforge/shared';
+import type { CheckpointRefusal, RewindDiff } from '@sandforge/shared';
 
 import { getJsforceConnection } from '../../core/connection/ConnectionHelper.js';
 import {
@@ -105,7 +105,7 @@ async function refusalOf(
   t: Taken,
   previewId: string,
   request: Parameters<typeof rewound>[2] = {},
-): Promise<{ code: string; message: string }> {
+): Promise<CheckpointRefusal> {
   const before = stateOf(t.org);
   const outcome = await rewound(t, previewId, request);
   if (outcome.rewound) throw new Error(`rewound: ${JSON.stringify(outcome.result)}`);
@@ -151,6 +151,10 @@ describe('a rewind whose preview had nothing masked to ask about', () => {
     expect(refusal.message).toMatch(
       /^DataOps masked Account\.Name in DEV-ED on .* UTC, after the preview was read: .* preview it again, .* No record was written\.$/,
     );
+    // Said apart for the page, which words it in its own language.
+    expect(refusal.reasons).toEqual([
+      { code: 'maskedAfterPreview', names: [NAME], at: expect.any(String) },
+    ]);
     // The way out it names: a preview that sets the names aside, and says so.
     const again = await previewed(t);
     expect(again.maskedSince?.fields).toEqual([NAME]);

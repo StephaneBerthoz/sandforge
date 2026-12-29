@@ -250,6 +250,30 @@ describe('RewindRun', () => {
     }
   });
 
+  it('says a rewind refused for a masking ended after the list accepted in the interface’s words, not the command line’s', () => {
+    renderRun({
+      ...RUNNING,
+      loading: false,
+      error: 'DataOps masked Account.Fax in DEV-SB on 2026-12-29 12:55 UTC. Rewind refused.',
+      errorCode: 'REWIND_PREDATES_ERASURE',
+      errorPayload: {
+        code: 'REWIND_PREDATES_ERASURE',
+        reasons: [
+          {
+            code: 'maskedSince',
+            names: ['Account.Fax'],
+            at: '2026-12-29T12:55:00.000Z',
+            afterList: true,
+          },
+        ],
+      },
+    });
+    const said = screen.getByTestId('checkpoint-run-error').textContent;
+    expect(said).toContain('The rewind would give back the values from before the masking.');
+    expect(said).toContain('That came after the list you accepted');
+    expect(said).not.toContain('Rewind refused');
+  });
+
   it('asks again for an undo the extension refused, so its automation can be accepted', () => {
     const { onUndo } = renderRun(
       {

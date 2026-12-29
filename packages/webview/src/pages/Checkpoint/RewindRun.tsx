@@ -12,6 +12,7 @@ import { UnreadJobsEnded } from '../../components/ui/UnreadJobsEnded';
 import { formatNumber } from '../../utils/formatters';
 import { RewindResult, type RunKind } from './RewindResult';
 import { rewindPhases, type RewindPhase } from './rewindPreviewFacts';
+import { sinceRefusalWords } from './sinceRefusalWords';
 
 /** What each phase of a rewind that writes says it does, with the records it acts on. */
 const PHASE_KEYS: Readonly<Record<Exclude<RewindPhase, 'check'>, string>> = {
@@ -46,7 +47,7 @@ export interface RunState {
   result: RewindOutcome | null;
   error: string | null;
   errorCode: string | null;
-  /** What the refusal carried beside its code; absent when there is none. */
+  /** The refusal as it came, with what a page words of it in its own language. */
   errorPayload?: Record<string, unknown> | null;
 }
 
@@ -162,7 +163,7 @@ export const RewindRun: React.FC<RewindRunProps> = ({
           </p>
         ) : (
           <ErrorBanner
-            message={state.error ?? ''}
+            message={sinceRefusalWords(kind, state.errorPayload ?? null, t) ?? state.error ?? ''}
             code={state.errorCode}
             data-testid="checkpoint-run-error"
           />

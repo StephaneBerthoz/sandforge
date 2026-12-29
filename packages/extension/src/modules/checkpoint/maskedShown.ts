@@ -118,5 +118,6 @@ function maskedAfterPreviewRefusal(orgName: string, masked: RewindMaskedSince): 
       `DataOps masked ${named.join(', ')} in ${orgName} on ${minuteOf(at)}, after the preview ` +
       'was read: it does not say what the rewind would leave of them. Rewind refused; preview ' +
       'it again, then rewind on what the new one says. No record was written.',
+    reasons: [{ code: 'maskedAfterPreview', names: named, at }],
   };
 }

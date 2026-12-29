@@ -257,4 +257,43 @@ describe('undoPredatesRefusal', () => {
     ).toBeUndefined();
     expect(undoPredatesRefusal('DEV-ED', {}, {}, 'Nothing done.')).toBeUndefined();
   });
+
+  it('says beside its sentence, by a code and names, what a page words in its own language', () => {
+    const maskedSince = {
+      fields: ['Asset.SerialNumber', 'Task.Description'],
+      mayComeBack: ['Task.Description'],
+      maskedAt: { 'Asset.SerialNumber': at(11), 'Task.Description': at(13) },
+      at: at(13),
+    };
+    const { erasedSince } = since;
+    expect(undoPredatesRefusal('DEV-ED', { maskedSince, erasedSince }, {}, '')?.reasons).toEqual([
+      { code: 'maskedSince', names: ['Asset.SerialNumber'], at: at(11) },
+      { code: 'maskedOutside', names: ['Task.Description'], at: at(13) },
+      { code: 'erasedSince', names: ['Lead'], at: at(12) },
+    ]);
+  });
+
+  it('says that what is new came after the list accepted, naming it alone, and sends nobody to a box they ticked', () => {
+    const accepted = {
+      acceptUnmask: true,
+      maskedShownAt: at(10),
+      acceptErased: true,
+      erasedShownAt: at(12),
+    };
+    const refusal = undoPredatesRefusal(
+      'DEV-ED',
+      { ...since, maskedSince: { fields: ['Contact.Email', 'Contact.Phone'], at: at(11) } },
+      accepted,
+      'Nothing done.',
+      { maskedSince: { fields: ['Contact.Phone'], at: at(11) } },
+    );
+    expect(refusal).toEqual({
+      code: 'REWIND_PREDATES_ERASURE',
+      message:
+        'DataOps masked Contact.Phone in DEV-ED on 2026-11-20 11:00 UTC, after the list you ' +
+        'accepted was read: the undo would bring back values from before the masking. Undo ' +
+        'refused; ask for it again, then accept what the new list says. Nothing done.',
+      reasons: [{ code: 'maskedSince', names: ['Contact.Phone'], at: at(11), afterList: true }],
+    });
+  });
 });

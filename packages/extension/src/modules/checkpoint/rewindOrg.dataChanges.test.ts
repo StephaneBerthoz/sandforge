@@ -293,6 +293,14 @@ describe('rewindOrg, asked with what the list accepted said', () => {
         'accepted was read: this rewind would give back the values from before that masking too. ' +
         'Rewind refused; preview it again, then accept what the new list says. No record was ' +
         'written.',
+      reasons: [
+        {
+          code: 'maskedSince',
+          names: ['Contact.LastName'],
+          at: new Date(LATER).toISOString(),
+          afterList: true,
+        },
+      ],
     });
     expect(stateOf(t.org)).toEqual(before);
 
@@ -357,6 +365,8 @@ describe('rewindOrg, asked with what the list accepted said', () => {
     if (outcome.rewound) throw new Error('rewound');
     expect(outcome.refusal.code).toBe('REWIND_PREDATES_ERASURE');
     expect(outcome.refusal.message).toContain('DataOps erased a person');
+    expect(outcome.refusal.message).toContain('after the list you accepted was read');
+    expect(outcome.refusal.reasons).toMatchObject([{ code: 'erasedSince', afterList: true }]);
     expect(stateOf(t.org)).toEqual(before);
     const next = await previewed(t);
     resultOf(

@@ -754,6 +754,27 @@ describe('CheckpointPage', () => {
         acceptUnmask: true,
         maskedShownAt: '2026-10-22T15:00:00.000Z',
       });
+
+      // Masked again as the name was typed: said as the page says it, not as a command line does.
+      act(() =>
+        host.current?.answer('checkpoint:undo', 'checkpoint:error', {
+          message: 'host words, --accept-unmask',
+          code: 'REWIND_PREDATES_ERASURE',
+          retryable: false,
+          reasons: [
+            {
+              code: 'maskedSince',
+              names: ['Contact.Title'],
+              at: '2026-10-22T16:00:00.000Z',
+              afterList: true,
+            },
+          ],
+        }),
+      );
+      const refused = screen.getByTestId('checkpoint-run-error').textContent;
+      expect(refused).toContain('masked Contact.Title after this rewind');
+      expect(refused).toContain('That came after the list you accepted');
+      expect(refused).not.toContain('host words');
     });
 
     it('asks again unticked, what was accepted of one undo said of no other', () => {

@@ -112,7 +112,12 @@ import { rewindWriters } from './rewindPlan.js';
 import { runsUnderway } from './runsUnderway.js';
 import { writesNoted } from '../sync/sessionCallsOut.js';
 import type { SinceAccepted } from './sinceAccepted.js';
-import { changedSinceRewind, objectsGivenBack, undoPredatesRefusal } from './undoPredates.js';
+import {
+  changedAfterList,
+  changedSinceRewind,
+  objectsGivenBack,
+  undoPredatesRefusal,
+} from './undoPredates.js';
 import { deeperInBin, sinceWithDeeper } from './undoDeeper.js';
 import { undoRewind, type UndoResidual, type UndoRewindOutcome } from './undoRewind.js';
 import { madeUnnamed, rewindUnderway } from './undoUnderway.js';
@@ -548,8 +553,17 @@ export async function undoCheckpoint(
     let files: { files: number; bytes: number };
     // What DataOps masked or erased since the rewind that the undo brings back.
     let since: ChangedSince;
+    let sinceList: ChangedSince;
     try {
       since = await changedSinceRewind(folder, rewindId, plans, checkpoint.objects);
+      sinceList = await changedAfterList(
+        folder,
+        rewindId,
+        plans,
+        checkpoint.objects,
+        since,
+        request,
+      );
       files = await bringBackFiles(count.org, plans);
     } finally {
       await plans.dispose();
@@ -603,6 +617,7 @@ export async function undoCheckpoint(
       access,
     });
     since = sinceWithDeeper(since, deeper);
+    sinceList = sinceWithDeeper(sinceList, deeper);
     let automation: ForgeTargetAutomation | undefined;
     if (objects.length > 0 && deps.readAutomation) {
       try {
@@ -647,7 +662,7 @@ export async function undoCheckpoint(
     // Every refusal of its gate, in order, each read from what is read
     // already: refused for its automation alone, an undo was refused for its
     // emails only once their automation was accepted.
-    const predates = undoPredatesRefusal(orgName, since, request, NOTHING_WRITTEN);
+    const predates = undoPredatesRefusal(orgName, since, request, NOTHING_WRITTEN, sinceList);
     const refusals: CheckpointRefusal[] = [
       ...(predates ? [predates] : []),
       ...(muteRefused ? [muteRefused.refusal] : []),

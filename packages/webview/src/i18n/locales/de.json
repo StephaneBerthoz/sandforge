@@ -91,7 +91,8 @@
       "autopilotFitStorageUnread": "Der Plan wurde nicht angepasst: Die Ziel-Org hat nicht angegeben, wie viel Datenspeicher sie noch frei hat ({{reason}}). Der Plan in der Überprüfung ist unverändert. Tragen Sie unter „Höchstens verwenden (MB)“ ein, wie viel er höchstens belegen darf, und passen Sie ihn daran an.",
       "autopilotFitReadRefused": "Der Plan wurde nicht angepasst: Die Quell-Org hat ein Lesen ihrer Datensätze abgelehnt ({{reason}}). Aus nicht Gelesenem wurde nichts gewählt, und der Plan in der Überprüfung ist unverändert. Passen Sie ihn erneut an; lehnt die Quelle wieder ab, verkleinern Sie die Auswahl oder führen Sie den Plan unangepasst aus, wo er in das Ziel passt.",
       "autopilotFitStale": "Der Plan hat sich während der Anpassung geändert: Passen Sie ihn erneut an.",
-      "autopilotNoPlan": "In diesem Fenster gibt es keinen Plan mehr zum Anpassen: Gehen Sie zurück zu den Objekten und planen Sie neu."
+      "autopilotNoPlan": "In diesem Fenster gibt es keinen Plan mehr zum Anpassen: Gehen Sie zurück zu den Objekten und planen Sie neu.",
+      "afterList": "Das geschah nach der Liste, die Sie akzeptiert haben und die nichts davon sagt."
     },
     "list": {
       "separator": ", ",
@@ -11504,6 +11505,12 @@
         "erasedWent": "DataOps hat die Datensätze einer Person in {{objects}} nach dem Erstellen dieses Prüfpunkts gelöscht: Wie von Ihnen akzeptiert, hat die Wiedergabe sie möglicherweise in {{target}} neu angelegt.",
         "erasedInTargetWent": "DataOps hat die Datensätze einer Person in {{objects}} von {{target}} gelöscht: Wie von Ihnen akzeptiert, hat die Wiedergabe sie dort möglicherweise neu angelegt."
       }
+    },
+    "changedSince": {
+      "rewindMasked": "DataOps hat auf diesem Rechner {{fields}} nach dem Erstellen dieses Prüfpunkts maskiert (zuletzt am {{at}}). Das Zurücksetzen würde die Werte von vor der Maskierung zurückschreiben.",
+      "rewindAgain": "Nichts wurde geschrieben. Wählen Sie „Erneut zurücksetzen“: Die Vorschau öffnet sich mit der neuen Liste, die Sie akzeptieren können oder nicht.",
+      "undoAgain": "Nichts wurde geschrieben. Wählen Sie „Dieses Zurücksetzen rückgängig machen“: Die Bestätigung öffnet sich mit der neuen Liste, die Sie akzeptieren können oder nicht.",
+      "maskedAfterPreview": "DataOps hat auf diesem Rechner {{fields}} maskiert, nachdem die Vorschau gelesen wurde (zuletzt am {{at}}): Die Vorschau sagt nicht, was das Zurücksetzen davon belassen würde."
     }
   },
   "recovery": {

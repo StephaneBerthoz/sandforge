@@ -49,7 +49,12 @@ import {
   undoPlansOf,
   type SpooledUndoPlans,
 } from './rewindJournal.js';
-import { erasedAccepted, unmaskAccepted, type SinceAccepted } from './sinceAccepted.js';
+import {
+  erasedAccepted,
+  marksAfterList,
+  unmaskAccepted,
+  type SinceAccepted,
+} from './sinceAccepted.js';
 
 /** Of an undo's plans, what tells whether it brings back what was masked or erased since. */
 export type UndoWrites = Pick<
@@ -146,6 +151,27 @@ export async function changedSinceRewind(
       ? { erasedSince: { objects: [...erased].sort(), at: erasedAt } }
       : {}),
   };
+}
+
+/**
+ * Of what `since` says, what ended after the list that was accepted alone,
+ * which a refusal names: the rest of it was accepted. Nothing while the list
+ * accepted still says it all, the journal then not read again.
+ */
+export async function changedAfterList(
+  folder: CheckpointFolder,
+  rewindId: string,
+  plans: UndoWrites,
+  held: ReadonlyArray<Pick<CheckpointObject, 'objectApiName' | 'fields'>>,
+  since: ChangedSince,
+  accepted: SinceAccepted,
+): Promise<ChangedSince> {
+  const outdated =
+    (accepted.acceptUnmask === true && !unmaskAccepted(accepted, since.maskedSince)) ||
+    (accepted.acceptErased === true && !erasedAccepted(accepted, since.erasedSince));
+  if (!outdated) return {};
+  const later = marksAfterList(await dataChangesOf(folder), accepted);
+  return changedSinceRewind(folder, rewindId, plans, held, later);
 }
 
 /** The objects a plan holds records of. */
@@ -274,40 +300,74 @@ export function fieldsWrittenAs(field: string): string[] {
 /**
  * The refusal of an undo that would bring back what `since` says was masked
  * or erased, naming only what was not accepted; nothing when all of it was.
+ * Of what ended after a list that was accepted, only what is new is named
+ * (`sinceList`, {@link changedAfterList}), and said so: whoever ticked its
+ * box is not told to tick it.
  */
 export function undoPredatesRefusal(
   orgName: string,
   since: ChangedSince,
   accepted: SinceAccepted,
   nothingDone: string,
+  sinceList: ChangedSince = {},
 ): CheckpointRefusal | undefined {
-  const { maskedSince, erasedSince } = since;
-  const masked = unmaskAccepted(accepted, maskedSince) ? undefined : maskedSince;
-  const erased = erasedAccepted(accepted, erasedSince) ? undefined : erasedSince;
+  const maskedNew = accepted.acceptUnmask === true;
+  const erasedNew = accepted.acceptErased === true;
+  const masked = unmaskAccepted(accepted, since.maskedSince)
+    ? undefined
+    : ((maskedNew ? sinceList.maskedSince : undefined) ?? since.maskedSince);
+  const erased = erasedAccepted(accepted, since.erasedSince)
+    ? undefined
+    : ((erasedNew ? sinceList.erasedSince : undefined) ?? since.erasedSince);
   if (!masked && !erased) return undefined;
   const flags = [
     ...(masked ? ['--accept-unmask'] : []),
     ...(erased ? ['--accept-erased'] : []),
   ].join(' and ');
+  const parts = undoMaskedParts(masked);
+  const after = (listed: boolean): string =>
+    listed ? 'after the list you accepted was read: the undo' : 'after this rewind: its undo';
+  const newList = (masked && maskedNew) || (erased && erasedNew);
   return {
     code: 'REWIND_PREDATES_ERASURE',
     message:
-      undoMaskedParts(masked)
+      parts
         .map(
           ({ fields, at, may }) =>
-            `DataOps masked ${fields.join(', ')} in ${orgName} on ${minuteOf(at)}, after this ` +
-            `rewind: its undo ${may ? 'may' : 'would'} bring back values from before the masking` +
-            (may
-              ? ', on records outside the checkpoint deleted with those the rewind deleted. '
-              : '. '),
+            `DataOps masked ${fields.join(', ')} in ${orgName} on ${minuteOf(at)}, ` +
+            `${after(maskedNew)} ${may ? 'may' : 'would'} bring back values from before the ` +
+            `masking${
+              may ? ', on records outside the checkpoint deleted with those the rewind deleted' : ''
+            }. `,
         )
         .join('') +
       (erased
         ? `DataOps erased a person's records from ${orgName} (${erased.objects.join(', ')}) on ` +
-          `${minuteOf(erased.at)}, after this rewind: its undo may bring them back from the ` +
-          'recycle bin or give them their values back. '
+          `${minuteOf(erased.at)}, ${after(erasedNew)} may bring them back from the recycle bin ` +
+          'or give them their values back. '
         : '') +
-      `Undo refused; accept it in the Undo box of the Checkpoint panel, or give ${flags} to ` +
-      `sandforge checkpoint undo, to undo the rewind all the same. ${nothingDone}`,
+      (newList
+        ? 'Undo refused; ask for it again, then accept what the new list says. '
+        : `Undo refused; accept it in the Undo box of the Checkpoint panel, or give ${flags} to ` +
+          'sandforge checkpoint undo, to undo the rewind all the same. ') +
+      nothingDone,
+    reasons: [
+      ...parts.map(({ fields, at, may }) => ({
+        code: may ? ('maskedOutside' as const) : ('maskedSince' as const),
+        names: fields,
+        at,
+        ...(maskedNew ? { afterList: true as const } : {}),
+      })),
+      ...(erased
+        ? [
+            {
+              code: 'erasedSince' as const,
+              names: erased.objects,
+              at: erased.at,
+              ...(erasedNew ? { afterList: true as const } : {}),
+            },
+          ]
+        : []),
+    ],
   };
 }

@@ -66,6 +66,7 @@ import {
   type CheckpointListEntry,
   type CheckpointObject,
   type CheckpointRefusal,
+  type CheckpointRefusalReason,
   type CheckpointScopeCustomSetting,
   type CheckpointScopeFiles,
   type CheckpointScopeMode,
@@ -1555,6 +1556,8 @@ export interface CheckpointRefusalLike {
   retryAt?: string;
   /** Of the calls it waits for, the Bulk API jobs the org cannot be asked about. */
   unreadJobs?: string[];
+  /** What DataOps did since that refuses it, by a code and names (`REWIND_PREDATES_ERASURE`). */
+  reasons?: CheckpointRefusalReason[];
 }
 
 // ─── Words ───────────────────────────────────────────────────────────────────
@@ -4252,12 +4255,13 @@ function refusalOfAnswer(answer: PanelAnswer, what: string): CheckpointRefusalLi
   }
   const message = typeof payload.message === 'string' ? payload.message : JSON.stringify(payload);
   const code = typeof payload.code === 'string' ? payload.code : answer.outcome.toUpperCase();
-  const { holdingLimit: limit, retryAt } = payload;
+  const { holdingLimit: limit, retryAt, reasons } = payload;
   return withUnreadJobFlag({
     code,
     message,
     ...(typeof limit === 'number' ? { holdingLimit: limit } : {}),
     ...(typeof retryAt === 'string' ? { retryAt } : {}),
+    ...(Array.isArray(reasons) ? { reasons: reasons as CheckpointRefusalReason[] } : {}),
     ...jobsNamedIn(payload),
   });
 }

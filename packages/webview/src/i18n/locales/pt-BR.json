@@ -91,7 +91,8 @@
       "autopilotFitStorageUnread": "O plano não foi ajustado: a org de destino não informou quanto armazenamento de dados lhe resta ({{reason}}). O plano em revisão não mudou. Informe em “Não usar mais de (MB)” o máximo que ele pode ocupar e ajuste-o a isso.",
       "autopilotFitReadRefused": "O plano não foi ajustado: a org de origem recusou uma leitura dos seus registros ({{reason}}). Nada foi escolhido do que não foi lido, e o plano em revisão não mudou. Ajuste-o de novo; se a origem recusar outra vez, reduza a seleção ou execute o plano sem ajuste onde ele couber no destino.",
       "autopilotFitStale": "O plano mudou enquanto era ajustado: ajuste-o de novo.",
-      "autopilotNoPlan": "Não há mais plano a ajustar nesta janela: volte aos objetos e planeje de novo."
+      "autopilotNoPlan": "Não há mais plano a ajustar nesta janela: volte aos objetos e planeje de novo.",
+      "afterList": "Isso aconteceu depois da lista que você aceitou, que não diz nada a respeito."
     },
     "list": {
       "separator": ", ",
@@ -11504,6 +11505,12 @@
         "erasedWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} depois que este ponto de verificação foi feito: como você aceitou, a reprodução pode tê-los criado de novo em {{target}}.",
         "erasedInTargetWent": "O DataOps excluiu os registros de uma pessoa em {{objects}} de {{target}}: como você aceitou, a reprodução pode tê-los criado de novo lá."
       }
+    },
+    "changedSince": {
+      "rewindMasked": "O DataOps mascarou nesta máquina {{fields}} depois que este ponto de verificação foi feito (a última vez em {{at}}). O retrocesso devolveria os valores de antes do mascaramento.",
+      "rewindAgain": "Nada foi gravado. Escolha “Retroceder de novo”: a prévia abre com a nova lista, para você aceitar ou não.",
+      "undoAgain": "Nada foi gravado. Escolha “Desfazer este retrocesso”: a confirmação abre com a nova lista, para você aceitar ou não.",
+      "maskedAfterPreview": "O DataOps mascarou nesta máquina {{fields}} depois que a prévia foi lida (a última vez em {{at}}): a prévia não diz o que o retrocesso deixaria deles."
     }
   },
   "recovery": {
