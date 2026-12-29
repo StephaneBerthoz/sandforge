@@ -910,6 +910,18 @@ export class ExtensionHandlers {
     return lastRunOf(this.runsOfThisMachine(), this.auditKeysOf(orgId));
   }
 
+  /**
+   * The Organization Id a registered org answers with now, its registry id
+   * being the one it had when it was registered: what its runs are noted
+   * under, for a removal from a terminal to read them (`noteOrgsUnder`).
+   */
+  organizationIdNowOf(orgId: string): string | undefined {
+    return (
+      this.refreshDetector.organizationIdOf(orgId) ??
+      this.handlerDeps.orgManager.getOrg(orgId)?.orgId
+    );
+  }
+
   /** Every id a registered org's runs are filed under. */
   private auditKeysOf(orgId: string): string[] {
     return auditOrgKeysOf(orgId, {

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   UNCOUNTED_WINDOW_MINUTES,
+  noteOrgsUnder,
   noteRunsAs,
   noteStorageBegun,
   noteStorageEnded,
@@ -620,6 +621,21 @@ describe('what runs from this machine wrote to an org that its /limits has not c
         write.mockRestore();
       }
     });
+  });
+
+  it('notes and reads the runs of an org under the id it answers with now, by the one it was registered under too', () => {
+    // A sandbox refreshed since: the extension's registry keeps its first id,
+    // a command line reads the new one.
+    noteOrgsUnder((orgId) => (orgId === OTHER ? ORG : undefined));
+    try {
+      noteStorageBegun(OTHER, 'run-1', 0, { dir, now: at(0), action: 'backup_restore' });
+      expect(runsNotedIn(OTHER, { dir, now: at(1) })).toHaveLength(1);
+    } finally {
+      noteOrgsUnder(() => undefined);
+    }
+
+    expect(runsNotedIn(ORG, { dir, now: at(1) })).toHaveLength(1);
+    expect(runsNotedIn(OTHER, { dir, now: at(1) })).toEqual([]);
   });
 
   it('passes over a line it cannot read, and never throws for a folder it cannot write', () => {

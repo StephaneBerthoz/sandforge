@@ -129,6 +129,22 @@ let say: SayLine = onStderr;
 /** The names already said to be no org's id, each once for as long as the process runs. */
 const saidNoId = new Set<string>();
 
+/** The Organization Id an org answers with now, for the id it is registered under: {@link noteOrgsUnder}. */
+let idNow: (orgId: string) => string | undefined = () => undefined;
+
+/**
+ * Have the runs of each org noted under the Organization Id it answers with
+ * now, whatever id names it: the extension's, whose registry keeps a sandbox
+ * under the id it had before a refresh. A command line notes under the id it
+ * reads as it runs: under two, a removal from either side saw none of the
+ * other's runs on a refreshed sandbox.
+ *
+ * @param now - The id an org answered with last; undefined for one it does not know.
+ */
+export function noteOrgsUnder(now: (orgId: string) => string | undefined): void {
+  idNow = now;
+}
+
 /**
  * The file of an org, or nothing for what is not an Organization Id, which is
  * said. Passed over in silence, a restore that named its org by an alias was
@@ -136,7 +152,8 @@ const saidNoId = new Set<string>();
  * check read room it had taken.
  */
 function fileOf(orgId: string, options: StorageWrittenOptions): string | undefined {
-  if (!isOrganizationId(orgId)) {
+  const id = idNow(orgId) ?? orgId;
+  if (!isOrganizationId(id)) {
     if (!saidNoId.has(orgId)) {
       saidNoId.add(orgId);
       // A username is a person's login: never in a log, nor on a terminal.
@@ -150,7 +167,7 @@ function fileOf(orgId: string, options: StorageWrittenOptions): string | undefin
     }
     return undefined;
   }
-  return join(options.dir ?? storageWrittenDirOf(), `${orgId.slice(0, 15)}.ndjson`);
+  return join(options.dir ?? storageWrittenDirOf(), `${id.slice(0, 15)}.ndjson`);
 }
 
 /** A run as its notes name it: the id of its operation, or of its run on the command line. */

@@ -26,7 +26,7 @@ import {
   recordWriteRun,
 } from '../modules/audit/auditTrail';
 import { appendDiskAuditEntry } from '../modules/audit/diskAuditTrail';
-import { noteRunsAs, runsNotedIn } from '../modules/forge/storageWritten';
+import { noteOrgsUnder, noteRunsAs, runsNotedIn } from '../modules/forge/storageWritten';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -561,6 +561,8 @@ describe('ExtensionHandlers', () => {
 
       describe('beside a restore of a terminal, on a journals’ folder of its own', () => {
         const ORG = '00D000000000073AAA';
+        /** The org the sandbox became at a refresh, which a terminal reads. */
+        const REFRESHED = '00D000000000074AAA';
         let dir: string;
 
         beforeEach(() => {
@@ -570,6 +572,7 @@ describe('ExtensionHandlers', () => {
         });
 
         afterEach(() => {
+          noteOrgsUnder(() => undefined);
           vi.unstubAllEnvs();
           vi.restoreAllMocks();
           rmSync(dir, { recursive: true, force: true });
@@ -618,6 +621,23 @@ describe('ExtensionHandlers', () => {
           trailed('op-2', ORG);
 
           expect(await untold()).toEqual([COUNTED]);
+        });
+
+        it('counts one noted under the id a refreshed sandbox answers with, as a terminal is told of the panel’s', async () => {
+          handlers.sandboxRefreshes.observe(ORG, { organizationId: REFRESHED }, 'connection');
+          const ended = new Date(during);
+          const run = { action: 'backup_restore', operationId: 'op-3' } as const;
+          // The terminal, by the id it reads; then the panel, by its registry's.
+          noteRunBegun({ ...run, orgId: REFRESHED }, 0, ended);
+          noteRunWritten({ ...run, orgId: REFRESHED, objects: [] }, ended);
+          noteOrgsUnder((id) => handlers.organizationIdNowOf(id));
+
+          expect(await untold()).toEqual([COUNTED]);
+
+          noteRunBegun({ ...run, orgId: ORG, operationId: 'op-4' }, 0, ended);
+          noteOrgsUnder(() => undefined);
+          expect(runsNotedIn(REFRESHED).map(({ id }) => id)).toEqual(['op-3', 'op-4']);
+          expect(runsNotedIn(ORG)).toEqual([]);
         });
       });
 

@@ -15,7 +15,7 @@ import { installSchemeOf, readConfiguredLanguage } from './providers/webviewHtml
 import { postGrappeEvent, readGrappeConfig } from './bridge/handlers/HandlerTypes';
 import { PipelineMarketplace } from './modules/automation/PipelineMarketplace';
 import { LiveOperationTracker } from './modules/monitor/LiveOperationTracker';
-import { noteRunsAs } from './modules/forge/storageWritten';
+import { noteOrgsUnder, noteRunsAs } from './modules/forge/storageWritten';
 import { BackupRecordStore, nodeBackupFiles } from './modules/dataops/BackupRecordStore';
 import {
   createdCount,
@@ -328,6 +328,9 @@ export function activate(context: vscode.ExtensionContext): void {
     showLog: () => outputChannel.show(true),
     localesDir,
   });
+  // The runs on a sandbox refreshed since it was registered, under the id the
+  // command lines read of it.
+  noteOrgsUnder((orgId) => handlers.organizationIdNowOf(orgId));
   // Backup record payloads go to files under the extension's own storage
   // directory instead of globalState, which VSCode re-serializes in full on
   // every write — a single backup could put megabytes behind every unrelated
