@@ -21,6 +21,7 @@ import type {
   FrozenSentAgainForALock,
   FrozenUnresolvedLinkCause,
   FrozenWrittenWithoutFields,
+  LinkedWithoutField,
   RecordTypeGiven,
   SentAgainForALock,
   SyncObjectResult,
@@ -516,6 +517,12 @@ export interface PerObjectLoadResult {
    * the target kept out ends the load with errors. Absent when there was none.
    */
   directRelations?: SyncObjectResult['directRelations'];
+  /**
+   * Of the tasks the platform wrote with the load's emails, given by an update
+   * what the dataset's hold: the fields some went without, how many tasks, and
+   * why. One ends the load with errors. Absent when there was none.
+   */
+  linkedWithout?: LinkedWithoutField[];
   /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, which the writer sent again on their

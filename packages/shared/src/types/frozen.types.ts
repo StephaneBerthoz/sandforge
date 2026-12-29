@@ -31,6 +31,7 @@ import type {
   RunDeliverability,
 } from './forge.types.js';
 import type { SyncObjectResult, SyncValidationRule, CallStaysWhy } from './sync.types.js';
+import type { LinkedWithoutField } from './clone.types.js';
 import type { SeedLimitCost } from './seed.types.js';
 import type { RecordTypeGiven, SentAgainForALock, UncountedWrites } from './common.types.js';
 import type { RunCheckpointEstimate, RunCheckpointInfo } from './checkpoint.types.js';
@@ -806,6 +807,12 @@ export interface FrozenPerObjectLoadResult {
    * reports written before a load gave them anything.
    */
   directRelations?: SyncObjectResult['directRelations'];
+  /**
+   * Of the tasks the platform wrote with the load's emails, given by an update
+   * what the dataset's hold: the fields some went without, how many tasks, and
+   * why. Absent when there was none.
+   */
+  linkedWithout?: LinkedWithoutField[];
   /**
    * Of the records it sent, those the target refused because it could not
    * lock a record their write needed, sent again on their own, and what

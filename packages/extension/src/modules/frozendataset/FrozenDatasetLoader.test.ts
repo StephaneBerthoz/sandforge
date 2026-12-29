@@ -8243,7 +8243,10 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
       return dataset;
     }
 
-    /** A load of `dataset` whose target holds these relations of the email it wrote. */
+    /**
+     * A load of `dataset` whose target holds these relations of the email it
+     * wrote, and the task it writes of the email as it ties it.
+     */
     async function loadOf(
       dataset: FrozenDataset,
       held: Array<Record<string, unknown>> = [],
@@ -8254,22 +8257,22 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
       const deps = makeDeps({
         dataset,
         writer: writer(calls),
-        queryImpl: async (_org, soql) =>
-          soql.includes(' FROM EmailMessageRelation ')
-            ? held.map((row) => ({
-                Id: '0CZPLATFORM',
-                EmailMessageId: soql.match(/'(REAL-EmailMessage-\d+)'/)?.[1],
-                ...row,
-              }))
-            : soql.startsWith('SELECT Id, Email FROM Contact')
-              ? contacts
-              : [],
+        queryImpl: async (_org, soql) => {
+          const email = soql.match(/'(REAL-EmailMessage-\d+)'/)?.[1];
+          if (soql.startsWith('SELECT Id, ActivityId FROM EmailMessage')) {
+            const tied = insertedOf(calls, 'EmailMessageRelation').length > 0;
+            return tied ? [{ Id: email, ActivityId: '00TPLATFORM' }] : [];
+          }
+          if (soql.startsWith('SELECT Id, Email FROM Contact')) return contacts;
+          if (!soql.includes(' FROM EmailMessageRelation ')) return [];
+          return held.map((row) => ({ Id: '0CZPLATFORM', EmailMessageId: email, ...row }));
+        },
       });
       const report = await new FrozenDatasetLoader(deps).load(makeOptions(deps, dataset));
       return { calls, report, sent: insertedOf(calls, 'EmailMessageRelation') };
     }
 
-    it('sends the relation to the contact after the email and its task, and leaves the others', async () => {
+    it('sends the relation to the contact after the email, and leaves the others', async () => {
       const { calls, report, sent } = await loadOf(tiedDataset(), [
         { RelationType: 'ToAddress', RelationAddress: 'someone@example.com', RelationId: null },
       ]);
@@ -9656,7 +9659,9 @@ describe('FrozenDatasetLoader — an email, its task and their relations', () =>
         [
           'stopped',
           'Task: 0 inserted, 1 reused, 0 duplicates skipped, 0 failed, ' +
-            '2 not inserted: the load was cancelled first',
+            '2 not inserted: the load was cancelled first, 1 linked without Subject: the run ' +
+            'was cancelled before it was updated, 1 linked without WhatId: the run was ' +
+            'cancelled before it was updated',
         ],
       ]);
       // The emails that waited for the tasks are not written, and the email

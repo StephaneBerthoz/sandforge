@@ -1164,6 +1164,45 @@ describe('FrozenLoadTab', () => {
       expect(said).toContain('the target org held the contact before the run');
     });
 
+    it('says the tasks linked to those of their email went without a field, and the words of the target', () => {
+      // Every task is in the target, so no count says what one is missing.
+      useFrozenStore.setState({
+        loadReport: {
+          status: 'partial',
+          orgId: 'org-dev',
+          mode: { pilot: false, reload: false },
+          startedAt: '2026-11-04T10:00:00.000Z',
+          durationMs: 1000,
+          alignment: { excludedObjects: [], removals: [], adjustments: [], recordTypeIssues: [] },
+          placeholders: [],
+          requiredDefaults: [],
+          perObject: [
+            {
+              objectApiName: 'Task',
+              fromFiles: 2,
+              inserted: 0,
+              reused: 2,
+              writtenByThePlatform: 2,
+              skippedDuplicates: [],
+              failed: [],
+              linkedWithout: [
+                { field: 'Status', records: 1, why: 'refused', refusal: 'bad value: Waiting' },
+              ],
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          personContact: { restored: 0, unresolved: [] },
+          purge: { deleted: {}, deactivated: {}, failures: [] },
+          mappingPath: '',
+          contractPath: '',
+        },
+      });
+      render(tab());
+      const said = within(screen.getByTestId('frozen-load-report')).getByTestId('linked-without');
+      expect(said.textContent).toContain('Status');
+      expect(said.textContent).toContain('bad value: Waiting');
+    });
+
     it('calls a load its verification did not pass partial for the verification, and a sweep’s for the sweep', () => {
       // Said completed, a load whose products the platform deleted once
       // written drew a green badge above the verification's FAILED.

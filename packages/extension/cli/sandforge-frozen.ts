@@ -272,7 +272,7 @@ import {
   worstExit,
 } from './exitCodes.js';
 import { PIIDetector } from '../src/core/precheck/PIIDetector.js';
-import { writtenWithWords } from '../src/core/common/platformRecords.js';
+import { TASK, linkedWithoutNote, writtenWithWords } from '../src/core/common/platformRecords.js';
 import { commandLineSaltKeeper } from '../src/modules/frozendataset/FrozenSalt.js';
 import { frozenDatasetDigest } from '../src/modules/frozendataset/datasetDigest.js';
 import {
@@ -2155,6 +2155,7 @@ export function messageLines(
           reused: number;
           writtenByThePlatform?: number;
           directRelations?: FrozenPerObjectLoadResult['directRelations'];
+          linkedWithout?: FrozenPerObjectLoadResult['linkedWithout'];
           skippedDuplicates: unknown[];
           failed: Array<{ errors?: string[]; error?: string }>;
           sentAgainForALock?: SentAgainForALock;
@@ -2234,6 +2235,8 @@ export function messageLines(
         // Given the source's fields they lacked, kept as they were, or
         // refused a field: a load that ends with errors for them names them.
         for (const line of loadDirectRelationsLines(o.directRelations)) lines.push(`      ${line}`);
+        const without = linkedWithoutNote(o.linkedWithout);
+        if (without) lines.push(`      ${without}`);
         // Sent again after the target could not lock a record, as an
         // Autopilot run's line says them: those it still refused are among
         // the failed, their refusal saying how many times they went.
@@ -2518,6 +2521,9 @@ export function messageLines(
             `      an update would give ${records} of them the source's fields ` +
               `${records === 1 ? 'it lacks' : 'they lack'}: ${fields.join(', ')}`,
           );
+        }
+        if (o.objectApiName === TASK && (o.writtenByThePlatform ?? 0) > 0) {
+          lines.push("      an update would give each of them the source's fields");
         }
       }
       for (const excluded of plan.excludedObjects) {

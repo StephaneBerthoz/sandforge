@@ -36,6 +36,7 @@ import { DataTable } from '../../components/ui/DataTable';
 import { ErrorBanner } from '../../components/ui/ErrorBanner';
 import { ErrorExplanation } from '../../components/ui/ErrorExplanation';
 import { KPICard } from '../../components/ui/KPICard';
+import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { OrgDropdown } from '../../components/ui/OrgDropdown';
 import { LazyOrgRibbon } from '../../components/ui/lazyOrgRibbon';
 import { ribbonOrg } from '../../components/ui/ribbonOrg';
@@ -1841,6 +1842,13 @@ export const FrozenLoadTab: React.FC<FrozenLoadTabProps> = ({ onRefetchStatus })
               {loadReport.perObject.map((o) => (
                 <ForgeDirectRelations key={o.objectApiName} said={o.directRelations} leavesHeld />
               ))}
+              {/* The tasks linked to those the target wrote with their email, and left without a
+                  field of the dataset's: every one is in, so no count says what is missing. */}
+              <LinkedWithoutLines
+                left={loadReport.perObject.flatMap(({ objectApiName, linkedWithout = [] }) =>
+                  linkedWithout.map((left) => ({ ...left, objectApiName })),
+                )}
+              />
 
               {/* In the target, each without a value the dataset holds: which field, what refused it, and how many. */}
               {withoutFieldRows.length > 0 && (

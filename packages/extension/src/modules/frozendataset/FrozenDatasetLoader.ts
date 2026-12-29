@@ -79,6 +79,7 @@ import type { ProductionGuard } from '../../core/precheck/ProductionGuard.js';
 import { consultProductionGuard } from '../../core/precheck/consultProductionGuard.js';
 import { assertSoqlIdentifier, sanitizeSoqlValue } from '../../core/common/soqlValidator.js';
 import { directRelationsFell } from '../../core/common/directRelations.js';
+import { EMAIL_RELATION } from '../../core/common/emailRelations.js';
 import { extractErrorMessage } from '../../core/common/extractErrorMessage.js';
 import { refusedForALock } from '../../core/engine/lockedRows.js';
 import {
@@ -136,6 +137,7 @@ import {
   heldToAccountKind,
   isPersonAccountRow,
   leftToThePlatformNote,
+  linkedWithoutNote,
   lookupsThePlatformFills,
   personContactsOfAccounts,
   platformRolesOf,
@@ -144,7 +146,6 @@ import {
   rolesThePlatformWrites,
   standardPriceIds,
   statusCategories,
-  tasksWrittenWithEmails,
   waitsForItsTask,
   withTheRelationItIs,
   writtenWithWords,
@@ -193,6 +194,12 @@ import {
   relationsToSend,
   takeAsSettled,
 } from './datasetEmailRelations.js';
+import {
+  emailsTiedBy,
+  linkEmailTasksOfTheLoad,
+  tasksOfTheTied,
+  withoutTheTaskOfTheTied,
+} from './loadEmailTasks.js';
 import { cancelledBeforeItNamed, mayHaveBeenWrittenPart } from './loadWrote.js';
 import { refuseOnEarlierLoadOpen } from './earlierLoadOpen.js';
 import { alreadyGoneNote, countPurged, type ReadBeforePurge } from './purgedRecords.js';
@@ -2415,7 +2422,7 @@ export class FrozenDatasetLoader {
      * The other records the load links to one the platform wrote with
      * another, by their key, each with the key of that record: a contact's
      * direct relation, with the contact (`matchDirectRelations`); an email's
-     * task, with the email (`matchTasksWrittenWithEmails`).
+     * task, with the email (`linkEmailTasksOfTheLoad`).
      */
     const withTheirRecord = new Map<string, string>();
 
@@ -3201,6 +3208,7 @@ export class FrozenDatasetLoader {
       }
       /** What the relations of contacts with their own accounts were given: see `loadDirectRelations.ts`. */
       let directRelations: PerObjectLoadResult['directRelations'];
+      let linkedWithout: PerObjectLoadResult['linkedWithout'];
       if (objectApiName === ACCOUNT_CONTACT_RELATION) {
         directRelations = await linkDirectRelationsOfTheLoad({
           relations: aligned,
@@ -3219,14 +3227,23 @@ export class FrozenDatasetLoader {
         flagsNotKept = directRelationsNoteOf(directRelations);
       }
       if (objectApiName === TASK) {
-        await this.matchTasksWrittenWithEmails(
-          orgId,
-          working,
-          aligned,
+        linkedWithout = await linkEmailTasksOfTheLoad({
+          tasks: aligned,
+          emails: working.objects.find((o) => o.objectApiName === EMAIL_MESSAGE)?.records ?? [],
+          relations: alignedByObject.get(EMAIL_RELATION) ?? [],
+          refIndex,
           mapping,
           reused,
           withTheirRecord,
-        );
+          pendingFk,
+          fixedAtInsert: fixedAtInsert.get(TASK) ?? new Set(),
+          began: startedAt,
+          query: (soql) => this.deps.orgAccess.query(orgId, soql),
+          judge: (records) => this.checkGuard(options, 'update', TASK, records),
+          update: (records) => this.updateRecords(orgId, TASK, records),
+          cancelled: () => options.signal?.aborted === true,
+        });
+        flagsNotKept = linkedWithoutNote(linkedWithout);
       }
       if (ACTIVITY_OF_RELATION[objectApiName] !== undefined) {
         rows = relationsToSend(objectApiName, aligned, mapping, leftToThePlatform);
@@ -3262,6 +3279,11 @@ export class FrozenDatasetLoader {
         ? await this.startAsDrafts(orgId, objectApiName, lifecycle, rows, deferredStatuses)
         : rows;
       if (objectApiName === EMAIL_MESSAGE && !taskTurnOver && tasksToInsert.size > 0) {
+        // One a relation is to tie waits for none: see `loadEmailTasks.ts`.
+        startingRecords = withoutTheTaskOfTheTied(
+          startingRecords,
+          emailsTiedBy(alignedByObject.get(EMAIL_RELATION) ?? [], mapping),
+        );
         const waits = (fields: Record<string, unknown>): boolean =>
           waitsForItsTask(fields, (id) => refIndex.get(id)) &&
           tasksToInsert.has(String(fields.ActivityId));
@@ -3378,6 +3400,7 @@ export class FrozenDatasetLoader {
       objectResult = withPersonContacts(objectResult);
       if (writtenByThePlatform > 0) objectResult = { ...objectResult, writtenByThePlatform };
       if (directRelations) objectResult = { ...objectResult, directRelations };
+      if (linkedWithout) objectResult = { ...objectResult, linkedWithout };
       /*
        * Stopped at the email object — before its insert, or before a call of
        * it — the load stops once its line is said, before the task object's
@@ -3404,7 +3427,10 @@ export class FrozenDatasetLoader {
       // Stopped, not done: ended done, an object the cancel cut short read as
       // written whole beside the ones that were. One the target refused a row
       // of stays a failure, which is what there is to act on.
-      const failedSome = objectResult.failed.length > 0 || directRelationsFell(directRelations);
+      const failedSome =
+        objectResult.failed.length > 0 ||
+        directRelationsFell(directRelations) ||
+        linkedWithout?.some(({ why }) => why !== 'stopped') === true;
       let status: FrozenLoadProgressEvent['status'] = failedSome ? 'error' : 'done';
       if (!failedSome && notInserted > 0) status = 'stopped';
       const progress = 25 + Math.round((55 * objectIndex) / Math.max(insertOrder.length, 1));
@@ -3609,7 +3635,9 @@ export class FrozenDatasetLoader {
     emit({ phase: 'persist', status: 'done', progress: 98, message: 'Sas artifacts written' });
 
     const hasErrors =
-      perObject.some((o) => o.failed.length > 0 || directRelationsFell(o.directRelations)) ||
+      perObject.some(
+        (o) => o.failed.length > 0 || directRelationsFell(o.directRelations) || o.linkedWithout,
+      ) ||
       pass2.unresolved.length > 0 ||
       personContact.unresolved.length > 0 ||
       statuses.refused.length > 0 ||
@@ -5542,52 +5570,6 @@ export class FrozenDatasetLoader {
   }
 
   /**
-   * Link each task of the dataset the platform wrote with an email this load
-   * wrote to the task it wrote.
-   *
-   * The emails go first, without the id of their task (`emailWriteEdges`),
-   * and the platform writes the task of each that is related to a record as
-   * it takes it. The task read from the source is that one: mapped to it and
-   * counted as reused, never inserted a second time beside it, and kept in
-   * `withTheirRecord` with its email, which it goes with: "Deleting an
-   * EmailMessage record automatically deletes the associated Task"
-   * (Salesforce Help, knowledge article 000384885). A task the platform did
-   * not write — its email related to no record, or not loaded — is inserted
-   * as any other.
-   */
-  private async matchTasksWrittenWithEmails(
-    orgId: string,
-    working: FrozenDataset,
-    aligned: Array<{ referenceId: string; fields: Record<string, unknown> }>,
-    mapping: Map<string, string>,
-    reused: Set<string>,
-    withTheirRecord: Map<string, string>,
-  ): Promise<void> {
-    const tasks = new Set(aligned.map((r) => r.referenceId));
-    /** The email each task went with, by the task's referenceId: its target id and its key. */
-    const emailOfTask = new Map<string, { id: string; key: string }>();
-    for (const email of working.objects.find((o) => o.objectApiName === EMAIL_MESSAGE)?.records ??
-      []) {
-      const task = email.fields.ActivityId;
-      if (typeof task !== 'string' || !tasks.has(task) || reused.has(email.referenceId)) continue;
-      const id = mapping.get(email.referenceId);
-      if (id) emailOfTask.set(task, { id, key: email.referenceId });
-    }
-    if (emailOfTask.size === 0) return;
-    const written = await tasksWrittenWithEmails(
-      (soql) => this.deps.orgAccess.query(orgId, soql),
-      [...new Set([...emailOfTask.values()].map((email) => email.id))],
-    );
-    for (const [task, email] of emailOfTask) {
-      const id = written.get(email.id);
-      if (id === undefined) continue;
-      mapping.set(task, id);
-      reused.add(task);
-      withTheirRecord.set(task, email.key);
-    }
-  }
-
-  /**
    * Link each contact role of the dataset the platform wrote itself as it
    * took an opportunity this load wrote with its contact, to the role it
    * wrote (`rolesThePlatformWrites`), as a clone links it.
@@ -6544,7 +6526,7 @@ function rolesThePlatformWritesOf(
  * platform writes with another it inserts, as it links them once that one is
  * in: a contact's direct relation with the account the contact goes in with
  * (`matchDirectRelations`), and the task of an email related to a record of
- * the load and on no case (`matchTasksWrittenWithEmails`). Of a contact the
+ * the load and on no case (`linkEmailTasksOfTheLoad`). Of a contact the
  * load inserts as any contact — not one it links, nor one the platform
  * writes with its person account — and of an email it inserts.
  *
@@ -6584,14 +6566,20 @@ function withTheirRecordOf(
     [...alignedByObject.values()].flatMap((rows) => rows.map((r) => r.referenceId)),
   );
   const tasks = new Set(written(TASK).map((r) => r.referenceId));
+  const relations = written(EMAIL_RELATION);
+  const tied = emailsTiedBy(relations, inTheLoad);
   for (const email of written(EMAIL_MESSAGE)) {
     const task = email.fields.ActivityId;
     const related = email.fields.RelatedToId;
+    if (tied.has(email.referenceId)) continue;
     if (typeof task !== 'string' || !tasks.has(task)) continue;
     if (typeof related !== 'string' || !inTheLoad.has(related)) continue;
     if (emailOnACase(email.fields, objectOf)) continue;
     linked.add(task);
   }
+  // Those of the emails the load ties, the platform writes as it ties them.
+  const ofTheTied = tasksOfTheTied(written(TASK), written(EMAIL_MESSAGE), relations, inTheLoad);
+  for (const task of ofTheTied.keys()) linked.add(task);
   return linked;
 }
 

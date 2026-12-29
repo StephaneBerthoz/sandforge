@@ -38,13 +38,13 @@ import {
 import type { OperationOutcome } from '../sync/DataSync.js';
 
 /** A record of the dataset, as the target takes it, its lookups by referenceId. */
-interface LoadRecord {
+export interface LoadRecord {
   referenceId: string;
   fields: Record<string, unknown>;
 }
 
 /** A lookup left to the pass after the inserts, its record not written yet. */
-interface OwedLookup {
+export interface OwedLookup {
   objectApiName: string;
   referenceId: string;
   field: string;
@@ -98,7 +98,7 @@ export async function linkDirectRelationsOfTheLoad(input: {
     const contactId = mapping.get(contact);
     if (contactId === undefined || !mapping.has(account)) continue;
     if (!reused.has(contact)) written.add(idKey(contactId));
-    const { payload, waiting } = inTheTarget(relation, input);
+    const { payload, waiting } = inTheTarget(ACCOUNT_CONTACT_RELATION, relation, input);
     rows.push({ at, payload });
     owed.set(at, waiting);
   }
@@ -193,10 +193,14 @@ export async function relationsHeldOfTheLoad(input: {
   return new Set([...found.keys(), ...linked].map((at) => relations[at].referenceId));
 }
 
-/** A relation as an update gives it: its lookups at the target's records, those not written yet apart. */
-function inTheTarget(
+/** A record as an update gives it: its lookups at the target's records, those not written yet apart. */
+export function inTheTarget(
+  objectApiName: string,
   { referenceId, fields }: LoadRecord,
-  { refIndex, mapping }: { refIndex: ReadonlyMap<string, string>; mapping: Map<string, string> },
+  {
+    refIndex,
+    mapping,
+  }: { refIndex: ReadonlyMap<string, string>; mapping: ReadonlyMap<string, string> },
 ): { payload: Record<string, unknown>; waiting: OwedLookup[] } {
   const payload: Record<string, unknown> = {};
   const waiting: OwedLookup[] = [];
@@ -211,7 +215,7 @@ function inTheTarget(
     if (id !== undefined) payload[field] = id;
     else {
       waiting.push({
-        objectApiName: ACCOUNT_CONTACT_RELATION,
+        objectApiName,
         referenceId,
         field,
         targetReferenceId: value,

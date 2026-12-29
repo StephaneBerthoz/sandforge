@@ -466,12 +466,28 @@ describe('ReplayCheckpoint', () => {
         without: { records: 1, fields: ['Roles'], refusal: 'bad value for Roles' },
       },
     });
+    answer.report.perObject.push({
+      objectApiName: 'Task',
+      fromFiles: 2,
+      inserted: 0,
+      reused: 2,
+      writtenByThePlatform: 2,
+      skippedDuplicates: [],
+      failed: [],
+      linkedWithout: [
+        { field: 'Status', records: 1, why: 'refused', refusal: 'bad value: Waiting' },
+      ],
+    });
     act(() => host.current?.answer('frozen:load', 'frozen:load:response', answer));
     expect(
       within(screen.getByTestId('checkpoint-replay-result-objects')).getByTestId(
         'forge-results-direct-relations',
       ).textContent,
     ).toContain('without Roles, which the target refused');
+    expect(
+      within(screen.getByTestId('checkpoint-replay-result-objects')).getByTestId('linked-without')
+        .textContent,
+    ).toContain('bad value: Waiting');
   });
 
   it('offers no mute into a target whose user the org says cannot assign permission sets, says why, and replays unmuted', () => {

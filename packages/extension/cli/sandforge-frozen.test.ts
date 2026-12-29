@@ -1097,7 +1097,7 @@ describe('messageLines', () => {
       },
     });
 
-    expect(lines.slice(0, 7)).toEqual([
+    expect(lines.slice(0, 8)).toEqual([
       'dry run: 3 record(s) to insert, 3 to link, 0 not sent — nothing written',
       '  Contact: 1 to insert of 1',
       '  Opportunity: 1 to insert of 1',
@@ -1107,6 +1107,7 @@ describe('messageLines', () => {
       '  AccountContactRelation: 0 to insert, 1 to link (written by the platform with their contact) of 1',
       '  EmailMessage: 1 to insert of 1',
       '  Task: 0 to insert, 1 to link (written by the platform with their email) of 1',
+      "      an update would give each of them the source's fields",
     ]);
   });
 
@@ -2403,6 +2404,42 @@ describe('messageLines', () => {
       '      1 of them keeps its own value of IsActive, which the source holds another of: ' +
         'a load leaves a record it reuses as it is.',
     ]);
+  });
+
+  it('says which fields the tasks linked to those of their email went without, and why', () => {
+    const lines = messageLines({
+      type: 'frozen:load:response',
+      payload: {
+        report: {
+          status: 'completed-with-errors',
+          durationMs: 5,
+          alignment: { excludedObjects: [], removals: [], recordTypeIssues: [] },
+          placeholders: [],
+          perObject: [
+            {
+              objectApiName: 'Task',
+              fromFiles: 2,
+              inserted: 0,
+              reused: 2,
+              writtenByThePlatform: 2,
+              skippedDuplicates: [],
+              failed: [],
+              linkedWithout: [
+                { field: 'Status', records: 1, why: 'refused', refusal: 'bad value: Waiting' },
+              ],
+            },
+          ],
+          pass2: { resolved: 0, unresolved: [] },
+          purge: { deleted: {}, failures: [] },
+        },
+      },
+    });
+
+    expect(lines[1]).toBe(
+      '  Task: 0 inserted, 2 reused (2 written by the platform with their email), ' +
+        '0 duplicate(s), 0 failed of 2',
+    );
+    expect(lines[2]).toMatch(/^ {6}1 linked without Status: .*bad value: Waiting/);
   });
 
   it('says per object and kind of write what a limit of the target’s automation cost the load in smaller calls', () => {

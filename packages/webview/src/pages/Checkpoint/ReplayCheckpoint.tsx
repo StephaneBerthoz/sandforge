@@ -31,6 +31,7 @@ import {
   formatRelativeTime,
   formatStoredDate,
 } from '../../utils/formatters';
+import { LinkedWithoutLines } from '../../components/ui/LinkedWithoutLines';
 import { ForgeDirectRelations } from '../Forge/ForgeDirectRelations';
 import { FrozenLoadAutomation } from '../Frozen/FrozenLoadAutomation';
 import { FrozenLoadEmails } from '../Frozen/FrozenLoadEmails';
@@ -1069,6 +1070,12 @@ const ReportTable: React.FC<{ report: FrozenLoadReportInfo }> = ({ report }) => 
       {report.perObject.map((object) => (
         <ForgeDirectRelations key={object.objectApiName} said={object.directRelations} leavesHeld />
       ))}
+      {/* So does a field it refused of a task linked to the one it wrote with an email. */}
+      <LinkedWithoutLines
+        left={report.perObject.flatMap(({ objectApiName, linkedWithout = [] }) =>
+          linkedWithout.map((left) => ({ ...left, objectApiName })),
+        )}
+      />
     </div>
   );
 };

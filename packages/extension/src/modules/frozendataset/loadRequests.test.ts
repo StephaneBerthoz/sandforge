@@ -44,6 +44,22 @@ describe('the API requests of a Frozen load', () => {
     ).toBe(3 + 1 + 3 + (3 + 5) + RUN_READS);
   });
 
+  it('counts the reads and the updates of the tasks the target writes for the emails', () => {
+    // 450 tasks of as many emails, and 900 relations: the task each email
+    // names and what it holds, three reads each, the tasks of the people the
+    // emails are tied to, three more, and three updates.
+    const inserts = [
+      { objectApiName: 'Task', rows: 450 },
+      { objectApiName: 'EmailMessageRelation', rows: 900 },
+    ];
+    const emails = { objectApiName: 'EmailMessage', rows: 450 };
+    const without = loadRequestsEstimate({ inserts, threshold: 10_000 });
+
+    expect(
+      loadRequestsEstimate({ inserts: [...inserts, emails], threshold: 10_000 }) - without,
+    ).toBe(3 + 1 + 3 + (3 + 3) + 3 + 3);
+  });
+
   it('prices an object past the Bulk API threshold as one job, and its rows again where a duplicate rule may refuse them', () => {
     const job = bulkJobCost(600);
     const watched = loadRequestsEstimate({

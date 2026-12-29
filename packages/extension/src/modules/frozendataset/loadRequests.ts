@@ -13,6 +13,7 @@
 import { RELATION_READS_PER_STATEMENT } from '../../core/common/directRelations.js';
 import { EMAIL_RELATION, settlingReads } from '../../core/common/emailRelations.js';
 import { ACCOUNT_CONTACT_RELATION } from '../../core/common/platformRecords.js';
+import { emailTaskRequestsOfThePlan } from '../forge/emailTasksAtTheGate.js';
 import { importRequestsEstimate, importRunReads } from '../seed/seedStorage.js';
 import { DEFAULT_FROZEN_LOAD_BATCH_SIZE } from './BulkDmlWriterAdapter.js';
 
@@ -51,8 +52,9 @@ export interface LoadRequestsInput {
  * per 200 records it wrote of each object; of the relations between contacts
  * and accounts, the read of those the target makes with a contact and the
  * update of them, any of the dataset's being one of those at most
- * (`loadDirectRelations.ts`); and, of those of emails, the reads that settle
- * them with the target (`settleEmailRelations`).
+ * (`loadDirectRelations.ts`); of those of emails, the reads that settle them
+ * with the target (`settleEmailRelations`); and, of the tasks of its emails,
+ * their reads and their update (`loadEmailTasks.ts`).
  *
  * What the load cannot know before it writes is left out: the second pass of
  * the lookups a cycle leaves empty, the rows a validation rule refused sent
@@ -85,6 +87,7 @@ export function loadRequestsEstimate(input: LoadRequestsInput): number {
     settlingReads(
       inserted.find(({ objectApiName }) => objectApiName === EMAIL_RELATION)?.rows ?? 0,
     ) +
+    emailTaskRequestsOfThePlan(inserted) +
     importRequestsEstimate(
       (input.purged ?? []).filter(({ rows }) => rows > 0),
       path,
