@@ -819,6 +819,14 @@ describe('checkpoint.after, and reset', () => {
       expect(world.records('Account').map((r) => r['Name'])).not.toContain('Made by a tester');
 
       made(2);
+      const rewinds = (): number =>
+        world.calls.filter((call) => call.args[0] === 'rewind' && !call.args.includes('--yes'))
+          .length;
+      const declined = await run(line('reset'), { ask: async () => 'yes' });
+      expect(declined.code, declined.said).toBe(1);
+      expect(world.records('Account').map((r) => r['Name'])).toContain('Made by a tester');
+      expect(rewinds()).toBe(1);
+
       const asked: string[] = [];
       const typed = await run(line('reset'), {
         ask: async (question) => {
@@ -834,6 +842,12 @@ describe('checkpoint.after, and reset', () => {
       ]);
       expect(world.records('Account').map((r) => r['Name'])).not.toContain('Made by a tester');
       expect(typed.said).not.toContain('STAGING_UNCONFIRMED');
+      // The run held at that question is the one that rewound: none is asked again.
+      expect(rewinds()).toBe(2);
+      expect(world.calls.at(-1)).toMatchObject({
+        code: 0,
+        args: expect.arrayContaining(['rewind', '--accept-staging']) as unknown,
+      });
     });
 
     it('takes checkpoint.reset from the file, said once and reviewed with it', async () => {
