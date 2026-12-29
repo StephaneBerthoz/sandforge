@@ -94,6 +94,16 @@ function extensionSays(
   });
 }
 
+/** The source org saying how it classifies the fields of the Clone directly's objects. */
+function classifies(answer: Record<string, unknown> = {}): void {
+  const [request] = posted('forge:classification:request');
+  extensionSays(
+    'forge:classification:response',
+    { objects: [], requests: 1, refused: [], ...answer },
+    request.id,
+  );
+}
+
 describe('ForgeDiscovery — Clone directly', () => {
   beforeEach(() => {
     mockPostMessage.mockClear();
@@ -112,15 +122,42 @@ describe('ForgeDiscovery — Clone directly', () => {
     );
   });
 
+  it('says it reads how the source org classifies the fields, once discovery has answered, and draws no graph meanwhile', () => {
+    render(<ForgeDiscovery />);
+    extensionSays('forge:discover:progress', {
+      phase: 'object',
+      discoveredCount: 3,
+      queueRemaining: 1,
+    });
+    expect(screen.getByTestId('forge-discovery-progress')).toBeDefined();
+
+    extensionSays('forge:discover:response', { graph: DISCOVERED });
+
+    expect(posted('forge:execute')).toEqual([]);
+    expect(screen.getByTestId('forge-discovery-direct').textContent).toBe(
+      'Reading how the source org classifies the fields of these objects…',
+    );
+    expect(screen.queryByTestId('forge-discovery-progress')).toBeNull();
+    expect(screen.queryByTestId('live-graph')).toBeNull();
+    expect(screen.queryByTestId('forge-table-view')).toBeNull();
+
+    // Left there, it starts nothing, and its answer is no longer taken.
+    fireEvent.click(screen.getByTestId('forge-discovery-cancel'));
+    classifies();
+    expect(posted('forge:execute')).toEqual([]);
+    expect(useForgeStore.getState().phase).toBe('input');
+  });
+
   it('starts the run on the answer, sent as Review sends it by default with the review said skipped, and draws no graph', () => {
     render(<ForgeDiscovery />);
 
     extensionSays('forge:discover:response', { graph: DISCOVERED });
+    classifies();
 
     const [execute] = posted('forge:execute');
     const state = useForgeStore.getState();
     expect(execute.payload).toEqual({
-      graph: DISCOVERED,
+      graph: { ...DISCOVERED, classification: { requests: 1, refused: [] } },
       config: CONFIG,
       anonymizationRules: state.anonymizationRules,
       reviewSkipped: true,
@@ -138,6 +175,7 @@ describe('ForgeDiscovery — Clone directly', () => {
     render(<ForgeDiscovery />);
 
     extensionSays('forge:discover:response', { graph: DISCOVERED });
+    classifies();
 
     const [execute] = posted('forge:execute');
     const { graph } = execute.payload as { graph: ForgeGraph };

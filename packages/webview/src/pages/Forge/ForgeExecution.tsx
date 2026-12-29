@@ -43,6 +43,7 @@ import { ForgeExecutionTable } from './ForgeExecutionTable';
 import { ForgeViewToggle } from './ForgeViewToggle';
 import { clonesWholeOrg } from './forgeRunConfig';
 import { stoppedRunWords } from './stoppedRunWords';
+import { OrgClassificationNotes } from './OrgClassificationNotes';
 import { TemplateSetAsideNote } from './TemplateSetAsideNote';
 
 /**
@@ -356,8 +357,10 @@ export const ForgeExecution: React.FC = () => {
           {t('forgeRun.direct.reviewSkipped')}
         </p>
       )}
-      {/* What Review would have said of the template it was started from. */}
+      {/* What Review would have said of the template it was started from, and of
+          the fields the source org classifies. */}
       {reviewSkipped && <TemplateSetAsideNote />}
+      {reviewSkipped && <OrgClassificationNotes graph={graph} />}
 
       {/* A simulation goes through every stage a real run does and writes
           nothing: said before a single count, which is otherwise a real run's. */}

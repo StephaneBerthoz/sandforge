@@ -102,6 +102,8 @@ export const ForgeDiscovery: React.FC = () => {
    * left.
    */
   const directRunPending = useForgeStore((s) => typeof s.directDiscoveryId === 'string');
+  /** Its discovery has answered: it waits on how the source org classifies the fields. */
+  const directClassification = directRunPending && graph !== null;
   const discoveryError = useForgeStore((s) => s.discoveryError ?? null);
   const directDiscoveryError = useForgeStore((s) => s.directDiscoveryError ?? null);
   const settleDiscovery = useForgeStore((s) => s.settleDiscovery);
@@ -300,15 +302,25 @@ export const ForgeDiscovery: React.FC = () => {
         {/* The wait can run for minutes: its counters are said, at most one
             sentence every few seconds, as a run's progress is. */}
         <ProgressAnnouncer
-          message={discoveryProgress ? progressLine(t, discoveryProgress) : ''}
+          message={
+            directClassification
+              ? t('forgeRun.review.classification.reading')
+              : discoveryProgress
+                ? progressLine(t, discoveryProgress)
+                : ''
+          }
           testId="forge-discovery-status"
         />
         {directRunPending && (
           <p data-testid="forge-discovery-direct" className="text-xs text-text-secondary">
-            {t('forgeRun.direct.discovering')}
+            {t(
+              directClassification
+                ? 'forgeRun.review.classification.reading'
+                : 'forgeRun.direct.discovering',
+            )}
           </p>
         )}
-        {discoveryProgress && (
+        {discoveryProgress && !directClassification && (
           <p
             data-testid="forge-discovery-progress"
             className="text-xs tabular-nums text-text-secondary"

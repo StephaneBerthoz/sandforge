@@ -6,13 +6,8 @@ import type {
   AnonymizationMethod,
   ForgeGraph,
 } from '@sandforge/shared';
-import {
-  FORGE_ANONYMIZATION_PRESETS,
-  findForgeAnonymizationPreset,
-  orgClassificationLabel,
-  orgClassifiedFieldsOf,
-} from '@sandforge/shared';
-import { formatNumber } from '../../utils/formatters';
+import { FORGE_ANONYMIZATION_PRESETS, findForgeAnonymizationPreset } from '@sandforge/shared';
+import { OrgClassificationNotes } from './OrgClassificationNotes';
 import { ReviewTextsLikeNames } from './ReviewTextsLikeNames';
 import type { ForgeClassificationState } from './useForgeClassification';
 import type { ForgeTextsLikeNamesState } from './useForgeTextsLikeNames';
@@ -53,25 +48,6 @@ const CATEGORY_LABEL_KEYS: Record<ForgeAnonymizationCategory, string> = {
   other: 'forgeRun.anonCategory.other',
 };
 
-/** What Review says of the classified fields the run copies as they are, by why it does. */
-const COPIED_TEXTS = [
-  {
-    kind: 'checkbox',
-    text: 'forgeRun.review.classification.copiedCheckbox',
-    testId: 'anonymization-classification-copied-checkbox',
-  },
-  {
-    kind: 'optOut',
-    text: 'forgeRun.review.classification.copiedOptOut',
-    testId: 'anonymization-classification-copied-opt-out',
-  },
-  {
-    kind: 'time',
-    text: 'forgeRun.review.classification.copied',
-    testId: 'anonymization-classification-copied',
-  },
-] as const;
-
 /** Props of {@link ReviewAnonymizationTab}. */
 export interface ReviewAnonymizationTabProps {
   /** Review's read of how the source org classifies the run's fields (`useForgeClassification`). */
@@ -81,34 +57,14 @@ export interface ReviewAnonymizationTabProps {
 }
 
 /**
- * The objects whose classification the org refused to read, grouped by what
- * it answered: one line for each answer.
- */
-function refusalsOf(
-  read: NonNullable<ForgeGraph['classification']>,
-): Array<{ objects: string[]; message: string }> {
-  const byMessage = new Map<string, string[]>();
-  for (const refused of read.refused) {
-    byMessage.set(refused.message, [
-      ...(byMessage.get(refused.message) ?? []),
-      refused.objectApiName,
-    ]);
-  }
-  return [...byMessage].map(([message, objects]) => ({ objects, message }));
-}
-
-/**
- * The fields the source org classifies as personal in Setup, each said
- * "classified by the org" with its groups and level, the read's requests, and
- * what the org refused to say: a field an admin put in GDPR is anonymized as
- * the fields discovery found are, whatever its name.
+ * How the source org classifies the fields of the run, as Review reads it:
+ * under way, failed, or what it answered (`OrgClassificationNotes`).
  */
 const ReviewOrgClassification: React.FC<{
   graph: ForgeGraph | null;
   state?: ForgeClassificationState;
 }> = ({ graph, state }) => {
   const { t } = useTranslation();
-  const leftOut = useForgeStore((s) => s.config?.fieldExclusions);
   if (state?.pending) {
     return (
       <p
@@ -127,87 +83,7 @@ const ReviewOrgClassification: React.FC<{
       </p>
     );
   }
-  const read = graph?.classification;
-  if (!graph || !read) return null;
-  const classified = orgClassifiedFieldsOf(graph);
-  const copied = (read.copied ?? []).filter(
-    (c) => !leftOut?.[c.objectApiName]?.includes(c.fieldApiName),
-  );
-  return (
-    <div className="flex flex-col gap-1 text-xs" data-testid="anonymization-classification">
-      <p className="text-text-secondary">
-        {classified.length > 0
-          ? t('forgeRun.review.classification.found', {
-              count: classified.length,
-              formatted: formatNumber(classified.length),
-            })
-          : t('forgeRun.review.classification.none')}{' '}
-        {t('forgeRun.review.classification.requests', {
-          count: read.requests,
-          formatted: formatNumber(read.requests),
-        })}
-      </p>
-      {classified.length > 0 && (
-        <ul className="flex flex-col gap-0.5" data-testid="anonymization-classified">
-          {classified.map((field) => (
-            <li
-              key={`${field.objectApiName}.${field.fieldApiName}`}
-              className="text-text-primary"
-              data-testid={`anonymization-classified-${field.objectApiName}.${field.fieldApiName}`}
-            >
-              <span className="font-mono">
-                {field.objectApiName}.{field.fieldApiName}
-              </span>{' '}
-              <span className="text-text-secondary">
-                {t('forgeRun.review.classification.field', {
-                  classes: orgClassificationLabel(field.classification),
-                })}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {read.hidden && read.hidden.length > 0 && (
-        <p className="text-status-warning" data-testid="anonymization-classification-hidden">
-          {t('forgeRun.review.classification.hidden', {
-            fields: read.hidden
-              .map(
-                (h) =>
-                  `${h.objectApiName}.${h.fieldApiName} (${orgClassificationLabel(h.classification)})`,
-              )
-              .join(', '),
-          })}
-        </p>
-      )}
-      {COPIED_TEXTS.map(({ kind, text, testId }) => {
-        const fields = copied.filter((c) => c.kind === kind);
-        return fields.length > 0 ? (
-          <p key={kind} className="text-status-warning" data-testid={testId}>
-            {t(text, {
-              fields: fields
-                .map(
-                  (c) =>
-                    `${c.objectApiName}.${c.fieldApiName} (${orgClassificationLabel(c.classification)})`,
-                )
-                .join(', '),
-            })}
-          </p>
-        ) : null;
-      })}
-      {refusalsOf(read).map((refusal) => (
-        <p
-          key={refusal.message}
-          className="text-status-warning"
-          data-testid="anonymization-classification-refused"
-        >
-          {t('forgeRun.review.classification.refused', {
-            objects: refusal.objects.join(', '),
-            message: refusal.message,
-          })}
-        </p>
-      ))}
-    </div>
-  );
+  return <OrgClassificationNotes graph={graph} />;
 };
 
 /**

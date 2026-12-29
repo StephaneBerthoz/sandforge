@@ -2184,6 +2184,21 @@ describe('useForgeStore', () => {
       expect(getState().directDiscoveryId).toBeNull();
     });
 
+    it('waits on the read of the classification after its discovery, the graph kept', () => {
+      getState().setPhase('discovery');
+      getState().awaitDirectRun('wv-discover-1');
+      expect(getState().takeDirectDiscovery('wv-discover-1')).toBe(true);
+      const graph = createMockGraph();
+      getState().setGraph(graph);
+
+      getState().awaitDirectClassification('wv-classification-1');
+
+      expect(getState().directDiscoveryId).toBe('wv-classification-1');
+      expect(getState().graph).toBe(graph);
+      expect(getState().takeDirectDiscovery('wv-discover-1')).toBe(false);
+      expect(getState().takeDirectDiscovery('wv-classification-1')).toBe(true);
+    });
+
     it('starts nothing on an answer that comes once the flow has left the discovery', () => {
       getState().awaitDirectRun('wv-discover-1');
       getState().setPhase('execution');

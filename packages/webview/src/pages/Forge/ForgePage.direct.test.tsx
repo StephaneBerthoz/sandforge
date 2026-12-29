@@ -146,14 +146,20 @@ beforeEach(() => {
   useForgeViewStore.setState({ setting: 'auto', choice: null });
 });
 
-/** The Forge page, a record and a target set, and Clone directly clicked: its discovery under way. */
-async function cloneDirectly(): Promise<{ unmount: () => void; discovery: string }> {
+/**
+ * The Forge page, a record and a target set, the personal fields anonymized
+ * when asked to be, and Clone directly clicked: its discovery under way.
+ */
+async function cloneDirectly(
+  anonymize = false,
+): Promise<{ unmount: () => void; discovery: string }> {
   const { unmount } = render(<ForgePage />);
   fireEvent.change(screen.getByTestId('forge-input-record'), {
     target: { value: '001000000000001AAA' },
   });
   fireEvent.click(screen.getByTestId('forge-target-org'));
   fireEvent.click(screen.getByTestId('forge-target-org-option-org-target'));
+  if (anonymize) fireEvent.click(screen.getByTestId('forge-anonymize-toggle'));
 
   fireEvent.click(screen.getByTestId('forge-clone-directly-btn'));
 
@@ -164,16 +170,24 @@ async function cloneDirectly(): Promise<{ unmount: () => void; discovery: string
 
 describe('ForgePage — Clone directly', () => {
   it('goes from the start to the run, with no stop on the graph or on Review', async () => {
-    const { discovery } = await cloneDirectly();
+    const { discovery } = await cloneDirectly(true);
     expect(screen.getByTestId('forge-discovery-direct')).toBeDefined();
     expect(posted('forge:discover')).toHaveLength(1);
 
     host('forge:discover:response', { graph: WIDE_GRAPH }, discovery);
+    expect(posted('forge:execute')).toEqual([]);
+    const [asked] = posted('forge:classification:request');
+    const refused = [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }];
+    host('forge:classification:response', { objects: [], requests: 2, refused }, asked.id);
 
     const execution = await screen.findByTestId('forge-execution');
     expect(screen.queryByTestId('forge-review')).toBeNull();
     expect(screen.queryByTestId('forge-discovery')).toBeNull();
     expect(within(execution).getByTestId('forge-execution-review-skipped')).toBeDefined();
+    // What Review would have said of the source org's classification, a refusal included.
+    expect(
+      within(execution).getByTestId('anonymization-classification-refused').textContent,
+    ).toContain('Not read for Account: INSUFFICIENT_ACCESS');
     const [execute] = posted('forge:execute');
     expect(posted('forge:execute')).toHaveLength(1);
     expect((execute.payload as { graph: ForgeGraph }).graph.nodes).toHaveLength(
@@ -194,6 +208,8 @@ describe('ForgePage — Clone directly', () => {
 
     host('forge:discover:response', { graph: WIDE_GRAPH }, discovery);
 
+    // It copies every field as it is: nothing is asked of how the org classifies them.
+    expect(posted('forge:classification:request')).toEqual([]);
     // Started with no screen open, as Review would have sent it.
     const [execute] = posted('forge:execute');
     expect(posted('forge:execute')).toHaveLength(1);

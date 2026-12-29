@@ -1,8 +1,15 @@
 import { findForgeAnonymizationPreset } from '@sandforge/shared';
-import type { BaseMessage, ForgeConfig, ForgeGraph } from '@sandforge/shared';
+import type {
+  BaseMessage,
+  ForgeClassificationResult,
+  ForgeConfig,
+  ForgeGraph,
+} from '@sandforge/shared';
 import { buildMessage } from '../../bridge/messageHelpers';
+import { sendBridgeMessage } from '../../bridge/sendBridgeMessage';
 import { useForgeStore } from '../../stores/useForgeStore';
 import { startForgeRun } from './startForgeRun';
+import { classificationToRead, classifiedObjectsOf } from './useForgeClassification';
 import i18n from '../../i18n';
 
 /**
@@ -89,6 +96,54 @@ function isGraph(value: unknown): value is ForgeGraph {
 }
 
 /**
+ * Start the run of a Clone directly on the graph its discovery put in the
+ * store: at once when it does not anonymize, or once the source org has said
+ * how it classifies the fields of its objects, which Review waits for before
+ * its Execute. Without that read, a field an admin put in GDPR under a name
+ * that says nothing went to the target as the source holds it, and nothing
+ * said so.
+ */
+function startDirectRun(): void {
+  const { graph, config, awaitDirectClassification } = useForgeStore.getState();
+  if (graph === null || config === null || !classificationToRead(config, graph)) {
+    startForgeRun({ reviewSkipped: true });
+    return;
+  }
+  awaitDirectClassification(
+    sendBridgeMessage<{ sourceOrgId: string; objects: string[] }>('forge:classification:request', {
+      sourceOrgId: config.sourceOrgId,
+      objects: classifiedObjectsOf(graph),
+    }),
+  );
+}
+
+/**
+ * Take what the source org answered a Clone directly of how it classifies
+ * its fields, and start the run. A read that failed whole starts it too, as
+ * Review lets a run go and the command line does, each object kept as one
+ * the org did not answer for: the execution screen and the results name them.
+ */
+function takeDirectClassification(type: string, correlationId: unknown, payload: unknown): void {
+  const store = useForgeStore.getState();
+  if (store.graph === null || !store.takeDirectDiscovery(correlationId)) return;
+  if (type === 'forge:classification:response') {
+    store.applyOrgClassification(payload as ForgeClassificationResult);
+  } else {
+    const said = (payload as { message?: unknown } | undefined)?.message;
+    const message = typeof said === 'string' ? said : '';
+    store.applyOrgClassification({
+      objects: [],
+      requests: 0,
+      refused: classifiedObjectsOf(store.graph).map((objectApiName) => ({
+        objectApiName,
+        message,
+      })),
+    });
+  }
+  startForgeRun({ reviewSkipped: true });
+}
+
+/**
  * The answer to the discovery the flow waits on, and its error, taken here
  * rather than by the discovery screen.
  *
@@ -102,8 +157,9 @@ function isGraph(value: unknown): value is ForgeGraph {
  * here, the graph lands in the store page or no page, and the screen draws it
  * when it comes back; its error is kept for the screen the same way.
  *
- * A Clone directly's run starts as its discovery answers, page or no page, as
- * a run started from Review goes on while the page is away: its progress, its
+ * A Clone directly's run starts as its discovery answers, or as the source org
+ * then says how it classifies the fields when the run anonymizes, page or no
+ * page, as a run started from Review goes on while the page is away: its progress, its
  * answer and its error are the store's, and Production Guard asks its
  * confirmation in a VS Code dialog, whatever the panel shows.
  *
@@ -119,6 +175,10 @@ function takeDiscoveryMessage(event: MessageEvent): void {
     | null
     | undefined;
   if (!data || typeof data !== 'object') return;
+  if (data.type === 'forge:classification:response' || data.type === 'forge:classification:error') {
+    takeDirectClassification(data.type, data.correlationId, data.payload);
+    return;
+  }
   if (data.type !== 'forge:discover:response' && data.type !== 'forge:discover:error') return;
   const store = useForgeStore.getState();
   // No discovery waits: no answer is this listener's.
@@ -147,7 +207,7 @@ function takeDiscoveryMessage(event: MessageEvent): void {
   if (!isGraph(graph)) return;
   if (store.takeDirectDiscovery(data.correlationId)) {
     adoptDiscoveredGraph(graph);
-    startForgeRun({ reviewSkipped: true });
+    startDirectRun();
   } else if (store.takeDiscovery(data.correlationId)) {
     adoptDiscoveredGraph(graph);
   }

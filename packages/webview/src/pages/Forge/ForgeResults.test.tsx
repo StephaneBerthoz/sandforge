@@ -435,6 +435,32 @@ describe('ForgeResults', () => {
     expect(replaced()).toBe('0');
   });
 
+  it('names what a run that anonymized copied as it is of what the org classifies, and the objects the org did not say it of', () => {
+    const classification = {
+      requests: 2,
+      refused: [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }],
+      copied: [
+        {
+          objectApiName: 'Contact',
+          fieldApiName: 'Refus_Contact__c',
+          classification: { complianceGroups: ['GDPR'], classification: 'PII' as const },
+          kind: 'optOut' as const,
+        },
+      ],
+    };
+    mockGraph = { ...mockGraph, classification };
+    const { unmount } = render(<ForgeResults />);
+    const said = screen.getByTestId('anonymization-classification').textContent;
+    expect(said).toContain('Contact.Refus_Contact__c (GDPR)');
+    expect(said).toContain('Not read for Account: INSUFFICIENT_ACCESS');
+    unmount();
+
+    // Turned off on Review after the read: the run copied every field as it is.
+    mockConfig = { ...RUN_CONFIG, anonymizePII: false };
+    render(<ForgeResults />);
+    expect(screen.queryByTestId('anonymization-classification')).toBeNull();
+  });
+
   it('counts the objects the run skipped, not the records discovery counted in their tables', () => {
     // A node's count is discovery's, of its whole table: a clone of one record
     // that skipped a large table read as having skipped every row of it.

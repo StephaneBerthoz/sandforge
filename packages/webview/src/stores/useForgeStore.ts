@@ -825,6 +825,13 @@ export interface ForgeState {
    */
   awaitDirectRun: (discoveryId: string) => void;
   /**
+   * Have the Clone directly wait on one request more before its run: the read
+   * of how the source org classifies the fields of the graph its discovery
+   * answered with, request `requestId`. The graph stays, the run to be sent
+   * with what that read says of it.
+   */
+  awaitDirectClassification: (requestId: string) => void;
+  /**
    * Take the answer to request `requestId` for the Clone directly waiting on
    * it, clearing the wait: said once. Nothing while none waits, for another
    * request, or once the flow has left the discovery.
@@ -1129,6 +1136,10 @@ export const useForgeStore = create<ForgeState>((set, get) => ({
       graph: null,
       statusesBeyondGraph: {},
     });
+  },
+
+  awaitDirectClassification(requestId: string): void {
+    set({ directDiscoveryId: requestId });
   },
 
   takeDirectDiscovery(requestId: unknown): boolean {

@@ -283,10 +283,29 @@ describe('ForgeExecution', () => {
       );
       // And what Review would have said of the template it was started from.
       expect(screen.getByTestId('forge-template-set-aside').textContent).toContain('“Open cases”');
+      expect(screen.queryByTestId('anonymization-classification')).toBeNull();
+    });
+
+    it('says how the source org classifies its fields, and the objects it refused to say it of', () => {
+      mockReviewSkipped = true;
+      mockGraph = {
+        ...mockGraph,
+        classification: {
+          requests: 1,
+          refused: [{ objectApiName: 'Account', message: 'INSUFFICIENT_ACCESS' }],
+        },
+      };
+      render(<ForgeExecution />);
+
+      expect(screen.getByTestId('anonymization-classification-refused').textContent).toBe(
+        'Not read for Account: INSUFFICIENT_ACCESS. Their fields stand as discovery found them.',
+      );
     });
 
     it('says nothing of it for a run started from Review', () => {
+      mockGraph = { ...mockGraph, classification: { requests: 1, refused: [] } };
       render(<ForgeExecution />);
+      expect(screen.queryByTestId('anonymization-classification')).toBeNull();
       expect(screen.queryByTestId('forge-execution-review-skipped')).toBeNull();
       expect(screen.queryByTestId('forge-template-set-aside')).toBeNull();
     });

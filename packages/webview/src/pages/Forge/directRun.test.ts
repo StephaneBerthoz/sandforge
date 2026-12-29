@@ -4,9 +4,14 @@ import { useForgeStore } from '../../stores/useForgeStore';
 import { adoptDiscoveredGraph, sendDiscovery } from './directRun';
 import i18n from '../../i18n';
 
+/** The id each request is sent under, by its type. */
+const SENT_AS: Record<string, string> = {
+  'forge:execute': 'wv-run-1',
+  'forge:classification:request': 'wv-classification-1',
+};
 const mockSendBridgeMessage = vi.fn((type: string, payload?: unknown) => {
   void payload;
-  return type === 'forge:execute' ? 'wv-run-1' : 'wv-other';
+  return SENT_AS[type] ?? 'wv-other';
 });
 vi.mock('../../bridge/sendBridgeMessage', () => ({
   sendBridgeMessage: (type: string, payload?: unknown) => mockSendBridgeMessage(type, payload),
@@ -63,11 +68,18 @@ function extensionSays(type: string, payload: unknown, correlationId: unknown = 
   );
 }
 
-/** What the run was sent, if it was. */
-function executed(): Record<string, unknown> | undefined {
-  const call = mockSendBridgeMessage.mock.calls.find(([type]) => type === 'forge:execute');
+/** What the request of `type` was sent with, if it was. */
+function sent(type: string): Record<string, unknown> | undefined {
+  const call = mockSendBridgeMessage.mock.calls.find(([asked]) => asked === type);
   return call?.[1] as Record<string, unknown> | undefined;
 }
+
+/** What the run was sent, if it was. */
+const executed = (): Record<string, unknown> | undefined => sent('forge:execute');
+
+/** The run's Contact, as it was sent. */
+const executedContact = (): ForgeGraph['nodes'][number] | undefined =>
+  (executed()?.graph as ForgeGraph | undefined)?.nodes[0];
 
 describe('adoptDiscoveredGraph — the fields a template kept', () => {
   const EVERYTHING: ForgeConfig = { ...CONFIG, anonymizationMode: 'everything' };
@@ -192,7 +204,10 @@ describe('adoptDiscoveredGraph — the fields a template kept', () => {
   });
 });
 
-describe('directRun — the answer to a Clone directly, page or no page', () => {
+describe('directRun — a Clone directly that anonymizes, and how the source org classifies its fields', () => {
+  const CLASSIFICATION = SENT_AS['forge:classification:request'];
+  const GDPR = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+
   beforeEach(() => {
     mockSendBridgeMessage.mockClear();
     const store = useForgeStore.getState();
@@ -200,14 +215,103 @@ describe('directRun — the answer to a Clone directly, page or no page', () => 
     store.setConfig(CONFIG);
     store.awaitDirectRun(DISCOVERY);
     store.setPhase('discovery');
+    extensionSays('forge:discover:response', { graph: DISCOVERED });
+  });
+
+  it('asks the source org before it starts, and waits for its answer', () => {
+    expect(sent('forge:classification:request')).toEqual({
+      sourceOrgId: 'org-src',
+      objects: ['Contact'],
+    });
+    expect(executed()).toBeUndefined();
+    const state = useForgeStore.getState();
+    expect(state.phase).toBe('discovery');
+    expect(state.directDiscoveryId).toBe(CLASSIFICATION);
+  });
+
+  it('anonymizes what the org alone classifies, whatever the name of the field, as a run from Review does', () => {
+    extensionSays(
+      'forge:classification:response',
+      {
+        objects: [{ objectApiName: 'Contact', fields: { Badge__c: GDPR } }],
+        requests: 1,
+        refused: [],
+      },
+      CLASSIFICATION,
+    );
+
+    expect(executedContact()?.anonymizeFields).toEqual([
+      'Email',
+      'Title',
+      'Description',
+      'Badge__c',
+    ]);
+    expect(executed()?.reviewSkipped).toBe(true);
+    const state = useForgeStore.getState();
+    expect(state.phase).toBe('execution');
+    expect(state.directDiscoveryId).toBeNull();
+  });
+
+  it('starts all the same when the org refuses to say, and keeps what it refused for the screens to say', () => {
+    const refused = [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }];
+    extensionSays(
+      'forge:classification:response',
+      { objects: [], requests: 1, refused },
+      CLASSIFICATION,
+    );
+
+    expect(executedContact()?.anonymizeFields).toEqual(['Email', 'Title', 'Description']);
+    expect(useForgeStore.getState().graph?.classification).toEqual({ requests: 1, refused });
+  });
+
+  it('starts all the same when the read fails whole, every object kept as one not read', () => {
+    extensionSays(
+      'forge:classification:error',
+      { message: 'The read took too long.', code: 'TIMEOUT' },
+      CLASSIFICATION,
+    );
+
+    expect(executed()?.reviewSkipped).toBe(true);
+    expect(useForgeStore.getState().graph?.classification).toEqual({
+      requests: 0,
+      refused: [{ objectApiName: 'Contact', message: 'The read took too long.' }],
+    });
+  });
+
+  it('takes no answer to another read, nor one that comes once it was left', () => {
+    const answer = { objects: [], requests: 1, refused: [] };
+    extensionSays('forge:classification:response', answer, 'wv-classification-other');
+    extensionSays('forge:classification:error', { message: 'Not this one' }, null);
+    expect(executed()).toBeUndefined();
+    expect(useForgeStore.getState().directDiscoveryId).toBe(CLASSIFICATION);
+
+    useForgeStore.getState().settleDirectRun();
+    useForgeStore.getState().setPhase('input');
+    extensionSays('forge:classification:response', answer, CLASSIFICATION);
+    expect(executed()).toBeUndefined();
+  });
+});
+
+describe('directRun — the answer to a Clone directly, page or no page', () => {
+  /** A run that does not anonymize, which asks nothing more of the source org. */
+  const AS_READ: ForgeConfig = { ...CONFIG, anonymizePII: false };
+
+  beforeEach(() => {
+    mockSendBridgeMessage.mockClear();
+    const store = useForgeStore.getState();
+    store.reset();
+    store.setConfig(AS_READ);
+    store.awaitDirectRun(DISCOVERY);
+    store.setPhase('discovery');
   });
 
   it('starts the run as its discovery answers, with no screen open to take the answer', () => {
     extensionSays('forge:discover:response', { graph: DISCOVERED });
 
+    expect(sent('forge:classification:request')).toBeUndefined();
     expect(executed()).toEqual({
       graph: DISCOVERED,
-      config: CONFIG,
+      config: AS_READ,
       anonymizationRules: useForgeStore.getState().anonymizationRules,
       reviewSkipped: true,
     });

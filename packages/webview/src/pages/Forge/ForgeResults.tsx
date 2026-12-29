@@ -111,6 +111,7 @@ import { runCheckpointEstimateOf, takenOrDeleted } from '../../utils/runCheckpoi
 import { ForgeWholeOrgDryRunResult } from './ForgeWholeOrgDryRun';
 import { ForgeSampleResult } from './ForgeSampleResult';
 import { ForgeRootsResult } from './ForgeRootsResult';
+import { OrgClassificationNotes } from './OrgClassificationNotes';
 import { ReviewOnceLine } from '../../components/ui/runReportParts';
 import { RunOutcome, runDrawnAsFailed, runOutcomeOf } from '../../components/ui/RunOutcome';
 import {
@@ -1745,6 +1746,12 @@ export const ForgeResults: React.FC<ForgeResultsProps> = ({ className }) => {
           org={targetOrgName ?? config?.targetOrgId ?? ''}
           testId="forge-results-muted"
         />
+
+        {/* What a run that anonymized copied as the source holds it of the
+            fields the org classifies, and the objects it would not say. */}
+        {(result?.config ?? config)?.anonymizePII && (
+          <OrgClassificationNotes graph={graph} leftAlone />
+        )}
 
         {/* The counts by kind, over the table: a success's colour only for a
             run that did all it set out to. */}

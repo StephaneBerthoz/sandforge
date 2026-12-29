@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { ForgeClassificationRead, ForgeConfig, ForgeGraph } from '@sandforge/shared';
+import '../../i18n';
+import { useForgeStore } from '../../stores/useForgeStore';
+import { OrgClassificationNotes } from './OrgClassificationNotes';
+
+const CONFIG: ForgeConfig = {
+  inputMode: 'record',
+  recordId: '003000000000001AAA',
+  depth: 'direct',
+  sourceOrgId: 'org-src',
+  targetOrgId: 'org-tgt',
+  anonymizePII: true,
+  skipEmpty: false,
+  batchSize: 'auto',
+};
+
+const GDPR = { complianceGroups: ['GDPR'], classification: 'PII' as const };
+
+/** The graph of a run of contacts, whose `Badge__c` the org classifies, with what the read said. */
+function graphOf(classification?: ForgeClassificationRead): ForgeGraph {
+  return {
+    nodes: [
+      {
+        objectApiName: 'Contact',
+        recordCount: 1,
+        fieldCount: 40,
+        status: 'idle',
+        progress: 0,
+        included: true,
+        piiFields: ['Email', 'Badge__c'],
+        anonymizeFields: ['Email', 'Badge__c'],
+        orgClassified: { Badge__c: GDPR },
+        level: 0,
+        successCount: 0,
+        failureCount: 0,
+        errors: [],
+        createableFieldCount: 30,
+        estimatedSizeMB: 0,
+        estimatedApiCalls: 1,
+        batchStrategy: 'auto',
+      },
+    ],
+    edges: [],
+    totalRecords: 1,
+    estimatedSizeMB: 0,
+    estimatedDurationSeconds: 1,
+    ...(classification ? { classification } : {}),
+  };
+}
+
+const OPT_OUT = {
+  objectApiName: 'Contact',
+  fieldApiName: 'Refus_Contact__c',
+  classification: GDPR,
+  kind: 'optOut' as const,
+};
+
+/** What is said, and nothing when nothing is. */
+const said = (): string | undefined =>
+  screen.queryByTestId('anonymization-classification')?.textContent ?? undefined;
+
+describe('OrgClassificationNotes', () => {
+  beforeEach(() => {
+    useForgeStore.getState().reset();
+    useForgeStore.getState().setConfig(CONFIG);
+  });
+
+  it('names the fields the org classifies, and those the run copies as they are', () => {
+    render(
+      <OrgClassificationNotes graph={graphOf({ requests: 1, refused: [], copied: [OPT_OUT] })} />,
+    );
+
+    expect(said()).toContain('1 field classified by the org in Setup');
+    expect(screen.getByTestId('anonymization-classified-Contact.Badge__c')).toBeDefined();
+    expect(screen.getByTestId('anonymization-classification-copied-opt-out').textContent).toContain(
+      'Contact.Refus_Contact__c (GDPR)',
+    );
+  });
+
+  it('says the org refused every object, and not that it classifies nothing', () => {
+    const graph = graphOf({
+      requests: 1,
+      refused: [{ objectApiName: 'Contact', message: 'INSUFFICIENT_ACCESS' }],
+    });
+    const nothingFound = { ...graph.nodes[0], orgClassified: undefined };
+    render(<OrgClassificationNotes graph={{ ...graph, nodes: [nothingFound] }} />);
+
+    expect(said()).toBe(
+      'Not read for Contact: INSUFFICIENT_ACCESS. Their fields stand as discovery found them.',
+    );
+  });
+
+  it('says on the results what was copied as it is alone, but for a field the run left out', () => {
+    const graph = graphOf({ requests: 1, refused: [], copied: [OPT_OUT] });
+    const { unmount } = render(<OrgClassificationNotes graph={graph} leftAlone />);
+    expect(said()).toMatch(/^Checkboxes classified by the org that say what a person chose/);
+    expect(screen.queryByTestId('anonymization-classified')).toBeNull();
+    unmount();
+
+    useForgeStore
+      .getState()
+      .setConfig({ ...CONFIG, fieldExclusions: { Contact: ['Refus_Contact__c'] } });
+    render(<OrgClassificationNotes graph={graph} leftAlone />);
+    expect(said()).toBeUndefined();
+  });
+
+  it('says nothing of a graph the classification was not read for', () => {
+    render(<OrgClassificationNotes graph={graphOf()} />);
+    render(<OrgClassificationNotes graph={null} />);
+    expect(said()).toBeUndefined();
+  });
+});
