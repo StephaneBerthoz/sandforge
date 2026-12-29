@@ -18,7 +18,7 @@ const WORKFLOW = read('.github/workflows/canary.yml');
 const CANARY = read('scripts/canary.mjs');
 
 const SENTENCE =
-  /Every Monday, the code on `master` (.+?) and takes back its own records on two Developer Editions kept for it: \[[^\]]+\]\(([^)]+)\)\./;
+  /Every Monday, the code on `master` (.+?) and deletes its own records on two Developer Editions kept for it: \[[^\]]+\]\(([^)]+)\)\./;
 
 /** What each word of the sentence rests on: the steps the canary records. */
 const DONE_BY = {
@@ -44,7 +44,7 @@ test('both READMEs say what the weekly run does, each word of it a step the run 
       }
     }
     for (const step of TAKEN_BACK_BY) {
-      assert.ok(records(step), `${file} says it takes back its records: no ${step}`);
+      assert.ok(records(step), `${file} says it deletes its records: no ${step}`);
     }
   }
 });

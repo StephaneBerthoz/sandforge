@@ -88,10 +88,10 @@ pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
   --upsert
 ```
 
-**B) Without External Id** — take the earlier clone back first, then re-clone. If you kept its `--json` summary, `--remove` deletes the records that clone created, and nothing else:
+**B) Without External Id** — delete the earlier clone first, then re-clone. If you kept its `--json` summary, `--remove` deletes the records that clone created, and nothing else:
 
 ```bash
-# Step 1 — remove what the earlier clone created
+# Step 1 — delete what the earlier clone created
 pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
   --remove clone-summary.json --target TARGET-DEV
 
@@ -147,5 +147,5 @@ CLI returns exit code `1` if all records failed, or if the target is a productio
 - **Use `--anonymize`** as soon as you share the dev sandbox with anyone outside your immediate team.
 - **Emails and phone numbers go in neutralized** with or without `--anonymize`: every address under `.invalid`, every number a fictional one, so that what the target's flows and email alerts send to them reaches no one. `--keep-contact-points` writes them as the source holds them; the target's automation may then reach the real people the records name.
 - **Pick a fresh Case** for each demo — re-runs hit `DUPLICATE_VALUE` until you pass `--upsert`.
-- **Take a demo back** with `pnpm exec tsx packages/extension/cli/sandforge-clone.ts --remove clone-summary.json --target X`, from the summary the clone printed with `--json > clone-summary.json`: it removes only what that clone created.
+- **Delete a demo** with `pnpm exec tsx packages/extension/cli/sandforge-clone.ts --remove clone-summary.json --target X`, from the summary the clone printed with `--json > clone-summary.json`: it deletes only what that clone created.
 - **Cleanup** after a demo whose summary you did not keep: `pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts --target X --since today --dry-run`, then rerun it with `--objects` naming the cloned objects and without `--dry-run`. It matches everything your user created in that window, not only the clone.

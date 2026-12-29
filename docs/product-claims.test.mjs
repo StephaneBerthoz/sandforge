@@ -5409,12 +5409,14 @@ test('the Forge reference says how each part of a resumed clone is removed, from
   );
   assert.match(
     resume,
-    /remove that part first, then this one again, without including what changed/,
+    /delete that part first, then this one again, without including what changed/,
     'the resume section no longer says how a part held by another part’s records is removed',
   );
   const commandLine = reference
     .split('\n')
-    .find((line) => line.includes('`--remove <journal>` takes the parts one after the other'));
+    .find((line) =>
+      line.includes("`--remove <journal>` deletes the parts' records one part after the other"),
+    );
   assert.ok(
     commandLine,
     'docs/forge-reference.md no longer says the journal removal takes each part apart',
@@ -5458,7 +5460,7 @@ test('the Forge reference and the exit codes say a --sweep-list a sweep would be
   );
   assert.match(
     sweep,
-    /a sweep that is refused or leaves some of what it set out to take[^.]*exits `3`/,
+    /a sweep that is refused or leaves some of what it set out to delete[^.]*exits `3`/,
     'the Forge reference no longer says a refused --sweep exits 3',
   );
   const partial = read('ci-examples', 'README.md')
@@ -5518,12 +5520,12 @@ test('the Forge reference says --sweep-late leaves the records of the runs it is
   assert.ok(sweep, 'docs/forge-reference.md no longer has its paragraph on --sweep');
   assert.doesNotMatch(
     sweep,
-    /`--sweep-late` takes the first, never a record another run of this machine wrote/,
+    /`--sweep-late` (?:takes|deletes) the first, never a record another run of this machine wrote/,
     'the Forge reference still says --sweep-late never takes what another run of this machine wrote',
   );
   assert.match(
     sweep,
-    /`--sweep-late` takes the first, but not what a clone, a Sync or a Seed run of this machine's command lines wrote/,
+    /`--sweep-late` deletes the first, but not what a clone, a Sync or a Seed run of this machine's command lines wrote/,
     'the Forge reference no longer says which runs --sweep-late leaves the records of',
   );
   assert.match(
@@ -6174,7 +6176,7 @@ test('the Forge reference and the exit codes say every --fit flag, the JSON and 
   assert.match(clone, /const maxTotal = sample\.options\.maxTotal \?\? DEFAULT_MAX_TOTAL;/);
   assert.match(
     line,
-    /A dry run keeps its plan in `forge-samples\/` under the journal directory for a day, removed past it as the next clone starts, whatever it is asked/,
+    /A dry run keeps its plan in `forge-samples\/` under the journal directory for a day, deleted past it as the next clone starts, whatever it is asked/,
   );
   assert.match(
     clone,

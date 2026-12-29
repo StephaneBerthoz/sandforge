@@ -1,6 +1,6 @@
 # Getting Started with SandForge
 
-Install SandForge, connect an org, fill it with demo data and take it back, in ten minutes. A second org adds the clone.
+Install SandForge, connect an org, fill it with demo data and delete it, in ten minutes. A second org adds the clone.
 
 ## Before you start
 
@@ -38,11 +38,11 @@ Your own rules, a CSV file, a copy from another org: [Seed guide](modules/seed.m
 
 [This link](https://vscode.dev/redirect?url=vscode%3A%2F%2FStephaneBerthoz.sandforge%2Fseed%3Ftemplate%3Dprebuilt-crm-starter) opens Seed on CRM Starter, and starts nothing. Write yours: [Links that open SandForge](links.md).
 
-## Take it back
+## Delete it, or rewind the org
 
-- **One run.** **What this run created**, on Seed's results or later under **History**, removes what the run created.
+- **One run.** **What this run created**, on Seed's results or later under **History**, deletes what the run created.
 - **The whole org.** **Rewind…** previews what it will change, then, once you confirm, puts the org's data back as the checkpoint holds it: [Checkpoints](modules/checkpoint.md).
-- **What is left.** Reports → **In this org** lists what this machine's runs left there and how to take it back, as `npx sandforge audit --org <alias> --left` does.
+- **What is left.** Reports → **In this org** lists what this machine's runs left there and how to delete it, as `npx sandforge audit --org <alias> --left` does.
 
 ## Two orgs? Clone a record with Forge
 
@@ -55,7 +55,7 @@ With a second org connected, the launcher leads with **Forge**:
 
 ![Forge Review — the Gaps row with two gaps decided and one still refusing rows, above the Automation row](../assets/screenshots/forge-review.png)
 
-**Remove the records this run created**, on the results or under **History**, takes the run back.
+**Delete the records this run created**, on the results or under **History**, undoes the run.
 
 Forge refuses a Production org, or any org it cannot tell is a sandbox, scratch org or Developer Edition org; so do a Frozen Dataset load and Checkpoints. Seed, Sync, Autopilot and DataOps ask before every write to one.
 

@@ -44,7 +44,7 @@ parameters:
 
 variables:
   - group: SandForge-Credentials
-  # The release these jobs run: the lines it prints to take a run back name it too.
+  # The release these jobs run: the lines it prints to undo a run name it too.
   - name: SANDFORGE
     value: sandforge@1.95.0
   # Outside the sources, which hold the file: inside the repository, every
@@ -60,7 +60,7 @@ jobs:
   # the run, and restores the last one of the org. Azure saves it only once
   # every step of the job succeeded: after a failed run, the next one starts
   # from the state of the last run that succeeded, and what the failed run
-  # left in the org, which its log names, is yours to take back.
+  # left in the org, which its log names, is yours to delete.
   - job: EnvPlan
     displayName: Environment plan (sandforge env plan)
     condition: and(eq(variables['Build.Reason'], 'PullRequest'), ne(variables['SF_ENV_USERNAME'], ''))
@@ -85,7 +85,7 @@ jobs:
         env:
           SF_ENV_CLIENT_ID: $(SF_ENV_CLIENT_ID)
       # Writes nothing, to the org or to the state: what apply would create,
-      # keep, replace and take back, names and counts only, and exit 3 when
+      # keep, replace and delete, names and counts only, and exit 3 when
       # the org no longer holds the environment as applied.
       - script: |
           npx -y "$(SANDFORGE)" env plan --file sandforge.yaml --org ci-env --fail-on-drift \
@@ -98,9 +98,9 @@ jobs:
   # --yes: a CI job has no terminal to type the alias at. A Developer Edition
   # org or a sandbox with no state refuses the apply, exit 1: run the
   # pipeline once by hand with acceptNoState, knowing the org holds nothing of
-  # the environment. The destroy takes the environment back whatever the
+  # the environment. The destroy deletes what it holds whatever the
   # tests came to, the last resource first, into the recycle bin; it exits 3
-  # when it left records. A destroy that took everything back keeps the state
+  # when it left records. A destroy that deleted everything keeps the state
   # too: the next apply creates the resources again, with no
   # --accept-no-state.
   - job: EnvTests

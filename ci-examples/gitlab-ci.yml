@@ -21,7 +21,7 @@
 image: node:22
 
 variables:
-  # The release these jobs run: the lines it prints to take a run back name it too.
+  # The release these jobs run: the lines it prints to undo a run name it too.
   SANDFORGE: sandforge@1.95.0
   # Outside the repository that holds the file: inside it, every command but
   # validate refuses, exit 2. One per job, filled from the cache.
@@ -61,7 +61,7 @@ stages:
     - cp -a "$SANDFORGE_JOURNAL_DIR"/. .sandforge-journal/
 
 # Writes nothing, to the org or to the state: what apply would create, keep,
-# replace and take back, names and counts only, and exit 3 when the org no
+# replace and delete, names and counts only, and exit 3 when the org no
 # longer holds the environment as applied.
 env-plan:
   extends: .env-org
@@ -81,10 +81,10 @@ env-plan:
 # --yes: a CI job has no terminal to type the alias at. A Developer Edition
 # org or a sandbox with no state refuses the apply, exit 1: run the first
 # pipeline by hand with ACCEPT_NO_STATE=--accept-no-state, once, knowing the
-# org holds nothing of the environment. The destroy takes the environment
-# back whatever the tests came to, the last resource first, into the recycle
+# org holds nothing of the environment. The destroy deletes what it holds
+# whatever the tests came to, the last resource first, into the recycle
 # bin; it exits 3 when it left records, the state kept for the next destroy.
-# A destroy that took everything back keeps the state too: the next apply
+# A destroy that deleted everything keeps the state too: the next apply
 # creates the resources again, with no --accept-no-state.
 env-tests:
   extends: .env-org

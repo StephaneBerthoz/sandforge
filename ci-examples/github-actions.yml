@@ -42,7 +42,7 @@ on:
     types: [sandbox-refresh-planned, sandbox-refreshed]
 
 env:
-  # The release these jobs run: the lines it prints to take a run back name it too.
+  # The release these jobs run: the lines it prints to undo a run name it too.
   SANDFORGE: sandforge@1.95.0
 
 jobs:
@@ -91,7 +91,7 @@ jobs:
           key: sandforge-env-${{ vars.SF_ENV_USERNAME }}-${{ github.run_id }}
           restore-keys: sandforge-env-${{ vars.SF_ENV_USERNAME }}-
       # Writes nothing, to the org or to the state: what apply would create,
-      # keep, replace and take back, appended to the job's step summary by
+      # keep, replace and delete, appended to the job's step summary by
       # --summary, names and counts only, and exit 3 when the org no longer
       # holds the environment as applied.
       - name: Plan (sandforge env plan --fail-on-drift --summary)
@@ -154,8 +154,8 @@ jobs:
 
       # Takes the environment back whatever the tests came to, the last
       # resource first, into the recycle bin; exit 3 when it left records,
-      # the state kept for the next destroy. A destroy that took everything
-      # back keeps the state too, every resource in it destroyed: the next
+      # the state kept for the next destroy. A destroy that deleted
+      # everything keeps the state too, every resource in it destroyed: the next
       # apply to this org creates them again, with no --accept-no-state.
       - name: Destroy (sandforge env destroy)
         if: always() && steps.apply.outcome != 'skipped'

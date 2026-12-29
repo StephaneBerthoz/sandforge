@@ -13,7 +13,7 @@ Forge needs two orgs: one that holds the records, and one to fill. With a single
 3. Click Continue to Review; with Anonymize everything, Personal data counts companies and texts too.
 4. Click Execute Forge; the first line of the results then says what it copied and what failed.
 
-**Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Remove the records this run created, in History, deletes them.
+**Tip:** Simulate writes nothing; Rehearse writes a sample and rolls it back; Delete the records this run created is in History.
 
 <!-- how-to:end -->
 
@@ -122,13 +122,13 @@ A lookup filter is not among them: which rows it refuses depends on the records 
 
 No Salesforce API validates a record without saving it: only a transaction that is rolled back gives the platform's own verdict — its validation rules, its triggers and flows, its duplicate rules, its restricted picklists. **Rehearse**, beside **Simulate** in Review's action bar, gets that verdict on the rows the run would write, and keeps none of them.
 
-Up to 200 rows, every one is rehearsed; past that, one row per object, record type and set of fields given a value. Each call to the target is rolled back whole, and a VS Code confirmation says first what the rehearsal costs and what a rollback cannot take back: platform events published immediately and callouts already made. Each refusal joins the **Gaps** row. [The reference](forge-reference.md#rehearse-a-run) says how the calls are made and what the audit trail records.
+Up to 200 rows, every one is rehearsed; past that, one row per object, record type and set of fields given a value. Each call to the target is rolled back whole, and a VS Code confirmation says first what the rehearsal costs and what a rollback cannot undo: platform events published immediately and callouts already made. Each refusal joins the **Gaps** row. [The reference](forge-reference.md#rehearse-a-run) says how the calls are made and what the audit trail records.
 
-## Remove what a run created
+## Delete what a run created
 
-The Forge page lists your recent runs under **History**. A run that created records offers **Remove the records this run created**: it deletes from the org the run wrote to the records that run created, and nothing else, children before their parents, into the recycle bin. A record the run linked to because the target already held it is never taken, and a record changed since the run, or by someone else while it was still writing, is kept unless you tick **Also remove the records changed since the run, and what was added to them since**.
+The Forge page lists your recent runs under **History**. A run that created records offers **Delete the records this run created**: it deletes from the org the run wrote to the records that run created, and nothing else, children before their parents, into the recycle bin. A record the run linked to because the target already held it is never deleted, and a record changed since the run, or by someone else while it was still writing, is kept unless you tick **Also delete the records changed since the run, and what was added to them since**.
 
-You type the org's name to go on, and Production Guard refuses a production org. A run past the last twenty whose records are still in the org is listed under **Older runs**, with the same removal. [The reference](forge-reference.md#remove-what-a-run-created) says what a removal takes, keeps and reports, and how **Sweep first** takes back what the target's automation created for the run. [The FAQ](faq.md#remove-this-run-take-back-what-the-automation-made-or-rewind-to-before-it) says when each is enough, and when only a rewind to a checkpoint is.
+You type the org's name to go on, and Production Guard refuses a production org. A run past the last twenty whose records are still in the org is listed under **Older runs**, with the same removal. [The reference](forge-reference.md#delete-what-a-run-created) says what a removal deletes, keeps and reports, and how **Sweep first** deletes what the target's automation created for the run. [The FAQ](faq.md#delete-what-this-run-created-what-the-automation-made-or-rewind-to-before-it) says when each is enough, and when only a rewind to a checkpoint is.
 
 ## Going further
 
@@ -184,7 +184,7 @@ pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
   --max 50 \
   --json > clone-summary.json
 
-# Take that run back: remove what it created, and nothing else
+# Undo that run: delete what it created, and nothing else
 pnpm exec tsx packages/extension/cli/sandforge-clone.ts \
   --remove clone-summary.json --target MY-DEV
 
@@ -200,7 +200,7 @@ pnpm exec tsx packages/extension/cli/sandforge-cleanup.ts \
   --objects Case,Contact,Account
 ```
 
-The clone's summary, its dry run's too, names each field the target took none of the values of, and why: not in the target, hidden from the user the run writes as by field-level security, or read only (`result.fieldsNotWritten` with `--json`). The cleanup does not know what the clone wrote: it selects every record your user created on the target in the `--since` window, including records you made by hand. Read the counts from the preview, and name only the cloned objects in `--objects` before you drop `--dry-run`. A run made in the wizard can instead have exactly its own records removed from **History** ([above](#remove-what-a-run-created)), and a run of the clone whose `--json` summary you kept can have them removed with `--remove` ([reference](forge-reference.md#the-command-line)).
+The clone's summary, its dry run's too, names each field the target took none of the values of, and why: not in the target, hidden from the user the run writes as by field-level security, or read only (`result.fieldsNotWritten` with `--json`). The cleanup does not know what the clone wrote: it selects every record your user created on the target in the `--since` window, including records you made by hand. Read the counts from the preview, and name only the cloned objects in `--objects` before you drop `--dry-run`. A run made in the wizard can instead have exactly its own records deleted from **History** ([above](#delete-what-a-run-created)), and a run of the clone whose `--json` summary you kept can have them deleted with `--remove` ([reference](forge-reference.md#the-command-line)).
 
 `--query "SELECT Id FROM Account WHERE Industry = 'Energy' LIMIT 50"`, in place of `--record`, clones each record a query chooses with what it reaches, a record they share written once, and `--roots-plan <file>` keeps those its dry run chose for the run to write. `--object <ApiName>`, repeated, clones whole tables in place of a record, each `--where <condition>` filtering the `--object` before it. A lookup at a table it does not write keeps the ids the target holds, and goes empty, said, for those it does not ([how](forge-reference.md#the-command-line)): From a production source, a clone anonymizes the personal fields it finds unless `--no-anonymize` is given, at every depth, and says before it reads a row why, and how many it leaves ([reference](forge-reference.md#the-command-line)).
 

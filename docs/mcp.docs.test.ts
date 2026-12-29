@@ -226,7 +226,7 @@ describe('docs/mcp.md', () => {
     expect(not).toContain(
       'No tool resets an environment (`sandforge env reset`) or destroys it by rewinding the org to a checkpoint (`destroy --rewind`) in this version',
     );
-    expect(not).toContain('`env_destroy` takes back by removal alone.');
+    expect(not).toContain('`env_destroy` deletes by removal alone.');
     expect(SERVER).not.toContain("'--rewind'");
     expect(SERVER).not.toContain("'reset'");
   });
@@ -283,7 +283,7 @@ describe('docs/mcp.md', () => {
 
     expect(not).toContain(
       'No tool sets up the users of a sandbox alone: a `users` resource of the file is applied ' +
-        'by `env_apply` and taken back by `env_destroy`, as any other resource',
+        'by `env_apply` and undone by `env_destroy`, as any other resource',
     );
     expect(declaredTools().filter((tool) => tool.name.startsWith('users_'))).toEqual([]);
     expect(SERVER).not.toContain("'sandforge-users'");

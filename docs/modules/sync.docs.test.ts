@@ -360,7 +360,7 @@ describe('docs/modules/sync.md', () => {
     expect(DOC).toContain("the target's file storage is read (`/limits`)");
     // The files a run created are kept with its records, for its removal.
     expect(SYNC_FILES).toContain('onCreated?: (objectApiName:');
-    expect(DOC).toContain('removing a run takes back the files it created with its records');
+    expect(DOC).toContain('removing a run deletes the files it created with its records');
     expect(DOC).not.toContain('Sync has no undo');
     expect(DOC).not.toContain('Files do not travel');
   });
@@ -386,16 +386,16 @@ describe('docs/modules/sync.md', () => {
       'if (org.sandbox || isDeveloperEdition(org.edition)) return undefined;',
     );
 
-    expect(DOC).toContain('### Removing what a run created');
+    expect(DOC).toContain('### Deleting what a run created');
     expect(DOC).toContain('the records it inserted, or upserted where the target held none');
-    expect(DOC).toContain('Past 4 MB the runs whose creations were all removed go first');
+    expect(DOC).toContain('Past 4 MB the runs whose creations were all deleted go first');
     expect(DOC).toContain(
       'while a Developer Edition -- which Sync writes to as to a sandbox -- is not taken for one',
     );
     expect(DOC).toContain('as `cleanup_delete` from Sync');
     expect(DOC).toContain('a later delta run never takes a removed copy for still there');
     expect(DOC).toContain(
-      'it removes from a sandbox or a Developer Edition org, and refuses any other',
+      'it deletes from a sandbox or a Developer Edition org, and refuses any other',
     );
   });
 

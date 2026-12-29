@@ -135,10 +135,10 @@ is often shared:
 - Every backup is written to extension storage with per-object record counts,
   the records each object held when it was read, and the org id the org
   answered with, and listed newest-first on the Backups tab
-- What a backup cut short left on disk goes a day later, removed by the list
+- What a backup cut short left on disk is deleted a day later, by the list
   that began it: each VS Code profile keeps its own list, and so does the
   command line, which `sandforge pipeline` shares with `sandforge backup`,
-  `dataops` and `sync`. Up to 1.95.0, a second profile or a pipeline removed
+  `dataops` and `sync`. Up to 1.95.0, a second profile or a pipeline deleted
   backups its own list did not name. Before you delete a VS Code profile,
   delete its backups on the Backups tab: its list goes with it, and their
   files would stay
@@ -168,7 +168,7 @@ is often shared:
 - A backup is listed in Live Operations while it reads, and Create backup
   offers **Stop the run** meanwhile. It stops between two pages when either
   cancels it, the window closes or the extension deactivates, and what it
-  wrote is removed, so a stopped run leaves no half-saved backup -- run it
+  wrote is deleted, so a stopped run leaves no half-saved backup -- run it
   again for a complete one. A backup in slices keeps the slices it took
   before the cancel, as said above
 - A backup whose read the org fails part-way keeps the records it read,
@@ -180,14 +180,14 @@ is often shared:
   in files only your user can read. It is kept until ten newer ones of the org
   push it out (`sandforge.backup.maxCount`), or for
   `sandforge.backup.maxAgeDays` days, 30 unless you set it (0 keeps them),
-  removed as SandForge starts and after each backup. A Sync run keeps here,
+  deleted as SandForge starts and after each backup. A Sync run keeps here,
   listed as a backup of the org it wrote to, the values it wrote over, which
-  removing the run gives back: only their age takes those, and the run's card
+  removing the run gives back: only their age deletes those, and the run's card
   says until when. `sandforge backup` and `sandforge dataops` apply the same
   retention as they start, `--max-age-days` setting it (0 keeps them all), and
-  name on stderr each backup they remove, a Sync run's said as the run's; a
+  name on stderr each backup they delete, a Sync run's said as the run's; a
   `--dry-run` of `sandforge dataops` leaves the store as it is, and names those
-  a run would first remove. A backup taken before that setting existed is kept
+  a run would first delete. A backup taken before that setting existed is kept
   until you delete it: the retention counts from the first start that had it, so
   an upgrade never takes a backup away. The Backups tab deletes one, or every
   backup of the org; disconnecting an org asks whether its backups go with it,
@@ -256,7 +256,7 @@ What a restore does, in order:
   others, and says which it did not. When the slices a restore would put back
   are gone and others of the set are here, the refusal names those, with the
   `--slice` that puts them back, or back again, and gives no line that
-  deletes the set: it would take them with it
+  deletes the set: it would delete them with it
 - Refuses, before it reads the org any further and writes anything, a backup
   or a set kept before a subject erasure DataOps made on this machine of an
   object the restore writes (`RESTORE_PREDATES_ERASURE`): the backup still
@@ -346,7 +346,7 @@ What a restore does, in order:
   cannot be read back: the org answers its mask whatever it holds. The result
   counts its rows as restored and names them apart, "written, not read back"
   -- `notReadBack` in the answer and in `--json`, exit code 0 when nothing else
-  is wrong --, and the masking it takes back is not lifted, as nothing proves
+  is wrong --, and the masking it reverses is not lifted, as nothing proves
   it. Restored by a user with that permission, the same backup proves it
 - Puts back the other fields of a record when the org refuses one of its
   values: a contact of Salesforce's own sample data holds an address Salesforce
@@ -365,14 +365,14 @@ What a restore does, in order:
   no longer written, below. A slice of a set put back so counts as put back, and
   is listed with the field (`restoredBut` in `--json`): a restore of the set
   takes it up again, and puts it back whole once the org takes that value
-- Lifts the masking it takes back, once it proved it: a checkpoint read
+- Lifts the masking it reverses, once it proved it: a checkpoint read
   before that masking is rewound to, a rewind undone and a checkpoint
   replayed without a question about it. Proved means every row the masking
   wrote over put back, with every field it masked, each read again as the
   backup holds it. A set may be put back a few slices at a time: with the last
   of them, the slices put back before are read again, one request or two per
   200 records and for each group of fields of a wide object. The snapshot of a
-  run stopped or killed takes back what its resumes masked too, all of them
+  run stopped or killed gives back what its resumes masked too, all of them
   held to the records it holds; a resume made before 1.96.0 did not say so,
   and counts on. The result says **lifted** in its message,
   `maskingLifted: true` in `--json`. It says `false` when all of the backup is
@@ -635,7 +635,7 @@ mask:
   masked (at least that many past 2,000 items), that they wrote nothing, or
   that it could not be read, then how many requests that took, the clock
   included, and how long it waited (`requests`, `waitedMs`); a run that fails
-  half way says it as well. What they wrote is kept, never removed: every
+  half way says it as well. What they wrote is kept, never deleted: every
   item names a record that stays, and a masking deletes nothing. The page
   warns when they wrote something or it could not be read, and `--json`
   carries it under `duplicates`. A run that saved no record of an object with
@@ -662,7 +662,7 @@ mask:
   longer see, or may no longer edit, is named, and the command line's dry run
   names it too. On the command line, `--abandon` gives such a run up, after a
   question unless `--yes`: nothing is written to the org, and its backup
-  stays until the retention removes it. A
+  stays until the retention deletes it. A
   template whose rules changed since cannot be resumed, nor can a run the org
   refused more than 2,000 records of -- Apply masks those. A run in slices
   resumes its set instead, with **Resume the run in slices**, whatever the
@@ -681,7 +681,7 @@ mask:
   stopped: the records of the write it was killed during are read back by
   `Id` first, as those of a write whose answer never came, so none of them
   is masked twice, and the rest is masked from there. A run that ends
-  removes its journal, and so does a new Apply, which writes its own. A
+  deletes its journal, and so does a new Apply, which writes its own. A
   journal a process still alive writes is left, the output log naming that
   process, and read once it is gone or after a day without a write. A
   checkpoint keeps 2,000 refused records at most, those still to try again
@@ -1459,7 +1459,7 @@ sends no Bulk API batch.
   which it still writes lost its backup's file, or part of it: the tab says
   which and offers Abandon alone, and a new Apply masks every record again
 - **Its key.** The run hashes, and draws its people, with a key kept in the
-  editor's secret storage until the set is done, given up or removed: a
+  editor's secret storage until the set is done, given up or deleted: a
   resume, in another window too, gives the same address the same digest
   and the same record the same person. The key adds nothing to what the
   machine holds already: the slices' backups hold the values unencrypted. A
@@ -1468,7 +1468,7 @@ sends no Bulk API batch.
   mask again
 - **Abandon the run** asks first, then gives the set up: nothing more is
   masked, and no resume carries it on. The slices it masked stay masked,
-  each with its backup, which **Restore…** puts back until the retention removes
+  each with its backup, which **Restore…** puts back until the retention deletes
   them; the records no slice reached keep their values. Its key and its
   checkpoint go: a new Apply masks with another key, and the same address
   gets another digest. Abandon writes nothing to the org, and is refused
@@ -1568,7 +1568,7 @@ them as they are, and is not told.
   DataOps ends there; the other acts count those records as refused, with why,
   and go on with the rest. The message names the file. Close what holds it,
   give yourself the right to read it, or free room on the disk, then run the
-  act again. Deleting the file lets the records go too: the masking's resume
+  act again. Deleting the file forgets the records too: the masking's resume
   then starts from the last place the rest of what this machine holds proves,
   or masks every record again. So does giving that masking up, on the command
   line that ran it, with `--abandon`: no resume carries it on then
@@ -1634,7 +1634,7 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
 - **`--resume`** carries on the set of the template left open, with the same
   object and filter, `--slices` or not: in this process or another, on the
   same store, with the key the store keeps in `keys/`, one file per set that
-  only its owner reads, removed once the set is done, given up or removed. It
+  only its owner reads, deleted once the set is done, given up or deleted. It
   is refused before it writes anything once a slice it has left to write, or
   holds a record the org refused, lost its backup file or kept a part of it,
   `SNAPSHOT_DAMAGED`, exit `1`, and once that key is no longer there,
@@ -1662,7 +1662,7 @@ npx sandforge backup --org <alias> --object Contact --where "Contact:CreatedDate
   snapshot holds the records under it, not the object, and its listing says
   the filter; a masking run's check counts it only for a run under that same
   filter. `--list` names a set on one line, whatever its slices, with when the
-  retention removes it; `--delete <set>` deletes it whole, its key with it,
+  retention deletes it; `--delete <set>` deletes it whole, its key with it,
   and refuses a slice alone
 - **Exit codes**: `0` every record masked, `1` refused before anything was
   written, `3` partial -- slices not reached, `--max-requests` or the org's
@@ -1728,7 +1728,7 @@ history production had, those values among it, before any masking.
   slice's, in slices -- the run reads the lines of the fields it masks for the
   records it masked, two hundred records at a time, and deletes them two
   hundred a call. The lines that only say a record was created hold no value
-  and stay. Deleted lines do not go to the recycle bin: nothing brings them
+  and stay. Deleted lines do not are deleted: they go to the recycle bin: nothing brings them
   back. A pipeline's Anonymize step set to `purgeHistory` deletes them the same
   way, and is refused, nothing masked, where the user may not
 - **Two gestures in Setup.** Deleting a line of field history takes the org's
@@ -2012,7 +2012,7 @@ that lost records of an object, or a slice, says so above that line, as
 `sandforge backup --list` does (`recordsGone`, `slicesGone`, `nothingLeft` with
 `--json`); with none left, it holds no value and that line takes it off the
 list. A checkpoint gets `sandforge checkpoint delete --org <alias> --checkpoint
-<id>`, the journals of its rewinds with it. An environment's snapshot goes with
+<id>`, the journals of its rewinds with it. An environment's snapshot is deleted by
 that environment's `sandforge env destroy`, or an apply once its resource is
 gone from the file. `--org` given an Organization Id names the copies of that
 org under any alias; `--before <instant>` keeps those taken up to it; `--store
@@ -2106,7 +2106,7 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   versions with the published ones
 - Tasks and events are looked in with those Salesforce has archived, which a
   list and a report leave out: they are exported and erased with the others, and
-  counted with what a delete takes along
+  counted with what a delete deletes along
 - Records are found by what they hold, not by what points at them: a case
   whose contact is the person is found by its own email and phone fields, not
   through the contact
@@ -2142,8 +2142,8 @@ number, or several, and **Search**. It looks in the objects the inventory read:
   have overwritten and how, or how many related records the org would delete
   along with them, counted over the first 30 relationships that cascade to an
   object people work with; past them, or where the org would not count, the
-  objects are named as not counted, and they go all the same. What goes along
-  runs none of its delete automation, and the review says so: Salesforce runs
+  objects are named as not counted, and they are deleted all the same. What is deleted
+  along runs none of its delete automation, and the review says so: Salesforce runs
   no flow or trigger on a record deleted with its parent (on a scratch org, a
   task deleted with its contact and contacts deleted with their account ran
   neither the before delete flow nor the delete trigger of their object, each
@@ -2219,19 +2219,18 @@ can be:
 - **Deleted**: a review first says how many records go and how many records of
   other objects the org deletes along with them (counted per object people
   work with, as an erasure counts them; the org's own history, sharing and
-  feed rows are not), and that what goes along runs none of its delete
+  feed rows are not), and that what is deleted along runs none of its delete
   automation, then a confirmation armed by typing the org's name, which lists
   what the org runs as the records themselves go, then **Production Guard**.
-  Deleted records go to the
-  recycle bin. A delete is listed in Live Operations while it runs, where
+  Deleted records are deleted: they go to the recycle bin. A delete is listed in Live Operations while it runs, where
   Cancel stops it before its next call of 200 records, the records deleted by
   then said. Every delete is recorded in the audit trail, one you cancelled as
   cancelled
 
 Knowledge articles are not cleaned up: Salesforce deletes a version only with
 its article, every version with it, which a cleanup does not. `sandforge cleanup
---objects Knowledge__kav` says so and exits `1`, with none counted. Remove
-the run that wrote them, or delete the articles in Knowledge.
+--objects Knowledge__kav` says so and exits `1`, with none counted. Delete
+the records of the run that wrote them, or delete the articles in Knowledge.
 
 `sandforge cleanup` asks what the panel asks of a sandbox marked **Staging** in
 the extension on the same machine, before its first delete: at a terminal the
@@ -2282,7 +2281,7 @@ the name — and the standard price book, kept whatever is asked. Custom setting
 attachments, the objects of managed packages, and the objects whose records
 Salesforce does not bring back from the recycle bin on their own (a price, an
 opportunity's product, a contact's role) are emptied only when asked; what
-those last hold under a record emptied goes along with it all the same, and
+those last hold under a record emptied is deleted along with it all the same, and
 comes back with it. Objects can be left out by name. Every object left out is
 listed with why. A sandbox marked **Staging** is refused the whole org: pick
 its objects instead, which Production Guard asks about. The command line
@@ -2305,7 +2304,7 @@ Partial Copy or Full sandbox, marked or not ([below](#from-the-command-line)).
 - what will likely be refused, or what the run does first so that it is not:
   an activated order is set back to Draft before any delete — never one under
   a record what blocks keeps, which stays as it is —, the standard
-  price book is kept, a direct relation of a contact to its account goes with
+  price book is kept, a direct relation of a contact to its account is deleted with
   its contact, and a person account's contact with its account, never sent
   on its own. Where contacts going with the accounts emptied are related to
   other accounts too, it counts those relations: Salesforce refuses an
@@ -2316,7 +2315,7 @@ Partial Copy or Full sandbox, marked or not ([below](#from-the-command-line)).
 - what no undo would bring back: records Salesforce requires to go before a
   record they name, such as an opportunity before the price book its lookup
   restricts, an entitlement before its account, or a custom price, which
-  goes with its book before its product when both are emptied; the relations
+  is deleted with its book before its product when both are emptied; the relations
   of contacts to other accounts (`AccountContactRelation`), which do not come
   back once their contact and that account have both gone; and what an object
   whose records Salesforce does not bring back sends by its own pass.
@@ -2329,8 +2328,8 @@ Partial Copy or Full sandbox, marked or not ([below](#from-the-command-line)).
   documented to hold;
 - for a user without View All Data and Modify All Data, each object they are
   not proven to see whole: its records they cannot see are neither counted
-  nor deleted, though those a deleted parent takes along go too;
-- what the org runs as the records go, its emails, and what a mute would keep
+  nor deleted, though those deleted along with their parent are deleted too;
+- what the org runs as it deletes, its emails, and what a mute would keep
   quiet, as every DataOps act reads them;
 - what Change Data Capture publishes as they go: each object emptied that the
   org selected for it publishes a change event for every record deleted, and
@@ -2382,8 +2381,8 @@ meanwhile still empties as it showed.
 
 #### Delete for good
 
-Asked to delete for good, nothing goes to the recycle bin and no undo brings
-anything back: what goes along goes for good too. It needs the user's **Bulk
+Asked to delete for good, nothing goes to the recycle bin and no undo brings anything
+back: what is deleted along is deleted for good too. It needs the user's **Bulk
 API Hard Delete** permission, off by default, for administrators too: the dry run reads it, and without it the run is refused before
 anything is deleted. A delete for good always goes by Bulk API job, which the
 org refuses as it is opened without the permission.
@@ -2396,7 +2395,7 @@ come back: records emptied from the bin since, records only Modify All Data
 brings back, and, once the run went through, what its simulation said no undo
 would bring back. An activated order, set back to Draft before its delete, is
 given its status back once everything is back, an update the org's automation
-fires on, asked about first as the rest is; one the org will not take back is
+fires on, asked about first as the rest is; one the org will not give back is
 named, and the undo ends **partial**. A masking left stopped is told of what
 comes back ([Told of what comes back](#told-of-what-comes-back)). An earlier version kept no status: the
 undo of an emptying it ran names each order it brought back that is in Draft,
@@ -2553,7 +2552,7 @@ Forge, Sync, Seed and Frozen Dataset do:
   delete flow nor the after delete trigger of Contact; and Salesforce has no
   flow that starts after a delete. The same holds for what their review could
   not count. `sandforge cleanup` reads it on the objects it names, as the page
-  does, and says that what the target deletes along with them goes too,
+  does, and says that what the target deletes along with them is deleted too,
   uncounted, running none of its delete automation
 - **Duplicate rules**: the active ones of what a masking, a restore or an
   erasure in place writes over, named; each then says what they wrote during

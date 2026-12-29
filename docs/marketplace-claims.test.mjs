@@ -1190,9 +1190,9 @@ test('docs/modules/dataops.md says what the duplicate rules wrote for every run 
     "the result says what the org's active duplicate rules wrote during it for the records it overwrote",
     'sends none of these requests and waits for nothing',
     'then how many requests that took, the clock included, and how long it waited (`requests`, `waitedMs`)',
-    'What goes along runs none of its delete automation, and the review says so',
+    'What is deleted along runs none of its delete automation, and the review says so',
     'The same holds for what their review could not count.',
-    'says that what the target deletes along with them goes too, uncounted, running none of its delete automation',
+    'says that what the target deletes along with them is deleted too, uncounted, running none of its delete automation',
   ]) {
     assert.ok(flat.includes(claim), `docs/modules/dataops.md no longer says: ${claim}`);
   }
@@ -1480,7 +1480,7 @@ const FIRST_STEPS = [
   /Automation and Gaps rows/,
   /Emails and phone numbers are neutralized by default/,
   /Rehearse when the target has validation rules or triggers/,
-  /Remove a run from Results/,
+  /Delete a run from Results/,
 ];
 
 /** A README's "First steps, safely", its image links reduced to their file names. */

@@ -162,7 +162,7 @@ describe('docs/modules/recovery.md', () => {
     expect(steps).toContain(
       `**${label('recovery.skip')}** sets a step aside, every step but the first`,
     );
-    expect(steps).toContain(`**${label('recovery.undo')}** takes a skip or a mark back`);
+    expect(steps).toContain(`**${label('recovery.undo')}** cancels a skip or a mark`);
     expect(stepLine('refresh')).toContain('It is never skipped.');
     const markDone = `**${label('recovery.markDone')}**`;
     for (const id of STEP_IDS) {
@@ -335,14 +335,14 @@ describe('docs/modules/recovery.md', () => {
     expect(USERS_CLI).toContain('--run <n>');
     // The refusal the page tells of is the one both sides give.
     expect(USERS_RUN_STORE).toContain("USERS_RUN_AT_WORK = 'USERS_RUN_AT_WORK'");
-    expect(prose('The users')).toContain('A run still writing is neither replaced nor taken back');
+    expect(prose('The users')).toContain('A run still writing is neither replaced nor undone');
     expect(prose('The users')).toContain(
-      'kept where the command line keeps them, `~/.sandforge/users/`: `sandforge users remove --org <alias> --run <n>` takes one back',
+      'kept where the command line keeps them, `~/.sandforge/users/`: `sandforge users remove --org <alias> --run <n>` undoes one',
     );
-    // A run taken back puts the step back to do.
+    // A run undone puts the step back to do.
     expect(STATUS).toContain('facts.lastUsersRunTakenBack !== true');
     expect(stepLine('users')).toContain(
-      'it is to do again once `sandforge users remove` takes that run back',
+      'it is to do again once `sandforge users remove` undoes that run',
     );
   });
 

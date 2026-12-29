@@ -21,7 +21,7 @@ A Developer Edition, a Trailhead playground or a fresh scratch org is all you ne
 2. **Open Seed**: the launcher's **Fill \<alias\> with demo data** opens Seed on that org, on the confirmation of **CRM Starter**, marked _Start here_: about 300 linked accounts, contacts, products, opportunities and cases. An org with custom objects of its own that hold no record opens the **Generate data** wizard on them, ticked, instead.
 3. **Another template?** **Other templates** goes back to the gallery, where **Use this** opens any of them.
 4. Click **Start seeding**. A seed that would not fit the org's data storage, or the emails it has left today, is refused before its first record.
-5. **Take it back** whenever you want, from **What this run created** on the results or **History** under the gallery.
+5. **Delete it** whenever you want, from **What this run created** on the results or **History** under the gallery.
 
 Testing an Agentforce agent? **Test data for an Agentforce agent**, under **Fill an org**, writes customers, their cases and the Knowledge articles that answer them, then the test file `sf agent test create` reads: [the guide](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/agentforce-test-data.md).
 
@@ -89,9 +89,9 @@ Two orgs, one holding real records and one to fill? Forge copies a record and ev
 3. **Read the Automation and Gaps rows.** They list what the target runs on the records and what it would refuse, each gap with the decisions it allows; a real run asks you before what fires on insert and update.
 4. **Emails and phone numbers are neutralized by default:** written under `.invalid` (or `.test` when the org refuses `.invalid`) and as fictional numbers, so the target's automation reaches no one; past 10,000 distinct numbers in one run, a phone field is left empty. From production, people's names are anonymized too; account names, cities and texts stay.
 5. **Rehearse when the target has validation rules or triggers.** The target judges the rows in calls it rolls back, every row when the run creates 200 or fewer; platform events published immediately and callouts already made are not rolled back.
-6. **Remove a run from Results.** **Remove the records this run created** deletes them into the target's recycle bin, and keeps what someone changed since; **Checkpoint first** lets you rewind instead.
+6. **Delete a run from Results.** **Delete the records this run created** deletes them into the target's recycle bin, and keeps what someone changed since; **Checkpoint first** lets you rewind instead.
 
-Every Monday, the code on `master` seeds, clones, masks, syncs and takes back its own records on two Developer Editions kept for it: [the runs](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml).
+Every Monday, the code on `master` seeds, clones, masks, syncs and deletes its own records on two Developer Editions kept for it: [the runs](https://github.com/StephaneBerthoz/sandforge/actions/workflows/canary.yml).
 
 ---
 
@@ -162,7 +162,7 @@ SandForge ships 14 modules, under the five groups of its launcher:
 
 ## Which tool copies my data?
 
-[The FAQ](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md#which-tool-copies-my-data) says which module fits what the org needs, and how each run is taken back.
+[The FAQ](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md#which-tool-copies-my-data) says which module fits what the org needs, and how each run is undone.
 
 ---
 
@@ -202,7 +202,7 @@ npx sandforge env apply --org <alias>
 npx sandforge env destroy --org <alias>
 ```
 
-`plan` says what `apply` would write, and writes nothing. `apply` asks you to type the org's alias and, applied again, writes nothing. `destroy` takes it back into the recycle bin, but never unmasks what it masked. A production org is refused before anything is read.
+`plan` says what `apply` would write, and writes nothing. `apply` asks you to type the org's alias and, applied again, writes nothing. `destroy` deletes what it created, into the recycle bin, but never unmasks what it masked. A production org is refused before anything is read.
 
 A sandbox is written to only once the file lists it: `init` lists the one you name. In CI nothing is asked: `apply` takes `--yes`, and on an org that is not a scratch org `--accept-no-state` the first time.
 
@@ -219,7 +219,7 @@ The scripts run from npm or as an sf plugin ([Requirements](#requirements)), and
 - **Does my data leave my machine?** Only to the orgs you connect, until you turn the AI Assistant on (it is off by default) and store your own key. From then on, its features send what they need to Anthropic, and a failed run's error message goes too, unless `sandforge.ai.errorResolution` is off; [the FAQ](https://github.com/StephaneBerthoz/sandforge/blob/master/docs/faq.md#is-my-data-sent-to-external-services) lists what each feature sends.
 - **Can I point it at production?** To read, yes, except with Checkpoints: it refuses a production org outright, even to take a checkpoint or preview a rewind. Forge and a Frozen Dataset load never write to one, and a Forge clone from one anonymizes personal fields unless you untick Anonymize PII or give `--no-anonymize` (always through MCP). The writes of Seed, Sync, Autopilot and DataOps go through the Production Guard: a confirmation before each, and DELETE is blocked outright.
 - **Is this an SFDMU replacement?** For moving data between orgs, yes: from your editor without the config file, and in CI with the `export.json` you have, through `npx sandforge sync --sfdmu export.json --source <alias> --target <alias>`. SFDMU keeps the edge for CSV files, which it reads and writes in place of an org; SandForge's sixteen [command-line scripts](https://github.com/StephaneBerthoz/sandforge/blob/master/ci-examples/README.md) run with `npx sandforge`.
-- **Can I undo a run?** Forge, Seed, Sync and Frozen Dataset each take back what a run created; Autopilot cannot, but a checkpoint taken before any run, on a sandbox, a scratch org or a Developer Edition, rewinds the org to it.
+- **Can I undo a run?** Forge, Seed, Sync and Frozen Dataset each delete what a run created; Autopilot cannot, but a checkpoint taken before any run, on a sandbox, a scratch org or a Developer Edition, rewinds the org to it.
 - **Is it free?** Yes — MIT licensed, no account, no paid tier.
 
 ---

@@ -239,14 +239,14 @@ test('a page that says destroy takes an environment back says a masking is never
   // deletes its store, the snapshots with it.
   assert.ok(
     KINDS_TABLE.includes(
-      'takes no run back: a masking is never undone, and its destroy deletes its store',
+      'undoes no run: a masking is never undone, and its destroy deletes its store',
     ),
   );
   assert.ok(MASK_KIND.includes('export function maskStoreOf(resource: string): string'));
 
   assert.ok(
     README.includes(
-      '`destroy` takes it back into the recycle bin, but never unmasks what it masked',
+      '`destroy` deletes what it created, into the recycle bin, but never unmasks what it masked',
     ),
   );
   assert.ok(FAQ.includes('never unmasked by a destroy'));

@@ -1510,7 +1510,7 @@ describe('docs/environments.md', () => {
       'then every `create` and the run half of every `replace`, each\n * after what it depends on. The removal keeps a record while records that\n * stay hang from it, so the forward order would keep every parent.',
     );
     expect(DOC).toContain(
-      'then what is written, each resource after what it depends on. Taken back the other way, the removal would keep every account the contacts still hang from.',
+      'then what is written, each resource after what it depends on. Deleted the other way, the removal would keep every account the contacts still hang from.',
     );
     // state: by org, an alias or an Organization Id, and by file.
     expect(help()).toContain(
@@ -1674,7 +1674,7 @@ describe('docs/environments.md', () => {
       [
         CLI,
         'a month after its last write, as a scratch org does: deleted',
-        'Any other state stays, a `destroy` that took everything back included, until you delete its folder',
+        'Any other state stays, a `destroy` that deleted everything included, until you delete its folder',
       ],
       [
         CLI,
@@ -1707,7 +1707,7 @@ describe('docs/environments.md', () => {
       "', the records changed since included — on a shared org, others’ work:'",
     );
     expect(DOC).toContain(
-      '`Type pool-1 to take case-flow back from it, the records changed since included — on a shared org, others’ work:`',
+      '`Type pool-1 to delete case-flow from it, the records changed since included — on a shared org, others’ work:`',
     );
     expect(source(`${CLI_DIR}/prompt.ts`)).toContain('no terminal to answer: give --yes');
     expect(DOC).toContain('it stops at the question, exit `2`, having written nothing');
@@ -1776,7 +1776,7 @@ describe('docs/environments.md', () => {
     );
 
     expect(DOC).toContain(
-      'A `destroy` that took everything back keeps the state, every resource in it destroyed: the next `apply` creates them again, with no `--accept-no-state`.',
+      'A `destroy` that deleted everything keeps the state, every resource in it destroyed: the next `apply` creates them again, with no `--accept-no-state`.',
     );
   });
 
@@ -1808,7 +1808,7 @@ describe('docs/environments.md', () => {
   });
 
   it('says what destroy leaves, as the removal and the destroy leave it', () => {
-    const limits = section(DOC, '## What destroy takes back, and what it leaves');
+    const limits = section(DOC, '## What destroy deletes, and what it leaves');
     // Played against an org in packages/extension/cli/sandforge-env.test.ts.
     expect(limits).toContain(
       'brings back by hand from the recycle bin after a destroy is no longer the environment',
@@ -1842,12 +1842,12 @@ describe('docs/environments.md', () => {
     );
 
     expect(limits).toContain(
-      'kept unless `--include-changed`, which takes them, and what was created under them since',
+      'kept unless `--include-changed`, which deletes them, and what was created under them since',
     );
     expect(limits).toContain('**Records that stay because records of the org depend on them.**');
-    expect(limits).toContain('unless `--sweep` takes it');
+    expect(limits).toContain('unless `--sweep` deletes it');
     expect(limits).toContain(
-      "what the run's user created in the run's window tied to nothing of it, are listed and kept: a destroy takes neither",
+      "what the run's user created in the run's window tied to nothing of it, are listed and kept: a destroy deletes neither",
     );
     expect(limits).toContain(
       "the environment's other forge and seed resources, applied one after the other as the same user, are among them",
@@ -1862,11 +1862,11 @@ describe('docs/environments.md', () => {
 
   it('says a stopped run is taken up by the next plan, in the words the plan says it', () => {
     const why =
-      "'its last run was stopped part way: what it wrote is taken back from its run file, then it runs again',";
+      "'its last run was stopped part way: what its run file says it wrote is deleted, then it runs again',";
     expect(PLAN).toContain(why);
 
     expect(section(DOC, '## Stopped part way')).toContain(
-      '`replaced: its last run was stopped part way: what it wrote is taken back from its run file, then it runs again`',
+      '`replaced: its last run was stopped part way: what its run file says it wrote is deleted, then it runs again`',
     );
     expect(STOP_SIGNALS).toMatch(/SIGHUP: 129,\n\s+SIGINT: 130,\n\s+SIGTERM: 143,/);
   });
@@ -2175,10 +2175,10 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
       'await keepWhatResetGaveBack(deps, current, to.checkpoint, ran.answer)',
     );
     expect(reset).toContain(
-      'A `destroy` then takes that account back with the others, with no `--include-changed`',
+      'A `destroy` then deletes that account with the others, with no `--include-changed`',
     );
-    expect(section(DOC, '## What destroy takes back, and what it leaves')).toContain(
-      'A record a `reset` gave back is none of these: it goes with the rest.',
+    expect(section(DOC, '## What destroy deletes, and what it leaves')).toContain(
+      'A record a `reset` gave back is none of these: it is deleted with the rest.',
     );
     // A rewind by hand tells the state nothing: the plan's own words for it.
     expect(joined(source(`${CLI_DIR}/env/envPlan.ts`))).toContain(
@@ -2201,15 +2201,17 @@ describe('docs/environments.md: checkpoints, reset, destroy --rewind and real da
     );
     expect(CHECKPOINTS).toContain('a destroy is undone by applying again');
     expect(rewind).toContain('it is not undone, but by applying again');
-    expect(joined(CLI)).toContain('take back records by removal: --rewind takes the whole org');
+    expect(joined(CLI)).toContain(
+      "are for a removal of the environment's records: --rewind rewinds the whole org",
+    );
     expect(rewind).toContain(
       '`--include-changed` and `--sweep` belong to a destroy by removal, and are refused beside `--rewind`',
     );
     expect(source(`${CLI_DIR}/env/envDestroy.ts`)).toContain(
-      "Once every resource is taken back, the environment's checkpoints are\n * deleted from this machine",
+      "Once every resource is destroyed, the environment's checkpoints are\n * deleted from this machine",
     );
-    expect(section(DOC, '## What destroy takes back, and what it leaves')).toContain(
-      "Once every resource is taken back, the environment's checkpoints are deleted from this machine; a destroy that left records keeps them.",
+    expect(section(DOC, '## What destroy deletes, and what it leaves')).toContain(
+      "Once every resource is destroyed, the environment's checkpoints are deleted from this machine; a destroy that left records keeps them.",
     );
   });
 
@@ -2564,8 +2566,8 @@ describe('the mask resource, on the page', () => {
       ],
       [
         MASK_KIND,
-        'and takes nothing back first: the values they held before any masking stay only in',
-        "taking nothing back first: the values they held before any masking stay only in the first run's snapshot",
+        'and gives nothing back first: the values they held before any masking stay only in',
+        "giving nothing back first: the values they held before any masking stay only in the first run's snapshot",
       ],
       [
         MASK_KIND,
@@ -2609,7 +2611,7 @@ describe('the mask resource, on the page', () => {
     }
     // The help says it, and the page of what destroy leaves.
     expect(help()).toContain("destroy never unmasks: it deletes the resource's store");
-    expect(section(DOC, '## What destroy takes back, and what it leaves')).toContain(
+    expect(section(DOC, '## What destroy deletes, and what it leaves')).toContain(
       'A mask resource is never unmasked: its store is deleted',
     );
   });
@@ -2781,7 +2783,7 @@ describe('saved plans, outputs and the reason of a step, on the page', () => {
       expect(output, page).toContain(page);
     }
     for (const words of [
-      "taken back by a destroy: none of the org's records is its",
+      "deleted by a destroy: none of the org's records is its",
       'a masking creates no record: it writes over those the org holds that its condition selects',
     ]) {
       expect(output, words).toContain(`\`${words}\``);
@@ -2963,13 +2965,13 @@ describe('the pages that send a reader to docs/environments.md', () => {
     expect(PIPELINE.match(/sandforge@/g)).toHaveLength(1);
   });
 
-  it('the jobs of an environment say a destroy that took everything back keeps the state, as the destroy does', () => {
-    // Positive control: what the destroy says once every resource is taken back.
+  it('the jobs of an environment say a destroy that deleted everything keeps the state, as the destroy does', () => {
+    // Positive control: what the destroy says once every resource is deleted.
     expect(DESTROY).toContain('the state keeps it as destroyed');
     expect(DESTROY).not.toMatch(/store\.(?:delete|remove)\(/);
     // The comments of the steps, read as one text: their lines joined.
     const jobs = commentsOf(envJobs());
-    expect(jobs).toContain('A destroy that took everything back keeps the state too');
+    expect(jobs).toContain('A destroy that deleted everything keeps the state too');
 
     expect(jobs).not.toContain('deletes the state');
     expect(jobs).not.toContain('asks --accept-no-state again');

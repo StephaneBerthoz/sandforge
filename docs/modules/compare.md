@@ -185,10 +185,10 @@ read from either org -- nor a record's id.
 - **Record types the source's records use**, counted by record type
   (`GROUP BY RecordTypeId`) in the source for the 25 objects with the most
   records that have record types, and named by object and developer name when
-  the target lacks one -- **Differences**, with Record Type ticked, finds it
+  the target lacks one -- **Differences**, with RecordType ticked, finds it
   and **Deploy from Diff** deploys it -- or holds it inactive -- Setup ›
   Object Manager › Record Types activates it. That a record type is missing
-  from the target is in a diff of Record Type already; that the source's
+  from the target is in a diff of RecordType already; that the source's
   records use it is what only their records say.
 - **Custom settings**: the rows of each custom setting of the source, the
   first 50 by name, and of the same custom setting in the target, by a count

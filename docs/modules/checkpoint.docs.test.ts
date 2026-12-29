@@ -230,7 +230,7 @@ describe('docs/modules/checkpoint.md', () => {
     const row = DOC.split('\n').find((line) => line.startsWith('| `undo`'));
     expect(row).toContain("once you type the org's alias exactly as `--org` gives it");
     expect(helpAsPrinted().replace(/\n/g, ' ')).toContain(
-      'undo says what it takes back and asks the same before it writes.',
+      'undo says what it undoes and asks the same before it writes.',
     );
   });
 
@@ -682,7 +682,7 @@ describe('docs/modules/checkpoint.md', () => {
     // not by the same words again in lower case, which read as a typo.
     expect(result).toContain(
       'What changed after the preview is left as it is and listed under ' +
-        `**${label('checkpoint.result.residual.changedSincePreview.title')}**: rewind again to take it.`,
+        `**${label('checkpoint.result.residual.changedSincePreview.title')}**: rewind again to include them`,
     );
   });
 
@@ -1257,9 +1257,9 @@ describe('docs/modules/checkpoint.md', () => {
     );
     expect(STORE).toContain('latest?.checkpointId === folder.checkpointId &&');
     expect(HANDLER).toContain(
-      '`[INFO] Removed the journal of rewind ${gone.rewindId} of checkpoint',
+      '`[INFO] Deleted the journal of rewind ${gone.rewindId} of checkpoint',
     );
-    expect(CLI).toContain('`  removed the journal of rewind ${gone.rewindId}');
+    expect(CLI).toContain('`  deleted the journal of rewind ${gone.rewindId}');
 
     // Anchor: one stopped part way is not taken up once another checkpoint of
     // the org was rewound to after it, whose undo the list would keep offering.
@@ -1566,7 +1566,7 @@ describe('ci-examples/README.md', () => {
       '`take`, `preview`, `rewind` and `undo` refuse a production org before they read anything',
     );
     expect(GUIDE).toContain("a checkpoint's `rewind`, `undo` or `delete` run with no terminal");
-    expect(GUIDE).toContain("A checkpoint's `rewind` is taken back with `undo`");
+    expect(GUIDE).toContain("A checkpoint's `rewind` is reversed with `undo`");
     expect(GUIDE).toContain(
       '../docs/modules/checkpoint.md#a-pool-of-scratch-orgs-rewound-between-suites',
     );

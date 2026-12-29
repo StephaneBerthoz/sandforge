@@ -280,7 +280,7 @@ held back, is named in a note of its object, with how many products it lacks: th
 part that takes up a stopped run names those of the parts before it too. Settle
 why the products were refused first. In VS Code, **Retry failed** then sets the
 order back to Draft, writes them and activates it again. The command line has no
-retry of a run whose records were refused: take the run back with `--remove`,
+retry of a run whose records were refused: delete what the run created with `--remove`,
 then run it again. The run ends partial for the products, counted under their own
 object.
 
@@ -319,8 +319,8 @@ written, which needs every record read. A file is published on the first
 cloned record it hangs on and linked to the others; a file over the cap, one
 kept outside Salesforce, or one hanging only on records the run did not create
 is left out and listed. Each copied file is recorded under its document
-(`ContentDocument`) or as an `Attachment`, so removing the run's records
-removes it. While the run anonymizes, `files.acceptedAsIs` must say the files
+(`ContentDocument`) or as an `Attachment`, so deleting the run's records
+deletes it. While the run anonymizes, `files.acceptedAsIs` must say the files
 are copied as they are, or the run is refused before it reads anything.
 
 A field whose describe type is `base64` holds a file's content, and a read gives
@@ -390,7 +390,7 @@ Once the run has written, it reads back from the target the `CreatedDate` and
 object whose audit dates both orgs let the run's user set, as the clone then
 copies the source's — and keeps the earliest creation and the latest stamp as
 `writtenBetween`, a stopped run included. A run whose dates could not all be
-read back is left without it. Removing the run's records compares the org's
+read back is left without it. Deleting the run's records compares the org's
 dates with those, and with the org's time as the removal starts, never with
 this machine's clock; a run without `writtenBetween` is dated by when it was
 recorded, read on the org's clock.
@@ -400,11 +400,11 @@ records while one the removal reaches later stands. Run for real on a sandbox,
 a catalog clone's selling model options were refused (`UNKNOWN_EXCEPTION`,
 "associated with an active price book entry") while the active prices they
 are sold under stood; the prices went next, and the options, the products and
-the products' classification stayed until a second removal took them. Once the
+the products' classification stayed until a second removal deleted them. Once the
 rest of its plan has gone, a removal sends every record the org refused once
 more, whatever it refused it with, with the records held back for one of them,
 and what the org still refuses for records hanging from it again while a round
-of tries takes something more. The second answer counts: deleted, already gone
+of tries deletes something more. The second answer counts: deleted, already gone
 (`ENTITY_IS_DELETED`), or refused again, in the org's words of that answer.
 The object's reasons say what the second try changed — `Refused at first, sent
 again once the rest had gone: 35 deleted.` — and the run's line, its audit
@@ -418,13 +418,13 @@ back from a query no more than a deleted one. A record the first read of its
 object does not find is looked for in the org's recycle bin: there, it is
 already gone; nowhere, it is not visible to the user the removal runs as.
 
-A removal takes back what the run wrote, and nothing the target's automation
+A removal deletes what the run created, and nothing the target's automation
 wrote in answer. Run for real into a client sandbox, a clone of 1 284 records
 made the target's automation create some 585 more in the same minute, as the
 run's user — 484 feed items, 66 assets a Case flow created for each case, 35
 tasks — which no remap held: some went in cascade with their parents, the
 assets stayed. A removal asked with a sweep (`ForgeRunSweep`) first looks,
-before the run's own records go, for what the run's user created in the run's
+before the run's own records are deleted, for what the run's user created in the run's
 window that the run's id map does not hold — swept after, a task an
 asynchronous path opened under a cloned contact after the run's last write
 kept the contact back as a record that stays: the window is `writtenBetween`,
@@ -857,7 +857,7 @@ in the target — written, linked to one the target already held, or written by
 the run it retries — and maps the source contact onto the one the platform
 wrote: what points at it (`Case.ContactId`, a contact role, a custom lookup) is
 written against that one. The contact's own row is linked, counted with the
-linked records, and never removed on its own — it goes with its account:
+linked records, and never deleted on its own — it is deleted with its account:
 `Completed Contact: 3 succeeded, 2 written by the platform with their person
 account, 0 failed`. Of an account the run created, the result lists the contact
 under `idRemapWithTheirRecord`, and a removal's confirmation counts it among
@@ -1061,7 +1061,7 @@ and the call is never sent again, since the rows the target wrote would be
 written twice. Its sample comes first among the object's and says the target
 may hold any of those rows and which is unknown; they are counted failed, and
 are not among the records the run created. The run's journal is kept for them,
-and Retry, like Remove created records, looks for them in the target first, as
+and Retry, like the removal of the run, looks for them in the target first, as
 a resume does: a row it finds is the run's, linked to and not written again; a
 row that is not there is written; before it writes one it cannot tell, it says
 how many the target may then hold twice, and asks. A target that cannot be
@@ -1210,7 +1210,7 @@ pnpm -C packages/extension exec tsx tools/recipe-forge-grappe.ts
 - **A record no query finds when a removal begins** is never sent. It counts
   as already gone when the org's recycle bin holds it (`queryAll`, `IsDeleted
   = true`); one found neither there nor in the org counts as not visible to
-  the user the removal runs as (`notVisible`), never as removed, and the run
+  the user the removal runs as (`notVisible`), never as deleted, and the run
   stays offered for it. No read tells such a record out of the session's
   sight from one deleted for good: the org keeps no deleted price book entry
   or task relation in its recycle bin, and a record emptied from the bin, or

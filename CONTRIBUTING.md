@@ -54,7 +54,7 @@ build instead: run `pnpm build:shared` after every change to `packages/shared`.
 
 Two modules carry the runs of others. A Seed run keeps what it created as a
 Sync run does (`packages/extension/src/modules/sync/SyncRunCreations.ts`) and
-is taken back by Sync's removal
+is undone by Sync's removal
 (`packages/extension/src/modules/sync/SyncRunRemoval.ts`), which is Forge's
 engine (`packages/extension/src/modules/forge/ForgeRunRemoval.ts`): look there
 before writing a second one.
