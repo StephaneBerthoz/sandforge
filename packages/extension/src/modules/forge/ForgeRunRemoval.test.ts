@@ -5337,6 +5337,41 @@ describe('removeRunRecords — the duplicate record sets the target’s rules ma
     expect(outcome.objects.map((o) => o.objectApiName)).toEqual(['Contact', 'Account']);
   });
 
+  it('says of a set it keeps as changed when it was, though it leaves the one read before it', async () => {
+    const { org, plan } = withSets();
+    const later = '2026-09-20T12:30:00.000+0000';
+    // Both contacts stay, changed since: SET, which reports them, is left. The
+    // other reports one of them, and one the removal takes.
+    for (const contact of org.rows.get('Contact') ?? []) contact.LastModifiedDate = AFTER_RUN;
+    org.add('Contact', runRow(id('003', 3), { AccountId: id('001', 1) }));
+    const changed = id('0GK', 4);
+    org.add('DuplicateRecordSet', {
+      Id: changed,
+      CreatedDate: DURING_RUN,
+      LastModifiedDate: later,
+      CreatedById: AUTOMATED,
+      LastModifiedById: COLLEAGUE,
+    });
+    org.add(
+      'DuplicateRecordItem',
+      { Id: id('0GL', 7), DuplicateRecordSetId: changed, RecordId: id('003', 1) },
+      { Id: id('0GL', 8), DuplicateRecordSetId: changed, RecordId: id('003', 3) },
+    );
+    const [contacts, ...rest] = plan;
+    const kept = vi.fn();
+
+    await removeRunRecords(
+      org,
+      [{ ...contacts, ids: [...contacts.ids, id('003', 3)] }, ...rest],
+      options({ runUserId: RUN_USER, onKept: kept }),
+    );
+
+    expect(org.has('DuplicateRecordSet', SET)).toBe(true);
+    expect(kept.mock.calls.filter(([object]) => object === 'DuplicateRecordSet')).toEqual([
+      ['DuplicateRecordSet', changed, { at: Date.parse(later) }],
+    ]);
+  });
+
   it.each([
     ['takes', 'two seconds after the run', '2026-09-20T10:05:02.000+0000', 1],
     ['keeps', 'an hour after it, as someone may have', AFTER_RUN, 0],

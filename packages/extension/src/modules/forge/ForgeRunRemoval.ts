@@ -2505,7 +2505,12 @@ export async function removeRunRecords(
         : [],
     ),
   );
+  /** Where each set stands in what was read of them, by key, once some are left out of the records. */
+  const readAt = new Map<string, number>();
   if (setsLeft.size > 0) {
+    for await (const page of records.pages(DUPLICATE_SET_OBJECT)) {
+      for (const id of page) readAt.set(recordKey(id), readAt.size);
+    }
     records = withoutSets(records, setsLeft);
     copiesCount.set(DUPLICATE_SET_OBJECT, sets.length - setsLeft.size);
     total = records.objects.reduce((sum, object) => sum + object.count, 0);
@@ -2980,8 +2985,9 @@ export async function removeRunRecords(
           } else removal.foundNowhere(place, nowhereIsGone);
         } else if (keptAsChanged(key)) {
           removal.result.keptChanged++;
-          const modified = snapshot.modified.at(place);
-          const by = snapshot.changes?.at(place, modified).modifier;
+          const wasAt = readAt.get(key) ?? place;
+          const modified = snapshot.modified.at(wasAt);
+          const by = snapshot.changes?.at(wasAt, modified).modifier;
           options.onKept?.(objectApiName, id, { ...(by ? { by } : {}), at: modified });
           if (redated.has(key)) {
             removal.result.keptRedated = (removal.result.keptRedated ?? 0) + 1;
