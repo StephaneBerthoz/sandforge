@@ -113,6 +113,7 @@ import {
   detectPersonalFields,
   withClassificationRefusals,
   withCopiedCheckboxes,
+  withPersonalFields,
 } from '../../modules/autopilot/personalFields.js';
 import {
   readOrgClassification,
@@ -837,7 +838,11 @@ export class AutopilotHandler implements DomainHandler {
     if ((operation.fit ?? operation).plan !== plan) return;
     const response = buildResponse(this.deps, msg, 'autopilot:plan-ready', {
       plan,
-      graph,
+      graph: withPersonalFields(
+        graph,
+        operation.profile?.autoDetectedPII ?? [],
+        operation.rules ?? [],
+      ),
       ...(writeGate ? { writeGate } : {}),
       ...(requiredInTarget ? { requiredInTarget } : {}),
       ...(validationRules ? { validationRules } : {}),

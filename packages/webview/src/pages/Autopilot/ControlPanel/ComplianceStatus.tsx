@@ -1,21 +1,33 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
+import { formatNumber } from '../../../utils/formatters';
+import { FRAMEWORK_LABEL_KEYS, anonymizationCounts } from '../compliance';
 
-/** Shows active compliance framework badge, rules count, and PII fields detected. */
+/** One figure of the panel, over what it counts. */
+const Tile: React.FC<{ figure: string; label: string; testId: string }> = ({
+  figure,
+  label,
+  testId,
+}) => (
+  <div className="flex flex-col gap-0.5 p-2 rounded-sm bg-(--sf-bg-primary)" data-testid={testId}>
+    <span className="text-lg font-bold text-text-primary">{figure}</span>
+    <span className="text-[10px] text-text-secondary">{label}</span>
+  </div>
+);
+
+/**
+ * The compliance framework of the run, and what it anonymizes: the plan's
+ * figures while it goes on, the compliance report's once it ended.
+ */
 export const ComplianceStatus: React.FC = () => {
   const { t } = useTranslation();
   const framework = useAutopilotStore((s) => s.complianceFramework);
-  const rules = useAutopilotStore((s) => s.rules);
+  const plan = useAutopilotStore((s) => s.plan);
   const graph = useAutopilotStore((s) => s.graph);
-
-  const piiFieldCount = rules.length;
-  const objectsWithPii = new Set(rules.map((r) => r.objectApiName)).size;
-  const totalNodes = graph?.nodes.length ?? 0;
-
-  /** Map framework type to i18n key. */
-  const frameworkLabel =
-    framework === 'none' ? t('autopilot.step3.none') : t(`autopilot.step3.${framework}`);
+  const ended = useAutopilotStore((s) => s.executionStatus === 'completed');
+  const counts = anonymizationCounts(plan, graph, ended);
+  const notWritten = counts ? counts.detected - counts.anonymized : 0;
 
   return (
     <div className="flex flex-col gap-3" data-testid="compliance-status">
@@ -26,29 +38,36 @@ export const ComplianceStatus: React.FC = () => {
           className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded-full bg-(--sf-badge-bg) text-(--sf-badge-fg)"
           data-testid="framework-badge"
         >
-          {frameworkLabel}
+          {t(FRAMEWORK_LABEL_KEYS[framework])}
         </span>
       </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="flex flex-col gap-0.5 p-2 rounded-sm bg-(--sf-bg-primary)">
-          <span className="text-lg font-bold text-text-primary">{rules.length}</span>
-          <span className="text-[10px] text-text-secondary">{t('autopilot.report.rule')}</span>
+      {counts ? (
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <Tile
+            figure={formatNumber(counts.anonymized)}
+            label={t(ended ? 'autopilot.report.piiAnonymized' : 'autopilot.step4.anonymizedFields')}
+            testId="compliance-anonymized"
+          />
+          <Tile
+            figure={formatNumber(counts.detected)}
+            label={t('autopilot.report.piiDetected')}
+            testId="compliance-detected"
+          />
+          <Tile
+            figure={`${formatNumber(counts.objects)} / ${formatNumber(counts.ofObjects)}`}
+            label={t('common.object')}
+            testId="compliance-objects"
+          />
         </div>
-        <div className="flex flex-col gap-0.5 p-2 rounded-sm bg-(--sf-bg-primary)">
-          <span className="text-lg font-bold text-text-primary">{piiFieldCount}</span>
-          <span className="text-[10px] text-text-secondary">
-            {t('autopilot.control.piiFields')}
-          </span>
-        </div>
-        <div className="flex flex-col gap-0.5 p-2 rounded-sm bg-(--sf-bg-primary)">
-          <span className="text-lg font-bold text-text-primary">
-            {objectsWithPii} / {totalNodes}
-          </span>
-          <span className="text-[10px] text-text-secondary">{t('common.object')}</span>
-        </div>
-      </div>
+      ) : (
+        <p className="text-xs text-text-secondary">{t('common.noData')}</p>
+      )}
+      {ended && notWritten > 0 && (
+        <p className="text-xs text-text-secondary" data-testid="compliance-not-written">
+          {t('autopilot.report.fieldsNotWritten', { count: notWritten })}
+        </p>
+      )}
     </div>
   );
 };

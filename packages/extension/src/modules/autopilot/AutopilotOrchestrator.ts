@@ -658,7 +658,7 @@ export class AutopilotOrchestrator {
     targetOrgId: string,
     totalFieldsScanned: number,
   ): ComplianceReport {
-    return this.deps.complianceEngine.generateReport(
+    const report = this.deps.complianceEngine.generateReport(
       profile,
       rules,
       recordCounts,
@@ -666,6 +666,10 @@ export class AutopilotOrchestrator {
       targetOrgId,
       totalFieldsScanned,
     );
+    // Anonymized in the target: a rule of an object the run wrote no record
+    // of wrote nothing, and its field was counted among them.
+    const piiFieldsAnonymized = report.entries.filter((e) => e.recordsAnonymized > 0).length;
+    return { ...report, piiFieldsAnonymized };
   }
 
   /** Most recently started execution still running ("latest wins" target). */

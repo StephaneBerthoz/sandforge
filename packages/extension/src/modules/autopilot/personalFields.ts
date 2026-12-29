@@ -18,6 +18,7 @@ import type {
   AnonymizationSummary,
   ApiName,
   AutopilotAnonymizationRule,
+  AutopilotGraph,
   ComplianceFrameworkType,
   ExpectedPersonalData,
   PIICategory,
@@ -334,6 +335,32 @@ export function withCopiedCheckboxes<P extends { anonymizationSummary: Anonymiza
   return {
     ...plan,
     anonymizationSummary: { ...plan.anonymizationSummary, copiedCheckboxes: checkboxes },
+  };
+}
+
+/**
+ * The graph of a plan with, on each object, the personal fields found and the
+ * rules its run anonymizes them by: what the panel marks an object with, and
+ * counts. The scan builds the graph before a framework is chosen, so its
+ * nodes hold neither.
+ *
+ * @param graph - The graph of the plan, which the run reads: left as it is.
+ * @param detected - The personal fields of the plan.
+ * @param rules - The rules the plan applies.
+ */
+export function withPersonalFields(
+  graph: AutopilotGraph,
+  detected: readonly PIIFieldDetection[],
+  rules: readonly AutopilotAnonymizationRule[],
+): AutopilotGraph {
+  if (detected.length + rules.length === 0) return graph;
+  return {
+    ...graph,
+    nodes: graph.nodes.map((node) => ({
+      ...node,
+      piiFields: detected.filter((d) => d.objectApiName === node.objectApiName),
+      anonymizationRules: rules.filter((r) => r.objectApiName === node.objectApiName),
+    })),
   };
 }
 

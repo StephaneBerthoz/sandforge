@@ -11,7 +11,6 @@ import type {
   AutopilotPlanWriteGate,
   ExecutionPlan,
   ComplianceFrameworkType,
-  AutopilotAnonymizationRule,
   RunCheckpointInfo,
 } from '@sandforge/shared';
 import { updateGraphNodeStatus, updateGraphNodeProgress } from '../utils/graphStoreUtils';
@@ -147,7 +146,6 @@ const INITIAL_STATE = {
   duplicateRules: null as AutopilotPlanDuplicateRules | null,
   requiredInTarget: null as AutopilotPlanRequiredFields | null,
   oneLineTexts: null as AutopilotOneLineTexts | null,
-  rules: [] as AutopilotAnonymizationRule[],
   executionStatus: 'idle' as ExecutionStatus,
   selectedNodeName: null as string | null,
   liveStats: { ...DEFAULT_LIVE_STATS },
@@ -229,8 +227,6 @@ export interface AutopilotState {
    * its run reads and whose names it reads first; null for any other.
    */
   oneLineTexts: AutopilotOneLineTexts | null;
-  /** Anonymization rules to apply */
-  rules: AutopilotAnonymizationRule[];
   /** Current execution status */
   executionStatus: ExecutionStatus;
   /** Currently selected node name for detail panel */
@@ -284,8 +280,6 @@ export interface AutopilotState {
   setRequiredInTarget: (requiredInTarget: AutopilotPlanRequiredFields | null) => void;
   /** Keep the texts of one line the plan under review said its run reads. */
   setOneLineTexts: (oneLineTexts: AutopilotOneLineTexts | null) => void;
-  /** Set anonymization rules */
-  setRules: (rules: AutopilotAnonymizationRule[]) => void;
   /** Set the execution status */
   setExecutionStatus: (status: ExecutionStatus) => void;
   /** Select a node by object API name */
@@ -418,10 +412,6 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
     set({ oneLineTexts });
   },
 
-  setRules(rules: AutopilotAnonymizationRule[]): void {
-    set({ rules });
-  },
-
   setExecutionStatus(status: ExecutionStatus): void {
     set({ executionStatus: status });
   },
@@ -533,7 +523,6 @@ export const useAutopilotStore = create<AutopilotState>((set, get) => ({
       errors: [],
       selectedObjects: [],
       objectCounts: {},
-      rules: [],
       nodeFinishes: {},
     });
   },

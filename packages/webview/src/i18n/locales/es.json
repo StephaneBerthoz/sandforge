@@ -7325,7 +7325,6 @@
       "copyForAdmin": "Copiar para el administrador del destino lo que necesitan los objetos mostrados ({{objects}})"
     },
     "step3": {
-      "selectFramework": "Seleccione un marco de cumplimiento",
       "none": "Ninguno",
       "noneDesc": "Sin marco: no se anonimiza nada más allá de los correos y los números de teléfono que la ejecución neutraliza, salvo que esa casilla se desmarque",
       "gdpr": "RGPD",
@@ -7492,7 +7491,6 @@
       "currentWave": "Ola actual",
       "noNodeSelected": "Seleccione un objeto en el gráfico para ver su detalle",
       "errors": "Errores",
-      "piiFields": "Campos PII",
       "linked": "Vinculados a registros existentes",
       "leftToThePlatform": "Excluidos: la plataforma los escribe ella misma, o aquello de lo que dependen",
       "refusals": "Por qué se rechazaron registros",
@@ -7532,6 +7530,8 @@
       "fieldsScanned": "Campos escaneados",
       "piiDetected": "PII detectada",
       "piiAnonymized": "PII anonimizada",
+      "fieldsNotWritten_one": "{{count}} de estos campos está en un objeto del que la ejecución no escribió ningún registro: no copió nada de él.",
+      "fieldsNotWritten_other": "{{count}} de estos campos están en objetos de los que la ejecución no escribió ningún registro: no copió nada de ellos.",
       "exportJson": "Exportar JSON",
       "object": "Objeto",
       "field": "Campo",

@@ -65,7 +65,6 @@ describe('useAutopilotStore', () => {
     expect(state.neutralizeContactPoints).toBe(true);
     expect(state.graph).toBeNull();
     expect(state.plan).toBeNull();
-    expect(state.rules).toEqual([]);
     expect(state.executionStatus).toBe('idle');
     expect(state.selectedNodeName).toBeNull();
     expect(state.liveStats).toEqual({
@@ -200,7 +199,6 @@ describe('useAutopilotStore', () => {
     expect(state.neutralizeContactPoints).toBe(true);
     expect(state.graph).toBeNull();
     expect(state.plan).toBeNull();
-    expect(state.rules).toEqual([]);
     expect(state.executionStatus).toBe('idle');
     expect(state.selectedNodeName).toBeNull();
     expect(state.liveStats.recordsProcessed).toBe(0);

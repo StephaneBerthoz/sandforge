@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type {
   AutopilotAnonymizationRule,
+  AutopilotGraph,
   ComplianceFrameworkType,
   PIIFieldDetection,
 } from '@sandforge/shared';
@@ -16,6 +17,7 @@ import {
   withAiDetections,
   withClassificationRefusals,
   withCopiedCheckboxes,
+  withPersonalFields,
 } from './personalFields';
 import type { OrgClassificationRead } from '../../core/precheck/readOrgClassification';
 
@@ -719,6 +721,35 @@ describe('a personal field the org requires', () => {
       'Contact',
     );
     expect(row.Geburtsdatum__c).toBe('1970-01-01');
+  });
+});
+
+describe('the graph of a plan', () => {
+  const GRAPH = {
+    nodes: ['Contact', 'Product2'].map((objectApiName) => ({
+      objectApiName,
+      piiFields: [],
+      anonymizationRules: [],
+    })),
+  } as unknown as AutopilotGraph;
+
+  it('holds on each object its personal fields and the rules of the run, and leaves the one it is given', () => {
+    const engine = new ComplianceEngine();
+    const profile = engine.buildProfile(
+      'gdpr',
+      detectPersonalFields(new PIIDetector(), new Map([['Contact', CONTACT]])),
+    );
+    const rules = engine.generateRules(profile);
+    const [contact, product] = withPersonalFields(GRAPH, profile.autoDetectedPII, rules).nodes;
+
+    expect(contact.piiFields.map((f) => f.fieldApiName)).toContain('Email');
+    expect(contact.anonymizationRules).toEqual(rules);
+    expect([product.piiFields, product.anonymizationRules]).toEqual([[], []]);
+    expect(GRAPH.nodes[0].anonymizationRules).toEqual([]);
+  });
+
+  it('stays the one it is given where nothing is anonymized', () => {
+    expect(withPersonalFields(GRAPH, [], [])).toBe(GRAPH);
   });
 });
 

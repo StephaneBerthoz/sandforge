@@ -50,7 +50,6 @@ describe('ControlPanel', () => {
       executionStatus: 'executing',
       selectedNodeName: null,
       complianceFramework: 'none',
-      rules: [],
       graph: null,
       selectedNode: () => undefined,
       failedCount: () => 0,
@@ -697,14 +696,6 @@ describe('ControlPanel', () => {
       mockStoreState = {
         ...mockStoreState,
         complianceFramework: 'gdpr',
-        rules: [
-          {
-            objectApiName: 'Contact',
-            fieldApiName: 'Email',
-            method: 'fake',
-            piiCategory: 'email',
-          },
-        ],
       };
       rerender(<ControlPanel />);
       const tabpanel = screen.getByRole('tabpanel', { name: 'Progress' });
@@ -716,10 +707,12 @@ describe('ControlPanel', () => {
       mockStoreState = {
         ...mockStoreState,
         selectedNodeName: 'Account',
-        selectedNode: () => ACCOUNT,
-        rules: [
-          { objectApiName: 'Account', fieldApiName: 'Phone', method: 'fake', piiCategory: 'phone' },
-        ],
+        selectedNode: () => ({
+          ...ACCOUNT,
+          anonymizationRules: [
+            { objectApiName: 'Account', fieldApiName: 'Phone', method: 'fake', piiCategory: 'PII' },
+          ],
+        }),
       };
       render(<ControlPanel />);
       fireEvent.click(screen.getByTestId('control-tab-node'));
@@ -769,7 +762,6 @@ describe('ControlPanel progress bars', () => {
       executionStatus: 'executing',
       selectedNodeName: 'Account',
       complianceFramework: 'none',
-      rules: [],
       graph: null,
       selectedNode: () => ({
         objectApiName: 'Account',
@@ -888,7 +880,6 @@ describe('ControlPanel node detail — what the node came to', () => {
       executionStatus: 'completed',
       selectedNodeName: 'Order',
       complianceFramework: 'none',
-      rules: [],
       graph: null,
       selectedNode: () => settledOrder(),
       failedCount: () => 0,

@@ -18,6 +18,7 @@ import { useOrgStore } from '../../../stores/useOrgStore';
 import { useAutopilotStore } from '../../../stores/useAutopilotStore';
 import { AutopilotFitSection, type AutopilotFitSectionProps } from './AutopilotFitPanel';
 import { OneLineTextsReview } from '../OneLineTexts';
+import { FRAMEWORK_LABEL_KEYS } from '../compliance';
 import { DuplicateRules } from '../DuplicateRules';
 import { RequiredInTarget } from './RequiredInTarget';
 import { ValidationRulesReview } from './ValidationRulesReview';
@@ -177,23 +178,8 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
   /** Whether the fit asked or undone is still being answered: Run waits for the plan. */
   const fitPending = fit !== undefined && (fit.fitting || fit.undoing);
 
-  /**
-   * The name of a compliance framework: the regulations by their acronyms,
-   * which no language translates, and "custom" and "none" in the interface
-   * language. Both were written in English in all six.
-   */
-  const frameworkLabel = (fw: ComplianceFrameworkType): string => {
-    const labels: Record<ComplianceFrameworkType, string> = {
-      gdpr: 'GDPR',
-      ccpa: 'CCPA',
-      hipaa: 'HIPAA',
-      pci_dss: 'PCI-DSS',
-      every_personal_field: t('autopilot.step3.everyPersonalField'),
-      custom: t('autopilot.step3.custom'),
-      none: t('autopilot.step3.none'),
-    };
-    return labels[fw];
-  };
+  /** The name of the plan's compliance framework, in the interface language. */
+  const frameworkLabel = t(FRAMEWORK_LABEL_KEYS[complianceFramework]);
 
   /*
    * What becomes of the personal data, from both choices: the tile followed
@@ -208,9 +194,9 @@ export const Step4Review: React.FC<Step4ReviewProps> = ({
         : t('autopilot.step4.personalDataNone')
       : neutralizeContactPoints
         ? t('autopilot.step4.personalDataFrameworkAndContactPoints', {
-            framework: frameworkLabel(complianceFramework),
+            framework: frameworkLabel,
           })
-        : frameworkLabel(complianceFramework);
+        : frameworkLabel;
 
   return (
     <div className="flex flex-col gap-(--sf-space-4)" data-testid="step4-review">

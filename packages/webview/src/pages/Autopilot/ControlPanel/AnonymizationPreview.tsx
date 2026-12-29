@@ -10,12 +10,7 @@ import { useAutopilotStore } from '../../../stores/useAutopilotStore';
  */
 export const AnonymizationPreview: React.FC = () => {
   const { t } = useTranslation();
-  const selectedNode = useAutopilotStore((s) => s.selectedNode());
-  const rules = useAutopilotStore((s) => s.rules);
-
-  const nodeRules = selectedNode
-    ? rules.filter((r) => r.objectApiName === selectedNode.objectApiName)
-    : [];
+  const nodeRules = useAutopilotStore((s) => s.selectedNode())?.anonymizationRules ?? [];
   if (nodeRules.length === 0) return null;
 
   return (

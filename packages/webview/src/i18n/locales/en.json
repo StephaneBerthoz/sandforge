@@ -7325,7 +7325,6 @@
       "copyForAdmin": "Copy for the target's admin what the objects shown need ({{objects}})"
     },
     "step3": {
-      "selectFramework": "Select a compliance framework",
       "none": "None",
       "noneDesc": "No framework: nothing is anonymized beyond the emails and phone numbers the run neutralizes, unless that box is unticked",
       "gdpr": "GDPR",
@@ -7492,7 +7491,6 @@
       "currentWave": "Current Wave",
       "noNodeSelected": "Select an object on the graph to see its details",
       "errors": "Errors",
-      "piiFields": "PII Fields",
       "linked": "Linked to existing records",
       "leftToThePlatform": "Left out: the platform writes them, or what they depend on, itself",
       "refusals": "Why records were refused",
@@ -7532,6 +7530,8 @@
       "fieldsScanned": "Fields Scanned",
       "piiDetected": "PII Detected",
       "piiAnonymized": "PII Anonymized",
+      "fieldsNotWritten_one": "{{count}} of these fields is on an object the run wrote no record of: it copied nothing from it.",
+      "fieldsNotWritten_other": "{{count}} of these fields are on objects the run wrote no record of: it copied nothing from them.",
       "exportJson": "Export JSON",
       "object": "Object",
       "field": "Field",

@@ -6712,7 +6712,6 @@
       "copyForAdmin": "表示中のオブジェクトに必要な変更をターゲット組織の管理者向けにコピー ({{objects}})"
     },
     "step3": {
-      "selectFramework": "コンプライアンスフレームワークを選択",
       "none": "なし",
       "noneDesc": "フレームワークなし: 実行が無効化するメールアドレスと電話番号以外は匿名化しません（そのチェックを外した場合を除く）",
       "gdpr": "GDPR",
@@ -6873,7 +6872,6 @@
       "currentWave": "現在のウェーブ",
       "noNodeSelected": "グラフでオブジェクトを選択すると詳細が表示されます",
       "errors": "エラー",
-      "piiFields": "PII 項目",
       "linked": "既存のレコードにリンク済み",
       "leftToThePlatform": "除外: プラットフォーム自身が書き込むレコード、またはそれに依存するレコード",
       "refusals": "レコードが拒否された理由",
@@ -6907,6 +6905,7 @@
       "fieldsScanned": "スキャン済み項目",
       "piiDetected": "検出された PII",
       "piiAnonymized": "匿名化された PII",
+      "fieldsNotWritten_other": "これらの項目のうち {{count}} 個は、実行がレコードを 1 件も書き込まなかったオブジェクトのものです。そのオブジェクトからは何もコピーされていません。",
       "exportJson": "JSON をエクスポート",
       "object": "オブジェクト",
       "field": "項目",

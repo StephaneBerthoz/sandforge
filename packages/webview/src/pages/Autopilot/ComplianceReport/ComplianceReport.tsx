@@ -1,30 +1,14 @@
 import React, { useCallback } from 'react';
 import { useFileSave } from '../../../hooks/useFileSave';
 import { useTranslation } from 'react-i18next';
-import type {
-  ComplianceFrameworkType,
-  ComplianceReport as ComplianceReportData,
-} from '@sandforge/shared';
+import type { ComplianceReport as ComplianceReportData } from '@sandforge/shared';
 import { useBridgeQuery } from '../../../hooks/useBridgeQuery';
 import { useHeldFailure } from '../../../hooks/useHeldFailure';
 import { ErrorBanner } from '../../../components/ui/ErrorBanner';
 import { Button } from '../../../components/ui/Button';
 import { ComplianceTimeline } from './ComplianceTimeline';
 import { uiLocale } from '../../../utils/formatters';
-
-/**
- * The regulations by their acronyms, which no language translates. A custom
- * framework and none are named in the interface language, below.
- */
-const FRAMEWORK_ACRONYMS: Record<
-  Exclude<ComplianceFrameworkType, 'custom' | 'none' | 'every_personal_field'>,
-  string
-> = {
-  gdpr: 'GDPR',
-  ccpa: 'CCPA',
-  hipaa: 'HIPAA',
-  pci_dss: 'PCI-DSS',
-};
+import { FRAMEWORK_LABEL_KEYS } from '../compliance';
 
 /**
  * Compliance report fetched from the extension (`autopilot:compliance-report`)
@@ -99,14 +83,7 @@ export const ComplianceReport: React.FC = () => {
     );
   }
 
-  const frameworkLabel =
-    report.framework === 'none'
-      ? t('autopilot.step3.none')
-      : report.framework === 'custom'
-        ? t('autopilot.step3.custom')
-        : report.framework === 'every_personal_field'
-          ? t('autopilot.step3.everyPersonalField')
-          : FRAMEWORK_ACRONYMS[report.framework];
+  const notWritten = report.piiFieldsDetected - report.piiFieldsAnonymized;
 
   return (
     <div className="flex flex-col gap-4 p-4" data-testid="compliance-report">
@@ -129,7 +106,7 @@ export const ComplianceReport: React.FC = () => {
             {t('autopilot.report.framework')}
           </span>
           <span className="text-sm font-semibold text-text-primary" data-testid="report-framework">
-            {frameworkLabel}
+            {t(FRAMEWORK_LABEL_KEYS[report.framework])}
           </span>
         </div>
         <div className="flex flex-col gap-0.5 p-3 rounded-sm bg-(--sf-bg-primary)">
@@ -157,6 +134,13 @@ export const ComplianceReport: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* Why the two counts differ, where they do. */}
+      {notWritten > 0 && (
+        <p className="text-xs text-text-secondary" data-testid="report-not-written">
+          {t('autopilot.report.fieldsNotWritten', { count: notWritten })}
+        </p>
+      )}
 
       {/* Entries table */}
       <div className="rounded-sm border border-(--sf-border) overflow-hidden">

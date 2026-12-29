@@ -2197,5 +2197,47 @@ describe('AutopilotHandler', () => {
       ]);
       expect(calls[1]).toEqual(['none', [], []]);
     });
+
+    it('sends the graph of a plan with the personal fields and the rules of each object', async () => {
+      // The graph the panel draws was sent as the scan built it, no field on
+      // any node: its panel said no rule and no object of a run that
+      // anonymized everything, and no node carried the mark of its fields.
+      const node = (objectApiName: string) => ({
+        objectApiName,
+        piiFields: [],
+        anonymizationRules: [],
+      });
+      const graph = { nodes: [node('Contact'), node('Product2')], edges: [] };
+      const rule = { objectApiName: 'Contact', fieldApiName: 'Email', method: 'fake' };
+      const detection = { objectApiName: 'Contact', fieldApiName: 'Email', piiCategory: 'PII' };
+      handler.setOrchestrator(
+        createMockOrchestrator({
+          buildGraph: vi.fn().mockReturnValue(graph),
+          buildCompliance: vi
+            .fn()
+            .mockReturnValue({ profile: { autoDetectedPII: [detection] }, rules: [rule] }),
+        }),
+      );
+      mockGetConn.mockResolvedValue(ROOMY_CONN as never);
+      await handler.handle(scanMsg('scan-fields'));
+      await handler.handle(
+        inboundRequest({
+          id: 'plan-fields',
+          type: 'autopilot:generate-plan',
+          timestamp: Date.now(),
+          payload: { complianceFramework: 'gdpr' },
+        } as BaseMessage),
+      );
+
+      const ready = postedMessages(deps).find((m) => m.type === 'autopilot:plan-ready') as
+        | (BaseMessage & { payload: { graph: typeof graph } })
+        | undefined;
+      expect(ready?.payload.graph.nodes).toEqual([
+        { objectApiName: 'Contact', piiFields: [detection], anonymizationRules: [rule] },
+        node('Product2'),
+      ]);
+      // The graph the run reads stays as the scan built it.
+      expect(graph.nodes[0]).toEqual(node('Contact'));
+    });
   });
 });

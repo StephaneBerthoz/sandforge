@@ -143,9 +143,6 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const setExecutionStatus = useAutopilotStore((s) => s.setExecutionStatus);
   const selectedNodeName = useAutopilotStore((s) => s.selectedNodeName);
   const complianceFramework = useAutopilotStore((s) => s.complianceFramework);
-  const rules = useAutopilotStore((s) => s.rules);
-  /** Whether the plan anonymizes by a framework, or by rules: said under the progress. */
-  const anonymizes = complianceFramework !== 'none' || rules.length > 0;
   const nodeFailed = useAutopilotStore(
     (s) => s.graph?.nodes.some((node) => node.status === 'failed') ?? false,
   );
@@ -460,7 +457,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             <LiveStats stopped={notWritten !== undefined} />
             {/* A line per field: in the tab, which scrolls. */}
             {contactPoints && <ForgeContactPointsResult report={contactPoints} />}
-            {anonymizes && (
+            {complianceFramework !== 'none' && (
               <section className="flex flex-col gap-2">
                 <h4 className="text-xs font-semibold text-text-primary">
                   {t('autopilot.control.compliance')}

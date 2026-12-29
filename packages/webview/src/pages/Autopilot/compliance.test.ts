@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import type { AutopilotGraph, ExecutionPlan } from '@sandforge/shared';
+import i18n from '../../i18n';
+import { FRAMEWORK_LABEL_KEYS, anonymizationCounts } from './compliance';
+
+/** A graph whose objects have as many fields to anonymize, and records written, as given. */
+function graphOf(objects: Record<string, { fields: number; written: number }>): AutopilotGraph {
+  return {
+    nodes: Object.entries(objects).map(([objectApiName, { fields, written }]) => ({
+      objectApiName,
+      anonymizationRules: Array.from({ length: fields }, (_, i) => ({ fieldApiName: `F${i}__c` })),
+      successCount: written,
+    })),
+  } as unknown as AutopilotGraph;
+}
+
+const PLAN = {
+  anonymizationSummary: {
+    totalPiiFields: 7,
+    totalFieldsToAnonymize: 7,
+    objectsWithPii: ['Account', 'Contact'],
+  },
+} as unknown as ExecutionPlan;
+
+describe('the compliance figures of an Autopilot run', () => {
+  const graph = graphOf({
+    Account: { fields: 2, written: 40 },
+    Contact: { fields: 5, written: 0 },
+    Product2: { fields: 0, written: 12 },
+  });
+
+  it('are the plan’s while the run goes on, whatever it wrote so far', () => {
+    expect(anonymizationCounts(PLAN, graph, false)).toEqual({
+      detected: 7,
+      anonymized: 7,
+      objects: 2,
+      ofObjects: 3,
+    });
+  });
+
+  it('are those of the objects it wrote a record of once it ended', () => {
+    expect(anonymizationCounts(PLAN, graph, true)).toEqual({
+      detected: 7,
+      anonymized: 2,
+      objects: 1,
+      ofObjects: 3,
+    });
+  });
+
+  it('are none, and no zero, without a plan or its graph', () => {
+    expect(anonymizationCounts(null, graph, false)).toBeUndefined();
+    expect(anonymizationCounts(PLAN, null, true)).toBeUndefined();
+  });
+
+  it('come under a name of the framework in words, for each of them', () => {
+    for (const [framework, key] of Object.entries(FRAMEWORK_LABEL_KEYS)) {
+      expect(i18n.exists(key), framework).toBe(true);
+    }
+  });
+});

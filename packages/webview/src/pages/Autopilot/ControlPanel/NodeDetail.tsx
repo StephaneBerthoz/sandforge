@@ -84,7 +84,6 @@ const RefusalList: React.FC<{
 export const NodeDetail: React.FC = () => {
   const { t } = useTranslation();
   const selectedNode = useAutopilotStore((s) => s.selectedNode());
-  const rules = useAutopilotStore((s) => s.rules);
   const fitted = useAutopilotStore((s) => s.plan?.scope?.fitted);
 
   if (!selectedNode) {
@@ -97,9 +96,6 @@ export const NodeDetail: React.FC = () => {
       </div>
     );
   }
-
-  const nodeRules = rules.filter((r) => r.objectApiName === selectedNode.objectApiName);
-  const piiFields = nodeRules.map((r) => r.fieldApiName);
 
   return (
     <div className="flex flex-col gap-3" data-testid="node-detail">
@@ -236,25 +232,6 @@ export const NodeDetail: React.FC = () => {
       {/* The prices read in a currency the target lacks, and how each went. */}
       {selectedNode.pricesSettled && selectedNode.pricesSettled.length > 0 && (
         <PriceCurrenciesResult entries={selectedNode.pricesSettled} />
-      )}
-
-      {/* PII Fields */}
-      {piiFields.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <span className="text-xs text-text-secondary">
-            {t('autopilot.control.piiFields')} ({piiFields.length})
-          </span>
-          <div className="flex flex-wrap gap-1">
-            {piiFields.map((field) => (
-              <span
-                key={field}
-                className="px-1.5 py-0.5 text-[10px] rounded-sm bg-(--sf-badge-bg) text-(--sf-badge-fg)"
-              >
-                {field}
-              </span>
-            ))}
-          </div>
-        </div>
       )}
     </div>
   );

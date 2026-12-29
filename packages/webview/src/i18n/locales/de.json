@@ -7325,7 +7325,6 @@
       "copyForAdmin": "Für den Administrator des Ziels kopieren, was die angezeigten Objekte brauchen ({{objects}})"
     },
     "step3": {
-      "selectFramework": "Wählen Sie ein Compliance-Framework",
       "none": "Keines",
       "noneDesc": "Kein Framework: Nichts wird anonymisiert außer den E-Mail-Adressen und Telefonnummern, die der Lauf neutralisiert, sofern dieses Kästchen nicht abgewählt ist",
       "gdpr": "DSGVO",
@@ -7492,7 +7491,6 @@
       "currentWave": "Aktuelle Welle",
       "noNodeSelected": "Wählen Sie ein Objekt im Graphen, um seine Details zu sehen",
       "errors": "Fehler",
-      "piiFields": "PII-Felder",
       "linked": "Mit vorhandenen Datensätzen verknüpft",
       "leftToThePlatform": "Ausgelassen: Die Plattform schreibt sie oder das, wovon sie abhängen, selbst",
       "refusals": "Warum Datensätze abgelehnt wurden",
@@ -7532,6 +7530,8 @@
       "fieldsScanned": "Gescannte Felder",
       "piiDetected": "PII erkannt",
       "piiAnonymized": "PII anonymisiert",
+      "fieldsNotWritten_one": "{{count}} dieser Felder gehört zu einem Objekt, von dem der Lauf keinen Datensatz geschrieben hat: Er hat nichts davon kopiert.",
+      "fieldsNotWritten_other": "{{count}} dieser Felder gehören zu Objekten, von denen der Lauf keinen Datensatz geschrieben hat: Er hat nichts davon kopiert.",
       "exportJson": "JSON exportieren",
       "object": "Objekt",
       "field": "Feld",

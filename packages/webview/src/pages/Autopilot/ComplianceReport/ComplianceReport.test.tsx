@@ -130,6 +130,18 @@ describe('ComplianceReport', () => {
     }
   });
 
+  it('says where the fields it detected and did not anonymize are, when the run wrote none of their object', () => {
+    const { rerender } = render(<ComplianceReport />);
+    expect(screen.queryByTestId('report-not-written')).toBeNull();
+
+    queryState = { ...queryState, data: { report: { ...REPORT, piiFieldsDetected: 3 } } };
+    rerender(<ComplianceReport />);
+
+    expect(screen.getByTestId('report-not-written').textContent).toBe(
+      '1 of these fields is on an object the run wrote no record of: it copied nothing from it.',
+    );
+  });
+
   it('should render without crashing', () => {
     render(<ComplianceReport />);
     expect(screen.getByTestId('compliance-report')).toBeDefined();

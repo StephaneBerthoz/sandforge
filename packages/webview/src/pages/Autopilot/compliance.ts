@@ -1,0 +1,58 @@
+import type { AutopilotGraph, ComplianceFrameworkType, ExecutionPlan } from '@sandforge/shared';
+
+/**
+ * The locale key of each compliance framework's name, wherever the page says
+ * one. The control panel built its key from the framework's own code, and
+ * drew the key itself for the two whose code is written otherwise.
+ */
+export const FRAMEWORK_LABEL_KEYS: Readonly<Record<ComplianceFrameworkType, string>> = {
+  none: 'autopilot.step3.none',
+  gdpr: 'autopilot.step3.gdpr',
+  ccpa: 'autopilot.step3.ccpa',
+  hipaa: 'autopilot.step3.hipaa',
+  pci_dss: 'autopilot.step3.pciDss',
+  every_personal_field: 'autopilot.step3.everyPersonalField',
+  custom: 'autopilot.step3.custom',
+};
+
+/** What a run anonymizes, counted as the compliance report counts it. */
+export interface AnonymizationCounts {
+  /** The personal fields found in the plan's objects. */
+  readonly detected: number;
+  /** Those the run anonymizes; once it ended, those of the objects it wrote. */
+  readonly anonymized: number;
+  /** The objects those are on. */
+  readonly objects: number;
+  /** All the objects of the plan. */
+  readonly ofObjects: number;
+}
+
+/**
+ * What the run anonymizes: the plan's figures while it goes on, and once it
+ * ended those of the objects it wrote a record of. Undefined without a plan
+ * and its graph: nothing is known then, and a zero would say nothing is
+ * anonymized.
+ *
+ * @param plan - The plan the run copies.
+ * @param graph - Its graph, whose nodes say what the run wrote of each object.
+ * @param ended - Whether the run is over.
+ */
+export function anonymizationCounts(
+  plan: ExecutionPlan | null,
+  graph: AutopilotGraph | null,
+  ended: boolean,
+): AnonymizationCounts | undefined {
+  if (!plan || !graph) return undefined;
+  const planned = plan.anonymizationSummary;
+  const written = graph.nodes.filter(
+    (node) => node.anonymizationRules.length > 0 && node.successCount > 0,
+  );
+  return {
+    detected: planned.totalPiiFields,
+    anonymized: ended
+      ? written.reduce((sum, node) => sum + node.anonymizationRules.length, 0)
+      : planned.totalFieldsToAnonymize,
+    objects: ended ? written.length : planned.objectsWithPii.length,
+    ofObjects: graph.nodes.length,
+  };
+}

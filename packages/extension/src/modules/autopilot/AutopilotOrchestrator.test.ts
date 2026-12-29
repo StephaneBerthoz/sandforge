@@ -14,6 +14,7 @@ import type {
   AutopilotAnonymizationRule,
 } from '@sandforge/shared';
 import { AutopilotExecutor, type ExecutionResult, type InsertFn } from './AutopilotExecutor';
+import { ComplianceEngine } from './ComplianceEngine';
 import type { SaveOutcome } from '../../core/common/existingRecordMatch';
 import type { SmartAnonymizer } from './SmartAnonymizer';
 import type { RecordIdRemapper } from './RecordIdRemapper';
@@ -518,6 +519,46 @@ describe('AutopilotOrchestrator', () => {
         expect.not.objectContaining({ notCovered: expect.anything() }),
       );
       expect(plan.scope).toBeUndefined();
+    });
+  });
+
+  describe('generateReport', () => {
+    it('counts anonymized the fields of the objects the run wrote a record of, and detected them all', () => {
+      const engine = new ComplianceEngine();
+      const reporting = new AutopilotOrchestrator({ ...deps, complianceEngine: engine });
+      const detected = [
+        { objectApiName: 'Contact', fieldApiName: 'Email' },
+        { objectApiName: 'Contact', fieldApiName: 'LastName' },
+        { objectApiName: 'Lead', fieldApiName: 'Email' },
+      ].map(
+        (field) =>
+          ({
+            ...field,
+            fieldLabel: field.fieldApiName,
+            fieldType: 'string',
+            piiCategory: 'PII',
+            detectionMethod: 'field_name',
+            confidence: 1,
+            suggestedMethod: 'fake',
+          }) satisfies PIIFieldDetection,
+      );
+      const profile = engine.buildProfile('gdpr', detected);
+      const written = new Map([
+        ['Contact', 12],
+        // Every lead refused by the target.
+        ['Lead', 0],
+      ]);
+      const report = reporting.generateReport(
+        profile,
+        engine.generateRules(profile),
+        written,
+        'src',
+        'tgt',
+        40,
+      );
+
+      expect(report).toMatchObject({ piiFieldsDetected: 3, piiFieldsAnonymized: 2 });
+      expect(report.entries.map((e) => e.recordsAnonymized)).toEqual([12, 12, 0]);
     });
   });
 
