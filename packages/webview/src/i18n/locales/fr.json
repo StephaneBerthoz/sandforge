@@ -4320,6 +4320,7 @@
       "foundElsewhere": "Trouvées ailleurs",
       "recordsGone": "Enregistrements disparus depuis",
       "recordsNotRead": "Enregistrements non relus",
+      "recordsNotKept": "Dont sans copie gardée",
       "requests": "Requêtes",
       "historyLeft": "Lignes d'historique des champs restantes",
       "anonymizeEverything": "Champs personnels reconnus masqués, leurs règles tirées de l’org",

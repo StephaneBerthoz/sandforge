@@ -13,6 +13,7 @@ import { BackgroundOperationRegistry } from '../../core/engine/BackgroundOperati
 import { ConfigStore } from '../../core/storage/ConfigStore.js';
 import { InMemoryConfigStoreBackend } from '../../test/InMemoryConfigStoreBackend.js';
 import { inboundRequest } from '../../test/mockFactories.js';
+import { AuditTrailStore } from '../../modules/audit/auditTrail.js';
 import { BackupRecordStore } from '../../modules/dataops/BackupRecordStore.js';
 import { attestationJson, attestationMarkdown } from '../../modules/dataops/maskingAttestation.js';
 import { SlicedOrg, type SlicedRow } from '../../test/slicedOrg.js';
@@ -742,6 +743,12 @@ describe('DataOpsHandler — what a masking reads', () => {
             objects: [{ notInSnapshotIds: [LATE] }],
           });
           expect(await verified()).toMatchObject({ verdict: 'incomplete', totals: { notKept: 1 } });
+          // Its entry says the record no copy was kept of apart, and still in the sum.
+          const [entry] = new AuditTrailStore(deps.configStore).list().entries;
+          expect(entry).toMatchObject({
+            action: 'masking_verify',
+            details: { recordsNotRead: 1, recordsNotKept: 1 },
+          });
         });
 
         it('is masked by the resume of a run that keeps none, which counted it', async () => {

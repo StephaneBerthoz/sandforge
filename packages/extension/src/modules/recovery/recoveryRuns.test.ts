@@ -144,6 +144,22 @@ describe('the maskings of a trail', () => {
     expect(second?.verification).toMatchObject({ verdict: 'incomplete', recordsNotRead: 1 });
   });
 
+  it('says apart the records no copy was kept of, when the entry does', () => {
+    const store = new ConfigStore(new InMemoryConfigStoreBackend());
+    store.initialize();
+    const trail = new AuditTrailStore(store);
+    trail.append(masked('run-1', '2026-11-18T09:00:00.000Z'));
+    const read = verified('run-1-snapshot', '2026-11-18T09:05:00.000Z', 'partial');
+    trail.append({
+      ...read,
+      details: { ...read.details, recordsNotRead: 5, recordsNotKept: 3 },
+    } as never);
+
+    const [masking] = maskingsOfTrail(store, 'dataops', () => true);
+
+    expect(masking?.verification).toMatchObject({ recordsNotRead: 5, recordsNotKept: 3 });
+  });
+
   it('gives a resume the verification of the snapshot the run it carries on took', () => {
     const store = new ConfigStore(new InMemoryConfigStoreBackend());
     store.initialize();

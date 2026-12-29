@@ -4320,6 +4320,7 @@
       "foundElsewhere": "Found elsewhere",
       "recordsGone": "Records gone since",
       "recordsNotRead": "Records not read",
+      "recordsNotKept": "Of which no copy was kept",
       "requests": "Requests",
       "historyLeft": "Field history lines left",
       "anonymizeEverything": "Recognized personal fields masked, their rules drawn from the org",

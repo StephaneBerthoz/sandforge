@@ -4320,6 +4320,7 @@
       "foundElsewhere": "Encontrados em outro campo",
       "recordsGone": "Registros sumidos desde então",
       "recordsNotRead": "Registros não lidos",
+      "recordsNotKept": "Deles, sem cópia guardada",
       "requests": "Solicitações",
       "historyLeft": "Linhas do histórico de campos restantes",
       "anonymizeEverything": "Campos pessoais reconhecidos mascarados, suas regras tiradas da org",

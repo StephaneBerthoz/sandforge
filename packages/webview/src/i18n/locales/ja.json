@@ -3992,6 +3992,7 @@
       "foundElsewhere": "他の項目で検出",
       "recordsGone": "その後消えたレコード",
       "recordsNotRead": "読み直せなかったレコード",
+      "recordsNotKept": "うちコピーが保持されなかったレコード",
       "requests": "リクエスト",
       "historyLeft": "残っている項目履歴の行",
       "anonymizeEverything": "認識した個人項目をマスク、ルールは組織から読み取り",

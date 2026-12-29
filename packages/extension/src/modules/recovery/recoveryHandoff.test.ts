@@ -157,7 +157,8 @@ describe('the handoff note of Back into service', () => {
             foundElsewhere: 0,
             historyLeft: 0,
             recordsGone: 1,
-            recordsNotRead: 0,
+            recordsNotRead: 5,
+            recordsNotKept: 3,
           },
         },
       }),
@@ -175,7 +176,7 @@ describe('the handoff note of Back into service', () => {
         'holds a value it held before.\n' +
         '- Records read again: 118; values left in the fields it masked: 0; found elsewhere in ' +
         'their text fields: 0; lines of field history still holding one: 0; gone since: 1; not ' +
-        'read, or no copy of them kept: 0.\n' +
+        'read: 2; no copy of them kept: 3.\n' +
         '- Its attestation, counts and names with no value nor record Id: beside the handoff ' +
         'note of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export ' +
         'attestation on Verify the masking in DataOps.',

@@ -336,7 +336,10 @@ export const recoveryStatusSchema = z
             foundElsewhere: countSchema,
             historyLeft: countSchema.optional(),
             recordsGone: countSchema,
+            /** Those not read, and those the backup holds no copy of. */
             recordsNotRead: countSchema,
+            /** Of those, the ones the backup holds no copy of; absent of a verification before 1.96.0, or of a clone's. */
+            recordsNotKept: countSchema.optional(),
           })
           .optional(),
       })

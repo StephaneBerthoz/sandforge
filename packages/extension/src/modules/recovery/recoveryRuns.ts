@@ -84,6 +84,9 @@ function verificationOf(entry: AuditLogEntry): RecoveryVerification | undefined 
       : {}),
     recordsGone: countOf(details, 'recordsGone'),
     recordsNotRead: countOf(details, 'recordsNotRead'),
+    ...(typeof details?.['recordsNotKept'] === 'number'
+      ? { recordsNotKept: countOf(details, 'recordsNotKept') }
+      : {}),
   };
 }
 

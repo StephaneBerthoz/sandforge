@@ -245,8 +245,11 @@ function maskingLines(
       (found.historyLeft !== undefined
         ? `lines of field history still holding one: ${found.historyLeft}`
         : 'field history not read') +
-      `; gone since: ${found.recordsGone}; not read, or no copy of them kept: ` +
-      `${found.recordsNotRead}.`,
+      `; gone since: ${found.recordsGone}; ` +
+      (found.recordsNotKept !== undefined
+        ? `not read: ${Math.max(found.recordsNotRead - found.recordsNotKept, 0)}; ` +
+          `no copy of them kept: ${found.recordsNotKept}.`
+        : `not read, or no copy of them kept: ${found.recordsNotRead}.`),
     '- Its attestation, counts and names with no value nor record Id: beside the handoff note ' +
       'of `sandforge env apply`, by `sandforge dataops verify --out`, or by Export attestation ' +
       'on Verify the masking in DataOps.',

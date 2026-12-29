@@ -4320,6 +4320,7 @@
       "foundElsewhere": "Anderswo gefunden",
       "recordsGone": "Seitdem verschwundene Datensätze",
       "recordsNotRead": "Nicht gelesene Datensätze",
+      "recordsNotKept": "Davon ohne aufbewahrte Kopie",
       "requests": "Anfragen",
       "historyLeft": "Übrige Zeilen des Feldverlaufs",
       "anonymizeEverything": "Erkannte personenbezogene Felder maskiert, die Regeln aus der Org gelesen",
