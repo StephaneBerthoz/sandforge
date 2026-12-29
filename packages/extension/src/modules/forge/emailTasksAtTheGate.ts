@@ -96,16 +96,20 @@ export function emailTaskRequestsOf(objects: ObjectsAtTheGate): number {
 }
 
 /**
- * What tying emails the run retried wrote sends the target
- * (`stages/EmailsTiedLate.ts`): the task each names before and after, those
- * Salesforce wrote then, and, of the tasks that stand already, which are there
- * and the delete of Salesforce's.
+ * What tying emails an earlier run wrote sends the target at most
+ * (`core/common/lateEmailTies.ts`). Of the emails: the task each names before
+ * and what it holds, the one each names after, which of the first still stand,
+ * whom each is tied to, the tasks Salesforce wrote and what those given hold,
+ * the update and the insert that put them right. Of their people: the tasks
+ * written since, which email names each, those that stood already, which of
+ * these another email names, the delete of the second ones, and which tasks
+ * the run is to write again.
  *
  * @param emails - The emails tied late.
  * @param ties - Their relations that name somebody.
  */
-const lateTieRequests = (emails: number, ties: number): number =>
-  4 * listsOf(emails) + 2 * listsOf(ties);
+export const lateTieRequests = (emails: number, ties: number): number =>
+  emails === 0 ? 0 : 9 * listsOf(emails) + 6 * listsOf(ties);
 
 /** The same, of rows in hand: the emails its relations tie that the run does not write itself. */
 export function lateTieRequestsOf(objects: ObjectsAtTheGate): number {
@@ -137,8 +141,7 @@ export function emailTaskRequestsOfThePlan(objects: readonly ObjectCounted[]): n
   const emails = countOf(objects, EMAIL_MESSAGE);
   const relations = countOf(objects, EMAIL_RELATION);
   const before = objects.find(({ objectApiName }) => objectApiName === EMAIL_MESSAGE)?.leftOut;
-  const late = lateTieRequests(Math.min(before?.writtenBefore ?? 0, relations), relations);
-  const ties = (before?.writtenBefore ?? 0) > 0 ? late : 0;
+  const ties = lateTieRequests(Math.min(before?.writtenBefore ?? 0, relations), relations);
   if (emails === 0) return ties;
   const tasks = countOf(objects, TASK);
   return (

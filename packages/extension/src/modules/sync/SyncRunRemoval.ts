@@ -801,6 +801,23 @@ export async function removeSyncRun(input: SyncRunRemovalInput): Promise<SyncRun
     }
   }
 
+  // What it brought back that the platform had deleted as the run wrote another
+  // in its place is the copy of its source record again: without its pair, the
+  // next run copied that record beside it.
+  if (input.links?.broughtBack && undeleted) {
+    const out = new Set([...undeleted.left, ...(undeleted.gone ?? [])]);
+    const back = bringBack.flatMap(({ ids }) => ids.filter((id) => !out.has(id)));
+    const orgs = { sourceOrgId: run.sourceOrgId, targetOrgId: configTargetOf(run) };
+    try {
+      if (back.length > 0) await input.links.broughtBack(run.configId, orgs, back);
+    } catch (err: unknown) {
+      notes.push(
+        `Which records this removal brought back are copies of the source's could not be kept ` +
+          `(${err instanceof Error ? err.message : String(err)}): the next run of the ` +
+          'configuration may copy them again.',
+      );
+    }
+  }
   // Nor does a later run point a lookup at a record the removal took: its
   // pair leaves the configuration's, whether the removal deleted it or found
   // it gone.

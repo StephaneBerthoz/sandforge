@@ -100,7 +100,12 @@ function writing(
   const source = vi.fn(async (soql: string) => selectRows(tables, soql));
   const reads = vi.fn(async (soql: string) => target.query(soql));
   const stage = new EmailTasks(
-    { source, target: reads, emailFields: async () => EMAIL_FIELDS },
+    {
+      source,
+      target: reads,
+      emailFields: async () => EMAIL_FIELDS,
+      taskFields: async () => TASK_FIELDS,
+    },
     began,
   );
   const owed: unknown[] = [];

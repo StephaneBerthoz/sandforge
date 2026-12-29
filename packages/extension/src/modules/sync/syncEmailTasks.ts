@@ -71,6 +71,8 @@ export interface TaskLinking {
   readonly source?: SoqlQuery;
   /** The copy in the target of a record of the source. */
   readonly copyOf: (sourceId: string) => string | undefined;
+  /** The tasks known to be the platform's, of emails an earlier run copied (`SyncLateTies.free`). */
+  readonly known?: ReadonlySet<string>;
   /** Makes the payloads of the tasks linked what the target is sent. */
   readonly ready: (payloads: Row[]) => void;
   /** Told the tasks linked, each by its source id, before an update writes one. */
@@ -144,6 +146,11 @@ export class SyncEmailTasks {
     const tasks = created(TASK);
     if (!tasks || !created(EMAIL_MESSAGE)) return undefined;
     return new SyncEmailTasks(tasks, created(EMAIL_RELATION), earlier);
+  }
+
+  /** Note tasks of the target that are another's: none is linked to one. */
+  take(ids: Iterable<string>): void {
+    this.links.take(ids);
   }
 
   /** Whether an object is the run's emails, or its tasks. */
@@ -308,6 +315,7 @@ export class SyncEmailTasks {
         updatable: (field) => target?.updatable?.has(field) ?? true,
         ours: (id) => this.before.has(keyOf(id)),
         ...(since ? { since } : {}),
+        ...(linking.known ? { known: linking.known } : {}),
         makeReady: (places, ids) => {
           linking.ready(places.map((place) => own[place].payload));
           linking.linked(places.map((place, i) => [own[place].id, ids[i]] as const));

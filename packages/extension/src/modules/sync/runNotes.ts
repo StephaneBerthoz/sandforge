@@ -19,6 +19,26 @@ export const RUN_NOTES = {
     `${count} email(s) on a case went in without the task they name, for the platform to write ` +
     'it as it ties them to their contacts, and it wrote none: the task is written beside, and ' +
     'only the creation of an email names one.',
+  // The tasks of emails an earlier run copied, which this run tied to their contacts.
+  lateTiesGiven: (tasks: number): string =>
+    `${tasks} task(s) of emails an earlier run copied were deleted by the platform as it tied ` +
+    'those emails to their contacts: the ones it wrote in their place were given what they held.',
+  lateTiesMadeAgain: (tasks: number): string =>
+    `${tasks} task(s) of emails an earlier run copied were deleted by the platform as it tied ` +
+    'those emails to other contacts: made again as they were.',
+  lateTiesDeleted: (tasks: number): string =>
+    `${tasks} task(s) the platform wrote as it tied emails an earlier run copied were deleted: ` +
+    'an earlier run had copied those of their contacts already.',
+  lateTiesLost: (tasks: number, ids: string, why: string): string =>
+    `${tasks} task(s) of emails an earlier run copied were deleted by the platform as it tied ` +
+    `those emails to their contacts, and not made again as they were, ${ids}: ${why}. Look for ` +
+    "them in the target's recycle bin.",
+  lateTiesTwice: (tasks: number, ids: string, why: string): string =>
+    `${tasks} task(s) the platform wrote as it tied emails an earlier run copied stand beside ` +
+    `those an earlier run copied and could not be deleted, for you to delete, ${ids}: ${why}`,
+  lateTiesUnread: (why: string): string =>
+    'The tasks of the emails an earlier run copied, which this run tied to their contacts, were ' +
+    `not all looked up: an email may have its task twice. ${why}`,
   earlierRunsUnread: (why: string): string =>
     `What earlier runs of this configuration wrote could not be read (${why}): ` +
     'a lookup at a record one of them wrote went as the source holds it.',

@@ -94,6 +94,9 @@ export interface SyncOwedLookup {
   source?: string;
 }
 
+/** A copy another stands for: the source record, the copy the platform deleted, and the other. */
+export type SyncCopyReplaced = readonly [source: string, was: string, now: string];
+
 /**
  * What a run reads and adds to of the records earlier runs of its
  * configuration wrote: see the module's comment.
@@ -151,6 +154,18 @@ export interface SyncIdMapStore {
    */
   forget?(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number>;
   /**
+   * Say which copies of an earlier run others now stand for, the platform
+   * having deleted them as a run wrote what they hang on (`syncLateTies`):
+   * told after the pairs of those others, for {@link SyncLinkForgetter.broughtBack}.
+   * Absent from a store that keeps none.
+   */
+  replaced?(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiName: string,
+    replaced: readonly SyncCopyReplaced[],
+  ): Promise<void>;
+  /**
    * The objects whose records earlier runs wrote without the contact of a
    * person account were looked for already (`personLookupsLeftEmpty`), in
    * lower case: once an object and pair of orgs, so that a lookup someone
@@ -174,6 +189,16 @@ export interface SyncLinkForgetter {
    * @returns How many were forgotten.
    */
   forget(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number>;
+  /**
+   * Point the source records whose copy was one of `targetIds` at it again: a
+   * removal took it out of the recycle bin, where the platform had put it as
+   * the run wrote another in its place ({@link SyncIdMapStore.replaced}).
+   * Left without, the next run copied the record beside it. Absent from a
+   * store that keeps none.
+   *
+   * @returns How many are the copies they were.
+   */
+  broughtBack?(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number>;
   /**
    * The pairs kept of the contacts of person accounts whose account in the
    * target is one of `accountIds`. Absent from a store that keeps none.
@@ -280,6 +305,14 @@ const reopenedSchema = z.object({
   i: z.array(idSchema).max(1_000_000),
 });
 
+/** A line of the copies of one object others now stand for: see {@link SyncIdMapStore.replaced}. */
+const replacedSchema = z.object({
+  s: orgSchema,
+  t: orgSchema,
+  o: nameSchema,
+  m: z.array(z.tuple([idSchema, idSchema, idSchema])).max(50_000),
+});
+
 /** A line per removal: the records in the target it took. */
 const forgetSchema = z.object({
   s: orgSchema,
@@ -330,6 +363,8 @@ interface KeptPair {
   linked?: true;
   /** Set on the contact of a person account. */
   person?: SyncPersonPair;
+  /** The copy this one stands for, which the platform deleted. */
+  was?: string;
 }
 
 /** One owed lookup as a file holds it once read: its orgs, its object, and itself. */
@@ -411,6 +446,15 @@ function readPairs(text: string): FileRead {
         if (debt.s === s && debt.t === t && debt.paidBy === u && back.has(idKey(debt.target))) {
           delete debt.paidBy;
         }
+      }
+      continue;
+    }
+    const replaced = replacedSchema.safeParse(value);
+    if (replaced.success) {
+      const { s, t, m } = replaced.data;
+      for (const [source, was, now] of m) {
+        const pair = kept.get(`${s}|${t}|${idKey(source)}`);
+        if (pair && idKey(pair.target) === idKey(now)) pair.was = was;
       }
       continue;
     }
@@ -659,6 +703,58 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     });
   }
 
+  /** See {@link SyncIdMapStore.replaced}. */
+  replaced(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiName: string,
+    replaced: readonly SyncCopyReplaced[],
+  ): Promise<void> {
+    const m = replaced
+      .filter((ids) => ids.every((id) => idSchema.safeParse(id).success))
+      .map(([source, was, now]): [string, string, string] => [source, was, now]);
+    if (m.length === 0 || !nameSchema.safeParse(objectApiName).success) return Promise.resolve();
+    return this.inTurn(configId, async () => {
+      await this.deps.mkdir(this.dir);
+      for (let at = 0; at < m.length; at += 50_000) {
+        const line = {
+          s: orgs.sourceOrgId,
+          t: orgs.targetOrgId,
+          o: objectApiName,
+          m: m.slice(at, at + 50_000),
+        };
+        await this.deps.appendFile(this.fileOf(configId), `${JSON.stringify(line)}\n`);
+      }
+      await this.keepWithinBounds(configId);
+    });
+  }
+
+  /** See {@link SyncLinkForgetter.broughtBack}. Nothing is written when none of them was replaced. */
+  broughtBack(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number> {
+    const back = new Set(targetIds.map(idKey));
+    return this.inTurn(configId, async () => {
+      const byObject = new Map<string, Array<[string, string]>>();
+      let again = 0;
+      for (const { s, t, o, source, was } of (await this.read(configId)).pairs.values()) {
+        if (s !== orgs.sourceOrgId || t !== orgs.targetOrgId) continue;
+        if (was === undefined || !back.has(idKey(was))) continue;
+        const list = byObject.get(o) ?? [];
+        list.push([source, was]);
+        byObject.set(o, list);
+        again++;
+      }
+      for (const [o, pairs] of byObject) {
+        for (let at = 0; at < pairs.length; at += 50_000) {
+          const p = pairs.slice(at, at + 50_000);
+          const line = { s: orgs.sourceOrgId, t: orgs.targetOrgId, o, p };
+          await this.deps.appendFile(this.fileOf(configId), `${JSON.stringify(line)}\n`);
+        }
+      }
+      if (again > 0) await this.keepWithinBounds(configId);
+      return again;
+    });
+  }
+
   /** See {@link SyncIdMapStore.personsLooked}. */
   async personsLooked(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlySet<string>> {
     await this.queue;
@@ -831,9 +927,20 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
         ...(owed.length > 0 ? { d: owed } : {}),
       });
     }
+    // The copies replaced, after the pairs that name what stands for each.
+    const replaced: Array<z.infer<typeof replacedSchema>> = [];
+    for (const { s, t, o, source, was, target } of kept) {
+      if (was === undefined) continue;
+      const last = replaced[replaced.length - 1];
+      if (last?.s === s && last.t === t && last.o === o && last.m.length < 50_000) {
+        last.m.push([source, was, target]);
+      } else {
+        replaced.push({ s, t, o, m: [[source, was, target]] });
+      }
+    }
     const written = `${file}.${process.pid}.tmp`;
     const looked = [...read.personsLooked.values()].map(({ s, t, c }) => ({ s, t, c: [...c] }));
-    const content = [...lines, ...paidBy.values(), ...looked]
+    const content = [...lines, ...replaced, ...paidBy.values(), ...looked]
       .map((line) => `${JSON.stringify(line)}\n`)
       .join('');
     await this.deps.writeFile(written, content);
@@ -870,6 +977,18 @@ export function savedConfigIdMap(
       isSaved(configId) && map.linked ? map.linked(configId, orgs) : new Set<string>(),
     forget: async (configId, orgs, targetIds) =>
       isSaved(configId) && map.forget ? map.forget(configId, orgs, targetIds) : 0,
+    ...(map.replaced
+      ? {
+          replaced: async (
+            configId: string,
+            orgs: SyncLinkOrgs,
+            objectApiName: string,
+            replaced: readonly SyncCopyReplaced[],
+          ) => {
+            if (isSaved(configId)) await map.replaced?.(configId, orgs, objectApiName, replaced);
+          },
+        }
+      : {}),
     ...(map.personsLooked && map.notePersonsLooked
       ? {
           personsLooked: async (configId: string, orgs: SyncLinkOrgs) =>

@@ -84,6 +84,11 @@ export interface EmailTasksSought {
   readonly ours: (email: string) => boolean;
   /** The caller's own from one call to the next: see {@link FirstTasks}. */
   readonly firsts: FirstTasks;
+  /**
+   * Tasks known to be Salesforce's already, by the first characters of their
+   * ids: those it wrote for an email of an earlier run (`lateEmailTies.ts`).
+   */
+  readonly known?: ReadonlySet<string>;
 }
 
 /** What the target holds of the tasks sought. */
@@ -105,7 +110,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const keyOf = (id: unknown): string => text(id).slice(0, 15);
 
 /** A date as SOQL reads one, to the second. */
-const soqlInstant = (date: Date): string => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+export const soqlInstant = (date: Date): string => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
 /**
  * Of `held`, the tasks Salesforce wrote for the emails of `ties`: those the
@@ -113,14 +118,16 @@ const soqlInstant = (date: Date): string => date.toISOString().replace(/\.\d{3}Z
  * email is tied to, unless another email names them.
  *
  * @param taskOf - The task each email names.
+ * @returns By the first characters of the id of each, the email it is of:
+ *   several where the tasks of two emails tell nothing apart.
  */
-async function writtenForTheEmails(
+export async function writtenForTheEmails(
   held: ReadonlyArray<Record<string, unknown>>,
   ties: readonly TieOfTheTarget[],
   taskOf: ReadonlyMap<string, string>,
   { query, taken, firsts }: Pick<EmailTasksSought, 'query' | 'taken' | 'firsts'>,
-): Promise<Array<Record<string, unknown>>> {
-  const named = new Set([...taskOf.values()].map(keyOf));
+): Promise<Map<string, ReadonlySet<string>>> {
+  const named = new Map([...taskOf].map(([email, task]) => [keyOf(task), new Set([email])]));
   const others = new Map<string, Row[]>();
   for (const task of held) {
     if (named.has(keyOf(task['Id']))) {
@@ -133,7 +140,7 @@ async function writtenForTheEmails(
     others.set(who, [...(others.get(who) ?? []), task]);
   }
   const now = new Map(held.map((task) => [keyOf(task['Id']), task]));
-  const beside = new Set<string>();
+  const beside = new Map<string, { id: string; emails: Set<string> }>();
   for (const { email, who, at } of ties) {
     const id = keyOf(taskOf.get(email));
     const asWritten = firsts.get(id);
@@ -146,14 +153,16 @@ async function writtenForTheEmails(
         writtenByOneCall(first, task, { changed }) ||
         writtenByOneCall(first, task, { changed, at })
       ) {
-        beside.add(text(task['Id']));
+        const known = beside.get(keyOf(task['Id']));
+        if (known) known.emails.add(email);
+        else beside.set(keyOf(task['Id']), { id: text(task['Id']), emails: new Set([email]) });
       }
     }
   }
-  const anothers = new Set([...(await emailsNaming(query, beside, () => false)).keys()].map(keyOf));
-  return held.filter(
-    ({ Id: id }) => named.has(keyOf(id)) || (beside.has(text(id)) && !anothers.has(keyOf(id))),
-  );
+  const asked = [...beside.values()].map(({ id }) => id);
+  const anothers = await emailsNaming(query, asked, () => false);
+  for (const task of anothers.keys()) beside.delete(keyOf(task));
+  return new Map([...[...beside].map(([id, { emails }]) => [id, emails] as const), ...named]);
 }
 
 /**
@@ -197,7 +206,8 @@ export async function findEmailTasks(sought: EmailTasksSought): Promise<EmailTas
     });
   });
   // No email of the run names a task: Salesforce wrote none.
-  if (taskOf.size === 0) return { records: new Map(), withoutTheirs };
+  const known = sought.known ?? new Set();
+  if (taskOf.size === 0 && known.size === 0) return { records: new Map(), withoutTheirs };
   const held = await emailTasksOfTheTarget(query, {
     whos,
     named: taskOf.values(),
@@ -213,7 +223,8 @@ export async function findEmailTasks(sought: EmailTasksSought): Promise<EmailTas
   for (const { named } of rows.values()) {
     if (named !== undefined && !answered.has(keyOf(named))) held.push({ Id: named });
   }
-  const theirs = await writtenForTheEmails(held, ties, taskOf, sought);
+  const emailsOfEach = await writtenForTheEmails(held, ties, taskOf, sought);
+  const theirs = held.filter(({ Id: id }) => emailsOfEach.has(keyOf(id)) || known.has(keyOf(id)));
   return { records: pairedEmailTasks(rows, theirs, sought.taken), withoutTheirs };
 }
 
@@ -354,6 +365,7 @@ export class EmailTaskLinks {
    * Salesforce's, twice for one email.
    *
    * @param to.ours - Whether an email is one a run before this one created.
+   * @param to.known - See {@link EmailTasksSought.known}.
    * @param to.makeReady - Makes the payloads of the tasks linked, given by
    *   their places, what the target is sent: of a writer whose insert does so
    *   to the rows it sends alone. Told with them the target's tasks, before
@@ -364,7 +376,7 @@ export class EmailTaskLinks {
   async link(
     tasks: readonly TaskToWrite[],
     to: Pick<EmailTasksSought, 'ties' | 'query' | 'readable'> &
-      Partial<Pick<EmailTasksSought, 'ours'>> &
+      Partial<Pick<EmailTasksSought, 'ours' | 'known'>> &
       EmailTasksGiving & {
         readonly makeReady?: (indexes: number[], records: string[]) => Promise<void> | void;
         readonly since?: Date;
@@ -384,6 +396,7 @@ export class EmailTaskLinks {
         ...(to.readable ? { readable: to.readable } : {}),
         ours: (email) => this.ours.has(keyOf(email)) || to.ours?.(email) === true,
         firsts: this.firsts,
+        ...(to.known ? { known: to.known } : {}),
         began: to.since !== undefined && to.since < this.began ? to.since : this.began,
         taken: (id) => this.taken.has(keyOf(id)),
       });

@@ -392,7 +392,7 @@ function inLists(values: readonly unknown[], perQuery: number): string[][] {
 }
 
 /** The {@link STAMP_FIELDS} of a record read with them. */
-function stampOf(record: Readonly<Record<string, unknown>>): HeldStamp | undefined {
+export function stampOf(record: Readonly<Record<string, unknown>>): HeldStamp | undefined {
   const { Id: id, LastModifiedDate: at, LastModifiedById: by } = record;
   if (typeof id !== 'string' || typeof at !== 'string') return undefined;
   return { id, at, ...(typeof by === 'string' ? { by } : {}) };

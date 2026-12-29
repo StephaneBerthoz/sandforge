@@ -221,6 +221,11 @@ export const SyncWriteCheckCard: React.FC<SyncWriteCheckCardProps> = ({
                   {t('sync.writeCheck.tasksLinked', { count: check.tasksLinked ?? 0 })}
                 </p>
               )}
+              {(check.emailsTiedLate ?? 0) > 0 && (
+                <p className="text-text-secondary" data-testid="sync-write-check-emails-tied-late">
+                  {t('sync.writeCheck.emailsTiedLate', { count: check.emailsTiedLate ?? 0 })}
+                </p>
+              )}
               {/* The contacts it writes with person accounts, and the accounts
                   the run gives what they hold. */}
               {(check.personContactsLinked ?? 0) > 0 && (

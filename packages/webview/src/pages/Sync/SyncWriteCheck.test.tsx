@@ -168,6 +168,16 @@ describe('SyncWriteCheckCard', () => {
     );
   });
 
+  it('says the emails of earlier runs the run ties to their contacts, whose tasks the platform writes again', () => {
+    render(<SyncWriteCheckCard check={{ ...PAST_EMAILS, emailsTiedLate: 2 }} />);
+
+    expect(screen.getByTestId('sync-write-check-emails-tied-late').textContent).toBe(
+      'Beside them, up to 2 emails an earlier run copied may be tied to their contacts: the ' +
+        'platform deletes the task each names and writes one a contact. The run gives that one ' +
+        'what the task deleted held, or deletes it where the contact has theirs already.',
+    );
+  });
+
   it('says the relations the platform makes with the contacts, told apart or counted among the records to write', () => {
     const { unmount } = render(
       <SyncWriteCheckCard check={{ ...PAST_EMAILS, relationsLinked: 4 }} />,

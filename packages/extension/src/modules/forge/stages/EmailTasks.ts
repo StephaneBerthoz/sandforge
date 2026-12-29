@@ -79,6 +79,8 @@ export interface EmailTasksAsk {
   readonly target: SoqlQuery;
   /** The fields an org has of an email. */
   readonly emailFields: (org: 'source' | 'target') => Promise<readonly FieldInfo[]>;
+  /** The fields the target has of a task. */
+  readonly taskFields: () => Promise<readonly FieldInfo[]>;
 }
 
 /** What the target takes of a task. */
@@ -152,7 +154,11 @@ export class EmailTasks {
   private readonly awaited = new Map<string, number>();
   private notLookedUp = false;
   /** The emails of the run this one retries that this one ties. */
-  readonly tiedLate = new EmailsTiedLate((soql) => this.ask.target(soql), this.taken);
+  readonly tiedLate = new EmailsTiedLate(
+    (soql) => this.ask.target(soql),
+    () => this.ask.taskFields(),
+    this.taken,
+  );
 
   /**
    * @param ask - The run's two orgs.
@@ -180,7 +186,9 @@ export class EmailTasks {
       if (Number.isFinite(at) && at < this.began.getTime()) this.began = new Date(at);
     }
     const take = (sourceId: string, targetId: string): void => {
-      if (sourceId.startsWith(TASK_KEY_PREFIX)) this.taken.add(targetId.slice(0, 15));
+      if (!sourceId.startsWith(TASK_KEY_PREFIX)) return;
+      this.taken.add(targetId.slice(0, 15));
+      this.tiedLate.wroteBefore(sourceId, targetId);
     };
     const wrote = (sourceId: string, targetId: string): void => {
       take(sourceId, targetId);
@@ -444,6 +452,7 @@ export class EmailTasks {
       began: this.began,
       ours: (id) => this.emailsBefore.has(id.slice(0, 15)) || remapper.createdTarget(id),
       firsts: this.firsts,
+      known: this.tiedLate.free,
       taken: (id) => this.taken.has(id.slice(0, 15)) || remapper.createdTarget(id),
     });
   }

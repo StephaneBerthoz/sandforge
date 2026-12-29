@@ -515,9 +515,11 @@ describe('the tasks of an email a clone ties to its contacts', () => {
       expect(saidOf(summary)).toContain(
         `${twice} deleted: the run retried had written them already.`,
       );
-      // One call deletes them: the gate announced it, and at most two reads more.
+      // The gate announced the most it could ask: nothing was given nor made again here.
       if (source['Case'].length > 0) {
-        expect([1, 2, 3]).toContain((asked.told?.writeReads ?? 0) - asked.after);
+        const more = (asked.told?.writeReads ?? 0) - asked.after;
+        expect(more).toBeGreaterThanOrEqual(0);
+        expect(more).toBeLessThanOrEqual(12);
       }
     },
   );
@@ -536,11 +538,15 @@ describe('the tasks of an email a clone ties to its contacts', () => {
     target.insert = insert;
 
     // Tied to Lee, the email loses the task it names, Kim's, with its words.
-    await run({ target, options: { writtenBefore: first.summary.remapTable, retried: {} } });
+    const { asked } = await run({
+      target,
+      options: { writtenBefore: first.summary.remapTable, retried: {} },
+    });
 
     expect(target.tied()).toHaveLength(2);
     expect(target.deleted).toHaveLength(1);
     expect(tasksHeld(target)).toEqual(AS_THE_SOURCE);
+    expect(asked.after).toBeLessThanOrEqual(asked.told?.writeReads ?? 0);
   });
 
   it('are said to stand twice after such a Retry when the target keeps Salesforce’s', async () => {

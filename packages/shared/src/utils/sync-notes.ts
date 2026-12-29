@@ -303,6 +303,12 @@ const SENTENCES: readonly Wording[] = [
       'written.',
   ),
   wording(
+    'syncNotes.emailsTiedLate',
+    '{{count}} email(s) an earlier run copied would be tied to their contacts: as it ties one, ' +
+      'the platform deletes the task it names and writes one a contact. The run would give that ' +
+      'one what the task deleted held, and delete the one of a contact who has theirs already.',
+  ),
+  wording(
     'syncNotes.relationsMade',
     '{{count}} record(s) would be linked to the relation the platform makes with their contact, ' +
       'for its account, not inserted.',

@@ -78,6 +78,51 @@ describe('SyncIdMap', () => {
     expect(statSync(join(dir, SYNC_LINKS_DIR, 'cfg-1.ndjson')).size).toBe(size);
   });
 
+  it('points a source record at the copy another stood for once a removal brings it back', async () => {
+    const map = new SyncIdMap({
+      ...(nodeSyncIdMap(dir) as unknown as { deps: SyncIdMapDeps }).deps,
+      compactBytes: 600,
+    });
+    const [source, was, now] = [fakeId('00T', 1), fakeId('00T', 901), fakeId('00T', 911)];
+    const other = [fakeId('00T', 2), fakeId('00T', 902)] as const;
+    const later = Array.from({ length: 10 }, (_, n) => {
+      return [fakeId('003', n), fakeId('003', 900 + n)] as const;
+    });
+    for (const orgs of [ORGS, OTHER_TARGET]) {
+      await map.record('cfg-1', orgs, 'Task', [[source, was], other]);
+      // The platform deleted it, and wrote another in its place.
+      await map.forget('cfg-1', orgs, [was]);
+      await map.record('cfg-1', orgs, 'Task', [[source, now]]);
+      await map.replaced('cfg-1', orgs, 'Task', [[source, was, now]]);
+    }
+    // Written again whole since.
+    await map.record('cfg-1', ORGS, 'Contact', later);
+    expect((await map.load('cfg-1', ORGS)).get(source.slice(0, 15))).toBe(now);
+
+    expect(await map.broughtBack('cfg-1', ORGS, [other[1]])).toBe(0);
+    expect(await map.broughtBack('cfg-1', ORGS, [was])).toBe(1);
+    expect(await map.forget('cfg-1', ORGS, [now])).toBe(0);
+
+    const read = await map.load('cfg-1', ORGS);
+    expect(read.get(source.slice(0, 15))).toBe(was);
+    expect(read.size).toBe(12);
+    expect((await map.load('cfg-1', OTHER_TARGET)).get(source.slice(0, 15))).toBe(now);
+  });
+
+  it('says of a copy replaced nothing once its source record has another still', async () => {
+    const map = nodeSyncIdMap(dir);
+    const [source, was, now] = [fakeId('00T', 1), fakeId('00T', 901), fakeId('00T', 911)];
+    await map.record('cfg-1', ORGS, 'Task', [[source, now]]);
+    await map.replaced('cfg-1', ORGS, 'Task', [
+      [source, was, now],
+      ['not an id', was, now],
+    ]);
+    await map.record('cfg-1', ORGS, 'Task', [[source, fakeId('00T', 921)]]);
+
+    expect(await map.broughtBack('cfg-1', ORGS, [was])).toBe(0);
+    expect((await map.load('cfg-1', ORGS)).get(source.slice(0, 15))).toBe(fakeId('00T', 921));
+  });
+
   it('reads past a line a closed window cut short, and keeps no pair that is not of ids', async () => {
     const map = nodeSyncIdMap(dir);
     await map.record('cfg-1', ORGS, 'Account', [

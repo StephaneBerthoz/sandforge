@@ -45,6 +45,7 @@ import {
 } from './SyncOrchestrator.js';
 import { emailRelationNotes } from './syncEmailRelations.js';
 import { tasksLinkedNote } from './syncEmailTasks.js';
+import { emailsTiedLateNote } from './syncLateTies.js';
 import { linesPricedApart } from './syncLineCurrencies.js';
 import {
   matchKeyNotReadMessage,
@@ -253,6 +254,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
         leftToThePlatformNote(2, why('tracked change', undefined, 'FeedItemId')),
         rolesLinkedNote(3),
         tasksLinkedNote(4),
+        emailsTiedLateNote(2),
       ).map(({ key, params }) => [key.replace('syncNotes.', ''), params.count]),
     ).toEqual([
       ['trackedChanges', 1],
@@ -263,6 +265,7 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       ['underTrackedChanges', 2],
       ['rolesLinked', 3],
       ['tasksLinked', 4],
+      ['emailsTiedLate', 2],
     ]);
     expect(
       wordsOf(
@@ -845,6 +848,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
       run(
         rolesMadeAlikeWords(2),
         RUN_NOTES.emailsWithoutTheirTask(3),
+        RUN_NOTES.lateTiesGiven(1),
+        RUN_NOTES.lateTiesMadeAgain(1),
+        RUN_NOTES.lateTiesDeleted(2),
+        RUN_NOTES.lateTiesLost(1, '00T000000000001AAA', why),
+        RUN_NOTES.lateTiesTwice(2, '00T000000000001AAA, 00T000000000002AAA', why),
+        RUN_NOTES.lateTiesUnread(why),
         RUN_NOTES.hangingFromUnread('Contact', why),
         RUN_NOTES.relationsDeletedFirst(1),
         RUN_NOTES.goneWithTheirsUnknown(3, 'Contact', 'Account'),
@@ -857,6 +866,12 @@ describe('the notes of a simulation and of a run, as the panel tells them', () =
     ).toEqual([
       ['rolesAlike', { count: 2 }],
       ['emailsWithoutTheirTask', { count: 3 }],
+      ['lateTiesGiven', { count: 1 }],
+      ['lateTiesMadeAgain', { count: 1 }],
+      ['lateTiesDeleted', { count: 2 }],
+      ['lateTiesLost', { count: 1, ids: '00T000000000001AAA', why }],
+      ['lateTiesTwice', { count: 2, ids: '00T000000000001AAA, 00T000000000002AAA', why }],
+      ['lateTiesUnread', { why }],
       ['hangingFromUnread', { object: 'Contact', why }],
       ['relationsDeletedFirst', { count: 1 }],
       ['goneWithTheirsUnknown', { count: 3, object: 'Contact', parent: 'Account' }],

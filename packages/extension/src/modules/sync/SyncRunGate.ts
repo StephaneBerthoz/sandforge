@@ -111,6 +111,7 @@ import { RELATION_READS_PER_STATEMENT } from './directRelations.js';
 import { PERSON_CONTACT_READS_PER_STATEMENT } from './personContacts.js';
 import { EMAIL_RELATION, emailRelationReads } from '../../core/common/emailRelations.js';
 import { emailTaskCallsOf, emailTaskRequestsOf } from './syncEmailTasks.js';
+import { lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import type { SyncHeldBackObject } from './syncHeldBack.js';
 import {
   heldPlanOf,
@@ -257,6 +258,12 @@ export interface SyncCountedWrite {
    * Absent when none.
    */
   emailsCopied?: number;
+  /**
+   * The emails an earlier run copied that the relations this one writes may
+   * tie to their contacts, at most ({@link SyncWriteCheck.emailsTiedLate}):
+   * what putting their tasks right sends (`syncLateTies`). Absent when none.
+   */
+  emailsTiedLate?: number;
   /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account: not in `objects`, and said apart
@@ -560,6 +567,7 @@ export function syncRequestsPastTheGate(
     | 'owedLookups'
     | 'currenciesRead'
     | 'emailsCopied'
+    | 'emailsTiedLate'
   >,
   path: {
     bulkThreshold?: number;
@@ -654,6 +662,8 @@ export function syncRequestsPastTheGate(
   requests += emailRelationReads(creating(EMAIL_RELATION)?.rows ?? 0);
   // The tasks the platform writes for the run's emails, found and given their fields.
   requests += emailTaskRequestsOf(counted.objects, counted.emailsCopied);
+  // Those of the emails an earlier run copied that this one ties, put right.
+  requests += lateTieRequests(counted.emailsTiedLate ?? 0, creating(EMAIL_RELATION)?.rows ?? 0);
   const given = emailTaskCallsOf(counted.objects, counted.emailsCopied);
   if (given.length > 0) {
     overwritten = true;
@@ -1146,6 +1156,7 @@ export async function measureSyncWrite(
     ...((counted.tasksByThePlatform ?? 0) > 0
       ? { tasksByThePlatform: counted.tasksByThePlatform }
       : {}),
+    ...((counted.emailsTiedLate ?? 0) > 0 ? { emailsTiedLate: counted.emailsTiedLate } : {}),
     ...((counted.personContactsLinked ?? 0) > 0
       ? { personContactsLinked: counted.personContactsLinked }
       : {}),

@@ -994,3 +994,57 @@ describe('removeSyncRun, of a run that gave person accounts of an earlier run wh
     expect(links.forget.mock.calls).toEqual([['cfg-1', orgs, [ADAS]]]);
   });
 });
+
+describe('removeSyncRun, of a run that wrote a task where the platform had deleted one of an earlier run', () => {
+  const [WAS, NOW, LOST] = [fakeId('00T', 1), fakeId('00T', 2), fakeId('00T', 3)];
+  const orgs = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+  /** The task the run wrote, the one deleted then, in the recycle bin, and one that left it. */
+  const removed = async (broughtBack: (...of: unknown[]) => Promise<number>) => {
+    const org = new MemoryRestoreOrg({});
+    org.add('Task', { Id: WAS }, minutesAgo(20));
+    org.trash('Task', WAS);
+    org.add('Task', { Id: NOW }, minutesAgo(10));
+    const told: string[] = [];
+    const { result, notes } = await removeSyncRun({
+      run: {
+        ...run(),
+        lastWriteAt: minutesAgo(10),
+        created: [{ objectApiName: 'Task', ids: [NOW] }],
+        deleted: [{ objectApiName: 'Task', ids: [WAS, LOST] }],
+      },
+      org,
+      includeChanged: false,
+      store: stateStore(),
+      undelete: (ids) => org.undelete(ids),
+      links: {
+        broughtBack: async (...of: Parameters<typeof broughtBack>) => {
+          told.push(`back ${JSON.stringify(of)}`);
+          return broughtBack(...of);
+        },
+        forget: async (_config, _orgs, ids) => {
+          told.push(`forgotten ${ids.join()}`);
+          return ids.length;
+        },
+      },
+    });
+    expect(org.all('Task').map(({ Id }) => Id)).toEqual([WAS]);
+    expect(result.undeleted).toEqual([expect.objectContaining({ undeleted: 1, goneForGood: 1 })]);
+    return { told, notes };
+  };
+
+  it('has its source record be that of the one it brings back, before the other is forgotten', async () => {
+    const { told, notes } = await removed(async () => 1);
+    expect(told).toEqual([`back ${JSON.stringify(['cfg-1', orgs, [WAS]])}`, `forgotten ${NOW}`]);
+    expect(notes).toEqual([]);
+  });
+
+  it('says that the next run may copy it again when that could not be kept', async () => {
+    const { told, notes } = await removed(async () => {
+      throw new Error('no space left on device');
+    });
+    expect(told).toContain(`forgotten ${NOW}`);
+    expect(notes).toEqual([
+      expect.stringMatching(/could not be kept \(no space left on device\).*may copy them again/),
+    ]);
+  });
+});

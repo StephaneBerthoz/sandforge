@@ -55,7 +55,12 @@ import {
 import { SYNC_EARLIER_RUN_OPEN, earlierRunOpenOf, type EarlierRuns } from './earlierRunOpen.js';
 import { EarlierCopies, copiesHoldingValues } from './linkedToCopies.js';
 import { SYNC_ALREADY_RUNNING, type SyncRunLock } from './syncRunLock.js';
-import type { SyncIdMapStore, SyncLinkPair, SyncOwedLookup } from './SyncIdMap.js';
+import type {
+  SyncCopyReplaced,
+  SyncIdMapStore,
+  SyncLinkPair,
+  SyncOwedLookup,
+} from './SyncIdMap.js';
 import type { ConflictResolver } from './ConflictResolver';
 import type { FieldMappingService } from './FieldMapping';
 import type { TransformPipeline } from './TransformPipeline';
@@ -152,6 +157,15 @@ import {
   writesEmailRelations,
 } from './syncEmailRelations.js';
 import { SyncEmailTasks, tasksLinkedNote, tasksThePlatformMayWrite } from './syncEmailTasks.js';
+import {
+  SyncLateTies,
+  emailsOfEarlierRuns,
+  emailsTiedLate,
+  emailsTiedLateAtMost,
+  emailsTiedLateNote,
+  withLateTies,
+  type SyncLateTiesSettled,
+} from './syncLateTies.js';
 import { relationsOfEmails } from '../../core/common/emailTasks.js';
 import { TIED_TO } from '../../core/common/emailRelations.js';
 import type { TargetByKeyFn } from './targetByKey.js';
@@ -260,6 +274,8 @@ import {
   OPPORTUNITY_CONTACT_ROLE,
   PERSON_ACCOUNT_FLAG,
   RowsLeftToThePlatform,
+  TASK,
+  TASK_RELATION,
   isPersonAccountField,
   leftToThePlatformNote,
   lookupsThePlatformFills,
@@ -699,6 +715,8 @@ interface RunContext {
   matchKeys?: SyncWriteRun['matchKeys'];
   /** Of a run that creates emails and tasks: which of these the platform writes itself. */
   emailTasks?: SyncEmailTasks;
+  /** Of a run that writes relations of emails: those it ties that an earlier run copied. */
+  lateTies?: SyncLateTies;
   /** Writes the tasks named by emails about to be written, which name their copies. */
   writeTasksFirst?: (ids: readonly string[]) => Promise<void>;
   /**
@@ -1460,8 +1478,9 @@ function lookupPassesOf(
  *   are created (`createOnly`), and the
  *   relations it takes the platform's for, where the rows told them
  *   (`relationsLinked`); the contacts of person accounts it ties to those of
- *   their accounts, and the accounts it gives their fields (`persons`); and
- *   what copying its files sends (`files`, `plannedFileRequests`).
+ *   their accounts, and the accounts it gives their fields (`persons`);
+ *   what copying its files sends (`files`, `plannedFileRequests`); and the
+ *   copies of earlier runs, whose emails it may tie (`earlier`).
  */
 function countedWriteOf(
   objects: readonly SyncObjectConfig[],
@@ -1484,6 +1503,7 @@ function countedWriteOf(
     relationsLinked?: number;
     persons?: PersonContactsCounted;
     files?: number;
+    earlier?: ReadonlyMap<string, string>;
   } = {},
 ): GateInput {
   let personContactsLinked = 0;
@@ -1566,6 +1586,7 @@ function countedWriteOf(
   const tasks = tasksThePlatformMayWrite(written);
   // The emails an earlier run wrote, whose tasks this one may still write.
   const emailsCopied = copied.get(EMAIL_MESSAGE)?.size ?? 0;
+  const tiedLate = emailsTiedLateAtMost(emailsOfEarlierRuns(past.earlier), written);
   const personsUpdated =
     personContactsLinked > 0 ? Math.min(past.persons?.updated ?? 0, personContactsLinked) : 0;
   // Read again under a lease that assigns, one describe each, whatever rows
@@ -1584,6 +1605,7 @@ function countedWriteOf(
     ...(relationsOut > 0 ? { relationsLinked: relationsOut } : {}),
     ...(tasks > 0 ? { tasksByThePlatform: tasks } : {}),
     ...(emailsCopied > 0 ? { emailsCopied } : {}),
+    ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
     ...(personContactsLinked > 0 ? { personContactsLinked } : {}),
     ...(personsUpdated > 0
       ? {
@@ -2054,6 +2076,7 @@ export class SyncOrchestrator {
               deltaLoad,
             ),
             ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
+            ...(earlier.links ? { earlier: earlier.links } : {}),
           },
         ),
         copied,
@@ -2153,6 +2176,16 @@ export class SyncOrchestrator {
             linksUnkept ??= err instanceof Error ? err.message : String(err);
           },
         ),
+      );
+    };
+    /** Which copies of an earlier run others stand for now, kept after their pairs. */
+    const keepReplaced = (objectApiName: string, replaced: readonly SyncCopyReplaced[]): void => {
+      if (!idMap?.replaced || replaced.length === 0) return;
+      const keep = idMap.replaced.bind(idMap);
+      linksKept = linksKept.then(() =>
+        keep(config.id, orgs, objectApiName, replaced).catch((err: unknown) => {
+          linksUnkept ??= err instanceof Error ? err.message : String(err);
+        }),
       );
     };
     /** The record of the target each row was linked to, by object and source id. */
@@ -2746,6 +2779,7 @@ export class SyncOrchestrator {
         : {}),
       account: accountWrittenBy(sortedObjects),
       ...(emailTasks && !before ? { emailTasks, writeTasksFirst } : {}),
+      ...(lateTies ? { lateTies } : {}),
     });
     /** Told what a write did, for what the run keeps of it. */
     const whenWritten = (
@@ -2826,9 +2860,48 @@ export class SyncOrchestrator {
         result,
       );
     };
+    /** The run's emails an earlier run copied, tied by the relations this one writes. */
+    const lateTies = SyncLateTies.of(
+      sortedObjects.filter(({ objectApiName }) => !leftOutOfRun.has(objectApiName)),
+      earlier.links,
+      this.deps.queryTargetRows,
+      this.deps.describeTargetFields,
+    );
+    let tiedLate: SyncLateTiesSettled | undefined;
+    /** Put right the tasks of those the write of `objectConfig`, its relations, just tied. */
+    const settleLateTies = async (objectConfig: SyncObjectConfig): Promise<void> => {
+      if (!lateTies || !writesEmailRelations(objectConfig)) return;
+      const tasks: SyncObjectConfig = {
+        ...deleteConfigOf(TASK, emailTasks?.tasks),
+        operation: 'insert',
+      };
+      tiedLate = await lateTies.settle({
+        dataSync: this.deps.dataSync,
+        tasks,
+        ...(this.deps.madeForTheRun ? { madeForTheRun: this.deps.madeForTheRun } : {}),
+        deleted: (ids, held) => noteDeleted(TASK, ids, held),
+        written: (outcomes, sourceIds) => {
+          noteCreated(tasks, outcomes);
+          noteLinks(tasks, outcomes, sourceIds);
+          sourceIds.forEach((sourceId, at) => {
+            const { id } = outcomes[at];
+            if (sourceId !== undefined && id !== undefined) links.noteWritten(sourceId, id);
+          });
+        },
+        replaced: (replaced) => keepReplaced(TASK, replaced),
+      });
+      emailTasks?.take(tiedLate.taken);
+      copied = await this.copiedLessTheTasksGone(config, sortedObjects, earlier.links, copied, {
+        ...tiedLate,
+        tasks: tasks.objectApiName,
+      });
+    };
     /** An object's result, with what the run did of its tasks out of their turn. */
-    const joined = (result: SyncObjectResult): SyncObjectResult =>
-      emailTasks?.joined(result) ?? result;
+    const joined = (result: SyncObjectResult): SyncObjectResult => {
+      const said = writesEmailRelations(result) ? tiedLate : undefined;
+      if (said) tiedLate = undefined;
+      return withLateTies(emailTasks?.joined(result) ?? result, said);
+    };
     /** Say what the run did of its tasks, where it ends before their turn. */
     const sayTasksWritten = async (): Promise<void> => {
       if (emailTasks?.unsaid) await push(joined(createEmptyResult(emailTasks.tasks)));
@@ -2956,7 +3029,10 @@ export class SyncOrchestrator {
           copied.get(objectConfig.objectApiName),
           whenLookupsWait(objectConfig),
         );
+        if (synced !== NOT_WRITTEN) await settleLateTies(objectConfig);
       } catch (err: unknown) {
+        // What it sent before it stopped may have tied emails of earlier runs.
+        await settleLateTies(objectConfig);
         // The cancel stopped the object's write: an aborted upload wrote none
         // of it, and a REST write stopped before one of its batches wrote the
         // records before. What it wrote stays in the org, so it is counted,
@@ -2964,7 +3040,9 @@ export class SyncOrchestrator {
         // like the ones after it.
         if (err instanceof WriteCancelledError) {
           const stopped = joined(withRowsLeftOut(resultOfStopped(objectConfig, err), leftOut));
-          if (stopped.processed > 0 || stopped.skipped > 0) await push(withPlan(stopped));
+          if (stopped.processed > 0 || stopped.skipped > 0 || stopped.emailTasksLeft) {
+            await push(withPlan(stopped));
+          }
           return stopHere(sortedObjects.slice(index));
         }
         /*
@@ -4246,6 +4324,34 @@ export class SyncOrchestrator {
   }
 
   /**
+   * `copied`, less what went as the run tied emails an earlier run copied: the
+   * tasks the platform deleted and none stands for, which their turn writes
+   * again, and the relations of the ones another stands for, deleted with them.
+   */
+  private async copiedLessTheTasksGone(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    earlier: ReadonlyMap<string, string> | undefined,
+    copied: AlreadyCopied,
+    { lost, moved, tasks }: Pick<SyncLateTiesSettled, 'lost' | 'moved'> & { tasks: string },
+  ): Promise<AlreadyCopied> {
+    const less = new Map(copied);
+    const left = copied.get(tasks);
+    if (left && lost.length > 0) {
+      const gone = new Set(lost.map(idKeyOf));
+      less.set(tasks, new Set([...left].filter((id) => !gone.has(id))));
+    }
+    if (!moved) return less;
+    for (const object of objects) {
+      const name = object.objectApiName;
+      if (name !== TASK_RELATION || !less.has(name)) continue;
+      const again = await this.alreadyCopiedOf(config, [object], earlier).catch(() => undefined);
+      if (again) less.set(name, again.get(name) ?? new Set());
+    }
+    return less;
+  }
+
+  /**
    * The objects in the order the run writes them (`syncWriteOrder`): the
    * parents a lookup of an object names before it, read from the target's
    * describe of each; and, from the same describes, the objects the target
@@ -4849,6 +4955,7 @@ export class SyncOrchestrator {
                   OwnWritesOfRun.of(config, this.deps.ownWrites, this.deps.queryTargetRows) !==
                   undefined,
                 ...(filePlan ? { files: plannedFileRequests(filePlan, earlier.links) } : {}),
+                ...(earlier.links ? { earlier: earlier.links } : {}),
               },
             ),
             copied,
@@ -5004,6 +5111,7 @@ export class SyncOrchestrator {
       delete check.relationsByThePlatform;
       delete check.relationsLinked;
       delete check.tasksByThePlatform;
+      delete check.emailsTiedLate;
       delete check.personContactsLinked;
       delete check.personAccountsUpdated;
       const persons = objects.find((object) => isContact(object) && object.personContacts);
@@ -5020,6 +5128,7 @@ export class SyncOrchestrator {
       const linkedTasks = linkedOf('writtenByThePlatform', (name) => name === tasksObject);
       const linkedRoles = linkedOf('writtenByThePlatform', (name) => name !== tasksObject);
       const linkedRelations = linkedOf('directRelations');
+      const tiedLate = objects.find((object) => object.emailsTiedLate)?.emailsTiedLate ?? 0;
       // Counted from the source as the gate counted them, less what the
       // reading found linked rather than what the gate told.
       const toldApart = new Map([
@@ -5067,6 +5176,7 @@ export class SyncOrchestrator {
         ...(linkedRoles > 0 ? { rolesLinked: linkedRoles } : {}),
         ...(linkedRelations > 0 ? { relationsLinked: linkedRelations } : {}),
         ...(linkedTasks > 0 ? { tasksLinked: linkedTasks } : {}),
+        ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
         ...(linkedPersons > 0 ? { personContactsLinked: linkedPersons } : {}),
         ...(accountsUpdated > 0 ? { personAccountsUpdated: accountsUpdated } : {}),
         ...(notWritten > 0 ? { notWritten } : {}),
@@ -5231,6 +5341,10 @@ export class SyncOrchestrator {
       true,
     );
     if (writesEmailRelations(objectConfig)) run.emailTasks?.noteTied(emails.prepared.sources);
+    // The emails an earlier run copied that they tie, whose tasks the platform writes again.
+    const tiedLate = writesEmailRelations(objectConfig)
+      ? emailsTiedLate(emails.prepared, (id) => run.links.earlierCopyOf(id))
+      : 0;
     // The tasks the platform is to write with the emails, or as it ties them.
     const theirs = run.emailTasks?.isTasks(objectConfig)
       ? run.emailTasks.simulated(emails.prepared, run.links)
@@ -5622,6 +5736,7 @@ export class SyncOrchestrator {
         ? { writtenByThePlatform: roles.linked + theirs.linked }
         : {}),
       ...simulatedDirectRelations(relations.linked),
+      ...(tiedLate > 0 ? { emailsTiedLate: tiedLate } : {}),
       ...(personsSaid
         ? {
             personContacts: {
@@ -5648,6 +5763,7 @@ export class SyncOrchestrator {
         ...relations.notes,
         ...(personsSaid ? personContactsNotes(objectConfig, personsSaid, personsSaid.fields) : []),
         ...emailRelationNotes(emails.said),
+        ...(tiedLate > 0 ? [emailsTiedLateNote(tiedLate)] : []),
         ...outcome.notes,
         ...(repeated?.notes ?? []),
         ...(keyRefused?.notes ?? []),
@@ -5955,6 +6071,10 @@ export class SyncOrchestrator {
     );
     // And the relations of emails go tied to a record the target holds, or not.
     const emails = await this.emailRelationsTied(objectConfig, persons.prepared, run, leftOut);
+    // Of the emails they tie, the tasks of those an earlier run copied are noted first.
+    if (run.lateTies && writesEmailRelations(objectConfig)) {
+      await run.lateTies.about(emails.prepared, (id) => run.links.targetOf(id));
+    }
     if (emails.linked.size > 0) {
       onWritten?.(
         [...emails.linked.values()].map((id) => ({ success: false, errors: [], existingId: id })),
@@ -6045,13 +6165,15 @@ export class SyncOrchestrator {
     // watermark (`ObjectRead.lookupsUnset`).
     const settles = run.conflictsSettled !== undefined && prepared.conflicts.length > 0;
     const emailTasks = run.emailTasks?.isEmails(objectConfig) ? run.emailTasks : undefined;
-    if (written || onWritten || onLookupsToSet || read || settles || emailTasks) {
+    const { lateTies } = run;
+    if (written || onWritten || onLookupsToSet || read || settles || emailTasks || lateTies) {
       // A run that copies files needs each record the write took, and its id
       // in the target: the files of a record go to its copy there. A run that
       // keeps what it creates needs each record the write created. One that
       // settles conflicts counts those of the records the target took.
       const note = (outcomes: readonly OperationOutcome[], held?: ReadonlySet<string>): void => {
         emailTasks?.noteEmails(objectConfig, outcomes, sourceIds);
+        lateTies?.noteEmails(objectConfig, outcomes);
         outcomes.forEach((outcome, at) => {
           const sourceId = sourceIds[at];
           if (written && outcome.success && outcome.id && sourceId) {
@@ -6803,6 +6925,7 @@ export class SyncOrchestrator {
       ...(query ? { query } : {}),
       ...(source ? { source } : {}),
       copyOf: (id) => links.targetOf(id),
+      ...(run.lateTies ? { known: run.lateTies.free } : {}),
       ready: (payloads) => {
         if (contactPoints && target?.fields) {
           neutralizeSyncRows(contactPoints, name, target.fields, payloads);
@@ -7471,7 +7594,8 @@ function determineStatus(
       r.personContacts?.refusal !== undefined ||
       r.personContacts?.notReached !== undefined ||
       r.writtenByThePlatform?.refusal !== undefined ||
-      (r.linkedWithout?.length ?? 0) > 0,
+      (r.linkedWithout?.length ?? 0) > 0 ||
+      (r.emailTasksLeft ?? 0) > 0,
   );
   if (hasFailed || namesMissing) {
     return 'partial';

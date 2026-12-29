@@ -3,6 +3,7 @@ import { DATA_STORAGE_NOT_TOLD, type ForgeTargetAutomation } from '@sandforge/sh
 import type { WriteConfirmation } from '../../core/precheck/ProductionGuard.js';
 import { API_BUDGET_EXCEEDED, readApiBudget, readDataStorage } from '../forge/ForgeRunGate.js';
 import { AUTOMATION_READ_MOST } from '../forge/TargetAutomationReader.js';
+import { lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -622,6 +623,24 @@ describe('the API requests of a run, priced as its writer sends them', () => {
       measures(),
     );
     expect(check).toMatchObject({ total: 530, tasksByThePlatform: 180 });
+  });
+
+  it('counts what the tasks of the emails an earlier run copied, tied by this one, ask for', async () => {
+    const relations = {
+      objectApiName: 'EmailMessageRelation',
+      operation: 'insert' as const,
+      rows: 250,
+    };
+    const { check, api } = await measureSyncWrite(
+      { ...counted([relations]), emailsTiedLate: 120 },
+      measures(),
+    );
+
+    const none = await measureSyncWrite(counted([relations]), measures());
+
+    expect(check).toMatchObject({ total: 250, emailsTiedLate: 120 });
+    expect(none.check).not.toHaveProperty('emailsTiedLate');
+    expect(api.estimate - none.api.estimate).toBe(lateTieRequests(120, 250));
   });
 
   it("prices by the threshold the run's writer is given: set to 500, 300 records go by REST", async () => {

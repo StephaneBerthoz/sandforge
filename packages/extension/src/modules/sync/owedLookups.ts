@@ -120,6 +120,7 @@ export class LookupsOwedByRun {
       },
       ...(store.linked ? { linked: store.linked.bind(store) } : {}),
       ...(store.forget ? { forget: store.forget.bind(store) } : {}),
+      ...(store.replaced ? { replaced: store.replaced.bind(store) } : {}),
       ...(store.owed ? { owed: store.owed.bind(store) } : {}),
       ...(store.settleOwed ? { settleOwed: store.settleOwed.bind(store) } : {}),
       ...(store.personsLooked ? { personsLooked: store.personsLooked.bind(store) } : {}),

@@ -1648,6 +1648,11 @@ describe('what a run says before its first write', () => {
     expect(writeCheckLines({ ...check, tasksLinked: 4 }, 'TGT')).toContain(
       `  not counted: 4 Task record(s) the platform writes itself ${then}`,
     );
+    expect(writeCheckLines({ ...check, emailsTiedLate: 3 }, 'TGT')).toContain(
+      '  beside them, up to 3 email(s) an earlier run copied are tied to their contacts: the ' +
+        'platform deletes the Task each names and writes one a contact, which the run gives ' +
+        'what the one deleted held, or deletes where the contact has theirs already',
+    );
   });
 
   it('says the relations the platform makes with the contacts, apart or among the records it counts to write', () => {

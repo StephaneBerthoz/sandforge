@@ -56,7 +56,7 @@ export const EMAIL_MESSAGE = 'EmailMessage';
 export const TASK = 'Task';
 
 /** A task's relation to its who and to its what. */
-const TASK_RELATION = 'TaskRelation';
+export const TASK_RELATION = 'TaskRelation';
 
 /** An event's relation to its who, to its what, and to each of its invitees. */
 const EVENT_RELATION = 'EventRelation';

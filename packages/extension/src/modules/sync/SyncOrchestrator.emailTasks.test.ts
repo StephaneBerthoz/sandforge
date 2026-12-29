@@ -5,14 +5,17 @@
  * those Salesforce had deleted, and taking the first pass back ended partial.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { SyncConfig, SyncObjectConfig } from '@sandforge/shared';
 import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.js';
 import { DataSync } from './DataSync.js';
 import { ConflictResolver } from './ConflictResolver.js';
+import { WriteCancelledError } from './WriteCancelledError.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import type { SyncIdMapStore } from './SyncIdMap.js';
+import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
+import { lateTieRequests } from '../forge/emailTasksAtTheGate.js';
 import { targetWriteFieldsOf, type TargetWriteFields } from './targetWriteFields.js';
 import { EmailTarget, type Inserted } from '../../test/emailTarget.js';
 import { selectRows, type FakeRow } from '../../test/fakeSoql.js';
@@ -119,26 +122,31 @@ const config = (over: Partial<SyncConfig> = {}): SyncConfig => ({
   ...over,
 });
 
-/** The pairs a saved configuration keeps from one pass to the next. */
-function savedPairs(): SyncIdMapStore & { of: Map<string, string> } {
+/** The pairs a saved configuration keeps from one pass to the next, and which copies another stands for. */
+function savedPairs(): SyncIdMapStore & { of: Map<string, string>; replaced: Mock } {
   const of = new Map<string, string>();
   return {
     of,
+    replaced: vi.fn(async () => undefined),
     load: async () => new Map([...of].map(([source, target]) => [source.slice(0, 15), target])),
     record: async (_config, _orgs, _object, pairs) => {
-      for (const [source, target] of pairs) of.set(source, target);
+      // By its first fifteen characters: a run may name a record of an earlier one's so.
+      const known = (id: string) => [...of.keys()].find((key) => key.startsWith(id.slice(0, 15)));
+      for (const [source, target] of pairs) of.set(known(source) ?? source, target);
     },
   };
 }
 
 function recorder() {
   const created: Record<string, string[]> = {};
+  const deleted: Record<string, string[]> = {};
   const creations: NonNullable<SyncOrchestratorDeps['creations']> = {
     runId: 'run-1',
     note: (object, ids) => (created[object] ??= []).push(...ids),
+    deleted: (object, ids) => (deleted[object] ??= []).push(...ids),
     flush: async () => undefined,
   };
-  return { created, creations };
+  return { created, deleted, creations };
 }
 
 function orchestrator(
@@ -146,14 +154,13 @@ function orchestrator(
   rows: Record<string, FakeRow[]> = tiedEmail(),
   extra: Partial<SyncOrchestratorDeps> = {},
 ): SyncOrchestrator {
-  const unused = async (): Promise<Inserted[]> => [];
   const describeTargetFields = async (object: string) => DESCRIBES[object];
   return new SyncOrchestrator({
     dataSync: new DataSync({
       insert: async (object, records) => target.insert(object, records),
       update: async (object, records) => target.update(object, records),
-      upsert: unused,
-      delete: unused,
+      upsert: async () => [],
+      delete: async (_object, ids) => target.remove(ids),
       describeTargetFields,
     }),
     conflictResolver: new ConflictResolver(),
@@ -502,5 +509,219 @@ describe('SyncOrchestrator — the tasks of an email', () => {
     expect(tasksHeld(target)).toEqual(THEIRS);
     expect(target.tied()).toHaveLength(2);
     expect([KIM, LEE, EMAIL].every((id) => idMap.of.has(id))).toBe(true);
+  });
+});
+
+describe('SyncOrchestrator — the tasks of an email an earlier pass copied, tied by a later one', () => {
+  /** The target of a pass whose relations were refused: each contact has its task, the email is tied to nobody. */
+  async function relationsRefused() {
+    const target = new EmailTarget();
+    const idMap = savedPairs();
+    const insert = target.insert.bind(target);
+    target.insert = (object, rows) =>
+      object === 'EmailMessageRelation'
+        ? rows.map(() => ({ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }))
+        : insert(object, rows);
+    await orchestrator(target, tiedEmail(), { idMap }).execute(config());
+    target.insert = insert;
+    return { target, idMap };
+  }
+
+  /**
+   * The target of a pass that left every relation to the platform, as those of
+   * 1.95 did: none is among the configuration's pairs, and the email names
+   * the task the pass wrote, typed on since.
+   */
+  async function relationsLeft() {
+    const target = new EmailTarget();
+    const idMap = savedPairs();
+    const objects = config().objects.filter((o) => o.objectApiName !== 'EmailMessageRelation');
+    await orchestrator(target, tiedEmail(), { idMap }).execute(config({ objects }));
+    const named = String(target.tables['EmailMessage'][0]['ActivityId']);
+    expect(named).toBe(idMap.of.get(TASK_OF_KIM));
+    target.update('Task', [{ Id: named, Description: 'Typed in the target', Status: 'Deferred' }]);
+    return { target, idMap, named };
+  }
+
+  const TYPED_IN_THE_TARGET = ['Kim: Deferred, Typed in the target', THEIRS[1]];
+
+  it('are two still once the target takes the relations it refused, and the pass after', async () => {
+    const { target, idMap } = await relationsRefused();
+    expect([target.tied(), tasksHeld(target)]).toEqual([[], THEIRS]);
+    const wrote = target.tables['Task'].map(({ Id: id }) => id);
+    const { created, creations } = recorder();
+
+    const second = await orchestrator(target, tiedEmail(), { idMap, creations }).execute(config());
+
+    expect(target.tied()).toHaveLength(2);
+    expect(target.tables['Task'].map(({ Id: id }) => id)).toEqual(wrote);
+    const relations = second.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations?.errors.join(' ')).toContain(
+      '2 task(s) the platform wrote as it tied emails an earlier run copied were deleted',
+    );
+    expect(created['Task'] ?? []).toEqual([]);
+    expect(second.status).toBe('success');
+
+    const third = await orchestrator(target, tiedEmail(), { idMap }).execute(config());
+
+    expect(tasksHeld(target)).toEqual(THEIRS);
+    expect([third.status, third.totalSuccess]).toEqual(['success', 0]);
+  });
+
+  it('keep what was typed in the target where Salesforce deletes the one the email names', async () => {
+    const { target, idMap, named } = await relationsLeft();
+    const { created, deleted, creations } = recorder();
+
+    const result = await orchestrator(target, tiedEmail(), { idMap, creations }).execute(config());
+
+    expect(target.deleted.map(({ Id: id }) => id)).toEqual([named]);
+    expect(tasksHeld(target)).toEqual(TYPED_IN_THE_TARGET);
+    expect(result.status).toBe('success');
+    // Its copy from now on; a removal of this pass deletes it, and brings the other back.
+    const now = idMap.of.get(TASK_OF_KIM);
+    expect(heldNow(target, now)).toMatchObject({ Description: 'Typed in the target' });
+    expect(created['Task']).toEqual([now]);
+    expect(deleted['Task']).toEqual([named]);
+    expect(idMap.replaced.mock.calls.map(([, , object, pairs]) => [object, pairs])).toEqual([
+      ['Task', [[expect.stringContaining(TASK_OF_KIM.slice(0, 15)), named, now]]],
+    ]);
+
+    await orchestrator(target, tiedEmail(), { idMap }).execute(config());
+
+    expect(tasksHeld(target)).toEqual(TYPED_IN_THE_TARGET);
+  });
+
+  it('are put right in a configuration that copies no tasks', async () => {
+    const { target, idMap } = await relationsLeft();
+    const objects = config().objects.filter(({ objectApiName }) => objectApiName !== 'Task');
+
+    await orchestrator(target, tiedEmail(), { idMap }).execute(config({ objects }));
+
+    expect(target.tied()).toHaveLength(2);
+    expect(tasksHeld(target)).toEqual(TYPED_IN_THE_TARGET);
+  });
+
+  it('are named, and the run partial, where the target will not delete those Salesforce wrote', async () => {
+    const { target, idMap } = await relationsRefused();
+    const before = new Set(target.tables['Task'].map(({ Id: id }) => id));
+    target.remove = (ids) =>
+      ids.map((id) => ({
+        id,
+        success: false,
+        errors: ['INSUFFICIENT_ACCESS_OR_READONLY: insufficient access rights on object id'],
+      }));
+
+    const result = await orchestrator(target, tiedEmail(), { idMap }).execute(config());
+
+    const twice = target.tables['Task'].flatMap(({ Id: id }) => (before.has(id) ? [] : [id]));
+    expect(twice).toHaveLength(2);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations?.emailTasksLeft).toBe(2);
+    const said = relations?.errors.join(' ') ?? '';
+    for (const id of twice) expect(said).toContain(id);
+    expect(said).toContain('insufficient access rights');
+    expect(result.status).toBe('partial');
+  });
+
+  it('are written again from the source where what the target deleted could not be read', async () => {
+    const { target, idMap, named } = await relationsLeft();
+    const query = async (soql: string): Promise<FakeRow[]> => {
+      if (soql.includes('Description') && soql.includes(named)) throw new Error('QUERY_TIMEOUT');
+      return target.query(soql);
+    };
+
+    const result = await orchestrator(target, tiedEmail(), {
+      idMap,
+      queryTargetRows: query,
+    }).execute(config());
+
+    expect(tasksHeld(target)).toEqual(THEIRS);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations?.errors.join(' ')).toContain(named);
+    expect(result.status).toBe('partial');
+  });
+
+  it('are said, the ones deleted for a removal to bring back, where the run stops as the relations go', async () => {
+    const { target, idMap, named } = await relationsLeft();
+    const { deleted, creations } = recorder();
+    const stop = new AbortController();
+    const insert = target.insert.bind(target);
+    target.insert = (object, rows) => {
+      const answers = insert(object, rows);
+      if (object === 'EmailMessageRelation') stop.abort();
+      return answers;
+    };
+    // The writer sends nothing more once the run is stopped.
+    const stopped = (): never => {
+      throw new WriteCancelledError('Task', []);
+    };
+    target.update = stopped;
+    target.remove = stopped;
+
+    const result = await orchestrator(target, tiedEmail(), {
+      idMap,
+      creations,
+      signal: stop.signal,
+    }).execute(config());
+
+    expect(result.cancelled).toBe(true);
+    expect(deleted['Task']).toEqual([named]);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations?.linkedWithout?.map(({ field }) => field)).toContain('Description');
+    expect(relations?.emailTasksLeft).toBe(1);
+  });
+
+  it('are left alone where the target refuses the relations again', async () => {
+    const { target, idMap } = await relationsRefused();
+    const held = target.tables['Task'].map((task) => ({ ...task }));
+    const insert = target.insert.bind(target);
+    target.insert = (object, rows) =>
+      object === 'EmailMessageRelation'
+        ? rows.map(() => ({ id: '', success: false, errors: ['UNKNOWN_EXCEPTION: Try again'] }))
+        : insert(object, rows);
+
+    const result = await orchestrator(target, tiedEmail(), { idMap }).execute(config());
+
+    expect(target.tables['Task']).toEqual(held);
+    const relations = result.objectResults.find((r) => r.objectApiName === 'EmailMessageRelation');
+    expect(relations?.errors.join(' ')).not.toContain('earlier run copied');
+  });
+
+  it('are said in a simulation, and at the gate, which counts at least what the run asks', async () => {
+    const { target, idMap } = await relationsLeft();
+    let asked = 0;
+    const queryTargetRows = async (soql: string): Promise<FakeRow[]> => {
+      if (soql.includes('FROM Task') || soql.includes('ActivityId')) asked++;
+      return target.query(soql);
+    };
+
+    const simulation = await orchestrator(target, tiedEmail(), {
+      idMap,
+      countSource: async (_org, { objectApiName }) => tiedEmail()[objectApiName]?.length ?? 0,
+    }).simulate(config());
+
+    const relations = simulation.objects.find((o) => o.objectApiName === 'EmailMessageRelation');
+    expect(relations?.emailsTiedLate).toBe(1);
+    expect(relations?.notes.join(' ')).toContain(
+      '1 email(s) an earlier run copied would be tied to their contacts',
+    );
+    expect(target.tied()).toEqual([]);
+
+    const held: SyncCountedWrite[] = [];
+    await orchestrator(target, tiedEmail(), {
+      idMap,
+      queryTargetRows,
+      countSource: async (_org, { objectApiName }) => tiedEmail()[objectApiName]?.length ?? 0,
+      writeGate: {
+        hold: async (counted: SyncCountedWrite) => {
+          held.push(counted);
+          asked = 0;
+          return { answer: { go: true } };
+        },
+      } as unknown as SyncWriteGate,
+    }).execute(config());
+
+    expect(held[0].emailsTiedLate).toBe(1);
+    expect(asked).toBeLessThanOrEqual(lateTieRequests(1, 3));
   });
 });

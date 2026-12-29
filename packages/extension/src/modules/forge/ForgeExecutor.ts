@@ -6109,6 +6109,7 @@ export class ForgeExecutor {
           target: (soql) => this.deps.queryRecords(targetOrgId, soql),
           emailFields: (org) =>
             this.deps.describeFields(org === 'source' ? sourceOrgId : targetOrgId, EMAIL_MESSAGE),
+          taskFields: () => this.deps.describeFields(targetOrgId, TASK),
         },
         startedAt,
       ),
@@ -15305,26 +15306,27 @@ export class ForgeExecutor {
   }
 
   /**
-   * Of the rows read, the tasks the run retried wrote that Salesforce deleted
-   * as this one tied their email, to write again with the relations that went
-   * with them: see `EmailsTiedLate`.
+   * Put right the tasks of the emails the run retried wrote that this one has
+   * just tied, and say what became of them: see `EmailsTiedLate`.
    */
-  private async tasksWrittenAgain(
-    state: ExecutionState,
-    objectApiName: string,
-    rows: Record<string, unknown>[],
-  ): Promise<ReadonlySet<Record<string, unknown>>> {
-    const { tiedLate } = state.emailTasks;
-    if (objectApiName !== TASK) return tiedLate.relationsAgain(objectApiName, rows);
-    const before = rows.filter((row) => isDoneBefore(state.config, row));
-    const { deleteRecords } = this.deps;
-    const { again, errors } = await tiedLate.settle(
-      state,
-      before,
-      deleteRecords && ((ids) => deleteRecords(state.targetOrgId, TASK, ids)),
-    );
-    for (const error of errors) state.errors.push(error);
-    return again;
+  private async settleTheEmailsTiedLate(state: ExecutionState): Promise<void> {
+    const { insertRecords, updateRecords: update, deleteRecords } = this.deps;
+    const { batchWriter, targetOrgId } = state;
+    const errors = await state.emailTasks.tiedLate.settle(state, {
+      withItsEmail: (sourceId) => keepWithTheirRecord(state, sourceId),
+      insert: (records) => insertRecords(targetOrgId, TASK, records),
+      ...(update
+        ? {
+            // The run undoes here what its own relations did: a stop waits for it.
+            update: (records) =>
+              batchWriter.taskUpdates.sendAll(update, targetOrgId, records, {
+                stopped: () => false,
+              }),
+          }
+        : {}),
+      ...(deleteRecords ? { remove: (ids) => deleteRecords(targetOrgId, TASK, ids) } : {}),
+    });
+    state.errors.push(...errors);
   }
 
   /**
@@ -19028,7 +19030,8 @@ export class ForgeExecutor {
     // The rows the run this one retries wrote are in the target: linked to,
     // never written a second time. The others are what this run writes, and the
     // direct relations, linked again for what the target refused of them.
-    const again = await this.tasksWrittenAgain(state, node.objectApiName, rows);
+    const { tiedLate } = state.emailTasks;
+    const again = await tiedLate.writtenAgain(state, node.objectApiName, rows);
     const isDone = (row: Record<string, unknown>): boolean =>
       isDoneBefore(config, row) && !again.has(row);
     const writtenBefore = rows.filter(isDone);
@@ -20169,6 +20172,7 @@ export class ForgeExecutor {
         // the rows they had refused out of what it said it lost.
         explainRefusedUnread(writeResult.errorSamples, node.objectApiName, fitted?.unread);
         this.countWrites(state, node.objectApiName, writeResult);
+        if (node.objectApiName === EMAIL_RELATION) await this.settleTheEmailsTiedLate(state);
         if (upsertKey)
           state.wouldUpsertCount = (state.wouldUpsertCount ?? 0) + writeResult.successCount;
       }

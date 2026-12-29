@@ -80,6 +80,37 @@ export const RUN_SENTENCES: readonly Wording[] = [
       'only the creation of an email names one.',
   ),
   wording(
+    'syncNotes.run.lateTiesGiven',
+    '{{count}} task(s) of emails an earlier run copied were deleted by the platform as it tied ' +
+      'those emails to their contacts: the ones it wrote in their place were given what they held.',
+  ),
+  wording(
+    'syncNotes.run.lateTiesMadeAgain',
+    '{{count}} task(s) of emails an earlier run copied were deleted by the platform as it tied ' +
+      'those emails to other contacts: made again as they were.',
+  ),
+  wording(
+    'syncNotes.run.lateTiesDeleted',
+    '{{count}} task(s) the platform wrote as it tied emails an earlier run copied were deleted: ' +
+      'an earlier run had copied those of their contacts already.',
+  ),
+  wording(
+    'syncNotes.run.lateTiesLost',
+    '{{count}} task(s) of emails an earlier run copied were deleted by the platform as it tied ' +
+      'those emails to their contacts, and not made again as they were, {{ids}}: {{why}}. Look ' +
+      "for them in the target's recycle bin.",
+  ),
+  wording(
+    'syncNotes.run.lateTiesTwice',
+    '{{count}} task(s) the platform wrote as it tied emails an earlier run copied stand beside ' +
+      'those an earlier run copied and could not be deleted, for you to delete, {{ids}}: {{why}}',
+  ),
+  wording(
+    'syncNotes.run.lateTiesUnread',
+    'The tasks of the emails an earlier run copied, which this run tied to their contacts, were ' +
+      'not all looked up: an email may have its task twice. {{why}}',
+  ),
+  wording(
     'syncNotes.run.rolesAlike',
     '{{count}} contact role(s) not linked to the one the platform wrote with their ' +
       'opportunity, so written as read: the target holds more than one role of their contact ' +

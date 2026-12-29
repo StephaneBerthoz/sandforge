@@ -1307,6 +1307,13 @@ export interface SyncObjectResult {
    */
   linkedWithout?: LinkedWithoutField[];
   /**
+   * Of the relations that tied emails an earlier run copied to their
+   * contacts, the tasks of those emails left for the user to look at: deleted
+   * by the platform and not made again, or standing twice. Named in `errors`.
+   * A run is `partial` with one. Absent when none.
+   */
+  emailTasksLeft?: number;
+  /**
    * The relations between contacts and accounts (`AccountContactRelation`)
    * linked to the direct one the platform makes of a contact with its own
    * account, rather than written beside it, which the target refuses: counted
@@ -1709,6 +1716,12 @@ export interface SyncWriteCheck {
    */
   tasksLinked?: number;
   /**
+   * The emails an earlier run copied that this one ties to their contacts, at
+   * most, or as a simulation found them: the platform writes their tasks
+   * again, which the run then puts right. Not in `total`. Absent when none.
+   */
+  emailsTiedLate?: number;
+  /**
    * The contacts of person accounts the run ties to the one the platform
    * writes with their account, and does not send: of a simulation, as its
    * reading found them. Not in `objects` nor `total`. Absent when none.
@@ -2002,6 +2015,12 @@ export interface SyncObjectSimulation {
    * ({@link SyncObjectResult.directRelations}). Absent when none.
    */
   directRelations?: number;
+  /**
+   * Of the relations of emails, the emails an earlier run copied that a run
+   * would tie to their contacts: the platform writes their tasks again, which
+   * the run puts right. Absent when none.
+   */
+  emailsTiedLate?: number;
   /**
    * The contacts of person accounts a run would tie to the one the platform
    * writes with their account, rather than send: counted among `skipped`, as

@@ -1035,6 +1035,30 @@ that is tied to nobody still names its task.
   the task it names, and the run says so: only the creation of an email names
   one. The task itself is written.
 
+#### Emails tied later
+
+An email an earlier run copied may be tied by a later one: a **Retry** once the
+target takes its relations, or the next full run of a saved Sync, whose first
+one the target refused them, or left them to Salesforce as SandForge 1.95 did.
+Its tasks are in the target already. Salesforce deletes the one the email
+names all the same, with what was typed on it since, and writes one for each
+contact.
+
+So the run reads the task each of these emails names before it ties them, then
+puts their tasks right:
+
+- the task Salesforce wrote for the same contact is given what the deleted one
+  held in the target, not what the source holds. When it wrote none for that
+  contact, the task is made again;
+- where a contact has their task already, the one Salesforce has just written
+  is deleted: never the older one, which someone may have typed on;
+- a task neither given back nor deleted is named with its Id and the reason,
+  and the run is partial.
+
+A file attached to the task Salesforce deleted stays with it in the recycle
+bin. Deleting what a Sync created brings that task back, and deletes the one
+that stood in its place.
+
 ## Error structure
 
 `ForgeExecutionResult.errors: ForgeExecutionError[]` is populated whenever any
