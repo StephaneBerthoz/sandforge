@@ -606,7 +606,12 @@ mask:
   be empty, and the rest of the record is masked. Once a layout is refused on
   200 records and the org took no other number for them, the run tries that
   layout no more; a number in another layout is still tried in its own. A rule
-  that names no field has every phone and email of the record written so. What
+  that names neither, its error at the top of the page or on another field, is
+  told by its message, and the phones and emails its formula reads are written
+  so; one that reads neither leaves the record refused, sent once. When the
+  message is that of no rule the run could read, every phone and email of the
+  record is written so, and emptied last: refused, the record would keep its
+  real values. What
   the org takes at once is written as the template says, and a record refused
   for another field stays refused. The result says, field by field, how many
   records hold a fictional number or another address, and how many nothing

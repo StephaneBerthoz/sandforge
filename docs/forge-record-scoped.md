@@ -196,8 +196,10 @@ for.
   resolving: `jane@acme.com` becomes `jane@acme.com.invalid`, as Salesforce
   leaves the users' addresses of a refreshed sandbox — or under `.test`,
   reserved as well, when the target refuses `.invalid`: a validation rule
-  that names the field and refuses the row has it go again with
-  `jane@acme.com.test`, once (`stages/contactPointForms.ts`). One already
+  that refuses the row for the field has it go again with
+  `jane@acme.com.test`, once (`stages/contactPointForms.ts`), whether the rule
+  names the field or shows its error at the top of the page
+  ([below](#a-validation-rule-that-names-no-field)). One already
   under `.invalid` or `.test` is left; one the field's length cannot hold with
   the suffix becomes a short address of its own under `example.invalid`.
 - A phone field's number becomes a fictional one of the mobile range kept for
@@ -213,8 +215,8 @@ for.
   form of the fiction is as long as, `0171/3920012`, becomes `+3363998XXXX`, or
   the national form, `063998XXXX`, in a field too short for the country code.
   Past the 10 000 numbers of the range, a number is left out, its field empty,
-  and counted (`numbersExhausted`). A validation rule that names the field and
-  refuses the row has it go again with the same number in up to three other
+  and counted (`numbersExhausted`). A validation rule that refuses the row for
+  the field has it go again with the same number in up to three other
   layouts — `+33 (0)6 39 98 XX XX`, `+33(0)63998XXXX`, `+3363998XXXX` — then
   without the field; the summary counts, field by field, the rows written
   under another form and those written without it (`refusedForms`).
@@ -455,6 +457,32 @@ summary counts it, and read after the sweep, the record was a change since the
 run, which the removal kept. The result says per object what was found,
 deleted, already gone, kept and refused, the run keeps its counts (`sweep`),
 and the audit trail records it as a `cleanup_delete` with a `sweep` detail.
+
+#### A validation rule that names no field
+
+A rule shows its error at the top of the page unless told otherwise, and its
+refusal then names no field. On a row the run wrote an address or a number of
+unreachable, it is read by its words (`stages/refusingRules.ts`): the target's
+active rules of the object are listed through its Tooling API, once a run, and
+the formula of those whose message is the refusal's is read. The addresses and
+numbers that formula reads go in their other forms, all of them at once, then
+the row goes without them, never without one the target requires. Two rules of
+one message are read together. A rule that reads none of them refuses the row
+whatever form they are in: the row is not sent again. A rule shown on another
+field of the row has the other forms of what it reads tried first, then the
+row goes without that field.
+
+A message that is that of no rule read — a trigger's `addError`, a rule
+translated into the language of the user the run writes as, a formula the
+target keeps to itself — has every address and number of the row tried in
+their other forms, and the row never goes without one of them on a guess. The
+row's sample says which rule it was, what it reads and what was tried. A
+formula field that reads the address for the rule is not followed: the rule is
+taken for one that reads none.
+
+These reads are one request per object and one per rule met, made only when
+such a refusal comes; the rows sent again are bounded as those of a rule that
+names its field.
 
 ## From a query, or several records
 
@@ -1020,9 +1048,11 @@ refused is left out only when the target's describe lets it be empty: one the
 target requires, left out, would have the row refused for want of it
 (`REQUIRED_FIELD_MISSING`), and a describe that cannot be read leaves none
 out. An error that names no field, or only fields the row leaves empty, or an
-error of another kind beside them, leaves the row failed as it was; a
-validation rule's error on no field — the rule, or a trigger with its code,
-put it on the record — says so in the row's sample. A row taken that time
+error of another kind beside them, leaves the row failed as it was, but for a
+validation rule's error on a row the run wrote an unreachable address or
+number in ([above](#a-validation-rule-that-names-no-field)); a validation
+rule's error on no field — the rule, or a trigger with its code, put it on the
+record — says so in the row's sample. A row taken that time
 counts as written and its children find it; the object's line says which
 field it went without, what refused it and why (`Completed Contact: 1
 succeeded, 0 failed, 1 written without Phone: a validation rule of the target
@@ -1102,7 +1132,8 @@ a field the target's describe does not list, or makes depend on another, whose
 value the refusal may hang on too.
 
 A required parent copied from outside the graph is written again on the same
-rule, once — without the fields a validation rule or a restricted picklist
+rule — in the other forms of its addresses and numbers first, then, once,
+without the fields a validation rule or a restricted picklist
 refused, or an owner the target holds inactive that you did not map, never
 without a lookup a filter refused — and counted under its object
 in `writtenWithoutFields`; it goes in an insert of its own, and neither reads
