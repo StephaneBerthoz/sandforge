@@ -444,6 +444,22 @@ describe('SyncIdMap', () => {
     });
   });
 
+  it('keeps which objects were looked at for the contacts of person accounts, through a compaction', async () => {
+    const deps = memoryDeps({ compactBytes: 200 });
+    const map = new SyncIdMap(deps);
+    expect((await map.personsLooked('cfg-1', ORGS)).size).toBe(0);
+    await map.notePersonsLooked('cfg-1', ORGS, ['Case']);
+    await map.notePersonsLooked('cfg-1', ORGS, ['Task', 'not a name']);
+    for (let n = 1; n <= 3; n++) {
+      await map.record('cfg-1', ORGS, 'Case', [[fakeId('500', n), fakeId('500', 900 + n)]]);
+    }
+
+    expect(deps.rename).toHaveBeenCalled();
+    expect([...(await map.personsLooked('cfg-1', ORGS))]).toEqual(['case', 'task']);
+    expect((await map.personsLooked('cfg-1', OTHER_TARGET)).size).toBe(0);
+    expect((await map.load('cfg-1', ORGS)).size).toBe(3);
+  });
+
   it('forgets everything of a configuration that is deleted', async () => {
     const map = nodeSyncIdMap(dir);
     await map.record('cfg-1', ORGS, 'Account', [[fakeId('001', 1), fakeId('001', 901)]]);
@@ -473,6 +489,26 @@ describe('SyncIdMap', () => {
 });
 
 describe('savedConfigIdMap', () => {
+  it('keeps which objects were looked at of a saved configuration alone', async () => {
+    const noted: string[] = [];
+    const store = savedConfigIdMap(
+      {
+        load: async () => new Map<string, string>(),
+        record: async () => undefined,
+        personsLooked: async () => new Set(['case']),
+        notePersonsLooked: async (configId) => void noted.push(configId),
+      },
+      (configId) => configId === 'saved',
+    );
+
+    await store.notePersonsLooked?.('saved', ORGS, ['Case']);
+    await store.notePersonsLooked?.('other', ORGS, ['Case']);
+
+    expect(noted).toEqual(['saved']);
+    expect([...((await store.personsLooked?.('saved', ORGS)) ?? [])]).toEqual(['case']);
+    expect([...((await store.personsLooked?.('other', ORGS)) ?? [])]).toEqual([]);
+  });
+
   it('reads and keeps the pairs of a saved configuration alone', async () => {
     const map = new SyncIdMap(memoryDeps());
     const saved = savedConfigIdMap(map, (configId) => configId === 'saved');

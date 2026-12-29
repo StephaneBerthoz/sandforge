@@ -231,6 +231,12 @@ export interface SyncCountedWrite {
    */
   personContactsLinked?: number;
   /**
+   * The contacts the run's records may name without the run reading them, at
+   * most: those of person accounts are asked of the target before the records
+   * go (`namedPersonContacts`). Absent when none.
+   */
+  personContactsNamed?: number;
+  /**
    * The person accounts the run updates with what their contacts hold and
    * their own write does not carry, at most: not in `objects`, and measured
    * with them (`withPersonAccountsUpdated`). Absent when none.
@@ -465,6 +471,9 @@ function writeCallsOf(
  * - of the relations between contacts and accounts it creates, the direct
  *   ones the target holds of their contacts, read 200 a statement, and
  *   updated with the fields the run's rows hold, as the roles are;
+ * - of the contacts its records name and the run does not read, those the
+ *   target holds with their person accounts (`personContactsNamed`), a
+ *   statement for two hundred of them;
  * - of each object whose records earlier runs left without a lookup
  *   (`owedLookups`), a read of them before each call of the update that sets
  *   it, the call itself, and what the keeper reads before it;
@@ -494,6 +503,7 @@ export function syncRequestsPastTheGate(
     | 'rolesLinked'
     | 'relationsLinked'
     | 'personContactsLinked'
+    | 'personContactsNamed'
     | 'owedLookups'
   >,
   path: {
@@ -580,6 +590,7 @@ export function syncRequestsPastTheGate(
   }
   // Which contact the target holds with each person account.
   requests += Math.ceil((counted.personContactsLinked ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
+  requests += Math.ceil((counted.personContactsNamed ?? 0) / PERSON_CONTACT_READS_PER_STATEMENT);
   if (overwritten) requests += 1;
   if (path.leaseAssigns === true) requests += Math.max(0, counted.describedAgain ?? 0);
   return requests;

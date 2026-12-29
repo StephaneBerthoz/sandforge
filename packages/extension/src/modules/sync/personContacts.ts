@@ -152,6 +152,10 @@ const recordsOf = (count: number): string =>
   `${count} ${CONTACT} record${count === 1 ? '' : 's'} held back, not sent`;
 const areContacts = (count: number): string =>
   count === 1 ? 'it is the contact of a person account' : 'they are contacts of person accounts';
+/** The start of a line of the records that name one of them. */
+const naming = (count: number, objectApiName: string, field: string): string =>
+  `${count} ${objectApiName} record${count === 1 ? '' : 's'} held back, not sent: ` +
+  `${count === 1 ? 'its' : 'their'} ${field}`;
 
 /** Held back: the target holds no account of theirs. */
 const NO_ACCOUNT: HeldPersonContact = {
@@ -175,10 +179,18 @@ const ACCOUNT_REFUSED: HeldPersonContact = {
     `PERSON_ACCOUNT_NOT_WRITTEN: ${recordsOf(count)}: ${areContacts(count)} this run could not ` +
     `write. The lines of Account say why: put that right and run the Sync again, the contacts ` +
     'come with their accounts.',
+  named: {
+    reason: (field) =>
+      `PARENT_REFUSED: its ${field} names the contact of a person account this run could not write.`,
+    say: (count, objectApiName, field) =>
+      `PARENT_REFUSED: ${naming(count, objectApiName, field)} names the contact of a person ` +
+      'account this run could not write. The lines of Account say why: put that right and run ' +
+      'the Sync again.',
+  },
 };
 
 /** Held back: the target would not say which contact their account has. */
-function notLookedUp(why: string): HeldPersonContact {
+export function notLookedUp(why: string): HeldPersonContact {
   return {
     group: 'personContactNotLookedUp',
     reason: `PERSON_CONTACT_NOT_LOOKED_UP: which contact the target holds with its person account could not be read (${why}).`,
@@ -186,6 +198,14 @@ function notLookedUp(why: string): HeldPersonContact {
       `PERSON_CONTACT_NOT_LOOKED_UP: ${recordsOf(count)}: ${areContacts(count)}, and which contact ` +
       `the target holds with ${count === 1 ? 'its' : 'each'} account could not be read (${why}). ` +
       'Run the Sync again.',
+    named: {
+      reason: (field) =>
+        `PERSON_CONTACT_NOT_LOOKED_UP: whether its ${field} names the contact of a person account, and which the target holds, could not be read (${why}).`,
+      say: (count, objectApiName, field) =>
+        `PERSON_CONTACT_NOT_LOOKED_UP: ${naming(count, objectApiName, field)} may name the ` +
+        `contact of a person account, and which one the target holds could not be read (${why}). ` +
+        'Run the Sync again.',
+    },
   };
 }
 

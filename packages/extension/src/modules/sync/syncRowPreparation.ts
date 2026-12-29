@@ -105,6 +105,15 @@ export interface HeldPersonContact {
   reason: string;
   /** The line of those held back so. */
   say: (count: number) => string;
+  /**
+   * What is said of a record held back for naming it, when the run did not
+   * read the contact itself (`namedPersonContacts`). Absent where such a
+   * record goes without it.
+   */
+  named?: {
+    reason: (field: string) => string;
+    say: (count: number, objectApiName: string, field: string) => string;
+  };
 }
 
 /**
@@ -852,6 +861,14 @@ export function prepareSyncRows(input: PrepareSyncRowsInput): PreparedSyncRows {
           continue;
         }
         const parent = run.links.refusedObjectOf(value);
+        const person = parent === undefined ? run.links.personContactHeld(value) : undefined;
+        if (person?.named) {
+          const { reason, say } = person.named;
+          hold(index, `${person.group}:${field}`, reason(field), (count) =>
+            say(count, objectApiName, field),
+          );
+          return;
+        }
         if (parent === undefined) {
           if (waitsForLater.has(field)) {
             delete payload[field];

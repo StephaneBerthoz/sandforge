@@ -2627,7 +2627,11 @@ export async function main(argv: string[] = process.argv): Promise<void> {
       (object) => object.operation === 'update' || object.operation === 'upsert',
     ) ||
     // And an insert that sets the lookups an earlier run of it left owed.
-    (await owesLookups(saved && args.store ? nodeSyncIdMap(args.store) : undefined, config));
+    (await owesLookups(
+      saved && args.store ? nodeSyncIdMap(args.store) : undefined,
+      config,
+      async () => (await describeTargetFields('Account')).personAccounts === true,
+    ));
   const backupDir = defaultBackupStoreOf();
   let overwrites: ReturnType<typeof storeOverwriteBackup> | undefined;
   if (!args.dryRun && writesOver) {
@@ -3185,6 +3189,16 @@ export async function main(argv: string[] = process.argv): Promise<void> {
     countSource: cliCountFn(sourceConn, args.maxRecordsPerObject),
     countPersonAccounts: cliPersonAccountsFn(sourceConn),
     readSourceIds: cliSourceIdsFn(sourceConn),
+    querySourceRows: async (soql) =>
+      (
+        await queryAllPages<Record<string, unknown>>(
+          {
+            query: async (q) => sourceConn.query<Record<string, unknown>>(q),
+            queryMore: async (url) => sourceConn.queryMore<Record<string, unknown>>(url),
+          },
+          soql,
+        )
+      ).records,
     writeGate,
     // What a simulation cannot evaluate, listed beside what it predicts: the
     // target's validation rules, as the panel reads them, each with its field

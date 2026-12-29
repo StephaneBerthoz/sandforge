@@ -125,6 +125,13 @@ import {
   type PersonContactTie,
   type PersonContactsCounted,
 } from './personContacts.js';
+import {
+  contactsNamed,
+  personLookupsLeftEmpty,
+  tiePersonContactsNamed,
+  type PersonContactReads,
+  type PersonLookupsLeftEmpty,
+} from './namedPersonContacts.js';
 import type { TargetByKeyFn } from './targetByKey.js';
 import { SyncRunFailure, SyncRunRefused, SyncRunUncounted } from './SyncRunFailure.js';
 import { WriteCancelledError } from './WriteCancelledError.js';
@@ -435,6 +442,12 @@ export interface SyncOrchestratorDeps {
    * and reads nothing back.
    */
   queryTargetRows?: (soql: string) => Promise<readonly unknown[]>;
+  /**
+   * The same over the source: what tells which of the contacts a run's
+   * records name are of person accounts (`namedPersonContacts`). Without it,
+   * one the run does not read is written as any record the target may lack.
+   */
+  querySourceRows?: (soql: string) => Promise<readonly unknown[]>;
   /** Told of each object the run writes as it begins, before it is read. */
   onObjectBegun?: (begun: SyncObjectBegun) => void;
   /** For {@link SyncOrchestrator.simulate}: called before each object is read. */
@@ -1053,6 +1066,13 @@ function rolesSimulatedWithTheirOpportunity(
   };
 }
 
+/** `AccountId, OwnerId`, or `ContactId (1), OwnerId (3)` where not every one of `total` lacks each. */
+function fieldsCounted(records: ReadonlyMap<string, number>, total: number): string {
+  const fields = [...records].sort(([a], [b]) => (a < b ? -1 : 1));
+  const alike = fields.every(([, count]) => count === total);
+  return fields.map(([field, count]) => (alike ? field : `${field} (${count})`)).join(', ');
+}
+
 /**
  * What a simulation makes of the records a run would send again without the
  * lookups it did not settle (`lookupsNotHeld`), as `DataSync.retryRefused`
@@ -1074,23 +1094,27 @@ function sentAgainWithoutLookups(
     return field?.nillable === false && field.defaultedOnCreate !== true;
   };
   const refused: number[] = [];
-  const lacked = new Set<string>();
-  const without = new Set<string>();
+  /** How many records lack each field: they do not all lack the same. */
+  const lacked = new Map<string, number>();
+  const without = new Map<string, number>();
+  const count = (counts: Map<string, number>, field: string): void => {
+    counts.set(field, (counts.get(field) ?? 0) + 1);
+  };
   let written = 0;
   for (const [k, fields] of lacking) {
     const lost = simulated[k] === 'insert' ? fields.filter(required) : [];
     if (lost.length > 0) {
       refused.push(k);
-      for (const field of lost) lacked.add(field);
+      for (const field of lost) count(lacked, field);
       continue;
     }
     written++;
-    for (const field of fields) without.add(field);
+    for (const field of fields) count(without, field);
   }
   const notes: string[] = [];
   if (written > 0) {
     notes.push(
-      `${written} record(s) would be written without ${[...without].sort().join(', ')}: a ` +
+      `${written} record(s) would be written without ${fieldsCounted(without, written)}: a ` +
         'lookup held an id from the source org that the target does not have, and the run ' +
         'writes the record without the lookups it did not settle.',
     );
@@ -1099,11 +1123,43 @@ function sentAgainWithoutLookups(
     notes.push(
       `${refused.length} record(s) would be refused: a lookup held an id from the source org ` +
         'that the target does not have, and sent again without the lookups the run did not ' +
-        `settle, the record lacks ${[...lacked].sort().join(', ')}, which the target requires ` +
+        `settle, the record lacks ${fieldsCounted(lacked, refused.length)}, which the target requires ` +
         '(REQUIRED_FIELD_MISSING).',
     );
   }
   return { refused, notes };
+}
+
+/** What earlier runs of a configuration wrote, as a run begins with it: see `SyncOrchestrator.earlierLinks`. */
+interface EarlierLinks {
+  links?: ReadonlyMap<string, string>;
+  /** Of them, the source records linked to a record the target held: see `RunContext.earlierLinked`. */
+  linked?: ReadonlySet<string>;
+  /** The lookups records they created are owed, by object: see `owedLookups`. */
+  owed?: ReadonlyMap<string, readonly SyncOwedLookup[]>;
+  unread?: string;
+  /** Of the contacts those lookups name, those the target holds with their person accounts. */
+  persons?: readonly SyncLinkPair[];
+}
+
+/** The links of a run begun with what earlier runs of its configuration wrote. */
+function linksBegunWith(earlier: EarlierLinks): SyncRunLinks {
+  const links = new SyncRunLinks(earlier.links);
+  for (const [id, contact] of earlier.persons ?? []) links.noteMatched(id, contact);
+  return links;
+}
+
+/** The records the lookups owed name, by their source id. */
+function parentsOwed(owed: ReadonlyMap<string, readonly SyncOwedLookup[]>): string[] {
+  return [...owed.values()].flatMap((lookups) => lookups.map(({ parent }) => parent));
+}
+
+/** Said when the records left without the contact of a person account could not be looked for. */
+function personLookupsUnreadWords(why: string): string {
+  return (
+    `Whether earlier runs left records without the contact of a person account could not be ` +
+    `told (${why}): the next run looks again.`
+  );
 }
 
 /** What a simulation says of the contact roles it found a run would link: see `rolesSimulatedWithTheirOpportunity`. */
@@ -1706,7 +1762,7 @@ export class SyncOrchestrator {
     // of each object read it, begun with what earlier runs of a saved
     // configuration wrote. Both orgs' record types are read once, before the
     // first object whose records carry one is written.
-    const earlier = await this.earlierLinks(config);
+    let earlier = await this.earlierLinks(config);
     // An insert that cannot tell what earlier runs copied would copy it a
     // second time: every re-run of a configuration inserted every record again.
     const inserts = sortedObjects.filter((o) => o.operation === 'insert');
@@ -1734,6 +1790,9 @@ export class SyncOrchestrator {
         err,
       );
     }
+    // With what they wrote without the contact of a person account, owed too.
+    const personsLeft = await this.personLookupsOwed(config, sortedObjects, earlier, deltaLoad);
+    earlier = personsLeft.earlier;
     const counts = await this.countRun(
       config,
       sortedObjects,
@@ -1830,6 +1889,7 @@ export class SyncOrchestrator {
         ),
         earlier,
         lookups,
+        this.readsEveryContact(sortedObjects, deltaLoad),
       );
       const { answer } = await this.deps.writeGate.hold(measured);
       if (!answer.go) throw refuse(answer.message, answer.code);
@@ -1883,7 +1943,8 @@ export class SyncOrchestrator {
         );
       }
     };
-    const links = new SyncRunLinks(earlier.links);
+    const links = linksBegunWith(earlier);
+    if (earlier.persons?.length) this.deps.creations?.copies?.(CONTACT, earlier.persons);
     const recordTypes = this.recordTypesOnce();
     const currencyChangesById = new Map<string, CurrencyChange>();
     // The emails and phone numbers of every row made unreachable before it is
@@ -1899,6 +1960,7 @@ export class SyncOrchestrator {
     const owing = new LookupsOwedByRun();
     const idMap = owing.storeOf(this.deps.idMap);
     const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
+    const personsUnread = await this.keepPersonLookups(config, personsLeft, idMap);
     let linksKept: Promise<void> = Promise.resolve();
     let linksUnkept: string | undefined;
     const noteLinks = (
@@ -2223,6 +2285,10 @@ export class SyncOrchestrator {
      * refused the line of its last call ended `success` without a word.
      */
     const settleCycle = async (): Promise<boolean> => {
+      await this.tiePersonContacts(
+        [...pendingLookups.values()].flatMap(({ pending }) => pending.map(({ parent }) => parent)),
+        links,
+      );
       for (const [name, waiting] of [...pendingLookups]) {
         pendingLookups.delete(name);
         await this.deps.pauseGate?.whilePaused(this.deps.signal);
@@ -2831,6 +2897,7 @@ export class SyncOrchestrator {
     );
     for (const paid of owedPaid) amendOwed(paid);
     owedSaid = true;
+    for (const [name, why] of personsUnread) amendErrors(name, personLookupsUnreadWords(why));
     // Stopped while it paid them: a run cancelled, never a success, its
     // results saying what was set and what stays owed. A stop that came once
     // the last was set left none unset: it is the next write's to honour.
@@ -2933,14 +3000,7 @@ export class SyncOrchestrator {
    * (`idMap`): nothing for a configuration that keeps none, or a run given
    * nowhere to read it; nothing too, with why, when it could not be read.
    */
-  private async earlierLinks(config: SyncConfig): Promise<{
-    links?: ReadonlyMap<string, string>;
-    /** Of them, the source records linked to a record the target held: see `RunContext.earlierLinked`. */
-    linked?: ReadonlySet<string>;
-    /** The lookups of a cycle records they created are owed, by object: see `owedLookups`. */
-    owed?: ReadonlyMap<string, readonly SyncOwedLookup[]>;
-    unread?: string;
-  }> {
+  private async earlierLinks(config: SyncConfig): Promise<EarlierLinks> {
     const idMap = this.deps.idMap;
     if (!idMap) return {};
     try {
@@ -2965,23 +3025,40 @@ export class SyncOrchestrator {
    */
   private async withOwedLookups(
     measured: GateInput,
-    earlier: {
-      links?: ReadonlyMap<string, string>;
-      owed?: ReadonlyMap<string, readonly SyncOwedLookup[]>;
-    },
+    earlier: EarlierLinks,
     lookups: ReadonlyMap<string, readonly WriteLookup[]>,
+    readsEveryContact: boolean,
   ): Promise<GateInput> {
+    // The contacts its rows name that the run does not read, a lookup each.
+    const named = readsEveryContact
+      ? 0
+      : measured.objects.reduce(
+          (sum, { objectApiName, rows, operation }) =>
+            operation === 'delete' || rows <= 0
+              ? sum
+              : sum +
+                rows *
+                  (lookups.get(objectApiName) ?? []).filter(({ referenceTo }) =>
+                    referenceTo.includes(CONTACT),
+                  ).length,
+          0,
+        );
+    if (named > 0 && (await this.personContactReads())) {
+      measured = { ...measured, personContactsNamed: named };
+    }
     if (!earlier.owed || earlier.owed.size === 0) return measured;
     const creating = new Set(
       measured.objects
         .filter((object) => object.rows > 0 && createsRecords(object.operation))
         .map((object) => object.objectApiName.toLowerCase()),
     );
+    // The contact of a person account comes with the account.
+    if (earlier.persons && creating.has(ACCOUNT.toLowerCase())) creating.add(CONTACT.toLowerCase());
     const query = this.deps.queryTargetRows;
     const counted = await owedAtTheGate({
       owed: earlier.owed,
       objects: measured.objects,
-      links: new SyncRunLinks(earlier.links),
+      links: linksBegunWith(earlier),
       mayCome: (name, field) => {
         const lookup = lookups
           .get(name)
@@ -3004,6 +3081,169 @@ export class SyncOrchestrator {
   }
 
   /**
+   * What reads the contacts of person accounts of both orgs; undefined where
+   * either has none, or cannot be asked.
+   */
+  private async personContactReads(): Promise<PersonContactReads | undefined> {
+    const { querySourceRows, queryTargetRows } = this.deps;
+    if (!querySourceRows || !queryTargetRows) return undefined;
+    const target = await this.deps.describeTargetFields?.(ACCOUNT).catch(() => undefined);
+    if (target?.personAccounts !== true) return undefined;
+    if (!((await this.sourceFieldNames(ACCOUNT)) ?? []).some(isPersonAccountField)) {
+      return undefined;
+    }
+    const rowsOf = (query: typeof querySourceRows) => async (soql: string) =>
+      (await query(soql)) as Array<Record<string, unknown>>;
+    return {
+      source: rowsOf(querySourceRows),
+      target: rowsOf(queryTargetRows),
+      sourceHasPersonAccounts: () => Promise.resolve(true),
+    };
+  }
+
+  /**
+   * Tie the contacts of person accounts among `ids`, contacts of the source
+   * the run holds no copy of, to those of their accounts in the target
+   * (`tiePersonContactsNamed`). Named in the run's file too, for its
+   * verification to read the lookups at them.
+   */
+  private async tiePersonContacts(
+    ids: readonly string[],
+    links: SyncRunLinks,
+    simulated = false,
+  ): Promise<readonly SyncLinkPair[]> {
+    const unknown = ids.filter((id) => links.targetOf(id) === undefined);
+    if (unknown.length === 0 || this.deps.signal?.aborted) return [];
+    const reads = await this.personContactReads();
+    if (!reads) return [];
+    const tied = await tiePersonContactsNamed({ ids: unknown, links, reads, simulated });
+    if (!simulated && tied.length > 0) this.deps.creations?.copies?.(CONTACT, tied);
+    return tied;
+  }
+
+  /**
+   * {@link tiePersonContacts}, of the contacts an object's rows name: not
+   * where the run writes the contacts after it, whose lookups wait for them.
+   */
+  private async personContactsOfRows(
+    objectConfig: SyncObjectConfig,
+    prepared: Pick<PreparedObject, 'records' | 'sourceIds'>,
+    run: RunContext,
+    simulated: boolean,
+  ): Promise<void> {
+    const name = objectConfig.objectApiName;
+    if (objectConfig.operation === 'delete' || !this.deps.querySourceRows) return;
+    if (prepared.records.length === 0 || run.later?.get(name)?.has(CONTACT)) return;
+    const target = await this.deps.describeTargetFields?.(name).catch(() => undefined);
+    if (!target) return;
+    const among = isContact(objectConfig) ? prepared.sourceIds : [];
+    const named = contactsNamed(prepared.records, target.references, among);
+    await this.tiePersonContacts(named, run.links, simulated);
+  }
+
+  /** Whether a run reads every contact of its source, and so names none it does not read. */
+  private readsEveryContact(
+    objects: readonly SyncObjectConfig[],
+    load: DeltaRun | undefined,
+  ): boolean {
+    const contact = objects.find(isContact);
+    return contact !== undefined && !contact.where?.trim() && load === undefined;
+  }
+
+  /**
+   * `earlier`, with the records earlier runs of the configuration wrote
+   * without the contact of a person account owed it (`personLookupsLeftEmpty`),
+   * and the contacts what they are owed names. Looked for once an object, of
+   * those a run leaves as they are: an insert's, and on a delta configuration
+   * every one the source did not change. Nothing is kept of it here.
+   */
+  private async personLookupsOwed(
+    config: SyncConfig,
+    objects: readonly SyncObjectConfig[],
+    earlier: EarlierLinks,
+    load: DeltaRun | undefined,
+  ): Promise<{ earlier: EarlierLinks; found?: PersonLookupsLeftEmpty }> {
+    const { idMap, describeTargetFields: describe } = this.deps;
+    if (!idMap || !describe || !earlier.links) return { earlier };
+    const reads = await this.personContactReads();
+    if (!reads) return { earlier };
+    let found: PersonLookupsLeftEmpty | undefined;
+    if (idMap.personsLooked && idMap.notePersonsLooked) {
+      const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
+      // Unread, the pairs were too: said, and refused for an insert.
+      const looked = await idMap.personsLooked(config.id, orgs).catch(() => undefined);
+      const left = objects.filter(
+        ({ objectApiName, operation }) =>
+          looked?.has(objectApiName.toLowerCase()) === false &&
+          (operation === 'insert' || (operation !== 'delete' && load !== undefined)),
+      );
+      // The first run of a configuration follows none that left any.
+      found =
+        earlier.links.size === 0
+          ? { owed: new Map(), looked: left.map((o) => o.objectApiName), unread: new Map() }
+          : await personLookupsLeftEmpty({
+              objects: left,
+              earlier: earlier.links,
+              ...(earlier.linked ? { linked: earlier.linked } : {}),
+              describe,
+              reads,
+            });
+    }
+    const owed = new Map<string, readonly SyncOwedLookup[]>(earlier.owed);
+    for (const [name, lookups] of found?.owed ?? []) {
+      const known = new Set(
+        (owed.get(name) ?? []).map(({ target, field }) => `${idKeyOf(target)}|${field}`),
+      );
+      const added = lookups.filter(
+        ({ target, field }) => !known.has(`${idKeyOf(target)}|${field}`),
+      );
+      if (added.length > 0) owed.set(name, [...(owed.get(name) ?? []), ...added]);
+    }
+    const persons = await this.tiePersonContacts(
+      parentsOwed(owed),
+      linksBegunWith(earlier),
+      // Noted in the run's file by the run alone, once its gate let it go.
+      true,
+    );
+    return {
+      earlier: { ...earlier, ...(owed.size > 0 ? { owed } : {}), persons },
+      ...(found ? { found } : {}),
+    };
+  }
+
+  /**
+   * Keep what {@link personLookupsOwed} found with the pairs of its records,
+   * before anything is written: a run cut short leaves it to the next.
+   *
+   * @returns Why it could not be looked for or kept, by object.
+   */
+  private async keepPersonLookups(
+    config: SyncConfig,
+    { found }: { found?: PersonLookupsLeftEmpty },
+    idMap: SyncIdMapStore | undefined,
+  ): Promise<ReadonlyMap<string, string>> {
+    if (!found || !idMap?.notePersonsLooked) return new Map();
+    const unread = new Map(found.unread);
+    const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
+    const kept: string[] = [];
+    for (const name of found.looked) {
+      const owed = found.owed.get(name) ?? [];
+      const pairs = owed.flatMap(({ source, target }): SyncLinkPair[] =>
+        source === undefined ? [] : [[source, target]],
+      );
+      try {
+        if (pairs.length > 0) await idMap.record(config.id, orgs, name, pairs, false, owed);
+        kept.push(name);
+      } catch (err: unknown) {
+        unread.set(name, err instanceof Error ? err.message : String(err));
+      }
+    }
+    // Not noted, they are looked for again by the next run.
+    await idMap.notePersonsLooked(config.id, orgs, kept).catch(() => undefined);
+    return unread;
+  }
+
+  /**
    * Pay the lookups the records earlier runs of the configuration created
    * are owed, once the run's writes are through (`payOwedLookups`): of the
    * objects the run wrote, each lookup read in the target and set by an
@@ -3018,6 +3258,7 @@ export class SyncOrchestrator {
     idMap: SyncIdMapStore | undefined,
   ): Promise<OwedLookupsPaid[]> {
     if (!owed || owed.size === 0) return [];
+    await this.tiePersonContacts(parentsOwed(owed), links);
     const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
     const settle = idMap?.settleOwed?.bind(idMap);
     const query = this.deps.queryTargetRows;
@@ -4119,7 +4360,7 @@ export class SyncOrchestrator {
     // a record it would refuse are held back as the run holds them, record
     // types are mapped as the run maps them, from the same read, and a lookup
     // at a record an earlier run wrote names its copy, as the run names it.
-    const earlier = await this.earlierLinks(config);
+    let earlier = await this.earlierLinks(config);
     // Refused by the run, as the run refuses it: an insert that cannot tell
     // what earlier runs copied would copy it a second time.
     const inserts = ordered.filter((o) => o.operation === 'insert');
@@ -4148,6 +4389,7 @@ export class SyncOrchestrator {
       if (this.deps.signal?.aborted) return answer({ cancelled: true });
       return answer({ error: err instanceof Error ? err.message : String(err) });
     }
+    ({ earlier } = await this.personLookupsOwed(config, ordered, earlier, deltaLoad));
     const gate = this.deps.writeGate;
     const standardPricebooks = this.standardPricebooksOnce();
     const currencies = this.currenciesOnce();
@@ -4226,6 +4468,7 @@ export class SyncOrchestrator {
             ),
             earlier,
             lookups,
+            this.readsEveryContact(ordered, deltaLoad),
           ),
         );
       } catch (err: unknown) {
@@ -4235,7 +4478,7 @@ export class SyncOrchestrator {
     this.namesOf(anonymizer, ordered);
     if (anonymizer) anonymized.by = anonymizer;
     const run: RunContext = {
-      links: new SyncRunLinks(earlier.links),
+      links: linksBegunWith(earlier),
       ...(earlier.linked ? { earlierLinked: earlier.linked } : {}),
       recordTypes: this.recordTypesOnce(),
       currencies,
@@ -4298,6 +4541,7 @@ export class SyncOrchestrator {
     // set it once its writes are through: read in the target, written never.
     if (earlier.owed && earlier.owed.size > 0) {
       const query = this.deps.queryTargetRows;
+      await this.tiePersonContacts(parentsOwed(earlier.owed), run.links, true);
       const would = await simulateOwedLookups({
         owed: earlier.owed,
         objects: ordered.filter((object) => !refused.has(object.objectApiName)),
@@ -4519,6 +4763,7 @@ export class SyncOrchestrator {
       run.earlierLinked,
       run.anonymizer,
     );
+    await this.personContactsOfRows(objectConfig, asRead, run, true);
     // The price books and prices as the run writes them: see `pricesSettled`.
     const settled =
       asRead.records.length > 0 ? await this.pricesSettled(objectConfig, asRead, run) : undefined;
@@ -5139,6 +5384,7 @@ export class SyncOrchestrator {
       run.earlierLinked,
       run.anonymizer,
     );
+    await this.personContactsOfRows(objectConfig, asRead, run, false);
     // The roles the platform wrote with the run's opportunities are linked,
     // and out of what the write sends.
     const roles = await this.rolesWrittenWithTheirOpportunity(objectConfig, asRead, run, onWritten);

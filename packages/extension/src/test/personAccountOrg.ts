@@ -295,13 +295,30 @@ export class PersonAccountOrg {
 
   /**
    * The rows a statement returns: `SELECT … FROM … WHERE …`, its conditions
-   * joined by AND, each an equality, a `!= null` or an `IN` list.
+   * joined by AND, each an equality, a `!= null`, a `>` or an `IN` list, and
+   * `ORDER BY Id LIMIT n`. A lookup may be asked of the contacts of person
+   * accounts, by a subquery, or, over contacts, by its relationship.
    */
   readonly query = async (soql: string): Promise<OrgRow[]> => {
     this.asked.push(soql);
-    const read = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+))?$/.exec(soql);
+    const read = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY Id LIMIT (\d+))?$/.exec(
+      soql,
+    );
     if (!read) throw new Error(`MALFORMED_QUERY: ${soql}`);
-    const [, columns, object, where = ''] = read;
+    const [, columns, object, asked = '', limit] = read;
+    if (asked.includes(`(SELECT Id FROM ${object} `)) {
+      throw new Error(
+        'MALFORMED_QUERY: The inner and outer selects should not be on the same type',
+      );
+    }
+    const persons = this.all('Contact')
+      .filter((row) => row.IsPersonAccount === true)
+      .map(({ Id }) => `'${Id}'`);
+    const ofThem = `IN (${persons.join(', ') || 'null'})`;
+    const where = asked
+      .replace('IN (SELECT Id FROM Contact WHERE IsPersonAccount = true)', ofThem)
+      .replace(/(\w+)__r\.IsPersonAccount = true/, `$1__c ${ofThem}`)
+      .replace(/(\w+)\.IsPersonAccount = true/, `$1Id ${ofThem}`);
     const fields = (this.fields[object] ?? []).map(({ name }) => name);
     const known = new Set(['Id', ...DATES, ...fields]);
     const names = columns.split(', ');
@@ -315,6 +332,8 @@ export class PersonAccountOrg {
     if (refused) throw refused;
     return this.all(object)
       .filter((row) => conditions.every((one) => holds(row, one)))
+      .sort((a, b) => (limit === undefined ? 0 : a.Id < b.Id ? -1 : 1))
+      .slice(0, limit === undefined ? undefined : Number(limit))
       .map((row) => Object.fromEntries(names.map((name) => [name, row[name] ?? null])));
   };
 
@@ -442,9 +461,10 @@ function refusal(said: string, ...fields: string[]): OperationOutcome {
 
 /** Whether a row answers one condition of a statement. */
 function holds(row: OrgRow, condition: string): boolean {
-  const [, name, operator, value] = /^(\w+) (=|!=|IN) (.+)$/.exec(condition) ?? [];
+  const [, name, operator, value] = /^(\w+) (=|!=|IN|>) (.+)$/.exec(condition) ?? [];
   if (name === undefined) throw new Error(`MALFORMED_QUERY: ${condition}`);
   const held = row[name] ?? null;
+  if (operator === '>') return String(held) > value.slice(1, -1);
   const values = value
     .replace(/^\(|\)$/g, '')
     .split(', ')

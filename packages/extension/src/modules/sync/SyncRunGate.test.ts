@@ -855,6 +855,8 @@ describe('what a run sends its target from its gate on, beside its writes', () =
     expect(syncRequestsPastTheGate({ objects, personContactsLinked: 201 }, {})).toBe(
       2 + SENT_AGAIN,
     );
+    // And of the contacts its records name that it does not read.
+    expect(syncRequestsPastTheGate({ objects, personContactsNamed: 401 }, {})).toBe(3 + SENT_AGAIN);
   });
 
   it('prices the updates that set the lookups a write left out once its rows are in, each call read first', () => {

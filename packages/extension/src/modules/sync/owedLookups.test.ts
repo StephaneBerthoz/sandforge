@@ -9,6 +9,7 @@ import {
   payOwedLookups,
   type OwedLookupsPayment,
 } from './owedLookups.js';
+import type { SyncObjectConfig } from '@sandforge/shared';
 import type { LookupsSet, PendingLookup } from './DataSync.js';
 import type { SyncIdMapStore, SyncOwedLookup } from './SyncIdMap.js';
 import { SyncRunLinks } from './syncRowPreparation.js';
@@ -619,28 +620,53 @@ describe('owedLookupsLines', () => {
 });
 
 describe('owesLookups', () => {
-  const config = { id: 'cfg', sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+  const config = {
+    id: 'cfg',
+    sourceOrgId: 'src-org',
+    targetOrgId: 'tgt-org',
+    objects: [{ objectApiName: 'Account' }, { objectApiName: 'Case' }] as SyncObjectConfig[],
+  };
+  const load = async (): Promise<Map<string, string>> => new Map();
+  const persons = vi.fn(async () => true);
 
   it('says a configuration owes lookups between its orgs when its store keeps one, and not otherwise', async () => {
-    const owing = { owed: vi.fn(async () => new Map([['Account', [debtOf(1)]]])) };
+    const owing = { load, owed: vi.fn(async () => new Map([['Account', [debtOf(1)]]])) };
 
-    expect(await owesLookups(owing, config)).toBe(true);
+    expect(await owesLookups(owing, config, persons)).toBe(true);
     expect(owing.owed).toHaveBeenCalledWith('cfg', {
       sourceOrgId: 'src-org',
       targetOrgId: 'tgt-org',
     });
-    expect(await owesLookups({ owed: async () => new Map() }, config)).toBe(false);
-    expect(await owesLookups({}, config)).toBe(false);
-    expect(await owesLookups(undefined, config)).toBe(false);
+    expect(await owesLookups({ load, owed: async () => new Map() }, config, persons)).toBe(false);
+    expect(await owesLookups({ load }, config, persons)).toBe(false);
+    expect(await owesLookups(undefined, config, persons)).toBe(false);
+    expect(persons).not.toHaveBeenCalled();
   });
 
   it('answers yes when the store cannot be read: what the run writes over is kept', async () => {
     const unreadable = {
+      load,
       owed: async (): Promise<Map<string, SyncOwedLookup[]>> => {
         throw new Error('EACCES: permission denied');
       },
     };
 
-    expect(await owesLookups(unreadable, config)).toBe(true);
+    expect(await owesLookups(unreadable, config, persons)).toBe(true);
+  });
+
+  it('answers yes of a target with person accounts, until its earlier records were looked at', async () => {
+    const store = (
+      looked: string[],
+      pairs = new Map([['500000000000001', '500000000000009']]),
+    ) => ({
+      load: async () => pairs,
+      owed: async () => new Map<string, SyncOwedLookup[]>(),
+      personsLooked: async () => new Set(looked),
+    });
+
+    expect(await owesLookups(store(['account']), config, async () => true)).toBe(true);
+    expect(await owesLookups(store(['account']), config, async () => false)).toBe(false);
+    expect(await owesLookups(store(['account', 'case']), config, async () => true)).toBe(false);
+    expect(await owesLookups(store([], new Map()), config, async () => true)).toBe(false);
   });
 });

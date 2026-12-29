@@ -15,7 +15,7 @@ import { SyncOrchestrator, type SyncOrchestratorDeps } from './SyncOrchestrator.
 import { DataSync } from './DataSync.js';
 import type { SyncCountedWrite, SyncWriteGate } from './SyncRunGate.js';
 import type { SyncCreationRecorder } from './SyncRunCreations.js';
-import type { SyncIdMapStore } from './SyncIdMap.js';
+import { SyncIdMap, type SyncIdMapStore } from './SyncIdMap.js';
 import { FieldMappingService } from './FieldMapping.js';
 import { TransformPipeline } from './TransformPipeline.js';
 import { ConflictResolver } from './ConflictResolver.js';
@@ -724,25 +724,26 @@ describe('SyncOrchestrator — the names of person accounts, in the texts of oth
   });
 });
 
+/** A saved configuration's watermarks, and a source that says what changed. */
+function delta(extra: { deleted?: OrgRow[]; idsByKey?: Map<string, string[]> } = {}) {
+  let state: SyncDeltaState = { version: 1, entries: [] };
+  const deltaStore: SyncDeltaStore = {
+    load: () => ({ kind: 'stored', state }),
+    record: (_id, mark) => {
+      const others = state.entries.filter((one) => one.objectApiName !== mark.objectApiName);
+      state = { ...state, entries: [...others, mark] };
+    },
+  };
+  const deltaReads: SyncDeltaReads = {
+    latestModstamp: async () => '2026-10-13T09:00:00.000Z',
+    deletedRows: async () => ({ records: extra.deleted ?? [], truncated: false }),
+    heldInSource: async () => new Set(),
+    targetIdsByKey: async () => extra.idsByKey ?? new Map(),
+  };
+  return { deltaStore, deltaReads, marks: () => state.entries.map((one) => one.objectApiName) };
+}
+
 describe('SyncOrchestrator — the contact of a person account, on a delta configuration', () => {
-  /** A saved configuration's watermarks, and a source that says what changed. */
-  function delta(extra: { deleted?: OrgRow[]; idsByKey?: Map<string, string[]> } = {}) {
-    let state: SyncDeltaState = { version: 1, entries: [] };
-    const deltaStore: SyncDeltaStore = {
-      load: () => ({ kind: 'stored', state }),
-      record: (_id, mark) => {
-        const others = state.entries.filter((one) => one.objectApiName !== mark.objectApiName);
-        state = { ...state, entries: [...others, mark] };
-      },
-    };
-    const deltaReads: SyncDeltaReads = {
-      latestModstamp: async () => '2026-10-13T09:00:00.000Z',
-      deletedRows: async () => ({ records: extra.deleted ?? [], truncated: false }),
-      heldInSource: async () => new Set(),
-      targetIdsByKey: async () => extra.idsByKey ?? new Map(),
-    };
-    return { deltaStore, deltaReads, marks: () => state.entries.map((one) => one.objectApiName) };
-  }
   const byKeys = (): SyncObjectConfig[] => [
     objectConfig('Account', 0, { operation: 'upsert', externalIdField: 'Number__c' }),
     objectConfig('Contact', 1, { operation: 'upsert', externalIdField: 'Key__c' }),
@@ -913,5 +914,331 @@ describe('SyncOrchestrator — the contacts of person accounts, counted', () => 
       personAccountsUpdated: 1,
     });
     expect(target.sent).toEqual([]);
+  });
+});
+
+/** The source as an org that answers statements: these records, by their ids. */
+function sourceOrg(rows: Record<string, OrgRow[]>): PersonAccountOrg {
+  const org = new PersonAccountOrg();
+  for (const [object, records] of Object.entries(rows)) {
+    for (const { Id, ...record } of records) org.held.set(String(Id), { ...record, object });
+  }
+  return org;
+}
+
+/** The pairs a saved configuration keeps, as the store writes them to its file. */
+function keptPairs(): SyncIdMap {
+  const files = new Map<string, string>();
+  return new SyncIdMap({
+    storagePath: '/store',
+    readFile: async (file) => {
+      const text = files.get(file);
+      if (text === undefined) throw Object.assign(new Error('no file'), { code: 'ENOENT' });
+      return text;
+    },
+    writeFile: async (file, content) => void files.set(file, content),
+    appendFile: async (file, content) => void files.set(file, (files.get(file) ?? '') + content),
+    rename: async (from, to) => {
+      files.set(to, files.get(from) ?? '');
+      files.delete(from);
+    },
+    mkdir: async () => undefined,
+    rm: async (file) => void files.delete(file),
+    listFiles: async () => [],
+  });
+}
+
+describe('SyncOrchestrator — a record that names the contact of a person account the run does not read', () => {
+  const ORGS = { sourceOrgId: 'src-org', targetOrgId: 'tgt-org' };
+  /** Ada's case, Bob's, and one of nobody's. */
+  const ADAS = '500000000000001AAA';
+  const cases = (): OrgRow[] => [
+    { Id: ADAS, Subject: 'Notes', ContactId: ADA_CONTACT, AccountId: ADA },
+    { Id: '500000000000002AAA', Subject: 'Bolts', ContactId: BOB, AccountId: ACME },
+    { Id: '500000000000003AAA', Subject: 'Nobody', ContactId: null, AccountId: ACME },
+  ];
+  const THREE = [...ACCOUNTS_AND_CONTACTS, objectConfig('Case', 2)];
+  /** The same people, Bob reporting to nobody. */
+  const apart = (): Record<string, OrgRow[]> => ({
+    ...people(),
+    Contact: people().Contact.map((row) => ({ ...row, ReportsToId: null })),
+  });
+  /** A run of accounts, contacts and cases whose filter leaves her contact out. */
+  function filtered(
+    target: PersonAccountOrg,
+    extra: Partial<SyncOrchestratorDeps> = {},
+    rows: Record<string, OrgRow[]> = { ...people(), Case: cases() },
+  ) {
+    const source = sourceOrg(rows);
+    const read = {
+      ...rows,
+      Contact: (rows.Contact ?? []).filter((row) => row.IsPersonAccount !== true),
+    };
+    return {
+      source,
+      sync: orchestrator(target, read, {
+        querySourceRows: (soql) => source.query(soql),
+        sourceFields: async (object) => ({ fields: source.describe(object).fields }),
+        ...extra,
+      }),
+    };
+  }
+  const WITHOUT_PERSONS = THREE.map((object) =>
+    object.objectApiName === 'Contact' ? { ...object, where: 'IsPersonAccount = false' } : object,
+  );
+  const saysNothingLeft = (run: SyncExecutionResult): void => {
+    for (const { errors, lookupsLeftOut } of run.objectResults) {
+      expect({ errors, lookupsLeftOut }).toEqual({ errors: [], lookupsLeftOut: undefined });
+    }
+  };
+
+  it('is linked to the contact the target holds, left out of the run by its filter', async () => {
+    const target = new PersonAccountOrg();
+    const { copies, recorder } = memoryRecorder();
+    const { sync } = filtered(target, { creations: recorder });
+
+    const run = await sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    expect(target.one('Case', 'Subject', 'Nobody').ContactId ?? null).toBeNull();
+    saysNothingLeft(run);
+    expect(run.status).toBe('success');
+    // The verification of the run reads the case's contact against hers.
+    expect(copies.get(ADA_CONTACT)).toBe(adaThere(target));
+  });
+
+  it('is linked in a Sync of cases alone, whose accounts an earlier run copied', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    await filtered(target, { idMap }).sync.execute(configOf(WITHOUT_PERSONS.slice(0, 2)));
+
+    const { sync } = filtered(target, { idMap });
+    const run = await sync.execute(configOf([objectConfig('Case', 0)]));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    saysNothingLeft(run);
+  });
+
+  it('is linked by a lookup the target requires, and by the one of a contact who reports to it', async () => {
+    const target = new PersonAccountOrg();
+    const rows = {
+      ...people(),
+      Visit__c: [{ Id: 'a01000000000001AAA', Name: 'V-1', Guest__c: ADA_CONTACT }],
+    };
+    const run = await filtered(target, {}, rows).sync.execute(
+      configOf([...WITHOUT_PERSONS.slice(0, 2), objectConfig('Visit__c', 2)]),
+    );
+
+    expect(target.all('Visit__c')).toMatchObject([{ Guest__c: adaThere(target) }]);
+    expect(target.one('Contact', 'LastName', 'Bolt').ReportsToId).toBe(adaThere(target));
+    expect(run.status).toBe('success');
+  });
+
+  /** A target an earlier version wrote her case to without its contact, and the pairs it kept. */
+  async function writtenWithout(contactId: string | null = null) {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const ada = target.hold('Account', asWritten(account()));
+    const acme = target.hold('Account', { Name: 'Acme' });
+    const bob = target.hold('Contact', { LastName: 'Bolt', AccountId: acme });
+    const held = (row: OrgRow, ContactId: string | null): string =>
+      target.hold('Case', { Subject: row.Subject, ContactId, AccountId: acme });
+    const [adas, bobs, nobodys] = cases();
+    const pairs = [held(adas, contactId), held(bobs, bob), held(nobodys, null)];
+    await idMap.record('config-people', ORGS, 'Account', [
+      [ACME, acme],
+      [ADA, ada],
+    ]);
+    await idMap.record('config-people', ORGS, 'Contact', [[BOB, bob]]);
+    await idMap.record(
+      'config-people',
+      ORGS,
+      'Case',
+      cases().map(({ Id }, at) => [String(Id), pairs[at]] as const),
+    );
+    return { target, idMap, bob };
+  }
+
+  it('is linked on the record an earlier run wrote without it, once', async () => {
+    const { target, idMap } = await writtenWithout();
+
+    const run = await filtered(target, { idMap }).sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+    expect(target.sentOf('update', 'Case')).toHaveLength(1);
+    expect(resultOf(run, 'Case').lookupsFromEarlierRuns).toEqual({
+      set: 1,
+      held: 0,
+      kept: [],
+      fields: ['ContactId'],
+    });
+    expect(run.status).toBe('success');
+
+    // Emptied in the target since, by someone: the next run leaves it so.
+    Object.assign(target.held.get(target.one('Case', 'Subject', 'Notes').Id) as OrgRow, {
+      ContactId: null,
+    });
+    const { source, sync } = filtered(target, { idMap });
+    const again = await sync.execute(configOf(WITHOUT_PERSONS));
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBeNull();
+    expect(resultOf(again, 'Case').lookupsFromEarlierRuns).toBeUndefined();
+    expect(source.asked).toEqual([]);
+  });
+
+  it('is linked on a record the source did not change since, by a delta configuration', async () => {
+    const { target, idMap } = await writtenWithout();
+    const { deltaStore, deltaReads } = delta();
+    // Nothing changed: the run reads no record.
+    const { sync } = filtered(target, {
+      idMap,
+      querySource: async () => [],
+      countSource: async () => 0,
+      deltaStore,
+      deltaReads,
+    });
+
+    const run = await sync.execute(
+      configOf(
+        WITHOUT_PERSONS.map((object) => ({
+          ...object,
+          operation: 'upsert' as const,
+          externalIdField: object.objectApiName === 'Case' ? 'Id' : 'Key__c',
+        })),
+        { mode: 'delta' },
+      ),
+    );
+
+    expect(resultOf(run, 'Case').lookupsFromEarlierRuns).toMatchObject({ set: 1 });
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+  });
+
+  it('stays what someone put there meanwhile, unsaid', async () => {
+    const { target, idMap, bob } = await writtenWithout('003TGT00000990AAAA');
+    Object.assign(target.held.get(target.one('Case', 'Subject', 'Notes').Id) as OrgRow, {
+      ContactId: bob,
+    });
+
+    const run = await filtered(target, { idMap }).sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(bob);
+    expect(target.sentOf('update', 'Case')).toEqual([]);
+    expect(resultOf(run, 'Case').lookupsFromEarlierRuns).toBeUndefined();
+  });
+
+  it('is said by a dry run of the record an earlier run wrote without it, and nothing is written or kept', async () => {
+    const { target, idMap } = await writtenWithout();
+    const { gate, counted } = countingGate();
+    const { sync } = filtered(target, { idMap, writeGate: gate });
+
+    const simulation = await sync.simulate(configOf(WITHOUT_PERSONS));
+
+    const said = simulation.objects.find((object) => object.objectApiName === 'Case');
+    expect(said?.notes).toEqual([
+      '1 record(s) an earlier run of this configuration left without ContactId: a run would set it.',
+    ]);
+    // Bob too, whom that version wrote without the contact he reports to.
+    expect(counted[0].owedLookups).toEqual([
+      { objectApiName: 'Contact', rows: 1, batchSize: 200 },
+      { objectApiName: 'Case', rows: 1, batchSize: 200 },
+    ]);
+    expect(target.sent).toEqual([]);
+    expect([...(await idMap.personsLooked('config-people', ORGS))]).toEqual([]);
+  });
+
+  it('is said of nothing by a dry run whose cases go with their contact', async () => {
+    const target = new PersonAccountOrg();
+
+    const simulation = await filtered(target).sync.simulate(configOf(WITHOUT_PERSONS));
+
+    const said = simulation.objects.find((object) => object.objectApiName === 'Case');
+    expect(said).toMatchObject({ insert: 3, refused: 0, notes: [] });
+  });
+
+  it('holds back the record when the run could not write its person account', async () => {
+    const target = new PersonAccountOrg();
+    const insert = target.insert;
+    const refusing = Object.assign(Object.create(target) as PersonAccountOrg, {
+      insert: async (object: string, records: OrgRow[]) =>
+        (
+          await Promise.all(
+            records.map((record) =>
+              object === 'Account' && record.LastName
+                ? [{ success: false, errors: ['FIELD_CUSTOM_VALIDATION_EXCEPTION: no'] }]
+                : insert(object, [record]),
+            ),
+          )
+        ).flat(),
+    });
+    const rows = { ...apart(), Case: cases().map((row) => ({ ...row, AccountId: null })) };
+
+    const run = await filtered(refusing, {}, rows).sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(target.all('Case').map(({ Subject }) => Subject)).toEqual(['Bolts', 'Nobody']);
+    expect(resultOf(run, 'Case').errors.join('\n')).toContain(
+      'PARENT_REFUSED: 1 Case record held back, not sent: its ContactId names the contact of a ' +
+        'person account this run could not write. The lines of Account say why',
+    );
+  });
+
+  it('holds back the record when the contact could not be looked up, which the next run writes', async () => {
+    const target = new PersonAccountOrg();
+    const idMap = keptPairs();
+    const rows = { ...apart(), Case: cases() };
+    const querySourceRows = async (): Promise<never> => {
+      throw new Error('QUERY_TIMEOUT: Your query request was running for too long.');
+    };
+    const failing = filtered(target, { idMap, querySourceRows }, rows);
+
+    const run = await failing.sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(resultOf(run, 'Case')).toMatchObject({ success: 2, failed: 1 });
+    expect(resultOf(run, 'Case').errors.join('\n')).toMatch(
+      /^PERSON_CONTACT_NOT_LOOKED_UP: 1 Case record held back, not sent: its ContactId may name .*QUERY_TIMEOUT.* Run the Sync again\.$/,
+    );
+
+    await filtered(target, { idMap }, rows).sync.execute(configOf(WITHOUT_PERSONS));
+    expect(target.one('Case', 'Subject', 'Notes').ContactId).toBe(adaThere(target));
+  });
+
+  it('goes without it where the target holds no such account, as any record the target lacks', async () => {
+    const target = new PersonAccountOrg();
+    const rows = { ...people(), Case: cases().map((row) => ({ ...row, AccountId: null })) };
+
+    const run = await filtered(target, {}, rows).sync.execute(configOf([objectConfig('Case', 0)]));
+
+    expect(target.one('Case', 'Subject', 'Notes').ContactId ?? null).toBeNull();
+    expect(resultOf(run, 'Case').lookupsLeftOut).toEqual([
+      { records: 2, fields: ['ContactId'], reason: 'notInTarget' },
+    ]);
+  });
+
+  it('asks the source nothing for a target without person accounts', async () => {
+    const target = new PersonAccountOrg(false);
+    const { source, sync } = filtered(target, { idMap: keptPairs() });
+
+    await sync.execute(configOf(WITHOUT_PERSONS));
+
+    expect(source.asked).toEqual([]);
+  });
+
+  it('counts by field the records a dry run would write without a lookup', async () => {
+    const target = new PersonAccountOrg();
+    const rows = {
+      ...people(),
+      Case: cases().map((row): OrgRow => ({ ...row, AccountId: '001000000000009AAA' })),
+    };
+    // One case alone names a contact the target lacks; the three, an account.
+    rows.Case[1].ContactId = '003000000000009AAA';
+    rows.Case[0].ContactId = null;
+
+    const simulation = await filtered(target, {}, rows).sync.simulate(
+      configOf([objectConfig('Case', 0)]),
+    );
+
+    expect(simulation.objects[0].notes).toEqual([
+      '3 record(s) would be written without AccountId (3), ContactId (1): a lookup held an id ' +
+        'from the source org that the target does not have, and the run writes the record ' +
+        'without the lookups it did not settle.',
+    ]);
   });
 });

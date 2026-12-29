@@ -418,6 +418,8 @@ interface SyncReaders {
    * reads back the record types the target gave (`SyncOrchestratorDeps.queryTargetRows`).
    */
   queryTargetRows: (soql: string) => Promise<Array<Record<string, unknown>>>;
+  /** The same over the source: see `SyncOrchestratorDeps.querySourceRows`. */
+  querySourceRows: (soql: string) => Promise<Array<Record<string, unknown>>>;
   /** Both orgs' record types, what `RecordTypeId` is mapped with: see `readSyncRecordTypes`. */
   recordTypes: () => Promise<SyncRecordTypes>;
   /** Both orgs' currencies, what a row in one the target lacks is written in: see `readRunCurrencies`. */
@@ -1794,6 +1796,7 @@ export class SyncOpsHandler implements DomainHandler {
         // them: never called by a simulation, its requests counted as the
         // run's gate counts them.
         queryTargetRows: readers.queryTargetRows,
+        querySourceRows: readers.querySourceRows,
         // Mapped as the run maps them.
         recordTypes: readers.recordTypes,
         // A currency the target does not hold active replaced, and the
@@ -2390,6 +2393,8 @@ export class SyncOpsHandler implements DomainHandler {
       describeTargetFields,
       describeTargetFieldsAgain,
       queryTargetRows,
+      querySourceRows: async (soql) =>
+        (await queryAllPages<Record<string, unknown>>(fileOrg(sourceConn).pages, soql)).records,
       recordTypes,
       currencies,
       standardPricebooks,
@@ -3056,6 +3061,7 @@ export class SyncOpsHandler implements DomainHandler {
         // run created without one, once its writes are through, as the
         // command line reads them.
         queryTargetRows: targetRows,
+        querySourceRows: readers.querySourceRows,
         // What an earlier run of a saved configuration copied, still in the
         // target, left as it is: found by the ids each insert reads.
         readSourceIds: readers.readSourceIds,

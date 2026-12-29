@@ -137,6 +137,19 @@ export interface SyncIdMapStore {
    * keeps nothing to forget.
    */
   forget?(configId: string, orgs: SyncLinkOrgs, targetIds: readonly string[]): Promise<number>;
+  /**
+   * The objects whose records earlier runs wrote without the contact of a
+   * person account were looked for already (`personLookupsLeftEmpty`), in
+   * lower case: once an object and pair of orgs, so that a lookup someone
+   * emptied since stays so. Absent from a store that keeps none.
+   */
+  personsLooked?(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlySet<string>>;
+  /** Say those of `objectApiNames` looked for, what they are owed kept. */
+  notePersonsLooked?(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiNames: readonly string[],
+  ): Promise<void>;
 }
 
 /** What a removal of a run tells the configuration's pairs. */
@@ -239,6 +252,13 @@ const forgetSchema = z.object({
   f: z.array(idSchema).max(1_000_000),
 });
 
+/** A line per run that looked for the records left without the contact of a person account: their objects. */
+const personsLookedSchema = z.object({
+  s: orgSchema,
+  t: orgSchema,
+  c: z.array(nameSchema).max(10_000),
+});
+
 /** An id by its first fifteen characters: the case-sensitive id both forms share. */
 function idKey(id: string): string {
   return id.slice(0, 15);
@@ -282,6 +302,8 @@ interface FileRead {
   pairs: Map<string, KeptPair & { source: string }>;
   /** The lookups owed and not paid, by orgs, record and field. */
   owed: Map<string, KeptOwed>;
+  /** The objects {@link SyncIdMapStore.personsLooked} answers, by orgs. */
+  personsLooked: Map<string, { s: string; t: string; c: Set<string> }>;
 }
 
 /** An owed lookup's key: its orgs, its record, its field, a field named in any case. */
@@ -298,6 +320,7 @@ function owedKey(s: string, t: string, target: string, field: string): string {
 function readPairs(text: string): FileRead {
   const kept = new Map<string, KeptPair & { source: string }>();
   const owed = new Map<string, KeptOwed>();
+  const personsLooked: FileRead['personsLooked'] = new Map();
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue;
     const value = parseLine(line);
@@ -345,6 +368,14 @@ function readPairs(text: string): FileRead {
       }
       continue;
     }
+    const looked = personsLookedSchema.safeParse(value);
+    if (looked.success) {
+      const { s, t, c } = looked.data;
+      const of = personsLooked.get(`${s}|${t}`) ?? { s, t, c: new Set<string>() };
+      for (const name of c) of.c.add(name.toLowerCase());
+      personsLooked.set(`${s}|${t}`, of);
+      continue;
+    }
     const forget = forgetSchema.safeParse(value);
     if (!forget.success) continue;
     const { s, t, f } = forget.data;
@@ -356,7 +387,7 @@ function readPairs(text: string): FileRead {
       if (debt.s === s && debt.t === t && gone.has(idKey(debt.target))) owed.delete(key);
     }
   }
-  return { pairs: kept, owed };
+  return { pairs: kept, owed, personsLooked };
 }
 
 /**
@@ -439,7 +470,7 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       text = await this.deps.readFile(this.fileOf(configId));
     } catch (err: unknown) {
       if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') {
-        return { pairs: new Map(), owed: new Map() };
+        return { pairs: new Map(), owed: new Map(), personsLooked: new Map() };
       }
       throw err;
     }
@@ -575,6 +606,29 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
     });
   }
 
+  /** See {@link SyncIdMapStore.personsLooked}. */
+  async personsLooked(configId: string, orgs: SyncLinkOrgs): Promise<ReadonlySet<string>> {
+    await this.queue;
+    const { personsLooked } = await this.read(configId);
+    return personsLooked.get(`${orgs.sourceOrgId}|${orgs.targetOrgId}`)?.c ?? new Set();
+  }
+
+  /** See {@link SyncIdMapStore.notePersonsLooked}. */
+  notePersonsLooked(
+    configId: string,
+    orgs: SyncLinkOrgs,
+    objectApiNames: readonly string[],
+  ): Promise<void> {
+    const c = objectApiNames.filter((name) => nameSchema.safeParse(name).success);
+    if (c.length === 0) return Promise.resolve();
+    return this.inTurn(async () => {
+      await this.deps.mkdir(this.dir);
+      const line = { s: orgs.sourceOrgId, t: orgs.targetOrgId, c };
+      await this.deps.appendFile(this.fileOf(configId), `${JSON.stringify(line)}\n`);
+      await this.keepWithinBounds(configId);
+    });
+  }
+
   /** See {@link SyncLinkForgetter.reopenOwed}. Nothing is written when the run set none of them. */
   reopenOwed(
     configId: string,
@@ -702,7 +756,8 @@ export class SyncIdMap implements SyncIdMapStore, SyncLinkForgetter {
       });
     }
     const written = `${file}.${process.pid}.tmp`;
-    const content = [...lines, ...paidBy.values()]
+    const looked = [...read.personsLooked.values()].map(({ s, t, c }) => ({ s, t, c: [...c] }));
+    const content = [...lines, ...paidBy.values(), ...looked]
       .map((line) => `${JSON.stringify(line)}\n`)
       .join('');
     await this.deps.writeFile(written, content);
@@ -739,5 +794,19 @@ export function savedConfigIdMap(
       isSaved(configId) && map.linked ? map.linked(configId, orgs) : new Set<string>(),
     forget: async (configId, orgs, targetIds) =>
       isSaved(configId) && map.forget ? map.forget(configId, orgs, targetIds) : 0,
+    ...(map.personsLooked && map.notePersonsLooked
+      ? {
+          personsLooked: async (configId: string, orgs: SyncLinkOrgs) =>
+            (isSaved(configId) ? await map.personsLooked?.(configId, orgs) : undefined) ??
+            new Set<string>(),
+          notePersonsLooked: async (
+            configId: string,
+            orgs: SyncLinkOrgs,
+            objectApiNames: readonly string[],
+          ) => {
+            if (isSaved(configId)) await map.notePersonsLooked?.(configId, orgs, objectApiNames);
+          },
+        }
+      : {}),
   };
 }

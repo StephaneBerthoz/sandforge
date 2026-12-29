@@ -122,6 +122,10 @@ export class LookupsOwedByRun {
       ...(store.forget ? { forget: store.forget.bind(store) } : {}),
       ...(store.owed ? { owed: store.owed.bind(store) } : {}),
       ...(store.settleOwed ? { settleOwed: store.settleOwed.bind(store) } : {}),
+      ...(store.personsLooked ? { personsLooked: store.personsLooked.bind(store) } : {}),
+      ...(store.notePersonsLooked
+        ? { notePersonsLooked: store.notePersonsLooked.bind(store) }
+        : {}),
     };
   }
 }
@@ -679,18 +683,27 @@ export function owedFell(owed: SyncLookupsFromEarlierRuns | undefined): boolean 
  * and keeps first what it writes over, for its removal to give it back.
  * Without a store, nothing is owed; a store that cannot be read answers yes:
  * a backup kept for nothing costs less than a write no removal gives back.
+ *
+ * So does a target with person accounts whose records earlier runs wrote were
+ * not looked at yet (`personLookupsLeftEmpty`): the run may owe them a lookup.
+ *
+ * @param targetHasPersonAccounts - Asked only of a configuration that has such records.
  */
 export async function owesLookups(
-  store: Pick<SyncIdMapStore, 'owed'> | undefined,
-  config: Pick<SyncConfig, 'id' | 'sourceOrgId' | 'targetOrgId'>,
+  store: Pick<SyncIdMapStore, 'owed' | 'load' | 'personsLooked'> | undefined,
+  config: Pick<SyncConfig, 'id' | 'sourceOrgId' | 'targetOrgId' | 'objects'>,
+  targetHasPersonAccounts: () => Promise<boolean>,
 ): Promise<boolean> {
   if (!store?.owed) return false;
   try {
-    const owed = await store.owed(config.id, {
-      sourceOrgId: config.sourceOrgId,
-      targetOrgId: config.targetOrgId,
-    });
-    return owed.size > 0;
+    const orgs = { sourceOrgId: config.sourceOrgId, targetOrgId: config.targetOrgId };
+    if ((await store.owed(config.id, orgs)).size > 0) return true;
+    const looked = await store.personsLooked?.(config.id, orgs);
+    if (!looked || config.objects.every((o) => looked.has(o.objectApiName.toLowerCase()))) {
+      return false;
+    }
+    const pairs = await store.load(config.id, orgs);
+    return pairs !== null && pairs.size > 0 && (await targetHasPersonAccounts());
   } catch {
     return true;
   }
